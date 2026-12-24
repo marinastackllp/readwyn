@@ -1,13 +1,14 @@
 //! The reader does not trust the cross-reference table: it scans the file for `N G obj` headers and
 //! `trailer` dictionaries. This also reads files with a damaged or missing table.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use flate2::{Decompress, FlushDecompress, Status};
 use parking_lot::Mutex;
 
-use super::object::{Dict, Lexer, Object, Stream, Token, is_regular, is_whitespace};
+use super::object::{Dict, Lexer, Object, ParseError, Stream, Token, is_regular, is_whitespace};
 use crate::FormatError;
 
 /// The largest decoded stream that the reader accepts.
@@ -18,6 +19,14 @@ const MAX_OBJECT_STREAM_BYTES: usize = 512 * 1024 * 1024;
 /// The bytes that the filters of all object streams of one document give together. Each decoded
 /// byte costs time, also if no object reads it.
 const MAX_OBJECT_STREAM_DECODED: u64 = 256 * 1024 * 1024;
+/// The bytes that the objects of a small file take: one byte of a hostile object stream makes an
+/// object. The load leaves out an object that goes over the limit.
+const MIN_OBJECT_MEMORY: usize = 640 * 1024 * 1024;
+/// The same for a large file. A manual of 17,600 pages in 132 MB needs 1,003 MB.
+const MAX_OBJECT_MEMORY: usize = 1024 * 1024 * 1024;
+const OBJECT_MEMORY_PER_FILE_BYTE: usize = 8;
+/// The places of one object in the two maps of the load, at their emptiest.
+const MAP_MEMORY_PER_OBJECT: usize = 320;
 /// A dictionary of more keys than this gets an index of its keys for [`Document::entry`].
 const MAX_SCANNED_KEYS: usize = 32;
 /// The second parses that fail may read this many times the size of the file together: unterminated
@@ -45,7 +54,8 @@ pub struct Document {
     key_indexes: Mutex<HashMap<(usize, usize, usize), Arc<KeyIndex>>>,
 }
 
-type KeyIndex = HashMap<Vec<u8>, usize>;
+/// The positions of the entries, by key, then by position.
+type KeyIndex = OnceLock<Vec<usize>>;
 
 pub struct Page<'d> {
     pub dict: &'d Dict,
@@ -271,9 +281,30 @@ fn parse_bounded<T>(
     }
 }
 
-fn parse_trailer(data: &[u8], start: usize, limit: usize) -> Result<(Dict, usize), usize> {
+fn object_memory_limit(file_len: usize) -> usize {
+    file_len
+        .saturating_mul(OBJECT_MEMORY_PER_FILE_BYTE)
+        .clamp(MIN_OBJECT_MEMORY, MAX_OBJECT_MEMORY)
+}
+
+fn parse_counted(lexer: &mut Lexer<'_>, memory_left: &Cell<usize>) -> Result<Object, ParseError> {
+    lexer.memory_left = memory_left
+        .get()
+        .checked_sub(MAP_MEMORY_PER_OBJECT)
+        .ok_or(ParseError)?;
+    let object = lexer.parse_object()?;
+    memory_left.set(lexer.memory_left);
+    Ok(object)
+}
+
+fn parse_trailer(
+    data: &[u8],
+    start: usize,
+    limit: usize,
+    memory_left: &Cell<usize>,
+) -> Result<(Dict, usize), usize> {
     let mut lexer = Lexer::new(&data[..limit], start);
-    match lexer.parse_object() {
+    match parse_counted(&mut lexer, memory_left) {
         Ok(Object::Dict(dict)) => Ok((dict, lexer.pos)),
         _ => Err(lexer.pos),
     }
@@ -281,10 +312,18 @@ fn parse_trailer(data: &[u8], start: usize, limit: usize) -> Result<(Dict, usize
 
 impl Document {
     pub fn load(data: &[u8]) -> Result<Document, FormatError> {
-        Document::load_within(data, MAX_OBJECT_STREAM_DECODED)
+        Document::load_within(
+            data,
+            MAX_OBJECT_STREAM_DECODED,
+            object_memory_limit(data.len()),
+        )
     }
 
-    fn load_within(data: &[u8], object_stream_budget: u64) -> Result<Document, FormatError> {
+    fn load_within(
+        data: &[u8],
+        object_stream_budget: u64,
+        max_memory: usize,
+    ) -> Result<Document, FormatError> {
         if !super::has_header(data) {
             // Not UI text: an error of the reader of the file format, for developers.
             return Err(malformed("no %PDF header"));
@@ -301,6 +340,7 @@ impl Document {
             .len()
             .saturating_mul(RETRY_SCAN_FACTOR)
             .max(MIN_RETRY_SCAN);
+        let memory_left = Cell::new(max_memory);
         loop {
             if next_obj.is_some_and(|p| p < pos) {
                 next_obj = find(data, b"obj", pos);
@@ -318,13 +358,26 @@ impl Document {
                         continue;
                     };
                     let limit = boundaries.next_header(o + 3);
-                    if let Some((object, end)) =
-                        parse_bounded(data, o + 3, limit, &mut retry_budget, parse_indirect_object)
-                    {
+                    let memory_before = memory_left.get();
+                    if let Some((object, end)) = parse_bounded(
+                        data,
+                        o + 3,
+                        limit,
+                        &mut retry_budget,
+                        |data, start, limit| {
+                            parse_indirect_object(data, start, limit, &memory_left)
+                        },
+                    ) {
                         if let Object::Stream(stream) = &object {
                             match stream.dict.get(b"Type").and_then(Object::as_name) {
                                 Some(b"ObjStm") => object_streams.push(id),
-                                Some(b"XRef") => trailers.push(stream.dict.clone()),
+                                Some(b"XRef") => {
+                                    let copied = memory_before - memory_left.get();
+                                    if let Some(left) = memory_left.get().checked_sub(copied) {
+                                        memory_left.set(left);
+                                        trailers.push(stream.dict.clone());
+                                    }
+                                }
                                 _ => {}
                             }
                         }
@@ -341,9 +394,13 @@ impl Document {
                     let limit = boundaries
                         .next_header(t + 7)
                         .min(boundaries.next_trailer(t + 7));
-                    if let Some((dict, end)) =
-                        parse_bounded(data, t + 7, limit, &mut retry_budget, parse_trailer)
-                    {
+                    if let Some((dict, end)) = parse_bounded(
+                        data,
+                        t + 7,
+                        limit,
+                        &mut retry_budget,
+                        |data, start, limit| parse_trailer(data, start, limit, &memory_left),
+                    ) {
                         trailers.push(dict);
                         pos = end;
                     }
@@ -358,12 +415,14 @@ impl Document {
 
         let mut trailer = Dict::default();
         for key in [&b"Root"[..], b"Info", b"Encrypt"] {
-            if let Some(value) = trailers
-                .iter()
+            let value = trailers
+                .iter_mut()
                 .rev()
-                .find_map(|t| t.get(key).filter(|v| **v != Object::Null))
-            {
-                trailer.0.push((key.to_vec(), value.clone()));
+                .filter_map(|t| t.0.iter_mut().find(|(k, _)| k == key))
+                .map(|(_, value)| std::mem::replace(value, Object::Null))
+                .find(|value| *value != Object::Null);
+            if let Some(value) = value {
+                trailer.0.push((key.to_vec(), value));
             }
         }
         let mut document = Document::new(objects, trailer);
@@ -388,7 +447,13 @@ impl Document {
                 continue;
             };
             let mut objects = HashMap::new();
-            document.read_object_stream(stream, &mut objects, &mut left, &mut decode_left);
+            document.read_object_stream(
+                stream,
+                &mut objects,
+                &mut left,
+                &mut decode_left,
+                &memory_left,
+            );
             for (number, object) in objects {
                 if compressed
                     .get(&number)
@@ -416,6 +481,7 @@ impl Document {
         out: &mut HashMap<u32, Object>,
         left: &mut usize,
         decode_left: &mut u64,
+        memory_left: &Cell<usize>,
     ) {
         let count = self
             .get(&stream.dict, b"N")
@@ -432,8 +498,9 @@ impl Document {
             return;
         }
         let mut spent = 0;
-        let decoded =
-            self.decode_chain_counted(stream, (*decode_left).min(MAX_STREAM_SIZE), &mut spent);
+        let memory = u64::try_from(memory_left.get()).unwrap_or(u64::MAX);
+        let limit = (*decode_left).min(MAX_STREAM_SIZE).min(memory);
+        let decoded = self.decode_chain_counted(stream, limit, &mut spent);
         *decode_left = decode_left.saturating_sub(spent);
         let Ok(Decoded {
             data,
@@ -442,6 +509,10 @@ impl Document {
         else {
             return;
         };
+        let Some(rest) = memory_left.get().checked_sub(data.len()) else {
+            return;
+        };
+        memory_left.set(rest);
         let mut lexer = Lexer::new(&data, 0);
         let mut entries = Vec::new();
         for _ in 0..count.min(1_000_000) {
@@ -468,7 +539,7 @@ impl Document {
             };
             let limit = start.saturating_add(budget).min(data.len());
             let mut lexer = Lexer::new(&data[..limit], start);
-            let result = lexer.parse_object();
+            let result = parse_counted(&mut lexer, memory_left);
             budget -= lexer.pos.saturating_sub(start).min(budget);
             match result {
                 Ok(object) => {
@@ -479,6 +550,7 @@ impl Document {
             }
         }
         *left -= budget_at_start - budget;
+        memory_left.set(memory_left.get() + data.len());
     }
 
     pub fn resolve<'d>(&'d self, mut object: &'d Object) -> &'d Object {
@@ -524,26 +596,15 @@ impl Document {
             dict.0.as_ptr() as usize,
             dict.0.len(),
         );
-        let known = self.key_indexes.lock().get(&address).cloned();
-        let index = match known {
-            Some(index) => index,
-            None => {
-                let mut index = KeyIndex::with_capacity(dict.0.len());
-                for (position, (name, _)) in dict.0.iter().enumerate() {
-                    index.entry(name.clone()).or_insert(position);
-                }
-                self.key_indexes
-                    .lock()
-                    .entry(address)
-                    .or_insert_with(|| Arc::new(index))
-                    .clone()
-            }
-        };
-        let position = *index.get(key)?;
-        match dict.0.get(position) {
-            Some((name, value)) if name.as_slice() == key => Some(value),
-            _ => dict.get(key),
-        }
+        let index = self.key_indexes.lock().entry(address).or_default().clone();
+        let positions = index.get_or_init(|| {
+            let mut positions: Vec<usize> = (0..dict.0.len()).collect();
+            positions.sort_unstable_by_key(|&p| (dict.0[p].0.as_slice(), p));
+            positions
+        });
+        let first = positions.partition_point(|&p| dict.0[p].0.as_slice() < key);
+        let (name, value) = &dict.0[*positions.get(first)?];
+        (name == key).then_some(value)
     }
 
     pub fn trailer_dict(&self, key: &[u8]) -> Option<&Dict> {
@@ -1080,9 +1141,10 @@ fn parse_indirect_object(
     data: &[u8],
     start: usize,
     limit: usize,
+    memory_left: &Cell<usize>,
 ) -> Result<(Object, usize), usize> {
     let mut lexer = Lexer::new(&data[..limit.max(start).min(data.len())], start);
-    let object = match lexer.parse_object() {
+    let object = match parse_counted(&mut lexer, memory_left) {
         Ok(object) => object,
         Err(_) => return Err(lexer.pos),
     };
@@ -1303,3 +1365,7 @@ mod document_comment_tests;
 #[cfg(test)]
 #[path = "document_damaged_flate_tests.rs"]
 mod document_damaged_flate_tests;
+
+#[cfg(test)]
+#[path = "document_object_memory_tests.rs"]
+mod document_object_memory_tests;

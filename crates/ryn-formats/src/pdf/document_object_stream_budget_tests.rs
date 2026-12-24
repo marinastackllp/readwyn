@@ -40,7 +40,7 @@ fn sec_object_stream_without_objects_does_not_decode() {
         object_stream(10, 0, 30, 2_000),
         object_stream(11, 1, 20, 1_000),
     ]);
-    let doc = Document::load_within(&file, 2_500).unwrap();
+    let doc = Document::load_within(&file, 2_500, MIN_OBJECT_MEMORY).unwrap();
     assert!(
         matches!(doc.object(20), Object::Dict(_)),
         "object 20 of the second object stream did not load: the object stream with /N 0 \
@@ -56,7 +56,7 @@ fn sec_object_streams_decode_within_one_budget_of_the_document() {
         object_stream(11, 1, 21, 1_000),
         object_stream(12, 1, 22, 1_000),
     ]);
-    let doc = Document::load_within(&file, 2_500).unwrap();
+    let doc = Document::load_within(&file, 2_500, MIN_OBJECT_MEMORY).unwrap();
     assert!(matches!(doc.object(20), Object::Dict(_)));
     assert!(matches!(doc.object(21), Object::Dict(_)));
     assert_eq!(

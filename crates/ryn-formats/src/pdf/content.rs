@@ -1231,7 +1231,7 @@ pub(super) fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])
             Token::Name(key) => {
                 let value_token = lexer.next_token()?.ok()?;
                 let value = lexer.object_from(value_token, 1).ok()?;
-                lexer.keep_item(&mut dict.0, (key, value));
+                lexer.keep_entry(&mut dict, key, value);
             }
             _ => return None,
         }

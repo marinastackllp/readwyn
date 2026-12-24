@@ -2,8 +2,11 @@
 const MAX_DEPTH: usize = 64;
 /// The operands of one operator of a content stream.
 pub const MAX_OPERANDS: usize = 4096;
-/// The items after it are left out. A real `TJ` array has at most some thousand.
-const MAX_OPERAND_ITEMS: usize = 1 << 18;
+/// The bytes of the arrays and dictionaries of one operator. The items after it are left out. A
+/// real `TJ` array has at most some thousand items.
+const MAX_OPERAND_MEMORY: usize = 12 * 1024 * 1024;
+/// An allocator takes up to this much for a block of one byte.
+const BLOCK_MEMORY: usize = 32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Object {
@@ -80,6 +83,15 @@ impl Object {
             _ => None,
         }
     }
+
+    /// Without the items of an array or a dictionary, which the lexer counts one by one.
+    fn block_memory(&self) -> usize {
+        match self {
+            Object::String(bytes) | Object::Name(bytes) => BLOCK_MEMORY + bytes.len(),
+            Object::Array(_) | Object::Dict(_) => BLOCK_MEMORY,
+            _ => 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -116,7 +128,8 @@ pub fn is_regular(b: u8) -> bool {
 pub struct Lexer<'a> {
     pub data: &'a [u8],
     pub pos: usize,
-    items_left: usize,
+    pub memory_left: usize,
+    items_left_out: bool,
 }
 
 impl<'a> Lexer<'a> {
@@ -124,13 +137,14 @@ impl<'a> Lexer<'a> {
         Lexer {
             data,
             pos,
-            items_left: usize::MAX,
+            memory_left: usize::MAX,
+            items_left_out: false,
         }
     }
 
     pub fn next_operator(&mut self, operands: &mut Vec<Object>, max: usize) -> Option<&'a [u8]> {
         operands.clear();
-        self.items_left = MAX_OPERAND_ITEMS;
+        self.memory_left = MAX_OPERAND_MEMORY;
         loop {
             let operand = match self.next_token()?.ok()? {
                 Token::Keyword(operator) => return Some(operator),
@@ -141,16 +155,33 @@ impl<'a> Lexer<'a> {
                 Ok(object) if operands.len() < max => operands.push(object),
                 _ => {
                     operands.clear();
-                    self.items_left = MAX_OPERAND_ITEMS;
+                    self.memory_left = MAX_OPERAND_MEMORY;
                 }
             }
         }
     }
 
-    pub fn keep_item<T>(&mut self, items: &mut Vec<T>, item: T) {
-        if self.items_left > 0 {
-            self.items_left -= 1;
+    fn spend(&mut self, memory: usize) -> bool {
+        if let Some(left) = self.memory_left.checked_sub(memory) {
+            self.memory_left = left;
+            return true;
+        }
+        self.memory_left = 0;
+        self.items_left_out = true;
+        false
+    }
+
+    fn keep_item(&mut self, items: &mut Vec<Object>, item: Object) {
+        if self.spend(size_of::<Object>() + item.block_memory()) {
             items.push(item);
+        }
+    }
+
+    pub fn keep_entry(&mut self, dict: &mut Dict, key: Vec<u8>, value: Object) {
+        let memory =
+            size_of::<(Vec<u8>, Object)>() + BLOCK_MEMORY + key.len() + value.block_memory();
+        if self.spend(memory) {
+            dict.0.push((key, value));
         }
     }
 
@@ -315,7 +346,12 @@ impl<'a> Lexer<'a> {
 
     pub fn parse_object(&mut self) -> Result<Object, ParseError> {
         let token = self.next_token().ok_or(ParseError)??;
-        self.object_from(token, 0)
+        let object = self.object_from(token, 0)?;
+        self.spend(object.block_memory());
+        if self.items_left_out {
+            return Err(ParseError);
+        }
+        Ok(object)
     }
 
     pub fn object_from(&mut self, token: Token<'a>, depth: usize) -> Result<Object, ParseError> {
@@ -339,21 +375,22 @@ impl<'a> Lexer<'a> {
                         }
                     }
                 }
+                items.shrink_to_fit();
                 Object::Array(items)
             }
             Token::DictOpen => {
-                let mut entries = Vec::new();
+                let mut dict = Dict::default();
                 loop {
                     match self.next_token().ok_or(ParseError)?? {
                         Token::DictClose => break,
                         Token::Name(key) => {
                             let value_token = self.next_token().ok_or(ParseError)??;
                             if value_token == Token::DictClose {
-                                self.keep_item(&mut entries, (key, Object::Null));
+                                self.keep_entry(&mut dict, key, Object::Null);
                                 break;
                             }
                             let value = self.object_from(value_token, depth + 1)?;
-                            self.keep_item(&mut entries, (key, value));
+                            self.keep_entry(&mut dict, key, value);
                         }
                         Token::ArrayClose => return Err(ParseError),
                         token => {
@@ -361,7 +398,8 @@ impl<'a> Lexer<'a> {
                         }
                     }
                 }
-                Object::Dict(Dict(entries))
+                dict.0.shrink_to_fit();
+                Object::Dict(dict)
             }
             Token::Keyword(b"true") => Object::Bool(true),
             Token::Keyword(b"false") => Object::Bool(false),
