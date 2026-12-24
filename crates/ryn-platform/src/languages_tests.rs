@@ -80,3 +80,15 @@ fn the_language_of_the_process_names_the_installed_languages_of_windows() {
     let many = names(&["en-US", "en-GB", "en-AU", "en-CA", "en-IN", "en-NZ"]);
     assert_eq!(ui_languages("en", &[], &many).len(), 5);
 }
+
+#[test]
+fn a_language_that_system_settings_removed_is_no_choice() {
+    let stored = || Some("de".to_owned());
+    assert_eq!(choice(stored(), Some(&[])), None);
+    assert_eq!(choice(None, Some(&[])), None);
+    assert_eq!(
+        choice(stored(), Some(&names(&["fr-FR", "en"]))).as_deref(),
+        Some("fr")
+    );
+    assert_eq!(choice(stored(), None), stored(), "without a bundle");
+}
