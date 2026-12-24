@@ -991,8 +991,9 @@ impl LibraryWindow {
             for value in series {
                 let text = value.value.clone();
                 let on = chosen.as_deref() == Some(value.value.as_str());
+                let id = SharedString::from(shelf_key(FacetKind::Series, &value.value));
                 list = list.child(
-                    filter_row(t, SharedString::from(format!("series-{}", value.value)))
+                    filter_row(t, id)
                         .a11y(
                             gpui::A11y::labeled(
                                 gpui::Role::RadioButton,
