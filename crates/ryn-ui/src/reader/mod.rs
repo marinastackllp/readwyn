@@ -262,6 +262,7 @@ struct Press {
     offset: Option<u32>,
     /// `None` if the pointer is not on a word.
     character: Option<u32>,
+    in_line: bool,
     serial: u64,
     moved: bool,
     pointer: gpui::Point<gpui::Pixels>,

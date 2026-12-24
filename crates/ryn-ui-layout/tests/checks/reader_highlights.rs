@@ -456,6 +456,53 @@ fn a_highlight_says_its_colour_in_its_menu_and_after_a_change() {
     );
 }
 
+#[test]
+fn a_click_in_the_margin_beside_a_highlight_turns_the_page() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with_highlights(&mut cx, middlemarch(), Vec::new());
+    let (between_words, margin) = update_reader(&view, vcx, |r, _, cx| {
+        let page = r.layout(0).expect("a layout").pages[1].clone();
+        let (first, line, last) = (&page.lines[0], &page.lines[1], &page.lines[2]);
+        r.model.pages.add_highlight(
+            0,
+            PlacedHighlight {
+                start: first.fragments[0].start,
+                end: last.fragments.last().expect("a word").end(),
+                ..placed(None)
+            },
+        );
+        cx.notify();
+        let (left, top) = r.text_origin(1280., 1).expect("the right page");
+        let y = top + line.top + line.height / 2.;
+        let gap = line
+            .fragments
+            .windows(2)
+            .map(|pair| (pair[0].x + pair[0].width, pair[1].x))
+            .find(|(end, start)| start - end > 2.)
+            .expect("a space between two words");
+        let width = r.geometry().expect("the geometry").text_width();
+        (
+            gpui::point(gpui::px(left + (gap.0 + gap.1) / 2.), gpui::px(y)),
+            gpui::point(gpui::px(left + width + 20.), gpui::px(y)),
+        )
+    });
+    let shown = |vcx: &mut _| {
+        read_reader(&view, vcx, |r| {
+            (
+                r.model.place.spread.page,
+                r.model.marks.popover.as_ref().map(|p| p.id.clone()),
+            )
+        })
+    };
+    vcx.simulate_click(between_words, Modifiers::none());
+    settle(vcx);
+    assert_eq!(shown(vcx), (0, Some("h".to_owned())));
+    press(vcx, "escape");
+    vcx.simulate_click(margin, Modifiers::none());
+    settle(vcx);
+    assert_eq!(shown(vcx), (2, None));
+}
+
 fn placed(note: Option<&str>) -> PlacedHighlight {
     PlacedHighlight {
         id: "h".into(),

@@ -118,6 +118,9 @@ impl ReaderView {
             pointer: position,
             offset,
             character,
+            in_line: self
+                .page_point(position)
+                .is_some_and(|(shown, x, y)| layout::in_line(&shown.page, x, y)),
             serial,
             moved: false,
             dismissed,
@@ -274,7 +277,7 @@ impl ReaderView {
                 .then(|| self.note_mark_at(window, position))
                 .flatten(),
             character: press.character,
-            offset: press.offset,
+            offset: press.offset.filter(|_| press.in_line),
             link,
             at: (f32::from(position.x), f32::from(position.y)),
             area_width: f32::from(window.viewport_size().width),
