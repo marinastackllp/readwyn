@@ -58,6 +58,38 @@ fn the_merge_sheet_starts_with_the_defaults_of_the_books() {
 }
 
 #[test]
+fn a_book_without_an_author_gives_the_merge_no_author_unknown() {
+    let library = LibraryId("home".into());
+    let nameless = || row(1, "Beowulf", "Unknown");
+    let form = MergeForm::new(
+        library.clone(),
+        vec![nameless(), row(2, "Bel Canto", "Ann Patchett")],
+        vec![Some(100), None],
+    );
+    assert_eq!(form.authors, ["Ann Patchett"]);
+    assert_eq!(form.request().unwrap().authors, ["Ann Patchett"]);
+    assert_eq!(form.heading(), "2 books · Ann Patchett");
+    assert_eq!(form.books[0].line, "EPUB · 100 pages");
+    assert_eq!(form.books[1].line, "Ann Patchett · EPUB");
+
+    let form = MergeForm::new(library, vec![nameless(), nameless()], vec![None, None]);
+    assert!(form.authors.is_empty());
+    assert_eq!(form.heading(), "2 books");
+}
+
+#[test]
+fn the_split_sheet_of_a_book_without_an_author_names_only_its_title() {
+    let form = SplitForm::new(
+        LibraryId("home".into()),
+        BookId(1),
+        "Beowulf",
+        &["Unknown".into()],
+        outline(),
+    );
+    assert_eq!(form.heading, "Beowulf");
+}
+
+#[test]
 fn a_new_order_changes_the_default_title_and_the_cover_of_the_first_book() {
     let mut form = merge_form();
     form.move_book(1, true);
