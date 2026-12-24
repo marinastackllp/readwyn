@@ -24,6 +24,7 @@ struct Fake {
     keys: Vec<String>,
     starts: u32,
     answers: VecDeque<CliAnswer>,
+    cli_takes: Duration,
     calls: Vec<Vec<String>>,
     nodes: Vec<(usize, String)>,
     title: String,
@@ -85,6 +86,7 @@ impl Fake {
             keys: Vec::new(),
             starts: 0,
             answers: VecDeque::new(),
+            cli_takes: Duration::ZERO,
             calls: Vec::new(),
             nodes: Vec::new(),
             title: "Readwyn".to_owned(),
@@ -258,8 +260,16 @@ impl Desktop for Fake {
         std::fs::write(path, b"png").map_err(|e| e.to_string())
     }
 
-    fn cli(&mut self, args: &[String], _limit: Duration) -> Result<CliAnswer> {
+    fn cli(&mut self, args: &[String], limit: Duration) -> Result<CliAnswer> {
         self.calls.push(args.to_vec());
+        std::thread::sleep(self.cli_takes.min(limit));
+        if limit < self.cli_takes {
+            return Ok(CliAnswer {
+                status: -1,
+                timed_out: true,
+                ..CliAnswer::default()
+            });
+        }
         Ok(self.answers.pop_front().unwrap_or_else(|| answer("{}")))
     }
 }
@@ -847,6 +857,21 @@ fn fault_k_with_a_write_path_kills_at_a_write_under_that_folder() {
     assert!(steps.contains("fault K at the write of"), "{steps}");
     assert!(steps.contains("queue.jsonl"), "{steps}");
     assert!(!steps.contains("0001.jsonl"), "{steps}");
+}
+
+#[test]
+fn a_wait_for_an_answer_that_does_not_come_true_names_the_last_value() {
+    let home = tempfile::tempdir().unwrap();
+    let mut fake = Fake::new(home.path());
+    fake.cli_takes = Duration::from_millis(200);
+    let journey = r#"{"id": "t", "about": "A test.", "steps": [{"name": "wait", "wait":
+        {"cli": {"args": ["jobs"], "expect": [{"pointer": "/jobs", "present": true}]}}}]}"#;
+    let (outcome, _) = run_fake(&mut fake, journey, None, home.path());
+    assert_eq!(outcome.verdict, Verdict::Fail);
+    let (step, reason) = outcome.failure.unwrap();
+    assert_eq!(step, "wait");
+    assert!(reason.contains("/jobs"), "{reason}");
+    assert!(!reason.contains("gave no answer"), "{reason}");
 }
 
 #[test]

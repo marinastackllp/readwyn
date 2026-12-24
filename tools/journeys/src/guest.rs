@@ -1242,8 +1242,7 @@ impl Runner<'_> {
         let args = self.cli_args(call)?;
         let started = Instant::now();
         loop {
-            let left = limit.saturating_sub(started.elapsed()).max(POLL);
-            let answer = self.cli_answer(&args, record, left)?;
+            let answer = self.cli_answer(&args, record, limit)?;
             match self.answer_holds(&answer, &call.expect) {
                 Ok(seen) => return Ok(seen),
                 Err(reason) if started.elapsed() >= limit => {
