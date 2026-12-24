@@ -300,23 +300,36 @@ fn shown_request(macs: &ConnectedMacs, kind: RequestKind, id: &str, shown: Optio
 
 fn answer_shown(kind: RequestKind, id: &str, shown: Option<&str>, answer: Answer) {
     let Some(state) = STATE.get() else { return };
+    if let Some(page) = page_after_answer(&state.server, kind, id, shown, answer) {
+        open_app(Some(page));
+    }
+}
+
+fn page_after_answer(
+    server: &Server,
+    kind: RequestKind,
+    id: &str,
+    shown: Option<&str>,
+    answer: Answer,
+) -> Option<&'static str> {
+    let requests = Some("readwyn://server");
     let allow = match answer {
         Answer::Allow => true,
         Answer::Deny => false,
-        Answer::Open => return open_app(Some("readwyn://server")),
+        Answer::Open => return requests,
     };
-    let result = match shown_request(&state.server.connected_macs(), kind, id, shown) {
-        Target::Gone => return,
-        Target::Changed => return open_app(Some("readwyn://server")),
-        Target::Pair(at) => state
-            .server
-            .answer_request_shown(id, at, allow, Level::Reading),
-        Target::Access(level, at) => state
-            .server
-            .answer_access_request_shown(id, allow, level, at),
+    let result = match shown_request(&server.connected_macs(), kind, id, shown) {
+        Target::Gone => return None,
+        Target::Changed => return requests,
+        Target::Pair(at) => server.answer_request_shown(id, at, allow, Level::Reading),
+        Target::Access(level, at) => server.answer_access_request_shown(id, allow, level, at),
     };
-    if result.is_err_and(|error| error.kind == ErrorKind::Invalid) {
-        open_app(Some("readwyn://server"));
+    match result {
+        Err(error) if error.kind != ErrorKind::NotFound => {
+            eprintln!("The answer to a request was not stored: {error}");
+            requests
+        }
+        _ => None,
     }
 }
 

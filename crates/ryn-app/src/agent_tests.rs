@@ -247,6 +247,43 @@ fn an_app_that_ended_starts_again_at_the_next_open() {
     );
 }
 
+#[cfg(unix)]
+fn without_app_folder<T>(server: &Server, root: &Path, act: impl FnOnce() -> T) -> T {
+    let folder = server.core().paths().app_support.clone();
+    let away = root.join("away");
+    std::fs::rename(&folder, &away).unwrap();
+    let result = act();
+    std::fs::rename(&away, &folder).unwrap();
+    result
+}
+
+#[test]
+#[cfg(unix)]
+fn an_answer_that_is_not_stored_opens_the_requests() {
+    let root = tempfile::tempdir().unwrap();
+    let server = agent_notified_requests_stay_bounded_tests::test_server(root.path());
+    agent_notified_requests_stay_bounded_tests::ask_to_pair(&server, "mac-x".into());
+    let key = pair_key(&server.connected_macs().requests[0]);
+    let allow = || {
+        page_after_answer(
+            &server,
+            RequestKind::Pair,
+            "mac-x",
+            Some(&key),
+            Answer::Allow,
+        )
+    };
+
+    let page = without_app_folder(&server, root.path(), allow);
+    let macs = server.connected_macs();
+    assert_eq!((macs.requests.len(), macs.macs.len()), (1, 0));
+    assert_eq!(page, Some("readwyn://server"));
+
+    assert_eq!(allow(), None);
+    assert_eq!(server.connected_macs().macs.len(), 1);
+    assert_eq!(allow(), None, "the request is gone");
+}
+
 #[test]
 #[cfg(unix)]
 fn a_turn_off_that_is_not_stored_keeps_the_server_and_says_so() {
@@ -254,10 +291,7 @@ fn a_turn_off_that_is_not_stored_keeps_the_server_and_says_so() {
     let server = agent_notified_requests_stay_bounded_tests::test_server(root.path());
     server.save_enabled(true).unwrap();
     let folder = server.core().paths().app_support.clone();
-    let away = root.path().join("away");
-    std::fs::rename(&folder, &away).unwrap();
-    let result = stop_sharing(&server);
-    std::fs::rename(&away, &folder).unwrap();
+    let result = without_app_folder(&server, root.path(), || stop_sharing(&server));
 
     assert!(ServerConfig::read(&folder).unwrap().enabled);
     let error = result.expect_err("the setting is still on, so the turn-off failed");

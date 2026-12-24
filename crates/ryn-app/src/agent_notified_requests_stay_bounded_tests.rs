@@ -41,7 +41,7 @@ pub(super) fn test_server(root: &Path) -> Arc<Server> {
     .unwrap()
 }
 
-fn ask_to_pair(server: &Arc<Server>, mac_id: String) {
+pub(super) fn ask_to_pair(server: &Arc<Server>, mac_id: String) {
     let (mine, theirs) = UnixStream::pair().unwrap();
     let serving = {
         let server = server.clone();
