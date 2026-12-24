@@ -348,6 +348,7 @@ fn the_watch_asks_for_macs_only_while_a_request_waits_on_this_mac() {
             remote: false,
             away: false,
             requests: false,
+            unseen_imports: true,
         }
     );
 

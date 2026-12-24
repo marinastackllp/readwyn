@@ -321,6 +321,7 @@ pub struct Fake {
     pub call_order: Arc<Mutex<Vec<&'static str>>>,
     pub timer_calls: Arc<Mutex<Vec<&'static str>>>,
     pub jobs: Shared<Job>,
+    pub unseen_imports: Arc<Mutex<UnseenImports>>,
     pub spine_preview: Option<SpinePreview>,
     pub metadata: Option<MetadataLookup>,
     pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
@@ -490,6 +491,7 @@ impl Fake {
             call_order: Arc::default(),
             timer_calls: Arc::default(),
             jobs: Arc::default(),
+            unseen_imports: Arc::default(),
             spine_preview: None,
             metadata: None,
             spine_sources: Arc::default(),
@@ -1076,6 +1078,18 @@ impl ryn_api::PartialBackend for Fake {
     fn jobs(&self) -> ApiResult<Vec<Job>> {
         self.timer_calls.lock().unwrap().push("jobs");
         Ok(self.jobs.lock().unwrap().clone())
+    }
+    fn unseen_imports(&self) -> ApiResult<UnseenImports> {
+        Ok(self.unseen_imports.lock().unwrap().clone())
+    }
+    fn note_import(&self, job: &Job) -> ApiResult<()> {
+        let mut unseen = self.unseen_imports.lock().unwrap();
+        if job.state == JobState::Running {
+            unseen.insert(job.library.clone(), job.id);
+        } else {
+            unseen.remove(&job.library);
+        }
+        Ok(())
     }
     fn app_jobs(&self) -> ApiResult<Vec<Job>> {
         Ok(self.jobs.lock().unwrap().clone())

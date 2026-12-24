@@ -1507,6 +1507,14 @@ impl LibraryCalls for Client {
         Ok(jobs)
     }
 
+    fn unseen_imports(&self) -> ApiResult<ryn_api::UnseenImports> {
+        self.local.unseen_imports()
+    }
+
+    fn note_import(&self, job: &ryn_api::Job) -> ApiResult<()> {
+        self.local.note_import(job)
+    }
+
     fn stop_job(&self, job: ryn_api::JobId) -> ApiResult<()> {
         if job.0 & LOCAL_JOB != 0 {
             return self.local.stop_job(ryn_api::JobId(job.0 & !LOCAL_JOB));

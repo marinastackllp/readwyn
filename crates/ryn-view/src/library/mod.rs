@@ -17,7 +17,7 @@ use ryn_api::server::size_label;
 use ryn_api::{
     AccessRequest, BookId, BookQuery, BookRow, CalibreScan, Facets, ImportStep, Job, JobKind,
     JobState, Level, LibraryId, PendingChanges, ReadingStatus, SeriesGroup, SeriesNext, SeriesPage,
-    SeriesStep, SortKey, search_marks,
+    SeriesStep, SortKey, UnseenImports, search_marks,
 };
 
 use crate::format::books_text;
@@ -35,6 +35,8 @@ pub struct LibraryExtras {
     pub checked_message: Option<String>,
     pub added: Option<Added>,
     pub imports_done: HashMap<LibraryId, ImportDone>,
+    /// `None` until the window read them.
+    pub unseen_imports: Option<UnseenImports>,
     pub search_open: bool,
     pub search_index: usize,
 }
@@ -740,6 +742,20 @@ pub fn finished_jobs<'a>(before: &[Job], after: &'a [Job]) -> Vec<&'a Job> {
                     .iter()
                     .any(|b| b.id == job.id && b.state == JobState::Running)
         })
+        .collect()
+}
+
+pub fn unseen_ends<'a>(unseen: &UnseenImports, jobs: &'a [Job]) -> Vec<&'a Job> {
+    unseen
+        .iter()
+        .filter_map(|(library, id)| {
+            // An import that a restarted server could not continue is a new job with a higher ID.
+            jobs.iter()
+                .filter(|job| job.kind == JobKind::Import && job.device.is_none())
+                .filter(|job| &job.library == library && job.id >= *id)
+                .min_by_key(|job| job.id)
+        })
+        .filter(|job| job.state != JobState::Running)
         .collect()
 }
 

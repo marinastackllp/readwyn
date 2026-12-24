@@ -171,3 +171,20 @@ fn the_late_start_of_a_cancelled_import_keeps_a_new_import_sheet_open() {
         assert!(v.import_form_mut().is_some_and(|form| !form.starting));
     });
 }
+
+#[test]
+fn a_new_window_shows_the_end_of_an_import_that_no_window_saw() {
+    let mut cx = TestAppContext::single();
+    let fake = two_libraries();
+    let home = LibraryId("home".into());
+    let mut job = Job::running(JobId(3), JobKind::Import, &home, 1);
+    job.done = 1;
+    job.end(JobState::Done, None);
+    fake.jobs.lock().unwrap().push(job);
+    let unseen = fake.unseen_imports.clone();
+    unseen.lock().unwrap().insert(home, JobId(3));
+    let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1200.);
+    rest(vcx);
+    assert!(vcx.debug_bounds("import-done").is_some());
+    assert!(unseen.lock().unwrap().is_empty());
+}

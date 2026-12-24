@@ -99,6 +99,14 @@ impl LibraryCalls for Core {
         self.jobs()
     }
 
+    fn unseen_imports(&self) -> ApiResult<ryn_api::UnseenImports> {
+        Ok(config::Settings::read(&self.paths)?.unseen_imports)
+    }
+
+    fn note_import(&self, job: &ryn_api::Job) -> ApiResult<()> {
+        ryn_host::jobs::note_import(&self.paths, job)
+    }
+
     fn stop_job(&self, job: ryn_api::JobId) -> ApiResult<()> {
         self.stop(job)
     }

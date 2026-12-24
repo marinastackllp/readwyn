@@ -6,6 +6,9 @@ use crate::{Format, LibraryId};
 #[serde(transparent)]
 pub struct JobId(pub u64);
 
+/// The imports that this app started and whose end no window showed yet.
+pub type UnseenImports = std::collections::BTreeMap<LibraryId, JobId>;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum JobKind {

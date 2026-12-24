@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ryn_api::{
     AddReport, ApiResult, BookId, CalibreBook, CalibreScan, ConnectedMacs, FileCheck, ImportInto,
-    Job, LibraryId, LibraryInfo, PendingChanges,
+    Job, LibraryId, LibraryInfo, PendingChanges, UnseenImports,
 };
 
 use super::drop::{self as drops, DropView};
@@ -403,6 +403,7 @@ pub struct JobsRequest {
     pub remote: bool,
     pub away: bool,
     pub requests: bool,
+    pub unseen_imports: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -412,6 +413,7 @@ pub struct JobsFound {
     pub this_mac: Option<Vec<LibraryInfo>>,
     pub pending: Option<PendingChanges>,
     pub macs: Option<ConnectedMacs>,
+    pub unseen_imports: Option<UnseenImports>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -419,6 +421,7 @@ pub struct JobsApplied {
     pub toast: bool,
     pub reload_libraries: bool,
     pub refresh: bool,
+    pub imports_seen: Vec<Job>,
     pub covers_finished: Vec<Job>,
     pub details_finished: Vec<Job>,
     pub changed: bool,
@@ -535,6 +538,7 @@ impl ViewState {
             remote: self.server.connection.shows_another_mac(),
             away: self.unreachable(),
             requests,
+            unseen_imports: self.library.extras.unseen_imports.is_none(),
         }
     }
 
@@ -545,6 +549,7 @@ impl ViewState {
             this_mac,
             pending,
             macs,
+            unseen_imports,
         } = found;
         let mut applied = JobsApplied::default();
         if let Some(jobs) = app_jobs {
@@ -554,16 +559,28 @@ impl ViewState {
         if let Some(libraries) = this_mac {
             self.quit.libraries = libraries;
         }
+        if let Some(unseen) = unseen_imports {
+            self.library.extras.unseen_imports.get_or_insert(unseen);
+        }
         if let Some(jobs) = jobs {
+            // The notice names the library, and the first jobs can come before the libraries.
+            let names_known = !self.library.libraries.is_empty();
             let extras = &mut self.library.extras;
             let current = self.library.current.clone();
             let done_before =
                 library::running_import(&extras.jobs, current.as_ref()).map(|j| j.done);
-            let finished: Vec<Job> = library::finished_jobs(&extras.jobs, &jobs)
+            let mut finished: Vec<Job> = library::finished_jobs(&extras.jobs, &jobs)
                 .into_iter()
                 .filter(|j| j.kind == ryn_api::JobKind::Import)
                 .cloned()
                 .collect();
+            if let Some(unseen) = extras.unseen_imports.as_ref().filter(|_| names_known) {
+                for job in library::unseen_ends(unseen, &jobs) {
+                    if !finished.iter().any(|j| j.id == job.id) {
+                        finished.push(job.clone());
+                    }
+                }
+            }
             applied.covers_finished = crate::covers::finished(&extras.jobs, &jobs)
                 .into_iter()
                 .cloned()
@@ -600,6 +617,10 @@ impl ViewState {
                     imports_done.insert(job.library.clone(), done);
                     applied.changed = true;
                 }
+                if let Some(unseen) = &mut self.library.extras.unseen_imports {
+                    unseen.remove(&job.library);
+                }
+                applied.imports_seen.push(job.clone());
             }
             if !finished.is_empty() {
                 applied.reload_libraries = true;
@@ -746,6 +767,10 @@ mod tests;
 #[cfg(test)]
 #[path = "state_add_after_switch_tests.rs"]
 mod add_after_switch_tests;
+
+#[cfg(test)]
+#[path = "state_import_without_a_window_tests.rs"]
+mod import_without_a_window_tests;
 
 #[cfg(test)]
 #[path = "state_imports_of_two_libraries_tests.rs"]

@@ -391,6 +391,17 @@ impl LibraryWindow {
         } else if applied.refresh {
             self.refresh(cx);
         }
+        if !applied.imports_seen.is_empty() {
+            crate::background::run(
+                &self.backend,
+                cx,
+                move |backend| {
+                    ryn_view::import::actions::note_seen_imports(backend, &applied.imports_seen)
+                },
+                |_, _, _| {},
+            )
+            .detach();
+        }
         self.covers_jobs_finished(applied.covers_finished, cx);
         self.details_jobs_finished(applied.details_finished, cx);
         if applied.changed {

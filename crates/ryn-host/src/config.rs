@@ -456,6 +456,8 @@ pub struct Settings {
     pub year_review_closed_by_library: std::collections::BTreeMap<ryn_api::LibraryId, Vec<i32>>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub update_later: std::collections::BTreeMap<ryn_api::UpdateKind, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub unseen_imports: ryn_api::UnseenImports,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health_fields: Option<Vec<ryn_api::health::DetailField>>,
     #[serde(skip)]
