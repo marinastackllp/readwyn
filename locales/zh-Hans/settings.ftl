@@ -256,6 +256,18 @@ settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] 服务器共享这台 Mac 的书库。在上方选择“这台 Mac”即可关闭服务器或配对设备。
    *[other] 服务器共享这台电脑的书库。在上方选择“这台电脑”即可关闭服务器或配对设备。
 }
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] 开。现在只有这台 Mac 可以连接到服务器。
+   *[other] 开。现在只有这台电脑可以连接到服务器。
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] 已开启，但共享已暂停：这台 Mac 所在的网络不是你选择共享的网络。此网络上的其他设备无法连接到它。
+   *[other] 已开启，但共享已暂停：这台电脑所在的网络不是你选择共享的网络。此网络上的其他设备无法连接到它。
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] 在上方选择“这台 Mac”即可更改服务器的设置、关闭服务器或配对设备。
+   *[other] 在上方选择“这台电脑”即可更改服务器的设置、关闭服务器或配对设备。
+}
 settings-devices-listen-on = 网络
 settings-devices-paired-devices = 已配对的设备
 settings-devices-reader-apps = 阅读器应用

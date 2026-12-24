@@ -101,6 +101,18 @@ fn a_failure_shows_its_reason_and_stop_goes_back_to_plain() {
 }
 
 #[test]
+fn the_failed_download_of_another_tier_does_not_show_if_no_file_is_missing() {
+    let mut s = screen();
+    let failed = DictionaryState::Failed {
+        message: "The download stopped: the connection was lost.".to_owned(),
+    };
+    let step = s.apply_materials(&materials(0, true, failed));
+    assert_eq!(s.materials, MaterialsView::Ready);
+    assert_eq!(progress_line(&s.materials), None);
+    assert_eq!(step, MaterialsStep::default());
+}
+
+#[test]
 fn the_question_names_the_tier_and_the_size() {
     assert_eq!(
         ask_text(ryn_library3d::Tier::Home, 84_000_000),

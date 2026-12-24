@@ -257,6 +257,18 @@ settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] The server shares the libraries of this Mac. Choose This Mac above to turn it off or to pair devices.
    *[other] The server shares the libraries of this computer. Choose This computer above to turn it off or to pair devices.
 }
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] On. Only this Mac can reach the server now.
+   *[other] On. Only this computer can reach the server now.
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] On, but sharing is paused: this Mac is on a network that you did not share on. Other devices on this network cannot reach it.
+   *[other] On, but sharing is paused: this computer is on a network that you did not share on. Other devices on this network cannot reach it.
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] Choose This Mac above to change the settings of the server, to turn it off or to pair devices.
+   *[other] Choose This computer above to change the settings of the server, to turn it off or to pair devices.
+}
 settings-devices-listen-on = Network
 settings-devices-paired-devices = Paired devices
 settings-devices-reader-apps = Reader apps

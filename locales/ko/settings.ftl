@@ -256,6 +256,18 @@ settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] 서버는 이 Mac의 서재를 공유합니다. 서버를 끄거나 기기를 페어링하려면 위에서 “이 Mac”을 선택하십시오.
    *[other] 서버는 이 컴퓨터의 서재를 공유합니다. 서버를 끄거나 기기를 페어링하려면 위에서 “이 컴퓨터”를 선택하십시오.
 }
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] 켬. 지금은 이 Mac만 서버에 접속할 수 있습니다.
+   *[other] 켬. 지금은 이 컴퓨터만 서버에 접속할 수 있습니다.
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] 켜져 있지만 공유가 일시 정지되었습니다: 이 Mac이 공유하도록 설정하지 않은 네트워크에 있습니다. 이 네트워크의 다른 기기는 이 Mac에 접속할 수 없습니다.
+   *[other] 켜져 있지만 공유가 일시 정지되었습니다: 이 컴퓨터가 공유하도록 설정하지 않은 네트워크에 있습니다. 이 네트워크의 다른 기기는 이 컴퓨터에 접속할 수 없습니다.
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] 서버 설정을 변경하거나 서버를 끄거나 기기를 페어링하려면 위에서 “이 Mac”을 선택하십시오.
+   *[other] 서버 설정을 변경하거나 서버를 끄거나 기기를 페어링하려면 위에서 “이 컴퓨터”를 선택하십시오.
+}
 settings-devices-listen-on = 네트워크
 settings-devices-paired-devices = 페어링된 기기
 settings-devices-reader-apps = 리더 앱

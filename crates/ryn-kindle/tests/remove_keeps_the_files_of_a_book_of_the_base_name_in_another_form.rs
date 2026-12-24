@@ -16,6 +16,10 @@ fn book(path: &str, uid: u32) -> KindleBook {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "APFS finds a name in any Unicode form by design"
+)]
 fn removing_the_sent_book_keeps_the_sdr_files_of_a_copied_book_of_its_base_name_in_another_form() {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");

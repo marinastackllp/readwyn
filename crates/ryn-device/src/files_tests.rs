@@ -226,6 +226,10 @@ fn the_folders_of_a_device_find_a_name_in_another_letter_case() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "APFS finds a name in any Unicode form by design"
+)]
 fn a_name_beside_a_book_in_another_form_is_not_taken_from_another_book_of_that_form() {
     let dir = tempfile::tempdir().unwrap();
     let composed = dir.path().join("Caf\u{e9}.mobi");
@@ -271,6 +275,10 @@ fn a_name_beside_a_lone_book_is_found_in_another_form_and_letter_case() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "APFS finds a name in any Unicode form by design"
+)]
 fn a_stored_name_byte_for_byte_goes_before_another_unicode_form() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("Caf\u{e9}.mobi"), b"composed").unwrap();

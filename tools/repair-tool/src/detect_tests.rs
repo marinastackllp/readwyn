@@ -459,3 +459,12 @@ fn a_repair_fails_only_if_a_fetch_shows_that_main_does_not_hold_its_landing() {
     git_in(&repo, &["update-ref", "refs/remotes/origin/main", &old]);
     assert_eq!(find(), State::Open, "the fetched main does not hold it");
 }
+
+#[test]
+fn a_run_makes_its_tree_again_after_a_person_deleted_the_folder() {
+    let (_dir, repo, _store) = clone_and_store();
+    let tree = tree_at(&repo, "tree", "HEAD").expect("the first tree");
+    std::fs::remove_dir_all(&tree).expect("delete");
+    let again = tree_at(&repo, "tree", "HEAD").expect("the tree again");
+    assert!(again.join("README.md").exists());
+}

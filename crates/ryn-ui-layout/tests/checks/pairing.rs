@@ -522,3 +522,48 @@ fn the_open_menu_of_it_can_ends_near_the_foot_of_the_sheet() {
         "{menu:?} {sheet:?}"
     );
 }
+
+struct RefusesCodes {
+    codes: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+impl ryn_api::PartialBackend for RefusesCodes {
+    fn connection(&self) -> ryn_api::ApiResult<Connection> {
+        Ok(needs_pairing(LinkState::NeedsPairing, None))
+    }
+    fn pair_with_code(&self, code: &str) -> ryn_api::ApiResult<Connection> {
+        self.codes.lock().unwrap().push(code.to_owned());
+        Err(ryn_api::ApiError::other("The code is not right."))
+    }
+}
+
+#[test]
+fn return_after_the_sixth_digit_starts_no_second_pairing() {
+    let mut cx = TestAppContext::single();
+    let codes = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let backend = Arc::new(RefusesCodes {
+        codes: codes.clone(),
+    });
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let (_view, vcx) = cx
+        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Devices, window, cx));
+    vcx.simulate_resize(size(px(780.), px(900.)));
+    settle(vcx);
+    // The test runs the call of the backend only after the last key of one `simulate_keystrokes`.
+    vcx.simulate_keystrokes("4 8 2 9 1 3 enter");
+    settle(vcx);
+    assert_eq!(*codes.lock().unwrap(), ["482913"]);
+    vcx.simulate_keystrokes("enter 4 8 enter");
+    settle(vcx);
+    assert_eq!(
+        *codes.lock().unwrap(),
+        ["482913"],
+        "a code without 6 digits"
+    );
+    vcx.simulate_keystrokes("2 9 1 4");
+    settle(vcx);
+    assert_eq!(*codes.lock().unwrap(), ["482913", "482914"]);
+}

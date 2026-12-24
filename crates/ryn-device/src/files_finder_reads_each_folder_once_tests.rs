@@ -165,6 +165,10 @@ fn fix_a_finder_gives_the_files_for_a_write_that_found_device_file_gives() {
 
 #[test]
 #[cfg_attr(windows, ignore = "NTFS finds a name in any letter case by design")]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "APFS of macOS finds a name in any letter case by design"
+)]
 fn fix_a_finder_finds_the_files_that_the_step_wrote() {
     let root = tempfile::tempdir().unwrap();
     let books = root.path().join("books");

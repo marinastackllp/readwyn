@@ -167,6 +167,10 @@ library3d-entered = 3D library, { $tier }, { $books }. The arrow keys go from bo
 library3d-entered-card = 3D library, { $tier }, { $books }. A card shows over the library: Return or Escape closes it. Then the arrow keys go from book to book and from shelf to shelf, and Escape goes back to the library.
 # What a screen reader says when a card of the 3D library closes.
 library3d-card-closed = The card is closed. Escape goes back to the library.
+# The same when another card shows after it.
+library3d-card-closed-next = The card is closed. Another card shows: Escape closes it.
+# The same when no other card shows, but a book is out of its shelf.
+library3d-card-closed-book = The card is closed. Escape puts the book back.
 # The names of the keys on the key caps and for a screen reader. The key that takes out a
 # book is "Return" on a Mac and has the name of ui-key-enter on Windows and Linux.
 library3d-key-return = { $system ->

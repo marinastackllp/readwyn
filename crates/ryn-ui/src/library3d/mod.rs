@@ -140,6 +140,15 @@ struct Moving {
     then: Option<usize>,
 }
 
+impl Moving {
+    fn end(&self) -> Pose {
+        match &self.transition {
+            Transition::Glide(g) => g.pose_at(g.duration()),
+            Transition::Fade(f) => f.to,
+        }
+    }
+}
+
 struct Loaded {
     library: Library3d,
     scene: ryn_render3d::Scene,
@@ -244,6 +253,13 @@ impl Library3dView {
                 this.keys = Input::default();
                 cx.notify();
             }
+        }));
+        subscriptions.push(cx.on_focus_lost(window, |_, window, cx| {
+            // GPUI calls this inside the draw, where a notify asks for no frame.
+            cx.defer_in(window, |this, _, cx| {
+                this.take_focus();
+                cx.notify();
+            });
         }));
         let focus = cx.focus_handle().tab_stop(true);
         window.focus(&focus);

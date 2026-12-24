@@ -841,11 +841,8 @@ pub fn windows_clippy_within(
     }
     let errors = ended.text.lines().any(|l| l.starts_with("error"));
     let reached = ended.text.lines().any(|l| l.starts_with("sync: "));
-    if let Some(line) = parse::machine_fault(&ended.text) {
-        not_run(
-            &mut outcome,
-            Why::machine(format!("the machine failed: {line}")),
-        );
+    if let Some(why) = machine_failed(&ended) {
+        not_run(&mut outcome, why);
         return outcome;
     }
     if !reached && errors {
@@ -1381,6 +1378,11 @@ pub(crate) fn diagnostics_or_tail(ended: &Ended) -> Vec<String> {
     } else {
         found
     }
+}
+
+pub(crate) fn machine_failed(ended: &Ended) -> Option<Why> {
+    parse::machine_fault(&ended.text)
+        .map(|line| Why::machine(format!("the machine failed: {line}")))
 }
 
 pub(crate) fn tail(ended: &Ended, count: usize) -> String {

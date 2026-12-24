@@ -62,13 +62,7 @@ fn each_test_that_checks_for_the_superuser_runs_as_a_normal_user() {
         .iter()
         .filter(|f| f.ends_with(".rs") && (f.starts_with("crates/") || f.starts_with("tools/")))
         .filter(|f| !f.starts_with("tools/repo-rules/"))
-        .filter_map(|f| {
-            let source = read(&root, f);
-            let marked = source.contains("#[test]")
-                && daily::SUPERUSER_WORDS.iter().any(|w| source.contains(w));
-            marked.then(|| daily::superuser_tests(f, &source))
-        })
-        .flatten()
+        .flat_map(|f| daily::superuser_tests(f, &read(&root, f)))
         .collect();
     assert!(
         !names.is_empty(),

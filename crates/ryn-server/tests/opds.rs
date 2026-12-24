@@ -855,15 +855,16 @@ fn a_missing_cover_file_is_not_found_and_an_error_tells_no_detail() {
     std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o000);
     std::fs::set_permissions(&cover, perms).unwrap();
     let path = format!("/opds/{}/books/{}/cover", env.library.0, book.0);
-    // Root reads a file of mode 000 (a test run in a container).
-    if std::fs::File::open(&cover).is_err() {
-        let answer = get(env.address(), &path, auth);
-        assert_eq!(answer.status, 500);
-        assert_eq!(
-            answer.text(),
-            "The catalogue could not answer this request. Try again."
-        );
+    if std::fs::File::open(&cover).is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who reads a file without permission");
+        return;
     }
+    let answer = get(env.address(), &path, auth);
+    assert_eq!(answer.status, 500);
+    assert_eq!(
+        answer.text(),
+        "The catalogue could not answer this request. Try again."
+    );
     let mut perms = std::fs::metadata(&cover).unwrap().permissions();
     std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o644);
     std::fs::set_permissions(&cover, perms).unwrap();

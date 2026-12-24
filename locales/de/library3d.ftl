@@ -125,6 +125,8 @@ library3d-back-label = Bibliothek
 library3d-entered = 3D-Bibliothek, { $tier }, { $books }. Die Pfeiltasten führen von Buch zu Buch und von Regalbrett zu Regalbrett. L sagt dir, wo du bist. Esc führt zurück zur Bibliothek.
 library3d-entered-card = 3D-Bibliothek, { $tier }, { $books }. Über der Bibliothek erscheint eine Karte: Die Eingabetaste oder Esc schließt sie. Danach führen die Pfeiltasten von Buch zu Buch und von Regalbrett zu Regalbrett, und Esc führt zurück zur Bibliothek.
 library3d-card-closed = Die Karte ist geschlossen. Esc führt zurück zur Bibliothek.
+library3d-card-closed-next = Die Karte ist geschlossen. Eine weitere Karte erscheint: Esc schließt sie.
+library3d-card-closed-book = Die Karte ist geschlossen. Esc stellt das Buch zurück.
 library3d-key-return = { $system ->
     [mac] Eingabe
    *[other] Eingabe

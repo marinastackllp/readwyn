@@ -2,6 +2,8 @@
 //! Code (`.claude/settings.json`) passes the call, and `verdict` gives the rule that it
 //! breaks.
 
+mod shell;
+
 use serde_json::Value;
 
 pub struct Call<'a> {
@@ -13,11 +15,11 @@ pub struct Call<'a> {
 pub const READER: &str = "clean-room-reader";
 
 const OTHER_SOURCES: [&str; 8] = [
-    "github.com/kovidgoyal/",
-    "raw.githubusercontent.com/kovidgoyal/",
-    "codeload.github.com/kovidgoyal/",
+    "kovidgoyal/",
     "kiwidude68/calibre_plugins",
     "gitlab.freedesktop.org/poppler",
+    "gitlab.freedesktop.org:poppler",
+    "gitlab.freedesktop.org/api/v4/projects/poppler",
     "anongit.freedesktop.org/git/poppler",
     "code.calibre-ebook.com",
     "download.calibre-ebook.com/",
@@ -39,7 +41,11 @@ const INPUT_TOOLS: [&str; 4] = ["xdotool", "ydotool", "cliclick", "wtype"];
 pub fn verdict(call: &Call) -> Option<String> {
     let reader = call.agent_type == Some(READER);
     match call.tool {
-        "Bash" => bash(call.input["command"].as_str().unwrap_or_default(), reader),
+        "Bash" => bash(
+            call.input["command"].as_str().unwrap_or_default(),
+            reader,
+            false,
+        ),
         "WebFetch" => {
             let url = call.input["url"].as_str().unwrap_or_default();
             (!reader).then(|| other_source(url)).flatten()
@@ -63,17 +69,37 @@ pub fn verdict(call: &Call) -> Option<String> {
     }
 }
 
-const FETCHERS: [&str; 8] = ["curl", "wget", "git", "gh", "svn", "hg", "pip", "pip3"];
+const FETCHERS: [&str; 6] = ["curl", "wget", "svn", "hg", "pip", "pip3"];
 
-fn commands(command: &str) -> Vec<(&str, Vec<&str>)> {
-    command
-        .split([';', '&', '|', '(', ')', '\n'])
-        .filter_map(|part| {
-            let words: Vec<&str> = part.split_whitespace().collect();
-            let at = program_index(&words)?;
-            Some((words[at], words[at + 1..].to_vec()))
-        })
-        .collect()
+const GIT_FETCHERS: [&str; 9] = [
+    "archive",
+    "clone",
+    "config",
+    "fetch",
+    "ls-remote",
+    "pull",
+    "remote",
+    "submodule",
+    "subtree",
+];
+
+fn fetches(program: &str, args: &[&str]) -> bool {
+    match program {
+        "git" => git_command(args).is_some_and(|(command, _)| GIT_FETCHERS.contains(&command)),
+        "gh" => !matches!(
+            args,
+            [
+                "pr" | "issue" | "release",
+                "create" | "edit" | "comment" | "review" | "close",
+                ..
+            ]
+        ),
+        _ => FETCHERS.contains(&program),
+    }
+}
+
+fn name(program: &str) -> &str {
+    program.rsplit('/').next().unwrap_or(program)
 }
 
 const WRAPPERS: [&str; 12] = [
@@ -91,14 +117,18 @@ const WRAPPERS: [&str; 12] = [
     "caffeinate",
 ];
 
+const KEYWORDS: [&str; 9] = [
+    "if", "then", "elif", "else", "while", "until", "do", "!", "{",
+];
+
 fn program_index(words: &[&str]) -> Option<usize> {
     let mut at = 0;
     while let Some(word) = words.get(at) {
-        if word.contains('=') && !word.starts_with('-') {
+        if word.contains('=') && !word.starts_with('-') || KEYWORDS.contains(word) {
             at += 1;
             continue;
         }
-        let wrapper = word.rsplit('/').next().unwrap_or(word);
+        let wrapper = name(word);
         if !WRAPPERS.contains(&wrapper) {
             return Some(at);
         }
@@ -132,31 +162,30 @@ fn program_index(words: &[&str]) -> Option<usize> {
     None
 }
 
-fn inner_scripts(command: &str) -> Vec<&str> {
-    let bytes = command.as_bytes();
+const TAKES_A_SCRIPT: [&str; 9] = [
+    "sh", "bash", "zsh", "dash", "ksh", "fish", "su", "script", "flock",
+];
+
+fn inner_scripts(words: &[&str], here_documents: &[String]) -> Vec<String> {
     let mut scripts = Vec::new();
-    let mut at = 0;
-    while let Some(found) = command[at..].find(['\'', '"']) {
-        let open = at + found;
-        let quote = bytes[open];
-        let mut close = open + 1;
-        while close < bytes.len() && !(bytes[close] == quote && bytes[close - 1] != b'\\') {
-            close += 1;
-        }
-        let before = &command[..open];
-        let word = before
-            .trim_end()
-            .rsplit(char::is_whitespace)
-            .next()
-            .unwrap_or_default();
-        let shell_option = word.len() >= 2
-            && word.starts_with('-')
-            && word.ends_with('c')
-            && word[1..].chars().all(|c| c.is_ascii_alphabetic());
-        if before.ends_with(char::is_whitespace) && (shell_option || word == "eval") {
-            scripts.push(&command[open + 1..close.min(command.len())]);
-        }
-        at = (close + 1).min(command.len());
+    if let Some(at) = program_index(words)
+        && words[at] == "eval"
+    {
+        scripts.push(words[at + 1..].join(" "));
+    }
+    if let Some(shell) = words.iter().position(|w| TAKES_A_SCRIPT.contains(&name(w))) {
+        let is_script_option = |option: &str| {
+            option.strip_prefix('-').is_some_and(|letters| {
+                letters.ends_with('c') && letters.chars().all(|c| c.is_ascii_alphabetic())
+            })
+        };
+        let pairs = words[shell..].windows(2);
+        scripts.extend(
+            pairs
+                .filter(|p| is_script_option(p[0]))
+                .map(|p| p[1].to_owned()),
+        );
+        scripts.extend_from_slice(here_documents);
     }
     scripts
 }
@@ -218,7 +247,7 @@ fn gh_rule(args: &[&str]) -> Option<String> {
             }
         }
     }
-    let endpoint = endpoint.unwrap_or_default().trim_matches(['\'', '"']);
+    let endpoint = endpoint.unwrap_or_default();
     merges_on_github(endpoint, writes, args).then(merge_rule)
 }
 
@@ -245,9 +274,9 @@ fn merges_on_github(endpoint: &str, writes: bool, args: &[&str]) -> bool {
 fn http_rule(program: &str, args: &[&str]) -> Option<String> {
     let endpoint = args
         .iter()
-        .map(|a| a.trim_matches(['\'', '"']))
+        .copied()
         .find(|a| a.contains("api.github.com") || a.contains("/repos/"))?;
-    let method = |m: &str| !m.trim_matches(['\'', '"']).eq_ignore_ascii_case("GET");
+    let method = |m: &str| !m.eq_ignore_ascii_case("GET");
     let mut writes = false;
     let mut words = args.iter();
     while let Some(word) = words.next() {
@@ -281,67 +310,22 @@ fn http_rule(program: &str, args: &[&str]) -> Option<String> {
     merges_on_github(path, writes, args).then(merge_rule)
 }
 
-fn redirects_to_hook(command: &str) -> bool {
-    command.match_indices('>').any(|(at, _)| {
-        let target = command[at + 1..]
-            .trim_start_matches(['>', '|', '&', ' ', '\t'])
-            .split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | ')'))
-            .next()
-            .unwrap_or_default();
-        HOOK_PATHS.iter().any(|h| target.contains(h))
-    })
-}
-
 fn hook_rule() -> String {
     "the pre-push hook of tools/land and core.hooksPath stay as `tools/land install` set them: \
      a push to main goes only through tools/land."
         .into()
 }
 
-fn sets_land_variable(command: &str) -> bool {
-    let spaced = command.replace([';', '&', '|', '(', ')', '`', '\n'], " ; ");
-    let mut at_start = true;
-    let mut last = "";
-    for word in spaced.split_whitespace() {
-        if word == ";" {
-            at_start = true;
-            last = word;
-            continue;
-        }
-        let bare = word.trim_matches(['\'', '"']);
-        if word.starts_with(['\'', '"']) && matches!(last, "-c" | "eval") {
-            at_start = true;
-        }
-        last = word;
-        if !at_start {
-            continue;
-        }
-        if let Some(rest) = bare.strip_prefix("RYN_LAND_")
-            && rest
-                .trim_start_matches(|c: char| c.is_ascii_uppercase() || c == '_')
-                .starts_with('=')
-        {
-            return true;
-        }
-        let prefix = bare.contains('=') && !bare.starts_with('-')
-            || bare.starts_with('-')
-            || matches!(
-                bare,
-                "sudo"
-                    | "env"
-                    | "exec"
-                    | "time"
-                    | "nohup"
-                    | "command"
-                    | "export"
-                    | "declare"
-                    | "typeset"
-                    | "local"
-                    | "readonly"
-            );
-        at_start = prefix;
-    }
-    false
+fn sets_variable(words: &[&str], is_ours: impl Fn(&str) -> bool) -> bool {
+    let program = program_index(words).unwrap_or(words.len());
+    let declares = words
+        .get(program)
+        .is_some_and(|p| matches!(*p, "export" | "declare" | "typeset" | "local" | "readonly"));
+    let end = if declares { words.len() } else { program };
+    words[..end]
+        .iter()
+        .filter_map(|w| w.split_once('='))
+        .any(|(variable, _)| is_ours(variable))
 }
 
 fn git_command<'a, 'b>(args: &'b [&'a str]) -> Option<(&'a str, &'b [&'a str])> {
@@ -362,25 +346,27 @@ fn git_command<'a, 'b>(args: &'b [&'a str]) -> Option<(&'a str, &'b [&'a str])> 
 }
 
 fn git_rule(args: &[&str]) -> Option<String> {
-    let reads = args.iter().any(|a| {
+    let (command, rest) = git_command(args)?;
+    let names_hooks = |words: &[&str]| {
+        words
+            .iter()
+            .any(|w| w.to_ascii_lowercase().contains("hookspath"))
+    };
+    let reads = rest.iter().any(|a| {
         matches!(
             *a,
             "--get" | "--get-all" | "--get-regexp" | "--list" | "-l" | "--unset" | "--unset-all"
         )
     });
-    if !reads
-        && args
-            .iter()
-            .any(|a| a.to_ascii_lowercase().contains("hookspath"))
-    {
+    let options = &args[..args.len() - rest.len() - 1];
+    if names_hooks(options) || command == "config" && !reads && names_hooks(rest) {
         return Some(hook_rule());
     }
-    let (command, args) = git_command(args)?;
     if command != "push" {
         return None;
     }
     let mut positional = Vec::new();
-    let mut words = args.iter();
+    let mut words = rest.iter();
     while let Some(word) = words.next() {
         match *word {
             "--no-verify" => {
@@ -402,21 +388,40 @@ fn git_rule(args: &[&str]) -> Option<String> {
     to_main.then(land_rule)
 }
 
-fn bash(command: &str, reader: bool) -> Option<String> {
-    if let Some(rule) = inner_scripts(command)
-        .into_iter()
-        .find_map(|script| bash(script, reader))
-    {
-        return Some(rule);
-    }
-    let wrapped = command.trim_start().starts_with("tools/readwyn-");
-    let commands = commands(command);
-    let name = |program: &str| program.rsplit('/').next().unwrap_or(program).to_owned();
-    if !wrapped
-        && ["RYN_WINDOW_TESTS=", "RYN_CAPTURE="]
+fn is_vm_tool(program: &str) -> bool {
+    program
+        .rsplit_once('/')
+        .is_some_and(|(folder, tool)| name(folder) == "tools" && tool.starts_with("readwyn-"))
+}
+
+fn bash(text: &str, reader: bool, in_a_vm: bool) -> Option<String> {
+    let shell::Script {
+        commands,
+        here_documents,
+    } = shell::parse(text);
+    let commands: Vec<(Vec<&str>, &[String])> = commands
+        .iter()
+        .map(|c| {
+            let words = c.words.iter().map(String::as_str).collect();
+            (words, c.redirects.as_slice())
+        })
+        .collect();
+    let runs_in_a_vm =
+        |words: &[&str]| in_a_vm || program_index(words).is_some_and(|at| is_vm_tool(words[at]));
+    for (words, _) in &commands {
+        if let Some(rule) = inner_scripts(words, &here_documents)
             .iter()
-            .any(|v| command.contains(v))
-    {
+            .find_map(|script| bash(script, reader, runs_in_a_vm(words)))
+        {
+            return Some(rule);
+        }
+    }
+    let sets = |is_ours: fn(&str) -> bool| {
+        commands
+            .iter()
+            .any(|(words, _)| sets_variable(words, is_ours))
+    };
+    if !in_a_vm && sets(|v| matches!(v, "RYN_WINDOW_TESTS" | "RYN_CAPTURE")) {
         return Some(
             "RYN_WINDOW_TESTS and RYN_CAPTURE open windows: never set them on the host. Run \
              `tools/readwyn-vm test` or `tools/readwyn-vm capture` \
@@ -424,22 +429,28 @@ fn bash(command: &str, reader: bool) -> Option<String> {
                 .into(),
         );
     }
-    if sets_land_variable(command) {
+    if sets(|v| v.starts_with("RYN_LAND_")) {
         return Some(
             "the variables RYN_LAND_* belong to tools/land and its tests: run `tools/land` \
              without them."
                 .into(),
         );
     }
-    if HOOK_PATHS.iter().any(|h| command.contains(h))
-        && (redirects_to_hook(command)
-            || commands
-                .iter()
-                .any(|(p, _)| WRITERS.contains(&name(p).as_str())))
+    let names_a_hook = |text: &str| HOOK_PATHS.iter().any(|h| text.contains(h));
+    if names_a_hook(text)
+        && commands.iter().any(|(words, redirects)| {
+            program_index(words).is_some_and(|at| WRITERS.contains(&name(words[at])))
+                || redirects
+                    .iter()
+                    .any(|r| r.starts_with('>') && names_a_hook(r))
+        })
     {
         return Some(hook_rule());
     }
-    for (program, args) in &commands {
+    for (words, redirects) in &commands {
+        let at = program_index(words).unwrap_or(words.len());
+        let program = words.get(at).copied().unwrap_or_default();
+        let args = words.get(at + 1..).unwrap_or_default();
         let program_name = name(program);
         if program_name == "git"
             && let Some(rule) = git_rule(args)
@@ -451,12 +462,12 @@ fn bash(command: &str, reader: bool) -> Option<String> {
         {
             return Some(rule);
         }
-        if matches!(program_name.as_str(), "curl" | "wget")
-            && let Some(rule) = http_rule(&program_name, args)
+        if matches!(program_name, "curl" | "wget")
+            && let Some(rule) = http_rule(program_name, args)
         {
             return Some(rule);
         }
-        if !wrapped
+        if !in_a_vm
             && program_name == "cargo"
             && args
                 .windows(2)
@@ -469,7 +480,7 @@ fn bash(command: &str, reader: bool) -> Option<String> {
                     .into(),
             );
         }
-        if !wrapped && INPUT_TOOLS.contains(&program_name.as_str()) {
+        if !in_a_vm && INPUT_TOOLS.contains(&program_name) {
             return Some(
                 "do not send clicks or keystrokes to the host: a task with synthetic input runs \
                  in a VM (tools/readwyn-vm, tools/readwyn-linux, tools/readwyn-windows)."
@@ -495,29 +506,36 @@ fn bash(command: &str, reader: bool) -> Option<String> {
             );
         }
         if !reader
-            && FETCHERS.contains(&program_name.as_str())
+            && fetches(program_name, args)
             && let Some(rule) = args.iter().find_map(|a| other_source(a))
         {
             return Some(rule);
         }
-        if !reader && let Some(rule) = args.iter().find_map(|a| installed_source(a)) {
+        let paths = || {
+            args.iter()
+                .copied()
+                .chain(redirects.iter().map(String::as_str))
+                .chain(here_documents.iter().map(String::as_str))
+                .flat_map(str::split_whitespace)
+        };
+        if !reader && let Some(rule) = paths().find_map(installed_source) {
             return Some(rule);
         }
-        if let Some(rule) = std::iter::once(program).chain(args).find_map(|a| device(a)) {
+        if let Some(rule) = std::iter::once(program).chain(paths()).find_map(device) {
             return Some(rule);
         }
     }
-    let words: Vec<&str> = commands
+    let runs_gpu_tests = |words: &[&str]| {
+        let has = |w: &str| words.contains(&w);
+        has("test")
+            && (GPU_CRATES.iter().any(|c| has(c)) || has("--workspace"))
+            && !GPU_CRATES
+                .iter()
+                .all(|c| words.windows(2).any(|p| p[0] == "--exclude" && p[1] == *c))
+    };
+    if commands
         .iter()
-        .flat_map(|(p, a)| std::iter::once(*p).chain(a.iter().copied()))
-        .collect();
-    let has = |w: &str| words.contains(&w);
-    if wrapped
-        && has("test")
-        && (GPU_CRATES.iter().any(|c| has(c)) || has("--workspace"))
-        && !GPU_CRATES
-            .iter()
-            .all(|c| words.windows(2).any(|p| p[0] == "--exclude" && p[1] == *c))
+        .any(|(words, _)| runs_in_a_vm(words) && runs_gpu_tests(words))
     {
         return Some(format!(
             "do not run the GPU tests ({}) in a Linux or Windows container or VM: they render \
@@ -546,6 +564,7 @@ fn pulumi(program: &str, args: &[&str]) -> Option<String> {
 }
 
 fn other_source(text: &str) -> Option<String> {
+    let text = text.to_ascii_lowercase();
     OTHER_SOURCES.iter().find(|s| text.contains(*s)).map(|s| {
         format!(
             "clean-room rule: {s} is source code of a project that Readwyn re-implements. Only \

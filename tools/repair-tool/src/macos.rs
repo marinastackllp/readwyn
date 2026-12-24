@@ -10,7 +10,9 @@ use ryn_land::lease::OWNER_CLOSED;
 use ryn_land::macos::space::{Space, Where, make_space};
 
 use crate::cut::Parts;
-use crate::detectors::{Context, Outcome, diagnostics_or_tail, journeys, part, tail};
+use crate::detectors::{
+    Context, Outcome, diagnostics_or_tail, journeys, machine_failed, part, tail,
+};
 use crate::finding::{Kind, Observation, Why, last_lines};
 use crate::parse;
 use crate::run::{self, Ended};
@@ -77,17 +79,23 @@ pub const DISK_COMMAND: &str = "tools/land macos-space";
 
 const MARKER: &str = "~/readwyn-check/tree/.repair-commit";
 
-pub static CLIPPY: LazyLock<String> =
-    LazyLock::new(|| format!("cd ~/readwyn-check/tree && {}", ryn_land::macos::CLIPPY));
+pub static CLIPPY_AND_APP: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "cd ~/readwyn-check/tree && {} && {}",
+        ryn_land::macos::CLIPPY,
+        ryn_land::macos::BUILD_APP
+    )
+});
 
-/// `cargo fetch` has no `--target`: the test `linux_dependencies` of `ryn-core` reads the crates of
-/// Linux offline.
-/// Without the 3D assets, `the_floor_is_darker_at_the_foot_of_each_thing` of `ryn-scene3d` fails.
+/// Without these steps, tests fail in `ryn-core` (the crates of Linux: `fetch` has no `--target`),
+/// `ryn-formats` (`7zz`), `ryn-tts` (espeak-ng), and `ryn-scene3d` (the 3D assets).
 fn finish_tree(commit: &str) -> String {
     format!(
         "mkdir -p ~/readwyn-check/dot-tools \
          && ln -sfn ~/readwyn-check/dot-tools ~/readwyn-check/tree/.tools \
-         && (cd ~/readwyn-check/tree && cargo +1.97.0 fetch && tools/fetch-tools && tools/fetch-library3d-assets) \
+         && (cd ~/readwyn-check/tree \
+         && (command -v 7zz >/dev/null || brew install -q sevenzip) \
+         && cargo +1.97.0 fetch && cargo +1.97.0 run -q -p espeak-build && tools/fetch-tools && tools/fetch-library3d-assets) \
          && echo {commit} > {MARKER}"
     )
 }
@@ -110,7 +118,7 @@ fn private_unpack(commit: &str) -> String {
 
 /// With debug information and incremental files, the tests filled 34 GiB of the 41 GiB free in the
 /// VM; without them, 19 GiB.
-const TEST: &str = "cd ~/readwyn-check/tree && CARGO_TARGET_DIR=$HOME/readwyn-check/target/repair-tests CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo +1.97.0 test";
+const TEST: &str = "cd ~/readwyn-check/tree && CARGO_TARGET_DIR=$HOME/readwyn-check/target/repair-tests RYN_REQUIRE_ALL=1 READWYN_ESPEAK=$HOME/readwyn-check/dot-tools/espeak/out/espeak-ng READWYN_ESPEAK_DATA=$HOME/readwyn-check/dot-tools/espeak/out CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo +1.97.0 test";
 
 const REMOVE_TEST_TARGET: &str = "rm -rf ~/readwyn-check/target/repair-tests";
 
@@ -281,7 +289,9 @@ pub fn macos_within(
         context, "clippy", PART_LIMIT, PART_LIMIT, deadline, host_full,
     ) {
         Err(Taken::Closed) => closed = true,
-        Err(Taken::Not(why)) => part.not_run("macos-clippy", "macos", "clippy", &CLIPPY, &why),
+        Err(Taken::Not(why)) => {
+            part.not_run("macos-clippy", "macos", "clippy", &CLIPPY_AND_APP, &why)
+        }
         Ok(hold) => {
             claimed = true;
             closed = hold.join_into(&mut part, clippy(&hold));
@@ -395,7 +405,7 @@ pub fn disk_outcome(space: Space, outcome: &mut Outcome) -> Result<(), Why> {
 fn clippy(hold: &Hold) -> Outcome {
     let mut outcome = Outcome::default();
     let not_run = |outcome: &mut Outcome, why: &Why| {
-        outcome.not_run("macos-clippy", "macos", "clippy", &CLIPPY, why);
+        outcome.not_run("macos-clippy", "macos", "clippy", &CLIPPY_AND_APP, why);
     };
     let space = hold.space();
     if let Err(why) = disk_outcome(space, &mut outcome) {
@@ -420,9 +430,19 @@ fn clippy(hold: &Hold) -> Outcome {
     match parse::status(&clippy.text) {
         Some(status) => {
             if status != 0 {
+                if let Some(why) = machine_failed(&clippy) {
+                    not_run(&mut outcome, &why);
+                    return outcome;
+                }
                 outcome.found.push(
-                    Observation::new("macos-clippy", Kind::Fault, "macos", "clippy", &CLIPPY)
-                        .with_output(diagnostics_or_tail(&clippy)),
+                    Observation::new(
+                        "macos-clippy",
+                        Kind::Fault,
+                        "macos",
+                        "clippy",
+                        &CLIPPY_AND_APP,
+                    )
+                    .with_output(diagnostics_or_tail(&clippy)),
                 );
             }
             outcome
@@ -455,6 +475,10 @@ fn tests(hold: &Hold, group: &str, packages: &[&str], command: &str) -> Outcome 
     match parse::status(&build.text) {
         Some(0) => {}
         Some(_) => {
+            if let Some(why) = machine_failed(&build) {
+                not_run(&mut outcome, &why);
+                return outcome;
+            }
             outcome.found.push(
                 Observation::new("macos-tests", Kind::Fault, "macos", &run_name, command)
                     .with_output(diagnostics_or_tail(&build)),
@@ -521,10 +545,20 @@ fn test_results(command: &str, run_name: &str, text: &str, status: i32, own: &[S
                 .with_output(ryn_test_rules::log::test_output(text, test)),
         );
     }
-    if status != 0 && failed.is_empty() {
+    let mut crashed = Vec::new();
+    if status != 0 {
+        for (binary, lines) in ryn_test_rules::log::crashed_binaries(text) {
+            crashed.push(format!("a crash of the test binary {binary}:"));
+            crashed.extend(last_lines(&lines.join("\n"), 40));
+        }
+        if crashed.is_empty() && failed.is_empty() {
+            crashed = last_lines(text, 40);
+        }
+    }
+    if !crashed.is_empty() {
         outcome.found.push(
             Observation::new("macos-tests", Kind::Fault, "macos", run_name, command)
-                .with_output(last_lines(text, 40)),
+                .with_output(crashed),
         );
     }
     let mut passed = ryn_test_rules::log::passed_tests(text);
@@ -843,7 +877,7 @@ impl<'a> Hold<'a> {
         match parse::status(&send.text) {
             Some(0) => Ok(()),
             Some(_) => Err(Why::machine(format!(
-                "the send of the tree to the macOS VM failed (the unpack, cargo fetch, tools/fetch-tools, or tools/fetch-library3d-assets): {}",
+                "the send of the tree to the macOS VM failed (the unpack, brew install sevenzip, cargo fetch, espeak-build, tools/fetch-tools, or tools/fetch-library3d-assets): {}",
                 tail(&send, 3)
             ))),
             None => Err(self.why_not_ended("the send of the tree to the macOS VM", &send)),

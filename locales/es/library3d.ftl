@@ -127,6 +127,8 @@ library3d-back-label = Biblioteca
 library3d-entered = Biblioteca 3D, { $tier }, { $books }. Las teclas de flecha van de libro en libro y de anaquel en anaquel. L dice dónde estás. Escape vuelve a la biblioteca.
 library3d-entered-card = Biblioteca 3D, { $tier }, { $books }. Sobre la biblioteca se muestra una tarjeta: Retorno o Escape la cierra. Después, las teclas de flecha van de libro en libro y de anaquel en anaquel, y Escape vuelve a la biblioteca.
 library3d-card-closed = La tarjeta está cerrada. Escape vuelve a la biblioteca.
+library3d-card-closed-next = La tarjeta está cerrada. Se muestra otra tarjeta: Escape la cierra.
+library3d-card-closed-book = La tarjeta está cerrada. Escape devuelve el libro a su sitio.
 library3d-key-return = { $system ->
     [mac] Retorno
    *[other] Intro

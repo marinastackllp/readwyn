@@ -257,6 +257,18 @@ settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] De server deelt de bibliotheken van deze Mac. Kies hierboven ‘Deze Mac’ om de server uit te schakelen of apparaten te koppelen.
    *[other] De server deelt de bibliotheken van deze computer. Kies hierboven ‘Deze computer’ om de server uit te schakelen of apparaten te koppelen.
 }
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] Aan. Alleen deze Mac kan de server nu bereiken.
+   *[other] Aan. Alleen deze computer kan de server nu bereiken.
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] Aan, maar delen is gepauzeerd: deze Mac zit op een netwerk waarop je niet hebt gedeeld. Andere apparaten op dit netwerk kunnen de Mac niet bereiken.
+   *[other] Aan, maar delen is gepauzeerd: deze computer zit op een netwerk waarop je niet hebt gedeeld. Andere apparaten op dit netwerk kunnen de computer niet bereiken.
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] Kies hierboven ‘Deze Mac’ om de instellingen van de server te wijzigen, de server uit te schakelen of apparaten te koppelen.
+   *[other] Kies hierboven ‘Deze computer’ om de instellingen van de server te wijzigen, de server uit te schakelen of apparaten te koppelen.
+}
 settings-devices-listen-on = Netwerk
 settings-devices-paired-devices = Gekoppelde apparaten
 settings-devices-reader-apps = Leesapps

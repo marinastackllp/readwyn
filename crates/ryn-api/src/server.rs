@@ -377,6 +377,8 @@ impl ConnectedMacs {
     }
 }
 
+pub const CODE_LIFETIME_MS: i64 = 10 * 60 * 1000;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairingCode {
     pub code: String,
@@ -395,6 +397,10 @@ pub fn grouped(digits: &str) -> String {
 }
 
 impl PairingCode {
+    pub fn made(&self) -> Timestamp {
+        Timestamp(self.expires.0.saturating_sub(CODE_LIFETIME_MS))
+    }
+
     pub fn grouped(&self) -> String {
         grouped(&self.code)
     }

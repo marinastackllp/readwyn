@@ -377,6 +377,16 @@ fn the_last_group_of_the_tests_is_the_rest_of_the_workspace() {
     );
 }
 
+#[test]
+fn each_group_of_the_tests_fails_a_test_that_skips() {
+    let variable = format!(" {}=1 ", ryn_test_rules::REQUIRE_ALL);
+    for group in TEST_GROUPS {
+        let command = group_command(group.packages);
+        let (before, _) = command.split_once(" cargo ").expect("cargo");
+        assert!(format!("{before} ").contains(&variable), "{command}");
+    }
+}
+
 /// The `kill -TERM 0` of the watchdog must not reach the test runner. macOS has no program
 /// `setsid`.
 fn run_watched(script: &str, limit: Duration) -> (String, Duration) {
@@ -747,6 +757,63 @@ fn a_run_of_a_group_with_a_failure_confirms_only_the_tests_that_it_named() {
     );
 }
 
+#[test]
+fn a_crashed_binary_is_a_fault_of_the_run_also_if_a_test_of_another_binary_failed() {
+    let failed = |end: &str| {
+        rest_log(
+            "running 2 tests\n\
+             test tests::passes_again ... ok\n\
+             test tests::still_fails ... FAILED\n\nfailures:\n    tests::still_fails",
+            "test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.63s\n\n\
+             error: test failed, to rerun pass `-p ryn-land --lib`",
+            end,
+        )
+    };
+    let start = "     Running tests/crashed.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/crashed-0123abcd)\n\n\
+                 running 1 test\n";
+    let rerun = "error: test failed, to rerun pass `-p ryn-crash --test crashed`\n";
+    let signal = "\nCaused by:\n  process didn't exit successfully: `/Users/admin/readwyn-check/target/repair-tests/debug/deps/crashed-0123abcd` (signal: 6, SIGABRT: process abort signal)\n";
+    let end = "error: 2 targets failed:\n    `-p ryn-land --lib`\n    `-p ryn-crash --test crashed`\n\
+               ryn-repair: status 101\n";
+    let result = |word: &str, passed: u8, failed: u8| {
+        format!(
+            "test result: {word}. {passed} passed; {failed} failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n"
+        )
+    };
+    let run = "group/run";
+    let still = "ryn_land tests::still_fails";
+    for (form, crash) in [
+        ("no result", rerun.to_owned()),
+        ("a signal", format!("{rerun}{signal}")),
+        (
+            "a crash after the tests passed",
+            format!("{}{rerun}{signal}", result("ok", 1, 0)),
+        ),
+        (
+            "a crash after a test failed",
+            format!(
+                "test a_test ... FAILED\n\n{}{rerun}{signal}",
+                result("FAILED", 0, 1)
+            ),
+        ),
+    ] {
+        let log = failed(&format!("{start}{crash}{end}"));
+        let (_dir, store, tally, id) = after_a_run_of_a_group(&[], &[run, still], &[], &log, 101);
+        assert!(tally.confirmed.is_empty(), "{form}: {:?}", tally.confirmed);
+        assert!(tally.again.contains(&id(run)), "{form}: {:?}", tally.again);
+        let output = store.need(&id(run)).expect("record").output.join("\n");
+        assert!(
+            output.starts_with("a crash of the test binary crashed:"),
+            "{form}: {output}"
+        );
+        assert!(!output.contains("still_fails"), "{form}: {output}");
+    }
+    let log = failed("error: 1 target failed:\n    `-p ryn-land --lib`\nryn-repair: status 101\n");
+    let (_dir, _store, tally, id) = after_a_run_of_a_group(&[], &[run, still], &[], &log, 101);
+    assert_eq!(tally.confirmed, [id(run)]);
+    assert_eq!(tally.again, [id(still)]);
+}
+
 const CHILD_START: &str = "\
      Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_convert-0123abcd)
 
@@ -985,11 +1052,10 @@ fn the_build_script_of_tools_land_prints_the_line_after_clippy() {
     assert!(script.contains(ryn_land::macos::BUILD_ENDED), "{script}");
     assert!(script.contains("clippy --workspace"), "{script}");
     assert!(script.contains(ryn_land::macos::CLIPPY), "{script}");
-    assert_eq!(
-        *CLIPPY,
-        format!("cd ~/readwyn-check/tree && {}", ryn_land::macos::CLIPPY)
-    );
-    assert!(CLIPPY.contains("CARGO_INCREMENTAL=0 "), "{}", *CLIPPY);
+    let command = &*CLIPPY_AND_APP;
+    let clippy = format!("cd ~/readwyn-check/tree && {} && ", ryn_land::macos::CLIPPY);
+    assert!(command.starts_with(&clippy), "{command}");
+    assert!(clippy.contains("CARGO_INCREMENTAL=0 "), "{clippy}");
 }
 
 fn tree_home(status: u8) -> (tempfile::TempDir, String) {
@@ -1011,7 +1077,15 @@ fn tree_home(status: u8) -> (tempfile::TempDir, String) {
     ryn_test_rules::script::write(
         &bin.join("cargo"),
         &format!(
-            "#!/bin/sh\npwd -P > \"$HOME/cargo-call\"\necho \"$*\" >> \"$HOME/cargo-call\"\nexit {status}\n"
+            "#!/bin/sh\npwd -P >> \"$HOME/cargo-call\"\necho \"$*\" >> \"$HOME/cargo-call\"\n\
+             case \"$*\" in *fetch) exit {status};; esac\n"
+        ),
+    );
+    ryn_test_rules::script::write(
+        &bin.join("brew"),
+        &format!(
+            "#!/bin/sh\necho \"$*\" >> \"$HOME/brew-call\"\nln -s /bin/sh '{}'\n",
+            bin.join("7zz").display()
         ),
     );
     let path = format!(
@@ -1069,6 +1143,39 @@ fn the_tree_of_the_tests_gets_the_crates_of_every_target() {
 }
 
 #[test]
+fn a_vm_without_7zz_gets_it_one_time_and_each_tree_makes_its_espeak_ng() {
+    let (home, path) = tree_home(0);
+    let bin = home.path().join("bin");
+    for name in ["sh", "mkdir", "ln", "touch"] {
+        let program = std::env::split_paths(&path)
+            .map(|dir| dir.join(name))
+            .find(|program| program.is_file())
+            .expect(name);
+        std::os::unix::fs::symlink(program, bin.join(name)).expect("link");
+    }
+    for _ in 0..2 {
+        let out = run_finish_tree(home.path(), &bin.to_string_lossy());
+        assert!(out.status.success(), "{out:?}");
+    }
+    let read = |name: &str| std::fs::read_to_string(home.path().join(name)).expect(name);
+    assert_eq!(read("brew-call"), "install -q sevenzip\n");
+    let calls = read("cargo-call");
+    assert_eq!(
+        calls.matches("run -q -p espeak-build\n").count(),
+        2,
+        "{calls}"
+    );
+    let command = group_command(&[]);
+    assert!(
+        command.contains(
+            " READWYN_ESPEAK=$HOME/readwyn-check/dot-tools/espeak/out/espeak-ng \
+             READWYN_ESPEAK_DATA=$HOME/readwyn-check/dot-tools/espeak/out "
+        ),
+        "{command}"
+    );
+}
+
+#[test]
 fn a_failed_fetch_of_the_crates_writes_no_marker() {
     let (home, path) = tree_home(101);
     let out = run_finish_tree(home.path(), &path);
@@ -1116,6 +1223,96 @@ fn the_private_files_of_a_commit_unpack_into_the_store_of_the_vm() {
         .map(|e| e.expect("entry").file_name())
         .collect();
     assert_eq!(names, ["c1"]);
+}
+
+fn vm_that_answers(dir: &Path, step: &str, answer: &str) -> Context {
+    std::fs::create_dir_all(dir.join("logs")).expect("logs");
+    let file = dir.join(ryn_test_rules::private::COMMIT_FILE);
+    std::fs::create_dir_all(file.parent().expect("parent")).expect("tools");
+    std::fs::write(file, "0".repeat(40)).expect("commit");
+    std::fs::write(dir.join("answer"), answer).expect("answer");
+    let fake = dir.join("dc-lease");
+    ryn_test_rules::script::write(
+        &fake,
+        &format!(
+            "#!/bin/sh\ncase \"$*\" in\n\
+             *ryn-disk*) printf 'ryn-disk: free 99999999\\nryn-disk: now 1\\nryn-disk: end\\n';;\n\
+             *'{step}'*) cat '{}'; exit;;\n\
+             *'cat {MARKER}'*) echo c1;;\nesac\necho '{}0'\n",
+            dir.join("answer").display(),
+            parse::STATUS_LINE
+        ),
+    );
+    Context {
+        dc_lease: fake.to_string_lossy().into_owned(),
+        ..context(dir)
+    }
+}
+
+fn hold_of(context: &Context) -> Hold<'_> {
+    let mut hold = spent_hold(context);
+    hold.start = Instant::now();
+    hold
+}
+
+fn only_not_run_of_the_machine(outcome: &Outcome, id: &str, line: &str) {
+    let ids: Vec<String> = outcome.found.iter().map(Observation::id).collect();
+    assert_eq!(ids, [id]);
+    let found = &outcome.found[0];
+    assert_eq!(found.cause, Some(crate::finding::Cause::Machine));
+    assert!(found.output.join("\n").contains(line), "{found:?}");
+    assert_eq!(
+        outcome.passed,
+        [Pass::these(DISK.0, "macos", vec![DISK.1.into()])]
+    );
+}
+
+#[test]
+fn a_clippy_that_cannot_download_a_crate_is_not_run_and_no_fault_of_the_code() {
+    let dir = tempfile::tempdir().expect("temp");
+    let line = "error: failed to download from `https://static.crates.io/crates/x/1.0.0/download`";
+    let context = vm_that_answers(
+        dir.path(),
+        "clippy --workspace",
+        &format!(
+            "{line}\n\nCaused by:\n  [6] Could not resolve host: static.crates.io\n\
+             ryn-land: the build ended with status 101\nryn-repair: status 101\n"
+        ),
+    );
+    let outcome = clippy(&hold_of(&context));
+    only_not_run_of_the_machine(&outcome, "macos-clippy-clippy-macos-not-run", line);
+}
+
+#[test]
+fn a_build_of_the_tests_on_a_full_disk_is_not_run_and_no_fault_of_the_code() {
+    let dir = tempfile::tempdir().expect("temp");
+    let line = "error: failed to write x.rmeta: No space left on device (os error 28)";
+    let context = vm_that_answers(
+        dir.path(),
+        "--no-run",
+        &format!("   Compiling x v1.0.0\n{line}\nryn-repair: status 101\n"),
+    );
+    let packages = ["ryn-core"];
+    let command = group_command(&packages);
+    let outcome = tests(&hold_of(&context), "core", &packages, &command);
+    only_not_run_of_the_machine(&outcome, "macos-tests-core-run-macos-not-run", line);
+}
+
+#[test]
+fn the_command_of_a_failed_build_of_the_app_builds_the_app() {
+    let dir = tempfile::tempdir().expect("temp");
+    let context = vm_that_answers(
+        dir.path(),
+        "clippy --workspace",
+        "    Finished `dev` profile\nerror: linking with `cc` failed: exit status: 1\n\
+         ryn-land: the build ended with status 101\nryn-repair: status 101\n",
+    );
+    let outcome = clippy(&hold_of(&context));
+    let ids: Vec<String> = outcome.found.iter().map(Observation::id).collect();
+    assert_eq!(ids, ["macos-clippy-clippy-macos"]);
+    let command = &outcome.found[0].command;
+    let steps = [ryn_land::macos::CLIPPY, ryn_land::macos::BUILD_APP].join(" && ");
+    assert!(command.ends_with(&steps), "{command}");
 }
 
 fn spent_hold(context: &Context) -> Hold<'_> {

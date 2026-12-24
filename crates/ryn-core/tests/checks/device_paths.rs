@@ -247,6 +247,10 @@ fn two_titles_that_differ_only_in_letter_case_in_one_send_get_two_files_on_the_k
 
 #[test]
 #[cfg_attr(windows, ignore = "NTFS finds a name in any letter case by design")]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "APFS of macOS finds a name in any letter case by design"
+)]
 fn a_file_that_no_library_knows_in_a_folder_of_another_letter_case_stays_on_the_kobo() {
     let env = Env::new();
     let lib = env.core.create_library("Main").unwrap().id;
@@ -285,6 +289,10 @@ fn a_file_that_no_library_knows_in_a_folder_of_another_letter_case_stays_on_the_
 /// The fault comes from `test_faults`: root reads a folder without permission.
 #[test]
 #[cfg_attr(windows, ignore = "NTFS finds a name in any letter case by design")]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "APFS of macOS finds a name in any letter case by design"
+)]
 fn a_send_stops_when_the_folder_of_the_path_does_not_read() {
     let env = Env::new();
     let lib = env.core.create_library("Main").unwrap().id;

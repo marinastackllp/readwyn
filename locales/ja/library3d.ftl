@@ -114,6 +114,8 @@ library3d-back-label = ライブラリ
 library3d-entered = 3Dライブラリ、{ $tier }、{ $books }。矢印キーで本から本へ、段から段へ移動します。Lキーで現在地を読み上げます。Escキーでライブラリに戻ります。
 library3d-entered-card = 3Dライブラリ、{ $tier }、{ $books }。ライブラリの上にカードが表示されています。ReturnキーまたはEscキーで閉じます。その後は、矢印キーで本から本へ、段から段へ移動し、Escキーでライブラリに戻ります。
 library3d-card-closed = カードを閉じました。Escキーでライブラリに戻ります。
+library3d-card-closed-next = カードを閉じました。別のカードが表示されています。Escキーで閉じます。
+library3d-card-closed-book = カードを閉じました。Escキーで本を戻します。
 library3d-key-return = { $system ->
     [mac] Return
    *[other] Enter

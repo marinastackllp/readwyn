@@ -223,9 +223,9 @@ fn checks(
     tip: &str,
     documents_only: bool,
     closed: &AtomicBool,
+    stop: &AtomicBool,
 ) -> Vec<Check> {
-    let stop = AtomicBool::new(false);
-    let mut checks = run_steps(tree, logs, plans(QUICK_VARIABLE, "quick", &QUICK), &stop);
+    let mut checks = run_steps(tree, logs, plans(QUICK_VARIABLE, "quick", &QUICK), stop);
     if checks.iter().any(|c| c.outcome == Outcome::Fail) {
         return checks;
     }
@@ -237,14 +237,14 @@ fn checks(
         return checks;
     }
     std::thread::scope(|scope| {
-        let mac = scope.spawn(|| macos(tree, tip, logs, &stop, closed));
+        let mac = scope.spawn(|| macos(tree, tip, logs, stop, closed));
         let mut first = plans(GATE_VARIABLE, "gate", &GATE);
         let rest = first.split_off(1);
-        let mut gate = run_steps(tree, logs, first, &stop);
+        let mut gate = run_steps(tree, logs, first, stop);
         let journey = (!gate.iter().any(|c| c.outcome == Outcome::Fail))
-            .then(|| scope.spawn(|| crate::journey::check(tree, logs, &stop)));
+            .then(|| scope.spawn(|| crate::journey::check(tree, logs, stop)));
         if journey.is_some() {
-            gate.extend(run_steps(tree, logs, rest, &stop));
+            gate.extend(run_steps(tree, logs, rest, stop));
         }
         if gate.iter().any(|c| c.outcome == Outcome::Fail) {
             stop.store(true, Ordering::Relaxed);
@@ -345,7 +345,10 @@ fn lock_checkout(logs: &Logs) -> Result<File, String> {
 }
 
 fn stopped(shown: &str) -> String {
-    format!("stopped by a signal: {shown} is as it was, and the branch too")
+    format!(
+        "{}: {shown} is as it was, and the branch too",
+        signals::STOPPED
+    )
 }
 
 fn merge(tree: &Tree, head: &str, base: &str, branch: &str, shown: &str) -> Result<String, String> {
@@ -428,7 +431,7 @@ pub fn land(
     let review = docs_review::check(&git, &target, &branch, &head)?;
     let start = Instant::now();
     println!("waiting for the turn ...");
-    let turn = Turn::take(&git.dir)?;
+    let mut turn = Turn::take(&git.dir)?;
     println!("turn ({} s)", step::seconds(start));
     let disk = crate::host_disk::at_landing(&git.dir, worktree_roots);
     for line in &disk {
@@ -451,7 +454,10 @@ pub fn land(
             ));
         }
         let documents = documents::documents_only(&tree.git, &base, &tip)?;
-        let checks = checks(&tree.git, &logs, &tip, documents, &mac_closed);
+        let stop = AtomicBool::new(false);
+        let checks = turn.during(&stop, || {
+            checks(&tree.git, &logs, &tip, documents, &mac_closed, &stop)
+        })?;
         if !checks.iter().any(Check::injected) {
             crate::landings::append(&branch, &tip, &checks, &logs);
         }
@@ -519,6 +525,11 @@ pub fn land(
                 options.remote
             ));
         }
+        // The last look: a push that started can move `main` also after a signal.
+        if signals::signalled() {
+            return Err(stopped(&shown));
+        }
+        turn.held()?;
         let out = git
             .command(&[
                 "push",
@@ -588,17 +599,14 @@ pub fn check_macos(options: &Options) -> Result<Outcome, String> {
         dir: git.folder("--git-dir")?.join("land"),
     };
     let _lock = lock_checkout(&logs)?;
-    let _turn = Turn::take(&git.dir)?;
+    let mut turn = Turn::take(&git.dir)?;
     let tip = fetch(&git, options, &target)?;
     let tree = Tree::open(&git, &tip)?;
     println!("the macOS check of {tip}");
-    let check = macos(
-        &tree.git,
-        &tip,
-        &logs,
-        &AtomicBool::new(false),
-        &AtomicBool::new(false),
-    );
+    let stop = AtomicBool::new(false);
+    let check = turn.during(&stop, || {
+        macos(&tree.git, &tip, &logs, &stop, &AtomicBool::new(false))
+    })?;
     if check.injected() {
         println!("(injected)");
     }

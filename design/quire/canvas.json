@@ -3881,6 +3881,16 @@
    "is_interactive": true,
    "page": "settings"
   },
+  "SettingsRemoteServerClosed.dc.html": {
+   "x": 5440,
+   "y": 13306,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Another device’s libraries, only this Mac reaches its server",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
   "SyncServiceNoKey.dc.html": {
    "x": 5440,
    "y": 1460,
@@ -4598,6 +4608,7 @@
   "SettingsServiceKey.dc.html",
   "SettingsServiceKeyRefused.dc.html",
   "SettingsRemoteServerOn.dc.html",
+  "SettingsRemoteServerClosed.dc.html",
   "SettingsLibrariesDelete.dc.html",
   "SettingsLibrariesCommandLine.dc.html",
   "SettingsLibrariesCommandLineStore.dc.html",

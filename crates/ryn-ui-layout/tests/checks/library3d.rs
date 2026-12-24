@@ -1297,3 +1297,232 @@ fn enter_from_the_page_of_a_3d_book_reads_the_books_again() {
         "the new view has the keyboard focus"
     );
 }
+
+fn enter_with_controls_known(
+    mut fake: Fake,
+) -> (
+    Entity<LibraryWindow>,
+    Entity<Library3dView>,
+    &'static mut VisualTestContext,
+) {
+    fake.settings_3d.lock().unwrap().controls_shown = true;
+    let chapter = chapter(PROSE, 40, vec![]);
+    fake.reader = Some((
+        reader_book("A Winter in Ostrava Road", &chapter, 3),
+        chapter,
+    ));
+    enter(fake)
+}
+
+fn take_out_with_return(l3d: &Entity<Library3dView>, vcx: &mut VisualTestContext) {
+    press(vcx, "right");
+    press(vcx, "enter");
+    assert!(
+        pump(vcx, 10.0, |vcx| l3d
+            .read_with(vcx, |l, _| l.panel().is_some())),
+        "the book is out"
+    );
+    settle(vcx);
+}
+
+#[test]
+fn the_keys_work_after_escape_puts_back_a_book_that_return_took_out() {
+    let (view, l3d, vcx) = enter_with_controls_known(fake());
+    take_out_with_return(&l3d, vcx);
+    press(vcx, "escape");
+    assert!(l3d.read_with(vcx, |l, _| l.panel().is_none()));
+    press(vcx, "escape");
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+}
+
+#[test]
+fn a_movement_key_that_puts_the_book_back_stops_at_its_key_up() {
+    let (_view, l3d, vcx) = enter_with_controls_known(fake());
+    take_out_with_return(&l3d, vcx);
+    press(vcx, "w");
+    assert!(l3d.read_with(vcx, |l, _| l.panel().is_none() && l.motion().keys));
+    vcx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("w").unwrap(),
+    });
+    settle(vcx);
+    assert!(!l3d.read_with(vcx, |l, _| l.motion().keys));
+}
+
+#[test]
+fn return_after_a_click_on_read_opens_the_reader_at_once() {
+    let (view, l3d, vcx) = with_book_out(true);
+    let read = bounds(vcx, "library3d-read");
+    vcx.simulate_click(read.center(), gpui::Modifiers::none());
+    settle(vcx);
+    assert!(l3d.read_with(vcx, |l, _| l.read_phase().is_some()));
+    press(vcx, "enter");
+    assert!(view.read_with(vcx, |v, _| v.reader.is_some()));
+}
+
+#[test]
+fn the_keys_work_after_a_click_on_open_opened_the_other_app() {
+    let (_view, l3d, vcx) = with_book_out(false);
+    let open = bounds(vcx, "library3d-read");
+    vcx.simulate_click(open.center(), gpui::Modifiers::none());
+    settle(vcx);
+    l3d.update(vcx, |l, cx| l.skip_read(cx));
+    settle(vcx);
+    assert!(l3d.read_with(vcx, |l, _| l.read_phase().is_none()));
+    press(vcx, "right");
+    assert!(l3d.read_with(vcx, |l, _| l.screen.cursor.is_some()));
+}
+
+fn escape_works_after_space_on(
+    button: &str,
+    view: &Entity<LibraryWindow>,
+    l3d: &Entity<Library3dView>,
+    vcx: &mut VisualTestContext,
+) {
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    assert!(tab_to(vcx, button, 20), "Tab reaches {button}");
+    press(vcx, "space");
+    assert_ne!(focused(vcx).map(|(_, name)| name), Some(button.to_owned()));
+    press(vcx, "right");
+    assert!(l3d.read_with(vcx, |l, _| l.screen.cursor.is_some()));
+    press(vcx, "escape");
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+}
+
+#[test]
+fn the_keys_work_after_space_on_got_it_closes_the_controls() {
+    let (view, l3d, vcx) = enter(fake());
+    escape_works_after_space_on(ryn_text::text!("library3d-got-it"), &view, &l3d, vcx);
+}
+
+#[test]
+fn the_keys_work_after_space_on_not_now_closes_the_question_of_the_materials() {
+    let (view, l3d, vcx) = enter_with_controls_known(fake());
+    l3d.update(vcx, |l, cx| {
+        l.screen.materials =
+            ryn_view::library3d::materials::MaterialsView::Ask { bytes: 84_000_000 };
+        cx.notify();
+    });
+    let not_now = ryn_text::text!("library3d-materials-not-now");
+    escape_works_after_space_on(not_now, &view, &l3d, vcx);
+}
+
+#[test]
+fn a_card_that_closes_over_a_book_leaves_the_focus_on_read() {
+    let (_view, l3d, vcx) = enter_with_controls_known(fake());
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    take_out_with_return(&l3d, vcx);
+    let read = focused(vcx);
+    assert!(read.as_ref().is_some_and(|(role, _)| *role == Role::Button));
+    l3d.update(vcx, |l, cx| l.show_controls(cx));
+    settle(vcx);
+    press(vcx, "escape");
+    assert!(l3d.read_with(vcx, |l, _| l.card().is_none() && l.panel().is_some()));
+    assert_eq!(focused(vcx), read);
+}
+
+fn assert_at_the_book(l3d: &Entity<Library3dView>, vcx: &mut VisualTestContext, slot: usize) {
+    assert!(pump(vcx, 20.0, |vcx| !l3d.read_with(vcx, |l, _| l.is_moving())));
+    l3d.read_with(vcx, |l, _| {
+        assert_eq!(l.screen.cursor, Some(slot));
+        assert!(l.panel().is_none());
+        let (pose, view) = (
+            l.pose().unwrap(),
+            l.library.as_ref().unwrap().layout.view_of_book(slot),
+        );
+        assert!(pose.eye.distance(view.eye) < 1e-3, "{pose:?} {view:?}");
+    });
+}
+
+#[test]
+fn an_arrow_key_at_the_end_of_a_row_lets_the_camera_reach_the_book() {
+    use ryn_library3d::layout::Move;
+    let (_view, l3d, vcx) = enter_with_controls_known(fake());
+    let (before, last) = l3d.read_with(vcx, |l, _| {
+        let layout = &l.library.as_ref().unwrap().layout;
+        (0..22)
+            .map(|slot| (slot, layout.nav(slot, Move::Right).slot))
+            .find(|&(slot, next)| next != slot && layout.nav(next, Move::Right).slot == next)
+            .expect("a row with two books")
+    });
+    l3d.update(vcx, |l, cx| l.walk_to_book(before, cx));
+    assert_at_the_book(&l3d, vcx, before);
+    l3d.update(vcx, |l, cx| {
+        l.walk(Move::Right, cx);
+        l.walk(Move::Right, cx);
+    });
+    assert_at_the_book(&l3d, vcx, last);
+
+    l3d.update(vcx, |l, cx| l.walk_to_book(before, cx));
+    assert_at_the_book(&l3d, vcx, before);
+    l3d.update(vcx, |l, cx| {
+        l.glide_to(last, false, cx);
+        l.walk(Move::Right, cx);
+    });
+    assert_at_the_book(&l3d, vcx, last);
+
+    let far = l3d.read_with(vcx, |l, _| {
+        let layout = &l.library.as_ref().unwrap().layout;
+        let eye = layout.view_of_book(last).eye;
+        (0..22)
+            .max_by_key(|&slot| (layout.view_of_book(slot).eye.distance(eye) * 1e3) as u64)
+            .unwrap()
+    });
+    l3d.update(vcx, |l, cx| {
+        l.glide_to(far, false, cx);
+        l.screen.walk_to(last);
+        l.walk(Move::Right, cx);
+    });
+    assert_at_the_book(&l3d, vcx, last);
+}
+
+fn words_of_the_3d_library(l3d: &Entity<Library3dView>, vcx: &mut VisualTestContext) -> String {
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    let words = l3d.read_with(vcx, |l, _| l.screen.spoken_label());
+    let said_now = said(vcx);
+    assert!(said_now.contains(&words), "{said_now:?}");
+    words
+}
+
+#[test]
+fn the_words_of_a_closed_card_say_that_escape_puts_the_book_back() {
+    let (_view, l3d, vcx) = enter_with_controls_known(fake());
+    l3d.update(vcx, |l, cx| l.take_out(0, cx));
+    settle(vcx);
+    l3d.update(vcx, |l, cx| l.show_controls(cx));
+    settle(vcx);
+    press(vcx, "escape");
+    assert!(l3d.read_with(vcx, |l, _| l.card().is_none() && l.panel().is_some()));
+    assert_eq!(
+        words_of_the_3d_library(&l3d, vcx),
+        "The card is closed. Escape puts the book back."
+    );
+}
+
+#[test]
+fn the_words_of_a_closed_card_name_the_next_card() {
+    let mut fake = fake();
+    fake.books_3d = (1..=230)
+        .map(|i| book_3d(i, "Gardens of the North", "Ann Lee", Genre::Fantasy))
+        .collect();
+    fake.settings_3d.lock().unwrap().set_library(
+        &LibraryId("home".into()),
+        Library3dState {
+            chosen: None,
+            automatic: Some("nook".into()),
+            shown: Some("nook".into()),
+        },
+    );
+    let (_view, l3d, vcx) = enter(fake);
+    assert!(l3d.read_with(vcx, |l, _| matches!(l.card(), Some(Card::Tier { .. }))));
+    press(vcx, "escape");
+    assert_eq!(
+        l3d.read_with(vcx, |l, _| l.card().cloned()),
+        Some(Card::Controls)
+    );
+    assert_eq!(
+        words_of_the_3d_library(&l3d, vcx),
+        "The card is closed. Another card shows: Escape closes it."
+    );
+}

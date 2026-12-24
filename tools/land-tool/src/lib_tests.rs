@@ -49,6 +49,13 @@ fn the_arguments_name_the_command_and_its_options() {
     );
     assert!(parse(&args("macos-space --limit many")).is_err());
     assert!(parse(&args("check --limit 45")).is_err());
+    assert_eq!(
+        parse(&args("check --macos")),
+        Ok(Command::CheckMacos(Options::default()))
+    );
+    for wrong in ["check --macos HEAD", "check HEAD --macos"] {
+        assert!(parse(&args(wrong)).is_err(), "{wrong}");
+    }
     assert_eq!(parse(&args("--help")), Ok(Command::Help));
     let review = |text: &str| match parse(&args(text)) {
         Ok(Command::DocsReview { action, .. }) => Some(action),

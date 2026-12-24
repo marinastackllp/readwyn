@@ -256,6 +256,18 @@ settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] サーバーはこのMacのライブラリを共有します。サーバーをオフにするか、デバイスをペアリングするには、上で「このMac」を選択してください。
    *[other] サーバーはこのコンピューターのライブラリを共有します。サーバーをオフにするか、デバイスをペアリングするには、上で「このコンピューター」を選択してください。
 }
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] オン。現在、このMacだけがサーバーに接続できます。
+   *[other] オン。現在、このコンピューターだけがサーバーに接続できます。
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] オンですが、共有は一時停止中です：このMacは、共有を設定していないネットワークに接続しています。このネットワーク上のほかのデバイスからは接続できません。
+   *[other] オンですが、共有は一時停止中です：このコンピューターは、共有を設定していないネットワークに接続しています。このネットワーク上のほかのデバイスからは接続できません。
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] サーバーの設定を変更するか、サーバーをオフにするか、デバイスをペアリングするには、上で「このMac」を選択してください。
+   *[other] サーバーの設定を変更するか、サーバーをオフにするか、デバイスをペアリングするには、上で「このコンピューター」を選択してください。
+}
 settings-devices-listen-on = ネットワーク
 settings-devices-paired-devices = ペアリング済みのデバイス
 settings-devices-reader-apps = リーダーアプリ
