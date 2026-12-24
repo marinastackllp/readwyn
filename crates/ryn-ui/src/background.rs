@@ -54,6 +54,23 @@ pub fn wait_for<T: Send + 'static>(
     executor.block_with_timeout(limit, result).ok()
 }
 
+pub fn run_app<T: Send + 'static>(
+    backend: &Arc<dyn Backend>,
+    cx: &App,
+    work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+    done: impl FnOnce(T, &mut App) + 'static,
+) {
+    let backend = backend.clone();
+    let result = cx
+        .background_executor()
+        .spawn(async move { work(backend.as_ref()) });
+    cx.spawn(async move |cx| {
+        let result = result.await;
+        let _ = cx.update(|cx| done(result, cx));
+    })
+    .detach();
+}
+
 pub fn send<T: Send + 'static>(
     backend: &Arc<dyn Backend>,
     cx: &App,

@@ -1,5 +1,9 @@
-use gpui::{App, Window};
-use ryn_api::{Accessibility, LargerText, PageTheme, ReaderSettings, SystemAccessibility};
+use gpui::{App, Window, WindowHandle};
+use ryn_api::{
+    Accessibility, ApiResult, LargerText, PageTheme, ReaderSettings, SystemAccessibility,
+};
+
+use crate::settings::SettingsWindow;
 
 pub fn choices(cx: &App) -> Accessibility {
     crate::theme::appearance(cx).accessibility
@@ -108,7 +112,10 @@ pub fn apply_zoom_to(
 
 pub fn set_choices(choices: Accessibility, cx: &mut App) {
     let mut appearance = crate::theme::appearance(cx);
-    if appearance.accessibility == choices {
+    let not_stored = crate::shared::store_orders(cx)
+        .appearance
+        .last_store_failed();
+    if appearance.accessibility == choices && !not_stored {
         return;
     }
     appearance.accessibility = choices;
@@ -117,9 +124,44 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
     if let Some(backend) = crate::shared::backend(cx) {
         let turn = crate::shared::store_orders(cx).appearance.next();
         let store = crate::shared::appearance_store(cx);
-        crate::background::send(&backend, cx, move |backend| {
-            turn.store(|| store.set(backend, appearance))
-        });
+        let order = turn.clone();
+        let settings = cx
+            .active_window()
+            .and_then(|window| window.downcast::<SettingsWindow>());
+        if let Some(settings) = settings {
+            cx.defer(move |cx| {
+                let _ = settings.update(cx, |view, _, cx| view.choice_sent(cx));
+            });
+        }
+        crate::background::run_app(
+            &backend,
+            cx,
+            move |backend| order.store(|| store.set(backend, appearance)),
+            move |stored, cx| {
+                if turn.is_newest() {
+                    show_stored(settings, stored, cx);
+                }
+            },
+        );
+    }
+}
+
+fn show_stored(
+    settings: Option<WindowHandle<SettingsWindow>>,
+    stored: ApiResult<()>,
+    cx: &mut App,
+) {
+    if let Some(settings) = settings {
+        let stored = stored.clone();
+        let shown = settings.update(cx, |view, _, cx| view.choice_stored(stored, cx));
+        if shown.is_ok() {
+            return;
+        }
+    }
+    if let Err(error) = stored
+        && let Some(library) = crate::library_window(cx)
+    {
+        let _ = library.update(cx, |view, _, cx| view.error(error.message, cx));
     }
 }
 

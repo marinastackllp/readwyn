@@ -1,8 +1,8 @@
 use crate::common;
 use crate::settings_appearance::{applied_notes, wait};
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use common::*;
 use gpui::accesskit::Role;
@@ -15,6 +15,7 @@ const ERROR: &str = "The disk is full.";
 
 struct Disk {
     full: AtomicBool,
+    appearance: Mutex<Appearance>,
 }
 
 impl Disk {
@@ -37,8 +38,10 @@ impl PartialBackend for Disk {
     fn appearance(&self) -> ApiResult<Appearance> {
         Ok(Appearance::default())
     }
-    fn set_appearance(&self, _: Appearance) -> ApiResult<()> {
-        self.answer(())
+    fn set_appearance(&self, appearance: Appearance) -> ApiResult<()> {
+        self.answer(())?;
+        *self.appearance.lock().unwrap() = appearance;
+        Ok(())
     }
     fn reader_settings(&self) -> ApiResult<ReaderSettings> {
         Ok(ReaderSettings::default())
@@ -75,12 +78,17 @@ fn open_full(
     });
     let disk = Arc::new(Disk {
         full: AtomicBool::new(true),
+        appearance: Mutex::default(),
     });
     let backend = disk.clone();
+    cx.update(|cx| ryn_ui::shared::set_backend(disk.clone(), cx));
     let (view, vcx) =
         cx.add_window_view(move |window, cx| SettingsWindow::new(backend, tab, window, cx));
     vcx.simulate_resize(size(px(880.), px(1000.)));
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    vcx.update(|window, _| {
+        window.activate_window();
+        window.set_a11y_forced(true)
+    });
     settle(vcx);
     (disk, view, vcx)
 }
@@ -176,4 +184,71 @@ fn a_change_that_is_not_saved_says_the_error_and_not_saved() {
         change(vcx);
         assert_eq!(applied_notes(vcx).len(), 1, "{tab:?}: a save that worked");
     }
+}
+
+#[test]
+fn a_choice_of_accessibility_that_is_not_saved_says_the_error_and_not_saved() {
+    let choices: [fn(&mut VisualTestContext); 2] = [
+        |vcx| {
+            if !focused(vcx).is_some_and(|(role, _)| role == Role::RadioButton) {
+                press(vcx, "tab");
+            }
+            press(vcx, "right");
+        },
+        |vcx| {
+            let nodes = tree(vcx);
+            let (id, _) = find_with_id(&nodes, Role::Switch, "Shapes").expect("the switch");
+            a11y_press(vcx, id);
+        },
+    ];
+    for (index, choose) in choices.into_iter().enumerate() {
+        let mut cx = TestAppContext::single();
+        let (disk, _view, vcx) = open_full(&mut cx, Tab::Accessibility);
+        choose(vcx);
+        wait(vcx, 1100);
+        assert!(shows_the_error(vcx), "choice {index}");
+        assert_eq!(applied_notes(vcx), [], "choice {index}: a failed save");
+        disk.full.store(false, Ordering::SeqCst);
+        choose(vcx);
+        wait(vcx, 1100);
+        assert!(!shows_the_error(vcx), "choice {index}");
+        assert_eq!(applied_notes(vcx).len(), 1, "choice {index}: a saved one");
+    }
+}
+
+#[test]
+fn a_saved_size_of_the_menu_removes_the_error_of_the_size_before_it() {
+    let mut cx = TestAppContext::single();
+    let (disk, _view, vcx) = open_full(&mut cx, Tab::Accessibility);
+    vcx.dispatch_action(ryn_ui::menus::LargerTextUp);
+    wait(vcx, 1100);
+    assert!(shows_the_error(vcx));
+    disk.full.store(false, Ordering::SeqCst);
+    vcx.dispatch_action(ryn_ui::menus::LargerTextUp);
+    wait(vcx, 1100);
+    assert!(!shows_the_error(vcx));
+    assert_eq!(applied_notes(vcx).len(), 1);
+}
+
+#[test]
+fn the_size_that_was_not_saved_is_saved_at_the_next_click_on_it() {
+    let mut cx = TestAppContext::single();
+    let (disk, _view, vcx) = open_full(&mut cx, Tab::Accessibility);
+    let choose = |vcx: &mut VisualTestContext| {
+        let nodes = tree(vcx);
+        let (id, _) = find_with_id(&nodes, Role::RadioButton, "150\u{a0}%").expect("the size");
+        a11y_press(vcx, id);
+        wait(vcx, 1100);
+    };
+    for _ in 0..2 {
+        choose(vcx);
+        assert!(shows_the_error(vcx));
+        assert_eq!(applied_notes(vcx), []);
+    }
+    disk.full.store(false, Ordering::SeqCst);
+    choose(vcx);
+    assert!(!shows_the_error(vcx));
+    assert_eq!(applied_notes(vcx).len(), 1);
+    let saved = disk.appearance.lock().unwrap().accessibility.larger_text;
+    assert_eq!(saved, LargerText::Percent150);
 }

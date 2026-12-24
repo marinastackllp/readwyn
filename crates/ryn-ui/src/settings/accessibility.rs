@@ -242,9 +242,16 @@ pub(crate) fn toggle(id: &str, cx: &mut App, reader: ReaderSettings) -> Option<R
 }
 
 impl SettingsWindow {
-    fn choice_applied(&mut self) {
+    pub(crate) fn choice_sent(&mut self, cx: &mut Context<Self>) {
         self.state.message = None;
-        self.note_applied();
+        cx.notify();
+    }
+
+    pub(crate) fn choice_stored(&mut self, stored: ApiResult<()>, cx: &mut Context<Self>) {
+        if self.take_result(stored).is_some() {
+            self.note_applied();
+        }
+        cx.notify();
     }
 
     pub(super) fn render_accessibility(&mut self, t: &Theme, cx: &mut Context<Self>) -> Rows {
@@ -265,19 +272,13 @@ impl SettingsWindow {
                         |index| stepped.hints(index),
                         cx,
                     );
-                    body = body.child(
-                        row.capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                    body = body.child(row.capture_key_down(cx.listener(
+                        |this, event: &KeyDownEvent, _, cx| {
                             if let Some((from, to)) = stepped_size(event, cx) {
                                 this.larger_stepped.step(from, to);
-                                if from != to {
-                                    this.choice_applied();
-                                }
                             }
-                        }))
-                        .capture_any_mouse_down(
-                            cx.listener(|this, _: &MouseDownEvent, _, _| this.choice_applied()),
-                        ),
-                    );
+                        },
+                    )));
                     continue;
                 }
                 body = body.child(
@@ -293,9 +294,8 @@ impl SettingsWindow {
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
                             let reader = this.state.reader;
-                            match toggle(id, cx, reader) {
-                                Some(next) => this.set_reader(next, cx),
-                                None => this.choice_applied(),
+                            if let Some(next) = toggle(id, cx, reader) {
+                                this.set_reader(next, cx);
                             }
                             cx.notify();
                         },

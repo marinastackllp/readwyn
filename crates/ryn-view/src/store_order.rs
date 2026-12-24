@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 use ryn_api::ApiResult;
@@ -11,6 +11,7 @@ pub struct StoreOrder(Arc<Order>);
 #[derive(Debug, Default)]
 struct Order {
     newest: AtomicU64,
+    failed: AtomicBool,
     storing: Mutex<()>,
 }
 
@@ -28,6 +29,10 @@ impl StoreOrder {
         }
     }
 
+    pub fn last_store_failed(&self) -> bool {
+        self.0.failed.load(Ordering::SeqCst)
+    }
+
     /// It takes no turn: a store that waits holds a choice of the user and must still run.
     pub fn hold<T>(&self, work: impl FnOnce() -> T) -> T {
         let _storing = self.0.storing.lock();
@@ -42,7 +47,12 @@ impl StoreTurn {
 
     pub fn store(&self, store: impl FnOnce() -> ApiResult<()>) -> ApiResult<()> {
         let _storing = self.order.0.storing.lock();
-        if self.is_newest() { store() } else { Ok(()) }
+        if !self.is_newest() {
+            return Ok(());
+        }
+        let stored = store();
+        self.order.0.failed.store(stored.is_err(), Ordering::SeqCst);
+        stored
     }
 
     /// Runs also if a last frame of the reader took a newer turn: the book must close.
