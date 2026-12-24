@@ -115,29 +115,27 @@ fn a_web_page_instead_of_the_file_gives_the_message_of_the_portal() {
     assert!(!folder.join("a.bin").exists());
 }
 
-struct MovesAway {
+struct GoesAway {
     body: io::Cursor<Vec<u8>>,
     folder: PathBuf,
-    away: PathBuf,
 }
 
-impl Read for MovesAway {
+impl Read for GoesAway {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         let n = self.body.read(buffer)?;
         if n == 0 && self.folder.exists() {
-            fs::rename(&self.folder, &self.away)?;
+            fs::remove_dir_all(&self.folder)?;
         }
         Ok(n)
     }
 }
 
-struct SendsThenMoves {
+struct SendsThenRemoves {
     body: Vec<u8>,
     folder: PathBuf,
-    away: PathBuf,
 }
 
-impl ryn_http::HttpClient for SendsThenMoves {
+impl ryn_http::HttpClient for SendsThenRemoves {
     fn send(&self, _request: &Request) -> Result<Response, HttpError> {
         Ok(Response::new(404, Vec::new()))
     }
@@ -147,10 +145,9 @@ impl ryn_http::HttpClient for SendsThenMoves {
             status: 200,
             length: Some(self.body.len() as u64),
             content_range: None,
-            body: Box::new(MovesAway {
+            body: Box::new(GoesAway {
                 body: io::Cursor::new(self.body.clone()),
                 folder: self.folder.clone(),
-                away: self.away.clone(),
             }),
         })
     }
@@ -169,11 +166,7 @@ fn a_folder_that_goes_away_in_the_middle_gives_the_message_of_the_fault() {
         size: body.len() as u64,
         sha256: ryn_hash::sha256_hex(&body),
     };
-    let http = SendsThenMoves {
-        body,
-        folder: app.clone(),
-        away: dir.path().join("away"),
-    };
+    let http = SendsThenRemoves { body, folder: app };
     let end = download(&http, &[file], &folder, &job(), &WORDS);
     assert_eq!(end, Err(Fault::FolderGone.message()));
 }
