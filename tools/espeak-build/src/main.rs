@@ -10,6 +10,22 @@ use espeak_build::Target;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    match output(&args, program) {
+        Ok(path) => {
+            println!("{}", path.display());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("espeak-build: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn output(
+    args: &[String],
+    program: impl Fn(&Path, Target) -> Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
     // Absolute: the data step runs the program from another folder.
     let tools = |at: usize| {
         let path = args
@@ -18,7 +34,7 @@ fn main() -> ExitCode {
             .unwrap_or_else(|| PathBuf::from(".tools"));
         std::path::absolute(&path).unwrap_or(path)
     };
-    let result = match args.first().map(String::as_str) {
+    match args.first().map(String::as_str) {
         Some("linux") => match args.get(1).map(String::as_str) {
             Some(arch @ ("x86_64" | "aarch64")) => {
                 let arch: &'static str = if arch == "x86_64" {
@@ -34,19 +50,9 @@ fn main() -> ExitCode {
         Some("windows") => {
             program(&tools(1), Target::Windows).and_then(|program| with_licence(&tools(1), program))
         }
-        Some("container") => program_and_data(&tools(1), Target::Container),
+        Some("container") => program_and_data(&tools(1), Target::Container, program),
         Some("site") => site(&tools(1)).and_then(|_| pronunciation()),
-        _ => program_and_data(&tools(0), Target::Mac),
-    };
-    match result {
-        Ok(path) => {
-            println!("{}", path.display());
-            ExitCode::SUCCESS
-        }
-        Err(e) => {
-            eprintln!("espeak-build: {e}");
-            ExitCode::FAILURE
-        }
+        _ => program_and_data(&tools(0), Target::Mac, program),
     }
 }
 
@@ -67,7 +73,11 @@ fn with_licence(tools: &Path, program: PathBuf) -> Result<PathBuf, String> {
     Ok(program)
 }
 
-fn program_and_data(tools: &Path, target: Target) -> Result<PathBuf, String> {
+fn program_and_data(
+    tools: &Path,
+    target: Target,
+    program: impl Fn(&Path, Target) -> Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
     let out = tools.join("espeak/out");
     espeak_build::unless_built(&out, target, || {
         let program = program(tools, target)?;
@@ -132,3 +142,7 @@ fn rustfmt(file: &Path) -> Result<(), String> {
         Err(format!("rustfmt: {status}"))
     }
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;
