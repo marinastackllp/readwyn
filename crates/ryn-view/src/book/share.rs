@@ -46,9 +46,7 @@ pub fn can_share_review(detail: &BookDetail) -> bool {
 
 pub fn review_card(detail: &BookDetail) -> Option<ReviewCardText> {
     let review = review_text(detail)?.to_owned();
-    let authors: Vec<&str> = detail
-        .row
-        .authors
+    let authors: Vec<&str> = ryn_api::details::named_authors(&detail.row.authors)
         .iter()
         .map(|a| a.trim())
         .filter(|a| !a.is_empty())

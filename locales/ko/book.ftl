@@ -147,6 +147,7 @@ book-status-not-saved = { $title }의 상태를 저장하지 못했습니다. { 
 book-shelf-on-not-saved = { $title }을(를) { $shelf }에 추가하지 못했습니다. { $reason }
 book-shelf-off-not-saved = { $title }을(를) { $shelf }에서 제거하지 못했습니다. { $reason }
 book-progress-not-saved = { $title }의 진행률을 저장하지 못했습니다. { $reason }
+book-spoilers-not-saved = { $title }의 스포일러 표시를 저장하지 못했습니다. { $reason }
 book-your-rating-small = 내 평점
 book-your-rating = 내 평점
 book-your-rating-spoken = 내 평점

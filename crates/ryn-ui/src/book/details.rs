@@ -193,7 +193,8 @@ impl LibraryWindow {
                 view::fact_spoken(label, &series, None),
             );
         }
-        let (language, language_note) = view::noted_or_not_set(view::language_line(detail));
+        let (language, language_note) =
+            view::noted_or_not_set(view::language_line(detail, &self.state.book.voice_names));
         let label = text!("book-row-language");
         fact(
             label,

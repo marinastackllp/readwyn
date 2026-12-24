@@ -1,6 +1,6 @@
 use ryn_api::{
-    ApiError, ConnectedMacs, Connection, Level, LibraryId, LinkState, ServerStatus, ShowRequest,
-    Target, Timestamp,
+    ApiError, ConnectedMacs, Connection, Level, LibraryId, LinkState, ReadingStatus, ServerStatus,
+    ShowRequest, StatusFilter, Target, Timestamp,
 };
 
 use super::*;
@@ -75,6 +75,7 @@ fn the_same_server_that_comes_back_loads_the_libraries_and_is_no_other_server() 
         Some(ConnectionFollowUp {
             other_server: false,
             load_libraries,
+            load_list: !load_libraries,
             open_pairing: false,
         })
     };
@@ -406,6 +407,7 @@ fn a_new_connection_opens_pairing_by_the_connection_seen_before_and_is_then_seen
         Some(ConnectionFollowUp {
             other_server: true,
             load_libraries: true,
+            load_list: false,
             open_pairing: true,
         })
     );
@@ -416,6 +418,7 @@ fn a_new_connection_opens_pairing_by_the_connection_seen_before_and_is_then_seen
         Some(ConnectionFollowUp {
             other_server: true,
             load_libraries: true,
+            load_list: false,
             open_pairing: false,
         })
     );
@@ -467,6 +470,36 @@ fn a_check_keeps_the_version_and_reloads_only_if_nothing_waits() {
 }
 
 #[test]
+fn the_status_tab_leaves_the_list_while_the_other_mac_is_away_and_comes_back_with_it() {
+    let mut state = ViewState::default();
+    state.server.connection = another_mac(LinkState::Connected);
+    let reading = Some(StatusFilter::Is(ReadingStatus::CurrentlyReading));
+    state.library.set_status_tab(reading);
+    assert_eq!(state.list_query().filter.status, reading);
+
+    let away = state.apply_poll(
+        ServerPoll {
+            connection: Some(another_mac(LinkState::Unreachable)),
+            ..poll(None)
+        },
+        false,
+        Timestamp(0),
+    );
+    assert!(away.connection.is_some_and(|follow_up| follow_up.load_list));
+    assert_eq!(state.list_query().filter.status, None);
+
+    state.apply_poll(
+        ServerPoll {
+            connection: Some(another_mac(LinkState::Connected)),
+            ..poll(None)
+        },
+        false,
+        Timestamp(0),
+    );
+    assert_eq!(state.list_query().filter.status, reading);
+}
+
+#[test]
 fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
     let mut state = ViewState::default();
     let started = Timestamp(20_000);
@@ -493,6 +526,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
             connection: Some(ConnectionFollowUp {
                 other_server: true,
                 load_libraries: true,
+                load_list: false,
                 open_pairing: false,
             }),
             show: Some(page),

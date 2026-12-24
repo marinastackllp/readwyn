@@ -114,9 +114,9 @@ LibraryCalls {
 
 BookCalls {
     plain {
-        Guest or_default Facets
+        Guest or_kept Facets
         fn facets(&self, library: by_ref LibraryId) -> ApiResult<Facets>;
-        Guest or_default FacetsFor
+        Guest or_kept FacetsFor
         fn facets_for(
             &self,
             library: by_ref LibraryId,

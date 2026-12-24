@@ -511,25 +511,18 @@ impl EditForm {
 
     fn ready_voices(&self) -> Vec<VoiceOption> {
         self.listen
-            .iter()
-            .flat_map(|l| &l.voices)
-            .filter(|v| v.ready)
-            .cloned()
-            .collect()
+            .as_ref()
+            .map(SpeakLanguage::ready_voices)
+            .unwrap_or_default()
     }
 
     pub fn automatic_voice(&self) -> Option<VoiceOption> {
-        let listen = self.listen.as_ref()?;
-        if listen.chosen {
-            return listen.voice.clone();
-        }
-        let ready = self.ready_voices();
         let variety = if self.language_changed() {
             None
         } else {
             self.voice_auto.as_deref()
         };
-        ryn_api::listen::automatic_voice(&ready, variety).cloned()
+        self.listen.as_ref()?.automatic_voice(variety)
     }
 
     fn chosen_name(&self, tag: &str) -> String {

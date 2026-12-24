@@ -1,3 +1,12 @@
+// Readwyn: the fallbacks of cosmic-text, for Linux and for the painter of `ryn-ui`.
+#[cfg(any(
+    target_os = "windows",
+    all(
+        any(target_os = "linux", target_os = "freebsd"),
+        any(feature = "wayland", feature = "x11")
+    )
+))]
+pub(crate) mod fallback_fonts;
 mod font_fallbacks;
 mod font_features;
 mod line;
@@ -10,6 +19,14 @@ mod line_wrapper;
 )]
 pub(crate) mod marks;
 
+#[cfg(any(
+    target_os = "windows",
+    all(
+        any(target_os = "linux", target_os = "freebsd"),
+        any(feature = "wayland", feature = "x11")
+    )
+))]
+pub use fallback_fonts::{fill_fallback_faces, set_font_fallbacks};
 pub use font_fallbacks::*;
 pub use font_features::*;
 pub use line::*;

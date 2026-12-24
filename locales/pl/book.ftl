@@ -147,6 +147,7 @@ book-status-not-saved = Nie zapisano statusu książki „{ $title }”. { $reas
 book-shelf-on-not-saved = Nie dodano książki „{ $title }” do półki „{ $shelf }”. { $reason }
 book-shelf-off-not-saved = Nie usunięto książki „{ $title }” z półki „{ $shelf }”. { $reason }
 book-progress-not-saved = Nie zapisano postępu książki „{ $title }”. { $reason }
+book-spoilers-not-saved = Nie zapisano oznaczenia spoilerów książki „{ $title }”. { $reason }
 book-your-rating-small = Twoja ocena
 book-your-rating = Twoja ocena
 book-your-rating-spoken = Twoja ocena

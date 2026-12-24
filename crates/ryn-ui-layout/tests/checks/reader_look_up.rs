@@ -72,6 +72,28 @@ fn look_up_in_the_menu_gives_the_focus_to_the_dialog_without_the_page_between() 
 }
 
 #[test]
+fn the_menu_key_looks_up_the_first_word_of_a_selection_that_starts_at_a_space() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with_lookup(&mut cx);
+    update_reader(&view, vcx, |r, _, cx| {
+        r.model.marks.selection = Some(4..19);
+        cx.notify();
+    });
+    press(vcx, "shift-f10");
+    let asked = read_reader(&view, vcx, |r| {
+        let menu = r.popovers.word_menu.as_ref().expect("the menu opens");
+        let context = &menu.menu.context;
+        context
+            .paragraph
+            .chars()
+            .skip(context.position as usize)
+            .take(14)
+            .collect::<String>()
+    });
+    assert_eq!(asked, "discouragement");
+}
+
+#[test]
 fn look_up_is_a_dialog_that_takes_the_focus() {
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 40, vec![]);

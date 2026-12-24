@@ -147,6 +147,7 @@ book-status-not-saved = { $title }-இன் நிலை சேமிக்க�
 book-shelf-on-not-saved = { $title } { $shelf }-இல் சேர்க்கப்படவில்லை. { $reason }
 book-shelf-off-not-saved = { $title } { $shelf }-இலிருந்து அகற்றப்படவில்லை. { $reason }
 book-progress-not-saved = { $title }-இன் முன்னேற்றம் சேமிக்கப்படவில்லை. { $reason }
+book-spoilers-not-saved = { $title }-இன் ஸ்பாய்லர் குறி சேமிக்கப்படவில்லை. { $reason }
 book-your-rating-small = உங்கள் மதிப்பீடு
 book-your-rating = உங்கள் மதிப்பீடு
 book-your-rating-spoken = உங்கள் மதிப்பீடு

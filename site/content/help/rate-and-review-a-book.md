@@ -28,7 +28,7 @@ Earlier reads keep their own ratings. A read that ends with "Did not finish" has
 
 ## If the rating does not save
 
-The stars change as soon as you click. If the library cannot keep the rating, for example because the other computer whose libraries you use now gives this computer only the "Guest" level, the stars go back, and a message says why: "The rating of Middlemarch was not saved." with the reason. The same happens to a status, a shelf, and the progress.
+The stars change as soon as you click. If the library cannot keep the rating, for example because the other computer whose libraries you use now gives this computer only the "Guest" level, the stars go back, and a message says why: "The rating of Middlemarch was not saved." with the reason. The same happens to a status, a shelf, the progress, and "Contains spoilers".
 
 ## There is no "Save" button
 

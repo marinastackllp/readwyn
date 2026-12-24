@@ -526,3 +526,19 @@ fn an_italic_or_narrow_face_takes_a_missing_letter_from_an_upright_font() {
         );
     }
 }
+
+#[test]
+fn a_book_shows_a_title_in_a_script_whose_font_the_reader_downloaded() {
+    let japanese = std::fs::read(app_fonts().join("script-names/japanese.ttf")).unwrap();
+    let fonts = SpineFonts {
+        scripts: vec![Arc::new(japanese)],
+        ..SpineFonts::from_dir(&app_fonts())
+    };
+    let fonts = FontSet::with_system(fontdb::Database::new(), &fonts);
+    let mut cx = fonts.context();
+    for face in [&fonts.serif, &fonts.serif_bold, &fonts.sans] {
+        let line = Line::new(&mut cx, face, 10.0, "日本語", 0.0);
+        let ids: Vec<u16> = line.glyphs.iter().map(|g| g.id).collect();
+        assert!(ids.len() == 3 && !ids.contains(&0), "{face:?}: {ids:?}");
+    }
+}

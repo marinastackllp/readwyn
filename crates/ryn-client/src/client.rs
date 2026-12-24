@@ -1356,6 +1356,12 @@ macro_rules! client_path {
             other => other,
         }
     };
+    (or_kept $client:ident $method:ident ($($arg:expr),*)) => {
+        match $client.lib(|b| b.$method($($arg),*)) {
+            Err(error) if error.kind == ErrorKind::Network => Ok($client.offline.$method($($arg),*)),
+            other => other,
+        }
+    };
     (host $client:ident $method:ident ($($arg:expr),*)) => {
         $client.server_call(|host| match host {
             Host::InProcess(server) => server.$method($(again(&$arg)),*),

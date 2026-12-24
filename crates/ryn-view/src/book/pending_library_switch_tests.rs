@@ -49,6 +49,10 @@ fn a_refusal_after_a_switch_of_the_library_gives_its_toast() {
         (BookChange::Progress(40.0), "The progress of Middlemarch"),
         (shelf(true), "Middlemarch was not added to Victorian."),
         (shelf(false), "Middlemarch was not removed from Victorian."),
+        (
+            BookChange::Spoilers(true),
+            "The spoiler flag of Middlemarch was not saved.",
+        ),
     ] {
         let mut state = ViewState::default();
         show_book(&mut state, "a");

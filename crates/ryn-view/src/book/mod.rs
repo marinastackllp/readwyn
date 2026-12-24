@@ -611,10 +611,16 @@ pub fn progress_text(percent: Option<f32>) -> String {
 
 pub type NotedValue = (String, Option<String>);
 
-pub fn language_line(detail: &BookDetail) -> Option<NotedValue> {
+pub fn language_line(
+    detail: &BookDetail,
+    voice_names: &HashMap<String, String>,
+) -> Option<NotedValue> {
     let language = detail.row.languages.first()?;
     let voice = &detail.voice;
     let note = match (&voice.chosen, &voice.automatic) {
+        (Some(id), _) if ryn_api::listen::is_voice_id(id) => voice_names
+            .get(id)
+            .map(|name| text!("book-voice-chosen", voice = name.as_str())),
         (Some(tag), _) => Some(text!(
             "book-voice-chosen",
             voice = crate::edit::voice_name(tag)

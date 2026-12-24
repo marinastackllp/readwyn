@@ -147,6 +147,7 @@ book-status-not-saved = 《{ $title }》的状态未能保存。{ $reason }
 book-shelf-on-not-saved = 《{ $title }》未能添加到 { $shelf }。{ $reason }
 book-shelf-off-not-saved = 《{ $title }》未能从 { $shelf } 中移除。{ $reason }
 book-progress-not-saved = 《{ $title }》的进度未能保存。{ $reason }
+book-spoilers-not-saved = 《{ $title }》的剧透标记未能保存。{ $reason }
 book-your-rating-small = 你的评分
 book-your-rating = 你的评分
 book-your-rating-spoken = 你的评分

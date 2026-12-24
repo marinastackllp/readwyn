@@ -147,6 +147,7 @@ book-status-not-saved = De status van { $title } is niet bewaard. { $reason }
 book-shelf-on-not-saved = { $title } is niet toegevoegd aan de plank ‘{ $shelf }’. { $reason }
 book-shelf-off-not-saved = { $title } is niet weggehaald van de plank ‘{ $shelf }’. { $reason }
 book-progress-not-saved = De voortgang van { $title } is niet bewaard. { $reason }
+book-spoilers-not-saved = De spoilermarkering van { $title } is niet bewaard. { $reason }
 book-your-rating-small = je beoordeling
 book-your-rating = Je beoordeling
 book-your-rating-spoken = Je beoordeling

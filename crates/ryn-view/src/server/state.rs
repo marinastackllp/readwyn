@@ -120,6 +120,7 @@ pub enum VersionStep {
 pub struct ConnectionFollowUp {
     pub other_server: bool,
     pub load_libraries: bool,
+    pub load_list: bool,
     pub open_pairing: bool,
 }
 
@@ -199,6 +200,7 @@ impl ServerState {
         Some(ConnectionFollowUp {
             other_server: change.other_server,
             load_libraries: change.load_libraries,
+            load_list: self.connection.is_unreachable() && !change.before.is_unreachable(),
             open_pairing,
         })
     }
@@ -230,6 +232,14 @@ impl ServerState {
 }
 
 impl ViewState {
+    pub fn apply_new_connection(&mut self, connection: Connection) -> Option<ConnectionFollowUp> {
+        let follow_up = self.server.apply_new_connection(connection)?;
+        Some(ConnectionFollowUp {
+            load_list: follow_up.load_list && self.library.query.filter.status.is_some(),
+            ..follow_up
+        })
+    }
+
     pub fn poll_request(&self, tick: u64, tick_seconds: u64) -> PollRequest {
         let connection = &self.server.connection;
         PollRequest {
@@ -288,7 +298,7 @@ impl ViewState {
             }
             None => VersionStep::Ignore,
         };
-        let connection = connection.and_then(|c| self.server.apply_new_connection(c));
+        let connection = connection.and_then(|c| self.apply_new_connection(c));
         let version = match (version, self.apply_refused_books(&refused)) {
             (VersionStep::Reload { load_detail }, Some(refused)) => VersionStep::Reload {
                 load_detail: load_detail.or(refused),

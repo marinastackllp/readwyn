@@ -151,7 +151,7 @@ pub fn placement(
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Piece {
     Plain,
     Label,
@@ -175,6 +175,28 @@ pub struct EntryDrawer<'a> {
     pub family: &'static str,
     pub width: f32,
     pub lead_pos: f32,
+}
+
+fn phrase_pieces(phrase: &Phrase) -> Vec<(Piece, String)> {
+    let mut pieces = vec![(Piece::Strong, phrase.term.clone())];
+    for part in &phrase.parts {
+        if let Some(label) = &part.label {
+            pieces.push((Piece::Plain, " ".into()));
+            pieces.push((Piece::Label, label.clone()));
+        }
+        let senses = part
+            .senses
+            .iter()
+            .flat_map(|s| std::iter::once((s, false)).chain(s.subsenses.iter().map(|s| (s, true))));
+        for (sense, sub) in senses {
+            pieces.push((Piece::Plain, phrase_mark(sub, sense.number)));
+            if let Some(label) = &sense.label {
+                pieces.push((Piece::Label, format!("{label} ")));
+            }
+            pieces.push((Piece::Plain, with_stop(&sense.text)));
+        }
+    }
+    pieces
 }
 
 impl EntryDrawer<'_> {
@@ -368,18 +390,10 @@ impl EntryDrawer<'_> {
 
     fn phrase(&self, window: &Window, phrase: &Phrase) -> Div {
         let ink = color(self.theme.colors.ink);
-        let mut runs = vec![self.run(phrase.term.clone(), Piece::Strong, ink)];
-        let senses =
-            phrase.parts.iter().flat_map(|p| &p.senses).flat_map(|s| {
-                std::iter::once((s, false)).chain(s.subsenses.iter().map(|s| (s, true)))
-            });
-        for (sense, sub) in senses {
-            runs.push(self.run(phrase_mark(sub, sense.number), Piece::Plain, ink));
-            if let Some(label) = &sense.label {
-                runs.push(self.run(format!("{label} "), Piece::Label, ink));
-            }
-            runs.push(self.run(with_stop(&sense.text), Piece::Plain, ink));
-        }
+        let runs: Vec<Run> = phrase_pieces(phrase)
+            .into_iter()
+            .map(|(piece, text)| self.run(text, piece, ink))
+            .collect();
         div()
             .mb(px(8.))
             .child(self.paragraph(window, &runs, 13.5, self.width, 0.0))

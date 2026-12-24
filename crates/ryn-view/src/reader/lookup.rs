@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use ryn_api::reading_place::{lookup_ranges, paragraph_at};
+use ryn_api::reading_place::{first_word_start, lookup_ranges, paragraph_at};
 use ryn_api::server::size_label;
 use ryn_api::{
     ApiResult, Backend, BookId, DictionaryInfo, DictionaryState, Entry, LibraryId, Lookup,
@@ -328,18 +328,17 @@ pub fn spoken_entry(entry: &Entry) -> String {
             .phrases
             .iter()
             .map(|phrase| {
-                let senses = phrase
-                    .parts
-                    .iter()
-                    .flat_map(|p| &p.senses)
-                    .flat_map(|s| std::iter::once(s).chain(&s.subsenses))
-                    .map(|s| with_stop(&s.text))
-                    .collect::<Vec<_>>()
-                    .join(" ");
+                let mut senses = Vec::new();
+                let mut said = None;
+                for part in &phrase.parts {
+                    for (sense, label) in labelled_senses(part) {
+                        senses.push(spoken_words(None, &sense.text, label, &mut said));
+                    }
+                }
                 text!(
                     "reader-lookup-spoken-phrase",
                     term = phrase.term.as_str(),
-                    text = senses
+                    text = senses.join(" ")
                 )
             })
             .collect::<Vec<_>>()
@@ -384,27 +383,37 @@ fn spoken_parts(parts: &[PartOfSpeech], out: &mut Vec<String>) {
             ));
         }
         let mut said = None;
-        for (n, sense) in part.senses.iter().enumerate() {
-            let extra = if n == 0 { part.label.as_deref() } else { None };
-            let label = sense_label(extra, sense.label.as_deref());
-            spoken_sense(sense, label, &mut said, out);
-            for sub in &sense.subsenses {
-                spoken_sense(sub, sub.label.clone(), &mut said, out);
+        for (sense, label) in labelled_senses(part) {
+            out.push(spoken_words(sense.number, &sense.text, label, &mut said));
+            if let Some(example) = &sense.example {
+                out.push(text!(
+                    "reader-lookup-spoken-example",
+                    example = with_stop(example)
+                ));
             }
         }
     }
 }
 
-fn spoken_sense(
-    sense: &Sense,
+fn labelled_senses(part: &PartOfSpeech) -> impl Iterator<Item = (&Sense, Option<String>)> {
+    part.senses.iter().enumerate().flat_map(|(n, sense)| {
+        let extra = part.label.as_deref().filter(|_| n == 0);
+        let label = sense_label(extra, sense.label.as_deref());
+        std::iter::once((sense, label))
+            .chain(sense.subsenses.iter().map(|sub| (sub, sub.label.clone())))
+    })
+}
+
+fn spoken_words(
+    number: Option<u32>,
+    text: &str,
     label: Option<String>,
     said: &mut Option<String>,
-    out: &mut Vec<String>,
-) {
+) -> String {
     let shown = label.clone().filter(|l| said.as_ref() != Some(l));
     *said = label;
-    let words = with_stop(&sense.text);
-    out.push(match (sense.number, shown) {
+    let words = with_stop(text);
+    match (number, shown) {
         (Some(number), Some(label)) => text!(
             "reader-lookup-spoken-sense-label",
             number = number,
@@ -418,12 +427,6 @@ fn spoken_sense(
             text = words
         ),
         (None, None) => words,
-    });
-    if let Some(example) = &sense.example {
-        out.push(text!(
-            "reader-lookup-spoken-example",
-            example = with_stop(example)
-        ));
     }
 }
 
@@ -445,10 +448,7 @@ pub fn offer_busy(dictionaries: &[DictionaryInfo]) -> bool {
 
 pub fn speaking_text(voice: Option<&str>) -> String {
     match voice {
-        Some(tag) => text!(
-            "reader-lookup-speaking-voice",
-            voice = crate::edit::voice_name(tag)
-        ),
+        Some(name) => text!("reader-lookup-speaking-voice", voice = name),
         None => text!("reader-lookup-speaking").to_owned(),
     }
 }
@@ -521,7 +521,14 @@ impl ReaderModel {
         let range = self.marks.selection.clone()?;
         let text = self.acted_text(range.clone(), chapter)?;
         let words = text.split_whitespace().count();
-        (!text.contains('\n') && (1..=LOOK_UP_WORDS).contains(&words)).then_some(range.start)
+        if text.contains('\n') || !(1..=LOOK_UP_WORDS).contains(&words) {
+            return None;
+        }
+        self.first_word_start(range, chapter)
+    }
+
+    pub fn first_word_start(&self, range: Range<u32>, chapter: u32) -> Option<u32> {
+        first_word_start(self.pages.chapters.get(&chapter)?, range)
     }
 
     pub fn menu_target(
@@ -586,6 +593,7 @@ impl ReaderModel {
         };
         let term = reading.text.clone();
         popover.speaking = true;
+        self.doc.voice = None;
         SpeechStart::Speak(SpeechRequest {
             term,
             book: self.doc.source.library().map(|library| WordBook {
@@ -594,6 +602,12 @@ impl ReaderModel {
             }),
             turn: self.marks.speeches_asked.ask(),
         })
+    }
+
+    pub fn apply_voice(&mut self, turn: u64, voice: Option<String>) {
+        if self.marks.speeches_asked.is_latest(turn) {
+            self.doc.voice = voice;
+        }
     }
 
     pub fn apply_speech(&mut self, turn: u64, result: ApiResult<()>) -> bool {

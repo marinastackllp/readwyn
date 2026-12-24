@@ -133,8 +133,25 @@ fn only_macos_names_its_dictionary_settings_under_no_entry() {
 
 #[test]
 fn the_speech_names_its_voice() {
-    assert_eq!(speaking_text(Some("en-GB")), "Speaking, English (UK)");
+    assert_eq!(speaking_text(Some("Emma")), "Speaking, Emma");
     assert_eq!(speaking_text(None), "Speaking");
+}
+
+#[test]
+fn each_speech_asks_again_which_voice_speaks() {
+    let mut model = open(vec![reading("wadd")]);
+    for (turn, name) in [(1, "Emma"), (3, "Heart")] {
+        assert!(matches!(
+            model.begin_speech(),
+            SpeechStart::Speak(SpeechRequest { turn: t, .. }) if t == turn
+        ));
+        assert_eq!(model.doc.voice, None, "the line keeps no earlier name");
+        assert!(model.doc.voice_request().is_some());
+        model.apply_voice(turn, Some(name.into()));
+        model.apply_voice(turn - 1, Some("Bella".into()));
+        assert_eq!(model.doc.voice.as_deref(), Some(name));
+        assert!(model.marks.begin_stop_speech());
+    }
 }
 
 fn book() -> ReaderBook {
@@ -487,6 +504,32 @@ fn the_selection_popover_looks_up_a_selection_of_one_to_four_words() {
     assert_eq!(model.selection_look_up(0), None);
     model.marks.selection = Some(30..40);
     assert_eq!(model.selection_look_up(0), None);
+}
+
+#[test]
+fn the_selection_popover_looks_up_the_first_word_after_marks_and_spaces() {
+    use crate::reader::layout::tests::paragraph;
+    use ryn_api::RenderBlock;
+    let mut model = model();
+    model.pages.chapters.insert(
+        0,
+        Arc::new(RenderChapter {
+            blocks: vec![
+                RenderBlock::Text(paragraph("he said “Hello,” twice —", 0)),
+                RenderBlock::Text(paragraph("(and left)", 25)),
+            ],
+            length: 35,
+            ..Default::default()
+        }),
+    );
+    let mut looked_up = |selection: Range<u32>| {
+        model.marks.selection = Some(selection);
+        model.selection_look_up(0)
+    };
+    assert_eq!(looked_up(8..16), Some(9), "a quote");
+    assert_eq!(looked_up(7..16), Some(9), "the space before the word");
+    assert_eq!(looked_up(24..29), Some(26), "a bracket after a paragraph");
+    assert_eq!(looked_up(23..24), None, "only a dash");
 }
 
 #[test]

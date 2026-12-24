@@ -292,6 +292,47 @@ fn the_device_row_keeps_its_remove_button_in_the_column() {
     }
 }
 
+#[test]
+fn the_language_row_names_the_downloaded_voice_of_the_book() {
+    let mut cx = TestAppContext::single();
+    let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
+    book.row.languages = vec!["eng".into()];
+    book.voice.chosen = Some("natural-emma".into());
+    let mut fake = Fake::new(vec![book]);
+    let emma = VoiceOption {
+        id: "natural-emma".into(),
+        name: "Emma".into(),
+        tag: "en-GB".into(),
+        accent: "British".into(),
+        quality: VoiceQuality::Natural,
+        pack: "natural".into(),
+        ready: false,
+        prepares_ahead: false,
+    };
+    let english = SpeakLanguage {
+        language: "en".into(),
+        voice: None,
+        chosen: false,
+        voices: vec![emma],
+        offer: None,
+    };
+    fake.speak_languages = [("eng".to_owned(), english)].into();
+    let (_view, vcx) = book_screen(&mut cx, fake, BookTab::Details, 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    let nodes = tree(vcx);
+    let rows: Vec<String> = nodes
+        .values()
+        .map(|n| name(&nodes, n))
+        .filter(|n| n.contains("voice:"))
+        .collect();
+    assert!(
+        rows.iter()
+            .any(|r| r.contains("voice: Emma, chosen by you")),
+        "{rows:?}"
+    );
+}
+
 fn literary() -> BookDetail {
     let mut detail = detail(row(1, "Middlemarch", &["George Eliot"]));
     detail.section = BookSection {

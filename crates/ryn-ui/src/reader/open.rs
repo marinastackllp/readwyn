@@ -165,6 +165,7 @@ impl LibraryWindow {
             }));
         self.session.listen_after_open = false;
         self.comic = Some(comic);
+        self.end_story();
         self.hold_undo_under_reader(cx);
         self.focus.focus_reader = true;
         self.say_after_open(cx);
@@ -197,6 +198,7 @@ impl LibraryWindow {
         if let Some(replaced) = self.reader.replace(reader) {
             self.take_reader_undos(&replaced, cx);
         }
+        self.end_story();
         self.hold_undo_under_reader(cx);
         self.focus.focus_reader = true;
         self.say_after_open(cx);

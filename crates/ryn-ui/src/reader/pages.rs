@@ -12,14 +12,14 @@ impl ReaderView {
         );
     }
 
-    pub(super) fn load_voice(&mut self, cx: &mut Context<Self>) {
-        let Some((library, book)) = self.model.doc.voice_request() else {
+    pub(super) fn load_voice(&mut self, turn: u64, cx: &mut Context<Self>) {
+        let Some(request) = self.model.doc.voice_request() else {
             return;
         };
         self.call(
             cx,
-            move |backend| ryn_view::reader::pages::load_voice(backend, &library, book),
-            |view, voice, _| view.model.doc.voice = voice,
+            move |backend| ryn_view::reader::pages::load_voice(backend, &request),
+            move |view, voice, _| view.model.apply_voice(turn, voice),
         );
     }
 

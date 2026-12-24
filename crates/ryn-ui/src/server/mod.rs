@@ -35,7 +35,7 @@ impl LibraryWindow {
     }
 
     pub(crate) fn set_connection(&mut self, connection: Connection, cx: &mut Context<Self>) {
-        if let Some(follow_up) = self.state.server.apply_new_connection(connection) {
+        if let Some(follow_up) = self.state.apply_new_connection(connection) {
             self.after_connection(follow_up, cx);
         }
     }
@@ -46,6 +46,8 @@ impl LibraryWindow {
         }
         if follow_up.load_libraries {
             self.reload_libraries(cx);
+        } else if follow_up.load_list {
+            self.refresh(cx);
         }
         shared::publish(Change::Connection(self.state.server.connection.clone()), cx);
         if follow_up.open_pairing {

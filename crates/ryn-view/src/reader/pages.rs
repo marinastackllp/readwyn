@@ -1,9 +1,16 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use ryn_api::{ApiResult, Backend, BookId, DictionaryInfo, LibraryId, RenderChapter, Timestamp};
+use ryn_api::language_code::two_letter_of;
+use ryn_api::listen::is_voice_id;
+use ryn_api::voice::DEFAULT_LANGUAGE_TAG;
+use ryn_api::{
+    ApiResult, Backend, BookId, BookVoice, DictionaryInfo, LibraryId, RenderChapter, Timestamp,
+};
 
 use crate::book::state::BookTarget;
+use crate::edit::actions::listening;
+use crate::edit::voice_name;
 
 use super::folio;
 use super::geometry::Geometry;
@@ -26,15 +33,43 @@ pub fn load_dictionaries(backend: &dyn Backend) -> ApiResult<Vec<DictionaryInfo>
     Ok(backend.dictionaries().unwrap_or_default())
 }
 
-pub fn load_voice(
-    backend: &dyn Backend,
-    library: &LibraryId,
-    book: BookId,
-) -> ApiResult<Option<String>> {
+pub struct VoiceRequest {
+    pub library: LibraryId,
+    pub book: BookId,
+    pub language: Option<String>,
+}
+
+pub fn load_voice(backend: &dyn Backend, request: &VoiceRequest) -> ApiResult<Option<String>> {
     Ok(backend
-        .book_voice(library, book)
+        .book_voice(&request.library, request.book)
         .ok()
-        .and_then(|v| v.effective().map(str::to_owned)))
+        .and_then(|voice| speaking_voice(backend, &voice, request.language.as_deref())))
+}
+
+fn speaking_voice(
+    backend: &dyn Backend,
+    voice: &BookVoice,
+    language: Option<&str>,
+) -> Option<String> {
+    let chosen = voice.chosen.as_deref();
+    let automatic = voice.automatic.as_deref();
+    let system = chosen.filter(|tag| !is_voice_id(tag));
+    let spoken = language
+        .or(automatic)
+        .or(chosen.map(|_| DEFAULT_LANGUAGE_TAG));
+    if system.is_none()
+        && let Some(downloaded) = spoken
+            .and_then(|language| listening(backend, language))
+            .and_then(|listen| listen.voice_of_book(voice))
+    {
+        return Some(downloaded.name);
+    }
+    let speaks = |tag: &&str| language.is_none_or(|l| two_letter_of(tag) == two_letter_of(l));
+    system
+        .or(automatic)
+        .filter(speaks)
+        .or(language)
+        .map(voice_name)
 }
 
 pub fn fetch_chapter(
@@ -64,11 +99,12 @@ impl ReaderDoc {
         self.dictionaries = dictionaries;
     }
 
-    pub fn voice_request(&mut self) -> Option<(LibraryId, BookId)> {
-        if std::mem::replace(&mut self.voice_asked, true) {
-            return None;
-        }
-        Some((self.source.library()?.clone(), self.book.book))
+    pub fn voice_request(&self) -> Option<VoiceRequest> {
+        Some(VoiceRequest {
+            library: self.source.library()?.clone(),
+            book: self.book.book,
+            language: self.book.language.clone(),
+        })
     }
 }
 

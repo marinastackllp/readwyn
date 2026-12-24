@@ -25,7 +25,7 @@ const SERIF: [&str; 3] = [
 ];
 
 struct Applied {
-    loaded: Vec<Script>,
+    loaded: Vec<(Script, Vec<Arc<Vec<u8>>>)>,
     fallbacks: Option<(Vec<String>, Vec<String>)>,
 }
 
@@ -33,6 +33,12 @@ static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 
 pub fn generation() -> u64 {
     GENERATION.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+impl Applied {
+    fn has(&self, script: Script) -> bool {
+        self.loaded.iter().any(|(loaded, _)| *loaded == script)
+    }
 }
 
 static APPLIED: Mutex<Applied> = Mutex::new(Applied {
@@ -74,7 +80,7 @@ pub fn apply(state: &LanguagesState, backend: Arc<dyn Backend>, cx: &mut App) {
         let applied = APPLIED.lock();
         Script::ALL
             .into_iter()
-            .filter(|s| state.font_in_use(*s) == FontInUse::Readwyn && !applied.loaded.contains(s))
+            .filter(|s| state.font_in_use(*s) == FontInUse::Readwyn && !applied.has(*s))
             .collect()
     };
     let state = state.clone();
@@ -100,25 +106,44 @@ pub fn apply(state: &LanguagesState, backend: Arc<dyn Backend>, cx: &mut App) {
         let _ = cx.update(|cx| {
             for (script, faces) in faces {
                 let Ok(faces) = faces else { continue };
-                if faces.is_empty() || APPLIED.lock().loaded.contains(&script) {
+                if faces.is_empty() || APPLIED.lock().has(script) {
                     continue;
                 }
+                let faces: Vec<Arc<Vec<u8>>> = faces.into_iter().map(Arc::new).collect();
+                // The fallbacks of macOS are cascade lists of Core Text, which find a face by its
+                // family only if the process registered it.
                 #[cfg(target_os = "macos")]
                 for face in &faces {
-                    register_with_core_text(face.clone());
+                    crate::fonts::register_face_with_core_text(face.clone());
                 }
-                if cx
-                    .text_system()
-                    .add_fonts(faces.into_iter().map(Cow::Owned).collect())
-                    .is_ok()
-                {
-                    APPLIED.lock().loaded.push(script);
+                let copies = faces.iter().map(|face| Cow::Owned(face.to_vec()));
+                if cx.text_system().add_fonts(copies.collect()).is_ok() {
+                    APPLIED.lock().loaded.push((script, faces));
                 }
             }
             set_fallbacks(&state, cx);
         });
     })
     .detach();
+}
+
+pub fn script_faces() -> Vec<Arc<Vec<u8>>> {
+    let applied = APPLIED.lock();
+    let faces = applied.loaded.iter().flat_map(|(_, faces)| faces);
+    faces.cloned().collect()
+}
+
+fn common_of(sans: &[String], serif: &[String]) -> Vec<String> {
+    let mut common = sans.to_vec();
+    common.extend(serif.iter().filter(|f| !sans.contains(f)).cloned());
+    common
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn common_fallbacks() -> Option<(Vec<String>, &'static str)> {
+    let applied = APPLIED.lock();
+    let (sans, serif) = applied.fallbacks.as_ref()?;
+    Some((common_of(sans, serif), locale_of(ryn_text::language())))
 }
 
 /// The locale from which cosmic-text takes its own fallbacks of the Han characters (Linux).
@@ -154,19 +179,11 @@ fn set_fallbacks(state: &LanguagesState, cx: &mut App) {
         families.push((crate::fonts::family_of(font).into(), serif_list.clone()));
     }
     // On Linux, cosmic-text has one list for every font: the faces of the UI first.
-    let mut common = sans.clone();
-    common.extend(serif.iter().filter(|f| !sans.contains(f)).cloned());
+    let common = common_of(&sans, &serif);
     cx.text_system()
         .set_family_fallbacks(families, &common, locale_of(language));
     applied.fallbacks = Some((sans, serif));
     GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     drop(applied);
     cx.refresh_windows();
-}
-
-/// The fallbacks of macOS are cascade lists of Core Text, which find a face by its family only if
-/// the process registered it.
-#[cfg(target_os = "macos")]
-fn register_with_core_text(data: Vec<u8>) {
-    crate::fonts::register_face_with_core_text(Arc::new(data));
 }

@@ -256,7 +256,10 @@ impl std::ops::DerefMut for FontSet {
 
 impl FontSet {
     pub(crate) fn new(fonts: &SpineFonts) -> FontSet {
-        let mut db = SYSTEM_FONTS.clone();
+        FontSet::with_system(SYSTEM_FONTS.clone(), fonts)
+    }
+
+    fn with_system(mut db: fontdb::Database, fonts: &SpineFonts) -> FontSet {
         // A system copy of a family of the app goes, so that a family name finds the face of the
         // app.
         let mut app = |data: &Option<Arc<[u8]>>| {
@@ -283,6 +286,9 @@ impl FontSet {
             .collect();
         for id in shadowed {
             db.remove_face(id);
+        }
+        for face in &fonts.scripts {
+            db.load_font_source(fontdb::Source::Binary(face.clone()));
         }
         let load = |id: Option<fontdb::ID>, fallbacks: &[&str], weight: u16| {
             id.and_then(|id| Face::of(&db, id))
@@ -343,15 +349,15 @@ struct Glyph {
     y: f32,
 }
 
-fn shaped(system: &mut FontSystem, face: &Face, text: &str) -> ShapeLine {
-    let mut attrs = AttrsList::new(&face.attrs());
+pub fn shape_line(system: &mut FontSystem, face: &Attrs, text: &str) -> ShapeLine {
+    let mut attrs = AttrsList::new(face);
     let line = ShapeLine::new(system, text, &attrs, Shaping::Advanced, 4);
     if (face.style, face.stretch) == (Style::Normal, Stretch::Normal) {
         return line;
     }
     // cosmic-text looks for a missing letter only in the fonts with the style and the stretch of
     // the attributes. It reverses the parts of a right-to-left word that has two attributes.
-    let upright = face.attrs().style(Style::Normal).stretch(Stretch::Normal);
+    let upright = face.clone().style(Style::Normal).stretch(Stretch::Normal);
     let mut missing = false;
     for word in line.spans.iter().flat_map(|span| &span.words) {
         if word.glyphs.iter().any(|g| g.glyph_id == 0) {
@@ -378,7 +384,7 @@ impl Line {
     /// `tracking` × `size` of space comes as the kern attribute of Core Text adds it: after every
     /// glyph, the last one too, and after a ligature once.
     fn new(cx: &mut Context, face: &Face, size: f64, text: &str, tracking: f64) -> Line {
-        let shaped = shaped(&mut cx.system, face, text);
+        let shaped = shape_line(&mut cx.system, &face.attrs(), text);
         let mut lines = Vec::with_capacity(1);
         shaped.layout_to_buffer(
             &mut cx.scratch,

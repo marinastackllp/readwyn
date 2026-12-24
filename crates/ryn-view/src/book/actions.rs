@@ -7,7 +7,7 @@ use ryn_api::{
 
 use super::dialog::AnnotationsRequest;
 use super::pending::{BookChange, FieldChangeRequest};
-use super::state::{BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit};
+use super::state::{BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit, VoiceNameRequest};
 
 pub fn load_detail(
     backend: &dyn Backend,
@@ -21,6 +21,18 @@ pub fn load_detail(
     }
 }
 
+pub fn load_voice_name(
+    backend: &dyn Backend,
+    request: &VoiceNameRequest,
+) -> ApiResult<Option<String>> {
+    let voices = crate::edit::actions::listening(backend, &request.language).map(|l| l.voices);
+    Ok(voices
+        .into_iter()
+        .flatten()
+        .find(|v| v.id == request.voice)
+        .map(|v| v.name))
+}
+
 pub fn send_field_change(backend: &dyn Backend, request: &FieldChangeRequest) -> ApiResult<()> {
     let target = &request.target;
     match &request.change {
@@ -32,6 +44,7 @@ pub fn send_field_change(backend: &dyn Backend, request: &FieldChangeRequest) ->
         BookChange::Progress(percent) => {
             backend.record_progress(&target.library, target.book, *percent)
         }
+        BookChange::Spoilers(on) => backend.set_review_spoilers(&target.library, target.book, *on),
     }
 }
 
@@ -158,10 +171,6 @@ pub fn flush_review(
     review: Option<String>,
 ) -> ApiResult<()> {
     backend.set_review(&target.library, target.book, review)
-}
-
-pub fn set_review_spoilers(backend: &dyn Backend, target: &BookTarget, on: bool) -> ApiResult<()> {
-    backend.set_review_spoilers(&target.library, target.book, on)
 }
 
 /// While the other Mac cannot be reached, the banner of the library says so already.

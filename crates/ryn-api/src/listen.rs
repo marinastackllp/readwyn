@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{BookId, DictionaryState, FileId, LibraryId, ReadingPosition};
+use crate::{BookId, BookVoice, DictionaryState, FileId, LibraryId, ReadingPosition};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -47,6 +47,27 @@ pub struct SpeakLanguage {
     pub chosen: bool,
     pub voices: Vec<VoiceOption>,
     pub offer: Option<VoicePack>,
+}
+
+impl SpeakLanguage {
+    pub fn ready_voices(&self) -> Vec<VoiceOption> {
+        self.voices.iter().filter(|v| v.ready).cloned().collect()
+    }
+
+    pub fn automatic_voice(&self, variety: Option<&str>) -> Option<VoiceOption> {
+        if self.chosen {
+            return self.voice.clone();
+        }
+        automatic_voice(&self.ready_voices(), variety).cloned()
+    }
+
+    pub fn voice_of_book(&self, book: &BookVoice) -> Option<VoiceOption> {
+        self.voices
+            .iter()
+            .find(|v| v.ready && book.chosen.as_ref() == Some(&v.id))
+            .cloned()
+            .or_else(|| self.automatic_voice(book.automatic.as_deref()))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

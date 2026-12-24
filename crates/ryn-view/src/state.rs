@@ -241,10 +241,14 @@ impl ViewState {
 
     /// The row filters apply to the rows in the window, not in the backend, so they need each book.
     pub fn list_query(&self) -> BookQuery {
-        BookQuery {
+        let mut query = BookQuery {
             group_series: self.appearance.group_series && !self.row_filter_on(),
             ..self.library.query.clone()
+        };
+        if self.unreachable() {
+            query.filter.status = None;
         }
+        query
     }
 
     pub fn type_search(&mut self, text: &str) {

@@ -1,4 +1,7 @@
 use super::*;
+use ryn_api::{LanguageSetting, Script, ScriptFont, ScriptFontUse};
+use ryn_view::languages::LanguagesState;
+use swash::scale::StrikeWith;
 
 fn is_bundled(face: &Face) -> bool {
     let fonts = FONTS.lock();
@@ -103,4 +106,136 @@ fn a_missing_family_falls_back_as_gpui_falls_back() {
         (face.family, face.weight, face.style),
         (regular.family, regular.weight, regular.style)
     );
+}
+
+#[test]
+fn a_colour_glyph_keeps_its_own_colours() {
+    let painted = |source: Source, pixel: [u8; 4], ink: Hsla| {
+        let mut glyph = SwashImage::new();
+        glyph.source = source;
+        glyph.content = SwashContent::Color;
+        (glyph.placement.width, glyph.placement.height) = (1, 1);
+        glyph.data = pixel.to_vec();
+        let mut paper = vec![255u8; 4];
+        blend(&mut paper, 1, 1, &glyph, 0, 0, ink);
+        paper
+    };
+    let bitmap = Source::ColorBitmap(StrikeWith::BestFit);
+    let outline = Source::ColorOutline(0);
+    let ink = gpui::black();
+    for source in [bitmap, outline] {
+        let red = painted(source, [255, 0, 0, 255], ink);
+        assert_eq!(red, [255, 0, 0, 255], "{source:?}");
+        let pale = painted(source, [255, 0, 0, 255], ink.opacity(0.4));
+        assert_eq!(pale, [255, 153, 153, 255], "{source:?}");
+    }
+    let soft_edge = [204, 204, 255, 255];
+    assert_eq!(painted(bitmap, [0, 0, 255, 51], ink), soft_edge);
+    assert_eq!(painted(outline, [0, 0, 51, 51], ink), soft_edge);
+}
+
+const JAPANESE: &str = "Readwyn Pages Japanese";
+
+fn japanese_face() -> Vec<u8> {
+    let mut data = crate::fonts::SCRIPT_NAMES[1].to_vec();
+    let utf16 =
+        |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_be_bytes).collect() };
+    for (old, new) in [
+        (b"Names".to_vec(), b"Pages".to_vec()),
+        (utf16("Names"), utf16("Pages")),
+    ] {
+        for at in 0..data.len() - old.len() {
+            if data[at..].starts_with(&old) {
+                data[at..at + new.len()].copy_from_slice(&new);
+            }
+        }
+    }
+    data
+}
+
+struct Downloads;
+
+impl ryn_api::PartialBackend for Downloads {
+    fn script_font_faces(&self, _: Script) -> ryn_api::ApiResult<Vec<Vec<u8>>> {
+        Ok(vec![japanese_face()])
+    }
+}
+
+fn apply(state: &LanguagesState, cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| crate::languages::fonts::apply(state, Arc::new(Downloads), cx));
+    cx.run_until_parked();
+}
+
+fn families_of_glyphs(fonts: &mut Fonts, text: &str, font: FragmentFont) -> Vec<String> {
+    fonts.update();
+    let face = fonts.resolve("Literata", font, 16.0).unwrap();
+    let line = fonts.line(text, &face);
+    line.glyphs
+        .iter()
+        .map(|glyph| match glyph.glyph_id {
+            0 => "no glyph".to_owned(),
+            _ => fonts.system.db().face(glyph.font_id).unwrap().families[0]
+                .0
+                .clone(),
+        })
+        .collect()
+}
+
+fn styles() -> [FragmentFont; 3] {
+    let regular = FragmentFont::default();
+    [
+        regular,
+        FragmentFont {
+            bold: true,
+            ..regular
+        },
+        FragmentFont {
+            italic: true,
+            ..regular
+        },
+    ]
+}
+
+#[gpui::test]
+fn the_painter_draws_with_a_font_that_the_reader_downloads(cx: &mut gpui::TestAppContext) {
+    let mut fonts = Fonts::new(fontdb::Database::new());
+    families_of_glyphs(&mut fonts, "日本語", FragmentFont::default());
+    let mut state = LanguagesState::default();
+    let counter = state.load();
+    let japanese = ScriptFont {
+        script: Script::Japanese,
+        size: 0,
+        ready: true,
+        download: ryn_api::DictionaryState::NotDownloaded,
+        used: Some(ScriptFontUse::Readwyn),
+        families: vec![JAPANESE.to_owned()],
+        serif_families: Vec::new(),
+    };
+    state.apply_load(counter, (LanguageSetting::default(), vec![japanese]));
+    apply(&state, cx);
+    for font in styles() {
+        let families = families_of_glyphs(&mut fonts, "日本語", font);
+        assert_eq!(families, [JAPANESE; 3], "{font:?}");
+    }
+}
+
+#[gpui::test]
+fn each_style_takes_the_letters_of_a_language_from_the_font_of_the_screen(
+    cx: &mut gpui::TestAppContext,
+) {
+    let mut db = fontdb::Database::new();
+    db.load_font_data(crate::fonts::SCRIPT_NAMES[1].to_vec());
+    db.load_font_data(japanese_face());
+    let mut fonts = Fonts::new(db);
+    for font in styles() {
+        let families = families_of_glyphs(&mut fonts, "日本語", font);
+        assert_eq!(families, ["Readwyn Names Japanese"; 3], "{font:?}");
+    }
+    let mut state = LanguagesState::default();
+    state.set_system_fonts(vec![(Script::Japanese, Some(JAPANESE.to_owned()))]);
+    apply(&state, cx);
+    for font in styles() {
+        let families = families_of_glyphs(&mut fonts, "日本語", font);
+        assert_eq!(families, [JAPANESE; 3], "{font:?}");
+    }
 }

@@ -455,6 +455,65 @@ fn british_book_with_joe(env: &Env) -> WordBook {
 }
 
 #[test]
+fn the_line_of_a_looked_up_term_names_the_voice_that_speaks_it() {
+    use ryn_view::reader::{lookup::speaking_text, pages};
+    let env = Env::new();
+    let book = british_book_with_joe(&env);
+    let used = Arc::new(Mutex::new(Vec::new()));
+    let voices = used.clone();
+    env.core.set_listening_parts(
+        Arc::new(Clock::new()),
+        Arc::new(move |_folder: &Path, spec| {
+            voices.lock().unwrap().push(spec.name);
+            Ok(Box::new(FakeVoice(Arc::default())) as Box<dyn Synth>)
+        }),
+    );
+    let request = pages::VoiceRequest {
+        library: book.library.clone(),
+        book: book.book,
+        language: Some("eng".into()),
+    };
+    let line = || speaking_text(pages::load_voice(&env.core, &request).unwrap().as_deref());
+    let choose = |voice: Option<&str>| {
+        let edit = BookEdit {
+            voice: Some(voice.map(str::to_owned)),
+            ..BookEdit::default()
+        };
+        env.core
+            .edit_details(&book.library, book.book, &edit)
+            .unwrap();
+    };
+    let spoken = |term: &str| {
+        env.core.speak(term, Some(&book)).unwrap();
+        used.lock().unwrap().last().copied()
+    };
+    choose(Some("natural-heart"));
+    assert_eq!(line(), "Speaking, English (UK)", "the system voice speaks");
+    ready(&env, "natural");
+    assert_eq!(spoken("one"), Some("Heart"));
+    assert_eq!(line(), "Speaking, Heart", "the voice of the book");
+    choose(Some("standard-joe"));
+    assert_eq!(spoken("two"), Some("Emma"));
+    assert_eq!(
+        line(),
+        "Speaking, Emma",
+        "the voice of the book is not here"
+    );
+    choose(None);
+    env.core
+        .set_language_voice("en", Some("natural-george"))
+        .unwrap();
+    assert_eq!(spoken("three"), Some("George"));
+    assert_eq!(line(), "Speaking, George", "the voice of Settings");
+    choose(Some("en"));
+    assert_eq!(
+        line(),
+        "Speaking, English",
+        "the user chose the system voice"
+    );
+}
+
+#[test]
 fn a_looked_up_term_and_listening_have_one_voice_if_the_chosen_voice_is_not_here() {
     let env = Env::new();
     let book = british_book_with_joe(&env);

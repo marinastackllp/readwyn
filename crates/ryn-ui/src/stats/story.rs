@@ -31,6 +31,8 @@ const SONG_DOT_ROOM: f32 = SONG_DOT_GAP + SONG_DOT + SONG_DOT_GAP;
 const PILL_TIME: Duration = Duration::from_millis(250);
 const SHELF_COVER_W: f32 = 96.;
 const SHELF_GAP: f32 = 12.;
+const SHELF_COVER_H: f32 = SHELF_COVER_W * 1.5;
+const SHELF_NAME_ROOM: f32 = 44.;
 
 #[derive(Default)]
 pub(crate) struct StoryDesk {
@@ -39,8 +41,19 @@ pub(crate) struct StoryDesk {
     pressed: Option<Instant>,
     music: Option<StoryMusic>,
     pill_hovered: bool,
+    pill_focused: bool,
     pill_open: f32,
     music_time: Duration,
+}
+
+impl StoryDesk {
+    fn pill_target(&self) -> f32 {
+        if self.pill_hovered || self.pill_focused {
+            1.0
+        } else {
+            0.0
+        }
+    }
 }
 
 struct StoryMotion {
@@ -141,7 +154,11 @@ fn covers_row(t: &Theme, books: &[ReviewBook], width: f32, gap: f32) -> Div {
         .children(books.iter().map(|b| book_cover(t, b, width)))
 }
 
-fn pill_bars(ink: Hsla, sounds: bool, music_time: Duration) -> Div {
+fn bars_move(music: view::Music, cx: &App) -> bool {
+    music == view::Music::Plays && !crate::a11y::less_motion(cx)
+}
+
+fn pill_bars(ink: Hsla, moves: bool, music_time: Duration) -> Div {
     let t = music_time.as_secs_f32();
     let speeds = [5.1_f32, 6.7, 4.3, 7.9];
     let phases = [0.0_f32, 1.9, 3.4, 0.8];
@@ -154,17 +171,22 @@ fn pill_bars(ink: Hsla, sounds: bool, music_time: Duration) -> Div {
         .h(px(12.))
         .a11y_hidden()
         .children((0..4).map(|i| {
-            let height = if sounds {
+            let height = if moves {
                 3. + 9. * (0.5 + 0.5 * (t * speeds[i] + phases[i]).sin())
             } else {
                 3.
             };
-            div().w(px(3.)).h(px(height)).rounded(px(1.)).bg(ink)
+            div()
+                .debug_selector(move || format!("story-pill-bar-{i}"))
+                .w(px(3.))
+                .h(px(height))
+                .rounded(px(1.))
+                .bg(ink)
         }))
 }
 
-fn pill_mark(ink: Hsla, sounds: bool, muted: bool, open: f32, music_time: Duration) -> Div {
-    let bars = pill_bars(ink, sounds, music_time);
+fn pill_mark(ink: Hsla, moves: bool, muted: bool, open: f32, music_time: Duration) -> Div {
+    let bars = pill_bars(ink, moves, music_time);
     if !muted {
         return bars;
     }
@@ -300,12 +322,60 @@ fn shelf_words(t: &Theme, lk: Look, lines: [String; 2], alpha: [f32; 2]) -> Div 
         ))
 }
 
+fn shelf_rule(lk: Look, x: f32, covers_h: f32, width: f32) -> Div {
+    div()
+        .absolute()
+        .left(px(x))
+        .top(px(covers_h + 10.))
+        .w(px(width))
+        .h(px(1.))
+        .bg(c(lk.ink).opacity(0.35))
+}
+
+fn shelf_name(name: &str, x: f32, covers_h: f32) -> Div {
+    div()
+        .debug_selector(|| "story-shelf-month".into())
+        .absolute()
+        .left(px(x))
+        .top(px(covers_h + 18.))
+        .whitespace_nowrap()
+        .text_size(px(13.))
+        .line_height(px(18.))
+        .font_weight(FontWeight(600.))
+        .child(name.to_owned())
+}
+
+fn shelf_month(t: &Theme, lk: Look, books: &[&view::ShelfBook], window: &Window) -> Div {
+    let grid = view::shelf_grid(books.len(), INNER, 2. * SHELF_COVER_H + SHELF_GAP);
+    let name = books.iter().find_map(|b| b.label.as_ref());
+    div()
+        .relative()
+        .w_full()
+        .h(px(grid.height() + SHELF_NAME_ROOM))
+        .children(books.iter().take(grid.count).enumerate().map(|(i, b)| {
+            let (x, y) = grid.place(i);
+            let cover = if grid.cover_w < SHELF_COVER_W {
+                grid_cover(t, b.book, &grid, window)
+            } else {
+                book_cover(t, b.book, SHELF_COVER_W)
+            };
+            cover
+                .debug_selector(move || format!("story-shelf-cover-{i}"))
+                .absolute()
+                .left(px(grid.left + x))
+                .top(px(y))
+        }))
+        .child(shelf_rule(lk, grid.left, grid.height(), grid.width()))
+        .children(name.map(|name| shelf_name(name, grid.left, grid.height())))
+}
+
 fn shelf_body(
     t: &Theme,
     lk: Look,
     shelf: &[ryn_api::ShelfMonth],
     shown: Duration,
     less_motion: bool,
+    window: &Window,
 ) -> Div {
     let (breath, end) = view::shelf_lines(shelf);
     let books = view::shelf_books(shelf);
@@ -334,66 +404,39 @@ fn shelf_body(
             room.child(faint)
                 .child(shelf_words(t, lk, breath, lines).relative())
         }
+        ShelfPhase::Glide { progress, alpha } if less_motion => {
+            let month = view::shelf_month_shown(shelf, progress);
+            let books: Vec<_> = books.iter().filter(|b| b.month == month).collect();
+            room.child(shelf_month(t, lk, &books, window).opacity(alpha))
+        }
         ShelfPhase::Glide { progress, alpha } => {
             let step = SHELF_COVER_W + SHELF_GAP;
-            let cover_h = (SHELF_COVER_W * 1.5).round();
-            let (shown_books, offset): (Vec<(usize, &view::ShelfBook)>, f32) = if less_motion {
-                let month = view::shelf_month_shown(shelf, progress);
-                let list: Vec<_> = books.iter().filter(|b| b.month == month).collect();
-                let width = list.len() as f32 * step - SHELF_GAP;
-                (list.into_iter().enumerate().collect(), (INNER - width) / 2.)
-            } else {
-                let n = books.len().max(1) as f32;
-                let start = -(n - 1.) * step;
-                let stop = (INNER - SHELF_COVER_W) / 2.;
-                (
-                    books.iter().enumerate().collect(),
-                    start + (stop - start) * progress,
-                )
-            };
-            let x_of = |i: usize| offset + i as f32 * step;
+            let n = books.len().max(1) as f32;
+            let start = -(n - 1.) * step;
+            let stop = (INNER - SHELF_COVER_W) / 2.;
+            let offset = start + (stop - start) * progress;
             let mut row = div()
                 .relative()
                 .w_full()
-                .h(px(cover_h + 44.))
+                .h(px(SHELF_COVER_H + SHELF_NAME_ROOM))
                 .opacity(alpha);
-            for (k, &(i, b)) in shown_books.iter().enumerate() {
-                let x = x_of(i);
+            for (i, b) in books.iter().enumerate() {
+                let x = offset + i as f32 * step;
                 if x > INNER + CARD_X || x + SHELF_COVER_W < -CARD_X {
                     continue;
                 }
                 row = row.child(
                     book_cover(t, b.book, SHELF_COVER_W)
+                        .debug_selector(move || format!("story-shelf-cover-{i}"))
                         .absolute()
                         .left(px(x))
                         .top_0(),
                 );
-                let next_same = shown_books
-                    .get(k + 1)
-                    .is_some_and(|(_, n)| n.month == b.month);
+                let next_same = books.get(i + 1).is_some_and(|n| n.month == b.month);
                 let width = if next_same { step } else { SHELF_COVER_W };
-                row = row.child(
-                    div()
-                        .absolute()
-                        .left(px(x))
-                        .top(px(cover_h + 10.))
-                        .w(px(width))
-                        .h(px(1.))
-                        .bg(c(lk.ink).opacity(0.35)),
-                );
-                if let Some(label) = &b.label {
-                    row = row.child(
-                        div()
-                            .absolute()
-                            .left(px(x))
-                            .top(px(cover_h + 18.))
-                            .whitespace_nowrap()
-                            .text_size(px(13.))
-                            .line_height(px(18.))
-                            .font_weight(FontWeight(600.))
-                            .child(label.clone()),
-                    );
-                }
+                row = row
+                    .child(shelf_rule(lk, x, SHELF_COVER_H, width))
+                    .children(b.label.as_ref().map(|l| shelf_name(l, x, SHELF_COVER_H)));
             }
             room.child(row)
         }
@@ -454,14 +497,7 @@ fn grid_covers(
                 .h(px(grid.height()))
                 .children(covers.iter().take(grid.count).enumerate().map(|(i, book)| {
                     let (x, y) = grid.place(i);
-                    let title = if book.cover.is_none() {
-                        let widest =
-                            ui::widest_title_word(window, &book.title, view::GRID_TITLE_MAX);
-                        grid.title(widest)
-                    } else {
-                        None
-                    };
-                    grid_cover(&t, book, grid.cover_w, title)
+                    grid_cover(&t, book, &grid, window)
                         .absolute()
                         .left(px(x))
                         .top(px(y))
@@ -484,11 +520,17 @@ fn grid_covers(
     .min_h(px(COVERS_GAP))
 }
 
-fn grid_cover(t: &Theme, book: &ReviewBook, width: f32, title: Option<view::GridTitle>) -> Div {
+fn grid_cover(t: &Theme, book: &ReviewBook, grid: &view::CoverGrid, window: &Window) -> Div {
+    let title = if book.cover.is_none() {
+        let widest = ui::widest_title_word(window, &book.title, view::GRID_TITLE_MAX);
+        grid.title(widest)
+    } else {
+        None
+    };
     div()
         .relative()
         .flex_none()
-        .child(ui::scaled_cover(t, book.cover.as_ref(), width))
+        .child(ui::scaled_cover(t, book.cover.as_ref(), grid.cover_w))
         .when_some(title, |d, title| {
             d.child(
                 div()
@@ -590,7 +632,7 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    fn end_story(&mut self) {
+    pub(crate) fn end_story(&mut self) {
         self.state.stats.story = None;
         self.desk.story = StoryDesk::default();
     }
@@ -651,11 +693,11 @@ impl LibraryWindow {
         }
         let less_motion = crate::a11y::less_motion(cx);
         let desk = &mut self.desk.story;
-        let bars = music == view::Music::Plays && !less_motion;
+        let bars = bars_move(music, cx);
         if bars {
             desk.music_time = desk.music_time.saturating_add(elapsed);
         }
-        let target = if desk.pill_hovered { 1.0 } else { 0.0 };
+        let target = desk.pill_target();
         let pill = desk.pill_open != target;
         if pill {
             let step = elapsed.as_secs_f32() / PILL_TIME.as_secs_f32();
@@ -674,10 +716,19 @@ impl LibraryWindow {
     }
 
     fn hover_story_pill(&mut self, hovered: bool, cx: &mut Context<Self>) {
+        self.desk.story.pill_hovered = hovered;
+        self.move_story_pill(cx);
+    }
+
+    fn focus_story_pill(&mut self, focused: bool, cx: &mut Context<Self>) {
+        self.desk.story.pill_focused = focused;
+        self.move_story_pill(cx);
+    }
+
+    fn move_story_pill(&mut self, cx: &mut Context<Self>) {
         let desk = &mut self.desk.story;
-        desk.pill_hovered = hovered;
         if crate::a11y::less_motion(cx) {
-            desk.pill_open = if hovered { 1.0 } else { 0.0 };
+            desk.pill_open = desk.pill_target();
         }
         cx.notify();
     }
@@ -1099,7 +1150,9 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let ink = c(look(t, view::on_accent(story.index, card)).ink);
-        let control = move |id: &'static str, glyph: Icon, name: &'static str, tip, key| {
+        let desk = &self.desk.story;
+        let open = ryn_view::reader::turn::ease(desk.pill_open);
+        let control = move |id: &'static str, glyph, name: &'static str, tip, key| {
             div()
                 .id(id)
                 .debug_selector(move || id.into())
@@ -1113,14 +1166,16 @@ impl LibraryWindow {
                 .cursor_pointer()
                 .hover(move |s| s.bg(ink.opacity(0.14)))
                 .tooltip(move |_, cx| cx.new(|_| ui::Tooltip(SharedString::from(tip))).into())
-                .child(icon(glyph, 16., ink))
+                .child(glyph)
         };
+        let play_icon = |glyph| icon(glyph, 16., ink);
+        let music_icon = |glyph| icon(glyph, 16., ink.opacity(open));
         let playing = story.play.playing;
         let muted = theme::appearance(cx).story_muted;
         let play = if playing {
             control(
                 "story-play",
-                Icon::Pause,
+                play_icon(Icon::Pause),
                 ryn_text::text!("stats-story-pause"),
                 ryn_text::text!("stats-story-pause-tip"),
                 ryn_text::text!("stats-story-key-play"),
@@ -1128,7 +1183,7 @@ impl LibraryWindow {
         } else {
             control(
                 "story-play",
-                Icon::Play,
+                play_icon(Icon::Play),
                 ryn_text::text!("stats-story-play"),
                 ryn_text::text!("stats-story-play-tip"),
                 ryn_text::text!("stats-story-key-play"),
@@ -1137,7 +1192,7 @@ impl LibraryWindow {
         let music = if muted {
             control(
                 "story-music",
-                Icon::SoundOff,
+                music_icon(Icon::SoundOff),
                 ryn_text::text!("stats-story-unmute"),
                 ryn_text::text!("stats-story-unmute-tip"),
                 ryn_text::text!("stats-story-key-mute"),
@@ -1145,7 +1200,7 @@ impl LibraryWindow {
         } else {
             control(
                 "story-music",
-                Icon::Sound,
+                music_icon(Icon::Sound),
                 ryn_text::text!("stats-story-mute"),
                 ryn_text::text!("stats-story-mute-tip"),
                 ryn_text::text!("stats-story-key-mute"),
@@ -1153,10 +1208,15 @@ impl LibraryWindow {
         };
         let music = music
             .size(px(PILL_MUTE))
+            // The closed pill must hold it: a screen reader presses no control that is clipped.
+            .absolute()
+            .top(px((CONTROL - PILL_MUTE) / 2.))
+            .right(px(PILL_PAD_RIGHT))
+            .on_focus_within(cx.listener(|this, focused: &bool, window, cx| {
+                this.focus_story_pill(*focused && window.focus_visible(), cx)
+            }))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_story_music(cx)));
-        let desk = &self.desk.story;
-        let open = ryn_view::reader::turn::ease(desk.pill_open);
-        let sounds = story.music(muted) == view::Music::Plays;
+        let moves = bars_move(story.music(muted), cx);
         let family = t.text.body.family;
         let song_w = ui::text_width(
             window,
@@ -1187,6 +1247,7 @@ impl LibraryWindow {
                 gpui::Role::Group,
                 ryn_text::text!("stats-story-song-spoken"),
             ))
+            .relative()
             .h(px(CONTROL))
             .flex_none()
             .w(px(PILL_CLOSED + (open_w - PILL_CLOSED) * open))
@@ -1201,33 +1262,40 @@ impl LibraryWindow {
             .on_hover(
                 cx.listener(|this, hovered: &bool, _, cx| this.hover_story_pill(*hovered, cx)),
             )
-            .child(pill_mark(ink, sounds, muted, open, desk.music_time))
+            .child(pill_mark(ink, moves, muted, open, desk.music_time))
             .child(
                 div()
-                    .debug_selector(|| "story-song".into())
-                    .a11y_hidden()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(SONG_DOT_GAP))
-                    .whitespace_nowrap()
-                    .text_size(px(SONG_SIZE))
-                    .line_height(px(16.))
-                    .text_color(ink)
-                    .opacity(open)
+                    .flex_1()
+                    .min_w_0()
+                    .mr(px(PILL_GAP + PILL_MUTE))
+                    .overflow_hidden()
                     .child(
                         div()
-                            .font_weight(FontWeight(600.))
-                            .child(ryn_text::text!("stats-story-song-title")),
-                    )
-                    .child(div().size(px(SONG_DOT)).rounded_full().bg(ink.opacity(0.7)))
-                    .child(
-                        div()
-                            .text_color(ink.opacity(0.85))
-                            .child(ryn_text::text!("stats-story-song-artist")),
+                            .debug_selector(|| "story-song".into())
+                            .a11y_hidden()
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap(px(SONG_DOT_GAP))
+                            .whitespace_nowrap()
+                            .text_size(px(SONG_SIZE))
+                            .line_height(px(16.))
+                            .text_color(ink)
+                            .opacity(open)
+                            .child(
+                                div()
+                                    .font_weight(FontWeight(600.))
+                                    .child(ryn_text::text!("stats-story-song-title")),
+                            )
+                            .child(div().size(px(SONG_DOT)).rounded_full().bg(ink.opacity(0.7)))
+                            .child(
+                                div()
+                                    .text_color(ink.opacity(0.85))
+                                    .child(ryn_text::text!("stats-story-song-artist")),
+                            ),
                     ),
             )
-            .child(music.flex_none());
+            .child(music);
         div()
             .absolute()
             .top(px(CONTROLS_TOP))
@@ -1329,7 +1397,9 @@ impl LibraryWindow {
             StoryCard::Framing(framing) => {
                 d.child(framing_body(t, lk, *framing, shown, less_motion, window))
             }
-            StoryCard::Shelf(shelf) => d.child(shelf_body(t, lk, shelf, shown, less_motion)),
+            StoryCard::Shelf(shelf) => {
+                d.child(shelf_body(t, lk, shelf, shown, less_motion, window))
+            }
         };
         d.child(
             div()

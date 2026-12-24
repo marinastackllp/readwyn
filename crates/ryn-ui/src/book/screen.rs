@@ -1432,6 +1432,23 @@ impl LibraryWindow {
         )
     }
 
+    fn load_voice_name(&mut self, detail: &BookDetail, cx: &mut Context<Self>) {
+        let Some(request) = self.state.book.voice_name_request(detail) else {
+            return;
+        };
+        let voice = request.voice.clone();
+        self.call(
+            None,
+            cx,
+            move |backend| ryn_view::book::actions::load_voice_name(backend, &request),
+            move |view, name, _| {
+                if let Some(name) = name {
+                    view.state.book.voice_names.insert(voice, name);
+                }
+            },
+        );
+    }
+
     pub(crate) fn detail_loaded(&mut self, detail: &BookDetail, cx: &mut Context<Self>) {
         let book = detail.row.id;
         let field = self.inputs.review.read(cx).text();
@@ -1456,6 +1473,7 @@ impl LibraryWindow {
         self.load_device_files(book, cx);
         self.load_page_starts(book, cx);
         self.load_audiobook(book, cx);
+        self.load_voice_name(detail, cx);
         if self.state.shown_book_tab() == BookTab::Accessibility {
             self.load_accessibility(cx);
         }

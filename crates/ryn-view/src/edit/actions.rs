@@ -26,7 +26,7 @@ pub fn set_language(
 }
 
 /// Listening is local: another Mac answers with an error, and the sheet then has no voices.
-fn listening(backend: &dyn Backend, language: &str) -> Option<SpeakLanguage> {
+pub(crate) fn listening(backend: &dyn Backend, language: &str) -> Option<SpeakLanguage> {
     let tag = ryn_api::voice::language_tag(language);
     let primary = tag.split('-').next().unwrap_or_default().to_owned();
     backend

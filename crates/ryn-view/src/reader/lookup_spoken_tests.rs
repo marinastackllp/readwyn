@@ -179,3 +179,38 @@ fn the_entry_that_holds_a_phrase_follows_it() {
         "phrasal verb: [no object]: Stop trying. From the entry give: verb: 1. Hand over."
     );
 }
+
+#[test]
+fn a_phrase_says_the_labels_of_its_senses() {
+    let entry = Entry {
+        headword: "blow".into(),
+        phrases: vec![
+            Phrase {
+                term: "blow someone away".into(),
+                parts: vec![PartOfSpeech {
+                    label: Some("informal".into()),
+                    senses: vec![
+                        sense(Some(1), None, "Kill someone using a firearm"),
+                        sense(Some(2), None, "Impress someone greatly"),
+                    ],
+                    ..PartOfSpeech::default()
+                }],
+                ..Phrase::default()
+            },
+            Phrase {
+                term: "blow over".into(),
+                parts: vec![PartOfSpeech {
+                    senses: vec![sense(None, Some("dated"), "Fade away")],
+                    ..PartOfSpeech::default()
+                }],
+                ..Phrase::default()
+            },
+        ],
+        ..Entry::default()
+    };
+    assert_eq!(
+        spoken_entry(&entry),
+        "Phrases: blow someone away: informal: Kill someone using a firearm. Impress someone \
+         greatly. blow over: dated: Fade away."
+    );
+}

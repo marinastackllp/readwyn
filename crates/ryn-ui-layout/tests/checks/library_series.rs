@@ -126,6 +126,37 @@ fn the_series_select_of_the_filter_panel_has_the_text_of_the_panel() {
 }
 
 #[test]
+fn any_series_and_a_series_with_the_name_any_are_two_choices() {
+    let mut cx = TestAppContext::single();
+    let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    fake.facets.series = vec![value(SERIES, 6), value("any", 2)];
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| {
+        v.toggle_facet(FacetKind::Series, SERIES, cx);
+        v.state.library.filter_panel.series_open = true;
+        v.toggle_menu(Menu::Filter, cx);
+    });
+    assert!(
+        tab_to_node(vcx, (Role::RadioButton, "Any series"), 60),
+        "Tab reaches Any series: {:?}",
+        focused(vcx)
+    );
+    press(vcx, "enter");
+    let series = view.read_with(vcx, |v, _| v.state.library.query.filter.series.clone());
+    assert_eq!(series, None);
+
+    update(&view, vcx, |v, _, cx| {
+        v.state.library.filter_panel.series_open = true;
+        cx.notify();
+    });
+    let any = bounds(vcx, "filter-count any").center();
+    vcx.simulate_click(any, gpui::Modifiers::none());
+    settle(vcx);
+    let series = view.read_with(vcx, |v, _| v.state.library.query.filter.series.clone());
+    assert_eq!(series.as_deref(), Some("any"));
+}
+
+#[test]
 fn the_stars_of_the_list_stand_14_px_apart() {
     let mut cx = TestAppContext::single();
     let mut book = row(1, "Middlemarch", &["George Eliot"]);

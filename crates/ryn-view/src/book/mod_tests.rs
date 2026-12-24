@@ -560,7 +560,7 @@ fn two_converted_copies_name_their_originals_in_show_in_folder() {
 fn the_edition_lines_have_their_notes() {
     let detail = middlemarch();
     assert_eq!(
-        language_line(&detail),
+        language_line(&detail, &HashMap::new()),
         Some((
             "English".to_owned(),
             Some("voice: English (UK), from the spelling".to_owned())
