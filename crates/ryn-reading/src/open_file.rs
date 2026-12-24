@@ -171,6 +171,11 @@ fn unreadable(name: &str) -> ApiError {
     ApiError::invalid(text!("core-open-unreadable", name = name))
 }
 
+fn not_opened(path: &Path, error: &ryn_formats::FormatError, name: &str) -> ApiError {
+    crate::reader::format_fault(path, error)
+        .map_or_else(|| unreadable(name), ryn_api::fault::Fault::error)
+}
+
 /// The path is untrusted. A symbolic link is the choice of the user and is followed; the check runs
 /// on the open file.
 fn open_regular(path: &Path) -> ApiResult<File> {
@@ -308,16 +313,13 @@ fn open_book(
     folder: &Path,
     name: &str,
 ) -> ApiResult<(ReaderDoc, ReaderBook, PathBuf)> {
-    let outcome = contained(|| Some(ryn_host::convert::convert(copy))).unwrap_or(Ok(
+    let outcome = contained(|| Some(ryn_host::convert::convert_stored(copy))).unwrap_or(Ok(
         Outcome::Failed(ryn_api::conversion::ConversionFailure::ConverterFailed),
     ));
     let epub = epub_to_read(outcome, copy, format, folder, name)?;
     let doc = match contained(|| Some(ReaderDoc::open(&epub, &folder.join("images")))) {
         Some(Ok(doc)) => doc,
-        Some(Err(error)) => {
-            return Err(crate::reader::format_fault(&epub, &error)
-                .map_or_else(|| unreadable(name), ryn_api::fault::Fault::error));
-        }
+        Some(Err(error)) => return Err(not_opened(&epub, &error, name)),
         None => return Err(unreadable(name)),
     };
     if doc.chapters().is_empty() {
@@ -350,14 +352,21 @@ fn open_comic(
     folder: &Path,
     name: &str,
 ) -> ApiResult<(ComicTable, ZipPages, ComicBook)> {
-    let scan = contained(|| ryn_formats::comic::scan(copy, format).ok())
-        .ok_or_else(|| unreadable(name))?;
+    let scan = contained(|| Some(ryn_formats::comic::scan(copy, format)))
+        .ok_or_else(|| unreadable(name))?
+        .map_err(|error| not_opened(copy, &error, name))?;
     if scan.pages.is_empty() {
         return Err(unreadable(name));
     }
     let metadata = ryn_formats::comic::metadata(&scan);
-    let cbz = crate::comics::cbz_in(folder, hash, copy, format).map_err(|_| unreadable(name))?;
-    let archive = ZipPages::open(&cbz).map_err(|_| unreadable(name))?;
+    let cbz = crate::comics::cbz_in(folder, hash, copy, format).map_err(|error| {
+        if ryn_api::fault::is_file_fault(&error.message) {
+            error
+        } else {
+            unreadable(name)
+        }
+    })?;
+    let archive = ZipPages::open(&cbz).map_err(|error| not_opened(&cbz, &error, name))?;
     let table = ComicTable::of(&scan);
     let book = ComicBook {
         book: BookId(0),

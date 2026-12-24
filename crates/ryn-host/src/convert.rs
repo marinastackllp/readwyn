@@ -37,17 +37,6 @@ pub fn epub_error_message(error: &ryn_convert::ConvertError) -> String {
     }
 }
 
-pub fn convert(path: &Path) -> ApiResult<Outcome> {
-    let bytes = match ryn_store::blob::read_regular(path) {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            log::warn!("a book file does not read: {}: {e}", path.display());
-            return Ok(Outcome::Failed(ConversionFailure::FileDoesNotRead));
-        }
-    };
-    convert_bytes(&bytes, ryn_convert::classify)
-}
-
 /// A file that does not read is a fault of the computer, not of the file: the caller records
 /// nothing, so that a retry converts it.
 pub fn convert_stored(path: &Path) -> ApiResult<Outcome> {
