@@ -376,7 +376,7 @@ impl X11Client {
             || "XInput XiQueryVersion failed",
             xcb_connection.xinput_xi_query_version(2, 1),
         )?;
-        assert!(
+        anyhow::ensure!(
             xinput_version.major_version >= 2,
             "XInput version >= 2 required."
         );
@@ -405,7 +405,7 @@ impl X11Client {
             xcb_connection
                 .xkb_use_extension(XKB_X11_MIN_MAJOR_XKB_VERSION, XKB_X11_MIN_MINOR_XKB_VERSION),
         )?;
-        assert!(xkb.supported);
+        anyhow::ensure!(xkb.supported, "The X server does not support XKB.");
 
         let events = xkb::EventType::STATE_NOTIFY
             | xkb::EventType::MAP_NOTIFY

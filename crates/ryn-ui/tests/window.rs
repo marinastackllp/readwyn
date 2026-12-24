@@ -283,7 +283,7 @@ fn main() {
     let started = Instant::now();
     let backend = Arc::new(FakeBackend::new());
     let calls = backend.clone();
-    ryn_ui::application().run(move |cx: &mut App| {
+    ryn_ui::application().unwrap().run(move |cx: &mut App| {
         ryn_ui::install(cx);
         let window = cx
             .open_window(ryn_ui::window_options(cx), |window, cx| {

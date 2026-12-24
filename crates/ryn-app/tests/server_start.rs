@@ -1,18 +1,17 @@
 #![cfg(target_os = "linux")]
 
-use std::process::{Command, Stdio};
+use std::io::{Read, Write};
+use std::os::unix::net::UnixListener;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use ryn_core::config::Paths;
 
-#[test]
-fn a_background_server_that_cannot_start_ends_with_status_0_and_logs_why() {
-    let home = tempfile::tempdir().unwrap();
-    let paths = Paths::for_home(home.path());
-    std::fs::create_dir_all(ryn_server::lock_path(&paths.app_support)).unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_readwyn"))
-        .arg("--server")
-        .env("HOME", home.path())
+fn readwyn(home: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_readwyn"));
+    command
+        .env("HOME", home)
         .env_remove("XDG_DATA_HOME")
         .env_remove("XDG_CACHE_HOME")
         .env_remove("XDG_CONFIG_HOME")
@@ -23,22 +22,100 @@ fn a_background_server_that_cannot_start_ends_with_status_0_and_logs_why() {
         )
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+        .stderr(Stdio::null());
+    command
+}
+
+fn end_of(command: &mut Command) -> Output {
+    let mut child = command.spawn().unwrap();
     let start = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            break status;
-        }
+    while child.try_wait().unwrap().is_none() {
         if start.elapsed() > Duration::from_secs(60) {
             let _ = child.kill();
-            panic!("readwyn --server did not end");
+            panic!("{command:?} did not end");
         }
         std::thread::sleep(Duration::from_millis(20));
-    };
+    }
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn a_background_server_that_cannot_start_ends_with_status_0_and_logs_why() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::for_home(home.path());
+    std::fs::create_dir_all(ryn_server::lock_path(&paths.app_support)).unwrap();
+    let status = end_of(readwyn(home.path()).arg("--server")).status;
     assert_eq!(status.code(), Some(0), "{status:?}");
     let log = std::fs::read_to_string(paths.app_support.join("server.log")).unwrap();
     assert!(log.contains("readwyn --server: start at"), "{log}");
     assert!(log.contains("Readwyn server could not start"), "{log}");
+}
+
+fn the_start_fails_with_its_alert(home: &Path, display: &[(&str, &Path)]) {
+    let mut command = readwyn(home);
+    command
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .env_remove("DISPLAY")
+        .env_remove("ZED_HEADLESS")
+        .env("XDG_RUNTIME_DIR", home)
+        .env("LANGUAGE", "en")
+        .env("LC_ALL", "C.UTF-8")
+        .envs(display.iter().copied())
+        .stderr(Stdio::piped());
+    let end = end_of(&mut command);
+    let said = String::from_utf8_lossy(&end.stderr);
+    assert_eq!(end.status.code(), Some(1), "{said}");
+    assert!(said.contains("Readwyn could not start"), "{said}");
+    let reports = Paths::for_home(home).crash_reports_folder();
+    let reports = std::fs::read_dir(reports).map_or(0, |files| files.count());
+    assert_eq!(reports, 0, "{said}");
+}
+
+fn empty_wayland_compositor(socket: &Path) {
+    let listener = UnixListener::bind(socket).unwrap();
+    std::thread::spawn(move || {
+        let (mut client, _) = listener.accept().unwrap();
+        let mut header = [0u8; 8];
+        while client.read_exact(&mut header).is_ok() {
+            let word = |at: usize| u32::from_ne_bytes(header[at..at + 4].try_into().unwrap());
+            let (object, size, opcode) = (word(0), word(4) >> 16, word(4) & 0xffff);
+            let mut body = vec![0u8; size as usize - header.len()];
+            client.read_exact(&mut body).unwrap();
+            if (object, opcode) == (1, 0) {
+                let mut done = body;
+                done.extend((12u32 << 16).to_ne_bytes());
+                done.extend(0u32.to_ne_bytes());
+                client.write_all(&done).unwrap();
+            }
+        }
+    });
+}
+
+#[test]
+fn without_a_graphics_driver_the_start_gives_its_alert_and_no_crash_report() {
+    let home = tempfile::tempdir().unwrap();
+    let socket = home.path().join("wayland");
+    empty_wayland_compositor(&socket);
+    let no_driver = Path::new("/nonexistent/driver.json");
+    the_start_fails_with_its_alert(
+        home.path(),
+        &[
+            ("WAYLAND_DISPLAY", &socket),
+            ("VK_DRIVER_FILES", no_driver),
+            ("VK_ICD_FILENAMES", no_driver),
+        ],
+    );
+}
+
+#[test]
+fn a_display_that_does_not_answer_gives_the_alert_and_no_crash_report() {
+    let home = tempfile::tempdir().unwrap();
+    let nothing = home.path().join("nothing");
+    for display in [
+        ("WAYLAND_DISPLAY", nothing.as_path()),
+        ("DISPLAY", Path::new(":59999")),
+    ] {
+        the_start_fails_with_its_alert(home.path(), &[display]);
+    }
 }

@@ -69,8 +69,8 @@ actions!(
     [Quit, FocusSearch, About, OpenSettings, EnterLibrary3d]
 );
 
-pub fn application() -> Application {
-    Application::new().with_assets(assets::Assets)
+pub fn application() -> gpui::Result<Application> {
+    Ok(Application::try_new()?.with_assets(assets::Assets))
 }
 
 pub fn install(cx: &mut App) {
@@ -251,7 +251,11 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
     library3d::native::enable();
     // On Linux, the first read of the settings portal starts now.
     motion::watch();
-    let app = application();
+    let no_window = move |error: &dyn std::fmt::Display| -> ! {
+        eprintln!("readwyn: the window did not open: {error:#}");
+        failed(ryn_text::text!("window-start-failed-no-window"))
+    };
+    let app = application().unwrap_or_else(|error| no_window(&error));
     app.on_open_urls(|urls| OPEN_URLS.lock().extend(urls));
     app.run(move |cx: &mut App| {
         install(cx);
@@ -274,8 +278,7 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
             view
         });
         if let Err(error) = opened {
-            eprintln!("readwyn: the window did not open: {error:#}");
-            failed(ryn_text::text!("window-start-failed-no-window"));
+            no_window(&error);
         }
         cx.on_window_closed(|cx| {
             if !library_window_open(cx) {

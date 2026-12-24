@@ -65,7 +65,7 @@ pub fn run(control: PathBuf) {
     if let Control::Show { screen, .. } = &first {
         capture_languages(screen);
     }
-    ryn_ui::application().run(move |cx: &mut App| {
+    ryn_ui::application().unwrap().run(move |cx: &mut App| {
         ryn_ui::install(cx);
         // The X11 client of GPUI stops when its last window closes: a window that never maps keeps
         // the process between two screens.

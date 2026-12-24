@@ -687,3 +687,9 @@ The patch removes the folder `examples/` and each `[[example]]` of `Cargo.toml`.
 The patch exports `SvgRenderer`, `SvgSize`, and `SMOOTH_SVG_SCALE_FACTOR`, so that the page pictures of the reader (`crates/ryn-ui/src/reader/snapshot.rs`) draw an SVG as `img` draws it, also on a thread without the `App`.
 
 The changed files: `src/gpui.rs`, and `src/svg_renderer.rs` (the documentation that a public item needs).
+
+## The change: a start without a display or a GPU gives an error
+
+`Application::new` of GPUI 0.2.2 panics if the display does not answer or if the system has no GPU for the app, for example on Linux without a Vulkan driver. On Windows it first shows a message box of its own. `Application::try_new` gives the error instead, so that Readwyn shows its own alert of a failed start. On Linux, `WaylandClient::new` gives an error in place of its panics for the connection, the GPU, and a global that the compositor lacks, and `X11Client::new` for an old XInput or a missing XKB. The test `without_a_graphics_driver_the_start_gives_its_alert_and_no_crash_report` is in `crates/ryn-app/tests/server_start.rs`.
+
+The changed files: `src/app.rs`, `src/platform.rs`, `src/platform/linux/wayland/client.rs`, `src/platform/linux/x11/client.rs`, and `src/platform/windows/util.rs` (without `show_error`).

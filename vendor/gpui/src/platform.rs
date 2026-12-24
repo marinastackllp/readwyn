@@ -105,34 +105,35 @@ pub fn background_executor() -> BackgroundExecutor {
     current_platform(true).background_executor()
 }
 
-#[cfg(target_os = "macos")]
 pub(crate) fn current_platform(headless: bool) -> Rc<dyn Platform> {
-    Rc::new(MacPlatform::new(headless))
+    try_current_platform(headless).unwrap()
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn try_current_platform(headless: bool) -> Result<Rc<dyn Platform>> {
+    Ok(Rc::new(MacPlatform::new(headless)))
 }
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-pub(crate) fn current_platform(headless: bool) -> Rc<dyn Platform> {
-    #[cfg(feature = "x11")]
+pub(crate) fn try_current_platform(headless: bool) -> Result<Rc<dyn Platform>> {
     use anyhow::Context as _;
 
     if headless {
-        return Rc::new(HeadlessClient::new());
+        return Ok(Rc::new(HeadlessClient::new()));
     }
 
-    match guess_compositor() {
+    Ok(match guess_compositor() {
         #[cfg(feature = "wayland")]
-        "Wayland" => Rc::new(WaylandClient::new()),
+        "Wayland" => {
+            Rc::new(WaylandClient::new().context("Failed to initialize Wayland client.")?)
+        }
 
         #[cfg(feature = "x11")]
-        "X11" => Rc::new(
-            X11Client::new()
-                .context("Failed to initialize X11 client.")
-                .unwrap(),
-        ),
+        "X11" => Rc::new(X11Client::new().context("Failed to initialize X11 client.")?),
 
         "Headless" => Rc::new(HeadlessClient::new()),
         _ => unreachable!(),
-    }
+    })
 }
 
 /// Return which compositor we're guessing we'll use.
@@ -167,12 +168,8 @@ pub fn guess_compositor() -> &'static str {
 }
 
 #[cfg(target_os = "windows")]
-pub(crate) fn current_platform(_headless: bool) -> Rc<dyn Platform> {
-    Rc::new(
-        WindowsPlatform::new()
-            .inspect_err(|err| show_error("Failed to launch", err.to_string()))
-            .unwrap(),
-    )
+pub(crate) fn try_current_platform(_headless: bool) -> Result<Rc<dyn Platform>> {
+    Ok(Rc::new(WindowsPlatform::new()?))
 }
 
 pub(crate) trait Platform: 'static {
