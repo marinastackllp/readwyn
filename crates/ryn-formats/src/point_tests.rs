@@ -67,3 +67,29 @@ fn a_point_matches_only_its_own_path_after_the_walk_leaves_a_similar_one() {
     assert_eq!(position_for_point(html, "/1/4/4/2/3:0"), None);
     assert_eq!(point_for(html, y, false).as_deref(), Some("/1/4/4/2/1:0"));
 }
+
+#[test]
+fn a_point_after_a_blank_at_the_end_of_a_text_chunk_has_a_position() {
+    let quoted = |html: &str, start: &str, end: &str, quote: &str| {
+        let chapter = ChapterText::parse(html);
+        let from = position_for_point(html, start)?;
+        let to = position_for_point(html, end)?;
+        Some(chapter.slice(chapter.quote(from..to, quote)?))
+    };
+    for (start, end, quote) in [
+        ("/1/4/4/1:0", "/1/4/4/1:6", "First"),
+        ("/1/4/4/1:6", "/1/4/4/2/1:6", "stress"),
+        ("/1/4/4/1:6", "/1/4/4/3:12", "stress and & more."),
+    ] {
+        assert_eq!(
+            quoted(CHAPTER, start, end, quote).as_deref(),
+            Some(quote),
+            "{start} to {end}"
+        );
+    }
+    let last = "<html><head><title>T</title></head><body><p>The end \n</p></body></html>";
+    assert_eq!(
+        quoted(last, "/1/4/2/1:0", "/1/4/2/1:9", "The end").as_deref(),
+        Some("The end")
+    );
+}

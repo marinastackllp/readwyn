@@ -205,11 +205,15 @@ pub fn positions_for_points(html: &str, points: &[&str]) -> Vec<Option<usize>> {
                     exact[i] = Some(position);
                 }
             }
-            if !c.is_whitespace() {
-                for &i in offsets.get(&(units + c.len_utf16())).into_iter().flatten() {
-                    if exact[i].is_none() {
-                        after[i] = Some(position + 1);
-                    }
+            // The canonical text can have no space for a blank at the end of the chapter.
+            let end = if c.is_whitespace() {
+                position
+            } else {
+                position + 1
+            };
+            for &i in offsets.get(&(units + c.len_utf16())).into_iter().flatten() {
+                if exact[i].is_none() {
+                    after[i] = Some(end);
                 }
             }
         }
