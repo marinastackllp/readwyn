@@ -1312,3 +1312,26 @@ fn my_words_follow_a_dictionary_that_gets_ready_while_they_show() {
     settle(vcx);
     assert!(shows_words(vcx, "No dictionary is ready"));
 }
+
+#[test]
+fn highlights_that_do_not_load_say_so_and_load_with_try_again() {
+    let mut cx = TestAppContext::single();
+    let mut fake = fake_with_highlights();
+    fake.libraries = vec![library("home", "Home"), library("work", "Work")];
+    let fails = fake.lists_fail.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    *fails.lock().unwrap() = true;
+    update(&view, vcx, |v, _, cx| {
+        v.select_library(LibraryId("work".into()), cx);
+        v.go(Screen::Notebook, cx);
+    });
+    settle(vcx);
+    assert!(!shows_words(vcx, "No highlights yet"));
+    assert!(shows_words(vcx, "The highlights did not load"));
+
+    *fails.lock().unwrap() = false;
+    press_button(vcx, "Try again");
+    settle(vcx);
+    assert!(vcx.debug_bounds("notebook-book 1").is_some());
+    assert!(!shows_words(vcx, "The highlights did not load"));
+}

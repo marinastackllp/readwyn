@@ -83,6 +83,10 @@ notebook-matches = { $count ->
 notebook-no-hits = No highlights or notes hold “{ $query }”.
 notebook-no-highlights-yet = No highlights yet. Highlight in the reader, or sync a device.
 notebook-loading = Loading…
+# The Notebook whose books with highlights did not load (design/quire/NotebookNotLoaded.dc.html).
+# The reason is under the title, and the button is under the reason.
+notebook-highlights-not-loaded = The highlights did not load
+notebook-try-again = Try again
 # What a screen reader says of a highlight after its text: its colour ("Yellow"), and its
 # page ("page 3").
 notebook-highlight-spoken = { $colour } highlight

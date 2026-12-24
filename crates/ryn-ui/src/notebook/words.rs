@@ -2,7 +2,7 @@ use gpui::AnyElement;
 use ryn_api::{SavedWord, WordGroup};
 use ryn_view::notebook as view;
 
-use crate::notebook::screen::{book_item, list_row};
+use crate::notebook::screen::{book_item, list_row, page_message};
 use crate::reader::EntryDrawer;
 use crate::window::prelude::*;
 
@@ -113,31 +113,9 @@ impl LibraryWindow {
                         this.open_place(Screen::Sync, window, cx)
                     }))
             });
-            return div()
-                .children(said)
-                .flex()
-                .flex_col()
-                .items_center()
-                .mt(px(72.))
-                .mx_auto()
-                .max_w(px(380.))
-                .child(
-                    div()
-                        .face(t.text.body.family, 16., 600.)
-                        .line_height(px(20.8))
-                        .text_color(c(t.colors.ink))
-                        .child(ryn_text::text!("notebook-no-words-yet")),
-                )
-                .child(
-                    div()
-                        .mt(px(6.))
-                        .text_size(px(13.5))
-                        .line_height(px(20.))
-                        .text_center()
-                        .text_color(c(t.colors.ink_2))
-                        .child(help),
-                )
+            return page_message(t, ryn_text::text!("notebook-no-words-yet"), help)
                 .children(go_to_sync)
+                .children(said)
                 .into_any_element();
         }
         let viewport = f32::from(window.viewport_size().width);

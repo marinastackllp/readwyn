@@ -857,3 +857,48 @@ fn a_label_in_the_text_gives_back_its_plain_digits() {
     assert_eq!(label_drawn("*"), "*");
     assert_eq!(label_drawn("a"), "a");
 }
+
+#[test]
+fn a_library_whose_highlights_did_not_load_does_not_say_that_it_has_none() {
+    use super::super::no_book_text;
+
+    let mut state = ViewState::default();
+    state.library.loaded = true;
+    let none_yet = no_book_text(&BooksLoad::Loaded);
+    assert_eq!(no_book_text(state.notebook_books_load()), none_yet);
+
+    state.select_library(library());
+    let asked = state.notebook.books_request(Some(library())).unwrap();
+    assert_eq!(no_book_text(state.notebook_books_load()), "Loading…");
+    state.notebook.apply_books(&asked, vec![]);
+    assert_eq!(no_book_text(state.notebook_books_load()), none_yet);
+
+    state.select_library(LibraryId("b".into()));
+    assert_eq!(no_book_text(state.notebook_books_load()), "Loading…");
+    let asked = state.notebook.books_request(state.library.current.clone());
+    let asked = asked.unwrap();
+    state
+        .notebook
+        .apply_books_failed(&asked, "The iMac is away.");
+    assert_eq!(
+        *state.notebook_books_load(),
+        BooksLoad::Failed("The iMac is away.".into())
+    );
+    assert_eq!(
+        no_book_text(state.notebook_books_load()),
+        "The highlights did not load"
+    );
+
+    let again = state.notebook.books_request(state.library.current.clone());
+    let again = again.unwrap();
+    assert_eq!(no_book_text(state.notebook_books_load()), "Loading…");
+    state.notebook.apply_books_failed(&asked, "Late.");
+    assert_eq!(no_book_text(state.notebook_books_load()), "Loading…");
+    state.notebook.apply_books(&again, vec![row(1)]);
+    let later = state.notebook.books_request(state.library.current.clone());
+    state
+        .notebook
+        .apply_books_failed(&later.unwrap(), "The iMac is away.");
+    assert_eq!(*state.notebook_books_load(), BooksLoad::Loaded);
+    assert_eq!(state.notebook.books.len(), 1);
+}

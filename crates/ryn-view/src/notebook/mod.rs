@@ -1,7 +1,7 @@
 pub mod actions;
 pub mod state;
 
-pub use state::NotebookState;
+pub use state::{BooksLoad, NotebookState};
 
 use ryn_api::{Annotation, BookRow, HighlightColor, PageNumber};
 use ryn_text::text;
@@ -103,11 +103,11 @@ pub fn no_hits_text(query: &str) -> String {
     text!("notebook-no-hits", query = query)
 }
 
-pub fn no_book_text(loaded: bool) -> &'static str {
-    if loaded {
-        text!("notebook-no-highlights-yet")
-    } else {
-        text!("notebook-loading")
+pub fn no_book_text(load: &BooksLoad) -> &'static str {
+    match load {
+        BooksLoad::Waits => text!("notebook-loading"),
+        BooksLoad::Loaded => text!("notebook-no-highlights-yet"),
+        BooksLoad::Failed(_) => text!("notebook-highlights-not-loaded"),
     }
 }
 

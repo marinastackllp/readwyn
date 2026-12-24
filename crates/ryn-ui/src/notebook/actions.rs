@@ -16,13 +16,20 @@ impl LibraryWindow {
         };
         self.search_highlights_again(cx);
         let library = request.library.clone();
-        self.call(
+        self.call_result(
             None,
             cx,
             move |backend| actions::load_notebook_books(backend, &library),
-            move |view, rows, cx| {
-                if let Some(book) = view.state.notebook.apply_books(&request, rows) {
-                    view.show_notebook_book(book, cx);
+            move |view, rows, cx| match rows {
+                Ok(rows) => {
+                    if let Some(book) = view.state.notebook.apply_books(&request, rows) {
+                        view.show_notebook_book(book, cx);
+                    }
+                }
+                Err(error) => {
+                    let notebook = &mut view.state.notebook;
+                    notebook.apply_books_failed(&request, &error.message);
+                    view.state.notices.error(error.message);
                 }
             },
         );

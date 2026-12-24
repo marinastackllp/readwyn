@@ -3797,6 +3797,14 @@
    "title": "Notebook · My Words, no words yet",
    "page": "notebook"
   },
+  "NotebookNotLoaded.dc.html": {
+   "x": 1360,
+   "y": 1250,
+   "w": 1280,
+   "h": 800,
+   "title": "Notebook · the highlights did not load",
+   "page": "notebook"
+  },
   "ReaderFootnoteEnd.dc.html": {
    "x": 0,
    "y": 11960,

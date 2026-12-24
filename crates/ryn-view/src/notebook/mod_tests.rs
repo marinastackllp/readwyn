@@ -135,10 +135,10 @@ fn a_looked_up_term_names_its_book() {
 }
 
 #[test]
-fn the_highlights_section_without_a_book_waits_for_the_library() {
-    assert_eq!(no_book_text(false), "Loading…");
+fn the_highlights_section_without_a_book_waits_for_the_books() {
+    assert_eq!(no_book_text(&BooksLoad::Waits), "Loading…");
     assert_eq!(
-        no_book_text(true),
+        no_book_text(&BooksLoad::Loaded),
         "No highlights yet. Highlight in the reader, or sync a device."
     );
 }

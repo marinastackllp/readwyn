@@ -196,6 +196,14 @@ impl HighlightSearch {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum BooksLoad {
+    #[default]
+    Waits,
+    Loaded,
+    Failed(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotebookBookRow<'a> {
     pub id: BookId,
@@ -207,6 +215,7 @@ pub struct NotebookBookRow<'a> {
 #[derive(Debug, Clone, Default)]
 pub struct NotebookState {
     pub books: Vec<BookRow>,
+    pub(crate) books_load: BooksLoad,
     pub book: Option<BookId>,
     pub detail: Option<BookDetail>,
     pub color: Option<HighlightColor>,
@@ -283,6 +292,9 @@ impl NotebookState {
 
     pub fn books_request(&mut self, library: Option<LibraryId>) -> Option<NotebookBooksRequest> {
         let library = library?;
+        if matches!(self.books_load, BooksLoad::Failed(_)) {
+            self.books_load = BooksLoad::Waits;
+        }
         Some(NotebookBooksRequest {
             library,
             seq: self.books_asked.ask(),
@@ -291,6 +303,7 @@ impl NotebookState {
 
     pub fn clear_library(&mut self) {
         self.books.clear();
+        self.books_load = BooksLoad::Waits;
         self.book = None;
         self.detail = None;
         self.search.end();
@@ -309,6 +322,7 @@ impl NotebookState {
             return None;
         }
         self.books = rows;
+        self.books_load = BooksLoad::Loaded;
         let keep = self.book.filter(|b| self.books.iter().any(|r| r.id == *b));
         let next = keep.or_else(|| self.books.first().map(|r| r.id));
         if next.is_none() {
@@ -316,6 +330,12 @@ impl NotebookState {
             self.detail = None;
         }
         next
+    }
+
+    pub fn apply_books_failed(&mut self, asked: &NotebookBooksRequest, reason: &str) {
+        if self.books_asked.is_latest(asked.seq) && self.books_load != BooksLoad::Loaded {
+            self.books_load = BooksLoad::Failed(reason.to_owned());
+        }
     }
 
     pub fn words_request(&mut self) -> WordsRequest {
@@ -527,6 +547,13 @@ impl NotebookState {
 }
 
 impl ViewState {
+    pub fn notebook_books_load(&self) -> &BooksLoad {
+        if self.library.loaded && self.library.current.is_none() {
+            return &BooksLoad::Loaded;
+        }
+        &self.notebook.books_load
+    }
+
     pub fn notebook_export_request(&self, format: ExportFormat) -> Option<ExportRequest> {
         self.export_request(self.notebook.book?, format)
     }
