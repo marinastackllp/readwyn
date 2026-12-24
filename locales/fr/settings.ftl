@@ -258,6 +258,18 @@ settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] Le serveur partage les bibliothèques de ce Mac. Choisissez « Ce Mac » ci-dessus pour le désactiver ou pour associer des appareils.
    *[other] Le serveur partage les bibliothèques de cet ordinateur. Choisissez « Cet ordinateur » ci-dessus pour le désactiver ou pour associer des appareils.
 }
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] Activé. Seul ce Mac peut joindre le serveur pour l’instant.
+   *[other] Activé. Seul cet ordinateur peut joindre le serveur pour l’instant.
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] Activé, mais le partage est en pause : ce Mac est sur un réseau où vous n’avez pas activé le partage. Les autres appareils de ce réseau ne peuvent pas le joindre.
+   *[other] Activé, mais le partage est en pause : cet ordinateur est sur un réseau où vous n’avez pas activé le partage. Les autres appareils de ce réseau ne peuvent pas le joindre.
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] Choisissez « Ce Mac » ci-dessus pour modifier les réglages du serveur, le désactiver ou associer des appareils.
+   *[other] Choisissez « Cet ordinateur » ci-dessus pour modifier les réglages du serveur, le désactiver ou associer des appareils.
+}
 settings-devices-listen-on = Réseau
 settings-devices-paired-devices = Appareils associés
 settings-devices-reader-apps = Apps de lecture

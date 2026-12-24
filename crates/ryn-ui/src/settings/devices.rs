@@ -89,7 +89,7 @@ impl SettingsWindow {
                     self.offline_books(t, cx),
                 );
             }
-            let (line, note) = actions::server_while_remote(self.state.server.as_ref());
+            let server = actions::server_while_remote(self.state.server.as_ref());
             rows.add(
                 t,
                 ryn_text::text!("settings-devices-app-server"),
@@ -98,8 +98,16 @@ impl SettingsWindow {
                     .flex()
                     .flex_col()
                     .gap(px(6.))
-                    .child(div().text_color(c(t.colors.ink_2)).child(line))
-                    .child(ui::sm(t).child(note)),
+                    .child(
+                        div()
+                            .text_color(c(if server.fault {
+                                t.colors.negative
+                            } else {
+                                t.colors.ink_2
+                            }))
+                            .child(server.line),
+                    )
+                    .child(ui::sm(t).child(server.note)),
             );
             return rows;
         }

@@ -630,31 +630,69 @@ fn a_fault_of_this_mac_shows_under_the_card_of_a_connected_mac() {
     ));
 }
 
+fn server_row(status: Option<&ServerStatus>) -> (String, bool, &'static str) {
+    let row = server_while_remote(status);
+    (row.line, row.fault, row.note)
+}
+
 #[test]
 fn the_server_row_of_another_device_says_what_the_server_of_this_mac_does() {
     let text = ryn_api::system::text;
     let off = (
-        text("Off while this Mac shows another device’s libraries."),
+        text("Off while this Mac shows another device’s libraries.").to_owned(),
+        false,
         text(
             "The server shares the libraries of this Mac. Choose This Mac above to turn it on \
              and pair devices.",
         ),
     );
-    assert_eq!(server_while_remote(None), off);
+    assert_eq!(server_row(None), off);
     let mut status = ServerStatus::default();
-    assert_eq!(server_while_remote(Some(&status)), off);
+    assert_eq!(server_row(Some(&status)), off);
 
     status.enabled = true;
+    status.listen = ListenAddress::AllNetworks;
     assert_eq!(
-        server_while_remote(Some(&status)),
+        server_row(Some(&status)),
         (
-            text("On. Other devices can still open the libraries of this Mac."),
+            text("On. Other devices can still open the libraries of this Mac.").to_owned(),
+            false,
             text(
                 "The server shares the libraries of this Mac. Choose This Mac above to turn it \
                  off or to pair devices.",
             ),
         )
     );
+}
+
+#[test]
+fn the_server_row_of_another_device_says_that_no_other_device_reaches_this_mac() {
+    let text = ryn_api::system::text;
+    let note = text(
+        "Choose This Mac above to change the settings of the server, to turn it off or to pair \
+         devices.",
+    );
+    let mut status = ServerStatus {
+        enabled: true,
+        ..ServerStatus::default()
+    };
+    let only_here = text("On. Only this Mac can reach the server now.");
+    assert_eq!(
+        server_row(Some(&status)),
+        (only_here.to_owned(), false, note)
+    );
+
+    status.listen = ListenAddress::Network("192.168.1.20".into());
+    status.network_paused = true;
+    let paused = text(
+        "On, but sharing is paused: this Mac is on a network that you did not share on. Other \
+         devices on this network cannot reach it.",
+    );
+    assert_eq!(server_row(Some(&status)), (paused.to_owned(), false, note));
+
+    let error = "Readwyn server cannot use the port 7313.";
+    status.listen_error = Some(error.into());
+    assert_eq!(server_row(Some(&status)), (error.to_owned(), true, note));
 }
 
 #[test]

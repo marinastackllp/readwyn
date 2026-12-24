@@ -456,6 +456,24 @@ settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] The server shares the libraries of this Mac. Choose This Mac above to turn it off or to pair devices.
    *[other] The server shares the libraries of this computer. Choose This computer above to turn it off or to pair devices.
 }
+# The row "Readwyn server" while this computer shows another device’s libraries and its own
+# server is on, with "This Mac only" as its network (SettingsRemoteServerClosed.dc.html).
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] On. Only this Mac can reach the server now.
+   *[other] On. Only this computer can reach the server now.
+}
+# The same row while sharing pauses: this computer is on a network that the user did not share
+# on, as in settings-state-sharing-paused.
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] On, but sharing is paused: this Mac is on a network that you did not share on. Other devices on this network cannot reach it.
+   *[other] On, but sharing is paused: this computer is on a network that you did not share on. Other devices on this network cannot reach it.
+}
+# The note under the two lines above, and under the message of a server that cannot listen, for
+# example server-cannot-listen. "This Mac" is the choice in "Show libraries from".
+settings-devices-server-while-remote-change = { $system ->
+    [mac] Choose This Mac above to change the settings of the server, to turn it off or to pair devices.
+   *[other] Choose This computer above to change the settings of the server, to turn it off or to pair devices.
+}
 # The label of the choice of the network where the server waits for other devices: This
 # Mac only, All networks, or one network. It is not about sound. A small label before the
 # menu, in the group "Readwyn server".

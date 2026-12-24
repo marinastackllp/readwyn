@@ -257,6 +257,18 @@ settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] Der Server teilt die Bibliotheken dieses Macs. Wähle oben „Dieser Mac“, um ihn zu deaktivieren oder Geräte zu koppeln.
    *[other] Der Server teilt die Bibliotheken dieses Computers. Wähle oben „Dieser Computer“, um ihn zu deaktivieren oder Geräte zu koppeln.
 }
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] Ein. Nur dieser Mac kann den Server jetzt erreichen.
+   *[other] Ein. Nur dieser Computer kann den Server jetzt erreichen.
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] Ein, aber das Teilen ist pausiert: Dieser Mac ist in einem Netzwerk, in dem du nicht teilst. Andere Geräte in diesem Netzwerk können ihn nicht erreichen.
+   *[other] Ein, aber das Teilen ist pausiert: Dieser Computer ist in einem Netzwerk, in dem du nicht teilst. Andere Geräte in diesem Netzwerk können ihn nicht erreichen.
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] Wähle oben „Dieser Mac“, um die Einstellungen des Servers zu ändern, ihn zu deaktivieren oder Geräte zu koppeln.
+   *[other] Wähle oben „Dieser Computer“, um die Einstellungen des Servers zu ändern, ihn zu deaktivieren oder Geräte zu koppeln.
+}
 settings-devices-listen-on = Netzwerk
 settings-devices-paired-devices = Gekoppelte Geräte
 settings-devices-reader-apps = Lese-Apps

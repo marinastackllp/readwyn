@@ -259,6 +259,18 @@ settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] Serwer udostępnia biblioteki tego Maca. Wybierz powyżej „Ten Mac”, aby wyłączyć serwer lub sparować urządzenia.
    *[other] Serwer udostępnia biblioteki tego komputera. Wybierz powyżej „Ten komputer”, aby wyłączyć serwer lub sparować urządzenia.
 }
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] Włączony. Teraz tylko ten Mac może połączyć się z serwerem.
+   *[other] Włączony. Teraz tylko ten komputer może połączyć się z serwerem.
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] Włączony, ale udostępnianie jest wstrzymane: ten Mac jest w sieci, w której nie udostępniasz bibliotek. Inne urządzenia w tej sieci nie mogą się z nim połączyć.
+   *[other] Włączony, ale udostępnianie jest wstrzymane: ten komputer jest w sieci, w której nie udostępniasz bibliotek. Inne urządzenia w tej sieci nie mogą się z nim połączyć.
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] Wybierz powyżej „Ten Mac”, aby zmienić ustawienia serwera, wyłączyć go lub sparować urządzenia.
+   *[other] Wybierz powyżej „Ten komputer”, aby zmienić ustawienia serwera, wyłączyć go lub sparować urządzenia.
+}
 settings-devices-listen-on = Sieć
 settings-devices-paired-devices = Sparowane urządzenia
 settings-devices-reader-apps = Aplikacje do czytania
