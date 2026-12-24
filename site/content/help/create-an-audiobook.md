@@ -49,4 +49,4 @@ The audiobook stays on this computer, also for a book from the library of anothe
 
 The language of the book has no downloaded voice. Click the item to open Settings, and download a voice in Settings › Reading › Listen. Then open the "…" menu of the book again.
 
-The "…" menu has "Create audiobook" only for a book that Readwyn opens in its reader, and never for a comic.
+The "…" menu has "Create audiobook" only for a book that Readwyn opens in its reader, and never for a comic. A book of pictures has no text to read aloud, so Readwyn makes no audiobook of it and says so.

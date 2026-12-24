@@ -10,6 +10,7 @@ tts-credit-siwis = de SIWIS-database voor Franse spraaksynthese
 tts-credit-vctk = het VCTK-corpus van de Universiteit van Edinburgh
 tts-licence-jenny = de Jenny-licentie
 tts-voice-did-not-load = De stem kon niet worden geladen. Kies een andere stem.
+tts-book-no-text = Het boek heeft geen tekst om voor te lezen.
 tts-text-not-sounds = De tekst kon niet in geluid worden omgezet. Kies een andere stem.
 tts-voice-did-not-speak = De stem kon niet spreken. Kies een andere stem.
 tts-voice-not-here = De stem staat niet op deze computer. Download hem in Instellingen › Lezen › Luisteren.

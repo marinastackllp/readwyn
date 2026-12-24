@@ -234,11 +234,19 @@ fn run_failing(
     folder: &Folder,
     fails: &'static [&'static str],
 ) -> (Result<Outcome, String>, usize, u32) {
+    run_failing_on(&TwoChapters, folder, fails)
+}
+
+fn run_failing_on(
+    book: &dyn Book,
+    folder: &Folder,
+    fails: &'static [&'static str],
+) -> (Result<Outcome, String>, usize, u32) {
     let calls = Arc::new(AtomicUsize::new(0));
     let c = calls.clone();
     let progress = Progress::default();
     let outcome = create(Job {
-        book: &TwoChapters,
+        book,
         folder,
         voice: "v",
         revision: "r",
@@ -289,6 +297,42 @@ fn a_voice_that_fails_sentence_after_sentence_fails_the_run() {
     }
     assert_eq!(calls, crate::narrator::UNSPOKEN_IN_A_ROW);
     assert!(manifest(&folder).is_none());
+}
+
+struct OneChapter(&'static [&'static str]);
+
+impl Book for OneChapter {
+    fn sentences(&self, chapter: u32) -> Result<Option<Vec<Sentence>>, String> {
+        let sentences = || {
+            self.0
+                .iter()
+                .map(|t| Sentence::from_text(0, 0, t))
+                .collect()
+        };
+        Ok((chapter == 0).then(sentences))
+    }
+}
+
+#[test]
+fn a_book_without_text_makes_no_audiobook() {
+    let dir = tempfile::tempdir().expect("dir");
+    let folder = book_folder(&dir);
+    let (outcome, _, _) = run_failing_on(&OneChapter(&[]), &folder, &[]);
+    assert!(outcome.is_err(), "a book of pictures made an audiobook");
+    assert_eq!(manifest(&folder), None);
+}
+
+#[test]
+fn a_short_book_that_the_voice_cannot_speak_makes_no_audiobook() {
+    let dir = tempfile::tempdir().expect("dir");
+    let folder = book_folder(&dir);
+    let (outcome, calls, _) = run_failing_on(&OneChapter(&["Aa."]), &folder, &["Aa."]);
+    assert_eq!(calls, 1);
+    assert_eq!(
+        outcome.err(),
+        Some(TtsError::Engine("no sound for Aa.".to_owned()).to_string())
+    );
+    assert_eq!(manifest(&folder), None);
 }
 
 #[test]

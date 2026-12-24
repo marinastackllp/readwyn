@@ -10,6 +10,7 @@ tts-credit-siwis = o banco de dados SIWIS de síntese de fala em francês
 tts-credit-vctk = o corpus VCTK da Universidade de Edimburgo
 tts-licence-jenny = a licença Jenny
 tts-voice-did-not-load = A voz não carregou. Escolha outra voz.
+tts-book-no-text = O livro não tem texto para ler em voz alta.
 tts-text-not-sounds = Não foi possível transformar o texto em sons. Escolha outra voz.
 tts-voice-did-not-speak = A voz não conseguiu falar. Escolha outra voz.
 tts-voice-not-here = A voz não está neste computador. Baixe-a em Ajustes › Leitura › Ouvir.

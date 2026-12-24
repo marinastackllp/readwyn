@@ -10,6 +10,7 @@ tts-credit-siwis = SIWIS 法语语音合成数据库
 tts-credit-vctk = 爱丁堡大学的 VCTK 语料库
 tts-licence-jenny = Jenny 许可协议
 tts-voice-did-not-load = 语音未能加载。请选择其他语音。
+tts-book-no-text = 这本书没有可朗读的文字。
 tts-text-not-sounds = 无法将文本转换为声音。请选择其他语音。
 tts-voice-did-not-speak = 语音无法朗读。请选择其他语音。
 tts-voice-not-here = 这台电脑上没有该语音。请在设置 › 阅读 › 收听中下载。

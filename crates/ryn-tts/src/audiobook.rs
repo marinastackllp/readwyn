@@ -122,6 +122,9 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
     let total: usize = chapters.iter().flatten().map(|s| s.text.len()).sum();
     job.progress.total.store(total as u64, Ordering::Relaxed);
     job.progress.done.store(0, Ordering::Relaxed);
+    if total == 0 {
+        return Err(ryn_text::text!("tts-book-no-text").to_owned());
+    }
     let mut voices = Voices::new(job.loader, job.others);
     // A new run passes the kept sentences again: it must not say less than the earlier run kept.
     let before = kept(job.folder)
@@ -129,6 +132,8 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
         .map_or(0, |run| run.percent);
     let mut written = None;
     let mut unspoken = 0;
+    let mut has_audio = false;
+    let mut failed = None;
     for sentence in chapters.iter().flatten() {
         if job.stop.load(Ordering::Relaxed) {
             return Ok(Outcome::Stopped);
@@ -170,6 +175,7 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
                     }
                     // Not UI text: a note of the log for developers.
                     log::warn!("Create audiobook skips a sentence: {e}");
+                    failed = Some(e);
                     job.progress
                         .done
                         .fetch_add(sentence.text.len() as u64, Ordering::Relaxed);
@@ -186,6 +192,7 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
                 .spoken
                 .fetch_add(sentence.text.len() as u64, Ordering::Relaxed);
         }
+        has_audio = true;
         job.progress
             .done
             .fetch_add(sentence.text.len() as u64, Ordering::Relaxed);
@@ -194,6 +201,9 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
             write_kept(job.folder, job.voice, job.revision, percent);
             written = Some(percent);
         }
+    }
+    if let Some(error) = failed.filter(|_| !has_audio) {
+        return Err(error.to_string());
     }
     let manifest = Manifest {
         voice: job.voice.to_owned(),
