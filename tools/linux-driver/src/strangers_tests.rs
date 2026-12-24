@@ -645,3 +645,48 @@ fn a_shot_of_a_freed_seat_fails_and_writes_no_picture_of_the_next_seat() {
         (Err("the seat of r1-a is freed".to_owned()), false)
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_linux_seat_gets_an_action_again_only_if_the_connection_never_opened() {
+    let Some(dir) = folder_of_the_child() else {
+        let dir = closed_dir("input");
+        ryn_test_rules::script::write(
+            &dir.join("incus"),
+            &format!(
+                "#!/bin/sh\n\
+                 for script; do :; done\n\
+                 calls='{}'/${{2#*:}}\n\
+                 mkdir -p \"$calls\"\n\
+                 if [ -e \"$calls/1\" ]; then\n\
+                 \x20 printf '%s' \"$script\" > \"$calls/2\"; {WHOLE_PNG}; exit 0\n\
+                 fi\n\
+                 printf '%s' \"$script\" > \"$calls/1\"\n\
+                 case \"$2\" in\n\
+                 *:cut) printf '\\211PNG\\r\\n\\032\\nbo'; exit 0;;\n\
+                 *:lost) echo 'Error: unexpected EOF' >&2; exit 1;;\n\
+                 *:unopened) echo 'Error: Unable to connect to: 192.0.2.1:8443' >&2; exit 1;;\n\
+                 esac\n",
+                dir.display()
+            ),
+        );
+        run_again(
+            "a_linux_seat_gets_an_action_again_only_if_the_connection_never_opened",
+            &dir,
+            "",
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    };
+    let typed = "xdotool type -- 'Dune'";
+    for (vm, again) in [("cut", false), ("lost", false), ("unopened", true)] {
+        let png = linux_capture(&Incus::named("remote-a"), vm, typed, 0).unwrap();
+        assert!(complete_png(&png), "{vm}");
+        let sent = |call: &str| {
+            std::fs::read_to_string(dir.join(vm).join(call))
+                .unwrap()
+                .contains(typed)
+        };
+        assert_eq!((sent("1"), sent("2")), (true, again), "{vm}");
+    }
+}
