@@ -88,7 +88,11 @@ pub fn clean(
     let made = ended(findings);
     let worktrees =
         host_disk::remove_worktrees(host, &made, dry_run, &mut |l| lines.push(l.to_owned()));
-    let free = worktrees.free_kib.or_else(|| (host.free_kib)().ok());
+    let free = if dry_run || worktrees.removed.is_empty() {
+        worktrees.free_kib.or_else(|| (host.free_kib)().ok())
+    } else {
+        host.free_after_removal(limit_kib)
+    };
     let Some(free) = free else {
         lines.push("the measure of the free space of the host failed".into());
         return cleanup;
@@ -258,6 +262,7 @@ pub fn with_host<T>(repo: &Path, run: impl FnOnce(&Host) -> T) -> Result<T, Stri
         repair_root: &roots[0],
         proc_dir: Path::new("/proc"),
         free_kib: &free,
+        pause: &std::thread::sleep,
         now: SystemTime::now(),
         stop: &stop,
         holders: &host_disk::lease_holders,

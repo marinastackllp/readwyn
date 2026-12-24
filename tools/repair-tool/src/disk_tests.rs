@@ -209,6 +209,7 @@ impl Fixture {
             repair_root: &self.roots[0],
             proc_dir: &self.proc_dir,
             free_kib: free,
+            pause: &|_| {},
             now: SystemTime::now() + host_disk::QUIET + Duration::from_secs(60),
             stop: &|| false,
             holders: &|| Ok(Vec::new()),
@@ -370,6 +371,53 @@ fn the_owner_gets_no_finding_if_the_cargo_output_freed_the_disk() {
     assert!(!f.path(0, "landed/target/debug").exists());
     assert!(cleanup.found.is_empty(), "{:?}", cleanup.found);
     assert_eq!(cleanup.passed.len(), 1);
+}
+
+fn clean_with_late_space(f: &Fixture, findings: &[Finding]) -> Cleanup {
+    let waited = Cell::new(Duration::ZERO);
+    let free = || {
+        let shown = waited.get() >= Duration::from_secs(5);
+        Ok(if shown { LIMIT_KIB } else { LIMIT_KIB - GIB })
+    };
+    let pause = |time| waited.set(waited.get() + time);
+    f.on_host(&free, |host| {
+        let host = Host {
+            pause: &pause,
+            ..*host
+        };
+        clean(&host, findings, LIMIT_KIB, &|_| None, &f.sessions, false)
+    })
+}
+
+#[test]
+fn the_owner_gets_no_finding_if_the_disk_shows_the_freed_space_later() {
+    let f = Fixture::new(
+        &[(0, "landed", "landed-head", "sid/landed")],
+        &["landed-head"],
+    );
+    let cleanup = clean_with_late_space(&f, &[]);
+    assert!(!f.path(0, "landed/target/debug").exists());
+    assert!(cleanup.found.is_empty(), "{:?}", cleanup.found);
+    assert_eq!(cleanup.passed.len(), 1);
+}
+
+#[test]
+fn the_build_folders_stay_if_the_disk_shows_the_space_of_a_removed_worktree_later() {
+    let f = Fixture::new(
+        &[
+            (0, "done", "done-head", "repair/done"),
+            (0, "landed", "landed-head", "sid/landed"),
+        ],
+        &["done-head", "landed-head"],
+    );
+    let findings = [finding("done", State::Landed, &["repair/done"])];
+    let cleanup = clean_with_late_space(&f, &findings);
+    assert_eq!(
+        f.removals(),
+        [format!("cow remove --warm {}", f.path(0, "done").display())]
+    );
+    assert!(f.path(0, "landed/target/debug/file").exists());
+    assert_eq!(cleanup.passed.len(), 1, "{:?}", cleanup.lines);
 }
 
 #[test]
