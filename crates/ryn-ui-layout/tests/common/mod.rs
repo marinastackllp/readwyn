@@ -244,6 +244,8 @@ pub struct Fake {
     pub time_left_asked: Arc<Mutex<Vec<ReadingPosition>>>,
     pub listens: Shared<ListenRequest>,
     pub listen_controls: Shared<ListenControl>,
+    pub slow_listen: SlowCall,
+    pub voice_reads: Arc<Mutex<bool>>,
     pub reader_settings: ReaderSettings,
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
     pub new_highlights: Arc<Mutex<Vec<NewHighlight>>>,
@@ -399,6 +401,8 @@ impl Fake {
             time_left_asked: Arc::new(Mutex::new(Vec::new())),
             listens: Arc::default(),
             listen_controls: Arc::default(),
+            slow_listen: Arc::default(),
+            voice_reads: Arc::default(),
             reader_settings: ReaderSettings::default(),
             stored_reader: Arc::default(),
             new_highlights: Arc::new(Mutex::new(Vec::new())),
@@ -1167,17 +1171,24 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn listen(&self, request: &ListenRequest) -> ApiResult<ListenStart> {
         self.listens.lock().unwrap().push(request.clone());
+        wait_for_others(&self.slow_listen);
         match &*self.listening.lock().unwrap() {
-            Some(_) => Ok(ListenStart::Narration),
+            Some(_) => {
+                *self.voice_reads.lock().unwrap() = true;
+                Ok(ListenStart::Narration)
+            }
             None => unsupported(),
         }
     }
-    fn stop_speaking(&self) -> ApiResult<()> {
-        *self.stops.lock().unwrap() += 1;
-        Ok(())
-    }
     fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
         self.listen_controls.lock().unwrap().push(control.clone());
+        if *control == ListenControl::Stop {
+            *self.voice_reads.lock().unwrap() = false;
+        }
+        Ok(())
+    }
+    fn stop_speaking(&self) -> ApiResult<()> {
+        *self.stops.lock().unwrap() += 1;
         Ok(())
     }
     fn listen_state(&self) -> ApiResult<ListenState> {

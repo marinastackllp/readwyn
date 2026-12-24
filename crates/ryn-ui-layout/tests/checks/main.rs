@@ -71,6 +71,7 @@ mod reader_jump_back;
 mod reader_late_open;
 mod reader_listen_pictures;
 mod reader_listen_start;
+mod reader_listen_stop;
 mod reader_look_up;
 mod reader_note_unsaved;
 mod reader_notes;

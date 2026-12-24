@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use ryn_api::{ListenControl, ListenStatus, VoiceQuality};
 use ryn_text::text;
 
@@ -148,17 +150,22 @@ impl ReaderView {
             word,
         );
         let language = request.language.clone().unwrap_or_default();
+        let stopped = self.model.listen.begin_start();
+        let stop = stopped.clone();
         self.call(
             cx,
             move |backend| {
-                let start = listen::listen(backend, &request)?;
+                let start = listen::listen(backend, &request, &stop)?;
                 let voices = backend.ready_voices(&language).unwrap_or_default();
                 Ok((start, voices))
             },
-            |view, (start, voices), cx| {
+            move |view, (start, voices), cx| {
+                if stopped.load(Ordering::SeqCst) {
+                    return;
+                }
                 view.model.listen.voices = voices;
                 view.model.listen.apply_start(start);
-                if view.model.listen.offer.is_none() {
+                if view.model.listen.bar_shows() {
                     let words = reader_listen::spoken_start(&view.model.listen.state);
                     view.model.say(words);
                 }

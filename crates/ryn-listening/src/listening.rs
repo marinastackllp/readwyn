@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 use ryn_api::{
@@ -38,6 +38,10 @@ const SPEEDS: &str = "speeds.json";
 pub struct Listening {
     downloads: Arc<Mutex<HashMap<String, PackJob>>>,
     active: Mutex<Option<Active>>,
+    /// Changes only under the lock `active`.
+    stops: AtomicU64,
+    /// One start at a time: the narrators share the output, and the end of one empties it.
+    starting: Mutex<()>,
     output: Mutex<Option<Arc<dyn Output>>>,
     speech_output: Mutex<Option<Arc<dyn Output>>>,
     audiobooks: Arc<Mutex<HashMap<(LibraryId, BookId), BookJob>>>,
@@ -46,6 +50,9 @@ pub struct Listening {
     narration: LastNarration,
     known_narrations: KnownNarrations,
 }
+
+#[derive(Debug, Clone, Copy)]
+pub struct StartTicket(u64);
 
 struct Active {
     running: Arc<Running>,
@@ -670,26 +677,41 @@ impl Listening {
         library_folder(host, library).join(book.0.to_string())
     }
 
+    /// Call it before the first wait of a start: a stop after it cancels the start.
+    pub fn begin_start(&self) -> StartTicket {
+        StartTicket(self.stops.load(Ordering::SeqCst))
+    }
+
+    fn is_cancelled(&self, ticket: StartTicket) -> bool {
+        self.stops.load(Ordering::SeqCst) != ticket.0
+    }
+
     pub fn listen_with(
         &self,
         host: &dyn Host,
+        ticket: StartTicket,
         request: &ListenRequest,
         fetch: Fetch,
         book_voice: Option<BookVoice>,
         book_file: Option<&Path>,
     ) -> ApiResult<ListenStart> {
         let narration = book_file.and_then(|path| self.narration.of(path));
-        self.listen_start(host, request, fetch, book_voice, narration)
+        self.listen_start(host, ticket, request, fetch, book_voice, narration)
     }
 
     fn listen_start(
         &self,
         host: &dyn Host,
+        ticket: StartTicket,
         request: &ListenRequest,
         fetch: Fetch,
         book_voice: Option<BookVoice>,
         narration: Option<Arc<BookNarration>>,
     ) -> ApiResult<ListenStart> {
+        let _starting = self.starting.lock();
+        if self.is_cancelled(ticket) {
+            return Ok(ListenStart::Stopped);
+        }
         let language = request
             .language
             .clone()
@@ -731,7 +753,7 @@ impl Listening {
                 speed,
                 narration: Some(book),
             });
-            self.set_active(Active {
+            let active = Active {
                 running: Running::new(narrator, output),
                 source: request.source.clone(),
                 chapters: request.chapters.clone(),
@@ -740,8 +762,8 @@ impl Listening {
                 fetch,
                 book_voice,
                 narration,
-            });
-            return Ok(ListenStart::Narration);
+            };
+            return Ok(self.set_active(ticket, active, ListenStart::Narration));
         }
         let Some(spec) = self.listening_voice(host, &language, book_voice.as_ref()) else {
             let lang = catalog::primary(&language);
@@ -794,7 +816,7 @@ impl Listening {
             narration: None,
         });
         let voice = self.option(host, spec);
-        self.set_active(Active {
+        let active = Active {
             running: Running::new(narrator, output),
             source: request.source.clone(),
             chapters: request.chapters.clone(),
@@ -803,15 +825,31 @@ impl Listening {
             fetch,
             book_voice,
             narration,
-        });
-        Ok(ListenStart::Started(voice))
+        };
+        Ok(self.set_active(ticket, active, ListenStart::Started(voice)))
     }
 
-    fn set_active(&self, active: Active) {
-        let old = self.active.lock().replace(active);
+    fn set_active(&self, ticket: StartTicket, active: Active, start: ListenStart) -> ListenStart {
+        let (old, start) = {
+            let mut now = self.active.lock();
+            if self.is_cancelled(ticket) {
+                (Some(active), ListenStart::Stopped)
+            } else {
+                (now.replace(active), start)
+            }
+        };
         if let Some(old) = old {
             old.running.stop();
         }
+        start
+    }
+
+    fn stop_and_cancel_starts(&self) {
+        {
+            let _active = self.active.lock();
+            self.stops.fetch_add(1, Ordering::SeqCst);
+        }
+        self.stop_listening();
     }
 
     pub(crate) fn stop_listening(&self) {
@@ -869,7 +907,7 @@ impl Listening {
     pub fn control_listening(&self, host: &dyn Host, control: &ListenControl) -> ApiResult<()> {
         match control {
             ListenControl::Stop => {
-                self.stop_listening();
+                self.stop_and_cancel_starts();
                 return Ok(());
             }
             ListenControl::Voice(id) => {
@@ -923,6 +961,7 @@ impl Listening {
     }
 
     fn go_on_in(&self, host: &dyn Host, voice: Option<&str>) -> ApiResult<()> {
+        let ticket = self.begin_start();
         let (running, source, chapters, language, fetch, mut book_voice, narration) = {
             let active = self.active.lock();
             let Some(active) = active.as_ref() else {
@@ -956,7 +995,7 @@ impl Listening {
         };
         let paused = state.status == Status::Paused;
         book_voice.get_or_insert_with(BookVoice::default).chosen = voice.map(str::to_owned);
-        let start = self.listen_start(host, &request, fetch, book_voice, narration)?;
+        let start = self.listen_start(host, ticket, &request, fetch, book_voice, narration)?;
         if paused && matches!(start, ListenStart::Started(_) | ListenStart::Narration) {
             self.control_listening(host, &ListenControl::Pause)?;
         }

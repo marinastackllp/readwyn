@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use ryn_api::{
     ApiResult, AudiobookState, Backend, BookId, LibraryId, ListenControl, ListenRequest,
     ListenStart, ListenState, ReadingPosition, SpeakSettings,
@@ -53,8 +55,24 @@ pub fn stop_sample(backend: &dyn Backend) -> ApiResult<()> {
     backend.stop_speaking()
 }
 
-pub fn listen(backend: &dyn Backend, request: &ListenRequest) -> ApiResult<ListenStart> {
-    backend.listen(request)
+/// The backend gives a stop and a start no order, so a stop can run before a start that the user
+/// asked for first.
+pub fn listen(
+    backend: &dyn Backend,
+    request: &ListenRequest,
+    stopped: &AtomicBool,
+) -> ApiResult<ListenStart> {
+    if stopped.load(Ordering::SeqCst) {
+        return Ok(ListenStart::Stopped);
+    }
+    let start = backend.listen(request);
+    if !stopped.load(Ordering::SeqCst) {
+        return start;
+    }
+    if matches!(start, Ok(ListenStart::Started(_) | ListenStart::Narration)) {
+        backend.listen_control(&ListenControl::Stop)?;
+    }
+    Ok(ListenStart::Stopped)
 }
 
 pub fn listen_state(backend: &dyn Backend) -> ApiResult<ListenState> {

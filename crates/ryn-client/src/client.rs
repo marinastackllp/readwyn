@@ -2505,12 +2505,13 @@ impl DictionaryCalls for Client {
     fn listen(&self, request: &ListenRequest) -> ApiResult<ListenStart> {
         match &request.source {
             ListenSource::Book { library, book } => {
+                let ticket = self.local.listening().begin_start();
                 self.restored()?;
                 let fetch = self.book_fetch(library, *book);
                 let voice = self.lib(|b| b.book_voice(library, *book)).ok();
                 let file = self.narration_file(library, *book);
                 self.local
-                    .listen_with(request, fetch, voice, file.as_deref())
+                    .listen_with(ticket, request, fetch, voice, file.as_deref())
             }
             ListenSource::File(_) => self.local.listen(request),
         }
