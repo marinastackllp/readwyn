@@ -8,6 +8,8 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::guest;
 use crate::rfb::Client;
 
+const IDLE_LIMIT: Duration = Duration::from_secs(900);
+
 pub fn run(vm: &str, server: &str, password: &str, out: &Path, started: &Path) -> i32 {
     let started = match modified(started) {
         Ok(started) => started,
@@ -27,10 +29,11 @@ pub fn run(vm: &str, server: &str, password: &str, out: &Path, started: &Path) -
             return 1;
         }
     };
-    match capture_pages(vm, &mut client, out, started) {
+    let guest = |command: &str| guest(vm, command);
+    match capture_pages(&guest, &mut client, out, started, IDLE_LIMIT) {
         Ok(()) => 0,
         Err(error) => {
-            eprintln!("the VNC connection failed: {error}");
+            eprintln!("ryn-vnc: read-capture: {error}");
             1
         }
     }
@@ -50,12 +53,18 @@ fn guest(vm: &str, command: &str) -> io::Result<String> {
     Ok(output.stdout)
 }
 
-fn capture_pages(vm: &str, client: &mut Client, out: &Path, started: SystemTime) -> io::Result<()> {
+pub fn capture_pages(
+    guest: &dyn Fn(&str) -> io::Result<String>,
+    client: &mut Client,
+    out: &Path,
+    started: SystemTime,
+    idle_limit: Duration,
+) -> io::Result<()> {
     let mut done = 0u64;
     let mut display_width: Option<f64> = None;
     let mut idle = Instant::now();
     loop {
-        let log = guest(vm, "cat /tmp/read-capture.log 2>/dev/null || true")?;
+        let log = guest("cat /tmp/read-capture.log 2>/dev/null || true")?;
         if let Some(d) = guest::last_numbers(&log, "DISPLAY ")
             && let Some(&width) = d.first()
         {
@@ -89,7 +98,7 @@ fn capture_pages(vm: &str, client: &mut Client, out: &Path, started: SystemTime)
                 crate::framebuffer::save_png(&part, &path)?;
                 println!("{}", path.display());
             }
-            guest(vm, &format!("echo {n} > /tmp/ryn-read-ack"))?;
+            guest(&format!("echo {n} > /tmp/ryn-read-ack"))?;
             done = n;
             idle = Instant::now();
             continue;
@@ -97,13 +106,15 @@ fn capture_pages(vm: &str, client: &mut Client, out: &Path, started: SystemTime)
         if log.lines().any(|line| line.starts_with("DONE")) {
             return Ok(());
         }
-        if idle.elapsed() > Duration::from_secs(900) {
+        if idle.elapsed() > idle_limit {
             let start = log.len().saturating_sub(800);
             let start = (start..log.len())
                 .find(|&i| log.is_char_boundary(i))
                 .unwrap_or(log.len());
-            eprintln!("the capture binary stopped:\n{}", &log[start..]);
-            return Ok(());
+            return Err(io::Error::other(format!(
+                "the capture binary stopped:\n{}",
+                &log[start..]
+            )));
         }
         std::thread::sleep(Duration::from_secs(1));
     }

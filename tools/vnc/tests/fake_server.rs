@@ -506,6 +506,25 @@ fn the_held_connection_types_a_text_as_it_is_and_runs_the_actions_after_it() {
 }
 
 #[test]
+fn a_read_capture_whose_binary_stops_before_the_end_fails() {
+    let (address, _rx) = start(Setup::default());
+    let mut client = connect(&address, PASSWORD).unwrap();
+    let out = temp_dir("read-capture");
+    let started = std::time::SystemTime::UNIX_EPOCH;
+    let page = out.join("book-15.png");
+    let _ = std::fs::remove_file(&page);
+    let mut pages = |log: &str| {
+        let guest = |_: &str| Ok(log.to_owned());
+        ryn_vnc::read_capture::capture_pages(&guest, &mut client, &out, started, Duration::ZERO)
+    };
+    let log = "DISPLAY 4 3\nREADY 1 book@15 0 0 4 3\n";
+    let error = pages(&format!("{log}thread 'main' panicked\n")).unwrap_err();
+    assert!(error.to_string().contains("panicked"), "{error}");
+    assert!(page.exists());
+    pages(&format!("{log}DONE\n")).unwrap();
+}
+
+#[test]
 fn a_capture_after_an_event_shows_the_new_screen() {
     let (address, _rx) = start(Setup::default());
     let mut client = connect(&address, PASSWORD).unwrap();

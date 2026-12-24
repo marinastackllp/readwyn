@@ -86,6 +86,15 @@ impl Host {
         self.dir.path().join(name)
     }
 
+    fn add_book(&self) {
+        fs::write(self.path("book.epub"), "").unwrap();
+        fs::write(
+            self.path("repo/target/ryn-convert-cache/runs/book.tsv"),
+            format!("book\t{}\n", self.path("book.epub").display()),
+        )
+        .unwrap();
+    }
+
     fn old_png(&self, name: &str) {
         let path = self.path("out").join(name);
         image::RgbImage::from_pixel(4, 3, image::Rgb([9, 9, 9]))
@@ -155,12 +164,7 @@ fn a_new_read_capture_replaces_the_page_of_an_earlier_run() {
     let Some(host) = Host::new(&server) else {
         return;
     };
-    fs::write(host.path("book.epub"), "").unwrap();
-    fs::write(
-        host.path("repo/target/ryn-convert-cache/runs/book.tsv"),
-        format!("book\t{}\n", host.path("book.epub").display()),
-    )
-    .unwrap();
+    host.add_book();
     host.old_png("book-15.png");
     host.old_png("earlier-15.png");
 
@@ -272,4 +276,25 @@ fn a_relay_that_does_not_start_fails_and_shows_its_message() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(stderr.contains("relay: refused"), "{output:?}");
+}
+
+#[test]
+fn a_read_capture_fails_if_no_attempt_reaches_the_end() {
+    let Some(host) = Host::new("127.0.0.1:1") else {
+        return;
+    };
+    host.add_book();
+    let client = host.path("home/.local/bin/client");
+    ryn_test_rules::script::write(
+        &client,
+        "#!/bin/sh\necho >>\"$HOME/attempts\"\n[ $(wc -l <\"$HOME/attempts\") -gt $(cat \"$HOME/failures\") ]\n",
+    );
+    for (failures, attempts, status) in [("1", 2, 0), ("9", 5, 1)] {
+        let _ = fs::remove_file(host.path("home/attempts"));
+        fs::write(host.path("home/failures"), failures).unwrap();
+        let output = host.run("readwyn-vm", "read-capture", &client, "");
+        assert_eq!(output.status.code(), Some(status), "{output:?}");
+        let ran = fs::read_to_string(host.path("home/attempts")).unwrap();
+        assert_eq!(ran.lines().count(), attempts, "{output:?}");
+    }
 }
