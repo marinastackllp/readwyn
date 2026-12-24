@@ -345,3 +345,104 @@ fn the_changes_of_a_landing_are_its_files() {
     assert_eq!(changes.files, ["a_tests.rs"]);
     assert!(person_found("owner-x-any", "HEAD", &changes).is_ok());
 }
+
+const EACH_STATE: [Option<State>; 7] = [
+    None,
+    Some(State::Open),
+    Some(State::InRepair),
+    Some(State::Landed),
+    Some(State::Confirmed),
+    Some(State::Kept),
+    Some(State::Escalated),
+];
+
+fn fault_of(at: usize) -> Observation {
+    Observation::new("journeys", Kind::Fault, "macos", &format!("t{at}"), "x")
+}
+
+fn store_of(states: &[Option<State>]) -> (tempfile::TempDir, Store) {
+    let (dir, store) = store();
+    let first = run("c0", vec![], vec![]);
+    for (at, state) in states.iter().enumerate() {
+        let Some(state) = state else { continue };
+        let seen = fault_of(at);
+        let mut finding = new_finding(&seen.id(), &seen, &first);
+        finding.state = *state;
+        if *state == State::Landed {
+            finding.landing = Some("abc".into());
+            finding.attempts.push(Attempt {
+                started: "t".into(),
+                branch: "b".into(),
+                result: Some("landed abc".into()),
+            });
+        }
+        store.save(&finding).expect("save");
+    }
+    (dir, store)
+}
+
+fn files_of(store: &Store) -> Vec<(String, String)> {
+    let mut files = Vec::new();
+    for folder in FOLDERS {
+        for entry in std::fs::read_dir(store.dir.join(folder)).expect("folder") {
+            let path = entry.expect("entry").path();
+            let name = path.strip_prefix(&store.dir).expect("name");
+            let text = std::fs::read_to_string(&path).expect("text");
+            files.push((name.display().to_string(), text));
+        }
+    }
+    files.sort();
+    files
+}
+
+#[test]
+fn a_run_that_a_locked_folder_refused_changes_no_record_and_its_retry_is_one_save() {
+    use std::os::unix::fs::PermissionsExt as _;
+    // SAFETY: geteuid has no preconditions.
+    if unsafe { libc::geteuid() } == 0 {
+        ryn_test_rules::skip("the test runs as the superuser, who writes into a locked folder");
+        return;
+    }
+    let mut sets: Vec<Vec<Option<State>>> = EACH_STATE.map(|state| vec![state]).to_vec();
+    for a in EACH_STATE {
+        sets.extend(EACH_STATE.map(|b| vec![a, b]));
+    }
+    let (mut inputs, mut refused) = (0, 0);
+    for set in &sets {
+        for (locked, mask) in FOLDERS
+            .iter()
+            .flat_map(|folder| (0..1_usize << set.len()).map(move |mask| (folder, mask)))
+        {
+            inputs += 1;
+            let (found, passed): (Vec<usize>, Vec<usize>) =
+                (0..set.len()).partition(|at| (mask >> at) & 1 == 1);
+            let names = passed.iter().map(|at| format!("t{at}")).collect();
+            let run = run(
+                "c1",
+                found.into_iter().map(fault_of).collect(),
+                vec![Pass::these("journeys", "macos", names)],
+            );
+            let (_once_dir, once) = store_of(set);
+            let (_dir, store) = store_of(set);
+            let before = files_of(&store);
+            let lock = |mode| {
+                let mode = std::fs::Permissions::from_mode(mode);
+                std::fs::set_permissions(store.dir.join(locked), mode).expect("mode");
+            };
+            lock(0o555);
+            let first = store.record(&run, &always);
+            lock(0o755);
+            if first.is_ok() {
+                continue;
+            }
+            refused += 1;
+            let what = format!("{set:?}, {locked} locked, {run:?}");
+            assert_eq!(files_of(&store), before, "{what}");
+            let retried = store.record(&run, &always).expect("retry");
+            assert_eq!(retried, once.record(&run, &always).expect("once"), "{what}");
+            assert_eq!(files_of(&store), files_of(&once), "{what}");
+        }
+    }
+    println!("inputs {inputs}, refused {refused}");
+    assert!(refused > 300, "{refused} of {inputs}");
+}

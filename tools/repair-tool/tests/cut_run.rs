@@ -6,7 +6,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use ryn_repair::finding::{Kind, Observation, State};
-use ryn_repair::store::{Run, Store};
+use ryn_repair::store::{Pass, Run, Store};
 
 const TREE: &str = "daily-check";
 
@@ -36,6 +36,19 @@ echo 'end'
 sleep 1.5
 rm \"$RYN_REPAIR_DIR/open/broken.json\"
 echo 'navigate-1: PASS navigate in 1.0 s'
+exit 1";
+
+/// `closed/` cannot be written while `listen` and `navigate` end.
+const WITH_A_LOCKED_FOLDER: &str = "\
+chmod 555 \"$RYN_REPAIR_DIR/closed\"
+echo 'listen-1: FAIL listen at step \"speak\" in 1.0 s'
+echo 'end'
+sleep 1
+echo 'navigate-1: FAIL navigate at step \"turn\" in 1.0 s'
+echo 'end'
+sleep 1
+chmod 755 \"$RYN_REPAIR_DIR/closed\"
+echo 'gate-1: PASS gate in 1.0 s'
 exit 1";
 
 struct Bench {
@@ -260,4 +273,39 @@ fn a_store_that_works_again_before_the_end_gets_the_results_that_it_refused() {
     assert_eq!(bench.state("journeys-gate-macos"), Some(State::Confirmed));
     assert_eq!(bench.state("journeys-listen-macos"), Some(State::Open));
     assert_eq!(bench.found("journeys-listen-macos"), 1);
+}
+
+#[test]
+fn a_run_counts_a_fault_one_time_if_a_locked_folder_refused_its_first_saves() {
+    // SAFETY: geteuid has no preconditions.
+    if unsafe { libc::geteuid() } == 0 {
+        ryn_test_rules::skip("the test runs as the superuser, who writes into a locked folder");
+        return;
+    }
+    let bench = Bench::new(WITH_A_LOCKED_FOLDER);
+    let listen = "journeys-listen-macos";
+    let mut before = Run {
+        main: "c0".into(),
+        now: "t0".into(),
+        found: vec![Observation::new(
+            "journeys",
+            Kind::Fault,
+            "macos",
+            "listen",
+            "x",
+        )],
+        passed: vec![],
+    };
+    bench.store.record(&before, &|_, _| false).expect("found");
+    before.found.clear();
+    before.passed = vec![Pass::these("journeys", "macos", vec!["listen".into()])];
+    bench.store.record(&before, &|_, _| false).expect("passed");
+    assert_eq!(bench.state(listen), Some(State::Confirmed));
+
+    let passed = |b: &Bench| b.state("journeys-gate-macos") == Some(State::Confirmed);
+    let mut child = bench.detect_until(passed);
+    child.kill().expect("kill");
+    child.wait().expect("wait");
+    assert_eq!(bench.state(listen), Some(State::Open));
+    assert_eq!(bench.found(listen), 2);
 }

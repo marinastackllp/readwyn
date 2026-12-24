@@ -178,16 +178,65 @@ impl Store {
     }
 
     pub fn save(&self, finding: &Finding) -> Result<(), String> {
-        let folder = finding.state.folder();
-        let path = self.path(folder, &finding.id);
-        let text = serde_json::to_string_pretty(finding).map_err(|e| e.to_string())?;
-        let new = path.with_extension("json.new");
-        std::fs::write(&new, format!("{text}\n")).map_err(|e| format!("{}: {e}", new.display()))?;
-        std::fs::rename(&new, &path).map_err(|e| format!("{}: {e}", path.display()))?;
-        for other in FOLDERS.iter().filter(|f| **f != folder) {
-            let old = self.path(other, &finding.id);
-            if old.exists() {
-                std::fs::remove_file(&old).map_err(|e| format!("{}: {e}", old.display()))?;
+        self.save_all(std::slice::from_ref(finding))
+    }
+
+    /// If one write fails, no record changes: the caller can save the same findings again. The new
+    /// texts and a second link to each old record come first, so a full disk or a locked folder
+    /// stops the save before the first change.
+    fn save_all(&self, findings: &[Finding]) -> Result<(), String> {
+        let mut staged = Vec::new();
+        let mut kept = Vec::new();
+        let mut placed = Vec::new();
+        let result = self.replace(findings, &mut staged, &mut kept, &mut placed);
+        if result.is_err() {
+            for path in &placed {
+                let _ = std::fs::remove_file(path);
+            }
+            for (old, link) in &kept {
+                let _ = std::fs::rename(link, old);
+            }
+        }
+        for path in staged.iter().chain(kept.iter().map(|(_, link)| link)) {
+            let _ = std::fs::remove_file(path);
+        }
+        result
+    }
+
+    fn replace(
+        &self,
+        findings: &[Finding],
+        staged: &mut Vec<PathBuf>,
+        kept: &mut Vec<(PathBuf, PathBuf)>,
+        placed: &mut Vec<PathBuf>,
+    ) -> Result<(), String> {
+        let at = |path: &Path, e: std::io::Error| format!("{}: {e}", path.display());
+        for finding in findings {
+            let path = self.path(finding.state.folder(), &finding.id);
+            let text = serde_json::to_string_pretty(finding).map_err(|e| e.to_string())?;
+            let new = path.with_extension("json.new");
+            staged.push(new.clone());
+            std::fs::write(&new, format!("{text}\n")).map_err(|e| at(&new, e))?;
+            for folder in FOLDERS {
+                let old = self.path(folder, &finding.id);
+                if old.exists() {
+                    let link = old.with_extension("json.old");
+                    let _ = std::fs::remove_file(&link);
+                    std::fs::hard_link(&old, &link).map_err(|e| at(&link, e))?;
+                    kept.push((old, link));
+                }
+            }
+        }
+        for finding in findings {
+            let path = self.path(finding.state.folder(), &finding.id);
+            let new = path.with_extension("json.new");
+            std::fs::rename(&new, &path).map_err(|e| at(&path, e))?;
+            placed.push(path.clone());
+            for folder in FOLDERS {
+                let old = self.path(folder, &finding.id);
+                if old != path && old.exists() {
+                    std::fs::remove_file(&old).map_err(|e| at(&old, e))?;
+                }
             }
         }
         Ok(())
@@ -199,9 +248,7 @@ impl Store {
         run: &Run,
         contains: &dyn Fn(&str, &str) -> bool,
     ) -> Result<Tally, String> {
-        // A record that cannot be read must stop the run before the first write: the caller can
-        // record the same run again.
-        let all = self.all()?;
+        let mut changed = Vec::new();
         let mut tally = Tally::default();
         let mut found: BTreeMap<String, &Observation> = BTreeMap::new();
         for seen in &run.found {
@@ -228,9 +275,9 @@ impl Store {
                     finding
                 }
             };
-            self.save(&finding)?;
+            changed.push(finding);
         }
-        for mut finding in all {
+        for mut finding in self.all()? {
             if found.contains_key(&finding.id)
                 || finding.state.folder() == "closed"
                 || !run.passed.iter().any(|p| p.holds(&finding))
@@ -245,8 +292,9 @@ impl Store {
                         .push(format!("{} (carried by {carrier})", finding.id));
                 }
             }
-            self.save(&finding)?;
+            changed.push(finding);
         }
+        self.save_all(&changed)?;
         Ok(tally)
     }
 
