@@ -3,8 +3,10 @@ mod support;
 
 use std::fs;
 
+#[cfg(unix)]
 use ryn_api::ApiResult;
 use ryn_api::calls::*;
+#[cfg(unix)]
 use ryn_api::fault::Fault;
 use support::Env;
 
