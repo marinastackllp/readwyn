@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use gpui::{App, Bounds, Pixels, Point, ShapedLine, SharedString, Window, point, px, size};
 
+use ryn_api::RenderChapter;
 use ryn_api::math::Part as MathPart;
 use ryn_view::reader::continuous::{document_key, page_key, run_key, run_place};
 use ryn_view::reader::layout::{ChapterLayout, Fragment, Line, Page, Rect};
@@ -276,8 +277,7 @@ pub(super) fn line_pieces(
         if link.link.target.footnote.is_none() || piece.start() != Some(link.link.range.start) {
             continue;
         }
-        let title = ryn_view::reader::place::footnote_title(Some(link.link.text.trim()));
-        note_words(piece, &title);
+        note_words(piece, &note_title(&link.link));
         notes.push(n);
     }
     // At the edge of a link, the gap between two words is between two runs: without the space, a
@@ -567,9 +567,41 @@ fn no_text_caret(page: &Page, chapter: u32, caret: Option<u32>) -> Option<(u64, 
     (!has_text(page) && on_page).then(|| (run_key(chapter, page.start), 0))
 }
 
+/// The spoken words of a formula and of a note reference are no text of the book: each character of
+/// them is at the start.
+fn reached_offset(
+    pages: &[Arc<Page>],
+    chapter: Option<&RenderChapter>,
+    start: u32,
+    character: usize,
+) -> u32 {
+    let spoken = pages
+        .iter()
+        .filter(|page| page.start <= start && start < page.end)
+        .find_map(|page| {
+            let formulas = chapter.map_or_else(Vec::new, |c| spoken_formulas(c, page));
+            let formula = formulas.into_iter().find(|f| f.range.start == start);
+            formula.map(|f| (f.words, f.range.end)).or_else(|| {
+                let link = page_links(page)
+                    .into_iter()
+                    .find(|l| l.range.start == start && l.target.footnote.is_some())?;
+                Some((note_title(&link), link.range.end))
+            })
+        });
+    match spoken {
+        Some((words, _)) if character < words.chars().count() => start,
+        Some((_, end)) => end,
+        None => start + character as u32,
+    }
+}
+
+fn note_title(link: &PageLink) -> String {
+    ryn_view::reader::place::footnote_title(Some(link.text.trim()))
+}
+
 fn link_a11y(link: &PageLink) -> gpui::A11y {
     let name = match link.target.footnote {
-        Some(_) => ryn_view::reader::place::footnote_title(Some(link.text.trim())),
+        Some(_) => note_title(link),
         None => link.text.trim().to_owned(),
     };
     let a11y = gpui::A11y::labeled(gpui::Role::Link, name);
@@ -1049,14 +1081,17 @@ impl PageCanvas {
             .filter_map(|index| text.layout.pages.get(index))
             .map(|page| run_key(text.chapter, page.start))
             .collect();
+        let layout = text.layout.clone();
+        let render = structure.map(|s| s.chapter.clone());
         window.a11y_on_reach(move |reach, window, cx| {
             let (chapter, offset) = run_place(reach.key);
-            let character = if blank_keys.contains(&reach.key) {
-                0
+            let offset = if blank_keys.contains(&reach.key) {
+                offset
             } else {
-                reach.character as u32
+                let render = render.as_deref();
+                reached_offset(&layout.pages, render, offset, reach.character)
             };
-            on_reach(chapter, offset + character, reach.caret, window, cx);
+            on_reach(chapter, offset, reach.caret, window, cx);
         });
         let local = Bounds::new(point(px(0.), px(0.)), bounds.size);
         let mut caret: Option<(u64, usize)> = None;

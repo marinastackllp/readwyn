@@ -2710,6 +2710,96 @@ fn an_image_of_a_far_page_that_the_screen_reader_reaches_shows_its_page() {
     );
 }
 
+fn put_caret(vcx: &mut VisualTestContext, run: NodeId, character_index: usize) {
+    let document = vcx
+        .update(|window, _| window.a11y_focus())
+        .expect("the page has the focus");
+    let at = gpui::accesskit::TextPosition {
+        node: run,
+        character_index,
+    };
+    vcx.update(|window, cx| {
+        window.a11y_perform(
+            gpui::accesskit::ActionRequest {
+                action: gpui::accesskit::Action::SetTextSelection,
+                target_tree: gpui::accesskit::TreeId::ROOT,
+                target_node: document,
+                data: Some(gpui::accesskit::ActionData::SetTextSelection(
+                    gpui::accesskit::TextSelection {
+                        anchor: at,
+                        focus: at,
+                    },
+                )),
+            },
+            cx,
+        )
+    });
+    settle(vcx);
+}
+
+#[test]
+fn a_caret_in_the_words_of_a_formula_stays_at_the_formula() {
+    let words = "the fraction a plus b, over 2, end fraction";
+    let (chapter, offset) = sample_chapter(2, "The keeper wrote the sum");
+    let formula = chapter
+        .formulas
+        .iter()
+        .find(|f| f.start >= offset)
+        .map(|f| f.start..f.end)
+        .expect("a formula after the sentence");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sample(&mut cx, chapter, offset);
+    let run = document_runs(vcx)
+        .into_iter()
+        .find(|r| r.text.trim() == words)
+        .unwrap_or_else(|| panic!("the run of the formula"));
+    for (character, place) in [
+        (0, formula.start),
+        (30, formula.start),
+        (words.chars().count(), formula.end),
+    ] {
+        put_caret(vcx, run.id, character);
+        assert_eq!(
+            caret(&view, vcx),
+            Some((0, place)),
+            "the character {character} of the words of {formula:?}"
+        );
+    }
+}
+
+#[test]
+fn a_caret_in_the_words_of_a_note_reference_stays_at_the_reference() {
+    let (chapter, offset) = links_page();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sample(&mut cx, chapter, offset);
+    let reference = read_reader(&view, vcx, |r| {
+        let layout = r.layout(0).expect("the chapter is laid out");
+        layout
+            .pages
+            .iter()
+            .flat_map(|page| ryn_view::reader::links::page_links(page))
+            .find(|link| link.target.footnote.is_some())
+            .map(|link| link.range)
+            .expect("the page has a note reference")
+    });
+    let run = document_runs(vcx)
+        .into_iter()
+        .find(|r| r.text.trim() == "Note 1")
+        .unwrap_or_else(|| panic!("the run of the reference"));
+    for (character, place) in [
+        (0, reference.start),
+        (5, reference.start),
+        (6, reference.end),
+    ] {
+        put_caret(vcx, run.id, character);
+        assert_eq!(
+            caret(&view, vcx),
+            Some((0, place)),
+            "the character {character} of the words of {reference:?}"
+        );
+    }
+}
+
 #[test]
 fn the_document_of_the_view_scroll_holds_the_lines_above_the_view() {
     let mut chapter = chapter(PROSE, 40, vec![]);
