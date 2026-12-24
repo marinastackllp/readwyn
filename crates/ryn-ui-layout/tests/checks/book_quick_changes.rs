@@ -1,0 +1,143 @@
+use crate::common;
+
+use std::sync::Arc;
+
+use common::*;
+use common::{Shared, SlowCall};
+use gpui::{Context, Entity, TestAppContext, VisualTestContext};
+use ryn_api::*;
+use ryn_ui::LibraryWindow;
+
+#[derive(Clone, Default)]
+struct OtherMac {
+    slow: SlowCall,
+    stored: Shared<String>,
+}
+
+impl OtherMac {
+    fn store(&self, change: String) -> ApiResult<()> {
+        let slow = self.slow.lock().unwrap().take();
+        if let Some(others) = slow {
+            others.run_until_parked();
+        }
+        self.stored.lock().unwrap().push(change);
+        Ok(())
+    }
+
+    fn last(&self) -> Option<String> {
+        self.stored.lock().unwrap().last().cloned()
+    }
+}
+
+fn middlemarch() -> BookRow {
+    row(1, "Middlemarch", &["George Eliot"])
+}
+
+impl PartialBackend for OtherMac {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(vec![library("home", "Home library")])
+    }
+    fn list_books(&self, _: &LibraryId, _: &BookQuery) -> ApiResult<Vec<BookRow>> {
+        Ok(vec![middlemarch()])
+    }
+    fn facets(&self, _: &LibraryId) -> ApiResult<Facets> {
+        Ok(Facets::default())
+    }
+    fn connection(&self) -> ApiResult<Connection> {
+        Ok(Connection::this_mac("This Mac"))
+    }
+    fn book(&self, _: &LibraryId, _: BookId) -> ApiResult<BookDetail> {
+        Ok(detail(middlemarch()))
+    }
+    fn device_options(&self) -> ApiResult<DeviceOptions> {
+        Ok(DeviceOptions::default())
+    }
+    fn set_rating(&self, _: &LibraryId, _: BookId, rating: Option<u8>) -> ApiResult<()> {
+        self.store(format!("{rating:?}"))
+    }
+    fn set_status(&self, _: &LibraryId, _: BookId, status: Option<ReadingStatus>) -> ApiResult<()> {
+        self.store(format!("{status:?}"))
+    }
+    fn set_shelf(&self, _: &LibraryId, _: BookId, shelf: &str, on: bool) -> ApiResult<()> {
+        self.store(format!("{shelf} {on}"))
+    }
+}
+
+fn open_book<'a>(
+    cx: &'a mut TestAppContext,
+    mac: &OtherMac,
+) -> (Entity<LibraryWindow>, &'a mut VisualTestContext) {
+    let backend: Arc<dyn Backend> = Arc::new(mac.clone());
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
+    vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
+    settle(vcx);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    (view, vcx)
+}
+
+type Change = fn(&mut LibraryWindow, &mut Context<LibraryWindow>);
+
+#[test]
+fn the_library_keeps_the_last_of_quick_changes_if_the_first_call_is_slow() {
+    let cases: [(&[Change], &str); 3] = [
+        (
+            &[
+                |v, cx| v.set_rating(Some(2), cx),
+                |v, cx| v.set_rating(Some(3), cx),
+                |v, cx| v.set_rating(Some(4), cx),
+            ],
+            "Some(4)",
+        ),
+        (
+            &[
+                |v, cx| v.set_shelf("Victorian".into(), true, cx),
+                |v, cx| v.set_shelf("Victorian".into(), false, cx),
+            ],
+            "Victorian false",
+        ),
+        (
+            &[
+                |v, cx| v.set_status(Some(ReadingStatus::Read), cx),
+                |v, cx| v.set_status(None, cx),
+            ],
+            "None",
+        ),
+    ];
+    for (changes, last) in cases {
+        let mut cx = TestAppContext::single();
+        let mac = OtherMac::default();
+        let (view, vcx) = open_book(&mut cx, &mac);
+        *mac.slow.lock().unwrap() = Some(vcx.executor());
+        view.update_in(vcx, |v, _, cx| {
+            for change in changes {
+                change(v, cx);
+            }
+        });
+        settle(vcx);
+        assert_eq!(
+            mac.last().as_deref(),
+            Some(last),
+            "the library stored {:?}",
+            mac.stored.lock().unwrap()
+        );
+    }
+}
+
+#[test]
+fn a_quit_stores_the_change_that_waits_for_the_one_before() {
+    let mut cx = TestAppContext::single();
+    let mac = OtherMac::default();
+    let (view, vcx) = open_book(&mut cx, &mac);
+    view.update_in(vcx, |v, _, cx| {
+        v.set_rating(Some(3), cx);
+        v.set_rating(Some(4), cx);
+    });
+    // Not `vcx`: the quit frees it.
+    cx.quit();
+    let stored = mac.stored.lock().unwrap();
+    assert!(stored.iter().any(|s| s == "Some(4)"), "{stored:?}");
+}

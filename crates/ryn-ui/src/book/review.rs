@@ -275,7 +275,7 @@ impl LibraryWindow {
     }
 
     fn set_review_spoilers(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.change_field(BookChange::Spoilers(on), None, None, cx);
+        self.change_field(BookChange::Spoilers(on), cx);
     }
 
     pub(crate) fn review_changed(&mut self, cx: &mut Context<Self>) {

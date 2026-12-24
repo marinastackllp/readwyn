@@ -663,31 +663,38 @@ impl LibraryWindow {
         });
     }
 
-    pub(super) fn change_field(
-        &mut self,
-        change: BookChange,
-        said: Option<String>,
-        done: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(request) = self.state.begin_field_change(change) else {
-            return;
-        };
+    pub(super) fn change_field(&mut self, change: BookChange, cx: &mut Context<Self>) {
+        let request = self.state.begin_field_change(change);
         cx.notify();
+        if let Some(request) = request {
+            self.send_field_change(request, cx);
+        }
+    }
+
+    fn send_field_change(&mut self, request: FieldChangeRequest, cx: &mut Context<Self>) {
         let asked = request.clone();
         self.call_result(
             None,
             cx,
             move |backend| ryn_view::book::actions::send_field_change(backend, &request),
             move |view, result, cx| match view.state.apply_field_change(&asked, result) {
-                FieldChangeApplied::Confirmed => view.book_changed(String::new(), said, done, cx),
+                FieldChangeApplied::Confirmed => {
+                    view.book_changed(String::new(), asked.change.said(), asked.reread, cx)
+                }
                 FieldChangeApplied::RolledBack => {
                     view.progress_rolled_back(&asked, cx);
                     cx.notify();
                 }
+                FieldChangeApplied::Next(next) => view.send_field_change(next, cx),
                 FieldChangeApplied::Stale => {}
             },
         );
+    }
+
+    pub(crate) fn store_field_changes_at_end(&mut self) {
+        for request in self.state.book.take_waiting_changes() {
+            let _ = ryn_view::book::actions::send_field_change(self.backend.as_ref(), &request);
+        }
     }
 
     fn progress_rolled_back(&mut self, asked: &FieldChangeRequest, cx: &mut Context<Self>) {
@@ -730,27 +737,15 @@ impl LibraryWindow {
     /// No words of the page: the status button has the focus again when the menu closes, and says
     /// the new status.
     pub fn set_status(&mut self, status: Option<ReadingStatus>, cx: &mut Context<Self>) {
-        let reread = self.reread_said(status);
-        self.change_field(BookChange::Status(status), None, reread, cx);
-    }
-
-    pub(crate) fn reread_said(&self, status: Option<ReadingStatus>) -> Option<String> {
-        let detail = self
-            .state
-            .book
-            .detail
-            .as_ref()
-            .filter(|d| self.state.book.selected == Some(d.row.id))?;
-        ryn_view::book::reread_said(detail, detail.row.status, status)
+        self.change_field(BookChange::Status(status), cx);
     }
 
     pub fn set_rating(&mut self, rating: Option<u8>, cx: &mut Context<Self>) {
-        self.change_field(BookChange::Rating(rating), None, None, cx);
+        self.change_field(BookChange::Rating(rating), cx);
     }
 
     pub fn set_shelf(&mut self, shelf: String, on: bool, cx: &mut Context<Self>) {
-        let said = ryn_view::book::shelf_said(&shelf, on);
-        self.change_field(BookChange::Shelf { name: shelf, on }, Some(said), None, cx);
+        self.change_field(BookChange::Shelf { name: shelf, on }, cx);
     }
 
     pub(crate) fn add_shelf(&mut self, name: String, cx: &mut Context<Self>) {
@@ -784,8 +779,7 @@ impl LibraryWindow {
             return;
         };
         self.state.book.progress_field_set(text);
-        let said = ryn_view::book::progress_said(percent);
-        self.change_field(BookChange::Progress(percent), Some(said), None, cx);
+        self.change_field(BookChange::Progress(percent), cx);
     }
 
     pub fn fetch_metadata(&mut self, cx: &mut Context<Self>) {
