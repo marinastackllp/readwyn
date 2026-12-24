@@ -85,7 +85,7 @@ The job of each crate of the workspace. `docs/information/architecture.md`, "The
 | `app-store` | `tools/app-store` | Calls the App Store Connect API with the team key of the owner (`src/main.rs`). |
 | `ort-build` | `tools/ort-build` | The build of ONNX Runtime with only the operators of the voices: the operators of the models, read from their protobuf, as the configuration of a reduced build. |
 | `ryn-ax-probe` | `tools/ax-probe` | An accessibility client: it reads the tree of a running app as a screen reader reads it, presses its elements, and sends keys as a keyboard does. |
-| `ryn-incus` | `tools/incus` | The calls of the `incus` client that the drivers of the build server share: the Linux driver (`tools/linux-driver`) and the Windows driver (`tools/windows-driver`). |
+| `ryn-incus` | `tools/incus` | The calls of the `incus` client and the seat files of the strangers that the drivers of the build server share: the Linux driver (`tools/linux-driver`) and the Windows driver (`tools/windows-driver`). |
 | `ryn-journeys` | `tools/journeys` | `ryn-journeys`: the journey tests of the app that ships, in a desktop VM. |
 | `ryn-windows` | `tools/windows-driver` | `ryn-windows`: the driver of the Windows builds and the Windows VMs of the build server. |
 | `ryn-linux-box` | `tools/linux-driver` | `ryn-linux-box`: the driver of the Linux desktop VM of the build server. |

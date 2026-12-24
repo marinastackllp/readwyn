@@ -870,21 +870,17 @@ fn seat_in_slot(base: &Config, code: &str, out: &Path) -> Result<()> {
     }
     std::thread::sleep(Duration::from_secs(10));
     let seats = folder(&base.repo).join("seats");
-    std::fs::create_dir_all(&seats).map_err(|e| format!("{}: {e}", seats.display()))?;
     let out = std::path::absolute(out).map_err(|e| format!("{}: {e}", out.display()))?;
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let file = seats.join(format!("{code}.json"));
-    let text = SeatFile {
+    let seat = SeatFile {
         kind: Kind::Linux,
         vm: vm.clone(),
         remote: Some(incus.remote().to_owned()),
         out: out.clone(),
         holder: Some(holder.clone()),
         freed: false,
-    }
-    .to_json()
-    .to_string();
-    std::fs::write(&file, format!("{text}\n")).map_err(|e| format!("{}: {e}", file.display()))?;
+    };
+    ryn_incus::seat::write_new(&seats, code, &seat.to_json())?;
     println!(
         "{code}: {vm} (holder {holder}), record in {}",
         out.display()

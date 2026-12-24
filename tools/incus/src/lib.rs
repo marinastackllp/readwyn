@@ -1,7 +1,9 @@
-//! The calls of the `incus` client that the drivers of the build server share: the Linux driver
-//! (`tools/linux-driver`) and the Windows driver (`tools/windows-driver`).
+//! The calls of the `incus` client and the seat files of the strangers that the drivers of the build
+//! server share: the Linux driver (`tools/linux-driver`) and the Windows driver
+//! (`tools/windows-driver`).
 
 pub mod drive;
+pub mod seat;
 
 use std::process::{Command, Stdio};
 use std::time::Duration;
