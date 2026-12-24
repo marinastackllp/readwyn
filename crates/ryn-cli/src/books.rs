@@ -4,13 +4,13 @@ use std::path::{Component, PathBuf};
 use ryn_api::details::stored_description;
 use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{
-    AddReport, BookEdit, BookId, BookKind, BookQuery, BooksEdit, Filter, LibraryId, LibraryInfo,
-    NamesChange, ReadingPosition, ReadingStatus, SeriesRef, SortKey, StatusFilter,
+    AddReport, BookEdit, BookId, BookKind, BookQuery, BooksEdit, Facets, Filter, LibraryId,
+    LibraryInfo, NamesChange, ReadingPosition, ReadingStatus, SeriesRef, SortKey, StatusFilter,
 };
 use serde_json::{Value, json};
 
 use crate::commands::Ctx;
-use crate::{CliError, CliResult, Output, json};
+use crate::{CliError, CliResult, Output, json, reached};
 
 pub(crate) fn find_library(libraries: &[LibraryInfo], wanted: &str) -> CliResult<LibraryInfo> {
     let by_id = libraries.iter().find(|l| l.id.0 == wanted);
@@ -683,9 +683,14 @@ pub(crate) fn count_words(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
+pub(crate) fn library_facets(ctx: &Ctx<'_>, library: &LibraryId) -> CliResult<Facets> {
+    let api = ctx.api()?;
+    reached(api, api.facets(library))
+}
+
 pub(crate) fn shelves(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
-    let facets = ctx.api()?.facets(&library.id)?;
+    let facets = library_facets(ctx, &library.id)?;
     Ok(Output::List(
         json!({
             "shelves": facets.shelves.iter()
@@ -726,7 +731,7 @@ pub(crate) fn shelf_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 }
 
 fn check_shelf(ctx: &Ctx<'_>, library: &LibraryId, wanted: &str) -> CliResult<()> {
-    let shelves = ctx.api()?.facets(library)?.shelves;
+    let shelves = library_facets(ctx, library)?.shelves;
     if shelves.iter().any(|shelf| shelf.value == wanted) {
         return Ok(());
     }
@@ -758,7 +763,7 @@ pub(crate) fn shelf_delete(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 
 pub(crate) fn facets(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
-    let facets = ctx.api()?.facets(&library.id)?;
+    let facets = library_facets(ctx, &library.id)?;
     let values = |list: &[ryn_api::FacetValue]| -> Value {
         list.iter()
             .map(|v| json!({ "value": v.value, "books": v.count }))

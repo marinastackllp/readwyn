@@ -2,11 +2,12 @@ use ryn_api::smart::name_key;
 use ryn_api::{LibraryId, RuleState, SmartField, SmartMatch, SmartRules, SmartShelf};
 use serde_json::{Value, json};
 
+use crate::books::library_facets;
 use crate::commands::Ctx;
 use crate::{CliError, CliResult, Output, json};
 
 pub(crate) fn find(ctx: &Ctx<'_>, library: &LibraryId, wanted: &str) -> CliResult<SmartShelf> {
-    let shelves = ctx.api()?.facets(library)?.smart_shelves;
+    let shelves = library_facets(ctx, library)?.smart_shelves;
     find_in(&shelves, wanted).cloned().ok_or_else(|| {
         let names: Vec<&str> = shelves.iter().map(|s| s.name.as_str()).collect();
         CliError::not_found(if names.is_empty() {
@@ -130,7 +131,7 @@ pub(crate) fn preview(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 pub(crate) fn save(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let api = ctx.api()?;
-    let shelves = api.facets(&library.id)?.smart_shelves;
+    let shelves = library_facets(ctx, &library.id)?.smart_shelves;
     let existing = find_in(&shelves, ctx.arg(0));
     let rules = match (rules_of(ctx)?, existing) {
         (Some(rules), _) => rules,

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::books::{add_action, add_report, decide};
 use crate::commands::Ctx;
 use crate::other::device;
-use crate::{CliError, CliResult, Output, PROGRAM, json};
+use crate::{CliError, CliResult, Output, PROGRAM, json, reached};
 
 fn known(ctx: &Ctx<'_>) -> CliResult<KnownDevice> {
     let api = ctx.api()?;
@@ -421,7 +421,7 @@ pub(crate) fn history(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     // The records of the library hold the devices too: ask for more.
     let mut asked = limit.saturating_mul(4).max(50);
     let records: Vec<Value> = loop {
-        let all = api.recent_syncs(&library.id, asked)?;
+        let all = reached(api, api.recent_syncs(&library.id, asked))?;
         let of_service = all.iter().filter(|r| r.peer == peer);
         let found: Vec<Value> = of_service.take(limit as usize).map(json::value).collect();
         if found.len() >= limit as usize || all.len() < asked as usize {

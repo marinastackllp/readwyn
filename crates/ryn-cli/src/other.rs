@@ -7,7 +7,7 @@ use ryn_api::{
 use serde_json::{Value, json};
 
 use crate::commands::Ctx;
-use crate::{CliError, CliResult, Output, PROGRAM, books, devices, json};
+use crate::{CliError, CliResult, Output, PROGRAM, books, devices, json, reached};
 
 pub(crate) fn version(_: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(
@@ -287,7 +287,9 @@ pub(crate) fn device_eject(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 }
 
 pub(crate) fn services(ctx: &mut Ctx<'_>) -> CliResult<Output> {
-    Ok(Output::List(json::value(&ctx.api()?.services()?), &[""]))
+    let api = ctx.api()?;
+    let services = reached(api, api.services())?;
+    Ok(Output::List(json::value(&services), &[""]))
 }
 
 pub(crate) fn service_sync(ctx: &mut Ctx<'_>) -> CliResult<Output> {

@@ -27,6 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ryn_api::calls::Backend;
+use ryn_api::fault::Fault;
 use ryn_api::{ApiError, ApiResult, ErrorKind};
 use ryn_client::{Agent, Client, Host, Identity};
 use ryn_core::Core;
@@ -119,6 +120,18 @@ impl From<ApiError> for CliError {
 }
 
 pub(crate) type CliResult<T> = Result<T, CliError>;
+
+/// The client answers some reads with an empty value while the other computer cannot be reached.
+pub(crate) fn reached<T>(api: &dyn Backend, answer: ApiResult<T>) -> CliResult<T> {
+    let answer = answer?;
+    let connection = api.connection()?;
+    if !connection.is_unreachable() {
+        return Ok(answer);
+    }
+    let lost = || Fault::NetworkLost.message();
+    let message = connection.message.unwrap_or_else(lost);
+    Err(ApiError::new(ErrorKind::Network, message).into())
+}
 
 pub(crate) enum Output {
     Json(Value),

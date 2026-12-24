@@ -480,6 +480,29 @@ fn a_bookmark_that_waited_for_another_computer_is_removed_when_it_is_back() {
 }
 
 #[test]
+fn a_command_does_not_call_the_library_empty_while_the_other_computer_is_away() {
+    let paired = Paired::new();
+    let id = paired.book.0.to_string();
+    let there = &paired.there;
+    there.run(&["shelf", "add", "Sea", &id]).json();
+    assert_eq!(paired.run(&["shelves"])["shelves"][0]["name"], "Sea");
+    paired.server.release();
+    for args in [
+        &["shelves"][..],
+        &["facets"],
+        &["facets", "authors"],
+        &["shelf", "rename", "Sea", "Ocean"],
+        &["smart-shelf", "show", "Soon"],
+        &["services"],
+    ] {
+        let run = run_on(&paired.client(), &ryn_cli::Env::default(), args);
+        assert_eq!(run.code, 4, "{args:?}: {}{}", run.stdout, run.stderr);
+        assert_eq!(run.error()["error"]["kind"], "network", "{args:?}");
+    }
+    assert_eq!(paired.run(&["books"])["books"][0]["id"], paired.book.0);
+}
+
+#[test]
 fn a_deleted_highlight_is_restored_from_the_output_of_the_deletion() {
     let home = Home::new();
     let id = home.add(&moby()).to_string();
