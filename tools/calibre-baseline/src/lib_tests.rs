@@ -118,6 +118,26 @@ fn the_books_to_run_skip_the_ones_that_the_file_has() {
 }
 
 #[test]
+fn a_run_of_some_books_never_drops_the_other_books_of_the_file() {
+    let old = parse(r#"{"calibre": "A", "books": [{"number": 1}, {"number": 2}, {"number": 3}]}"#)
+        .unwrap();
+    let kept = |version, only: Option<Vec<i64>>| {
+        kept_books(Some(&old), version, &[1, 2, 3], only.as_deref())
+            .map(|books| books.into_keys().collect::<Vec<_>>())
+    };
+    assert_eq!(kept("A", Some(vec![1])), Ok(vec![1, 2, 3]));
+    assert_eq!(kept("B", None), Ok(vec![]));
+    let error = kept("B", Some(vec![1])).unwrap_err();
+    assert!(error.contains("from A, not from B"), "{error}");
+}
+
+#[test]
+fn a_number_that_is_not_in_the_manifest_is_an_error() {
+    let error = kept_books(None, "A", &[1, 2, 3], Some(&[1, 99999])).unwrap_err();
+    assert!(error.contains("99999"), "{error}");
+}
+
+#[test]
 fn the_line_of_a_book() {
     let mut runs = Runs::default();
     runs.set("calibre", "seconds", Json::Int("300".into()));
