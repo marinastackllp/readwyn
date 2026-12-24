@@ -863,6 +863,17 @@ pub fn row_content(
                 },
             }
         }
+        SyncItem::UpdateHighlight {
+            text,
+            to,
+            new_words: true,
+            ..
+        } => RowContent::Quote {
+            text: text.clone(),
+            color: to.color,
+            note: None,
+            quiet: false,
+        },
         SyncItem::UpdateHighlight { from, to, .. } => RowContent::Values {
             old: from.color.label().to_owned(),
             new: to.color.label().to_owned(),
@@ -1200,6 +1211,9 @@ impl ChangeWhat {
             {
                 ChangeWhat::Note
             }
+            SyncItem::UpdateHighlight {
+                new_words: true, ..
+            } => ChangeWhat::Highlight,
             SyncItem::UpdateHighlight { .. } => ChangeWhat::Colour,
             SyncItem::UpdateHighlightDate { .. } => ChangeWhat::Date,
             SyncItem::AddWord { .. }
@@ -1435,6 +1449,9 @@ mod card_spoken_tests;
 #[cfg(test)]
 #[path = "mod_device_words_tests.rs"]
 mod device_words_tests;
+#[cfg(test)]
+#[path = "mod_new_words_row_tests.rs"]
+mod new_words_row_tests;
 #[cfg(test)]
 #[path = "mod_panic_tests.rs"]
 mod panic_tests;

@@ -162,21 +162,21 @@ impl SyncRow {
             SyncItem::AddHighlight { .. } => {
                 (ChangeKind::Add, ryn_text::text!("sync-item-highlight"))
             }
-            SyncItem::UpdateHighlight { from, to, .. }
-                if keeps_note(&from.note, &to.note, merge) =>
-            {
-                match self.action(merge) {
-                    SyncAction::Keep => (ChangeKind::Keep, ryn_text::text!("sync-item-note")),
-                    _ => (ChangeKind::Update, ryn_text::text!("sync-item-colour")),
-                }
+            SyncItem::UpdateHighlight { .. } if self.action(merge) == SyncAction::Keep => {
+                (ChangeKind::Keep, ryn_text::text!("sync-item-note"))
             }
-            SyncItem::UpdateHighlight { from, to, .. } if from.note != to.note => {
+            SyncItem::UpdateHighlight { from, to, .. }
+                if from.note != to.note && !keeps_note(&from.note, &to.note, merge) =>
+            {
                 match (has_note(&from.note), has_note(&to.note)) {
                     (false, _) => (ChangeKind::Add, ryn_text::text!("sync-item-note")),
                     (true, false) => (ChangeKind::Delete, ryn_text::text!("sync-item-note")),
                     (true, true) => (ChangeKind::Update, ryn_text::text!("sync-item-note")),
                 }
             }
+            SyncItem::UpdateHighlight {
+                new_words: true, ..
+            } => (ChangeKind::Update, ryn_text::text!("sync-item-highlight")),
             SyncItem::UpdateHighlight { .. } => {
                 (ChangeKind::Update, ryn_text::text!("sync-item-colour"))
             }
