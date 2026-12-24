@@ -195,3 +195,30 @@ fn a_page_that_chrome_cannot_open_is_an_error() {
         .expect("the next page renders");
     assert_eq!(record.elements[0].text, "The chapter.");
 }
+
+#[test]
+#[ignore = "on request, a browser: runs headless Chrome; cargo test -p ryn-book-styles -- --ignored"]
+fn a_text_is_cut_at_a_whole_character() {
+    let _one = ONE_CHROME.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = tempfile::tempdir().expect("a folder");
+    let page = dir.path().join("c.xhtml");
+    let text = format!("{}\u{1F600} and more", "a".repeat(59));
+    fs::write(
+        &page,
+        format!(
+            r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>{text}</p>
+<p style="display: none">{text}</p><p id="half"></p><script>
+document.getElementById('half').textContent = 'half \ud83d';
+</script></body></html>"#
+        ),
+    )
+    .expect("a page");
+    let mut chrome = Chrome::start().expect("Chrome starts");
+    let (_, record) = chrome
+        .render(&page, &script(&user_css(&fonts())))
+        .expect("the page renders");
+    let cut = format!("{}\u{1F600}", "a".repeat(59));
+    assert_eq!(record.elements[0].text, cut);
+    assert_eq!(record.elements[1].raw, cut);
+    assert_eq!(record.elements[2].text, "half \u{FFFD}");
+}

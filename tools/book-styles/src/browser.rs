@@ -96,6 +96,7 @@ const SCRIPT: &str = r#"(async () => {
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const root = document.body || document.documentElement;
   const norm = s => (s || '').replace(/\s+/g, ' ').trim();
+  const start = s => Array.from(norm(s)).slice(0, 60).join('');
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   const textAfter = el => {
@@ -109,7 +110,7 @@ const SCRIPT: &str = r#"(async () => {
       if (y === null) y = rects[0].top + window.scrollY;
       out += ' ' + node.data;
     }
-    return [norm(out).slice(0, 60), y];
+    return [start(out), y];
   };
   const px = v => parseFloat(v) || 0;
   const all = Array.from(root.querySelectorAll('*')).slice(0, __MAX__);
@@ -126,7 +127,7 @@ const SCRIPT: &str = r#"(async () => {
       ty: el.getAttributeNS(EPUB, 'type') || el.getAttribute('epub:type') || '',
       shown,
     };
-    if (!shown) { e.raw = norm(el.textContent).slice(0, 60); return e; }
+    if (!shown) { e.raw = start(el.textContent); return e; }
     const [text, ty] = textAfter(el);
     return Object.assign(e, {
       x: r.left, y: r.top + window.scrollY, w: r.width, h: r.height,
@@ -141,7 +142,8 @@ const SCRIPT: &str = r#"(async () => {
     });
   });
   const height = Math.max(document.documentElement.scrollHeight, root.scrollHeight);
-  return JSON.stringify({ height, elements });
+  const whole = (_, v) => typeof v === 'string' ? v.toWellFormed() : v;
+  return JSON.stringify({ height, elements }, whole);
 })()"#;
 
 const FACES: [(&str, u32, &str); 6] = [
