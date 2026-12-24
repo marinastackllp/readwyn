@@ -97,19 +97,19 @@ pub fn shown(texts: &Texts, name: &Name, saved: &BTreeMap<String, String>) -> St
                 .args
                 .iter()
                 .map(|(key, value)| {
-                    let text = match value {
-                        ArgValue::Text(v) if v == "*" => "…".to_owned(),
-                        ArgValue::Text(v) => v.clone(),
+                    let arg = match value {
+                        ArgValue::Text(v) if v == "*" => Arg::from("…"),
+                        ArgValue::Text(v) => fixed_arg(v),
                         ArgValue::Name(inner) => {
                             let text = shown(texts, inner, saved).replace('"', "");
                             if let Some((n, _)) = saved_number(texts, inner, saved) {
                                 numbers.push((n.to_string(), text));
                                 return (key.clone(), Arg::from(n));
                             }
-                            text
+                            Arg::from(text)
                         }
                     };
-                    (key.clone(), Arg::from(text))
+                    (key.clone(), arg)
                 })
                 .collect();
             let refs: Vec<(&str, Arg<'_>)> =
@@ -143,6 +143,14 @@ pub fn shown(texts: &Texts, name: &Name, saved: &BTreeMap<String, String>) -> St
             .map(|n| shown(texts, n, saved))
             .collect::<Vec<_>>()
             .join(" or "),
+    }
+}
+
+/// A number selects the plural form.
+fn fixed_arg(text: &str) -> Arg<'static> {
+    match text.parse::<f64>() {
+        Ok(n) => Arg::from(n),
+        Err(_) => Arg::from(text.to_owned()),
     }
 }
 
@@ -204,11 +212,7 @@ fn message_pattern(
                 fixed.push((key.clone(), marker()));
                 holes.push(Hole::Piece(Piece::Any(Some(key.clone()))));
             }
-            // A number selects the plural form.
-            ArgValue::Text(v) => match v.parse::<f64>() {
-                Ok(n) => fixed.push((key.clone(), Arg::from(n))),
-                Err(_) => fixed.push((key.clone(), Arg::from(v.clone()))),
-            },
+            ArgValue::Text(v) => fixed.push((key.clone(), fixed_arg(v))),
             ArgValue::Name(inner) => match saved_number(texts, inner, saved) {
                 Some((n, value)) => {
                     fixed.push((key.clone(), Arg::from(n)));
