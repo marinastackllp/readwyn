@@ -457,6 +457,24 @@ fn the_story_moves_with_the_keys_and_escape_closes_it() {
 }
 
 #[test]
+fn the_image_of_the_story_shows_an_error_if_its_save_chooser_does_not_open() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
+    settle(vcx);
+    to_last(&view, vcx);
+    click_on(vcx, "story-save");
+    vcx.simulate_new_path_failure("no portal");
+    settle(vcx);
+    let shown = view.read_with(vcx, |v, _| {
+        let notices = &v.state.notices;
+        (notices.message.clone(), notices.is_error)
+    });
+    let failed = ryn_text::text!("window-chooser-failed").to_owned();
+    assert_eq!(shown, (Some(failed), true));
+}
+
+#[test]
 fn a_low_window_keeps_the_last_card_its_button_and_its_keys_inside() {
     let mut cx = TestAppContext::single();
     let mut fake = fake();

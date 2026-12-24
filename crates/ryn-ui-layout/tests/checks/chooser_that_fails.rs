@@ -7,7 +7,7 @@ use ryn_text::text;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::ReaderPanel;
 use ryn_ui::reader::text::TextRow;
-use ryn_view::state::Screen;
+use ryn_view::state::{BookTab, Screen};
 
 fn shown_error(view: &Entity<LibraryWindow>, vcx: &VisualTestContext) -> Option<String> {
     view.read_with(vcx, |v, _| {
@@ -102,6 +102,31 @@ fn the_import_sheet_shows_an_error_if_its_folder_chooser_does_not_open() {
 
     press_button(vcx, "Choose another calibre library");
     vcx.simulate_paths_answer(Err("no portal"));
+    settle(vcx);
+    let error = shown_error(&view, vcx);
+    assert_eq!(error.as_deref(), Some(text!("window-chooser-failed")));
+}
+
+#[test]
+fn the_image_of_a_review_shows_an_error_if_its_save_chooser_does_not_open_and_none_after_a_cancel()
+{
+    let mut cx = TestAppContext::single();
+    let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
+    book.review = Some("A calm book.".into());
+    let (view, vcx) = open_with(&mut cx, Fake::new(vec![book]));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, w, cx| {
+        v.set_book_tab(BookTab::Review, w, cx)
+    });
+    click_on(vcx, "book-review-share");
+
+    press_button(vcx, "Save as image");
+    vcx.simulate_new_path_selection(|_| None);
+    settle(vcx);
+    assert_eq!(shown_error(&view, vcx), None);
+
+    press_button(vcx, "Save as image");
+    vcx.simulate_new_path_failure("no portal");
     settle(vcx);
     let error = shown_error(&view, vcx);
     assert_eq!(error.as_deref(), Some(text!("window-chooser-failed")));
