@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use crate::{Incus, capture, devices, job, send, testvm, win_vm};
+use crate::{Incus, capture, devices, job, linux, send, testvm, win_vm};
 
 const FOLDER: &str = "FAKE_INCUS_FOLDER";
 
@@ -485,5 +485,32 @@ esac"#,
     passes(
         dir.path(),
         "a_job_that_a_restart_of_the_vm_ended_starts_again",
+    );
+}
+
+#[test]
+fn a_job_that_a_restart_of_the_container_ended_gives_an_error() {
+    if folder_of_the_child().is_some() {
+        let ended = within(Duration::from_secs(60), |incus| {
+            linux::run_job(incus, "work", "cargo build")
+        });
+        assert!(
+            matches!(&ended, Some(Err(e)) if e.contains("status")),
+            "{ended:?}"
+        );
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(
+        dir.path(),
+        r#"case "$1 $2 $4" in
+"file pull "*.done) echo "Error: file does not exist" >&2; exit 1 ;;
+"file pull "*) echo "the output" > "$5" ;;
+"exec fake:work"*) case "$*" in *pgrep*) echo gone ;; esac ;;
+esac"#,
+    );
+    passes(
+        dir.path(),
+        "a_job_that_a_restart_of_the_container_ended_gives_an_error",
     );
 }

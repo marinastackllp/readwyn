@@ -168,3 +168,27 @@ fn a_cargo_command_of_the_container_gets_the_folder_of_the_private_files() {
         "{script}"
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_job_lives_until_the_end_of_its_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = format!("ryn-job-lives-{}", std::process::id());
+    let state = || {
+        let out = std::process::Command::new("bash")
+            .args(["-c", &job_lives_script(&id)])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let path = |end: &str| dir.path().join(format!("{id}.{end}")).display().to_string();
+    let mut job = std::process::Command::new("bash")
+        .args(["-c", &job_body("read -r _", &path("log"), &path("done"))])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    assert_eq!(state(), "lives\n");
+    drop(job.stdin.take());
+    job.wait().unwrap();
+    assert_eq!(state(), "gone\n");
+}
