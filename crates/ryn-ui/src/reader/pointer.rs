@@ -165,7 +165,11 @@ impl ReaderView {
         self.close_footnote();
         self.close_text_panel();
         self.pointer.press = None;
+        let selected_in = self.text_chapter();
         self.press_chapter(position);
+        if self.text_chapter() != selected_in {
+            self.model.marks.end_selection();
+        }
         match self.character_under(window, position) {
             Some(character) => {
                 let at = (f32::from(position.x), f32::from(position.y));

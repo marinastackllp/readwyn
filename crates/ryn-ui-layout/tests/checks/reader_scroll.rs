@@ -599,6 +599,56 @@ fn a_selection_in_the_next_chapter_belongs_to_that_chapter() {
         && !r.popovers.selection_open));
 }
 
+#[test]
+fn a_right_click_in_another_chapter_takes_its_word_and_not_the_selection() {
+    let mut cx = TestAppContext::single();
+    let fake = fake();
+    let made = fake.new_highlights.clone();
+    let (view, vcx) = open_book(&mut cx, fake, 3, 1);
+    rest(vcx);
+    let line = |chapter: u32, last: bool, vcx: &mut VisualTestContext| {
+        read_reader(&view, vcx, |r| {
+            let (_, page, top) = r
+                .column_pages()
+                .into_iter()
+                .find(|(c, ..)| *c == chapter)
+                .expect("the chapter shows");
+            let geometry = r.geometry().unwrap();
+            let layout = r.layout(chapter).unwrap();
+            let lines = &layout.pages[page].lines;
+            let line = if last { lines.last() } else { lines.first() }.unwrap();
+            let left = geometry.left + geometry.margin_x;
+            point(px(left + 10.), px(top + line.top + line.height / 2.))
+        })
+    };
+    let (from, to) = (line(0, false, vcx), line(0, true, vcx));
+    vcx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    vcx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+    vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    settle(vcx);
+    assert!(selection(&view, vcx).len() > 100);
+
+    let kept = line(0, false, vcx);
+    vcx.simulate_mouse_down(kept, MouseButton::Right, Modifiers::none());
+    settle(vcx);
+    let text = read_reader(&view, vcx, |r| r.acted_text()).expect("the selection");
+    assert!(text.len() > 100, "the menu of the selection: {text:?}");
+
+    let other = line(1, false, vcx);
+    vcx.simulate_mouse_down(other, MouseButton::Right, Modifiers::none());
+    settle(vcx);
+    assert_eq!(
+        read_reader(&view, vcx, |r| r.acted_text()).as_deref(),
+        Some("Some")
+    );
+    update_reader(&view, vcx, |r, window, cx| {
+        r.choose_menu_item(ryn_ui::reader::MenuItem::Highlight, window, cx)
+    });
+    let made = made.lock().unwrap().clone();
+    let places: Vec<_> = made.iter().map(|h| (h.chapter, h.start, h.end)).collect();
+    assert_eq!(places, [(1, 0, 4)]);
+}
+
 fn wait(vcx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms / 16 {
         vcx.executor().advance_clock(Duration::from_millis(16));
