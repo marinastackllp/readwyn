@@ -2993,6 +2993,7 @@ pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
 }
 
 pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
+    use unicode_segmentation::UnicodeSegmentation;
     let mut chars: Vec<(u32, char)> = pages
         .iter()
         .flat_map(|p| &p.lines)
@@ -3001,12 +3002,17 @@ pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
         .filter(|(at, _)| range.contains(at))
         .collect();
     chars.sort_by_key(|(at, _)| *at);
-    let first = chars.iter().find(|(_, c)| c.is_alphanumeric());
-    let last = chars.iter().rev().find(|(_, c)| c.is_alphanumeric());
-    match (first, last) {
-        (Some((start, _)), Some((end, _))) => *start..end + 1,
-        _ => range,
-    }
+    let first = chars.iter().position(|(_, c)| c.is_alphanumeric());
+    let last = chars.iter().rposition(|(_, c)| c.is_alphanumeric());
+    let (Some(first), Some(last)) = (first, last) else {
+        return range;
+    };
+    let tail: String = chars[last..].iter().map(|(_, c)| c).collect();
+    let letter = tail
+        .graphemes(true)
+        .next()
+        .map_or(1, |letter| letter.chars().count());
+    chars[first].0..chars[last + letter - 1].0 + 1
 }
 
 pub fn link_at(page: &Page, x: f32, y: f32) -> Option<&LinkTarget> {

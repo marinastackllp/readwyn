@@ -222,6 +222,29 @@ mod whole_words {
     }
 
     #[test]
+    fn the_word_of_a_right_click_keeps_the_marks_of_its_last_letter() {
+        let mut model = model();
+        show_pages(&mut model, 1);
+        for (word, end) in [
+            ("தமிழ்,", 5),
+            ("“नमन्”", 5),
+            ("cafe\u{301}.", 5),
+            ("e\u{301}\u{323}", 3),
+            ("so”", 2),
+        ] {
+            model.pages.layouts.insert(
+                0,
+                Arc::new(ChapterLayout {
+                    pages: vec![page(&[(word, 0)], 0, 9)],
+                    complete: true,
+                }),
+            );
+            let start = u32::from(word.starts_with('“'));
+            assert_eq!(model.bare_word(0, 1..2), start..end, "{word}");
+        }
+    }
+
+    #[test]
     fn the_view_scroll_widens_with_the_pages_at_the_ends_of_the_range() {
         let mut model = model();
         model.doc.settings.view = ReadingView::Scroll;
