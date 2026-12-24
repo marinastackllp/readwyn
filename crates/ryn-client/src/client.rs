@@ -2578,7 +2578,14 @@ impl DictionaryCalls for Client {
         self.restored()?;
         let (language, voice) = self.book_language_and_voice(library, book);
         // An audiobook of this computer shows also while the other Mac cannot be reached.
-        let (language, voice) = (language.ok().flatten(), voice.ok());
+        let language = match language {
+            Err(error) if error.kind == ErrorKind::Network => self
+                .offline
+                .detail(library, book)
+                .and_then(|detail| detail.row.languages.into_iter().next()),
+            language => language.ok().flatten(),
+        };
+        let voice = voice.ok();
         let listening = self.local.listening();
         Ok(listening.audiobook_state_with(
             &*self.local,

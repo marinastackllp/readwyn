@@ -2605,10 +2605,7 @@ fn data_folder(mac: &Mac, library: &LibraryId) -> PathBuf {
     found.unwrap().data_folder
 }
 
-#[test]
-fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
+fn german_book_of_a(a: &Mac, b: &Mac) -> (LibraryId, BookId) {
     let library = a.client.create_library("German").unwrap().id;
     let mut spec = ryn_fixtures::books::BookSpec::new("Das Buch", "Ann Author");
     spec.language = "de".into();
@@ -2616,13 +2613,45 @@ fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
     let file = a.paths.home.join("Das Buch.epub");
     std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
     let book = a.client.add_books(&library, &[file]).unwrap().added[0];
-    b.pair_with(&a, Level::Reading);
+    b.pair_with(a, Level::Reading);
     for pack in ["natural-de", "natural"] {
         let folder = b.paths.voices_folder().join(pack);
         std::fs::create_dir_all(&folder).unwrap();
         let stamp = ryn_tts::catalog::pack(pack).unwrap().stamp();
         std::fs::write(folder.join("ready"), stamp).unwrap();
     }
+    (library, book)
+}
+
+#[test]
+fn an_audiobook_names_the_voice_of_the_language_of_its_book_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = german_book_of_a(&a, &b);
+    b.client.book(&library, book).unwrap();
+    let audio = b
+        .paths
+        .audiobooks_folder()
+        .join(&library.0)
+        .join(book.0.to_string());
+    std::fs::create_dir_all(&audio).unwrap();
+    let manifest = r#"{"voice":"natural-anna-de","revision":"1"}"#;
+    std::fs::write(audio.join("audiobook.json"), manifest).unwrap();
+    let voice = || match b.client.audiobook(&library, book).unwrap() {
+        AudiobookState::Ready { book_voice, .. } => book_voice.map(|voice| voice.id),
+        other => panic!("{other:?}"),
+    };
+    let connected = voice();
+    a.server.release();
+    assert_eq!(voice(), connected);
+    assert_eq!(connected.as_deref(), Some("natural-anna-de"));
+}
+
+#[test]
+fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = german_book_of_a(&a, &b);
     let state = || b.client.audiobook(&library, book).unwrap();
     let AudiobookState::None {
         voice: Some(voice), ..

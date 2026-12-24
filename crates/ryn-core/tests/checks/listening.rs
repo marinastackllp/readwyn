@@ -320,7 +320,7 @@ fn create_audiobook_keeps_the_whole_book_and_listening_reads_it() {
     env.core.create_audiobook(&lib, PIRANESI).unwrap();
     let bytes = wait("ready", || {
         match env.core.audiobook(&lib, PIRANESI).unwrap() {
-            AudiobookState::Ready { bytes, voice } => {
+            AudiobookState::Ready { bytes, voice, .. } => {
                 assert_eq!(voice, "Heart");
                 Some(bytes)
             }
@@ -629,7 +629,7 @@ struct HeldRun {
 }
 
 impl HeldRun {
-    fn start(env: &Env, lib: &LibraryId) -> HeldRun {
+    fn start(env: &Env, lib: &LibraryId, book: BookId) -> HeldRun {
         ready(env, "natural");
         let calls = Arc::new(AtomicUsize::new(0));
         let (held, go_on) = std::sync::mpsc::channel();
@@ -644,7 +644,7 @@ impl HeldRun {
                 }) as Box<dyn Synth>)
             }),
         );
-        env.core.create_audiobook(lib, PIRANESI).unwrap();
+        env.core.create_audiobook(lib, book).unwrap();
         wait("the second text", || {
             (calls.load(Ordering::SeqCst) == 2).then_some(())
         });
@@ -681,7 +681,7 @@ fn a_deleted_library_takes_its_audiobooks_and_stops_the_one_that_is_made() {
     let other = env.core.create_library("Other").unwrap().id;
     spoken(&env, &lib, BookId(3));
     let kept = spoken(&env, &other, BookId(3));
-    let run = HeldRun::start(&env, &lib);
+    let run = HeldRun::start(&env, &lib, PIRANESI);
 
     env.core.delete_library(&lib).unwrap();
 
@@ -698,7 +698,7 @@ fn an_audiobook_that_is_removed_while_it_is_made_does_not_come_back() {
     let env = Env::new();
     let lib = env.imported();
     let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
-    let run = HeldRun::start(&env, &lib);
+    let run = HeldRun::start(&env, &lib, PIRANESI);
     assert!(folder.is_dir());
     env.core.remove_book(&lib, PIRANESI).unwrap();
     env.core.compact(&lib).unwrap();
@@ -833,7 +833,7 @@ fn a_full_book_audiobook_plays_after_a_restart() {
     env.core.create_audiobook(&lib, book).unwrap();
     let bytes = loop {
         match env.core.audiobook(&lib, book).unwrap() {
-            AudiobookState::Ready { bytes, voice } => {
+            AudiobookState::Ready { bytes, voice, .. } => {
                 assert_eq!(voice, "Cori");
                 break bytes;
             }
@@ -1184,6 +1184,50 @@ fn a_chosen_voice_reads_a_narrated_book_and_the_voice_chip_goes_back_to_the_narr
     });
     assert!(!s.narration && s.narrated);
     env.core.listen_control(&ListenControl::Stop).unwrap();
+}
+
+fn voice_that_reads(core: &Core, request: &ListenRequest) -> ryn_api::VoiceOption {
+    let start = core.listen(request).unwrap();
+    core.listen_control(&ListenControl::Stop).unwrap();
+    match start {
+        ListenStart::Started(voice) => voice,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn wait_for_the_audiobook(core: &Core, lib: &LibraryId, book: BookId) {
+    wait("ready", || match core.audiobook(lib, book).unwrap() {
+        AudiobookState::Ready { .. } => Some(()),
+        AudiobookState::Failed { message, .. } => panic!("{message}"),
+        _ => None,
+    });
+}
+
+#[test]
+fn the_line_of_listen_names_the_voice_that_reads_a_narrated_book_with_an_audiobook() {
+    use ryn_view::listen::model::{listen_item_line, voice_label};
+    let env = Env::new();
+    let lib = env.imported();
+    ready(&env, "natural");
+    let (book, request) = narrated_book(&env, &lib);
+    let chosen = BookEdit {
+        voice: Some(Some("natural-emma".to_owned())),
+        ..BookEdit::default()
+    };
+    env.core.edit_details(&lib, book, &chosen).unwrap();
+    let run = HeldRun::start(&env, &lib, book);
+    let line = || {
+        let detail = env.core.book(&lib, book).unwrap();
+        let state = env.core.audiobook(&lib, book).unwrap();
+        listen_item_line(detail.narrated, Some(&state)).map(|(line, _)| line)
+    };
+    let creating = line();
+    run.end();
+    wait_for_the_audiobook(&env.core, &lib, book);
+    let emma = voice_that_reads(&env.core, &request);
+    assert_eq!(emma.id, "natural-emma");
+    assert_eq!(line(), Some(voice_label(&emma)));
+    assert_eq!(creating, Some(voice_label(&emma)));
 }
 
 #[test]

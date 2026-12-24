@@ -246,10 +246,14 @@ pub fn audiobook(screen: &str) -> AudiobookState {
         "book-audiobook-creating" => AudiobookState::Creating {
             percent: 34,
             seconds_left: Some(5 * 3600),
+            voice: None,
+            automatic: false,
         },
         "book-audiobook-ready" => AudiobookState::Ready {
             bytes: 290 * MB,
             voice: "Heart".into(),
+            book_voice: None,
+            automatic: false,
         },
         _ => AudiobookState::None {
             voice: Some(heart()),

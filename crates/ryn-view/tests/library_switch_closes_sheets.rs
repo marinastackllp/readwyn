@@ -146,6 +146,8 @@ fn the_remove_alert_of_an_audiobook_of_the_library_before_a_switch_does_not_open
     let ready = AudiobookState::Ready {
         bytes: 290_000_000,
         voice: "natural-heart".into(),
+        book_voice: None,
+        automatic: false,
     };
     let _ = state.apply_audiobook(&asked, ready.clone());
     state.book.confirm_audiobook_removal = true;

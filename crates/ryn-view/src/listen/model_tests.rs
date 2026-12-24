@@ -411,14 +411,18 @@ fn the_audiobook_line_follows_its_state() {
     assert_eq!(
         audiobook_line(&AudiobookState::Creating {
             percent: 34,
-            seconds_left: None
+            seconds_left: None,
+            voice: None,
+            automatic: false
         }),
         Some(("Creating audiobook · 34%".into(), Some(0.34)))
     );
     assert_eq!(
         audiobook_line(&AudiobookState::Ready {
             bytes: 290_000_000,
-            voice: "Heart".into()
+            voice: "Heart".into(),
+            book_voice: None,
+            automatic: false
         }),
         Some(("Audiobook ready · 290 MB".into(), None))
     );
@@ -567,7 +571,9 @@ fn create_audiobook_has_an_ellipsis_only_when_it_asks_for_the_voice() {
         create_audiobook_label(
             &AudiobookState::Creating {
                 percent: 3,
-                seconds_left: None
+                seconds_left: None,
+                voice: None,
+                automatic: false
             },
             true
         ),
@@ -664,12 +670,16 @@ fn a_screen_reader_hears_the_start_and_the_end_of_an_audiobook() {
     let creating = spoken_audiobook(&AudiobookState::Creating {
         percent: 34,
         seconds_left: None,
+        voice: None,
+        automatic: false,
     });
     assert_eq!(creating.as_deref(), Some("Creating the audiobook"));
     assert_eq!(
         spoken_audiobook(&AudiobookState::Creating {
             percent: 88,
             seconds_left: None,
+            voice: None,
+            automatic: false
         }),
         creating,
         "the status stays while the percent changes"
@@ -677,7 +687,9 @@ fn a_screen_reader_hears_the_start_and_the_end_of_an_audiobook() {
     assert_eq!(
         spoken_audiobook(&AudiobookState::Ready {
             bytes: 290_000_000,
-            voice: "Heart".into()
+            voice: "Heart".into(),
+            book_voice: None,
+            automatic: false
         })
         .as_deref(),
         Some(
@@ -766,6 +778,8 @@ fn creating_an_audiobook_says_that_it_starts_then_the_time_left() {
     let creating = |percent, seconds_left| AudiobookState::Creating {
         percent,
         seconds_left,
+        voice: None,
+        automatic: false,
     };
     assert_eq!(
         audiobook_detail(&creating(0, None)).as_deref(),
@@ -792,6 +806,8 @@ fn a_ready_audiobook_says_that_it_plays_only_in_readwyn() {
     let ready = AudiobookState::Ready {
         bytes: 290_000_000,
         voice: "Heart".into(),
+        book_voice: None,
+        automatic: false,
     };
     assert_eq!(
         audiobook_detail(&ready).as_deref(),

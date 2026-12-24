@@ -42,6 +42,8 @@ fn the_actions_of_an_audiobook_stay_in_the_cover_column() {
             AudiobookState::Ready {
                 bytes: 290_000_000,
                 voice: "natural-heart".into(),
+                book_voice: None,
+                automatic: false,
             },
         );
         cx.notify();

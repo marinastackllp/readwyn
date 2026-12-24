@@ -1152,37 +1152,41 @@ impl Listening {
         language: Option<&str>,
         book_voice: Option<&BookVoice>,
     ) -> AudiobookState {
-        let job = self.book_job(library, book);
-        let failed = job.as_ref().and_then(|job| job.failed.lock().clone());
-        if let Some(job) = job.filter(|_| failed.is_none()) {
-            return AudiobookState::Creating {
-                percent: job.progress.percent(),
-                seconds_left: job.progress.seconds_left(),
-            };
-        }
-        let folder = Folder::new(self.audiobook_folder(host, library, book));
-        if failed.is_none()
-            && let Some(manifest) = audiobook::manifest(&folder)
-        {
-            let voice = catalog::voice(&manifest.voice)
-                .map_or(manifest.voice.clone(), |v| v.name.to_owned());
-            return AudiobookState::Ready {
-                bytes: folder.size(),
-                voice,
-            };
-        }
         let language = language.unwrap_or(ryn_api::voice::DEFAULT_LANGUAGE_TAG);
-        let voices = catalog::voices_for(language)
-            .into_iter()
-            .map(|v| self.option(host, v))
-            .filter(|v| v.ready)
-            .collect();
         let voice = self
             .listening_voice(host, language, book_voice)
             .map(|v| self.option(host, v));
         let automatic = voice
             .as_ref()
             .is_some_and(|v| ryn_api::voice::picked_automatically(book_voice, &v.id));
+        let job = self.book_job(library, book);
+        let failed = job.as_ref().and_then(|job| job.failed.lock().clone());
+        if let Some(job) = job.filter(|_| failed.is_none()) {
+            return AudiobookState::Creating {
+                percent: job.progress.percent(),
+                seconds_left: job.progress.seconds_left(),
+                voice,
+                automatic,
+            };
+        }
+        let folder = Folder::new(self.audiobook_folder(host, library, book));
+        if failed.is_none()
+            && let Some(manifest) = audiobook::manifest(&folder)
+        {
+            let made_in = catalog::voice(&manifest.voice)
+                .map_or(manifest.voice.clone(), |v| v.name.to_owned());
+            return AudiobookState::Ready {
+                bytes: folder.size(),
+                voice: made_in,
+                book_voice: voice,
+                automatic,
+            };
+        }
+        let voices = catalog::voices_for(language)
+            .into_iter()
+            .map(|v| self.option(host, v))
+            .filter(|v| v.ready)
+            .collect();
         let kept = audiobook::kept(&folder)
             .filter(|kept| voice.as_ref().is_some_and(|v| v.id == kept.voice))
             .map(|kept| kept.percent);

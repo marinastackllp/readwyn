@@ -75,3 +75,28 @@ fn a_book_without_a_narration_names_its_voice() {
     );
     assert_eq!(listen_item_line(false, None), None);
 }
+
+#[test]
+fn the_line_names_the_voice_of_the_book_while_an_audiobook_is_made_and_when_it_is_ready() {
+    let creating = |automatic| AudiobookState::Creating {
+        percent: 34,
+        seconds_left: None,
+        voice: Some(heart()),
+        automatic,
+    };
+    let ready = |automatic| AudiobookState::Ready {
+        bytes: 290_000_000,
+        voice: "Emma".to_owned(),
+        book_voice: Some(heart()),
+        automatic,
+    };
+    for (chosen, automatic) in [
+        (creating(false), creating(true)),
+        (ready(false), ready(true)),
+    ] {
+        let line = |narrated, state| listen_item_line(narrated, Some(state)).unwrap().0;
+        assert_eq!(line(true, &chosen), "Heart · Natural");
+        assert_eq!(line(true, &automatic), "Narration · From the book");
+        assert_eq!(line(false, &automatic), "Heart · Natural");
+    }
+}

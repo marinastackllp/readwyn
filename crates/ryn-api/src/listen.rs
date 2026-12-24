@@ -197,10 +197,19 @@ pub enum AudiobookState {
         percent: u32,
         #[serde(default)]
         seconds_left: Option<u64>,
+        #[serde(default)]
+        voice: Option<VoiceOption>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        automatic: bool,
     },
     Ready {
         bytes: u64,
+        /// The name of the voice that made the audiobook, not an ID.
         voice: String,
+        #[serde(default)]
+        book_voice: Option<VoiceOption>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        automatic: bool,
     },
     Failed {
         message: String,
