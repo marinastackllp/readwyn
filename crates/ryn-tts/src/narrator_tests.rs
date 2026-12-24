@@ -226,6 +226,94 @@ fn the_cursor_follows_the_output_across_an_empty_chapter_to_the_end() {
     wait(&run, "the end", |s| s.status == Status::Ended);
 }
 
+fn listening_after_the_last_text() -> Run {
+    let run = start_with(Opts {
+        book: Arc::new(FakeBook(vec![vec!["One.", "Two."], vec![], vec![]])),
+        chapter: 1,
+        ..opts()
+    });
+    wait(&run, "the end", |s| s.status == Status::Ended);
+    run
+}
+
+#[test]
+fn listening_that_starts_after_the_last_text_reads_from_a_later_place() {
+    let run = listening_after_the_last_text();
+    run.narrator.seek(0, 0);
+    let state = wait(&run, "playing", |s| s.status == Status::Playing);
+    assert_eq!(text(&state), Some("One."));
+    assert_eq!(run.spoke("One."), 1);
+
+    let run = listening_after_the_last_text();
+    run.narrator.back();
+    let state = wait(&run, "playing", |s| s.status == Status::Playing);
+    assert_eq!(text(&state), Some("Two."));
+}
+
+#[test]
+fn a_seek_into_a_chapter_with_no_text_reads_the_next_text_or_ends() {
+    let run = start(0, 0, None, None);
+    wait(&run, "playing", |s| s.status == Status::Playing);
+    run.narrator.seek(1, 0);
+    wait(&run, "the next text", |s| {
+        s.status == Status::Playing && text(s) == Some("Four.")
+    });
+
+    let run = listening_after_the_last_text();
+    run.narrator.seek(2, 0);
+    wait(&run, "the end", |s| s.status == Status::Ended);
+}
+
+#[test]
+fn a_paused_voice_that_goes_to_the_end_of_the_book_speaks_again_after_a_seek() {
+    let run = start_with(Opts {
+        book: Arc::new(FakeBook(vec![vec!["One."], vec![]])),
+        ..opts()
+    });
+    wait(&run, "playing", |s| s.status == Status::Playing);
+    run.narrator.pause();
+    run.narrator.seek(1, 0);
+    wait(&run, "the end", |s| s.status == Status::Ended);
+    run.narrator.seek(0, 0);
+    wait(&run, "playing", |s| s.status == Status::Playing);
+    run.output.advance(CLIP);
+    wait(&run, "the clip played", |s| s.status == Status::Ended);
+}
+
+struct SlowEnd(Arc<Mutex<()>>);
+
+impl Book for SlowEnd {
+    fn sentences(&self, chapter: u32) -> Result<Option<Vec<Sentence>>, String> {
+        if chapter == 0 {
+            return Ok(Some(Vec::new()));
+        }
+        drop(self.0.lock());
+        Ok(None)
+    }
+}
+
+#[test]
+fn a_stopped_voice_that_comes_to_the_end_leaves_the_pause_of_the_next_voice() {
+    let load = Arc::new(Mutex::new(()));
+    let loads = load.lock();
+    let run = start_with(Opts {
+        book: Arc::new(SlowEnd(load.clone())),
+        ..opts()
+    });
+    std::thread::sleep(Duration::from_millis(200));
+    run.narrator.stop();
+    run.output.set_paused(true);
+    drop(loads);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while Arc::strong_count(&run.narrator.shared) > 1 {
+        assert!(Instant::now() < deadline, "the threads of the voice end");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    run.output.push(1000, vec![0.25; CLIP]);
+    run.output.advance(CLIP);
+    assert_eq!(run.output.queued(), [1000], "the output is still paused");
+}
+
 #[test]
 fn pause_holds_the_place_and_resume_goes_on() {
     let run = start(0, 0, None, None);
