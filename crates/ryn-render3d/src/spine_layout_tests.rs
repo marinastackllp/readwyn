@@ -70,6 +70,44 @@ impl TextEngine for Chars {
     }
 }
 
+impl SpineSurface for Chars {
+    fn vertical(&mut self, _: &CharsLine, _: f64, _: f64) {}
+
+    fn horizontal(&mut self, _: &CharsLine, _: f64) {}
+
+    fn mark(&mut self, _: MarkShape, _: f64, _: f64) {}
+}
+
+#[test]
+fn a_surname_of_each_length_has_a_layout_on_each_spine() {
+    let faces = FaceTable {
+        serif: (),
+        serif_bold: (),
+        serif_regular: (),
+        sans: (),
+        system: Default::default(),
+    };
+    for bands in [Bands::None, Bands::HeadTail, Bands::Raised] {
+        for seed in 0..=255u8 {
+            let style = SpineStyle {
+                bands,
+                seed,
+                ..SpineStyle::default()
+            };
+            for w_mm in [5.0, 13.0, 18.0, 28.0, 40.0] {
+                for chars in (0..=60).step_by(4) {
+                    let text = SpineText {
+                        title: "The Left Hand of Darkness".into(),
+                        surname: "x".repeat(chars),
+                        ..SpineText::default()
+                    };
+                    spine_text(&mut Chars, &faces, &text, style, (w_mm, 178.0), (1.0, 1.0));
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn a_title_wraps_at_its_spaces() {
     let lines = wrap(&mut Chars, &(), 1.0, "The Moon and Sixpence", 0.0, 10.0);
