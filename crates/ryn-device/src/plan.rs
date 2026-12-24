@@ -139,7 +139,10 @@ pub fn plan_book(source: &Side, target: &Side) -> Vec<Change> {
             }),
             Some(on_target) => {
                 let note_differs = note(&highlight.note) != note(&on_target.note);
-                let color_differs = highlight.color.is_some() && highlight.color != on_target.color;
+                let color_differs = matches!(
+                    (highlight.color, on_target.color),
+                    (Some(a), Some(b)) if a != b
+                );
                 let text_differs = matches!(
                     (&highlight.text, &on_target.text),
                     (Some(a), Some(b)) if crate::squeeze(a) != crate::squeeze(b)

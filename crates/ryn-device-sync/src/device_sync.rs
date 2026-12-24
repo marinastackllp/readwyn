@@ -1263,7 +1263,7 @@ impl BookPlanner<'_> {
                         &title,
                         SyncItem::UpdateHighlight {
                             text: annotation.text.clone(),
-                            from: version(&device_note, on_device.color.unwrap_or_default()),
+                            from: version(&device_note, on_device.color.unwrap_or(color)),
                             to: version(&annotation.note, color),
                             new_words: false,
                         },
