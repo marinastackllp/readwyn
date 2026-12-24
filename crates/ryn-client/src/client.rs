@@ -933,7 +933,7 @@ impl Client {
         connection
     }
 
-    fn flush_offline(&self) -> bool {
+    fn flush_offline(&self) -> ApiResult<()> {
         match self.remote_wired() {
             Some(wired) => {
                 let result = self.offline.flush(wired.as_ref());
@@ -941,14 +941,18 @@ impl Client {
                 self.change_state_of(&wired, |state| {
                     state.message = flush_message(state.message.take(), &result);
                 });
-                result.is_ok()
+                result
             }
-            None => true,
+            None => Ok(()),
         }
     }
 
-    fn queue_sent(&self) -> bool {
-        !(self.offline.has_queued() || self.offline.wants_reopen()) || self.flush_offline()
+    fn queue_sent(&self) -> ApiResult<()> {
+        if self.offline.has_queued() || self.offline.wants_reopen() {
+            self.flush_offline()
+        } else {
+            Ok(())
+        }
     }
 
     fn change<T>(
@@ -957,7 +961,7 @@ impl Client {
         queue: impl FnOnce() -> ApiResult<T>,
     ) -> ApiResult<T> {
         self.restored()?;
-        if !self.queue_sent() {
+        if self.queue_sent().is_err() {
             return queue();
         }
         let remote = self.remote_wired().is_some();
@@ -1003,14 +1007,7 @@ impl Client {
 
     fn after_queue(&self) -> ApiResult<()> {
         self.restored()?;
-        if self.queue_sent() {
-            Ok(())
-        } else {
-            Err(ApiError::new(
-                ErrorKind::Network,
-                text!("client-other-mac-unreachable"),
-            ))
-        }
+        self.queue_sent()
     }
 
     fn change_after_queue<T>(&self, online: impl Fn(&dyn Backend) -> ApiResult<T>) -> ApiResult<T> {
@@ -2012,7 +2009,7 @@ impl Client {
     ) -> ApiResult<ReaderBook> {
         // Not UI text: the name of a thread. Linux keeps at most 15 bytes of a thread name.
         const OFFLINE_COPY_THREAD: &str = "ryn-keep-copy";
-        let sent = self.queue_sent();
+        let sent = self.queue_sent().is_ok();
         let remote = self.remote_wired().is_some();
         if remote
             && !sent
@@ -2074,7 +2071,7 @@ impl Client {
         book: BookId,
         private: bool,
     ) -> ApiResult<ryn_api::ComicBook> {
-        let sent = self.queue_sent();
+        let sent = self.queue_sent().is_ok();
         let mut comic = self.lib(|b| {
             if private {
                 b.open_comic_privately(library, book)

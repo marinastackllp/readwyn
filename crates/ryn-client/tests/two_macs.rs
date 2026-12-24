@@ -2710,15 +2710,18 @@ fn restart(a: &Mac, address: &str) -> Arc<Server> {
     again
 }
 
-fn kept_dir(b: &Mac, library: &LibraryId, book: BookId) -> PathBuf {
+fn offline_server(b: &Mac) -> PathBuf {
     let offline = b.paths.app_support.join("Offline");
-    let server = std::fs::read_dir(&offline)
+    std::fs::read_dir(&offline)
         .unwrap()
         .flatten()
         .find(|e| e.path().is_dir())
         .expect("a folder of the other Mac")
-        .path();
-    server
+        .path()
+}
+
+fn kept_dir(b: &Mac, library: &LibraryId, book: BookId) -> PathBuf {
+    offline_server(b)
         .join(&library.0)
         .join("books")
         .join(book.0.to_string())
@@ -3011,6 +3014,54 @@ fn the_notebook_and_the_filters_choose_their_books_while_the_other_mac_is_away()
     assert_eq!(row.map(|row| (row.highlights, row.notes)), Some((1, 0)));
     b.client.delete_highlight(&library, kept, &made.id).unwrap();
     assert_eq!(listed(&b, &library, &queries[0]), online[0]);
+}
+
+#[test]
+fn a_rating_names_the_fault_that_holds_the_queue_and_not_the_network() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    let archive = a.client.create_library("Archive").unwrap().id;
+    let file = epub(&a.paths.home, "Old");
+    let old = a.client.add_books(&archive, &[file]).unwrap().added[0];
+    b.pair_with(&a, Level::Reading);
+    let address = a.address();
+    let folder = data_folder(&a, &archive);
+    a.server.release();
+    b.client
+        .set_status(&archive, old, Some(ReadingStatus::Read))
+        .unwrap();
+    a.server.core().close_all();
+    let away = folder.with_extension("away");
+    std::fs::rename(&folder, &away).unwrap();
+    let again = restart(&a, &address);
+
+    let error = b
+        .client
+        .set_rating(&library, book, Some(4))
+        .expect_err("a change of the missing library waits");
+    assert_eq!(error.message, ryn_api::fault::Fault::FolderGone.message());
+    assert_eq!(error.kind, ErrorKind::Io);
+    assert_eq!(b.client.pending_changes().unwrap().books, 1);
+
+    std::fs::rename(&away, &folder).unwrap();
+    b.client.set_rating(&library, book, Some(4)).unwrap();
+    let status = |library, book| again.core().book(library, book).unwrap().row.status;
+    assert_eq!(status(&archive, old), Some(ReadingStatus::Read));
+}
+
+#[test]
+fn a_rating_after_a_change_of_a_newer_version_asks_for_the_update() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    b.client.libraries().unwrap();
+    std::fs::write(offline_server(&b).join("queue.jsonl"), "{\"future\":1}\n").unwrap();
+
+    let error = b.client.set_rating(&library, book, Some(4)).unwrap_err();
+    assert_eq!(error.message, ryn_text::text!("client-queue-newer"));
+    assert_ne!(error.kind, ErrorKind::Network);
 }
 
 fn data_folder(mac: &Mac, library: &LibraryId) -> PathBuf {
@@ -3428,14 +3479,7 @@ fn a_sync_goes_after_the_changes_that_wait() {
 }
 
 fn queued_kinds(b: &Mac) -> Vec<String> {
-    let offline = b.paths.app_support.join("Offline");
-    let server = std::fs::read_dir(&offline)
-        .unwrap()
-        .flatten()
-        .find(|e| e.path().is_dir())
-        .unwrap()
-        .path();
-    std::fs::read_to_string(server.join("queue.jsonl"))
+    std::fs::read_to_string(offline_server(b).join("queue.jsonl"))
         .unwrap_or_default()
         .lines()
         .map(|line| {
