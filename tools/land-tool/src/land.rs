@@ -551,10 +551,18 @@ pub fn land(
             "landed {landed} on {shown} ({} s in all, attempt {attempt})",
             step::seconds(total)
         );
-        if tip != head && git.ok(&["merge", "--ff-only", "-q", &tip]) {
-            println!("the branch {branch} is at the checked merge {tip}");
-        } else if tip != head {
-            println!("the branch {branch} stays as it is: run `git merge --ff-only {tip}`");
+        if tip != head {
+            let now = git.run(&["symbolic-ref", "--short", "-q", "HEAD"]);
+            if now.as_ref() != Ok(&branch) {
+                println!(
+                    "the branch {branch} stays as it is, because the checkout left it: run \
+                     `git fetch . {tip}:{branch}`"
+                );
+            } else if git.ok(&["merge", "--ff-only", "-q", &tip]) {
+                println!("the branch {branch} is at the checked merge {tip}");
+            } else {
+                println!("the branch {branch} stays as it is: run `git merge --ff-only {tip}`");
+            }
         }
         drop(turn);
         if let Err(e) = docs_review::forget(&git, &branch) {

@@ -319,6 +319,27 @@ fn a_main_that_moves_during_the_checks_is_merged_and_checked_again() {
 }
 
 #[test]
+fn a_landing_moves_no_other_branch_that_the_checkout_switched_to() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let head = git(&f.work(), &["rev-parse", "HEAD"]);
+    f.move_main("src/new.txt", "new\n");
+    let gate = format!("git -C '{}' switch -q -c next", f.work().display());
+    let r = f.run(&f.work(), &[], &[env("RYN_LAND_GATE", gate)]);
+    assert!(r.passed(), "{r:?}");
+    let at = |branch: &str| git(&f.work(), &["rev-parse", branch]);
+    assert_eq!(at("next"), head);
+    assert_eq!(at("feature"), head);
+    assert!(!r.text.contains("is at the checked merge"), "{}", r.text);
+    let (_, rest) = r.text.split_once("run `git ").unwrap();
+    let (command, _) = rest.split_once('`').unwrap();
+    let words: Vec<&str> = command.split(' ').collect();
+    git(&f.work(), &words);
+    assert_eq!(at("feature"), at("origin/main^2"));
+    assert_eq!(at("next"), head);
+}
+
+#[test]
 fn a_main_that_never_stops_moving_ends_the_landing_with_a_message() {
     let f = Fixture::new();
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
