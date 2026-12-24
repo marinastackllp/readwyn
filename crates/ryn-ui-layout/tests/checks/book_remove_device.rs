@@ -7,7 +7,7 @@ use gpui::accesskit::Role;
 use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
-use ryn_ui::window::Menu;
+use ryn_ui::window::{Menu, MenuSpot};
 use ryn_view::state::Screen;
 
 const MOUNT: &str = "/Volumes/KOBOeReader";
@@ -163,6 +163,64 @@ fn the_menu_over_the_library_asks_first_and_the_library_stays() {
     assert!(!alert_open(&view, vcx), "Escape closes the alert");
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
     assert!(removed.lock().unwrap().is_empty());
+}
+
+fn ask_from_a_right_click(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    book: BookId,
+    item: &'static str,
+) {
+    let at = MenuSpot::Pointer(400, 300);
+    update(view, vcx, |v, _, cx| v.open_book_menu(book, at, cx));
+    let item = bounds(vcx, item);
+    vcx.simulate_click(item.center(), Modifiers::none());
+    settle(vcx);
+}
+
+const ALERTS: [(&str, &str); 2] = [
+    (
+        "remove-from-device-item",
+        "Remove “Persuasion” from Kobo Clara 2E?",
+    ),
+    ("remove-item", "Remove “Persuasion” from Home library?"),
+];
+
+#[test]
+fn an_alert_of_a_right_click_stays_when_the_list_leaves_its_book_out() {
+    for (item, title) in ALERTS {
+        let mut cx = TestAppContext::single();
+        let mut books = on_the_kobo(two_books());
+        books.rows.retain(|row| row.id != BookId(2));
+        let (view, vcx) = open_with(&mut cx, books);
+        ask_from_a_right_click(&view, vcx, BookId(2), item);
+        assert_eq!(names_of_role(vcx, Role::Dialog), [title]);
+        update(&view, vcx, |v, _, cx| v.refresh(cx));
+        assert_eq!(names_of_role(vcx, Role::Dialog), [title]);
+    }
+}
+
+#[test]
+fn an_alert_of_a_book_that_is_gone_does_not_open_for_the_next_book() {
+    for (item, title) in ALERTS {
+        let mut cx = TestAppContext::single();
+        let books = on_the_kobo(two_books());
+        let details = books.details.clone();
+        let (view, vcx) = open_with(&mut cx, books);
+        ask_from_a_right_click(&view, vcx, BookId(2), item);
+        assert_eq!(names_of_role(vcx, Role::Dialog), [title]);
+        details.lock().unwrap().retain(|d| d.row.id != BookId(2));
+        update(&view, vcx, |v, _, cx| v.refresh(cx));
+        assert_eq!(names_of_role(vcx, Role::Dialog), [""; 0], "{item}");
+
+        let at = MenuSpot::Pointer(400, 300);
+        update(&view, vcx, |v, _, cx| v.open_book_menu(BookId(1), at, cx));
+        assert!(
+            find_node(vcx, Role::Menu, "").is_some(),
+            "the menu of the next book shows"
+        );
+        assert_eq!(names_of_role(vcx, Role::Dialog), [""; 0], "{item}");
+    }
 }
 
 fn ask_with_the_sync(

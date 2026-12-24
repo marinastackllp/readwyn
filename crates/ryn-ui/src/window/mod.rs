@@ -508,6 +508,7 @@ impl LibraryWindow {
 
     pub(crate) fn nav(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut ViewState)) {
         change(&mut self.state);
+        self.stop_sample_of_closed_sheet(cx);
         if !self.state.screen.keeps_library_3d() && self.library3d.is_some() {
             self.leave_library_3d(cx);
         }

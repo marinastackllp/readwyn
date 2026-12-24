@@ -8,6 +8,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::listen::picker::{READER_TOP, VoicePickerSheet};
+use ryn_ui::window::MenuSpot;
 use ryn_view::state::BookTab;
 
 /// 7 letters of 0.6 em, the width of a letter in these tests, at the 13.5 px of `.h3`.
@@ -1020,4 +1021,97 @@ fn the_voice_menu_of_the_player_bar_says_that_it_sets_the_voice_of_the_book() {
         menu.description(),
         Some(ryn_text::text!("reader-listen-voice-menu-book"))
     );
+}
+
+fn apply_audiobook(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    state: AudiobookState,
+) {
+    update(view, vcx, |v, _, cx| {
+        let target = v.state.book_target().expect("a book is selected");
+        v.state.apply_audiobook(&target, state);
+        cx.notify();
+    });
+}
+
+fn voice_to_choose() -> AudiobookState {
+    let heart = natural_voice("natural-heart", "Heart", "American");
+    let emma = natural_voice("natural-emma", "Emma", "British");
+    AudiobookState::None {
+        voice: Some(heart.clone()),
+        voices: vec![heart, emma],
+        kept: None,
+        automatic: false,
+    }
+}
+
+fn open_the_voice_sheet_from_a_right_click(
+    cx: &mut TestAppContext,
+    books: Fake,
+    book: BookId,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open_with(cx, books);
+    right_click_menu(&view, vcx, book);
+    let nodes = tree(vcx);
+    let (item, _) =
+        find_with_id(&nodes, Role::MenuItem, "Create audiobook").expect("the item of the menu");
+    a11y_press(vcx, item);
+    settle(vcx);
+    assert_eq!(names_of_role(vcx, Role::Dialog), ["Create audiobook"]);
+    (view, vcx)
+}
+
+fn right_click_menu(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, book: BookId) {
+    let at = MenuSpot::Pointer(400, 300);
+    update(view, vcx, |v, _, cx| v.open_book_menu(book, at, cx));
+    apply_audiobook(view, vcx, voice_to_choose());
+}
+
+#[test]
+fn the_voice_sheet_of_a_book_that_is_gone_does_not_open_for_the_next_book() {
+    let mut cx = TestAppContext::single();
+    let books = two_books();
+    let details = books.details.clone();
+    let (view, vcx) = open_the_voice_sheet_from_a_right_click(&mut cx, books, BookId(2));
+    details.lock().unwrap().retain(|d| d.row.id != BookId(2));
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    right_click_menu(&view, vcx, BookId(1));
+    assert_eq!(names_of_role(vcx, Role::Dialog), [""; 0]);
+}
+
+#[test]
+fn the_voice_sheet_of_a_book_that_another_window_reads_ahead_does_not_open_for_the_next_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_the_voice_sheet_from_a_right_click(&mut cx, two_books(), BookId(2));
+    let creating = AudiobookState::Creating {
+        percent: 1,
+        seconds_left: None,
+    };
+    apply_audiobook(&view, vcx, creating);
+    right_click_menu(&view, vcx, BookId(1));
+    assert_eq!(names_of_role(vcx, Role::Dialog), [""; 0]);
+}
+
+#[test]
+fn the_alert_of_the_audiobook_of_a_book_that_is_gone_does_not_open_for_the_next_book() {
+    let ready = || AudiobookState::Ready {
+        bytes: 290_000_000,
+        voice: "natural-heart".into(),
+    };
+    let mut cx = TestAppContext::single();
+    let books = two_books();
+    let details = books.details.clone();
+    let (view, vcx) = open_with(&mut cx, books);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+    apply_audiobook(&view, vcx, ready());
+    click_on(vcx, "audiobook-remove");
+    assert_eq!(names_of_role(vcx, Role::Dialog).len(), 1, "the alert");
+
+    details.lock().unwrap().retain(|d| d.row.id != BookId(2));
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    apply_audiobook(&view, vcx, ready());
+    assert!(first_action(vcx).is_some(), "the page of the next book");
+    assert_eq!(names_of_role(vcx, Role::Dialog), [""; 0]);
 }

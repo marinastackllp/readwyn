@@ -612,7 +612,9 @@ impl LibraryWindow {
                     }
                 };
                 let gone = detail.is_none();
-                match view.state.apply_book_detail(&asked, detail) {
+                let loaded = view.state.apply_book_detail(&asked, detail);
+                view.stop_sample_of_closed_sheet(cx);
+                match loaded {
                     DetailLoaded::Ignored if gone => view.close_menu_without_detail(&asked.target),
                     DetailLoaded::Ignored => {}
                     DetailLoaded::BackToLibrary => view.back_to_library(cx),

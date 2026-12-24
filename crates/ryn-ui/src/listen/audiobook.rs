@@ -738,6 +738,12 @@ impl LibraryWindow {
         cx.notify();
     }
 
+    pub(crate) fn stop_sample_of_closed_sheet(&mut self, cx: &mut Context<Self>) {
+        if self.state.book.audiobook_voice.is_none() {
+            self.stop_audiobook_sample(cx);
+        }
+    }
+
     fn close_audiobook_voice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.book.close_audiobook_voice();
         self.stop_audiobook_sample(cx);

@@ -202,12 +202,7 @@ impl ViewState {
     /// The buttons of an open sheet act on the current library: after a switch they would act on
     /// another book with the same ID.
     fn close_library_sheets(&mut self) {
-        self.book.audiobook_voice = None;
-        self.book.confirm_audiobook_removal = false;
-        self.book.confirm_remove = false;
-        self.book.confirm_device_removal = None;
-        self.book.confirm_send_again = None;
-        self.book.send_progress = None;
+        self.book.close_alerts();
         self.book.drop_highlights();
         self.sync.close_review();
         self.sync.service_review = None;
@@ -318,10 +313,7 @@ impl ViewState {
 
     pub fn go(&mut self, screen: Screen) {
         self.screen = screen;
-        self.book.confirm_remove = false;
-        self.book.confirm_device_removal = None;
-        self.book.confirm_send_again = None;
-        self.book.send_progress = None;
+        self.book.close_alerts();
         self.book.picked = None;
         if !matches!(screen, Screen::Book | Screen::Library3d) {
             self.from_3d = false;
