@@ -61,11 +61,10 @@ impl SplitOutline {
         };
         let end = checked
             .iter()
-            .filter_map(|&c| self.entries.get(c))
-            .map(|e| e.words_before)
-            .filter(|&w| w > start)
+            .filter_map(|&c| Some((self.entries.get(c)?.words_before, c)))
+            .filter(|&place| place > (start, entry))
             .min()
-            .unwrap_or(self.words);
+            .map_or(self.words, |(words, _)| words);
         end.saturating_sub(start)
     }
 
