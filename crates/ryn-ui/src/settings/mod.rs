@@ -577,17 +577,27 @@ impl SettingsWindow {
     }
 
     fn load_ereaders(&mut self, cx: &mut Context<Self>) {
+        self.load_ereader_options(cx);
         // A request makes the reply of the load that runs stale.
         let asked = (!self.state.load_runs("ereaders")).then(|| self.state.ereaders_request());
         self.call(
             Some(("ereaders", Self::load_ereaders)),
             cx,
-            settings_actions::load_ereaders,
+            |backend| Ok(settings_actions::load_ereaders(backend)),
             move |view, reply, _| {
                 if let Some(asked) = asked {
                     view.state.apply_ereaders(&asked, reply);
                 }
             },
+        );
+    }
+
+    pub(super) fn load_ereader_options(&mut self, cx: &mut Context<Self>) {
+        self.call(
+            Some(("ereader-options", Self::load_ereader_options)),
+            cx,
+            settings_actions::load_ereader_options,
+            |view, reply, _| view.state.apply_ereader_options(reply),
         );
     }
 
@@ -661,7 +671,7 @@ impl SettingsWindow {
                 self.state.apply_detected_devices(devices.clone());
                 cx.notify();
             }
-            Change::HighlightUndone { .. } => {}
+            Change::HighlightDeleted(_) | Change::HighlightUndone { .. } => {}
             Change::Server => self.reload_list(TabLoad::Devices, cx),
             Change::ImportCalibre | Change::OpenLibrary(_) | Change::NoteNotStored(_) => {}
             Change::Library3d(settings) => {
@@ -1744,6 +1754,10 @@ pub(super) fn one_column(window: &Window) -> bool {
 #[cfg(test)]
 #[path = "reload_tests.rs"]
 mod reload_tests;
+
+#[cfg(test)]
+#[path = "save_order_tests.rs"]
+mod save_order_tests;
 
 #[cfg(test)]
 #[path = "unread_tests.rs"]

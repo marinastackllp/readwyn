@@ -2,6 +2,8 @@ use crate::incus::{Incus, Result};
 use crate::xwin::{CACHE, STATIC_TARGET_DIR, TARGET, TARGET_DIR, vm_path};
 use crate::{TREE, job, lease, linux, ps, scratch, send, testvm, win_vm};
 
+const JOB: &str = "package";
+
 const ORT_VERSION: &str = "1.31.0";
 const ORT_SHA256: &str = "7e35fdb4f5adb62f01e60798e2e5ed05108f5fbbe1cca03fbcc37903cf7c5e3b";
 
@@ -150,8 +152,14 @@ pub fn package(incus: &Incus, args: &[String]) -> Result<i32> {
             extra.push(format!("{}/{name}", ort_dir()));
         }
     }
+    let vm = win_vm();
+    crate::up(incus, &vm)?;
+    let stop = format!("{}\nexit 0", job::stop_script(JOB));
+    if incus.ps(&vm, &stop, &scratch()?)? != 0 {
+        return Err("the stop of an earlier packaging failed".into());
+    }
     crate::send_to_vm(incus, extra)?;
-    job::run_resumable(incus, &win_vm(), &pack_script(args))
+    job::run_resumable(incus, &vm, JOB, &pack_script(args))
 }
 
 pub fn package_test(incus: &Incus) -> Result<i32> {

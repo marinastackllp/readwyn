@@ -601,6 +601,8 @@ impl SettingsWindow {
     }
 
     fn add_command_line_folder(&mut self, cx: &mut Context<Self>) {
+        self.state.message = None;
+        cx.notify();
         let folder =
             crate::start_folder::chooser_start_folder(crate::start_folder::Chooser::Books, None);
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
@@ -610,30 +612,32 @@ impl SettingsWindow {
             prompt: Some(ryn_text::text!("settings-command-line-allow-folder").into()),
             directory: Some(folder),
         });
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(mut folders))) = paths.await else {
-                return;
+        crate::chooser_answer::when_answered(paths, cx, |view: &mut Self, folders, cx| {
+            let folder = match folders {
+                Ok(mut folders) => folders.pop(),
+                Err(message) => {
+                    view.state.message = Some(message.to_owned());
+                    cx.notify();
+                    return;
+                }
             };
-            let Some(folder) = folders.pop() else { return };
-            let _ = this.update(cx, |view, cx| {
-                view.call(
-                    None,
-                    cx,
-                    move |backend| {
-                        Ok(ryn_view::settings::command_line::allow_folder(
-                            backend, &folder,
-                        ))
-                    },
-                    |view, reply, cx| {
-                        if let Some(message) = view.state.command_line.apply_folders_reply(reply) {
-                            view.state.message = Some(message);
-                        }
-                        cx.notify();
-                    },
-                );
-            });
-        })
-        .detach();
+            let Some(folder) = folder else { return };
+            view.call(
+                None,
+                cx,
+                move |backend| {
+                    Ok(ryn_view::settings::command_line::allow_folder(
+                        backend, &folder,
+                    ))
+                },
+                |view, reply, cx| {
+                    if let Some(message) = view.state.command_line.apply_folders_reply(reply) {
+                        view.state.message = Some(message);
+                    }
+                    cx.notify();
+                },
+            );
+        });
     }
 
     fn command_line_group(&mut self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
@@ -808,14 +812,15 @@ impl SettingsWindow {
         );
     }
 
-    fn move_library(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+    pub(super) fn move_library(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
         let Some(order) = self.state.begin_move_library(from, to) else {
             return;
         };
+        let turn = shared::store_orders(cx).libraries.next();
         self.call(
             None,
             cx,
-            move |backend| settings_actions::set_library_order(backend, &order),
+            move |backend| turn.store(|| settings_actions::set_library_order(backend, &order)),
             |view, (), cx| view.run_reload(state::library_order_set(), cx),
         );
         cx.notify();

@@ -641,10 +641,11 @@ impl SettingsWindow {
         self.note_applied();
         self.state.reader = settings;
         shared::publish(Change::Reader(settings), cx);
+        let turn = shared::store_orders(cx).reader.next();
         self.call(
             None,
             cx,
-            move |backend| actions::set_reader(backend, settings),
+            move |backend| turn.store(|| actions::set_reader(backend, settings)),
             |_, (), _| {},
         );
         cx.notify();
@@ -866,14 +867,15 @@ impl SettingsWindow {
         );
     }
 
-    fn move_dictionary(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+    pub(super) fn move_dictionary(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
         let Some(names) = self.state.begin_move_dictionary(from, to) else {
             return;
         };
+        let turn = shared::store_orders(cx).dictionaries.next();
         self.call(
             None,
             cx,
-            move |backend| actions::move_dictionary(backend, &names),
+            move |backend| turn.store(|| actions::move_dictionary(backend, &names)),
             |view, (), cx| view.load_dictionaries(cx),
         );
         cx.notify();

@@ -865,7 +865,7 @@ impl LibraryWindow {
                         d.child(ui::blank_cover_words(t, width, &row.title, &author))
                     })
                     .children(ring.into_iter().flat_map(|color| ui::cover_rings(t, color)))
-                    .children(self.tile_rings(t, id))
+                    .children(self.tile_rings(t, row))
                     .children(badge)
                     .children(send)
                     .when(cursor_ring, |d| d.child(ui::focus_ring(t, t.shape.cover))),

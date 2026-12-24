@@ -1,4 +1,4 @@
-use super::HOMES;
+use super::{HOMES, homes_to_make};
 
 fn function(name: &str) -> &'static str {
     let head = format!("\n{name}() {{\n");
@@ -82,4 +82,14 @@ fn the_session_leaves_the_status_of_the_book_as_it_was() {
             "check set-status \"$id\" \"$status\"",
         ],
     );
+}
+
+#[test]
+fn the_home_of_the_other_computer_is_made_only_with_the_home_peer() {
+    let homes = |words: &[&str]| {
+        let words: Vec<String> = words.iter().map(|w| (*w).to_owned()).collect();
+        homes_to_make(&words)
+    };
+    assert_eq!(homes(&["1", "peer"]), Ok((vec![1], "peer".to_owned())));
+    assert!(homes(&["1", "peerhome"]).is_err());
 }

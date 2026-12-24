@@ -199,3 +199,47 @@ fn a_value_that_the_user_types_over_a_fetched_value_has_no_source() {
     assert_eq!(form.source(&Field::Genres), None);
     assert!(form.edit().unwrap().fetched_from.is_empty());
 }
+
+#[test]
+fn a_fetch_without_a_cover_keeps_the_source_and_the_sizes_of_the_cover_in_the_sheet() {
+    let mut form = form();
+    let google = CoverImage {
+        width: 200,
+        height: 300,
+        origin: CoverOrigin::Fetched("google".into()),
+        replaces: Some(ryn_api::CoverSize {
+            width: 320,
+            height: 500,
+        }),
+        ..fetched_cover()
+    };
+    let shows_google = |form: &EditForm| {
+        assert_eq!(form.cover, Some(Some(google.clone())));
+        assert_eq!(
+            form.cover_line().as_deref(),
+            Some("New cover · Google\u{a0}Books")
+        );
+        assert_eq!(
+            form.cover_sizes().and_then(|sizes| sizes.2),
+            Some("Smaller than the current cover.")
+        );
+    };
+    let asked = form.edit_book();
+    assert!(form.apply_cover(google.clone(), Some("Google Books".into()), &asked));
+    shows_google(&form);
+    let no_cover = MetadataLookup {
+        cover: None,
+        ..cover_lookup()
+    };
+
+    assert!(form.apply_metadata(&no_cover, &form.edit_book()));
+    shows_google(&form);
+
+    assert!(form.apply_metadata(&cover_lookup(), &form.edit_book()));
+    assert_eq!(
+        form.cover_line().as_deref(),
+        Some("New cover · Open\u{a0}Library")
+    );
+    assert!(form.apply_metadata(&no_cover, &form.edit_book()));
+    shows_google(&form);
+}

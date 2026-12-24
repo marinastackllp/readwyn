@@ -25,13 +25,9 @@ fn check(scores: &Path, baseline: &Path) -> ryn_realism::Result<ExitCode> {
         serde_json::Value::Object(map) => map,
         _ => return Err(format!("{} is not an object", scores.display())),
     };
-    let baseline = if baseline.exists() {
-        match ryn_realism::read_json(baseline)? {
-            serde_json::Value::Object(map) => map,
-            _ => return Err(format!("{} is not an object", baseline.display())),
-        }
-    } else {
-        serde_json::Map::new()
+    let baseline = match ryn_realism::read_json(baseline)? {
+        serde_json::Value::Object(map) => map,
+        _ => return Err(format!("{} is not an object", baseline.display())),
     };
     let report = ryn_realism::check(&scores, &baseline)?;
     for failure in &report.failures {
@@ -63,3 +59,7 @@ fn main() -> ExitCode {
         ExitCode::FAILURE
     })
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;

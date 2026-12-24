@@ -1135,6 +1135,16 @@ pub struct ReviewDraft {
     /// The texts of books that the draft left before their save succeeded. The book of the draft is
     /// never one of them.
     unsaved: HashMap<(LibraryId, BookId), String>,
+    /// The books with a save that did not succeed yet: `true` while it runs. The library can hold
+    /// its text also after a failure, which can be a lost reply.
+    sent: HashMap<(LibraryId, BookId), bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReviewSaved {
+    Done,
+    Edited,
+    Next(ReviewSave),
 }
 
 impl ReviewDraft {
@@ -1159,7 +1169,7 @@ impl ReviewDraft {
         self.library = library;
         self.book = Some(book);
         self.saved = stored.to_owned();
-        self.dirty = text != stored;
+        self.dirty = self.differs(&text);
         Some(text)
     }
 
@@ -1185,6 +1195,7 @@ impl ReviewDraft {
     pub fn take_unsaved(&mut self, field: &str) -> Vec<ReviewSave> {
         let saves = self.unsaved_saves(field);
         self.unsaved.clear();
+        self.sent.clear();
         self.saved = field.to_owned();
         self.dirty = false;
         saves
@@ -1195,12 +1206,28 @@ impl ReviewDraft {
     }
 
     pub fn edited(&mut self, text: &str) -> bool {
-        self.dirty = text != self.saved;
+        self.dirty = self.differs(text);
         self.dirty
     }
 
+    fn differs(&self, text: &str) -> bool {
+        let key = self.library.clone().zip(self.book);
+        text != self.saved || key.is_some_and(|key| self.sent.contains_key(&key))
+    }
+
     pub fn to_save(&self, text: &str) -> Option<String> {
-        (self.book.is_some() && text != self.saved).then(|| text.to_owned())
+        (self.book.is_some() && self.differs(text)).then(|| text.to_owned())
+    }
+
+    /// `false` while a save of the book runs.
+    pub fn begin_save(&mut self, save: &ReviewSave) -> bool {
+        let key = (save.target.library.clone(), save.target.book);
+        self.sent.insert(key, true) != Some(true)
+    }
+
+    pub fn save_failed(&mut self, target: &BookTarget) {
+        let key = (target.library.clone(), target.book);
+        self.sent.insert(key, false);
     }
 
     pub fn save_request(&self, text: &str) -> Option<ReviewSave> {
@@ -1211,19 +1238,26 @@ impl ReviewDraft {
         Some(ReviewSave::new(target, self.to_save(text)?))
     }
 
-    pub fn saved(&mut self, target: &BookTarget, text: &str, current: &str) {
+    pub fn saved(&mut self, target: &BookTarget, text: &str, current: &str) -> ReviewSaved {
+        let key = (target.library.clone(), target.book);
+        self.sent.remove(&key);
         if self.is_for(Some(&target.library), target.book) {
             self.saved = text.to_owned();
             self.dirty = current != text;
+            return if self.dirty {
+                ReviewSaved::Edited
+            } else {
+                ReviewSaved::Done
+            };
         }
-        let key = (target.library.clone(), target.book);
-        // A newer text of the book stays for its own save.
-        if self
-            .unsaved
-            .get(&key)
-            .is_some_and(|unsaved| unsaved == text)
-        {
-            self.unsaved.remove(&key);
+        match self.unsaved.get(&key) {
+            Some(newer) if newer != text => {
+                ReviewSaved::Next(ReviewSave::new(target.clone(), newer.clone()))
+            }
+            _ => {
+                self.unsaved.remove(&key);
+                ReviewSaved::Done
+            }
         }
     }
 }

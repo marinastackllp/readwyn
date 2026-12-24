@@ -1,10 +1,12 @@
 use std::borrow::Cow;
 
 use ryn_api::{ExportFormat, HighlightColor};
+use ryn_view::book::deleted_highlight_text;
 use ryn_view::notebook as view;
-use ryn_view::reader::source::{Notice, UndoHighlight};
+use ryn_view::reader::source::{DeletedHighlight, Notice, UndoHighlight};
 
 use crate::notebook::screen::TEXT_MAX;
+use crate::reader::DRAG_DISTANCE;
 use crate::window::prelude::*;
 
 type ChapterRows<'a> = (
@@ -492,11 +494,14 @@ impl LibraryWindow {
             (None, None) => row
                 .child(quote(t, item).debug_selector(move || format!("quote {index}")))
                 .children(item.note.clone().map(|note| {
-                    note_box(t, note)
+                    note_box(t, note.clone())
                         .id(("edit-note", index))
                         .cursor_pointer()
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                            this.edit_annotation(index, window, cx)
+                        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                            let selected = note.read(cx).selected_text().is_some();
+                            if !(selected && dragged(event)) {
+                                this.edit_annotation(index, window, cx)
+                            }
                         }))
                 })),
         };
@@ -902,7 +907,7 @@ impl LibraryWindow {
             },
             move |view, result, cx| match result {
                 Ok(()) => {
-                    view.highlight_restored(cx);
+                    view.highlights_changed(cx);
                     view.show_waiting_undo(cx);
                 }
                 Err(error) => view.show_undo(undo, Some(error.message), cx),
@@ -912,7 +917,7 @@ impl LibraryWindow {
 
     /// The book list of the Notebook loads too: a book whose last highlight was deleted left
     /// it, and then no book of the Notebook loads its highlights again.
-    fn highlight_restored(&mut self, cx: &mut Context<Self>) {
+    fn highlights_changed(&mut self, cx: &mut Context<Self>) {
         self.reload_annotations(cx);
         if self.state.screen == Screen::Notebook {
             self.load_notebook_books(cx);
@@ -943,6 +948,34 @@ impl LibraryWindow {
         }
     }
 
+    pub(crate) fn delete_ended_after_close(
+        &mut self,
+        deleted: &Result<Box<DeletedHighlight>, String>,
+        cx: &mut Context<Self>,
+    ) {
+        let undo = match deleted {
+            Ok(deleted) => deleted.undo.clone(),
+            Err(error) => return self.say(error.clone(), true, cx),
+        };
+        self.highlights_changed(cx);
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, cx| reader.delete_ended(deleted.clone(), cx));
+            return;
+        }
+        match undo {
+            Some(undo) if self.comic.is_none() => {
+                self.annotation_deleted(undo.target, undo.annotation, cx)
+            }
+            undo => {
+                let deleted = undo.as_ref().map(|undo| &undo.annotation);
+                self.say(deleted_highlight_text(deleted).to_owned(), false, cx);
+                if let Some(undo) = undo {
+                    self.state.book.keep_undo(undo, None);
+                }
+            }
+        }
+    }
+
     /// A comic has no Undo in its toast: it says the error, and the window offers the Undo when the
     /// comic closes.
     pub(crate) fn undo_ended_after_close(
@@ -960,7 +993,7 @@ impl LibraryWindow {
             }
         }
         let Some(error) = error else {
-            self.highlight_restored(cx);
+            self.highlights_changed(cx);
             return;
         };
         if let Some(comic) = &self.comic {
@@ -988,6 +1021,15 @@ pub(crate) fn undo_button(t: &Theme) -> Stateful<Div> {
     ui::small_button("undo-delete", Kind::Normal, ryn_text::text!("book-undo"))
         .build(t)
         .debug_selector(|| "undo-delete".into())
+}
+
+fn dragged(event: &ClickEvent) -> bool {
+    match event {
+        ClickEvent::Mouse(mouse) => {
+            (mouse.up.position - mouse.down.position).magnitude() >= f64::from(DRAG_DISTANCE)
+        }
+        ClickEvent::Keyboard(_) => false,
+    }
 }
 
 fn rows_list() -> Div {

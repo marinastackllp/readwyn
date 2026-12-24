@@ -103,6 +103,11 @@ window-toast-dismiss = Chiudi
 window-toast-undo = Annulla modifica
 window-toast-held-spoken = { $text } Annulla modifica è nell’avviso.
 window-chooser-opens = Apertura del selettore di file…
+window-chooser-failed = { $system ->
+    [mac] Il selettore di file non si è aperto. Riavvia { -brand-name }, poi riprova.
+    [windows] { -brand-name } non ha ricevuto alcun file o cartella dal selettore di file. Scegline uno su un disco di questo computer, poi riprova.
+   *[other] Il selettore di file non si è aperto. Installa xdg-desktop-portal-gtk, poi riprova.
+}
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, biblioteche su { $name }
 window-switcher-description-remote-read = Scegli una biblioteca. Con Lettura puoi impostare lo stato di lettura di un libro, conservare il punto di lettura, evidenziare, conservare i libri offline e sincronizzare un Kobo.

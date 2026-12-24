@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write};
+use std::io::{BufRead, BufReader, ErrorKind, PipeReader, PipeWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
@@ -96,6 +96,7 @@ const SCRIPT: &str = r#"(async () => {
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const root = document.body || document.documentElement;
   const norm = s => (s || '').replace(/\s+/g, ' ').trim();
+  const start = s => Array.from(norm(s)).slice(0, 60).join('');
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   const textAfter = el => {
@@ -109,7 +110,7 @@ const SCRIPT: &str = r#"(async () => {
       if (y === null) y = rects[0].top + window.scrollY;
       out += ' ' + node.data;
     }
-    return [norm(out).slice(0, 60), y];
+    return [start(out), y];
   };
   const px = v => parseFloat(v) || 0;
   const all = Array.from(root.querySelectorAll('*')).slice(0, __MAX__);
@@ -126,7 +127,7 @@ const SCRIPT: &str = r#"(async () => {
       ty: el.getAttributeNS(EPUB, 'type') || el.getAttribute('epub:type') || '',
       shown,
     };
-    if (!shown) { e.raw = norm(el.textContent).slice(0, 60); return e; }
+    if (!shown) { e.raw = start(el.textContent); return e; }
     const [text, ty] = textAfter(el);
     return Object.assign(e, {
       x: r.left, y: r.top + window.scrollY, w: r.width, h: r.height,
@@ -141,7 +142,8 @@ const SCRIPT: &str = r#"(async () => {
     });
   });
   const height = Math.max(document.documentElement.scrollHeight, root.scrollHeight);
-  return JSON.stringify({ height, elements });
+  const whole = (_, v) => typeof v === 'string' ? v.toWellFormed() : v;
+  return JSON.stringify({ height, elements }, whole);
 })()"#;
 
 const FACES: [(&str, u32, &str); 6] = [
@@ -157,9 +159,9 @@ pub fn user_css(fonts: &Path) -> String {
     let mut css = String::new();
     for (name, weight, style) in FACES {
         css.push_str(&format!(
-            "@font-face {{ font-family: \"Readwyn Measure\"; src: url(\"file://{}/{name}.ttf\"); \
+            "@font-face {{ font-family: \"Readwyn Measure\"; src: url(\"{}/{name}.ttf\"); \
              font-weight: {weight}; font-style: {style}; }}\n",
-            fonts.display()
+            ryn_api::file_url(fonts)
         ));
     }
     css.push_str(&format!(
@@ -362,8 +364,13 @@ impl Chrome {
 
     pub fn render(&mut self, page: &Path, script: &str) -> Result<(RgbaImage, Page), String> {
         self.events.clear();
-        let url = format!("file://{}", page.display());
-        self.call("Page.navigate", json!({"url": url}))?;
+        let url = ryn_api::file_url(page);
+        let opened = self.call("Page.navigate", json!({"url": url}))?;
+        if let Some(error) = opened["errorText"].as_str().filter(|e| !e.is_empty()) {
+            // The error page has its own load event, which the next page must not take for its own.
+            let _ = self.wait_event("Page.loadEventFired");
+            return Err(format!("{url}: {error}"));
+        }
         self.wait_event("Page.loadEventFired")?;
         let result = self.call(
             "Runtime.evaluate",
@@ -420,28 +427,64 @@ pub fn render_book(chrome: &mut Chrome, out: &Path, script: &str) -> Result<(), 
     )
     .map_err(|e| e.to_string())?;
     let source = out.join("epub").canonicalize().map_err(|e| e.to_string())?;
-    for chapter in &record.chapters {
-        let page = source.join(&chapter.path);
-        if !page.exists() {
-            eprintln!("{}: no file", page.display());
-            continue;
-        }
-        let name = readwyn::chapter_name(chapter.index);
-        match chrome.render(&page, script) {
-            Ok((column, page)) => {
-                column
-                    .save(out.join(format!("{name}.browser.png")))
-                    .map_err(|e| e.to_string())?;
-                fs::write(
-                    out.join(format!("{name}.browser.json")),
-                    serde_json::to_string(&page).map_err(|e| e.to_string())?,
-                )
-                .map_err(|e| e.to_string())?;
+    let files = |index: usize| {
+        let name = readwyn::chapter_name(index);
+        ["png", "json"].map(|kind| out.join(format!("{name}.browser.{kind}")))
+    };
+    for file in record.chapters.iter().flat_map(|c| files(c.index)) {
+        match fs::remove_file(&file) {
+            Err(e) if e.kind() != ErrorKind::NotFound => {
+                return Err(format!("{}: {e}", file.display()));
             }
-            Err(e) => eprintln!("{}: {e}", page.display()),
+            _ => {}
         }
     }
-    Ok(())
+    let mut failed = Vec::new();
+    for chapter in &record.chapters {
+        let page = source.join(&chapter.path);
+        let named_xhtml = page.extension().is_some_and(|e| e == "xhtml");
+        let render = if chapter.xhtml_in_manifest && !named_xhtml {
+            render_as_xhtml
+        } else {
+            render_page
+        };
+        if let Err(e) = render(chrome, &page, script, &files(chapter.index)) {
+            eprintln!("{}: {e}", page.display());
+            failed.push(readwyn::chapter_name(chapter.index));
+        }
+    }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("no page of the chapters {}", failed.join(", ")))
+    }
+}
+
+fn render_page(
+    chrome: &mut Chrome,
+    page: &Path,
+    script: &str,
+    [png, json]: &[PathBuf; 2],
+) -> Result<(), String> {
+    let (column, record) = chrome.render(page, script)?;
+    column.save(png).map_err(|e| e.to_string())?;
+    let record = serde_json::to_string(&record).map_err(|e| e.to_string())?;
+    fs::write(json, record).map_err(|e| e.to_string())
+}
+
+/// Chrome chooses the parser of a file by its extension, not by the type in the manifest. The copy
+/// is beside the page, so that its relative links hold.
+fn render_as_xhtml(
+    chrome: &mut Chrome,
+    page: &Path,
+    script: &str,
+    files: &[PathBuf; 2],
+) -> Result<(), String> {
+    let copy = page.with_added_extension("book-styles.xhtml");
+    fs::copy(page, &copy).map_err(|e| e.to_string())?;
+    let rendered = render_page(chrome, &copy, script, files);
+    let _ = fs::remove_file(&copy);
+    rendered
 }
 
 #[cfg(test)]

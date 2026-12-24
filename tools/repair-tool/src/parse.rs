@@ -264,12 +264,21 @@ fn messages(log: &str) -> Vec<Vec<String>> {
     out
 }
 
+/// Cargo runs the tests only after the compiler ended without an error.
 pub fn diagnostics(log: &str) -> Vec<String> {
+    if log.lines().any(ends_test_run) {
+        return ryn_test_rules::log::failed_test_blocks(log);
+    }
     messages(log)
         .into_iter()
         .flatten()
         .take(MOST_DIAGNOSTICS)
         .collect()
+}
+
+/// Cargo also writes `error: doctest failed, to rerun pass`.
+fn ends_test_run(line: &str) -> bool {
+    line.starts_with("error: ") && line.contains("test failed, to rerun pass")
 }
 
 pub fn diagnostics_of(log: &str, member: &Member) -> Vec<String> {

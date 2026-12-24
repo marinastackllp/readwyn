@@ -5,8 +5,11 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use ryn_api::calls::*;
-use ryn_api::{BookDetail, BookId, HighlightColor, LibraryId, NewHighlight, SyncDirection};
-use ryn_fixtures::books::BookSpec;
+use ryn_api::health::{AddAction, AddChoice};
+use ryn_api::{
+    BookDetail, BookId, FileInfo, Format, HighlightColor, LibraryId, NewHighlight, SyncDirection,
+};
+use ryn_fixtures::books::{BookSpec, MobiCompression};
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 use support::Env;
 
@@ -356,6 +359,76 @@ fn a_mac_highlight_goes_to_an_epub2_kepub_through_the_epub2_file() {
         text_at(&file, "chapter1.xhtml", &rows[0]).as_deref(),
         Some("I will face my fear.")
     );
+}
+
+const LITANY: &str = "Fear is the mind-killer.";
+
+fn mobi_library_with_a_later_epub3(env: &Env) -> (LibraryId, BookDetail) {
+    let mobi = |spec: &BookSpec| ryn_fixtures::books::mobi(spec, MobiCompression::PalmDoc);
+    let lib = env.core.create_library("Library").unwrap().id;
+    let first = env.file("book.mobi", &mobi(&spec()));
+    let book = env.core.add_books(&lib, &[first]).unwrap().added[0];
+    let mut later = spec();
+    later.chapters[0][1] = "I must not fear. Fear kills the mind.".into();
+    let epub3 = ryn_convert::convert(&mobi(&later)).unwrap().epub;
+    let choice = AddChoice {
+        path: env.file("book.epub", &epub3),
+        action: AddAction::AddTo { book },
+    };
+    env.core.add_reviewed(&lib, &[choice]).unwrap();
+    let detail = env.core.book(&lib, book).unwrap();
+    assert_eq!(detail.files.len(), 3, "{:?}", detail.files);
+    let chapters = |file: &FileInfo| {
+        let epub = ryn_formats::BookText::open(&file.path).unwrap();
+        epub.spine().to_vec()
+    };
+    let reading = detail.reading_epub().unwrap();
+    assert!(reading.converted_from.is_some());
+    let is_later = |f: &&FileInfo| f.format == Format::Epub && f.converted_from.is_none();
+    let later = detail.files.iter().find(is_later).unwrap();
+    assert_eq!(chapters(later), chapters(reading));
+    (lib, detail)
+}
+
+fn chapter_of_the_litany(detail: &BookDetail) -> (u32, String) {
+    let epub = ryn_formats::BookText::open(&detail.reading_epub().unwrap().path).unwrap();
+    let has_it = |path: &String| epub.chapter(path).unwrap().text().contains(LITANY);
+    let index = epub.spine().iter().position(has_it).unwrap();
+    let path = epub.spine()[index].trim_start_matches("OEBPS/").to_owned();
+    (index as u32, path)
+}
+
+#[test]
+fn a_mac_highlight_goes_to_the_kepub_of_a_mobi_that_got_an_epub3_later() {
+    let env = Env::new();
+    let (lib, detail) = mobi_library_with_a_later_epub3(&env);
+    let (index, chapter) = chapter_of_the_litany(&detail);
+    mac_highlight(&env, &lib, detail.row.id, index, LITANY);
+    let kepub = kepub_of(&detail.reading_epub().unwrap().path);
+    device_with(&env, &kepub, &[], &|c| c.to_owned());
+    env.sync(&lib, SyncDirection::ToDevice);
+    let rows = device_rows(&env);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let file = env
+        .kobo()
+        .join(format!("Books/{AUTHOR} - {TITLE}.kepub.epub"));
+    assert_eq!(text_at(&file, &chapter, &rows[0]).as_deref(), Some(LITANY));
+}
+
+#[test]
+fn a_device_highlight_of_a_mobi_that_got_an_epub3_later_shows_in_the_reader() {
+    let env = Env::new();
+    let (lib, detail) = mobi_library_with_a_later_epub3(&env);
+    let (_, chapter) = chapter_of_the_litany(&detail);
+    let kepub = kepub_of(&detail.reading_epub().unwrap().path);
+    device_with(&env, &kepub, &[(&chapter, LITANY)], &|c| c.to_owned());
+    env.sync(&lib, SyncDirection::FromDevice);
+    let places = placed(&env, &lib, detail.row.id);
+    let texts: Vec<Option<&str>> = places
+        .iter()
+        .map(|(_, p)| p.as_ref().map(|p| p.3.as_str()))
+        .collect();
+    assert_eq!(texts, [Some(LITANY)]);
 }
 
 const TWINS: [(&str, &str); 2] = [

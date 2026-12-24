@@ -92,13 +92,17 @@ fn a_stored_change_after_a_switch_of_the_library_changes_nothing() {
 }
 
 #[test]
-fn an_older_refusal_after_a_switch_of_the_library_gives_no_toast() {
+fn a_change_that_waits_goes_to_its_library_after_a_switch_and_only_its_refusal_gives_a_toast() {
     let mut state = ViewState::default();
     show_book(&mut state, "a");
     let first = begin(&mut state, BookChange::Rating(Some(3)));
-    let second = begin(&mut state, BookChange::Rating(Some(4)));
+    state.begin_field_change(BookChange::Rating(Some(4)));
     show_book(&mut state, "b");
-    state.apply_field_change(&first, refused());
+    let FieldChangeApplied::Next(second) = state.apply_field_change(&first, refused()) else {
+        panic!("the change that waits is lost");
+    };
+    assert_eq!(second.target.library, LibraryId("a".into()));
+    assert_eq!(second.change, BookChange::Rating(Some(4)));
     assert_eq!(state.notices.message, None);
     state.apply_field_change(&second, refused());
     assert!(state.notices.is_error);

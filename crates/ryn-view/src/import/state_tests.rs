@@ -557,6 +557,38 @@ fn added_books_show_with_their_toast_and_the_first_is_selected() {
 }
 
 #[test]
+fn an_add_that_ends_over_the_page_of_a_book_keeps_its_book_and_its_alert() {
+    let mut state = ViewState::default();
+    let library = home(&mut state);
+    state.open_book(BookId(1));
+    state.book.ask_removal();
+    let report = AddReport {
+        added: vec![BookId(4)],
+        ..AddReport::default()
+    };
+
+    state.apply_add_report(&report, &library, 0, false);
+
+    assert!(state.book.confirm_remove);
+    assert_eq!(state.book.selected, Some(BookId(1)));
+}
+
+#[test]
+fn an_add_that_ends_over_the_menu_of_a_book_keeps_its_book() {
+    let mut state = ViewState::default();
+    let library = home(&mut state);
+    state.hold_book_menu(BookId(1));
+    let report = AddReport {
+        added: vec![BookId(4)],
+        ..AddReport::default()
+    };
+
+    state.apply_add_report(&report, &library, 0, false);
+
+    assert_eq!(state.book.selected, Some(BookId(1)));
+}
+
+#[test]
 fn a_drop_selects_no_book() {
     let mut state = ViewState::default();
     let report = AddReport {
@@ -665,6 +697,32 @@ fn the_second_pass_keeps_the_filter_and_reveals_what_shows() {
         }
     );
     assert_eq!(state.library.query.filter.text.as_deref(), Some("hidden"));
+}
+
+#[test]
+fn a_dropped_book_inside_a_series_tile_reveals_the_tile() {
+    let mut tile = row(1);
+    tile.series_group = Some(Box::new(ryn_api::SeriesGroup {
+        name: "Barsetshire".into(),
+        rows: vec![row(1), row(2)],
+        size: None,
+        read: None,
+    }));
+    let mut state = ViewState::default();
+    state.library.query.filter.text = Some("book".into());
+    state.library.rows = vec![row(7), tile];
+    let report = AddReport {
+        duplicates: vec![(PathBuf::from("/x/2.epub"), BookId(2))],
+        ..AddReport::default()
+    };
+
+    assert_eq!(
+        state.apply_reveal_dropped(&report, true),
+        RevealDropped::Reveal {
+            books: vec![BookId(2)],
+            first: Some(BookId(1)),
+        }
+    );
 }
 
 #[test]

@@ -537,8 +537,6 @@ impl ReaderModel {
         }
     }
 
-    /// In the view Scroll, the voice and a screen reader read each page that shows in part to its
-    /// end, also the lines under the view.
     pub fn read_over_kept_place(&mut self, chapter: u32, offset: u32) {
         if !self.scrolls() {
             return;

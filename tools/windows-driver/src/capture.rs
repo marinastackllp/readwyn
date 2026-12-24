@@ -2,7 +2,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::incus::{Incus, Result};
-use crate::{ps, scratch, testvm};
+use crate::{instance_scratch, ps, scratch, testvm};
 
 pub const DEFAULT_OUT: &str = "target/windows-captures";
 pub const LANGUAGE_VARIABLE: &str = ryn_knobs::LANGUAGE.name();
@@ -25,9 +25,14 @@ pub fn arguments(args: &[String]) -> Result<Arguments> {
             rest = &rest[1..];
         }
     }
+    let out = match rest {
+        [] => DEFAULT_OUT,
+        [out] if !out.starts_with('-') => out,
+        _ => return Err("usage: readwyn-windows capture [--language L] [OUT]".into()),
+    };
     Ok(Arguments {
         language,
-        out: rest.first().map_or(DEFAULT_OUT, String::as_str).to_owned(),
+        out: out.to_owned(),
     })
 }
 
@@ -50,7 +55,7 @@ fn push_samples(incus: &Incus, vm: &str) -> Result<Vec<(&'static str, &'static s
         let Some(folder) = std::env::var_os(variable) else {
             continue;
         };
-        let tar = scratch()?.join(format!("{name}.tar"));
+        let tar = instance_scratch(vm)?.join(format!("{name}.tar"));
         let status = std::process::Command::new("tar")
             .arg("-cf")
             .arg(&tar)
@@ -201,17 +206,21 @@ pub fn capture(
     if code != 0 {
         return Err("no captures to send".into());
     }
+    pull_captures(incus, &vm, out)?;
+    println!("{}", out.display());
+    Ok(i32::from(failed > 0))
+}
+
+pub fn pull_captures(incus: &Incus, vm: &str, out: &Path) -> Result<()> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let tar = scratch()?.join("captures.tar");
-    if !incus.pull(&vm, r"C:\work\captures.tar", &tar)? {
+    let tar = instance_scratch(vm)?.join("captures.tar");
+    if !incus.pull(vm, r"C:\work\captures.tar", &tar)? {
         return Err("the captures did not come back".into());
     }
     let file = std::fs::File::open(&tar).map_err(|e| e.to_string())?;
     tar::Archive::new(file)
         .unpack(out)
-        .map_err(|e| format!("{}: {e}", out.display()))?;
-    println!("{}", out.display());
-    Ok(i32::from(failed > 0))
+        .map_err(|e| format!("{}: {e}", out.display()))
 }
 
 #[cfg(test)]

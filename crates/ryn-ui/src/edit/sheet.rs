@@ -107,7 +107,7 @@ pub(crate) struct EditSheet {
     texts: Vec<(Text, Entity<TextInput>)>,
     names: Vec<(Names, Entity<TextInput>)>,
     identifiers: Vec<(String, Entity<TextInput>)>,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
     cover: Option<Arc<gpui::Image>>,
     spine: Option<Arc<gpui::Image>>,
     section_hover: Option<usize>,

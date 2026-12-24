@@ -89,6 +89,11 @@ window-toast-dismiss = 关闭
 window-toast-undo = 撤销
 window-toast-held-spoken = { $text }可在提示中撤销。
 window-chooser-opens = 正在打开文件选择器…
+window-chooser-failed = { $system ->
+    [mac] 文件选择器未能打开。请重新启动 { -brand-name }，然后重试。
+    [windows] { -brand-name } 未能从文件选择器获得文件或文件夹。请选择这台电脑磁盘上的文件或文件夹，然后重试。
+   *[other] 文件选择器未能打开。请安装 xdg-desktop-portal-gtk，然后重试。
+}
 window-device-spoken = { $device }，{ $line }
 window-title-remote = { -brand-name }，{ $name } 上的书库
 window-switcher-description-remote-read = 选择书库。阅读权限级别可让你设置图书的阅读状态、保存阅读位置、高亮、离线保留图书，并同步 Kobo。

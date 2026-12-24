@@ -7,7 +7,7 @@ use std::time::Instant;
 use gpui::{
     DispatchPhase, DragMoveEvent, ExternalPaths, FileDropEvent, ListOffset, MouseUpEvent, canvas,
 };
-use ryn_api::{AddReport, FileCheck};
+use ryn_api::{AddReport, BookRow, FileCheck};
 use ryn_view::import::RevealDropped;
 use ryn_view::import::drop::{self as drops, DropView};
 
@@ -226,7 +226,7 @@ impl LibraryWindow {
     }
 
     /// The cover's parent must be relative.
-    pub(crate) fn tile_rings(&self, t: &Theme, book: BookId) -> Vec<Div> {
+    pub(crate) fn tile_rings(&self, t: &Theme, row: &BookRow) -> Vec<Div> {
         let ring = |out: f32, border: crate::theme::Border| {
             div()
                 .absolute()
@@ -244,11 +244,14 @@ impl LibraryWindow {
         };
         let mut rings = Vec::new();
         if let Some(pulse) = &self.desk.pulse
-            && pulse.books.contains(&book)
+            && row.book_ids().iter().any(|b| pulse.books.contains(b))
             && let Some((out, opacity)) = pulse.ring()
         {
             let color = faded(t.drop.pulse, opacity);
-            rings.push(ring(out, crate::theme::Border::new(2., color)));
+            rings.push(
+                ring(out, crate::theme::Border::new(2., color))
+                    .debug_selector(|| "pulse-ring".into()),
+            );
         }
         rings
     }
@@ -274,6 +277,7 @@ impl LibraryWindow {
             let _ = view.update(cx, |view, cx| {
                 if view.desk.drag.is_some() {
                     cx.stop_propagation();
+                    cx.stop_active_drag(window);
                     view.drag_exited(cx);
                 }
             });

@@ -23,16 +23,10 @@ impl LibraryWindow {
             prompt: Some(ryn_text::text!("import-add-prompt").into()),
             directory: Some(folder),
         });
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(files))) = paths.await else {
-                return;
-            };
-            let _ = this.update(cx, |view, cx| {
-                view.desk.books_folder = crate::start_folder::folder_of(&files);
-                view.add_files(library, files, cx)
-            });
-        })
-        .detach();
+        self.when_chosen(paths, cx, move |view, files, cx| {
+            view.desk.books_folder = crate::start_folder::folder_of(&files);
+            view.add_files(library, files, cx)
+        });
     }
 
     pub fn add_files(&mut self, library: LibraryId, files: Vec<PathBuf>, cx: &mut Context<Self>) {

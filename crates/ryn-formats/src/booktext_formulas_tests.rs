@@ -103,3 +103,46 @@ fn a_formula_with_named_references_has_their_characters() {
     let parsed = ryn_api::math::parse(&text.formulas()[0].mathml).unwrap();
     assert_eq!(parsed.words(), "2 alpha");
 }
+
+fn note_of(note: &str, steps: usize) -> Option<String> {
+    let html = format!("<aside epub:type=\"footnote\" id=\"n\"><p>{note}</p></aside>");
+    ChapterText::parse_for_reading(&html).note_within("n", None, &mut { steps })
+}
+
+#[test]
+fn a_note_keeps_the_words_of_a_formula_apart_from_the_text_beside_it() {
+    let squared = "<math><msup><mi>x</mi><mn>2</mn></msup></math>";
+    let note = format!("Since{squared}we know ({squared}), the <math><mi>n</mi></math>th.");
+    assert_eq!(
+        note_of(&note, NOTE_STEPS).as_deref(),
+        Some("Since x squared we know (x squared), the nth.")
+    );
+    let signs = "90<math><mo>°</mo></math>, 2<math><mo>×</mo></math>3, <math><mo>−</mo></math>5";
+    assert_eq!(
+        note_of(signs, NOTE_STEPS).as_deref(),
+        Some("90 degrees, 2 times 3, minus 5")
+    );
+}
+
+#[test]
+fn a_formula_after_an_empty_one_shows_in_words() {
+    let note = "So <math><mspace/></math><math><msup><mi>x</mi><mn>2</mn></msup></math>.";
+    assert_eq!(note_of(note, NOTE_STEPS).as_deref(), Some("So x squared."));
+}
+
+#[test]
+fn a_formula_of_a_note_without_words_keeps_its_characters() {
+    let deep = "<mrow>".repeat(200) + "x" + &"</mrow>".repeat(200);
+    let note = format!("So <math>{deep}</math> holds.");
+    assert_eq!(note_of(&note, NOTE_STEPS).as_deref(), Some("So x holds."));
+}
+
+#[test]
+fn the_source_of_a_formula_counts_as_steps_of_its_note() {
+    let note = format!(
+        "So <math alttext=\"x\"><mi class=\"{}\">x</mi></math> holds.",
+        "a".repeat(2_000)
+    );
+    assert_eq!(note_of(&note, 3_000).as_deref(), Some("So x holds."));
+    assert_eq!(note_of(&note, 1_000).as_deref(), Some("So…"));
+}

@@ -70,12 +70,34 @@ fn models(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-fn ops(packs: &Path, out: &Path, keep: Option<&Path>) -> Result<PathBuf, String> {
+fn pack_models(packs: &Path) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     models(packs, &mut paths)?;
     if paths.is_empty() {
         return Err(format!("no model under {}", packs.display()));
     }
+    let missing: Vec<String> = ryn_tts::catalog::packs()
+        .iter()
+        .flat_map(|pack| {
+            pack.files
+                .iter()
+                .filter(|file| file.name.ends_with(".onnx"))
+                .map(|file| format!("{}/{}", pack.id, file.name))
+        })
+        .filter(|model| !packs.join(model).is_file())
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "{} does not have each voice: run tts-check fetch without --packs. Missing: {}",
+            packs.display(),
+            missing.join(", ")
+        ));
+    }
+    Ok(paths)
+}
+
+fn ops(packs: &Path, out: &Path, keep: Option<&Path>) -> Result<PathBuf, String> {
+    let paths = pack_models(packs)?;
     let work = keep.map_or_else(
         || std::env::temp_dir().join(format!("ort-build-{}", std::process::id())),
         Path::to_path_buf,
@@ -268,3 +290,7 @@ fn build(config: &Path, tools: &Path) -> Result<PathBuf, String> {
     }
     Ok(lib)
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;

@@ -261,14 +261,27 @@ fn setup(seats: &Seats) -> Result<()> {
     kobo_volume(seats)
 }
 
+/// Only the rename of a whole copy puts a file in the folder, so one file proves all of them.
+fn copied(seats: &Seats, folder: &str) -> Result<bool> {
+    let script = format!("ls -A {folder} 2>/dev/null | head -1");
+    let have = seats
+        .incus
+        .sh_output_retry(&seats.vm, None, &script, true)?;
+    Ok(!have.trim().is_empty())
+}
+
+/// A connection that the server cut can end with status 0, so the status alone proves nothing.
+fn copy_came(seats: &Seats, folder: &str) -> Result<()> {
+    if copied(seats, folder)? {
+        Ok(())
+    } else {
+        Err(format!("the copy did not make {folder} in {}", seats.vm))
+    }
+}
+
 fn calibre_library(seats: &Seats) -> Result<()> {
-    let have = seats.incus.sh_output_retry(
-        &seats.vm,
-        None,
-        &format!("ls {SHARE}/data/calibre 2>/dev/null | head -1"),
-        true,
-    )?;
-    if !have.trim().is_empty() {
+    let folder = format!("{SHARE}/data/calibre");
+    if copied(seats, &folder)? {
         return Ok(());
     }
     let dir = std::env::var("READWYN_KOBO_DIR")
@@ -279,7 +292,7 @@ fn calibre_library(seats: &Seats) -> Result<()> {
     if !library.is_dir() {
         return Err(format!("{} is missing", library.display()));
     }
-    let tar = Command::new("tar")
+    let mut tar = Command::new("tar")
         .args(["-cf", "-", "-C"])
         .arg(&library)
         .arg(".")
@@ -288,35 +301,77 @@ fn calibre_library(seats: &Seats) -> Result<()> {
         .stdin(Stdio::null())
         .spawn()
         .map_err(|e| format!("tar: {e}"))?;
-    let status = Command::new("incus")
+    let received = Command::new("incus")
         .args([
             "exec",
             &seats.incus.name(&seats.vm),
             "--",
             "sh",
             "-c",
-            &format!("mkdir -p {SHARE}/data/calibre && tar -xf - -C {SHARE}/data/calibre"),
+            &format!(
+                "rm -rf {folder}.partial && mkdir -p {folder}.partial && \
+                 tar -xf - -C {folder}.partial && echo whole"
+            ),
         ])
-        .stdin(tar.stdout.ok_or("tar: no output")?)
-        .status()
-        .map_err(|e| format!("incus: {e}"))?;
-    if !status.success() {
+        .stdin(tar.stdout.take().ok_or("tar: no output")?)
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|e| format!("incus: {e}"));
+    let sent = tar.wait().map_err(|e| format!("tar: {e}"))?;
+    let received = received?;
+    if !received.status.success() || received.stdout.trim_ascii() != b"whole" {
         return Err("the copy of the calibre library into the VM failed".into());
     }
-    Ok(())
+    if !sent.success() {
+        return Err(format!("tar did not read all of {}", library.display()));
+    }
+    let finish = format!("[ ! -d {folder}.partial ] || mv -T {folder}.partial {folder}");
+    seats
+        .incus
+        .sh_output_retry(&seats.vm, None, &finish, true)?;
+    copy_came(seats, &folder)
+}
+
+/// The script runs again after a drop, also if the first run ended or still copies.
+fn kindle_copy_script(before: &str, folder: &str) -> String {
+    let before = shell::quote(before);
+    format!(
+        r#"set -e
+exec 9>{LOCAL}/kindle.lock
+flock 9
+[ -z "$(ls -A {folder} 2>/dev/null)" ] || exit 0
+for _ in $(seq 60); do
+  disk=$(LC_ALL=C comm -13 <(printf '%s\n' {before}) <(lsblk -dnpo NAME | LC_ALL=C sort) | head -1)
+  [ -n "$disk" ] && break
+  sleep 1
+done
+[ -n "$disk" ]
+part=$(lsblk -nrpo NAME,TYPE "$disk" | awk '$2 == "part" {{ print $1; exit }}')
+part=${{part:-$disk}}
+umount /mnt/speech-kindle 2>/dev/null || true
+rm -rf {folder}.partial
+mkdir -p /mnt/speech-kindle {folder}.partial
+mount -o ro "$part" /mnt/speech-kindle
+(
+  set -o pipefail
+  find /mnt/speech-kindle/documents -name '*.mobi' -not -name '._*' -print0 |
+    xargs -0 -I{{}} cp {{}} {folder}.partial/
+)
+umount /mnt/speech-kindle
+mv -T {folder}.partial {folder}
+"#
+    )
 }
 
 fn kindle_books(seats: &Seats) -> Result<()> {
-    let have = seats.incus.sh_output_retry(
-        &seats.vm,
-        None,
-        &format!("ls {SHARE}/data/kindle/*.mobi 2>/dev/null | head -1"),
-        true,
-    )?;
-    if !have.trim().is_empty() {
+    let folder = format!("{SHARE}/data/kindle");
+    if copied(seats, &folder)? {
         return Ok(());
     }
     let vm = seats.incus.name(&seats.vm);
+    seats
+        .incus
+        .succeeds(&["config", "device", "remove", &vm, "kindle-source"]);
     let before =
         seats
             .incus
@@ -332,10 +387,7 @@ fn kindle_books(seats: &Seats) -> Result<()> {
         "source=readwyn-kindle",
         "readonly=true",
     ])?;
-    let copy = format!(
-        "set -e\nfor _ in $(seq 60); do\n  disk=$(LC_ALL=C comm -13 <(printf '%s\n' {before}) <(lsblk -dnpo NAME | LC_ALL=C sort) | head -1)\n  [ -n \"$disk\" ] && break\n  sleep 1\ndone\n[ -n \"$disk\" ]\npart=$(lsblk -nrpo NAME,TYPE \"$disk\" | awk '$2 == \"part\" {{ print $1; exit }}')\npart=${{part:-$disk}}\nmkdir -p /mnt/speech-kindle {SHARE}/data/kindle\nmount -o ro \"$part\" /mnt/speech-kindle\nfind /mnt/speech-kindle/documents -name '*.mobi' -not -name '._*' -exec cp {{}} {SHARE}/data/kindle/ \\;\numount /mnt/speech-kindle\nls {SHARE}/data/kindle\n",
-        before = shell::quote(&before),
-    );
+    let copy = kindle_copy_script(&before, &folder);
     let result = seats.incus.sh_output_retry(
         &seats.vm,
         None,
@@ -345,7 +397,8 @@ fn kindle_books(seats: &Seats) -> Result<()> {
     seats
         .incus
         .run(&["config", "device", "remove", &vm, "kindle-source"])?;
-    result.map(|_| ())
+    result?;
+    copy_came(seats, &folder)
 }
 
 fn shared_disks(seats: &Seats) -> Result<()> {
@@ -437,40 +490,29 @@ fn push_text_once(seats: &Seats, instance: &str, text: &str, path: &str) -> Resu
     }
 }
 
-/// The loaded server drops a long `incus exec`, so the script runs as a system unit and only short
-/// checks of its status go through the API.
-fn detached(seats: &Seats, instance: &str, unit: &str, script: &str) -> Result<()> {
-    let jobs = format!("{LOCAL}/jobs");
-    let read = |script: &str| seats.incus.sh_output_retry(instance, None, script, true);
-    let state = || -> Result<String> {
-        read(&format!(
-            "if systemctl is-active -q {unit}.service; then echo running; \
-             else cat {jobs}/{unit}.status 2>/dev/null || echo none; fi"
-        ))
+fn job_state(seats: &Seats, instance: &str, unit: &str) -> Result<String> {
+    let script = format!(
+        "case $(systemctl is-active {unit}.service) in \
+         active|activating|deactivating) echo running ;; \
+         *) cat {LOCAL}/jobs/{unit}.status 2>/dev/null || echo none ;; esac"
+    );
+    seats
+        .incus
+        .sh_output_retry(instance, None, &script, true)
         .map(|s| s.trim().to_owned())
-    };
-    if state()? != "running" {
-        read(&format!("mkdir -p {jobs}"))?;
-        push_to(seats, instance, script, &format!("{jobs}/{unit}.sh"))?;
-        seats.incus.sh_output_retry(
-            instance,
-            None,
-            &format!(
-                ": >{jobs}/{unit}.status; systemctl reset-failed {unit}.service 2>/dev/null; \
-                 systemd-run --quiet --unit={unit} --collect /bin/bash -c \
-                 'bash {jobs}/{unit}.sh >{jobs}/{unit}.log 2>&1; echo $? >{jobs}/{unit}.status'"
-            ),
-            false,
-        )?;
-    }
+}
+
+const JOB_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 10_000 });
+
+fn job_end(seats: &Seats, instance: &str, unit: &str) -> Result<String> {
     // An empty answer is no status: a cut connection can give it, or the unit is between its end
     // and the write of its status.
     // The job goes on while the network is down, so failed checks do not end the wait at once.
     let mut empty = 0;
     let mut failed = 0;
     loop {
-        std::thread::sleep(Duration::from_secs(10));
-        let now = match state() {
+        std::thread::sleep(JOB_PAUSE);
+        let now = match job_state(seats, instance, unit) {
             Ok(now) => {
                 failed = 0;
                 now
@@ -485,13 +527,45 @@ fn detached(seats: &Seats, instance: &str, unit: &str, script: &str) -> Result<(
         match now.as_str() {
             "running" => empty = 0,
             "" if empty < 5 => empty += 1,
-            "0" => return Ok(()),
-            other => {
-                let log = read(&format!("tail -n 30 {jobs}/{unit}.log")).unwrap_or_default();
-                return Err(format!("{unit} in {instance} ended with {other:?}:\n{log}"));
-            }
+            _ => return Ok(now),
         }
     }
+}
+
+fn wait_for_earlier_job(seats: &Seats, instance: &str, unit: &str) -> Result<()> {
+    if matches!(job_state(seats, instance, unit)?.as_str(), "running" | "") {
+        eprintln!("{unit} of an earlier call can still run in {instance}: this call waits for it");
+        job_end(seats, instance, unit)?;
+    }
+    Ok(())
+}
+
+/// The loaded server drops a long `incus exec`, so the script runs as a system unit and only short
+/// checks of its status go through the API.
+fn detached(seats: &Seats, instance: &str, unit: &str, script: &str) -> Result<()> {
+    let jobs = format!("{LOCAL}/jobs");
+    let read = |script: &str| seats.incus.sh_output_retry(instance, None, script, true);
+    wait_for_earlier_job(seats, instance, unit)?;
+    read(&format!("mkdir -p {jobs}"))?;
+    push_to(seats, instance, script, &format!("{jobs}/{unit}.sh"))?;
+    // Another call can start the unit again before this call sees its end.
+    let call = format!("{}-{}", std::process::id(), now());
+    seats.incus.sh_output_retry(
+        instance,
+        None,
+        &format!(
+            ": >{jobs}/{unit}.status; systemctl reset-failed {unit}.service 2>/dev/null; \
+             systemd-run --quiet --unit={unit} --collect /bin/bash -c \
+             'bash {jobs}/{unit}.sh >{jobs}/{unit}.log 2>&1; echo {call} $? >{jobs}/{unit}.status'"
+        ),
+        false,
+    )?;
+    let end = job_end(seats, instance, unit)?;
+    if end == format!("{call} 0") {
+        return Ok(());
+    }
+    let log = read(&format!("tail -n 30 {jobs}/{unit}.log")).unwrap_or_default();
+    Err(format!("{unit} in {instance} ended with {end:?}:\n{log}"))
 }
 
 fn kobo_volume(seats: &Seats) -> Result<()> {
@@ -662,6 +736,13 @@ echo "build of the speech checks: done"
     )
 }
 
+/// A job compiles the tree that the sync changes.
+fn sync_after_job(seats: &Seats, config: &crate::Config, unit: &str) -> Result<()> {
+    seats.incus.up(&config.build, Duration::from_secs(300))?;
+    wait_for_earlier_job(seats, &config.build, unit)?;
+    crate::sync(&seats.incus, config)
+}
+
 fn build(seats: &Seats, config: &crate::Config) -> Result<i32> {
     let config = crate::Config {
         vm: seats.vm.clone(),
@@ -672,7 +753,7 @@ fn build(seats: &Seats, config: &crate::Config) -> Result<i32> {
         },
         repo: config.repo.clone(),
     };
-    crate::sync(&seats.incus, &config)?;
+    sync_after_job(seats, &config, "speech-build")?;
     let private = ryn_test_rules::private::work_folder(&config.repo)?;
     detached(seats, &seats.build, "speech-build", &build_script(&private))?;
     copy_build(seats)?;
@@ -737,6 +818,14 @@ fn local_bins(seats: &Seats) -> Result<()> {
         .map(|_| ())
 }
 
+fn cargo_script(words: &[String], private: &str) -> String {
+    format!(
+        "export PATH=/root/.cargo/bin:$PATH\nexport CARGO_BUILD_JOBS=12\nexport {}={private}\nulimit -n 65536\ncd {TREE}\n{}\n",
+        ryn_test_rules::private::VARIABLE,
+        shell::join(words)
+    )
+}
+
 fn cargo(seats: &Seats, config: &crate::Config, rest: &[String]) -> Result<i32> {
     if rest.is_empty() {
         return Err("usage: readwyn-linux speech cargo ARGS...".into());
@@ -750,14 +839,12 @@ fn cargo(seats: &Seats, config: &crate::Config, rest: &[String]) -> Result<i32> 
         },
         repo: config.repo.clone(),
     };
-    crate::sync(&seats.incus, &config)?;
+    sync_after_job(seats, &config, "speech-cargo")?;
     let mut words = vec!["cargo".to_owned()];
     words.extend(rest.iter().cloned());
     let words = crate::test_run_words(words);
-    let script = format!(
-        "export PATH=/root/.cargo/bin:$PATH\nexport CARGO_BUILD_JOBS=12\nulimit -n 65536\ncd {TREE}\n{}\n",
-        shell::join(&words)
-    );
+    let private = ryn_test_rules::private::work_folder(&config.repo)?;
+    let script = cargo_script(&words, &private);
     let result = detached(seats, &seats.build, "speech-cargo", &script);
     let log = seats
         .incus
@@ -772,7 +859,7 @@ fn cargo(seats: &Seats, config: &crate::Config, rest: &[String]) -> Result<i32> 
     Ok(if result.is_ok() { 0 } else { 1 })
 }
 
-fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
+fn homes_to_make(rest: &[String]) -> Result<(Vec<u32>, String)> {
     let (numbers, words): (Vec<&String>, Vec<&String>) = rest
         .iter()
         .partition(|w| w.chars().all(|c| c.is_ascii_digit()));
@@ -785,10 +872,16 @@ fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
             .collect::<Result<_>>()?
     };
     for word in &words {
-        if !tasks::HOMES.contains(&word.as_str()) && word.as_str() != "peerhome" {
+        if !tasks::HOMES.contains(&word.as_str()) {
             return Err(format!("no home {word}"));
         }
     }
+    let names: Vec<&str> = words.iter().map(|w| w.as_str()).collect();
+    Ok((list, names.join(" ")))
+}
+
+fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
+    let (list, names) = homes_to_make(rest)?;
     seats.incus.up(&seats.vm, Duration::from_secs(300))?;
     push_text(seats, SEAT, SEAT_SCRIPT)?;
     push_text(
@@ -797,11 +890,6 @@ fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
         HOMES_SCRIPT,
     )?;
     local_bins(seats)?;
-    let names = words
-        .iter()
-        .map(|w| w.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
     let failed = std::thread::scope(|scope| {
         let handles: Vec<_> = list
             .iter()
@@ -1359,3 +1447,7 @@ mod tests;
 #[cfg(test)]
 #[path = "speech_homes_tests.rs"]
 mod homes_tests;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "speech_box_tests.rs"]
+mod box_tests;

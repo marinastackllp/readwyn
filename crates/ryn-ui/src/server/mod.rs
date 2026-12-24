@@ -122,6 +122,7 @@ impl LibraryWindow {
             }
             // The library window made this change: it shows its devices already.
             Change::Devices(_) => {}
+            Change::HighlightDeleted(deleted) => self.delete_ended_after_close(deleted, cx),
             Change::HighlightUndone { undo, error } => {
                 self.undo_ended_after_close(undo.clone(), error.as_deref(), cx)
             }

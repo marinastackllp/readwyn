@@ -9,7 +9,10 @@ impl LibraryWindow {
         self.edit.as_mut().filter(|edit| !edit.saving)
     }
 
-    pub(super) fn edit_that_asked(&mut self, asked: &FocusHandle) -> Option<&mut EditSheet> {
+    pub(in crate::edit) fn edit_that_asked(
+        &mut self,
+        asked: &FocusHandle,
+    ) -> Option<&mut EditSheet> {
         self.edit_to_change().filter(|edit| edit.focus == *asked)
     }
 

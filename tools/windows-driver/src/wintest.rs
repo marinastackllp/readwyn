@@ -1,7 +1,9 @@
-use crate::ps;
 use crate::xwin::{Artifact, vm_path};
+use crate::{job, ps};
 
 pub const DIR: &str = r"C:\work\tests";
+
+pub const JOB: &str = "test";
 
 pub const VERDICT: &str = "verdict.txt";
 
@@ -52,7 +54,8 @@ pub fn argument(arg: &str) -> String {
 
 pub fn reset_script() -> String {
     format!(
-        "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue {dir}\nNew-Item -ItemType Directory -Force -Path {dir} | Out-Null\nexit 0",
+        "{stop}\nRemove-Item -Recurse -Force -ErrorAction SilentlyContinue {dir}\nNew-Item -ItemType Directory -Force -Path {dir} | Out-Null\nexit 0",
+        stop = job::stop_script(JOB),
         dir = ps::quote(DIR)
     )
 }

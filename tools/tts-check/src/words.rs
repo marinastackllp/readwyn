@@ -22,28 +22,34 @@ pub fn normalize(lang: &str, text: &str) -> Vec<String> {
     if lang == "it" {
         return tokens(&ryn_tts::numbers::spell(text, lang));
     }
-    let mut words = tokens(text);
-    if lang == "nl" {
-        let mut out: Vec<String> = Vec::with_capacity(words.len());
-        let mut it = words.into_iter().peekable();
-        while let Some(w) = it.next() {
-            let digits = !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit());
-            if digits
-                && it
-                    .peek()
-                    .is_some_and(|s| matches!(s.as_str(), "e" | "ste" | "sten" | "de" | "den"))
-            {
-                it.next();
-                out.push(w);
-            } else if let Some(n) = dutch_ordinal(&w) {
-                out.push(n.to_string());
-            } else {
-                out.push(w);
+    let text = &ryn_tts::numbers::join_thousands(text, lang);
+    let words = if lang == "nl" {
+        tokens(&without_dutch_ordinal_endings(text))
+            .into_iter()
+            .map(|w| dutch_ordinal(&w).map_or(w, |n| n.to_string()))
+            .collect()
+    } else {
+        tokens(text)
+    };
+    join_numbers(lang, numbers(lang, &words))
+}
+
+fn without_dutch_ordinal_endings(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        out.push(chars[i]);
+        i += 1;
+        if chars[i - 1].is_ascii_digit() {
+            let glued = chars[i..].iter().take_while(|c| c.is_alphanumeric());
+            let ending: String = glued.flat_map(|c| c.to_lowercase()).collect();
+            if matches!(ending.as_str(), "e" | "ste" | "sten" | "de" | "den") {
+                i += ending.len();
             }
         }
-        words = out;
     }
-    join_numbers(numbers(lang, &words))
+    out
 }
 
 fn dutch_ordinal(word: &str) -> Option<u64> {
@@ -85,7 +91,7 @@ fn fold(lang: &str, text: &str) -> String {
     }
 }
 
-fn join_numbers(words: Vec<String>) -> Vec<String> {
+fn join_numbers(lang: &str, words: Vec<String>) -> Vec<String> {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let mut out: Vec<String> = Vec::with_capacity(words.len());
     for w in words {
@@ -96,6 +102,18 @@ fn join_numbers(words: Vec<String>) -> Vec<String> {
             && w.len() == 2
         {
             last.push_str(&w);
+            continue;
+        }
+        if lang == "en"
+            && let [.., high, oh] = out.as_mut_slice()
+            && oh == "oh"
+            && digits(high)
+            && high.len() <= 2
+            && matches!(w.as_bytes(), [b'1'..=b'9'])
+        {
+            high.push('0');
+            high.push_str(&w);
+            out.pop();
             continue;
         }
         out.push(w);
@@ -561,7 +579,7 @@ impl Reading {
             return true;
         };
         match m {
-            Morpheme::Scale(s) => self.scale == 0 || s < self.scale,
+            Morpheme::Scale(s) => self.group < 1000 && (self.scale == 0 || s < self.scale),
             Morpheme::Hundred => self.group < 100,
             Morpheme::Value(v) => {
                 if self.group == 0 {
@@ -607,11 +625,30 @@ impl Reading {
     }
 }
 
+fn digits_before_scale(lang: &str, word: &str, next: &str) -> Option<Vec<Morpheme>> {
+    if word.len() > 3 || word.starts_with('0') {
+        return None;
+    }
+    let value = word.parse().ok()?;
+    matches!(
+        morphemes(lang, next)?.first(),
+        Some(Morpheme::Hundred | Morpheme::Scale(_))
+    )
+    .then(|| vec![Morpheme::Value(value)])
+}
+
 fn numbers(lang: &str, words: &[String]) -> Vec<String> {
+    let read = |i: usize, reading: &Reading| {
+        let word = words.get(i)?;
+        morphemes(lang, word).or_else(|| {
+            let next = words.get(i + 1).filter(|_| reading.group == 0)?;
+            digits_before_scale(lang, word, next)
+        })
+    };
     let mut out = Vec::new();
     let mut i = 0;
     while i < words.len() {
-        let Some(first) = morphemes(lang, &words[i]) else {
+        let Some(first) = read(i, &Reading::default()) else {
             out.push(words[i].clone());
             i += 1;
             continue;
@@ -628,14 +665,13 @@ fn numbers(lang: &str, words: &[String]) -> Vec<String> {
                 reading.add(lang, m);
             }
             i += 1;
-            let next = words.get(i).and_then(|w| morphemes(lang, w));
-            if let Some(next) = next {
+            if let Some(next) = read(i, &reading) {
                 pending = next;
                 continue;
             }
             let joined = connector(lang).is_some_and(|c| words.get(i).is_some_and(|w| w == c));
             if joined
-                && let Some(after) = words.get(i + 1).and_then(|w| morphemes(lang, w))
+                && let Some(after) = read(i + 1, &reading)
                 && after.first().is_some_and(|&m| reading.takes(lang, m))
             {
                 i += 1;

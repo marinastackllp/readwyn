@@ -11,6 +11,9 @@ use ryn_vnc::framebuffer::PixelFormat;
 use ryn_vnc::keys::{COMMAND, SHIFT};
 use ryn_vnc::rfb::Client;
 
+#[path = "fake_server/scripts.rs"]
+mod scripts;
+
 const PASSWORD: &str = "secret";
 const CHALLENGE: [u8; 16] = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3];
 

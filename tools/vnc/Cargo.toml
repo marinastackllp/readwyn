@@ -15,6 +15,8 @@ image = { workspace = true, features = ["png"] }
 
 [dev-dependencies]
 hex.workspace = true
+ryn-test-rules.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -26,11 +26,15 @@ pub struct LibrariesReply {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EreadersReply {
-    pub ereaders: Vec<KnownDevice>,
-    pub options: DeviceOptions,
-    pub on_connect: OnDeviceConnect,
+    pub ereaders: ApiResult<Vec<KnownDevice>>,
     pub connected: Vec<ryn_api::DeviceInfo>,
     pub backups: ApiResult<Vec<ryn_api::DeviceBackup>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EreaderOptionsReply {
+    pub options: DeviceOptions,
+    pub on_connect: OnDeviceConnect,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -119,13 +123,19 @@ pub fn load_jobs(backend: &dyn Backend) -> ApiResult<Option<Vec<Job>>> {
     }
 }
 
-pub fn load_ereaders(backend: &dyn Backend) -> ApiResult<EreadersReply> {
-    Ok(EreadersReply {
-        ereaders: backend.known_devices()?,
-        options: backend.device_options()?,
-        on_connect: backend.on_device_connect()?,
+pub fn load_ereaders(backend: &dyn Backend) -> EreadersReply {
+    EreadersReply {
+        ereaders: backend.known_devices(),
         connected: backend.detect_devices().unwrap_or_default(),
         backups: backend.device_backups(),
+    }
+}
+
+/// Not in [`load_ereaders`]: the list of the e-readers can wait for another computer, or fail.
+pub fn load_ereader_options(backend: &dyn Backend) -> ApiResult<EreaderOptionsReply> {
+    Ok(EreaderOptionsReply {
+        options: backend.device_options()?,
+        on_connect: backend.on_device_connect()?,
     })
 }
 

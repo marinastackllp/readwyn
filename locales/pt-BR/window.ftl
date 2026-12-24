@@ -103,6 +103,11 @@ window-toast-dismiss = Dispensar
 window-toast-undo = Desfazer
 window-toast-held-spoken = { $text } Desfazer está no aviso.
 window-chooser-opens = Abrindo o seletor de arquivos…
+window-chooser-failed = { $system ->
+    [mac] O seletor de arquivos não abriu. Reinicie o { -brand-name } e tente novamente.
+    [windows] O { -brand-name } não recebeu nenhum arquivo ou pasta do seletor de arquivos. Escolha um em um disco deste computador e tente novamente.
+   *[other] O seletor de arquivos não abriu. Instale o xdg-desktop-portal-gtk e tente novamente.
+}
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, bibliotecas em { $name }
 window-switcher-description-remote-read = Escolha uma biblioteca. O nível Leitura permite definir o status de leitura de um livro, guardar sua posição, destacar, manter livros offline e sincronizar um Kobo.

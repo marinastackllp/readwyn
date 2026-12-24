@@ -139,6 +139,23 @@ fn the_tree_keeps_headings_emphasis_quotes_lists_images_and_tables() {
 }
 
 #[test]
+fn the_note_of_a_reference_has_the_words_of_its_formulas() {
+    let (_dir, doc) = zip_book(
+        "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
+         <p>See<a epub:type=\"noteref\" href=\"#n1\">1</a>.</p>\
+         <aside epub:type=\"footnote\" id=\"n1\"><p>Because \
+         <math><msup><mi>x</mi><mn>2</mn></msup></math> is \
+         <math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>.</p></aside></body></html>",
+    );
+    let chapter = doc.chapter(0).unwrap();
+    let note = text_blocks(&chapter.blocks)
+        .into_iter()
+        .flat_map(runs)
+        .find_map(|r| r.link.as_ref()?.footnote.clone());
+    assert_eq!(note.as_deref(), Some("Because x squared is one half."));
+}
+
+#[test]
 fn footnote_references_carry_their_note_and_the_notes_chapter_prints_its_notes() {
     let (_dir, doc) = showcase();
     let chapter = doc.chapter(0).unwrap();

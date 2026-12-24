@@ -11,7 +11,7 @@ const USAGE: &str = "usage:
   ryn-vnc serve SERVER PASSWORD SOCKET
   ryn-vnc send SOCKET ACTION...
   ryn-vnc capture VM SERVER PASSWORD OUT THEME:SCREEN...
-  ryn-vnc read-capture VM SERVER PASSWORD OUT
+  ryn-vnc read-capture VM SERVER PASSWORD OUT STARTED
   ryn-vnc monkey SOCKET LOG --seed N --area X,Y,W,H [--round R] [--seconds S] [--limit N] [--skip N] [--vm VM]
 actions: move X Y, click N, mousedown N, mouseup N, key NAME, keydown NAME, keyup NAME,
          type TEXT, pause S, capture PATH";
@@ -94,12 +94,13 @@ pub fn main() {
                 &pairs,
             ));
         }
-        "read-capture" if rest.len() == 4 => {
+        "read-capture" if rest.len() == 5 => {
             exit(read_capture::run(
                 &rest[0],
                 &rest[1],
                 &rest[2],
                 Path::new(&rest[3]),
+                Path::new(&rest[4]),
             ));
         }
         "monkey" if rest.len() >= 2 => {

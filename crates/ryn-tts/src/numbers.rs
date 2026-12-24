@@ -118,12 +118,37 @@ pub fn spell(text: &str, tag: &str) -> String {
     out
 }
 
+pub fn join_thousands(text: &str, tag: &str) -> String {
+    let marks = match (Lang::of(tag), crate::catalog::primary(tag).as_str()) {
+        (Some(lang), _) => lang.thousands(),
+        (None, "nl") => &['.'],
+        (None, "ru") => SPACES,
+        _ => return text.to_owned(),
+    };
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].is_ascii_digit() {
+            let (number, _, end) = read_groups(&chars, i, marks);
+            out.push_str(&number);
+            i = end;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
 pub fn words(n: u64, tag: &str) -> String {
     match Lang::of(tag) {
         Some(lang) => words_of(n, lang),
         None => n.to_string(),
     }
 }
+
+const SPACES: &[char] = &[' ', '\u{a0}', '\u{202f}'];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Lang {
@@ -166,7 +191,7 @@ impl Lang {
     fn thousands(self) -> &'static [char] {
         match self {
             Lang::En => &[','],
-            Lang::Fr | Lang::Sv => &[' ', '\u{a0}', '\u{202f}'],
+            Lang::Fr | Lang::Sv => SPACES,
             Lang::De => &['.', ' ', '\u{a0}', '\u{202f}', '\'', '’'],
             _ => &['.'],
         }
@@ -186,7 +211,7 @@ impl Lang {
     }
 }
 
-fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, usize) {
+fn read_groups(chars: &[char], start: usize, marks: &[char]) -> (String, bool, usize) {
     let mut i = start;
     let mut text = String::new();
     while chars.get(i).is_some_and(char::is_ascii_digit) {
@@ -197,7 +222,7 @@ fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, u
     if text.len() <= 3
         && !text.starts_with('0')
         && let Some(sep) = chars.get(i)
-        && lang.thousands().contains(sep)
+        && marks.contains(sep)
     {
         while chars.get(i) == Some(sep)
             && (0..3).all(|k| chars.get(i + 1 + k).is_some_and(char::is_ascii_digit))
@@ -208,6 +233,11 @@ fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, u
             grouped = true;
         }
     }
+    (text, grouped, i)
+}
+
+fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, usize) {
+    let (text, grouped, end) = read_groups(chars, start, lang.thousands());
     // Two digits with a zero are a part of a time or a date ("08:30", "03.05.").
     let code = text.len() >= 3 && text.starts_with('0');
     let value = if text.len() <= 12 && !code {
@@ -215,7 +245,7 @@ fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, u
     } else {
         None
     };
-    (value, grouped, i)
+    (value, grouped, end)
 }
 
 fn digits(chars: &[char], lang: Lang) -> String {

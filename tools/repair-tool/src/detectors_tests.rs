@@ -412,6 +412,73 @@ fn ended(status: Option<i32>, timed_out: bool) -> Ended {
     }
 }
 
+fn failed_quiet_test_run(rules: &[(&str, &str)]) -> Vec<String> {
+    let blocks: String = rules
+        .iter()
+        .map(|(rule, faults)| {
+            format!(
+                "---- {rule} stdout ----\n\nthread '{rule}' (1) panicked at \
+                 tools/repo-rules/tests/sources.rs:9:5:\nFaults:\n{faults}\n\n"
+            )
+        })
+        .collect();
+    let names: String = rules
+        .iter()
+        .map(|(rule, _)| format!("    {rule}\n"))
+        .collect();
+    diagnostics_or_tail(&Ended {
+        text: format!(
+            "warning: unused variable: `a`\n  --> src/lib.rs:3:9\n\nrunning 63 tests\n\
+             ...F...\nfailures:\n\n{blocks}\nfailures:\n{names}\n\
+             test result: FAILED. 62 passed; 1 failed; 0 ignored; finished in 3.27s\n\n\
+             error: test failed, to rerun pass `-p ryn-repo-rules --test sources`\n"
+        ),
+        ..ended(Some(101), false)
+    })
+}
+
+#[test]
+fn a_failed_quiet_test_run_shows_each_failed_test_and_another_one_is_another_fault() {
+    let many: Vec<String> = (0..70).map(|n| format!("src/f{n}.rs is long")).collect();
+    let many = many.join("\n");
+    let saw = failed_quiet_test_run(&[("a_rule", "src/a.rs is long")]);
+    for line in [
+        "thread 'a_rule' (1) panicked at tools/repo-rules/tests/sources.rs:9:5:",
+        "Faults:",
+        "src/a.rs is long",
+    ] {
+        assert!(saw.iter().any(|l| l == line), "{line}: {saw:?}");
+    }
+    assert!(crate::mark::shows_only(&saw, &saw));
+    for new in [
+        failed_quiet_test_run(&[("b_rule", "src/a.rs is long")]),
+        failed_quiet_test_run(&[("b_rule", &many)]),
+        failed_quiet_test_run(&[("a_rule", &many)]),
+    ] {
+        assert!(!crate::mark::shows_only(&saw, &new), "{new:?}");
+    }
+    let long = failed_quiet_test_run(&[("a_rule", &many)]);
+    let both = failed_quiet_test_run(&[("a_rule", &many), ("b_rule", "src/a.rs is long")]);
+    assert!(!crate::mark::shows_only(&long, &both), "{both:?}");
+}
+
+#[test]
+fn a_test_binary_that_aborts_shows_its_last_lines_and_not_only_the_end_of_cargo() {
+    let output = diagnostics_or_tail(&Ended {
+        text: "warning: unused variable: `a`\n\nrunning 2 tests\n\n\
+               thread 'a_rule' has overflowed its stack\nfatal runtime error: stack overflow\n\
+               error: test failed, to rerun pass `-p ryn-repo-rules --test sources`\n"
+            .into(),
+        ..ended(Some(101), false)
+    });
+    assert!(
+        output
+            .iter()
+            .any(|l| l == "thread 'a_rule' has overflowed its stack"),
+        "{output:?}"
+    );
+}
+
 fn store_with(seen: Vec<Observation>) -> (tempfile::TempDir, crate::store::Store) {
     let dir = tempfile::tempdir().expect("temp");
     let store = crate::store::Store::open(dir.path()).expect("store");
@@ -1749,6 +1816,19 @@ fn a_test_step_that_did_not_run_each_test_confirms_no_test() {
     );
     assert!(
         !found.contains(&"gate-nextest-linux".to_owned()),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_test_that_fails_and_leaks_is_found_again_and_is_not_confirmed() {
+    let output = "        FAIL [   1.000s] (1/9) ryn-core b::fails\n \
+                  FAIL + LEAK [   0.231s] (2/9) ryn-core a::fails\n     \
+                  Summary [   2.000s] 9 tests run: 7 passed, 2 failed, 0 skipped";
+    let (state, found) = landed_after_nextest(output, 100);
+    assert_ne!(state, crate::finding::State::Confirmed);
+    assert!(
+        found.contains(&"gate-ryn-core-a-fails-linux".to_owned()),
         "{found:?}"
     );
 }

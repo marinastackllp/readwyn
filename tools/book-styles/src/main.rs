@@ -75,8 +75,24 @@ fn books(args: &[String]) -> Result<Vec<Book>, String> {
         .collect()
 }
 
-fn each(books: &[Book], what: &str, mut run: impl FnMut(&Book, &Path) -> Result<String, String>) {
-    let mut failed = 0;
+fn chosen(list: &[Book], ids: &[&String]) -> Result<Vec<Book>, String> {
+    let unknown = ids.iter().find(|id| list.iter().all(|b| b.id != ***id));
+    if let Some(id) = unknown {
+        return Err(format!("no book {id}"));
+    }
+    Ok(list
+        .iter()
+        .filter(|b| ids.is_empty() || ids.contains(&&b.id))
+        .cloned()
+        .collect())
+}
+
+fn each(
+    books: &[Book],
+    what: &str,
+    mut run: impl FnMut(&Book, &Path) -> Result<String, String>,
+) -> Result<(), String> {
+    let mut failed = Vec::new();
     for (n, book) in books.iter().enumerate() {
         let out = out_root().join(&book.id);
         let start = Instant::now();
@@ -89,12 +105,51 @@ fn each(books: &[Book], what: &str, mut run: impl FnMut(&Book, &Path) -> Result<
                 start.elapsed().as_secs_f32()
             ),
             Err(e) => {
-                failed += 1;
+                failed.push(book.id.as_str());
                 eprintln!("{what} {}: FAILED: {e}", book.id);
             }
         }
     }
-    eprintln!("{what}: {} books, {failed} failed", books.len());
+    eprintln!("{what}: {} books, {} failed", books.len(), failed.len());
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{what} failed for {}", failed.join(", ")))
+    }
+}
+
+fn time(books: &[Book]) -> Result<(), String> {
+    let mut total = 0.0f64;
+    let mut chapters = 0;
+    let mut failures = Vec::new();
+    let images = std::env::temp_dir().join("book-styles-time");
+    for book in books {
+        let path = book.path()?;
+        let doc = match ryn_reader::ReaderDoc::open(&path, &images) {
+            Ok(doc) => doc,
+            Err(e) => {
+                failures.push(format!("{}: {}: {e}", book.id, path.display()));
+                continue;
+            }
+        };
+        for index in 0..doc.chapters().len() {
+            let start = Instant::now();
+            let chapter = doc.chapter(index);
+            let elapsed = start.elapsed();
+            if let Err(e) = chapter {
+                failures.push(format!("{}: chapter {index}: {e}", book.id));
+                continue;
+            }
+            total += elapsed.as_secs_f64();
+            chapters += 1;
+        }
+    }
+    println!("{chapters} chapters: {:.0} ms", total * 1000.0);
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("\n"))
+    }
 }
 
 fn run(args: &[String]) -> Result<(), String> {
@@ -104,11 +159,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let accept = rest.iter().any(|a| a == "--accept");
             let ids: Vec<&String> = rest.iter().filter(|a| *a != "--accept").collect();
             let list = list::read_list()?;
-            let mut chosen: Vec<Book> = list
-                .iter()
-                .filter(|b| ids.is_empty() || ids.contains(&&b.id))
-                .cloned()
-                .collect();
+            let mut chosen = chosen(&list, &ids)?;
             let (failures, changed) = list::fetch(&mut chosen, accept)?;
             if changed {
                 chosen.retain(|book| !list.contains(book));
@@ -138,27 +189,20 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
-        "readwyn" => {
-            each(&books(rest)?, "readwyn", |book, out| {
-                readwyn::render_book(&book.path()?, out).map(|()| "done".into())
-            });
-            Ok(())
-        }
+        "readwyn" => each(&books(rest)?, "readwyn", |book, out| {
+            readwyn::render_book(&book.path()?, out).map(|()| "done".into())
+        }),
         "browser" => {
             let fonts = list::repo().join("crates/ryn-ui/assets/fonts");
             let script = browser::script(&browser::user_css(&fonts));
             let mut chrome = browser::Chrome::start()?;
             each(&books(rest)?, "browser", |_, out| {
                 browser::render_book(&mut chrome, out, &script).map(|()| "done".into())
-            });
-            Ok(())
+            })
         }
-        "compare" => {
-            each(&books(rest)?, "compare", |_, out| {
-                compare::compare_book(out).map(|n| format!("{n} crops"))
-            });
-            Ok(())
-        }
+        "compare" => each(&books(rest)?, "compare", |_, out| {
+            compare::compare_book(out).map(|n| format!("{n} crops"))
+        }),
         "check" => {
             let mut problems = Vec::new();
             let mut pairs = 0;
@@ -202,24 +246,7 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("{}", path.display());
             Ok(())
         }
-        "time" => {
-            let mut total = 0.0f64;
-            let mut chapters = 0;
-            for book in books(rest)? {
-                let images = std::env::temp_dir().join("book-styles-time");
-                let Ok(doc) = ryn_reader::ReaderDoc::open(&book.path()?, &images) else {
-                    continue;
-                };
-                for index in 0..doc.chapters().len() {
-                    let start = Instant::now();
-                    let _ = doc.chapter(index);
-                    total += start.elapsed().as_secs_f64();
-                    chapters += 1;
-                }
-            }
-            println!("{chapters} chapters: {:.0} ms", total * 1000.0);
-            Ok(())
-        }
+        "time" => time(&books(rest)?),
         _ => Err(USAGE.to_owned()),
     }
 }
@@ -231,3 +258,7 @@ fn main() {
         std::process::exit(1);
     }
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;

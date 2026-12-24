@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use parking_lot::Mutex;
 use ryn_api::{ApiError, ApiResult, BookDetail, BookId, ErrorKind, LibraryId, PartialBackend};
 
-use super::{ReviewField, ReviewSave, actions};
+use super::{ReviewField, ReviewSave, ReviewSaved, actions};
 use crate::state::ViewState;
 
 const A: BookId = BookId(1);
@@ -86,10 +86,14 @@ impl Window {
     }
 
     fn send(&mut self, save: &ReviewSave) {
+        let book = &mut self.state.book;
+        if !book.review.begin_save(save) {
+            return;
+        }
         if actions::flush_review(&self.mac, &save.target, save.review.clone()).is_ok() {
-            self.state
-                .book
-                .apply_review_saved(&save.target, &save.text, &self.field);
+            book.apply_review_saved(&save.target, &save.text, &self.field);
+        } else {
+            book.review.save_failed(&save.target);
         }
     }
 
@@ -164,4 +168,57 @@ fn the_save_of_an_older_text_keeps_the_newer_text_of_a_book_that_the_window_left
     window.open(A);
     assert_eq!(window.field, "First words, and more.");
     assert!(window.state.book.review.dirty);
+}
+
+#[test]
+fn a_text_taken_back_during_its_save_is_saved_again() {
+    let mut window = Window::new();
+    window.open(A);
+    window.types("Bad");
+    let save = window.state.book.review.save_request("Bad");
+    let save = save.expect("the review changed");
+    assert!(window.state.book.review.begin_save(&save));
+    window.types("Old.");
+
+    let mut closed = window.state.book.review.clone();
+    let at_end = closed.take_unsaved("Old.");
+    assert_eq!(at_end.len(), 1, "the end of the app stores the text");
+    let next = window.state.book.review.save_request("Old.");
+    let next = next.expect("the library can hold the other text");
+    assert!(!window.state.book.review.begin_save(&next), "it waits");
+
+    let saved = |window: &mut Window| {
+        let book = &mut window.state.book;
+        book.apply_review_saved(&save.target, "Bad", &window.field)
+    };
+    let mut left = Window::new();
+    left.state = window.state.clone();
+    left.field = window.field.clone();
+    assert_eq!(saved(&mut window), ReviewSaved::Edited);
+    assert!(window.state.book.review.begin_save(&next));
+
+    left.open(B);
+    assert_eq!(saved(&mut left), ReviewSaved::Next(next));
+}
+
+#[test]
+fn a_text_taken_back_goes_again_until_a_save_succeeds() {
+    let mut window = Window::new();
+    window.open(A);
+    window.types("Bad");
+    let bad = window.state.book.review.save_request("Bad");
+    let bad = bad.expect("the review changed");
+    assert!(window.state.book.review.begin_save(&bad));
+    window.mac.reviews.lock().insert(A, "Bad".into());
+    window.state.book.review.save_failed(&bad.target);
+
+    window.types("Old.");
+    *window.mac.away.lock() = true;
+    window.flush();
+    window.flush();
+    *window.mac.away.lock() = false;
+    window.flush();
+    assert_eq!(window.stored(A).as_deref(), Some("Old."));
+    assert!(!window.state.book.review.dirty);
+    assert_eq!(window.state.book.review.save_request("Old."), None);
 }

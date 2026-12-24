@@ -397,20 +397,19 @@ impl LibraryWindow {
             None,
         );
         let path = cx.prompt_for_new_path(&folder, Some(&name));
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(path))) = path.await else {
-                return;
-            };
-            let saved = cx
-                .background_executor()
-                .spawn(async move { save(&paint(), &path) })
-                .await;
-            let _ = this.update(cx, |view, cx| match saved {
-                Ok(()) => view.info((words.saved)(), cx),
-                Err(reason) => view.error((words.not_saved)(&reason), cx),
-            });
-        })
-        .detach();
+        self.when_chosen(path, cx, move |_, path, cx| {
+            cx.spawn(async move |this, cx| {
+                let saved = cx
+                    .background_executor()
+                    .spawn(async move { save(&paint(), &path) })
+                    .await;
+                let _ = this.update(cx, |view, cx| match saved {
+                    Ok(()) => view.info((words.saved)(), cx),
+                    Err(reason) => view.error((words.not_saved)(&reason), cx),
+                });
+            })
+            .detach();
+        });
     }
 }
 

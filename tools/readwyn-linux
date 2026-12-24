@@ -240,9 +240,15 @@ vnc() {
 }
 
 in_session() {
-    local unit="$1"
-    shift
-    guest "export XDG_RUNTIME_DIR=/run/user/\$(id -u); systemctl --user stop $unit >/dev/null 2>&1; systemctl --user reset-failed $unit >/dev/null 2>&1; systemd-run --user --unit=$unit --collect $(printf '%q ' "$@")"
+    local unit="$1" command dollars='$$' word
+    command=$(printf '%q ' "$2")
+    shift 2
+    # systemd expands `${NAME}` and `$$` in the arguments. The systemd of Ubuntu 22.04 and of
+    # Debian 12 has no `--expand-environment=no`.
+    for word in "$@"; do
+        command+=$(printf '%q ' "${word//\$/$dollars}")
+    done
+    guest "export XDG_RUNTIME_DIR=/run/user/\$(id -u); systemctl --user stop $unit >/dev/null 2>&1; systemctl --user reset-failed $unit >/dev/null 2>&1; systemd-run --user --unit=$unit --collect $command"
 }
 
 case "${1:-}" in
@@ -396,7 +402,7 @@ capture)
     }
     started="$STATE/capture-started"
     touch "$started"
-    for attempt in 1 2 3 4 5; do
+    find_pending() {
         pending=()
         for theme in $themes; do
             for screen in $screens; do
@@ -404,6 +410,9 @@ capture)
                 [[ "$out/$theme-$screen.png" -nt "$started" ]] || pending+=("$theme:$screen")
             done
         done
+    }
+    for attempt in 1 2 3 4 5; do
+        find_pending
         [[ ${#pending[@]} -eq 0 ]] && break
         running || start_vm >/dev/null
         if [[ $attempt -eq 1 ]]; then prepare; else prepare new; fi
@@ -416,6 +425,8 @@ capture)
             exit 3
         fi
     done
+    find_pending
+    [[ ${#pending[@]} -eq 0 ]] || { echo "no capture of ${pending[*]}" >&2; exit 1; }
     ;;
 3d-libraries)
     sizes="${SIZES:-22 200 1200 5000 10000 60000}"

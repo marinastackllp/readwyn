@@ -480,7 +480,7 @@ impl UreqClient {
     }
 
     /// The agents follow no redirect: [`UreqClient::follow`] checks each one.
-    fn build(https_only: bool, stall: Duration) -> UreqClient {
+    pub fn build(https_only: bool, stall: Duration) -> UreqClient {
         let config = ureq::Agent::config_builder()
             .https_only(https_only)
             .max_redirects(0)

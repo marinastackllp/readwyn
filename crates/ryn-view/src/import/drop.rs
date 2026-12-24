@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use ryn_api::{AddReport, BookId, FileCheck, Format};
+use ryn_api::{AddReport, BookId, BookRow, FileCheck, Format};
 use ryn_text::text;
 
 /// The most dropped files that the overlay lists by name.
@@ -151,8 +151,11 @@ pub fn addable_and_skipped(checks: &[FileCheck]) -> (Vec<PathBuf>, usize) {
     (files, skipped)
 }
 
-pub fn first_dropped(shown: &[BookId], report: &AddReport) -> Option<BookId> {
-    let first = |books: &[BookId]| shown.iter().copied().find(|b| books.contains(b));
+pub fn first_dropped(rows: &[&BookRow], report: &AddReport) -> Option<BookId> {
+    let first = |books: &[BookId]| {
+        let holds = |row: &&&BookRow| row.book_ids().iter().any(|b| books.contains(b));
+        rows.iter().find(holds).map(|row| row.id)
+    };
     if report.added.is_empty() {
         let duplicates: Vec<BookId> = report.duplicates.iter().map(|(_, b)| *b).collect();
         first(&duplicates)

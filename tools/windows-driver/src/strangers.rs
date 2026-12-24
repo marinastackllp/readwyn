@@ -56,6 +56,18 @@ pub fn releases(args: &[String]) -> bool {
     matches!(args, [command, sub, ..] if command == "strangers" && sub == "free")
 }
 
+pub fn freed(args: &[String]) -> Option<&str> {
+    let [command, sub, code] = args else {
+        return None;
+    };
+    if command != "strangers" || sub != "free" || valid_code(code).is_err() {
+        return None;
+    }
+    let file = seats_dir().ok()?.join(format!("{code}.json"));
+    let seat: Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    (seat["freed"] == true).then_some(code)
+}
+
 fn valid_code(code: &str) -> Result<()> {
     if !code.is_empty()
         && code.len() <= 24

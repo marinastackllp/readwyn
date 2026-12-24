@@ -13,10 +13,10 @@ use super::folio;
 use super::geometry::Geometry;
 use super::layout::{ChapterLayout, Paginator, Spacing};
 use super::lookup::LookupPopover;
-use super::place_order::PlaceOrder;
 use super::source::{Notices, OutsideFile, Source};
 use super::turn::Direction;
 use crate::asks::Asks;
+use crate::store_order::StoreOrder;
 
 pub struct ReaderModel {
     pub doc: ReaderDoc,
@@ -109,7 +109,7 @@ pub struct ReaderPlace {
     pub frozen_turn: Option<f32>,
     pub saved: Option<ReadingPosition>,
     pub unstored: Option<ReadingPosition>,
-    pub order: PlaceOrder,
+    pub order: StoreOrder,
     pub back_to: Option<(u32, u32)>,
     pub kept_for: KeptFor,
     pub kept_jump: Option<(u32, u32)>,
@@ -250,7 +250,7 @@ impl ReaderModel {
                 frozen_turn: None,
                 saved,
                 unstored: None,
-                order: PlaceOrder::default(),
+                order: StoreOrder::default(),
                 back_to: None,
                 kept_for: KeptFor::Look,
                 kept_jump: None,

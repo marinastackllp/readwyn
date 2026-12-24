@@ -311,25 +311,31 @@ impl SettingsWindow {
         kindle
     }
 
-    fn set_on_connect(&mut self, action: OnDeviceConnect, cx: &mut Context<Self>) {
+    pub(super) fn set_on_connect(&mut self, action: OnDeviceConnect, cx: &mut Context<Self>) {
         self.note_applied();
         self.state.on_connect = action;
+        let turn = shared::store_orders(cx).on_connect.next();
         self.call(
             None,
             cx,
-            move |backend| settings_actions::set_on_device_connect(backend, action),
+            move |backend| turn.store(|| settings_actions::set_on_device_connect(backend, action)),
             |_, (), cx| shared::publish(Change::EreaderOptions, cx),
         );
         cx.notify();
     }
 
-    fn set_device_options(&mut self, options: DeviceOptions, cx: &mut Context<Self>) {
+    pub(super) fn set_device_options(&mut self, options: DeviceOptions, cx: &mut Context<Self>) {
+        if !self.state.device_options_read {
+            self.load_ereader_options(cx);
+            return;
+        }
         self.note_applied();
         self.state.device_options = options;
+        let turn = shared::store_orders(cx).device_options.next();
         self.call(
             None,
             cx,
-            move |backend| settings_actions::set_device_options(backend, options),
+            move |backend| turn.store(|| settings_actions::set_device_options(backend, options)),
             |_, (), cx| shared::publish(Change::EreaderOptions, cx),
         );
         cx.notify();

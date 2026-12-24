@@ -109,6 +109,46 @@ fn a_fault_found_again_after_its_landing_counts_a_failed_attempt() {
     assert!(result.contains("failed: found again on c2"), "{result}");
 }
 
+fn main_holds_l1_since_c2(landing: &str, commit: &str) -> bool {
+    landing == "l1" && commit != "c1"
+}
+
+#[test]
+fn a_fault_on_a_commit_older_than_the_landing_does_not_fail_the_repair() {
+    let (_dir, store) = store();
+    let find = |main: &str| {
+        store
+            .record(
+                &run(main, vec![journey_fault()], vec![]),
+                &main_holds_l1_since_c2,
+            )
+            .expect("found")
+    };
+    find("c1");
+    store.start(ID, BRANCH, "t").expect("start");
+    store.landed(ID, "l1", "t", &no_changes).expect("landed");
+    let tally = find("c1");
+    assert!(tally.failed_repairs.is_empty());
+    assert_eq!(tally.again, [ID]);
+    let finding = store.need(ID).expect("get");
+    assert_eq!(finding.state, State::Landed);
+    assert_eq!(finding.attempts[0].result.as_deref(), Some("landed l1"));
+
+    let pass = vec![Pass::all("journeys", "linux")];
+    store
+        .record(&run("c2", vec![], pass), &main_holds_l1_since_c2)
+        .expect("pass");
+    assert_eq!(store.need(ID).expect("get").state, State::Confirmed);
+    find("c1");
+    assert_eq!(store.need(ID).expect("get").state, State::Confirmed);
+    find("c3");
+    assert_eq!(store.need(ID).expect("get").state, State::Open);
+
+    store.start(ID, BRANCH, "t").expect("start");
+    store.landed(ID, "l1", "t", &no_changes).expect("landed");
+    assert_eq!(find("c3").failed_repairs, [ID]);
+}
+
 #[test]
 fn a_third_attempt_and_a_second_repair_are_refused() {
     let (_dir, store) = store();
@@ -478,4 +518,35 @@ fn a_finding_that_a_stop_left_in_two_folders_goes_to_one_folder_at_its_pass() {
         let names: Vec<String> = files_of(&store).into_iter().map(|(name, _)| name).collect();
         assert_eq!(names, [format!("closed/{file}")]);
     }
+}
+
+#[test]
+fn an_escalated_finding_with_another_output_counts_one_time_after_refused_saves() {
+    let seen = |name: &str, output: &str| {
+        Observation::new("journeys", Kind::Fault, "macos", name, "x")
+            .with_output(vec![output.to_owned()])
+    };
+    let id = "journeys-a-macos";
+    let (_dir, store) = store();
+    store
+        .record(&run("c1", vec![seen("a", "one")], vec![]), &never)
+        .expect("found");
+    store.escalate(id, "q", &[], "t").expect("escalate");
+    let second = run("c2", vec![seen("a", "two"), seen("b", "x")], vec![]);
+    // A folder at the place of the new text refuses the write, also for the superuser.
+    let blocked = store.dir.join("open").join("journeys-b-macos.json.new");
+    std::fs::create_dir(&blocked).expect("block");
+    for _ in 0..2 {
+        assert!(store.record(&second, &never).is_err());
+    }
+    let other = run("c2", vec![seen("c", "x")], vec![]);
+    store.record(&other, &never).expect("another part");
+    store
+        .answer(id, &Decision::Repair, "repair", "t", &Git(Path::new("/")))
+        .expect("answer");
+    std::fs::remove_dir(&blocked).expect("free");
+    store.record(&second, &never).expect("retry");
+    let finding = store.need(id).expect("finding");
+    assert_eq!((finding.found, finding.state), (2, State::Open));
+    assert_eq!(store.need("journeys-b-macos").expect("b").found, 1);
 }

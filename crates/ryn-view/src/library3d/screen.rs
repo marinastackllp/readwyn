@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use ryn_api::{BookId, Level, Library3dSettings, LibraryId};
+use ryn_api::{BookId, Level, Library3dSettings, Library3dState, LibraryId};
 use ryn_library3d::Tier;
 use ryn_library3d::movement::Pose;
 use ryn_library3d::search::Results;
@@ -144,14 +144,22 @@ impl Library3dScreen {
         count: usize,
         tier: Tier,
         change: Option<TierChange>,
-        settings: Library3dSettings,
+        mut settings: Library3dSettings,
         settings_unread: bool,
     ) {
+        // Settings sent these during the load: they are newer than what the load read.
+        let sent = self.settings_to_share();
+        self.settings_unread = settings_unread && sent.is_none();
+        if let Some(sent) = sent {
+            let visit = settings.library(&self.library_id);
+            let chosen = sent.library(&self.library_id).chosen;
+            settings = sent;
+            settings.set_library(&self.library_id, Library3dState { chosen, ..visit });
+        }
         self.count = count;
         self.tier = Some(tier);
         self.cards = state::cards(settings.controls_shown, change, self.count);
         self.settings = settings;
-        self.settings_unread = settings_unread;
     }
 
     pub fn apply_load_failed(&mut self) {

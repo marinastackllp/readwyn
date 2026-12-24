@@ -8,6 +8,7 @@ use core_foundation::base::{CFType, CFTypeRef, TCFType};
 use core_foundation::boolean::CFBoolean;
 use core_foundation::string::{CFString, CFStringRef};
 
+use crate::keys;
 use crate::mac_tree::{Failure, Source, name_of, read_app};
 use crate::tree::{Node, Rect};
 
@@ -150,10 +151,7 @@ fn post_mouse(kind: u32, x: f64, y: f64) {
 
 fn post_key(pid: i32, spec: &str) -> bool {
     let mut flags = 0u64;
-    let mut parts: Vec<&str> = spec.split('-').collect();
-    let Some(name) = parts.pop() else {
-        return false;
-    };
+    let (parts, name) = keys::split(spec);
     for modifier in parts {
         flags |= match modifier {
             "cmd" => 0x0010_0000,
@@ -185,10 +183,7 @@ fn post_key(pid: i32, spec: &str) -> bool {
 /// VoiceOver takes its commands only from HID events in which each modifier is a key press of its
 /// own. It ignores modifiers that are only flags.
 fn post_system_key(spec: &str) -> bool {
-    let mut parts: Vec<&str> = spec.split('-').collect();
-    let Some(name) = parts.pop() else {
-        return false;
-    };
+    let (parts, name) = keys::split(spec);
     let mut modifiers: Vec<(u16, u64)> = Vec::new();
     for modifier in parts {
         modifiers.push(match modifier {

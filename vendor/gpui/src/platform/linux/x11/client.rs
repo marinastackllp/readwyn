@@ -52,8 +52,10 @@ use crate::platform::{
     LinuxCommon, PlatformWindow, RelativeMotionCallback,
     blade::BladeContext,
     linux::{
-        DEFAULT_CURSOR_ICON_NAME, LinuxClient, get_xkb_compose_state, is_within_click_distance,
-        log_cursor_icon_warning, open_uri_internal,
+        DEFAULT_CURSOR_ICON_NAME, LinuxClient,
+        file_drag::{FileDrag, ListCame},
+        get_xkb_compose_state, is_within_click_distance, log_cursor_icon_warning,
+        open_uri_internal,
         platform::{DOUBLE_CLICK_INTERVAL, SCROLL_LINES},
         reveal_path_internal,
         xdg_desktop_portal::{Event as XDPEvent, XDPEventSource},
@@ -145,7 +147,7 @@ impl From<xim::ClientError> for EventHandlerError {
 pub struct Xdnd {
     other_window: xproto::Window,
     drag_type: u32,
-    retrieved: bool,
+    files: FileDrag,
     position: Point<Pixels>,
 }
 
@@ -1061,7 +1063,11 @@ impl X11Client {
                 }
 
                 if event.type_ == state.atoms.XdndEnter {
-                    state.xdnd_state.other_window = atom;
+                    state.xdnd_state = Xdnd {
+                        other_window: atom,
+                        ..Xdnd::default()
+                    };
+                    state.xdnd_state.files.enter(atom);
                     if (arg1 & 0x1) == 0x1 {
                         state.xdnd_state.drag_type = xdnd_get_supported_atom(
                             &state.xcb_connection,
@@ -1091,7 +1097,7 @@ impl X11Client {
                         state.xdnd_state.position =
                             Point::new(Pixels(pos.win_x as f32), Pixels(pos.win_y as f32));
                     }
-                    if !state.xdnd_state.retrieved {
+                    if !state.xdnd_state.files.listed() {
                         check_reply(
                             || "Failed to convert selection for drag and drop",
                             state.xcb_connection.convert_selection(
@@ -1123,6 +1129,10 @@ impl X11Client {
                         state.xdnd_state.other_window,
                     );
                     let position = state.xdnd_state.position;
+                    // Readwyn: a fast drop comes before the list of its files.
+                    if !state.xdnd_state.files.drop_files() {
+                        return Some(());
+                    }
                     drop(state);
                     window
                         .handle_input(PlatformInput::FileDrop(FileDropEvent::Submit { position }));
@@ -1150,13 +1160,23 @@ impl X11Client {
                 let Some(paths) = paths else {
                     return Some(());
                 };
+                // Readwyn: the drag can end before the list of its files comes.
+                let source = state.xdnd_state.other_window;
+                let Some(came) = state.xdnd_state.files.list_came(source) else {
+                    return Some(());
+                };
+                let position = state.xdnd_state.position;
                 let input = PlatformInput::FileDrop(FileDropEvent::Entered {
-                    position: state.xdnd_state.position,
+                    position,
                     paths: crate::ExternalPaths(paths),
                 });
                 drop(state);
                 window.handle_input(input);
-                self.0.borrow_mut().xdnd_state.retrieved = true;
+                if came == ListCame::Dropped {
+                    window
+                        .handle_input(PlatformInput::FileDrop(FileDropEvent::Submit { position }));
+                    self.0.borrow_mut().xdnd_state = Xdnd::default();
+                }
             }
             Event::ConfigureNotify(event) => {
                 let bounds = Bounds {

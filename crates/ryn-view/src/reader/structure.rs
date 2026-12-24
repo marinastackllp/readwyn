@@ -424,7 +424,7 @@ pub fn page_parts(
         .images
         .iter()
         .enumerate()
-        .filter(|(_, image)| image.alt.as_deref().is_none_or(|a| !a.trim().is_empty()))
+        .filter(|(_, image)| !image.is_decoration())
         .peekable();
     let mut parts = Vec::new();
     let mut open: Vec<(Holder, usize)> = Vec::new();
