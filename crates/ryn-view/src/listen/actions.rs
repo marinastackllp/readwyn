@@ -7,8 +7,10 @@ use ryn_api::{
 
 use super::reader::BookVoices;
 
-/// `shown` is the language of an open voice picker, which can be in no library.
-pub fn load_speak(backend: &dyn Backend, shown: Option<&str>) -> ApiResult<SpeakSettings> {
+pub fn load_speak(
+    backend: &dyn Backend,
+    picker_language: Option<&str>,
+) -> ApiResult<SpeakSettings> {
     let libraries = backend
         .libraries()?
         .iter()
@@ -16,8 +18,10 @@ pub fn load_speak(backend: &dyn Backend, shown: Option<&str>) -> ApiResult<Speak
         .map(|facets| facets.languages)
         .collect();
     let mut languages = super::model::languages_by_books(libraries);
-    if let Some(shown) = shown.filter(|shown| !languages.iter().any(|l| l == shown)) {
-        languages.push(shown.to_owned());
+    if let Some(picker_language) =
+        picker_language.filter(|picker_language| !languages.iter().any(|l| l == picker_language))
+    {
+        languages.push(picker_language.to_owned());
     }
     backend.speak_settings(&languages)
 }
@@ -25,28 +29,28 @@ pub fn load_speak(backend: &dyn Backend, shown: Option<&str>) -> ApiResult<Speak
 pub fn download_pack(
     backend: &dyn Backend,
     pack: &str,
-    shown: Option<&str>,
+    picker_language: Option<&str>,
 ) -> ApiResult<SpeakSettings> {
     backend.download_voice_pack(pack)?;
-    load_speak(backend, shown)
+    load_speak(backend, picker_language)
 }
 
 pub fn stop_pack(
     backend: &dyn Backend,
     pack: &str,
-    shown: Option<&str>,
+    picker_language: Option<&str>,
 ) -> ApiResult<SpeakSettings> {
     backend.stop_voice_pack_download(pack)?;
-    load_speak(backend, shown)
+    load_speak(backend, picker_language)
 }
 
 pub fn remove_pack(
     backend: &dyn Backend,
     pack: &str,
-    shown: Option<&str>,
+    picker_language: Option<&str>,
 ) -> ApiResult<SpeakSettings> {
     backend.remove_voice_pack(pack)?;
-    load_speak(backend, shown)
+    load_speak(backend, picker_language)
 }
 
 pub fn choose_voice(

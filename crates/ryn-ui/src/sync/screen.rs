@@ -1234,7 +1234,7 @@ impl LibraryWindow {
             return;
         }
         let waits = self.state.sync.start_eject();
-        // The end of the eject must not take the focus from a control that the reader went to
+        // The end of the eject must not take the focus from a control that the user went to
         // meanwhile.
         self.desk.eject_from = from.filter(|f| waits || !matches!(f, EjectFrom::Toast(_)));
         if waits {

@@ -87,7 +87,7 @@ impl Control {
     }
 }
 
-/// On Windows, a zoom under the full screen leaves a small window without a frame.
+/// On Windows, a zoom in full screen leaves a small window without a frame.
 pub fn zoom(window: &Window) {
     if window.is_fullscreen() {
         window.toggle_fullscreen();
