@@ -200,7 +200,10 @@ fn piper_files(tts: &Path, pack: &catalog::Pack) -> Result<(), String> {
             file.sha256,
         )?;
         let link = folder.join(file.name);
-        if link.symlink_metadata().is_err() {
+        if !link.is_file() || sha256_file(&link)? != file.sha256 {
+            if link.symlink_metadata().is_ok() {
+                std::fs::remove_file(&link).map_err(|e| format!("{}: {e}", link.display()))?;
+            }
             #[cfg(unix)]
             let made = std::os::unix::fs::symlink(format!("../../piper/{real}"), &link);
             #[cfg(not(unix))]
@@ -276,3 +279,7 @@ pub fn books(list: &Path, books: &Path, languages: Option<&[String]>) -> Result<
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "fetch_tests.rs"]
+mod tests;
