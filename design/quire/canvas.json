@@ -4424,6 +4424,16 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "library"
+  },
+  "LibraryOfflineList.dc.html": {
+   "x": 9520,
+   "y": 17320,
+   "w": 1280,
+   "h": 850,
+   "title": "Library · list, other device out of reach",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
   }
  },
  "order": [
@@ -4769,7 +4779,8 @@
   "ImportDeviceRunning.dc.html",
   "ImportDeviceDone.dc.html",
   "ImportDeviceStopped.dc.html",
-  "WelcomeImportStopped.dc.html"
+  "WelcomeImportStopped.dc.html",
+  "LibraryOfflineList.dc.html"
  ],
  "notes": {
   "foundations": {

@@ -4,10 +4,12 @@ use ryn_view::library::device::DeviceMarks;
 
 use super::grid::{
     CELL_LINE, CELL_PAD_X, CELL_SIZE, MENU_AT_ROW, STAR_SIZE, STATUS_DOT_GAP, STATUS_SHAPE_GAP,
-    TableColumn, table_columns,
+    TableColumn, kept_title, table_columns,
 };
 use crate::library::book_menu::control_click;
 use crate::window::prelude::*;
+
+const KEPT_ICON_TOP: f32 = 3.5;
 
 impl LibraryWindow {
     pub(super) fn render_list_row(
@@ -53,6 +55,7 @@ impl LibraryWindow {
             .border_b_1()
             .border_color(c(colors.line))
             .cursor_pointer()
+            .relative()
             .when(picked, |d| {
                 d.debug_selector(move || format!("picked-row {}", id.0))
                     .bg(c(colors.sel))
@@ -80,7 +83,6 @@ impl LibraryWindow {
                         }
                     }),
                 )
-                .relative()
                 .children(
                     self.library_menu_at_book(t, id, cx)
                         .map(|spot| spot.bottom_0().left(px(MENU_AT_ROW))),
@@ -122,6 +124,9 @@ impl LibraryWindow {
                     ),
                 }),
         )
+        .when(self.state.row_away(row), |d| {
+            d.child(ui::away_wash(t).inset_0())
+        })
     }
 
     fn list_title_cell(
@@ -135,6 +140,8 @@ impl LibraryWindow {
         let id = row.id;
         let colors = &t.colors;
         let series = row.series_group.as_deref();
+        let kept = series.is_none() && self.state.book_kept(id);
+        let title = crate::fit::fit_text(title, 1);
         div()
             .flex_1()
             .min_w_0()
@@ -173,7 +180,11 @@ impl LibraryWindow {
                             .text_size(px(CELL_SIZE))
                             .line_height(px(CELL_LINE))
                             .overflow_hidden()
-                            .child(crate::fit::fit_text(title, 1)),
+                            .child(if kept {
+                                kept_title(t, id, title, KEPT_ICON_TOP).into_any_element()
+                            } else {
+                                title.into_any_element()
+                            }),
                     )
                     .children(second_line.map(|line| {
                         div()

@@ -9,6 +9,7 @@ use crate::library::book_menu::control_click;
 use crate::window::prelude::*;
 
 const KEPT_ICON_TOP: f32 = 2.;
+const KEPT_INDENT: f32 = 12. + 4.;
 const STRIP_STUB: f32 = 8.;
 pub(crate) const COLUMN_GAP: f32 = 24.0;
 pub(crate) const ROW_GAP: f32 = 28.0;
@@ -75,6 +76,7 @@ struct TableKey {
     device: bool,
     shown: usize,
     shapes: bool,
+    kept: bool,
 }
 
 fn head_text(query: &ryn_api::BookQuery, label: &str, key: Option<SortKey>) -> (String, bool) {
@@ -895,18 +897,8 @@ impl LibraryWindow {
                     .line_height(px(17.))
                     .font_weight(FontWeight(500.))
                     .when(kept, |d| {
-                        d.child(
-                            div()
-                                .relative()
-                                .child(
-                                    div().absolute().left_0().top(px(KEPT_ICON_TOP)).child(icon(
-                                        Icon::Download,
-                                        12.,
-                                        c(colors.accent_ink),
-                                    )),
-                                )
-                                .child(crate::fit::fit_text(row.title.clone(), 2).indent(12. + 4.)),
-                        )
+                        let title = crate::fit::fit_text(row.title.clone(), 2);
+                        d.child(kept_title(t, id, title, KEPT_ICON_TOP))
                     })
                     .when(!kept, |d| {
                         d.child(crate::fit::fit_text(row.title.clone(), 2))
@@ -1051,10 +1043,12 @@ impl LibraryWindow {
             device,
             shown,
             shapes,
+            kept: self.state.server.connection.shows_another_mac()
+                && !self.state.library.offline.is_empty(),
         };
         let naturals = match self.desk.table.take() {
             Some(table) if table.key == key => table.naturals,
-            _ => self.table_naturals(t, device, shown, shapes, window),
+            _ => self.table_naturals(t, key, window),
         };
         let widths = table::widths(width, naturals.in_width(width));
         self.desk.table = Some(TableColumns {
@@ -1064,14 +1058,14 @@ impl LibraryWindow {
         });
     }
 
-    fn table_naturals(
-        &self,
-        t: &Theme,
-        device: bool,
-        shown: usize,
-        shapes: bool,
-        window: &Window,
-    ) -> TableNaturals {
+    fn table_naturals(&self, t: &Theme, key: TableKey, window: &Window) -> TableNaturals {
+        let TableKey {
+            device,
+            shown,
+            shapes,
+            kept,
+            ..
+        } = key;
         let family = t.text.body.family;
         let body = CELL_SIZE;
         let query = &self.state.library.query;
@@ -1141,6 +1135,7 @@ impl LibraryWindow {
             12.,
             400.,
         );
+        let titles = titles + if kept { KEPT_INDENT } else { 0. };
         let title = TITLE_CHROME + titles.max(second_lines).min(TITLE_TEXT_MAX);
         let (title_head, title_part) = head(None);
         let mut whole = vec![Column::natural(title.max(title_head) + 2. * CELL_PAD_X)];
@@ -1353,6 +1348,20 @@ fn send_label_fits(window: &Window, t: &Theme, label: &str, room: f32) -> bool {
     let mut measure = |line: &str| ui::text_width(window, line, family, 12.5, 600.);
     let lines = crate::fit::fit_lines(label, room, SEND_LINES + 1, &mut measure);
     lines.len() <= SEND_LINES
+}
+
+pub(super) fn kept_title(t: &Theme, id: BookId, title: crate::fit::FitText, icon_top: f32) -> Div {
+    div()
+        .relative()
+        .child(
+            div()
+                .debug_selector(move || format!("kept-mark {}", id.0))
+                .absolute()
+                .left_0()
+                .top(px(icon_top))
+                .child(icon(Icon::Download, 12., c(t.colors.accent_ink))),
+        )
+        .child(title.indent(KEPT_INDENT))
 }
 
 fn device_badge(t: &Theme, book: BookId, label: &str) -> Stateful<Div> {
