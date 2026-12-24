@@ -216,6 +216,9 @@ fn entry_of(index: &Index, term: &str) -> Option<Entry> {
 }
 
 fn base(index: &Index, word: &str) -> String {
+    if POSSESSIVES.contains(&word.to_lowercase().as_str()) {
+        return word.to_owned();
+    }
     let base = bases(index, word)
         .into_iter()
         .next()
@@ -507,3 +510,7 @@ mod wordnet_two_bases_tests;
 #[cfg(test)]
 #[path = "wordnet_possessive_tests.rs"]
 mod wordnet_possessive_tests;
+
+#[cfg(test)]
+#[path = "wordnet_phrase_bases_tests.rs"]
+mod wordnet_phrase_bases_tests;

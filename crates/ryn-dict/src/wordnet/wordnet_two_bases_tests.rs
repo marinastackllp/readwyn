@@ -1,20 +1,12 @@
 use super::*;
 
-use crate::wordnet::test_files::lmf;
+use crate::wordnet::test_files::words_with_forms;
 
 fn installed(words: &[(&str, &str, Option<&str>)]) -> (tempfile::TempDir, WordNet) {
-    let mut body = String::new();
-    for (n, (word, pos, form)) in words.iter().enumerate() {
-        let form = form.map_or(String::new(), |f| format!(r#"<Form writtenForm="{f}"/>"#));
-        body.push_str(&format!(
-            r#"<LexicalEntry id="e{n}"><Lemma writtenForm="{word}" partOfSpeech="{pos}"/>{form}<Sense id="e{n}-1" synset="s"/></LexicalEntry>"#
-        ));
-    }
-    body.push_str(r#"<Synset id="s"><Definition>a sense of the test</Definition></Synset>"#);
     let dir = tempfile::tempdir().expect("a temporary folder");
     let dictionary = WordNet::new(dir.path());
     dictionary
-        .install(&mut lmf(&body).as_bytes())
+        .install(&mut words_with_forms(words).as_bytes())
         .expect("the install works");
     (dir, dictionary)
 }
