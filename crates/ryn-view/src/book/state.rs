@@ -406,7 +406,28 @@ impl BookState {
             ) => voice.as_ref().map(|v| v.id.as_str()),
             _ => None,
         };
-        Some((current != Some(picked.as_str())).then_some(picked))
+        let writes =
+            current != Some(picked.as_str()) || self.voice_that_narration_hides(book).is_some();
+        Some(writes.then_some(picked))
+    }
+
+    fn voice_that_narration_hides(&self, book: BookId) -> Option<&str> {
+        let detail = self.detail.as_ref().filter(|d| d.row.id == book)?;
+        crate::listen::model::voice_that_narration_hides(detail, self.audiobook_of(book)?)
+    }
+
+    pub fn audiobook_voice_over_narration(&self, book: BookId) -> Option<String> {
+        self.detail
+            .as_ref()
+            .filter(|detail| detail.row.id == book && detail.narrated)?;
+        match self.audiobook_of(book)? {
+            ryn_api::AudiobookState::Ready {
+                voice_id,
+                automatic: true,
+                ..
+            } => Some(voice_id.clone()),
+            _ => None,
+        }
     }
 
     pub fn close_highlights(&mut self) {
@@ -536,6 +557,13 @@ impl ViewState {
         if self.shows_book(&asked.target) {
             self.book.device_files = (Some(asked.target.book), files);
         }
+    }
+
+    pub fn voice_to_write_for_audiobook(&self, book: BookId) -> Option<String> {
+        self.book
+            .voice_that_narration_hides(book)
+            .filter(|_| self.is_admin())
+            .map(str::to_owned)
     }
 
     /// The page says the end of an audiobook only while it shows, so the toast says it on each

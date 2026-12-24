@@ -471,6 +471,60 @@ fn the_held_connection_runs_the_actions_of_each_sender() {
 }
 
 #[test]
+fn the_held_connection_types_a_text_as_it_is_and_runs_the_actions_after_it() {
+    let (address, rx) = start(Setup::default());
+    let dir = temp_dir("hold-text");
+    let socket = dir.join("vnc.sock");
+    let serve_socket = socket.clone();
+    let client = connect(&address, PASSWORD).unwrap();
+    thread::spawn(move || ryn_vnc::hold::serve(client, &serve_socket));
+    while !socket.exists() {
+        thread::sleep(Duration::from_millis(20));
+    }
+    drain(&rx);
+    let words = ["type", "a\nb\n", "type", "", "type", "\u{1f}", "key", "tab"];
+    assert_eq!(ryn_vnc::hold::send(&socket, &words).unwrap(), "ok");
+    let pressed: Vec<u32> = drain(&rx)
+        .into_iter()
+        .filter_map(|m| match m {
+            Message::Key { down: true, keysym } => Some(keysym),
+            _ => None,
+        })
+        .collect();
+    let keysym = |c| ryn_vnc::keys::character(c).keysym;
+    assert_eq!(
+        pressed,
+        [
+            keysym('a'),
+            0xff0d,
+            keysym('b'),
+            0xff0d,
+            keysym('\u{1f}'),
+            0xff09
+        ]
+    );
+}
+
+#[test]
+fn a_read_capture_whose_binary_stops_before_the_end_fails() {
+    let (address, _rx) = start(Setup::default());
+    let mut client = connect(&address, PASSWORD).unwrap();
+    let out = temp_dir("read-capture");
+    let started = std::time::SystemTime::UNIX_EPOCH;
+    let page = out.join("book-15.png");
+    let _ = std::fs::remove_file(&page);
+    let mut pages = |log: &str| {
+        let guest = |_: &str| Ok(log.to_owned());
+        ryn_vnc::read_capture::capture_pages(&guest, &mut client, &out, started, Duration::ZERO)
+    };
+    let log = "DISPLAY 4 3\nREADY 1 book@15 0 0 4 3\n";
+    let error = pages(&format!("{log}thread 'main' panicked\n")).unwrap_err();
+    assert!(error.to_string().contains("panicked"), "{error}");
+    assert!(page.exists());
+    pages(&format!("{log}DONE\n")).unwrap();
+}
+
+#[test]
 fn a_capture_after_an_event_shows_the_new_screen() {
     let (address, _rx) = start(Setup::default());
     let mut client = connect(&address, PASSWORD).unwrap();

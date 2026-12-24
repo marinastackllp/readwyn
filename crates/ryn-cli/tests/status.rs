@@ -1,3 +1,6 @@
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use ryn_api::Backend;
 use ryn_api::calls::PartialBackend;
 use ryn_api::{
     ApiError, ApiResult, ErrorKind, Job, JobId, JobKind, JobState, LibraryId, LibraryInfo,
@@ -34,7 +37,7 @@ impl PartialBackend for Fake {
     }
 }
 
-fn run(backend: &Fake, args: &[&str]) -> (i32, Option<Value>) {
+fn run(backend: &dyn Backend, args: &[&str]) -> (i32, Option<Value>) {
     let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -94,4 +97,74 @@ fn a_wait_that_reaches_its_limit_is_status_6() {
     let (code, error) = run(&Fake(None), &["job", "wait", "7", "--timeout", "-1"]);
     assert_eq!(code, 2);
     assert_eq!(kind(&error), "usage");
+}
+
+struct Compacting {
+    job: Job,
+    started: AtomicU32,
+}
+
+impl Compacting {
+    fn new(state: JobState, message: Option<&str>) -> Compacting {
+        let mut job = Job::running(JobId(7), JobKind::Compact, &LibraryId("lib".into()), 3);
+        job.state = state;
+        job.message = message.map(str::to_owned);
+        Compacting {
+            job,
+            started: AtomicU32::new(0),
+        }
+    }
+}
+
+impl PartialBackend for Compacting {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(vec![LibraryInfo {
+            id: LibraryId("lib".into()),
+            name: "Books".into(),
+            data_folder: std::path::PathBuf::new(),
+        }])
+    }
+
+    fn start_compact(&self, _: &LibraryId) -> ApiResult<Job> {
+        self.started.fetch_add(1, Ordering::SeqCst);
+        Ok(self.job.clone())
+    }
+
+    fn jobs(&self) -> ApiResult<Vec<Job>> {
+        Ok(vec![self.job.clone()])
+    }
+}
+
+#[test]
+fn a_wrong_timeout_starts_no_work() {
+    for timeout in ["10m", "-1", "nan", "inf"] {
+        let backend = Compacting::new(JobState::Running, None);
+        let (code, error) = run(&backend, &["library", "compact", "--timeout", timeout]);
+        assert_eq!(code, 2, "{timeout}");
+        assert_eq!(kind(&error), "usage", "{timeout}");
+        assert_eq!(backend.started.load(Ordering::SeqCst), 0, "{timeout}");
+    }
+}
+
+#[test]
+fn a_timeout_beyond_the_clock_is_a_usage_error() {
+    let (code, error) = run(&Fake(None), &["job", "wait", "7", "--timeout", "1e20"]);
+    assert_eq!(code, 2);
+    assert_eq!(kind(&error), "usage");
+}
+
+#[test]
+fn a_job_that_fails_fails_the_command_that_waits_for_it() {
+    let backend = Compacting::new(JobState::Failed, Some("disk full"));
+    for args in [&["job", "wait", "7"][..], &["library", "compact"]] {
+        let (code, error) = run(&backend, args);
+        assert_eq!(code, 1, "{args:?}");
+        assert_eq!(kind(&error), "other", "{args:?}");
+        let message = error.as_ref().unwrap()["error"]["message"]
+            .as_str()
+            .unwrap();
+        for part in ["job 7", "disk full"] {
+            assert!(message.contains(part), "{args:?}: {message}");
+        }
+    }
 }

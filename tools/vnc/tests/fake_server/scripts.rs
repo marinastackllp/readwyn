@@ -86,6 +86,15 @@ impl Host {
         self.dir.path().join(name)
     }
 
+    fn add_book(&self) {
+        fs::write(self.path("book.epub"), "").unwrap();
+        fs::write(
+            self.path("repo/target/ryn-convert-cache/runs/book.tsv"),
+            format!("book\t{}\n", self.path("book.epub").display()),
+        )
+        .unwrap();
+    }
+
     fn old_png(&self, name: &str) {
         let path = self.path("out").join(name);
         image::RgbImage::from_pixel(4, 3, image::Rgb([9, 9, 9]))
@@ -99,15 +108,20 @@ impl Host {
             .unwrap();
     }
 
-    fn run(&self, script: &str, command: &str, client: &Path, screens: &str) -> Output {
-        Command::new(self.path(&format!("repo/tools/{script}")))
-            .arg(command)
-            .arg(self.path("out"))
+    fn command(&self, script: &str, command: &str) -> Command {
+        let mut run = Command::new(self.path(&format!("repo/tools/{script}")));
+        run.arg(command)
             .env_clear()
             .env("PATH", std::env::var("PATH").unwrap())
             .env("HOME", self.path("home"))
             .env("TMPDIR", self.path("tmp"))
-            .env("DC_LEASE_READWYN_MACOS", "readwyn-vm")
+            .env("DC_LEASE_READWYN_MACOS", "readwyn-vm");
+        run
+    }
+
+    fn run(&self, script: &str, command: &str, client: &Path, screens: &str) -> Output {
+        self.command(script, command)
+            .arg(self.path("out"))
             .env("VNC_CLIENT", client)
             .env("THEMES", "light")
             .env("SCREENS", screens)
@@ -150,12 +164,7 @@ fn a_new_read_capture_replaces_the_page_of_an_earlier_run() {
     let Some(host) = Host::new(&server) else {
         return;
     };
-    fs::write(host.path("book.epub"), "").unwrap();
-    fs::write(
-        host.path("repo/target/ryn-convert-cache/runs/book.tsv"),
-        format!("book\t{}\n", host.path("book.epub").display()),
-    )
-    .unwrap();
+    host.add_book();
     host.old_png("book-15.png");
     host.old_png("earlier-15.png");
 
@@ -224,4 +233,68 @@ fn a_macos_capture_of_the_3d_library_has_its_materials() {
         .unwrap_or_else(|| panic!("no folder of the materials: {setenv}"));
     let calls = fs::read_to_string(host.path("home/calls")).unwrap();
     assert!(calls.contains(&format!("tar -C {folder} -xf -")), "{calls}");
+}
+
+#[test]
+fn a_relay_that_does_not_start_fails_and_shows_its_message() {
+    let Some(host) = Host::new("127.0.0.1:1") else {
+        return;
+    };
+    fs::create_dir_all(host.path("repo/target/release")).unwrap();
+    for (name, text) in [
+        (
+            "home/.local/bin/ifconfig",
+            "#!/bin/sh\necho 'inet 192.168.64.1 netmask'\n",
+        ),
+        (
+            "home/.local/bin/sleep",
+            "#!/bin/sh\nwhile [ ! -e \"$HOME/started\" ]; do /bin/sleep 0.01; done\n[ ! -e \"$HOME/refuse\" ] || exec /bin/sleep \"$@\"\n",
+        ),
+        (
+            "repo/target/release/ryn-vm-relay",
+            "#!/bin/sh\ntouch \"$HOME/started\"\n[ -e \"$HOME/refuse\" ] || exec /bin/sleep 60\necho 'relay: refused' >&2\nexit 1\n",
+        ),
+    ] {
+        ryn_test_rules::script::write(&host.path(name), text);
+    }
+    let relay = |port: &str| {
+        host.command("readwyn-vm", "relay")
+            .arg(port)
+            .output()
+            .unwrap()
+    };
+
+    let output = relay("7314");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(stdout.contains("192.168.64.1:7314"), "{output:?}");
+    assert!(relay("stop").status.success());
+
+    fs::remove_file(host.path("home/started")).unwrap();
+    fs::write(host.path("home/refuse"), "").unwrap();
+    let output = relay("7314");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(stderr.contains("relay: refused"), "{output:?}");
+}
+
+#[test]
+fn a_read_capture_fails_if_no_attempt_reaches_the_end() {
+    let Some(host) = Host::new("127.0.0.1:1") else {
+        return;
+    };
+    host.add_book();
+    let client = host.path("home/.local/bin/client");
+    ryn_test_rules::script::write(
+        &client,
+        "#!/bin/sh\necho >>\"$HOME/attempts\"\n[ $(wc -l <\"$HOME/attempts\") -gt $(cat \"$HOME/failures\") ]\n",
+    );
+    for (failures, attempts, status) in [("1", 2, 0), ("9", 5, 1)] {
+        let _ = fs::remove_file(host.path("home/attempts"));
+        fs::write(host.path("home/failures"), failures).unwrap();
+        let output = host.run("readwyn-vm", "read-capture", &client, "");
+        assert_eq!(output.status.code(), Some(status), "{output:?}");
+        let ran = fs::read_to_string(host.path("home/attempts")).unwrap();
+        assert_eq!(ran.lines().count(), attempts, "{output:?}");
+    }
 }

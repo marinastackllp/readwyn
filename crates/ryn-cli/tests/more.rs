@@ -2,8 +2,14 @@ mod common;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{Home, moby, path};
+use ryn_api::calls::{BookCalls, DetailCalls, LibraryCalls, PartialBackend};
+use ryn_api::{
+    ApiResult, AudiobookState, BookDetail, BookEdit, BookId, Connection, EditReport, Level,
+    LibraryId, LibraryInfo, Target, VoiceOption, VoiceQuality,
+};
 use serde_json::json;
 
 fn lantern() -> Option<PathBuf> {
@@ -114,6 +120,98 @@ fn the_audiobook_of_a_book_has_its_state() {
     let state = home.run(&["audiobook", &book]).json();
     assert!(state["audiobook"]["none"].is_object(), "{state}");
     assert_eq!(home.run(&["audiobook", "remove", &book]).code, 2);
+}
+
+struct OneVoice {
+    home: Home,
+    level: Level,
+    created: AtomicUsize,
+}
+
+impl PartialBackend for OneVoice {
+    fn connection(&self) -> ApiResult<Connection> {
+        Ok(Connection {
+            target: Target::AnotherMac {
+                address: "192.168.1.20:7313".into(),
+            },
+            level: Some(self.level),
+            ..Connection::this_mac("Study")
+        })
+    }
+
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        self.home.core.libraries()
+    }
+
+    fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        self.home.core.book(library, book)
+    }
+
+    fn edit_details(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        edit: &BookEdit,
+    ) -> ApiResult<EditReport> {
+        self.home.core.edit_details(library, book, edit)
+    }
+
+    fn audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<AudiobookState> {
+        let heart = VoiceOption {
+            id: "natural-heart".into(),
+            name: "Heart".into(),
+            tag: "en-US".into(),
+            accent: "American".into(),
+            quality: VoiceQuality::Natural,
+            pack: "natural".into(),
+            ready: true,
+            prepares_ahead: true,
+        };
+        Ok(AudiobookState::None {
+            voice: Some(heart.clone()),
+            voices: vec![heart],
+            automatic: true,
+            kept: None,
+        })
+    }
+
+    fn create_audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.created.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+#[test]
+fn an_audiobook_of_a_narrated_book_makes_its_voice_the_voice_of_the_book() {
+    use ryn_fixtures::narration::{self, Voice};
+    for (narrated, level, chosen) in [
+        (true, Level::Admin, Some("natural-heart")),
+        (true, Level::Reading, None),
+        (false, Level::Admin, None),
+    ] {
+        let home = Home::new();
+        let book = if narrated {
+            let file = home.dir.path().join("night-crossing.epub");
+            std::fs::write(&file, narration::epub(&Voice::Tone).unwrap()).unwrap();
+            let added = home.run(&["book", "add", path(&file)]).json();
+            added["added"][0].as_u64().unwrap()
+        } else {
+            home.add(&moby())
+        };
+        let backend = OneVoice {
+            home,
+            level,
+            created: AtomicUsize::new(0),
+        };
+        let args = ["audiobook", "create", &book.to_string(), "--no-wait"];
+        let run = common::run_on(&backend, &ryn_cli::Env::default(), &args);
+        assert_eq!(run.code, 0, "{}", run.stderr);
+        assert_eq!(backend.created.load(Ordering::SeqCst), 1);
+        let core = &backend.home.core;
+        let library = &core.libraries().unwrap()[0].id;
+        let voice = core.book(library, BookId(book)).unwrap().voice;
+        assert_eq!(voice.chosen.as_deref(), chosen, "{narrated} {level:?}");
+    }
 }
 
 #[test]

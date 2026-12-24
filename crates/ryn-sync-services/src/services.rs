@@ -20,25 +20,6 @@ pub fn default_sync_services(
     ))]
 }
 
-pub fn load_developer_keys(
-    sync_services: &[Arc<dyn ryn_sync::SyncService>],
-    secrets: &dyn SecretStore,
-) -> HashSet<&'static str> {
-    let mut unread = HashSet::new();
-    for service in sync_services {
-        match saved_developer_key(secrets, service.as_ref()) {
-            Ok(Some(key)) => {
-                service.use_saved_key(Some(key));
-            }
-            Ok(None) => {}
-            Err(_) => {
-                unread.insert(service.id());
-            }
-        }
-    }
-    unread
-}
-
 fn saved_developer_key(
     secrets: &dyn SecretStore,
     service: &dyn ryn_sync::SyncService,
@@ -77,12 +58,19 @@ pub(crate) fn read_saved_key(
     }
     let saved = saved_developer_key(host.secrets(), service).map_err(ApiError::other)?;
     let mut unread = host.sync_fields().unread_keys.lock();
-    if unread.remove(service.id())
-        && let Some(key) = saved
-    {
-        service.use_saved_key(Some(key));
+    if unread.remove(service.id()) {
+        service.use_saved_key(saved);
     }
     Ok(())
+}
+
+/// Another process can change the saved keys while it holds the libraries.
+pub fn read_saved_keys_again(host: &dyn SyncHost) {
+    *host.sync_fields().unread_keys.lock() = ids(host.sync_services());
+}
+
+pub(crate) fn ids(services: &[Arc<dyn ryn_sync::SyncService>]) -> HashSet<&'static str> {
+    services.iter().map(|service| service.id()).collect()
 }
 
 pub(crate) fn config_fault<'a>(

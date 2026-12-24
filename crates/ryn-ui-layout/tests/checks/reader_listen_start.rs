@@ -49,6 +49,36 @@ fn listen_of_the_book_menu_starts_at_the_reading_position() {
 }
 
 #[test]
+fn listen_in_the_reader_asks_for_the_audiobook_of_a_narrated_book_that_the_user_can_only_read() {
+    let chapter = chapter(PROSE, 4, vec![]);
+    let mut narrated = detail(row(1, "Middlemarch", &["George Eliot"]));
+    narrated.narrated = true;
+    let mut fake = Fake::new(vec![narrated]);
+    fake.reader = Some((reader_book("Middlemarch", &chapter, 0), chapter));
+    fake.connection = crate::listen::another_mac_to_read();
+    let (listens, edits) = (fake.listens.clone(), fake.edits.clone());
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, _, cx| {
+        let target = v.state.book_target().expect("the book is on screen");
+        let ready = AudiobookState::Ready {
+            bytes: 290_000_000,
+            voice: "Heart".into(),
+            voice_id: "natural-heart".into(),
+            book_voice: Some(natural_voice("natural-heart", "Heart", "American")),
+            automatic: true,
+        };
+        v.state.apply_audiobook(&target, ready);
+        cx.notify();
+    });
+    click_on(vcx, "audiobook-listen");
+    let asked = listens.lock().unwrap().last().map(|l| l.voice.clone());
+    assert_eq!(asked, Some(Some("natural-heart".to_owned())));
+    assert!(edits.lock().unwrap().is_empty());
+}
+
+#[test]
 fn a_book_opened_to_read_after_a_listen_that_failed_does_not_listen() {
     for from_the_audiobook in [false, true] {
         let chapter = chapter(PROSE, 4, vec![]);
@@ -67,6 +97,7 @@ fn a_book_opened_to_read_after_a_listen_that_failed_does_not_listen() {
                 let ready = AudiobookState::Ready {
                     bytes: 290_000_000,
                     voice: "natural-heart".into(),
+                    voice_id: "natural-heart".into(),
                     book_voice: None,
                     automatic: false,
                 };

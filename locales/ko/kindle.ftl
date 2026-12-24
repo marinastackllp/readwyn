@@ -17,6 +17,7 @@ kindle-lacks-colours = Kindle 하이라이트에는 { -brand-name }이 읽을 �
 kindle-lacks-modern-colours = Kindle은 소프트웨어 5.18.1부터 하이라이트의 색상을 보관합니다. 노란색, 분홍색, 파란색 및 초록색 하이라이트는 그 색상 그대로 반영됩니다. 다른 하이라이트는 노란색으로 반영되며, { -brand-name }에서 지정한 색상은 유지되고, Kindle로는 색상을 보내지 않습니다.
 kindle-lacks-classic-highlights = Kindle 펌웨어 1~4의 주석 데이터 파일에 레코드를 추가하는 방법은 공개된 문서가 없으며, 파일이 손상되면 Kindle 자체의 메모가 사라집니다.
 kindle-lacks-classic-words = Kindle 펌웨어 1~4에는 Vocabulary Builder가 없습니다.
+kindle-lacks-early-words = 5.4.2 이전의 Kindle 펌웨어에는 Vocabulary Builder가 없습니다.
 kindle-lacks-unknown = 이 Kindle은 아직 책을 연 적이 없으므로 { -brand-name }은 이 Kindle이 어떤 파일을 보관하는지 알 수 없습니다.
 kindle-lacks-modern-highlights = Kindle 펌웨어 5가 MOBI 책에서 사용하는 위치는 공개된 문서가 없으며, Kindle은 자체 주석 데이터를 Amazon으로 보냅니다.
 kindle-lacks-modern-words = Kindle의 Vocabulary Builder에 단어를 추가하는 방법은 공개된 문서가 없습니다.

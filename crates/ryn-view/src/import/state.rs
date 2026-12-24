@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ryn_api::{
     AddReport, ApiResult, BookId, CalibreBook, CalibreScan, ConnectedMacs, Connection, FileCheck,
-    ImportInto, Job, LibraryId, LibraryInfo, PendingChanges, UnseenImports,
+    ImportInto, Job, LibraryId, LibraryInfo, UnseenImports,
 };
 
 use super::drop::{self as drops, DropView};
@@ -412,7 +412,7 @@ pub struct JobsFound {
     pub jobs_of: Option<Connection>,
     pub app_jobs: Option<Vec<Job>>,
     pub this_mac: Option<Vec<LibraryInfo>>,
-    pub pending: Option<PendingChanges>,
+    pub pending: Option<library::QueueFound>,
     pub macs: Option<ConnectedMacs>,
     pub unseen_imports: Option<UnseenImports>,
 }
@@ -634,13 +634,7 @@ impl ViewState {
             }
         }
         if let Some(pending) = pending {
-            let extras = &mut self.library.extras;
-            let peak = library::pending_peak(extras.pending_peak, &pending);
-            if pending != extras.pending || peak != extras.pending_peak {
-                extras.pending = pending;
-                extras.pending_peak = peak;
-                applied.changed = true;
-            }
+            applied.changed |= self.library.extras.apply_queue(pending);
         }
         if let Some(macs) = macs
             && macs != self.server.macs

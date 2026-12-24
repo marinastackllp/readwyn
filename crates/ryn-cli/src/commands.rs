@@ -3,9 +3,9 @@ use std::str::FromStr;
 use std::time::{Duration, Instant};
 
 use ryn_api::calls::Backend;
-use ryn_api::{BookId, Job, JobId, JobState, LibraryInfo};
+use ryn_api::{ApiError, BookId, Job, JobId, JobState, LibraryInfo};
 
-use crate::args::{Call, GLOBAL};
+use crate::args::{self, Action, Call, GLOBAL};
 use crate::{
     CliError, CliResult, Env, Output, PROGRAM, books, comics, complete, details, devices, extras,
     health, other, reading, remote, smart,
@@ -189,7 +189,7 @@ impl<'a> Ctx<'a> {
         self.value(name).map(book_id).transpose()
     }
 
-    pub fn timeout(&self) -> CliResult<Option<Duration>> {
+    pub fn deadline(&self) -> CliResult<Option<Instant>> {
         let Some(seconds) = self.number::<f64>("--timeout")? else {
             return Ok(None);
         };
@@ -198,7 +198,11 @@ impl<'a> Ctx<'a> {
                 "--timeout takes a number of seconds, 0 or more",
             ));
         }
-        Ok(Some(Duration::from_secs_f64(seconds)))
+        Duration::try_from_secs_f64(seconds)
+            .ok()
+            .and_then(|limit| Instant::now().checked_add(limit))
+            .map(Some)
+            .ok_or_else(|| CliError::usage(format!("--timeout {seconds} is too many seconds")))
     }
 
     pub fn wait_for<T>(
@@ -206,7 +210,7 @@ impl<'a> Ctx<'a> {
         again: &str,
         mut step: impl FnMut() -> CliResult<Waited<T>>,
     ) -> CliResult<T> {
-        let deadline = self.timeout()?.map(|limit| Instant::now() + limit);
+        let deadline = self.deadline()?;
         let mut shown = false;
         loop {
             let line = match step() {
@@ -254,8 +258,13 @@ impl<'a> Ctx<'a> {
                 .into_iter()
                 .find(|j| j.id == id)
                 .ok_or_else(|| CliError::not_found(format!("no job {}", id.0)))?;
-            if job.state != JobState::Running {
-                return Ok(Waited::Done(job));
+            match job.state {
+                JobState::Running => {}
+                JobState::Failed => {
+                    let why = job.message.map(|m| format!(": {m}")).unwrap_or_default();
+                    return Err(ApiError::other(format!("job {} failed{why}", id.0)).into());
+                }
+                _ => return Ok(Waited::Done(job)),
             }
             let kind = crate::json::value(&job.kind);
             let kind = kind.as_str().unwrap_or("job");
@@ -760,7 +769,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["audiobook", "create"],
         args: "ID",
-        summary: "Creates the audiobook of a book with the voice of the book, and waits until it is ready.",
+        summary: "Creates the audiobook of a book with the voice of the book, and waits until it is ready. If the book has its own narration and no chosen voice, the voice of the audiobook becomes the voice of the book.",
         options: &[WAIT_WORK, TIMEOUT_WORK],
         run: extras::audiobook_create,
     },
@@ -1575,7 +1584,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["offline", "clear"],
         args: "",
-        summary: "Removes every copy that this computer keeps.",
+        summary: "Removes every copy that this computer keeps of the books of the other computer that Readwyn shows.",
         options: &[YES],
         run: remote::offline_clear,
     },
@@ -1587,22 +1596,19 @@ pub(crate) fn is_group(word: &str) -> bool {
         .any(|c| c.path.len() == 2 && c.path[0] == word)
 }
 
-pub(crate) fn needs_no_library(args: &[String]) -> bool {
-    let first = args.iter().find(|a| !a.starts_with('-'));
-    match first.map(String::as_str) {
-        None | Some("help" | "version" | "completions") => true,
-        Some(_) => args.iter().any(|a| a == "--help" || a == "-h"),
+fn command_of(args: &[String]) -> Option<&'static Command> {
+    match args::parse(args).ok()?.action {
+        Action::Run(call) => Some(call.command),
+        Action::Help(_) => None,
     }
 }
 
+pub(crate) fn needs_no_library(args: &[String]) -> bool {
+    command_of(args).is_none_or(|c| matches!(c.path, ["version" | "completions"]))
+}
+
 pub(crate) fn stops_the_host(args: &[String]) -> bool {
-    let words: Vec<&str> = args
-        .iter()
-        .filter(|a| !a.starts_with('-'))
-        .take(2)
-        .map(String::as_str)
-        .collect();
-    words == ["host", "stop"]
+    command_of(args).is_some_and(|c| c.path == ["host", "stop"])
 }
 
 pub(crate) fn overview() -> String {

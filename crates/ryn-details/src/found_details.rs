@@ -24,6 +24,8 @@ struct Run {
     found: FoundDetails,
 }
 
+type BooksToLookAt = Arc<Vec<(BookId, Vec<DetailField>)>>;
+
 #[derive(Default)]
 pub(crate) struct Runs(Mutex<HashMap<JobId, Arc<Mutex<Run>>>>);
 
@@ -285,6 +287,10 @@ impl dyn DetailsHost + '_ {
         found: FoundDetails,
     ) -> ApiResult<()> {
         let job = slot.snapshot();
+        if job.state != JobState::Running {
+            self.keep_details_run(&slot, books, found);
+            return Ok(());
+        }
         let library = job.library.clone();
         let context = Context {
             store: self.store(&library)?,
@@ -293,8 +299,23 @@ impl dyn DetailsHost + '_ {
             thumbs: self.paths().cover_thumbs(&library, crate::covers::GRID),
             detail: self.detail_reader(),
         };
+        let (books, found) = self.keep_details_run(&slot, books, found);
+        let start = job.done as usize;
+        crate::jobs::spawn("ryn-fetch-details", slot, move |slot| {
+            run(slot, &context, &books, start, &found)
+        })?;
+        Ok(())
+    }
+
+    fn keep_details_run(
+        &self,
+        slot: &Arc<Slot>,
+        books: Vec<(BookId, Vec<DetailField>)>,
+        found: FoundDetails,
+    ) -> (BooksToLookAt, Arc<Mutex<Run>>) {
+        let job = slot.snapshot();
         let found = Arc::new(Mutex::new(Run {
-            library,
+            library: job.library,
             found: FoundDetails {
                 job: Some(job.id),
                 ..found
@@ -314,11 +335,7 @@ impl dyn DetailsHost + '_ {
                 found: found.lock().found.clone(),
             }
         });
-        let start = job.done as usize;
-        crate::jobs::spawn("ryn-fetch-details", slot, move |slot| {
-            run(slot, &context, &books, start, &found)
-        })?;
-        Ok(())
+        (books, found)
     }
 
     fn details_run(&self, job: JobId) -> ApiResult<Arc<Mutex<Run>>> {

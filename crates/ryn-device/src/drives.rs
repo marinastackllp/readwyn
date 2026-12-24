@@ -31,7 +31,7 @@ pub fn mounts(mount_roots: &[PathBuf]) -> Vec<Mount> {
     let found: Vec<Mount> = mount_roots
         .iter()
         .filter(|root| resolved.insert(root.canonicalize().unwrap_or_else(|_| (*root).clone())))
-        .filter_map(|root| std::fs::read_dir(root).ok())
+        .filter_map(|root| crate::files::read_folder(root).ok())
         .flat_map(|entries| entries.filter_map(|e| e.ok()).map(|e| e.path()))
         .map(Mount::of_folder)
         .collect();

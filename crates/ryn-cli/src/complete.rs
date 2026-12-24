@@ -158,7 +158,7 @@ struct Wanted<'a> {
 impl Wanted<'_> {
     fn find(self, libraries: &[LibraryInfo]) -> CliResult<LibraryId> {
         let library = match (self.line, self.variable) {
-            // fish gives the value of the word, the other shells give the word as typed.
+            // fish and PowerShell give the value of the word, bash and zsh give the word as typed.
             (Some(word), _) => find_library(libraries, word)
                 .or_else(|_| find_library(libraries, &unquoted(word)))?,
             (None, Some(name)) => find_library(libraries, name)?,
@@ -200,7 +200,9 @@ fn plan(words: &[String]) -> Plan {
         plan.fixed = first_words("");
         return plan;
     };
-    plan.current = current.clone();
+    // Before 7.3, PowerShell drops an empty argument, so its script sends two quotes.
+    let current = if current == "\"\"" { "" } else { current };
+    plan.current = current.to_owned();
     let mut positional: Vec<&str> = Vec::new();
     let mut value_of: Option<&str> = None;
     for word in before {
@@ -258,7 +260,7 @@ fn plan(words: &[String]) -> Plan {
             COMMANDS
                 .iter()
                 .filter(|c| c.path.len() == 2 && c.path[0] == positional[0])
-                .filter(|c| c.path[1].starts_with(current.as_str()))
+                .filter(|c| c.path[1].starts_with(current))
                 .map(|c| Candidate::described(c.path[1], c.summary)),
         );
     }
@@ -288,7 +290,12 @@ pub(crate) fn candidates(
     };
     let mut found = plan.fixed;
     for kind in plan.kinds {
-        found.extend(values(kind, &plan.current, library, backend));
+        let mut matches = values(kind, &plan.current, library, backend);
+        let value = unquoted(&plan.current);
+        if matches.is_empty() && value != plan.current {
+            matches = values(kind, &value, library, backend);
+        }
+        found.extend(matches);
     }
     found
 }
@@ -302,7 +309,7 @@ fn find(positional: &[&str]) -> Option<&'static Command> {
         .max_by_key(|c| c.path.len())
 }
 
-fn takes_value(name: &str) -> bool {
+pub(crate) fn takes_value(name: &str) -> bool {
     COMMANDS
         .iter()
         .flat_map(|c| c.options.iter())
@@ -524,10 +531,26 @@ fn script(shell: &str) -> Option<String> {
         "bash" => {
             r#"# The completion of readwyn-cli for bash: eval "$(readwyn-cli completions bash)"
 _readwyn_cli() {
-    local line
+    local line char word=${COMP_WORDS[COMP_CWORD]}
+    local open=${word%"$2"}
     COMPREPLY=()
+    # bash replaces only the text after an open quote.
+    [[ $open == *[\"\']* && $open != [\"\'] ]] && return
     while IFS= read -r line; do
-        COMPREPLY+=("${line%%$'\t'*}")
+        line=${line%%$'\t'*}
+        case $open in
+            \') line=${line//\'/\'\\\'\'} ;;
+            \")
+                for char in '\' '"' '$' '`'; do line=${line//"$char"/"\\$char"}; done
+                line=${line//'!'/'"\!"'} ;;
+            *)
+                for char in '\' ' ' '"' "'" '$' '`' '&' '|' ';' '(' ')' '<' '>' '*' '?' '[' ']' '{' '}' '!' '#' '~' '^' '=' ':'; do
+                    line=${line//"$char"/"\\$char"}
+                done ;;
+        esac
+        # bash adds no closing quote to a word that ends with the quote.
+        [[ $open == [\"\'] && $line == *"$open" ]] && line+=$open
+        COMPREPLY+=("$line")
     done < <(PROGRAM __complete "${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null)
 }
 complete -o default -F _readwyn_cli PROGRAM
@@ -558,12 +581,17 @@ complete -c PROGRAM -f -a '(PROGRAM __complete (commandline -opc)[2..-1] (comman
             r#"# The completion of readwyn-cli for PowerShell: readwyn-cli completions powershell | Out-String | Invoke-Expression
 Register-ArgumentCompleter -Native -CommandName PROGRAM -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
-    $words = @($commandAst.CommandElements | Select-Object -Skip 1 | ForEach-Object { $_.ToString() })
-    if ($wordToComplete -eq '') { $words += '""' }
+    $words = @($commandAst.CommandElements | Select-Object -Skip 1 | ForEach-Object {
+        if ($_ -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $_.Value } else { $_.ToString() }
+    })
+    if ($wordToComplete -eq '') { $words += '' }
+    $words = @($words -replace '^$', '""')
     & PROGRAM __complete @words 2>$null | ForEach-Object {
         $value, $description = $_ -split "`t", 2
         if (-not $description) { $description = $value }
-        [System.Management.Automation.CompletionResult]::new($value, "$value  $description", 'ParameterValue', $description)
+        # PowerShell takes each of the quotes U+2018 to U+201B as a single quote.
+        $text = if ($value -match '^[\w./\\:-]+$') { $value } else { "'" + ($value -replace "['\u2018-\u201b]", '$0$0') + "'" }
+        [System.Management.Automation.CompletionResult]::new($text, "$value  $description", 'ParameterValue', $description)
     }
 }
 "#

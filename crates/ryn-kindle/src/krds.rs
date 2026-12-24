@@ -237,7 +237,7 @@ pub fn byte_offset(position: &str) -> Option<u64> {
 }
 
 fn all_with_checked(sdr: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, KindleError> {
-    let entries = match fs::read_dir(sdr) {
+    let entries = match ryn_device::files::read_folder(sdr) {
         Ok(entries) => entries,
         Err(e) => {
             crate::no_data::<()>(e).map_err(crate::read_error(sdr))?;
@@ -248,9 +248,7 @@ fn all_with_checked(sdr: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, Kin
     for entry in entries {
         match entry {
             Ok(entry) => found.push(entry.path()),
-            Err(e) => {
-                crate::no_data::<()>(e).map_err(crate::read_error(sdr))?;
-            }
+            Err(e) => crate::listing_error(sdr, e)?,
         }
     }
     let mut files: Vec<PathBuf> = found
@@ -357,7 +355,10 @@ fn sdr_folder_in(file: &Path, folders: &FatFolders) -> Option<Beside> {
     sdr_folder_checked_in(file, folders).ok().flatten()
 }
 
-fn sdr_folder_checked_in(file: &Path, folders: &FatFolders) -> Result<Option<Beside>, KindleError> {
+pub(crate) fn sdr_folder_checked_in(
+    file: &Path,
+    folders: &FatFolders,
+) -> Result<Option<Beside>, KindleError> {
     Ok(
         crate::beside_checked(file, "sdr", crate::Form::Short, folders)?
             .filter(|sdr| fs::symlink_metadata(&sdr.path).is_ok_and(|m| m.is_dir())),
@@ -475,11 +476,12 @@ pub(crate) fn unplaced_book_state_in(
             }
         }
     }
+    let protected = header.is_some_and(|h| h.protected);
     Ok(Some(BookState {
         last_read: lpr.as_ref().and_then(|(p, _)| byte_offset(p)),
         at: lpr.and_then(|(_, t)| t).or_else(|| file_time(&first)),
+        unread_highlights: unread_highlights || (protected && !found.is_empty()),
         annotations: found,
-        unread_highlights,
     }))
 }
 

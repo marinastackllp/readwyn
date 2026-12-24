@@ -190,9 +190,13 @@ fn a_check_reads_the_state_of_the_window() {
 #[test]
 fn try_again_tells_only_about_a_mac_that_cannot_be_reached() {
     let mut state = ViewState::default();
-    state.apply_try_again(&another_mac(LinkState::Connected));
+    let tried = |link| TriedAgain {
+        connection: another_mac(link),
+        pending: None,
+    };
+    state.apply_try_again(tried(LinkState::Connected));
     assert_eq!(state.notices.message, None);
-    state.apply_try_again(&another_mac(LinkState::Unreachable));
+    state.apply_try_again(tried(LinkState::Unreachable));
     assert_eq!(
         state.notices.message.as_deref(),
         Some("Can’t reach Other. Check that Other is on, then try again.")
@@ -434,6 +438,7 @@ fn poll(version: Option<SeenVersion>) -> ServerPoll {
         gone: None,
         refused: Vec::new(),
         dictionaries: None,
+        pending: None,
     }
 }
 
@@ -521,6 +526,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
             gone: None,
             refused: Vec::new(),
             dictionaries: None,
+            pending: None,
         },
         false,
         started,
@@ -552,6 +558,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
             gone: None,
             refused: Vec::new(),
             dictionaries: None,
+            pending: None,
         },
         false,
         started,

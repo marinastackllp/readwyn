@@ -18,7 +18,7 @@ mod goodreads_import;
 mod services;
 mod sync;
 
-pub use services::{default_sync_services, load_developer_keys};
+pub use services::{default_sync_services, read_saved_keys_again};
 
 pub struct SyncFields {
     /// Held for each change of a started connection in the secret store.
@@ -28,10 +28,10 @@ pub struct SyncFields {
 }
 
 impl SyncFields {
-    pub fn new(unread_keys: HashSet<&'static str>) -> SyncFields {
+    pub fn new(services: &[Arc<dyn SyncService>]) -> SyncFields {
         SyncFields {
             pending_auth: Mutex::new(()),
-            unread_keys: Mutex::new(unread_keys),
+            unread_keys: Mutex::new(services::ids(services)),
             config_fault: None,
         }
     }

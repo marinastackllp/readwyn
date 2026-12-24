@@ -1,12 +1,15 @@
 #![cfg(target_os = "linux")]
 
+use std::ffi::OsStr;
 use std::io::{Read, Write};
-use std::os::unix::net::UnixListener;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use ryn_core::config::Paths;
+use ryn_test_rules::dbus::Bus;
 
 fn readwyn(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_readwyn"));
@@ -51,9 +54,10 @@ fn a_background_server_that_cannot_start_ends_with_status_0_and_logs_why() {
     assert!(log.contains("Readwyn server could not start"), "{log}");
 }
 
-fn the_start_fails_with_its_alert(home: &Path, display: &[(&str, &Path)]) {
+fn the_start_fails_with_its_alert(home: &Path, display: &[(&str, &Path)], books: &[&OsStr]) {
     let mut command = readwyn(home);
     command
+        .args(books)
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("WAYLAND_SOCKET")
         .env_remove("DISPLAY")
@@ -105,6 +109,7 @@ fn without_a_graphics_driver_the_start_gives_its_alert_and_no_crash_report() {
             ("VK_DRIVER_FILES", no_driver),
             ("VK_ICD_FILENAMES", no_driver),
         ],
+        &[],
     );
 }
 
@@ -116,6 +121,97 @@ fn a_display_that_does_not_answer_gives_the_alert_and_no_crash_report() {
         ("WAYLAND_DISPLAY", nothing.as_path()),
         ("DISPLAY", Path::new(":59999")),
     ] {
-        the_start_fails_with_its_alert(home.path(), &[display]);
+        the_start_fails_with_its_alert(home.path(), &[display], &[]);
     }
+}
+
+#[test]
+fn a_book_whose_file_name_is_not_unicode_goes_through_the_start_of_the_app() {
+    let home = tempfile::tempdir().unwrap();
+    let nothing = home.path().join("nothing");
+    the_start_fails_with_its_alert(
+        home.path(),
+        &[("WAYLAND_DISPLAY", &nothing)],
+        &[OsStr::from_bytes(b"caf\xe9.epub")],
+    );
+}
+
+const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
+
+#[test]
+fn the_alert_of_a_failed_start_stays_until_the_user_closes_it() {
+    use futures_lite::StreamExt;
+
+    const ID: u32 = 7;
+    let home = tempfile::tempdir().unwrap();
+    let Some(bus) = Bus::start(home.path()) else {
+        ryn_test_rules::skip("dbus-daemon is missing: the test does not run");
+        return;
+    };
+    let app_support = Paths::for_home(home.path()).app_support;
+    zbus::block_on(async {
+        let desktop = zbus::connection::Builder::address(bus.address.as_str())
+            .unwrap()
+            .build()
+            .await
+            .unwrap();
+        let mut calls = zbus::MessageStream::from(&desktop);
+        desktop.request_name(NOTIFICATIONS).await.unwrap();
+        let mut app = readwyn(home.path())
+            .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+            .env_remove("WAYLAND_SOCKET")
+            .env_remove("ZED_HEADLESS")
+            .env("WAYLAND_DISPLAY", home.path().join("nothing"))
+            .env("XDG_RUNTIME_DIR", home.path())
+            .spawn()
+            .unwrap();
+        let notify = loop {
+            let call = calls.next().await.unwrap().unwrap();
+            let header = call.header();
+            if header.member().is_some_and(|member| member == "Notify") {
+                break call;
+            }
+        };
+        let sender = notify.header().sender().unwrap().to_owned();
+        desktop.reply(&notify.header(), &ID).await.unwrap();
+
+        std::thread::sleep(Duration::from_secs(1));
+        let names = zbus::fdo::DBusProxy::new(&desktop).await.unwrap();
+        let connected = names.name_has_owner(sender.into()).await.unwrap();
+        assert!(connected, "GNOME removes the alert of an app that left");
+        let lock = ryn_server::LibraryLock::try_take(&app_support).unwrap();
+        assert!(lock.is_some(), "the alert holds the libraries");
+        let socket = ryn_server::socket_path(&app_support);
+        assert!(
+            socket.exists(),
+            "the start failed before it took the libraries"
+        );
+        assert!(
+            UnixStream::connect(&socket).is_err(),
+            "the alert holds the socket"
+        );
+
+        let closed = Instant::now();
+        let status = loop {
+            if let Some(status) = app.try_wait().unwrap() {
+                break status;
+            }
+            if closed.elapsed() > Duration::from_secs(60) {
+                let _ = app.kill();
+                panic!("the app runs after the user closed its alert");
+            }
+            desktop
+                .emit_signal(
+                    None::<&str>,
+                    "/org/freedesktop/Notifications",
+                    NOTIFICATIONS,
+                    "NotificationClosed",
+                    &(ID, 2u32),
+                )
+                .await
+                .unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        assert_eq!(status.code(), Some(1), "{status:?}");
+    });
 }

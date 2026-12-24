@@ -7,7 +7,7 @@ use ryn_api::{
 use serde_json::{Value, json};
 
 use crate::commands::Ctx;
-use crate::{CliError, CliResult, Output, PROGRAM, books, json};
+use crate::{CliError, CliResult, Output, PROGRAM, books, devices, json, reached};
 
 pub(crate) fn version(_: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(
@@ -287,20 +287,22 @@ pub(crate) fn device_eject(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 }
 
 pub(crate) fn services(ctx: &mut Ctx<'_>) -> CliResult<Output> {
-    Ok(Output::List(json::value(&ctx.api()?.services()?), &[""]))
+    let api = ctx.api()?;
+    let services = reached(api, api.services())?;
+    Ok(Output::List(json::value(&services), &[""]))
 }
 
 pub(crate) fn service_sync(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
-    let service = ctx.arg(0);
+    let service = devices::service(ctx)?;
     let api = ctx.api()?;
-    let preview = api.preview_service_sync(&library.id, service)?;
+    let preview = api.preview_service_sync(&library.id, &service)?;
     if !ctx.flag("--apply") {
         return Ok(Output::Json(
             json!({ "applied": false, "preview": json::value(&preview) }),
         ));
     }
-    let report = api.sync_service(&library.id, service, &preview.picked())?;
+    let report = api.sync_service(&library.id, &service, &preview.picked())?;
     Ok(Output::Json(
         json!({ "applied": true, "report": json::value(&report) }),
     ))

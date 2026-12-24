@@ -22,8 +22,6 @@ mod stats;
 mod sync;
 mod words;
 
-pub(crate) use sync::load_developer_keys;
-
 impl ryn_host::Host for Core {
     fn paths(&self) -> &Paths {
         &self.paths

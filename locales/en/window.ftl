@@ -95,7 +95,7 @@ window-switcher-switch-or-create = Switch to another one, or create a new one
 # The description of the switcher while the app shows the libraries of another device:
 # what the level of this device allows there. "access" is one of server-your-access-guest,
 # server-your-access-read, or server-your-access-admin: "Read, keep your place, highlight,
-# keep books offline and sync a Kobo." The name said only "access: Read", which sounded
+# keep books offline and sync an e-reader." The name said only "access: Read", which sounded
 # like read-only.
 window-switcher-description-remote = Choose a library. Your access: { $access }
 window-libraries-here = { $system ->
@@ -192,7 +192,7 @@ window-title-remote = { -brand-name }, libraries on { $name }
 # The description of the switcher on another computer with the level Read: what Read
 # allows there, with the reading status, which "Read" did not seem to allow.
 # The name already ends "access: Read", so the description does not say the level again.
-window-switcher-description-remote-read = Choose a library. Read lets you set the reading status of a book, keep your place, highlight, keep books offline and sync a Kobo.
+window-switcher-description-remote-read = Choose a library. Read lets you set the reading status of a book, keep your place, highlight, keep books offline and sync an e-reader.
 # The description of the item "Connection to readwyn-robots…" of the libraries menu, for a
 # screen reader: where it goes.
 window-connection-description = Opens Other devices in Settings: the connection, your access, and Disconnect.

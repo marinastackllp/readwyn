@@ -455,18 +455,15 @@ impl dyn ReadingHost + '_ {
     ) -> ApiResult<()> {
         // It is refused before a page turn ends an interval of the session.
         crate::reader::check_position(position)?;
-        // The first 1 % of a long book is 0 %, and it starts a read too.
-        let (percent, starts_read) = match self.comic_pages(library, book)? {
-            Some(pages) => {
-                let index = crate::comics::page_index(position);
-                (ryn_api::comic_percent(index, pages), index > 0)
+        let (share, taken) = match self.share_read(library, book, position) {
+            Ok(share) => (share, self.turn_page(owner, library, book, position)?),
+            // A page turn that waited holds back each change after it until it is stored.
+            Err(error) if changed.is_some() && crate::reader::book_does_not_open(&error) => {
+                ((None, false), None)
             }
-            None => {
-                let percent = self.reading_percent(library, book, position)?;
-                (percent, percent.is_some())
-            }
+            Err(error) => return Err(error),
         };
-        let taken = self.turn_page(owner, library, book, position)?;
+        let (percent, starts_read) = share;
         let time_read = taken.as_ref().map(|(record, _)| record.clone());
         #[cfg(any(test, feature = "test-support"))]
         self.reading_fields().sessions.pauses.page_turn_writes();
@@ -523,6 +520,22 @@ impl dyn ReadingHost + '_ {
             }
         }
         written
+    }
+
+    /// The percent, and if the place starts a read: the first 1 % of a long book is 0 %, and it
+    /// starts a read too.
+    fn share_read(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        position: &ReadingPosition,
+    ) -> ApiResult<(Option<f32>, bool)> {
+        if let Some(pages) = self.comic_pages(library, book)? {
+            let index = crate::comics::page_index(position);
+            return Ok((ryn_api::comic_percent(index, pages), index > 0));
+        }
+        let percent = self.reading_percent(library, book, position)?;
+        Ok((percent, percent.is_some()))
     }
 
     fn start_comic_session(

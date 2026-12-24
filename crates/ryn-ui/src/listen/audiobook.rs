@@ -62,11 +62,14 @@ impl LibraryWindow {
         let Some(target) = self.state.book_target() else {
             return;
         };
+        let voice = self.state.voice_to_write_for_audiobook(target.book);
         let asked = target.clone();
         self.call(
             None,
             cx,
-            move |backend| listen::create_audiobook(backend, &target.library, target.book),
+            move |backend| {
+                listen::create_audiobook_in(backend, &target.library, target.book, voice.as_deref())
+            },
             move |view, state, cx| view.audiobook_started(asked, state, cx),
         );
     }
@@ -287,20 +290,22 @@ impl LibraryWindow {
                 )
                 .child(ui::meter(t, share.unwrap_or(0.) * 100., 4., line.clone()))
                 .when_some_child(detail),
-            AudiobookState::None { .. } => block
-                .gap(px(4.))
-                .child(
-                    head.child(
-                        ui::button("audiobook-continue", Kind::Normal)
-                            .size(Size::Small)
-                            .label(text!("listen-audiobook-continue"))
-                            .build(t)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.audiobook_action(listen::create_audiobook, cx)
-                            })),
-                    ),
-                )
-                .when_some_child(detail),
+            AudiobookState::None { .. } => {
+                block
+                    .gap(px(4.))
+                    .child(
+                        head.child(
+                            ui::button("audiobook-continue", Kind::Normal)
+                                .size(Size::Small)
+                                .label(text!("listen-audiobook-continue"))
+                                .build(t)
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.create_audiobook(cx)
+                                })),
+                        ),
+                    )
+                    .when_some_child(detail)
+            }
             AudiobookState::Ready { .. } => {
                 block.gap(px(4.)).child(head).when_some_child(detail).child(
                     div()
@@ -318,9 +323,15 @@ impl LibraryWindow {
                                         .size(Size::Small)
                                         .label(text!("listen-audiobook-listen"))
                                         .build(t)
-                                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                            this.open_reader_to_listen(cx);
-                                        })),
+                                        .on_click(cx.listener(
+                                            move |this, _: &ClickEvent, _, cx| {
+                                                let voice = this
+                                                    .state
+                                                    .book
+                                                    .audiobook_voice_over_narration(book);
+                                                this.open_reader_to_listen(voice, cx);
+                                            },
+                                        )),
                                 ),
                         )
                         .child(div().flex_1())

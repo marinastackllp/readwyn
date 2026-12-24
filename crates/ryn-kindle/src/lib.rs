@@ -203,6 +203,14 @@ pub(crate) fn read_checked(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, K
     ryn_device::files::read_device_file_checked(path, limit).map_err(read_error(path))
 }
 
+/// A listing that stopped at an error looks complete: a sync would take the rest as removed.
+pub(crate) fn listing_error(dir: &Path, error: std::io::Error) -> Result<(), KindleError> {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => Ok(()),
+        _ => Err(read_error(dir)(error)),
+    }
+}
+
 pub(crate) fn is_regular_file(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
 }
@@ -315,7 +323,8 @@ fn walk_in(root: &Path, checked: bool) -> Result<(Vec<PathBuf>, Vec<PathBuf>), K
         for entry in entries {
             match entry {
                 Ok(entry) => read.push(entry),
-                Err(error) => fault(dir.as_path(), error)?,
+                Err(error) if checked => listing_error(&dir, error)?,
+                Err(_) => {}
             }
         }
         folders.push(dir);
@@ -587,6 +596,13 @@ impl KindleDevice {
             .map(str::to_owned)
     }
 
+    fn has_vocabulary_builder(&self) -> bool {
+        // Firmware 5.0 to 5.2 writes no version.
+        let version = self.firmware().unwrap_or_default();
+        let version: Vec<u32> = version.split('.').map_while(|p| p.parse().ok()).collect();
+        version.as_slice() >= [5, 4, 2].as_slice() || self.mount.join("system/vocabulary").exists()
+    }
+
     pub fn unavailable(&self) -> Vec<UnavailableFeature> {
         let item = |feature, reason: &str| UnavailableFeature {
             feature,
@@ -633,6 +649,12 @@ impl KindleDevice {
                     DeviceFeature::HighlightsToDevice,
                     text!("kindle-lacks-modern-highlights"),
                 ));
+                if !self.has_vocabulary_builder() {
+                    out.push(item(
+                        DeviceFeature::MyWords,
+                        text!("kindle-lacks-early-words"),
+                    ));
+                }
                 out.push(item(
                     DeviceFeature::MyWordsToDevice,
                     text!("kindle-lacks-modern-words"),
@@ -666,28 +688,16 @@ impl KindleDevice {
             out.retain(|u| u.feature != DeviceFeature::Model);
         }
         if !system_shown {
-            for u in &mut out {
-                if u.feature == DeviceFeature::Firmware {
-                    u.reason = text!("kindle-mtp-lacks-firmware").to_owned();
+            for (feature, reason) in [
+                (DeviceFeature::Firmware, text!("kindle-mtp-lacks-firmware")),
+                (DeviceFeature::MyWords, text!("kindle-mtp-lacks-words")),
+            ] {
+                let reason = reason.to_owned();
+                match out.iter_mut().find(|u| u.feature == feature) {
+                    Some(u) => u.reason = reason,
+                    None => out.push(UnavailableFeature { feature, reason }),
                 }
             }
-            if !out.iter().any(|u| u.feature == DeviceFeature::Firmware) {
-                out.push(UnavailableFeature {
-                    feature: DeviceFeature::Firmware,
-                    reason: text!("kindle-mtp-lacks-firmware").to_owned(),
-                });
-            }
-            let at = out
-                .iter()
-                .position(|u| u.feature == DeviceFeature::MyWordsToDevice)
-                .unwrap_or(out.len());
-            out.insert(
-                at,
-                UnavailableFeature {
-                    feature: DeviceFeature::MyWords,
-                    reason: text!("kindle-mtp-lacks-words").to_owned(),
-                },
-            );
         }
         out
     }
@@ -844,9 +854,34 @@ impl KindleDevice {
             &CalibreIndex::new(&entries),
             false,
             &mut FileFinder::new(),
+            &FatFolders::default(),
         )
         .unwrap_or_default()
         .of_book
+    }
+
+    /// If not, the highlights come from `My Clippings.txt`. The order is that of
+    /// [`Self::unplaced_book_state_with`]: two sources would give each highlight twice.
+    fn highlights_have_text(
+        &self,
+        path: &str,
+        finder: &mut FileFinder,
+        folders: &FatFolders,
+    ) -> Result<bool, KindleError> {
+        let Some(header) = self.header_with(path, finder)? else {
+            return Ok(false);
+        };
+        let Some(file) = finder.find_checked(&self.mount, path)? else {
+            return Ok(true);
+        };
+        // A classic Kindle keeps the state of a KF8 book in a `.han` file, which no code reads.
+        if !header.protected && sidecar_checked_in(&file, "han", folders)?.is_none() {
+            return Ok(true);
+        }
+        if krds::sdr_folder_checked_in(&file, folders)?.is_some() {
+            return Ok(!header.protected);
+        }
+        Ok(sidecar_checked_in(&file, "mbp", folders)?.is_some())
     }
 
     fn clippings_of(
@@ -855,6 +890,7 @@ impl KindleDevice {
         calibre: &CalibreIndex<'_>,
         checked: bool,
         finder: &mut FileFinder,
+        folders: &FatFolders,
     ) -> Result<Clipped, KindleError> {
         let file = self.mount.join(clippings::CLIPPINGS);
         let read = if checked {
@@ -886,7 +922,13 @@ impl KindleDevice {
             if let Some(header) = header {
                 names.extend(header.title);
                 authors.extend(header.authors);
-                readable.insert(path.clone());
+                match self.highlights_have_text(path, finder, folders) {
+                    Err(error) if checked => return Err(error),
+                    Ok(false) => {}
+                    _ => {
+                        readable.insert(path.clone());
+                    }
+                }
             }
             books.push(NamedBook {
                 path: path.clone(),
@@ -933,8 +975,8 @@ impl KindleDevice {
         };
         let calibre = CalibreIndex::new(&entries);
         let mut finder = FileFinder::new();
-        let clipped = self.clippings_of(&paths, &calibre, checked, &mut finder)?;
         let folders = FatFolders::default();
+        let clipped = self.clippings_of(&paths, &calibre, checked, &mut finder, &folders)?;
         let mut books = Vec::new();
         for path in paths {
             let header = match self.header_with(&path, &mut finder) {
@@ -1000,8 +1042,9 @@ impl KindleDevice {
         let entries = self.calibre_books_checked()?;
         let paths = book_paths_checked(&self.mount)?;
         let mut finder = FileFinder::new();
-        let clipped = self.clippings_of(&paths, &CalibreIndex::new(&entries), true, &mut finder)?;
         let folders = FatFolders::default();
+        let calibre = CalibreIndex::new(&entries);
+        let clipped = self.clippings_of(&paths, &calibre, true, &mut finder, &folders)?;
         let clippings_file = self.mount.join(clippings::CLIPPINGS);
         let clippings_too_large = fs::symlink_metadata(clippings_file)
             .is_ok_and(|m| m.is_file() && m.len() > MAX_CLIPPINGS_FILE);
@@ -1009,9 +1052,16 @@ impl KindleDevice {
         for path in &paths {
             let state = self.book_state_checked_with(path, &mut finder, &folders)?;
             all.found.extend(state.annotations);
+            let clips: Vec<&clippings::Clipping> =
+                clipped.of_book.get(path).into_iter().flatten().collect();
+            let from_clippings = clippings::annotations(path, &clips);
             let mut unread = state.unread_highlights;
+            if unread && !from_clippings.is_empty() {
+                // The `.sdr` files of a protected book give no text, so the clippings are enough.
+                unread = self.header_with(path, &mut finder)?.is_none();
+            }
             if clippings_too_large {
-                unread |= self.header_with(path, &mut finder)?.is_none();
+                unread |= !self.highlights_have_text(path, &mut finder, &folders)?;
             }
             if unread {
                 all.unread.insert(path.clone());
@@ -1019,10 +1069,7 @@ impl KindleDevice {
             if clipped.unsure.contains(path) {
                 all.unsure.insert(path.clone());
             }
-            if let Some(clips) = clipped.of_book.get(path) {
-                let clips: Vec<&clippings::Clipping> = clips.iter().collect();
-                all.found.extend(clippings::annotations(path, &clips));
-            }
+            all.found.extend(from_clippings);
         }
         Ok(all)
     }
@@ -1398,3 +1445,11 @@ mod clippings_of_a_title_with_brackets_tests;
 #[cfg(test)]
 #[path = "lib_books_of_names_in_nfd_tests.rs"]
 mod books_of_names_in_nfd_tests;
+
+#[cfg(test)]
+#[path = "lib_listing_that_fails_after_its_entries_tests.rs"]
+mod listing_that_fails_after_its_entries_tests;
+
+#[cfg(test)]
+#[path = "lib_highlights_from_the_clippings_tests.rs"]
+mod highlights_from_the_clippings_tests;

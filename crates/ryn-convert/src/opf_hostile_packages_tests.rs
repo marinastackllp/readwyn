@@ -109,19 +109,70 @@ fn a_chapter_whose_header_gives_a_size_over_the_entry_limit_is_left_out() {
     assert!(!text.contains("Zoo chapter one."), "{text}");
 }
 
-#[test]
-fn a_chapter_with_a_wrong_checksum_is_left_out() {
-    let mut bytes = two_chapters(&[]);
-    let marker = b"Zoo chapter one.";
-    let at = bytes
+fn with_a_wrong_checksum(mut book: Vec<u8>, marker: &[u8]) -> Vec<u8> {
+    let at = book
         .windows(marker.len())
         .position(|w| w == marker)
         .unwrap();
-    bytes[at] = b'X';
+    book[at] ^= 0x01;
+    book
+}
+
+#[test]
+fn a_chapter_with_a_wrong_checksum_is_left_out() {
+    let bytes = with_a_wrong_checksum(two_chapters(&[]), b"Zoo chapter one.");
     let package = convert(&bytes, Kind::Oeb).unwrap();
     let text = spine_text(&package);
     assert!(text.contains("Zoo chapter two."), "{text}");
     assert_eq!(package.spine.len(), 1);
+}
+
+fn note_messages(book: &[u8]) -> Vec<String> {
+    let conversion = crate::convert(book).unwrap();
+    conversion.notes.iter().map(|note| note.message()).collect()
+}
+
+#[test]
+fn a_chapter_that_does_not_read_gives_a_note_with_its_name() {
+    let notes = note_messages(&with_a_wrong_checksum(
+        two_chapters(&[]),
+        b"Zoo chapter one.",
+    ));
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("chap01.htm"), "{notes:?}");
+
+    let mut too_large = two_chapters(&[]);
+    set_central_size(&mut too_large, "chap02.htm", 0xF000_0000);
+    let notes = note_messages(&too_large);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("chap02.htm"), "{notes:?}");
+}
+
+#[test]
+fn a_chapter_that_holds_no_text_gives_a_note_with_its_name() {
+    let opf = package(
+        "<dc:Title>Zoo Book</dc:Title>",
+        &[
+            ("c0", "chap01.htm", DOCUMENT),
+            ("c1", "chap02.htm", DOCUMENT),
+        ],
+        &["c0", "c1"],
+        "",
+    );
+    let bytes = zip_of(&[
+        ("book.opf", &opf),
+        ("chap01.htm", &[0; 512]),
+        ("chap02.htm", &chapter("Zoo chapter two.")),
+    ]);
+    let notes = note_messages(&bytes);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("chap01.htm"), "{notes:?}");
+}
+
+#[test]
+fn a_damaged_file_outside_the_reading_order_gives_no_note() {
+    let bytes = with_a_wrong_checksum(two_chapters(&[("extra.png", b"zeros")]), b"zeros");
+    assert_eq!(note_messages(&bytes), Vec::<String>::new());
 }
 
 #[test]

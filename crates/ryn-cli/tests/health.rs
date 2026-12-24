@@ -4,6 +4,7 @@ use common::{Home, moby, path};
 use ryn_api::calls::*;
 use ryn_api::{BookId, Timestamp};
 use ryn_fixtures::books::BookSpec;
+use ryn_http::{FakeHttp, Method, Response};
 use ryn_store::Event;
 use serde_json::{Value, json};
 
@@ -324,7 +325,7 @@ fn a_fetch_of_details_and_covers_runs_as_a_job_and_its_review_applies() {
     assert_eq!(found["changes"], json!([]));
     assert_eq!(found["kept"][0]["book"].to_string(), book);
     let applied = home.run(&["details", "apply", &id]).json();
-    assert_eq!(applied["books_changed"], 0);
+    assert_eq!(applied["fields_stored"], 0);
     assert_eq!(
         home.run(&["details", "apply", &id, "--field", "colour"])
             .code,
@@ -363,4 +364,28 @@ fn a_fix_with_a_wrong_key_of_fields_changes_nothing() {
         json!([{ "before": "the remains of the day", "authors": [], "series": null }])
     );
     assert_eq!(title(), "The Remains of the Day");
+}
+
+#[test]
+fn details_apply_counts_the_stored_fields_as_fields() {
+    let http = FakeHttp::new();
+    http.on(
+        Method::Get,
+        "https://www.googleapis.com/books/v1/volumes?q=",
+        Response::ok(
+            r#"{"totalItems":1,"items":[{"id":"g1","volumeInfo":{
+                "title":"Emma","authors":["Jane Austen"],
+                "description":"A young woman makes matches.","categories":["Fiction"],"pageCount":474}}]}"#,
+        ),
+    );
+    let home = Home::with_metadata_sources(std::sync::Arc::new(http));
+    let book = home.add(&BookSpec::new("Emma", "Jane Austen"));
+    let job = home.run(&["details", "fetch", &book.to_string()]).json();
+    let applied = home
+        .run(&["details", "apply", &job["id"].to_string()])
+        .json();
+    let picked = applied["picked"].as_array().unwrap().len();
+    assert!(picked >= 2, "{applied}");
+    assert_eq!(applied["fields_stored"], picked, "{applied}");
+    assert_eq!(applied.get("books_changed"), None, "{applied}");
 }

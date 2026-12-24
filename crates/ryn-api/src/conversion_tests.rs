@@ -44,6 +44,9 @@ fn each_code_shows_its_message_with_its_values() {
         ConversionNote::BookTooComplex {
             document: "a.xhtml".into(),
         },
+        ConversionNote::DocumentLeftOut {
+            document: "a.xhtml".into(),
+        },
         ConversionNote::LinksLeftOut { page: 7 },
         ConversionNote::ImageLeftOut { page: 7 },
         ConversionNote::ImageMaskLeftOut { page: 7 },
@@ -56,7 +59,8 @@ fn each_code_shows_its_message_with_its_values() {
         match note {
             ConversionNote::DocumentTooLarge { .. }
             | ConversionNote::DocumentTooComplex { .. }
-            | ConversionNote::BookTooComplex { .. } => assert!(message.contains("a.xhtml")),
+            | ConversionNote::BookTooComplex { .. }
+            | ConversionNote::DocumentLeftOut { .. } => assert!(message.contains("a.xhtml")),
             ConversionNote::LinksLeftOut { .. }
             | ConversionNote::ImageLeftOut { .. }
             | ConversionNote::ImageMaskLeftOut { .. }

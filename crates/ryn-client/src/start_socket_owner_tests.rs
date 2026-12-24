@@ -28,5 +28,5 @@ fn background_skips_a_socket_that_is_not_of_this_user() {
         mac_id: "mac".into(),
         mac_name: "Mac".into(),
     };
-    assert!(background(&plain, &identity).is_none());
+    assert!(matches!(background(&plain, &identity), Ok(None)));
 }

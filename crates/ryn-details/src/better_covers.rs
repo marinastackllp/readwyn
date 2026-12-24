@@ -384,34 +384,23 @@ impl dyn DetailsHost + '_ {
             .into_iter()
             .map(|(book, file, at_start)| (book, (file, at_start)))
             .collect();
+        if slot.snapshot().state != JobState::Running {
+            self.keep_run(&slot, books, found, files);
+            return Ok(());
+        }
         self.spawn_find_covers(slot, books, found, files)
     }
 
-    fn spawn_find_covers(
+    fn keep_run(
         &self,
-        slot: Arc<Slot>,
+        slot: &Arc<Slot>,
         books: Vec<BookId>,
         found: FoundCovers,
         files: HashMap<BookId, (PathBuf, Option<PathBuf>)>,
-    ) -> ApiResult<()> {
+    ) -> (Arc<Vec<BookId>>, Arc<Mutex<Run>>) {
         let job = slot.snapshot();
-        let library = job.library.clone();
-        let Paced {
-            sources,
-            http,
-            names,
-        } = self.paced();
-        let context = Context {
-            store: self.store(&library)?,
-            sources,
-            http,
-            names,
-            cache_root: self.paths().cache_root.clone(),
-            thumbs: self.paths().cover_thumbs(&library, crate::covers::GRID),
-            detail: self.detail_reader(),
-        };
         let found = Arc::new(Mutex::new(Run {
-            library,
+            library: job.library,
             found: FoundCovers {
                 job: Some(job.id),
                 ..found
@@ -440,6 +429,33 @@ impl dyn DetailsHost + '_ {
                 }
             }
         });
+        (books, found)
+    }
+
+    fn spawn_find_covers(
+        &self,
+        slot: Arc<Slot>,
+        books: Vec<BookId>,
+        found: FoundCovers,
+        files: HashMap<BookId, (PathBuf, Option<PathBuf>)>,
+    ) -> ApiResult<()> {
+        let job = slot.snapshot();
+        let library = job.library.clone();
+        let Paced {
+            sources,
+            http,
+            names,
+        } = self.paced();
+        let context = Context {
+            store: self.store(&library)?,
+            sources,
+            http,
+            names,
+            cache_root: self.paths().cache_root.clone(),
+            thumbs: self.paths().cover_thumbs(&library, crate::covers::GRID),
+            detail: self.detail_reader(),
+        };
+        let (books, found) = self.keep_run(&slot, books, found, files);
         let start = job.done as usize;
         crate::jobs::spawn("ryn-find-covers", slot, move |slot| {
             run(slot, &context, &books, start, &found)

@@ -17,6 +17,7 @@ kindle-lacks-colours = Kindle 高亮没有 { -brand-name } 可以读取的颜色
 kindle-lacks-modern-colours = Kindle 从软件 5.18.1 起保存高亮的颜色。黄色、粉色、蓝色和绿色高亮导入时保留其颜色。其他高亮以黄色导入，在 { -brand-name } 中设置的颜色会保留，且不会有颜色发送到 Kindle。
 kindle-lacks-classic-highlights = Kindle 固件 1 到 4 的批注文件没有公开的说明介绍如何添加记录，而文件一旦损坏，Kindle 自己的笔记就会丢失。
 kindle-lacks-classic-words = Kindle 固件 1 到 4 没有 Vocabulary Builder。
+kindle-lacks-early-words = 5.4.2 之前的 Kindle 固件没有 Vocabulary Builder。
 kindle-lacks-unknown = 这台 Kindle 还没有打开过图书，因此 { -brand-name } 无法判断它保存哪些文件。
 kindle-lacks-modern-highlights = Kindle 固件 5 在 MOBI 图书中的位置没有公开的说明，而且 Kindle 会将它自己的批注发送到 Amazon。
 kindle-lacks-modern-words = Kindle 的 Vocabulary Builder 没有公开的说明介绍如何添加词。

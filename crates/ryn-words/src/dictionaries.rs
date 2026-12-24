@@ -383,8 +383,14 @@ impl dyn WordsHost + '_ {
             if offline.is_none() && !dictionary.available() {
                 continue;
             }
-            let state = match jobs.get(dictionary.name()) {
-                Some(job) => job.progress.lock().state(),
+            let of_job = jobs
+                .get(dictionary.name())
+                .map(|job| job.progress.lock().state())
+                .filter(|state| {
+                    !matches!(state, DictionaryState::Failed { .. }) || !dictionary.available()
+                });
+            let state = match of_job {
+                Some(state) => state,
                 None if dictionary.available() => DictionaryState::Ready,
                 None => DictionaryState::NotDownloaded,
             };

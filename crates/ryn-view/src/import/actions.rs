@@ -9,6 +9,7 @@ use super::{
     AddPoll, CompareRequest, DeviceImportRequest, DeviceListRequest, ImportForm, ImportRequest,
     JobsFound, JobsRequest,
 };
+use crate::library::actions::read_queue;
 
 pub fn import_form(backend: &dyn Backend) -> ImportForm {
     let sandboxed = backend.sandboxed();
@@ -84,7 +85,10 @@ pub fn poll_jobs(backend: &dyn Backend, request: JobsRequest) -> JobsFound {
         (Some(before), Some(now)) => !now.is_other_server_than(before),
         _ => false,
     };
-    let pending = remote.then(|| backend.pending_changes().ok()).flatten();
+    let pending = jobs_of
+        .as_ref()
+        .filter(|_| remote)
+        .and_then(|connection| read_queue(backend, connection));
     let macs = (!remote && requests)
         .then(|| backend.connected_macs().ok())
         .flatten();

@@ -103,7 +103,7 @@ window-chooser-failed = { $system ->
 }
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, Bibliotheken auf { $name }
-window-switcher-description-remote-read = Bibliothek wählen. Mit „Lesen“ kannst du den Lesestatus eines Buchs festlegen, deine Lesestelle behalten, markieren, Bücher offline verfügbar halten und einen Kobo synchronisieren.
+window-switcher-description-remote-read = Bibliothek wählen. Mit „Lesen“ kannst du den Lesestatus eines Buchs festlegen, deine Lesestelle behalten, markieren, Bücher offline verfügbar halten und einen E-⁠Reader synchronisieren.
 window-connection-description = Öffnet „Andere Geräte“ in den Einstellungen: die Verbindung, deinen Zugriff und „Trennen“.
 window-device-status-spoken = { $device }, { $line }. „{ $action }“ ist in der Seitenleiste: von der Suche aus dreimal { $back }.
 window-pair-request-spoken = { $name } möchte sich verbinden, mit der Kopplungsnummer { $number }. „Erlauben“ und „Ablehnen“ sind in der Seitenleiste: { $back } führt von der Suche aus dorthin. Unter „Andere Geräte“ in den Einstellungen kannst du auch den Zugriff wählen.

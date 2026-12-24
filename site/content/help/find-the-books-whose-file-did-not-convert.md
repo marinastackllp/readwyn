@@ -29,7 +29,7 @@ Your file stays unchanged, and the book keeps both files: on the tab "Details" o
 
 ## What converts in part
 
-A document of an EPUB 2 file that is very long (more than 32 MB, or more than 200,000 elements and texts) keeps its first part in the EPUB 3 copy. The rest of the text of that document is left out. Clean up lists the book under "Converted in part", and the line under the book names the document. Your original file stays whole.
+A document of an EPUB 2 file that is very long (more than 32 MB, or more than 200,000 elements and texts) keeps its first part in the EPUB 3 copy. The rest of the text of that document is left out. A chapter of an EPUB 2 file that Readwyn cannot read, for example because the file is damaged, is left out as a whole. Clean up lists the book under "Converted in part", and the line under the book names the document. Your original file stays whole.
 
 ## What does not convert
 

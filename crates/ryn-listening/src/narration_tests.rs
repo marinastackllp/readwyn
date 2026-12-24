@@ -12,7 +12,7 @@ fn write(dir: &tempfile::TempDir, name: &str, bytes: &[u8]) -> std::path::PathBu
 fn the_parts_of_a_narrated_chapter_are_its_pars_on_the_canonical_text() {
     let dir = tempfile::tempdir().unwrap();
     let path = write(&dir, "book.epub", &narration::epub(&Voice::Tone).unwrap());
-    let book = BookNarration::open(&path).expect("a narration");
+    let book = BookNarration::open(&path).unwrap().expect("a narration");
     let sentences = book.sentences(0).unwrap().unwrap();
     let parts: Vec<_> = narration::parts()
         .into_iter()
@@ -43,7 +43,7 @@ fn the_parts_of_a_narrated_chapter_are_its_pars_on_the_canonical_text() {
 fn the_clip_of_a_part_is_its_audio_at_the_rate_of_the_narrator() {
     let dir = tempfile::tempdir().unwrap();
     let path = write(&dir, "book.epub", &narration::epub(&Voice::Tone).unwrap());
-    let book = BookNarration::open(&path).unwrap();
+    let book = BookNarration::open(&path).unwrap().unwrap();
     let clips = narration::clips(&Voice::Tone).unwrap();
     for (chapter, index) in [(0u32, 0usize), (0, 5), (1, 6)] {
         let (_, begin, end) = &clips[chapter as usize][index];
@@ -65,8 +65,8 @@ fn the_clip_of_a_part_is_its_audio_at_the_rate_of_the_narrator() {
 fn a_book_without_media_overlays_or_with_audio_that_does_not_play_has_no_narration() {
     let dir = tempfile::tempdir().unwrap();
     let plain = write(&dir, "plain.epub", &ryn_fixtures::structure::epub());
-    assert!(BookNarration::open(&plain).is_none());
-    assert!(BookNarration::open(&dir.path().join("missing.epub")).is_none());
+    assert!(BookNarration::open(&plain).unwrap().is_none());
+    assert!(BookNarration::open(&dir.path().join("missing.epub")).is_err());
 
     let files = narration::files(&Voice::Tone).unwrap();
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -81,7 +81,7 @@ fn a_book_without_media_overlays_or_with_audio_that_does_not_play_has_no_narrati
         }
     }
     let mp3 = write(&dir, "mp3.epub", &zip.finish().unwrap().into_inner());
-    assert!(BookNarration::open(&mp3).is_none());
+    assert!(BookNarration::open(&mp3).unwrap().is_none());
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn an_edition_in_aac_or_mp3_plays_its_narration_at_the_rate_of_the_narrator() {
             &name,
             &narration::epub_in(&Voice::Tone, audio).unwrap(),
         );
-        let book = BookNarration::open(&path).expect("a narration");
+        let book = BookNarration::open(&path).unwrap().expect("a narration");
         assert_eq!(book.sentences(1).unwrap().unwrap().len(), 7);
         for (chapter, index) in [(0u32, 0usize), (0, 12), (1, 6)] {
             let (_, begin, end) = &clips[chapter as usize][index];

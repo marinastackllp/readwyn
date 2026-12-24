@@ -106,7 +106,7 @@ fn the_line_for_bash_completes_each_word_also_in_bash_3_2() {
         let setup = r#"source() { [[ -p $1 ]] || builtin source "$@"; }
             readwyn-cli() {
                 if [[ $1 == completions ]]; then printf '%s\n' "$SCRIPT"; return; fi
-                shift; printf '<%s>\n' "$@"
+                shift; printf '_%s_\n' "$@"
             }"#;
         let tab = r#"COMP_WORDS=(readwyn-cli shelf remove "") COMP_CWORD=3
             _readwyn_cli; printf '%s\n' "${COMPREPLY[@]}""#;
@@ -118,11 +118,104 @@ fn the_line_for_bash_completes_each_word_also_in_bash_3_2() {
             .unwrap();
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
-            format!("complete -o default -F _readwyn_cli {PROGRAM}\n<shelf>\n<remove>\n<>"),
+            format!("complete -o default -F _readwyn_cli {PROGRAM}\n_shelf_\n_remove_\n__"),
             "{line}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
     }
+}
+
+#[test]
+#[cfg(unix)]
+fn a_name_with_characters_of_the_shell_is_one_word_in_bash() {
+    let names = [
+        "Classics",
+        "Summer reading",
+        "x$(echo no)`echo no`",
+        "Reader's \"best\" books",
+        r"a\b & c; {d,e} [f]* ~#?|<>",
+        "Kids'",
+        "Size 5\"",
+        "Wow!",
+        "~home",
+        "Café: 1=2",
+    ];
+    let test = r#"
+        readwyn-cli() { printf '%s\n' "$NAMES"; }
+        eval "$SCRIPT"
+        for open in '' '"' "'"; do
+            COMP_WORDS=(readwyn-cli books --shelf "$open") COMP_CWORD=3
+            _readwyn_cli readwyn-cli '' --shelf
+            for reply in "${COMPREPLY[@]}"; do
+                line=$open$reply
+                # As readline does: it closes the quote unless the word ends with it.
+                [[ $line == *"$open" ]] || line+=$open
+                eval "set -- $line"
+                printf '%s:%s\n' $# "$1"
+            done
+        done"#;
+    let output = std::process::Command::new("/bin/bash")
+        .args(["--norc", "-c", test])
+        .env("SCRIPT", script("bash").unwrap())
+        .env("NAMES", names.join("\n"))
+        .output()
+        .unwrap();
+    let words = String::from_utf8_lossy(&output.stdout);
+    let expected: Vec<String> = [names; 3]
+        .iter()
+        .flatten()
+        .map(|name| format!("1:{name}"))
+        .collect();
+    assert_eq!(
+        words.lines().collect::<Vec<_>>(),
+        expected,
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+#[cfg(windows)]
+fn a_name_with_characters_of_the_shell_is_one_word_in_powershell() {
+    let names = [
+        "Classics",
+        "Summer reading",
+        "x$(echo no)`a",
+        "Reader's; club",
+        "Reader\u{2019}s; club",
+    ];
+    let test = r#"
+        function readwyn-cli { $env:NAMES -split "`n" }
+        Invoke-Expression $env:SCRIPT
+        foreach ($line in 'readwyn-cli books --shelf ', 'readwyn-cli books --shelf "Sum') {
+            $found = TabExpansion2 $line $line.Length
+            foreach ($match in $found.CompletionMatches) {
+                $words = @(Invoke-Expression "Write-Output $($match.CompletionText)")
+                $same = $words[0] -ceq ($env:NAMES -split "`n")[$found.CompletionMatches.IndexOf($match)]
+                "$($words.Count):$same"
+            }
+        }"#;
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", test])
+        .env("SCRIPT", script("powershell").unwrap())
+        .env("NAMES", names.join("\n"))
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .collect::<Vec<_>>(),
+        ["1:True"; 10],
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn two_quotes_of_powershell_are_an_empty_word() {
+    assert_eq!(values("books --status \"\""), values("books --status "));
+    assert_eq!(values("book \"\""), values("book "));
+    assert_eq!(values("\"\""), values(""));
 }
 
 #[test]

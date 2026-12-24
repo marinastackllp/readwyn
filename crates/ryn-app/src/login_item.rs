@@ -187,6 +187,43 @@ impl ryn_client::Agent for LoginItem {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
+mod sm_app_service_status {
+    pub const NOT_REGISTERED: isize = 0;
+    pub const REQUIRES_APPROVAL: isize = 2;
+    pub const NOT_FOUND: isize = 3;
+}
+
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, PartialEq, Eq)]
+enum AppServiceEnd {
+    Done,
+    NeedsApproval,
+    NotStarted,
+    NotStopped,
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn app_service_end(on: bool, ok: bool, before: isize, after: isize) -> AppServiceEnd {
+    if on && after == sm_app_service_status::REQUIRES_APPROVAL {
+        return AppServiceEnd::NeedsApproval;
+    }
+    if !ok {
+        if !on
+            && (before == sm_app_service_status::NOT_FOUND
+                || before == sm_app_service_status::NOT_REGISTERED)
+        {
+            return AppServiceEnd::Done;
+        }
+        return if on {
+            AppServiceEnd::NotStarted
+        } else {
+            AppServiceEnd::NotStopped
+        };
+    }
+    AppServiceEnd::Done
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::ffi::CStr;
@@ -195,14 +232,12 @@ mod mac {
     use objc::{msg_send, sel, sel_impl};
     use ryn_api::{ApiError, ApiResult};
 
+    use super::{AppServiceEnd, app_service_end};
+
     #[link(name = "ServiceManagement", kind = "framework")]
     unsafe extern "C" {}
 
     type Id = *mut Object;
-
-    const NOT_REGISTERED: isize = 0;
-    const NOT_FOUND: isize = 3;
-    const REQUIRES_APPROVAL: isize = 2;
 
     fn string(text: &str) -> Id {
         let text = std::ffi::CString::new(text)
@@ -261,23 +296,21 @@ mod mac {
                     "ok".into()
                 }
             );
-            if ok == NO {
-                if !on && (before == NOT_FOUND || before == NOT_REGISTERED) {
-                    return Ok(());
+            match app_service_end(on, ok != NO, before, after) {
+                AppServiceEnd::Done => Ok(()),
+                AppServiceEnd::NeedsApproval => {
+                    let _: () = msg_send![class, openSystemSettingsLoginItems];
+                    Err(ApiError::other(ryn_text::text!(
+                        "login-item-needs-approval"
+                    )))
                 }
-                return Err(ApiError::other(if on {
-                    ryn_text::text!("login-item-not-started")
-                } else {
-                    ryn_text::text!("login-item-not-stopped")
-                }));
+                AppServiceEnd::NotStarted => {
+                    Err(ApiError::other(ryn_text::text!("login-item-not-started")))
+                }
+                AppServiceEnd::NotStopped => {
+                    Err(ApiError::other(ryn_text::text!("login-item-not-stopped")))
+                }
             }
-            if on && after == REQUIRES_APPROVAL {
-                let _: () = msg_send![class, openSystemSettingsLoginItems];
-                return Err(ApiError::other(ryn_text::text!(
-                    "login-item-needs-approval"
-                )));
-            }
-            Ok(())
         }
     }
 }
@@ -363,6 +396,10 @@ impl ryn_client::Agent for LoginItem {
 #[cfg(all(test, target_os = "linux"))]
 #[path = "login_item_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "login_item_app_service_tests.rs"]
+mod app_service_tests;
 
 #[cfg(all(test, target_os = "macos"))]
 #[path = "login_item_mac_tests.rs"]

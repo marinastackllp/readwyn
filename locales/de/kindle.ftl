@@ -17,6 +17,7 @@ kindle-lacks-colours = Kindle-Markierungen haben keine Farbe, die { -brand-name 
 kindle-lacks-modern-colours = Ein Kindle speichert die Farbe einer Markierung ab Software 5.18.1. Gelbe, rosa, blaue und grüne Markierungen werden mit ihrer Farbe übernommen. Andere Markierungen werden gelb übernommen, eine in { -brand-name } festgelegte Farbe bleibt erhalten, und keine Farbe wird an den Kindle übertragen.
 kindle-lacks-classic-highlights = Für die Anmerkungsdatei der Kindle-Firmware 1 bis 4 gibt es keine öffentliche Beschreibung, wie man einen Eintrag hinzufügt, und bei einer beschädigten Datei gehen die eigenen Notizen des Kindle verloren.
 kindle-lacks-classic-words = Die Kindle-Firmware 1 bis 4 hat keinen Vokabeltrainer.
+kindle-lacks-early-words = Die Kindle-Firmware vor 5.4.2 hat keinen Vokabeltrainer.
 kindle-lacks-unknown = Dieser Kindle hat noch kein Buch geöffnet, daher kann { -brand-name } nicht erkennen, welche Dateien er speichert.
 kindle-lacks-modern-highlights = Für die Positionsangaben der Kindle-Firmware 5 in MOBI-Büchern gibt es keine öffentliche Beschreibung, und der Kindle sendet seine eigenen Anmerkungen an Amazon.
 kindle-lacks-modern-words = Für den Vokabeltrainer des Kindle gibt es keine öffentliche Beschreibung, wie man ein Wort hinzufügt.

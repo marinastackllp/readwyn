@@ -32,7 +32,7 @@ Each Mac checks for changes every 2 seconds, so a highlight you make on one show
 
 Some things belong to the Mac in front of you rather than to the library. The theme and the reader settings are per Mac, and so are the dictionaries and their order (each Mac downloads Open English WordNet for itself). A spoken word uses the voices installed on the Mac you're reading on.
 
-What the second Mac may change depends on [its level](/blog/read-guest-admin-access-levels/), which you set on the first Mac: Guest, Read, or Admin. Read is the default. A Read Mac saves your place and your highlights and can sync a Kobo plugged into it, but adding, removing, or editing books needs Admin.
+What the second Mac may change depends on [its level](/blog/read-guest-admin-access-levels/), which you set on the first Mac: Guest, Read, or Admin. Read is the default. A Read Mac saves your place and your highlights and can sync an e-reader plugged into it, but adding, removing, or editing books needs Admin.
 
 ## Limits
 

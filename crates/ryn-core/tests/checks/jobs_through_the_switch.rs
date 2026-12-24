@@ -4,7 +4,7 @@ mod support;
 use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
-use ryn_api::health::{BookMerge, Check, DetailField};
+use ryn_api::health::{BookMerge, Check, DetailField, FieldPick};
 use ryn_api::{BookId, BookQuery, ImportInto, Job, JobId, JobKind, JobState, LibraryId};
 use ryn_core::Core;
 use ryn_fixtures::books::{self, BookSpec};
@@ -358,6 +358,115 @@ fn fetch_missing_details_through_the_switch_goes_on_with_the_books_left() {
         expected_requests,
         "each book is looked up once"
     );
+}
+
+fn move_to_the_server(env: &Env) -> Core {
+    env.core.release_libraries();
+    env.core.close_all();
+    let server = holder(env);
+    server.continue_handed_jobs();
+    server
+}
+
+fn move_back(env: &Env, server: Core) {
+    env.core.close_all();
+    server.release_libraries();
+    env.core.hold_libraries();
+    env.core.continue_handed_jobs();
+}
+
+#[test]
+fn the_found_covers_of_an_ended_run_wait_for_the_review_through_the_switch() {
+    let env = Env::new();
+    let (lib, books) = library_with_covers(&env);
+    let job = env.core.start_find_covers(&lib, &books).unwrap();
+    let ended = finished(&env.core, job.id);
+    assert_eq!(ended.state, JobState::Done, "{ended:?}");
+    let found = env.core.found_covers(job.id).unwrap();
+    let requests = env.http.requests().len();
+
+    let server = move_to_the_server(&env);
+    assert_eq!(job_of(&server, job.id), ended);
+    assert_eq!(server.found_covers(job.id).unwrap(), found);
+    let first = found.changes[0].book;
+    assert_eq!(server.apply_found_covers(job.id, &[first]).unwrap(), 1);
+
+    move_back(&env, server);
+    assert_eq!(job_of(&env.core, job.id), ended);
+    let second = found.changes[1].book;
+    assert_eq!(env.core.apply_found_covers(job.id, &[second]).unwrap(), 1);
+    assert_eq!(
+        env.http.requests().len(),
+        requests,
+        "an ended run looked for covers again"
+    );
+}
+
+#[test]
+fn the_found_covers_of_a_stopped_run_wait_for_the_review_through_the_switch() {
+    let env = Env::new();
+    let (lib, books) = library_with_covers(&env);
+    env.core.hold_jobs(true);
+    env.core.let_jobs_take(1);
+    let job = env.core.start_find_covers(&lib, &books).unwrap();
+    wait_for(&env.core, job.id, "the first book was not looked at", |j| {
+        j.done == 1
+    });
+    env.core.stop_job(job.id).unwrap();
+    let ended = finished(&env.core, job.id);
+    assert_eq!(ended.state, JobState::Stopped, "{ended:?}");
+
+    let server = move_to_the_server(&env);
+    assert_eq!(job_of(&server, job.id), ended);
+    let found = server.found_covers(job.id).unwrap();
+    assert_eq!(found.changes.len(), 1);
+    let book = found.changes[0].book;
+    assert_eq!(server.apply_found_covers(job.id, &[book]).unwrap(), 1);
+}
+
+#[test]
+fn the_found_details_of_an_ended_run_wait_for_the_review_through_the_switch() {
+    let env = Env::new();
+    let lib = library_with_missing_details(&env);
+    let job = env
+        .core
+        .start_health_fetch(&lib, Check::MissingDetails)
+        .unwrap();
+    let ended = finished(&env.core, job.id);
+    let found = env.core.found_details(job.id).unwrap();
+
+    let server = move_to_the_server(&env);
+    assert_eq!(job_of(&server, job.id), ended);
+    assert_eq!(server.found_details(job.id).unwrap(), found);
+    let pick = FieldPick {
+        book: found.changes[0].book,
+        field: DetailField::Description,
+    };
+    assert_eq!(server.apply_found_details(job.id, &[pick]).unwrap(), 1);
+}
+
+#[test]
+fn only_the_last_run_of_a_library_that_is_there_moves_through_the_switch() {
+    let env = Env::new();
+    let (lib, books) = library_with_covers(&env);
+    let run = |books: &[BookId]| {
+        let job = env.core.start_find_covers(&lib, books).unwrap().id;
+        assert_eq!(finished(&env.core, job).state, JobState::Done);
+        job
+    };
+    let first = run(&books[..1]);
+    let last = run(&books[1..2]);
+    let ids = |core: &Core| -> Vec<JobId> { core.jobs().unwrap().iter().map(|j| j.id).collect() };
+    let server = move_to_the_server(&env);
+    assert_eq!(ids(&server), [last]);
+    assert!(first < last);
+
+    server.create_library("Other").unwrap();
+    server.delete_library(&lib).unwrap();
+    server.release_libraries();
+    let next = holder(&env);
+    next.continue_handed_jobs();
+    assert_eq!(ids(&next), []);
 }
 
 #[test]

@@ -11,7 +11,7 @@ use crate::markup::{Element, parse_document};
 use crate::meta::decode_text_file;
 
 /// Raise it if a rule of [`check`] changes: only then is a file checked again.
-pub const CHECK_RULES: u32 = 2;
+pub const CHECK_RULES: u32 = 3;
 
 /// The most bytes that the check reads of one entry.
 pub(crate) const MAX_READ: u64 = 16 * 1024 * 1024;

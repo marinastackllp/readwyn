@@ -1,6 +1,9 @@
 use ryn_api::{ApiResult, Backend, Connection, DeviceOptions, ErrorKind, Level, LibraryId};
 
-use super::{AccessAnswer, AccessAnswered, PairAnswer, PollRequest, ServerLoad, ServerPoll};
+use super::{
+    AccessAnswer, AccessAnswered, PairAnswer, PollRequest, ServerLoad, ServerPoll, TriedAgain,
+};
+use crate::library::actions::read_queue;
 use crate::sync::{EreadersChanged, EreadersReloaded};
 
 pub fn load_server(backend: &dyn Backend) -> ApiResult<ServerLoad> {
@@ -38,8 +41,12 @@ pub fn load_ereaders_changed(backend: &dyn Backend, request: &EreadersChanged) -
     }
 }
 
-pub fn try_again(backend: &dyn Backend) -> ApiResult<Connection> {
-    backend.check_connection()
+pub fn try_again(backend: &dyn Backend) -> ApiResult<TriedAgain> {
+    let connection = backend.check_connection()?;
+    Ok(TriedAgain {
+        pending: read_queue(backend, &connection),
+        connection,
+    })
 }
 
 pub fn use_this_mac(backend: &dyn Backend) -> ApiResult<Connection> {
@@ -73,7 +80,8 @@ pub fn poll_server(backend: &dyn Backend, request: PollRequest) -> ServerPoll {
         backend.check_connection()
     } else {
         backend.connection()
-    };
+    }
+    .ok();
     // After the check of the connection: it can send the queue of the changes from offline.
     let refused = if remote {
         backend.take_refused_books().unwrap_or_default()
@@ -93,7 +101,11 @@ pub fn poll_server(backend: &dyn Backend, request: PollRequest) -> ServerPoll {
         .flatten()
         .map(|list| crate::notebook::state::ready_dictionaries(&list));
     ServerPoll {
-        connection: connection.ok(),
+        pending: connection
+            .as_ref()
+            .filter(|_| remote)
+            .and_then(|connection| read_queue(backend, connection)),
+        connection,
         status,
         macs,
         version: version

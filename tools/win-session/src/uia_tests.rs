@@ -71,3 +71,80 @@ fn a_line_shows_the_parts_that_apply() {
         "Text \"Recent\\nbooks\" level=2 live=polite"
     );
 }
+
+/// `UIA_E_ELEMENTNOTAVAILABLE`.
+const GONE: i32 = 0x8004_0201_u32.cast_signed();
+
+struct Fake {
+    no_child: &'static str,
+    no_sibling: &'static str,
+}
+
+impl Tree for Fake {
+    type Node = &'static str;
+
+    fn first_child(&self, node: &&'static str) -> Result<&'static str, i32> {
+        match *node {
+            node if node == self.no_child => Err(GONE),
+            "window" => Ok("first"),
+            "first" => Ok("a"),
+            "second" => Ok("d"),
+            _ => Err(0),
+        }
+    }
+
+    fn next_sibling(&self, node: &&'static str) -> Result<&'static str, i32> {
+        match *node {
+            node if node == self.no_sibling => Err(GONE),
+            "first" => Ok("second"),
+            "a" => Ok("b"),
+            "b" => Ok("c"),
+            "d" => Ok("e"),
+            "e" => Ok("f"),
+            _ => Err(0),
+        }
+    }
+
+    fn read(&self, node: &&'static str) -> Element {
+        Element {
+            name: (*node).to_owned(),
+            ..Element::default()
+        }
+    }
+}
+
+fn walked(no_child: &'static str, no_sibling: &'static str) -> (Vec<String>, Result<(), String>) {
+    let mut names = Vec::new();
+    let tree = Fake {
+        no_child,
+        no_sibling,
+    };
+    let result = walk(&tree, &"window", |line| {
+        names.push(line.split('"').nth(1).unwrap().to_owned());
+    });
+    (names, result)
+}
+
+#[test]
+fn a_dump_of_a_whole_tree_ends_without_an_error() {
+    let all = ["window", "first", "a", "b", "c", "second", "d", "e", "f"];
+    assert_eq!(walked("", ""), (words(&all), Ok(())));
+}
+
+#[test]
+fn a_dump_that_lost_a_part_of_the_tree_shows_the_rest_and_fails() {
+    let (names, result) = walked("", "b");
+    let rest = ["window", "first", "a", "b", "second", "d", "e", "f"];
+    assert_eq!(names, words(&rest));
+    assert_eq!(
+        result,
+        Err("the tree is not complete: failed reads: 1, the first with 0x80040201".to_owned())
+    );
+
+    let (names, result) = walked("first", "d");
+    assert_eq!(names, words(&["window", "first", "second", "d"]));
+    assert_eq!(
+        result,
+        Err("the tree is not complete: failed reads: 2, the first with 0x80040201".to_owned())
+    );
+}

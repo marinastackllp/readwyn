@@ -60,6 +60,7 @@ fn a_chosen_voice_that_is_not_here_does_not_stop_the_narration() {
         word: false,
         chapters: opened.chapters,
         language: opened.language,
+        voice: None,
     };
 
     let start = env.core.listen(&request).unwrap();

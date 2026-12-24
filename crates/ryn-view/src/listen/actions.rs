@@ -185,15 +185,6 @@ pub fn audiobook(
     backend.audiobook(library, book)
 }
 
-pub fn create_audiobook(
-    backend: &dyn Backend,
-    library: &LibraryId,
-    book: BookId,
-) -> ApiResult<AudiobookState> {
-    backend.create_audiobook(library, book)?;
-    backend.audiobook(library, book)
-}
-
 pub fn create_audiobook_in(
     backend: &dyn Backend,
     library: &LibraryId,
@@ -210,7 +201,8 @@ pub fn create_audiobook_in(
             },
         )?;
     }
-    create_audiobook(backend, library, book)
+    backend.create_audiobook(library, book)?;
+    backend.audiobook(library, book)
 }
 
 pub fn stop_audiobook(

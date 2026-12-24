@@ -107,7 +107,7 @@ pub fn card_sections(state: &ViewState) -> Vec<CardSection> {
     let pending = &state.library.extras.pending;
     if remote && !pending.is_empty() {
         let name = &state.server.connection.name;
-        if state.unreachable() {
+        if state.library.extras.pending_waits {
             if let Some(line) = pending.sentence(name) {
                 sections.push(CardSection::Waiting { line });
             }
@@ -152,3 +152,7 @@ pub fn card_sections(state: &ViewState) -> Vec<CardSection> {
     }
     sections
 }
+
+#[cfg(test)]
+#[path = "card_pending_changes_tests.rs"]
+mod pending_changes_tests;

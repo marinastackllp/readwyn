@@ -130,6 +130,12 @@ fn write(folder: &Path, relative: &str, bytes: &[u8]) -> std::io::Result<()> {
 
 pub fn write_device(band: Band, folder: &Path) -> std::io::Result<()> {
     fs::create_dir_all(folder)?;
+    if fs::read_dir(folder)?.next().is_some() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("{} is not empty", folder.display()),
+        ));
+    }
     if band == Band::TolinoA4 {
         return write_tolino(folder);
     }

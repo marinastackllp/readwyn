@@ -21,6 +21,7 @@ client-cant-reach = { $name }に接続できません。{ $name }の電源が入
 client-cant-reach-address = { $address }に接続できません。両方のデバイスが同じネットワーク上にあり、そのデバイスで{ -brand-name }サーバーがオンになっていることを確認してください。
 client-not-readwyn = { $address }のデバイスは、{ -brand-name }サーバーとして応答しませんでした。アドレスを確認してから、もう一度お試しください。
 client-socket-of-another-user = { $path }：このソケットは別のユーザーのものです
+client-user-not-recognized = { -brand-name }はすでに実行中ですが、このプログラムのユーザーを確認できませんでした。このプログラムを管理者として実行している場合は、管理者権限なしで起動してください。
 client-stopped-answering = 相手のデバイスが応答しなくなりました
 client-queue-newer = 相手のデバイスへの送信を待っている変更が、新しいバージョンの{ -brand-name }で作成されています。その変更と以降の変更を送信するには、{ -brand-name }をアップデートしてください。
 client-other-mac-unreachable = 相手のデバイスに接続できません。電源が入っていることを確認してから、もう一度お試しください。

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_formats::{ChapterText, Clip, Epub, audio, decode_text_file, place_clips};
+use ryn_formats::{ChapterText, Clip, Epub, FormatError, audio, decode_text_file, place_clips};
 use ryn_tts::audio::{RATE, resample};
 use ryn_tts::narrator::{Book, Narration};
 use ryn_tts::text::Sentence;
@@ -32,10 +32,21 @@ pub(crate) struct BookNarration {
 }
 
 impl BookNarration {
-    pub fn open(path: &Path) -> Option<BookNarration> {
-        let mut epub = Epub::open(path).ok()?;
-        let all = epub.media_overlays().ok()?;
-        let first = all.first()?.audio.clone();
+    /// An error only if the file does not read now. A damaged book has no narration.
+    pub fn open(path: &Path) -> std::io::Result<Option<BookNarration>> {
+        match BookNarration::of_file(path) {
+            Ok(narration) => Ok(narration),
+            Err(FormatError::Io(e)) => Err(e),
+            Err(_) => Ok(None),
+        }
+    }
+
+    fn of_file(path: &Path) -> Result<Option<BookNarration>, FormatError> {
+        let mut epub = Epub::open(path)?;
+        let all = epub.media_overlays()?;
+        let Some(first) = all.first().map(|clip| clip.audio.clone()) else {
+            return Ok(None);
+        };
         let spine = epub.spine_documents();
         let mut clips: HashMap<String, Vec<Clip>> = HashMap::new();
         for clip in all {
@@ -51,21 +62,28 @@ impl BookNarration {
             chapters: Mutex::new(HashMap::new()),
             audio: Mutex::new(None),
         };
-        let bytes = narration.audio_file(&first).ok()?;
-        audio::check(&bytes).ok()?;
-        Some(narration)
+        let plays = narration
+            .audio_entry(&first)?
+            .is_some_and(|bytes| audio::check(&bytes).is_ok());
+        Ok(plays.then_some(narration))
     }
 
-    fn audio_file(&self, path: &str) -> Result<Arc<[u8]>, String> {
+    fn audio_entry(&self, path: &str) -> Result<Option<Arc<[u8]>>, FormatError> {
         if let Some((name, bytes)) = self.audio.lock().as_ref()
             && name == path
         {
-            return Ok(bytes.clone());
+            return Ok(Some(bytes.clone()));
         }
-        let bytes = self
-            .epub
-            .lock()
-            .read_entry(path)
+        let Some(bytes) = self.epub.lock().read_entry(path)? else {
+            return Ok(None);
+        };
+        let bytes: Arc<[u8]> = Arc::from(bytes);
+        *self.audio.lock() = Some((path.to_owned(), bytes.clone()));
+        Ok(Some(bytes))
+    }
+
+    fn audio_file(&self, path: &str) -> Result<Arc<[u8]>, String> {
+        self.audio_entry(path)
             .map_err(|e| {
                 log::warn!("the audio of a narration: {path}: {e}");
                 text!("core-narration-audio").to_owned()
@@ -73,10 +91,7 @@ impl BookNarration {
             .ok_or_else(|| {
                 log::warn!("the audio of a narration: no file {path}");
                 text!("core-narration-audio").to_owned()
-            })?;
-        let bytes: Arc<[u8]> = Arc::from(bytes);
-        *self.audio.lock() = Some((path.to_owned(), bytes.clone()));
-        Ok(bytes)
+            })
     }
 
     fn chapter(&self, index: u32) -> Result<Option<Arc<Chapter>>, String> {
@@ -155,7 +170,7 @@ impl LastNarration {
         if let Some(narration) = self.kept(path) {
             return narration;
         }
-        let narration = BookNarration::open(path).map(Arc::new);
+        let narration = BookNarration::open(path).ok()?.map(Arc::new);
         let mut last = self.0.lock();
         if let Some((kept, won)) = last.as_ref()
             && kept == path
@@ -183,8 +198,13 @@ impl KnownNarrations {
             return *known;
         }
         // Open the file outside the lock.
-        let found =
-            ryn_host::blobs::check(&file.path).is_ok() && BookNarration::open(&file.path).is_some();
+        if ryn_host::blobs::check(&file.path).is_err() {
+            return false;
+        }
+        let Ok(narration) = BookNarration::open(&file.path) else {
+            return false;
+        };
+        let found = narration.is_some();
         self.0.lock().insert(file.content_hash.clone(), found);
         found
     }

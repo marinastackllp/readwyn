@@ -3278,6 +3278,7 @@ fn listening_and_an_audiobook_reach_the_end_of_a_book_that_reads_from_its_copy()
         chapters: reader.chapters,
         word: false,
         language: Some("eng".into()),
+        voice: None,
     };
     let started = b.client.listen(&request).unwrap();
     assert!(

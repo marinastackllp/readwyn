@@ -9,11 +9,27 @@ use windows::Win32::UI::Accessibility::{
 use windows::Win32::UI::WindowsAndMessaging::GetWindowTextW;
 use windows::core::Interface;
 
-use crate::uia::{Element, line, title_matches};
+use crate::uia::{self, Element, Tree, title_matches};
 
-/// A cycle in a broken tree ends here.
-const MAX_DEPTH: usize = 64;
-const MAX_ELEMENTS: usize = 20_000;
+struct ControlView(IUIAutomationTreeWalker);
+
+impl Tree for ControlView {
+    type Node = IUIAutomationElement;
+
+    fn first_child(&self, element: &IUIAutomationElement) -> Result<IUIAutomationElement, i32> {
+        // SAFETY: the walker and the element are valid COM objects.
+        unsafe { self.0.GetFirstChildElement(element) }.map_err(|e| e.code().0)
+    }
+
+    fn next_sibling(&self, element: &IUIAutomationElement) -> Result<IUIAutomationElement, i32> {
+        // SAFETY: the walker and the element are valid COM objects.
+        unsafe { self.0.GetNextSiblingElement(element) }.map_err(|e| e.code().0)
+    }
+
+    fn read(&self, element: &IUIAutomationElement) -> Element {
+        read(element)
+    }
+}
 
 pub fn dump(title: &str) -> Result<(), String> {
     let hwnd = find_window(title)?;
@@ -30,39 +46,7 @@ pub fn dump(title: &str) -> Result<(), String> {
     // SAFETY: no preconditions.
     let walker =
         unsafe { automation.ControlViewWalker() }.map_err(|e| format!("ControlViewWalker: {e}"))?;
-    let mut count = 0;
-    walk(&walker, &root, 0, &mut count);
-    if count >= MAX_ELEMENTS {
-        eprintln!("ryn-win-session: the dump stopped after {MAX_ELEMENTS} elements");
-    }
-    Ok(())
-}
-
-fn walk(
-    walker: &IUIAutomationTreeWalker,
-    element: &IUIAutomationElement,
-    depth: usize,
-    count: &mut usize,
-) {
-    if *count >= MAX_ELEMENTS {
-        return;
-    }
-    *count += 1;
-    println!("{}", line(depth, &read(element)));
-    if depth >= MAX_DEPTH {
-        return;
-    }
-    // SAFETY: the walker and the element are valid COM objects. UI Automation gives an
-    // error or no element when there is no child or no next sibling.
-    let mut child = unsafe { walker.GetFirstChildElement(element) }.ok();
-    while let Some(next) = child {
-        walk(walker, &next, depth + 1, count);
-        if *count >= MAX_ELEMENTS {
-            return;
-        }
-        // SAFETY: as above.
-        child = unsafe { walker.GetNextSiblingElement(&next) }.ok();
-    }
+    uia::walk(&ControlView(walker), &root, |line| println!("{line}"))
 }
 
 fn read(element: &IUIAutomationElement) -> Element {

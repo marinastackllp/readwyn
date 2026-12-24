@@ -162,6 +162,7 @@ fn an_away_device_shows_all_or_the_books_offline() {
             bookmarks: 0,
             words: 0,
         };
+        v.state.library.extras.pending_waits = true;
         cx.notify();
     });
     assert!(vcx.debug_bounds("offline-tabs").is_some());

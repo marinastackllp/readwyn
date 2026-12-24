@@ -96,7 +96,7 @@ window-chooser-failed = { $system ->
 }
 window-device-spoken = { $device }、{ $line }
 window-title-remote = { -brand-name }、{ $name }上のライブラリ
-window-switcher-description-remote-read = ライブラリを選択。閲覧では、本の読書ステータスの設定、読んだ位置の記録、ハイライト、本のオフライン保存、Koboの同期ができます。
+window-switcher-description-remote-read = ライブラリを選択。閲覧では、本の読書ステータスの設定、読んだ位置の記録、ハイライト、本のオフライン保存、電子書籍リーダーの同期ができます。
 window-connection-description = 設定の「ほかのデバイス」を開きます。接続、自分のアクセスレベル、「接続解除」があります。
 window-device-status-spoken = { $device }、{ $line }。「{ $action }」はサイドバーにあります。検索から{ $back }を3回押してください。
 window-pair-request-spoken = { $name }が、ペアリング番号{ $number }で接続をリクエストしています。「許可」と「拒否」はサイドバーにあります。検索から{ $back }で移動できます。設定の「ほかのデバイス」でも、そのデバイスのアクセスレベルを選択できます。

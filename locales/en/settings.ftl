@@ -1049,7 +1049,7 @@ settings-devices-allow-request-spoken = Pairing number { $number }. { $check }
 # settings-state-just-now or a time ago, and the level is a name of server-level-*.
 settings-devices-access-request-row-spoken = { $name } asks for { $access }. { $when }. Its access now: { $level }.
 # What a screen reader hears of "Your access": "Your access: Read. Read, keep your place,
-# highlight, keep books offline and sync a Kobo." The level is a name of server-level-*,
+# highlight, keep books offline and sync an e-reader." The level is a name of server-level-*,
 # and the rest is a text of server-your-access-*.
 settings-devices-your-access-spoken = Your access: { $level }. { $allows }
 # What a screen reader hears after Allow or Deny of a request. The access is server-access:

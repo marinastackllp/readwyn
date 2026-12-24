@@ -153,7 +153,7 @@ impl LibraryWindow {
         item.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             close.run(this);
             this.book.in_place = None;
-            this.open_reader_to_listen(cx)
+            this.open_reader_to_listen(None, cx)
         }))
     }
 

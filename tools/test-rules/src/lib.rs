@@ -4,6 +4,8 @@
 //! workspace can use it in its tests.
 
 pub mod cpu;
+#[cfg(unix)]
+pub mod dbus;
 #[cfg(feature = "deadlock")]
 pub mod deadlock;
 pub mod log;

@@ -86,8 +86,10 @@ impl Fault {
     }
 
     pub fn of_io(path: &Path, error: &io::Error) -> Option<Fault> {
-        if let Some(fault) = Fault::of_errno(error) {
-            return Some(fault);
+        match Fault::of_errno(error) {
+            Some(Fault::DeviceGone) => return Some(Fault::FolderGone),
+            Some(fault) => return Some(fault),
+            None => {}
         }
         match error.kind() {
             io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Some(Fault::DiskFull),

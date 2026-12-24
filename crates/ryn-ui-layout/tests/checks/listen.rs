@@ -260,6 +260,7 @@ fn listen_in_the_reader_starts_6_px_left_of_the_audiobook_block() {
             AudiobookState::Ready {
                 bytes: 290_000_000,
                 voice: "natural-heart".into(),
+                voice_id: "natural-heart".into(),
                 book_voice: None,
                 automatic: false,
             },
@@ -1110,6 +1111,7 @@ fn the_alert_of_the_audiobook_of_a_book_that_is_gone_does_not_open_for_the_next_
     let ready = || AudiobookState::Ready {
         bytes: 290_000_000,
         voice: "natural-heart".into(),
+        voice_id: "natural-heart".into(),
         book_voice: None,
         automatic: false,
     };
@@ -1167,6 +1169,47 @@ fn create_audiobook_after_a_run_that_failed_names_the_voice_and_starts_again() {
 }
 
 #[test]
+fn an_audiobook_of_a_narrated_book_makes_its_one_voice_the_voice_of_the_book() {
+    let heart = natural_voice("natural-heart", "Heart", "American");
+    let state = |kept| AudiobookState::None {
+        voice: Some(heart.clone()),
+        voices: vec![heart.clone()],
+        automatic: true,
+        kept,
+    };
+    let mut cx = TestAppContext::single();
+    let mut middlemarch = detail(row(1, "Middlemarch", &["George Eliot"]));
+    middlemarch.narrated = true;
+    let books = Fake::new(vec![middlemarch]);
+    let (edits, created) = (books.edits.clone(), books.audiobooks_created.clone());
+    let (view, vcx) = open_with(&mut cx, books);
+    right_click_menu(&view, vcx, BookId(1));
+    apply_audiobook(&view, vcx, state(None));
+    press_create_audiobook(vcx);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, w, cx| {
+        v.set_book_tab(BookTab::Overview, w, cx)
+    });
+    apply_audiobook(&view, vcx, state(Some(12)));
+    let nodes = tree(vcx);
+    let (go_on, _) = nodes
+        .iter()
+        .find(|(_, n)| n.role() == Role::Button && name(&nodes, n) == "Continue")
+        .expect("the button Continue");
+    a11y_press(vcx, *go_on);
+    settle(vcx);
+    let written = BookEdit {
+        voice: Some(Some("natural-heart".into())),
+        ..BookEdit::default()
+    };
+    assert_eq!(
+        *edits.lock().unwrap(),
+        [(BookId(1), written.clone()), (BookId(1), written)]
+    );
+    assert_eq!(*created.lock().unwrap(), [BookId(1), BookId(1)]);
+}
+
+#[test]
 fn create_audiobook_after_a_run_that_failed_asks_for_the_voice_and_says_what_goes() {
     let heart = natural_voice("natural-heart", "Heart", "American");
     let emma = natural_voice("natural-emma", "Emma", "British");
@@ -1187,7 +1230,7 @@ fn create_audiobook_after_a_run_that_failed_asks_for_the_voice_and_says_what_goe
     assert_eq!(*created.lock().unwrap(), [BookId(1)]);
 }
 
-fn another_mac_to_read() -> Connection {
+pub(crate) fn another_mac_to_read() -> Connection {
     Connection {
         target: Target::AnotherMac {
             address: "192.168.1.20:7313".into(),

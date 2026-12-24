@@ -103,7 +103,7 @@ window-chooser-failed = { $system ->
 }
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, bibliotheken op { $name }
-window-switcher-description-remote-read = Kies een bibliotheek. Met het niveau Lezen kun je de leesstatus van een boek instellen, je leespositie behouden, markeren, boeken offline beschikbaar houden en een Kobo synchroniseren.
+window-switcher-description-remote-read = Kies een bibliotheek. Met het niveau Lezen kun je de leesstatus van een boek instellen, je leespositie behouden, markeren, boeken offline beschikbaar houden en een e-⁠reader synchroniseren.
 window-connection-description = Opent ‘Andere apparaten’ in Instellingen: de verbinding, je toegang en ‘Verbreek verbinding’.
 window-device-status-spoken = { $device }, { $line }. ‘{ $action }’ staat in de navigatiekolom: druk vanuit het zoekveld drie keer op { $back }.
 window-pair-request-spoken = { $name } vraagt om verbinding, met het koppelnummer { $number }. ‘Sta toe’ en ‘Weiger’ staan in de navigatiekolom: met { $back } vanuit het zoekveld ga je ernaartoe. In ‘Andere apparaten’ in Instellingen kies je ook de toegang.

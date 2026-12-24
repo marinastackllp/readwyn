@@ -100,6 +100,7 @@ fn stalled_seek() -> Stalled {
         word: false,
         chapters: chapters.clone(),
         language: book.language,
+        voice: None,
     };
 
     let base = env.core.local_fetch(&source).unwrap();

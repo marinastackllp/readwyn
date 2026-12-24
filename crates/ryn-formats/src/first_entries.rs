@@ -20,6 +20,11 @@ const COPIED_FIELDS: [std::ops::Range<usize>; 2] = [4..28, 34..46];
 /// extra field holds the value.
 const ZIP64_FIELDS: [usize; 3] = [20, 24, 42];
 
+const FLAGS: std::ops::Range<usize> = 8..10;
+
+/// In the second byte of the flags.
+const UTF8_FLAG: u8 = 0x08;
+
 /// No reader knows this ID, so each skips the block.
 const FILLER_ID: u16 = 0x7A7A;
 
@@ -105,6 +110,22 @@ impl Header {
         self.u16_at(28)
     }
 
+    fn name(&self) -> &[u8] {
+        &self.bytes[CENTRAL_LEN..CENTRAL_LEN + self.name_len()]
+    }
+
+    /// Some ZIP tools, for example that of macOS, write a UTF-8 name without the flag, and the
+    /// `zip` crate then reads it as CP437.
+    fn set_utf8_flag(&mut self) -> bool {
+        let missing = self.bytes[FLAGS.start + 1] & UTF8_FLAG == 0
+            && !self.name().is_ascii()
+            && std::str::from_utf8(self.name()).is_ok();
+        if missing {
+            self.bytes[FLAGS.start + 1] |= UTF8_FLAG;
+        }
+        missing
+    }
+
     fn extra(&self) -> &[u8] {
         &self.bytes[CENTRAL_LEN + self.name_len()..]
     }
@@ -165,16 +186,23 @@ fn first_entry_patches<R: Read + Seek>(
     let mut patches = Vec::new();
     let mut offset = directory;
     let mut position = u64::MAX;
-    while let Some((later, next)) = read_header(reader, offset, &mut position)? {
+    while let Some((mut later, next)) = read_header(reader, offset, &mut position)? {
         offset = next;
-        let name = later.bytes[CENTRAL_LEN..CENTRAL_LEN + later.name_len()].to_vec();
-        let Some(&at) = first.get(&name) else {
-            first.insert(name, later.offset);
+        let flagged = later.set_utf8_flag();
+        let Some(&at) = first.get(later.name()) else {
+            first.insert(later.name().to_vec(), later.offset);
+            if flagged {
+                patches.push((
+                    later.offset + FLAGS.start as u64,
+                    later.bytes[FLAGS].to_vec(),
+                ));
+            }
             continue;
         };
-        let Some((earlier, _)) = read_header(reader, at, &mut position)? else {
+        let Some((mut earlier, _)) = read_header(reader, at, &mut position)? else {
             continue;
         };
+        earlier.set_utf8_flag();
         for range in COPIED_FIELDS {
             patches.push((
                 later.offset + range.start as u64,

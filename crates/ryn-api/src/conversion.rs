@@ -39,6 +39,9 @@ pub enum ConversionNote {
     BookTooComplex {
         document: String,
     },
+    DocumentLeftOut {
+        document: String,
+    },
     /// The pages count from 1.
     LinksLeftOut {
         page: u32,
@@ -72,6 +75,10 @@ impl ConversionNote {
             ),
             ConversionNote::BookTooComplex { document } => ryn_text::text!(
                 "conversion-note-book-too-complex",
+                document = document.as_str()
+            ),
+            ConversionNote::DocumentLeftOut { document } => ryn_text::text!(
+                "conversion-note-document-left-out",
                 document = document.as_str()
             ),
             ConversionNote::LinksLeftOut { page } => {

@@ -21,6 +21,7 @@ client-cant-reach = Kan { $name } niet bereiken. Controleer of { $name } aanstaa
 client-cant-reach-address = Kan { $address } niet bereiken. Controleer of beide apparaten op hetzelfde netwerk zitten en of de { -brand-name }-server daar is ingeschakeld.
 client-not-readwyn = Het apparaat op { $address } reageerde niet zoals een { -brand-name }-server reageert. Controleer het adres en probeer het opnieuw.
 client-socket-of-another-user = { $path }: de socket is van een andere gebruiker
+client-user-not-recognized = { -brand-name } is al actief, maar kon de gebruiker van dit programma niet controleren. Als dit programma als administrator wordt uitgevoerd, start het dan zonder administratorrechten.
 client-stopped-answering = het andere apparaat reageert niet meer
 client-queue-newer = Een wijziging die wacht op het andere apparaat, komt van een nieuwere versie van { -brand-name }. Werk { -brand-name } bij om die wijziging en de wijzigingen erna te versturen.
 client-other-mac-unreachable = Het andere apparaat is niet bereikbaar. Controleer of het aanstaat en probeer het opnieuw.

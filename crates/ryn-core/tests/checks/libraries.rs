@@ -473,6 +473,100 @@ fn a_folder_of_another_library_stays_when_its_entry_is_deleted() {
     assert!(identity.is_file());
 }
 
+#[cfg(unix)]
+fn moved_to_a_disk(env: &Env, folder: &Path) -> PathBuf {
+    let disk = env.dir.path().canonicalize().unwrap().join("disk");
+    fs::create_dir_all(&disk).unwrap();
+    let real = disk.join("Moved");
+    fs::rename(folder, &real).unwrap();
+    std::os::unix::fs::symlink(&real, folder).unwrap();
+    real
+}
+
+#[cfg(unix)]
+#[test]
+fn a_deleted_library_on_another_disk_leaves_no_books_there() {
+    let mut env = Env::new();
+    let id = env.imported();
+    env.core.create_library("Other").unwrap();
+    let folder = env.core.libraries().unwrap().remove(0).data_folder;
+    env.core.close_all();
+    let real = moved_to_a_disk(&env, &folder);
+    let beside = real.with_file_name("beside.txt");
+    fs::write(&beside, b"mine").unwrap();
+    env.restart();
+    assert_eq!(
+        env.core
+            .list_books(&id, &BookQuery::default())
+            .unwrap()
+            .len(),
+        8
+    );
+
+    env.core.delete_library(&id).unwrap();
+
+    assert_eq!(names(&env), ["Other"]);
+    assert!(!real.exists(), "the books stay on the disk");
+    assert!(folder.symlink_metadata().is_err(), "the link stays");
+    assert!(beside.is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_deleted_library_on_a_disk_that_is_away_names_the_folder_that_stays() {
+    let env = Env::new();
+    let main = env.core.create_library("Main").unwrap();
+    env.core.create_library("Other").unwrap();
+    let real = moved_to_a_disk(&env, &main.data_folder);
+    let disk = real.parent().unwrap();
+    let away = disk.with_file_name("away");
+    fs::rename(disk, &away).unwrap();
+    let caches = [
+        env.paths.cache_root.join(&main.id.0),
+        env.paths.light_cache().join(&main.id.0),
+    ];
+    for cache in &caches {
+        fs::create_dir_all(cache).unwrap();
+    }
+
+    let error = env.core.delete_library(&main.id).unwrap_err();
+
+    assert_eq!(
+        error.message,
+        ryn_text::text!(
+            "core-library-folder-stays",
+            folder = real.display().to_string()
+        )
+    );
+    assert_eq!(names(&env), ["Other"]);
+    assert!(away.join("Moved/library.json").is_file());
+    assert!(caches.iter().all(|cache| !cache.exists()));
+}
+
+/// `/proc/<pid>/mem` opens, and its read fails with a disk error.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_deleted_library_whose_folder_does_not_read_names_the_folder_that_stays() {
+    let env = Env::new();
+    let main = env.core.create_library("Main").unwrap();
+    env.core.create_library("Other").unwrap();
+    let identity = main.data_folder.join("library.json");
+    fs::remove_file(&identity).unwrap();
+    let memory = format!("/proc/{}/mem", std::process::id());
+    std::os::unix::fs::symlink(memory, &identity).unwrap();
+
+    let error = env.core.delete_library(&main.id).unwrap_err();
+
+    assert_eq!(
+        error.message,
+        ryn_text::text!(
+            "core-library-folder-stays",
+            folder = main.data_folder.display().to_string()
+        )
+    );
+    assert!(identity.symlink_metadata().is_ok());
+}
+
 #[test]
 fn the_libraries_keep_the_order_that_the_user_sets() {
     let mut env = Env::new();

@@ -6,6 +6,11 @@ use ryn_view::reader::source::Source;
 use crate::reader::PendingClose;
 use crate::window::prelude::*;
 
+pub(crate) enum AfterOpen {
+    Read,
+    Listen { voice: Option<String> },
+}
+
 impl LibraryWindow {
     pub fn open_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         super::canvas::warm_up(
@@ -17,17 +22,17 @@ impl LibraryWindow {
     }
 
     pub fn open_reader_as(&mut self, private: bool, cx: &mut Context<Self>) {
-        self.open_reader_with(private, false, None, cx);
+        self.open_reader_with(private, AfterOpen::Read, None, cx);
     }
 
-    pub(crate) fn open_reader_to_listen(&mut self, cx: &mut Context<Self>) {
-        self.open_reader_with(false, true, None, cx);
+    pub(crate) fn open_reader_to_listen(&mut self, voice: Option<String>, cx: &mut Context<Self>) {
+        self.open_reader_with(false, AfterOpen::Listen { voice }, None, cx);
     }
 
     pub(crate) fn open_reader_with(
         &mut self,
         private: bool,
-        listen: bool,
+        after: AfterOpen,
         notice: Option<String>,
         cx: &mut Context<Self>,
     ) {
@@ -67,8 +72,11 @@ impl LibraryWindow {
                                 cx,
                             )
                         });
-                        if listen {
-                            reader.update(cx, |reader, cx| reader.toggle_listen(cx));
+                        if let AfterOpen::Listen { voice } = after {
+                            reader.update(cx, |reader, cx| {
+                                reader.model.listen.next_start_voice = voice;
+                                reader.toggle_listen(cx);
+                            });
                         }
                         view.show_reader(reader, cx);
                     }

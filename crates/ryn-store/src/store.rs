@@ -39,9 +39,9 @@ pub struct Store {
     changes: Changes,
     cache_behind: bool,
     rebuild_due: bool,
-    /// The next compaction ends it first: its own commit file takes the place of this list of
-    /// blobs.
-    unfinished_compaction: Option<Commit>,
+    /// The next compaction ends it first: its own commit file takes the place of the one that
+    /// lists the blobs.
+    unfinished_compaction: bool,
     finished_compaction: Option<Timestamp>,
     reserved_book_id: u64,
     #[cfg(test)]
@@ -168,7 +168,7 @@ impl Store {
             changes: Changes::default(),
             cache_behind: false,
             rebuild_due: false,
-            unfinished_compaction: None,
+            unfinished_compaction: false,
             finished_compaction: None,
             reserved_book_id: 0,
             #[cfg(test)]
@@ -516,9 +516,9 @@ impl Store {
         let deleted = self
             .rebuild()
             .and_then(|unread| self.delete_purged_blobs(&commit.blobs, &unread));
-        match deleted {
-            Ok(_) => self.finished_compaction = Some(commit.at),
-            Err(_) => self.unfinished_compaction = Some(commit),
+        self.unfinished_compaction = deleted.is_err();
+        if deleted.is_ok() {
+            self.finished_compaction = Some(commit.at);
         }
         deleted
     }
@@ -561,7 +561,9 @@ impl Store {
             return Ok(None);
         }
         let mut report = CompactReport::default();
-        if let Some(commit) = self.unfinished_compaction.take() {
+        if self.unfinished_compaction
+            && let Some(commit) = finish_compaction(&self.log_root())?
+        {
             report.blobs_deleted = self.rebuild_after_compaction(commit)?;
         }
         self.catch_up_if_behind()?;
@@ -654,6 +656,7 @@ impl Store {
         };
         let commit_file = self.log_root().join(COMMIT_FILE);
         let json = serde_json::to_vec(&commit).map_err(|e| StoreError::Invalid(e.to_string()))?;
+        self.unfinished_compaction = true;
         ryn_api::fs_temp::replace(&commit_file, &json)
             .map_err(|e| StoreError::io(&commit_file, e))?;
         for (temp, segment) in rewritten {

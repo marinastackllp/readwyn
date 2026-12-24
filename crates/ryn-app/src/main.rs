@@ -8,11 +8,14 @@ mod agent;
 mod instance;
 mod logger;
 mod login_item;
+#[cfg(target_os = "linux")]
+mod notification_linux;
 mod server_log;
 mod start_failure;
 #[cfg(any(windows, test))]
 mod tray;
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -22,7 +25,9 @@ use ryn_core::{Core, system_secrets};
 fn main() {
     // The command-line program comes first: it writes no log of the app and no crash report for the
     // card of the app.
-    let args: Vec<String> = std::env::args().collect();
+    let args: Vec<OsString> = std::env::args_os().collect();
+    #[cfg(target_os = "linux")]
+    start_failure::show_if_wanted(&args);
     // Before the check of the name: on macOS a command started through the link `readwyn-cli`
     // starts the command host.
     if ryn_cli::host::wanted(&args) {
@@ -42,7 +47,7 @@ fn main() {
         std::process::exit(1);
     };
     let paths = ryn_core::config::Paths::for_home(&home);
-    let server = std::env::args().any(|a| a == "--server");
+    let server = args.iter().any(|a| a == "--server");
     if server {
         server_log::redirect_stderr(&paths.app_support);
     }
@@ -60,7 +65,6 @@ fn main() {
         mac_id: core.device_id().to_owned(),
         mac_name: ryn_server::config::mac_name(),
     };
-    let args: Vec<String> = std::env::args().collect();
     let cwd = std::env::current_dir().unwrap_or_default();
     let urls = urls_to_open(&args, &cwd);
     if hand_over(&urls, &core, &identity) {
@@ -135,19 +139,23 @@ fn hand_over(_: &[String], _: &Arc<Core>, _: &Identity) -> bool {
     false
 }
 
-fn urls_to_open(args: &[String], cwd: &Path) -> Vec<String> {
+fn urls_to_open(args: &[OsString], cwd: &Path) -> Vec<String> {
     let mut urls = Vec::new();
     let mut rest = args.iter().skip(1);
     while let Some(arg) = rest.next() {
         if arg == "--open" {
-            urls.extend(rest.next().cloned());
-        } else if arg.starts_with("readwyn://") || arg.starts_with("file://") {
-            urls.push(arg.clone());
-        } else if !arg.starts_with('-') {
+            urls.extend(rest.next().and_then(|url| url.to_str()).map(str::to_owned));
+        } else if let Some(url) = arg.to_str().filter(|text| is_url(text)) {
+            urls.push(url.to_owned());
+        } else if !arg.as_encoded_bytes().starts_with(b"-") {
             urls.push(ryn_api::file_url(&cwd.join(arg)));
         }
     }
     urls
+}
+
+fn is_url(text: &str) -> bool {
+    text.starts_with("readwyn://") || text.starts_with("file://")
 }
 
 #[cfg(test)]

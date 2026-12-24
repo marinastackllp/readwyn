@@ -1,4 +1,6 @@
 use ryn_api::{ApiError, AudiobookState, DictionaryInfo, DictionaryState, SplitPart, SplitRequest};
+use ryn_view::listen::actions as listen;
+use ryn_view::listen::model::voice_that_narration_hides;
 use serde_json::{Value, json};
 
 use crate::commands::{Ctx, Waited};
@@ -17,7 +19,10 @@ pub(crate) fn audiobook_create(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
     let api = ctx.api()?;
-    api.create_audiobook(&library.id, book)?;
+    let state = api.audiobook(&library.id, book)?;
+    let detail = api.book(&library.id, book)?;
+    let voice = voice_that_narration_hides(&detail, &state).filter(|_| !listen::read_only(api));
+    listen::create_audiobook_in(api, &library.id, book, voice)?;
     let state = if ctx.flag("--no-wait") {
         api.audiobook(&library.id, book)?
     } else {

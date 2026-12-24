@@ -21,6 +21,7 @@ client-cant-reach = Can’t reach { $name }. Check that { $name } is on, then tr
 client-cant-reach-address = Can’t reach { $address }. Check that both devices are on the same network and that { -brand-name } server is on there.
 client-not-readwyn = The device at { $address } did not answer as { -brand-name } server does. Check the address, then try again.
 client-socket-of-another-user = { $path }: the socket belongs to another user
+client-user-not-recognized = { -brand-name } already runs, but it could not check the user of this program. If this program runs as administrator, start it without administrator rights.
 client-stopped-answering = the other device stopped answering
 client-queue-newer = A change that waits for the other device comes from a newer version of { -brand-name }. Update { -brand-name } to send it and the changes after it.
 client-other-mac-unreachable = The other device cannot be reached. Check that it is on, then try again.

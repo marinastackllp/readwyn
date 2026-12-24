@@ -421,6 +421,7 @@ fn the_audiobook_line_follows_its_state() {
         audiobook_line(&AudiobookState::Ready {
             bytes: 290_000_000,
             voice: "Heart".into(),
+            voice_id: "natural-heart".into(),
             book_voice: None,
             automatic: false
         }),
@@ -688,6 +689,7 @@ fn a_screen_reader_hears_the_start_and_the_end_of_an_audiobook() {
         spoken_audiobook(&AudiobookState::Ready {
             bytes: 290_000_000,
             voice: "Heart".into(),
+            voice_id: "natural-heart".into(),
             book_voice: None,
             automatic: false
         })
@@ -806,6 +808,7 @@ fn a_ready_audiobook_says_that_it_plays_only_in_readwyn() {
     let ready = AudiobookState::Ready {
         bytes: 290_000_000,
         voice: "Heart".into(),
+        voice_id: "natural-heart".into(),
         book_voice: None,
         automatic: false,
     };

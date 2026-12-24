@@ -13,7 +13,7 @@ use crate::book::{
 };
 use crate::epub_out::{GuideRef, Landmark, TocEntry, font_extension, relative};
 use crate::html::{self, Cleaner, Document, Element, Head, Node};
-use crate::indx::Index;
+use crate::indx::{Index, MAX_INDEX_VALUES};
 use crate::mobi::{NO_INDEX, Section};
 use crate::mobi6::{TocLabels, body_attributes, nest};
 
@@ -313,7 +313,12 @@ fn read_guide(section: &Section, assembled: &Assembled) -> Vec<(String, String, 
     if mobi.guide_index == NO_INDEX {
         return Vec::new();
     }
-    let Ok(index) = Index::read_limited(section, mobi.guide_index, MAX_GUIDE_ENTRIES) else {
+    let Ok(index) = Index::read_limited(
+        section,
+        mobi.guide_index,
+        MAX_GUIDE_ENTRIES,
+        MAX_INDEX_VALUES,
+    ) else {
         return Vec::new();
     };
     let mut titles = TocLabels::default();

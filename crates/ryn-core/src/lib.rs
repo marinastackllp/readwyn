@@ -134,7 +134,6 @@ pub mod updates {
 }
 
 use config::{Paths, Registry, folder_name};
-use hosts::load_developer_keys;
 pub(crate) use ryn_host::store::{LibrarySlot, StoreLock, lock_store, open_error, store_error};
 pub use ryn_host::store::{call_not_run, libraries_closed};
 pub use ryn_reading::open_file::MAX_OPENED_FILE;
@@ -340,6 +339,7 @@ impl Core {
         let registry = Registry::load(&paths)?;
         config::sweep_orphan_caches(&paths, &registry);
         let cache_root_there = paths.cache_root.is_dir();
+        let sync_fields = ryn_sync_services::SyncFields::new(&services.sync_services);
         let speech = ryn_speech::Speech::new(services.speaker.clone());
         let access = access::sandboxed().then(|| {
             access::FolderAccess::new(
@@ -347,7 +347,6 @@ impl Core {
                 Arc::new(access::SystemBookmarks),
             )
         });
-        let unread_keys = load_developer_keys(&services);
         let mtp = ryn_mtp::Devices::new(paths.app_support.join(mtp::MIRRORS_FOLDER));
         let mut core = Core {
             paths,
@@ -361,7 +360,7 @@ impl Core {
             released: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             open_pause: Mutex::new(None),
-            sync_fields: ryn_sync_services::SyncFields::new(unread_keys),
+            sync_fields,
             reading_fields: ryn_reading::ReadingFields::default(),
             add_fields: ryn_add::AddFields::default(),
             known_thumbs: covers::KnownThumbs::default(),
@@ -427,6 +426,7 @@ impl Core {
             self.released
                 .store(false, std::sync::atomic::Ordering::SeqCst);
         }
+        ryn_sync_services::read_saved_keys_again(self);
         self.as_add().undo_unfinished_imports();
     }
 

@@ -97,3 +97,33 @@ fn a_read_across_a_patch_gives_the_replaced_bytes() {
     source.read_to_end(&mut tail).unwrap();
     assert_eq!(tail, b"yz9");
 }
+
+#[test]
+fn a_utf8_name_without_the_utf8_flag_reads_as_utf8() {
+    let bytes = ryn_fixtures::without_utf8_flags(zip_with_names(
+        &[
+            ("chapitre-é.xhtml", b"The first."),
+            ("chapitre-z.xhtml", b"The chapter."),
+            ("chapitre-zz.xhtml", b"The second."),
+        ],
+        ("chapitre-zz.xhtml", "chapitre-é.xhtml"),
+    ));
+    let mut archive = open_zip(Cursor::new(bytes)).unwrap();
+    let mut names: Vec<&str> = archive.file_names().collect();
+    names.sort_unstable();
+    assert_eq!(names, ["chapitre-z.xhtml", "chapitre-é.xhtml"]);
+    assert_eq!(read(&mut archive, "chapitre-é.xhtml"), "The first.");
+}
+
+#[test]
+fn a_name_that_is_not_utf8_reads_as_cp437() {
+    let mut bytes = ryn_fixtures::without_utf8_flags(zip_with_names(
+        &[("chapitre-é.xhtml", b"The chapter.")],
+        ("", ""),
+    ));
+    while let Some(at) = bytes.windows(2).position(|w| w == "é".as_bytes()) {
+        bytes[at..at + 2].copy_from_slice(b"\x82a");
+    }
+    let archive = open_zip(Cursor::new(bytes)).unwrap();
+    assert_eq!(archive.name_for_index(0), Some("chapitre-éa.xhtml"));
+}

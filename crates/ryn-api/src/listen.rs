@@ -102,6 +102,9 @@ pub struct ListenRequest {
     pub word: bool,
     /// As the book stores it: "eng" or "en-GB".
     pub language: Option<String>,
+    /// The ID of a voice for this start only. `None`: the voice of the book, or its narration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -204,8 +207,9 @@ pub enum AudiobookState {
     },
     Ready {
         bytes: u64,
-        /// The name of the voice that made the audiobook, not an ID.
         voice: String,
+        #[serde(default)]
+        voice_id: String,
         #[serde(default)]
         book_voice: Option<VoiceOption>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

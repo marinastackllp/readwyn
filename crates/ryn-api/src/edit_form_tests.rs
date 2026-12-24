@@ -64,6 +64,32 @@ fn the_author_menu_lists_the_library_authors_then_a_new_author() {
 }
 
 #[test]
+fn the_author_with_the_typed_name_comes_first_also_with_fewer_books_than_the_others() {
+    let mut library: Vec<FacetValue> = [
+        "Lee Child",
+        "Harper Lee",
+        "Stan Lee",
+        "Min Jin Lee",
+        "Fonda Lee",
+        "Yoon Ha Lee",
+    ]
+    .map(|name| FacetValue {
+        value: name.into(),
+        count: 2,
+    })
+    .into();
+    library.push(FacetValue {
+        value: "Lee".into(),
+        count: 1,
+    });
+    for typed in ["Lee", "lee "] {
+        let choices = author_choices(&library, &[], typed, 6);
+        assert_eq!(choices[0].name(), "Lee", "{choices:?}");
+        assert_eq!(choices.len(), 6);
+    }
+}
+
+#[test]
 fn names_are_added_once() {
     let mut list = vec!["Classics".to_owned()];
     assert!(add_name(&mut list, " Fiction "));

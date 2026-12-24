@@ -8,6 +8,8 @@ use ryn_api::child::executable;
 
 use super::waiters::{Mailbox, Waiters};
 use super::*;
+use crate::notification_linux::{APP_ID, show_until_closed};
+use crate::start_failure::ALERT_ARG;
 
 /// Linux has no activation of another process: the window reads this URL from the status and comes
 /// to the front. It shows no page.
@@ -15,8 +17,6 @@ pub const FRONT_URL: Option<&str> = Some("readwyn://");
 
 /// GNOME draws an icon whose name ends in `-symbolic` in the colour of the panel text.
 const ICON_NAME: &str = "readwyn-symbolic";
-
-const APP_ID: &str = "com.readwyn.Readwyn";
 
 fn app_processes(proc: &Path, exe: &Path, uid: u32, me: u32) -> Vec<u32> {
     use std::os::unix::fs::MetadataExt;
@@ -36,9 +36,9 @@ fn app_processes(proc: &Path, exe: &Path, uid: u32, me: u32) -> Vec<u32> {
                 return None;
             }
             let cmdline = std::fs::read(dir.join("cmdline")).ok()?;
-            let windowless = cmdline
-                .split(|&b| b == 0)
-                .any(|arg| matches!(arg, b"--server" | b"--cli" | b"--cli-host"));
+            let windowless = cmdline.split(|&b| b == 0).any(|arg| {
+                matches!(arg, b"--server" | b"--cli" | b"--cli-host") || arg == ALERT_ARG.as_bytes()
+            });
             (!windowless).then_some(pid)
         })
         .collect();
@@ -432,13 +432,7 @@ fn answer_of_action(action: &str) -> Option<(Answer, Option<&str>)> {
 pub fn notify_text(_id: &str, title: &str, body: &str) {
     let (title, body) = (title.to_owned(), body.to_owned());
     std::thread::spawn(move || {
-        let shown = notify_rust::Notification::new()
-            .appname(ryn_text::text!("agent-app-name"))
-            .icon(APP_ID)
-            .hint(notify_rust::Hint::DesktopEntry(APP_ID.to_owned()))
-            .summary(&title)
-            .body(&ryn_parse::escape::text(&body))
-            .show();
+        let shown = show_until_closed(&title, &body);
         if let Err(error) = shown {
             eprintln!("{title} {body} ({error})");
         }

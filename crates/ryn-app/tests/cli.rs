@@ -3,6 +3,8 @@
 
 #![cfg(target_os = "linux")]
 
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::Arc;
@@ -55,7 +57,11 @@ impl Home {
         self.cli_with(None, args)
     }
 
-    fn cli_with(&self, library: Option<&str>, args: &[&str]) -> Output {
+    fn cli_with(
+        &self,
+        library: Option<&str>,
+        args: &[impl AsRef<OsStr> + std::fmt::Debug],
+    ) -> Output {
         let mut command = Command::new(&self.program);
         if self.hold_jobs {
             command.env(ryn_knobs::HOST_HOLD_JOBS.name(), "1");
@@ -424,6 +430,70 @@ fn add_emma(home: &Home) -> String {
     std::fs::write(&file, ryn_fixtures::books::epub(&emma)).unwrap();
     let added = home.json(&["book", "add", file.to_str().unwrap()]);
     added["added"][0].as_u64().unwrap().to_string()
+}
+
+#[test]
+fn a_file_name_that_is_not_unicode_gives_an_error_and_the_other_books_are_added() {
+    let home = Home::new();
+    let [emma, persuasion] = ["Emma", "Persuasion"].map(|title| {
+        let file = home.path().join(format!("{title}.epub"));
+        let book = ryn_fixtures::books::BookSpec::new(title, "Jane Austen");
+        std::fs::write(&file, ryn_fixtures::books::epub(&book)).unwrap();
+        file
+    });
+    let cafe = home.path().join(OsStr::from_bytes(b"caf\xe9.epub"));
+    std::fs::copy(&emma, &cafe).unwrap();
+    let add = [OsStr::new("book"), OsStr::new("add")];
+
+    let output = home.cli_with(
+        None,
+        &[
+            &add[..],
+            &[cafe.as_ref(), emma.as_ref(), persuasion.as_ref()],
+        ]
+        .concat(),
+    );
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        report["added"].as_array().map(Vec::len),
+        Some(2),
+        "{report}"
+    );
+    assert_eq!(
+        report["failed"].as_array().map(Vec::len),
+        Some(1),
+        "{report}"
+    );
+    let error = report["failed"][0]["error"].as_str().unwrap();
+    assert!(error.contains("caf\\xE9.epub"), "{error}");
+
+    let library_of = |option| {
+        let words: [&OsStr; 4] = [
+            OsStr::new(option),
+            cafe.as_ref(),
+            emma.as_ref(),
+            persuasion.as_ref(),
+        ];
+        [&add[..], &words].concat()
+    };
+    for args in [
+        [&add[..], &[cafe.as_ref()]].concat(),
+        library_of("--library"),
+        library_of("-l"),
+        vec![OsStr::new("books"), OsStr::new("--search"), cafe.as_ref()],
+    ] {
+        let output = home.cli_with(None, &args);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["error"]["kind"], "usage", "{error}");
+        let message = error["error"]["message"].as_str().unwrap();
+        assert!(message.contains("caf\\xE9.epub"), "{message}");
+    }
+
+    let complete = [&[OsStr::new("__complete")], &add[..], &[cafe.as_ref()]].concat();
+    let output = home.cli_with(None, &complete);
+    assert!(output.status.success(), "{output:?}");
 }
 
 fn replace_with_a_recorder(installed: &Path, opened: &Path) {

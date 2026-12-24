@@ -21,6 +21,7 @@ client-cant-reach = 无法连接到 { $name }。请检查 { $name } 是否已开
 client-cant-reach-address = 无法连接到 { $address }。请检查两台设备是否在同一网络中，以及那台设备上的 { -brand-name } 服务器是否已开启。
 client-not-readwyn = 位于 { $address } 的设备没有像 { -brand-name } 服务器那样响应。请检查地址，然后重试。
 client-socket-of-another-user = { $path }：此套接字属于另一个用户
+client-user-not-recognized = { -brand-name } 已在运行，但无法确认此程序的用户。如果此程序以管理员身份运行，请在没有管理员权限的情况下启动它。
 client-stopped-answering = 另一台设备已停止响应
 client-queue-newer = 一项等待发送到另一台设备的更改来自更新版本的 { -brand-name }。请更新 { -brand-name }，以发送这项更改及其后的更改。
 client-other-mac-unreachable = 无法连接到另一台设备。请检查它是否已开机，然后重试。

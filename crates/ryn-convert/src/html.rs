@@ -1157,7 +1157,90 @@ const FLOW_ONLY: &[&str] = &[
 ];
 
 fn flow_only(name: &str) -> bool {
-    FLOW_ONLY.contains(&name)
+    name == GROUP || FLOW_ONLY.contains(&name)
+}
+
+/// The blocks that left a split element: many nested elements pass them as one node.
+// Not UI text: a detail of the converter, for developers.
+const GROUP: &str = "\u{0}group";
+
+fn group_blocks(nodes: Vec<Node>) -> Vec<Node> {
+    let is_flow = |n: &Node| matches!(n, Node::Element(e) if flow_only(&e.name));
+    let mut out = Vec::new();
+    let mut stretch: Vec<Node> = Vec::new();
+    let flush = |stretch: &mut Vec<Node>, out: &mut Vec<Node>| {
+        let blocks = stretch.iter().rposition(is_flow).map_or(0, |i| i + 1);
+        let tail = stretch.split_off(blocks);
+        if blocks > 1 {
+            out.push(group(std::mem::take(stretch)));
+        }
+        out.append(stretch);
+        out.extend(tail);
+    };
+    for node in nodes {
+        if is_flow(&node) || (!stretch.is_empty() && is_blank(&node)) {
+            stretch.push(node);
+        } else {
+            flush(&mut stretch, &mut out);
+            out.push(node);
+        }
+    }
+    flush(&mut stretch, &mut out);
+    out
+}
+
+fn group(nodes: Vec<Node>) -> Node {
+    let mut group = Element::new(GROUP);
+    group.children = nodes;
+    Node::Element(group)
+}
+
+/// The blocks take what [`split_around_flow`] gave their group: the attributes that hide text, and
+/// the `style` of [`keep_lines`].
+fn open_groups(nodes: Vec<Node>) -> Vec<Node> {
+    fn open(nodes: Vec<Node>, hiding: &[(&'static str, &str)], lines: bool, out: &mut Vec<Node>) {
+        for node in nodes {
+            match node {
+                Node::Element(e) if e.name == GROUP => {
+                    let mut hiding = hiding.to_vec();
+                    for attr in hiding_attributes(&e) {
+                        if !hiding.contains(&attr) {
+                            hiding.push(attr);
+                        }
+                    }
+                    let lines = lines || keeps_lines(&e);
+                    open(e.children, &hiding, lines, out);
+                }
+                Node::Element(mut e) if flow_only(&e.name) => {
+                    for (name, value) in hiding {
+                        e.set_attr(name, *value);
+                    }
+                    if lines && !matches!(e.name.as_str(), "pre" | "hr") {
+                        keep_lines(&mut e);
+                    }
+                    out.push(Node::Element(e));
+                }
+                other => out.push(other),
+            }
+        }
+    }
+    let is_group = |n: &Node| matches!(n, Node::Element(e) if e.name == GROUP);
+    if !nodes.iter().any(is_group) {
+        return nodes;
+    }
+    let mut out = Vec::with_capacity(nodes.len());
+    open(nodes, &[], false, &mut out);
+    out
+}
+
+fn open_all_groups(nodes: Vec<Node>) -> Vec<Node> {
+    let mut nodes = open_groups(nodes);
+    for node in &mut nodes {
+        if let Node::Element(e) = node {
+            e.children = open_all_groups(std::mem::take(&mut e.children));
+        }
+    }
+    nodes
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1197,7 +1280,7 @@ fn model(name: &str) -> Model {
 /// A `dl` in a `dt` comes from a `dt` without its end tag: the definitions follow the term.
 fn splits_around(parent: &str, child: &str) -> bool {
     if parent == "dt" {
-        child == "dl"
+        matches!(child, "dl" | GROUP)
     } else {
         model(parent) == Model::Phrasing && flow_only(child)
     }
@@ -1269,7 +1352,7 @@ impl Cleaner {
     pub fn clean(mut self, nodes: Vec<Node>) -> Cleaned {
         let renamed = self.rename_nodes(nodes);
         let mut copies = Copies::for_nodes(&renamed);
-        let nodes = fix(renamed, Model::Flow, &mut copies);
+        let nodes = open_all_groups(fix(renamed, Model::Flow, &mut copies));
         let mut nodes = fix_links_in_links(nodes, false);
         fix_list_values(&mut nodes, false);
         fix_terms(&mut nodes, false);
@@ -1284,6 +1367,11 @@ impl Cleaner {
 
     fn rename_nodes(&mut self, nodes: Vec<Node>) -> Vec<Node> {
         let mut out = Vec::with_capacity(nodes.len());
+        self.rename_into(nodes, &mut out);
+        out
+    }
+
+    fn rename_into(&mut self, nodes: Vec<Node>, out: &mut Vec<Node>) {
         for node in nodes {
             match node {
                 Node::Text(t) => {
@@ -1293,10 +1381,9 @@ impl Cleaner {
                     }
                 }
                 Node::Raw(_) => {}
-                Node::Element(e) => self.rename(e, &mut out),
+                Node::Element(e) => self.rename(e, out),
             }
         }
-        out
     }
 
     fn take_id(&mut self, old: &str) -> Option<String> {
@@ -1343,7 +1430,6 @@ impl Cleaner {
             return;
         }
         let children = std::mem::take(&mut e.children);
-        let children = self.rename_nodes(children);
         let id = e.attr("id").map(str::to_owned);
         let anchor_name = (name == "a")
             .then(|| e.attr("name").map(str::to_owned))
@@ -1389,13 +1475,12 @@ impl Cleaner {
         };
         let Some(target) = target else {
             let hiding = hiding_attributes(&e);
-            let hides = !hiding.is_empty();
             if is_block(&name) {
                 let mut div = Element::new("div");
                 for (attr, value) in &hiding {
                     div.set_attr(attr, *value);
                 }
-                div.children = children;
+                div.children = self.rename_nodes(children);
                 out.push(Node::Element(div));
                 return;
             }
@@ -1404,21 +1489,23 @@ impl Cleaner {
                 span.set_attr("id", id);
                 out.push(Node::Element(span));
             }
-            if (hides && !children.is_empty()) || (!classes.is_empty() && has_text(&children)) {
+            if hiding.is_empty() {
+                // Many nested elements must not move the same children at each level.
+                self.rename_into(children, out);
+                return;
+            }
+            let children = self.rename_nodes(children);
+            if !children.is_empty() {
                 let mut span = Element::new("span");
-                if !classes.is_empty() {
-                    span.set_attr("class", classes.join(" "));
-                }
                 for (attr, value) in &hiding {
                     span.set_attr(attr, *value);
                 }
                 span.children = children;
                 out.push(Node::Element(span));
-            } else {
-                out.extend(children);
             }
             return;
         };
+        let children = self.rename_nodes(children);
         let mut clean = Element::new(target);
         clean.start_safe = e.start_safe;
         clean.end_safe = e.end_safe;
@@ -1492,22 +1579,8 @@ impl Cleaner {
             })
             .collect();
         let children = std::mem::take(&mut e.children);
-        let mut kept = Vec::with_capacity(children.len());
-        for child in children {
-            match child {
-                Node::Element(c) => {
-                    let attrs = c.attrs.iter().map(|(n, v)| (n.as_str(), v.as_str()));
-                    match element_action(&c.name, attrs) {
-                        Action::Remove => {}
-                        Action::Unwrap => kept.extend(self.foreign(c).children),
-                        Action::Keep => kept.push(Node::Element(self.foreign(c))),
-                    }
-                }
-                Node::Text(t) => kept.push(Node::Text(xml_text(&t))),
-                Node::Raw(r) => kept.push(Node::Text(xml_text(&r))),
-            }
-        }
-        e.children = kept;
+        e.children = Vec::with_capacity(children.len());
+        self.foreign_into(children, &mut e.children);
         let ns = match e.name.as_str() {
             "svg" => "http://www.w3.org/2000/svg",
             "math" => "http://www.w3.org/1998/Math/MathML",
@@ -1524,6 +1597,23 @@ impl Cleaner {
             None => e.set_attr("xmlns", ns),
         }
         e
+    }
+
+    fn foreign_into(&mut self, children: Vec<Node>, kept: &mut Vec<Node>) {
+        for child in children {
+            match child {
+                Node::Element(c) => {
+                    let attrs = c.attrs.iter().map(|(n, v)| (n.as_str(), v.as_str()));
+                    match element_action(&c.name, attrs) {
+                        Action::Remove => {}
+                        Action::Unwrap => self.foreign_into(c.children, kept),
+                        Action::Keep => kept.push(Node::Element(self.foreign(c))),
+                    }
+                }
+                Node::Text(t) => kept.push(Node::Text(xml_text(&t))),
+                Node::Raw(r) => kept.push(Node::Text(xml_text(&r))),
+            }
+        }
     }
 
     fn attributes(&mut self, from: &Element, to: &mut Element, style: &mut Vec<String>) {
@@ -1981,7 +2071,7 @@ pub fn xml_text(text: &str) -> String {
 }
 
 fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
-    let children = close_column_groups(children);
+    let children = close_open_elements(children);
     let mut out: Vec<Node> = Vec::with_capacity(children.len());
     for node in children {
         match node {
@@ -1990,6 +2080,10 @@ fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> 
                 if m != Model::Foreign {
                     let kids = std::mem::take(&mut e.children);
                     e.children = fix(kids, m, copies);
+                }
+                if e.name == "dt" && copies.left > 0 {
+                    // A `dt` is split around a `dl` only, so it needs the blocks of the group.
+                    e.children = open_groups(std::mem::take(&mut e.children));
                 }
                 if e.children
                     .iter()
@@ -2012,10 +2106,29 @@ fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> 
     fit(out, container, copies)
 }
 
-/// HTML ends a `colgroup` without its end tag at the first node that is no `col`.
-fn close_column_groups(nodes: Vec<Node>) -> Vec<Node> {
-    let is_group = |n: &Node| matches!(n, Node::Element(e) if e.name == "colgroup");
-    if !nodes.iter().any(is_group) {
+/// HTML ends a `colgroup` at the first node that is no `col`, and a `dt` at the first `dt` or `dd`.
+/// Text after that `dt` or `dd` would join its content, so the `dt` then stays as it is.
+fn end_without_tag(e: &Element) -> Option<usize> {
+    let is = |n: &Node, names: &[&str]| matches!(n, Node::Element(c) if names.contains(&c.name.as_str()));
+    match e.name.as_str() {
+        "colgroup" => e
+            .children
+            .iter()
+            .position(|c| !is_blank(c) && !is(c, &["col"])),
+        "dt" if hiding_attributes(e).is_empty() => {
+            let end = e.children.iter().position(|c| is(c, &["dt", "dd"]))?;
+            let mut rest = e.children[end..].iter();
+            rest.all(|c| is_blank(c) || is(c, &["dt", "dd"]))
+                .then_some(end)
+        }
+        _ => None,
+    }
+}
+
+fn close_open_elements(nodes: Vec<Node>) -> Vec<Node> {
+    let can_end =
+        |n: &Node| matches!(n, Node::Element(e) if matches!(e.name.as_str(), "colgroup" | "dt"));
+    if !nodes.iter().any(can_end) {
         return nodes;
     }
     let mut out = Vec::with_capacity(nodes.len());
@@ -2023,11 +2136,7 @@ fn close_column_groups(nodes: Vec<Node>) -> Vec<Node> {
     rest.reverse();
     while let Some(mut node) = rest.pop() {
         if let Node::Element(e) = &mut node
-            && e.name == "colgroup"
-            && let Some(end) = e
-                .children
-                .iter()
-                .position(|c| !is_blank(c) && !matches!(c, Node::Element(c) if c.name == "col"))
+            && let Some(end) = end_without_tag(e)
         {
             rest.extend(e.children.drain(end..).rev());
         }
@@ -2053,7 +2162,7 @@ fn fit(out: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
         Model::Table => fix_table(out, copies),
         Model::Flow | Model::Phrasing => wrap_orphans(out, copies),
         Model::Figure => fix_figure(out, copies),
-        // [`close_column_groups`] left only `col` elements.
+        // [`close_open_elements`] left only `col` elements.
         Model::ColumnGroup | Model::Foreign | Model::Empty => out,
     }
 }
@@ -2063,6 +2172,12 @@ fn fit(out: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
 pub(crate) const COPIES_PER_NODE: usize = 2;
 
 pub(crate) const MIN_SHELL_COPIES: usize = 4096;
+
+/// 1,000 nested `b` around 1,000,000 `hr` passed 10^9 nodes and took no copy. In a real book, a block
+/// with text takes a copy after about two steps, so the copies end first.
+const STEPS_PER_NODE: usize = 16;
+
+const MIN_STEPS: usize = 262_144;
 
 /// Without this limit, the copies of a `b` with a `title` of 1 MiB around 4,096 paragraphs took
 /// 4 GiB.
@@ -2079,6 +2194,7 @@ fn shell_bytes(nodes: usize) -> usize {
 struct Copies {
     left: usize,
     bytes: usize,
+    steps: usize,
 }
 
 impl Copies {
@@ -2087,6 +2203,18 @@ impl Copies {
         Copies {
             left: count.saturating_mul(COPIES_PER_NODE).max(MIN_SHELL_COPIES),
             bytes: shell_bytes(count),
+            steps: count.saturating_mul(STEPS_PER_NODE).max(MIN_STEPS),
+        }
+    }
+
+    fn pass(&mut self, nodes: &[Node]) {
+        let steps = |n: &Node| match n {
+            Node::Text(t) => 1 + t.len() / 1024,
+            _ => 1,
+        };
+        match self.steps.checked_sub(nodes.iter().map(steps).sum()) {
+            Some(left) => self.steps = left,
+            None => self.left = 0,
         }
     }
 
@@ -2164,11 +2292,10 @@ fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
             }
         }
     }
+    copies.pass(&e.children);
     if copies.left == 0 {
-        return match id {
-            Some(id) => std::iter::once(id_span(&id)).chain(e.children).collect(),
-            None => e.children,
-        };
+        let start = id.map(|id| id_span(&id));
+        return start.into_iter().chain([group(e.children)]).collect();
     }
     let formatting = is_formatting(&e.name);
     let mut pieces: Vec<Node> = Vec::new();
@@ -2222,10 +2349,19 @@ fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
     if first && let Some(id) = &id {
         pieces.insert(0, id_span(id));
     }
-    pieces
+    // [`wrap_orphans`] must see each `dt` to put it into a list.
+    if e.name == "dt" {
+        pieces
+    } else {
+        group_blocks(pieces)
+    }
 }
 
 fn push_inside(mut e: Element, shell: &Element, copies: &mut Copies) -> Element {
+    copies.pass(&e.children);
+    if copies.left == 0 {
+        return e;
+    }
     let m = model(&e.name);
     let children = std::mem::take(&mut e.children);
     let mut out = Vec::with_capacity(children.len());
@@ -2842,6 +2978,10 @@ mod html_lists_nested_without_items_time_tests;
 #[cfg(test)]
 #[path = "html_links_not_closed_time_tests.rs"]
 mod html_links_not_closed_time_tests;
+
+#[cfg(test)]
+#[path = "html_nested_elements_around_blocks_time_tests.rs"]
+mod html_nested_elements_around_blocks_time_tests;
 
 #[cfg(test)]
 #[path = "html_active_content_tests.rs"]

@@ -116,6 +116,13 @@ impl From<ImportError> for ApiError {
     }
 }
 
+fn not_opened(source: &Path, path: &Path, error: &io::Error) -> ImportError {
+    match Fault::of_io(path, error) {
+        Some(fault) if error.kind() != io::ErrorKind::NotFound => ImportError::Fault(fault),
+        _ => ImportError::NotALibrary(source.to_owned()),
+    }
+}
+
 fn gone(root: &Path, folder: &Path) -> Fault {
     if root.is_dir() && folder.is_dir() {
         Fault::FileGone
@@ -1211,18 +1218,13 @@ pub struct CalibreLibrary {
 
 impl CalibreLibrary {
     pub fn open(source: &Path) -> Result<CalibreLibrary, ImportError> {
-        let not_opened = |path: &Path, error: io::Error| match Fault::of_io(path, &error) {
-            None | Some(Fault::FileGone | Fault::FolderGone) => {
-                ImportError::NotALibrary(source.to_owned())
-            }
-            Some(fault) => ImportError::Fault(fault),
-        };
-        let root = std::fs::canonicalize(source).map_err(|error| not_opened(source, error))?;
+        let root =
+            std::fs::canonicalize(source).map_err(|error| not_opened(source, source, &error))?;
         let database = source.join("metadata.db");
         let LibraryFile::File { path: db, .. } = library_file(&root, &database) else {
             return Err(match std::fs::metadata(&database) {
                 Ok(_) => ImportError::NotALibrary(source.to_owned()),
-                Err(error) => not_opened(&database, error),
+                Err(error) => not_opened(source, &database, &error),
             });
         };
         let (conn, left_out) = open_read_only(&db)?;

@@ -118,3 +118,29 @@ fn tls12_fails() {
     down.extend(record(23, &[0; 10]));
     assert!(!check(&up, &down).passes());
 }
+
+#[test]
+fn a_connection_without_the_capture_of_one_side_fails() {
+    let mut up = client_hello_bytes(&[X25519MLKEM768]);
+    up.extend(record(23, &[0xaa; 50]));
+    let down = server_hello_bytes(TLS13, X25519MLKEM768);
+    let dir = std::env::temp_dir().join(format!("ryn-relay-one-side-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("0-up.bin"), &up).unwrap();
+    std::fs::write(dir.join("0-down.bin"), &down).unwrap();
+    std::fs::write(dir.join("1-down.bin"), b"plain text").unwrap();
+    std::fs::write(dir.join("2-up.bin"), &up).unwrap();
+    let verdicts: Vec<(String, bool)> = check_folder(&dir)
+        .unwrap()
+        .into_iter()
+        .map(|(name, connection)| (name, connection.passes()))
+        .collect();
+    assert_eq!(
+        verdicts,
+        [
+            ("0".to_owned(), true),
+            ("1".to_owned(), false),
+            ("2".to_owned(), false)
+        ]
+    );
+}

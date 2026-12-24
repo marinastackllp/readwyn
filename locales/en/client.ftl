@@ -34,6 +34,9 @@ client-cant-reach-address = Can’t reach { $address }. Check that both devices 
 client-not-readwyn = The device at { $address } did not answer as { -brand-name } server does. Check the address, then try again.
 # A local socket of Readwyn server that another user of this computer made.
 client-socket-of-another-user = { $path }: the socket belongs to another user
+# Why the app or readwyn-cli does not start: { -brand-name } server or the app runs, and Windows did
+# not let it read the user of this program, for example in a terminal of the administrator.
+client-user-not-recognized = { -brand-name } already runs, but it could not check the user of this program. If this program runs as administrator, start it without administrator rights.
 # The reason of a stalled connection to another device. The user reads fault-network-lost
 # when the connection ends (locales/en/fault.ftl).
 client-stopped-answering = the other device stopped answering

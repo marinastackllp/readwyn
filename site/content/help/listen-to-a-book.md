@@ -40,4 +40,6 @@ Listening stops when you close the book, for example with Esc or with the back b
 
 ## If you hear nothing
 
-If the mark moves but you hear no sound, Readwyn found no sound output, and it plays in silence. Check the sound output of the computer.
+If the mark moves but you hear no sound, Readwyn found no sound output, and it plays in silence. Connect speakers or headphones, then click "Listen" two times: listening stops, and starts again with sound.
+
+If the sound output goes away while you listen, for example because you unplug the headphones, listening can stop. The player bar then says "The sound output does not answer." Check the speakers or the headphones, then click the round button.

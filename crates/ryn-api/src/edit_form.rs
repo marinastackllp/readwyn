@@ -412,8 +412,13 @@ pub fn author_choices(
         .iter()
         .filter(|a| !chosen.contains(&a.value) && author_matches(&a.value, typed))
         .collect();
-    matches.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.value.cmp(&b.value)));
     let same = |name: &str| name.to_lowercase() == typed.to_lowercase();
+    matches.sort_by(|a, b| {
+        same(&b.value)
+            .cmp(&same(&a.value))
+            .then_with(|| b.count.cmp(&a.count))
+            .then_with(|| a.value.cmp(&b.value))
+    });
     let known = library.iter().any(|a| same(&a.value)) || chosen.iter().any(|a| same(a));
     let mut choices: Vec<AuthorChoice> = matches
         .into_iter()

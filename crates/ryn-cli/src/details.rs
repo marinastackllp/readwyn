@@ -52,7 +52,7 @@ pub(crate) fn apply(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(json!({
         "job": job.0,
         "picked": json::value(&picks),
-        "books_changed": applied,
+        "fields_stored": applied,
     })))
 }
 

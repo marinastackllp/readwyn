@@ -480,6 +480,29 @@ fn a_bookmark_that_waited_for_another_computer_is_removed_when_it_is_back() {
 }
 
 #[test]
+fn a_command_does_not_call_the_library_empty_while_the_other_computer_is_away() {
+    let paired = Paired::new();
+    let id = paired.book.0.to_string();
+    let there = &paired.there;
+    there.run(&["shelf", "add", "Sea", &id]).json();
+    assert_eq!(paired.run(&["shelves"])["shelves"][0]["name"], "Sea");
+    paired.server.release();
+    for args in [
+        &["shelves"][..],
+        &["facets"],
+        &["facets", "authors"],
+        &["shelf", "rename", "Sea", "Ocean"],
+        &["smart-shelf", "show", "Soon"],
+        &["services"],
+    ] {
+        let run = run_on(&paired.client(), &ryn_cli::Env::default(), args);
+        assert_eq!(run.code, 4, "{args:?}: {}{}", run.stdout, run.stderr);
+        assert_eq!(run.error()["error"]["kind"], "network", "{args:?}");
+    }
+    assert_eq!(paired.run(&["books"])["books"][0]["id"], paired.book.0);
+}
+
+#[test]
 fn a_deleted_highlight_is_restored_from_the_output_of_the_deletion() {
     let home = Home::new();
     let id = home.add(&moby()).to_string();
@@ -656,4 +679,37 @@ fn sec_json_escapes_each_control_character_of_a_book() {
     assert_no_control_characters(&missing.stderr);
     let message = missing.error()["error"]["message"].to_string();
     assert!(message.contains("\u{9b}2J"), "{message:?}");
+}
+
+#[test]
+fn a_service_command_gives_a_network_error_while_the_other_computer_is_away() {
+    let paired = Paired::new();
+    paired.server.release();
+    for command in ["sync", "disconnect", "history"] {
+        let args = ["service", command, "goodreads"];
+        let run = run_on(&paired.client(), &ryn_cli::Env::default(), &args);
+        assert_eq!(run.code, 4, "{command}: {}{}", run.stdout, run.stderr);
+        assert_eq!(run.error()["error"]["kind"], "network", "{command}");
+    }
+}
+
+#[test]
+fn offline_clear_fails_and_keeps_the_copies_while_this_computer_shows_its_own_libraries() {
+    let paired = Paired::new();
+    paired.run(&["connect", "--this-computer"]);
+    let clear = ["offline", "clear", "--yes"];
+    let env = ryn_cli::Env::default();
+    let failed = run_on(&paired.client(), &env, &clear);
+    assert_eq!(failed.code, 1, "{}", failed.stdout);
+    assert_eq!(failed.error()["error"]["kind"], "invalid");
+
+    let address = format!("127.0.0.1:{}", paired.port);
+    paired.run(&["connect", &address, "--yes"]);
+    assert_eq!(
+        paired.run(&["offline"])["books"],
+        json!([paired.book.0]),
+        "the failed clear removed the copy"
+    );
+    assert_eq!(paired.run(&clear)["all_libraries"]["books"], 0);
+    assert_eq!(paired.run(&["offline"])["books"], json!([]));
 }

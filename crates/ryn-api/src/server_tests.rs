@@ -140,7 +140,11 @@ fn the_levels_have_the_labels_and_descriptions_of_the_design() {
     );
     assert_eq!(
         Level::Reading.summary(),
-        "Also keep progress, highlights, notes and My Words, keep books offline and sync a Kobo."
+        "Also keep progress, highlights, notes and My Words, keep books offline and sync an e-reader."
+    );
+    assert_eq!(
+        Level::Reading.summary_spoken(),
+        "Read books, and keep progress, highlights, notes and My Words, keep books offline and sync an e-reader."
     );
     assert_eq!(
         Level::Admin.summary(),
@@ -179,7 +183,7 @@ fn your_access_says_what_this_mac_can_do_on_the_other_mac() {
     );
     assert_eq!(
         Level::Reading.your_access(),
-        "Read, keep your place, highlight, keep books offline and sync a Kobo."
+        "Read, keep your place, highlight, keep books offline and sync an e-reader."
     );
     assert_eq!(
         Level::Admin.your_access(),

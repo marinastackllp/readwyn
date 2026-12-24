@@ -115,8 +115,11 @@ fn windows_file_url(wide: &[u16]) -> String {
 #[cfg(any(windows, test))]
 fn windows_url_path(url: &str) -> Option<Vec<u16>> {
     let rest = url.strip_prefix("file://")?;
-    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
     let bytes = decode(rest);
+    let bytes = match bytes.strip_prefix(b"localhost") {
+        Some(path @ [b'/', _, b':', ..]) => path,
+        _ => bytes.as_slice(),
+    };
     if bytes.contains(&0) {
         return None;
     }
@@ -137,7 +140,7 @@ fn windows_url_path(url: &str) -> Option<Vec<u16>> {
             return None;
         }
         let mut path = b"//".to_vec();
-        path.extend_from_slice(&bytes);
+        path.extend_from_slice(bytes);
         path
     };
     let path: Vec<u8> = path

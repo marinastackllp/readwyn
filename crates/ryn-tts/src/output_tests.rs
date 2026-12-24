@@ -57,3 +57,40 @@ fn the_clock_plays_in_real_time() {
         "{played} samples after 0.2 s"
     );
 }
+
+#[test]
+fn an_output_that_works_is_kept_and_another_one_is_opened_again() {
+    let kept = KeptOutput::opened_with(|| Arc::new(Manual::new(10)));
+    let first = kept.get();
+    assert!(Arc::ptr_eq(&first, &kept.get()));
+    for state in [OutputState::Outdated, OutputState::Lost] {
+        let old = Arc::new(Manual::new(10));
+        old.set_state(state);
+        kept.set(old.clone());
+        let new = kept.get();
+        assert!(!Arc::ptr_eq(&new, &(old as Arc<dyn Output>)), "{state:?}");
+        assert!(Arc::ptr_eq(&new, &kept.get()));
+    }
+}
+
+#[test]
+fn the_silent_clock_in_place_of_a_missing_device_is_not_kept() {
+    let kept = KeptOutput::opened_with(|| device_or_clock(Err("no device".to_owned())));
+    let first = kept.get();
+    assert!(!Arc::ptr_eq(&first, &kept.get()));
+}
+
+#[test]
+fn an_error_of_the_stream_tells_if_it_still_plays() {
+    use cpal::ErrorKind;
+    for (error, state) in [
+        (ErrorKind::Xrun, OutputState::Works),
+        (ErrorKind::DeviceChanged, OutputState::Works),
+        (ErrorKind::StreamInvalidated, OutputState::Outdated),
+        (ErrorKind::DeviceNotAvailable, OutputState::Lost),
+        (ErrorKind::HostUnavailable, OutputState::Lost),
+        (ErrorKind::BackendError, OutputState::Lost),
+    ] {
+        assert_eq!(state_after(error), state, "{error:?}");
+    }
+}

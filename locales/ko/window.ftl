@@ -96,7 +96,7 @@ window-chooser-failed = { $system ->
 }
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, { $name }의 서재
-window-switcher-description-remote-read = 서재 선택. 읽기 수준에서는 책의 독서 상태를 지정하고, 읽던 위치를 보관하고, 하이라이트하고, 책을 오프라인으로 보관하고, Kobo를 동기화할 수 있습니다.
+window-switcher-description-remote-read = 서재 선택. 읽기 수준에서는 책의 독서 상태를 지정하고, 읽던 위치를 보관하고, 하이라이트하고, 책을 오프라인으로 보관하고, 전자책 리더기를 동기화할 수 있습니다.
 window-connection-description = 설정의 다른 기기를 엽니다: 연결, 접근 권한 및 연결 해제.
 window-device-status-spoken = { $device }, { $line }. { $action } 버튼은 사이드바에 있습니다. 검색에서 { $back } 키를 세 번 누르십시오.
 window-pair-request-spoken = { $name }이(가) 연결을 요청합니다. 페어링 번호는 { $number }입니다. 허용 및 거부 버튼은 사이드바에 있으며, 검색에서 { $back } 키를 누르면 이동합니다. 설정의 다른 기기에서도 접근 권한을 선택할 수 있습니다.

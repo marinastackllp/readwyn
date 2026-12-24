@@ -165,13 +165,14 @@ impl ReaderView {
         self.model.listen.restart_follow();
         self.model.place.kept_heard = false;
         self.refresh_read_only(cx);
-        let request = reader_listen::request(
+        let mut request = reader_listen::request(
             &self.model.doc.book,
             &self.model.doc.source,
             chapter,
             offset,
             word,
         );
+        request.voice = self.model.listen.next_start_voice.take();
         let language = reader_listen::listening_language(&self.model.doc.book);
         let stopped = self.model.listen.begin_start();
         let stop = stopped.clone();

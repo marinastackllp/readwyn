@@ -7,6 +7,7 @@ use ryn_view::opened::{
     OpenFileStart, ReviewDone, RunningAdd,
 };
 
+use crate::reader::open::AfterOpen;
 use crate::reader::source::{Notice, OutsideFile};
 use crate::window::prelude::*;
 
@@ -176,7 +177,7 @@ impl LibraryWindow {
                 }
                 self.nav(cx, |s| s.apply_found_book(book));
                 self.load_detail(book, cx);
-                self.open_reader_with(false, false, notice, cx);
+                self.open_reader_with(false, AfterOpen::Read, notice, cx);
             }
         }
     }

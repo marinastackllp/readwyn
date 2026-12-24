@@ -481,6 +481,18 @@ fn greet(
     };
     write_frame(&mut write, &hello, &[]).map_err(io_failure)?;
     let (mut greeting, _) = read_handshake_frame::<Greeting>(&mut read).map_err(io_failure)?;
+    // The server of this computer hides its ID from a program whose user it cannot check.
+    if greeting.server_id.is_empty() && matches!(endpoint, Endpoint::Socket(_)) {
+        return Err(Failure::Refused {
+            status: greeting.status,
+            message: text!("client-user-not-recognized").to_owned(),
+            server_id: String::new(),
+            server_name: String::new(),
+            headless: greeting.headless,
+            sent_nothing: false,
+            refused_pin: None,
+        });
+    }
     greeting.server_name = ryn_parse::clean::clean_value(&greeting.server_name)
         .unwrap_or_else(|| greeting.server_id.clone());
     let same_id = key
