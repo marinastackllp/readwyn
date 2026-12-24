@@ -250,7 +250,35 @@ mod whole_words {
         assert_eq!(model.in_text_chapter(2, 42), 100);
         model.place.pressed_chapter = None;
         assert_eq!(model.in_text_chapter(0, 42), 42);
-        assert_eq!(model.in_text_chapter(1, 42), 100);
+        assert_eq!(model.in_text_chapter(1, 42), 18);
+    }
+
+    #[test]
+    fn a_drag_past_a_chapter_that_ends_with_hidden_text_ends_at_the_last_shown_word() {
+        let mut model = model();
+        model.doc.settings.view = ReadingView::Scroll;
+        let past = model.in_text_chapter(1, 0);
+        model.select_drag(0, Some(9), 9, past);
+        assert_eq!(model.marks.selection, Some(8..18));
+        let below = model.scroll_drag_end(700.0, 52.0, 600.0).expect("the end");
+        model.select_drag(0, Some(9), 9, below);
+        assert_eq!(model.marks.selection, Some(8..18));
+    }
+
+    #[test]
+    fn a_drag_past_a_chapter_takes_the_longer_cell_that_ends_on_an_earlier_page() {
+        let mut model = model();
+        model.pages.layouts.insert(
+            0,
+            Arc::new(ChapterLayout {
+                pages: vec![
+                    page(&[("left", 0), ("right", 10)], 0, 15),
+                    page(&[("rest", 5)], 5, 9),
+                ],
+                complete: true,
+            }),
+        );
+        assert_eq!(model.in_text_chapter(1, 0), 15);
     }
 
     #[test]
@@ -260,7 +288,7 @@ mod whole_words {
         assert!(model.drag_at_chapter_edge(1.0, 600.0));
         assert_eq!(model.scroll_drag_end(10.0, 52.0, 600.0), Some(0));
         assert_eq!(model.scroll_drag_end(300.0, 52.0, 600.0), None);
-        assert_eq!(model.scroll_drag_end(700.0, 52.0, 600.0), Some(100));
+        assert_eq!(model.scroll_drag_end(700.0, 52.0, 600.0), Some(18));
     }
 
     #[test]
