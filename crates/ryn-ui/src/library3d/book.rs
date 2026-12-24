@@ -436,7 +436,8 @@ impl Library3dView {
         let Some(closed) = self.screen.close_card() else {
             return;
         };
-        self.screen.say(state::card_closed().to_owned());
+        self.screen
+            .say(state::card_closed(self.card(), self.screen.panel_slot.is_some()).to_owned());
         if closed.save_settings {
             self.save_settings(cx);
         }

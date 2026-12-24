@@ -400,7 +400,7 @@ fn a_screen_reader_hears_the_card_and_what_the_entry_button_opens() {
         "3D library, Reading nook, 43 books. A card shows over the library: Return or Escape closes it. Then the arrow keys go from book to book and from shelf to shelf, and Escape goes back to the library."
     );
     assert_eq!(
-        card_closed(),
+        card_closed(None, false),
         "The card is closed. Escape goes back to the library."
     );
     assert!(enter_description().contains("3D library"));

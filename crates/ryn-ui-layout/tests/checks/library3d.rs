@@ -1475,3 +1475,54 @@ fn an_arrow_key_at_the_end_of_a_row_lets_the_camera_reach_the_book() {
     });
     assert_at_the_book(&l3d, vcx, last);
 }
+
+fn words_of_the_3d_library(l3d: &Entity<Library3dView>, vcx: &mut VisualTestContext) -> String {
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    let words = l3d.read_with(vcx, |l, _| l.screen.spoken_label());
+    let said_now = said(vcx);
+    assert!(said_now.contains(&words), "{said_now:?}");
+    words
+}
+
+#[test]
+fn the_words_of_a_closed_card_say_that_escape_puts_the_book_back() {
+    let (_view, l3d, vcx) = enter_with_controls_known(fake());
+    l3d.update(vcx, |l, cx| l.take_out(0, cx));
+    settle(vcx);
+    l3d.update(vcx, |l, cx| l.show_controls(cx));
+    settle(vcx);
+    press(vcx, "escape");
+    assert!(l3d.read_with(vcx, |l, _| l.card().is_none() && l.panel().is_some()));
+    assert_eq!(
+        words_of_the_3d_library(&l3d, vcx),
+        "The card is closed. Escape puts the book back."
+    );
+}
+
+#[test]
+fn the_words_of_a_closed_card_name_the_next_card() {
+    let mut fake = fake();
+    fake.books_3d = (1..=230)
+        .map(|i| book_3d(i, "Gardens of the North", "Ann Lee", Genre::Fantasy))
+        .collect();
+    fake.settings_3d.lock().unwrap().set_library(
+        &LibraryId("home".into()),
+        Library3dState {
+            chosen: None,
+            automatic: Some("nook".into()),
+            shown: Some("nook".into()),
+        },
+    );
+    let (_view, l3d, vcx) = enter(fake);
+    assert!(l3d.read_with(vcx, |l, _| matches!(l.card(), Some(Card::Tier { .. }))));
+    press(vcx, "escape");
+    assert_eq!(
+        l3d.read_with(vcx, |l, _| l.card().cloned()),
+        Some(Card::Controls)
+    );
+    assert_eq!(
+        words_of_the_3d_library(&l3d, vcx),
+        "The card is closed. Another card shows: Escape closes it."
+    );
+}

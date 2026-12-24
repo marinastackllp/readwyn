@@ -131,6 +131,8 @@ library3d-back-label = Biblioteka
 library3d-entered = Biblioteka 3D, { $tier }, { $books }. Klawisze strzałek prowadzą od książki do książki i między półkami regału. Klawisz L mówi, gdzie jesteś. Klawisz Esc prowadzi z powrotem do biblioteki.
 library3d-entered-card = Biblioteka 3D, { $tier }, { $books }. Nad biblioteką jest karta: klawisz Return lub Esc ją zamyka. Potem klawisze strzałek prowadzą od książki do książki i między półkami regału, a klawisz Esc prowadzi z powrotem do biblioteki.
 library3d-card-closed = Karta jest zamknięta. Klawisz Esc prowadzi z powrotem do biblioteki.
+library3d-card-closed-next = Karta jest zamknięta. Widać kolejną kartę: klawisz Esc ją zamyka.
+library3d-card-closed-book = Karta jest zamknięta. Klawisz Esc odkłada książkę.
 library3d-key-return = { $system ->
     [mac] Return
    *[other] Enter
