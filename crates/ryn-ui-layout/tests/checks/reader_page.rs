@@ -1266,6 +1266,40 @@ fn a_caret_that_the_screen_reader_puts_in_a_cell_says_the_row_and_the_column() {
 }
 
 #[test]
+fn the_document_of_the_view_scroll_is_the_chapter_that_shows() {
+    let mut cx = TestAppContext::single();
+    let chapter = chapter(PROSE, 20, vec![]);
+    let mut book = reader_book("Middlemarch", &chapter, 0);
+    book.chapters = vec!["c0.xhtml".into(), "c1.xhtml".into()];
+    book.chapter_lengths = vec![chapter.length; 2];
+    let mut fake = middlemarch();
+    fake.reader_settings = scroll_settings();
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    rest(vcx);
+    update_reader(&view, vcx, |r, _, cx| r.go_to(1, 0, cx));
+    rest(vcx);
+    let mut first_lines = Vec::new();
+    for further in [0., 150.] {
+        swipe(vcx, -further);
+        rest(vcx);
+        let place = read_reader(&view, vcx, |r| r.model.place.spread);
+        assert_eq!((place.chapter, place.page), (1, 0));
+        let caret = document_caret(vcx).expect("a caret").focus.node;
+        let nodes = tree(vcx);
+        let document = vcx
+            .update(|window, _| window.a11y_focus())
+            .expect("the document");
+        let runs = placed_runs_under(&nodes, document);
+        let line = runs.iter().position(|(id, _, _)| *id == caret);
+        let line = line.expect("the line of the caret");
+        first_lines.push(line);
+    }
+    assert_eq!(first_lines[0], 0, "the caret is on the first line");
+    assert!(first_lines[1] > 0, "{first_lines:?}");
+}
+
+#[test]
 fn a_read_through_a_book_of_pictures_keeps_only_the_pictures_near_the_page() {
     let mut cx = TestAppContext::single();
     let dir = tempfile::tempdir().expect("a folder");
