@@ -97,6 +97,40 @@ fn each(books: &[Book], what: &str, mut run: impl FnMut(&Book, &Path) -> Result<
     eprintln!("{what}: {} books, {failed} failed", books.len());
 }
 
+fn time(books: &[Book]) -> Result<(), String> {
+    let mut total = 0.0f64;
+    let mut chapters = 0;
+    let mut failures = Vec::new();
+    let images = std::env::temp_dir().join("book-styles-time");
+    for book in books {
+        let path = book.path()?;
+        let doc = match ryn_reader::ReaderDoc::open(&path, &images) {
+            Ok(doc) => doc,
+            Err(e) => {
+                failures.push(format!("{}: {}: {e}", book.id, path.display()));
+                continue;
+            }
+        };
+        for index in 0..doc.chapters().len() {
+            let start = Instant::now();
+            let chapter = doc.chapter(index);
+            let elapsed = start.elapsed();
+            if let Err(e) = chapter {
+                failures.push(format!("{}: chapter {index}: {e}", book.id));
+                continue;
+            }
+            total += elapsed.as_secs_f64();
+            chapters += 1;
+        }
+    }
+    println!("{chapters} chapters: {:.0} ms", total * 1000.0);
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("\n"))
+    }
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     let (command, rest) = args.split_first().ok_or(USAGE)?;
     match command.as_str() {
@@ -202,24 +236,7 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("{}", path.display());
             Ok(())
         }
-        "time" => {
-            let mut total = 0.0f64;
-            let mut chapters = 0;
-            for book in books(rest)? {
-                let images = std::env::temp_dir().join("book-styles-time");
-                let Ok(doc) = ryn_reader::ReaderDoc::open(&book.path()?, &images) else {
-                    continue;
-                };
-                for index in 0..doc.chapters().len() {
-                    let start = Instant::now();
-                    let _ = doc.chapter(index);
-                    total += start.elapsed().as_secs_f64();
-                    chapters += 1;
-                }
-            }
-            println!("{chapters} chapters: {:.0} ms", total * 1000.0);
-            Ok(())
-        }
+        "time" => time(&books(rest)?),
         _ => Err(USAGE.to_owned()),
     }
 }
@@ -231,3 +248,7 @@ fn main() {
         std::process::exit(1);
     }
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;
