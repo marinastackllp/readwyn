@@ -522,6 +522,10 @@ pub fn land(
                 options.remote
             ));
         }
+        // The last look: a push that started can move `main` also after a signal.
+        if signals::signalled() {
+            return Err(stopped(&shown));
+        }
         let out = git
             .command(&[
                 "push",

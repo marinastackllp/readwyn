@@ -2514,3 +2514,28 @@ fn a_signal_ends_the_wait_for_a_lock_of_another_landing() {
     }
     assert_eq!(f.main(), before);
 }
+
+fn at_commit_tree(f: &Fixture, action: &str) -> String {
+    let path = std::env::var("PATH").unwrap();
+    let folder = f.root().join("git-first");
+    executable(
+        &folder.join("git"),
+        &format!(
+            "#!/bin/sh\nPATH='{path}'\nif [ \"$1\" = commit-tree ]; then\n{action}\nfi\n\
+             exec git \"$@\"\n"
+        ),
+    );
+    format!("{}:{path}", folder.display())
+}
+
+#[test]
+fn a_signal_after_the_checks_stops_the_landing_before_its_push() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let before = f.main();
+    let path = at_commit_tree(&f, "kill -TERM $PPID");
+    let r = f.run(&f.work(), &[], &[env("PATH", path)]);
+    assert_eq!(r.code, Some(1), "{r:?}");
+    assert!(r.text.contains("stopped by a signal"), "{r:?}");
+    assert_eq!(f.main(), before);
+}
