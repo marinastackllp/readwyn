@@ -851,6 +851,10 @@ fn a_book_says_that_it_is_kept_and_its_audiobook() {
     );
     let failed = ryn_api::AudiobookState::Failed {
         message: "no voice".into(),
+        voice: None,
+        voices: Vec::new(),
+        automatic: false,
+        kept: None,
     };
     assert_eq!(BookAudiobook::of(&failed), None);
 }

@@ -89,6 +89,8 @@ fn the_close_key_with_a_typed_description_asks_first() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = sheet_of_one(&mut cx);
     type_description(&view, vcx);
+    vcx.update(|window, _| window.activate_window());
+    settle(vcx);
     vcx.simulate_keystrokes(&shortcut("cmd-w"));
     assert_eq!(vcx.windows().len(), 1, "the window closed");
     settle(vcx);

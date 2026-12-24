@@ -157,3 +157,41 @@ fn listen_from_here_starts_at_the_word_after_the_download_of_a_voice() {
         assert_eq!(asked, [(WORD, true); 2], "picker: {picker}");
     }
 }
+
+#[test]
+fn the_picker_shows_the_voices_of_a_book_whose_language_no_library_has() {
+    let mut fake = middlemarch();
+    let siwis = VoiceOption {
+        quality: VoiceQuality::Standard,
+        pack: "standard-siwis".into(),
+        ready: false,
+        ..natural_voice("standard-siwis", "Siwis", "France")
+    };
+    let french = SpeakLanguage {
+        language: "fr".into(),
+        voice: None,
+        chosen: false,
+        voices: vec![siwis],
+        offer: None,
+    };
+    fake.speak_languages = [("fr".to_owned(), french)].into();
+    *fake.voice_packs.lock().unwrap() = vec![pack("standard-siwis", VoiceQuality::Standard)];
+    let chapter = chapter(PROSE, 2, vec![]);
+    let mut book = reader_book("Candide", &chapter, 0);
+    book.language = Some("fr".into());
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update_reader(&view, vcx, |r, _, cx| r.open_voice_picker(cx));
+    rest(vcx);
+    assert!(find_node(vcx, Role::Dialog, "French voices").is_some());
+    assert!(find_node(vcx, Role::RadioButton, "Siwis, France").is_some());
+
+    let nodes = tree(vcx);
+    let (download, _) =
+        find_with_id(&nodes, Role::Button, "Download Siwis").expect("the download of the voice");
+    a11y_press(vcx, download);
+    rest(vcx);
+    assert!(find_node(vcx, Role::RadioButton, "Siwis, France").is_some());
+    assert!(find_node(vcx, Role::Button, "Stop").is_some());
+}

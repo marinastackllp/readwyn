@@ -53,3 +53,47 @@ fn the_timers_of_the_window_wait_while_the_app_is_hidden() {
         assert!(now > before + 1, "{timer} runs at its interval again");
     }
 }
+
+#[test]
+fn a_request_of_the_menu_bar_icon_opens_settings_while_the_window_is_minimized() {
+    let mut cx = TestAppContext::single();
+    let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    fake.server = Some(ServerStatus {
+        enabled: true,
+        running: true,
+        show: Some(ShowRequest {
+            id: 1,
+            url: "readwyn://server/pair".into(),
+            more: Vec::new(),
+            at: Timestamp::now(),
+        }),
+        ..ServerStatus::default()
+    });
+    let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let settings_open =
+        |vcx: &mut VisualTestContext| vcx.update(|_, cx| ryn_ui::settings::window(cx).is_some());
+    set_shown(vcx, false);
+    wait_seconds(vcx, 3);
+    assert!(!settings_open(vcx), "no request is read while hidden");
+    vcx.update(|_, cx| ryn_ui::presence::activated(cx));
+    wait_seconds(vcx, 3);
+    assert!(settings_open(vcx), "Settings opens");
+}
+
+#[test]
+fn the_timers_wait_again_after_the_app_is_active_with_a_minimized_window() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    let calls = fake.timer_calls.clone();
+    let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    set_shown(vcx, false);
+    vcx.update(|_, cx| ryn_ui::presence::activated(cx));
+    wait_seconds(vcx, 20);
+    let before = counts(&calls);
+    wait_seconds(vcx, 60);
+    assert_eq!(counts(&calls), before, "no timer runs");
+    vcx.update(|_, cx| ryn_ui::presence::activated(cx));
+    set_shown(vcx, true);
+    wait_seconds(vcx, 60);
+    assert!(counts(&calls)[1] > before[1] + 10, "a shown window goes on");
+}

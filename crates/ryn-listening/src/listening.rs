@@ -1152,17 +1152,18 @@ impl Listening {
         language: Option<&str>,
         book_voice: Option<&BookVoice>,
     ) -> AudiobookState {
-        if let Some(job) = self.book_job(library, book) {
-            if let Some(message) = job.failed.lock().clone() {
-                return AudiobookState::Failed { message };
-            }
+        let job = self.book_job(library, book);
+        let failed = job.as_ref().and_then(|job| job.failed.lock().clone());
+        if let Some(job) = job.filter(|_| failed.is_none()) {
             return AudiobookState::Creating {
                 percent: job.progress.percent(),
                 seconds_left: job.progress.seconds_left(),
             };
         }
         let folder = Folder::new(self.audiobook_folder(host, library, book));
-        if let Some(manifest) = audiobook::manifest(&folder) {
+        if failed.is_none()
+            && let Some(manifest) = audiobook::manifest(&folder)
+        {
             let voice = catalog::voice(&manifest.voice)
                 .map_or(manifest.voice.clone(), |v| v.name.to_owned());
             return AudiobookState::Ready {
@@ -1185,11 +1186,20 @@ impl Listening {
         let kept = audiobook::kept(&folder)
             .filter(|kept| voice.as_ref().is_some_and(|v| v.id == kept.voice))
             .map(|kept| kept.percent);
-        AudiobookState::None {
-            voice,
-            voices,
-            automatic,
-            kept,
+        match failed {
+            Some(message) => AudiobookState::Failed {
+                message,
+                voice,
+                voices,
+                automatic,
+                kept,
+            },
+            None => AudiobookState::None {
+                voice,
+                voices,
+                automatic,
+                kept,
+            },
         }
     }
 

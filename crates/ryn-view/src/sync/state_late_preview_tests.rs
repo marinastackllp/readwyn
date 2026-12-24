@@ -53,7 +53,7 @@ fn turn_to_device(state: &mut ViewState) -> SyncPreviewRequest {
     asked
 }
 
-fn keep_finished(state: &ViewState) -> SyncPreviewRequest {
+fn keep_finished(state: &mut ViewState) -> SyncPreviewRequest {
     state
         .sync
         .keep_finished_preview_request(Some(library()))
@@ -85,14 +85,14 @@ fn the_reply_of_a_tab_that_the_user_left_does_not_turn_the_review() {
 #[test]
 fn the_reply_of_keep_finished_books_does_not_turn_the_tabs_back() {
     let mut state = open_review();
-    let keep = keep_finished(&state);
+    let keep = keep_finished(&mut state);
     let turn = turn_to_device(&mut state);
     state.apply_sync_preview(&keep, reply(2, SyncDirection::FromDevice));
     assert_eq!(shown(&state), Some((2, SyncDirection::ToDevice)));
     state.apply_sync_preview(&turn, reply(3, SyncDirection::ToDevice));
     assert_eq!(shown(&state), Some((3, SyncDirection::ToDevice)));
 
-    let keep = keep_finished(&state);
+    let keep = keep_finished(&mut state);
     assert!(state.sync.turn_to_kept(SyncDirection::FromDevice));
     assert!(state.sync.finish_turn());
     state.apply_sync_preview(&keep, reply(4, SyncDirection::ToDevice));
@@ -104,7 +104,7 @@ fn the_reply_of_keep_finished_books_does_not_turn_the_tabs_back() {
 #[test]
 fn a_reply_after_cancel_opens_no_review() {
     let mut state = open_review();
-    let keep = keep_finished(&state);
+    let keep = keep_finished(&mut state);
     let turn = turn_to_device(&mut state);
     assert!(state.sync.close_review().is_some());
     state.apply_sync_preview(&keep, reply(2, SyncDirection::FromDevice));
@@ -120,9 +120,10 @@ fn a_reply_after_cancel_opens_no_review() {
 #[test]
 fn a_reply_after_apply_opens_no_review() {
     let mut state = open_review();
-    let keep = keep_finished(&state);
+    let turn = turn_to_device(&mut state);
+    assert!(state.sync.turn_to_kept(SyncDirection::FromDevice));
     assert!(state.sync.apply_sync_request(Some(library())).is_some());
-    state.apply_sync_preview(&keep, reply(2, SyncDirection::FromDevice));
+    state.apply_sync_preview(&turn, reply(2, SyncDirection::ToDevice));
     assert_eq!(shown(&state), None);
 }
 

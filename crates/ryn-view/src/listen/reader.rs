@@ -39,6 +39,7 @@ pub struct ReaderListen {
     pub start_word: Option<(u32, u32)>,
     pub voices: Vec<VoiceOption>,
     pub book_voices: BookVoices,
+    pub read_only: bool,
     pub followed: Option<(u32, Range<u32>)>,
     polls: Asks,
     choosing: bool,
@@ -227,10 +228,10 @@ impl ReaderListen {
         if !self.bar_shows() {
             return PlayPause::Nothing;
         }
-        if self.plays() {
-            PlayPause::Pause
-        } else {
-            PlayPause::Resume
+        match self.state.status {
+            ListenStatus::Playing | ListenStatus::Preparing => PlayPause::Pause,
+            ListenStatus::Failed(_) | ListenStatus::Ended => PlayPause::Start,
+            ListenStatus::Paused | ListenStatus::Off => PlayPause::Resume,
         }
     }
 

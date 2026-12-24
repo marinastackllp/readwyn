@@ -1,4 +1,4 @@
-use gpui::{App, KeyBinding, Menu, MenuItem, actions};
+use gpui::{App, KeyBinding, Menu, MenuItem, Window, actions};
 use ryn_api::LargerText;
 use ryn_text::text;
 
@@ -124,19 +124,31 @@ pub fn install(cx: &mut App) {
     install_larger_text(cx);
     cx.on_action(|_: &HideOthers, cx: &mut App| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx: &mut App| cx.unhide_other_apps());
+    cx.on_action(|_: &CloseWindow, cx: &mut App| {
+        in_active_window(cx, crate::window::quit::close_front)
+    });
     cx.on_action(|_: &Minimize, cx: &mut App| {
-        if let Some(window) = cx.active_window() {
-            let _ = window.update(cx, |_, window, _| window.minimize_window());
-        }
+        in_active_window(cx, |window, _| window.minimize_window())
     });
     cx.on_action(|_: &Zoom, cx: &mut App| {
-        if let Some(window) = cx.active_window() {
-            let _ = window.update(cx, |_, window, _| window.zoom_window());
-        }
+        in_active_window(cx, |window, _| crate::chrome::zoom(window))
     });
     cx.on_action(|_: &ToggleFullScreen, cx: &mut App| {
+        in_active_window(cx, |window, _| {
+            // The other windows have a fixed size.
+            if window.root::<crate::LibraryWindow>().flatten().is_some() {
+                window.toggle_fullscreen();
+            }
+        })
+    });
+}
+
+/// An action runs inside the update of its window, and GPUI refuses a second update of that window
+/// until the first one ends.
+fn in_active_window(cx: &mut App, act: fn(&mut Window, &mut App)) {
+    cx.defer(move |cx| {
         if let Some(window) = cx.active_window() {
-            let _ = window.update(cx, |_, window, _| window.toggle_fullscreen());
+            let _ = window.update(cx, |_, window, cx| act(window, cx));
         }
     });
 }

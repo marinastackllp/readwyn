@@ -2,12 +2,14 @@ use crate::common;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use common::*;
 use gpui::accesskit::{Node, NodeId, Role};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_view::settings::state::Tab;
 use ryn_view::state::Screen;
 use ryn_view::sync::direction_title;
 
@@ -370,11 +372,8 @@ fn a_card_that_holds_no_focus_is_no_tab_stop() {
     panic!("Tab did not reach the button of a card");
 }
 
-#[test]
-fn an_android_tolino_shows_its_cards_and_no_options() {
+fn android_tolino() -> DeviceInfo {
     use DeviceFeature as F;
-    let mut cx = TestAppContext::single();
-    let mut fake = kobo_counts_fake();
     let lacks = [
         F::Model,
         F::Progress,
@@ -387,7 +386,7 @@ fn an_android_tolino_shows_its_cards_and_no_options() {
         F::MyWords,
         F::Collections,
     ];
-    fake.devices = vec![DeviceInfo {
+    DeviceInfo {
         name: "tolino".into(),
         model: Some("Tolino".into()),
         firmware: Some("16.2.2".into()),
@@ -401,7 +400,14 @@ fn an_android_tolino_shows_its_cards_and_no_options() {
             })
             .collect(),
         ..kobo()
-    }];
+    }
+}
+
+#[test]
+fn an_android_tolino_shows_its_cards_and_no_options() {
+    let mut cx = TestAppContext::single();
+    let mut fake = kobo_counts_fake();
+    fake.devices = vec![android_tolino()];
     let count = |changes, books| ChangeCount { changes, books };
     fake.counts = Some(SyncCounts {
         from_device: count(2, 1),
@@ -423,6 +429,29 @@ fn an_android_tolino_shows_its_cards_and_no_options() {
         "no options: {:?}",
         names_of(&nodes, Role::Group)
     );
+}
+
+#[test]
+fn an_android_tolino_without_access_shows_no_options() {
+    for (device, options) in [(android_tolino(), false), (kobo(), true)] {
+        let name = device.name.clone();
+        let mut cx = TestAppContext::single();
+        let mut fake = kobo_counts_fake();
+        fake.devices = vec![DeviceInfo {
+            key: None,
+            needs_access: true,
+            ..device
+        }];
+        let (_view, vcx) = open_sync(&mut cx, fake);
+        bounds(vcx, "sync-access");
+        let nodes = tree(vcx);
+        assert_eq!(
+            find_with_id(&nodes, Role::Group, "Options for this device").is_some(),
+            options,
+            "{name}: {:?}",
+            names_of(&nodes, Role::Group)
+        );
+    }
 }
 
 fn libra_kobo_with_free(free: u64) -> DeviceInfo {
@@ -1227,4 +1256,146 @@ fn a_kindle_that_another_program_holds_shows_the_steps_and_try_again_finds_it() 
     );
     assert!(find_with_id(&nodes, Role::Button, "Try again").is_none());
     bounds(vcx, "sync-from-device-card");
+}
+
+#[test]
+fn the_reading_services_of_another_computer_show_only_with_the_level_admin() {
+    for (level, shown) in [
+        (Level::Guest, false),
+        (Level::Reading, false),
+        (Level::Admin, true),
+    ] {
+        for connected in [false, true] {
+            let mut cx = TestAppContext::single();
+            let mut fake = goodreads_sync_fake();
+            fake.connection = Connection {
+                level: Some(level),
+                ..waiting_for_code(LinkState::Connected)
+            };
+            fake.services[0].connected = connected;
+            let (_view, vcx) = open_sync(&mut cx, fake);
+            let buttons = names_of_role(vcx, Role::Button);
+            let of_services = buttons
+                .iter()
+                .any(|b| b.contains("Goodreads") || b.starts_with("Disconnect"));
+            assert_eq!(
+                of_services, shown,
+                "{level:?}, connected {connected}: {buttons:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn options_of_an_e_reader_opens_the_tab_e_readers_of_settings() {
+    for open_at in [None, Some(Tab::Reading)] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_devices(&mut cx, Devices::new(Vec::new()));
+        vcx.update(|_, cx| ryn_ui::shared::set_backend(Arc::new(middlemarch()), cx));
+        if let Some(tab) = open_at {
+            vcx.update(|_, cx| ryn_ui::settings::open(Some(tab), cx));
+            settle(vcx);
+        }
+        update(&view, vcx, |v, window, cx| {
+            v.open_place(Screen::Sync, window, cx)
+        });
+        assert!(
+            press_to(vcx, "tab", 60, Role::Button, "Options"),
+            "Tab reaches Options: {:?}",
+            focused(vcx)
+        );
+        press(vcx, "enter");
+        settle(vcx);
+        let tab = vcx.update(|_, cx| {
+            let settings = ryn_ui::settings::window(cx).expect("the Settings window");
+            settings.read(cx).expect("its view").tab
+        });
+        assert_eq!(tab, Tab::Ereaders, "Settings was open at {open_at:?}");
+    }
+}
+
+#[test]
+fn a_second_click_on_eject_device_starts_no_second_eject() {
+    let mut cx = TestAppContext::single();
+    let fake = sync_fake();
+    let ejected = fake.ejected.clone();
+    let (view, vcx) = open_sync(&mut cx, fake);
+    update(&view, vcx, |v, window, cx| {
+        v.eject_device(window, cx);
+        v.eject_device(window, cx);
+    });
+    assert_eq!(ejected.lock().unwrap().len(), 1);
+    update(&view, vcx, |v, window, cx| v.eject_device(window, cx));
+    assert_eq!(
+        ejected.lock().unwrap().len(),
+        2,
+        "the device is still there after the first eject ended"
+    );
+}
+
+#[test]
+fn a_click_ticks_a_change_of_the_book_after_a_book_with_17_changes() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(
+        &mut cx,
+        goodreads_sync_fake(),
+        Appearance::default(),
+        1280.,
+        2000.,
+    );
+    let change = |book, after| ServiceChange {
+        book: BookId(book),
+        title: format!("Book {book}"),
+        remote_id: format!("{book}00"),
+        to_service: None,
+        from_service: Some(ServiceStateChange {
+            before: Some(ServiceBookState::default()),
+            after,
+        }),
+        remote_updated: None,
+        links: Vec::new(),
+        unpicked: Vec::new(),
+        removed: false,
+    };
+    let shelves = ServiceBookState {
+        shelves: (0..17).map(|n| format!("shelf-{n:02}")).collect(),
+        ..ServiceBookState::default()
+    };
+    let rating = ServiceBookState {
+        rating: Some(16),
+        ..ServiceBookState::default()
+    };
+    let preview = ServiceSyncPreview {
+        changes: vec![change(5, shelves), change(6, rating)],
+        left_out: Vec::new(),
+        progress: Vec::new(),
+    };
+    update(&view, vcx, |v, _, cx| {
+        v.go(Screen::Sync, cx);
+        let asked = v
+            .state
+            .sync
+            .open_service_review(LibraryId("home".into()), "goodreads".into());
+        v.state
+            .apply_service_preview(ryn_view::sync::ServicePreviewReply {
+                seq: asked.seq,
+                outcome: Ok((preview, Vec::new())),
+            });
+    });
+    let ticked = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| {
+            let review = v.state.sync.service_review.as_ref().expect("the review");
+            review.is_change_ticked(
+                BookId(6),
+                ServiceDirection::FromService,
+                &ServiceField::Rating,
+            )
+        })
+    };
+    assert!(ticked(vcx));
+    let head = bounds(vcx, "service-group 6");
+    let row = gpui::point(head.center().x, head.bottom() + gpui::px(16.));
+    vcx.simulate_click(row, gpui::Modifiers::none());
+    settle(vcx);
+    assert!(!ticked(vcx), "the click unticks the rating of Book 6");
 }

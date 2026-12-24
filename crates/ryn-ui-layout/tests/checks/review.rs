@@ -3,6 +3,7 @@ use crate::common;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use common::*;
@@ -76,6 +77,30 @@ fn a_long_changed_note_wraps_inside_the_content_column() {
     }
     assert!(f(values.size.height) >= 6. * 20., "{values:?}");
     assert!(content.bottom() >= values.bottom());
+}
+
+#[test]
+fn a_new_colour_has_its_own_line_under_the_changed_note() {
+    let mut fake = review_fake();
+    let rows = &mut fake.sync.as_mut().expect("a preview").rows;
+    if let SyncItem::UpdateHighlight { from, .. } = &mut rows[0].item {
+        from.color = HighlightColor::Blue;
+    }
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, window, cx| {
+        v.preview_sync(PathBuf::from(MOUNT), SyncDirection::FromDevice, window, cx)
+    });
+    let content = bounds(vcx, "sync-content 1");
+    for (note, colour) in [
+        ("sync-kind 1", "sync-kind 1.1"),
+        ("sync-content 1", "sync-content 1.1"),
+    ] {
+        assert_eq!(bounds(vcx, note).left(), bounds(vcx, colour).left());
+        assert!(bounds(vcx, colour).top() >= content.bottom(), "{colour}");
+    }
+    let row = bounds(vcx, "sync-row 1");
+    assert!(bounds(vcx, "sync-content 1.1").bottom() <= row.bottom());
 }
 
 #[test]
@@ -156,6 +181,7 @@ fn open_review_from_library(
 
 struct Applying {
     rows: Vec<BookRow>,
+    applied: AtomicBool,
 }
 
 impl ryn_api::PartialBackend for Applying {
@@ -175,7 +201,11 @@ impl ryn_api::PartialBackend for Applying {
         Ok(vec![kobo()])
     }
     fn sync_counts(&self, _: &LibraryId, _: &std::path::Path) -> ApiResult<SyncCounts> {
-        Ok(sync_counts())
+        let mut counts = sync_counts();
+        if self.applied.load(Ordering::SeqCst) {
+            counts.from_device = ChangeCount::default();
+        }
+        Ok(counts)
     }
     fn preview_device_sync(
         &self,
@@ -190,6 +220,7 @@ impl ryn_api::PartialBackend for Applying {
         ))
     }
     fn apply_device_sync(&self, _: &LibraryId, _: u64, _: &SyncChoices) -> ApiResult<SyncReport> {
+        self.applied.store(true, Ordering::SeqCst);
         Ok(SyncReport::default())
     }
     fn device_books(&self, _: &LibraryId) -> ApiResult<DeviceContents> {
@@ -252,6 +283,7 @@ fn apply_in_the_review_of_review_changes_gives_the_focus_to_the_applied_directio
     });
     let backend: Arc<dyn Backend> = Arc::new(Applying {
         rows: vec![row(1, "Middlemarch", &["George Eliot"])],
+        applied: AtomicBool::new(false),
     });
     let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
     vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
@@ -372,6 +404,7 @@ fn apply_gives_the_focus_to_the_card_and_its_button_after_the_result() {
     });
     let backend: Arc<dyn Backend> = Arc::new(Applying {
         rows: vec![row(1, "Middlemarch", &["George Eliot"])],
+        applied: AtomicBool::new(false),
     });
     let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
     vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));

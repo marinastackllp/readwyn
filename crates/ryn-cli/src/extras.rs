@@ -29,7 +29,7 @@ pub(crate) fn audiobook_create(ctx: &mut Ctx<'_>) -> CliResult<Output> {
             AudiobookState::Creating { percent, .. } => {
                 Ok(Waited::Running(format!("audiobook {}: {percent}%", book.0)))
             }
-            AudiobookState::Failed { message } => Err(ApiError::other(message).into()),
+            AudiobookState::Failed { message, .. } => Err(ApiError::other(message).into()),
             done => Ok(Waited::Done(done)),
         })?
     };

@@ -30,6 +30,8 @@ pub(crate) struct TestWindowState {
     moved_callback: Option<Box<dyn FnMut()>>,
     input_handler: Option<PlatformInputHandler>,
     is_fullscreen: bool,
+    pub(crate) minimize_count: usize,
+    pub(crate) zoom_count: usize,
 }
 
 #[derive(Clone)]
@@ -79,6 +81,8 @@ impl TestWindow {
             moved_callback: None,
             input_handler: None,
             is_fullscreen: false,
+            minimize_count: 0,
+            zoom_count: 0,
         })))
     }
 
@@ -229,11 +233,11 @@ impl PlatformWindow for TestWindow {
     }
 
     fn minimize(&self) {
-        unimplemented!()
+        self.0.lock().minimize_count += 1;
     }
 
     fn zoom(&self) {
-        unimplemented!()
+        self.0.lock().zoom_count += 1;
     }
 
     fn toggle_fullscreen(&self) {

@@ -78,9 +78,11 @@ impl LibraryWindow {
                     this.review_lines_key(event, window, cx)
                 }));
             let kinds = groups.iter().flat_map(|(_, rows)| {
-                rows.iter().map(|row| {
-                    let (kind, field) = row.change(dialog.merge);
-                    view::change_label(kind, field)
+                rows.iter().flat_map(|row| {
+                    let more = view::more_changes(row, dialog.merge);
+                    std::iter::once(row.change(dialog.merge))
+                        .chain(more.into_iter().map(|change| (change.kind, change.field)))
+                        .map(|(kind, field)| view::change_label(kind, field))
                 })
             });
             let mut spot = LineSpot {
@@ -109,7 +111,7 @@ impl LibraryWindow {
                 apply: "sync-apply",
                 summary: view::ticked_summary(checked, dialog.change_count()),
                 apply_label: state::apply_label(checked),
-                ticked: if dialog.reads_tab() { 0 } else { checked },
+                ticked: if dialog.waits_for_read() { 0 } else { checked },
             },
             cx.listener(|this, _: &ClickEvent, window, cx| this.close_sync(window, cx)),
             cx.listener(|this, _: &ClickEvent, window, cx| this.apply_sync(window, cx)),
@@ -370,65 +372,28 @@ impl LibraryWindow {
         spot: LineSpot,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let colors = &t.colors;
         let direction = dialog.preview.direction;
-        let (kind, field) = row.change(dialog.merge);
-        let content = view::row_content(row, dialog.merge, direction, maker);
-        let hint = view::row_hint(row, dialog.merge, direction, maker, now);
+        let changes = view::row_changes(row, dialog.merge, direction, maker);
+        let mut hint = view::row_hint(row, dialog.merge, direction, maker, now);
         let checkable = dialog.checkable(row);
         let checked = checkable && dialog.is_checked(row.id);
-        let spoken = view::review_change_spoken(kind, field, &content, hint.as_ref());
-        let kind_colour = match kind {
-            ChangeKind::Add => colors.positive,
-            ChangeKind::Update => colors.accent_ink,
-            ChangeKind::Delete => colors.negative,
-            ChangeKind::Keep => colors.ink_2,
-        };
+        let spoken = view::review_row_spoken(&changes, hint.as_ref());
         let id = row.id;
-        let first_line = match content {
-            RowContent::Quote { .. } => 23.,
-            _ => 20.,
-        };
-        let mut column = div()
-            .debug_selector(move || format!("sync-content {id}"))
+        let mut lines = div()
+            .a11y_hidden()
             .flex_1()
             .min_w_0()
             .flex()
-            .flex_col();
-        let mut first = content_element(t, id, content, spot.kind_column);
-        if let Some(RowHint::After(text)) = &hint {
-            first = div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(6.))
-                .child(first)
-                .child(ui::sm(t).child(text.clone()));
-        }
-        column = column.child(first);
-        match hint {
-            Some(RowHint::Warn(text)) => {
-                column = column.child(
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(px(6.))
-                        .mt(px(4.))
-                        .text_size(px(12.))
-                        .line_height(px(17.))
-                        .text_color(c(colors.warn))
-                        .child(
-                            div()
-                                .pt(px(2.))
-                                .child(icon(Icon::Alert, 12., c(colors.warn))),
-                        )
-                        .child(div().flex_1().min_w_0().child(text)),
-                );
-            }
-            Some(RowHint::Under(text)) => {
-                column = column.child(ui::sm(t).mt(px(4.)).child(text));
-            }
-            _ => {}
+            .flex_col()
+            .gap(px(4.));
+        for (part, change) in changes.into_iter().enumerate() {
+            lines = lines.child(change_line(
+                t,
+                (id, part),
+                change,
+                hint.take(),
+                spot.kind_column,
+            ));
         }
         let check = if checked {
             ui::Check::On
@@ -451,20 +416,7 @@ impl LibraryWindow {
                     .pt(px(2.))
                     .when(checkable, |d| d.child(ui::check(t, check).a11y_hidden())),
             )
-            .child(
-                div()
-                    .debug_selector(move || format!("sync-kind {id}"))
-                    .a11y_hidden()
-                    .w(px(spot.kind_column))
-                    .flex_none()
-                    .pt(px((first_line - 17.) / 2.))
-                    .text_size(px(12.))
-                    .line_height(px(17.))
-                    .font_weight(FontWeight(600.))
-                    .text_color(c(kind_colour))
-                    .child(view::change_label(kind, field)),
-            )
-            .child(column.a11y_hidden());
+            .child(lines);
         // Only the line under the cursor says its book, and not if the cursor came from a line of
         // the same book. If the line that the cursor left takes its book back in the frame of the
         // move, Orca says the title between two lines.
@@ -563,7 +515,95 @@ fn option(t: &Theme, id: &'static str, label: &str, hint: &str, on: bool) -> Sta
         )
 }
 
-pub(crate) fn content_element(t: &Theme, id: u32, content: RowContent, kind_column: f32) -> Div {
+fn change_line(
+    t: &Theme,
+    (id, part): (u32, usize),
+    change: view::RowChange,
+    hint: Option<RowHint>,
+    kind_column: f32,
+) -> Div {
+    let colors = &t.colors;
+    let view::RowChange {
+        kind,
+        field,
+        content,
+    } = change;
+    let key = match part {
+        0 => id.to_string(),
+        _ => format!("{id}.{part}"),
+    };
+    let kind_key = key.clone();
+    let kind_colour = match kind {
+        ChangeKind::Add => colors.positive,
+        ChangeKind::Update => colors.accent_ink,
+        ChangeKind::Delete => colors.negative,
+        ChangeKind::Keep => colors.ink_2,
+    };
+    let first_line = match content {
+        RowContent::Quote { .. } => 23.,
+        _ => 20.,
+    };
+    let mut column = div()
+        .debug_selector(move || format!("sync-content {key}"))
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col();
+    let mut first = content_element(t, u64::from(id), content, kind_column);
+    if let Some(RowHint::After(text)) = &hint {
+        first = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .child(first)
+            .child(ui::sm(t).child(text.clone()));
+    }
+    column = column.child(first);
+    match hint {
+        Some(RowHint::Warn(text)) => {
+            column = column.child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(6.))
+                    .mt(px(4.))
+                    .text_size(px(12.))
+                    .line_height(px(17.))
+                    .text_color(c(colors.warn))
+                    .child(
+                        div()
+                            .pt(px(2.))
+                            .child(icon(Icon::Alert, 12., c(colors.warn))),
+                    )
+                    .child(div().flex_1().min_w_0().child(text)),
+            );
+        }
+        Some(RowHint::Under(text)) => {
+            column = column.child(ui::sm(t).mt(px(4.)).child(text));
+        }
+        _ => {}
+    }
+    div()
+        .flex()
+        .items_start()
+        .gap(px(10.))
+        .child(
+            div()
+                .debug_selector(move || format!("sync-kind {kind_key}"))
+                .w(px(kind_column))
+                .flex_none()
+                .pt(px((first_line - 17.) / 2.))
+                .text_size(px(12.))
+                .line_height(px(17.))
+                .font_weight(FontWeight(600.))
+                .text_color(c(kind_colour))
+                .child(view::change_label(kind, field)),
+        )
+        .child(column)
+}
+
+pub(crate) fn content_element(t: &Theme, id: u64, content: RowContent, kind_column: f32) -> Div {
     let colors = &t.colors;
     let review_lines = super::kind_column::review_lines(kind_column);
     let reader = |size: f32, line: f32| {
@@ -655,6 +695,24 @@ pub(crate) fn content_element(t: &Theme, id: u32, content: RowContent, kind_colu
                     .text_decoration_color(c(colors.ink_2))
             })
             .child(word),
+        RowContent::DatedWord { word, old, new } => {
+            let word = RowContent::Word {
+                word,
+                struck: false,
+            };
+            let dates = RowContent::Values {
+                old,
+                new,
+                stars: false,
+            };
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(10.))
+                .child(content_element(t, id, word, kind_column))
+                .child(content_element(t, id, dates, kind_column))
+        }
         RowContent::Shelf { name, tail } => div()
             .flex()
             .flex_wrap()
