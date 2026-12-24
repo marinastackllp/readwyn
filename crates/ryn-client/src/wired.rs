@@ -42,6 +42,12 @@ impl Uploads {
     }
 }
 
+struct SentFiles<T> {
+    uploaded: Vec<(PathBuf, T)>,
+    back: HashMap<PathBuf, PathBuf>,
+    failed: Vec<(PathBuf, String)>,
+}
+
 struct Upload<'a> {
     uploads: &'a Uploads,
     library: LibraryId,
@@ -163,6 +169,40 @@ impl Wired {
         } else {
             Ok(path.to_owned())
         }
+    }
+
+    /// A file that does not read or that the server refuses stops no other file. A lost connection
+    /// ends the run: each later file would wait for it again.
+    fn upload_all<T>(
+        &self,
+        library: &LibraryId,
+        files: Vec<(&PathBuf, T)>,
+    ) -> ApiResult<SentFiles<T>> {
+        let mut sent = SentFiles {
+            uploaded: Vec::new(),
+            back: HashMap::new(),
+            failed: Vec::new(),
+        };
+        // It ends with this function: from there on, the server answers the progress.
+        let mut upload = self.start_upload(library, files.len());
+        for (file, with) in files {
+            match self.upload(file) {
+                Ok(server) => {
+                    sent.back.insert(server.clone(), file.clone());
+                    sent.uploaded.push((server, with));
+                }
+                Err(error)
+                    if matches!(error.kind, ErrorKind::Network | ErrorKind::NotConnected) =>
+                {
+                    return Err(error);
+                }
+                Err(error) => sent.failed.push((file.clone(), error.message)),
+            }
+            if let Some(upload) = &mut upload {
+                upload.one_done();
+            }
+        }
+        Ok(sent)
     }
 
     fn localize_rows(&self, rows: &mut [BookRow]) {
@@ -491,30 +531,13 @@ impl BookCalls for Wired {
     }
 
     fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {
-        let mut back = HashMap::new();
-        let mut uploaded = Vec::new();
-        let mut failed = Vec::new();
-        let mut upload = self.start_upload(library, files.len());
-        for file in files {
-            match self.upload(file) {
-                Ok(server) => {
-                    back.insert(server.clone(), file.clone());
-                    uploaded.push(server);
-                }
-                Err(error) => failed.push((file.clone(), error.message)),
-            }
-            if let Some(upload) = &mut upload {
-                upload.one_done();
-            }
-        }
-        // From here, the server answers the progress.
-        drop(upload);
+        let sent = self.upload_all(library, files.iter().map(|file| (file, ())).collect())?;
         let mut report: AddReport = self.call(Call::AddBooks {
             library: library.clone(),
-            files: uploaded,
+            files: sent.uploaded.into_iter().map(|(path, ())| path).collect(),
         })?;
-        self.local_paths(&mut report, &back);
-        report.failed.extend(failed);
+        self.local_paths(&mut report, &sent.back);
+        report.failed.extend(sent.failed);
         Ok(report)
     }
 
@@ -532,40 +555,19 @@ impl BookCalls for Wired {
         library: &LibraryId,
         choices: &[ryn_api::health::AddChoice],
     ) -> ApiResult<AddReport> {
-        let mut back = HashMap::new();
-        let mut uploaded = Vec::new();
-        let mut failed = Vec::new();
-        let total = choices
+        let files = choices
             .iter()
             .filter(|choice| choice.action != ryn_api::health::AddAction::Skip)
-            .count();
-        let mut upload = self.start_upload(library, total);
-        for choice in choices {
-            if choice.action == ryn_api::health::AddAction::Skip {
-                continue;
-            }
-            match self.upload(&choice.path) {
-                Ok(server) => {
-                    back.insert(server.clone(), choice.path.clone());
-                    uploaded.push(ryn_api::health::AddChoice {
-                        path: server,
-                        action: choice.action,
-                    });
-                }
-                Err(error) => failed.push((choice.path.clone(), error.message)),
-            }
-            if let Some(upload) = &mut upload {
-                upload.one_done();
-            }
-        }
-        // From here, the server answers the progress.
-        drop(upload);
+            .map(|choice| (&choice.path, choice.action))
+            .collect();
+        let sent = self.upload_all(library, files)?;
+        let choice = |(path, action)| ryn_api::health::AddChoice { path, action };
         let mut report: AddReport = self.call(Call::AddReviewed {
             library: library.clone(),
-            choices: uploaded,
+            choices: sent.uploaded.into_iter().map(choice).collect(),
         })?;
-        self.local_paths(&mut report, &back);
-        report.failed.extend(failed);
+        self.local_paths(&mut report, &sent.back);
+        report.failed.extend(sent.failed);
         Ok(report)
     }
 

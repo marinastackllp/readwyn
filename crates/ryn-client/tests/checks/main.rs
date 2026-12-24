@@ -18,6 +18,7 @@ mod offline_queue_stays_from_an_impostor;
 mod offline_queue_stays_from_an_upper_case_impostor;
 mod offline_word_keeps_the_date_of_its_save;
 mod wired_add_review_keeps_only_this_add;
+mod wired_add_stops_at_a_lost_connection;
 mod wired_book_gives_no_server_cover_path;
 mod wired_chapter_images_keep_no_server_path;
 mod wired_found_covers_keep_no_server_path;
