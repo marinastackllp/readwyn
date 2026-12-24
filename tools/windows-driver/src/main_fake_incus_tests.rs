@@ -416,3 +416,38 @@ fn a_dropped_push_into_the_container_goes_again_after_a_moment() {
         "a_dropped_push_into_the_container_goes_again_after_a_moment",
     );
 }
+
+#[test]
+fn an_error_text_that_is_not_utf_8_ends_neither_the_command_nor_its_errors() {
+    if folder_of_the_child().is_some() {
+        let incus = Incus::new().unwrap();
+        let exec = |command: &str| incus.exec(&win_vm(), None, &[], &[command]);
+        assert_eq!(exec("succeeds"), Ok(0));
+        let dropped = exec("drops");
+        assert!(
+            dropped
+                .as_ref()
+                .is_err_and(|e| e.contains("Lost connection")),
+            "{dropped:?}"
+        );
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(
+        dir.path(),
+        r#"printf '\202 is missing\n' >&2
+if [ "$4" = drops ]; then
+    echo "Error: Lost connection" >&2
+    exit 1
+fi
+lines=0
+while [ $lines -lt 4000 ]; do
+    echo "a later line of the errors" >&2
+    lines=$((lines + 1))
+done"#,
+    );
+    passes(
+        dir.path(),
+        "an_error_text_that_is_not_utf_8_ends_neither_the_command_nor_its_errors",
+    );
+}

@@ -148,9 +148,10 @@ impl Incus {
             });
             let mut errors = String::new();
             if let Some(stderr) = child.stderr.take() {
-                for line in std::io::BufRead::lines(std::io::BufReader::new(stderr))
+                for line in std::io::BufRead::split(std::io::BufReader::new(stderr), b'\n')
                     .map_while(std::result::Result::ok)
                 {
+                    let line = String::from_utf8_lossy(&line);
                     eprintln!("{line}");
                     errors.push_str(&line);
                     errors.push('\n');
