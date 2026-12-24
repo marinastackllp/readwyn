@@ -346,3 +346,52 @@ fn return_on_undo_leaves_the_keys_of_the_window_working() {
     press(vcx, &shortcut("cmd-f"));
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }
+
+#[test]
+fn the_end_of_a_send_leaves_the_focus_in_the_field_that_the_user_types_in() {
+    let mut cx = TestAppContext::single();
+    let backend = Devices::new(vec![kobo_with_id()]);
+    let ejected = backend.ejected.clone();
+    let (view, vcx) = open_devices(&mut cx, backend);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+    vcx.simulate_input("a");
+    update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+    assert!(
+        find_node(vcx, Role::Button, "Eject device").is_some(),
+        "the toast offers the eject"
+    );
+    press(vcx, "space");
+    vcx.simulate_input("b");
+    settle(vcx);
+    assert_eq!(*ejected.lock().unwrap(), 0, "Space ejects nothing");
+    assert_eq!(text_of_the_field(vcx).as_deref(), Some("a b"));
+}
+
+#[test]
+fn a_click_on_eject_device_leaves_the_focus_in_the_field_that_the_user_types_in() {
+    let mut cx = TestAppContext::single();
+    let backend = Devices::new(vec![kobo_with_id()]);
+    let ejected = backend.ejected.clone();
+    let (view, vcx) = open_devices(&mut cx, backend);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+    vcx.simulate_input("a");
+    update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+    click_on(vcx, "toast-eject");
+    assert_eq!(*ejected.lock().unwrap(), 1);
+    vcx.simulate_input("b");
+    assert_eq!(text_of_the_field(vcx).as_deref(), Some("ab"));
+}
+
+#[test]
+fn the_end_of_a_send_leaves_the_focus_in_an_open_sheet() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_devices(&mut cx, Devices::new(vec![kobo_with_id()]));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
+    assert!(tab_to_named(vcx, "Cancel", 80), "{:?}", focused(vcx));
+    update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+    assert!(vcx.debug_bounds("toast-eject").is_some());
+    assert_eq!(focused(vcx), Some((Role::Button, "Cancel".to_owned())));
+}

@@ -398,8 +398,17 @@ impl LibraryWindow {
     }
 
     /// The focus moves after the frame that draws the button.
-    pub(crate) fn focus_eject_offer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn focus_eject_offer(
+        &mut self,
+        sheet_open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !std::mem::take(&mut self.desk.focus_offer) || !self.state.eject_offered() {
+            return;
+        }
+        self.desk.offer_back = None;
+        if sheet_open || self.desk.menu.is_some() || self.types_text(window, cx) {
             return;
         }
         // The button "Send" of a book goes when the book is on the device.
@@ -408,11 +417,22 @@ impl LibraryWindow {
         } else {
             window.focused(cx)
         };
-        cx.defer_in(window, |this, window, _| {
-            if this.state.eject_offered() {
+        cx.defer_in(window, |this, window, cx| {
+            if this.state.eject_offered() && !this.types_text(window, cx) {
                 window.focus(&this.focus.toast_eject);
             }
         });
+    }
+
+    /// The empty search is the home of the focus: it has the focus also if nobody types.
+    fn types_text(&self, window: &Window, cx: &App) -> bool {
+        let search = self.inputs.search.read(cx);
+        let at_home = search.focus_handle(cx).is_focused(window) && search.text().is_empty();
+        !at_home
+            && window
+                .context_stack()
+                .iter()
+                .any(|context| context.contains(crate::input::CONTEXT))
     }
 
     /// Call it before the focused button of the toast goes.
@@ -680,6 +700,8 @@ impl LibraryWindow {
                 .build(t)
                 .debug_selector(|| "toast-eject".into())
                 .track_focus(&self.focus.toast_eject)
+                // This handle takes the focus before the listener of the toast can prevent it.
+                .on_any_mouse_down(|_, window, _| window.prevent_default())
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     cx.stop_propagation();
                     this.eject_from_toast(window, cx)
