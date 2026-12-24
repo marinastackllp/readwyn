@@ -10,7 +10,7 @@ use std::time::Duration;
 use ryn_api::calls::*;
 use ryn_api::{
     Accent, ApiResult, BookDetail, BookId, BookQuery, DictionaryState, ErrorKind, HighlightColor,
-    LibraryId, ListenAddress, NewHighlight, SyncDirection, Target, VoicePack,
+    Job, JobState, LibraryId, ListenAddress, NewHighlight, SyncDirection, Target, VoicePack,
 };
 use ryn_client::{Client, Endpoint, Identity, Link, NoAgent};
 use ryn_core::{Core, system_secrets};
@@ -240,6 +240,29 @@ fn wait_for_voice(
             None => Err(ryn_api::ApiError::not_found(format!(
                 "no voice pack {pack}"
             ))),
+        }
+    })
+}
+
+fn wait_for_import(
+    job: &Job,
+    pause: Duration,
+    jobs: impl Fn() -> ApiResult<Vec<Job>>,
+) -> ApiResult<Job> {
+    wait_for("the import", 1200, pause, || {
+        let Some(now) = jobs()?.into_iter().find(|j| j.id == job.id) else {
+            return Err(ryn_api::ApiError::not_found(
+                "the import left the list of jobs",
+            ));
+        };
+        match now.state {
+            JobState::Running => Ok(None),
+            JobState::Done => Ok(Some(now)),
+            JobState::Stopped | JobState::Failed | JobState::Other => {
+                Err(ryn_api::ApiError::other(now.message.unwrap_or_else(|| {
+                    format!("the import ended as {:?}", now.state)
+                })))
+            }
         }
     })
 }
@@ -548,21 +571,9 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
             let source = PathBuf::from(arg());
             let job =
                 client.start_import(Some(source), &ryn_api::ImportInto::Library(library), &[])?;
-            let mut last = to_json(&job);
-            for _ in 0..1200 {
-                let jobs = client.jobs()?;
-                match jobs.iter().find(|j| j.id == job.id) {
-                    Some(now) if now.state == ryn_api::JobState::Running => {
-                        std::thread::sleep(Duration::from_millis(500));
-                    }
-                    Some(now) => {
-                        last = to_json(now);
-                        break;
-                    }
-                    None => break,
-                }
-            }
-            last
+            to_json(&wait_for_import(&job, Duration::from_millis(500), || {
+                client.jobs()
+            })?)
         }
         "devices" => to_json(&client.detect_devices()?),
         "kobo-sync" => {
