@@ -198,3 +198,15 @@ fn an_element_below_the_end_of_the_image_is_no_example_of_its_style() {
     assert_eq!(places, [(1, 1)]);
     assert!(crops[0].1 > 100, "{} px high", crops[0].1);
 }
+
+#[test]
+fn an_element_without_a_crop_is_no_example_of_its_style() {
+    let mut first: Vec<Element> = (0..6)
+        .map(|n| styled(&format!("c{n}"), 400.0 * n as f32))
+        .collect();
+    first.extend([styled("verse", 2_400.0), styled("verse", 2_800.0)]);
+    let crops = crops_of("dropped", vec![first, vec![styled("verse", 300.0)]]);
+    let chapters: Vec<_> = crops.iter().map(|(c, _)| c.chapter).collect();
+    assert_eq!(chapters, [0, 0, 0, 0, 0, 0, 1]);
+    assert_eq!(crops[6].0.elements[0].signature, "p.verse");
+}

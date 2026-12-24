@@ -268,14 +268,16 @@ pub fn compare_book(out: &Path) -> Result<usize, String> {
             if top >= end as f32 {
                 continue;
             }
-            *count += 1;
+            let room = bands.len() < MAX_CHAPTER_CROPS;
             match bands.last_mut() {
                 Some(last) if top <= last.1 + CONTEXT && bottom - last.0 <= MAX_CROP => {
                     last.1 = last.1.max(bottom);
                     last.2.push((element, why));
                 }
-                _ => bands.push((top, bottom, vec![(element, why)])),
+                _ if room => bands.push((top, bottom, vec![(element, why)])),
+                _ => continue,
             }
+            *count += 1;
         }
         if bands.is_empty() {
             continue;
@@ -285,7 +287,7 @@ pub fn compare_book(out: &Path) -> Result<usize, String> {
             .map_err(|e| e.to_string())?
             .to_rgba8();
         let mut cursor = 0;
-        for (top, bottom, elements) in bands.into_iter().take(MAX_CHAPTER_CROPS) {
+        for (top, bottom, elements) in bands {
             if crops.len() >= MAX_CROPS {
                 break;
             }
