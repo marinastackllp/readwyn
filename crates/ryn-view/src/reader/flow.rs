@@ -256,12 +256,20 @@ impl Column<'_> {
     }
 
     pub fn offset(&self, place: Place) -> Option<u32> {
+        self.first_from(place, first_at)
+    }
+
+    pub fn text_offset(&self, place: Place) -> Option<u32> {
+        self.first_from(place, first_text_at)
+    }
+
+    fn first_from(&self, place: Place, first: impl Fn(&Page, f32) -> Option<u32>) -> Option<u32> {
         let layout = self.layouts.get(&place.chapter)?;
         let mut y = place.y;
         let mut end = None;
         for (index, page) in layout.pages.iter().enumerate().skip(place.page) {
             let head = self.head(place.chapter, index);
-            if let Some(offset) = first_at(page, y - head) {
+            if let Some(offset) = first(page, y - head) {
                 return Some(offset);
             }
             end = Some(page.end);
@@ -323,6 +331,26 @@ pub fn items(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {
 
 pub fn first_at(page: &Page, y: f32) -> Option<u32> {
     items(page)
+        .filter(|(_, top)| *top >= y - 0.5)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(offset, _)| offset)
+}
+
+/// A page without text has one line for a screen reader, which starts with the page.
+fn first_text_at(page: &Page, y: f32) -> Option<u32> {
+    let texts: Vec<(u32, f32)> = page
+        .lines
+        .iter()
+        .filter_map(|line| {
+            let text = line.fragments.iter().find(|f| !f.text.trim().is_empty())?;
+            Some((text.start, line.top))
+        })
+        .collect();
+    if texts.is_empty() {
+        return Some(page.start);
+    }
+    texts
+        .into_iter()
         .filter(|(_, top)| *top >= y - 0.5)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(offset, _)| offset)

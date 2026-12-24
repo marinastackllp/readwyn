@@ -2711,6 +2711,106 @@ fn an_image_of_a_far_page_that_the_screen_reader_reaches_shows_its_page() {
 }
 
 #[test]
+fn the_document_of_the_view_scroll_holds_the_lines_above_the_view() {
+    let mut chapter = chapter(PROSE, 40, vec![]);
+    let length = PROSE.chars().count() as u32 + 3;
+    chapter.blocks = (0..40)
+        .flat_map(|i| {
+            let blank = paragraph("\u{a0}", (i + 1) * length - 2);
+            [paragraph(PROSE, i * length), blank]
+        })
+        .collect();
+    chapter.length = 40 * length;
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let mut backend = two_books();
+    backend.reader_settings.view = ReadingView::Scroll;
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    lay_out_chapter(&view, vcx);
+    let text = |vcx: &mut VisualTestContext| -> String {
+        document_runs(vcx).iter().map(|r| r.text.as_str()).collect()
+    };
+    let whole = text(vcx);
+    assert_eq!(whole.matches("squirrel").count(), 40);
+    for step in 0..40 {
+        let by = if step == 0 { 1500.0 } else { 10.0 };
+        update_reader(&view, vcx, |r, _, cx| r.scroll_by(by, cx));
+        settle(vcx);
+        let nodes = tree(vcx);
+        let document = vcx
+            .update(|window, _| window.a11y_focus())
+            .expect("the page has the focus");
+        assert!(text(vcx) == whole, "the document holds the whole chapter");
+        let at = nodes
+            .get(&document)
+            .and_then(|d| d.text_selection())
+            .expect("the document has a caret")
+            .focus
+            .node;
+        let y = placed_runs_under(&nodes, document)
+            .into_iter()
+            .find(|(id, _, _)| *id == at)
+            .map(|(_, _, b)| b.y0)
+            .expect("the run of the caret");
+        assert!((0.0..800.0).contains(&y), "the caret is in the view: {y}");
+    }
+}
+
+#[test]
+fn the_caret_of_the_view_scroll_is_at_the_picture_that_shows() {
+    let length = PROSE.chars().count() as u32 + 1;
+    let after = 5 * length;
+    for (pictures, tail) in [(2, 4), (3, 0), (3, 4)] {
+        let mut plates = chapter(PROSE, 5, vec![]);
+        for _ in 0..pictures {
+            plates.blocks.push(RenderBlock::Image(ImageBlock {
+                path: "plate.png".into(),
+                width: Some(400),
+                height: Some(4000),
+                offset: after,
+                ..ImageBlock::default()
+            }));
+        }
+        let text = (0..tail).map(|i| paragraph(PROSE, after + i * length));
+        plates.blocks.extend(text);
+        plates.length = after + tail * length;
+        let book = reader_book("Middlemarch", &plates, 3);
+        let mut backend = two_books();
+        backend.reader_settings.view = ReadingView::Scroll;
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_reader(&mut cx, backend, book, plates, 1280., 800.);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        lay_out_chapter(&view, vcx);
+        let mut at_pictures = 0;
+        for _ in 0..30 {
+            update_reader(&view, vcx, |r, _, cx| r.scroll_by(60.0, cx));
+            settle(vcx);
+            let picture = read_reader(&view, vcx, |r| {
+                let page = r.model.place.spread.page;
+                r.layout(0)
+                    .is_some_and(|layout| layout.pages[page].lines.is_empty())
+            });
+            if !picture {
+                continue;
+            }
+            at_pictures += 1;
+            let nodes = tree(vcx);
+            let at = vcx
+                .update(|window, _| window.a11y_focus())
+                .and_then(|document| nodes.get(&document)?.text_selection())
+                .and_then(|selection| nodes.get(&selection.focus.node)?.value());
+            assert_eq!(
+                at,
+                Some("An image, and no text on this page"),
+                "{pictures} pictures and {tail} paragraphs after them"
+            );
+        }
+        assert!(at_pictures > 0, "{pictures} pictures, {tail} paragraphs");
+    }
+}
+
+#[test]
 fn a_link_of_a_far_page_that_the_rotor_chooses_shows_its_page_and_keeps_its_node() {
     let (chapter, offset) = sample_chapter(0, "Cleaning the Glass");
     let mut cx = TestAppContext::single();

@@ -987,8 +987,6 @@ impl PageCanvas {
     pub(super) fn give_chapter(
         &self,
         text: &ChapterText,
-        mut runs: PageRuns,
-        formulas: &[SpokenFormula],
         bounds: Bounds<Pixels>,
         window: &mut Window,
     ) {
@@ -1030,10 +1028,15 @@ impl PageCanvas {
         for (index, page) in text.layout.pages.iter().enumerate() {
             let (x, y) = text.places.get(index).copied().unwrap_or((0.0, 0.0));
             let by = bounds.origin + point(px(x), px(y));
-            let shown = text.shown.iter().find(|(i, _)| *i == index);
+            let shown = if index == text.own {
+                Some(self.links.as_slice())
+            } else {
+                let other = text.shown.iter().find(|(i, _)| *i == index);
+                other.map(|(_, links)| links.as_slice())
+            };
             let part =
                 gpui::A11y::new(gpui::Role::GenericContainer).key(page_key(text.chapter, index));
-            if index != text.own && shown.is_none() {
+            let Some(links) = shown else {
                 window.a11y_begin_moved(&part, local, by);
                 window.a11y_cached(
                     page_key(text.chapter, index),
@@ -1061,18 +1064,8 @@ impl PageCanvas {
                 );
                 window.a11y_end();
                 continue;
-            }
-            let (mut page_runs, links, page_formulas) = match shown {
-                Some((_, links)) => {
-                    let (runs, formulas) = self.page_runs(text, page, links, true, window);
-                    (runs, links.as_slice(), formulas)
-                }
-                None => (
-                    std::mem::take(&mut runs),
-                    self.links.as_slice(),
-                    formulas.to_vec(),
-                ),
             };
+            let (mut page_runs, page_formulas) = self.page_runs(text, page, links, true, window);
             self.join_edges(text, index, &mut page_runs, window);
             if line_caret.is_none() {
                 line_caret = caret_at_line_start(&page_runs, text.caret);

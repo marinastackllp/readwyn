@@ -83,7 +83,8 @@ impl ReaderView {
                 .place
                 .a11y_caret
                 .filter(|(c, _)| *c == chapter)
-                .map(|(_, offset)| offset),
+                .map(|(_, offset)| offset)
+                .or_else(|| self.first_line_in_view(geometry, chapter)),
             on_reach,
             layout,
         });
@@ -117,6 +118,13 @@ impl ReaderView {
             })
             .collect();
         Some((spread.chapter, spread.page, places))
+    }
+
+    fn first_line_in_view(&self, geometry: Geometry, chapter: u32) -> Option<u32> {
+        let place = self.model.column_place();
+        (geometry.scroll && place.chapter == chapter)
+            .then(|| self.model.column().text_offset(place))
+            .flatten()
     }
 
     fn column_places(&self, geometry: Geometry, scale: f32) -> Option<Places> {
