@@ -684,10 +684,17 @@ impl Client {
         self.offline.set_server(None);
     }
 
-    fn new_choice(&self) -> u64 {
+    fn new_choice(&self) -> MutexGuard<'_, u64> {
         let mut choice = self.choice.lock();
         *choice += 1;
-        *choice
+        choice
+    }
+
+    fn choose_pending(&self) -> ApiResult<(u64, Pending)> {
+        let mut choice = self.choice.lock();
+        let pending = self.pending()?;
+        *choice += 1;
+        Ok((*choice, pending))
     }
 
     fn still_chosen(&self, choice: u64) -> Option<MutexGuard<'_, u64>> {
@@ -2715,9 +2722,11 @@ impl ServerCalls for Client {
         self.restored()?;
         let address = address.trim().to_owned();
         let endpoint = Endpoint::tcp(&address)?;
-        let choice = self.new_choice();
-        let waiting = self.pending_of(&address);
+        let chosen = self.new_choice();
         *self.pending.lock() = None;
+        let choice = *chosen;
+        drop(chosen);
+        let waiting = self.pending_of(&address);
         let pins = |id: &str| {
             self.pinned_of(id).or_else(|| {
                 waiting
@@ -2771,8 +2780,7 @@ impl ServerCalls for Client {
 
     fn pair_with_code(&self, code: &str) -> ApiResult<Connection> {
         self.restored()?;
-        let pending = self.pending()?;
-        let choice = self.new_choice();
+        let (choice, pending) = self.choose_pending()?;
         let key = HybridKey::generate();
         let pins = |id: &str| self.pinned_of(id);
         match Link::pair_with_code(&pending.endpoint, &self.identity, &key, code, &pins) {
@@ -2797,8 +2805,7 @@ impl ServerCalls for Client {
 
     fn ask_to_pair(&self) -> ApiResult<Connection> {
         self.restored()?;
-        let pending = self.pending()?;
-        let choice = self.new_choice();
+        let (choice, pending) = self.choose_pending()?;
         let key = HybridKey::generate();
         // Store the key before the request: if the app quits on the way, the server keeps the
         // request.
@@ -2828,8 +2835,7 @@ impl ServerCalls for Client {
     fn use_this_mac(&self) -> ApiResult<Connection> {
         // No `restored` here: this choice replaces a file that does not read.
         let mut unrestored = self.unrestored.lock();
-        let mut choice = self.choice.lock();
-        *choice += 1;
+        let _chosen = self.new_choice();
         let connection = Connection::this_mac(self.identity.mac_name.clone());
         let path = self.connection_file();
         if let Ok(bytes) = fs::read(&path)
@@ -2867,8 +2873,7 @@ impl ServerCalls for Client {
             }
         };
         let endpoint = Endpoint::tcp(&address)?;
-        let mut choice = self.choice.lock();
-        *choice += 1;
+        let _chosen = self.new_choice();
         self.secrets
             .delete(&secret_name(server_id))
             .map_err(ApiError::other)?;
