@@ -316,28 +316,34 @@ fn autostart_entry(executable: &str) -> String {
 }
 
 #[cfg(target_os = "linux")]
+fn register_program(exe: &std::path::Path, entry: &std::path::Path) -> ApiResult<()> {
+    use std::os::unix::process::CommandExt;
+    let exe = ryn_api::child::executable(exe);
+    if let Some(parent) = entry.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| file_error(parent, e))?;
+    }
+    std::fs::write(entry, autostart_entry(&exe.to_string_lossy()))
+        .map_err(|e| file_error(entry, e))?;
+    // The autostart runs the server only at the next login. The process group lets it run after
+    // the app quits.
+    Command::new(exe)
+        .arg("--server")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map_err(not_running)?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
 impl ryn_client::Agent for LoginItem {
     fn register(&self) -> ApiResult<()> {
-        use std::os::unix::process::CommandExt;
         let path = autostart_path()
             .ok_or_else(|| ApiError::other(ryn_text::text!("login-item-no-home")))?;
         let exe = std::env::current_exe().map_err(not_running)?;
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| file_error(parent, e))?;
-        }
-        std::fs::write(&path, autostart_entry(&exe.to_string_lossy()))
-            .map_err(|e| file_error(&path, e))?;
-        // The autostart runs the server only at the next login. The process group lets it run after
-        // the app quits.
-        Command::new(exe)
-            .arg("--server")
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .process_group(0)
-            .spawn()
-            .map_err(not_running)?;
-        Ok(())
+        register_program(&exe, &path)
     }
 
     fn is_loaded(&self) -> bool {
