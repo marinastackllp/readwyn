@@ -33,7 +33,8 @@ Under "Not imported", the review lists each book of the export that it did not i
 - The status, the shelves, the rating, the whole review with its spoiler flag, and the date read.
 - A value that your library does not have starts ticked. A value that your library has with another value starts unticked: tick it to take the value of Goodreads.
 - A review of which your library has only the first 300 characters starts ticked, because the export has the whole review.
-- The date read comes only if the book has no finished read in your library. Goodreads leaves the date read out for many books: such a book gets a finished read without a date.
+- If your library has another date read than the export, the date starts unticked. If you tick it, the last read of the book gets the date of Goodreads.
+- Goodreads leaves the date read out for many books: such a book gets a finished read without a date.
 - The import never removes a shelf, a rating, or a review.
 
 The import does not take the private notes, the date added, the read count, or the details of a book.

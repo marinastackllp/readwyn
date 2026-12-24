@@ -423,7 +423,7 @@ fn the_import_takes_a_value_and_never_removes_one() {
     };
     let export = BookState {
         status: Some(ReadingStatus::Read),
-        read_at: Some(Timestamp(MARCH_7.0 + 86_400_000)),
+        read_at: Some(MARCH_7),
         ..BookState::default()
     };
     let row = export_row("1", "Dune", "Frank Herbert", export);
@@ -635,6 +635,45 @@ fn the_preview_counts_the_books_that_have_each_value() {
     let preview = plan.preview();
     assert!(preview.changes.is_empty());
     assert_eq!(preview.same, 1);
+}
+
+#[test]
+fn another_date_read_is_offered_without_a_tick() {
+    let march_8 = Timestamp(MARCH_7.0 + 86_400_000);
+    let state = ReadingState {
+        status: Some(ReadingStatus::Read),
+        rating: Some(16),
+        review: Some("Fine.".into()),
+        reads: vec![ReadRecord {
+            number: 1,
+            started: None,
+            finished: Some(MARCH_7),
+            outcome: ReadOutcome::Finished,
+            rating: Some(16),
+        }],
+        ..ReadingState::default()
+    };
+    let export = BookState {
+        read_at: Some(march_8),
+        ..read_with(16, "Fine.")
+    };
+    let plan = ImportPlan {
+        found: vec![found(&state, export)],
+        not_imported: Vec::new(),
+    };
+    let preview = plan.preview();
+    assert_eq!(preview.same, 0);
+    assert_eq!(preview.changes.len(), 1);
+    let date = (ServiceDirection::FromService, ServiceField::DateRead);
+    assert_eq!(preview.changes[0].unpicked, [date]);
+    let fields = preview.changes[0].fields(ServiceDirection::FromService);
+    assert_eq!(fields, [ServiceField::DateRead]);
+    let found = &plan.found[0];
+    let events = import_events(found, &fields, &state, SCHEME, SCHEME, NOW, &Fixed(0)).unwrap();
+    assert_eq!(
+        read_sets(&events),
+        [(None, Some(march_8), ReadOutcome::Finished)]
+    );
 }
 
 #[test]

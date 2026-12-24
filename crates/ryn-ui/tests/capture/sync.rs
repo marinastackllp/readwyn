@@ -879,6 +879,18 @@ pub(crate) fn goodreads_import_sample(nothing: bool) -> GoodreadsImportPreview {
         },
     );
     klara.unpicked = vec![(ServiceDirection::FromService, ServiceField::Status)];
+    let read_on = |at: i64| ServiceBookState {
+        status: Some(ReadingStatus::Read),
+        read_at: Some(Timestamp(at)),
+        ..ServiceBookState::default()
+    };
+    let mut hail_mary = change(
+        9,
+        "Project Hail Mary",
+        read_on(1_746_835_200_000),
+        read_on(1_746_230_400_000),
+    );
+    hail_mary.unpicked = vec![(ServiceDirection::FromService, ServiceField::DateRead)];
     let not_imported = vec![
         ImportNotImported {
             title: "The Remains of the Day".into(),
@@ -909,8 +921,9 @@ pub(crate) fn goodreads_import_sample(nothing: bool) -> GoodreadsImportPreview {
             (BookId(7), ImportFoundBy::GoodreadsId),
             (BookId(4), ImportFoundBy::TitleAndAuthor),
             (BookId(6), ImportFoundBy::Isbn),
+            (BookId(9), ImportFoundBy::Isbn),
         ],
-        changes: vec![middlemarch, piranesi, persuasion, klara],
+        changes: vec![middlemarch, piranesi, persuasion, klara, hail_mary],
         not_imported,
         same: 204,
     }
@@ -920,7 +933,7 @@ pub(crate) fn goodreads_import_report_sample(changes: &[ServiceChange]) -> Servi
     ServiceSyncReport {
         pulled: changes.iter().map(|c| c.book).collect(),
         done: changes.to_vec(),
-        unticked: 2,
+        unticked: 3,
         ..ServiceSyncReport::default()
     }
 }
