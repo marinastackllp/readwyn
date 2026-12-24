@@ -1,6 +1,6 @@
 use gpui::{
-    AnyElement, Div, ElementId, FontWeight, InteractiveElement, ParentElement, Stateful, Styled,
-    div, px,
+    AnyElement, Div, ElementId, FontWeight, InteractiveElement, ParentElement, Stateful,
+    StatefulInteractiveElement, Styled, div, px,
 };
 
 use super::{c, sm};
@@ -189,6 +189,7 @@ fn alert_frame(
         .tab_trap()
         .occlude()
         .w(px(ALERT_WIDTH))
+        .max_h(gpui::relative(0.96))
         .flex()
         .flex_col()
         .items_center()
@@ -202,16 +203,25 @@ fn alert_frame(
         .text_color(c(colors.ink))
         .text_center()
         .child(tile)
-        .child(words(
-            div()
-                .text_size(px(14.))
-                .line_height(px(20.))
-                .font_weight(FontWeight(600.))
-                .child(title.to_owned()),
-        ))
-        .child(words(sm(t).child(text.to_owned())))
         .child(
             div()
+                .id("alert-words")
+                .debug_selector(|| "alert-words".into())
+                .w_full()
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(words(
+                    div()
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight(600.))
+                        .child(title.to_owned()),
+                ))
+                .child(words(sm(t).mt(px(8.)).child(text.to_owned()))),
+        )
+        .child(
+            div()
+                .flex_none()
                 .flex()
                 .flex_col()
                 .gap(px(8.))
