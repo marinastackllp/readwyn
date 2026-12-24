@@ -33,7 +33,7 @@ fn the_message_of_a_kobo_that_is_still_adding_books_names_the_files() {
 #[test]
 fn a_message_names_at_most_some_files_and_counts_them_all() {
     let files: Vec<String> = (1..=12).map(|i| format!("Books/{i:02}.epub")).collect();
-    let text = still_adding(&files, false).to_string();
+    let text = still_adding("Kobo", &files, false).to_string();
     assert!(text.contains("Books/01.epub"), "{text}");
     assert!(!text.contains("Books/12.epub"), "{text}");
     assert!(text.contains("12"), "{text}");

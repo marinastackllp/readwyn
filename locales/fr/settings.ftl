@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = Non connectée. Branchez-la pour restaurer une sauvegarde.
 settings-ereaders-backups-other = Autres sauvegardes { $maker }
-settings-ereaders-backup-kobo-database = La base de données Kobo
+settings-ereaders-backup-kobo-database = La base de données { $maker }
 settings-ereaders-backup-files = { $count ->
     [one] { $count } fichier : { $names }
     [many] { $count } de fichiers : { $names }
@@ -229,7 +229,7 @@ settings-ereaders-restore-connect-other = Pour restaurer cette sauvegarde, branc
 settings-ereaders-restore-connect-one = Branchez une seule liseuse { $maker } pour restaurer cette sauvegarde.
 settings-ereaders-restore-unreadable = La liseuse { $device } est connectée, mais { -brand-name } ne peut pas la lire pour l’instant. Ouvrez Synchronisation pour voir pourquoi.
 settings-ereaders-restore-title = Restaurer la sauvegarde ({ $time }) sur { $device } ?
-settings-ereaders-restore-kobo-text = La base de données de la sauvegarde remplace celle de { $device } : la liseuse Kobo perd la progression, les surlignages et les notes qu’elle a reçus après la sauvegarde. { -brand-name } enregistre d’abord la base de données de la liseuse Kobo dans une nouvelle sauvegarde, en haut de cette liste. Pour annuler la restauration, restaurez cette sauvegarde.
+settings-ereaders-restore-kobo-text = La base de données de la sauvegarde remplace celle de { $device } : la liseuse { $maker } perd la progression, les surlignages et les notes qu’elle a reçus après la sauvegarde. { -brand-name } enregistre d’abord la base de données de la liseuse { $maker } dans une nouvelle sauvegarde, en haut de cette liste. Pour annuler la restauration, restaurez cette sauvegarde.
 settings-ereaders-restore-files-text = La sauvegarde remet ses fichiers sur { $device } : { $files }. La liseuse { $maker } perd la progression, les surlignages et les notes de ces fichiers qu’elle a reçus après la sauvegarde. { -brand-name } enregistre d’abord les fichiers que la restauration remplace dans une nouvelle sauvegarde, en haut de cette liste. Pour annuler la restauration, restaurez cette sauvegarde.
 settings-ereaders-restore-sync-text = Pour garder votre lecture dans { -brand-name }, lancez d’abord la synchronisation Appareil → { -brand-name }.
 settings-ereaders-restore-sync-first = Synchroniser d’abord, puis restaurer

@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = Not connected. Connect it to restore a backup.
 settings-ereaders-backups-other = Other { $maker } backups
-settings-ereaders-backup-kobo-database = The Kobo database
+settings-ereaders-backup-kobo-database = The { $maker } database
 settings-ereaders-backup-files = { $count ->
     [one] 1 file: { $names }
    *[other] { $count } files: { $names }
@@ -228,7 +228,7 @@ settings-ereaders-restore-connect-other = Connect the { $maker } of this backup 
 settings-ereaders-restore-connect-one = Connect only one { $maker } to restore this backup.
 settings-ereaders-restore-unreadable = { $device } is connected, but { -brand-name } cannot read it now. Open Sync to see why.
 settings-ereaders-restore-title = Restore the backup of { $time } on { $device }?
-settings-ereaders-restore-kobo-text = The database of the backup replaces the database on { $device }: the Kobo loses the progress, highlights, and notes that it got after the backup. { -brand-name } first saves the database of the Kobo in a new backup, at the top of this list. To undo the restore, restore that backup.
+settings-ereaders-restore-kobo-text = The database of the backup replaces the database on { $device }: the { $maker } loses the progress, highlights, and notes that it got after the backup. { -brand-name } first saves the database of the { $maker } in a new backup, at the top of this list. To undo the restore, restore that backup.
 settings-ereaders-restore-files-text = The backup puts back its files on { $device }: { $files }. The { $maker } loses the progress, highlights, and notes in these files that it got after the backup. { -brand-name } first saves the files that the restore replaces in a new backup, at the top of this list. To undo the restore, restore that backup.
 settings-ereaders-restore-sync-text = To keep the reading in { -brand-name }, sync Device → { -brand-name } first.
 settings-ereaders-restore-sync-first = Sync first, then restore

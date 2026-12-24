@@ -1544,6 +1544,88 @@ fn a_tolino_has_its_model_name_and_the_drawing_of_its_kobo() {
     assert_eq!(status, 2);
 }
 
+fn tolino_at(env: &Env, version: u32) {
+    kobo_at(
+        env,
+        dune_with_highlights(),
+        &ryn_fixtures::kobo::KoboLayout::new(version),
+    );
+    fs::write(
+        env.kobo().join(".kobo/version"),
+        "N0000000000000,4.9.77,5.18.279364,4.9.77,4.9.77,00000000-0000-0000-0000-000000000691\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn what_a_tolino_that_kobo_made_lacks_names_the_tolino() {
+    let env = Env::new();
+    tolino_at(&env, 222);
+    rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite"))
+        .unwrap()
+        .execute("UPDATE DbVersion SET version = 230", [])
+        .unwrap();
+    let device = env.core.detect_device().unwrap().unwrap();
+    assert_eq!(device.model.as_deref(), Some("Tolino Shine 5"));
+    assert!(!device.unavailable.is_empty());
+    for item in &device.unavailable {
+        assert!(item.reason.contains("this Tolino"), "{item:?}");
+        assert!(!item.reason.contains("Kobo"), "{item:?}");
+    }
+}
+
+#[test]
+fn the_reading_of_a_tolino_that_kobo_made_comes_from_a_tolino() {
+    let env = Env::new();
+    let lib = env.imported();
+    tolino_at(&env, 220);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let detail = env.core.book(&lib, BookId(1)).unwrap();
+    let highlight = detail.annotations.iter().find(|a| a.id == "h-late");
+    let source = highlight.unwrap().source.as_str();
+    let opened = env.core.open_reader(&lib, BookId(1)).unwrap();
+    let notice = ryn_view::reader::source::device_place_notice(opened.opened_from_device);
+    assert_eq!(
+        (
+            ryn_view::notebook::source_name(source).as_str(),
+            notice.map(|n| n.text).as_deref()
+        ),
+        ("Tolino", Some("Opened at your place from Tolino."))
+    );
+    let unplaced = ryn_view::notebook::unplaced_text(source);
+    assert!(
+        unplaced.starts_with("These highlights came from a Tolino."),
+        "{unplaced}"
+    );
+    assert!(!unplaced.contains("notes.txt"), "{unplaced}");
+}
+
+#[test]
+fn a_tolino_that_kobo_made_and_still_adds_a_book_is_called_a_tolino() {
+    let env = Env::new();
+    let lib = env.imported();
+    tolino_at(&env, 220);
+    env.core
+        .set_status(&lib, BookId(1), Some(ReadingStatus::Read))
+        .unwrap();
+    fs::write(env.kobo().join("New Book.kepub.epub"), b"not added yet").unwrap();
+    let preview = env.preview(&lib, SyncDirection::ToDevice);
+    let choices = ryn_api::SyncChoices {
+        merge: true,
+        unchecked: vec![],
+    };
+    let error = env
+        .core
+        .apply_device_sync(&lib, preview.id, &choices)
+        .unwrap_err();
+    assert!(
+        error
+            .message
+            .starts_with("The Tolino is still adding the book"),
+        "{error}"
+    );
+}
+
 #[test]
 fn a_book_on_the_kobo_twice_syncs_from_the_copy_of_the_recorded_path() {
     const CHILDREN: BookId = BookId(2);

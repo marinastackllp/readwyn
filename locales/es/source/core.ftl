@@ -98,8 +98,8 @@ core-sync-no-highlights-kindle = highlights do not go to a Kindle
 core-sync-out-of-date = This preview is out of date. Open the sync again.
 core-sync-other-device = Another device is connected now. Open the sync again.
 core-sync-kobo-adding-files = { $count ->
-    [one] The Kobo is still adding the book { $files }. Eject it, let it finish, and connect it again.
-   *[other] The Kobo is still adding { $count } books ({ $files }). Eject it, let it finish, and connect it again.
+    [one] The { $maker } is still adding the book { $files }. Eject it, let it finish, and connect it again.
+   *[other] The { $maker } is still adding { $count } books ({ $files }). Eject it, let it finish, and connect it again.
 }
 core-sync-send-first = Not on the device. Send it from its book page first.
 core-sync-not-in-library = Not in this library.

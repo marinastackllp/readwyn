@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = இணைக்கப்படவில்லை. காப்புப்பிரதியை மீட்டமைக்க இதை இணைக்கவும்.
 settings-ereaders-backups-other = பிற { $maker } காப்புப்பிரதிகள்
-settings-ereaders-backup-kobo-database = Kobo தரவுத்தளம்
+settings-ereaders-backup-kobo-database = { $maker } தரவுத்தளம்
 settings-ereaders-backup-files = { $count ->
     [one] 1 கோப்பு: { $names }
    *[other] { $count } கோப்புகள்: { $names }
@@ -228,7 +228,7 @@ settings-ereaders-restore-connect-other = இந்தக் காப்பு�
 settings-ereaders-restore-connect-one = இந்தக் காப்புப்பிரதியை மீட்டமைக்க ஒரே ஒரு { $maker }-ஐ மட்டும் இணைக்கவும்.
 settings-ereaders-restore-unreadable = { $device } இணைக்கப்பட்டுள்ளது, ஆனால் { -brand-name }-ஆல் இப்போது அதைப் படிக்க முடியாது. காரணத்தைப் பார்க்க ஒத்திசைவைத் திறக்கவும்.
 settings-ereaders-restore-title = { $device }-இல் { $time } காப்புப்பிரதியை மீட்டமைக்கவா?
-settings-ereaders-restore-kobo-text = காப்புப்பிரதியின் தரவுத்தளம் { $device }-இல் உள்ள தரவுத்தளத்துக்குப் பதிலாக இடம்பெறும்: காப்புப்பிரதிக்குப் பிறகு Kobo பெற்ற முன்னேற்றம், ஹைலைட்டுகள், குறிப்புகளை அது இழக்கும். { -brand-name } முதலில் Kobo-இன் தரவுத்தளத்தை ஒரு புதிய காப்புப்பிரதியில், இந்தப் பட்டியலின் மேலே சேமிக்கும். மீட்டமைப்பைச் செயல்தவிர்க்க, அந்தக் காப்புப்பிரதியை மீட்டமைக்கவும்.
+settings-ereaders-restore-kobo-text = காப்புப்பிரதியின் தரவுத்தளம் { $device }-இல் உள்ள தரவுத்தளத்துக்குப் பதிலாக இடம்பெறும்: காப்புப்பிரதிக்குப் பிறகு { $maker } பெற்ற முன்னேற்றம், ஹைலைட்டுகள், குறிப்புகளை அது இழக்கும். { -brand-name } முதலில் { $maker }-இன் தரவுத்தளத்தை ஒரு புதிய காப்புப்பிரதியில், இந்தப் பட்டியலின் மேலே சேமிக்கும். மீட்டமைப்பைச் செயல்தவிர்க்க, அந்தக் காப்புப்பிரதியை மீட்டமைக்கவும்.
 settings-ereaders-restore-files-text = காப்புப்பிரதி தன் கோப்புகளை { $device }-இல் மீண்டும் வைக்கும்: { $files }. காப்புப்பிரதிக்குப் பிறகு இந்தக் கோப்புகளில் { $maker } பெற்ற முன்னேற்றம், ஹைலைட்டுகள், குறிப்புகளை அது இழக்கும். மீட்டமைப்பு மாற்றும் கோப்புகளை { -brand-name } முதலில் ஒரு புதிய காப்புப்பிரதியில், இந்தப் பட்டியலின் மேலே சேமிக்கும். மீட்டமைப்பைச் செயல்தவிர்க்க, அந்தக் காப்புப்பிரதியை மீட்டமைக்கவும்.
 settings-ereaders-restore-sync-text = வாசிப்பை { -brand-name }-இல் வைத்திருக்க, முதலில் சாதனம் → { -brand-name } என்பதை ஒத்திசைக்கவும்.
 settings-ereaders-restore-sync-first = முதலில் ஒத்திசை, பிறகு மீட்டமை

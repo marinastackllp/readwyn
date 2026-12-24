@@ -44,7 +44,7 @@ notebook-source-this-mac = { $system ->
     [mac] ce Mac
    *[other] cet ordinateur
 }
-notebook-from-a-kobo = une liseuse Kobo
+notebook-from-a-kobo = une liseuse { $maker }
 notebook-unplaced = { $system ->
     [mac] Ces surlignages ont été synchronisés depuis { $from }. La copie sur ce Mac est une autre édition et ne contient pas leur texte : ils n’ont donc ni page ni contexte. Ils restent dans le Carnet et sur l’appareil.
    *[other] Ces surlignages ont été synchronisés depuis { $from }. La copie sur cet ordinateur est une autre édition et ne contient pas leur texte : ils n’ont donc ni page ni contexte. Ils restent dans le Carnet et sur l’appareil.

@@ -98,7 +98,7 @@ core-sync-no-highlights-kindle = 하이라이트는 Kindle로 보내지 않습�
 core-sync-out-of-date = 이 미리 보기는 최신 상태가 아닙니다. 동기화를 다시 여십시오.
 core-sync-other-device = 지금 다른 기기가 연결되어 있습니다. 동기화를 다시 여십시오.
 core-sync-kobo-adding-files = { $count ->
-   *[other] Kobo가 아직 책 { $count }권({ $files })을 추가하는 중입니다. Kobo를 추출하고 추가가 끝날 때까지 기다린 다음 다시 연결하십시오.
+   *[other] { $maker }가 아직 책 { $count }권({ $files })을 추가하는 중입니다. { $maker }를 추출하고 추가가 끝날 때까지 기다린 다음 다시 연결하십시오.
 }
 core-sync-send-first = 기기에 없습니다. 먼저 책 페이지에서 기기로 보내십시오.
 core-sync-not-in-library = 이 서재에 없습니다.

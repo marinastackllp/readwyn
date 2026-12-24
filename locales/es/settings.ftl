@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = No conectado. Conéctalo para restaurar una copia de seguridad.
 settings-ereaders-backups-other = Otras copias de seguridad de { $maker }
-settings-ereaders-backup-kobo-database = La base de datos del Kobo
+settings-ereaders-backup-kobo-database = La base de datos del { $maker }
 settings-ereaders-backup-files = { $count ->
     [one] 1 archivo: { $names }
     [many] { $count } de archivos: { $names }
@@ -229,7 +229,7 @@ settings-ereaders-restore-connect-other = Conecta el { $maker } de esta copia de
 settings-ereaders-restore-connect-one = Conecta solo un { $maker } para restaurar esta copia de seguridad.
 settings-ereaders-restore-unreadable = { $device } está conectado, pero { -brand-name } no puede leerlo ahora. Abre Sincronización para ver por qué.
 settings-ereaders-restore-title = ¿Restaurar la copia de seguridad ({ $time }) en { $device }?
-settings-ereaders-restore-kobo-text = La base de datos de la copia de seguridad reemplaza la base de datos de { $device }: el Kobo pierde el progreso, los resaltados y las notas que recibió después de la copia de seguridad. { -brand-name } guarda primero la base de datos del Kobo en una nueva copia de seguridad, al principio de esta lista. Para deshacer la restauración, restaura esa copia de seguridad.
+settings-ereaders-restore-kobo-text = La base de datos de la copia de seguridad reemplaza la base de datos de { $device }: el { $maker } pierde el progreso, los resaltados y las notas que recibió después de la copia de seguridad. { -brand-name } guarda primero la base de datos del { $maker } en una nueva copia de seguridad, al principio de esta lista. Para deshacer la restauración, restaura esa copia de seguridad.
 settings-ereaders-restore-files-text = La copia de seguridad devuelve sus archivos a { $device }: { $files }. El { $maker } pierde el progreso, los resaltados y las notas de estos archivos que recibió después de la copia de seguridad. { -brand-name } guarda primero los archivos que la restauración reemplaza en una nueva copia de seguridad, al principio de esta lista. Para deshacer la restauración, restaura esa copia de seguridad.
 settings-ereaders-restore-sync-text = Para conservar tu lectura en { -brand-name }, sincroniza primero Dispositivo → { -brand-name }.
 settings-ereaders-restore-sync-first = Sincronizar primero y luego restaurar

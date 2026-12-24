@@ -77,6 +77,7 @@ pub struct ReaderBook {
     pub language: Option<String>,
     #[serde(default)]
     pub bookmarks: Vec<Bookmark>,
+    /// Only for the name of the maker: a Tolino that Kobo made is an `AndroidTolino` here.
     #[serde(default)]
     pub opened_from_device: Option<crate::DeviceKind>,
 }

@@ -98,9 +98,9 @@ core-sync-no-highlights-kindle = le evidenziazioni non si possono inviare a un K
 core-sync-out-of-date = Questa anteprima non è aggiornata. Apri di nuovo la sincronizzazione.
 core-sync-other-device = Ora è collegato un altro dispositivo. Apri di nuovo la sincronizzazione.
 core-sync-kobo-adding-files = { $count ->
-    [one] Il Kobo sta ancora aggiungendo il libro { $files }. Espellilo, lascia che finisca e ricollegalo.
-    [many] Il Kobo sta ancora aggiungendo { $count } libri ({ $files }). Espellilo, lascia che finisca e ricollegalo.
-   *[other] Il Kobo sta ancora aggiungendo { $count } libri ({ $files }). Espellilo, lascia che finisca e ricollegalo.
+    [one] Il { $maker } sta ancora aggiungendo il libro { $files }. Espellilo, lascia che finisca e ricollegalo.
+    [many] Il { $maker } sta ancora aggiungendo { $count } libri ({ $files }). Espellilo, lascia che finisca e ricollegalo.
+   *[other] Il { $maker } sta ancora aggiungendo { $count } libri ({ $files }). Espellilo, lascia che finisca e ricollegalo.
 }
 core-sync-send-first = Non è sul dispositivo. Invialo prima dalla pagina del libro.
 core-sync-not-in-library = Non è in questa biblioteca.

@@ -150,10 +150,10 @@ core-sync-no-highlights-kindle = highlights do not go to a Kindle
 core-sync-out-of-date = This preview is out of date. Open the sync again.
 core-sync-other-device = Another device is connected now. Open the sync again.
 # $files names the first book files that the Kobo has not added yet, and $count counts them
-# all (kobo-still-adding-files).
+# all (kobo-still-adding-files). $maker is Kobo, or Tolino for a Tolino that Kobo made.
 core-sync-kobo-adding-files = { $count ->
-    [one] The Kobo is still adding the book { $files }. Eject it, let it finish, and connect it again.
-   *[other] The Kobo is still adding { $count } books ({ $files }). Eject it, let it finish, and connect it again.
+    [one] The { $maker } is still adding the book { $files }. Eject it, let it finish, and connect it again.
+   *[other] The { $maker } is still adding { $count } books ({ $files }). Eject it, let it finish, and connect it again.
 }
 # Why the sync leaves out a book of the library: the book is not on the device. "It" is the
 # book, and the row of the preview shows its title.

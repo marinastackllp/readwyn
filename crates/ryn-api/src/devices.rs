@@ -65,6 +65,16 @@ impl DeviceKind {
             DeviceKind::AndroidTolino => "Tolino", // Not UI text: a name of a maker.
         }
     }
+
+    /// Kobo made some models of Tolino: such a device is of the kind `Kobo`, and its user knows it
+    /// as a Tolino.
+    pub fn maker_of(self, model: Option<&str>) -> &'static str {
+        let tolino = DeviceKind::AndroidTolino.maker();
+        match model {
+            Some(model) if model.starts_with(tolino) => tolino,
+            _ => self.maker(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

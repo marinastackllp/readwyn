@@ -279,10 +279,10 @@ fn mut_a_database_without_collection_tables_gets_no_write() {
         assert!(
             matches!(
                 &error,
-                KoboError::UnknownLayout(crate::layout::LayoutProblem::Table {
-                    table: "Shelf",
+                KoboError::UnknownLayout {
+                    problem: crate::layout::LayoutProblem::Table { table: "Shelf", .. },
                     ..
-                })
+                }
             ),
             "write {n}: {error}"
         );

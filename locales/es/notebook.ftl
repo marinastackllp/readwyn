@@ -44,7 +44,7 @@ notebook-source-this-mac = { $system ->
     [mac] esta Mac
    *[other] este equipo
 }
-notebook-from-a-kobo = un Kobo
+notebook-from-a-kobo = un { $maker }
 notebook-unplaced = { $system ->
     [mac] Estos resaltados vienen de { $from }. La copia de esta Mac es otra edición y no tiene su texto, así que no tienen página ni contexto. Se quedan en el Cuaderno y en el dispositivo.
    *[other] Estos resaltados vienen de { $from }. La copia de este equipo es otra edición y no tiene su texto, así que no tienen página ni contexto. Se quedan en el Cuaderno y en el dispositivo.

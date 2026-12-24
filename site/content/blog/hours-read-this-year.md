@@ -30,7 +30,7 @@ Reading that runs past midnight on New Year's Eve is split between the two years
 
 ## Why Kobo time isn't in the year
 
-A Kobo sync brings each book's reading time from the device as one total, with no date. Readwyn can't tell which year that time belongs to, so the Year range leaves it out. All time includes it and spells it out under the chart, for example “1,105 h from the Readwyn reader by month, and 64 h from the Kobo without a date. The bars show the time with a date.”
+A Kobo sync brings each book's reading time from the device as one total, with no date. Readwyn can't tell which year that time belongs to, so the Year range leaves it out. All time includes it and spells it out under the chart, for example “1,105 h from the Readwyn reader by month, and 64 h from the e-reader without a date. The bars show the time with a date.”
 
 ## The monthly average
 

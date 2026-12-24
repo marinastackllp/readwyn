@@ -98,7 +98,7 @@ core-sync-no-highlights-kindle = 螢光標記無法傳送到 Kindle
 core-sync-out-of-date = 此預覽已過時。請重新打開同步。
 core-sync-other-device = 現在連接的是另一台裝置。請重新打開同步。
 core-sync-kobo-adding-files = { $count ->
-   *[other] Kobo 仍在加入 { $count } 本書籍（{ $files }）。請退出 Kobo，讓它完成，然後重新連接。
+   *[other] { $maker } 仍在加入 { $count } 本書籍（{ $files }）。請退出 { $maker }，讓它完成，然後重新連接。
 }
 core-sync-send-first = 不在裝置上。請先從書籍頁面傳送這本書。
 core-sync-not-in-library = 不在此書庫中。

@@ -287,6 +287,31 @@ fn the_alert_of_a_kobo_restore_tells_what_the_kobo_loses() {
 }
 
 #[test]
+fn the_backups_of_a_tolino_that_kobo_made_name_the_tolino() {
+    let model = "Tolino Shine 5";
+    let ereaders = [known(&format!("kobo:{CLARA_ID}"), model)];
+    let tolino = DeviceInfo {
+        model: Some(model.into()),
+        ..clara()
+    };
+    let mut state = loaded();
+    for connected in [&[][..], std::slice::from_ref(&tolino)] {
+        let groups = state.groups(&ereaders, connected, now(), |_| 0);
+        let group = groups.iter().find(|g| g.name == model).expect("the group");
+        assert_eq!(group.rows[0].what, "The Tolino database");
+    }
+    assert!(state.ask_restore("2026-12-03T20-19-47Z.1a2b3c4d", &ereaders, &[tolino]));
+    let alert = state.restore_alert(None, now(), |_| 0).expect("the alert");
+    assert_eq!(
+        alert.text,
+        "The database of the backup replaces the database on Tolino Shine 5: the Tolino loses \
+         the progress, highlights, and notes that it got after the backup. Readwyn first saves \
+         the database of the Tolino in a new backup, at the top of this list. To undo the \
+         restore, restore that backup."
+    );
+}
+
+#[test]
 fn the_alert_of_a_kindle_restore_names_the_files() {
     let mut state = loaded();
     assert!(state.ask_restore(

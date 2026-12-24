@@ -98,9 +98,9 @@ core-sync-no-highlights-kindle = les surlignages ne sont pas envoyés vers une l
 core-sync-out-of-date = Cet aperçu n’est plus à jour. Ouvrez de nouveau la synchronisation.
 core-sync-other-device = Un autre appareil est maintenant connecté. Ouvrez de nouveau la synchronisation.
 core-sync-kobo-adding-files = { $count ->
-    [one] Votre Kobo ajoute encore le livre { $files }. Éjectez-le, laissez-le terminer, puis rebranchez-le.
-    [many] Votre Kobo ajoute encore { $count } livres ({ $files }). Éjectez-le, laissez-le terminer, puis rebranchez-le.
-   *[other] Votre Kobo ajoute encore { $count } livres ({ $files }). Éjectez-le, laissez-le terminer, puis rebranchez-le.
+    [one] Votre { $maker } ajoute encore le livre { $files }. Éjectez-le, laissez-le terminer, puis rebranchez-le.
+    [many] Votre { $maker } ajoute encore { $count } livres ({ $files }). Éjectez-le, laissez-le terminer, puis rebranchez-le.
+   *[other] Votre { $maker } ajoute encore { $count } livres ({ $files }). Éjectez-le, laissez-le terminer, puis rebranchez-le.
 }
 core-sync-send-first = Pas sur l’appareil. Envoyez-le d’abord depuis la page du livre.
 core-sync-not-in-library = Pas dans cette bibliothèque.

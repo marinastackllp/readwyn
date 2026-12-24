@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = 未连接。连接后才能恢复备份。
 settings-ereaders-backups-other = 其他 { $maker } 备份
-settings-ereaders-backup-kobo-database = Kobo 数据库
+settings-ereaders-backup-kobo-database = { $maker } 数据库
 settings-ereaders-backup-files = { $count ->
    *[other] { $count } 个文件：{ $names }
 }
@@ -227,7 +227,7 @@ settings-ereaders-restore-connect-other = 连接此备份所属的 { $maker } �
 settings-ereaders-restore-connect-one = 只连接一台 { $maker } 时才能恢复此备份。
 settings-ereaders-restore-unreadable = { $device } 已连接，但 { -brand-name } 现在无法读取它。打开“同步”查看原因。
 settings-ereaders-restore-title = 要将 { $time } 的备份恢复到 { $device } 吗？
-settings-ereaders-restore-kobo-text = 备份中的数据库会替换 { $device } 上的数据库：Kobo 会丢失备份之后得到的进度、高亮和笔记。{ -brand-name } 会先将 Kobo 的数据库保存为一个新备份，位于此列表顶部。要撤销恢复，请恢复那个备份。
+settings-ereaders-restore-kobo-text = 备份中的数据库会替换 { $device } 上的数据库：{ $maker } 会丢失备份之后得到的进度、高亮和笔记。{ -brand-name } 会先将 { $maker } 的数据库保存为一个新备份，位于此列表顶部。要撤销恢复，请恢复那个备份。
 settings-ereaders-restore-files-text = 备份会将其文件放回 { $device }：{ $files }。{ $maker } 会丢失这些文件中备份之后得到的进度、高亮和笔记。{ -brand-name } 会先将恢复要替换的文件保存为一个新备份，位于此列表顶部。要撤销恢复，请恢复那个备份。
 settings-ereaders-restore-sync-text = 要在 { -brand-name } 中保留阅读记录，请先同步“设备 → { -brand-name }”。
 settings-ereaders-restore-sync-first = 先同步，再恢复

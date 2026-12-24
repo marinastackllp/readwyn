@@ -20,8 +20,8 @@ pub fn is_system_collection(name: &str) -> bool {
         .any(|system| system.eq_ignore_ascii_case(name.trim()))
 }
 
-pub fn system_collection_reason(name: &str) -> String {
-    ryn_text::text!("kobo-system-collection", name = name)
+pub fn system_collection_reason(maker: &str, name: &str) -> String {
+    ryn_text::text!("kobo-system-collection", maker = maker, name = name)
 }
 
 fn is_user_collection(kind: ValueRef<'_>, internal: ValueRef<'_>) -> bool {

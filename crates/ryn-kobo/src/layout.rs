@@ -319,14 +319,21 @@ pub enum LayoutProblem {
 }
 
 impl LayoutProblem {
-    pub fn reason(&self) -> String {
+    pub fn reason(&self, maker: &str) -> String {
         match self {
-            LayoutProblem::NoVersion => text!("kobo-layout-no-version").to_owned(),
-            LayoutProblem::TooOld(version) => text!("kobo-layout-too-old", version = *version),
-            LayoutProblem::TooNew(version) => text!("kobo-layout-too-new", version = *version),
-            LayoutProblem::Table { version, table } => {
-                text!("kobo-layout-table", table = *table, version = *version)
+            LayoutProblem::NoVersion => text!("kobo-layout-no-version", maker = maker),
+            LayoutProblem::TooOld(version) => {
+                text!("kobo-layout-too-old", maker = maker, version = *version)
             }
+            LayoutProblem::TooNew(version) => {
+                text!("kobo-layout-too-new", maker = maker, version = *version)
+            }
+            LayoutProblem::Table { version, table } => text!(
+                "kobo-layout-table",
+                maker = maker,
+                table = *table,
+                version = *version
+            ),
         }
     }
 }
@@ -445,22 +452,23 @@ impl crate::KoboDevice {
             return Vec::new();
         };
         let item = |feature, reason: String| UnavailableFeature { feature, reason };
+        let maker = self.maker();
         let mut out = Vec::new();
         // Not UI text: the names of a table and a column of the device database.
         if !layout.has("content", "TimeSpentReading") {
             let of_3_19 = STEP_126_OF_3_19.first..=STEP_126_OF_3_19.last;
             let reason = if layout.version.is_some_and(|v| of_3_19.contains(&v)) {
-                text!("kobo-lacks-time")
+                text!("kobo-lacks-time", maker = maker)
             } else {
-                text!("kobo-lacks-time-old-firmware")
+                text!("kobo-lacks-time-old-firmware").to_owned()
             };
-            out.push(item(DeviceFeature::TimeSpent, reason.to_owned()));
+            out.push(item(DeviceFeature::TimeSpent, reason));
         }
         // Not UI text: the names of a table and a column of the device database.
         if !layout.has("Bookmark", "Color") {
             out.push(item(
                 DeviceFeature::HighlightColors,
-                text!("kobo-lacks-colours").to_owned(),
+                text!("kobo-lacks-colours", maker = maker),
             ));
         }
         // Not UI text: the name of a table of the device database.
@@ -476,11 +484,11 @@ impl crate::KoboDevice {
         if !shelves {
             out.push(item(
                 DeviceFeature::Collections,
-                text!("kobo-lacks-collections").to_owned(),
+                text!("kobo-lacks-collections", maker = maker),
             ));
         }
         if let Err(problem) = layout.check() {
-            let reason = problem.reason();
+            let reason = problem.reason(maker);
             let mut to_device = vec![
                 DeviceFeature::ProgressToDevice,
                 DeviceFeature::ReadingToDevice,

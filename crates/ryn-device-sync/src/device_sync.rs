@@ -1523,13 +1523,16 @@ impl BookPlanner<'_> {
             {
                 continue;
             }
-            if self.direction == SyncDirection::ToDevice && self.device_keeps_collection(shelf) {
+            if self.direction == SyncDirection::ToDevice
+                && self.device_keeps_collection(shelf)
+                && let Ereader::Kobo(kobo) = self.device
+            {
                 self.left_out.push(LeftOutRow {
                     kind: LeftOutKind::Shelf,
                     book: Some(book),
                     book_title: title.to_owned(),
                     text: Some(shelf.clone()),
-                    reason: ryn_kobo::collections::system_collection_reason(shelf),
+                    reason: ryn_kobo::collections::system_collection_reason(kobo.maker(), shelf),
                     device_path: None,
                 });
                 continue;
@@ -2026,6 +2029,7 @@ impl DeviceSync<'_> {
             if !adding.is_empty() {
                 return Err(ApiError::other(text!(
                     "core-sync-kobo-adding-files",
+                    maker = kobo.maker(),
                     files = ryn_kobo::write::adding_list(&adding).as_str(),
                     count = adding.len()
                 )));
@@ -2047,6 +2051,10 @@ impl DeviceSync<'_> {
         // One append for all records: after a fault, the library is as before the sync or as after
         // it, never a part of it.
         let writes_device = !write.is_empty();
+        let kobo_kind = match &device {
+            Ereader::Kobo(kobo) => kobo.device_kind(),
+            _ => ryn_kobo::DEVICE_KIND,
+        };
         ryn_host::with_store(self.host, library, |store| {
             let mut states = HashMap::new();
             for (row, action) in &chosen {
@@ -2064,7 +2072,7 @@ impl DeviceSync<'_> {
                     (self.host, store),
                     &mut states,
                     &mut shelves,
-                    (row.book, &pending.key),
+                    (row.book, &pending.key, kobo_kind),
                     (action, choices.merge),
                     &places,
                     &mut report,
@@ -2233,7 +2241,7 @@ fn library_events(
     (host, store): (&dyn Host, &Store),
     states: &mut HashMap<BookId, ryn_store::ReadingState>,
     shelves: &mut HashMap<BookId, HashSet<String>>,
-    (book, device): (BookId, &str),
+    (book, device, kobo_kind): (BookId, &str, &str),
     (action, merge): (&Action, bool),
     places: &Places,
     report: &mut SyncReport,
@@ -2252,7 +2260,7 @@ fn library_events(
             } else if annotation.id.starts_with("tolino-") {
                 ryn_device::android_tolino::DEVICE_KIND
             } else {
-                ryn_kobo::DEVICE_KIND
+                kobo_kind
             };
             let mut annotation = annotation.clone();
             let place = place(&annotation.id);

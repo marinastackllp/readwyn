@@ -12,10 +12,10 @@ A Kobo keeps the time that you read each book, but not the days on which you rea
 1. [Sync your Kobo with Readwyn](@/help/sync-your-reading-with-your-kobo-or-kindle.md), or [import a calibre library](@/help/import-your-calibre-library.md) that has your Kobo data. Each book then gets the time read of the Kobo.
 2. Click "Stats" in the sidebar, then click "All time".
 3. Read the time at the top of the chart. It adds the time from the Kobo to the time from the Readwyn reader.
-4. Read the line under the chart, for example "1,130 h from the Readwyn reader by month, and 64 h from the Kobo without a date." If all your time comes from the Kobo, the place of the chart says it.
+4. Read the line under the chart, for example "1,130 h from the Readwyn reader by month, and 64 h from the e-reader without a date." If all your time comes from the Kobo, the place of the chart says it.
 5. To see the time of one book, [open the page of the book](@/help/open-the-page-of-a-book.md). Its time read includes the time from the Kobo.
 
-{{<plate screen="stats-all-kobo" alt="Stats in All time with 64 hours read, and in place of the chart a line that says the 64 hours come from the Kobo without a date." caption="All time counts the time from the Kobo." system="help" w={1280} h={800} />}}
+{{<plate screen="stats-all-kobo" alt="Stats in All time with 64 hours read, and in place of the chart a line that says the 64 hours come from the e-reader without a date." caption="All time counts the time from the Kobo." system="help" w={1280} h={800} />}}
 
 ## A Kobo that keeps no time read
 

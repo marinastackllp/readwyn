@@ -41,7 +41,7 @@ notebook-source-this-mac = { $system ->
     [mac] this Mac
    *[other] this computer
 }
-notebook-from-a-kobo = a Kobo
+notebook-from-a-kobo = a { $maker }
 notebook-unplaced = { $system ->
     [mac] These highlights came from { $from }. The copy on this Mac is another edition and does not have their text, so they have no page and no context. They stay in the Notebook and on the device.
    *[other] These highlights came from { $from }. The copy on this computer is another edition and does not have their text, so they have no page and no context. They stay in the Notebook and on the device.

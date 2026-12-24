@@ -38,7 +38,7 @@ notebook-source-this-mac = { $system ->
     [mac] 这台 Mac
    *[other] 这台电脑
 }
-notebook-from-a-kobo = Kobo
+notebook-from-a-kobo = { $maker }
 notebook-unplaced = { $system ->
     [mac] 这些高亮来自 { $from }。这台 Mac 上的副本是另一个版本，没有这些高亮的文字，因此它们没有页码，也没有上下文。它们会保留在笔记本中和设备上。
    *[other] 这些高亮来自 { $from }。这台电脑上的副本是另一个版本，没有这些高亮的文字，因此它们没有页码，也没有上下文。它们会保留在笔记本中和设备上。

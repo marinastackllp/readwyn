@@ -98,7 +98,7 @@ core-sync-no-highlights-kindle = 高亮不会发送到 Kindle
 core-sync-out-of-date = 此预览已过期。请重新打开同步。
 core-sync-other-device = 现在连接的是另一台设备。请重新打开同步。
 core-sync-kobo-adding-files = { $count ->
-   *[other] Kobo 仍在添加 { $count } 本图书（{ $files }）。请弹出它，等待添加完成，然后重新连接。
+   *[other] { $maker } 仍在添加 { $count } 本图书（{ $files }）。请弹出它，等待添加完成，然后重新连接。
 }
 core-sync-send-first = 不在设备上。请先从其图书页面发送它。
 core-sync-not-in-library = 不在此书库中。

@@ -31,7 +31,7 @@ So after Device → Readwyn, a book’s time read is whatever the Kobo says. The
 
 “Stats” in the sidebar shows your reading for a week, a month, a year, or all time, as a bar for each day or month. Only time from Readwyn’s reader has a day attached, so that’s what the bars show, and the screen says so once: “Time from the Readwyn reader”.
 
-“All time” adds the Kobo’s undated time on top, and the line under the chart spells out the split, for example: “1,105 h from the Readwyn reader by month, and 64 h from the Kobo without a date. The bars show the time with a date.” For each book, the undated part is its total time read minus the time Readwyn’s reader logged on actual days.
+“All time” adds the Kobo’s undated time on top, and the line under the chart spells out the split, for example: “1,105 h from the Readwyn reader by month, and 64 h from the e-reader without a date. The bars show the time with a date.” For each book, the undated part is its total time read minus the time Readwyn’s reader logged on actual days.
 
 ## When the two sides differ
 

@@ -98,10 +98,10 @@ core-sync-no-highlights-kindle = zakreślenia nie trafiają na czytnik Kindle
 core-sync-out-of-date = Ten podgląd jest nieaktualny. Otwórz synchronizację ponownie.
 core-sync-other-device = Teraz jest podłączone inne urządzenie. Otwórz synchronizację ponownie.
 core-sync-kobo-adding-files = { $count ->
-    [one] Czytnik Kobo nadal dodaje książkę { $files }. Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
-    [few] Czytnik Kobo nadal dodaje { $count } książki ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
-    [many] Czytnik Kobo nadal dodaje { $count } książek ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
-   *[other] Czytnik Kobo nadal dodaje { $count } książki ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
+    [one] Czytnik { $maker } nadal dodaje książkę { $files }. Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
+    [few] Czytnik { $maker } nadal dodaje { $count } książki ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
+    [many] Czytnik { $maker } nadal dodaje { $count } książek ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
+   *[other] Czytnik { $maker } nadal dodaje { $count } książki ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
 }
 core-sync-send-first = Nie ma jej na urządzeniu. Najpierw wyślij ją z karty książki.
 core-sync-not-in-library = Brak w tej bibliotece.

@@ -98,8 +98,8 @@ core-sync-no-highlights-kindle = markeringen gaan niet naar een Kindle
 core-sync-out-of-date = Deze voorvertoning is verouderd. Open de synchronisatie opnieuw.
 core-sync-other-device = Er is nu een ander apparaat aangesloten. Open de synchronisatie opnieuw.
 core-sync-kobo-adding-files = { $count ->
-    [one] De Kobo voegt het boek { $files } nog toe. Werp de Kobo uit, wacht tot hij klaar is en sluit hem opnieuw aan.
-   *[other] De Kobo voegt nog { $count } boeken ({ $files }) toe. Werp de Kobo uit, wacht tot hij klaar is en sluit hem opnieuw aan.
+    [one] De { $maker } voegt het boek { $files } nog toe. Werp de { $maker } uit, wacht tot hij klaar is en sluit hem opnieuw aan.
+   *[other] De { $maker } voegt nog { $count } boeken ({ $files }) toe. Werp de { $maker } uit, wacht tot hij klaar is en sluit hem opnieuw aan.
 }
 core-sync-send-first = Niet op het apparaat. Stuur het boek eerst vanuit het boekoverzicht.
 core-sync-not-in-library = Niet in deze bibliotheek.

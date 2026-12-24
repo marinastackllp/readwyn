@@ -98,7 +98,7 @@ core-sync-no-highlights-kindle = ハイライトはKindleに送られません
 core-sync-out-of-date = このプレビューは古くなっています。同期をもう一度開いてください。
 core-sync-other-device = 別のデバイスが接続されています。同期をもう一度開いてください。
 core-sync-kobo-adding-files = { $count ->
-   *[other] Koboはまだ{ $count }冊の本（{ $files }）を追加中です。Koboを取り出し、追加が終わるのを待ってから、もう一度接続してください。
+   *[other] { $maker }はまだ{ $count }冊の本（{ $files }）を追加中です。{ $maker }を取り出し、追加が終わるのを待ってから、もう一度接続してください。
 }
 core-sync-send-first = デバイスにありません。先に本のページから送信してください。
 core-sync-not-in-library = このライブラリにありません。

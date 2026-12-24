@@ -1036,7 +1036,7 @@ fn the_time_without_a_date_is_named_in_every_range() {
     all.total_seconds = 231 * 3600;
     assert_eq!(
         empty_chart_text(&all),
-        "231 h from the Kobo without a date. The bars show only the time from the Readwyn \
+        "231 h from the e-reader without a date. The bars show only the time from the Readwyn \
          reader."
     );
     assert_eq!(undated_note(&all), None, "the place of the chart says it");
@@ -1049,7 +1049,7 @@ fn the_time_without_a_date_is_named_in_every_range() {
     assert_eq!(
         undated_note(&all).as_deref(),
         Some(
-            "1 h from the Readwyn reader by month, and 231 h from the Kobo without a date. \
+            "1 h from the Readwyn reader by month, and 231 h from the e-reader without a date. \
              The bars show the time with a date."
         )
     );
@@ -1064,7 +1064,7 @@ fn the_time_without_a_date_is_named_in_every_range() {
     year.undated_seconds = 231 * 3600;
     assert_eq!(
         undated_note(&year).as_deref(),
-        Some("The time from the Kobo has no dates, so only All time counts it.")
+        Some("The time from the e-reader has no dates, so only All time counts it.")
     );
     assert_eq!(empty_chart_text(&year), "No reading in Readwyn this year");
     assert!(

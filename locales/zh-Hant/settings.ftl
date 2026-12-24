@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = 未連線。連線後才能回復備份。
 settings-ereaders-backups-other = 其他 { $maker } 備份
-settings-ereaders-backup-kobo-database = Kobo 資料庫
+settings-ereaders-backup-kobo-database = { $maker } 資料庫
 settings-ereaders-backup-files = { $count ->
    *[other] { $count } 個檔案：{ $names }
 }
@@ -227,7 +227,7 @@ settings-ereaders-restore-connect-other = 連接此備份所屬的 { $maker } �
 settings-ereaders-restore-connect-one = 只連接一台 { $maker } 時才能回復此備份。
 settings-ereaders-restore-unreadable = { $device } 已連線，但 { -brand-name } 目前無法讀取它。打開「同步」查看原因。
 settings-ereaders-restore-title = 要將 { $time } 的備份回復到 { $device } 嗎？
-settings-ereaders-restore-kobo-text = 備份中的資料庫會取代 { $device } 上的資料庫：Kobo 會遺失備份之後取得的進度、螢光標記和筆記。{ -brand-name } 會先將 Kobo 的資料庫儲存為新的備份，位於此列表頂端。若要撤銷這次回復，請回復該備份。
+settings-ereaders-restore-kobo-text = 備份中的資料庫會取代 { $device } 上的資料庫：{ $maker } 會遺失備份之後取得的進度、螢光標記和筆記。{ -brand-name } 會先將 { $maker } 的資料庫儲存為新的備份，位於此列表頂端。若要撤銷這次回復，請回復該備份。
 settings-ereaders-restore-files-text = 備份會將其檔案放回 { $device }：{ $files }。{ $maker } 會遺失這些檔案中備份之後取得的進度、螢光標記和筆記。{ -brand-name } 會先將回復要取代的檔案儲存為新的備份，位於此列表頂端。若要撤銷這次回復，請回復該備份。
 settings-ereaders-restore-sync-text = 若要在 { -brand-name } 中保留閱讀記錄，請先同步「裝置 → { -brand-name }」。
 settings-ereaders-restore-sync-first = 先同步，再回復

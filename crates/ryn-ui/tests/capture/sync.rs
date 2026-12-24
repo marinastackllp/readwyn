@@ -287,7 +287,7 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
             book: Some(BookId(10)),
             book_title: "Station Eleven".into(),
             text: Some("Wishlist".into()),
-            reason: ryn_text::text!("kobo-system-collection", name = "Wishlist"),
+            reason: ryn_text::text!("kobo-system-collection", maker = "Kobo", name = "Wishlist"),
         });
     }
     SyncPreview {
@@ -351,7 +351,7 @@ pub(crate) fn kobo_mini_info() -> DeviceInfo {
         feature,
         reason: reason.into(),
     };
-    let too_old = ryn_text::text!("kobo-layout-too-old", version = 120);
+    let too_old = ryn_text::text!("kobo-layout-too-old", maker = "Kobo", version = 120);
     DeviceInfo {
         name: "KOBOeReader".into(),
         mount_point: PathBuf::from("/Volumes/KOBOeReader"),
@@ -369,7 +369,10 @@ pub(crate) fn kobo_mini_info() -> DeviceInfo {
         writing: false,
         kind: ryn_api::DeviceKind::Kobo,
         unavailable: vec![
-            item(F::HighlightColors, ryn_text::text!("kobo-lacks-colours")),
+            item(
+                F::HighlightColors,
+                &ryn_text::text!("kobo-lacks-colours", maker = "Kobo"),
+            ),
             item(F::MyWords, ryn_text::text!("kobo-lacks-words")),
             item(F::ProgressToDevice, &too_old),
             item(F::ReadingToDevice, &too_old),

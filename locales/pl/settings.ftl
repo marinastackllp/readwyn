@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = Nie połączono. Podłącz go, aby przywrócić kopię zapasową.
 settings-ereaders-backups-other = Inne kopie zapasowe czytników { $maker }
-settings-ereaders-backup-kobo-database = Baza danych Kobo
+settings-ereaders-backup-kobo-database = Baza danych { $maker }
 settings-ereaders-backup-files = { $count ->
     [one] 1 plik: { $names }
     [few] { $count } pliki: { $names }
@@ -230,7 +230,7 @@ settings-ereaders-restore-connect-other = Podłącz czytnik { $maker }, z któr
 settings-ereaders-restore-connect-one = Podłącz tylko jeden czytnik { $maker }, aby przywrócić tę kopię zapasową.
 settings-ereaders-restore-unreadable = Urządzenie { $device } jest podłączone, ale aplikacja { -brand-name } nie może go teraz odczytać. Otwórz Synchronizację, aby zobaczyć powód.
 settings-ereaders-restore-title = Przywrócić kopię zapasową z { $time } na urządzeniu { $device }?
-settings-ereaders-restore-kobo-text = Baza danych z kopii zapasowej zastąpi bazę danych na urządzeniu { $device }: Kobo straci postęp, zakreślenia i notatki, które dostał po utworzeniu kopii. Aplikacja { -brand-name } najpierw zapisze bazę danych Kobo w nowej kopii zapasowej, na górze tej listy. Aby cofnąć przywracanie, przywróć tę kopię.
+settings-ereaders-restore-kobo-text = Baza danych z kopii zapasowej zastąpi bazę danych na urządzeniu { $device }: { $maker } straci postęp, zakreślenia i notatki, które dostał po utworzeniu kopii. Aplikacja { -brand-name } najpierw zapisze bazę danych { $maker } w nowej kopii zapasowej, na górze tej listy. Aby cofnąć przywracanie, przywróć tę kopię.
 settings-ereaders-restore-files-text = Kopia zapasowa przywróci swoje pliki na urządzeniu { $device }: { $files }. Czytnik { $maker } straci postęp, zakreślenia i notatki w tych plikach, które dostał po utworzeniu kopii. Aplikacja { -brand-name } najpierw zapisze pliki, które przywracanie zastąpi, w nowej kopii zapasowej, na górze tej listy. Aby cofnąć przywracanie, przywróć tę kopię.
 settings-ereaders-restore-sync-text = Aby zachować dane czytania w aplikacji { -brand-name }, najpierw zsynchronizuj kierunek Urządzenie → { -brand-name }.
 settings-ereaders-restore-sync-first = Najpierw zsynchronizuj, potem przywróć
