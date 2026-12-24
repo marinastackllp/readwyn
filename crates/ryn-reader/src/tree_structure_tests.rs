@@ -426,3 +426,38 @@ fn a_chapter_whose_head_has_no_end_tag_shows_its_text() {
         assert_eq!(shown, ["Hello"], "{head}");
     }
 }
+
+#[test]
+fn a_picture_in_a_link_keeps_the_target_and_the_note_of_the_link() {
+    let target = LinkTarget {
+        chapter: 3,
+        offset: 40,
+        ..LinkTarget::default()
+    };
+    let resolver = Resolver {
+        style_sheet: &no_style_sheet,
+        link: &|_| Some(target.clone()),
+        footnote: &|href, _| Some(format!("The note {href}.")),
+        image: &an_image,
+    };
+    let built = build_chapter(
+        "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
+         <p>Text<a epub:type=\"noteref\" href=\"#n1\"><img src=\"note.png\" alt=\"note\"/></a></p>\
+         <a href=\"map.xhtml\"><div><img src=\"map.png\"/></div></a>\
+         <p><img src=\"plain.png\"/></p></body></html>",
+        &resolver,
+    );
+    let links: Vec<Option<LinkTarget>> = built
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RenderBlock::Image(image) => Some(image.link.as_deref().cloned()),
+            _ => None,
+        })
+        .collect();
+    let note = LinkTarget {
+        footnote: Some("The note #n1.".to_owned()),
+        ..target.clone()
+    };
+    assert_eq!(links, [Some(note), Some(target.clone()), None]);
+}

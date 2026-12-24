@@ -327,6 +327,8 @@ pub struct ImageBlock {
     pub alt: Option<String>,
     /// The canonical offset of the text after the image.
     pub offset: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<Arc<LinkTarget>>,
     /// `None`: no text of the paragraph comes before the picture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_text: Option<PictureEnd>,

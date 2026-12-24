@@ -242,3 +242,75 @@ fn a_swipe_that_turns_the_page_closes_the_footnote() {
     assert_ne!(now, spread, "the swipe turns the page");
     assert!(!open);
 }
+
+#[test]
+fn a_picture_with_a_link_is_clicked_focused_and_read_as_a_link() {
+    let mut cx = TestAppContext::single();
+    let mut chapter = chapter(PROSE, 4, vec![]);
+    let after = PROSE.chars().count() as u32 + 1;
+    let link = |footnote: Option<&str>| LinkTarget {
+        footnote: footnote.map(str::to_owned),
+        ..LinkTarget::default()
+    };
+    let picture = |alt: &str, link: LinkTarget| {
+        RenderBlock::Image(ImageBlock {
+            path: "mark.png".into(),
+            width: Some(60),
+            height: Some(40),
+            alt: Some(alt.into()),
+            offset: after,
+            link: Some(link.into()),
+            ..ImageBlock::default()
+        })
+    };
+    chapter.blocks.splice(
+        1..1,
+        [picture("2", link(Some(NOTE))), picture("", link(None))],
+    );
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    lay_out_or_stop(&view, vcx);
+    let note = |vcx: &mut VisualTestContext| {
+        read_reader(&view, vcx, |r| r.popovers.footnote.clone()).unwrap_or_default()
+    };
+
+    let at = read_reader(&view, vcx, |r| {
+        let (left, top) = r.text_origin(1280., 0)?;
+        let rect = r.layout(0)?.pages[0].images[0].rect;
+        Some(gpui::point(
+            gpui::px(left + rect.x + rect.width / 2.),
+            gpui::px(top + rect.y + rect.height / 2.),
+        ))
+    })
+    .expect("the picture is on the first page");
+    vcx.simulate_click(at, gpui::Modifiers::none());
+    settle(vcx);
+    assert_eq!(note(vcx), NOTE, "a click opens the note");
+    press(vcx, "escape");
+    settle(vcx);
+    assert_eq!(note(vcx), "");
+
+    assert!(tab_to_node(vcx, (Role::Link, "Note 2"), 80));
+    let nodes = tree(vcx);
+    let inside = |name: &str| {
+        let link = nodes
+            .values()
+            .find(|n| n.role() == Role::Link && n.label() == Some(name))
+            .unwrap_or_else(|| panic!("no link {name:?}"));
+        link.children()
+            .iter()
+            .filter_map(|id| nodes.get(id))
+            .map(|n| (n.role(), n.label().unwrap_or_default().to_owned()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(inside("Note 2"), [(Role::Image, "2".to_owned())]);
+    let unnamed = "Image without a description";
+    assert_eq!(inside(unnamed), [(Role::Image, unnamed.to_owned())]);
+    press(vcx, "enter");
+    settle(vcx);
+    assert_eq!(note(vcx), NOTE, "Return opens the note");
+    press(vcx, "escape");
+    settle(vcx);
+    assert!(tab_to_node(vcx, (Role::Link, unnamed), 80));
+}

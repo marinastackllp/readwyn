@@ -386,6 +386,7 @@ fn a_page_of_pictures_says_them_in_its_line() {
             },
             offset: 0,
             alt: None,
+            link: None,
         }],
         rules: Vec::new(),
         start: 0,
@@ -418,6 +419,7 @@ fn a_footnote_reference_says_note_and_its_number_apart_from_the_word_before() {
             text: "1".into(),
             range: 18..19,
             rects: Vec::new(),
+            picture: None,
         },
         focus: None,
     }];

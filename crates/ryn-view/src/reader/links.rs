@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use ryn_api::LinkTarget;
 
-use super::layout::{Page, Rect};
+use super::layout::{Page, PlacedImage, Rect};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageLink {
@@ -10,12 +10,31 @@ pub struct PageLink {
     pub text: String,
     pub range: Range<u32>,
     pub rects: Vec<Rect>,
+    /// The index in [`Page::images`] of the picture that is the link. Its `range` is empty.
+    pub picture: Option<usize>,
+}
+
+fn picture_link((index, image): (usize, &PlacedImage)) -> Option<PageLink> {
+    Some(PageLink {
+        target: LinkTarget::clone(image.link.as_ref()?),
+        text: image.link_text(),
+        range: image.offset..image.offset,
+        rects: vec![image.rect],
+        picture: Some(index),
+    })
 }
 
 pub fn page_links(page: &Page) -> Vec<PageLink> {
     let mut links: Vec<PageLink> = Vec::new();
     let mut open: Option<(PageLink, usize)> = None;
+    let mut images = page.images.iter().enumerate().peekable();
     for (index, line) in page.lines.iter().enumerate() {
+        while let Some(image) = images.next_if(|(_, image)| image.rect.y <= line.top) {
+            if let Some(picture) = picture_link(image) {
+                links.extend(open.take().map(|(link, _)| link));
+                links.push(picture);
+            }
+        }
         for fragment in &line.fragments {
             let Some(target) = &fragment.link else {
                 links.extend(open.take().map(|(link, _)| link));
@@ -57,6 +76,7 @@ pub fn page_links(page: &Page) -> Vec<PageLink> {
                             text: fragment.text.clone(),
                             range: fragment.start..fragment.end(),
                             rects: vec![rect],
+                            picture: None,
                         },
                         index,
                     ));
@@ -65,6 +85,7 @@ pub fn page_links(page: &Page) -> Vec<PageLink> {
         }
     }
     links.extend(open.map(|(link, _)| link));
+    links.extend(images.filter_map(picture_link));
     links
 }
 

@@ -211,7 +211,7 @@ struct BlockBuild {
 
 enum Out {
     Text(BlockBuild),
-    Image(ImageBlock),
+    Image(ImageBlock, Option<usize>),
     Rule {
         offset: u32,
         width: Option<Length>,
@@ -1603,7 +1603,8 @@ impl<'a> Builder<'a> {
                     let before = self.take_before()
                         + style.margin_top.unwrap_or(0.0).max(0.0)
                         + style.padding_top.unwrap_or(0.0).max(0.0);
-                    self.emit(Out::Image(ImageBlock {
+                    let link = self.top().link;
+                    let image = ImageBlock {
                         path: info.path,
                         width: info.width,
                         height: info.height,
@@ -1617,7 +1618,8 @@ impl<'a> Builder<'a> {
                         space_before: Some(before).filter(|b| *b > 0.0),
                         margins,
                         ..sized
-                    }));
+                    };
+                    self.emit(Out::Image(image, link));
                 }
             }
             "hr" => {
@@ -2002,7 +2004,7 @@ impl<'a> Builder<'a> {
             let after_display = self.after_display.take() == Some(self.top().block_at);
             if after_display
                 && self.table.is_none()
-                && let Some(Out::Image(image)) = self.out.last_mut()
+                && let Some(Out::Image(image, _)) = self.out.last_mut()
                 && image.after_text.is_some()
             {
                 image.after_text = Some(match self.space_after_picture {
@@ -2461,7 +2463,10 @@ impl<'a> Builder<'a> {
             .into_iter()
             .map(|out| match out {
                 Out::Text(build) => RenderBlock::Text(finish_block(build)),
-                Out::Image(image) => RenderBlock::Image(image),
+                Out::Image(image, link) => RenderBlock::Image(ImageBlock {
+                    link: link.and_then(|i| targets.get(i)).cloned(),
+                    ..image
+                }),
                 Out::Rule {
                     offset,
                     width,

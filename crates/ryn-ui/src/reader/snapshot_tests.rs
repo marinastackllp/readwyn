@@ -256,6 +256,7 @@ fn a_picture_draws_in_its_rectangle_and_faintly_mirrored_on_the_back() {
             },
             offset: 0,
             alt: None,
+            link: None,
         }],
         ..Page::default()
     };
@@ -407,6 +408,7 @@ fn a_page_picture_shows_an_svg_and_a_picture_whose_name_has_no_extension() {
                 },
                 offset: 0,
                 alt: None,
+                link: None,
             }],
             ..Page::default()
         };
