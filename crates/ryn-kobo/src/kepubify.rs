@@ -19,9 +19,8 @@ use zip::write::SimpleFileOptions;
 /// (`crates/ryn-formats/src/epub.rs`), so a book that the library can read converts.
 pub const MAX_ENTRY_SIZE: u64 = 256 * 1024 * 1024;
 
-/// The most bytes of span tags in one book, about 1.3 million sentences: with 128 MiB, a crafted
-/// chapter of 170 MiB takes more than 1 GiB of memory. The largest book of `corpus/` has 20 MB of
-/// documents.
+/// For one book, about 1.3 million sentences: with 128 MiB, a crafted chapter of 170 MiB takes more
+/// than 1 GiB of memory.
 const MAX_SPAN_TAGS: usize = 64 * 1024 * 1024;
 
 const NO_SPANS: [&str; 10] = [
@@ -101,8 +100,7 @@ pub fn convert_chapter(html: &str) -> String {
     with_spans(html, &mut left).unwrap_or_else(|| html.to_owned())
 }
 
-/// A chapter with spans stays unchanged: a second span would put each `kobo.*` ID on two elements,
-/// and no highlight could be placed by it.
+/// A chapter with spans stays unchanged: a second span would put each `kobo.*` ID on two elements.
 /// `None` if the tags need more than `left` bytes, and then `left` is 0.
 fn with_spans(html: &str, left: &mut usize) -> Option<String> {
     if has_kobo_spans(html) {

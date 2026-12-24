@@ -663,9 +663,8 @@ fn add_to_collection(
             )?;
             deleted
         } else {
-            // A collection that the user renamed on the Kobo keeps its old `Id` and
-            // `InternalName`. A new collection of that old name gets a UUID, so the books of the
-            // other one stay in it.
+            // A collection that the user renamed on the Kobo keeps its old `InternalName`: with that
+            // name, a new collection would take its books.
             let internal = if taken.contains(&member.collection) {
                 uuid::Uuid::new_v4().to_string()
             } else {
