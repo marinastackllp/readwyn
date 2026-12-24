@@ -51,3 +51,45 @@ fn a_possessive_is_not_a_form_of_a_noun_in_a_phrase() {
     assert_eq!(headword(&dictionary, "at it").as_deref(), Some("at it"));
     assert_eq!(headword(&dictionary, "at its"), None);
 }
+
+#[test]
+fn a_phrase_is_found_with_each_base_form_of_its_words() {
+    let (_dir, dictionary) = installed(&[
+        ("get", "v", None),
+        ("get things done", "v", None),
+        ("leaf", "n", Some("leaves")),
+        ("leave", "v", None),
+        ("leave behind", "v", None),
+        ("life", "n", Some("lives")),
+        ("live", "v", None),
+        ("live up to", "v", None),
+        ("swing", "v", None),
+        ("swing around", "v", None),
+        ("swinge", "v", None),
+        ("thing", "n", None),
+    ]);
+    for (term, word, phrase) in [
+        ("lives up to", "lives", "live up to"),
+        ("leaves behind", "leaves", "leave behind"),
+        ("swinging around", "swinging", "swing around"),
+        ("gets things done", "things", "get things done"),
+    ] {
+        assert_eq!(headword(&dictionary, term).as_deref(), Some(phrase));
+        assert_eq!(
+            first_reading(&dictionary, &format!("he {term} it"), word),
+            (term.to_owned(), phrase.to_owned())
+        );
+    }
+}
+
+#[test]
+fn sec_a_long_term_of_words_with_many_base_forms_ends() {
+    let words: Vec<String> = (0..100).map(|n| format!("base{n}")).collect();
+    let words: Vec<(&str, &str, Option<&str>)> = words
+        .iter()
+        .map(|word| (word.as_str(), "n", Some("shape")))
+        .collect();
+    let (_dir, dictionary) = installed(&words);
+    let term = vec!["shape"; crate::lookup::TERM_WORDS].join(" ");
+    assert_eq!(headword(&dictionary, &term), None);
+}
