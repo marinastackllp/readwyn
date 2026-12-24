@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use parking_lot::Mutex;
 
 use crate::journal::{FileChange, temp_of};
-use crate::{DeviceError, mac_error, read_error};
+use crate::{DeviceError, mac_error, read_error, write_error};
 
 pub const KEEP_BACKUPS: usize = 20;
 
@@ -329,8 +329,56 @@ pub fn restore_files(
     }
     let id = crate::identity::read_device_id(mount);
     let suffix = device_suffix(&backup.kind, id.as_deref());
-    let folder = new_backup_folder(backup_root, at, &suffix).map_err(mac_error(backup_root))?;
-    crate::journal::write_files(mount, &folder, &changes, |_, change: &FileChange| {
+    let missing = missing_folders(mount, &changes);
+    let written = make_each(&missing).and_then(|()| {
+        let folder = new_backup_folder(backup_root, at, &suffix).map_err(mac_error(backup_root))?;
+        write_and_read_back(mount, &folder, &changes)?;
+        Ok(folder)
+    });
+    if written.is_err() {
+        for folder in missing.iter().rev() {
+            let _ = fs::remove_dir(folder);
+        }
+    }
+    let folder = written?;
+    let _ = prune_backups(backup_root, &suffix, &folder);
+    // A restore of new files only makes no backup: its folder went with the journal.
+    Ok(Restored {
+        files: changes.into_iter().map(|c| c.path).collect(),
+        backup: folder.is_dir().then_some(folder),
+        left_out,
+    })
+}
+
+fn missing_folders(mount: &Path, changes: &[FileChange]) -> BTreeSet<PathBuf> {
+    let mut missing = BTreeSet::new();
+    for change in changes {
+        let mut path = change.path.as_str();
+        while let Some((folder, _)) = path.rsplit_once('/') {
+            let dir = mount.join(folder);
+            if dir.is_dir() {
+                break;
+            }
+            missing.insert(dir);
+            path = folder;
+        }
+    }
+    missing
+}
+
+fn make_each(folders: &BTreeSet<PathBuf>) -> Result<(), DeviceError> {
+    for folder in folders {
+        ryn_api::fs_temp::make_folders(folder, 1).map_err(write_error(folder))?;
+    }
+    Ok(())
+}
+
+fn write_and_read_back(
+    mount: &Path,
+    folder: &Path,
+    changes: &[FileChange],
+) -> Result<(), DeviceError> {
+    crate::journal::write_files(mount, folder, changes, |_, change: &FileChange| {
         let file = mount.join(&change.path);
         let back = crate::files::read_device_file_checked(&file, MAX_RESTORE_FILE)
             .map_err(read_error(&file))?;
@@ -343,13 +391,6 @@ pub fn restore_files(
                 change.path
             )))
         }
-    })?;
-    let _ = prune_backups(backup_root, &suffix, &folder);
-    // A restore of new files only makes no backup: its folder went with the journal.
-    Ok(Restored {
-        files: changes.into_iter().map(|c| c.path).collect(),
-        backup: folder.is_dir().then_some(folder),
-        left_out,
     })
 }
 
