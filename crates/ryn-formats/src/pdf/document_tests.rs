@@ -33,6 +33,44 @@ trailer << /Root 1 0 R >>\n%%EOF";
 }
 
 #[test]
+fn blanks_between_the_stream_keyword_and_its_end_of_line_are_no_data() {
+    use std::io::Write as _;
+    let content = b"BT /F1 12 Tf (Hello) Tj ET";
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(content).unwrap();
+    let flate = encoder.finish().unwrap();
+    let load = |after_keyword: &[u8], length: usize, data: &[u8], filter: &str| {
+        let mut pdf =
+            format!("%PDF-1.4\n1 0 obj << /Length {length} {filter} >>stream").into_bytes();
+        for part in [after_keyword, data, b"\r\nendstream endobj\n%%EOF"] {
+            pdf.extend_from_slice(part);
+        }
+        Document::load(&pdf).unwrap()
+    };
+    for after_keyword in [&b" \r\n"[..], b" \n", b"\t  \r\n", b"\r\n", b"\n"] {
+        for length in [flate.len(), 9_999] {
+            let doc = load(after_keyword, length, &flate, "/Filter /FlateDecode");
+            let Object::Stream(stream) = doc.object(1) else {
+                panic!("object 1 is a stream");
+            };
+            assert_eq!(
+                doc.decode_stream(stream).unwrap(),
+                content,
+                "{:?} and a length of {length}",
+                String::from_utf8_lossy(after_keyword)
+            );
+        }
+    }
+    for (after_keyword, data) in [(&b"\n"[..], &b" \n a"[..]), (b"", b" \t a")] {
+        let doc = load(after_keyword, data.len(), data, "");
+        let Object::Stream(stream) = doc.object(1) else {
+            panic!("object 1 is a stream");
+        };
+        assert_eq!(stream.data, data);
+    }
+}
+
+#[test]
 fn decodes_filters() {
     assert_eq!(ascii_hex_decode(b"48 65 6C6C 6F>"), b"Hello");
     assert_eq!(ascii_hex_decode(b"414"), b"A@");

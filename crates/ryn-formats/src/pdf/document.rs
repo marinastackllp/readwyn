@@ -1095,6 +1095,13 @@ fn parse_indirect_object(
         return Ok((Object::Dict(dict), lexer.pos));
     }
     let mut begin = lexer.pos + 6;
+    let blanks = data[begin..]
+        .iter()
+        .take_while(|b| matches!(b, b' ' | b'\t'))
+        .count();
+    if matches!(data.get(begin + blanks), Some(b'\r' | b'\n')) {
+        begin += blanks;
+    }
     if data.get(begin) == Some(&b'\r') {
         begin += 1;
     }
