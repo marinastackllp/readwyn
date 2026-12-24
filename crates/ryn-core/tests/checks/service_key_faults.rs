@@ -236,3 +236,65 @@ fn a_new_key_whose_old_tokens_do_not_go_changes_nothing() {
     assert!(stored(&secrets, "goodreads.credentials").is_none());
     assert!(!env.core.services().unwrap()[0].connected);
 }
+
+fn next_holder(env: &Env, secrets: &Arc<FlakySecrets>, change: impl FnOnce(&Core)) {
+    env.core.close_all();
+    let other = core_with(env, secrets);
+    other.hold_libraries();
+    change(&other);
+    other.release_libraries();
+    env.core.hold_libraries();
+}
+
+fn key_of_a_new_connection(env: &Env) -> Option<String> {
+    env.core.begin_connect("goodreads").unwrap();
+    consumer_keys(env).pop()
+}
+
+#[test]
+fn a_core_that_takes_the_libraries_back_uses_the_developer_key_that_is_saved_now() {
+    let mut env = Env::new();
+    let secrets = Arc::new(FlakySecrets::default());
+    fake_goodreads(&env);
+    env.core = core_with(&env, &secrets);
+
+    next_holder(&env, &secrets, |other| {
+        other.set_service_key("goodreads", &saved_key()).unwrap();
+        other.begin_connect("goodreads").unwrap();
+        other.finish_connect("goodreads").unwrap();
+    });
+    let info = env.core.services().unwrap();
+    assert_eq!(info[0].developer_key, DeveloperKeyState::Saved);
+    assert_eq!(key_of_a_new_connection(&env).as_deref(), Some("saved-key"));
+    env.core.set_service_key("goodreads", &saved_key()).unwrap();
+    assert!(
+        env.core.services().unwrap()[0].connected,
+        "the same key again ended the connection"
+    );
+
+    next_holder(&env, &secrets, |other| {
+        other.set_service_key("goodreads", &other_key()).unwrap();
+    });
+    assert_eq!(key_of_a_new_connection(&env).as_deref(), Some("other-key"));
+
+    next_holder(&env, &secrets, |other| {
+        other.remove_service_key("goodreads").unwrap();
+    });
+    let info = env.core.services().unwrap();
+    assert_eq!(info[0].developer_key, DeveloperKeyState::Configured);
+    assert_eq!(key_of_a_new_connection(&env).as_deref(), Some("test-key"));
+}
+
+#[test]
+fn a_core_that_waited_for_the_libraries_uses_the_developer_key_that_is_saved_now() {
+    let mut env = Env::new();
+    let secrets = Arc::new(FlakySecrets::default());
+    connected_with_the_saved_key(&mut env, &secrets);
+    let waiting = core_with(&env, &secrets);
+    env.core.set_service_key("goodreads", &other_key()).unwrap();
+    env.core.release_libraries();
+
+    waiting.hold_libraries();
+    waiting.begin_connect("goodreads").unwrap();
+    assert_eq!(consumer_keys(&env).pop().as_deref(), Some("other-key"));
+}
