@@ -94,6 +94,7 @@ pub struct ServerPoll {
     pub status: Option<ServerStatus>,
     pub macs: Option<ConnectedMacs>,
     pub version: Option<SeenVersion>,
+    pub gone: Option<LibraryId>,
     pub refused: Vec<RefusedBook>,
     pub dictionaries: Option<Vec<String>>,
 }
@@ -307,17 +308,21 @@ impl ViewState {
             status,
             macs,
             version,
+            gone,
             refused,
             dictionaries,
         } = poll;
+        let waits = open || self.notices.pending > 0;
         let version = match version {
             Some(version) => {
-                let waits = open || self.notices.pending > 0;
                 let step = self.version_step(self.server.seen_version.as_ref(), &version, waits);
                 if step != VersionStep::Ignore {
                     self.server.seen_version = Some(version);
                 }
                 step
+            }
+            None if gone.is_some() && gone == self.library.current && !waits => {
+                VersionStep::Reload { load_detail: None }
             }
             None => VersionStep::Ignore,
         };
