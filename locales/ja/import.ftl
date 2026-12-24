@@ -18,6 +18,9 @@ import-already = { $count }冊はすでにライブラリにあります。
 import-no-pages = 「{ $name }」をスキップしました：ページの画像がありません。
 import-failed = { $name }を追加できませんでした：{ $reason }
 import-more-failed = ほかに{ $count }個のファイルを追加できませんでした。
+import-not-reviewed = { $count ->
+   *[other] { $count }個のファイルは、ライブラリにある本と同じと思われるため、追加しませんでした。
+}
 import-the-library = ライブラリ
 
 import-drop-accepted = { -brand-name }はEPUB、MOBI、AZW3、PDF、OEBのファイルと、CBZ、CB7、CBTのコミックを追加し、MOBI、AZW3、PDF、OEBをEPUB 3に変換します。

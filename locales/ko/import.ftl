@@ -18,6 +18,9 @@ import-already = { $count }권은 이미 서재에 있습니다.
 import-no-pages = “{ $name }”을(를) 건너뛰었습니다: 페이지 이미지가 없습니다.
 import-failed = { $name } 실패: { $reason }
 import-more-failed = { $count }개가 더 실패했습니다.
+import-not-reviewed = { $count ->
+   *[other] 파일 { $count }개가 이미 있는 책과 같아 보여서 추가하지 않았습니다.
+}
 import-the-library = 서재
 
 import-drop-accepted = { -brand-name }은 EPUB, MOBI, AZW3, PDF 및 OEB 파일과 CBZ, CB7 및 CBT 만화를 추가하고, MOBI, AZW3, PDF 및 OEB를 EPUB 3으로 변환합니다.

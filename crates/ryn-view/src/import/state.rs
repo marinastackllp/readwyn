@@ -7,8 +7,8 @@ use ryn_api::{
     Job, LibraryId, LibraryInfo, PendingChanges,
 };
 
-use super::add_message;
 use super::drop::{self as drops, DropView};
+use super::{add_message, not_reviewed_sentence};
 use crate::asks::Asks;
 use crate::library;
 use crate::state::{Screen, ViewState};
@@ -640,9 +640,14 @@ impl ViewState {
     ) -> AddApplied {
         let name = self.name_of_library(library);
         if self.library.current.as_ref() != Some(library) {
-            match add_message(report, name.as_deref(), skipped) {
-                (message, false) => self.notices.info(message),
-                (message, true) => self.notices.error(message),
+            let (message, failed) = add_message(report, name.as_deref(), skipped);
+            let message = ryn_text::join_sentences(
+                std::iter::once(message).chain(not_reviewed_sentence(report)),
+            );
+            if failed {
+                self.notices.error(message);
+            } else {
+                self.notices.info(message);
             }
             return AddApplied {
                 clear_search: false,

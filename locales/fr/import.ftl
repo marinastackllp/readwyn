@@ -24,6 +24,11 @@ import-already = Déjà dans la bibliothèque : { $count }.
 import-no-pages = Fichier « { $name } » ignoré : il ne contient aucune image de page.
 import-failed = Échec de l’ajout de « { $name } » : { $reason }
 import-more-failed = Autres échecs : { $count }.
+import-not-reviewed = { $count ->
+    [one] { $count } fichier ressemble à un livre que vous avez et n’a donc pas été ajouté.
+    [many] { $count } fichiers ressemblent à des livres que vous avez et n’ont donc pas été ajoutés.
+   *[other] { $count } fichiers ressemblent à des livres que vous avez et n’ont donc pas été ajoutés.
+}
 import-the-library = la bibliothèque
 
 import-drop-accepted = { -brand-name } ajoute les fichiers EPUB, MOBI, AZW3, PDF et OEB et les bandes dessinées CBZ, CB7 et CBT, et convertit les fichiers MOBI, AZW3, PDF et OEB en EPUB 3.

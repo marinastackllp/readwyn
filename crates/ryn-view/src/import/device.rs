@@ -502,13 +502,17 @@ impl ViewState {
         let name = self
             .name_of_library(&asked.library)
             .unwrap_or_else(|| text!("import-the-library").to_owned());
-        let done = done_notice(report, asked, &name);
-        let imports_done = &mut self.library.extras.imports_done;
-        imports_done.insert(asked.library.clone(), done);
+        let mut done = done_notice(report, asked, &name);
         if self.library.current.as_ref() == Some(&asked.library) {
             self.health
                 .open_add_review(&report.report, asked.library.clone(), false);
+        } else if let Some(sentence) = super::not_reviewed_sentence(&report.report) {
+            done.problems = Some(ryn_text::join_sentences(
+                done.problems.into_iter().chain([sentence]),
+            ));
         }
+        let imports_done = &mut self.library.extras.imports_done;
+        imports_done.insert(asked.library.clone(), done);
     }
 
     pub fn show_imported(&mut self) {

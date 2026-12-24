@@ -21,6 +21,10 @@ import-already = ஏற்கெனவே நூலகத்தில் உள�
 import-no-pages = “{ $name }” தவிர்க்கப்பட்டது: அதில் பக்கப் படங்கள் இல்லை.
 import-failed = { $name } தோல்வியடைந்தது: { $reason }
 import-more-failed = மேலும் தோல்வியடைந்தவை: { $count }.
+import-not-reviewed = { $count ->
+    [one] 1 கோப்பு உங்களிடம் உள்ள ஒரு புத்தகம் போல் தோன்றுகிறது, எனவே அது சேர்க்கப்படவில்லை.
+   *[other] { $count } கோப்புகள் உங்களிடம் உள்ள புத்தகங்கள் போல் தோன்றுகின்றன, எனவே அவை சேர்க்கப்படவில்லை.
+}
 import-the-library = நூலகம்
 
 import-drop-accepted = { -brand-name } EPUB, MOBI, AZW3, PDF, OEB கோப்புகளையும் CBZ, CB7, CBT காமிக்ஸையும் சேர்க்கும், மேலும் MOBI, AZW3, PDF, OEB-ஐ EPUB 3 ஆக மாற்றும்.

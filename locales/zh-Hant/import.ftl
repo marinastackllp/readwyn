@@ -18,6 +18,9 @@ import-already = { $count } 本已在書庫中。
 import-no-pages = 已略過「{ $name }」：其中沒有頁面影像。
 import-failed = { $name } 失敗：{ $reason }
 import-more-failed = 另有 { $count } 個失敗。
+import-not-reviewed = { $count ->
+   *[other] { $count } 個檔案看似你已有的書籍，因此未加入。
+}
 import-the-library = 書庫
 
 import-drop-accepted = { -brand-name } 可加入 EPUB、MOBI、AZW3、PDF 和 OEB 檔案，以及 CBZ、CB7 和 CBT 漫畫，並將 MOBI、AZW3、PDF 和 OEB 轉換為 EPUB 3。
