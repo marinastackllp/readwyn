@@ -63,6 +63,7 @@ impl ReaderView {
 
     /// Does not store the text of the note editor.
     pub(super) fn drop_popovers(&mut self, cx: &mut Context<Self>) -> bool {
+        self.pointer.press_serial += 1;
         let popover = self.model.marks.popover.is_some();
         if let Some(id) = self.model.marks.close_popover() {
             self.delete_highlight_id(id, cx);
@@ -150,7 +151,9 @@ impl ReaderView {
             return;
         };
         press.held = true;
-        self.look_up(character, cx);
+        if self.pointer.press_serial == serial {
+            self.look_up(character, cx);
+        }
     }
 
     pub fn secondary_down(

@@ -7,8 +7,9 @@ use gpui::accesskit::{Node, NodeId, Role, Toggled};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_ui::reader::{HOLD, ReaderView};
 
-fn open_with_lookup(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+fn with_lookup() -> Fake {
     let mut backend = two_books();
     backend.lookup = Some(Lookup {
         source: "Open English WordNet".into(),
@@ -25,7 +26,11 @@ fn open_with_lookup(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut Vis
             saved: false,
         }],
     });
-    open_with_highlights(cx, backend, Vec::new())
+    backend
+}
+
+fn open_with_lookup(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    open_with_highlights(cx, with_lookup(), Vec::new())
 }
 
 #[test]
@@ -410,4 +415,103 @@ fn the_entry_of_look_up_is_one_text_in_reading_order() {
         .filter(|t| **t != spoken && t.contains("loss of confidence"))
         .collect();
     assert!(lines.is_empty(), "a drawn line is a node: {lines:?}");
+}
+
+fn open_two_chapters_with_lookup(
+    cx: &mut TestAppContext,
+    settings: ReaderSettings,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let chapter = chapter(PROSE, 12, vec![]);
+    let mut book = reader_book("Middlemarch", &chapter, 1);
+    book.chapters = vec!["c0.xhtml".into(), "c1.xhtml".into()];
+    book.chapter_lengths = vec![chapter.length; 2];
+    let mut backend = with_lookup();
+    backend.reader_settings = settings;
+    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
+    rest(vcx);
+    (view, vcx)
+}
+
+type Step = fn(&mut ReaderView, &mut gpui::Context<ReaderView>);
+
+const LAST_PARAGRAPH: u32 = 11 * (PROSE.len() as u32 + 1);
+
+const ASKS: [(&str, Step); 2] = [
+    ("the menu", |r, cx| {
+        r.open_word_menu_at(LAST_PARAGRAPH + 5, (300., 300.), cx)
+    }),
+    ("Look Up", |r, cx| r.look_up_at(LAST_PARAGRAPH + 5, cx)),
+];
+
+fn assert_a_late_reply_opens_nothing(settings: ReaderSettings, leaves: &[(&str, Step)]) {
+    for (what, ask) in ASKS {
+        for (how, leave) in leaves {
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = open_two_chapters_with_lookup(&mut cx, settings);
+            update_reader(&view, vcx, |r, _, cx| r.go_to(0, LAST_PARAGRAPH, cx));
+            let open =
+                |r: &ReaderView| r.popovers.word_menu.is_some() || r.model.marks.lookup.is_some();
+            update_reader(&view, vcx, |r, _, cx| ask(r, cx));
+            assert!(read_reader(&view, vcx, open), "{what} opens on its page");
+            press(vcx, "escape");
+            update_reader(&view, vcx, |r, _, cx| {
+                ask(r, cx);
+                leave(r, cx);
+            });
+            assert!(
+                !read_reader(&view, vcx, open),
+                "{what} opened after {how} left the page"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_reply_of_a_lookup_opens_nothing_after_the_page_goes() {
+    let settings = ReaderSettings {
+        page_turn: PageTurn::None,
+        ..ReaderSettings::default()
+    };
+    assert_a_late_reply_opens_nothing(
+        settings,
+        &[
+            ("a turn", |r, cx| {
+                r.next_page(cx);
+                assert_eq!(r.model.place.spread.chapter, 1);
+            }),
+            ("a jump", |r, cx| r.go_to(1, 0, cx)),
+        ],
+    );
+    assert_a_late_reply_opens_nothing(
+        scroll_settings(),
+        &[("a scroll", |r, cx| r.scroll_by(-60., cx))],
+    );
+}
+
+#[test]
+fn a_hold_on_a_word_looks_up_nothing_after_the_page_turns_under_the_pointer() {
+    let mut cx = TestAppContext::single();
+    let settings = ReaderSettings {
+        page_turn: PageTurn::None,
+        ..ReaderSettings::default()
+    };
+    let (view, vcx) = open_two_chapters_with_lookup(&mut cx, settings);
+    let at = read_reader(&view, vcx, |r| {
+        let (left, top) = r.text_origin(1280., 0).expect("the page");
+        gpui::point(gpui::px(left + 80.), gpui::px(top + 10.))
+    });
+    for turns in [false, true] {
+        update_reader(&view, vcx, |r, window, cx| r.mouse_down(at, window, cx));
+        if turns {
+            update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+        }
+        vcx.executor().advance_clock(HOLD);
+        update_reader(&view, vcx, |r, window, cx| r.mouse_up(at, window, cx));
+        settle(vcx);
+        let open = read_reader(&view, vcx, |r| r.model.marks.lookup.is_some());
+        assert_eq!(open, !turns, "the page turned: {turns}");
+        if open {
+            press(vcx, "escape");
+        }
+    }
 }
