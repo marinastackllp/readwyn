@@ -69,7 +69,11 @@ impl LibraryWindow {
     pub fn load_device_contents(&mut self, cx: &mut Context<Self>) {
         self.load_sync(cx);
         let library = self.library();
-        let Some(request) = self.state.sync.device_contents_request(library) else {
+        let request = self.state.sync.device_contents_request(library);
+        if self.state.device_filter_ended() {
+            self.refresh(cx);
+        }
+        let Some(request) = request else {
             return;
         };
         let library = request.library.clone();

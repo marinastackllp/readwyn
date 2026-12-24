@@ -1,4 +1,7 @@
-use ryn_api::{Connection, DeviceContents, Format, LinkState, SeriesGroup, Target, Timestamp};
+use ryn_api::{
+    Connection, DeviceBlockReason, DeviceBlocked, DeviceContents, DeviceInfo, Format, LinkState,
+    SeriesGroup, Target, Timestamp,
+};
 
 use super::*;
 
@@ -125,6 +128,80 @@ fn the_books_offline_stay_chosen_while_the_other_mac_is_away() {
     assert_eq!(state.visible_rows().len(), 1);
     state.apply_connection(another_mac(LinkState::Unreachable));
     assert_eq!(state.visible_rows().len(), 1);
+}
+
+fn reader(blocked: Option<DeviceBlocked>) -> DeviceInfo {
+    DeviceInfo {
+        name: "Reader".into(),
+        mount_point: "/reader".into(),
+        blocked,
+        ..Default::default()
+    }
+}
+
+fn only_books_on_the_reader() -> ViewState {
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("home".into()));
+    state.library.loaded = true;
+    state.library.rows = vec![row(1), row(2)];
+    state.appearance.group_series = true;
+    state.sync.set_devices(vec![reader(None)]);
+    state.sync.device_contents = Some(DeviceContents {
+        in_library: vec![BookId(1)],
+        ..Default::default()
+    });
+    state.sync.only_on_device = true;
+    assert_eq!(state.visible_rows().len(), 1);
+    state
+}
+
+#[test]
+fn a_switch_of_the_library_ends_the_filter_of_the_books_on_the_device() {
+    let mut state = only_books_on_the_reader();
+    let _ = state.choose_library(LibraryId("work".into()));
+    state.library.rows = vec![row(7), row(8)];
+    assert_eq!(
+        state.visible_rows().len(),
+        2,
+        "the device is not read yet for this library"
+    );
+    assert!(state.shown_filters().is_empty());
+    assert_ne!(
+        state.empty_books_message(),
+        Some(ryn_text::text!("library-empty-on-device"))
+    );
+}
+
+#[test]
+fn a_device_that_becomes_unreadable_ends_the_filter_of_its_books() {
+    let mut state = only_books_on_the_reader();
+    let busy = DeviceBlocked {
+        reason: DeviceBlockReason::Busy,
+        message: "The device is busy.".into(),
+    };
+    assert!(state.sync.set_devices(vec![reader(Some(busy))]));
+    let library = state.library.current.clone();
+    assert_eq!(state.sync.device_contents_request(library), None);
+    assert_eq!(state.visible_rows().len(), 2);
+    assert!(state.shown_filters().is_empty());
+    assert!(
+        state.device_filter_ended(),
+        "the list loads again with its series grouped"
+    );
+    assert!(!state.device_filter_ended());
+}
+
+#[test]
+fn a_device_that_goes_ends_the_filter_of_its_books_and_groups_the_series_again() {
+    let mut state = only_books_on_the_reader();
+    assert!(state.sync.set_devices(Vec::new()));
+    assert!(!state.sync.only_on_device);
+    assert!(state.device_filter_ended());
+
+    let mut state = only_books_on_the_reader();
+    state.appearance.group_series = false;
+    assert!(state.sync.set_devices(Vec::new()));
+    assert!(!state.device_filter_ended(), "the rows stay the same");
 }
 
 #[test]

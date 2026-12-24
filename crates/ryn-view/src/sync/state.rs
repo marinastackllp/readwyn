@@ -182,6 +182,7 @@ pub struct SyncState {
     pub service_review: Option<super::ServiceReview>,
     pub(crate) service_previews_asked: Asks,
     pub only_on_device: bool,
+    pub(crate) device_filter_ended: bool,
     pub connecting: Option<String>,
     pub counts: Option<(PathBuf, SyncCounts)>,
     pub last: Option<AppliedSync>,
@@ -214,6 +215,7 @@ impl SyncState {
         self.counts = None;
         self.recent.clear();
         self.device_contents = None;
+        self.only_on_device = false;
         self.loads_asked.end_all();
         self.contents_asked.end_all();
         self.reviews_asked.end_all();
@@ -449,13 +451,17 @@ impl SyncState {
             self.dialog = None;
             self.loads_asked.end_all();
             self.contents_asked.end_all();
-            self.device_contents = None;
-            self.only_on_device = false;
+            self.drop_device_contents();
             self.show_device_extras = false;
         }
         self.devices = devices;
         self.mark_connected();
         true
+    }
+
+    fn drop_device_contents(&mut self) {
+        self.device_contents = None;
+        self.device_filter_ended |= std::mem::take(&mut self.only_on_device);
     }
 
     pub fn waiting_for_eject(&self) -> u32 {
@@ -574,7 +580,7 @@ impl SyncState {
         match library {
             Some(library) if readable => Some(DeviceContentsRequest { library, seq }),
             _ => {
-                self.device_contents = None;
+                self.drop_device_contents();
                 None
             }
         }
@@ -927,6 +933,11 @@ impl SyncState {
 }
 
 impl ViewState {
+    /// True once if the list loads again: this filter turns "Group series" off (`list_query`).
+    pub fn device_filter_ended(&mut self) -> bool {
+        std::mem::take(&mut self.sync.device_filter_ended) && self.appearance.group_series
+    }
+
     pub fn apply_device_contents_reply(
         &mut self,
         asked: &DeviceContentsRequest,
