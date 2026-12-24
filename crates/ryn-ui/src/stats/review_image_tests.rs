@@ -191,19 +191,67 @@ fn a_long_top_genre_wraps_to_a_second_line_in_the_image() {
 }
 
 #[test]
+fn a_long_headline_and_a_long_label_wrap_in_the_image() {
+    #[cfg(target_os = "macos")]
+    crate::fonts::register_with_core_text();
+    let px = |v: f32| (v * SCALE) as u32;
+    let ink = |image: &image::RgbaImage, x: (f32, f32), y: (f32, f32)| {
+        (px(y.0)..px(y.1)).any(|py| (px(x.0)..px(x.1)).any(|px| image.get_pixel(px, py).0[0] < 160))
+    };
+    let (top, right) = (34. + 17. + 14., WIDTH - LEFT);
+    for headline in [
+        "Dein Jahr auf einer Karte",
+        "Votre année, en une carte",
+        "Il tuo anno in una scheda",
+        "Twój rok na jednej karcie",
+    ] {
+        let mut card = summary(None);
+        card.headline = headline.into();
+        card.figures[0].1 = "für einen durchschnittlichen Leser".into();
+        let image = paint(&card);
+        assert!(
+            !ink(&image, (right, WIDTH), (top, top + 80.)),
+            "{headline}: ink right of the text"
+        );
+        assert!(
+            ink(&image, (LEFT, right), (top + 48., top + 72.)),
+            "{headline}: a second line"
+        );
+        let label = top + 80. + 14. + 28.;
+        let column = (WIDTH - 2. * LEFT - 18.) / 2.;
+        assert!(
+            !ink(
+                &image,
+                (LEFT + column, LEFT + column + 18.),
+                (label, label + 32.)
+            ),
+            "ink between the columns"
+        );
+        assert!(
+            ink(&image, (LEFT, LEFT + column), (label + 18., label + 30.)),
+            "a second line of the label"
+        );
+        assert!(
+            !ink(&image, (LEFT, LEFT + column), (label + 33., label + 46.)),
+            "the next row is under the label"
+        );
+    }
+}
+
+#[test]
 fn the_lines_of_a_figure_wrap_at_its_words() {
     let mut measure = |s: &str| s.chars().count() as f32 * 10.;
     assert_eq!(
-        figure_lines("Historical fiction", 169., &mut measure),
+        text_lines("Historical fiction", 169., &mut measure),
         ["Historical", "fiction"]
     );
-    assert_eq!(figure_lines("38", 169., &mut measure), ["38"]);
+    assert_eq!(text_lines("38", 169., &mut measure), ["38"]);
     assert_eq!(
-        figure_lines("An Author with a Very Long Name", 169., &mut measure),
+        text_lines("An Author with a Very Long Name", 169., &mut measure),
         ["An Author with a", "Very Long Name"]
     );
     assert_eq!(
-        figure_lines("Supercalifragilistic", 100., &mut measure),
+        text_lines("Supercalifragilistic", 100., &mut measure),
         ["Supercalif", "ragilistic"]
     );
 }
@@ -216,7 +264,7 @@ fn a_wrapped_figure_moves_its_label_and_the_next_row_down() {
         ("12,904".to_owned(), "pages".to_owned()),
     ];
     let mut measure = |s: &str| s.chars().count() as f32 * 10.;
-    let places = figure_places(&figures, 100., &mut measure);
+    let places = figure_places(&figures, 100., &mut measure, &mut |_| 0.);
     let tops: Vec<(f32, f32, f32)> = places.iter().map(|f| (f.x, f.y, f.label_y)).collect();
     let column = (WIDTH - 2. * LEFT - 18.) / 2.;
     assert_eq!(
@@ -310,10 +358,10 @@ fn the_room_of_the_covers_starts_under_the_figures() {
     figures.truncate(4);
     let mut measure = |s: &str| s.chars().count() as f32 * 10.;
     let top = 119.;
-    let two_rows = figure_places(&figures, top, &mut measure);
+    let two_rows = figure_places(&figures, top, &mut measure, &mut |_| 0.);
     assert_eq!(covers_top(&two_rows, top), top + 58. + 44. + 28.);
     figures.push(("Historical fiction".into(), "top genre".into()));
-    let wrapped = figure_places(&figures, top, &mut measure);
+    let wrapped = figure_places(&figures, top, &mut measure, &mut |_| 0.);
     assert_eq!(covers_top(&wrapped, top), top + 2. * 58. + 28. + 44. + 28.);
     assert_eq!(covers_top(&[], top), top + 14.);
 }
