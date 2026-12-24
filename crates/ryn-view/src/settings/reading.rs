@@ -106,10 +106,10 @@ impl SettingsState {
         Some(self.dictionaries.iter().map(|d| d.name.clone()).collect())
     }
 
-    pub fn text_slider_share(&self, slider: TextSlider) -> f32 {
+    pub fn text_slider_share(&self, slider: TextSlider, zoom: f32) -> f32 {
         let settings = &self.reader;
         match slider {
-            TextSlider::Size => size_share(settings),
+            TextSlider::Size => size_share(settings.screen_size(zoom)),
             TextSlider::Spacing => {
                 let at = LineSpacing::ALL
                     .iter()
@@ -127,10 +127,12 @@ impl SettingsState {
         }
     }
 
-    pub fn slid(&self, slider: TextSlider, share: f32) -> ReaderSettings {
+    pub fn slid(&self, slider: TextSlider, share: f32, zoom: f32) -> ReaderSettings {
         let mut next = self.reader;
         match slider {
-            TextSlider::Size => next.font_size = ReaderSettings::chosen_size(size_at(share)),
+            TextSlider::Size => {
+                next.font_size = ReaderSettings::chosen_size_at(size_at(share), zoom)
+            }
             TextSlider::Spacing => next.line_spacing = LineSpacing::ALL[stop_at(share, 3)],
             TextSlider::Margins => next.margins = ReaderMargins::ALL[stop_at(share, 3)],
         }

@@ -112,8 +112,7 @@ impl SettingsWindow {
                         move |this, _: &ClickEvent, _, cx| {
                             let sid = sid.clone();
                             let asked = sid.clone();
-                            this.call(
-                                None,
+                            this.change(
                                 cx,
                                 move |backend| Ok(settings_actions::finish_connect(backend, &sid)),
                                 move |view, finished: ApiResult<()>, cx| {
@@ -150,8 +149,7 @@ impl SettingsWindow {
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
                             let sid = sid.clone();
-                            this.call(
-                                None,
+                            this.change(
                                 cx,
                                 move |backend| settings_actions::begin_connect(backend, sid),
                                 |view, (sid, start), cx| {

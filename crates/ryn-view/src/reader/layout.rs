@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -94,6 +94,26 @@ impl Formulas {
 
     fn get(&self, index: Option<u32>) -> Option<&ryn_api::math::Formula> {
         self.parsed.get(usize::try_from(index?).ok()?)?.as_ref()
+    }
+
+    fn drawn_runs<'a>(&self, inlines: &'a [Inline], at: usize) -> Vec<&'a StyledRun> {
+        let mut runs: Vec<&StyledRun> = Vec::new();
+        let mut end = 0;
+        for inline in &inlines[at..] {
+            let Inline::Text(run) = inline else {
+                break;
+            };
+            let goes_on = match runs.first() {
+                None => self.get(run.formula).is_some(),
+                Some(first) => run.formula == first.formula && run.start == end,
+            };
+            if !goes_on {
+                break;
+            }
+            end = run.start + run.text.chars().count() as u32;
+            runs.push(run);
+        }
+        runs
     }
 
     /// A wide formula scales down and does not break at a relation: it keeps its form at each
@@ -762,7 +782,8 @@ fn tokens(
     let mut at = 0;
     while at < block.inlines.len() {
         let inline = &block.inlines[at];
-        at += 1;
+        let runs = formulas.drawn_runs(&block.inlines, at);
+        at += runs.len().max(1);
         let raised = matches!(inline, Inline::Text(run) if run.style.drop);
         if dropping && !raised {
             if !word.is_empty() {
@@ -772,22 +793,9 @@ fn tokens(
             before = None;
         }
         dropping = raised;
-        if let Inline::Text(first) = inline
-            && first.formula.is_some()
-            && formulas.get(first.formula).is_some()
-        {
-            let mut text = first.text.clone();
-            let mut end = first.start + first.text.chars().count() as u32;
-            let mut last = first;
-            while let Some(Inline::Text(next)) = block.inlines.get(at)
-                && next.formula == first.formula
-                && next.start == end
-            {
-                text.push_str(&next.text);
-                end += next.text.chars().count() as u32;
-                last = next;
-                at += 1;
-            }
+        if let (Some(&first), Some(&last)) = (runs.first(), runs.last()) {
+            let text: String = runs.iter().map(|run| run.text.as_str()).collect();
+            let end = last.start + last.text.chars().count() as u32;
             let scale = font_scale(first.style.scale);
             let size = base * scale;
             if let Some(drawing) = formulas.drawing(first.formula, size, room, measure) {
@@ -1201,6 +1209,16 @@ fn leading(block: &TextBlock, config: &LayoutConfig) -> f32 {
     }
 }
 
+fn indent_and_least_line(block: &TextBlock, width: f32, font_size: f32) -> (f32, f32) {
+    // An indent never pushes the text out of its column. A box as wide as its text fits each line
+    // with its indent, so 1 em is enough: the deep steps of a shaped poem keep their indents.
+    let ems = if block.shrink.is_some() { 1.0 } else { 4.0 };
+    let least = (font_size * font_scale(block.scale) * ems)
+        .min(width)
+        .max(0.0);
+    ((block.margin_left * font_size).min(width - least), least)
+}
+
 fn layout_lines(
     block: &TextBlock,
     left: f32,
@@ -1230,11 +1248,7 @@ fn layout_lines(
             _ => None,
         })
         .collect();
-    // An indent never pushes the text out of its column. A box as wide as its text fits each line
-    // with its indent, so 1 em is enough: the deep steps of a shaped poem keep their indents.
-    let room = if block.shrink.is_some() { 1.0 } else { 4.0 };
-    let least = (em * room).min(width).max(0.0);
-    let indent = (block.margin_left * config.font_size).min(width - least);
+    let (indent, least) = indent_and_least_line(block, width, config.font_size);
     let indent_left = left + indent;
     let available = width - indent;
     let fits = available + FIT_SLACK;
@@ -1578,7 +1592,7 @@ struct Pager {
     pages: Vec<Page>,
     y: f32,
     after: f32,
-    float: Option<Float>,
+    floats: Option<Floats>,
     beside: Option<(usize, f32)>,
     settled: usize,
     after_picture: bool,
@@ -1586,13 +1600,55 @@ struct Pager {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct Float {
-    /// The count of pages when the float ended: the next block is beside it only on that page.
+struct Floats {
+    /// The count of pages when the last float ended: the next block is beside them only on that
+    /// page.
     page: usize,
     top: f32,
+    left: Option<Float>,
+    right: Option<Float>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Float {
     bottom: f32,
-    side: BlockPlace,
-    room: f32,
+    width: f32,
+}
+
+impl Floats {
+    fn bottom(&self) -> f32 {
+        let floats = [self.left, self.right];
+        floats
+            .iter()
+            .flatten()
+            .fold(self.top, |low, f| low.max(f.bottom))
+    }
+
+    fn edges(&self, width: f32, gap: f32) -> (f32, f32) {
+        (
+            self.left.map_or(0.0, |f| f.width + gap),
+            self.right.map_or(width, |f| width - f.width - gap),
+        )
+    }
+
+    fn side(&mut self, side: BlockPlace) -> &mut Option<Float> {
+        match side {
+            BlockPlace::End => &mut self.right,
+            _ => &mut self.left,
+        }
+    }
+
+    /// `None` if a new float fits beside the others. The blocks of one floating element look like
+    /// separate floats, so the floats of one side are one below the other.
+    fn top_below(&self, side: BlockPlace, width: f32, page: f32) -> Option<f32> {
+        let (same, other) = match side {
+            BlockPlace::End => (self.right, self.left),
+            _ => (self.left, self.right),
+        };
+        let other = other.filter(|f| f.width + width > page + FIT_SLACK);
+        let bottoms = [same, other].into_iter().flatten().map(|f| f.bottom);
+        bottoms.reduce(f32::max)
+    }
 }
 
 impl Pager {
@@ -1607,7 +1663,7 @@ impl Pager {
             pages: vec![Page::default()],
             y: 0.0,
             after: 0.0,
-            float: None,
+            floats: None,
             beside: None,
             settled: 0,
             after_picture: false,
@@ -1617,8 +1673,12 @@ impl Pager {
 
     fn shrink_width(&mut self, group: u32, measure: &dyn Measure) -> Option<f32> {
         let config = self.config;
+        let formulas = &self.formulas;
         let (blocks, widest) = self.shrinks.get_mut(&group)?;
-        Some(*widest.get_or_insert_with(|| cell_text_widths(blocks, &config, measure).1))
+        Some(
+            *widest
+                .get_or_insert_with(|| cell_text_widths(blocks, &config, measure, formulas).widest),
+        )
     }
 
     /// The `aside` of a note can start before its text.
@@ -1653,10 +1713,10 @@ impl Pager {
     }
 
     fn clear_float(&mut self) {
-        if let Some(float) = self.float.take()
-            && float.page == self.page_number()
+        if let Some(floats) = self.floats.take()
+            && floats.page == self.page_number()
         {
-            self.y = self.y.max(float.bottom);
+            self.y = self.y.max(floats.bottom());
         }
     }
 
@@ -1900,6 +1960,23 @@ pub fn fit_column(
     (left + shift, used)
 }
 
+fn column_beside(
+    block: &TextBlock,
+    (left, width): (f32, f32),
+    (start, end): (f32, f32),
+    font_size: f32,
+) -> Option<(f32, f32)> {
+    let least = (font_size * 4.0).min(width);
+    let indent = (block.margin_left * font_size).max(0.0);
+    let beside = left + (start - left - indent).max(0.0);
+    let room = (left + width).min(end) - beside;
+    if room + FIT_SLACK < least {
+        return None;
+    }
+    let (shown, _) = indent_and_least_line(block, room, font_size);
+    (beside + shown.max(0.0) + FIT_SLACK >= start).then_some((beside, room))
+}
+
 fn shrink_groups(chapter: &RenderChapter) -> HashMap<u32, (Vec<TextBlock>, Option<f32>)> {
     let mut groups: HashMap<u32, (Vec<TextBlock>, Option<f32>)> = HashMap::new();
     for block in &chapter.blocks {
@@ -1983,31 +2060,34 @@ fn place_block_with(
                 Some(widest) => fit_column(text, 0.0, config.width, em, widest),
                 None => block_column(text, 0.0, config.width, em),
             };
-            let beside = pager.float.take().filter(|f| f.page == pager.page_number());
-            if let Some(float) = beside {
-                let least = (em * 4.0).min(width);
-                match float.side {
-                    BlockPlace::End => {
-                        let reach = (left + width) - (config.width - float.room);
-                        width = (width - reach.max(0.0)).max(least);
-                    }
-                    _ => {
-                        let indent = left + (text.margin_left * config.font_size).max(0.0);
-                        let reach = (float.room - indent).max(0.0).min(width - least);
-                        left += reach;
-                        width -= reach;
-                    }
-                }
-            }
-            if text.float.is_some() {
+            let open = pager
+                .floats
+                .take()
+                .filter(|f| f.page == pager.page_number());
+            let mut beside = open;
+            let column = (left, width);
+            if let Some(side) = text.float {
                 if text.width.is_none() {
-                    let (_, widest) = cell_text_widths(std::slice::from_ref(text), config, measure);
-                    width = width.min(widest.max(em)).min(config.width / 2.0);
+                    let own =
+                        cell_text_widths(std::slice::from_ref(text), config, measure, formulas);
+                    width = width.min(own.widest.max(em)).min(config.width / 2.0);
                 }
-                left = match text.float {
-                    Some(BlockPlace::End) => config.width - width,
+                left = match side {
+                    BlockPlace::End => config.width - width,
                     _ => 0.0,
                 };
+                if let Some(top) = open.and_then(|f| f.top_below(side, width, config.width)) {
+                    pager.y = top;
+                    beside = None;
+                }
+            } else if let Some(floats) = open {
+                match column_beside(text, column, floats.edges(config.width, em * 0.5), em) {
+                    Some(column) => (left, width) = column,
+                    None => {
+                        pager.y = floats.bottom();
+                        beside = None;
+                    }
+                }
             }
             let prints_note = pager.prints_note(text);
             pager.note = if prints_note {
@@ -2022,6 +2102,22 @@ fn place_block_with(
                 line_config.line_spacing *= NOTE_LEADING;
             }
             let mut lines = layout_lines(text, left, width, &line_config, measure, notes, formulas);
+            // A block keeps its width below the floats, so a long text would stay a narrow strip
+            // between a left and a right float.
+            if let Some(floats) = beside
+                && text.float.is_none()
+                && floats.left.is_some()
+                && floats.right.is_some()
+                && width < config.width / 2.0
+                && lines
+                    .last()
+                    .is_some_and(|l| floats.top + l.top + l.height > floats.bottom() + FIT_SLACK)
+            {
+                pager.y = floats.bottom();
+                beside = None;
+                (left, width) = column;
+                lines = layout_lines(text, left, width, &line_config, measure, notes, formulas);
+            }
             let blank = |pager: &mut Pager| {
                 if text.lines_before > 0 && !pager.page().is_empty() {
                     pager.y +=
@@ -2031,6 +2127,8 @@ fn place_block_with(
             if lines.is_empty() {
                 // `ryn-reader` puts the `br` elements before a picture, a rule, or a table into a
                 // block of no text.
+                pager.floats = open;
+                pager.clear_float();
                 blank(pager);
                 return;
             }
@@ -2054,20 +2152,16 @@ fn place_block_with(
                     pager.y += inset;
                 }
             }
-            if let Some(float) = beside {
-                pager.y = float.top;
+            if let Some(floats) = beside {
+                pager.y = floats.top;
             }
             let first = (pager.pages.len(), pager.page().lines.len());
             let top = pager.y;
-            pager.beside = beside.map(|float| (float.page, float.bottom));
+            pager.beside = open.map(|floats| (floats.page, floats.bottom()));
             pager.lines(lines, 0.0);
             pager.beside = None;
             pager.after = (text.space_after * em).max(half_line);
-            if let Some(float) = beside
-                && float.page == pager.page_number()
-            {
-                pager.y = pager.y.max(float.bottom);
-            }
+            let open = open.filter(|f| f.page == pager.page_number());
             if let Some(side) = floats {
                 let top = if pager.pages.len() == first.0 {
                     top
@@ -2079,18 +2173,22 @@ fn place_block_with(
                 } else {
                     0.0
                 };
-                pager.float = Some(Float {
+                let mut open = open.unwrap_or(Floats {
                     page: pager.page_number(),
                     top,
-                    bottom: pager.y + line_below,
-                    side,
-                    room: match side {
-                        BlockPlace::End => config.width - left + em * 0.5,
-                        _ => left + width + em * 0.5,
-                    },
+                    left: None,
+                    right: None,
                 });
-                pager.y = top;
+                let above = open.side(side).map_or(0.0, |f| f.width);
+                *open.side(side) = Some(Float {
+                    bottom: pager.y + line_below,
+                    width: width.max(above),
+                });
+                pager.floats = Some(open);
+                pager.y = open.top;
                 pager.after = 0.0;
+            } else if let Some(open) = open {
+                pager.y = pager.y.max(open.bottom());
             }
             if !text.border.is_none() {
                 let indent = (text.margin_left * config.font_size).max(0.0);
@@ -2166,7 +2264,7 @@ fn place_block_with(
             } else {
                 em * 0.1
             };
-            let grid = table_grid(rows, style, config, measure, pad);
+            let grid = table_grid(rows, style, config, measure, pad, formulas);
             let row_rules = match style.rules {
                 None => true,
                 Some(rules) => rules && style.edges.is_empty() && style.frame == 0,
@@ -2454,11 +2552,20 @@ impl TableGrid {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct TextWidths {
+    narrowest_with_scaled_formulas: f32,
+    narrowest: f32,
+    widest: f32,
+}
+
 fn cell_text_widths(
     blocks: &[TextBlock],
     config: &LayoutConfig,
     measure: &dyn Measure,
-) -> (f32, f32) {
+    formulas: &Formulas,
+) -> TextWidths {
+    let mut scaled = 0.0f32;
     let mut narrowest = 0.0f32;
     let mut widest = 0.0f32;
     for block in blocks {
@@ -2472,14 +2579,43 @@ fn cell_text_widths(
         // A word goes on in the next run if no space is between them
         // (`<abbr>Mrs.</abbr>&#160;Elvsted`).
         let mut part = 0.0f32;
-        for inline in &block.inlines {
+        let mut scaled_part = 0.0f32;
+        let mut at = 0;
+        while at < block.inlines.len() {
+            let inline = &block.inlines[at];
+            let runs = formulas.drawn_runs(&block.inlines, at);
+            at += runs.len().max(1);
             let Inline::Text(run) = inline else {
                 widest = widest.max(indent + line);
                 indent = left + right;
                 line = 0.0;
                 part = 0.0;
+                scaled_part = 0.0;
                 continue;
             };
+            if let Some(&last) = runs.last() {
+                let size = base * font_scale(run.style.scale);
+                let drawing = formulas
+                    .drawing(run.formula, size, f32::INFINITY, measure)
+                    .map_or(0.0, |drawing| drawing.width);
+                let around: f32 = [(run, &run.before), (last, &last.after)]
+                    .into_iter()
+                    .filter_map(|(run, text)| Some((run, text.as_deref()?)))
+                    .map(|(run, text)| text_fragment(run, text, 0, base, true, measure).width)
+                    .sum();
+                let least_drawing = drawing.min(config.font_size * 4.0);
+                part += around + drawing;
+                scaled_part += around + least_drawing;
+                line += around + drawing;
+                // A formula has no room in the outdent of the first line: `layout_lines` scales it to
+                // the width between the margins.
+                let margins = left + right;
+                narrowest = narrowest.max(least_indent + part).max(margins + drawing);
+                scaled = scaled
+                    .max(least_indent + scaled_part)
+                    .max(margins + least_drawing);
+                continue;
+            }
             let font = FragmentFont::of(&run.style);
             let size = base * font_scale(run.style.scale);
             let space = measure.width(" ", font, size);
@@ -2496,6 +2632,7 @@ fn cell_text_widths(
                 if i > 0 {
                     line += space;
                     part = 0.0;
+                    scaled_part = 0.0;
                 }
                 for hyphened in word.split_inclusive(['-', '\u{2010}']) {
                     let mut start = 0;
@@ -2504,10 +2641,13 @@ fn cell_text_widths(
                         let piece = &hyphened[start..end];
                         let width = shown_width(piece, &run.style, font, size, measure);
                         part += width;
+                        scaled_part += width;
                         narrowest = narrowest.max(least_indent + part);
+                        scaled = scaled.max(least_indent + scaled_part);
                         line += width;
                         if end < hyphened.len() || piece.ends_with(['-', '\u{2010}']) {
                             part = 0.0;
+                            scaled_part = 0.0;
                         }
                         start = end;
                     }
@@ -2516,7 +2656,23 @@ fn cell_text_widths(
         }
         widest = widest.max(indent + line);
     }
-    (narrowest, widest.max(narrowest))
+    TextWidths {
+        narrowest_with_scaled_formulas: scaled,
+        narrowest,
+        widest: widest.max(narrowest),
+    }
+}
+
+/// A formula can scale down and a word cannot, so the formulas give the missing room.
+fn scale_formulas(narrowest: &mut [f32], scaled: &[f32], columns: &[usize], room: f32) {
+    let least: f32 = columns.iter().map(|c| narrowest[*c]).sum();
+    let most_scaled: f32 = columns.iter().map(|c| scaled[*c]).sum();
+    if least > room && least > most_scaled {
+        let share = ((room - most_scaled) / (least - most_scaled)).max(0.0);
+        for &c in columns {
+            narrowest[c] = scaled[c] + (narrowest[c] - scaled[c]) * share;
+        }
+    }
 }
 
 fn shown_width(
@@ -2601,6 +2757,7 @@ pub fn table_grid(
     config: &LayoutConfig,
     measure: &dyn Measure,
     pad: f32,
+    formulas: &Formulas,
 ) -> TableGrid {
     let em = config.font_size;
     let least = (em * 4.0).min(config.width);
@@ -2624,28 +2781,71 @@ pub fn table_grid(
     }
     let table = style.width.map(|w| w.resolve(em, page).clamp(1.0, page));
     let room = table.unwrap_or(page);
+    let mut scaled = vec![0.0f32; columns];
     let mut narrowest = vec![0.0f32; columns];
     let mut widest = vec![0.0f32; columns];
+    let mut spanning: BTreeMap<(usize, usize), TextWidths> = BTreeMap::new();
     for (r, row) in rows.iter().enumerate() {
         for (c, blocks) in row.iter().enumerate() {
             let (first, count) = cells[r][c];
+            let own = cell_text_widths(blocks, config, measure, formulas);
             if count != 1 {
+                let need = spanning.entry((count, first)).or_default();
+                need.narrowest_with_scaled_formulas = need
+                    .narrowest_with_scaled_formulas
+                    .max(own.narrowest_with_scaled_formulas + 2.0 * pad);
+                need.narrowest = need.narrowest.max(own.narrowest + 2.0 * pad);
+                need.widest = need.widest.max(own.widest + 2.0 * pad);
                 continue;
             }
-            let (least, most) = cell_text_widths(blocks, config, measure);
-            narrowest[first] = narrowest[first].max(least + 2.0 * pad);
-            widest[first] = widest[first].max(most + 2.0 * pad);
+            scaled[first] = scaled[first].max(own.narrowest_with_scaled_formulas + 2.0 * pad);
+            narrowest[first] = narrowest[first].max(own.narrowest + 2.0 * pad);
+            widest[first] = widest[first].max(own.widest + 2.0 * pad);
         }
     }
-    let fixed: Vec<Option<f32>> = (0..columns)
-        .map(|c| {
-            style
-                .widths
-                .get(c)
-                .copied()
-                .flatten()
-                .map(|w| w.resolve(em, room).max(narrowest[c]).clamp(0.0, room))
-        })
+    let given: Vec<Option<f32>> = (0..columns)
+        .map(|c| Some(style.widths.get(c).copied()??.resolve(em, room)))
+        .collect();
+    for ((count, first), need) in spanning {
+        let span = first..first + count;
+        let mut open: Vec<usize> = span.clone().filter(|c| given[*c].is_none()).collect();
+        if open.is_empty() {
+            open = span.clone().collect();
+        }
+        let sum: f32 = open.iter().map(|c| widest[*c]).sum();
+        let shares: Vec<f32> = open
+            .iter()
+            .map(|c| {
+                if sum > 0.0 {
+                    widest[*c] / sum
+                } else {
+                    1.0 / open.len() as f32
+                }
+            })
+            .collect();
+        for (widths, need) in [
+            (&mut widest, need.widest),
+            (&mut narrowest, need.narrowest),
+            (&mut scaled, need.narrowest_with_scaled_formulas),
+        ] {
+            let held = |c: usize, width: f32| width.max(given[c].unwrap_or(0.0));
+            let more = need - span.clone().map(|c| held(c, widths[c])).sum::<f32>();
+            if more > 0.0 {
+                for (&c, share) in open.iter().zip(&shares) {
+                    widths[c] = held(c, widths[c]) + more * share;
+                }
+            }
+        }
+    }
+    for (most, least) in widest.iter_mut().zip(&narrowest) {
+        *most = most.max(*least);
+    }
+    let all: Vec<usize> = (0..columns).collect();
+    scale_formulas(&mut narrowest, &scaled, &all, room);
+    let fixed: Vec<Option<f32>> = given
+        .iter()
+        .zip(&narrowest)
+        .map(|(given, least)| given.map(|w| w.max(*least).clamp(0.0, room)))
         .collect();
     let fixed_sum: f32 = fixed.iter().flatten().sum();
     let fixed_scale = if fixed_sum > room {
@@ -2655,6 +2855,7 @@ pub fn table_grid(
     };
     let left_over = (room - fixed_sum * fixed_scale).max(0.0);
     let auto: Vec<usize> = (0..columns).filter(|c| fixed[*c].is_none()).collect();
+    scale_formulas(&mut narrowest, &scaled, &auto, left_over);
     let least: f32 = auto.iter().map(|c| narrowest[*c]).sum();
     let most: f32 = auto.iter().map(|c| widest[*c]).sum();
     let mut widths: Vec<f32> = fixed
@@ -2988,6 +3189,15 @@ pub fn offset_at(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u
     Some(fragment.start + (index as u32).min(fragment.chars()))
 }
 
+pub fn in_line(page: &Page, x: f32, y: f32) -> bool {
+    page.lines.iter().any(|l| {
+        let (Some(first), Some(last)) = (l.fragments.first(), l.fragments.last()) else {
+            return false;
+        };
+        y >= l.top && y < l.top + l.height && x >= first.x && x < last.x + last.width
+    })
+}
+
 pub fn offset_near(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u32> {
     let gap = |l: &Line| (l.top - y).max(y - l.top - l.height).max(0.0);
     let line = page
@@ -3105,3 +3315,7 @@ mod note_label_tests;
 #[cfg(test)]
 #[path = "layout_book_styles_tests.rs"]
 mod book_styles_tests;
+
+#[cfg(test)]
+#[path = "layout_float_tests.rs"]
+mod float_tests;

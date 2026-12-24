@@ -643,9 +643,29 @@ impl ReaderModel {
         self.forget_far_chapters();
     }
 
+    /// A chapter gets shorter when a note goes: its last line then takes the top of the view.
+    fn stay_on_a_page(&mut self) {
+        let SpreadRef { chapter, page } = self.place.spread;
+        let Some(layout) = self.pages.layouts.get(&chapter).filter(|l| l.complete) else {
+            return;
+        };
+        if page < layout.pages.len() {
+            return;
+        }
+        let Some(last) = layout.pages.last() else {
+            return;
+        };
+        let top = items(last).map(|(_, top)| top).fold(0.0, f32::max);
+        let place = self.column().place_at(chapter, layout.pages.len() - 1, top);
+        self.set_column_place(place);
+    }
+
     /// A frame lays out only what the next frames can show. The rest comes between frames.
     pub fn fill_column(&mut self, height: f32, measure: &dyn Measure) {
         let want = 2.0 * height + COLUMN_MARGIN;
+        let here = self.place.spread;
+        self.lay_out(here.chapter, Need::Pages(here.page + 1), None, measure);
+        self.stay_on_a_page();
         loop {
             let strips = self.column().shown(self.column_place(), want, 0.0);
             let (chapter, pages) = match strips.last() {

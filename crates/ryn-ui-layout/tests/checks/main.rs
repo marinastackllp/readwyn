@@ -95,6 +95,7 @@ mod screen_reader_sweeps;
 mod scroll;
 mod settings_appearance;
 mod settings_ereaders;
+mod settings_errors;
 mod settings_libraries;
 mod settings_other_devices;
 mod settings_reading;

@@ -52,7 +52,7 @@ use crate::platform::{
     LinuxCommon, PlatformWindow, RelativeMotionCallback,
     blade::BladeContext,
     linux::{
-        DEFAULT_CURSOR_ICON_NAME, LinuxClient,
+        DEFAULT_CURSOR_ICON_NAME, LinuxClient, change_appearance,
         file_drag::{FileDrag, ListCame},
         get_xkb_compose_state, is_within_click_distance, log_cursor_icon_warning,
         open_uri_internal,
@@ -494,10 +494,15 @@ impl X11Client {
             .insert_source(XDPEventSource::new(&common.background_executor), {
                 move |event, _, client| match event {
                     XDPEvent::WindowAppearance(appearance) => {
-                        client.with_common(|common| common.appearance = appearance);
-                        for window in client.0.borrow_mut().windows.values_mut() {
-                            window.window.set_appearance(appearance);
-                        }
+                        change_appearance(
+                            &client.0,
+                            |state| {
+                                state.common.appearance = appearance;
+                                let windows = state.windows.values();
+                                windows.map(|window| window.window.clone()).collect()
+                            },
+                            |mut window| window.set_appearance(appearance),
+                        );
                     }
                     XDPEvent::CursorTheme(_) | XDPEvent::CursorSize(_) => {
                         // noop, X11 manages this for us.

@@ -402,8 +402,8 @@ fn home_and_end_show_the_first_and_the_last_tab_of_settings() {
 #[test]
 fn a_row_of_the_fonts_for_languages_is_58_px_high() {
     let mut cx = TestAppContext::single();
-    let mut fake = Fake::new(vec![]);
-    fake.script_fonts = Script::ALL
+    let fake = Fake::new(vec![]);
+    *fake.script_fonts.lock().unwrap() = Script::ALL
         .into_iter()
         .map(|script| ScriptFont {
             script,

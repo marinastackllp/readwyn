@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use gpui::{Context, Window};
 use ryn_view::reader::continuous::{PicturePlace, Reach};
-use ryn_view::reader::flow::{COLUMN_MARGIN, Place};
+use ryn_view::reader::flow::{COLUMN_MARGIN, Place, Strip};
 use ryn_view::reader::geometry::Geometry;
 use ryn_view::reader::layout::Page;
 
@@ -13,6 +13,13 @@ use super::canvas_a11y::{ChapterText, PageA11y, Reached};
 /// The chapter, the page of the canvas that gives it, and for each page: its index, the place of
 /// its text column from that canvas, and whether it shows.
 type Places = (u32, usize, Vec<(usize, (f32, f32), bool)>);
+
+/// While the chapter of the place loads, a strip above the view keeps the focus: without it, the
+/// focus goes to the window.
+pub(super) fn own_strip(strips: &[Strip], place: Place) -> Option<Strip> {
+    let own = |strip: &&Strip| (strip.chapter, strip.page) == (place.chapter, place.page);
+    strips.iter().find(own).or(strips.first()).copied()
+}
 
 impl ReaderView {
     pub(super) fn shown_ranges(&self) -> Vec<(u32, std::ops::Range<u32>)> {
@@ -145,8 +152,8 @@ impl ReaderView {
             .model
             .column()
             .shown(place, geometry.view_height, COLUMN_MARGIN);
-        let first = strips.first()?;
-        let layout = self.model.pages.layouts.get(&first.chapter)?;
+        let own = own_strip(&strips, place)?;
+        let layout = self.model.pages.layouts.get(&own.chapter)?;
         let tallest = layout
             .pages
             .iter()
@@ -157,14 +164,14 @@ impl ReaderView {
             .map(|page| {
                 let strip = strips
                     .iter()
-                    .find(|s| s.chapter == first.chapter && s.page == page);
+                    .find(|s| s.chapter == own.chapter && s.page == page);
                 match strip {
-                    Some(strip) => (page, (0.0, strip.text_top() - first.text_top()), true),
-                    None => (page, (0.0, (page as f32 - first.page as f32) * step), false),
+                    Some(strip) => (page, (0.0, strip.text_top() - own.text_top()), true),
+                    None => (page, (0.0, (page as f32 - own.page as f32) * step), false),
                 }
             })
             .collect();
-        Some((first.chapter, first.page, places))
+        Some((own.chapter, own.page, places))
     }
 
     pub(super) fn page_a11y(&self, chapter: u32, page: &Arc<Page>, focused: bool) -> PageA11y {

@@ -37,9 +37,14 @@ fn main() {
 
 fn fetch(agent: &ureq::Agent, arch: &str, root: &Path) -> Result<PathBuf, String> {
     let indexes = indexes(arch).ok_or_else(|| format!("unknown architecture {arch}"))?;
-    let target = fetch_with(arch, indexes, root, &PACKAGES, |url| download(agent, url))?;
-    fetch_onnxruntime(agent, arch, &target)?;
-    Ok(target)
+    fetch_with(
+        arch,
+        indexes,
+        root,
+        &PACKAGES,
+        |url| download(agent, url),
+        |target| fetch_onnxruntime(agent, arch, target),
+    )
 }
 
 fn fetch_onnxruntime(agent: &ureq::Agent, arch: &str, target: &Path) -> Result<(), String> {

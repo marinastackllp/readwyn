@@ -1011,6 +1011,9 @@ pub fn vnc_client() -> Result<PathBuf> {
 
 fn vnc_do(incus: &Incus, config: &Config, actions: &[String]) -> Result<i32> {
     incus.up(&config.vm, Duration::from_secs(300))?;
+    if !session_ready(incus, config, Duration::from_secs(180)) {
+        eprintln!("the desktop session did not start");
+    }
     let password = vnc_password(incus, &config.vm)?;
     let address = incus.ipv4(&config.vm).ok_or("the VM has no address")?;
     let forward = ssh::VncRoute::open(incus.remote(), &address, VNC_PORT)?;

@@ -1,8 +1,11 @@
 use super::*;
-use crate::reader::layout::FragmentFont;
+use crate::reader::layout::tests::paragraph;
+use crate::reader::layout::{FragmentFont, Spacing};
+use crate::reader::model::LayoutKey;
 use crate::reader::source::Source;
 use ryn_api::{
-    BookId, LibraryId, ReaderBook, ReaderSettings, ReadingView, RenderBlock, RenderChapter,
+    BookId, HighlightColor, LibraryId, PlacedHighlight, ReaderBook, ReaderSettings, ReadingView,
+    RenderBlock, RenderChapter,
 };
 
 fn book(chapters: usize) -> ReaderBook {
@@ -199,4 +202,85 @@ fn a_place_whose_chapter_is_not_laid_out_keeps_waiting() {
     model.update_column(scroll(600.0), &FakeMeasure);
     assert_eq!(model.place.target, Some(25));
     assert_eq!(model.place.anchor, None);
+}
+
+fn four_lines(index: u32, note: bool) -> RenderChapter {
+    let blocks = (0..4u32)
+        .map(|i| RenderBlock::Text(paragraph("word word word word", i * 20)))
+        .collect();
+    let highlight = PlacedHighlight {
+        id: "h".into(),
+        start: 60,
+        end: 64,
+        color: HighlightColor::Yellow,
+        note: Some("A note.".into()),
+    };
+    RenderChapter {
+        blocks,
+        highlights: note.then_some(highlight).into_iter().collect(),
+        length: 80,
+        ..RenderChapter::clone(&chapter(index))
+    }
+}
+
+#[test]
+fn the_view_keeps_the_end_of_a_chapter_that_loses_its_last_page_with_a_note() {
+    const HEIGHT: f32 = 60.0;
+    let mut model = model(2, ReadingView::Scroll);
+    model.use_layout_key(LayoutKey {
+        width: 100.0,
+        height: HEIGHT,
+        family: "Literata",
+        font_size: 10.0,
+        line_spacing: 1.5,
+        spacing: Spacing {
+            letter: 0.0,
+            word: 0.0,
+        },
+        fonts: 0,
+    });
+    model.keep_chapter(0, 1, four_lines(0, true));
+    model.keep_chapter(1, 1, four_lines(1, false));
+    model.set_column_place(Place {
+        chapter: 0,
+        page: 1,
+        y: 0.0,
+    });
+    model.update_column(scroll(HEIGHT), &FakeMeasure);
+    let count = |model: &ReaderModel| model.pages.layouts[&0].pages.len();
+    assert_eq!(count(&model), 2, "setup: the note adds a page");
+    assert_eq!(model.column_place().page, 1);
+
+    model.keep_chapter(0, 2, four_lines(0, false));
+    for _ in 0..2 {
+        model.update_column(scroll(HEIGHT), &FakeMeasure);
+        assert_eq!(count(&model), 1);
+        let place = model.column_place();
+        assert_eq!((place.chapter, place.page), (0, 0));
+        let column = model.column();
+        let last_line = model.pages.layouts[&0].pages[0].lines.last();
+        assert_eq!(
+            Some(place.y - column.head(0, 0)),
+            last_line.map(|line| line.top),
+            "the last line is at the top"
+        );
+        let shown = column.shown(place, HEIGHT, 0.0);
+        let shown: Vec<_> = shown.iter().map(|s| (s.chapter, s.page)).collect();
+        assert_eq!(shown, [(0, 0), (1, 0)]);
+    }
+}
+
+#[test]
+fn a_place_after_the_last_page_of_the_book_goes_to_a_page_that_exists() {
+    let mut model = model(1, ReadingView::Scroll);
+    model.pages.layouts.insert(0, layout(2, true));
+    model.set_column_place(Place {
+        chapter: 0,
+        page: 2,
+        y: 0.0,
+    });
+    model.update_column(scroll(150.0), &FakeMeasure);
+    let place = model.column_place();
+    assert!(place.page < 2, "{place:?}");
+    assert!(!model.column().shown(place, 150.0, 0.0).is_empty());
 }

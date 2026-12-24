@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use crate::{Incus, capture, send, testvm, win_vm};
+use crate::{Incus, capture, devices, send, testvm, win_vm};
 
 const FOLDER: &str = "FAKE_INCUS_FOLDER";
 
@@ -53,6 +53,7 @@ fn driver(folder: &Path, vm: &str, test: &str) -> Child {
         )
         .env("READWYN_INCUS_REMOTE", "fake")
         .env("READWYN_WIN_VM", vm)
+        .env("KOBO_IMAGE", folder.join("kobo.img"))
         .stdout(Stdio::piped())
         .spawn()
         .unwrap()
@@ -144,40 +145,21 @@ esac"#,
     assert!(second.contains("the output of readwyn-win-2"), "{second}");
 }
 
-#[test]
-fn the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_again() {
-    const TEST: &str =
-        "the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_again";
-    if let Some(folder) = folder_of_the_child() {
-        let incus = Incus::new().unwrap();
-        let copy = |tree: &[(&str, char)]| {
-            let sums: String = tree
-                .iter()
-                .map(|(path, sum)| format!("{}  {path}\n", sum.to_string().repeat(64)))
-                .collect();
-            std::fs::write(folder.join("container.sums"), sums).unwrap();
-            let files: Vec<String> = tree.iter().map(|(path, _)| format!("/{path}")).collect();
-            send::send(&incus, "work", &win_vm(), &files, &["/work/readwyn/"])
-        };
-        let first = [
-            ("work/readwyn/both.rs", 'a'),
-            ("work/readwyn/only-first.rs", 'b'),
-            ("work/readwyn/same.rs", 'c'),
-        ];
-        let second = [
-            ("work/readwyn/both.rs", 'd'),
-            ("work/readwyn/only-second.rs", 'e'),
-            ("work/readwyn/same.rs", 'c'),
-        ];
-        copy(&first).unwrap();
-        std::fs::write(folder.join("fails"), "").unwrap();
-        copy(&second).unwrap_err();
-        for name in ["fails", "copied.send", "copied.remove"] {
-            std::fs::remove_file(folder.join(name)).unwrap();
-        }
-        copy(&first).unwrap();
-        return;
+fn copy(folder: &Path, tree: &[(&str, char)]) -> Result<(), String> {
+    let sums: String = tree
+        .iter()
+        .map(|(path, sum)| format!("{}  {path}\n", sum.to_string().repeat(64)))
+        .collect();
+    std::fs::write(folder.join("container.sums"), sums).unwrap();
+    for name in ["copied.send", "copied.remove"] {
+        let _ = std::fs::remove_file(folder.join(name));
     }
+    let files: Vec<String> = tree.iter().map(|(path, _)| format!("/{path}")).collect();
+    let incus = Incus::new().unwrap();
+    send::send(&incus, "work", &win_vm(), &files, &["/work/readwyn/"])
+}
+
+fn last_copy_of(test: &str) -> [String; 2] {
     let dir = tempfile::tempdir().unwrap();
     fake_incus(
         dir.path(),
@@ -203,18 +185,176 @@ fn the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_
     if [ -e fails ] && grep -q "tar.exe -xmf" script.ps1; then exit 1; fi ;;
 esac"#,
     );
-    let out = driver(dir.path(), VMS[0], TEST).wait_with_output().unwrap();
+    let out = driver(dir.path(), VMS[0], test).wait_with_output().unwrap();
     assert!(
         out.status.success(),
         "{}",
         String::from_utf8_lossy(&out.stdout)
     );
-    let copied = |list: &str| {
+    ["send", "remove"].map(|list| {
         std::fs::read_to_string(dir.path().join(format!("copied.{list}"))).unwrap_or_default()
-    };
+    })
+}
+
+#[test]
+fn the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_again() {
+    if let Some(folder) = folder_of_the_child() {
+        let first = [
+            ("work/readwyn/both.rs", 'a'),
+            ("work/readwyn/only-first.rs", 'b'),
+            ("work/readwyn/same.rs", 'c'),
+        ];
+        let second = [
+            ("work/readwyn/both.rs", 'd'),
+            ("work/readwyn/only-second.rs", 'e'),
+            ("work/readwyn/same.rs", 'c'),
+        ];
+        copy(&folder, &first).unwrap();
+        std::fs::write(folder.join("fails"), "").unwrap();
+        copy(&folder, &second).unwrap_err();
+        std::fs::remove_file(folder.join("fails")).unwrap();
+        copy(&folder, &first).unwrap();
+        return;
+    }
     assert_eq!(
-        copied("send"),
-        "work/readwyn/both.rs\nwork/readwyn/only-first.rs\n"
+        last_copy_of(
+            "the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_again"
+        ),
+        [
+            "work/readwyn/both.rs\nwork/readwyn/only-first.rs\n",
+            r"C:\work\readwyn\only-second.rs"
+        ]
     );
-    assert_eq!(copied("remove"), r"C:\work\readwyn\only-second.rs");
+}
+
+#[test]
+fn a_file_whose_name_changes_only_its_case_stays_in_the_vm() {
+    if let Some(folder) = folder_of_the_child() {
+        for name in ["work/readwyn/Foo.md", "work/readwyn/foo.md"].repeat(2) {
+            copy(&folder, &[(name, 'a')]).unwrap();
+        }
+        return;
+    }
+    assert_eq!(
+        last_copy_of("a_file_whose_name_changes_only_its_case_stays_in_the_vm"),
+        ["work/readwyn/foo.md\n", ""]
+    );
+}
+
+fn attach_the_kobo() {
+    let attached = devices::attach(&Incus::new().unwrap(), &devices::KOBO, &win_vm());
+    assert_eq!(attached, Ok(0));
+}
+
+fn fake_volumes(folder: &Path, push_of_the_image: &str) {
+    std::fs::write(folder.join("kobo.img"), "books").unwrap();
+    fake_incus(
+        folder,
+        &format!(
+            r#"free() {{ ! grep -qx "$1" attached-* 2>/dev/null; }}
+case "$1 $2 $3" in
+"storage volume show") [ -e "volume-$5" ] || {{ echo "Error: not found" >&2; exit 1; }} ;;
+"storage volume create") [ ! -e "volume-$5" ] && echo blank > "volume-$5" ;;
+"storage volume attach") [ ! -e "attached-$6" ] && echo "$5" > "attached-$6" ;;
+"storage volume detach") rm "attached-$6" ;;
+"storage volume delete") free "$5" && rm "volume-$5" ;;
+"storage volume rename") free "$5" && [ ! -e "volume-$6" ] && mv "volume-$5" "volume-$6" ;;
+"storage volume copy") cp "volume-${{4##*/}}" "volume-${{5##*/}}" ;;
+"config device add") : > "plugged-$vm" ;;
+"file push --quiet")
+    case "$5" in
+    *.ps1) cp "$4" "script-$vm" ;;
+    *.img.gz)
+        {push_of_the_image} ;;
+    esac ;;
+"exec fake:$vm --")
+    case "$4" in
+    powershell)
+        if grep -q PhysicalDrive "script-$vm"; then
+            echo whole > "volume-$(cat "attached-$vm")"
+        fi ;;
+    esac ;;
+esac"#
+        ),
+    );
+}
+
+fn volumes(folder: &Path) -> Vec<(String, String)> {
+    let mut volumes: Vec<(String, String)> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().unwrap();
+            let volume = name.strip_prefix("volume-")?.to_owned();
+            Some((volume, std::fs::read_to_string(entry.path()).unwrap()))
+        })
+        .collect();
+    volumes.sort();
+    volumes
+}
+
+fn whole(names: &[&str]) -> Vec<(String, String)> {
+    names
+        .iter()
+        .map(|name| ((*name).to_owned(), "whole\n".to_owned()))
+        .collect()
+}
+
+#[test]
+fn the_kobo_after_a_stopped_upload_of_its_image_is_whole() {
+    const TEST: &str = "the_kobo_after_a_stopped_upload_of_its_image_is_whole";
+    if folder_of_the_child().is_some() {
+        return attach_the_kobo();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_volumes(
+        dir.path(),
+        "if [ ! -e stopped ]; then : > stopped; kill -9 $PPID; fi",
+    );
+    let stopped = driver(dir.path(), VMS[0], TEST).wait_with_output().unwrap();
+    assert!(!stopped.status.success());
+    assert!(!dir.path().join("plugged-readwyn-win-1").exists());
+    let next = driver(dir.path(), VMS[0], TEST).wait_with_output().unwrap();
+    assert!(
+        next.status.success(),
+        "{}",
+        String::from_utf8_lossy(&next.stdout)
+    );
+    assert_eq!(
+        volumes(dir.path()),
+        whole(&["readwyn-kobo-mbr", "readwyn-win-1-kobo"])
+    );
+}
+
+#[test]
+fn the_kobo_of_one_vm_is_whole_while_the_upload_for_the_other_vm_runs() {
+    const TEST: &str = "the_kobo_of_one_vm_is_whole_while_the_upload_for_the_other_vm_runs";
+    if folder_of_the_child().is_some() {
+        return attach_the_kobo();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_volumes(
+        dir.path(),
+        r#"if [ "$vm" = readwyn-win-1 ]; then : > sending-1; wait_for plugged-readwyn-win-2; fi"#,
+    );
+    let first = driver(dir.path(), VMS[0], TEST);
+    while !dir.path().join("sending-1").exists() {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    for child in [driver(dir.path(), VMS[1], TEST), first] {
+        let out = child.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+    assert_eq!(
+        volumes(dir.path()),
+        whole(&[
+            "readwyn-kobo-mbr",
+            "readwyn-win-1-kobo",
+            "readwyn-win-2-kobo"
+        ])
+    );
 }

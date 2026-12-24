@@ -70,6 +70,9 @@ pub fn apply_load(
     backend: Arc<dyn Backend>,
     cx: &mut App,
 ) {
+    if !state.loads_asked.is_latest(counter) {
+        return;
+    }
     state.set_system_fonts(loaded.system);
     state.apply_load(counter, loaded.languages);
     apply(state, backend, cx);
@@ -186,4 +189,5 @@ fn set_fallbacks(state: &LanguagesState, cx: &mut App) {
     GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     drop(applied);
     cx.refresh_windows();
+    crate::shared::publish(crate::shared::Change::ScriptFonts, cx);
 }

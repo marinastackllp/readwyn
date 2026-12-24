@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use gpui::{AnyElement, ElementId, PathPromptOptions, Stateful, deferred};
+use gpui::{AnyElement, Corner, ElementId, PathPromptOptions, Stateful, anchored, deferred};
 use ryn_api::{ReaderStyle, TextSpacing};
 use ryn_view::reader::text::{
     customize_summary, layout_summary, reset_label, size_text, spacing_summary, stepped_size,
@@ -31,14 +31,14 @@ const FONT_CHOICE: usize = 7;
 
 const LABEL_COLUMN: f32 = 88.0;
 const LABEL_GAP: f32 = 10.0;
+const CONTROL_WIDTH: f32 = TEXT_PANEL_WIDTH - 2.0 * PAD - LABEL_COLUMN - LABEL_GAP;
 const SEG_ITEM_PAD: f32 = 11.0;
 const SEG_EDGE: f32 = 2.0;
 const SEG_GAP: f32 = 2.0;
 
 fn seg_fits<T>(t: &Theme, window: &Window, values: &[(T, &str)]) -> bool {
     let count = values.len().max(1) as f32;
-    let room = TEXT_PANEL_WIDTH - 2.0 * PAD - LABEL_COLUMN - LABEL_GAP;
-    let item = (room - 2.0 * SEG_EDGE - (count - 1.0) * SEG_GAP) / count;
+    let item = (CONTROL_WIDTH - 2.0 * SEG_EDGE - (count - 1.0) * SEG_GAP) / count;
     values.iter().all(|(_, label)| {
         ui::text_width(window, label, t.text.body.family, 13.5, 600.) + 2.0 * SEG_ITEM_PAD <= item
     })
@@ -799,7 +799,7 @@ impl ReaderView {
                     text!("reader-text-page-turn"),
                 ))
                 .debug_selector(|| "reader-turn-menu".into())
-                .w_full();
+                .w(px(CONTROL_WIDTH));
             for page_turn in PageTurn::ALL {
                 menu = menu.child(
                     ui::menu_item(
@@ -817,7 +817,15 @@ impl ReaderView {
                     })),
                 );
             }
-            deferred(div().absolute().top(px(36.)).left_0().right_0().child(menu)).with_priority(1)
+            div().absolute().top(px(36.)).left_0().size_0().child(
+                deferred(
+                    anchored()
+                        .anchor(Corner::TopLeft)
+                        .snap_to_window_with_margin(px(8.))
+                        .child(menu),
+                )
+                .with_priority(1),
+            )
         });
         div().relative().child(select).children(menu)
     }

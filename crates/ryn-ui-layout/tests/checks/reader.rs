@@ -54,6 +54,22 @@ fn the_reader_opens_headless() {
 }
 
 #[test]
+fn each_swipe_of_a_touchpad_without_phases_turns_the_page() {
+    let mut cx = TestAppContext::single();
+    let (book, chapter) = book("Middlemarch");
+    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
+    count_until(&view, vcx, "the chapter", |r| r.page_count(0).is_some());
+    for page in [2, 4] {
+        for _ in 0..4 {
+            swipe(vcx, -40.);
+        }
+        let to = read_reader(&view, vcx, |r| r.turn_target().map(|s| s.page));
+        assert_eq!(to, Some(page));
+        vcx.executor().advance_clock(Duration::from_millis(300));
+    }
+}
+
+#[test]
 fn a_long_footnote_stays_in_the_window_and_scrolls() {
     let mut cx = TestAppContext::single();
     let (book, chapter) = book("Middlemarch");

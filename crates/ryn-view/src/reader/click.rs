@@ -9,6 +9,7 @@ pub struct ClickHits {
     pub note_mark: Option<PlacedHighlight>,
     /// `None` if the press is not on a word.
     pub character: Option<u32>,
+    /// `None` if the press is beside the text of its line.
     pub offset: Option<u32>,
     pub link: Option<LinkHit>,
     pub at: (f32, f32),

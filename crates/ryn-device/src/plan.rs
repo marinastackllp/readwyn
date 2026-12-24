@@ -139,7 +139,10 @@ pub fn plan_book(source: &Side, target: &Side) -> Vec<Change> {
             }),
             Some(on_target) => {
                 let note_differs = note(&highlight.note) != note(&on_target.note);
-                let color_differs = highlight.color.is_some() && highlight.color != on_target.color;
+                let color_differs = matches!(
+                    (highlight.color, on_target.color),
+                    (Some(a), Some(b)) if a != b
+                );
                 let text_differs = matches!(
                     (&highlight.text, &on_target.text),
                     (Some(a), Some(b)) if crate::squeeze(a) != crate::squeeze(b)
@@ -215,7 +218,7 @@ fn note(text: &Option<String>) -> Option<&str> {
 }
 
 /// A Kobo stores some times without milliseconds.
-fn second(t: Option<Timestamp>) -> Option<i64> {
+pub fn second(t: Option<Timestamp>) -> Option<i64> {
     t.map(|t| t.0.div_euclid(1000))
 }
 

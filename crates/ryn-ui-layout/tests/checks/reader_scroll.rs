@@ -600,6 +600,42 @@ fn a_selection_in_the_next_chapter_belongs_to_that_chapter() {
 }
 
 #[test]
+fn copy_and_find_take_a_highlight_whose_chapter_is_not_at_the_top_of_the_view() {
+    let mut cx = TestAppContext::single();
+    let highlight = PlacedHighlight {
+        id: "last".into(),
+        start: 5,
+        end: 19,
+        color: HighlightColor::Yellow,
+        note: None,
+    };
+    let chapter = chapter(PROSE, 1, vec![highlight.clone()]);
+    let book = book_of(&chapter, 8);
+    let (view, vcx) = open_reader(&mut cx, fake(), book, chapter, WIDTH, HEIGHT);
+    update_reader(&view, vcx, |r, _, cx| r.go_to(7, highlight.start, cx));
+    rest(vcx);
+    update_reader(&view, vcx, |r, _, cx| {
+        for other in 0..7 {
+            r.model.pages.remove_highlight(other, "last");
+        }
+        r.open_highlight(&highlight, cx);
+    });
+    let (chapter, open) = read_reader(&view, vcx, |r| {
+        (
+            r.model.place.spread.chapter,
+            r.model.marks.popover.is_some(),
+        )
+    });
+    assert!(chapter < 7, "the last chapter is at the top of the view");
+    assert!(open);
+    update_reader(&view, vcx, |r, _, cx| r.copy_selection(cx));
+    let copied = vcx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("discouragement"));
+    update_reader(&view, vcx, |r, _, cx| r.find_selection(cx));
+    assert!(read_reader(&view, vcx, |r| r.find_done("discouragement")));
+}
+
+#[test]
 fn a_right_click_in_another_chapter_takes_its_word_and_not_the_selection() {
     let mut cx = TestAppContext::single();
     let fake = fake();

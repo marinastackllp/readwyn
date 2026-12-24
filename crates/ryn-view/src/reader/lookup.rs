@@ -677,7 +677,11 @@ impl ReaderMarks {
     pub fn select_menu_target(&mut self, target: &MenuTarget) {
         self.selection = match target {
             MenuTarget::Selection(range) => Some(range.clone()),
-            MenuTarget::Highlight { .. } => None,
+            MenuTarget::Highlight { .. } => {
+                // The reply of a new highlight that still waits is stale: it opens no popover.
+                self.highlight_serial += 1;
+                None
+            }
         };
     }
 

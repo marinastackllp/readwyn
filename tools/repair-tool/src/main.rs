@@ -78,6 +78,10 @@ fn command(args: &[String]) -> Result<(), String> {
                     say(&row(&store, &finding)?);
                 }
             }
+            let repo = std::env::current_dir().map_err(|e| e.to_string())?;
+            for line in detect::cut_lines(&repo) {
+                say(&line);
+            }
         }
         "show" => {
             let [id] = args.as_slice() else {

@@ -1042,7 +1042,9 @@ fn a_new_highlight_from_the_keyboard_takes_the_focus_to_its_colours() {
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 40, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
-    let (view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 1280., 800.);
+    let mut backend = two_books();
+    backend.stored_highlights = true;
+    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
     press(vcx, "shift-right");

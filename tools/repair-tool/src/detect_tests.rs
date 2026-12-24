@@ -312,6 +312,71 @@ fn land_check_reads_the_commit_of_a_landed_repair_again() {
 }
 
 #[test]
+fn a_part_whose_result_the_store_did_not_take_stays_a_part_without_a_result() {
+    let (dir, repo, store) = clone_and_store();
+    let (machine, _calls) = closed_machine(dir.path());
+    let broken = store.dir.join("open").join("broken.json");
+    std::fs::write(&broken, "{").expect("broken");
+    let report = run_detect(&repo, &store, &only_macos(), &machine).expect("detect");
+    let part = "macos-clippy macos clippy";
+    assert!(
+        report.lines.iter().any(|l| l.contains(part)),
+        "{:?}",
+        report.lines
+    );
+    let named = |lines: Vec<String>| lines.iter().any(|l| l.contains(part));
+    assert!(named(cut_lines(&repo)));
+    std::fs::remove_file(&broken).expect("remove");
+    run_detect(&repo, &store, &only_macos(), &machine).expect("detect");
+    assert!(named(
+        store
+            .need("detect-run-any-not-run")
+            .expect("finding")
+            .output
+    ));
+    assert!(cut_lines(&repo).is_empty());
+}
+
+#[test]
+fn a_result_that_the_store_refused_is_saved_when_the_store_works_again() {
+    use crate::finding::{Kind, Observation};
+    let (dir, repo, store) = clone_and_store();
+    let mark = dir.path().join("x.running");
+    let part = |name: &str| format!("journeys macos {name}");
+    let recorder = Recorder {
+        store: &store,
+        tree: &repo,
+        commit: "c1",
+        now: "t1".into(),
+        sums: Mutex::default(),
+        mark: Mark::new(mark.clone(), "t1 on c1".into(), vec![part("a"), part("b")]),
+        unsaved: Mutex::default(),
+    };
+    let fault = |name: &str| Outcome {
+        found: vec![Observation::new(
+            "journeys",
+            Kind::Fault,
+            "macos",
+            name,
+            "x",
+        )],
+        ..Outcome::default()
+    };
+    let broken = store.dir.join("open").join("broken.json");
+    std::fs::write(&broken, "{").expect("broken");
+    recorder.end(&[part("a")], fault("a"));
+    recorder.end(&[part("a"), part("b")], fault("b"));
+    assert_eq!(recorder.mark.finish(), [part("a"), part("b")]);
+    std::fs::remove_file(&broken).expect("remove");
+    recorder.save_again();
+    for id in ["journeys-a-macos", "journeys-b-macos"] {
+        assert_eq!(store.need(id).expect("saved").found, 1, "{id}");
+    }
+    assert!(recorder.mark.finish().is_empty());
+    assert!(!mark.exists());
+}
+
+#[test]
 fn a_repair_fails_only_if_a_fetch_shows_that_main_does_not_hold_its_landing() {
     use crate::finding::State;
     let (dir, repo, store) = clone_and_store();

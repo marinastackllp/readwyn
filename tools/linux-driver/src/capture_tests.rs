@@ -1,3 +1,6 @@
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
+
 use super::*;
 
 #[test]
@@ -59,8 +62,41 @@ fn a_screen_name_with_a_colon_keeps_it_in_the_file_stem() {
 }
 
 #[test]
-fn a_capture_makes_at_most_five_attempts() {
-    assert_eq!(ATTEMPTS, 5);
+fn a_capture_goes_on_until_no_screen_of_the_default_list_is_pending() {
+    let Some(root) = ryn_test_rules::tree::source_tree() else {
+        return;
+    };
+    let script = std::fs::read_to_string(root.join("tools/readwyn-vm")).unwrap();
+    let screens = default_screens(&script).unwrap();
+    let themes = vec!["light".to_owned(), "dark".to_owned()];
+    let done = RefCell::new(HashSet::new());
+    let left = in_attempts(
+        || pending(&themes, &screens, |stem| done.borrow().contains(stem)),
+        |_, pairs| {
+            let session = pairs.iter().take(40).map(|pair| pair.replacen(':', "-", 1));
+            done.borrow_mut().extend(session);
+            Ok(Some(2))
+        },
+    );
+    assert_eq!(left.map(|pairs| pairs.len()), Ok(0));
+}
+
+#[test]
+fn a_capture_stops_after_five_attempts_in_a_row_without_a_new_screen() {
+    let mut runs = Vec::new();
+    let done = Cell::new(0);
+    let left = in_attempts(
+        || (done.get()..3).map(|n| n.to_string()).collect(),
+        |attempt, _| {
+            runs.push(attempt);
+            if attempt == 2 {
+                done.set(1);
+            }
+            Ok(Some(1))
+        },
+    );
+    assert_eq!(left, Ok(vec!["1".to_owned(), "2".to_owned()]));
+    assert_eq!(runs, (0..8).collect::<Vec<_>>());
 }
 
 #[test]

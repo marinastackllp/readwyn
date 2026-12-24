@@ -30,6 +30,7 @@ pub enum Change {
     Services,
     Library3d(ryn_api::Library3dSettings),
     NoteNotStored(String),
+    ScriptFonts,
 }
 
 #[derive(Default)]

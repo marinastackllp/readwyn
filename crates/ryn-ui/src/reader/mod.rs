@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, App, Context, Div, EventEmitter, FocusHandle, Focusable, Hsla, KeyBinding,
     ListAlignment, ListState, MouseButton, MouseDownEvent, ObjectFit, RenderImage, ScrollDelta,
     ScrollHandle, ScrollWheelEvent, SharedString, Stateful, TouchPhase, Window, actions, div,
-    image_cache, img, linear_color_stop, linear_gradient, prelude::*, px, retain_all,
+    image_cache, img, linear_color_stop, linear_gradient, prelude::*, px,
 };
 use ryn_api::{
     ApiResult, Backend, BookId, HighlightColor, LibraryId, PageTheme, PageTurn, ReaderBook,
@@ -50,6 +50,7 @@ pub mod text;
 pub use desk::{ListenMenu, ReaderFindUi, ReaderNote, ReaderPanels, ReaderPointer, ReaderPopovers};
 pub use pause::PLACE_PAUSE;
 pub(crate) use place::pending_close;
+pub(crate) use pointer::scroll_step;
 pub use ryn_view::reader::TURN_BUTTONS_WIDTH;
 pub use ryn_view::reader::geometry::{
     COMIC_FOOTER_HEIGHT, CONTENTS_WIDTH, FOOTER_HEIGHT, Geometry, TOOLBAR_HEIGHT, TWO_PAGE_WIDTH,
@@ -261,6 +262,7 @@ struct Press {
     offset: Option<u32>,
     /// `None` if the pointer is not on a word.
     character: Option<u32>,
+    in_line: bool,
     serial: u64,
     moved: bool,
     pointer: gpui::Point<gpui::Pixels>,
@@ -279,7 +281,7 @@ const COUNT_PAUSE: Duration = Duration::from_millis(4);
 const LOAD_RETRY: Duration = Duration::from_secs(5);
 const COLUMN_REST: Duration = Duration::from_millis(400);
 /// Enough for a view and the views next to it.
-const COLUMN_IMAGES: usize = 24;
+const KEPT_IMAGES: usize = 24;
 
 pub struct ReaderView {
     backend: Arc<dyn Backend>,
@@ -422,7 +424,7 @@ impl ReaderView {
             focus,
             theme: theme::Theme::default_theme(),
             paint: ReaderPaint {
-                column_images: crate::images::RecentImages::with_keep(cx, COLUMN_IMAGES),
+                images: crate::images::RecentImages::with_keep(cx, KEPT_IMAGES),
                 sheets: None,
                 stale_pictures: Vec::new(),
                 pictures: Arc::new(snapshot::Pictures::default()),
@@ -713,6 +715,10 @@ impl ReaderView {
         self.theme
     }
 
+    pub fn kept_images(&self, cx: &gpui::App) -> usize {
+        self.paint.images.read(cx).len()
+    }
+
     pub fn spacing(&self) -> Spacing {
         Spacing {
             letter: self.model.doc.settings.letter_spacing.letter_em(),
@@ -834,7 +840,7 @@ impl Render for ReaderView {
                     .then(full_screen::hidden_pointer),
             );
         // GPUI's app-wide image cache keeps every image, in memory and on the GPU, for good.
-        image_cache(retain_all("reader-pictures"))
+        image_cache(self.paint.images.clone())
             .size_full()
             .child(reader)
     }

@@ -137,12 +137,9 @@ impl SettingsWindow {
                     .build(t)
                     .min_w(px(84.))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.call(
-                            None,
-                            cx,
-                            settings_actions::stop_materials,
-                            |view, (), cx| view.load_materials(cx),
-                        );
+                        this.change(cx, settings_actions::stop_materials, |view, (), cx| {
+                            view.load_materials(cx)
+                        });
                     })),
                 ),
             MaterialsLine::None(text) => div().child(text),
@@ -176,15 +173,14 @@ impl SettingsWindow {
             self.load_library3d(cx);
             return;
         }
-        self.note_applied();
         self.state.apply_library3d(settings.clone());
         shared::publish(Change::Library3d(settings.clone()), cx);
         let turn = shared::store_orders(cx).library3d.next();
-        self.call(
-            None,
+        self.save(
+            turn,
             cx,
-            move |backend| turn.store(|| settings_actions::set_library3d(backend, &settings)),
-            |_, (), _| {},
+            move |backend| settings_actions::set_library3d(backend, &settings),
+            |_, _| {},
         );
         cx.notify();
     }

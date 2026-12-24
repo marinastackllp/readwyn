@@ -3,8 +3,19 @@ use std::path::Path;
 use std::process::Command;
 
 use super::*;
+use crate::cut::Joined;
 use crate::detectors::tests::context;
 use crate::finding::Observation;
+
+fn macos(context: &Context, host_full: Option<&str>) -> Outcome {
+    macos_within(context, host_full, MACOS_TIME)
+}
+
+fn macos_within(context: &Context, host_full: Option<&str>, total: Duration) -> Outcome {
+    let all = Joined::default();
+    super::macos_within(context, host_full, total, &all);
+    all.outcome()
+}
 
 fn stand_in(dir: &Path, claim: &str) -> String {
     let fake = dir.join("dc-lease");
@@ -1277,4 +1288,50 @@ fn the_time_of_the_macos_journeys_grows_with_their_number_and_ends_no_journey_ea
     }
     assert!(journeys_limit(16, wait) > journeys_limit(15, wait));
     assert!(journeys_limit(14, Duration::ZERO) > Duration::from_secs(14 * 20 * 60));
+}
+
+#[test]
+fn a_run_counts_a_full_disk_one_time_and_passes_it_only_if_no_part_found_it_full() {
+    let full = || Outcome {
+        found: vec![Observation::new(DISK.0, Kind::NotRun, "macos", DISK.1, "x")],
+        ..Outcome::default()
+    };
+    let enough = || Outcome {
+        passed: vec![Pass::these(DISK.0, "macos", vec![DISK.1.into()])],
+        ..Outcome::default()
+    };
+    let run = |parts: [Outcome; 3]| {
+        let mut disk = Earlier::default();
+        let mut found = 0;
+        for mut part in parts {
+            disk.take(&mut part);
+            assert!(part.passed.is_empty(), "a pass waits for the last part");
+            found += part.found.len();
+        }
+        (found, disk.disk_pass().is_some())
+    };
+    assert_eq!(run([full(), enough(), full()]), (1, false));
+    assert_eq!(run([enough(), enough(), enough()]), (0, true));
+}
+
+#[test]
+fn a_test_that_failed_in_a_group_does_not_pass_by_its_name_in_a_later_group() {
+    let log = |result: &str, end: &str| {
+        format!(
+            "     Running tests/checks.rs (target/debug/deps/checks-0123abcd)\nrunning 1 test\n\
+             test a ... {result}\ntest result: {end}\n"
+        )
+    };
+    let failed = log("FAILED", "FAILED. 0 passed; 1 failed");
+    let mut first = test_results("x", "core/run", &failed, 101, &[]);
+    let mut second = test_results("x", "3d/run", &log("ok", "ok. 1 passed; 0 failed"), 0, &[]);
+    assert_eq!(first.found[0].name, "checks a");
+    let mut earlier = Earlier::default();
+    earlier.take(&mut first);
+    earlier.take(&mut second);
+    assert_eq!(first.found.len(), 1);
+    assert_eq!(
+        second.passed,
+        [Pass::these("macos-tests", "macos", vec!["3d/run".into()])]
+    );
 }

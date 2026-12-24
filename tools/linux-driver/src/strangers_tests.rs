@@ -575,6 +575,40 @@ fn a_round_stops_before_the_next_code_after_a_close() {
 }
 
 #[cfg(unix)]
+#[test]
+fn a_round_with_an_invalid_code_starts_no_stranger() {
+    let dir = closed_dir("invalid-code");
+    let program = dir.join("dc-lease");
+    ryn_test_rules::script::write(
+        &program,
+        &format!(
+            "#!/bin/sh\necho \"$1\" >> '{}'\n",
+            dir.join("calls").display()
+        ),
+    );
+    let round = folder(&dir).join("rounds").join("r1");
+    std::fs::create_dir_all(&round).unwrap();
+    std::fs::write(round.join("pool"), "1\n").unwrap();
+    for (code, reason) in [
+        ("r1_b", "letters, digits, and dashes"),
+        ("r1-adding-books-and-calibre", "24"),
+    ] {
+        std::fs::write(round.join("order.txt"), format!("r1-a\n{code}\n")).unwrap();
+        let error = round_with(
+            &Leases::of(Some(program.display().to_string())),
+            &config_in(&dir),
+            "r1",
+            Duration::ZERO,
+            Duration::from_millis(10),
+        )
+        .unwrap_err();
+        assert!(error.contains(code) && error.contains(reason), "{error}");
+        assert_eq!(calls_in(&dir), [""; 0], "{code}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
 const AGAIN: &str = "STRANGERS_TEST_FOLDER";
 
 #[cfg(unix)]

@@ -7,7 +7,8 @@ use ryn_api::{
     BookId, LibraryId, SyncAction, SyncChoices, SyncDirection, SyncItem, SyncPreview, Timestamp,
 };
 use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, add_word, write_device};
-use support::Env;
+use ryn_store::StepClock;
+use support::{Env, START};
 
 const DUNE: BookId = BookId(1);
 const CHILDREN: BookId = BookId(2);
@@ -461,4 +462,47 @@ fn unchecked_word_rows_change_nothing() {
         )
         .unwrap();
     assert!(my_words(&env).is_empty());
+}
+
+#[test]
+fn a_word_that_went_to_the_device_does_not_come_back_as_a_change() {
+    let env = Env::with_clock(StepClock::at(START + 500, 1000));
+    let lib = env.imported();
+    kobo(&env, &[]);
+    save_at(&env, &lib, "forlornness", DUNE);
+    env.sync(&lib, SyncDirection::ToDevice);
+    assert_eq!(word_list(&env), [listed("forlornness", DUNE_PATH, "-en")]);
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    assert_eq!(word_rows(&preview, true), []);
+}
+
+#[test]
+fn a_word_of_a_store_book_does_not_say_that_the_book_is_gone_from_the_device() {
+    const STORE_ID: &str = "3f6c1a52-8a0e-4d0b-9b61-5a0c7e1d2f34";
+    let env = Env::new();
+    let lib = env.imported();
+    kobo(&env, &[]);
+    rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite"))
+        .unwrap()
+        .execute(
+            "INSERT INTO content (ContentID, ContentType, MimeType, Title, ___UserID)
+             VALUES (?1, 6, 'application/x-kobo-epub+zip', 'Piranesi', 'user')",
+            [STORE_ID],
+        )
+        .unwrap();
+    add_word(
+        &env.kobo(),
+        "labyrinth",
+        STORE_ID,
+        "-en",
+        "2026-01-12T09:00:00Z",
+    );
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    assert_eq!(
+        left_out(&preview),
+        [(
+            "labyrinth".to_owned(),
+            "Its book, “Piranesi”, has no file on the device that Readwyn can read.".to_owned()
+        )]
+    );
 }

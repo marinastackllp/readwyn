@@ -1,6 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use crate::finding::{Answer, Attempt, Cause, Decision, Finding, Kind, Observation, State};
 
@@ -126,6 +127,26 @@ const OWNER_DECIDES: [&str; 1] = ["co-change"];
 
 pub struct Store {
     pub dir: PathBuf,
+    refused: Mutex<Refused>,
+}
+
+/// What a refused `record` wrote: its retry reports `tally`, and does not count `counted` again.
+#[derive(Default)]
+struct Refused {
+    tally: Tally,
+    counted: Vec<Counted>,
+}
+
+struct Counted {
+    main: String,
+    now: String,
+    seen: Observation,
+}
+
+impl Counted {
+    fn is(&self, run: &Run, seen: &Observation) -> bool {
+        self.main == run.main && self.now == run.now && self.seen == *seen
+    }
 }
 
 impl Store {
@@ -134,9 +155,14 @@ impl Store {
             let path = dir.join(folder);
             std::fs::create_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
-        Ok(Store {
+        Ok(Store::at(dir))
+    }
+
+    pub(crate) fn at(dir: &Path) -> Store {
+        Store {
             dir: dir.to_owned(),
-        })
+            refused: Mutex::default(),
+        }
     }
 
     pub fn lock(&self) -> Result<File, String> {
@@ -195,6 +221,23 @@ impl Store {
         Ok(())
     }
 
+    /// A save can write the record and then fail at the removal of the record in the old folder.
+    fn save_kept(&self, finding: &Finding, tally: Tally) -> (Result<(), String>, bool) {
+        let saved = self.save(finding);
+        let written =
+            saved.is_ok() || self.get(&finding.id).ok().flatten().as_ref() == Some(finding);
+        if written {
+            self.refused().tally.extend(tally);
+        }
+        (saved, written)
+    }
+
+    fn refused(&self) -> std::sync::MutexGuard<'_, Refused> {
+        self.refused.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The caller can record a run again after an error.
+    ///
     /// `contains(landing, main)` is true if the commit `main` holds the commit `landing`. `main`
     /// is the commit of the run or `MAIN`.
     pub fn record(
@@ -202,13 +245,20 @@ impl Store {
         run: &Run,
         contains: &dyn Fn(&str, &str) -> bool,
     ) -> Result<Tally, String> {
-        let mut tally = Tally::default();
         let mut found: BTreeMap<String, &Observation> = BTreeMap::new();
         for seen in &run.found {
             found.insert(seen.id(), seen);
         }
         for (id, seen) in &found {
-            let finding = match self.get(id)? {
+            let mut tally = Tally::default();
+            let old = self.get(id)?;
+            if let Some(old) = &old
+                && self.refused().counted.iter().any(|c| c.is(run, seen))
+            {
+                self.save(old)?;
+                continue;
+            }
+            let finding = match old {
                 None => {
                     tally.new.push(id.clone());
                     new_finding(id, seen, run)
@@ -229,15 +279,31 @@ impl Store {
                     finding
                 }
             };
-            self.save(&finding)?;
+            let (saved, written) = self.save_kept(&finding, tally);
+            if written {
+                self.refused().counted.push(Counted {
+                    main: run.main.clone(),
+                    now: run.now.clone(),
+                    seen: (*seen).clone(),
+                });
+            }
+            saved?;
         }
+        let mut seen = BTreeSet::new();
         for mut finding in self.all()? {
-            if found.contains_key(&finding.id)
-                || finding.state.folder() == "closed"
-                || !run.passed.iter().any(|p| p.holds(&finding))
-            {
+            if found.contains_key(&finding.id) || !run.passed.iter().any(|p| p.holds(&finding)) {
                 continue;
             }
+            // A stop in a save can leave a finding in two folders: the save of the record that
+            // `get` reads removes the other one.
+            if !seen.insert(finding.id.clone()) {
+                self.save(&self.need(&finding.id)?)?;
+                continue;
+            }
+            if finding.state.folder() == "closed" {
+                continue;
+            }
+            let mut tally = Tally::default();
             if passed(&mut finding, run, contains) {
                 tally.confirmed.push(finding.id.clone());
                 if let Some(carrier) = finding.carried_by() {
@@ -246,9 +312,13 @@ impl Store {
                         .push(format!("{} (carried by {carrier})", finding.id));
                 }
             }
-            self.save(&finding)?;
+            self.save_kept(&finding, tally).0?;
         }
-        Ok(tally)
+        let mut refused = self.refused();
+        refused
+            .counted
+            .retain(|c| !run.found.iter().any(|seen| c.is(run, seen)));
+        Ok(std::mem::take(&mut refused.tally))
     }
 
     pub fn need(&self, id: &str) -> Result<Finding, String> {
