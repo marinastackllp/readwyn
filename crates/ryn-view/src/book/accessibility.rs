@@ -293,7 +293,7 @@ fn conformance(a: &BookAccessibility) -> Group {
     }
     // The book file chooses the address, so only a web address opens.
     if let Some(report) = a.certifier_report.as_ref().filter(|r| is_web_address(r)) {
-        details.push(Line::Report(report.clone()));
+        details.push(Line::Report(ryn_api::encoded_web_address(report)));
     }
     Group {
         kind: GroupKind::Conformance,

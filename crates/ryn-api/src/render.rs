@@ -1,7 +1,9 @@
+use std::fmt::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use url::{Position, Url};
 
 use crate::HighlightColor;
 
@@ -153,6 +155,32 @@ pub fn web_link_address(href: &str) -> Option<&str> {
         _ => return None,
     };
     (!rest.is_empty()).then_some(address)
+}
+
+/// macOS before version 14 opens nothing for an address with a character that RFC 3986 forbids.
+/// `Url` keeps some of them, for example `|`.
+pub fn encoded_web_address(address: &str) -> String {
+    let Ok(url) = Url::parse(address) else {
+        return address.to_owned();
+    };
+    let mut out = url[..Position::BeforePath].to_owned();
+    let rest = url[Position::BeforePath..].as_bytes();
+    let mut in_fragment = false;
+    for (at, byte) in rest.iter().enumerate() {
+        let legal = match byte {
+            b'%' => rest
+                .get(at + 1..at + 3)
+                .is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit)),
+            b'#' => !std::mem::replace(&mut in_fragment, true),
+            _ => byte.is_ascii_alphanumeric() || b"-._~:/?@!$&'()*+,;=".contains(byte),
+        };
+        if legal {
+            out.push(char::from(*byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
 }
 
 /// The characters of `text` are the characters of the canonical text of the chapter from `start`
