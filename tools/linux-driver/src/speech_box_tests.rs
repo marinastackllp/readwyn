@@ -6,7 +6,7 @@ const INCUS: &str = r#"#!/bin/bash
 root=$RYN_SPEECH_BOX_TEST_ROOT
 in_root() {
     local text=$1
-    for folder in opt/robots var/lib/robots mnt work; do
+    for folder in home run/user opt/robots var/lib/robots mnt work; do
         text=${text//\/$folder\//$root/$folder/}
     done
     printf '%s' "$text"
@@ -30,6 +30,11 @@ exec*)
         echo "Error: unexpected EOF" >&2
         exit 1
     fi
+    if [[ -e $root/unanswered && $script == *speech-seat.sh* ]]; then
+        rm "$root/unanswered"
+        bash -c "$script" >/dev/null
+        exit 0
+    fi
     if [[ $script == *incus_kobo--upload* ]]; then
         echo /dev/sdz
         exit
@@ -42,7 +47,7 @@ exec*)
     mkdir -p "$(dirname "$file")"
     in_root "$(cat)" >"$file"
     ;;
-list*) echo '[{"name": "box", "status": "Running"}]' ;;
+list*) echo '[{"name": "box", "status": "Running"}, {"name": "vm", "status": "Running"}]' ;;
 "config device")
     if [[ $3 == add ]]; then
         [[ ! -e $root/attached ]] && echo "$*" >"$root/attached"
@@ -361,6 +366,101 @@ fn a_kobo_volume_exists_only_after_the_whole_copy_of_its_image() {
             assert_eq!(kobo_volume(seats), Ok(()));
             let volume = std::fs::read_to_string(root.join("volumes/readwyn-kobo"));
             assert_eq!(volume.ok().as_deref(), Some("whole\n"));
+        },
+    );
+}
+
+fn seat_one(root: &Path, seats: &Seats) {
+    let bus = root.join("run/user/2001/bus");
+    for folder in [
+        "home/robot1",
+        "run/user/2001",
+        "var/lib/robots/homes/base/robot1",
+    ] {
+        std::fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    drop(std::os::unix::net::UnixListener::bind(bus).unwrap());
+    for name in ["sleep", "chown", "xset", "rsync", "pkill"] {
+        write_tool(root, name, "#!/bin/bash\n");
+    }
+    write_tool(root, "runuser", "#!/bin/bash\nshift 3\nexec \"$@\"\n");
+    write_tool(
+        root,
+        "pgrep",
+        "#!/bin/bash\n[[ -e $RYN_SPEECH_BOX_TEST_ROOT/app ]]\n",
+    );
+    write_tool(
+        root,
+        "systemctl",
+        "#!/bin/bash\n[[ $* != *\"start robot-orca\"* ]] ||\n\
+         echo \"SPEECH OUTPUT: 'Screen reader on.'\" >>\"$HOME/orca-debug.txt\"\n",
+    );
+    write_tool(
+        root,
+        "systemd-run",
+        "#!/bin/bash\ntouch \"$RYN_SPEECH_BOX_TEST_ROOT/app\"\n\
+         echo \"SPEECH OUTPUT: 'Readwyn frame'\" >>\"$HOME/orca-debug.txt\"\n",
+    );
+    write_tool(
+        root,
+        "xdotool",
+        "#!/bin/bash\nroot=$RYN_SPEECH_BOX_TEST_ROOT\n\
+         [[ $1 == getwindowfocus ]] && echo 1\n[[ $1 == key || $1 == type ]] || exit 0\n\
+         echo \"${!#}\" >>\"$root/pressed\"\n[[ ! -e $root/crash ]] || rm -f \"$root/app\"\n\
+         [[ ${!#} != KP_Enter || -e $root/stall ]] ||\n\
+         echo \"SPEECH OUTPUT: 'Page 1 of 32'\" >>\"$HOME/orca-debug.txt\"\n",
+    );
+    std::fs::create_dir_all(root.join("var/lib/robots/bin")).unwrap();
+    ryn_test_rules::script::write(
+        &root.join("var/lib/robots/bin/ryn-check"),
+        "#!/bin/bash\necho '{\"ok\": []}'\n",
+    );
+    push_text(seats, SEAT, SEAT_SCRIPT).unwrap();
+}
+
+#[test]
+fn a_step_hears_orca_after_a_cut_answer_and_presses_its_keys_once() {
+    in_a_fake_box(
+        "a_step_hears_orca_after_a_cut_answer_and_presses_its_keys_once",
+        |root, seats| {
+            seat_one(root, seats);
+            let debug = root.join("home/robot1/orca-debug.txt");
+            let tab = || "Tab".to_owned();
+            let mut started = Started {
+                token: "run/check".to_owned(),
+                steps: 0,
+                from: 0,
+                transcript: root.join("transcript.md"),
+            };
+            for action in [
+                checks::Action::Key(vec![tab()]),
+                checks::Action::Type(tab()),
+                checks::Action::Wait(1),
+                checks::Action::Seek {
+                    key: tab(),
+                    to: "Reading".to_owned(),
+                    max: 1,
+                },
+            ] {
+                started.from = 0;
+                std::fs::write(&debug, "").unwrap();
+                assert_eq!(send(seats, 1, &mut started, &action), Ok(Vec::new()));
+                std::fs::write(&debug, "SPEECH OUTPUT: 'Reading the device'\n").unwrap();
+                std::fs::write(root.join("unanswered"), "").unwrap();
+                assert_eq!(
+                    send(seats, 1, &mut started, &action),
+                    Ok(vec!["Reading the device".to_owned()]),
+                    "{action:?}"
+                );
+                assert_eq!(started.from, 1, "{action:?}");
+            }
+            std::fs::write(root.join("unanswered"), "").unwrap();
+            assert_eq!(
+                speech_after(seats, 1, 0),
+                Ok((vec!["Reading the device".to_owned()], 1))
+            );
+            let pressed = std::fs::read_to_string(root.join("pressed")).unwrap();
+            assert_eq!(pressed, "Tab\n".repeat(6));
         },
     );
 }

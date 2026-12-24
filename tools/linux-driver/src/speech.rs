@@ -35,6 +35,7 @@ const STATE_DIR: &str = "target/speech";
 const STAGE: &str = "/tmp/speech-share";
 const SETUP: &str = include_str!("../guest/speech-setup.sh");
 const SEAT: &str = include_str!("../guest/speech-seat.sh");
+const SPEECH_END: &str = "SEAT: end of the speech\n";
 const HOMES: &str = include_str!("../guest/speech-homes.sh");
 const SEAT_SCRIPT: &str = "/var/lib/robots/speech-seat.sh";
 const HOMES_SCRIPT: &str = "/var/lib/robots/speech-homes.sh";
@@ -101,18 +102,32 @@ impl Seats {
 
     /// A connection that the server cut can end with status 0 and no output, so the command runs
     /// again.
-    fn check_json(&self, seat: u32, words: &[&str]) -> Result<Value> {
-        let mut args = vec!["check"];
-        args.extend_from_slice(words);
+    fn answer<T>(&self, seat: u32, words: &[&str], read: impl Fn(&str) -> Result<T>) -> Result<T> {
         let mut last = String::new();
         for _ in 0..3 {
-            let out = self.seat(seat, &args)?;
-            match serde_json::from_str(out.trim()) {
+            match read(&self.seat(seat, words)?) {
                 Ok(value) => return Ok(value),
-                Err(e) => last = format!("ryn-check {}: {e}", words.join(" ")),
+                Err(e) => last = e,
             }
         }
         Err(last)
+    }
+
+    fn check_json(&self, seat: u32, words: &[&str]) -> Result<Value> {
+        let mut args = vec!["check"];
+        args.extend_from_slice(words);
+        self.answer(seat, &args, |out| {
+            serde_json::from_str(out.trim())
+                .map_err(|e| format!("ryn-check {}: {e}", words.join(" ")))
+        })
+    }
+
+    fn speech(&self, seat: u32, words: &[&str]) -> Result<String> {
+        self.answer(seat, words, |out| {
+            out.strip_suffix(SPEECH_END)
+                .map(str::to_owned)
+                .ok_or_else(|| format!("the speech of `{}` has no end", words.join(" ")))
+        })
     }
 
     fn tasks(&self) -> Result<Vec<Task>> {
@@ -123,8 +138,8 @@ impl Seats {
     }
 }
 
-/// True if the command can run twice with the same effect. A key, a text, and a wait carry the
-/// token of their step, and the seat sends them once.
+/// True if the command can run twice with the same effect. A key and a text carry the token of
+/// their step, and the seat sends them once.
 pub fn repeatable(words: &[&str]) -> bool {
     match words.first().copied() {
         Some(
@@ -1187,7 +1202,7 @@ fn begin(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Result<S
 }
 
 fn speech_after(seats: &Seats, seat: u32, from: u64) -> Result<(Vec<String>, u64)> {
-    let out = seats.seat(seat, &["speech", &from.to_string()])?;
+    let out = seats.speech(seat, &["speech", &from.to_string()])?;
     let lines = out.lines().count() as u64;
     Ok((log::texts(&out), from + lines))
 }
@@ -1218,16 +1233,16 @@ fn send(
             let mut args = vec!["key", token.as_str(), from.as_str()];
             args.extend(keys.iter().map(String::as_str));
             (
-                seats.seat(seat, &args)?,
+                seats.speech(seat, &args)?,
                 format!("Keys: `{}`", keys.join("` `")),
             )
         }
         checks::Action::Type(text) => (
-            seats.seat(seat, &["type", &token, &from, text])?,
+            seats.speech(seat, &["type", &token, &from, text])?,
             format!("Typed: `{text}`"),
         ),
         checks::Action::Wait(seconds) => (
-            seats.seat(seat, &["wait", &token, &from, &seconds.to_string()])?,
+            seats.speech(seat, &["wait", &from, &seconds.to_string()])?,
             format!("Waited {seconds} s"),
         ),
         checks::Action::Seek { key, to, max } => {
@@ -1260,7 +1275,7 @@ fn seek(
         presses += 1;
         let press = format!("{token}.{presses}");
         let from = started.from.to_string();
-        let out = seats.seat(seat, &["key", &press, &from, key])?;
+        let out = seats.speech(seat, &["key", &press, &from, key])?;
         started.from += out.lines().count() as u64;
         let texts = log::texts(&out);
         let done = checks::found(to, &texts);

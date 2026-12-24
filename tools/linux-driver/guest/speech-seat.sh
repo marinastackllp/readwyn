@@ -80,6 +80,7 @@ orca_spoke() {
 
 speech_from() {
     grep -a -e 'SPEECH OUTPUT:' -e 'DEFAULT: SAY ALL:' "$debug" 2>/dev/null | tail -n +$(($1 + 1)) || true
+    echo "SEAT: end of the speech"
 }
 
 first_time() {
@@ -208,9 +209,9 @@ type)
     speech_from "$2"
     ;;
 wait)
-    first_time "$1" && sleep "$3"
+    sleep "$2"
     settle 1000 4000
-    speech_from "$2"
+    speech_from "$1"
     ;;
 speech)
     speech_from "$1"
