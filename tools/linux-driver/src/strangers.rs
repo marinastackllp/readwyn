@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::incus::{Incus, Result};
+use crate::incus::{Incus, Lost, Result, dropped};
 use crate::{BIN_DIR, Config, User, session_ready, shell};
 use input::Action;
 use ryn_incus::{Drive, again};
@@ -181,8 +181,7 @@ pub fn run(config: &Config, args: &[String]) -> Result<i32> {
         ["seat", code, out] => seat(&leases, &base, code, Path::new(out)).map(|_| 0),
         ["shot", code, path] => {
             valid_code(code)?;
-            let seat =
-                read_seat(&base.repo, code).ok_or_else(|| format!("{code} has no seat file"))?;
+            let seat = seat_in_use(&base.repo, code)?;
             if seat.kind != Kind::Linux {
                 return Err(format!("{code} is not a Linux seat"));
             }
@@ -346,6 +345,21 @@ fn image(incus: &Incus, base: &Config) -> Result<()> {
 }
 
 fn image_pool(leases: &Leases, incus: &Incus, base: &Config) -> Result<i32> {
+    image_pool_after(leases, base, || build(incus, base))
+}
+
+fn image_pool_after(
+    leases: &Leases,
+    base: &Config,
+    build: impl FnOnce() -> Result<i32>,
+) -> Result<i32> {
+    let lock = image_lock(&base.repo)?;
+    if lock.try_lock().is_err() {
+        return Err(
+            "another `strangers image` runs in this checkout, or a seat starts: try again later"
+                .into(),
+        );
+    }
     let seated = reserved_codes(&base.repo);
     if !seated.is_empty() {
         return Err(format!(
@@ -353,7 +367,7 @@ fn image_pool(leases: &Leases, incus: &Incus, base: &Config) -> Result<i32> {
             seated.join(", ")
         ));
     }
-    let code = build(incus, base)?;
+    let code = build()?;
     if code != 0 {
         return Ok(code);
     }
@@ -454,6 +468,13 @@ fn reservation(repo: &Path, index: usize) -> PathBuf {
         .join(format!("{}.code", holder_name(index)))
 }
 
+fn image_lock(repo: &Path) -> Result<std::fs::File> {
+    let dir = folder(repo).join("holders");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let file = dir.join("image.lock");
+    std::fs::File::create(&file).map_err(|e| format!("{}: {e}", file.display()))
+}
+
 fn reservations(repo: &Path) -> Vec<Option<String>> {
     (0..HOLDERS)
         .map(|i| {
@@ -464,7 +485,6 @@ fn reservations(repo: &Path) -> Vec<Option<String>> {
         .collect()
 }
 
-/// An empty reservation is taken: another seat writes it now.
 pub fn holder_for(code: &str, taken: &[Option<String>]) -> Option<usize> {
     taken
         .iter()
@@ -473,8 +493,13 @@ pub fn holder_for(code: &str, taken: &[Option<String>]) -> Option<usize> {
 }
 
 pub fn reserve(repo: &Path, code: &str) -> Result<String> {
-    let dir = folder(repo).join("holders");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    if let Some(holder) = reserved_holder(repo, code) {
+        return Ok(holder);
+    }
+    let lock = image_lock(repo)?;
+    if lock.try_lock_shared().is_err() {
+        return Err("`strangers image` makes the VMs again: wait for its end".into());
+    }
     for _ in 0..=HOLDERS {
         let taken = reservations(repo);
         let index = holder_for(code, &taken).ok_or_else(|| {
@@ -484,17 +509,8 @@ pub fn reserve(repo: &Path, code: &str) -> Result<String> {
             return Ok(holder_name(index));
         }
         let file = reservation(repo, index);
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&file)
-        {
-            Ok(mut handle) => {
-                handle
-                    .write_all(code.as_bytes())
-                    .map_err(|e| format!("{}: {e}", file.display()))?;
-                return Ok(holder_name(index));
-            }
+        match ryn_api::fs_temp::write_new(&file, code.as_bytes()) {
+            Ok(()) => return Ok(holder_name(index)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(format!("{}: {e}", file.display())),
         }
@@ -890,6 +906,14 @@ fn read_seat(repo: &Path, code: &str) -> Option<SeatFile> {
         .and_then(|bytes| seat_file::parse(&bytes).ok())
 }
 
+fn seat_in_use(repo: &Path, code: &str) -> Result<SeatFile> {
+    let seat = read_seat(repo, code).ok_or_else(|| format!("{code} has no seat file"))?;
+    if seat.freed {
+        return Err(format!("the seat of {code} is freed"));
+    }
+    Ok(seat)
+}
+
 const WINDOWS_DRIVER: &str = "tools/readwyn-windows";
 
 /// The wrapper builds. A tree that does not compile while a stranger works must not stop the
@@ -909,6 +933,10 @@ fn windows_driver(repo: &Path) -> PathBuf {
 fn free_seat(leases: &Leases, base: &Config, code: &str) -> Result<i32> {
     valid_code(code)?;
     match read_seat(&base.repo, code) {
+        Some(seat) if seat.kind == Kind::Windows && seat.freed => {
+            println!("the seat of {code} is freed");
+            Ok(0)
+        }
         Some(seat) if seat.kind == Kind::Windows => {
             let mut command = Command::new(windows_driver(&base.repo));
             command
@@ -1089,12 +1117,9 @@ fn agent_of_seat(
     code: &str,
 ) -> Result<i32> {
     valid_code(code)?;
-    let seat = read_seat(&base.repo, code).ok_or_else(|| format!("{code} has no seat file"))?;
+    let seat = seat_in_use(&base.repo, code)?;
     if seat.kind == Kind::Windows {
         return agent(&base.repo, prompt, out);
-    }
-    if seat.freed {
-        return Err(format!("the seat of {code} is freed"));
     }
     let holder = seat
         .holder
@@ -1122,7 +1147,7 @@ fn agent_of_seat(
 fn agent_in_slot(base: &Config, prompt: &Path, out: &Path, code: &str) -> Result<i32> {
     valid_code(code)?;
     let vm = leased_slot()?;
-    let seat = read_seat(&base.repo, code).ok_or_else(|| format!("{code} has no seat file"))?;
+    let seat = seat_in_use(&base.repo, code)?;
     if seat.vm != vm {
         return Err(format!(
             "the lease holds {vm}, not {} of the seat of {code}: the seat is lost; free it and seat {code} again",
@@ -1260,14 +1285,14 @@ pub fn complete_png(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.ends_with(b"IEND\xaeB`\x82")
 }
 
-fn linux_capture(incus: &Incus, vm: &str, input: &str, settle_ms: u64) -> Result<Vec<u8>> {
+fn linux_capture(incus: &Incus, vm: &str, mut input: &str, settle_ms: u64) -> Result<Vec<u8>> {
     let user = User {
         name: "ubuntu".into(),
         id: 1000,
     };
-    let script = input::session_script(input, settle_ms);
     let mut last = String::new();
     for _ in 0..3 {
+        let script = input::session_script(input, settle_ms);
         let out = incus
             .bash(vm, Some(&user), &script)
             .stdin(Stdio::null())
@@ -1278,6 +1303,9 @@ fn linux_capture(incus: &Incus, vm: &str, input: &str, settle_ms: u64) -> Result
             return Ok(out.stdout);
         }
         last = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+        if dropped(&last) != Some(Lost::NotOpened) {
+            input = "true";
+        }
         std::thread::sleep(Duration::from_secs(2));
     }
     Err(format!("The computer did not answer ({last}). Try `look`."))

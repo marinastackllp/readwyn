@@ -110,6 +110,11 @@ window-toast-dismiss = Zamknij
 window-toast-undo = Cofnij
 window-toast-held-spoken = { $text } Opcja „Cofnij” jest w powiadomieniu.
 window-chooser-opens = Otwieranie okna wyboru pliku…
+window-chooser-failed = { $system ->
+    [mac] Nie udało się otworzyć okna wyboru pliku. Uruchom ponownie aplikację { -brand-name }, a potem spróbuj ponownie.
+    [windows] Aplikacja { -brand-name } nie otrzymała pliku ani folderu z okna wyboru pliku. Wybierz plik lub folder na dysku tego komputera, a potem spróbuj ponownie.
+   *[other] Nie udało się otworzyć okna wyboru pliku. Zainstaluj xdg-desktop-portal-gtk, a potem spróbuj ponownie.
+}
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, biblioteki na urządzeniu { $name }
 window-switcher-description-remote-read = Wybierz bibliotekę. Poziom „Odczyt” pozwala ustawić status czytania książki, zachować miejsce w książce, zakreślać, przechowywać książki offline i synchronizować czytnik Kobo.

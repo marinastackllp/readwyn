@@ -72,6 +72,7 @@ pub struct LastFetch {
     pub before: Values,
     pub after: Values,
     pub cover_before: Option<Option<CoverImage>>,
+    pub cover_from_before: Option<String>,
     pub cover_with_metadata_before: bool,
     pub cover_after: Option<Option<CoverImage>>,
 }
@@ -1019,6 +1020,7 @@ impl EditForm {
         self.put_back_last_fetch();
         let before = self.values.clone();
         let cover_before = self.cover.clone();
+        let cover_from_before = self.cover_from.clone();
         let cover_with_metadata_before = self.cover_with_metadata;
         let estimate = self.pages_estimated && self.values.pages == self.stored.pages;
         let description = description.filter(|_| !self.has_typed_description());
@@ -1028,6 +1030,11 @@ impl EditForm {
         } else if let Some(cover) = &lookup.cover {
             self.cover = Some(Some(cover.clone()));
             self.cover_with_metadata = true;
+            self.cover_from = fetched
+                .fields
+                .iter()
+                .find(|(field, _)| *field == Field::Cover)
+                .map(|(_, name)| name.clone());
         }
         let filled = fetched.fields.len();
         if fetched
@@ -1042,6 +1049,7 @@ impl EditForm {
             before,
             after: self.values.clone(),
             cover_before,
+            cover_from_before,
             cover_with_metadata_before,
             cover_after: self.cover.clone(),
         });
@@ -1062,6 +1070,7 @@ impl EditForm {
                 Field::Cover => {
                     if self.cover == last.cover_after {
                         self.cover = last.cover_before.clone();
+                        self.cover_from = last.cover_from_before.clone();
                         self.cover_with_metadata = last.cover_with_metadata_before;
                     }
                 }
@@ -1228,13 +1237,9 @@ impl EditForm {
             self.apply_lookup(&lookup, description);
             return true;
         }
-        let chosen = self.has_chosen_cover();
-        self.apply_lookup(lookup, description);
         // The sequence of the covers stays: a cover that the user asked for before this reply still
         // replaces this one.
-        if !chosen && matches!(self.cover, Some(Some(_))) {
-            self.cover_from = self.source(&Field::Cover).map(str::to_owned);
-        }
+        self.apply_lookup(lookup, description);
         true
     }
 

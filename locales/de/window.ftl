@@ -96,6 +96,11 @@ window-toast-dismiss = Schließen
 window-toast-undo = Widerrufen
 window-toast-held-spoken = { $text } „Widerrufen“ ist in der Meldung.
 window-chooser-opens = Dateiauswahl wird geöffnet …
+window-chooser-failed = { $system ->
+    [mac] Die Dateiauswahl wurde nicht geöffnet. Starte { -brand-name } neu und versuche es dann erneut.
+    [windows] { -brand-name } hat von der Dateiauswahl keine Datei und keinen Ordner erhalten. Wähle etwas auf einem Datenträger dieses Computers aus und versuche es dann erneut.
+   *[other] Die Dateiauswahl wurde nicht geöffnet. Installiere xdg-desktop-portal-gtk und versuche es dann erneut.
+}
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, Bibliotheken auf { $name }
 window-switcher-description-remote-read = Bibliothek wählen. Mit „Lesen“ kannst du den Lesestatus eines Buchs festlegen, deine Lesestelle behalten, markieren, Bücher offline verfügbar halten und einen Kobo synchronisieren.

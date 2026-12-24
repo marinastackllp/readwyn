@@ -1334,27 +1334,21 @@ impl LibraryWindow {
             prompt: Some(ryn_text::text!("sync-screen-allow").into()),
             directory: Some(mount.clone()),
         });
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(mut folders))) = paths.await else {
-                return;
-            };
+        self.when_chosen(paths, cx, move |view, mut folders, cx| {
             let Some(folder) = folders.pop() else { return };
-            let _ = this.update(cx, |view, cx| {
-                view.call(
-                    None,
-                    cx,
-                    move |backend| {
-                        ryn_view::sync::actions::choose_device_access(backend, &folder, &mount)
-                    },
-                    |view, devices, cx| {
-                        if view.state.sync.set_devices(devices) {
-                            view.devices_changed(cx);
-                        }
-                    },
-                );
-            });
-        })
-        .detach();
+            view.call(
+                None,
+                cx,
+                move |backend| {
+                    ryn_view::sync::actions::choose_device_access(backend, &folder, &mount)
+                },
+                |view, devices, cx| {
+                    if view.state.sync.set_devices(devices) {
+                        view.devices_changed(cx);
+                    }
+                },
+            );
+        });
     }
 }
 

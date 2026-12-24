@@ -25,9 +25,14 @@ pub fn arguments(args: &[String]) -> Result<Arguments> {
             rest = &rest[1..];
         }
     }
+    let out = match rest {
+        [] => DEFAULT_OUT,
+        [out] if !out.starts_with('-') => out,
+        _ => return Err("usage: readwyn-windows capture [--language L] [OUT]".into()),
+    };
     Ok(Arguments {
         language,
-        out: rest.first().map_or(DEFAULT_OUT, String::as_str).to_owned(),
+        out: out.to_owned(),
     })
 }
 

@@ -33,6 +33,26 @@ fn a_language_without_a_value_fails() {
 }
 
 #[test]
+fn a_capture_refuses_each_word_that_it_does_not_use() {
+    let read = |list: &[&str]| capture_options(&args(list));
+    let ta = || Some("ta".to_owned());
+    let out = || Some(PathBuf::from("out"));
+    assert_eq!(read(&[]), Ok((None, None)));
+    assert_eq!(read(&["out"]), Ok((None, out())));
+    assert_eq!(read(&["--language", "ta"]), Ok((ta(), None)));
+    assert_eq!(read(&["--language=ta", "out"]), Ok((ta(), out())));
+    for wrong in [
+        &["out", "--language", "ta"][..],
+        &["out", "--language=ta"],
+        &["out", "other"],
+        &["--lang=ta"],
+        &["--wait", "out"],
+    ] {
+        assert!(read(wrong).is_err(), "{wrong:?}");
+    }
+}
+
+#[test]
 fn the_guest_scripts_have_no_rm_and_fill_each_placeholder() {
     for script in [SETUP_VM, SETUP_BUILD] {
         assert!(!script.contains("rm "), "a script deletes a file");
@@ -55,6 +75,50 @@ fn a_process_that_the_app_starts_outlives_the_unit() {
     );
     let dash = words.iter().position(|w| w == "--");
     assert_eq!(dash, Some(words.len() - 2), "{words:?}");
+}
+
+#[test]
+fn a_command_of_run_starts_with_its_exact_words() {
+    let command = args(&["bash", "-c", "f=1; echo ${f} $$"]);
+    let words = unit_words(None, true, &command);
+    let dash = words.iter().position(|w| w == "--").unwrap();
+    assert!(
+        words[..dash].contains(&"--expand-environment=no".to_owned()),
+        "{words:?}"
+    );
+    assert_eq!(words[dash + 1..], command);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_command_of_the_tart_vm_starts_with_its_exact_words() {
+    let Some(root) = ryn_test_rules::tree::source_tree() else {
+        return;
+    };
+    let home = tempfile::tempdir().unwrap();
+    let programs = home.path().join(".local/bin");
+    std::fs::create_dir_all(&programs).unwrap();
+    for (name, text) in [
+        ("tart", "#!/bin/bash\nexec bash -c \"${@: -1}\"\n"),
+        ("systemctl", "#!/bin/bash\n"),
+        (
+            "systemd-run",
+            "#!/bin/bash\nwhile [[ \"$1\" == --* ]]; do shift; done\nprintf '%s\\n' \"$@\"\n",
+        ),
+    ] {
+        ryn_test_rules::script::write(&programs.join(name), text);
+    }
+    let out = Command::new(root.join("tools/readwyn-linux"))
+        .args(["run", "bash", "-c", "f='a b'; echo ${f} $$"])
+        .env("HOME", home.path())
+        .env("TMPDIR", home.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "bash\n-c\nf='a b'; echo $${f} $$$$\n"
+    );
 }
 
 #[test]
@@ -348,7 +412,6 @@ fn a_nextest_run_takes_the_profile_of_the_container_unless_it_names_one() {
             "RYN_REQUIRE_ALL=1",
             "READWYN_ESPEAK=/work/readwyn/.tools/espeak/out/container/espeak-ng",
             "READWYN_ESPEAK_DATA=/work/readwyn/.tools/espeak/out",
-            "TMPDIR=/dev/shm/readwyn-tests",
             "cargo",
             "nextest",
             "run",
@@ -366,7 +429,6 @@ fn a_nextest_run_takes_the_profile_of_the_container_unless_it_names_one() {
             "RYN_REQUIRE_ALL=1",
             "READWYN_ESPEAK=/work/readwyn/.tools/espeak/out/container/espeak-ng",
             "READWYN_ESPEAK_DATA=/work/readwyn/.tools/espeak/out",
-            "TMPDIR=/dev/shm/readwyn-tests",
             "cargo",
             "--config",
             "env.A=\"1\"",
@@ -396,7 +458,6 @@ fn a_run_of_tests_requires_every_test() {
             "RYN_REQUIRE_ALL=1",
             "READWYN_ESPEAK=/work/readwyn/.tools/espeak/out/container/espeak-ng",
             "READWYN_ESPEAK_DATA=/work/readwyn/.tools/espeak/out",
-            "TMPDIR=/dev/shm/readwyn-tests",
             "cargo",
             "test",
             "-p",
@@ -410,7 +471,6 @@ fn a_run_of_tests_requires_every_test() {
             "RYN_REQUIRE_ALL=1",
             "READWYN_ESPEAK=/work/readwyn/.tools/espeak/out/container/espeak-ng",
             "READWYN_ESPEAK_DATA=/work/readwyn/.tools/espeak/out",
-            "TMPDIR=/dev/shm/readwyn-tests",
             "cargo",
             "+nightly",
             "--config",
@@ -420,7 +480,7 @@ fn a_run_of_tests_requires_every_test() {
     );
     let words = cargo_words(&args(&["nextest", "run", "--profile", "default"]));
     assert_eq!(&words[..2], ["env", "RYN_REQUIRE_ALL=1"]);
-    assert_eq!(words[5], "cargo");
+    assert_eq!(words[4], "cargo");
 }
 
 #[test]
@@ -440,12 +500,28 @@ fn a_nextest_run_that_runs_no_test_fails() {
 }
 
 #[test]
+fn a_run_of_tests_by_its_short_name_is_the_same_run() {
+    let long = cargo_words(&args(&["test", "-p", "ryn-core"]));
+    let mut short = cargo_words(&args(&["t", "-p", "ryn-core"]));
+    let name = short.iter_mut().find(|w| *w == "t").unwrap();
+    *name = "test".to_owned();
+    assert_eq!(short, long);
+
+    let long = cargo_words(&args(&["nextest", "run", "-p", "ryn-core"]));
+    let mut short = cargo_words(&args(&["nextest", "r", "-p", "ryn-core"]));
+    let name = short.iter_mut().find(|w| *w == "r").unwrap();
+    *name = "run".to_owned();
+    assert_eq!(short, long);
+}
+
+#[test]
 fn a_command_that_runs_no_tests_does_not_require_every_test() {
     for words in [
         &["build", "--profile", "test"][..],
         &["clippy", "-p", "ryn-core", "--test", "corpus"],
         &["--color", "test", "build"],
         &["nextest", "list"],
+        &["r", "-p", "ryn-app"],
     ] {
         let mut expected = vec!["cargo"];
         expected.extend_from_slice(words);
@@ -506,7 +582,7 @@ fn a_run_of_tests_takes_the_espeak_ng_of_the_container() {
             ["env", "RYN_REQUIRE_ALL=1", program, data],
             "{run:?}"
         );
-        assert_eq!(words[5], "cargo");
+        assert_eq!(words[4], "cargo");
     }
     let words = cargo_words(&args(&["build", "-p", "ryn-tts"]));
     assert!(!words.iter().any(|w| w.starts_with("READWYN_ESPEAK")));
@@ -517,22 +593,72 @@ fn a_run_of_tests_takes_the_espeak_ng_of_the_container() {
 #[test]
 fn a_run_of_tests_keeps_its_temporary_files_in_memory_and_empties_them() {
     let words = cargo_words(&args(&["nextest", "run"]));
-    assert!(words.contains(&"TMPDIR=/dev/shm/readwyn-tests".to_owned()));
-    assert_eq!(
-        container_script(&words, "/work/readwyn-private/0123"),
-        format!(
-            "rm -rf /dev/shm/readwyn-tests && mkdir -m 1777 -p /dev/shm/readwyn-tests && cd \
-             /work/readwyn && export READWYN_PRIVATE=/work/readwyn-private/0123 && {}; \
-             code=$?; rm -rf /dev/shm/readwyn-tests; exit $code",
-            shell::join(&words)
-        )
+    let script = container_script(&words, "/work/readwyn-private/0123");
+    let run = format!(
+        "export TMPDIR=/dev/shm/readwyn-tests/$$ && rm -rf $TMPDIR && mkdir -m 1777 -p \
+         $TMPDIR && cd /work/readwyn && export READWYN_PRIVATE=/work/readwyn-private/0123 && {}; \
+         code=$?; rm -rf $TMPDIR; exit $code",
+        shell::join(&words)
     );
+    assert!(script.ends_with(&run), "{script}");
     let build = cargo_words(&args(&["build", "-p", "ryn-app"]));
-    assert!(!build.iter().any(|w| w.starts_with("TMPDIR=")));
     assert_eq!(
         container_script(&build, "/work/readwyn-private/0123"),
         "cd /work/readwyn && export READWYN_PRIVATE=/work/readwyn-private/0123 && cargo build \
          -p ryn-app"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn two_runs_of_tests_in_one_container_keep_their_own_temporary_files() {
+    let folder = tempfile::tempdir().unwrap();
+    let [tree, shm, programs] = ["tree", "shm", "programs"].map(|n| folder.path().join(n));
+    std::fs::create_dir_all(&tree).unwrap();
+    std::fs::create_dir_all(&programs).unwrap();
+    const ABOVE_EACH_PROCESS_ID: &str = "99999999";
+    std::fs::create_dir_all(shm.join(ABOVE_EACH_PROCESS_ID)).unwrap();
+    ryn_test_rules::script::write(
+        &programs.join("cargo"),
+        r#"#!/bin/bash
+[[ "$2" == waits ]] || exit 0
+echo mine >"$TMPDIR/file" && touch started
+for _ in $(seq 1200); do
+    [[ -e go ]] && break
+    sleep 0.05
+done
+cat "$TMPDIR/file"
+"#,
+    );
+    let path = std::env::var("PATH").unwrap();
+    let run = |name: &str| {
+        let script = container_script(&cargo_words(&args(&["test", name])), "/private")
+            .replace(TEST_TMP, shm.to_str().unwrap())
+            .replace(TREE, tree.to_str().unwrap());
+        let mut command = Command::new("bash");
+        command
+            .args(["-c", &script])
+            .env("PATH", format!("{}:{path}", programs.display()))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command
+    };
+    let first = run("waits").spawn().unwrap();
+    let start = Instant::now();
+    while !tree.join("started").exists() {
+        assert!(start.elapsed() < Duration::from_secs(60), "no start");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let second = run("ends").output().unwrap();
+    std::fs::write(tree.join("go"), "").unwrap();
+    let first = first.wait_with_output().unwrap();
+    assert!(second.status.success(), "{second:?}");
+    assert!(first.status.success(), "{first:?}");
+    assert_eq!(first.stdout, b"mine\n");
+    assert_eq!(
+        std::fs::read_dir(&shm).unwrap().count(),
+        0,
+        "a folder of an ended run stays in memory"
     );
 }
 

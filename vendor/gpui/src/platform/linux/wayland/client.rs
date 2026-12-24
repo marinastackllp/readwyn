@@ -88,7 +88,9 @@ use crate::{
 use crate::{
     SharedString,
     platform::linux::{
-        LinuxClient, get_xkb_compose_state, is_within_click_distance, open_uri_internal, read_fd,
+        LinuxClient,
+        file_drag::{FileDrag, ListCame},
+        get_xkb_compose_state, is_within_click_distance, open_uri_internal, read_fd,
         reveal_path_internal,
         wayland::{
             clipboard::{Clipboard, DataOffer, FILE_LIST_MIME_TYPE, TEXT_MIME_TYPES},
@@ -286,6 +288,7 @@ fn send_cursor_style(state: &mut WaylandClientState, style: CursorStyle) {
 }
 
 pub struct DragState {
+    files: FileDrag,
     data_offer: Option<wl_data_offer::WlDataOffer>,
     window: Option<WaylandWindowStatePtr>,
     position: Point<Pixels>,
@@ -695,6 +698,7 @@ impl WaylandClient {
             keymap_state: None,
             compose_state: None,
             drag: DragState {
+                files: FileDrag::default(),
                 data_offer: None,
                 window: None,
                 position: Point::default(),
@@ -2121,6 +2125,9 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                         return;
                     };
 
+                    state.drag.files.enter(serial);
+                    state.drag.position = Point::new(x.into(), y.into());
+
                     const ACTIONS: DndAction = DndAction::Copy;
                     data_offer.set_actions(ACTIONS, ACTIONS);
 
@@ -2155,24 +2162,41 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                                 .filter_map(|path| Url::parse(path).log_err())
                                 .filter_map(|url| url.to_file_path().log_err())
                                 .collect();
-                            let position = Point::new(x.into(), y.into());
+
+                            let client = this.get_client();
+                            let mut state = client.borrow_mut();
+                            // Readwyn: the drag can end before its list of files is read.
+                            let Some(came) = state.drag.files.list_came(serial) else {
+                                data_offer.destroy();
+                                return;
+                            };
 
                             // Prevent dropping text from other programs.
                             if paths.is_empty() {
+                                state.drag.files = FileDrag::default();
                                 data_offer.destroy();
                                 return;
                             }
 
+                            let position = state.drag.position;
                             let input = PlatformInput::FileDrop(FileDropEvent::Entered {
                                 position,
                                 paths: crate::ExternalPaths(paths),
                             });
 
-                            let client = this.get_client();
-                            let mut state = client.borrow_mut();
+                            if came == ListCame::Dropped {
+                                data_offer.finish();
+                                data_offer.destroy();
+                                drop(state);
+                                drag_window.handle_input(input);
+                                drag_window.handle_input(PlatformInput::FileDrop(
+                                    FileDropEvent::Submit { position },
+                                ));
+                                return;
+                            }
+
                             state.drag.data_offer = Some(data_offer);
                             state.drag.window = Some(drag_window.clone());
-                            state.drag.position = position;
 
                             drop(state);
                             drag_window.handle_input(input);
@@ -2181,17 +2205,18 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                 }
             }
             wl_data_device::Event::Motion { x, y, .. } => {
+                let position = Point::new(x.into(), y.into());
+                state.drag.position = position;
                 let Some(drag_window) = state.drag.window.clone() else {
                     return;
                 };
-                let position = Point::new(x.into(), y.into());
-                state.drag.position = position;
 
                 let input = PlatformInput::FileDrop(FileDropEvent::Pending { position });
                 drop(state);
                 drag_window.handle_input(input);
             }
             wl_data_device::Event::Leave => {
+                state.drag.files.leave();
                 let Some(drag_window) = state.drag.window.clone() else {
                     return;
                 };
@@ -2206,6 +2231,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                 drag_window.handle_input(input);
             }
             wl_data_device::Event::Drop => {
+                state.drag.files.drop_files();
                 let Some(drag_window) = state.drag.window.clone() else {
                     return;
                 };

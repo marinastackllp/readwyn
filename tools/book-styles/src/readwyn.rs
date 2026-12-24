@@ -5,10 +5,13 @@ use std::sync::Arc;
 
 use image::{Rgba, RgbaImage};
 use ryn_api::{Inline, LineSpacing, RenderBlock, RenderChapter, TextAlignment, TextBlock};
+use ryn_formats::{Epub, archive_path};
 use ryn_reader::ReaderDoc;
 use ryn_ui::reader::snapshot::{self, PageArt, PageLook, PaintMeasure, Pictures, Side};
 use ryn_view::reader::layout::{self, LayoutConfig, Need, Paginator, Spaced, Spacing};
 use serde::{Deserialize, Serialize};
+
+use crate::compare::key;
 
 /// The width of the column of the default settings of the view Scroll (`scroll_geometry` in
 /// `crates/ryn-view/src/reader/geometry.rs`).
@@ -50,6 +53,7 @@ pub struct BlockRecord {
 pub struct ChapterRecord {
     pub index: usize,
     pub path: String,
+    pub xhtml_in_manifest: bool,
     pub height: u32,
     pub cut: bool,
     pub lines: Vec<ColumnLine>,
@@ -189,6 +193,7 @@ pub fn render_chapter(
     let mut record = ChapterRecord {
         index: chapter.index as usize,
         path: chapter.path.clone(),
+        xhtml_in_manifest: false,
         height,
         cut: full > MAX_HEIGHT as f32,
         lines: Vec::new(),
@@ -287,17 +292,27 @@ pub fn extract(epub: &Path, to: &Path) -> Result<(), String> {
 
 const CROP_HEIGHT: u32 = 600;
 
+fn without_space(text: &str) -> String {
+    text.split_whitespace().collect()
+}
+
 pub fn crop(out: &Path, chapter: &str, text: &str) -> Result<PathBuf, String> {
     let record: BookRecord = serde_json::from_str(
         &std::fs::read_to_string(out.join("chapters.json")).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
+    let form = if key(text).is_empty() {
+        without_space
+    } else {
+        key
+    };
+    let wanted = form(text);
     let line = record
         .chapters
         .iter()
         .filter(|c| chapter_name(c.index) == chapter)
         .flat_map(|c| &c.lines)
-        .find(|l| crate::compare::key(&l.text).contains(&crate::compare::key(text)))
+        .find(|l| !wanted.is_empty() && form(&l.text).contains(&wanted))
         .ok_or_else(|| format!("no line with {text:?} in chapter {chapter}"))?;
     let image =
         image::open(out.join(format!("{chapter}.readwyn.png"))).map_err(|e| e.to_string())?;
@@ -316,11 +331,20 @@ pub fn chapter_name(index: usize) -> String {
 
 pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
-    let source = out.join("epub");
-    if !source.exists() {
-        extract(epub, &source)?;
+    let record_file = out.join("chapters.json");
+    if record_file.exists() {
+        fs::remove_file(&record_file).map_err(|e| format!("{}: {e}", record_file.display()))?;
     }
-    let images: PathBuf = out.join("images");
+    let [source, images] = ["epub", "images"].map(|name| out.join(name));
+    for old in [&source, &images] {
+        if old.exists() {
+            fs::remove_dir_all(old).map_err(|e| format!("{}: {e}", old.display()))?;
+        }
+    }
+    extract(epub, &source)?;
+    let types = Epub::open(epub)
+        .map_err(|e| format!("{}: {e}", epub.display()))?
+        .media_types(|_| true);
     let doc = ReaderDoc::open(epub, &images).map_err(|e| format!("{}: {e}", epub.display()))?;
     let measure = Spaced::new(PaintMeasure::new(FAMILY), Spacing::NONE);
     let pictures = Pictures::default();
@@ -328,16 +352,14 @@ pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
         chapters: Vec::new(),
     };
     for index in 0..doc.chapters().len() {
-        let chapter = match doc.chapter(index) {
-            Ok(chapter) => chapter,
-            Err(e) => {
-                eprintln!("{}: chapter {index}: {e}", epub.display());
-                continue;
-            }
-        };
-        let mut chapter = chapter;
+        let mut chapter = doc
+            .chapter(index)
+            .map_err(|e| format!("{}: chapter {index}: {e}", epub.display()))?;
         svg_pictures_as_png(&mut chapter);
-        let (column, record) = render_chapter(&chapter, &measure, &pictures);
+        let (column, mut record) = render_chapter(&chapter, &measure, &pictures);
+        record.xhtml_in_manifest = types
+            .get(&archive_path(&chapter.path).to_ascii_lowercase())
+            .is_some_and(|types| types.contains("application/xhtml+xml"));
         let png = out.join(format!("{}.readwyn.png", chapter_name(index)));
         column
             .save(&png)
@@ -345,7 +367,7 @@ pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
         book.chapters.push(record);
     }
     let json = serde_json::to_string(&book).map_err(|e| e.to_string())?;
-    fs::write(out.join("chapters.json"), json).map_err(|e| e.to_string())
+    fs::write(record_file, json).map_err(|e| e.to_string())
 }
 
 /// The window draws an SVG picture with GPUI, but the painter of the snapshot does not.

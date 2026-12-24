@@ -573,3 +573,215 @@ fn a_round_stops_before_the_next_code_after_a_close() {
     assert_eq!(calls_in(&dir), ["run", "status"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+const AGAIN: &str = "STRANGERS_TEST_FOLDER";
+
+#[cfg(unix)]
+fn folder_of_the_child() -> Option<PathBuf> {
+    std::env::var_os(AGAIN).map(PathBuf::from)
+}
+
+#[cfg(unix)]
+fn run_again(test: &str, dir: &Path, setup: &str) {
+    let path = std::env::var("PATH").unwrap();
+    let out = Command::new("sh")
+        .arg("-c")
+        .arg(format!("{setup}\nexec \"$0\" --exact \"$1\" --nocapture"))
+        .arg(std::env::current_exe().unwrap())
+        .arg(format!("strangers::tests::{test}"))
+        .env(AGAIN, dir)
+        .env("PATH", format!("{}:{path}", dir.display()))
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success() && text.contains("1 passed"), "{text}");
+}
+
+#[cfg(unix)]
+const WHOLE_PNG: &str = r"printf '\211PNG\r\n\032\nbody\0\0\0\0IEND\256B`\202'";
+
+#[cfg(unix)]
+fn write_seat(dir: &Path, code: &str, seat: serde_json::Value) {
+    let seats = folder(dir).join("seats");
+    std::fs::create_dir_all(&seats).unwrap();
+    std::fs::write(seats.join(format!("{code}.json")), seat.to_string()).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_shot_of_a_freed_seat_fails_and_writes_no_picture_of_the_next_seat() {
+    let Some(dir) = folder_of_the_child() else {
+        let dir = closed_dir("shot");
+        ryn_test_rules::script::write(&dir.join("incus"), &format!("#!/bin/sh\n{WHOLE_PNG}\n"));
+        for (code, freed) in [("r1-a", true), ("r1-c", false)] {
+            write_seat(
+                &dir,
+                code,
+                json!({"kind": "linux", "vm": "readwyn-stranger-1", "remote": "remote-a",
+                       "out": "/r", "holder": "seat-1", "freed": freed}),
+            );
+        }
+        run_again(
+            "a_shot_of_a_freed_seat_fails_and_writes_no_picture_of_the_next_seat",
+            &dir,
+            "",
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    };
+    let shot = |code: &str| {
+        let png = dir.join(format!("{code}.png"));
+        let args = ["shot", code, &png.display().to_string()].map(String::from);
+        (run(&config_in(&dir), &args), png.exists())
+    };
+    assert_eq!(shot("r1-c"), (Ok(0), true));
+    assert_eq!(
+        shot("r1-a"),
+        (Err("the seat of r1-a is freed".to_owned()), false)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linux_seat_gets_an_action_again_only_if_the_connection_never_opened() {
+    let Some(dir) = folder_of_the_child() else {
+        let dir = closed_dir("input");
+        ryn_test_rules::script::write(
+            &dir.join("incus"),
+            &format!(
+                "#!/bin/sh\n\
+                 for script; do :; done\n\
+                 calls='{}'/${{2#*:}}\n\
+                 mkdir -p \"$calls\"\n\
+                 if [ -e \"$calls/1\" ]; then\n\
+                 \x20 printf '%s' \"$script\" > \"$calls/2\"; {WHOLE_PNG}; exit 0\n\
+                 fi\n\
+                 printf '%s' \"$script\" > \"$calls/1\"\n\
+                 case \"$2\" in\n\
+                 *:cut) printf '\\211PNG\\r\\n\\032\\nbo'; exit 0;;\n\
+                 *:lost) echo 'Error: unexpected EOF' >&2; exit 1;;\n\
+                 *:unopened) echo 'Error: Unable to connect to: 192.0.2.1:8443' >&2; exit 1;;\n\
+                 esac\n",
+                dir.display()
+            ),
+        );
+        run_again(
+            "a_linux_seat_gets_an_action_again_only_if_the_connection_never_opened",
+            &dir,
+            "",
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    };
+    let typed = "xdotool type -- 'Dune'";
+    for (vm, again) in [("cut", false), ("lost", false), ("unopened", true)] {
+        let png = linux_capture(&Incus::named("remote-a"), vm, typed, 0).unwrap();
+        assert!(complete_png(&png), "{vm}");
+        let sent = |call: &str| {
+            std::fs::read_to_string(dir.join(vm).join(call))
+                .unwrap()
+                .contains(typed)
+        };
+        assert_eq!((sent("1"), sent("2")), (true, again), "{vm}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_reservation_that_the_disk_refuses_leaves_the_holder_free() {
+    let Some(dir) = folder_of_the_child() else {
+        let dir = closed_dir("full-disk");
+        run_again(
+            "a_reservation_that_the_disk_refuses_leaves_the_holder_free",
+            &dir,
+            "trap '' XFSZ; ulimit -f 0",
+        );
+        assert_eq!(reservations(&dir), [None, None]);
+        assert_eq!(reserve(&dir, "r1-b").as_deref(), Ok("seat-1"));
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    };
+    assert!(reserve(&dir, "r1-a").is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn no_seat_takes_a_holder_while_the_pool_gets_its_new_image() {
+    let dir = closed_dir("image");
+    let program = dir.join("dc-lease");
+    ryn_test_rules::script::write(
+        &program,
+        &format!(
+            "#!/bin/sh\necho \"$1 $(cat '{}' 2>/dev/null)\" >> '{}'\n",
+            reservation(&dir, 0).display(),
+            dir.join("calls").display()
+        ),
+    );
+    let leases = Leases::of(Some(program.display().to_string()));
+    let config = config_in(&dir);
+    let mut during = None;
+    let image = image_pool_after(&leases, &config, || {
+        during = Some((
+            reserve(&dir, "r1-a"),
+            image_pool_after(&leases, &config, || Ok(0)),
+        ));
+        Ok(0)
+    });
+    assert_eq!(image, Ok(0));
+    assert_eq!(
+        calls_in(&dir),
+        [
+            "release ", "run ", "release ", "release ", "run ", "release "
+        ],
+        "a lease of a seat ended, or two images ran"
+    );
+    let (seat, second) = during.unwrap();
+    assert!(seat.unwrap_err().contains("`strangers image`"));
+    assert!(second.unwrap_err().contains("`strangers image`"));
+    assert_eq!(reserve(&dir, "r1-a").as_deref(), Ok("seat-1"));
+    assert_eq!(
+        image_pool_after(&leases, &config, || panic!("a build beside a seat")),
+        Err("the seats of r1-a are in use: free them first".to_owned())
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_second_free_of_a_windows_seat_does_not_start_the_windows_driver() {
+    let Some(dir) = folder_of_the_child() else {
+        let dir = closed_dir("windows-free");
+        for (code, freed) in [("w-1", true), ("w-2", false)] {
+            write_seat(
+                &dir,
+                code,
+                json!({"kind": "windows", "vm": "readwyn-win-1", "remote": "remote-a",
+                       "out": "/r", "freed": freed}),
+            );
+        }
+        std::fs::create_dir_all(dir.join("tools")).unwrap();
+        ryn_test_rules::script::write(
+            &dir.join(WINDOWS_DRIVER),
+            &format!(
+                "#!/bin/sh\necho \"$*\" >> '{}'\n",
+                dir.join("calls").display()
+            ),
+        );
+        run_again(
+            "a_second_free_of_a_windows_seat_does_not_start_the_windows_driver",
+            &dir,
+            "export CARGO_TARGET_DIR=/nonexistent",
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    };
+    for code in ["w-1", "w-2"] {
+        assert_eq!(free_seat(&Leases::of(None), &config_in(&dir), code), Ok(0));
+    }
+    assert_eq!(calls_in(&dir), ["strangers free w-2"]);
+}

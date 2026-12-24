@@ -41,7 +41,7 @@ pub struct ServiceReview {
     pub library: LibraryId,
     pub service: String,
     pub name: String,
-    pub(crate) seq: u64,
+    pub seq: u64,
     pub preview: Option<ServiceSyncPreview>,
     pub tab: ServiceTab,
     unticked: HashSet<ChangeKey>,

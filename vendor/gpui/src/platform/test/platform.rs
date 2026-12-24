@@ -90,6 +90,7 @@ struct TestPrompt {
 pub(crate) struct TestPrompts {
     multiple_choice: VecDeque<TestPrompt>,
     new_path: VecDeque<(PathBuf, oneshot::Sender<Result<Option<PathBuf>>>)>,
+    paths: VecDeque<oneshot::Sender<Result<Option<Vec<PathBuf>>>>>,
 }
 
 impl TestPlatform {
@@ -138,6 +139,30 @@ impl TestPlatform {
             .expect("no pending new path prompt");
         self.background_executor().set_waiting_hint(None);
         tx.send(Ok(select_path(&path))).ok();
+    }
+
+    #[track_caller]
+    pub(crate) fn fail_new_path_prompt(&self, error: anyhow::Error) {
+        let (_, tx) = self
+            .prompts
+            .borrow_mut()
+            .new_path
+            .pop_front()
+            .expect("no pending new path prompt");
+        self.background_executor().set_waiting_hint(None);
+        tx.send(Err(error)).ok();
+    }
+
+    #[track_caller]
+    pub(crate) fn answer_paths_prompt(&self, answer: Result<Option<Vec<PathBuf>>>) {
+        let tx = self
+            .prompts
+            .borrow_mut()
+            .paths
+            .pop_front()
+            .expect("no pending paths prompt");
+        self.background_executor().set_waiting_hint(None);
+        tx.send(answer).ok();
     }
 
     #[track_caller]
@@ -336,9 +361,13 @@ impl Platform for TestPlatform {
 
     fn prompt_for_paths(
         &self,
-        _options: crate::PathPromptOptions,
+        options: crate::PathPromptOptions,
     ) -> oneshot::Receiver<Result<Option<Vec<std::path::PathBuf>>>> {
-        unimplemented!()
+        let (tx, rx) = oneshot::channel();
+        self.background_executor()
+            .set_waiting_hint(Some(format!("PROMPT FOR PATHS: {:?}", options.directory)));
+        self.prompts.borrow_mut().paths.push_back(tx);
+        rx
     }
 
     fn prompt_for_new_path(

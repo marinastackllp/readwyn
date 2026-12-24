@@ -237,7 +237,8 @@ impl LibraryWindow {
                                 .border_2()
                                 .border_color(c(colors.accent)),
                         )
-                    }),
+                    })
+                    .children(self.tile_rings(t, row)),
             )
             // Empty: it takes the room of the strip of a book, so that the name aligns with the
             // titles of the row.
