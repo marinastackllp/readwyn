@@ -155,6 +155,43 @@ fn a_condition_of_a_rule_shows_its_whole_label() {
 }
 
 #[test]
+fn the_choice_of_all_or_any_rules_is_in_tamil() {
+    in_tamil();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, smart_library());
+    let mut lines = Vec::new();
+    for matching in [SmartMatch::All, SmartMatch::Any] {
+        let form = SmartForm::with(
+            "Loved long ago",
+            SmartRules {
+                matching,
+                rules: vec![rule(SmartField::Status, SmartCondition::Is, "read")],
+            },
+        );
+        update(&view, vcx, |v, _, cx| v.open_smart_form(form, cx));
+        let before = text!("smart-matching-before");
+        lines.extend(
+            names_of_role(vcx, Role::Button)
+                .into_iter()
+                .filter(|name| name.starts_with(before)),
+        );
+    }
+    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::SmartMatch, cx));
+    let choices = names_of_role(vcx, Role::MenuItemRadio);
+    assert_eq!(choices.len(), 2, "{choices:?}");
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    for (line, choice) in lines.iter().zip(&choices) {
+        assert!(line.contains(choice.as_str()), "{choice} in {line}");
+    }
+    for shown in lines.iter().chain(&choices) {
+        assert!(
+            !shown.chars().any(|c| c.is_ascii_alphabetic()),
+            "an English word in {shown}"
+        );
+    }
+}
+
+#[test]
 fn the_unit_of_a_rule_of_days_is_in_tamil() {
     in_tamil();
     let mut cx = TestAppContext::single();

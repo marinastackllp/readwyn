@@ -29,8 +29,15 @@ smart-name = Naam
 smart-name-placeholder = Geef deze plank een naam
 smart-name-taken = Er is al een plank met deze naam. Kies een andere naam.
 smart-matching-before = Boeken die overeenkomen met
-smart-matching-after = van deze regels
-smart-matching-spoken = Boeken die overeenkomen met { $matching } van deze regels
+smart-matching-after = regels
+smart-match-all = al deze
+smart-match-any = minstens één van deze
+smart-matching-spoken =
+    Boeken die overeenkomen met { $matching ->
+        [all] al deze
+        [any] minstens één van deze
+       *[other] { $matching }
+    } regels
 smart-rule-field-spoken = Regel { $number }, veld: { $value }
 smart-rule-condition-spoken = Regel { $number }, voorwaarde: { $value }
 smart-rule-value-spoken = Regel { $number }, waarde: { $value }

@@ -748,7 +748,7 @@ impl LibraryWindow {
             .a11y(
                 gpui::A11y::labeled(
                     gpui::Role::Button,
-                    ryn_text::text!("smart-matching-spoken", matching = matching.label()),
+                    ryn_text::text!("smart-matching-spoken", matching = matching.as_str()),
                 )
                 .expanded(open),
             )

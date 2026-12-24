@@ -45,8 +45,12 @@ smart-name-taken = A shelf has this name. Choose another name.
 # between the two texts.
 smart-matching-before = Books that match
 smart-matching-after = of these rules
+# The two choices of the match line. The words stand between smart-matching-before and
+# smart-matching-after, so the three texts must read as one phrase.
+smart-match-all = all
+smart-match-any = any
 # The match line for a screen reader, in the name of its choice: "Books that match all of
-# these rules". The choice is "all" or "any".
+# these rules". $matching is the key "all" or "any", not the words of the choice.
 smart-matching-spoken = Books that match { $matching } of these rules
 # The parts of a rule for a screen reader: "Rule 1, field: Status", "Rule 1, condition:
 # is", "Rule 1, value: Choose a status". The value is the chosen value or the placeholder.

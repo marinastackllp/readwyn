@@ -29,8 +29,15 @@ smart-name = Name
 smart-name-placeholder = Regal benennen
 smart-name-taken = Ein Regal hat bereits diesen Namen. Wähle einen anderen Namen.
 smart-matching-before = Bücher, die zu
-smart-matching-after = dieser Regeln passen
-smart-matching-spoken = Bücher, die zu { $matching } dieser Regeln passen
+smart-matching-after = Regeln passen
+smart-match-all = allen diesen
+smart-match-any = mindestens einer dieser
+smart-matching-spoken =
+    Bücher, die zu { $matching ->
+        [all] allen diesen
+        [any] mindestens einer dieser
+       *[other] { $matching }
+    } Regeln passen
 smart-rule-field-spoken = Regel { $number }, Feld: { $value }
 smart-rule-condition-spoken = Regel { $number }, Bedingung: { $value }
 smart-rule-value-spoken = Regel { $number }, Wert: { $value }

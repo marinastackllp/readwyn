@@ -229,8 +229,8 @@ impl SmartCondition {
 impl SmartMatch {
     pub fn label(&self) -> &str {
         match self {
-            SmartMatch::All => "all",
-            SmartMatch::Any => "any",
+            SmartMatch::All => ryn_text::text!("smart-match-all"),
+            SmartMatch::Any => ryn_text::text!("smart-match-any"),
             SmartMatch::Other(name) => name,
         }
     }

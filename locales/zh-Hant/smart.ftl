@@ -30,7 +30,13 @@ smart-name-placeholder = 為這個書架命名
 smart-name-taken = 已有書架使用這個名稱。請選擇其他名稱。
 smart-matching-before = 符合以下
 smart-matching-after = 規則的書籍
-smart-matching-spoken = 符合以下 { $matching } 規則的書籍
+smart-match-all = 所有
+smart-match-any = 任一
+smart-matching-spoken = 符合以下{ $matching ->
+    [all] 所有
+    [any] 任一
+   *[other] { $matching }
+}規則的書籍
 smart-rule-field-spoken = 規則 { $number }，欄位：{ $value }
 smart-rule-condition-spoken = 規則 { $number }，條件：{ $value }
 smart-rule-value-spoken = 規則 { $number }，值：{ $value }

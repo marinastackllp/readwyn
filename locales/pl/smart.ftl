@@ -29,8 +29,15 @@ smart-name = Nazwa
 smart-name-placeholder = Nazwij tę półkę
 smart-name-taken = Półka o tej nazwie już istnieje. Wybierz inną nazwę.
 smart-matching-before = Książki, które spełniają
-smart-matching-after = z tych reguł
-smart-matching-spoken = Książki, które spełniają { $matching } z tych reguł
+smart-matching-after = z tych reguł
+smart-match-all = wszystkie
+smart-match-any = co najmniej jedną
+smart-matching-spoken =
+    Książki, które spełniają { $matching ->
+        [all] wszystkie
+        [any] co najmniej jedną
+       *[other] { $matching }
+    } z tych reguł
 smart-rule-field-spoken = Reguła { $number }, pole: { $value }
 smart-rule-condition-spoken = Reguła { $number }, warunek: { $value }
 smart-rule-value-spoken = Reguła { $number }, wartość: { $value }

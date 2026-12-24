@@ -28,8 +28,10 @@ smart-sheet-line-hand = 이 책장의 책은 직접 넣은 책입니다.
 smart-name = 이름
 smart-name-placeholder = 책장 이름 입력
 smart-name-taken = 같은 이름의 책장이 있습니다. 다른 이름을 선택하십시오.
-smart-matching-before = 다음 규칙 중
+smart-matching-before = 다음 규칙에
 smart-matching-after = 일치하는 책
+smart-match-all = 모두
+smart-match-any = 하나 이상
 smart-matching-spoken = { $matching ->
     [all] 다음 규칙에 모두 일치하는 책
     [any] 다음 규칙 중 하나 이상에 일치하는 책
