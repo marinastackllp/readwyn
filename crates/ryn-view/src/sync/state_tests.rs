@@ -577,12 +577,15 @@ fn the_button_of_a_service_follows_its_connection() {
 #[test]
 fn a_service_sync_counts_the_books_and_names_the_first_error() {
     let mut view = ViewState::default();
-    let follow = view.apply_service_sync(ServiceSyncReport {
-        pushed: vec![BookId(1), BookId(2)],
-        pulled: vec![BookId(3)],
-        errors: vec!["No network.".to_owned(), "Again.".to_owned()],
-        ..ServiceSyncReport::default()
-    });
+    let follow = view.apply_service_sync(
+        1,
+        ServiceSyncReport {
+            pushed: vec![BookId(1), BookId(2)],
+            pulled: vec![BookId(3)],
+            errors: vec!["No network.".to_owned(), "Again.".to_owned()],
+            ..ServiceSyncReport::default()
+        },
+    );
     assert_eq!(follow, ServiceSynced { refresh: true });
     assert_eq!(
         view.notices.message.as_deref(),

@@ -102,6 +102,7 @@ pub struct ServiceSyncRequest {
     pub library: LibraryId,
     pub service: String,
     pub changes: Vec<ServiceChange>,
+    pub seq: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +123,7 @@ pub struct GoodreadsImportRequest {
     pub library: LibraryId,
     pub export: Arc<str>,
     pub changes: Vec<ServiceChange>,
+    pub seq: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

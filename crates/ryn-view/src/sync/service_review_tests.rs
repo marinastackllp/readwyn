@@ -365,14 +365,17 @@ fn the_note_of_the_review_date_shows_only_for_a_review_that_goes_out() {
 #[test]
 fn a_sync_names_the_books_that_changed_after_the_review() {
     let mut view = view_with_goodreads();
-    view.apply_service_sync(ServiceSyncReport {
-        pushed: vec![BookId(1)],
-        left_out: vec![ServiceChangeLeftOut {
-            change: to_service(2, None, state(Some(ReadingStatus::Read), None)),
-            reason: ServiceLeftReason::Changed,
-        }],
-        ..ServiceSyncReport::default()
-    });
+    view.apply_service_sync(
+        1,
+        ServiceSyncReport {
+            pushed: vec![BookId(1)],
+            left_out: vec![ServiceChangeLeftOut {
+                change: to_service(2, None, state(Some(ReadingStatus::Read), None)),
+                reason: ServiceLeftReason::Changed,
+            }],
+            ..ServiceSyncReport::default()
+        },
+    );
     assert_eq!(
         view.notices.message.as_deref(),
         Some(
@@ -413,9 +416,14 @@ fn a_connection_that_waits_for_the_browser_stays_while_the_service_is_not_connec
 
 fn reviewed_three() -> ViewState {
     let mut view = view_with_goodreads();
+    review_three(&mut view, library());
+    view
+}
+
+fn review_three(view: &mut ViewState, library: LibraryId) {
     let request = view
         .sync
-        .open_service_review(library(), "goodreads".to_owned());
+        .open_service_review(library, "goodreads".to_owned());
     view.apply_service_preview(ServicePreviewReply {
         seq: request.seq,
         outcome: Ok((
@@ -432,7 +440,16 @@ fn reviewed_three() -> ViewState {
         .as_mut()
         .unwrap()
         .toggle_book(BookId(2));
-    view
+}
+
+fn two_syncs_that_run() -> (ViewState, ServiceSyncRequest, ServiceSyncRequest) {
+    let mut view = reviewed_three();
+    let first = view.sync.service_sync_request().unwrap();
+    let other = LibraryId("other".to_owned());
+    view.select_library(other.clone());
+    review_three(&mut view, other);
+    let second = view.sync.service_sync_request().unwrap();
+    (view, first, second)
 }
 
 #[test]
@@ -457,11 +474,14 @@ fn while_the_sync_runs_the_sheet_stays_and_says_what_it_sends() {
 fn the_end_of_the_sync_shows_its_summary_instead_of_a_notice() {
     let mut view = reviewed_three();
     let request = view.sync.service_sync_request().unwrap();
-    view.apply_service_sync(ServiceSyncReport {
-        pushed: vec![BookId(1)],
-        done: request.changes,
-        ..ServiceSyncReport::default()
-    });
+    view.apply_service_sync(
+        request.seq,
+        ServiceSyncReport {
+            pushed: vec![BookId(1)],
+            done: request.changes,
+            ..ServiceSyncReport::default()
+        },
+    );
     assert_eq!(view.notices.message, None);
     let review = view.sync.service_review.as_ref().unwrap();
     assert_eq!(review.title(), "Synced with Goodreads");
@@ -493,35 +513,38 @@ fn the_end_of_the_sync_shows_its_summary_instead_of_a_notice() {
 #[test]
 fn the_summary_names_a_changed_book_a_failed_book_and_a_failed_search() {
     let mut view = reviewed_three();
-    view.sync.service_sync_request().unwrap();
-    view.apply_service_sync(ServiceSyncReport {
-        left_out: vec![
-            ServiceChangeLeftOut {
-                change: to_service(1, None, state(Some(ReadingStatus::Read), Some(8))),
-                reason: ServiceLeftReason::Failed(
-                    "the service answered with status 500: down".to_owned(),
-                ),
-            },
-            ServiceChangeLeftOut {
-                change: from_service(3, state(None, Some(6)), state(None, Some(8))),
-                reason: ServiceLeftReason::Changed,
-            },
-        ],
-        failed: vec![
-            ServiceLeftOut {
-                book: BookId(1),
-                title: "Book 1".to_owned(),
-                reason: "the service answered with status 500: down".to_owned(),
-            },
-            ServiceLeftOut {
-                book: BookId(9),
-                title: "Book 9".to_owned(),
-                reason: "network error: timeout".to_owned(),
-            },
-        ],
-        errors: vec!["book 1: …".to_owned(), "book 9: …".to_owned()],
-        ..ServiceSyncReport::default()
-    });
+    let request = view.sync.service_sync_request().unwrap();
+    view.apply_service_sync(
+        request.seq,
+        ServiceSyncReport {
+            left_out: vec![
+                ServiceChangeLeftOut {
+                    change: to_service(1, None, state(Some(ReadingStatus::Read), Some(8))),
+                    reason: ServiceLeftReason::Failed(
+                        "the service answered with status 500: down".to_owned(),
+                    ),
+                },
+                ServiceChangeLeftOut {
+                    change: from_service(3, state(None, Some(6)), state(None, Some(8))),
+                    reason: ServiceLeftReason::Changed,
+                },
+            ],
+            failed: vec![
+                ServiceLeftOut {
+                    book: BookId(1),
+                    title: "Book 1".to_owned(),
+                    reason: "the service answered with status 500: down".to_owned(),
+                },
+                ServiceLeftOut {
+                    book: BookId(9),
+                    title: "Book 9".to_owned(),
+                    reason: "network error: timeout".to_owned(),
+                },
+            ],
+            errors: vec!["book 1: …".to_owned(), "book 9: …".to_owned()],
+            ..ServiceSyncReport::default()
+        },
+    );
     let review = view.sync.service_review.as_ref().unwrap();
     assert_eq!(review.head_line(), "Nothing was sent or received.");
     let ServicePhase::Done(summary) = &review.phase else {
@@ -550,12 +573,15 @@ fn the_summary_names_a_changed_book_a_failed_book_and_a_failed_search() {
 #[test]
 fn without_the_sheet_the_end_of_the_sync_is_a_notice() {
     let mut view = reviewed_three();
-    view.sync.service_sync_request().unwrap();
+    let request = view.sync.service_sync_request().unwrap();
     view.sync.service_review = None;
-    view.apply_service_sync(ServiceSyncReport {
-        pushed: vec![BookId(1)],
-        ..ServiceSyncReport::default()
-    });
+    view.apply_service_sync(
+        request.seq,
+        ServiceSyncReport {
+            pushed: vec![BookId(1)],
+            ..ServiceSyncReport::default()
+        },
+    );
     assert_eq!(
         view.notices.message.as_deref(),
         Some("Sent 1 books, received 0 books.")
@@ -563,10 +589,51 @@ fn without_the_sheet_the_end_of_the_sync_is_a_notice() {
 }
 
 #[test]
+fn the_end_of_the_sync_of_another_library_is_a_notice_and_the_sheet_waits_for_its_own_end() {
+    let (mut view, first, second) = two_syncs_that_run();
+    view.apply_service_sync(
+        first.seq,
+        ServiceSyncReport {
+            pushed: vec![BookId(1), BookId(2)],
+            ..ServiceSyncReport::default()
+        },
+    );
+    assert!(view.sync.service_review.as_ref().unwrap().is_syncing());
+    assert_eq!(
+        view.notices.message.as_deref(),
+        Some("Sent 2 books, received 0 books.")
+    );
+    view.apply_service_sync(
+        second.seq,
+        ServiceSyncReport {
+            pushed: vec![BookId(1)],
+            done: second.changes,
+            ..ServiceSyncReport::default()
+        },
+    );
+    let review = view.sync.service_review.as_ref().unwrap();
+    assert_eq!(review.library, LibraryId("other".to_owned()));
+    assert_eq!(review.head_line(), "Sent 1 book");
+}
+
+#[test]
+fn the_failure_of_the_sync_of_another_library_leaves_the_sheet_syncing() {
+    let (mut view, first, _) = two_syncs_that_run();
+    view.apply_service_sync_failed(first.seq, "Goodreads refused the access.".to_owned());
+    assert!(view.sync.service_review.as_ref().unwrap().is_syncing());
+    assert!(view.sync.service_sync_request().is_none());
+    assert_eq!(
+        view.notices.message.as_deref(),
+        Some("Goodreads refused the access.")
+    );
+    assert!(view.notices.is_error);
+}
+
+#[test]
 fn a_sync_that_fails_returns_to_the_review_with_the_error() {
     let mut view = reviewed_three();
-    view.sync.service_sync_request().unwrap();
-    view.apply_service_sync_failed("Goodreads refused the access.".to_owned());
+    let request = view.sync.service_sync_request().unwrap();
+    view.apply_service_sync_failed(request.seq, "Goodreads refused the access.".to_owned());
     let review = view.sync.service_review.as_ref().unwrap();
     assert_eq!(review.phase, ServicePhase::Reviewing);
     assert_eq!(
@@ -682,11 +749,14 @@ fn one_change_of_a_book_goes_without_the_others() {
     let first = &request.changes[0];
     assert_eq!(first.fields(ServiceDirection::ToService), [owned]);
     assert_eq!(first.to_service.as_ref().unwrap().after.rating, None);
-    view.apply_service_sync(ServiceSyncReport {
-        pushed: vec![BookId(1), BookId(2)],
-        done: request.changes.clone(),
-        ..ServiceSyncReport::default()
-    });
+    view.apply_service_sync(
+        request.seq,
+        ServiceSyncReport {
+            pushed: vec![BookId(1), BookId(2)],
+            done: request.changes.clone(),
+            ..ServiceSyncReport::default()
+        },
+    );
     let ServicePhase::Done(summary) = &view.sync.service_review.as_ref().unwrap().phase else {
         panic!("no summary");
     };
