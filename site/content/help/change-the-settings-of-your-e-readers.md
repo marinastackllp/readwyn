@@ -43,7 +43,7 @@ To put an e-reader back as it was before a write:
 
 After the restore, a note names the new backup that undoes the restore. The sync first is experimental in the beta.
 
-On the [command line](@/help/command-line.md), `readwyn-cli device backups` lists the backups, and `readwyn-cli device restore NAME --yes` puts the files of the backup `NAME` back on the connected e-reader. Readwyn restores only a backup of that e-reader. Before the restore, Readwyn saves a copy of each file that the restore replaces in a new backup, so a restore of that new backup undoes the restore. A backup of a Kobo holds the whole database of the Kobo: its restore also removes the changes that you made on the Kobo after the backup, for example a new highlight. The new backup keeps them.
+On the [command line](@/help/command-line.md), `readwyn-cli device backups` lists the backups, and `readwyn-cli device restore NAME --yes` puts the files of the backup `NAME` back on the connected e-reader. Readwyn restores only a backup of that e-reader. The command does not reach an e-reader that connects over MTP (a newer Kindle, or a Tolino with Android): restore its backup in Settings › E-readers. Before the restore, Readwyn saves a copy of each file that the restore replaces in a new backup, so a restore of that new backup undoes the restore. A backup of a Kobo holds the whole database of the Kobo: its restore also removes the changes that you made on the Kobo after the backup, for example a new highlight. The new backup keeps them.
 
 The button opens the folder of the backups: "Show backups in Finder" on a Mac, "Show backups in File Explorer" on Windows, and "Show the backups folder" on Linux. The folder is `kobo-backups` in the folder of the app:
 

@@ -4,7 +4,11 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::{Duration, Instant};
 
-use ryn_api::{ApiError, ErrorKind, KnownDevice, ServiceKey, SyncChoices, SyncDirection, SyncRow};
+use ryn_api::calls::Backend;
+use ryn_api::{
+    ApiError, DeviceInfo, DeviceKind, ErrorKind, KnownDevice, ServiceKey, SyncChoices,
+    SyncDirection, SyncRow,
+};
 use serde_json::{Value, json};
 
 use crate::books::{add_action, add_report, decide};
@@ -237,9 +241,29 @@ pub(crate) fn backups(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
+/// No command reaches an e-reader over MTP: only the process of the app opens one.
+fn needs_the_app(api: &dyn Backend, backup: &str) -> CliResult<bool> {
+    let backups = api.device_backups()?;
+    let Some(backup) = backups.into_iter().find(|b| b.name == backup) else {
+        return Ok(false);
+    };
+    let is_other = |drive: &DeviceInfo| {
+        let id = drive.id.as_deref().and_then(ryn_api::backup_device);
+        drive.kind != backup.kind
+            || (id.is_some() && backup.device.is_some() && id != backup.device)
+    };
+    Ok(backup.kind != DeviceKind::Kobo && api.detect_devices()?.iter().all(is_other))
+}
+
 pub(crate) fn restore(ctx: &mut Ctx<'_>) -> CliResult<Output> {
-    let device = device(ctx)?;
     let backup = ctx.arg(0).to_owned();
+    if needs_the_app(ctx.api()?, &backup)? {
+        return Err(ApiError::invalid(format!(
+            "no e-reader for the backup {backup} is connected as a drive. `{PROGRAM}` does not reach an e-reader that connects over MTP (a newer Kindle, or a Tolino with Android): use Settings > E-readers in the app for this device"
+        ))
+        .into());
+    }
+    let device = device(ctx)?;
     ctx.require_yes("restore to the e-reader")?;
     let report = ctx
         .api()?
