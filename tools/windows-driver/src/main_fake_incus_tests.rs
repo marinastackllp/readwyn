@@ -145,40 +145,21 @@ esac"#,
     assert!(second.contains("the output of readwyn-win-2"), "{second}");
 }
 
-#[test]
-fn the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_again() {
-    const TEST: &str =
-        "the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_again";
-    if let Some(folder) = folder_of_the_child() {
-        let incus = Incus::new().unwrap();
-        let copy = |tree: &[(&str, char)]| {
-            let sums: String = tree
-                .iter()
-                .map(|(path, sum)| format!("{}  {path}\n", sum.to_string().repeat(64)))
-                .collect();
-            std::fs::write(folder.join("container.sums"), sums).unwrap();
-            let files: Vec<String> = tree.iter().map(|(path, _)| format!("/{path}")).collect();
-            send::send(&incus, "work", &win_vm(), &files, &["/work/readwyn/"])
-        };
-        let first = [
-            ("work/readwyn/both.rs", 'a'),
-            ("work/readwyn/only-first.rs", 'b'),
-            ("work/readwyn/same.rs", 'c'),
-        ];
-        let second = [
-            ("work/readwyn/both.rs", 'd'),
-            ("work/readwyn/only-second.rs", 'e'),
-            ("work/readwyn/same.rs", 'c'),
-        ];
-        copy(&first).unwrap();
-        std::fs::write(folder.join("fails"), "").unwrap();
-        copy(&second).unwrap_err();
-        for name in ["fails", "copied.send", "copied.remove"] {
-            std::fs::remove_file(folder.join(name)).unwrap();
-        }
-        copy(&first).unwrap();
-        return;
+fn copy(folder: &Path, tree: &[(&str, char)]) -> Result<(), String> {
+    let sums: String = tree
+        .iter()
+        .map(|(path, sum)| format!("{}  {path}\n", sum.to_string().repeat(64)))
+        .collect();
+    std::fs::write(folder.join("container.sums"), sums).unwrap();
+    for name in ["copied.send", "copied.remove"] {
+        let _ = std::fs::remove_file(folder.join(name));
     }
+    let files: Vec<String> = tree.iter().map(|(path, _)| format!("/{path}")).collect();
+    let incus = Incus::new().unwrap();
+    send::send(&incus, "work", &win_vm(), &files, &["/work/readwyn/"])
+}
+
+fn last_copy_of(test: &str) -> [String; 2] {
     let dir = tempfile::tempdir().unwrap();
     fake_incus(
         dir.path(),
@@ -204,20 +185,60 @@ fn the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_
     if [ -e fails ] && grep -q "tar.exe -xmf" script.ps1; then exit 1; fi ;;
 esac"#,
     );
-    let out = driver(dir.path(), VMS[0], TEST).wait_with_output().unwrap();
+    let out = driver(dir.path(), VMS[0], test).wait_with_output().unwrap();
     assert!(
         out.status.success(),
         "{}",
         String::from_utf8_lossy(&out.stdout)
     );
-    let copied = |list: &str| {
+    ["send", "remove"].map(|list| {
         std::fs::read_to_string(dir.path().join(format!("copied.{list}"))).unwrap_or_default()
-    };
+    })
+}
+
+#[test]
+fn the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_again() {
+    if let Some(folder) = folder_of_the_child() {
+        let first = [
+            ("work/readwyn/both.rs", 'a'),
+            ("work/readwyn/only-first.rs", 'b'),
+            ("work/readwyn/same.rs", 'c'),
+        ];
+        let second = [
+            ("work/readwyn/both.rs", 'd'),
+            ("work/readwyn/only-second.rs", 'e'),
+            ("work/readwyn/same.rs", 'c'),
+        ];
+        copy(&folder, &first).unwrap();
+        std::fs::write(folder.join("fails"), "").unwrap();
+        copy(&folder, &second).unwrap_err();
+        std::fs::remove_file(folder.join("fails")).unwrap();
+        copy(&folder, &first).unwrap();
+        return;
+    }
     assert_eq!(
-        copied("send"),
-        "work/readwyn/both.rs\nwork/readwyn/only-first.rs\n"
+        last_copy_of(
+            "the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_again"
+        ),
+        [
+            "work/readwyn/both.rs\nwork/readwyn/only-first.rs\n",
+            r"C:\work\readwyn\only-second.rs"
+        ]
     );
-    assert_eq!(copied("remove"), r"C:\work\readwyn\only-second.rs");
+}
+
+#[test]
+fn a_file_whose_name_changes_only_its_case_stays_in_the_vm() {
+    if let Some(folder) = folder_of_the_child() {
+        for name in ["work/readwyn/Foo.md", "work/readwyn/foo.md"].repeat(2) {
+            copy(&folder, &[(name, 'a')]).unwrap();
+        }
+        return;
+    }
+    assert_eq!(
+        last_copy_of("a_file_whose_name_changes_only_its_case_stays_in_the_vm"),
+        ["work/readwyn/foo.md\n", ""]
+    );
 }
 
 fn attach_the_kobo() {
