@@ -40,6 +40,7 @@ pub struct ReaderListen {
     pub voices: Vec<VoiceOption>,
     pub book_voices: BookVoices,
     pub read_only: bool,
+    pub next_start_voice: Option<String>,
     pub followed: Option<(u32, Range<u32>)>,
     polls: Asks,
     choosing: bool,
@@ -73,6 +74,7 @@ pub fn request(
         chapters: book.chapters.clone(),
         language: book.language.clone(),
         word,
+        voice: None,
     }
 }
 

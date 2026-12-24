@@ -41,6 +41,7 @@ fn listen(listening: &Listening, host: &TestHost, book: &Path) {
         word: false,
         chapters: vec!["chapter1.xhtml".to_owned()],
         language: Some("en".to_owned()),
+        voice: None,
     };
     let ticket = listening.begin_start();
     let fetch: Fetch = Arc::new(|_| Ok(None));

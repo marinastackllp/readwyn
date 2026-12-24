@@ -769,7 +769,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["audiobook", "create"],
         args: "ID",
-        summary: "Creates the audiobook of a book with the voice of the book, and waits until it is ready.",
+        summary: "Creates the audiobook of a book with the voice of the book, and waits until it is ready. If the book has its own narration and no chosen voice, the voice of the audiobook becomes the voice of the book.",
         options: &[WAIT_WORK, TIMEOUT_WORK],
         run: extras::audiobook_create,
     },

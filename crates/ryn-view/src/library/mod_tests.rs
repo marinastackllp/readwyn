@@ -858,6 +858,7 @@ fn a_book_says_that_it_is_kept_and_its_audiobook() {
         audiobook: BookAudiobook::of(&ryn_api::AudiobookState::Ready {
             bytes: 1,
             voice: "natural-heart".into(),
+            voice_id: "natural-heart".into(),
             book_voice: None,
             automatic: false,
         }),

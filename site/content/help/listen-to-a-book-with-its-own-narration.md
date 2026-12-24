@@ -18,6 +18,7 @@ The player bar works as for a voice: pause, back, forward, the speed, and the ti
 
 ## When a voice reads in place of the narration
 
-- If you chose a voice for the book, and that voice is downloaded on this computer, the voice reads. Choose "Narration · From the book" to go back to the narration.
+- If you chose a voice for the book, and that voice is downloaded on this computer, the voice reads. If the book has no chosen voice, "Create audiobook" chooses one, except on the libraries of another computer with a level below Admin. Choose "Narration · From the book" to go back to the narration.
+- If the book has an audiobook and no chosen voice, "Listen" plays the narration, and "Listen in the reader" under "Audiobook ready" on the page of the book plays the audiobook.
 - The narration plays from MP3, AAC in MP4, and WAV files. If the book has its audio in another format, for example Opus in Ogg, a voice reads the book.
 - For a book from the library of another computer, the narration plays only if the book is "Available offline" on this computer: see [Keep books to read when the other computer is away](@/help/keep-books-to-read-when-the-other-computer-is-away.md). Else a voice reads the book.

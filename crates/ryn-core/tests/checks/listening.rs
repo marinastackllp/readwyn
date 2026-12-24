@@ -74,6 +74,7 @@ fn request_of(env: &Env, lib: &ryn_api::LibraryId, book: BookId) -> ListenReques
         word: false,
         chapters: opened.chapters,
         language: opened.language,
+        voice: None,
     }
 }
 
@@ -871,6 +872,7 @@ fn a_full_book_audiobook_plays_after_a_restart() {
             word: false,
             chapters: reader.chapters,
             language: reader.language,
+            voice: None,
         })
         .unwrap();
     wait("playing", || {
@@ -1051,6 +1053,7 @@ fn narrated_book(env: &Env, lib: &ryn_api::LibraryId) -> (BookId, ListenRequest)
         word: false,
         chapters: opened.chapters,
         language: opened.language,
+        voice: None,
     };
     (book, request)
 }
@@ -1230,6 +1233,69 @@ fn the_line_of_listen_names_the_voice_that_reads_a_narrated_book_with_an_audiobo
     assert_eq!(creating, Some(voice_label(&emma)));
 }
 
+fn page_of(env: &Env, lib: &LibraryId, book: BookId) -> ryn_view::state::ViewState {
+    let mut state = ryn_view::state::ViewState::default();
+    state.library.current = Some(lib.clone());
+    state.book.selected = Some(book);
+    state.book.detail = Some(env.core.book(lib, book).unwrap());
+    let target = state.book_target().unwrap();
+    state.apply_audiobook(&target, env.core.audiobook(lib, book).unwrap());
+    state
+}
+
+#[test]
+fn an_audiobook_of_a_narrated_book_in_its_automatic_voice_plays_in_the_reader() {
+    use ryn_view::listen::actions::create_audiobook_in;
+    let env = Env::new();
+    let lib = env.imported();
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let (book, request) = narrated_book(&env, &lib);
+    let mut state = page_of(&env, &lib, book);
+    assert!(state.book.ask_audiobook_voice(book));
+    let voice = state.book.take_audiobook_voice(book).unwrap();
+    create_audiobook_in(&env.core, &lib, book, voice.as_deref()).unwrap();
+    wait_for_the_audiobook(&env.core, &lib, book);
+    assert_eq!(voice_that_reads(&env.core, &request).name, "Heart");
+}
+
+#[test]
+fn listen_in_the_reader_plays_the_audiobook_after_the_user_went_back_to_the_narration() {
+    let env = Env::new();
+    let lib = env.imported();
+    let calls = fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let (book, request) = narrated_book(&env, &lib);
+    let choose = |voice: Option<&str>| {
+        let edit = BookEdit {
+            voice: Some(voice.map(str::to_owned)),
+            ..BookEdit::default()
+        };
+        env.core.edit_details(&lib, book, &edit).unwrap();
+    };
+    choose(Some("natural-emma"));
+    env.core.create_audiobook(&lib, book).unwrap();
+    wait_for_the_audiobook(&env.core, &lib, book);
+    choose(None);
+    let spoken = calls.load(Ordering::SeqCst);
+    let page = page_of(&env, &lib, book);
+    let asked = ListenRequest {
+        voice: page.book.audiobook_voice_over_narration(book),
+        ..request.clone()
+    };
+    match env.core.listen(&asked).unwrap() {
+        ListenStart::Started(voice) => assert_eq!(voice.id, "natural-emma"),
+        other => panic!("{other:?}"),
+    }
+    wait("playing", || {
+        (env.core.listen_state().unwrap().status == ListenStatus::Playing).then_some(())
+    });
+    assert_eq!(calls.load(Ordering::SeqCst), spoken, "the audiobook plays");
+    assert_eq!(env.core.book_voice(&lib, book).unwrap().chosen, None);
+    assert_eq!(env.core.listen(&request).unwrap(), ListenStart::Narration);
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+}
+
 #[test]
 fn a_book_without_media_overlays_is_not_narrated() {
     let env = Env::new();
@@ -1273,6 +1339,7 @@ fn a_narrated_book_file_outside_the_libraries_plays_its_narration() {
         word: false,
         chapters: book.chapters.clone(),
         language: book.language.clone(),
+        voice: None,
     };
     assert_eq!(env.core.listen(&request).unwrap(), ListenStart::Narration);
     let s = wait("playing", || {
@@ -1476,6 +1543,7 @@ fn said(
             word: false,
             chapters: book.chapters.clone(),
             language: book.language.clone(),
+            voice: None,
         };
         assert!(matches!(
             env.core.listen(&request).unwrap(),

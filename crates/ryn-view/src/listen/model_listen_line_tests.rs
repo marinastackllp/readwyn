@@ -87,6 +87,7 @@ fn the_line_names_the_voice_of_the_book_while_an_audiobook_is_made_and_when_it_i
     let ready = |automatic| AudiobookState::Ready {
         bytes: 290_000_000,
         voice: "Emma".to_owned(),
+        voice_id: "natural-emma".into(),
         book_voice: Some(heart()),
         automatic,
     };

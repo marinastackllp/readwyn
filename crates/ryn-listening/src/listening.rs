@@ -692,6 +692,13 @@ impl Listening {
         book_file: Option<&Path>,
     ) -> ApiResult<ListenStart> {
         let narration = book_file.and_then(|path| self.narration.of(path));
+        let book_voice = match &request.voice {
+            Some(voice) => Some(BookVoice {
+                chosen: Some(voice.clone()),
+                ..book_voice.unwrap_or_default()
+            }),
+            None => book_voice,
+        };
         self.listen_start(host, ticket, request, fetch, book_voice, narration)
     }
 
@@ -989,6 +996,7 @@ impl Listening {
             from: ryn_api::ReadingPosition { chapter, offset },
             word: true,
             language,
+            voice: None,
         };
         let paused = state.status == Status::Paused;
         book_voice.get_or_insert_with(BookVoice::default).chosen = voice.map(str::to_owned);
@@ -1170,6 +1178,7 @@ impl Listening {
             return AudiobookState::Ready {
                 bytes: folder.size(),
                 voice: made_in,
+                voice_id: manifest.voice,
                 book_voice: voice,
                 automatic,
             };

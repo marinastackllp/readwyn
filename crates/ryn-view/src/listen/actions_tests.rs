@@ -146,6 +146,7 @@ fn the_reader_knows_the_voice_of_the_book_and_of_its_audiobook() {
         audiobook: AudiobookState::Ready {
             bytes: 290_000_000,
             voice: "Heart".into(),
+            voice_id: "natural-heart".into(),
             book_voice: None,
             automatic: false,
         },

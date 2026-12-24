@@ -74,6 +74,7 @@ fn a_late_audiobook_state_of_the_library_before_does_not_show_on_the_book_screen
         AudiobookState::Ready {
             bytes: 290_000_000,
             voice: "Heart".into(),
+            voice_id: "natural-heart".into(),
             book_voice: None,
             automatic: false,
         },
@@ -116,6 +117,7 @@ fn a_late_audiobook_state_of_the_library_before_keeps_the_shown_book_asking() {
         AudiobookState::Ready {
             bytes: 290_000_000,
             voice: "Heart".into(),
+            voice_id: "natural-heart".into(),
             book_voice: None,
             automatic: false,
         },
@@ -135,6 +137,7 @@ fn a_book_screen_shows_no_device_file_or_audiobook_of_the_library_before_while_i
     let ready = AudiobookState::Ready {
         bytes: 290_000_000,
         voice: "Heart".into(),
+        voice_id: "natural-heart".into(),
         book_voice: None,
         automatic: false,
     };

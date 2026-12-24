@@ -851,6 +851,7 @@ fn the_audiobook_belongs_to_the_selected_book_and_creating_asks_again() {
             ryn_api::AudiobookState::Ready {
                 bytes: 9,
                 voice: "Heart".into(),
+                voice_id: "natural-heart".into(),
                 book_voice: None,
                 automatic: false
             }
@@ -864,6 +865,7 @@ fn the_end_of_an_audiobook_goes_to_the_toast_while_the_page_does_not_show() {
     let ready = || ryn_api::AudiobookState::Ready {
         bytes: 9,
         voice: "Heart".into(),
+        voice_id: "natural-heart".into(),
         book_voice: None,
         automatic: false,
     };
@@ -971,6 +973,79 @@ fn the_picked_voice_is_written_only_if_it_is_not_the_voice_of_the_book() {
         Some(Some("standard-cori".to_owned()))
     );
     assert_eq!(state.book.take_audiobook_voice(BookId(1)), None);
+}
+
+fn automatic_heart() -> ryn_api::AudiobookState {
+    let heart = ready_voice("natural-heart", "Heart");
+    ryn_api::AudiobookState::None {
+        voice: Some(heart.clone()),
+        voices: vec![heart, ready_voice("standard-cori", "Cori")],
+        automatic: true,
+        kept: None,
+    }
+}
+
+#[test]
+fn an_audiobook_writes_the_automatic_voice_only_if_a_narration_hides_it() {
+    for (narrated, written) in [(true, Some("natural-heart".to_owned())), (false, None)] {
+        let detail = BookDetail {
+            narrated,
+            ..middlemarch()
+        };
+        let book = detail.row.id;
+        let mut state = shows_book(book);
+        load(&mut state, book, Some(detail));
+        state.apply_audiobook(&audiobook_of(book), automatic_heart());
+        assert_eq!(state.voice_to_write_for_audiobook(book), written);
+        assert!(state.book.ask_audiobook_voice(book));
+        let picked = state.book.take_audiobook_voice(book);
+        assert_eq!(picked, Some(written));
+        guest(&mut state);
+        assert_eq!(state.voice_to_write_for_audiobook(book), None);
+    }
+}
+
+#[test]
+fn an_audiobook_keeps_the_chosen_voice_that_is_not_downloaded_here() {
+    let mut detail = BookDetail {
+        narrated: true,
+        ..middlemarch()
+    };
+    detail.voice.chosen = Some("natural-emma".to_owned());
+    let book = detail.row.id;
+    let mut state = shows_book(book);
+    load(&mut state, book, Some(detail));
+    state.apply_audiobook(&audiobook_of(book), automatic_heart());
+    assert_eq!(state.voice_to_write_for_audiobook(book), None);
+    assert!(state.book.ask_audiobook_voice(book));
+    assert_eq!(state.book.take_audiobook_voice(book), Some(None));
+}
+
+#[test]
+fn listen_in_the_reader_asks_for_the_voice_of_the_audiobook_only_over_a_narration() {
+    let ready = |automatic| ryn_api::AudiobookState::Ready {
+        bytes: 9,
+        voice: "Emma".to_owned(),
+        voice_id: "natural-emma".to_owned(),
+        book_voice: Some(ready_voice("natural-heart", "Heart")),
+        automatic,
+    };
+    for (narrated, audiobook, asked) in [
+        (true, ready(true), Some("natural-emma")),
+        (true, ready(false), None),
+        (false, ready(true), None),
+    ] {
+        let detail = BookDetail {
+            narrated,
+            ..middlemarch()
+        };
+        let book = detail.row.id;
+        let mut state = shows_book(book);
+        load(&mut state, book, Some(detail));
+        state.apply_audiobook(&audiobook_of(book), audiobook);
+        let voice = state.book.audiobook_voice_over_narration(book);
+        assert_eq!(voice.as_deref(), asked);
+    }
 }
 
 #[test]

@@ -252,6 +252,7 @@ pub fn audiobook(screen: &str) -> AudiobookState {
         "book-audiobook-ready" => AudiobookState::Ready {
             bytes: 290 * MB,
             voice: "Heart".into(),
+            voice_id: "natural-heart".into(),
             book_voice: None,
             automatic: false,
         },

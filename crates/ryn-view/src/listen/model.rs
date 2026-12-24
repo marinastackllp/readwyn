@@ -616,6 +616,27 @@ fn audiobook_left(seconds: u64) -> String {
     }
 }
 
+/// The reader plays the narration of a book, and not its audiobook, until the user chooses a voice
+/// for the book.
+pub fn voice_that_narration_hides<'a>(
+    detail: &ryn_api::BookDetail,
+    audiobook: &'a AudiobookState,
+) -> Option<&'a str> {
+    match audiobook {
+        AudiobookState::None {
+            voice: Some(voice),
+            automatic: true,
+            ..
+        }
+        | AudiobookState::Failed {
+            voice: Some(voice),
+            automatic: true,
+            ..
+        } if detail.narrated && detail.voice.chosen.is_none() => Some(&voice.id),
+        _ => None,
+    }
+}
+
 pub fn voice_sheet_note(kept: Option<(u32, &str)>) -> String {
     match kept {
         Some((percent, voice)) => text!(

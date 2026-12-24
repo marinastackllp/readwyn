@@ -32,7 +32,7 @@ mod listen;
 pub mod lookup;
 mod lookup_ops;
 mod notes;
-mod open;
+pub(crate) mod open;
 mod pages;
 mod paint;
 mod pause;
