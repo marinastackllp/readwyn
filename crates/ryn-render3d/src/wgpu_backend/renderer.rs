@@ -540,19 +540,24 @@ impl Renderer {
         frame: &Frame,
     ) -> Result<FrameStats, Error> {
         self.check_frame(frame)?;
-        let mut encoder =
-            self.device
-                .0
+        let gpu = self.device.0.clone();
+        let encoded = gpu.checked("the frame", || -> Result<_, Error> {
+            let mut encoder = gpu
                 .device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("render3d frame"),
                 });
-        let mut commands = Commands {
-            encoder: &mut encoder,
-        };
-        let result = self.encode_into(&mut commands, command_buffer, target, frame);
-        command_buffer.push(encoder.finish());
-        result
+            let mut commands = Commands {
+                encoder: &mut encoder,
+            };
+            let stats = self.encode_into(&mut commands, command_buffer, target, frame)?;
+            Ok((stats, encoder.finish()))
+        });
+        let (stats, commands) = encoded
+            .and_then(|frame| frame)
+            .inspect_err(|_| self.recover_from_refused_frame())?;
+        command_buffer.push(commands);
+        Ok(stats)
     }
 
     fn encode_into(
@@ -1958,3 +1963,7 @@ pub(crate) fn grid_texture(device: &Device, dims: [u32; 3], values: &[u16]) -> T
     );
     t
 }
+
+#[cfg(test)]
+#[path = "renderer_out_of_memory_tests.rs"]
+mod out_of_memory_tests;

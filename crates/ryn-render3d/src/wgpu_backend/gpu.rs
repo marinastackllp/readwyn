@@ -990,9 +990,12 @@ pub struct CommandQueue {
 impl CommandQueue {
     pub fn new_command_buffer(&self) -> &CommandBufferRef {
         let mut buffers = self.buffers.lock();
-        while buffers.len() > 64 && buffers[0].is_completed() {
-            buffers.remove(0);
-        }
+        let mut old = buffers.len().saturating_sub(64);
+        buffers.retain(|buffer| {
+            let keep = old == 0 || !buffer.is_completed();
+            old = old.saturating_sub(1);
+            keep
+        });
         buffers.push(Box::new(CommandBufferRef::new(self.gpu.clone())));
         let last: *const CommandBufferRef =
             &**buffers.last().expect("the line above pushed a buffer");
@@ -1118,29 +1121,33 @@ pub(crate) fn new_pixel_buffer_on(
     height: u32,
 ) -> Result<PixelBuffer, Error> {
     crate::renderer::check_pixel_buffer(width, height)?;
-    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("render3d output"),
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: OUTPUT_FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
+    let (texture, readback) = gpu.checked("the picture of the window", || {
+        (
+            gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("render3d output"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: OUTPUT_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            }),
+            gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("render3d output readback"),
+                size: padded_row(width) as u64 * height as u64,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+        )
+    })?;
     let view = texture.create_view(&Default::default());
-    let readback = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("render3d output readback"),
-        size: padded_row(width) as u64 * height as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
     Ok(PixelBuffer(Arc::new(PixelInner {
         gpu: gpu.clone(),
         texture,

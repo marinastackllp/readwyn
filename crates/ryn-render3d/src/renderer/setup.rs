@@ -28,14 +28,12 @@ pub(crate) enum SolidKind {
 impl Renderer {
     pub fn new(device: &DeviceRef, scene: &Scene, settings: Settings) -> Result<Self, Error> {
         let device: Device = device.to_owned();
-        let culling = Culling {
-            depth: None,
-            slots: Vec::new(),
-            next: 0,
-            current: None,
-            args_of: Vec::new(),
-            last: None,
-        };
+        backend::checked(&device, "the scene", || {
+            Renderer::upload(device.clone(), scene, settings)
+        })?
+    }
+
+    fn upload(device: Device, scene: &Scene, settings: Settings) -> Result<Self, Error> {
         let textures: Vec<_> = scene
             .textures
             .iter()
@@ -213,7 +211,7 @@ impl Renderer {
             adaptive: None,
             gpu_times: Arc::default(),
             meter_next: 0,
-            culling,
+            culling: Culling::default(),
             offscreen: false,
             view_log: Arc::default(),
             view_factor: None,
