@@ -44,9 +44,9 @@ fn dashes_as_punctuation_are_reported() {
     assert_eq!(
         problems("\nOne \u{2014} two.\nThree - four.\nFive -- six.\nA well-known word.\n"),
         [
-            "p.md: line 3: a dash as punctuation ('\u{2014}'): One \u{2014} two.",
-            "p.md: line 4: a dash as punctuation ('-'): Three - four.",
-            "p.md: line 5: a dash as punctuation ('--'): Five -- six.",
+            "p.md: line 9: a dash as punctuation ('\u{2014}'): One \u{2014} two.",
+            "p.md: line 10: a dash as punctuation ('-'): Three - four.",
+            "p.md: line 11: a dash as punctuation ('--'): Five -- six.",
         ]
     );
 }
@@ -65,11 +65,11 @@ fn a_code_block_in_a_list_step_is_skipped() {
     let block = "```\n   rm -- x \u{2014} y!\n   ```\n";
     assert_eq!(
         problems(&format!("\n1. Run this:\n\n   {block}\n2. Great!\n")),
-        ["p.md: line 7: an exclamation mark"]
+        ["p.md: line 15: an exclamation mark"]
     );
     assert_eq!(
         problems(&format!("\n1. {block}\nGreat!\n")),
-        ["p.md: line 5: an exclamation mark"]
+        ["p.md: line 13: an exclamation mark"]
     );
 }
 
@@ -78,14 +78,14 @@ fn banned_words_are_reported_at_word_boundaries() {
     assert_eq!(
         problems("\nIt elevates the reading.\nLet's go.\nA non-robust test.\nDelving.\n"),
         [
-            "p.md: line 3: 'elevates': It elevates the reading.",
-            "p.md: line 4: \"Let's\": Let's go.",
-            "p.md: line 6: 'Delving': Delving.",
+            "p.md: line 9: 'elevates': It elevates the reading.",
+            "p.md: line 10: \"Let's\": Let's go.",
+            "p.md: line 12: 'Delving': Delving.",
         ]
     );
     assert_eq!(
         problems("\nIt is not only fast but small.\n"),
-        ["p.md: line 3: 'not only fast but': It is not only fast but small."]
+        ["p.md: line 9: 'not only fast but': It is not only fast but small."]
     );
 }
 
@@ -94,8 +94,8 @@ fn a_banned_phrase_is_reported_with_each_form_of_the_apostrophe() {
     assert_eq!(
         problems("\nLet\u{2019}s go.\nIt helps whether you\u{2019}re new or not.\n"),
         [
-            "p.md: line 3: 'Let\u{2019}s': Let\u{2019}s go.",
-            "p.md: line 4: 'whether you\u{2019}re': It helps whether you\u{2019}re new or not.",
+            "p.md: line 9: 'Let\u{2019}s': Let\u{2019}s go.",
+            "p.md: line 10: 'whether you\u{2019}re': It helps whether you\u{2019}re new or not.",
         ]
     );
 }
@@ -105,10 +105,29 @@ fn exclamation_marks_and_emoji_are_reported() {
     assert_eq!(
         problems("\nGreat!\nA star \u{2b50}\u{fe0f}.\nA book \u{1f4da}.\n"),
         [
-            "p.md: line 3: an exclamation mark",
-            "p.md: line 5: an emoji",
+            "p.md: line 9: an exclamation mark",
+            "p.md: line 11: an emoji",
         ]
     );
+}
+
+#[test]
+fn a_report_names_the_line_of_the_file() {
+    for before in [
+        "",
+        "```\na\nb\n```\n",
+        "1. Run this:\n\n   ```\n   a\n   ```\n",
+        "See [the page](/a-b/\n\"The page\").\n",
+        "{{<plate screen=\"a\nb\" w={1\n2} />}}\n",
+    ] {
+        let raw = post(&good_front(), &format!("\n{before}Great!\n"));
+        let line = raw.lines().position(|line| line == "Great!").expect("line") + 1;
+        assert_eq!(
+            check("p.md", &raw, &tags()),
+            [format!("p.md: line {line}: an exclamation mark")],
+            "{before}"
+        );
+    }
 }
 
 #[test]
@@ -142,7 +161,7 @@ fn a_long_line_is_cut_at_80_characters() {
     let cut: String = line.trim().chars().take(80).collect();
     assert_eq!(
         problems(&format!("\n{line}\n")),
-        [format!("p.md: line 3: 'Seamless': {cut}")]
+        [format!("p.md: line 9: 'Seamless': {cut}")]
     );
 }
 
