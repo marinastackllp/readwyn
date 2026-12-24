@@ -4,7 +4,7 @@ use common::*;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
-use ryn_view::state::Layout;
+use ryn_view::state::{Layout, Screen};
 
 fn books() -> Fake {
     let mut fake = Fake::new(vec![
@@ -232,6 +232,35 @@ fn the_title_column_has_room_for_the_mark_of_a_kept_book() {
     let title = bounds(vcx, "list-title 2");
     let text = "The Remains of the Day".chars().count() as f32 * 0.6 * 13.;
     assert!(f(title.size.width) >= text + 16., "{title:?} for {text} px");
+}
+
+#[test]
+fn a_search_result_that_is_not_available_offline_does_not_open() {
+    for key in ["enter", "shift-f10"] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = away_with_one_kept_book(&mut cx, 2);
+        update(&view, vcx, |v, window, cx| {
+            v.focus_search(window, cx);
+            v.state.library.set_search("Klara");
+            v.state.library.extras.search_open = true;
+            cx.notify();
+        });
+        assert_eq!(
+            view.read_with(vcx, |v, _| v.state.library.chosen_search_book()),
+            Some(BookId(1))
+        );
+        press(vcx, key);
+        settle(vcx);
+        let (screen, message) = view.read_with(vcx, |v, _| {
+            (v.state.screen, v.state.notices.message.clone())
+        });
+        assert_eq!(screen, Screen::Library, "{key}");
+        assert_eq!(
+            message.as_deref(),
+            Some("Klara and the Sun is not available offline. It opens when its library is back."),
+            "{key}"
+        );
+    }
 }
 
 #[test]

@@ -324,7 +324,10 @@ impl LibraryWindow {
     pub(crate) fn open_search_result(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
         match self.state.library.apply_search_entry(index) {
             None => {}
-            Some(ryn_view::library::SearchPicked::Book(book)) => self.select_book(book, cx),
+            Some(ryn_view::library::SearchPicked::Book(book)) => match self.state.book_open(book) {
+                state::BookOpen::Away => self.book_not_available(book, cx),
+                state::BookOpen::Open => self.select_book(book, cx),
+            },
             Some(ryn_view::library::SearchPicked::Filter) => {
                 self.empty_search_field(cx);
                 self.desk.book_cursor = None;
