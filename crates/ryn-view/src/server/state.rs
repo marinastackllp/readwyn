@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use ryn_api::{
-    ApiResult, BookId, ConnectedMacs, Connection, DeviceOptions, Level, LibraryId, RefusedBook,
-    ServerStatus, ShowRequest, Timestamp,
+    ApiResult, BookId, ConnectedMacs, Connection, DeviceOptions, Level, LibraryId, LinkState,
+    RefusedBook, ServerStatus, ShowRequest, Timestamp,
 };
 
 use crate::state::ViewState;
@@ -246,8 +246,10 @@ impl ViewState {
 
     pub fn poll_request(&self, tick: u64, tick_seconds: u64) -> PollRequest {
         let connection = &self.server.connection;
+        // This check can switch the server, and a held change belongs to the server of now.
+        let switch_waits = connection.state == LinkState::Waiting && !self.notices.held.is_empty();
         PollRequest {
-            check: connection.checks_at(tick, tick_seconds),
+            check: !switch_waits && connection.checks_at(tick, tick_seconds),
             remote: connection.shows_another_mac(),
             away: connection.is_unreachable(),
             asks: !self.server.macs.requests.is_empty(),

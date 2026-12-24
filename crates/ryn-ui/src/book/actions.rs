@@ -888,10 +888,7 @@ impl LibraryWindow {
         self.hold_change(
             text,
             run,
-            move |view, _, cx| {
-                view.state.end_removal(key);
-                view.refresh(cx);
-            },
+            move |view, _, _| view.state.end_removal(key),
             move |view, cx| {
                 view.state.undo_removal(key);
                 view.refresh(cx);

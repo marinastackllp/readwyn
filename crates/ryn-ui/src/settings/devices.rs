@@ -1506,9 +1506,10 @@ impl SettingsWindow {
             return;
         }
         self.state.running_connects += 1;
+        let held = crate::held_before_switch(cx);
         self.change(
             cx,
-            move |backend| Ok(actions::connect_to(backend, &address)),
+            move |backend| Ok(held.run_then(backend, |b| actions::connect_to(b, &address))),
             |view, result, cx| {
                 view.state.running_connects -= 1;
                 if let Some(connection) = view.take_result(result) {
@@ -1528,9 +1529,10 @@ impl SettingsWindow {
         };
         self.code_input
             .update(cx, |input, cx| input.set_text("", cx));
+        let held = crate::held_before_switch(cx);
         self.change(
             cx,
-            move |backend| Ok(actions::pair_with_code(backend, &code)),
+            move |backend| Ok(held.run_then(backend, |b| actions::pair_with_code(b, &code))),
             |view, result, cx| {
                 view.state.pairing_runs = false;
                 if let Some(connection) = view.take_result(result) {
@@ -1558,12 +1560,17 @@ impl SettingsWindow {
         }
         self.state.choosing_another = false;
         let unread = self.state.connection_unread();
-        self.change(cx, actions::use_this_mac, move |view, connection, cx| {
-            view.connection_changed(connection, cx);
-            if unread {
-                shared::publish(Change::Libraries, cx);
-            }
-        });
+        let held = crate::held_before_switch(cx);
+        self.change(
+            cx,
+            move |backend| held.run_then(backend, actions::use_this_mac),
+            move |view, connection, cx| {
+                view.connection_changed(connection, cx);
+                if unread {
+                    shared::publish(Change::Libraries, cx);
+                }
+            },
+        );
     }
 
     pub(super) fn save_port(&mut self, cx: &mut Context<Self>) {

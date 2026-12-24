@@ -163,6 +163,16 @@ pub(crate) fn switch_may_go_on(cx: &mut App) -> bool {
     may_go_on(LibraryWindow::switch_may_go_on, cx)
 }
 
+pub(crate) fn held_before_switch(cx: &mut App) -> window::HeldBeforeSwitch {
+    library_window(cx)
+        .and_then(|handle| {
+            handle
+                .update(cx, |view, _, cx| view.held_before_switch(cx))
+                .ok()
+        })
+        .unwrap_or_default()
+}
+
 fn may_go_on(
     ask: fn(&mut LibraryWindow, &mut Window, &mut Context<LibraryWindow>) -> bool,
     cx: &mut App,
