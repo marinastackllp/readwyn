@@ -571,7 +571,7 @@ fn step(
     write: &mut Writer,
     frame: &impl serde::Serialize,
 ) -> Result<Admission, Failure> {
-    // A server that refuses the greeting closes at once: the write can fail while the refusal waits.
+    // A server that refuses the `Hello` closes at once: the write can fail while the refusal waits.
     let _ = write_frame(write, frame, &[]);
     read_handshake_frame::<Admission>(read)
         .map(|(admission, _)| admission)
