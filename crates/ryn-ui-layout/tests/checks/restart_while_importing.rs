@@ -106,3 +106,22 @@ fn a_restart_without_an_import_goes_on() {
     settle(o.library);
     assert!(!alert_open(&o.view, o.library));
 }
+
+#[test]
+fn a_quit_in_settings_while_an_import_runs_shows_the_question_in_front() {
+    let mut cx = TestAppContext::single();
+    let o = open_both(&mut cx);
+    importing(&o.view, o.library, &o.jobs);
+    o.settings.update(|window, _| window.activate_window());
+    settle(o.settings);
+    let in_front = |vcx: &mut VisualTestContext| vcx.update(|window, _| window.is_window_active());
+    assert!(in_front(o.settings), "Settings is in front");
+
+    o.settings.dispatch_action(ryn_ui::Quit);
+    settle(o.library);
+    assert!(alert_open(&o.view, o.library), "the quit did not ask");
+    assert!(
+        in_front(o.library),
+        "the window with the question is in front"
+    );
+}
