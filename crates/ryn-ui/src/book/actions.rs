@@ -783,8 +783,7 @@ impl LibraryWindow {
         if self.desk.menu == Some(Menu::SelectionShelves) {
             let count = self.state.selected_rows().len();
             let said = ryn_view::many::shelf_added(count, &name);
-            self.set_selection_shelf(name, true, cx);
-            self.say_selection(said, cx);
+            self.set_selection_shelf(name, true, Some(said), cx);
             return;
         }
         self.desk.menu = None;

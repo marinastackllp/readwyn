@@ -1033,7 +1033,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn set_shelf(&self, _: &LibraryId, _: BookId, _: &str, _: bool) -> ApiResult<()> {
-        Ok(())
+        self.saves()
     }
     fn set_rating(&self, _: &LibraryId, _: BookId, _: Option<u8>) -> ApiResult<()> {
         Ok(())

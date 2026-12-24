@@ -556,7 +556,7 @@ impl LibraryWindow {
         );
     }
 
-    pub(crate) fn say_selection(&mut self, words: String, cx: &mut Context<Self>) {
+    fn say_selection(&mut self, words: String, cx: &mut Context<Self>) {
         self.many.status_said_count += 1;
         let said = self.many.status_said_count;
         self.many.status_said = Some((said, words));
@@ -578,7 +578,13 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    pub(crate) fn set_selection_shelf(&mut self, shelf: String, on: bool, cx: &mut Context<Self>) {
+    pub(crate) fn set_selection_shelf(
+        &mut self,
+        shelf: String,
+        on: bool,
+        said: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(target) = self.state.selection_target() else {
             return;
         };
@@ -588,7 +594,12 @@ impl LibraryWindow {
             move |backend| {
                 ryn_view::many::actions::set_selection_shelf(backend, &target, &shelf, on)
             },
-            |view, (), cx| view.refresh(cx),
+            move |view, (), cx| {
+                if let Some(said) = said {
+                    view.say_selection(said, cx);
+                }
+                view.refresh(cx);
+            },
         );
     }
 
@@ -921,7 +932,7 @@ impl LibraryWindow {
             .a11y(a11y)
             .child(ui::check(t, check).a11y_hidden().ml_auto())
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.set_selection_shelf(shelf.clone(), sets, cx)
+                this.set_selection_shelf(shelf.clone(), sets, None, cx)
             }));
             menu = menu.child(if index == 0 {
                 item.track_focus(&self.many.shelves_focus)
