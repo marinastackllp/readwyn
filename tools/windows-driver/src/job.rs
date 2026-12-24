@@ -99,6 +99,12 @@ pub fn on_silence(silent: Duration, restarts: u32, resumable: bool) -> Silence {
     }
 }
 
+/// The job can write its status between the pull and the question for its end: only the next pull
+/// proves that the status is missing.
+pub fn at_two_looks(ended: &mut bool, now: bool) -> bool {
+    std::mem::replace(ended, now) && now
+}
+
 fn task_ended(incus: &Incus, vm: &str, id: &str) -> bool {
     let mut question = incus.command(&[
         "exec",
@@ -168,11 +174,8 @@ fn run_job(incus: &Incus, vm: &str, command: &str, script: &str, resumable: bool
         }
         if incus.answers(vm, ANSWER_LIMIT) {
             heard = Instant::now();
-            // The job can write its status between the pull and the question: only the next pull
-            // proves that the status is missing.
-            let ended_before = ended;
-            ended = pulled == Ok(false) && task_ended(incus, vm, &id);
-            if ended && ended_before {
+            let now_ended = pulled == Ok(false) && task_ended(incus, vm, &id);
+            if at_two_looks(&mut ended, now_ended) {
                 if !resumable || restarts >= RESTARTS {
                     break None;
                 }

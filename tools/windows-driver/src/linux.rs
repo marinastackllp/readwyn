@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use crate::incus::{ANSWER_LIMIT, Incus, Result};
-use crate::job::{LOOK_PAUSE, Silence, on_silence};
+use crate::job::{LOOK_PAUSE, Silence, at_two_looks, on_silence};
 use crate::{instance_scratch, prepare_sync};
 
 pub const TREE: &str = "/work/readwyn";
@@ -263,11 +263,9 @@ pub(crate) fn run_job_output(incus: &Incus, vm: &str, command: &str) -> Result<(
             &job_lives_script(&id),
         ]);
         let answer = ryn_incus::output_within(&mut question, ANSWER_LIMIT);
-        // The job can write its status between the pull and the question: only the next pull proves
-        // that the status is missing.
-        let gone_before = gone;
-        gone = pulled == Ok(false) && answer.as_ref().is_some_and(|a| a.starts_with(b"gone"));
-        if gone && gone_before {
+        let now_gone =
+            pulled == Ok(false) && answer.as_ref().is_some_and(|a| a.starts_with(b"gone"));
+        if at_two_looks(&mut gone, now_gone) {
             break None;
         }
         if answer.is_some() && pulled.is_ok() {
