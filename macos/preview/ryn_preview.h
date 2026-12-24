@@ -37,7 +37,7 @@ typedef struct RynColours {
 RynPreview *ryn_preview_read(const char *path);
 void ryn_preview_free(RynPreview *preview);
 RynColours ryn_preview_colours(bool dark);
-// The width of the column of the labels, in points, from the width of the widest label.
+// Both widths are in points.
 double ryn_preview_label_column(double widest_label);
 // Sets the language of the previews from the preferred languages of the extension, the
 // first first. Call it once, before the first ryn_preview_read.

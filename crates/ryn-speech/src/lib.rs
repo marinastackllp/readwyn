@@ -207,8 +207,6 @@ impl Speech {
     }
 
     /// Begin before you look up a voice: a stop ends only a speech that began before it.
-    ///
-    /// A word of the system goes on until the new one starts.
     pub fn begin(&self, end_clip: impl FnOnce()) -> Turn<'_> {
         let mut turn = self.turn.lock();
         *turn += 1;
