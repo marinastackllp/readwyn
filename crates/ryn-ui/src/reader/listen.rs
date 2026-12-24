@@ -78,7 +78,7 @@ impl ReaderView {
     }
 
     fn refresh_voices(&mut self, cx: &mut Context<Self>) {
-        let language = self.model.doc.book.language.clone().unwrap_or_default();
+        let language = reader_listen::listening_language(&self.model.doc.book);
         self.call(
             cx,
             move |backend| backend.ready_voices(&language),
@@ -150,7 +150,7 @@ impl ReaderView {
             offset,
             word,
         );
-        let language = request.language.clone().unwrap_or_default();
+        let language = reader_listen::listening_language(&self.model.doc.book);
         let stopped = self.model.listen.begin_start();
         let stop = stopped.clone();
         self.call(
@@ -1152,10 +1152,8 @@ impl ReaderView {
 
     pub fn open_voice_picker(&mut self, cx: &mut Context<Self>) {
         self.popovers.listen_menu = None;
-        let book_language = self.model.doc.book.language.clone();
-        let Some(language) = self.model.listen.picker_language(book_language.as_deref()) else {
-            return;
-        };
+        let book_language = reader_listen::listening_language(&self.model.doc.book);
+        let language = self.model.listen.picker_language(&book_language);
         let backend = self.backend.clone();
         let theme = self.theme;
         let book = PickerBook {

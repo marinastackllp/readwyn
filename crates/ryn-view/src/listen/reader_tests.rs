@@ -158,18 +158,23 @@ fn the_page_follows_a_new_sentence_only_if_the_reader_stayed_with_the_voice() {
 #[test]
 fn the_picker_of_the_reader_shows_the_language_of_the_offer_or_of_the_voice_or_of_the_book() {
     let mut listen = ReaderListen::default();
-    assert_eq!(listen.picker_language(None), None);
     listen.apply_start(ListenStart::Narration);
-    assert_eq!(listen.picker_language(Some("eng")).as_deref(), Some("en"));
-    assert_eq!(listen.picker_language(Some("fr-CA")).as_deref(), Some("fr"));
+    let without_language = ReaderBook {
+        language: None,
+        ..book()
+    };
+    let language = listening_language(&without_language);
+    assert_eq!(listen.picker_language(&language), "en");
+    assert_eq!(listen.picker_language("eng"), "en");
+    assert_eq!(listen.picker_language("fr-CA"), "fr");
     listen.apply_start(ListenStart::Started(heart()));
-    assert_eq!(listen.picker_language(Some("fra")).as_deref(), Some("en"));
+    assert_eq!(listen.picker_language("fra"), "en");
     let mut offered = ReaderListen::default();
     offered.apply_start(ListenStart::NoVoice {
         language: "fr".into(),
         offer: None,
     });
-    assert_eq!(offered.picker_language(Some("eng")).as_deref(), Some("fr"));
+    assert_eq!(offered.picker_language("eng"), "fr");
 }
 
 #[test]

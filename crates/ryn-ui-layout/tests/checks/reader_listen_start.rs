@@ -152,3 +152,40 @@ fn listen_here_in_a_chapter_that_does_not_load_keeps_the_page_and_says_why() {
     assert!(polls, "the bar follows the voice again");
     assert_eq!(notice.as_deref(), Some("The chapter could not be read."));
 }
+
+#[test]
+fn a_book_without_a_language_has_the_english_voices_in_the_voice_menu_and_in_the_picker() {
+    let heart = natural_voice("natural-heart", "Heart", "American");
+    let mut fake = narrated();
+    let english = SpeakLanguage {
+        language: "en".into(),
+        voice: Some(heart.clone()),
+        chosen: false,
+        voices: vec![heart],
+        offer: None,
+    };
+    fake.speak_languages = [("en".to_owned(), english)].into();
+    let chapter = chapter(PROSE, 2, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 0);
+    assert_eq!(book.language, None);
+
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
+    rest(vcx);
+    let voices = read_reader(&view, vcx, |r| r.model.listen.voices.len());
+    click_on(vcx, "listen-voice");
+    rest(vcx);
+    let heart = find_node(vcx, Role::MenuItemRadio, "Heart, American, Natural");
+    let nodes = tree(vcx);
+    let (more, _) = find_with_id(&nodes, Role::MenuItem, "Voices…").expect("Voices… in the menu");
+    a11y_press(vcx, more);
+    rest(vcx);
+    let picker = find_node(vcx, Role::Dialog, "English voices");
+    assert_eq!(
+        (voices, heart.is_some(), picker.is_some()),
+        (1, true, true),
+        "the voices at the start, Heart in the menu, the picker"
+    );
+}

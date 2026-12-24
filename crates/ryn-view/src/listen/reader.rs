@@ -74,6 +74,12 @@ pub fn request(
     }
 }
 
+pub fn listening_language(book: &ReaderBook) -> String {
+    book.language
+        .clone()
+        .unwrap_or_else(|| ryn_api::voice::DEFAULT_LANGUAGE_TAG.to_owned())
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewPlace {
     pub place: (u32, Range<u32>),
@@ -181,14 +187,14 @@ impl ReaderListen {
         shows.then_some((self.state.chapter, self.state.start..self.state.end))
     }
 
-    pub fn picker_language(&self, book: Option<&str>) -> Option<String> {
+    pub fn picker_language(&self, book: &str) -> String {
         if !self.language.is_empty() {
-            return Some(self.language.clone());
+            return self.language.clone();
         }
-        let primary = |tag: &str| tag.split(['-', '_']).next().map(str::to_owned);
+        let primary = |tag: &str| tag.split(['-', '_']).next().unwrap_or(tag).to_owned();
         match &self.state.voice {
             Some(voice) => primary(&voice.tag),
-            None => primary(book?).map(|code| ryn_api::voice::language_tag(&code)),
+            None => ryn_api::voice::language_tag(&primary(book)),
         }
     }
 

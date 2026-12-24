@@ -1185,6 +1185,12 @@ impl ryn_api::PartialBackend for Fake {
     fn speak(&self, _: &str, _: Option<&WordBook>) -> ApiResult<()> {
         Ok(())
     }
+    fn ready_voices(&self, language: &str) -> ApiResult<Vec<VoiceOption>> {
+        let language = self.speak_languages.get(language);
+        Ok(language
+            .map(SpeakLanguage::ready_voices)
+            .unwrap_or_default())
+    }
     fn listen(&self, request: &ListenRequest) -> ApiResult<ListenStart> {
         self.listens.lock().unwrap().push(request.clone());
         wait_for_others(&self.slow_listen);
