@@ -337,7 +337,7 @@ pub fn restore_files(
     });
     if written.is_err() {
         for folder in missing.iter().rev() {
-            let _ = fs::remove_dir(folder);
+            let _ = ryn_api::fs_retry::remove_dir(folder);
         }
     }
     let folder = written?;

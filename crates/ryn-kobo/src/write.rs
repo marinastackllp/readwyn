@@ -1282,7 +1282,7 @@ impl KoboDevice {
             Ok(())
         })();
         if let Err(error) = copied {
-            let _ = fs::remove_file(&temp);
+            let _ = ryn_api::fs_retry::remove_file(&temp);
             return Err(error);
         }
         stops::reached(Step::RestoreRenamed)
@@ -1316,7 +1316,7 @@ impl KoboDevice {
         }
         for suffix in ["-wal", "-shm", "-journal"] {
             let path = beside(suffix);
-            match fs::remove_file(&path) {
+            match ryn_api::fs_retry::remove_file(&path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(write_error(&path)(error)),

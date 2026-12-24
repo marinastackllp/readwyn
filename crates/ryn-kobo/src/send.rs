@@ -435,7 +435,7 @@ impl KoboDevice {
             .map_err(KoboError::from)
             .and_then(|()| stops::reached(Step::SendFileWritten));
         if let Err(error) = filled {
-            let _ = fs::remove_file(&temp);
+            let _ = ryn_api::fs_retry::remove_file(&temp);
             return Err(error);
         }
         // The file and the row cannot change in one step. With `___FileSize` 0, the Kobo compares
@@ -444,14 +444,14 @@ impl KoboDevice {
         let report = match self.write_after_checks(&write(0), backup_root, now) {
             Ok(report) => report,
             Err(error) => {
-                let _ = fs::remove_file(&temp);
+                let _ = ryn_api::fs_retry::remove_file(&temp);
                 return Err(error);
             }
         };
         let renamed = stops::reached(Step::SendRowWritten)
-            .and_then(|()| fs::rename(&temp, &target).map_err(write_error(&target)));
+            .and_then(|()| ryn_api::fs_retry::rename(&temp, &target).map_err(write_error(&target)));
         if let Err(error) = renamed {
-            let _ = fs::remove_file(&temp);
+            let _ = ryn_api::fs_retry::remove_file(&temp);
             self.restore(&report.backup)?;
             return Err(error);
         }

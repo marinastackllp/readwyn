@@ -142,7 +142,7 @@ pub fn remove_files(
             remove_if_empty(folder);
         }
     };
-    if let Err(error) = fs::remove_file(&book)
+    if let Err(error) = ryn_api::fs_retry::remove_file(&book)
         && !is_missing(&book)
     {
         end(folder.as_deref());
@@ -255,7 +255,7 @@ impl Removal {
                 break;
             };
             let empty = fs::read_dir(&dir).is_ok_and(|mut e| e.next().is_none());
-            if !empty || fs::remove_dir(&dir).is_err() {
+            if !empty || ryn_api::fs_retry::remove_dir(&dir).is_err() {
                 break;
             }
             if let Some(parent) = dir.parent() {
@@ -309,7 +309,7 @@ fn remove_beside(
         Err(e) => return Err(read_error(side)(e)),
     };
     let removed = match held {
-        None if meta.is_dir() => fs::remove_dir_all(side),
+        None if meta.is_dir() => ryn_api::fs_retry::remove_dir_all(side),
         Some(_) if meta.is_dir() => {
             for (file, path) in entries_of(side, path)? {
                 remove_beside(&file, &path, held, changed)?;
@@ -317,7 +317,7 @@ fn remove_beside(
             if !entries_of(side, path)?.is_empty() {
                 return Ok(());
             }
-            fs::remove_dir(side)
+            ryn_api::fs_retry::remove_dir(side)
         }
         Some(held) if meta.is_file() => {
             let same = matches!(
@@ -327,9 +327,9 @@ fn remove_beside(
             if !same {
                 return Ok(());
             }
-            fs::remove_file(side)
+            ryn_api::fs_retry::remove_file(side)
         }
-        _ => fs::remove_file(side),
+        _ => ryn_api::fs_retry::remove_file(side),
     };
     if let Err(error) = removed
         && !is_missing(side)

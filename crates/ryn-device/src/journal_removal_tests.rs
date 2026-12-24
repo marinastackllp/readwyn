@@ -176,3 +176,34 @@ fn an_e_reader_that_leaves_before_the_last_file_is_an_error() {
     let error = removal.remove_rest(&mount, None).unwrap_err();
     assert_eq!(error.fault(), Some(Fault::DeviceGone));
 }
+
+#[test]
+fn a_removal_waits_for_another_program_that_holds_a_file() {
+    use ryn_api::fs_retry::test_holds::hold;
+    for stopped in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (mount, backups, removal) = setup(root.path());
+        let mut paths = vec![
+            "documents/Author/Book.mbp",
+            "documents/Author/Book.sdr",
+            "documents/Author",
+        ];
+        if stopped {
+            begin_removal(&mount, &backups, &removal).unwrap();
+            fs::remove_file(mount.join(&removal.book)).unwrap();
+        } else {
+            paths.push(&removal.book);
+        }
+        let holds: Vec<_> = paths.iter().map(|p| hold(&mount.join(p), 2)).collect();
+        if stopped {
+            recover(&backups, &mount).unwrap();
+        } else {
+            remove_files(&mount, Some(&backups), &removal).unwrap();
+        }
+        assert!(
+            holds.iter().all(|h| h.has_ended()),
+            "a removal that stopped: {stopped}"
+        );
+        assert!(!mount.join("documents/Author").exists());
+    }
+}
