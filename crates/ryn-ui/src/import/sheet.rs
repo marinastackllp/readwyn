@@ -282,10 +282,18 @@ impl LibraryWindow {
         sheet.form.starting = true;
         let started = sheet.name.entity_id();
         let target = self.state.server.connection.target.clone();
+        let held = match &request.into {
+            ImportInto::Library(library) => self.held_before_add(library, cx),
+            _ => Default::default(),
+        };
         self.call_result(
             Some(ryn_text::text!("import-starting")),
             cx,
-            move |backend| ryn_view::import::actions::start_import(backend, request),
+            move |backend| {
+                held.run_then(backend, |backend| {
+                    ryn_view::import::actions::start_import(backend, request)
+                })
+            },
             move |view, reply: ApiResult<Job>, cx| {
                 let sheet = view.import.as_mut();
                 let Some(sheet) = sheet.filter(|s| s.name.entity_id() == started) else {

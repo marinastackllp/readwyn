@@ -95,10 +95,11 @@ impl LibraryWindow {
         if !polls {
             self.follow_add(cx);
         }
+        let held = self.held_before_add(library, cx);
         self.call(
             Some(busy),
             cx,
-            move |backend| Ok(work(backend)),
+            move |backend| Ok(held.run_then(backend, work)),
             move |view, result, cx| {
                 view.state.end_add();
                 match result {

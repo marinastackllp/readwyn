@@ -12,25 +12,25 @@ struct HeldResults {
     same_server: bool,
 }
 
-/// Another server does not have the books of the held changes, so they go before the switch.
+/// The held changes that go before another call, in the same background task.
 #[derive(Default)]
-pub(crate) struct HeldBeforeSwitch {
+pub(crate) struct HeldFirst {
     runs: Vec<HeldRun>,
     ended: Option<oneshot::Sender<HeldResults>>,
 }
 
-impl HeldBeforeSwitch {
+impl HeldFirst {
     pub(crate) fn run_then<T>(
         self,
         backend: &dyn Backend,
-        switch: impl FnOnce(&dyn Backend) -> T,
+        call: impl FnOnce(&dyn Backend) -> T,
     ) -> T {
         let Some(ended) = self.ended else {
-            return switch(backend);
+            return call(backend);
         };
         let before = backend.connection();
         let results = self.runs.into_iter().map(|run| run(backend)).collect();
-        let switched = switch(backend);
+        let answer = call(backend);
         let same_server = matches!(
             (before, backend.connection()),
             (Ok(before), Ok(now)) if !now.is_other_server_than(&before)
@@ -39,7 +39,7 @@ impl HeldBeforeSwitch {
             results,
             same_server,
         });
-        switched
+        answer
     }
 }
 
@@ -57,6 +57,7 @@ impl LibraryWindow {
         let (id, out) = self.state.notices.held.hold(text);
         self.desk.held.push(HeldEntry {
             id,
+            removes_from: None,
             run: Box::new(run),
             done: Box::new(done),
             undo: Box::new(undo),
@@ -144,10 +145,30 @@ impl LibraryWindow {
         done(self, worked, cx);
     }
 
-    pub(crate) fn held_before_switch(&mut self, cx: &mut Context<Self>) -> HeldBeforeSwitch {
-        let ids: Vec<u64> = self.desk.held.iter().map(|entry| entry.id).collect();
+    /// Another server does not have the books of the held changes.
+    pub(crate) fn held_before_switch(&mut self, cx: &mut Context<Self>) -> HeldFirst {
+        self.held_first(|_| true, cx)
+    }
+
+    /// The library still has the book of a held removal, so an add of its file would find it there,
+    /// and the removal would then take it away.
+    pub(crate) fn held_before_add(
+        &mut self,
+        library: &LibraryId,
+        cx: &mut Context<Self>,
+    ) -> HeldFirst {
+        self.held_first(|entry| entry.removes_from.as_ref() == Some(library), cx)
+    }
+
+    fn held_first(
+        &mut self,
+        goes: impl Fn(&HeldEntry) -> bool,
+        cx: &mut Context<Self>,
+    ) -> HeldFirst {
+        let going = self.desk.held.iter().filter(|entry| goes(entry));
+        let ids: Vec<u64> = going.map(|entry| entry.id).collect();
         if ids.is_empty() {
-            return HeldBeforeSwitch::default();
+            return HeldFirst::default();
         }
         let (runs, dones): (Vec<_>, Vec<_>) = ids
             .into_iter()
@@ -177,7 +198,7 @@ impl LibraryWindow {
         })
         .detach();
         cx.notify();
-        HeldBeforeSwitch {
+        HeldFirst {
             runs,
             ended: Some(ended),
         }

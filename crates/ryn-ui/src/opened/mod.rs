@@ -262,10 +262,15 @@ impl LibraryWindow {
             return;
         };
         let target = library.clone();
+        let held = self.held_before_add(&library, cx);
         self.call(
             None,
             cx,
-            move |backend| ryn_view::opened::actions::add_reader_file(backend, &target, copy),
+            move |backend| {
+                held.run_then(backend, |backend| {
+                    ryn_view::opened::actions::add_reader_file(backend, &target, copy)
+                })
+            },
             move |view, report, cx| match report {
                 Ok(report) => view.reader_file_added(file, library, report, cx),
                 Err(message) => view.add_failed(file, &message, cx),

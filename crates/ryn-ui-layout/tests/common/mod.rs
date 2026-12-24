@@ -949,6 +949,7 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {
         call_back(&self.on_add_books);
+        self.call_order.lock().unwrap().push("add_books");
         self.added
             .lock()
             .unwrap()
@@ -1011,6 +1012,7 @@ impl ryn_api::PartialBackend for Fake {
         })
     }
     fn remove_book(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.call_order.lock().unwrap().push("remove_book");
         self.removals
             .lock()
             .unwrap()

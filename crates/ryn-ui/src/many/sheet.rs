@@ -618,7 +618,7 @@ impl LibraryWindow {
         let key = self
             .state
             .pend_removal(target.library.clone(), target.books.clone());
-        self.hold_removal(key, text, cx, move |backend| {
+        self.hold_removal(target.library.clone(), key, text, cx, move |backend| {
             ryn_view::many::actions::remove_selection(backend, &target)
         });
     }
