@@ -5,9 +5,8 @@ use std::time::Duration;
 /// Below `MAX_DEPTH` (1,024), so the parser keeps each level.
 const DEPTH: usize = 1_000;
 
-/// Cleans `nodes` within the budget. A run under nextest took 0.8 s to 1.5 s of CPU time
-/// (2026-12-23), so the budget is more than ten times that. A pass over all the items at each
-/// level goes over it.
+/// A run took 0.8 s to 1.5 s of CPU time (2026-12-23). A pass over all the items at each level goes
+/// over the budget.
 fn clean(nodes: Vec<Node>) -> Vec<Node> {
     ryn_test_rules::cpu::within_on_stack(
         512 * 1024 * 1024,

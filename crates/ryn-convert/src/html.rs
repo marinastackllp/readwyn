@@ -1160,8 +1160,7 @@ fn flow_only(name: &str) -> bool {
     name == GROUP || FLOW_ONLY.contains(&name)
 }
 
-/// A temporary element around the blocks that left a split element: many nested elements pass them
-/// as one node.
+/// The blocks that left a split element: many nested elements pass them as one node.
 // Not UI text: a detail of the converter, for developers.
 const GROUP: &str = "\u{0}group";
 

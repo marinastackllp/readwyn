@@ -22,7 +22,7 @@ const ZIP64_FIELDS: [usize; 3] = [20, 24, 42];
 
 const FLAGS: std::ops::Range<usize> = 8..10;
 
-/// The bit in the second byte of the flags that says that the name is UTF-8.
+/// In the second byte of the flags.
 const UTF8_FLAG: u8 = 0x08;
 
 /// No reader knows this ID, so each skips the block.
