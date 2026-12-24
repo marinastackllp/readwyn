@@ -36,6 +36,7 @@ goes to the same path of the private repository, not into git.";
 const OUT: &str = "target/fuzz";
 const REPO_ROOT: &str = "";
 const RUN_LIMITS: [&str; 2] = ["-rss_limit_mb=2048", "-timeout=10"];
+const DEFAULT_SECS: i32 = 120;
 const TMIN_TIME: Duration = Duration::from_secs(300);
 
 fn main() -> ExitCode {
@@ -186,14 +187,27 @@ fn make_run_folders(root: &Path, c: &str, t: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn seconds(arg: Option<&String>) -> Result<i32, String> {
+    let Some(arg) = arg else {
+        return Ok(DEFAULT_SECS);
+    };
+    // libFuzzer keeps the time in a C int.
+    arg.parse()
+        .ok()
+        .filter(|secs| *secs >= 0)
+        .ok_or_else(|| format!("SECS is not a number of seconds: {arg}"))
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     let [c, t, rest @ ..] = args else {
         return Err(USAGE.into());
     };
-    let (secs, extra) = match rest.split_first() {
-        Some((secs, extra)) => (secs.as_str(), extra),
-        None => ("120", rest),
-    };
+    let secs = seconds(rest.first())?;
+    let extra = rest.get(1..).unwrap_or(&[]);
+    let one_input = extra.first().is_some_and(|a| Path::new(a).is_file());
+    if secs == 0 && !one_input {
+        return Err("SECS 0 needs an input file: without one, the run has no end".into());
+    }
     if !Path::new(&format!("fuzz/{c}/fuzz_targets/{t}.rs")).is_file() {
         return Err(format!("no target fuzz/{c}/fuzz_targets/{t}.rs"));
     }
@@ -207,11 +221,11 @@ fn run(args: &[String]) -> Result<(), String> {
     let root = Path::new(REPO_ROOT);
     make_run_folders(root, c, t)?;
     let mut command = Command::new(&bin);
-    if !extra.first().is_some_and(|a| Path::new(a).is_file()) {
+    if !one_input {
         command.arg(run_folder(root, "corpus", c, t));
     }
     command.args(run_args(root, c, t));
-    if secs != "0" {
+    if secs != 0 {
         command.arg(format!("-max_total_time={secs}"));
     }
     let status = command
@@ -289,7 +303,10 @@ fn tally(outcomes: &[Outcome]) -> Result<String, String> {
 }
 
 fn run_all(args: &[String]) -> Result<(), String> {
-    let secs = args.first().map(String::as_str).unwrap_or("120");
+    let secs = seconds(args.first())?;
+    if secs == 0 {
+        return Err("SECS must be more than 0: with 0, a run has no end".into());
+    }
     let jobs: usize = args
         .get(1)
         .map(|j| j.parse().map_err(|_| format!("JOBS is not a number: {j}")))
@@ -311,7 +328,7 @@ fn run_targets(
     root: &Path,
     bin: &Path,
     runs: &Path,
-    secs: &str,
+    secs: i32,
     jobs: usize,
     targets: Vec<(String, String)>,
 ) -> Result<String, String> {
@@ -335,7 +352,7 @@ fn run_targets(
     tally(&outcomes.into_inner().unwrap_or_else(|e| e.into_inner()))
 }
 
-fn run_one(root: &Path, bin: &Path, runs: &Path, secs: &str, c: &str, t: &str) -> Outcome {
+fn run_one(root: &Path, bin: &Path, runs: &Path, secs: i32, c: &str, t: &str) -> Outcome {
     if let Err(e) = make_run_folders(root, c, t) {
         return Outcome::Error(format!("cannot make its folders: {e}"));
     }

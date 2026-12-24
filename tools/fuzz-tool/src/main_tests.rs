@@ -45,7 +45,7 @@ impl Fixture {
             .iter()
             .map(|(c, t)| ((*c).to_owned(), (*t).to_owned()))
             .collect();
-        run_targets(self.root(), &self.bin(), &self.runs(), "1", 2, targets)
+        run_targets(self.root(), &self.bin(), &self.runs(), 1, 2, targets)
     }
 }
 
@@ -187,4 +187,38 @@ fn the_line_of_a_target_names_its_result() {
         Outcome::NoBinary.line("ryn-x", "parse"),
         "ryn-x parse NOBINARY (run tools/fuzz build ryn-x)"
     );
+}
+
+fn words(args: &[&str]) -> Vec<String> {
+    args.iter().map(|a| (*a).to_owned()).collect()
+}
+
+#[test]
+fn run_all_refuses_a_time_that_is_not_a_positive_number_of_seconds() {
+    for secs in ["1h", "10m", "ryn-kobo", "0", "-5", "4294967296"] {
+        let err = run_all(&words(&[secs])).expect_err("a wrong SECS must fail");
+        assert!(err.contains("SECS"), "{secs}: {err}");
+    }
+    for args in [&[][..], &["5"], &["5", "2"]] {
+        let err = run_all(&words(args)).expect_err("this folder has no target");
+        assert!(err.contains("no fuzz target"), "{args:?}: {err}");
+    }
+}
+
+#[test]
+fn run_takes_0_seconds_only_with_an_input_file() {
+    let folder = tempfile::tempdir().expect("temporary folder");
+    let input = folder.path().join("crash-1");
+    fs::write(&input, b"input").expect("input");
+    let input = input.to_str().expect("path");
+    for rest in [&["1h"][..], &["ryn-kobo"], &["0"], &["1h", input]] {
+        let args = [&["ryn-x", "parse"], rest].concat();
+        let err = run(&words(&args)).expect_err("a wrong SECS must fail");
+        assert!(err.contains("SECS"), "{rest:?}: {err}");
+    }
+    for rest in [&[][..], &["5"], &["0", input]] {
+        let args = [&["ryn-x", "parse"], rest].concat();
+        let err = run(&words(&args)).expect_err("this folder has no target");
+        assert!(err.contains("no target"), "{rest:?}: {err}");
+    }
 }
