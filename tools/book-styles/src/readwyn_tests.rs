@@ -139,3 +139,16 @@ fn a_book_with_a_damaged_entry_fails_in_each_run() {
     let failed = [(); 2].map(|()| render_book(&epub, &out).is_err());
     assert_eq!(failed, [true, true]);
 }
+
+#[test]
+fn a_book_that_fails_keeps_no_record_of_an_earlier_run() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (epub, out) = (dir.path().join("book.epub"), dir.path().join("out"));
+    fs::write(&epub, book_with("A text.", "#ff0000")).expect("the book");
+    render_book(&epub, &out).expect("the book renders");
+    let record = out.join("chapters.json");
+    assert!(record.is_file());
+    fs::write(&epub, "no ZIP").expect("a file");
+    render_book(&epub, &out).expect_err("no book");
+    assert!(!record.exists(), "check reads the record");
+}

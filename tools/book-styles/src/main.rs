@@ -75,8 +75,12 @@ fn books(args: &[String]) -> Result<Vec<Book>, String> {
         .collect()
 }
 
-fn each(books: &[Book], what: &str, mut run: impl FnMut(&Book, &Path) -> Result<String, String>) {
-    let mut failed = 0;
+fn each(
+    books: &[Book],
+    what: &str,
+    mut run: impl FnMut(&Book, &Path) -> Result<String, String>,
+) -> Result<(), String> {
+    let mut failed = Vec::new();
     for (n, book) in books.iter().enumerate() {
         let out = out_root().join(&book.id);
         let start = Instant::now();
@@ -89,12 +93,17 @@ fn each(books: &[Book], what: &str, mut run: impl FnMut(&Book, &Path) -> Result<
                 start.elapsed().as_secs_f32()
             ),
             Err(e) => {
-                failed += 1;
+                failed.push(book.id.as_str());
                 eprintln!("{what} {}: FAILED: {e}", book.id);
             }
         }
     }
-    eprintln!("{what}: {} books, {failed} failed", books.len());
+    eprintln!("{what}: {} books, {} failed", books.len(), failed.len());
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{what} failed for {}", failed.join(", ")))
+    }
 }
 
 fn time(books: &[Book]) -> Result<(), String> {
@@ -172,27 +181,20 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
-        "readwyn" => {
-            each(&books(rest)?, "readwyn", |book, out| {
-                readwyn::render_book(&book.path()?, out).map(|()| "done".into())
-            });
-            Ok(())
-        }
+        "readwyn" => each(&books(rest)?, "readwyn", |book, out| {
+            readwyn::render_book(&book.path()?, out).map(|()| "done".into())
+        }),
         "browser" => {
             let fonts = list::repo().join("crates/ryn-ui/assets/fonts");
             let script = browser::script(&browser::user_css(&fonts));
             let mut chrome = browser::Chrome::start()?;
             each(&books(rest)?, "browser", |_, out| {
                 browser::render_book(&mut chrome, out, &script).map(|()| "done".into())
-            });
-            Ok(())
+            })
         }
-        "compare" => {
-            each(&books(rest)?, "compare", |_, out| {
-                compare::compare_book(out).map(|n| format!("{n} crops"))
-            });
-            Ok(())
-        }
+        "compare" => each(&books(rest)?, "compare", |_, out| {
+            compare::compare_book(out).map(|n| format!("{n} crops"))
+        }),
         "check" => {
             let mut problems = Vec::new();
             let mut pairs = 0;

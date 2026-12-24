@@ -331,6 +331,10 @@ pub fn chapter_name(index: usize) -> String {
 
 pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
+    let record_file = out.join("chapters.json");
+    if record_file.exists() {
+        fs::remove_file(&record_file).map_err(|e| format!("{}: {e}", record_file.display()))?;
+    }
     let [source, images] = ["epub", "images"].map(|name| out.join(name));
     for old in [&source, &images] {
         if old.exists() {
@@ -348,14 +352,9 @@ pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
         chapters: Vec::new(),
     };
     for index in 0..doc.chapters().len() {
-        let chapter = match doc.chapter(index) {
-            Ok(chapter) => chapter,
-            Err(e) => {
-                eprintln!("{}: chapter {index}: {e}", epub.display());
-                continue;
-            }
-        };
-        let mut chapter = chapter;
+        let mut chapter = doc
+            .chapter(index)
+            .map_err(|e| format!("{}: chapter {index}: {e}", epub.display()))?;
         svg_pictures_as_png(&mut chapter);
         let (column, mut record) = render_chapter(&chapter, &measure, &pictures);
         record.xhtml_in_manifest = types
@@ -368,7 +367,7 @@ pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
         book.chapters.push(record);
     }
     let json = serde_json::to_string(&book).map_err(|e| e.to_string())?;
-    fs::write(out.join("chapters.json"), json).map_err(|e| e.to_string())
+    fs::write(record_file, json).map_err(|e| e.to_string())
 }
 
 /// The window draws an SVG picture with GPUI, but the painter of the snapshot does not.
