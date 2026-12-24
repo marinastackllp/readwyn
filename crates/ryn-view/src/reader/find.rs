@@ -1,13 +1,15 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use ryn_api::reading_place::find_query;
-use ryn_api::{ApiResult, Backend, BookId, BookMatch, BookSearch, MatchContext};
+use ryn_api::reading_place::{find_query, first_word_start};
+use ryn_api::{ApiResult, Backend, BookId, BookMatch, BookSearch, MatchContext, RenderBlock};
 
 use ryn_text::text;
 
 use super::footer::BackItem;
+use super::layout::Measure;
 use super::model::{KeptFor, ReaderModel, ReaderPlace};
+use super::pages::spread_need;
 use super::source::Source;
 use crate::listen::reader::NewPlace;
 
@@ -568,6 +570,37 @@ impl ReaderModel {
         if (*chapter, previous.start) <= kept && kept <= to {
             self.place.kept_heard = true;
         }
+    }
+
+    pub fn next_spread_holds(&mut self, chapter: u32, offset: u32, measure: &dyn Measure) -> bool {
+        if self.scrolls() {
+            return false;
+        }
+        let per = self.pages.pages_per_spread();
+        let here = self.place.spread;
+        self.lay_out(here.chapter, spread_need(here, per), None, measure);
+        let Some(next) = self.next_spread().filter(|next| next.chapter == chapter) else {
+            return false;
+        };
+        self.lay_out(chapter, spread_need(next, per), None, measure);
+        self.pages.layout(chapter).is_some_and(|layout| {
+            let mut pages = layout.pages.iter().skip(next.page).take(per);
+            pages.any(|page| page.start <= offset && offset < page.end)
+        })
+    }
+
+    /// A page of pictures can start at the offset of the text after it: only the next offset is on
+    /// the page of the text.
+    pub fn voice_offset(&self, chapter: u32, spoken: Range<u32>) -> u32 {
+        let Some(render) = self.pages.chapters.get(&chapter) else {
+            return spoken.start + u32::from(spoken.start == 0);
+        };
+        let start = first_word_start(render, spoken.clone()).unwrap_or(spoken.start);
+        let after_pictures = render
+            .blocks
+            .iter()
+            .any(|block| matches!(block, RenderBlock::Image(image) if image.offset == start));
+        start + u32::from(after_pictures)
     }
 
     pub fn end_heard_place(&mut self) {

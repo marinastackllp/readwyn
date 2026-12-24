@@ -279,15 +279,17 @@ impl ReaderView {
             return;
         }
         self.model.end_heard_place();
-        let pages = self.shown_pages();
-        let next = pages.last().is_some_and(|p| {
-            (p.chapter == chapter && range.start >= p.page.end) || p.chapter + 1 == chapter
+        let measure = self.paint.measure.clone().map(|(_, _, _, measure)| measure);
+        let offset = self.model.voice_offset(chapter, range.clone());
+        let next = measure.is_some_and(|measure| {
+            self.model
+                .next_spread_holds(chapter, offset, measure.as_ref())
         });
-        if next && !self.scrolls() {
+        if next {
             self.next_page(cx);
         } else {
             self.model.read_over_kept_place(chapter, range.start);
-            self.go_to(chapter, range.start, cx);
+            self.go_to(chapter, offset, cx);
         }
     }
 
@@ -295,7 +297,8 @@ impl ReaderView {
         if let Some((chapter, range)) = self.model.listen.spoken_place() {
             self.model.listen.restart_follow();
             self.model.end_heard_place();
-            self.go_to(chapter, range.start, cx);
+            let offset = self.model.voice_offset(chapter, range);
+            self.go_to(chapter, offset, cx);
             cx.notify();
         }
     }
