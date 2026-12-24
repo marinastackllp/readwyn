@@ -121,9 +121,10 @@ pub enum OfferStep {
 /// it offers.
 fn reason_in(language: &str, reason: String) -> String {
     macro_rules! messages {
-        ($($id:literal),+ $(,)?) => {
+        ($($id:literal),+ $(,)?) => {{
+            debug_assert!([$($id),+].into_iter().all(ryn_text::draws_before_font));
             [$((ryn_text::text!($id), ryn_text::text_in!(language, $id))),+]
-        };
+        }};
     }
     let whole = messages![
         "core-download-not-expected",
