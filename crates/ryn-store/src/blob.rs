@@ -235,15 +235,8 @@ impl BlobStore {
     }
 }
 
-/// On Windows, `File::open` of a folder gives "Access is denied", and NTFS writes the change of a
-/// name to its journal itself.
 pub(crate) fn sync_dir(dir: &Path) -> Result<(), StoreError> {
-    if cfg!(windows) {
-        return Ok(());
-    }
-    File::open(dir)
-        .and_then(|d| d.sync_all())
-        .map_err(|e| StoreError::io(dir, e))
+    ryn_api::fs_temp::sync_folder_checked(dir).map_err(|e| StoreError::io(dir, e))
 }
 
 pub(crate) struct TempFile {

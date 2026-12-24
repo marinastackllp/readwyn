@@ -96,3 +96,24 @@ fn a_delete_waits_for_a_program_that_shares_the_blob_only_for_a_read() {
     assert!(store.delete(&blob).unwrap());
     release.join().unwrap();
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_folder_that_its_file_system_cannot_sync_counts_as_synced() {
+    let folder = Path::new("/proc/self");
+    let error = File::open(folder).unwrap().sync_all().unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    sync_dir(folder).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_does_not_open_does_not_count_as_synced() {
+    let dir = tempfile::tempdir().unwrap();
+    let gone = dir.path().join("blobs");
+    let StoreError::Io { path, source } = sync_dir(&gone).unwrap_err() else {
+        panic!("the error names no path");
+    };
+    assert_eq!(path, gone);
+    assert_eq!(source.kind(), io::ErrorKind::NotFound);
+}
