@@ -296,6 +296,7 @@ pub struct Fake {
     pub taller_cover: Option<CoverImage>,
     pub taller_cover_asked: Arc<Mutex<Vec<BookId>>>,
     pub health_loads: Arc<Mutex<usize>>,
+    pub file_checks: Arc<Mutex<usize>>,
     pub edits: Arc<Mutex<Vec<(BookId, BookEdit)>>>,
     pub health_fetches: Arc<Mutex<Vec<ryn_api::health::Check>>>,
     pub selection_fetches: Arc<Mutex<Vec<Vec<BookId>>>>,
@@ -456,6 +457,7 @@ impl Fake {
             taller_cover: None,
             taller_cover_asked: Arc::default(),
             health_loads: Arc::default(),
+            file_checks: Arc::default(),
             edits: Arc::default(),
             health_fetches: Arc::default(),
             selection_fetches: Arc::default(),
@@ -1596,6 +1598,10 @@ impl ryn_api::PartialBackend for Fake {
         };
         list.lock().unwrap().push((book, check));
         Ok(())
+    }
+    fn check_library_files(&self, _: &LibraryId) -> ApiResult<u32> {
+        *self.file_checks.lock().unwrap() += 1;
+        self.saves().map(|()| 0)
     }
     fn set_health_fields(&self, fields: &[ryn_api::health::DetailField]) -> ApiResult<()> {
         self.health_fields.lock().unwrap().push(fields.to_vec());

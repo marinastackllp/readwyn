@@ -378,6 +378,13 @@ impl ViewState {
         read > 0 && self.screen == Screen::Health
     }
 
+    pub fn apply_check_files_failed(&mut self, asked: &LibraryId, error: ApiError) {
+        if self.shows_library(asked) {
+            self.health.checking_files = false;
+        }
+        self.notices.error(error.message);
+    }
+
     /// A reply for another library is stale: book IDs belong to one library, so its buttons would
     /// act on other books.
     fn shows_library(&self, library: &LibraryId) -> bool {
