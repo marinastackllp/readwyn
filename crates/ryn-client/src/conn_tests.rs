@@ -124,6 +124,59 @@ fn a_call_whose_answer_is_lost_is_not_sent_again() {
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
 
+fn answering_server(
+    first: impl FnOnce(&mut fake::Side, &mut std::net::TcpStream) + Send + 'static,
+) -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    std::thread::spawn(move || {
+        let mut first = Some(first);
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { break };
+            let mut raw = stream.try_clone().unwrap();
+            let (mut read, mut write) = welcome(stream);
+            while read_frame::<Call>(&mut read).is_ok() {
+                match first.take() {
+                    Some(first) => first(&mut write, &mut raw),
+                    None => {
+                        let _ = write_frame(&mut write, &Reply::Ok(serde_json::Value::Null), &[]);
+                    }
+                }
+            }
+        }
+    });
+    address
+}
+
+#[test]
+fn an_answer_with_too_many_values_is_no_lost_connection() {
+    let address = answering_server(|write, _| {
+        let zeros = "0,".repeat(ryn_protocol::wire::MAX_VALUES);
+        let json = format!("{{\"ok\":[{zeros}0]}}");
+        let _ = write.write_all(&(json.len() as u32).to_be_bytes());
+        let _ = write.write_all(json.as_bytes());
+        let _ = write.write_all(&0u64.to_be_bytes());
+        let _ = write.flush();
+    });
+    let pool = Pool::new(Endpoint::Tcp(address), identity(), Some(fake::paired("a")));
+    let error = pool.call::<Vec<u8>>(Call::Ping).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Other, "{error:?}");
+    assert_eq!(error.message, text!("client-bad-answer", name = "Mac A"));
+    pool.call::<()>(Call::Ping)
+        .expect("the next call goes on a new connection");
+}
+
+#[test]
+fn a_damaged_tls_record_is_a_lost_connection() {
+    let address = answering_server(|_, raw| {
+        let _ = raw.write_all(&[0x17, 3, 3, 0, 32]);
+        let _ = raw.write_all(&[7; 32]);
+    });
+    let pool = Pool::new(Endpoint::Tcp(address), identity(), Some(fake::paired("a")));
+    let error = pool.call::<()>(Call::Ping).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Network, "{error:?}");
+}
+
 #[test]
 fn a_call_on_a_connection_that_the_server_closed_goes_on_a_new_one() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

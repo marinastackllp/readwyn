@@ -829,6 +829,12 @@ pub struct Pool {
     free: Condvar,
 }
 
+/// `rustls` gives `InvalidData` too, for a record that the network damaged.
+fn breaks_the_protocol(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::InvalidData
+        && !error.get_ref().is_some_and(|e| e.is::<rustls::Error>())
+}
+
 struct Slot<'a>(&'a Pool);
 
 impl Drop for Slot<'_> {
@@ -959,6 +965,9 @@ impl Pool {
                 }
                 Err(error) => {
                     let error = error.io();
+                    if breaks_the_protocol(error) {
+                        return Err(self.bad_answer(error));
+                    }
                     if error.kind() == io::ErrorKind::TimedOut {
                         // The other idle connections go to the same Mac: each would wait for the
                         // check again.
