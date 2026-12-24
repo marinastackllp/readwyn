@@ -11,17 +11,17 @@ Year in review tells the story of one year of your reading, one card at a time: 
 
 1. Click "Stats" in the sidebar, and scroll to "Year in review" at the bottom.
 2. Click a year, for example "2025 in books". The story "Your 2025 in books" fills the window.
-3. The story plays by itself, with music: each card shows for 10 seconds, and its segment of the bar at the top fills in that time. The story stops on the last card, and the music fades out.
-4. Press the Right arrow key or Space, or click the card, to go to the next card at once. Press the Left arrow key to go back.
+3. The story plays by itself, with music: most cards show for 10 seconds, and the segment of the card in the bar at the top fills in that time. The story stops on the last card, and the music plays until you close the story.
+4. Press the Right arrow key, or click the card, to go to the next card at once. Press the Left arrow key to go back.
 5. Press Esc, or click the close button at the top, to close the story.
 
 ## Pause the story or mute the music
 
-- Click the pause button at the top right of the card, or press P, to pause the story. The card, the bar, and the music stop. Click the button again, or press P, to play.
+- Click the pause button at the top right of the card, or press Space or P, to pause the story. The card, the bar, and the music stop. Click the button again, or press Space or P, to play.
 - Click the speaker button beside it, or press M, to mute the music. Readwyn remembers this the next time that you open a story.
 - To stop for a moment, press and hold the card. The story goes on when you let go.
 
-The last card has no buttons: the story has stopped there.
+The last card has no pause button, because the story has stopped there. The speaker button stays, and under the card are the buttons "Copy image" and "Save as image…": see [Save your year in books as an image](@/help/save-your-year-in-books-as-an-image.md).
 
 From 1 December to 7 January, the library also shows the card "Your 2026 in books" at the top, if that year has a book finished or time read. In December, the card shows the year that is going on, and from 1 to 7 January, the year that just ended. Click "See your year" to open the story, or click × ("Not now") to close the card.
 
@@ -31,7 +31,7 @@ In the same days, the sidebar shows "Your 2026 in books" above "Stats", in your 
 
 - "Year in review" in Stats lists each past year in which you finished a book or read in the Readwyn reader, the latest first.
 - The year that is going on shows only in December.
-- In Stats, the story counts the scope that Stats shows: one library, or "All libraries". The card of the library always opens the story of all your libraries.
+- The story counts the library that is open, also if you open it from Stats while Stats shows "All libraries".
 - After you open the story of that year, also from Stats, or close the card, the card stays away until the next season. "Your 2026 in books" in the sidebar and the list in Stats stay.
 
 ## Why a card is missing

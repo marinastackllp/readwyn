@@ -2,6 +2,7 @@
 title = "Look back on your year in books"
 description = "From 1 December to 7 January, Readwyn's library offers a card-by-card story of your reading year, ending in a summary you can save as a PNG."
 date = 2026-10-31
+updated = 2026-12-24
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -25,7 +26,7 @@ Opening the story or dismissing the card (the close button's tooltip says “Not
 
 ## The cards
 
-The story fills the window, with “Your 2026 in books” at the top, one card in the middle, and “← → or Space to move · Esc to close” underneath. A bar of segments shows how many cards there are. The cards alternate between your accent colour and a plain panel, though the summary is always plain. In order:
+The story fills the window, with “Your 2026 in books” at the top, one card in the middle, and “← → to move · Space to pause · Esc to close” underneath. A bar of segments shows how many cards there are. The cards alternate between your accent colour and a plain panel, though the summary is always plain. In order:
 
 1. **Totals.** Hours read, books finished, and their pages, with three covers.
 2. **First and last.** The first and the last book you finished that year.
@@ -42,7 +43,7 @@ The story fills the window, with “Your 2026 in books” at the top, one card i
 
 A card with nothing to show is skipped. A year with only one finished book has no First and last card, and a year without highlights has no Most highlighted.
 
-The arrow keys, Space, a click on the card, and the turn buttons move through the story. Escape closes it.
+The arrow keys, a click on the card, and the turn buttons move through the story. Space pauses it, and Escape closes it.
 
 ## Saving the summary
 
@@ -54,6 +55,6 @@ The story takes its figures from the Year range of Stats, so the Totals card cou
 
 {{<plate screen="stats-year" alt="Reading stats for 2026: 249 h read, a bar for each month, 38 books finished, 12,904 pages read, a streak of 7 days, a speed of 287 words per minute, and the covers of the books finished" caption="The Year range of Stats, which the story draws on" />}}
 
-Which libraries count depends on where you open the story. The card in the library always takes in all your libraries together. From Stats, the story follows the [scope that Stats is set to](/blog/reading-stats-across-libraries/): the current library or “All libraries”.
+The story counts the library that is open, wherever you open it, even when Stats is [set to “All libraries”](/blog/reading-stats-across-libraries/).
 
 Books finished include reads that came in with a calibre library or from Goodreads, so they can go back further than your time with Readwyn. The hours only count time from Readwyn's own reader.

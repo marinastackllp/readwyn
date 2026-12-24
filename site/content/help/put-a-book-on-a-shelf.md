@@ -33,7 +33,7 @@ A shelf also goes when you take its last book off it. On the libraries of anothe
 
 ## Shelves and smart shelves
 
-You choose the books of a shelf. A smart shelf chooses its books by your rules: see [Make a shelf that fills itself](@/help/make-a-shelf-that-fills-itself.md). You cannot put a book on a smart shelf by hand, so smart shelves are not in this menu. A shelf and a smart shelf cannot have the same name.
+You choose the books of a shelf. A smart shelf chooses its books by your rules: see [Make a shelf that fills itself](@/help/make-a-shelf-that-fills-itself.md). You cannot put a book on a smart shelf by hand, so smart shelves are not in this menu. Readwyn does not let you give a shelf the name of a smart shelf, or a smart shelf the name of a shelf. But a sync with an e-reader or with Goodreads can bring a shelf that has the name of a smart shelf. Then you have both, and you can put books on the shelf as on any other.
 
 ## Shelves on your e-reader and on Goodreads
 

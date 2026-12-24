@@ -2,6 +2,7 @@
 title = "Reading stats across all your libraries"
 description = "The “All libraries” switch in Readwyn's Stats adds up the reading time, finished books, and streak of all your libraries together."
 date = 2026-10-31
+updated = 2026-12-24
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -31,7 +32,7 @@ Whichever range you pick, “All libraries” changes these figures:
 
 Clicking a book opens its book screen in its own library. Clicking an author, a genre, or a series opens the library filtered to it.
 
-Each library still keeps its own books, reading data, and reading speed; the scope only adds them up for display. A [year in review](/blog/year-in-books/) that you open from Stats counts the same scope.
+Each library still keeps its own books, reading data, and reading speed; the scope only adds them up for display. A [year in review](/blog/year-in-books/) counts only the library that is open, whatever the scope.
 
 ## Libraries on another Mac
 
