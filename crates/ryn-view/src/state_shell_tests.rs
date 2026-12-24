@@ -154,6 +154,17 @@ fn each_place_loads_its_own_data_and_a_guest_does_not_go_to_stats() {
 }
 
 #[test]
+fn only_a_device_that_can_save_goes_to_library_health_and_sync() {
+    let mut state = ViewState::default();
+    for screen in [Screen::Health, Screen::Sync] {
+        state.server.connection = another_mac(Level::Guest);
+        assert_eq!(state.screen_loads(screen), None, "{screen:?}");
+        state.server.connection = another_mac(Level::Reading);
+        assert!(state.screen_loads(screen).is_some(), "{screen:?}");
+    }
+}
+
+#[test]
 fn leaving_the_3d_library_shows_the_library_only_from_the_3d_library_or_its_book() {
     let mut state = ViewState {
         screen: Screen::Notebook,

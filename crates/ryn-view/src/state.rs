@@ -333,7 +333,13 @@ impl ViewState {
     }
 
     pub fn screen_loads(&self, screen: Screen) -> Option<ScreenLoads> {
-        if screen == Screen::Stats && !self.shows_stats() {
+        let hidden = match screen {
+            Screen::Stats => !self.shows_stats(),
+            Screen::Health => !self.can_save(),
+            Screen::Sync => sync_place(self) == SyncPlace::Hidden,
+            _ => false,
+        };
+        if hidden {
             return None;
         }
         let none = ScreenLoads::default();
