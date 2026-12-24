@@ -39,6 +39,8 @@ pub struct LibraryExtras {
     pub unseen_imports: Option<UnseenImports>,
     pub search_open: bool,
     pub search_index: usize,
+    /// The letters whose books a pressed Return waits for.
+    pub search_waits: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

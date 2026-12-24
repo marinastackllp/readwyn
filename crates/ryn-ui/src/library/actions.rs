@@ -153,6 +153,7 @@ impl LibraryWindow {
                 let reply = match reply {
                     Ok(reply) => reply,
                     Err(error) => {
+                        view.state.refresh_failed(generation);
                         view.state.notices.error(error.message);
                         return;
                     }
@@ -166,6 +167,9 @@ impl LibraryWindow {
                 }
                 if follow_up.load_series {
                     view.load_series(cx);
+                }
+                if follow_up.open_search_result {
+                    view.open_search_result(None, cx);
                 }
                 then(view, cx);
             },

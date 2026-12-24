@@ -29,6 +29,9 @@ impl LibraryWindow {
     ) -> Div {
         let colors = &t.colors;
         let focused = self.inputs.search.focus_handle(cx).is_focused(window);
+        if !focused {
+            self.state.library.extras.search_waits = None;
+        }
         let query = self.state.library.query.filter.text.clone();
         let width = if focused {
             SEARCH_WIDTH_FOCUSED

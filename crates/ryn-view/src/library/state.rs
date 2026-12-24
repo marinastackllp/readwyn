@@ -267,6 +267,7 @@ pub struct RefreshFollowUp {
     pub refresh_again: bool,
     pub load_detail: Option<BookId>,
     pub load_series: bool,
+    pub open_search_result: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -740,7 +741,13 @@ impl LibraryState {
         search_results(&self.rows, &self.facets, &query)
     }
 
+    /// A result that the user moved to is on the screen, so it needs no wait.
+    fn first_result_comes(&self) -> bool {
+        self.extras.search_index == 0 && !self.rows_answer_search()
+    }
+
     pub fn move_search(&mut self, step: isize) -> bool {
+        self.extras.search_waits = None;
         let count = self.search_results().len();
         if count == 0 {
             return false;
@@ -767,6 +774,9 @@ impl LibraryState {
     }
 
     pub fn chosen_search_book(&self) -> Option<BookId> {
+        if self.first_result_comes() {
+            return None;
+        }
         let results = self.search_results();
         let index = self
             .extras
@@ -779,8 +789,14 @@ impl LibraryState {
     }
 
     pub fn apply_search_entry(&mut self, index: Option<usize>) -> Option<SearchPicked> {
-        if index.is_none() && !self.extras.search_open {
-            return None;
+        if index.is_none() {
+            if !self.extras.search_open {
+                return None;
+            }
+            if self.first_result_comes() {
+                self.extras.search_waits = self.query.filter.text.clone();
+                return None;
+            }
         }
         let results = self.search_results();
         let index = index.unwrap_or(self.extras.search_index);
@@ -866,11 +882,22 @@ impl ViewState {
             self.library.rows_start += 1;
         }
         let refresh_again = self.library.drop_gone_smart_shelves();
+        let waits = self.library.extras.search_waits.take();
         self.notebook.counts = reply.notebook_counts;
         RefreshFollowUp {
             refresh_again,
             load_detail: self.book.selected,
             load_series: self.screen == Screen::Series,
+            open_search_result: waits.is_some()
+                && waits == self.library.rows_text
+                && self.library.extras.search_open
+                && self.screen == Screen::Library,
+        }
+    }
+
+    pub fn refresh_failed(&mut self, generation: u64) {
+        if self.library.lists_asked.is_latest(generation) {
+            self.library.extras.search_waits = None;
         }
     }
 

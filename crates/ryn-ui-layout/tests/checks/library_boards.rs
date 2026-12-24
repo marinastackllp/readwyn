@@ -242,6 +242,7 @@ fn a_search_result_that_is_not_available_offline_does_not_open() {
         update(&view, vcx, |v, window, cx| {
             v.focus_search(window, cx);
             v.state.library.set_search("Klara");
+            v.state.library.rows_text = v.state.library.query.filter.text.clone();
             v.state.library.extras.search_open = true;
             cx.notify();
         });
