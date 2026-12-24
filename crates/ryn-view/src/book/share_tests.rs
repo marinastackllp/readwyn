@@ -59,6 +59,13 @@ fn the_card_joins_the_authors_and_leaves_out_a_missing_rating() {
 }
 
 #[test]
+fn the_card_of_a_book_without_an_author_names_no_author() {
+    let mut detail = middlemarch();
+    detail.row.authors = vec![ryn_api::details::UNKNOWN_AUTHOR.into()];
+    assert_eq!(review_card(&detail).unwrap().author, None);
+}
+
+#[test]
 fn a_book_without_review_text_has_nothing_to_share() {
     let mut detail = middlemarch();
     assert!(can_share_review(&detail));
