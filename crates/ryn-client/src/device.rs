@@ -1145,9 +1145,8 @@ fn refuse_links<T>(mount: &Path, changes: &[(String, Option<T>)]) -> ApiResult<(
     Ok(())
 }
 
-/// The removals of the journal files come first: an old `-wal` file would put old pages over the
-/// new database. The other removals come last: a Kindle loses the highlights of an old book only
-/// after the new book is complete.
+/// The journal files go first: an old `-wal` file would put old pages over the new database. The
+/// other removals come last: the highlights of an old book go only after the new book is complete.
 fn place_files(mount: &Path, mut changes: Vec<Change>) -> ApiResult<Vec<String>> {
     let journal = format!("{DATABASE}-");
     changes.sort_by_key(|(relative, staged)| match staged {

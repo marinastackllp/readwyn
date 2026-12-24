@@ -1194,9 +1194,8 @@ impl KindleDevice {
         Ok(true)
     }
 
-    /// The old book at `key` and the files beside it, if the unique ID `uid` is not that of the old
-    /// book, and the Kindle keeps highlights or reading progress for it. These hold places in the
-    /// old text, so they would mark other words of a new book of that name.
+    /// `None` if the book at `key` has the unique ID `uid`, or the Kindle keeps no highlights or
+    /// progress for it. These hold places in the old text: they would mark other words of a new book.
     pub fn state_of_another_book(
         &self,
         key: &str,
