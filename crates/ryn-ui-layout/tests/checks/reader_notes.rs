@@ -199,3 +199,44 @@ fn go_to_the_note_washes_the_note_until_a_click_on_the_page() {
         None
     );
 }
+
+#[test]
+fn the_keys_of_the_page_do_not_act_behind_a_footnote() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, start) = open_with_note(&mut cx);
+    let spread = read_reader(&view, vcx, |r| r.model.place.spread);
+    update_reader(&view, vcx, |r, _, cx| {
+        assert!(r.open_first_footnote(cx));
+    });
+    assert!(tab_to(vcx, "Go to the note", 4), "{:?}", focused(vcx));
+    for key in ["right", "pagedown", "shift-space"] {
+        press(vcx, key);
+        let (now, open) = read_reader(&view, vcx, |r| {
+            (r.model.place.spread, r.popovers.footnote.is_some())
+        });
+        assert_eq!((now, open), (spread, true), "{key}");
+    }
+    press(vcx, "space");
+    assert!(read_reader(&view, vcx, |r| r.popovers.footnote.is_none()));
+    assert_eq!(
+        caret(&view, vcx),
+        Some((0, start)),
+        "Space goes to the note"
+    );
+}
+
+#[test]
+fn a_swipe_that_turns_the_page_closes_the_footnote() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_with_note(&mut cx);
+    let spread = read_reader(&view, vcx, |r| r.model.place.spread);
+    update_reader(&view, vcx, |r, _, cx| {
+        assert!(r.open_first_footnote(cx));
+    });
+    swipe(vcx, -60.);
+    let (now, open) = read_reader(&view, vcx, |r| {
+        (r.model.place.spread, r.popovers.footnote.is_some())
+    });
+    assert_ne!(now, spread, "the swipe turns the page");
+    assert!(!open);
+}

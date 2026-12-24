@@ -613,6 +613,7 @@ impl ReaderView {
         .h(px(rows));
         ui::menu_list(t, "find-list")
             .debug_selector(|| "find-list".into())
+            .key_context(super::BAR_CONTEXT)
             .w(px(LIST_WIDTH))
             .p(px(LIST_PAD))
             .occlude()

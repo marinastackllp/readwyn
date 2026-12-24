@@ -577,6 +577,7 @@ impl ReaderView {
         };
         let card = self
             .pop("selection-popover")
+            .key_context(super::BAR_CONTEXT)
             .items_center()
             .gap(px(4.))
             .p(px(5.))
@@ -737,6 +738,7 @@ impl ReaderView {
             .debug_selector(|| "footnote-card".into())
             .a11y(gpui::A11y::labeled(gpui::Role::Dialog, title.clone()).modal())
             .tab_trap()
+            .key_context(super::PANEL_CONTEXT)
             .flex_col()
             .gap(px(8.))
             .w(px(FOOTNOTE_WIDTH))

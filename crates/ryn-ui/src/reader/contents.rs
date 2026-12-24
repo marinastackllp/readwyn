@@ -130,6 +130,7 @@ pub(crate) fn side_panel(
     div()
         .id(id)
         .debug_selector(move || id.into())
+        .key_context(PANEL_CONTEXT)
         .a11y(a11y)
         .occlude()
         .absolute()
@@ -470,7 +471,6 @@ impl ReaderView {
             });
         let mut tree = div()
             .id("contents-list")
-            .key_context(PANEL_CONTEXT)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -674,7 +674,6 @@ impl ReaderView {
         let mut list = div()
             .id("highlight-list")
             .debug_selector(|| "highlight-list".into())
-            .key_context(PANEL_CONTEXT)
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Group,
                 text!("reader-highlights-list"),

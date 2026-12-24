@@ -192,6 +192,7 @@ impl ReaderView {
             cx.notify();
             return;
         };
+        self.close_footnote();
         self.close_popovers(cx);
         self.visit_chapter(to.chapter, cx);
         if self

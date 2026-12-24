@@ -62,6 +62,7 @@ impl ReaderView {
         let mut panel = div()
             .id("reader-script-offer")
             .debug_selector(|| "reader-script-offer".into())
+            .key_context(super::BAR_CONTEXT)
             .occlude()
             .a11y(
                 gpui::A11y::labeled(gpui::Role::Dialog, offer.text.clone())
