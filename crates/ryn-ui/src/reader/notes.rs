@@ -339,20 +339,19 @@ impl ReaderView {
         cx.notify();
     }
 
-    fn acted_range(&self) -> Option<std::ops::Range<u32>> {
+    fn acted_range(&self) -> Option<(u32, std::ops::Range<u32>)> {
         self.model.acted_range(
             self.popovers
                 .word_menu
                 .as_ref()
                 .map(|menu| menu.target.range()),
             self.pointer.press.is_some(),
-            self.text_chapter(),
         )
     }
 
     pub fn acted_text(&self) -> Option<String> {
-        let range = self.acted_range()?;
-        self.model.acted_text(range, self.text_chapter())
+        let (chapter, range) = self.acted_range()?;
+        self.model.acted_text(range, chapter)
     }
 
     pub fn copy_selection(&mut self, cx: &mut Context<Self>) {
@@ -368,11 +367,11 @@ impl ReaderView {
     }
 
     pub fn find_selection(&mut self, cx: &mut Context<Self>) {
-        let (Some(range), Some(text)) = (self.acted_range(), self.acted_text()) else {
+        let (Some((chapter, range)), Some(text)) = (self.acted_range(), self.acted_text()) else {
             return;
         };
         self.close_popovers(cx);
-        let find = self.model.find_from_selection(range, &text);
+        let find = self.model.find_from_selection(chapter, range, &text);
         self.start_find(&find.query, Some(find.at), true, cx);
         cx.notify();
     }

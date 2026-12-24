@@ -350,11 +350,16 @@ impl ReaderModel {
         new
     }
 
-    pub fn find_from_selection(&mut self, range: Range<u32>, text: &str) -> FindFromSelection {
+    pub fn find_from_selection(
+        &mut self,
+        chapter: u32,
+        range: Range<u32>,
+        text: &str,
+    ) -> FindFromSelection {
         self.marks.selection = None;
         FindFromSelection {
             query: find_query(text),
-            at: (self.place.text_chapter(), range.start),
+            at: (chapter, range.start),
         }
     }
 

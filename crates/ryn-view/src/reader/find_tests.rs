@@ -565,9 +565,8 @@ fn in_the_view_scroll_the_lines_in_the_view_hold_an_offset() {
 fn find_of_the_selection_ends_it_and_shows_its_text_first() {
     let mut model = model();
     model.marks.selection = Some(12..30);
-    model.place.pressed_chapter = Some(1);
     assert_eq!(
-        model.find_from_selection(12..30, "the  tide\nturned"),
+        model.find_from_selection(1, 12..30, "the  tide\nturned"),
         FindFromSelection {
             query: ryn_api::reading_place::find_query("the  tide\nturned"),
             at: (1, 12),
