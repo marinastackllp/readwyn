@@ -396,7 +396,7 @@ fn files_of(store: &Store) -> Vec<(String, String)> {
 }
 
 #[test]
-fn a_run_that_a_locked_folder_refused_changes_no_record_and_its_retry_is_one_save() {
+fn the_retry_of_a_run_that_a_locked_folder_refused_gives_the_records_and_the_tally_of_one_save() {
     use std::os::unix::fs::PermissionsExt as _;
     // SAFETY: geteuid has no preconditions.
     if unsafe { libc::geteuid() } == 0 {
@@ -424,7 +424,6 @@ fn a_run_that_a_locked_folder_refused_changes_no_record_and_its_retry_is_one_sav
             );
             let (_once_dir, once) = store_of(set);
             let (_dir, store) = store_of(set);
-            let before = files_of(&store);
             let lock = |mode| {
                 let mode = std::fs::Permissions::from_mode(mode);
                 std::fs::set_permissions(store.dir.join(locked), mode).expect("mode");
@@ -437,7 +436,10 @@ fn a_run_that_a_locked_folder_refused_changes_no_record_and_its_retry_is_one_sav
             }
             refused += 1;
             let what = format!("{set:?}, {locked} locked, {run:?}");
-            assert_eq!(files_of(&store), before, "{what}");
+            for (at, state) in set.iter().enumerate() {
+                let kept = store.get(&fault_of(at).id()).expect("read");
+                assert!(state.is_none() || kept.is_some(), "a lost record: {what}");
+            }
             let retried = store.record(&run, &always).expect("retry");
             assert_eq!(retried, once.record(&run, &always).expect("once"), "{what}");
             assert_eq!(files_of(&store), files_of(&once), "{what}");
@@ -445,4 +447,35 @@ fn a_run_that_a_locked_folder_refused_changes_no_record_and_its_retry_is_one_sav
     }
     println!("inputs {inputs}, refused {refused}");
     assert!(refused > 300, "{refused} of {inputs}");
+}
+
+#[test]
+fn a_finding_that_a_stop_left_in_two_folders_goes_to_one_folder_at_its_pass() {
+    let seen = || {
+        let why = crate::finding::Why::machine("no VM");
+        Observation::not_run("journeys", "macos", "n", "x", &why)
+    };
+    let id = seen().id();
+    let file = format!("{id}.json");
+    for state in [State::Open, State::Confirmed] {
+        let (_dir, store) = store();
+        store
+            .record(&run("c0", vec![seen()], vec![]), &never)
+            .expect("found");
+        let mut first = store.need(&id).expect("finding");
+        store.escalate(&id, "q", &[], "t").expect("escalate");
+        first.state = state;
+        let text = serde_json::to_string(&first).expect("text");
+        std::fs::write(store.dir.join(state.folder()).join(&file), text).expect("write");
+        assert_eq!(files_of(&store).len(), 2);
+
+        let pass = Pass::these("journeys", "macos", vec!["n".into()]);
+        let tally = store
+            .record(&run("c1", vec![], vec![pass]), &never)
+            .expect("the pass");
+        let confirmed = usize::from(state == State::Open);
+        assert_eq!(tally.confirmed.len(), confirmed, "{tally:?}");
+        let names: Vec<String> = files_of(&store).into_iter().map(|(name, _)| name).collect();
+        assert_eq!(names, [format!("closed/{file}")]);
+    }
 }

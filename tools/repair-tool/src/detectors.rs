@@ -137,9 +137,7 @@ pub fn owner(context: &Context) -> Outcome {
         !hidden && !std::fs::metadata(p).is_ok_and(|m| !m.is_file())
     });
     files.sort();
-    let store = crate::store::Store {
-        dir: context.state.clone(),
-    };
+    let store = crate::store::Store::at(&context.state);
     for file in files {
         let Some(file_name) = file.file_name() else {
             continue;
@@ -203,9 +201,7 @@ pub fn landings(context: &Context) -> Outcome {
     let all: Vec<&parse::Landing> = lines.iter().collect();
     let mut found = landings_found(&all, &command);
     let mut no_verdict = Vec::new();
-    let store = crate::store::Store {
-        dir: context.state.clone(),
-    };
+    let store = crate::store::Store::at(&context.state);
     let tips: Vec<&str> = lines.iter().map(|l| l.tip.as_str()).collect();
     for finding in store.all().unwrap_or_default() {
         if finding.detector != "landings" || finding.system != "linux" {
@@ -388,9 +384,7 @@ pub fn keep_land_check_head(state: &Path, head: &str) -> std::io::Result<()> {
 
 pub fn land_check(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
-    let store = crate::store::Store {
-        dir: context.state.clone(),
-    };
+    let store = crate::store::Store::at(&context.state);
     let last = std::fs::read_to_string(context.state.join(LAND_CHECK_HEAD)).unwrap_or_default();
     let mut starts = vec![last.trim().to_owned()];
     starts.extend(

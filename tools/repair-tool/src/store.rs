@@ -1,6 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use crate::finding::{Answer, Attempt, Cause, Decision, Finding, Kind, Observation, State};
 
@@ -124,6 +125,9 @@ const OWNER_DECIDES: [&str; 1] = ["co-change"];
 
 pub struct Store {
     pub dir: PathBuf,
+    /// A refused `record` leaves here the findings that it changed: its retry does not change them
+    /// again, but its tally names them.
+    refused: Mutex<Tally>,
 }
 
 impl Store {
@@ -132,9 +136,14 @@ impl Store {
             let path = dir.join(folder);
             std::fs::create_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
-        Ok(Store {
+        Ok(Store::at(dir))
+    }
+
+    pub(crate) fn at(dir: &Path) -> Store {
+        Store {
             dir: dir.to_owned(),
-        })
+            refused: Mutex::default(),
+        }
     }
 
     pub fn lock(&self) -> Result<File, String> {
@@ -178,84 +187,50 @@ impl Store {
     }
 
     pub fn save(&self, finding: &Finding) -> Result<(), String> {
-        self.save_all(std::slice::from_ref(finding))
-    }
-
-    /// If one write fails, no record changes: the caller can save the same findings again. The new
-    /// texts and a second link to each old record come first, so a full disk or a locked folder
-    /// stops the save before the first change.
-    fn save_all(&self, findings: &[Finding]) -> Result<(), String> {
-        let mut staged = Vec::new();
-        let mut kept = Vec::new();
-        let mut placed = Vec::new();
-        let result = self.replace(findings, &mut staged, &mut kept, &mut placed);
-        if result.is_err() {
-            for path in &placed {
-                let _ = std::fs::remove_file(path);
-            }
-            for (old, link) in &kept {
-                let _ = std::fs::rename(link, old);
-            }
-        }
-        for path in staged.iter().chain(kept.iter().map(|(_, link)| link)) {
-            let _ = std::fs::remove_file(path);
-        }
-        result
-    }
-
-    fn replace(
-        &self,
-        findings: &[Finding],
-        staged: &mut Vec<PathBuf>,
-        kept: &mut Vec<(PathBuf, PathBuf)>,
-        placed: &mut Vec<PathBuf>,
-    ) -> Result<(), String> {
-        let at = |path: &Path, e: std::io::Error| format!("{}: {e}", path.display());
-        for finding in findings {
-            let path = self.path(finding.state.folder(), &finding.id);
-            let text = serde_json::to_string_pretty(finding).map_err(|e| e.to_string())?;
-            let new = path.with_extension("json.new");
-            staged.push(new.clone());
-            std::fs::write(&new, format!("{text}\n")).map_err(|e| at(&new, e))?;
-            for folder in FOLDERS {
-                let old = self.path(folder, &finding.id);
-                if old.exists() {
-                    let link = old.with_extension("json.old");
-                    let _ = std::fs::remove_file(&link);
-                    std::fs::hard_link(&old, &link).map_err(|e| at(&link, e))?;
-                    kept.push((old, link));
-                }
-            }
-        }
-        for finding in findings {
-            let path = self.path(finding.state.folder(), &finding.id);
-            let new = path.with_extension("json.new");
-            std::fs::rename(&new, &path).map_err(|e| at(&path, e))?;
-            placed.push(path.clone());
-            for folder in FOLDERS {
-                let old = self.path(folder, &finding.id);
-                if old != path && old.exists() {
-                    std::fs::remove_file(&old).map_err(|e| at(&old, e))?;
-                }
+        let folder = finding.state.folder();
+        let path = self.path(folder, &finding.id);
+        let text = serde_json::to_string_pretty(finding).map_err(|e| e.to_string())?;
+        let new = path.with_extension("json.new");
+        std::fs::write(&new, format!("{text}\n")).map_err(|e| format!("{}: {e}", new.display()))?;
+        std::fs::rename(&new, &path).map_err(|e| format!("{}: {e}", path.display()))?;
+        for other in FOLDERS.iter().filter(|f| **f != folder) {
+            let old = self.path(other, &finding.id);
+            if old.exists() {
+                std::fs::remove_file(&old).map_err(|e| format!("{}: {e}", old.display()))?;
             }
         }
         Ok(())
     }
 
+    /// A save can write the record and then fail at the removal of the record in the old folder.
+    fn save_counted(&self, finding: &Finding, tally: Tally) -> Result<(), String> {
+        let saved = self.save(finding);
+        if saved.is_ok() || self.get(&finding.id).ok().flatten().as_ref() == Some(finding) {
+            self.refused().extend(tally);
+        }
+        saved
+    }
+
+    fn refused(&self) -> std::sync::MutexGuard<'_, Tally> {
+        self.refused.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The caller can record a run again after an error.
+    ///
     /// `contains(landing, main)` is true if the commit `main` holds the commit `landing`.
     pub fn record(
         &self,
         run: &Run,
         contains: &dyn Fn(&str, &str) -> bool,
     ) -> Result<Tally, String> {
-        let mut changed = Vec::new();
-        let mut tally = Tally::default();
         let mut found: BTreeMap<String, &Observation> = BTreeMap::new();
         for seen in &run.found {
             found.insert(seen.id(), seen);
         }
         for (id, seen) in &found {
+            let mut tally = Tally::default();
             let finding = match self.get(id)? {
+                Some(old) if counted(&old, seen, run) => old,
                 None => {
                     tally.new.push(id.clone());
                     new_finding(id, seen, run)
@@ -275,15 +250,23 @@ impl Store {
                     finding
                 }
             };
-            changed.push(finding);
+            self.save_counted(&finding, tally)?;
         }
+        let mut seen = BTreeSet::new();
         for mut finding in self.all()? {
-            if found.contains_key(&finding.id)
-                || finding.state.folder() == "closed"
-                || !run.passed.iter().any(|p| p.holds(&finding))
-            {
+            if found.contains_key(&finding.id) || !run.passed.iter().any(|p| p.holds(&finding)) {
                 continue;
             }
+            // A stop in a save can leave a finding in two folders: the save of the record that
+            // `get` reads removes the other one.
+            if !seen.insert(finding.id.clone()) {
+                self.save(&self.need(&finding.id)?)?;
+                continue;
+            }
+            if finding.state.folder() == "closed" {
+                continue;
+            }
+            let mut tally = Tally::default();
             if passed(&mut finding, run, contains) {
                 tally.confirmed.push(finding.id.clone());
                 if let Some(carrier) = finding.carried_by() {
@@ -292,10 +275,9 @@ impl Store {
                         .push(format!("{} (carried by {carrier})", finding.id));
                 }
             }
-            changed.push(finding);
+            self.save_counted(&finding, tally)?;
         }
-        self.save_all(&changed)?;
-        Ok(tally)
+        Ok(std::mem::take(&mut *self.refused()))
     }
 
     pub fn need(&self, id: &str) -> Result<Finding, String> {
@@ -707,6 +689,15 @@ pub fn person_found(id: &str, commit: &str, changes: &Changes) -> Result<(), Str
     Err(format!(
         "{id} is a fault that a person found: its landing {commit} needs {TEST_NEED}"
     ))
+}
+
+/// A pass in the same run can come before the find: then the find still counts.
+fn counted(finding: &Finding, seen: &Observation, run: &Run) -> bool {
+    finding.last_found == run.now
+        && finding.main == run.main
+        && finding.state != State::Confirmed
+        && (finding.kind, finding.cause) == (seen.kind, seen.cause)
+        && (&finding.output, &finding.alone) == (&seen.output, &seen.alone)
 }
 
 fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
