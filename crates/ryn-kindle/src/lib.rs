@@ -914,14 +914,7 @@ impl KindleDevice {
                 Err(error) if checked => return Err(error),
                 header => header.ok().flatten(),
             };
-            let entry = calibre_entry(calibre, path);
-            let mut names = vec![file_title(path)];
-            names.extend(entry.map(|e| e.title.clone()));
-            let mut authors: Vec<String> =
-                entry.and_then(|e| e.authors.clone()).into_iter().collect();
-            if let Some(header) = header {
-                names.extend(header.title);
-                authors.extend(header.authors);
+            if header.is_some() {
                 match self.highlights_have_text(path, finder, folders) {
                     Err(error) if checked => return Err(error),
                     Ok(false) => {}
@@ -930,11 +923,7 @@ impl KindleDevice {
                     }
                 }
             }
-            books.push(NamedBook {
-                path: path.clone(),
-                names,
-                authors,
-            });
+            books.push(named_book(calibre, path, header));
         }
         ryn_device::titles::join_titles_with_brackets(
             all.iter_mut().map(|c| (&mut c.title, &mut c.author)),
@@ -1253,6 +1242,26 @@ impl KindleDevice {
 fn calibre_entry<'a>(calibre: &CalibreIndex<'a>, path: &str) -> Option<&'a CalibreEntry> {
     let lpath = path.strip_prefix(&format!("{DOCUMENTS}/")).unwrap_or(path);
     calibre.first_of(false, &[path, lpath])
+}
+
+fn named_book(
+    calibre: &CalibreIndex<'_>,
+    path: &str,
+    header: Option<header::BookHeader>,
+) -> NamedBook {
+    let entry = calibre_entry(calibre, path);
+    let mut names = vec![file_title(path)];
+    names.extend(entry.map(|e| e.title.clone()));
+    let mut authors: Vec<String> = entry.and_then(|e| e.authors.clone()).into_iter().collect();
+    if let Some(header) = header {
+        names.extend(header.title);
+        authors.extend(header.authors);
+    }
+    NamedBook {
+        path: path.to_owned(),
+        names,
+        authors,
+    }
 }
 
 fn file_stem(path: &str) -> String {

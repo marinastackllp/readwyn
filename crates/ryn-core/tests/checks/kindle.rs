@@ -534,10 +534,7 @@ fn a_send_after_a_change_of_the_content_type_writes_the_book_again_at_its_path()
     assert_eq!(fs::read(&dune).unwrap(), document);
 }
 
-#[test]
-fn highlights_of_a_kfx_book_come_from_my_clippings() {
-    let env = Env::new();
-    let lib = env.imported();
+fn red_rising(env: &Env, lib: &ryn_api::LibraryId) -> BookId {
     let mut spec = ryn_fixtures::books::BookSpec::new("Red Rising", "Pierce Brown");
     spec.chapters = vec![
         vec![
@@ -554,7 +551,14 @@ fn highlights_of_a_kfx_book_come_from_my_clippings() {
         "Red Rising - Pierce Brown.epub",
         &ryn_fixtures::books::epub(&spec),
     );
-    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    env.core.add_books(lib, &[file]).unwrap().added[0]
+}
+
+#[test]
+fn highlights_of_a_kfx_book_come_from_my_clippings() {
+    let env = Env::new();
+    let lib = env.imported();
+    let book = red_rising(&env, &lib);
     let mount = kindle(&env);
     fs::create_dir_all(mount.join("documents/Red Rising_ABCDEF0123456789.sdr")).unwrap();
     fs::create_dir_all(mount.join("system")).unwrap();
@@ -1191,12 +1195,8 @@ fn a_vocabulary_that_does_not_read_leaves_out_the_words_and_syncs_the_rest() {
     assert_eq!(fs::read(vocabulary.join("vocab.db")).unwrap(), json);
 }
 
-#[test]
-fn a_word_of_a_kfx_book_does_not_say_that_the_book_is_gone_from_the_kindle() {
-    let env = Env::new();
-    let lib = env.imported();
-    kindle_with_dune(&env);
-    let mount = kindle(&env);
+fn kfx_book_with_words(env: &Env, title: &str, authors: &str) {
+    let mount = kindle(env);
     fs::write(
         mount.join("documents/Red Rising_ABCDEF0123456789.kfx"),
         b"\xe0\x01\x00\xea not a MOBI book",
@@ -1206,18 +1206,62 @@ fn a_word_of_a_kfx_book_does_not_say_that_the_book_is_gone_from_the_kindle() {
     rusqlite::Connection::open(mount.join("system/vocabulary/vocab.db"))
         .unwrap()
         .execute(
-            "INSERT INTO BOOK_INFO VALUES ('b1', 'B00I2VWW5U', NULL, 'en', 'Red Rising', 'Brown, Pierce')",
-            [],
+            "INSERT INTO BOOK_INFO VALUES ('b1', 'B00I2VWW5U', NULL, 'en', ?1, ?2)",
+            [title, authors],
         )
         .unwrap();
+}
+
+#[test]
+fn the_words_of_a_kfx_book_come_in_with_the_book_of_the_library() {
+    let env = Env::new();
+    let lib = env.imported();
+    let book = red_rising(&env, &lib);
+    kindle_with_dune(&env);
+    let title = "Red Rising (The Red Rising Trilogy, Book 1)";
+    kfx_book_with_words(&env, title, "Brown, Pierce");
     let preview = env
         .core
-        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .preview_device_sync(&lib, &kindle(&env), SyncDirection::FromDevice)
         .unwrap();
-    let reasons: Vec<&str> = preview.left_out.iter().map(|w| w.reason.as_str()).collect();
+    let words: Vec<(BookId, &str)> = preview
+        .rows
+        .iter()
+        .filter_map(|r| match &r.item {
+            SyncItem::AddWord { word } => Some((r.book, word.as_str())),
+            _ => None,
+        })
+        .collect();
     assert_eq!(
-        reasons,
-        ["Its book, “Red Rising”, has no file on the device that Readwyn can read."; 2]
+        words,
+        ryn_fixtures::kindle::VOCAB_WORDS.map(|word| (book, word)),
+        "left out: {:?}",
+        preview.left_out
+    );
+}
+
+#[test]
+fn a_word_of_a_kfx_book_does_not_say_that_the_book_is_gone_from_the_kindle() {
+    let env = Env::new();
+    let lib = env.imported();
+    kindle_with_dune(&env);
+    let reasons = |title: &str| -> Vec<String> {
+        kfx_book_with_words(&env, title, "Brown, Pierce");
+        env.core
+            .preview_device_sync(&lib, &kindle(&env), SyncDirection::FromDevice)
+            .unwrap()
+            .left_out
+            .into_iter()
+            .map(|w| w.reason)
+            .collect()
+    };
+    assert_eq!(
+        reasons("Red Rising"),
+        ["Its book, “Red Rising”, is not in this library."; 2]
+    );
+    assert_eq!(
+        reasons("Golden Son"),
+        ["Its book, “Golden Son”, has no file on the device that Readwyn can read."; 2]
     );
 }
 

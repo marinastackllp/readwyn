@@ -1,12 +1,13 @@
 //! Readwyn never writes this database: no device confirmed that the Kindle shows a row that another
 //! program adds, and the cloud sync can replace such a row.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use rusqlite::types::ValueRef;
 use rusqlite::{OpenFlags, OptionalExtension};
 use ryn_api::Timestamp;
+use ryn_device::calibre::CalibreIndex;
 use ryn_device::database::{ReadConnection, ReadError};
 use ryn_device::titles::{NamedBook, TitleRule, by_title, shares_an_author, title_key};
 use ryn_device::words::{DeviceWord, MAX_FIELD_BYTES, MAX_WORD_BYTES, MAX_WORDS};
@@ -142,7 +143,7 @@ impl KindleDevice {
         if !has("WORDS")? || !has("LOOKUPS")? {
             return Ok(None);
         }
-        let mut books: HashMap<String, BookInfo> = HashMap::new();
+        let mut books: BTreeMap<String, BookInfo> = BTreeMap::new();
         if has("BOOK_INFO")? {
             let has_authors: bool = conn.query_row(
                 "SELECT EXISTS (SELECT 1 FROM pragma_table_xinfo('BOOK_INFO')
@@ -187,8 +188,13 @@ impl KindleDevice {
         let mut seen: HashSet<(String, Vec<String>)> = HashSet::new();
         let mut headers: HashMap<String, BookHeader> = HashMap::new();
         let mut finder = ryn_device::files::FileFinder::new();
+        let entries = self.calibre_books();
+        let calibre = CalibreIndex::new(&entries);
+        let mut all: Vec<NamedBook> = Vec::new();
         for path in crate::book_paths(&self.mount) {
-            let Some(found) = self.header_with(&path, &mut finder).ok().flatten() else {
+            let header = self.header_with(&path, &mut finder).ok().flatten();
+            all.push(crate::named_book(&calibre, &path, header.clone()));
+            let Some(found) = header else {
                 continue;
             };
             if let Some(uid) = found.unique_id {
@@ -212,20 +218,26 @@ impl KindleDevice {
             headers.insert(path, found);
         }
         let rows: Vec<(&String, &BookInfo)> = books.iter().collect();
-        let titled = by_title(
-            &rows,
-            |(_, info)| {
-                let title = info.title.as_deref().unwrap_or_default();
-                (title, info.authors.as_deref())
-            },
-            &named,
-            TitleRule::Whole,
-        );
-        let of_title: HashMap<&String, &String> = titled
-            .found
-            .iter()
-            .flat_map(|(path, rows)| rows.iter().map(move |(key, _)| (*key, path)))
-            .collect();
+        let paths_by_title = |books: &[NamedBook], rule| -> HashMap<&String, String> {
+            let titled = by_title(
+                &rows,
+                |(_, info)| {
+                    let title = info.title.as_deref().unwrap_or_default();
+                    (title, info.authors.as_deref())
+                },
+                books,
+                rule,
+            );
+            let found = titled.found.into_iter();
+            found
+                .flat_map(|(path, rows)| rows.into_iter().map(move |(key, _)| (*key, path.clone())))
+                .collect()
+        };
+        let of_title = paths_by_title(&named, TitleRule::Whole);
+        // A KFX book has no header. Every book takes part, as for the clippings, so that the
+        // longest title wins.
+        let mut without_header = paths_by_title(&all, TitleRule::Start);
+        without_header.retain(|_, path| !headers.contains_key(path));
         let path_of = |key: &String, info: &BookInfo| -> Option<&String> {
             let uid = info
                 .guid
@@ -236,9 +248,10 @@ impl KindleDevice {
             of_uid
                 .filter(|path| info.has_title_of(&headers[*path]))
                 .or_else(|| by_asin.get(info.asin.as_deref()?))
-                .or_else(|| of_title.get(key).copied())
+                .or_else(|| of_title.get(key))
                 // A send with new details gives the book on the Kindle another title.
                 .or_else(|| of_uid.filter(|path| info.has_author_of(&headers[*path])))
+                .or_else(|| without_header.get(key))
         };
         let volumes: HashMap<&str, String> = books
             .iter()

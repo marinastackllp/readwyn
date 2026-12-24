@@ -1,6 +1,6 @@
 +++
 title = "Bring your Kindle Vocabulary Builder words to your Mac"
-description = "A Device → Readwyn sync copies the Vocabulary Builder words of a Kindle into My Words on your Mac, for the MOBI and AZW3 books that are also in your library, each with its book and first lookup date."
+description = "A Device → Readwyn sync copies the Vocabulary Builder words of a Kindle into My Words on your Mac, for the books that are also in your library, each with its book and first lookup date."
 date = 2026-11-11
 authors = ["Siddharth Venu"]
 draft = false
@@ -16,7 +16,7 @@ review_rounds = 5
 go_live_at = "2026-11-11T00:00:00Z"
 +++
 
-The words that a Kindle collects in its Vocabulary Builder come across to your Mac in one Device → Readwyn sync over a USB cable, for each book that is both on the Kindle and in your library. They land in Readwyn’s My Words, each with the book you met it in and the date you first looked it up. The book’s file on the Kindle has to be a MOBI or AZW3 file: words from a book in Amazon’s KFX format stay on the Kindle. Readwyn reads a Kindle only as a drive that the Mac has mounted. [Amazon’s help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says the Kindle Scribe and the Kindles released in 2024 need a separate app, such as Amazon’s Send to Kindle, for a cable transfer on a Mac, so Readwyn can’t reach those. Models released before 2024, other than the Scribe, need no such app. If you don’t know which model you have, [this is how to find out](/blog/which-kindle-do-i-have/).
+The words that a Kindle collects in its Vocabulary Builder come across to your Mac in one Device → Readwyn sync over a USB cable, for each book that is both on the Kindle and in your library. They land in Readwyn’s My Words, each with the book you met it in and the date you first looked it up. Words from a book in Amazon’s KFX format come too, matched by title and author. Readwyn reads a Kindle only as a drive that the Mac has mounted. [Amazon’s help page on USB transfers](https://www.amazon.com/gp/help/customer/display.html?nodeId=TCUBEdEkbIhK07ysFu) says the Kindle Scribe and the Kindles released in 2024 need a separate app, such as Amazon’s Send to Kindle, for a cable transfer on a Mac, so Readwyn can’t reach those. Models released before 2024, other than the Scribe, need no such app. If you don’t know which model you have, [this is how to find out](/blog/which-kindle-do-i-have/).
 
 ## A list the Kindle writes by itself
 
@@ -30,11 +30,11 @@ Look a word up again in another book a year later and it still arrives once, und
 
 A sync covers a word only when its book is both on the Kindle and in your library, the same rule as for [Kindle highlights and notes](/blog/kindle-highlights-in-ebook-library/). That takes two matches.
 
-First, Readwyn finds the word’s book among the files on the Kindle: by the unique ID in the header of the file, else by its ASIN, else by its title. A MOBI or an AZW3 file has that header. A book in Amazon’s KFX format, a file whose name ends in `.kfx`, doesn’t, so a word you looked up in such a book gets no book and stays on the Kindle. Only the book of the first lookup counts. If it’s no longer on the Kindle, the word is left out, even when a later book is still there.
+First, Readwyn finds the word’s book among the files on the Kindle: by the unique ID in the header of the file, else by its ASIN, else by its title. A MOBI or an AZW3 file has that header. A book in Amazon’s KFX format, a file whose name ends in `.kfx`, doesn’t, so Readwyn finds it by title and author, the way it does for the [highlights of a KFX book](/blog/kindle-highlights-in-ebook-library/). Only the book of the first lookup counts. If it’s no longer on the Kindle, the word is left out, even when a later book is still there.
 
 Second, that file has to match a book in your library. Readwyn tries the path it recorded when it sent the book, then the list that calibre leaves on a device, then the title.
 
-Nothing is dropped silently. Under “Left out”, the review names each word that stays behind and gives the reason: “Its book is not on the device.”, or a sentence that names the book and ends “is not in this library.” A word from a KFX book gets the first reason too, although its file is on the Kindle, because Readwyn can’t read that file. In the real database of that test, four words belonged to *What If?*, the one book that was on the test Kindle. The words of the other 31 books got no book, and in a sync they would all be left out.
+Nothing is dropped silently. Under “Left out”, the review names each word that stays behind and gives the reason: a sentence that names the book and ends “is not in this library.” or “has no file on the device that Readwyn can read.” In the real database of that test, four words belonged to *What If?*, the one book that was on the test Kindle. The words of the other 31 books got no book, and in a sync they would all be left out.
 
 ## Run the sync
 
