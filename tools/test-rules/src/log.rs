@@ -321,6 +321,14 @@ fn failed_test_block(lines: &[&str]) -> Vec<String> {
     })
 }
 
+pub fn failed_test_blocks(log: &str) -> Vec<String> {
+    let lines: Vec<&str> = log.lines().collect();
+    (0..lines.len())
+        .filter(|at| failed_block(lines[*at]).is_some())
+        .flat_map(|at| failed_test_block(&lines[at..]))
+        .collect()
+}
+
 const MOST_BLOCK_LINES: usize = 60;
 
 fn block(lines: &[&str], ends: impl Fn(&str) -> bool) -> Vec<String> {
