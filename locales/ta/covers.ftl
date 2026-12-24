@@ -55,7 +55,6 @@ covers-review-subtitle = { $books ->
 covers-reason-chosen = இந்த அட்டைப்படத்தை நீங்கள் தேர்வுசெய்தீர்கள். அதை விவரங்களைத் திருத்து என்பதில் மாற்றவும்.
 covers-reason-no-taller = எந்த மூலத்திலும் உயரமான அட்டைப்படம் இல்லை.
 covers-reason-not-found = எந்த மூலத்துக்கும் இந்தப் புத்தகம் தெரியவில்லை.
-covers-reason-failed = மூலங்கள் பதிலளிக்கவில்லை. { $reason }
 covers-ticked = { $count ->
     [one] 1 அட்டைப்படத்தில்
    *[other] { $shown } அட்டைப்படங்களில்

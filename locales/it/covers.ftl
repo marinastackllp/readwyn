@@ -65,7 +65,6 @@ covers-review-subtitle = { $covers ->
 covers-reason-chosen = Hai scelto questa copertina. Cambiala in Modifica dettagli.
 covers-reason-no-taller = Nessuna fonte ha una copertina più alta.
 covers-reason-not-found = Nessuna fonte conosce questo libro.
-covers-reason-failed = Le fonti non hanno risposto. { $reason }
 covers-ticked = Spuntate: { $ticked } su { $count ->
     [one] 1 copertina
     [many] { $shown } di copertine

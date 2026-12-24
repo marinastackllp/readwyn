@@ -55,7 +55,6 @@ covers-review-subtitle = { $covers ->
 covers-reason-chosen = Du hast dieses Cover gewählt. Ändere es unter „Details bearbeiten“.
 covers-reason-no-taller = Keine Quelle hat ein höheres Cover.
 covers-reason-not-found = Keine Quelle kennt dieses Buch.
-covers-reason-failed = Die Quellen haben nicht geantwortet. { $reason }
 covers-ticked = { $ticked } von { $count ->
     [one] 1 Cover
    *[other] { $shown } Covern

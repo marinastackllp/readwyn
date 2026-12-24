@@ -46,7 +46,6 @@ covers-review-subtitle = { $books ->
 covers-reason-chosen = この表紙は自分で選択したものです。変更するには「詳細を編集」を使用してください。
 covers-reason-no-taller = どの提供元にも、これより大きい表紙がありません。
 covers-reason-not-found = どの提供元にもこの本の情報がありません。
-covers-reason-failed = 提供元から応答がありませんでした。{ $reason }
 covers-ticked = { $count ->
    *[other] { $shown }枚
 }中{ $ticked }枚にチェックあり

@@ -28,6 +28,7 @@ The review lists them under "Left as they are", with the reason:
 - "You chose this cover. Change it in Edit details." Readwyn never replaces a cover that you chose.
 - "No source has a taller cover."
 - "No source knows this book."
+- The reason of a source that failed, for example "Google Books is busy. Try again in a few minutes."
 
 If the run finds no taller cover at all, a message says so, for example "No better covers for these 6 books." If the sources did not answer for some of the books, the message counts them: "The sources did not answer for 3 books."
 

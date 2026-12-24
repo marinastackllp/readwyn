@@ -153,6 +153,8 @@ fn a_change_names_its_sizes_and_its_source() {
         kept_reason(&CoverKept::NoTaller),
         "No source has a taller cover."
     );
+    let busy = "Google Books is busy. Try again in a few minutes.";
+    assert_eq!(kept_reason(&CoverKept::Failed(busy.into())), busy);
 }
 
 #[test]

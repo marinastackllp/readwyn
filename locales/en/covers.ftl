@@ -76,8 +76,6 @@ covers-review-subtitle = { $covers ->
 covers-reason-chosen = You chose this cover. Change it in Edit details.
 covers-reason-no-taller = No source has a taller cover.
 covers-reason-not-found = No source knows this book.
-# $reason is the message of the error of the source, for example core-source-unreachable.
-covers-reason-failed = The sources did not answer. { $reason }
 covers-ticked = { $ticked } of { $count ->
     [one] 1 cover
    *[other] { $shown } covers

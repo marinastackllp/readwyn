@@ -792,7 +792,7 @@ fn find_better_covers_settles_nothing_for_a_taller_cover_or_a_failed_source() {
     finished(&env, job.id);
     assert_eq!(
         env.core.found_covers(job.id).unwrap().kept[0].reason,
-        CoverKept::NoTaller
+        CoverKept::Failed("Google Books could not answer now. Try again later.".into())
     );
     assert!(small(&env, &lib, DUNE));
     assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
@@ -835,8 +835,29 @@ fn find_better_covers_settles_nothing_for_a_large_cover_that_fails_to_download()
     let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
     finished(&env, job.id);
 
+    assert_eq!(
+        env.core.found_covers(job.id).unwrap().kept[0].reason,
+        CoverKept::Failed("Google Books could not answer now. Try again later.".into())
+    );
     assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
     assert!(small(&env, &lib, DUNE));
+}
+
+#[test]
+fn find_better_covers_settles_a_small_cover_if_the_cover_of_the_source_does_not_exist() {
+    let env = Env::new();
+    let lib = env.imported();
+    env.core.set_cover_pace(Duration::ZERO);
+    dune_with_a_cover_that_does_not_exist(&env);
+
+    let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
+    finished(&env, job.id);
+
+    assert_eq!(
+        env.core.found_covers(job.id).unwrap().kept[0].reason,
+        CoverKept::NoTaller
+    );
+    assert!(!small(&env, &lib, DUNE));
 }
 
 #[test]

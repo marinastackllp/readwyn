@@ -55,7 +55,6 @@ covers-review-subtitle = { $covers ->
 covers-reason-chosen = Je hebt deze omslag zelf gekozen. Wijzig de omslag via ‘Wijzig gegevens’.
 covers-reason-no-taller = Geen bron heeft een hogere omslag.
 covers-reason-not-found = Dit boek is bij geen bron bekend.
-covers-reason-failed = De bronnen reageerden niet. { $reason }
 covers-ticked = { $ticked } van { $count ->
     [one] 1 omslag
    *[other] { $shown } omslagen

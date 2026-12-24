@@ -364,7 +364,7 @@ pub fn kept_reason(reason: &CoverKept) -> String {
         CoverKept::Chosen => text!("covers-reason-chosen").to_owned(),
         CoverKept::NoTaller => text!("covers-reason-no-taller").to_owned(),
         CoverKept::NotFound => text!("covers-reason-not-found").to_owned(),
-        CoverKept::Failed(reason) => text!("covers-reason-failed", reason = reason.as_str()),
+        CoverKept::Failed(reason) => reason.clone(),
     }
 }
 

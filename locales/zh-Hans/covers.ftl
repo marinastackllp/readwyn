@@ -45,7 +45,6 @@ covers-review-subtitle = { $books ->
 covers-reason-chosen = 这是你选择的封面。请在“编辑详细信息”中更改。
 covers-reason-no-taller = 没有来源提供更高的封面。
 covers-reason-not-found = 没有来源收录这本书。
-covers-reason-failed = 来源没有响应。{ $reason }
 covers-ticked = 已勾选 { $ticked } 张，共 { $count ->
    *[other] { $shown } 张封面
 }

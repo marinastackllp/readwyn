@@ -198,7 +198,11 @@ impl Context {
         }
         let Some(cover) = merged.cover.filter(|c| current.takes(c.height)) else {
             none_taller();
-            return Err(Stay::Kept(title, CoverKept::NoTaller));
+            let reason = match errors.is_empty() {
+                true => CoverKept::NoTaller,
+                false => failed(&crate::fetch_errors::failures(&errors)),
+            };
+            return Err(Stay::Kept(title, reason));
         };
         let source = merged
             .field_sources
