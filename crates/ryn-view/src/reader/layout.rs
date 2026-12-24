@@ -241,18 +241,43 @@ impl<M: Measure> Measure for Spaced<M> {
             return self.natural.char_at_x(text, font, size, x);
         }
         let gaps = spacing.gaps(text, size);
-        let boundaries = text
+        let mut gaps = gaps.iter().peekable();
+        let mut room = 0.0;
+        let before: Vec<f32> = text
             .char_indices()
             .map(|(byte, _)| byte)
             .chain([text.len()])
-            .enumerate();
-        boundaries
-            .map(|(index, byte)| {
-                let at = self.natural.x_for_char(text, font, size, index);
-                (index, (at + Spacing::before(&gaps, byte) - x).abs())
+            .map(|byte| {
+                while let Some((_, gap)) = gaps.next_if(|(end, _)| *end <= byte) {
+                    room += gap;
+                }
+                room
             })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map_or(0, |(index, _)| index)
+            .collect();
+        let place = |index: usize| self.natural.x_for_char(text, font, size, index) + before[index];
+        // The places of the characters never go back, also in right-to-left text.
+        let first_from = |x: f32| {
+            let (mut low, mut high) = (0, before.len());
+            while low < high {
+                let middle = low + (high - low) / 2;
+                if place(middle) < x {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            low
+        };
+        let next = first_from(x);
+        let Some(last) = next.checked_sub(1) else {
+            return 0;
+        };
+        let left = place(last);
+        if next < before.len() && place(next) - x < x - left {
+            next
+        } else {
+            first_from(left)
+        }
     }
 }
 

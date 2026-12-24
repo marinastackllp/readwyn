@@ -100,6 +100,89 @@ fn a_position_and_a_hit_test_agree_at_every_boundary_of_spaced_text() {
     );
 }
 
+struct CountsPlaces(std::cell::Cell<usize>);
+
+impl Measure for CountsPlaces {
+    fn width(&self, text: &str, font: FragmentFont, size: f32) -> f32 {
+        FakeMeasure.width(text, font, size)
+    }
+    fn metrics(&self, font: FragmentFont, size: f32) -> (f32, f32) {
+        FakeMeasure.metrics(font, size)
+    }
+    fn x_for_char(&self, text: &str, font: FragmentFont, size: f32, index: usize) -> f32 {
+        self.0.set(self.0.get() + 1);
+        FakeMeasure.x_for_char(text, font, size, index)
+    }
+    fn char_at_x(&self, text: &str, font: FragmentFont, size: f32, x: f32) -> usize {
+        FakeMeasure.char_at_x(text, font, size, x)
+    }
+}
+
+#[test]
+fn a_hit_test_of_a_very_long_spaced_word_measures_few_places() {
+    let spaced = Spaced::new(CountsPlaces(Default::default()), WIDE);
+    let digits = "0123456789".repeat(1_000);
+    let font = FragmentFont::default();
+    for (x, index) in [
+        (-5.0, 0),
+        (300.0, 50),
+        (59_998.0, 10_000),
+        (70_000.0, 10_000),
+    ] {
+        spaced.natural.0.set(0);
+        assert_eq!(spaced.char_at_x(&digits, font, 10.0, x), index);
+        let places = spaced.natural.0.get();
+        assert!(places <= 100, "{places} places for {x}");
+    }
+}
+
+struct MarksWithoutWidth;
+
+impl Measure for MarksWithoutWidth {
+    fn width(&self, text: &str, font: FragmentFont, size: f32) -> f32 {
+        self.x_for_char(text, font, size, text.chars().count())
+    }
+    fn metrics(&self, font: FragmentFont, size: f32) -> (f32, f32) {
+        FakeMeasure.metrics(font, size)
+    }
+    fn x_for_char(&self, text: &str, _: FragmentFont, size: f32, index: usize) -> f32 {
+        let letters = text.chars().take(index).filter(|c| *c != '\u{301}');
+        letters.count() as f32 * size * 0.5
+    }
+    fn char_at_x(&self, _: &str, _: FragmentFont, _: f32, _: f32) -> usize {
+        unreachable!("the space decides the place")
+    }
+}
+
+#[test]
+fn a_hit_test_of_spaced_text_gives_the_first_of_the_nearest_places() {
+    let spaced = Spaced::new(MarksWithoutWidth, WIDE);
+    let font = FragmentFont::default();
+    for text in [
+        "",
+        "a",
+        "one\u{a0}two",
+        "e\u{301}\u{301}ab\u{301}c",
+        "שלום\u{a0}עולם\u{301}",
+    ] {
+        let places: Vec<f32> = (0..=text.chars().count())
+            .map(|index| spaced.x_for_char(text, font, 10.0, index))
+            .collect();
+        for x in (-10..=200).map(|x| x as f32 * 0.5) {
+            let nearest = places
+                .iter()
+                .map(|place| (place - x).abs())
+                .fold(f32::INFINITY, f32::min);
+            let first = places.iter().position(|place| (place - x).abs() == nearest);
+            assert_eq!(
+                Some(spaced.char_at_x(text, font, 10.0, x)),
+                first,
+                "{text:?} at {x}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_mark_gets_no_letter_space_of_its_own_and_a_cursive_script_gets_none() {
     let spacing = Spacing {
