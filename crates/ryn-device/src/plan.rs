@@ -215,7 +215,7 @@ fn note(text: &Option<String>) -> Option<&str> {
 }
 
 /// A Kobo stores some times without milliseconds.
-fn second(t: Option<Timestamp>) -> Option<i64> {
+pub fn second(t: Option<Timestamp>) -> Option<i64> {
     t.map(|t| t.0.div_euclid(1000))
 }
 

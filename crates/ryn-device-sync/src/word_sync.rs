@@ -2,6 +2,7 @@ use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 
 use ryn_api::{BookId, LeftOutWord, LibraryId, SyncDirection, SyncItem, Timestamp, word_key};
+use ryn_device::plan::second;
 use ryn_device::words::DeviceWord;
 use ryn_kobo::words::dict_suffix;
 use ryn_kobo::write::{NewWord, WordChange};
@@ -134,7 +135,8 @@ pub(crate) fn plan_words(
                     }),
                     Some(current)
                         if app_synced(current).is_some()
-                            && word.created.is_some_and(|d| d < current.saved_at) =>
+                            && word.created.is_some()
+                            && second(word.created) < second(Some(current.saved_at)) =>
                     {
                         plan.rows.push(WordRow {
                             book: book.book,
@@ -202,7 +204,7 @@ pub(crate) fn plan_words(
                     }),
                     Some(current)
                         if device_synced(current).is_some()
-                            && current.created.is_some_and(|d| word.saved_at < d) =>
+                            && second(Some(word.saved_at)) < second(current.created) =>
                     {
                         plan.rows.push(WordRow {
                             book: book.book,

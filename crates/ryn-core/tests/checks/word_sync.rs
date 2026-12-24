@@ -7,7 +7,8 @@ use ryn_api::{
     BookId, LibraryId, SyncAction, SyncChoices, SyncDirection, SyncItem, SyncPreview, Timestamp,
 };
 use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, add_word, write_device};
-use support::Env;
+use ryn_store::StepClock;
+use support::{Env, START};
 
 const DUNE: BookId = BookId(1);
 const CHILDREN: BookId = BookId(2);
@@ -461,4 +462,16 @@ fn unchecked_word_rows_change_nothing() {
         )
         .unwrap();
     assert!(my_words(&env).is_empty());
+}
+
+#[test]
+fn a_word_that_went_to_the_device_does_not_come_back_as_a_change() {
+    let env = Env::with_clock(StepClock::at(START + 500, 1000));
+    let lib = env.imported();
+    kobo(&env, &[]);
+    save_at(&env, &lib, "forlornness", DUNE);
+    env.sync(&lib, SyncDirection::ToDevice);
+    assert_eq!(word_list(&env), [listed("forlornness", DUNE_PATH, "-en")]);
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    assert_eq!(word_rows(&preview, true), []);
 }
