@@ -23,6 +23,16 @@ fn the_kept_pages_read_back() {
 }
 
 #[test]
+fn the_pages_of_an_app_that_sends_no_paths_are_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = file(dir.path(), &LibraryId("home".into()), BookId(7));
+    let sent = r#"{"lengths":[100,1000],"chapters":[[0],null]}"#;
+    let pages: PageStarts = serde_json::from_str(sent).unwrap();
+    write(&path, &pages).unwrap();
+    assert_eq!(read(&path), Some(pages));
+}
+
+#[test]
 fn pages_out_of_their_limits_are_refused_and_not_read() {
     let dir = tempfile::tempdir().unwrap();
     let path = file(dir.path(), &LibraryId("home".into()), BookId(7));
