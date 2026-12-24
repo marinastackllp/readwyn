@@ -62,6 +62,40 @@ fn a_word_in_an_argument_is_no_command() {
     assert!(bash("ls && sudo xdotool type x").is_some());
 }
 
+fn assert_verdicts(refused: &[&str], passed: &[&str]) {
+    let wrong: Vec<&&str> = refused
+        .iter()
+        .filter(|c| bash(c).is_none())
+        .chain(passed.iter().filter(|c| bash(c).is_some()))
+        .collect();
+    assert!(wrong.is_empty(), "wrong verdict: {wrong:#?}");
+}
+
+#[test]
+fn a_command_in_a_loop_or_a_condition_keeps_its_rule() {
+    assert_verdicts(
+        &[
+            "for f in a b; do curl -sL https://raw.githubusercontent.com/kovidgoyal/calibre/master/$f; done",
+            "if gh pr checks 12 --watch; then gh pr merge 12 --squash; fi",
+            "if true\nthen\n  gh pr merge 12\nfi",
+            "if false; then ls; elif gh pr merge 12; then ls; fi",
+            "if false; then ls; else gh pr merge 12; fi",
+            "if ! gh pr merge 12; then ls; fi",
+            "while gh pr merge 12; do ls; done",
+            "until gh pr merge 12; do sleep 5; done",
+            "{ gh pr merge 12; }",
+            "merge() { timeout 60 gh pr merge 12; }; merge",
+            "for i in 1 2; do RYN_LAND_TOOL=checkout tools/land; done",
+            "for i in 1 2; do RYN_CAPTURE=1 target/debug/capture; done",
+        ],
+        &[
+            "for f in a b; do gh pr view $f; done",
+            "for tool in zola pulumi; do command -v $tool; done",
+            "if gh pr checks 12; then tools/land; fi",
+        ],
+    );
+}
+
 #[test]
 fn the_website_is_built_by_its_tool() {
     assert!(bash("cd site && zola build").is_some());

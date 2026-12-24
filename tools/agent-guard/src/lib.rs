@@ -91,10 +91,14 @@ const WRAPPERS: [&str; 12] = [
     "caffeinate",
 ];
 
+const KEYWORDS: [&str; 9] = [
+    "if", "then", "elif", "else", "while", "until", "do", "!", "{",
+];
+
 fn program_index(words: &[&str]) -> Option<usize> {
     let mut at = 0;
     while let Some(word) = words.get(at) {
-        if word.contains('=') && !word.starts_with('-') {
+        if word.contains('=') && !word.starts_with('-') || KEYWORDS.contains(word) {
             at += 1;
             continue;
         }
@@ -325,6 +329,7 @@ fn sets_land_variable(command: &str) -> bool {
         }
         let prefix = bare.contains('=') && !bare.starts_with('-')
             || bare.starts_with('-')
+            || KEYWORDS.contains(&word)
             || matches!(
                 bare,
                 "sudo"
