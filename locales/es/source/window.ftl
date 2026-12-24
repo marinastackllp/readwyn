@@ -96,6 +96,11 @@ window-toast-dismiss = Dismiss
 window-toast-undo = Undo
 window-toast-held-spoken = { $text } Undo is in the toast.
 window-chooser-opens = Opening the file chooser…
+window-chooser-failed = { $system ->
+    [mac] The file chooser did not open. Restart { -brand-name }, then try again.
+    [windows] { -brand-name } got no file or folder from the file chooser. Choose one on a disk of this computer, then try again.
+   *[other] The file chooser did not open. Install xdg-desktop-portal-gtk, then try again.
+}
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, libraries on { $name }
 window-switcher-description-remote-read = Choose a library. Read lets you set the reading status of a book, keep your place, highlight, keep books offline and sync a Kobo.

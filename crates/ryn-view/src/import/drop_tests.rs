@@ -207,7 +207,12 @@ fn report(added: &[u64], duplicates: &[u64]) -> AddReport {
 
 #[test]
 fn the_library_scrolls_to_the_first_added_book_in_the_grid() {
-    let shown = [BookId(2), BookId(5), BookId(1), BookId(7)];
+    let rows = [2, 5, 1, 7].map(|id| {
+        let mut row = crate::book::tests::middlemarch().row;
+        row.id = BookId(id);
+        row
+    });
+    let shown = rows.each_ref();
     assert_eq!(
         first_dropped(&shown, &report(&[7, 5], &[2])),
         Some(BookId(5))

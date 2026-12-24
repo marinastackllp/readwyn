@@ -7222,6 +7222,7 @@ dependencies = [
  "image",
  "libc",
  "ryn-api",
+ "ryn-fixtures",
  "ryn-formats",
  "ryn-hash",
  "ryn-reader",
@@ -7230,6 +7231,7 @@ dependencies = [
  "ryn-view",
  "serde",
  "serde_json",
+ "tempfile",
  "zip 8.6.0",
 ]
 
@@ -7579,6 +7581,8 @@ name = "ryn-fuzz"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "libc",
+ "ryn-api",
  "ryn-test-rules",
  "sha1",
  "tempfile",
@@ -7824,11 +7828,13 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "hex",
+ "ryn-api",
  "ryn-incus",
  "ryn-knobs",
  "ryn-land",
  "ryn-test-rules",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -7915,6 +7921,7 @@ dependencies = [
  "ryn-language-declarations",
  "ryn-parse",
  "ryn-text",
+ "tempfile",
 ]
 
 [[package]]
@@ -8036,6 +8043,7 @@ version = "0.1.0"
 dependencies = [
  "ryn-test-rules",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -8582,6 +8590,8 @@ dependencies = [
  "des",
  "hex",
  "image",
+ "ryn-test-rules",
+ "tempfile",
 ]
 
 [[package]]
@@ -10205,6 +10215,7 @@ dependencies = [
  "ryn-api",
  "ryn-formats",
  "ryn-hash",
+ "ryn-http",
  "ryn-reader",
  "ryn-test-rules",
  "ryn-tts",
@@ -10212,7 +10223,6 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "unicode-normalization",
- "ureq",
 ]
 
 [[package]]

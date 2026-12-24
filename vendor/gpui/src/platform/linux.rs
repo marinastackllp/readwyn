@@ -1,4 +1,7 @@
 mod dispatcher;
+// Readwyn: a drag of files whose list comes late.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+mod file_drag;
 // Readwyn: the accessibility adapter.
 pub(crate) mod a11y;
 mod headless;

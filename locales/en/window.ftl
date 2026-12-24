@@ -175,6 +175,14 @@ window-toast-held-spoken = { $text } Undo is in the toast.
 # What a screen reader hears while the file chooser of the system opens: on Linux it takes
 # seconds to show.
 window-chooser-opens = Opening the file chooser…
+# An error toast, or the message of the Settings window. On Linux a program of the desktop
+# shows the file chooser, and some desktops have none: the package xdg-desktop-portal-gtk
+# brings it. Windows also shows this after a choice without a file path, such as a phone.
+window-chooser-failed = { $system ->
+    [mac] The file chooser did not open. Restart { -brand-name }, then try again.
+    [windows] { -brand-name } got no file or folder from the file chooser. Choose one on a disk of this computer, then try again.
+   *[other] The file chooser did not open. Install xdg-desktop-portal-gtk, then try again.
+}
 # What a screen reader says of the e-reader of a button of the card: "Kobo Clara 2E, Connected over USB".
 window-device-spoken = { $device }, { $line }
 # The title of the library window while it shows the libraries of another computer: the

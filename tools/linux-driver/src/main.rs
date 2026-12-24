@@ -30,8 +30,7 @@ const SETUP_BUILD: &str = include_str!("../guest/setup-build.sh");
 /// The espeak-ng of Ubuntu is older than the pinned version and gives other pinyin for Mandarin.
 const ESPEAK: &str = ".tools/espeak/out";
 /// A tmpfs: on the ZFS root of a work container, each sync of a file waits for the disk (275 s for
-/// the tests of the gate, 205 s here). It holds the files in memory, so the run empties it before
-/// and after.
+/// the tests of the gate, 205 s here).
 const TEST_TMP: &str = "/dev/shm/readwyn-tests";
 const USAGE: &str = "usage: readwyn-linux box COMMAND [ARGS]
 
@@ -144,6 +143,21 @@ pub fn options(args: &[String]) -> Result<Options> {
     }
     out.rest = args[i..].to_vec();
     Ok(out)
+}
+
+const CAPTURE_USAGE: &str = "usage: readwyn-linux box capture [--language L] [OUT]";
+
+fn capture_options(args: &[String]) -> Result<(Option<String>, Option<PathBuf>)> {
+    let opts = options(args)?;
+    let out = match opts.rest.as_slice() {
+        [] => None,
+        [out] if !out.starts_with('-') => Some(PathBuf::from(out)),
+        _ => return Err(CAPTURE_USAGE.into()),
+    };
+    if opts.wait {
+        return Err(CAPTURE_USAGE.into());
+    }
+    Ok((opts.language, out))
 }
 
 pub const WORK_POOL: &str = "readwyn-linux";
@@ -262,12 +276,9 @@ fn run(args: &[String]) -> Result<i32> {
             incus.sh(vm, None, &rest.join(" "))
         }
         "capture" => {
-            let opts = options(rest)?;
-            let locale = opts.language.as_deref().map(Locale::parse).transpose()?;
-            let out = opts.rest.first().map_or_else(
-                || config.repo.join("target/linux-box-captures"),
-                PathBuf::from,
-            );
+            let (language, out) = capture_options(rest)?;
+            let locale = language.as_deref().map(Locale::parse).transpose()?;
+            let out = out.unwrap_or_else(|| config.repo.join("target/linux-box-captures"));
             capture::capture(&incus, &config, locale.as_ref(), &out)
         }
         "fonts" => {
@@ -412,10 +423,7 @@ fn cargo_words(rest: &[String]) -> Vec<String> {
     let names_a_profile = rest
         .iter()
         .any(|w| w == "--profile" || w.starts_with("--profile="));
-    let run = words
-        .windows(2)
-        .position(|p| p[0] == "nextest" && p[1] == "run");
-    if let (Some(at), false) = (run, names_a_profile) {
+    if let (Some(at), false) = (nextest_run(&words), names_a_profile) {
         words.splice(
             at + 2..at + 2,
             ["--profile".to_owned(), "container".to_owned()],
@@ -431,7 +439,6 @@ fn cargo_words(rest: &[String]) -> Vec<String> {
                     ryn_knobs::ESPEAK.name()
                 ),
                 format!("{}={TREE}/{ESPEAK}", ryn_knobs::ESPEAK_DATA.name()),
-                format!("TMPDIR={TEST_TMP}"),
             ],
         );
     }
@@ -449,8 +456,11 @@ fn container_script(words: &[String], private: &str) -> String {
         return command;
     }
     format!(
-        "rm -rf {TEST_TMP} && mkdir -m 1777 -p {TEST_TMP} && {command}; code=$?; \
-         rm -rf {TEST_TMP}; exit $code"
+        "for old in {TEST_TMP}/*; do \
+           kill -0 \"${{old##*/}}\" 2>/dev/null || rm -rf \"$old\"; \
+         done; \
+         export TMPDIR={TEST_TMP}/$$ && rm -rf $TMPDIR && mkdir -m 1777 -p $TMPDIR && {command}; \
+         code=$?; rm -rf $TMPDIR; exit $code"
     )
 }
 
@@ -466,12 +476,16 @@ fn cargo_subcommand(rest: &[String]) -> Option<&str> {
     None
 }
 
+fn nextest_run(words: &[String]) -> Option<usize> {
+    words
+        .windows(2)
+        .position(|p| p[0] == "nextest" && matches!(p[1].as_str(), "run" | "r"))
+}
+
 pub fn test_run_words(mut words: Vec<String>) -> Vec<String> {
     let rest = words.get(1..).unwrap_or_default();
-    let run = words
-        .windows(2)
-        .position(|p| p[0] == "nextest" && p[1] == "run");
-    if run.is_none() && cargo_subcommand(rest) != Some("test") {
+    let run = nextest_run(&words);
+    if run.is_none() && !matches!(cargo_subcommand(rest), Some("test" | "t")) {
         return words;
     }
     let names_no_tests = rest
@@ -914,6 +928,7 @@ fn unit_words(locale: Option<&Locale>, wait: bool, command: &[String]) -> Vec<St
         // "Restart now" starts a new process of the app: the default kill mode would end it with
         // the old one.
         "--property=KillMode=process",
+        "--expand-environment=no",
     ]
     .map(String::from)
     .to_vec();

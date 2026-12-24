@@ -89,27 +89,42 @@ struct Table {
     results: BTreeMap<u32, Value>,
     rows: Vec<String>,
     misses: usize,
-    raw: Vec<Raw>,
+    raw: Vec<Section>,
 }
 
-enum Raw {
-    Section(String),
-    Row {
-        label: String,
-        target: String,
-        values: Vec<Option<Value>>,
-        show: Show,
-    },
+struct Section {
+    title: String,
+    rows: Vec<Raw>,
+}
+
+struct Raw {
+    label: String,
+    target: String,
+    values: Vec<Option<Value>>,
+    show: Show,
+}
+
+impl Section {
+    fn values(&self, label: &str) -> Vec<Option<Value>> {
+        self.rows
+            .iter()
+            .find(|row| row.label == label)
+            .map_or_else(|| vec![None; SIZES.len()], |row| row.values.clone())
+    }
 }
 
 impl Table {
     fn section(&mut self, title: &str) {
-        self.raw.push(Raw::Section(title.to_owned()));
+        self.raw.push(Section {
+            title: title.to_owned(),
+            rows: Vec::new(),
+        });
         self.rows.push(format!("| **{title}** | | | | | | |"));
     }
 
     fn row(&mut self, label: &str, target: &str, values: &[Option<Value>], ok: Ok, show: Show) {
-        self.raw.push(Raw::Row {
+        let section = self.raw.last_mut().expect("a section before its rows");
+        section.rows.push(Raw {
             label: label.to_owned(),
             target: target.to_owned(),
             values: values.to_vec(),
@@ -479,78 +494,105 @@ fn compare(a: &Table, b: &Table) -> String {
         ),
         format!("|---|---|{}", "---:|".repeat(SIZES.len())),
     ];
-    let find = |label: &str| {
-        b.raw.iter().find_map(|r| match r {
-            Raw::Row {
-                label: l, values, ..
-            } if l == label => Some(values.clone()),
-            _ => None,
-        })
-    };
-    let mut section = None;
-    for raw in &a.raw {
-        let Raw::Row {
+    for (a, b) in a.raw.iter().zip(&b.raw) {
+        let mut title = Some(&a.title);
+        let only_b = b
+            .rows
+            .iter()
+            .filter(|row| a.rows.iter().all(|other| other.label != row.label));
+        for Raw {
             label,
             target,
-            values,
             show,
-        } = raw
-        else {
-            if let Raw::Section(title) = raw {
-                section = Some(title.clone());
+            ..
+        } in a.rows.iter().chain(only_b)
+        {
+            let old = a.values(label);
+            let new = b.values(label);
+            if old.iter().chain(&new).all(Option::is_none) {
+                continue;
             }
-            continue;
-        };
-        let other = find(label).unwrap_or_else(|| vec![None; SIZES.len()]);
-        if values.iter().chain(&other).all(Option::is_none) {
-            continue;
+            if let Some(title) = title.take() {
+                lines.push(format!("| **{title}** | |{}", " |".repeat(SIZES.len())));
+            }
+            let cells: Vec<String> = old
+                .iter()
+                .zip(&new)
+                .map(|(x, y)| match (x, y) {
+                    (None, None) => "–".to_owned(),
+                    (Some(x), None) => format!("{} → –", show(x)),
+                    (None, Some(y)) => format!("– → {}", show(y)),
+                    (Some(x), Some(y)) => {
+                        let (xf, yf) = (
+                            x.as_f64().unwrap_or(f64::NAN),
+                            y.as_f64().unwrap_or(f64::NAN),
+                        );
+                        let change = if xf == 0.0 {
+                            String::new()
+                        } else {
+                            format!(" ({:+.0} %)", (yf - xf) / xf * 100.0)
+                        };
+                        format!("{} → {}{change}", show(x), show(y))
+                    }
+                })
+                .collect();
+            lines.push(format!("| {label} | {target} | {} |", cells.join(" | ")));
         }
-        if let Some(title) = section.take() {
-            lines.push(format!("| **{title}** | |{}", " |".repeat(SIZES.len())));
-        }
-        let cells: Vec<String> = values
-            .iter()
-            .zip(&other)
-            .map(|(x, y)| match (x, y) {
-                (None, None) => "–".to_owned(),
-                (Some(x), None) => format!("{} → –", show(x)),
-                (None, Some(y)) => format!("– → {}", show(y)),
-                (Some(x), Some(y)) => {
-                    let (xf, yf) = (
-                        x.as_f64().unwrap_or(f64::NAN),
-                        y.as_f64().unwrap_or(f64::NAN),
-                    );
-                    let change = if xf == 0.0 {
-                        String::new()
-                    } else {
-                        format!(" ({:+.0} %)", (yf - xf) / xf * 100.0)
-                    };
-                    format!("{} → {}{change}", show(x), show(y))
-                }
-            })
-            .collect();
-        lines.push(format!("| {label} | {target} | {} |", cells.join(" | ")));
     }
     lines.join("\n") + "\n"
 }
 
-fn load(results_dir: &Path) -> BTreeMap<u32, Value> {
+fn result_file(results_dir: &Path, size: u32) -> PathBuf {
+    results_dir.join(format!("{size}.json"))
+}
+
+fn load(results_dir: &Path, sizes: &[u32]) -> Result<BTreeMap<u32, Value>, String> {
     let mut results = BTreeMap::new();
-    for size in SIZES {
-        let path = results_dir.join(format!("{size}.json"));
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            match serde_json::from_str(&text) {
-                Ok(value) => {
-                    results.insert(size, value);
-                }
-                Err(error) => {
-                    eprintln!("{}: {error}", path.display());
-                    std::process::exit(1);
-                }
-            }
+    for &size in sizes {
+        let path = result_file(results_dir, size);
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let value =
+            serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+        results.insert(size, value);
+    }
+    Ok(results)
+}
+
+fn load_present(results_dir: &Path) -> Result<BTreeMap<u32, Value>, String> {
+    let mut sizes = SIZES.to_vec();
+    sizes.retain(|&size| result_file(results_dir, size).exists());
+    if sizes.is_empty() {
+        return load(results_dir, &SIZES);
+    }
+    load(results_dir, &sizes)
+}
+
+fn compare_runs(a: &Path, b: &Path) -> Result<String, String> {
+    Ok(compare(&make(load_present(a)?), &make(load_present(b)?)))
+}
+
+fn write_document(results_dir: &Path, out: &Path) -> Result<usize, String> {
+    let results = load(results_dir, &SIZES)?;
+    for (&size, result) in &results {
+        // `crates/ryn-app/tests/perf.rs` saves the library switches last.
+        let switches = result["library_switches"].as_object();
+        if switches.is_none_or(|switches| switches.is_empty()) {
+            let path = result_file(results_dir, size);
+            return Err(format!("{}: the run stopped early", path.display()));
         }
     }
-    results
+    let table = make(results);
+    // Not the hash of the commit: the document must not depend on the history.
+    let date = std::process::Command::new("git")
+        .args(["log", "-1", "--format=%cs"])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .unwrap_or_default();
+    std::fs::write(out, document(&table, date.trim()))
+        .map_err(|error| format!("{}: {error}", out.display()))?;
+    Ok(table.misses)
 }
 
 fn main() {
@@ -560,9 +602,13 @@ fn main() {
             eprintln!("usage: ryn-perf-table compare RESULTS_A RESULTS_B");
             std::process::exit(2);
         };
-        let a = make(load(Path::new(a)));
-        let b = make(load(Path::new(b)));
-        print!("{}", compare(&a, &b));
+        match compare_runs(Path::new(a), Path::new(b)) {
+            Ok(text) => print!("{text}"),
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+        }
         return;
     }
     let Some(results_dir) = args.first().map(PathBuf::from) else {
@@ -571,25 +617,17 @@ fn main() {
         );
         std::process::exit(2);
     };
-    let repo = ryn_test_rules::tree::tool_root();
     let out = args
         .get(1)
         .map(PathBuf::from)
-        .unwrap_or_else(|| repo.join("docs/engine/performance.md"));
-    let results = load(&results_dir);
-    let table = make(results);
-    // Not the hash of the commit: the document must not depend on the history.
-    let date = std::process::Command::new("git")
-        .args(["log", "-1", "--format=%cs"])
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .unwrap_or_default();
-    if let Err(error) = std::fs::write(&out, document(&table, date.trim())) {
-        eprintln!("{}: {error}", out.display());
-        std::process::exit(1);
+        .unwrap_or_else(|| ryn_test_rules::tree::tool_root().join("docs/engine/performance.md"));
+    match write_document(&results_dir, &out) {
+        Ok(misses) => println!("{}: {misses} rows miss their target", out.display()),
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
     }
-    println!("{}: {} rows miss their target", out.display(), table.misses);
 }
 
 #[cfg(test)]

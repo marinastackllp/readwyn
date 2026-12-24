@@ -47,6 +47,12 @@ const STRUCTURE_TAGS: [&str; 18] = [
     "pre",
 ];
 
+/// Chrome gives `-webkit-center` for `<center>` and for `align="center"`.
+fn text_align(element: &Element) -> &str {
+    let align = element.align.as_str();
+    align.strip_prefix("-webkit-").unwrap_or(align)
+}
+
 pub fn reasons(element: &Element, parent: Option<&Element>) -> Vec<String> {
     let mut out = Vec::new();
     if !element.shown {
@@ -62,11 +68,12 @@ pub fn reasons(element: &Element, parent: Option<&Element>) -> Vec<String> {
     if inline_tag && element.display != "inline" {
         out.push(format!("display: {}", element.display));
     }
-    if element.display != "inline" && matches!(element.align.as_str(), "center" | "right" | "end") {
-        let parent_align = parent.map_or("", |p| p.align.as_str());
-        if parent_align != element.align {
-            out.push(format!("text-align: {}", element.align));
-        }
+    let align = text_align(element);
+    if element.display != "inline"
+        && matches!(align, "center" | "right" | "end")
+        && parent.map_or("", text_align) != align
+    {
+        out.push(format!("text-align: {align}"));
     }
     if element.indent < -0.5 {
         out.push("hanging indent".to_owned());
@@ -142,13 +149,25 @@ impl Column {
 
 fn block_for<'a>(blocks: &'a [BlockRecord], text: &str) -> Option<&'a BlockRecord> {
     let wanted: String = key(text).chars().take(SEARCH).collect();
-    if wanted.len() < 4 {
-        return None;
-    }
-    blocks.iter().find(|b| {
-        let block = key(&b.text);
-        block.starts_with(&wanted) || (block.len() >= 8 && wanted.starts_with(&block))
-    })
+    let keys: Vec<(&BlockRecord, String)> = blocks
+        .iter()
+        .filter(|b| b.kind != "table")
+        .map(|b| (b, key(&b.text)))
+        .filter(|(_, key)| !key.is_empty())
+        .collect();
+    let at = if wanted.len() < 4 {
+        keys.iter().position(|(_, key)| *key == wanted)
+    } else {
+        let goes_on = |at: usize| {
+            let mut letters = keys[at..].iter().flat_map(|(_, key)| key.chars());
+            wanted.chars().all(|c| letters.next() == Some(c))
+        };
+        (0..keys.len()).find(|&at| goes_on(at)).or_else(|| {
+            keys.iter()
+                .position(|(_, key)| key.len() >= 8 && wanted.starts_with(key))
+        })
+    }?;
+    Some(keys[at].0)
 }
 
 type Band<'a> = (f32, f32, Vec<(&'a Element, Vec<String>)>);
@@ -215,6 +234,22 @@ pub fn compare_book(out: &Path) -> Result<usize, String> {
         &fs::read_to_string(out.join("chapters.json")).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
+    let missing: Vec<String> = book
+        .chapters
+        .iter()
+        .map(|chapter| chapter_name(chapter.index))
+        .filter(|name| {
+            ["json", "png"]
+                .iter()
+                .any(|kind| !out.join(format!("{name}.browser.{kind}")).is_file())
+        })
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "no output of `browser` for the chapters {}",
+            missing.join(", ")
+        ));
+    }
     let review = out.join("review");
     let _ = fs::remove_dir_all(&review);
     fs::create_dir_all(&review).map_err(|e| e.to_string())?;
@@ -225,10 +260,11 @@ pub fn compare_book(out: &Path) -> Result<usize, String> {
             break;
         }
         let name = chapter_name(chapter.index);
-        let Ok(text) = fs::read_to_string(out.join(format!("{name}.browser.json"))) else {
-            continue;
-        };
+        let text = fs::read_to_string(out.join(format!("{name}.browser.json")))
+            .map_err(|e| e.to_string())?;
         let page: Page = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        let picture = out.join(format!("{name}.browser.png"));
+        let (_, end) = image::image_dimensions(&picture).map_err(|e| e.to_string())?;
         let column = Column::new(chapter);
         let by_index: HashMap<usize, &Element> = page.elements.iter().map(|e| (e.i, e)).collect();
         let mut bands: Vec<Band<'_>> = Vec::new();
@@ -242,32 +278,35 @@ pub fn compare_book(out: &Path) -> Result<usize, String> {
             if *count >= EXAMPLES {
                 continue;
             }
-            *count += 1;
             let (top, bottom) = if element.shown {
                 (element.y, element.y + element.h.min(MAX_CROP))
             } else {
                 let y = parent.map_or(0.0, |p| p.y);
                 (y, y + 40.0)
             };
+            if top >= end as f32 {
+                continue;
+            }
+            let room = bands.len() < MAX_CHAPTER_CROPS;
             match bands.last_mut() {
                 Some(last) if top <= last.1 + CONTEXT && bottom - last.0 <= MAX_CROP => {
                     last.1 = last.1.max(bottom);
                     last.2.push((element, why));
                 }
-                _ => bands.push((top, bottom, vec![(element, why)])),
+                _ if room => bands.push((top, bottom, vec![(element, why)])),
+                _ => continue,
             }
+            *count += 1;
         }
         if bands.is_empty() {
             continue;
         }
-        let browser = image::open(out.join(format!("{name}.browser.png")))
-            .map_err(|e| e.to_string())?
-            .to_rgba8();
+        let browser = image::open(&picture).map_err(|e| e.to_string())?.to_rgba8();
         let readwyn = image::open(out.join(format!("{name}.readwyn.png")))
             .map_err(|e| e.to_string())?
             .to_rgba8();
         let mut cursor = 0;
-        for (top, bottom, elements) in bands.into_iter().take(MAX_CHAPTER_CROPS) {
+        for (top, bottom, elements) in bands {
             if crops.len() >= MAX_CROPS {
                 break;
             }

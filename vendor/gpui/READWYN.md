@@ -568,6 +568,19 @@ GPUI 0.2.2 read at most 4096 bytes of the list of the dragged files, so a drop o
 
 GPUI does not read a list that the file manager sends in parts (INCR).
 
+## The change: a drag of files that ends before its list of files comes
+
+On Linux, the list of the files of a drag comes from the other app after the drag entered the window. GPUI 0.2.2 sent `FileDropEvent::Entered` for each list, also if the drag had left the window before. No `Exited` came after it, so the drag never ended. The files of a fast drop came after their drop, with the same result. `FileDrag` (`src/platform/linux/file_drag.rs`) holds the step of the drag:
+
+- The list of a drag that left the window goes away.
+- The list of a drag that dropped its files gives `Entered` and then `Submit`.
+
+`ExternalPaths::for_test` (`src/interactive.rs`) makes the paths of a drag in a test.
+
+The changed files: `src/interactive.rs`, `src/platform/linux.rs`, `src/platform/linux/file_drag.rs` (new, with the tests `readwyn_file_drag_tests`), `src/platform/linux/wayland/client.rs`, and `src/platform/linux/x11/client.rs`.
+
+To run the tests: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/gpui/Cargo.toml --lib -- readwyn_file_drag`.
+
 ## The change: a press ends a composition on Windows and macOS
 
 GPUI 0.2.2 ends the composition of an input method at a press of a mouse button on X11 and Wayland, but not on Windows and macOS. On Windows, the text after the press went to the place of the old composition. On macOS, only the input method decided if its composition ends. `end_composition` of each platform ends the composition before the app sees the press, and the composed text stays as normal text.
@@ -611,6 +624,12 @@ To run the tests: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/g
 ## The change: an image too large for a texture on Linux
 
 GPUI 0.2.2 asks the graphics card for a texture as large as the image, and `blade-graphics` panics if the card refuses it. `BladeAtlas::get_or_insert_with` (`src/platform/blade/blade_atlas.rs`) now gives an error for an image with a side over 16,384 pixels, as the atlases of Metal and Direct3D do. No test of GPUI covers it: it needs a graphics card.
+
+## The change: a test answers the file chooser
+
+The test platform of GPUI 0.2.2 panics at `App::prompt_for_paths`, and a test cannot make `App::prompt_for_new_path` fail. `TestAppContext::simulate_paths_answer` gives the files, a cancel, or an error to the open prompt, and `TestAppContext::simulate_new_path_failure` gives an error to the save prompt.
+
+The changed files: `src/app/test_context.rs` and `src/platform/test/platform.rs`.
 
 ## The change: no examples
 

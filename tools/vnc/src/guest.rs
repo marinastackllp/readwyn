@@ -88,7 +88,14 @@ pub fn crop(screen: &RgbImage, display_width: f64, bounds: Bounds) -> RgbImage {
     let (x1, y1) = (edge(x + w, screen.width()), edge(y + h, screen.height()));
     let part =
         imageops::crop_imm(screen, x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)).to_image();
-    let (width, height) = (w.round_ties_even() as u32, h.round_ties_even() as u32);
+    let visible = |from: f64, length: f64, limit: u32| {
+        let past = (from + length - f64::from(limit) / scale).max(0.0);
+        (length - (-from).max(0.0) - past).round_ties_even() as u32
+    };
+    let (width, height) = (
+        visible(x, w, screen.width()),
+        visible(y, h, screen.height()),
+    );
     if part.dimensions() == (width, height) {
         part
     } else {

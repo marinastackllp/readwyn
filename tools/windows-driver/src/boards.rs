@@ -2,7 +2,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::incus::{Incus, Result};
-use crate::{TREE, ps, scratch, testvm, win_vm};
+use crate::{TREE, instance_scratch, ps, scratch, testvm, win_vm};
 
 const EDGE: &str = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
 const OUT: &str = r"C:\work\boards";
@@ -89,7 +89,7 @@ pub fn render(incus: &Incus, repo: &Path, args: &[String]) -> Result<i32> {
     if code != 0 {
         return Ok(code);
     }
-    let script = scratch()?.join("render.ps1");
+    let script = instance_scratch(&vm)?.join("render.ps1");
     // A BOM tells Windows PowerShell 5.1 that the file is UTF-8.
     let mut text = b"\xEF\xBB\xBF".to_vec();
     text.extend_from_slice(edge_script(&names, width, height, dark).as_bytes());

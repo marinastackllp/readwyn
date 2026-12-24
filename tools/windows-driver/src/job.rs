@@ -9,6 +9,31 @@ use crate::{ps, scratch};
 
 const JOBS: &str = r"C:\work\jobs";
 
+fn prefix(command: &str) -> String {
+    format!("ryn-job-{command}-")
+}
+
+pub fn job_id(command: &str) -> String {
+    format!("{}{}", prefix(command), std::process::id())
+}
+
+/// The `.done` file ends the wait of a driver that still runs.
+pub fn stop_script(command: &str) -> String {
+    format!(
+        r#"& {{
+    $ErrorActionPreference = "Continue"
+    $running = @(Get-ScheduledTask -TaskName "{prefix}*" -ErrorAction SilentlyContinue | Where-Object {{ $_.State -eq "Running" }})
+    Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -like "*{JOBS}\{prefix}*" }} | ForEach-Object {{ & taskkill.exe /T /F /PID $_.ProcessId 2>$null | Out-Null }}
+    foreach ($task in $running) {{
+        Stop-ScheduledTask -TaskName $task.TaskName -ErrorAction SilentlyContinue
+        Set-Content -Path "{JOBS}\$($task.TaskName).done" -Value 1
+        Write-Output "the earlier job $($task.TaskName) is stopped: a new run of the same command starts"
+    }}
+}}"#,
+        prefix = prefix(command),
+    )
+}
+
 pub fn runner_cmd(id: &str) -> String {
     format!(
         "@echo off\r\npowershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {JOBS}\\{id}.ps1 > {JOBS}\\{id}.log 2>&1\r\necho %errorlevel% > {JOBS}\\{id}.done\r\n"
@@ -74,12 +99,12 @@ pub fn on_silence(silent: Duration, restarts: u32, resumable: bool) -> Silence {
 
 /// The script can start again after a restart of the VM: it must go on where it stopped, or make
 /// the same result again.
-pub fn run_resumable(incus: &Incus, vm: &str, script: &str) -> Result<i32> {
-    run_job(incus, vm, script, true)
+pub fn run_resumable(incus: &Incus, vm: &str, command: &str, script: &str) -> Result<i32> {
+    run_job(incus, vm, command, script, true)
 }
 
-fn run_job(incus: &Incus, vm: &str, script: &str, resumable: bool) -> Result<i32> {
-    let id = format!("ryn-job-{}", std::process::id());
+fn run_job(incus: &Incus, vm: &str, command: &str, script: &str, resumable: bool) -> Result<i32> {
+    let id = job_id(command);
     let dir = scratch()?.join(vm).join("jobs");
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let body = dir.join(format!("{id}.ps1"));

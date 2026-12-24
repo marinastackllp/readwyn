@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::incus::{Incus, Result};
-use crate::{TREE, ps, scratch};
+use crate::{TREE, instance_scratch, ps, scratch};
 
 pub const USER: &str = "readwyn";
 /// The device plays in real time, so a speech ends by itself, and no sound reaches the host.
@@ -181,8 +181,7 @@ exit 0"#,
 }
 
 fn wait_for_run(incus: &Incus, vm: &str, id: &str, limit: Duration) -> Result<i32> {
-    let done = scratch()?.join("run.done");
-    let _ = std::fs::remove_file(&done);
+    let done = instance_scratch(vm)?.join(format!("{id}.done"));
     let start = Instant::now();
     while start.elapsed() < limit {
         std::thread::sleep(Duration::from_secs(2));
@@ -193,7 +192,7 @@ fn wait_for_run(incus: &Incus, vm: &str, id: &str, limit: Duration) -> Result<i3
             break;
         }
     }
-    let log = scratch()?.join("run.log");
+    let log = instance_scratch(vm)?.join(format!("{id}.log"));
     if incus
         .pull(vm, &format!(r"{RUNS}\{id}.log"), &log)
         .unwrap_or(false)
@@ -203,7 +202,9 @@ fn wait_for_run(incus: &Incus, vm: &str, id: &str, limit: Duration) -> Result<i3
     let status = std::fs::read_to_string(&done)
         .ok()
         .and_then(|t| t.trim().parse::<i32>().ok());
-    let _ = std::fs::remove_file(&done);
+    for file in [&done, &log] {
+        let _ = std::fs::remove_file(file);
+    }
     status.ok_or_else(|| format!("the command did not end in {} s", limit.as_secs()))
 }
 

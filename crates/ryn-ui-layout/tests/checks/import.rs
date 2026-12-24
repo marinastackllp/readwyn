@@ -5,6 +5,7 @@ use gpui::accesskit::{Role, Toggled};
 use gpui::{Focusable, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_view::sync::GoodreadsPreviewReply;
+use ryn_view::sync::service_review::ServicePhase;
 
 #[test]
 fn the_choices_of_the_import_are_radio_buttons() {
@@ -463,4 +464,31 @@ fn the_sheet_with_nothing_to_import_is_600_px_wide() {
     let sheet = bounds(vcx, "service-review-sheet");
     assert_eq!(f(sheet.size.width), 600., "{sheet:?}");
     assert!(vcx.debug_bounds("goodreads-not-imported").is_some());
+}
+
+#[test]
+fn a_goodreads_file_chosen_for_a_closed_sheet_does_not_go_into_another_library() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_victorian_library(&mut cx);
+    update(&view, vcx, |v, window, cx| {
+        v.open_goodreads_import(window, cx)
+    });
+    click_on(vcx, "goodreads-import-choose");
+    let other = LibraryId("other".into());
+    update(&view, vcx, |v, _, cx| {
+        assert!(v.state.sync.close_service_review());
+        v.state
+            .sync
+            .open_goodreads_import(other.clone(), "Other".into());
+        cx.notify();
+    });
+    vcx.simulate_paths_answer(Ok(Some(vec!["/in/goodreads_library_export.csv".into()])));
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        let review = v.state.sync.service_review.as_ref().unwrap();
+        assert_eq!(review.library, other);
+        assert_eq!(review.phase, ServicePhase::Choosing);
+        let import = review.import.as_ref().unwrap();
+        assert_eq!(import.error, None, "the sheet read the file");
+    });
 }

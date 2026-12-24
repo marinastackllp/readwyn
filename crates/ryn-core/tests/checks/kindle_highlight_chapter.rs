@@ -159,14 +159,12 @@ fn highlights_from_my_clippings_show_in_reading_order() {
     );
 }
 
-#[test]
-fn a_sync_stops_when_the_folder_of_the_library_epub_is_gone() {
-    let env = Env::new();
+fn dune_with_a_kindle_highlight(env: &Env) -> (ryn_api::LibraryId, PathBuf) {
     let lib = env.imported();
-    write_kindle(&kindle(&env), &[]);
+    write_kindle(&kindle(env), &[]);
     let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
     assert_eq!(report.copied, [DUNE], "{report:?}");
-    let path = kindle(&env).join(DUNE_PATH);
+    let path = kindle(env).join(DUNE_PATH);
     let bytes = fs::read(&path).unwrap();
     let text = ryn_convert::mobi_text(&bytes).unwrap();
     let html = String::from_utf8(text.text.clone()).unwrap();
@@ -192,6 +190,13 @@ fn a_sync_stops_when_the_folder_of_the_library_epub_is_gone() {
         }],
     );
     fs::write(path.with_extension("mbp"), mbp).unwrap();
+    (lib, reading)
+}
+
+#[test]
+fn a_sync_stops_when_the_folder_of_the_library_epub_is_gone() {
+    let env = Env::new();
+    let (lib, reading) = dune_with_a_kindle_highlight(&env);
     let preview = env
         .core
         .preview_device_sync(&lib, &kindle(&env), SyncDirection::FromDevice)
@@ -217,6 +222,23 @@ fn a_sync_stops_when_the_folder_of_the_library_epub_is_gone() {
         detail.annotations.iter().all(|a| a.source != "kindle"),
         "the sync saved the Kindle highlight without its chapter"
     );
+}
+
+#[test]
+fn a_kindle_highlight_of_a_book_whose_library_file_is_gone_gets_its_place_when_the_file_is_back() {
+    let env = Env::new();
+    let (lib, reading) = dune_with_a_kindle_highlight(&env);
+    let kept = reading.with_extension("kept");
+    fs::rename(&reading, &kept).unwrap();
+    let report = env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
+    assert_eq!(report.highlights_added, 1);
+    fs::rename(&kept, &reading).unwrap();
+
+    env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
+    let detail = env.core.book(&lib, DUNE).unwrap();
+    let highlight = detail.annotations.iter().find(|a| a.source == "kindle");
+    let highlight = highlight.expect("the Kindle highlight");
+    assert!(highlight.anchor.is_some(), "{highlight:?}");
 }
 
 const IN_B: &str = "The last sentence of the second chapter is about the rain.";

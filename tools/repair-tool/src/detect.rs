@@ -7,7 +7,7 @@ use crate::detectors::{self, Context, Outcome};
 use crate::finding::{Observation, Why};
 use crate::macos;
 use crate::say;
-use crate::store::{Pass, Run, Store, Tally};
+use crate::store::{MAIN, Pass, Run, Store, Tally};
 use std::sync::Mutex;
 
 pub const DETECTORS: [&str; 8] = [
@@ -186,7 +186,7 @@ fn run_detect(
             "the fetch of origin/main failed, so the run reads the refs of this clone: {e}"
         ));
     }
-    let reference = options.commit.as_deref().unwrap_or("origin/main");
+    let reference = options.commit.as_deref().unwrap_or(MAIN);
     let commit = git(
         repo,
         &["rev-parse", "--verify", &format!("{reference}^{{commit}}")],
@@ -335,7 +335,13 @@ impl Recorder<'_> {
         };
         let result = self.store.lock().and_then(|_lock| {
             self.store.record(&run, &|landing, main| {
-                git(self.tree, &["merge-base", "--is-ancestor", landing, main]).is_ok()
+                let holds =
+                    || git(self.tree, &["merge-base", "--is-ancestor", landing, main]).is_ok();
+                // Another clone can land the repair during the run. Without a fetch, nothing shows
+                // that it did not land.
+                holds()
+                    || (main == MAIN
+                        && (git(self.tree, &["fetch", "-q", "origin", "main"]).is_err() || holds()))
             })
         });
         for line in &outcome.lines {

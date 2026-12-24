@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
+use ryn_http::{HttpClient, Request, UreqClient};
 use ryn_tts::catalog::{self, Engine};
 
 pub struct WhisperModel {
@@ -73,6 +74,16 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
 }
 
 fn download(url: &str, dest: &Path, size: u64, sha: &str) -> Result<(), String> {
+    download_with(&UreqClient::default(), url, dest, size, sha)
+}
+
+fn download_with(
+    client: &dyn HttpClient,
+    url: &str,
+    dest: &Path,
+    size: u64,
+    sha: &str,
+) -> Result<(), String> {
     if dest.is_file() {
         let len = std::fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
         if (size == 0 || len == size) && (sha.is_empty() || sha256_file(dest)? == sha) {
@@ -83,8 +94,13 @@ fn download(url: &str, dest: &Path, size: u64, sha: &str) -> Result<(), String> 
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     eprintln!("download {url}");
-    let response = ureq::get(url).call().map_err(|e| format!("{url}: {e}"))?;
-    let mut reader = response.into_body().into_reader();
+    let answer = client
+        .download(&Request::get(url))
+        .map_err(|e| format!("{url}: {e}"))?;
+    if !(200..300).contains(&answer.status) {
+        return Err(format!("{url}: HTTP status {}", answer.status));
+    }
+    let mut reader = answer.body;
     let part = dest.with_extension("part");
     let mut file = std::fs::File::create(&part).map_err(|e| e.to_string())?;
     let mut hasher = Sha256::new();
@@ -200,7 +216,10 @@ fn piper_files(tts: &Path, pack: &catalog::Pack) -> Result<(), String> {
             file.sha256,
         )?;
         let link = folder.join(file.name);
-        if link.symlink_metadata().is_err() {
+        if !link.is_file() || sha256_file(&link)? != file.sha256 {
+            if link.symlink_metadata().is_ok() {
+                std::fs::remove_file(&link).map_err(|e| format!("{}: {e}", link.display()))?;
+            }
             #[cfg(unix)]
             let made = std::os::unix::fs::symlink(format!("../../piper/{real}"), &link);
             #[cfg(not(unix))]
@@ -276,3 +295,7 @@ pub fn books(list: &Path, books: &Path, languages: Option<&[String]>) -> Result<
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "fetch_tests.rs"]
+mod tests;

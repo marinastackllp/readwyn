@@ -66,6 +66,33 @@ fn a_comparison_shows_each_value_of_both_runs_and_the_change() {
 }
 
 #[test]
+fn a_comparison_shows_a_row_that_only_the_second_run_has() {
+    let mut a = BTreeMap::new();
+    a.insert(10, json!({"queries": {"Sort: Title": [20.0]}}));
+    let mut b = BTreeMap::new();
+    b.insert(
+        10,
+        json!({
+            "queries": {"Sort: Title": [20.0], "Sort: Recent": [450.0]},
+            "searches": {"Find in the book: \"whale\"": [30.0]},
+        }),
+    );
+    let text = compare(&make(a), &make(b));
+    let lines: Vec<&str> = text.lines().skip(2).collect();
+    assert_eq!(
+        lines,
+        [
+            "| **Filters, sorts, and status tabs: the slowest of 3 runs (ms)** | | | | | |",
+            "| Sort: Title | ≤ 100 | 20 → 20 (+0 %) | – | – | – |",
+            "| Sort: Recent | ≤ 100 | – → 450 | – | – | – |",
+            "| **Find in the book: the slowest of 3 runs, from the call to the frame that shows the result (ms)** | | | | | |",
+            "| Find in the book: \"whale\" | ≤ 100 | – → 30 | – | – | – |",
+        ],
+        "{text}"
+    );
+}
+
+#[test]
 fn the_peak_rss_of_a_large_library_is_at_most_one_and_a_half_times_that_of_100_books() {
     let run = |large: f64| {
         let mut results = BTreeMap::new();
@@ -149,4 +176,87 @@ fn the_document_has_three_columns_measurement_target_and_result() {
     assert!(text.contains("| Open book | ≤ 100 | **miss** |"), "{text}");
     assert!(text.contains("| **Start** | | |"), "{text}");
     assert!(!text.contains("bold value"), "{text}");
+}
+
+fn save(results: &Path, size: u32, value: &Value) {
+    std::fs::write(results.join(format!("{size}.json")), value.to_string()).unwrap();
+}
+
+fn complete_run() -> Value {
+    json!({
+        "switches": {"Open book": [20.0]},
+        "scroll": {"grid": {"work_max_ms": 10.0}},
+        "library_switches": {"10 books": 30.0},
+        "peak_rss_mb": 300.0,
+    })
+}
+
+#[test]
+fn a_run_without_the_results_of_a_library_does_not_replace_the_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("performance.md");
+    std::fs::write(&out, "the last document").unwrap();
+
+    let none = dir.path().join("none");
+    let first = none.join("10.json").display().to_string();
+    let error = write_document(&none, &out).unwrap_err();
+    assert!(error.contains(&first), "{error}");
+
+    let some = dir.path().join("some");
+    std::fs::create_dir(&some).unwrap();
+    save(&some, 10, &complete_run());
+    let second = some.join("100.json").display().to_string();
+    let error = write_document(&some, &out).unwrap_err();
+    assert!(error.contains(&second), "{error}");
+
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "the last document");
+
+    for size in SIZES {
+        save(&some, size, &complete_run());
+    }
+    assert_eq!(write_document(&some, &out), Ok(0));
+    let text = std::fs::read_to_string(&out).unwrap();
+    assert!(
+        text.contains("Every measurement meets its target."),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_comparison_needs_the_results_of_one_library_of_each_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = dir.path().join("none");
+    save(dir.path(), 10, &complete_run());
+    let text = compare_runs(dir.path(), dir.path()).unwrap();
+    assert!(text.contains("| Open book | ≤ 100 | 20 → 20"), "{text}");
+    let file = none.join("10.json").display().to_string();
+    for (a, b) in [(dir.path(), none.as_path()), (&none, dir.path())] {
+        let error = compare_runs(a, b).unwrap_err();
+        assert!(error.contains(&file), "{error}");
+    }
+}
+
+#[test]
+fn a_run_that_stopped_early_does_not_replace_the_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("performance.md");
+    std::fs::write(&out, "the last document").unwrap();
+    for size in SIZES {
+        save(dir.path(), size, &complete_run());
+    }
+    let stopped = json!({
+        "switches": {"Open book": [20.0]},
+        "queries": {},
+        "searches": {},
+        "library_switches": {},
+        "scroll": {},
+        "page_turns": {},
+        "peak_rss_mb": null,
+    });
+    save(dir.path(), 10000, &stopped);
+    let file = dir.path().join("10000.json").display().to_string();
+    let error = write_document(dir.path(), &out).unwrap_err();
+    assert!(error.contains(&file), "{error}");
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "the last document");
+    assert!(compare_runs(dir.path(), dir.path()).is_ok());
 }

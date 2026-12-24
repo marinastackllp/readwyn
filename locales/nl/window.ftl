@@ -96,6 +96,11 @@ window-toast-dismiss = Sluit
 window-toast-undo = Herstel
 window-toast-held-spoken = { $text } ‘Herstel’ staat in de melding.
 window-chooser-opens = Het venster om bestanden te kiezen wordt geopend…
+window-chooser-failed = { $system ->
+    [mac] Het venster om bestanden te kiezen is niet geopend. Start { -brand-name } opnieuw en probeer het nog eens.
+    [windows] { -brand-name } heeft geen bestand of map gekregen van het venster om bestanden te kiezen. Kies er een op een schijf van deze computer en probeer het opnieuw.
+   *[other] Het venster om bestanden te kiezen is niet geopend. Installeer xdg-desktop-portal-gtk en probeer het opnieuw.
+}
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, bibliotheken op { $name }
 window-switcher-description-remote-read = Kies een bibliotheek. Met het niveau Lezen kun je de leesstatus van een boek instellen, je leespositie behouden, markeren, boeken offline beschikbaar houden en een Kobo synchroniseren.

@@ -16,6 +16,7 @@ pub mod assets;
 mod background;
 pub mod book;
 mod card_image;
+mod chooser_answer;
 pub mod chrome;
 pub mod comic;
 pub mod covers;

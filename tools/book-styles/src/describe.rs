@@ -71,9 +71,11 @@ pub fn describe(path: &Path) -> Result<Vec<String>, String> {
     let mut book = Epub::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut styles = BTreeSet::new();
     for document in book.spine_documents() {
-        let Ok(Some(bytes)) = book.read_entry(&document) else {
-            continue;
-        };
+        let failed = |e: &str| format!("{}: {document}: {e}", path.display());
+        let bytes = book
+            .read_entry(&document)
+            .map_err(|e| failed(&e.to_string()))?
+            .ok_or_else(|| failed("not in the book"))?;
         let html = ryn_formats::decode_text_file(&bytes);
         walk(&html, &mut |event| {
             if let WalkEvent::Open {

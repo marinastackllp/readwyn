@@ -192,7 +192,7 @@ pub fn shows_no_window(crop: &image::RgbImage) -> bool {
         .pixels()
         .filter(|p| p.0.iter().all(|&v| v <= 4))
         .count();
-    total > 0 && black * 100 >= total * 99
+    black * 100 >= total * 99
 }
 
 pub fn save_png(image: &image::RgbImage, path: &Path) -> std::io::Result<()> {

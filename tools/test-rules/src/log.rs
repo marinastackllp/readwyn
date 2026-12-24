@@ -113,7 +113,14 @@ pub fn check_run<'a>(logs: impl IntoIterator<Item = (&'a str, &'a str)>) -> Resu
     Ok(passed)
 }
 
-const NEXTEST_FAILED: [&str; 4] = ["FAIL", "TIMEOUT", "ABORT", "LEAK-FAIL"];
+const NEXTEST_FAILED: [&str; 6] = [
+    "FAIL",
+    "FAIL + LEAK",
+    "LEAK-FAIL",
+    "XFAIL",
+    "TIMEOUT",
+    "ABORT",
+];
 
 pub fn failed_tests(log: &str) -> Vec<String> {
     let mut binary = String::new();
@@ -122,7 +129,7 @@ pub fn failed_tests(log: &str) -> Vec<String> {
         let name = match libtest_line(raw, &mut binary) {
             Some((test, "FAILED")) => Some(format!("{binary} {test}").trim().to_owned()),
             Some(_) => None,
-            None => nextest_failed(raw.trim()),
+            None => nextest_failed(raw),
         };
         if let Some(name) = name
             && !found.contains(&name)
@@ -248,10 +255,13 @@ fn running_binary(rest: &str) -> String {
     }
 }
 
-fn nextest_failed(line: &str) -> Option<String> {
-    let (word, rest) = line.split_once(" [")?;
+pub fn nextest_failed(line: &str) -> Option<String> {
+    let (word, rest) = line.trim().split_once(" [")?;
     let word = word.trim();
-    if !NEXTEST_FAILED.contains(&word) && !word.starts_with("SIG") {
+    if !NEXTEST_FAILED.contains(&word)
+        && !word.starts_with("SIG")
+        && !word.starts_with("ABORT SIG ")
+    {
         return None;
     }
     let (_, rest) = rest.split_once(']')?;
@@ -264,43 +274,84 @@ fn nextest_failed(line: &str) -> Option<String> {
 }
 
 pub fn test_output(log: &str, test: &str) -> Vec<String> {
-    let name = test.rsplit(' ').next().unwrap_or(test);
     let lines: Vec<&str> = log.lines().collect();
-    let mut out: Vec<String> = Vec::new();
     if let Some(start) = lines
         .iter()
         .position(|l| is_result_line(l) && l.trim_end().ends_with(test))
     {
-        out.push(lines[start].trim().to_owned());
-        for line in &lines[start + 1..] {
-            if is_result_line(line) || line.trim_start().starts_with('─') || out.len() >= 60 {
-                break;
-            }
-            out.push((*line).to_owned());
-        }
-    } else if let Some(start) = lines
-        .iter()
-        .position(|l| l.starts_with("---- ") && l.contains(name))
-    {
-        out.push(lines[start].to_owned());
-        for line in &lines[start + 1..] {
-            if line.starts_with("---- ") || line.starts_with("failures:") || out.len() >= 60 {
-                break;
-            }
-            out.push((*line).to_owned());
-        }
+        block(&lines[start..], |line| {
+            is_result_line(line) || line.trim_start().starts_with('─')
+        })
+    } else {
+        cargo_test_output(&lines, test)
     }
+}
+
+/// `cargo test` prints the blocks of a binary after the results of its tests.
+fn cargo_test_output(lines: &[&str], test: &str) -> Vec<String> {
+    let mut binary = String::new();
+    let failed = lines.iter().enumerate().find_map(|(at, line)| {
+        let (name, result) = libtest_line(line, &mut binary)?;
+        (result == "FAILED" && format!("{binary} {name}").trim() == test).then_some((at, name))
+    });
+    let Some((at, name)) = failed else {
+        return Vec::new();
+    };
+    let name = TEST_MODES
+        .iter()
+        .find_map(|mode| name.strip_suffix(mode))
+        .unwrap_or(name);
+    lines[at..]
+        .iter()
+        .position(|line| failed_block(line) == Some(name))
+        .map(|start| failed_test_block(&lines[at + start..]))
+        .unwrap_or_default()
+}
+
+/// libtest prints them in the line of the result, and not in the header of the block.
+const TEST_MODES: [&str; 3] = [" - should panic", " - compile fail", " - compile"];
+
+pub fn failed_block(line: &str) -> Option<&str> {
+    line.strip_prefix("---- ")?.strip_suffix(" stdout ----")
+}
+
+fn failed_test_block(lines: &[&str]) -> Vec<String> {
+    block(lines, |line| {
+        failed_block(line).is_some() || line.starts_with("failures:")
+    })
+}
+
+pub fn failed_test_blocks(log: &str) -> Vec<String> {
+    let lines: Vec<&str> = log.lines().collect();
+    (0..lines.len())
+        .filter(|at| failed_block(lines[*at]).is_some())
+        .flat_map(|at| failed_test_block(&lines[at..]))
+        .collect()
+}
+
+const MOST_BLOCK_LINES: usize = 60;
+
+fn block(lines: &[&str], ends: impl Fn(&str) -> bool) -> Vec<String> {
+    let Some((header, rest)) = lines.split_first() else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = std::iter::once(header.trim())
+        .chain(rest.iter().copied().take_while(|line| !ends(line)))
+        .take(MOST_BLOCK_LINES)
+        .map(str::to_owned)
+        .collect();
     while out.last().is_some_and(|l| l.trim().is_empty()) {
         out.pop();
     }
     out
 }
 
-fn is_result_line(line: &str) -> bool {
-    line.trim_start().split_once(" [").is_some_and(|(word, _)| {
-        word == "Summary"
-            || (!word.is_empty() && word.chars().all(|c| c.is_ascii_uppercase() || c == '-'))
-    })
+pub fn is_result_line(line: &str) -> bool {
+    nextest_failed(line).is_some()
+        || line.trim_start().split_once(" [").is_some_and(|(word, _)| {
+            word == "Summary"
+                || (!word.is_empty() && word.chars().all(|c| c.is_ascii_uppercase() || c == '-'))
+        })
 }
 
 #[cfg(test)]

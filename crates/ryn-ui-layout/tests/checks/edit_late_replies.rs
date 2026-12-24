@@ -2,7 +2,7 @@ use crate::common;
 
 use common::*;
 use gpui::{ClipboardItem, Context, Entity, Image, ImageFormat, TestAppContext, Window};
-use ryn_api::{MetadataLookup, SpineOrigin, SpinePreview};
+use ryn_api::{BookId, MetadataLookup, SpineOrigin, SpinePreview};
 use ryn_ui::LibraryWindow;
 
 fn reopen(v: &mut LibraryWindow, window: &mut Window, cx: &mut Context<LibraryWindow>) {
@@ -12,17 +12,21 @@ fn reopen(v: &mut LibraryWindow, window: &mut Window, cx: &mut Context<LibraryWi
     assert!(v.edit_form().is_some(), "another sheet is open");
 }
 
-fn sheet_with_an_image(
-    cx: &mut TestAppContext,
-) -> (Entity<LibraryWindow>, &mut gpui::VisualTestContext) {
-    let mut fake = middlemarch_on_shelves();
-    fake.spine_preview = Some(SpinePreview {
+fn chosen_spine() -> Option<SpinePreview> {
+    Some(SpinePreview {
         bytes: Vec::new(),
         extension: "png".into(),
         width: 96,
         height: 480,
         origin: SpineOrigin::Chosen,
-    });
+    })
+}
+
+fn sheet_with_an_image(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut gpui::VisualTestContext) {
+    let mut fake = middlemarch_on_shelves();
+    fake.spine_preview = chosen_spine();
     fake.metadata = Some(MetadataLookup {
         page_count: Some(904),
         ..MetadataLookup::default()
@@ -77,5 +81,47 @@ fn a_reply_to_a_closed_sheet_does_not_change_the_next_sheet_of_the_book() {
         assert_eq!(form.spine, None);
         assert_eq!(form.fetched, None);
         assert_eq!(form.changes(), 0);
+    });
+}
+
+#[test]
+fn an_image_chosen_for_a_closed_sheet_does_not_change_the_sheet_of_the_next_book() {
+    let mut cx = TestAppContext::single();
+    let mut fake = two_books();
+    fake.spine_preview = chosen_spine();
+    let sources = fake.cover_sources.clone();
+    let (view, vcx) = open_page(&mut cx, fake);
+    update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
+    update(&view, vcx, |v, _, cx| {
+        v.choose_cover(cx);
+        v.choose_spine(cx);
+    });
+    let first = view.read_with(vcx, |v, _| v.edit_form().unwrap().book);
+
+    update(&view, vcx, |v, window, cx| v.close_edit(window, cx));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+    update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
+    vcx.simulate_paths_answer(Ok(Some(vec!["/images/cover.png".into()])));
+    vcx.simulate_paths_answer(Ok(Some(vec!["/images/spine.png".into()])));
+    settle(vcx);
+
+    view.read_with(vcx, |v, _| {
+        let form = v.edit_form().unwrap();
+        assert_ne!(form.book, first, "the sheet of the next book is open");
+        assert_eq!(form.cover, None);
+        assert_eq!(form.spine, None);
+    });
+    assert!(sources.lock().unwrap().is_empty());
+}
+
+#[test]
+fn an_image_chosen_for_the_open_sheet_is_its_new_cover() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = sheet_with_an_image(&mut cx);
+    update(&view, vcx, |v, _, cx| v.choose_cover(cx));
+    vcx.simulate_paths_answer(Ok(Some(vec!["/images/cover.png".into()])));
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert!(matches!(v.edit_form().unwrap().cover, Some(Some(_))));
     });
 }

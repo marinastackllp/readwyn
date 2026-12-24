@@ -298,13 +298,17 @@ impl<S: Screen> Server<S> {
         if place.freed {
             return Err(unknown());
         }
+        let claim = self.seats.join(format!("{code}.claimed"));
         OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(self.seats.join(format!("{code}.claimed")))
+            .open(&claim)
             .map_err(|_| format!("The task `{code}` is taken."))?;
-        let record = Record::open(&place.out)?;
-        let png = self.screen.act(&place, &Action::Look)?;
+        let opened = Record::open(&place.out)
+            .and_then(|record| Ok((record, self.screen.act(&place, &Action::Look)?)));
+        let (record, png) = opened.inspect_err(|_| {
+            let _ = std::fs::remove_file(&claim);
+        })?;
         let message = welcome(place.kind, self.limit.saturating_sub(record.actions()));
         self.seat = Some(Seat { place, record });
         Ok(tool_screen(&message, &png))

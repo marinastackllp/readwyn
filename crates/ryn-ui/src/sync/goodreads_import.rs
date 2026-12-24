@@ -21,6 +21,8 @@ impl LibraryWindow {
     }
 
     pub(crate) fn choose_goodreads_export(&mut self, cx: &mut Context<Self>) {
+        let review = |view: &Self| view.state.sync.service_review.as_ref().map(|r| r.seq);
+        let asked = review(self);
         let folder =
             chooser_start_folder(Chooser::Downloaded, self.desk.goodreads_folder.as_deref());
         let paths = cx.prompt_for_paths(PathPromptOptions {
@@ -30,18 +32,14 @@ impl LibraryWindow {
             prompt: Some(ryn_text::text!("import-goodreads-prompt").into()),
             directory: Some(folder),
         });
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(mut files))) = paths.await else {
-                return;
-            };
+        self.when_chosen(paths, cx, move |view, mut files, cx| {
             let folder = folder_of(&files);
             let Some(file) = files.pop() else { return };
-            let _ = this.update(cx, |view, cx| {
-                view.desk.goodreads_folder = folder;
+            view.desk.goodreads_folder = folder;
+            if review(view) == asked {
                 view.read_goodreads_export(file, cx);
-            });
-        })
-        .detach();
+            }
+        });
     }
 
     pub fn read_goodreads_export(&mut self, file: std::path::PathBuf, cx: &mut Context<Self>) {

@@ -32,7 +32,7 @@ not (
 # Root reads and writes a file without permission, so these tests skip or check less as root. The
 # other tests stay root: some of them write into the tree.
 [scripts.wrapper.normal-user]
-command = "setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/dev/shm/readwyn-tests"
+command = '''setpriv --reuid=65534 --regid=65534 --clear-groups sh -c 'export HOME="${TMPDIR:-/tmp}"; exec "$@"' sh'''
 
 [[profile.container.scripts]]
 platform = 'cfg(target_os = "linux")'

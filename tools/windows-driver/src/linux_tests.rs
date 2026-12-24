@@ -64,6 +64,20 @@ fn the_sums_of_the_container_come_from_its_files() {
 }
 
 #[cfg(target_os = "linux")]
+fn real_sums(tree: &std::path::Path, sums: &std::path::Path) -> crate::sync::Sums {
+    let script = real_sums_script()
+        .replace(SUMS_FILE, sums.to_str().unwrap())
+        .replace(TREE, tree.to_str().unwrap());
+    let status = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(&script)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    crate::sync::parse_sums(&std::fs::read_to_string(sums).unwrap_or_default())
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 fn a_file_changed_behind_the_sync_gets_its_new_sum_and_a_missing_file_leaves_the_list() {
     let dir = std::env::temp_dir().join(format!("ryn-real-sums-{}", std::process::id()));
@@ -79,16 +93,7 @@ fn a_file_changed_behind_the_sync_gets_its_new_sum_and_a_missing_file_leaves_the
         format!("{kept} kept.rs\n{zero} a b/changed.rs\n{zero} gone.rs\n"),
     )
     .unwrap();
-    let script = real_sums_script()
-        .replace(TREE, tree.to_str().unwrap())
-        .replace(SUMS_FILE, sums.to_str().unwrap());
-    let status = std::process::Command::new("bash")
-        .arg("-c")
-        .arg(&script)
-        .status()
-        .unwrap();
-    assert!(status.success());
-    let real = crate::sync::parse_sums(&std::fs::read_to_string(&sums).unwrap());
+    let real = real_sums(&tree, &sums);
     assert_eq!(real.get("kept.rs"), Some(&kept));
     assert_eq!(
         real.get("a b/changed.rs"),
@@ -96,6 +101,42 @@ fn a_file_changed_behind_the_sync_gets_its_new_sum_and_a_missing_file_leaves_the
     );
     assert!(!real.contains_key("gone.rs"));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_that_another_tool_put_into_the_tree_goes_and_an_ignored_file_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let tree = dir.path().join("tree");
+    let sums = dir.path().join("tree.sums");
+    for (path, text) in [
+        (".gitignore", "/target\n/.tools\n/vendor/gpui/target/\n"),
+        ("kept.rs", "kept"),
+        ("a b/stale.rs", "stale"),
+        (".tools/espeak", "tool"),
+        ("target/debug/build", "build"),
+        ("target/ryn-convert-cache/writer-1", "cache"),
+        ("vendor/gpui/target/build", "build"),
+    ] {
+        let file = tree.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let sent: crate::sync::Sums = [".gitignore", "kept.rs", "target/ryn-convert-cache/writer-1"]
+        .map(|path| {
+            let sum = crate::sync::file_sum(&tree.join(path)).unwrap();
+            (path.to_owned(), sum)
+        })
+        .into();
+    let stale = crate::sync::Plan {
+        send: Vec::new(),
+        remove: vec!["a b/stale.rs".to_owned()],
+    };
+    std::fs::write(&sums, crate::sync::render_sums(&sent)).unwrap();
+    assert_eq!(crate::sync::plan(&real_sums(&tree, &sums), &sent), stale);
+    std::fs::remove_file(&sums).unwrap();
+    let remove = crate::sync::plan(&real_sums(&tree, &sums), &sent).remove;
+    assert_eq!(remove, stale.remove);
 }
 
 #[cfg(unix)]

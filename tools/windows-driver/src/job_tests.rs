@@ -16,6 +16,20 @@ fn a_job_starts_as_a_task_of_system() {
 }
 
 #[test]
+fn a_new_job_stops_only_the_jobs_of_its_own_command() {
+    let task = |command: &str| {
+        let script = stop_script(command);
+        let (_, rest) = script.split_once("-TaskName \"").unwrap();
+        rest.split_once("*\"").unwrap().0.to_owned()
+    };
+    for command in ["test", "package"] {
+        assert!(job_id(command).starts_with(&task(command)));
+    }
+    assert!(!job_id("package").starts_with(&task("test")));
+    assert!(stop_script("test").contains(r"C:\work\jobs\ryn-job-test-*"));
+}
+
+#[test]
 fn the_status_of_a_job_is_its_number() {
     assert_eq!(parse_status("0 \r\n"), Some(0));
     assert_eq!(parse_status("\u{feff}101\r\n"), Some(101));

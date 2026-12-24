@@ -56,6 +56,36 @@ fn a_key_with_a_word_that_is_no_key_name_is_refused() {
 }
 
 #[test]
+fn a_common_name_of_a_key_presses_that_key() {
+    let pressed = |keys: &str| script(&parse("key", &json!({"keys": keys})).unwrap());
+    for (name, key) in [
+        ("Esc", "Escape"),
+        ("escape", "Escape"),
+        ("Backspace", "BackSpace"),
+        ("tab", "Tab"),
+        ("enter", "Return"),
+        ("PageUp", "Page_Up"),
+        ("ctrl+PageDown", "ctrl+Page_Down"),
+        ("Ctrl+Shift+down", "ctrl+shift+Down"),
+        ("alt+f4", "alt+F4"),
+        ("SPACE", "space"),
+        ("Menu", "Menu"),
+        ("ctrl+A", "ctrl+A"),
+        ("ctrl++", "ctrl+plus"),
+    ] {
+        assert_eq!(pressed(name), format!("xdotool key {key} sleep 0.08"));
+    }
+}
+
+#[test]
+fn an_unknown_name_of_a_key_is_refused_also_beside_known_keys() {
+    for keys in ["Foo", "ctrl+Foo", "Foo+a", "Tab Foo", "F0", "F25"] {
+        let refused = parse("key", &json!({"keys": keys})).unwrap_err();
+        assert!(refused.ends_with("is not a key"), "{keys}: {refused}");
+    }
+}
+
+#[test]
 fn typed_text_is_quoted_for_the_shell() {
     let action = parse("type", &json!({"text": "it's $home"})).unwrap();
     assert_eq!(
@@ -246,4 +276,29 @@ fn on_windows_plain_text_is_typed_as_it_is_and_other_text_as_hex() {
 fn on_windows_a_wait_pauses_and_a_look_sends_nothing() {
     assert_eq!(win(&Action::Wait { seconds: 5 }), "pause 5 pause 0.5");
     assert!(windows_words(&Action::Look).unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_capture_that_fails_gives_no_picture_of_an_earlier_action() {
+    let dir = std::env::temp_dir().join(format!("ryn-stranger-shot-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = std::env::var("PATH").unwrap();
+    let act = |import: &str| {
+        ryn_test_rules::script::write(&dir.join("import"), import);
+        std::process::Command::new("bash")
+            .args(["-c", &session_script("true", 0)])
+            .env("PATH", format!("{}:{path}", dir.display()))
+            .env("TMPDIR", &dir)
+            .output()
+            .unwrap()
+    };
+    let first = act("#!/bin/sh\nfor to; do :; done\nprintf picture >\"${to#png:}\"\n");
+    assert!(first.status.success(), "{first:?}");
+    assert_eq!(first.stdout, b"picture");
+    let second = act("#!/bin/sh\nexit 1\n");
+    assert!(!second.status.success(), "{second:?}");
+    assert!(second.stdout.is_empty(), "{second:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
 }

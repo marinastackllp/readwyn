@@ -109,6 +109,46 @@ fn a_fault_found_again_after_its_landing_counts_a_failed_attempt() {
     assert!(result.contains("failed: found again on c2"), "{result}");
 }
 
+fn main_holds_l1_since_c2(landing: &str, commit: &str) -> bool {
+    landing == "l1" && commit != "c1"
+}
+
+#[test]
+fn a_fault_on_a_commit_older_than_the_landing_does_not_fail_the_repair() {
+    let (_dir, store) = store();
+    let find = |main: &str| {
+        store
+            .record(
+                &run(main, vec![journey_fault()], vec![]),
+                &main_holds_l1_since_c2,
+            )
+            .expect("found")
+    };
+    find("c1");
+    store.start(ID, BRANCH, "t").expect("start");
+    store.landed(ID, "l1", "t", &no_changes).expect("landed");
+    let tally = find("c1");
+    assert!(tally.failed_repairs.is_empty());
+    assert_eq!(tally.again, [ID]);
+    let finding = store.need(ID).expect("get");
+    assert_eq!(finding.state, State::Landed);
+    assert_eq!(finding.attempts[0].result.as_deref(), Some("landed l1"));
+
+    let pass = vec![Pass::all("journeys", "linux")];
+    store
+        .record(&run("c2", vec![], pass), &main_holds_l1_since_c2)
+        .expect("pass");
+    assert_eq!(store.need(ID).expect("get").state, State::Confirmed);
+    find("c1");
+    assert_eq!(store.need(ID).expect("get").state, State::Confirmed);
+    find("c3");
+    assert_eq!(store.need(ID).expect("get").state, State::Open);
+
+    store.start(ID, BRANCH, "t").expect("start");
+    store.landed(ID, "l1", "t", &no_changes).expect("landed");
+    assert_eq!(find("c3").failed_repairs, [ID]);
+}
+
 #[test]
 fn a_third_attempt_and_a_second_repair_are_refused() {
     let (_dir, store) = store();

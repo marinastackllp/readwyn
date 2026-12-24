@@ -89,6 +89,11 @@ window-toast-dismiss = 閉じる
 window-toast-undo = 元に戻す
 window-toast-held-spoken = { $text } 通知に「元に戻す」があります。
 window-chooser-opens = ファイル選択ダイアログを開いています…
+window-chooser-failed = { $system ->
+    [mac] ファイル選択ダイアログを開けませんでした。{ -brand-name }を再起動してから、もう一度お試しください。
+    [windows] { -brand-name }はファイル選択ダイアログからファイルやフォルダーを受け取れませんでした。このコンピューターのディスクにあるものを選択してから、もう一度お試しください。
+   *[other] ファイル選択ダイアログを開けませんでした。xdg-desktop-portal-gtkをインストールしてから、もう一度お試しください。
+}
 window-device-spoken = { $device }、{ $line }
 window-title-remote = { -brand-name }、{ $name }上のライブラリ
 window-switcher-description-remote-read = ライブラリを選択。閲覧では、本の読書ステータスの設定、読んだ位置の記録、ハイライト、本のオフライン保存、Koboの同期ができます。

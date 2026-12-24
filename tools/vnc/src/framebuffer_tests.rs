@@ -97,6 +97,7 @@ fn a_crop_that_is_black_but_for_the_pointer_shows_no_window() {
     assert!(shows_no_window(&crop));
     let near = image::RgbImage::from_pixel(400, 200, image::Rgb([0, 0, 1]));
     assert!(shows_no_window(&near));
+    assert!(shows_no_window(&image::RgbImage::new(0, 200)));
     let dark = image::RgbImage::from_pixel(200, 100, image::Rgb([28, 27, 31]));
     assert!(!shows_no_window(&dark));
     let mut window = dark.clone();
