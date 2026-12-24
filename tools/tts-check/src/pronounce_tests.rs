@@ -99,3 +99,29 @@ fn a_wav_folder_that_cannot_be_made_is_an_error_before_the_work_starts() {
     .unwrap_err();
     assert!(error.contains("a-file"), "{error}");
 }
+
+#[test]
+fn the_folder_of_the_report_is_there_before_the_work_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("missing").join("pronounce.md");
+    let error = run(&Options {
+        out: out.clone(),
+        ..options(dir.path())
+    })
+    .unwrap_err();
+    assert!(error.contains("no-model"), "{error}");
+    assert!(out.parent().unwrap().is_dir());
+}
+
+#[test]
+fn a_report_path_that_is_a_folder_is_an_error_before_the_work_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("a-folder");
+    std::fs::create_dir(&out).unwrap();
+    let error = run(&Options {
+        out,
+        ..options(dir.path())
+    })
+    .unwrap_err();
+    assert!(error.contains("a-folder"), "{error}");
+}

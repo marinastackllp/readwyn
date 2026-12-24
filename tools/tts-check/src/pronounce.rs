@@ -154,11 +154,26 @@ fn save_wav(dir: &Path, voice: &str, sentence: usize, pcm: &[f32]) -> Result<(),
     write_wav(&path, pcm, RATE).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+pub fn prepare_report(out: &Path) -> Result<(), String> {
+    let error = |e: std::io::Error| format!("{}: {e}", out.display());
+    if let Some(folder) = out.parent() {
+        std::fs::create_dir_all(folder).map_err(error)?;
+    }
+    // `append`: the earlier report stays if this run fails.
+    std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(out)
+        .map_err(error)?;
+    Ok(())
+}
+
 pub fn run(opts: &Options) -> Result<(), String> {
     let voices = chosen(&opts.tools, opts.voices.as_deref());
     if voices.is_empty() {
         return Err("no voice to check".into());
     }
+    prepare_report(&opts.out)?;
     if let Some(dir) = &opts.wav {
         std::fs::create_dir_all(dir)
             .and_then(|()| tempfile::tempfile_in(dir))

@@ -70,6 +70,20 @@ fn a_text_that_the_phonemizer_cannot_read_is_an_error_and_not_a_text_without_dro
 }
 
 #[test]
+fn the_folder_of_the_report_is_there_before_the_books_are_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("missing").join("compare.md");
+    let result = run(&Options {
+        tools: dir.path().join("tools"),
+        corpus: dir.path().join("no-corpus"),
+        words: 10,
+        out: out.clone(),
+    });
+    assert!(result.unwrap_err().contains("no-corpus"));
+    assert!(out.parent().unwrap().is_dir());
+}
+
+#[test]
 fn the_report_says_that_a_pack_was_not_checked() {
     let key = |pack: &str| (pack.to_owned(), "sv-SE".to_owned());
     let drops = Drops::from([

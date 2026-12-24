@@ -8,7 +8,7 @@ use ryn_tts::catalog::{self, Engine};
 use ryn_tts::phonemes;
 
 use crate::ipa;
-use crate::pronounce::sentences;
+use crate::pronounce::{prepare_report, sentences};
 
 pub struct Language {
     pub tag: &'static str,
@@ -285,6 +285,7 @@ pub fn show(tag: &str, text: &str) -> Result<(), String> {
 }
 
 pub fn run(opts: &Options) -> Result<(), String> {
+    prepare_report(&opts.out)?;
     let mut results = Vec::new();
     let mut drops = Drops::new();
     for lang in LANGUAGES {
