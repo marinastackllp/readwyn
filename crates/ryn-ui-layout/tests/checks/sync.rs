@@ -1313,3 +1313,22 @@ fn options_of_an_e_reader_opens_the_tab_e_readers_of_settings() {
         assert_eq!(tab, Tab::Ereaders, "Settings was open at {open_at:?}");
     }
 }
+
+#[test]
+fn a_second_click_on_eject_device_starts_no_second_eject() {
+    let mut cx = TestAppContext::single();
+    let fake = sync_fake();
+    let ejected = fake.ejected.clone();
+    let (view, vcx) = open_sync(&mut cx, fake);
+    update(&view, vcx, |v, window, cx| {
+        v.eject_device(window, cx);
+        v.eject_device(window, cx);
+    });
+    assert_eq!(ejected.lock().unwrap().len(), 1);
+    update(&view, vcx, |v, window, cx| v.eject_device(window, cx));
+    assert_eq!(
+        ejected.lock().unwrap().len(),
+        2,
+        "the device is still there after the first eject ended"
+    );
+}

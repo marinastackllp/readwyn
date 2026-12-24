@@ -1230,8 +1230,14 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.desk.eject_from = from;
-        if self.state.sync.start_eject() {
+        if self.state.sync.ejects() {
+            return;
+        }
+        let waits = self.state.sync.start_eject();
+        // The end of the eject must not take the focus from a control that the reader went to
+        // meanwhile.
+        self.desk.eject_from = from.filter(|f| waits || !matches!(f, EjectFrom::Toast(_)));
+        if waits {
             window.focus(&self.focus.sync_focus);
             cx.notify();
         } else {
@@ -1240,15 +1246,24 @@ impl LibraryWindow {
     }
 
     fn eject_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(EjectRequest { mount, name }) = self.state.sync.eject_request() else {
+        let Some(EjectRequest { mount, name }) = self.state.sync.begin_eject() else {
             return;
         };
         self.call_in(
             Some(ryn_text::text!("sync-screen-ejecting-the-device")),
             window,
             cx,
-            move |backend| ryn_view::sync::actions::eject_now(backend, &mount),
-            move |view, devices, window, cx| view.ejected(&name, devices, window, cx),
+            move |backend| {
+                let devices = ryn_view::sync::actions::eject_now(backend, &mount);
+                Ok((mount, devices))
+            },
+            move |view, (mount, devices), window, cx| {
+                view.state.sync.end_eject(&mount);
+                match devices {
+                    Ok(devices) => view.ejected(&name, devices, window, cx),
+                    Err(error) => view.state.notices.error(error.message),
+                }
+            },
         );
     }
 

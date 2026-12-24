@@ -189,6 +189,7 @@ pub struct SyncState {
     pub recent: Vec<SyncRecord>,
     pub known: Vec<KnownDevice>,
     pub eject_alert: bool,
+    pub(crate) ejecting: Option<PathBuf>,
     pub(crate) disconnect_alert: Option<(String, String)>,
     pub show_device_extras: bool,
     pub renaming: Option<String>,
@@ -922,6 +923,26 @@ impl SyncState {
             mount: device.mount_point.clone(),
             name: crate::sync::device_name(device, self.registered(), self.known_of(device)),
         })
+    }
+
+    pub fn ejects(&self) -> bool {
+        self.ejecting.is_some()
+            && self.ejecting.as_ref() == self.ejectable().map(|d| &d.mount_point)
+    }
+
+    pub fn begin_eject(&mut self) -> Option<EjectRequest> {
+        if self.ejects() {
+            return None;
+        }
+        let request = self.eject_request()?;
+        self.ejecting = Some(request.mount.clone());
+        Some(request)
+    }
+
+    pub fn end_eject(&mut self, mount: &Path) {
+        if self.ejecting.as_deref() == Some(mount) {
+            self.ejecting = None;
+        }
     }
 
     pub fn options_note(&self) -> Option<&'static str> {
