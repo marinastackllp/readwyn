@@ -18,8 +18,8 @@ const LINUX_SCREENS: [&str; 7] = [
 
 const MACOS_ONLY: [&str; 1] = ["sync-access"];
 
-/// `ryn-vnc capture` stops after 40 screens or when GNOME Shell fails, so each new attempt starts a
-/// new session of GNOME.
+/// In a row without a new capture. `ryn-vnc capture` stops after 40 screens or when GNOME Shell
+/// fails, so each new attempt starts a new session of GNOME.
 const ATTEMPTS: usize = 5;
 
 /// The exit status of `ryn-vnc capture` (`tools/vnc/src/capture.rs`).
@@ -97,6 +97,32 @@ pub fn pending(themes: &[String], screens: &[String], done: impl Fn(&str) -> boo
         .collect()
 }
 
+fn in_attempts(
+    pending: impl Fn() -> Vec<String>,
+    mut run: impl FnMut(usize, &[String]) -> Result<Option<i32>>,
+) -> Result<Vec<String>> {
+    let mut pairs = pending();
+    let mut attempt = 0;
+    let mut in_vain = 0;
+    while !pairs.is_empty() && in_vain < ATTEMPTS {
+        if stops_the_attempts(run(attempt, &pairs)?) {
+            return Err(
+                "the capture binary of the VM does not know a screen; run build (or install) first"
+                    .into(),
+            );
+        }
+        attempt += 1;
+        let left = pending();
+        in_vain = if left.len() < pairs.len() {
+            0
+        } else {
+            in_vain + 1
+        };
+        pairs = left;
+    }
+    Ok(pairs)
+}
+
 fn words(variable: &str, default: &str) -> Vec<String> {
     std::env::var(variable)
         .unwrap_or_else(|_| default.to_owned())
@@ -145,17 +171,15 @@ pub fn capture(incus: &Incus, config: &Config, locale: Option<&Locale>, out: &Pa
         setenv.push_str(&format!("{SCRIPT_FONTS}={SCRIPT_FONTS_IN_VM} "));
     }
     let mut pushed = false;
-    for attempt in 0..ATTEMPTS {
-        let pairs = pending(&themes, &screens, |stem| {
-            let path = out.join(format!("{stem}.png"));
-            (keep && path.exists())
-                || std::fs::metadata(&path)
-                    .and_then(|m| m.modified())
-                    .is_ok_and(|t| t >= started)
-        });
-        if pairs.is_empty() {
-            break;
-        }
+    let left = || {
+        pending(&themes, &screens, |stem| {
+            out.join(format!("{stem}.png"))
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| keep || t >= started)
+        })
+    };
+    let missing = in_attempts(left, |attempt, pairs| {
         if incus.state(vm).as_deref() != Some("Running") {
             pushed = false;
         }
@@ -175,7 +199,7 @@ pub fn capture(incus: &Incus, config: &Config, locale: Option<&Locale>, out: &Pa
             .arg(forward.server())
             .arg(&password)
             .arg(out)
-            .args(&pairs)
+            .args(pairs)
             .env("RYN_CAPTURE_SYSTEM", "linux")
             .env("RYN_VNC_EXEC", format!("incus {prefix}"))
             .env("RYN_CAPTURE_SETENV", setenv.trim())
@@ -183,19 +207,8 @@ pub fn capture(incus: &Incus, config: &Config, locale: Option<&Locale>, out: &Pa
             .map_err(|e| format!("ryn-vnc: {e}"))?;
         drop(forward);
         eprintln!("capture: attempt {} ended with {status}", attempt + 1);
-        if stops_the_attempts(status.code()) {
-            return Err(
-                "the capture binary of the VM does not know a screen; run build (or install) first"
-                    .into(),
-            );
-        }
-    }
-    let missing = pending(&themes, &screens, |stem| {
-        out.join(format!("{stem}.png"))
-            .metadata()
-            .and_then(|m| m.modified())
-            .is_ok_and(|t| keep || t >= started)
-    });
+        Ok(status.code())
+    })?;
     println!("{}", out.display());
     println!(
         "capture: {} of {count} captures",
