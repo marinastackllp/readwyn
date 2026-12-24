@@ -303,7 +303,7 @@ fn run_detect(
         }
     });
     drop(watch);
-    if stale.is_none() {
+    if stale.is_none() && !ryn_land::signals::signalled() {
         let mut ended = Outcome::default();
         ended
             .passed
@@ -399,7 +399,7 @@ impl Recorder<'_> {
     }
 
     fn record_all(&self, detector: &str, outcome: Outcome) {
-        if self.record(outcome) {
+        if !ryn_land::signals::signalled() && self.record(outcome) {
             self.mark.ended(&[detector.to_owned()]);
         }
     }

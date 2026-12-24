@@ -6,7 +6,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use ryn_repair::finding::{Kind, Observation, State};
-use ryn_repair::store::{Pass, Run, Store};
+use ryn_repair::store::{Changes, Pass, Run, Store};
 
 const TREE: &str = "daily-check";
 
@@ -142,9 +142,26 @@ impl Bench {
         command
     }
 
+    fn with_gate(readwyn_linux: &str) -> Bench {
+        let bench = Bench::new("exit 0");
+        let script = bench.repo.join("tools/readwyn-linux");
+        ryn_test_rules::script::write(&script, &format!("#!/bin/sh\n{readwyn_linux}\n"));
+        git(&bench.repo, &["add", "."]);
+        git(&bench.repo, &["commit", "-q", "-m", "two"]);
+        git(
+            &bench.repo,
+            &["update-ref", "refs/remotes/origin/main", "HEAD"],
+        );
+        bench
+    }
+
     fn detect_until(&self, ready: impl Fn(&Bench) -> bool) -> Child {
+        self.detect_only_until("macos", ready)
+    }
+
+    fn detect_only_until(&self, only: &str, ready: impl Fn(&Bench) -> bool) -> Child {
         let child = self
-            .repair(&["detect", "--only", "macos"])
+            .repair(&["detect", "--only", only])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -225,6 +242,12 @@ fn cut_in_a_journey(stop: impl Fn(&mut Child)) {
     bench.assert_not_run(&parts);
 }
 
+fn terminate(child: &Child) {
+    let pid = i32::try_from(child.id()).expect("pid");
+    // SAFETY: kill(2) of a child that the test has not waited for yet.
+    assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
+}
+
 #[test]
 fn a_run_that_is_killed_in_a_journey_keeps_the_results_of_the_journeys_before_it() {
     cut_in_a_journey(|child| child.kill().expect("kill"));
@@ -233,10 +256,49 @@ fn a_run_that_is_killed_in_a_journey_keeps_the_results_of_the_journeys_before_it
 #[test]
 fn a_run_that_a_signal_stops_in_a_journey_saves_no_result_of_that_journey() {
     cut_in_a_journey(|child| {
-        let pid = i32::try_from(child.id()).expect("pid");
-        // SAFETY: kill(2) of a child that this test has not waited for yet.
-        assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
+        terminate(child);
     });
+}
+
+/// `dc-lease run` ends with 143 after a SIGTERM, and `timeout` gives that status on.
+const STOPPED_IN_CLIPPY: &str = "\
+case \"$*\" in *clippy*) ;; *) exit 0;; esac
+trap 'echo \"error: could not compile\"; exit 143' TERM
+touch \"$RYN_REPAIR_DIR/in-clippy\"
+n=0
+while [ $n -lt 600 ]; do sleep 0.1; n=$((n + 1)); done";
+
+#[test]
+fn a_run_that_a_signal_stops_in_a_step_of_the_gate_saves_no_fault_of_that_step() {
+    let bench = Bench::with_gate(STOPPED_IN_CLIPPY);
+    let id = "gate-clippy-linux";
+    let fault = Run {
+        main: "c0".into(),
+        now: "t0".into(),
+        found: vec![Observation::new(
+            "gate",
+            Kind::Fault,
+            "linux",
+            "clippy",
+            "x",
+        )],
+        passed: vec![],
+    };
+    bench.store.record(&fault, &|_, _| false).expect("record");
+    let started = bench.store.start(id, &format!("repair/{id}"), "t1");
+    started.expect("start");
+    let landed = bench
+        .store
+        .landed(id, "HEAD", "t2", &|_| Ok(Changes::default()));
+    landed.expect("landed");
+
+    let mut child = bench.detect_only_until("gate", |b| b.store.dir.join("in-clippy").exists());
+    terminate(&child);
+    assert_eq!(child.wait().expect("wait").code(), Some(130));
+
+    assert_eq!(bench.state(id), Some(State::Landed));
+    assert_eq!(bench.found(id), 1);
+    bench.assert_not_run(&["gate"]);
 }
 
 #[test]
