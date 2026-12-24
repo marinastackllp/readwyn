@@ -121,6 +121,75 @@ pub fn line(depth: usize, element: &Element) -> String {
     out
 }
 
+/// A cycle in a broken tree ends here.
+const MAX_DEPTH: usize = 64;
+const MAX_ELEMENTS: usize = 20_000;
+
+/// The error is an `HRESULT`: 0 says that there is no such element.
+pub trait Tree {
+    type Node;
+    fn first_child(&self, node: &Self::Node) -> Result<Self::Node, i32>;
+    fn next_sibling(&self, node: &Self::Node) -> Result<Self::Node, i32>;
+    fn read(&self, node: &Self::Node) -> Element;
+}
+
+pub fn walk<T: Tree>(tree: &T, root: &T::Node, show: impl FnMut(String)) -> Result<(), String> {
+    let mut walk = Walk {
+        tree,
+        show,
+        count: 0,
+        failures: Vec::new(),
+    };
+    walk.visit(root, 0);
+    if walk.count >= MAX_ELEMENTS {
+        eprintln!("ryn-win-session: the dump stopped after {MAX_ELEMENTS} elements");
+    }
+    match walk.failures.first() {
+        None => Ok(()),
+        Some(first) => Err(format!(
+            "the tree is not complete: failed reads: {}, the first with {first:#X}",
+            walk.failures.len()
+        )),
+    }
+}
+
+struct Walk<'a, T, F> {
+    tree: &'a T,
+    show: F,
+    count: usize,
+    failures: Vec<i32>,
+}
+
+impl<T: Tree, F: FnMut(String)> Walk<'_, T, F> {
+    fn visit(&mut self, node: &T::Node, depth: usize) {
+        if self.count >= MAX_ELEMENTS {
+            return;
+        }
+        self.count += 1;
+        (self.show)(line(depth, &self.tree.read(node)));
+        if depth >= MAX_DEPTH {
+            return;
+        }
+        let mut child = self.found(self.tree.first_child(node));
+        while let Some(next) = child {
+            self.visit(&next, depth + 1);
+            if self.count >= MAX_ELEMENTS {
+                return;
+            }
+            child = self.found(self.tree.next_sibling(&next));
+        }
+    }
+
+    fn found(&mut self, answer: Result<T::Node, i32>) -> Option<T::Node> {
+        if let Err(code) = &answer
+            && *code != 0
+        {
+            self.failures.push(*code);
+        }
+        answer.ok()
+    }
+}
+
 #[cfg(test)]
 #[path = "uia_tests.rs"]
 mod tests;
