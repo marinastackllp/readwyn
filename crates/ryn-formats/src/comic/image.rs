@@ -314,8 +314,14 @@ fn gif(b: &[u8]) -> Probe {
 }
 
 fn webp(b: &[u8]) -> Probe {
-    if b.len() < 30 {
-        return Probe::Need(30);
+    // A lossless image of one colour can have 28 bytes.
+    let needed = if b.get(12..16) == Some(b"VP8L") {
+        25
+    } else {
+        30
+    };
+    if b.len() < needed {
+        return Probe::Need(needed);
     }
     if &b[8..12] != b"WEBP" {
         return Probe::Invalid;

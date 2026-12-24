@@ -161,6 +161,8 @@ fn a_contents_entry_and_a_note_reference_go_to_an_old_anchor() {
     assert_eq!(note.as_deref(), Some("The note."));
 }
 
+const GOOD_PNG: &[u8; 24] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";
+
 fn book_with_bad_entries(dir: &Path) -> PathBuf {
     use std::io::Write;
     let path = dir.join("bad.epub");
@@ -177,7 +179,7 @@ fn book_with_bad_entries(dir: &Path) -> PathBuf {
             b"<package><manifest><item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>",
         ),
         ("a.xhtml", b"<html><body><p>Text</p></body></html>"),
-        ("good.png", b"\x89PNG\r\n\x1a\nGOOD-IMG"),
+        ("good.png", GOOD_PNG),
         ("bad.png", b"BROKEN-IMAGE-MARKER-A"),
         ("bad.css", b"BROKEN-SHEET-MARKER-A"),
     ];
@@ -223,9 +225,9 @@ fn a_failed_read_takes_the_most_that_a_read_can_decompress() {
         doc.read_charged("good.png", u64::MAX, &budget)
             .unwrap()
             .as_deref(),
-        Some(&b"\x89PNG\r\n\x1a\nGOOD-IMG"[..])
+        Some(&GOOD_PNG[..])
     );
-    assert_eq!(budget.get(), 9 * FAILED_READ_COST - 16);
+    assert_eq!(budget.get(), 9 * FAILED_READ_COST - 24);
 }
 
 #[test]
@@ -259,7 +261,7 @@ fn a_full_image_folder_takes_no_new_image() {
     assert_eq!(doc.write_room.get(), Some(10));
 
     let other = ReaderDoc::open(&book, &images).unwrap();
-    other.write_room.set(Some(16));
+    other.write_room.set(Some(24));
     let info = other.image("a.xhtml", "good.png", &budget).unwrap();
     assert!(info.path.is_file());
     assert_eq!(other.write_room.get(), Some(0));
