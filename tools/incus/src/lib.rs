@@ -1,6 +1,5 @@
-//! The calls of the `incus` client and the seat files of the strangers that the drivers of the build
-//! server share: the Linux driver (`tools/linux-driver`) and the Windows driver
-//! (`tools/windows-driver`).
+//! What `tools/linux-driver` and `tools/windows-driver` share: the calls of the `incus` client and
+//! the seat files of the strangers.
 
 pub mod drive;
 pub mod seat;
