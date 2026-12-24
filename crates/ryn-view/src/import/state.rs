@@ -634,7 +634,11 @@ impl ViewState {
                 false
             }
         };
-        if !dropped && let Some(book) = report.added.first() {
+        if !dropped
+            && self.screen == Screen::Library
+            && !self.holds_menu_book()
+            && let Some(book) = report.added.first()
+        {
             self.book.selected = Some(*book);
         }
         let then = if dropped && !report.dropped_books().is_empty() {

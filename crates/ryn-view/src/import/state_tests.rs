@@ -557,6 +557,38 @@ fn added_books_show_with_their_toast_and_the_first_is_selected() {
 }
 
 #[test]
+fn an_add_that_ends_over_the_page_of_a_book_keeps_its_book_and_its_alert() {
+    let mut state = ViewState::default();
+    let library = home(&mut state);
+    state.open_book(BookId(1));
+    state.book.ask_removal();
+    let report = AddReport {
+        added: vec![BookId(4)],
+        ..AddReport::default()
+    };
+
+    state.apply_add_report(&report, &library, 0, false);
+
+    assert!(state.book.confirm_remove);
+    assert_eq!(state.book.selected, Some(BookId(1)));
+}
+
+#[test]
+fn an_add_that_ends_over_the_menu_of_a_book_keeps_its_book() {
+    let mut state = ViewState::default();
+    let library = home(&mut state);
+    state.hold_book_menu(BookId(1));
+    let report = AddReport {
+        added: vec![BookId(4)],
+        ..AddReport::default()
+    };
+
+    state.apply_add_report(&report, &library, 0, false);
+
+    assert_eq!(state.book.selected, Some(BookId(1)));
+}
+
+#[test]
 fn a_drop_selects_no_book() {
     let mut state = ViewState::default();
     let report = AddReport {
