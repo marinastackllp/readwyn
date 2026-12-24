@@ -7,6 +7,10 @@ pub struct Asks {
 }
 
 impl Asks {
+    pub const fn new() -> Asks {
+        Asks { last: 0 }
+    }
+
     #[cfg(test)]
     pub(crate) fn at(last: u64) -> Asks {
         Asks { last }

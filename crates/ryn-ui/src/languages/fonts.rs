@@ -5,6 +5,7 @@ use std::time::Duration;
 use gpui::{App, FontFallbacks, SharedString};
 use parking_lot::Mutex;
 use ryn_api::{ApiResult, Backend, LanguageSetting, Script, ScriptFont};
+use ryn_view::asks::Asks;
 use ryn_view::languages::{FontInUse, LanguagesState};
 
 pub fn names_family(script: Script) -> &'static str {
@@ -25,6 +26,7 @@ const SERIF: [&str; 3] = [
 ];
 
 struct Applied {
+    asked: Asks,
     loaded: Vec<(Script, Vec<Arc<Vec<u8>>>)>,
     fallbacks: Option<(Vec<String>, Vec<String>)>,
 }
@@ -42,6 +44,7 @@ impl Applied {
 }
 
 static APPLIED: Mutex<Applied> = Mutex::new(Applied {
+    asked: Asks::new(),
     loaded: Vec::new(),
     fallbacks: None,
 });
@@ -79,12 +82,13 @@ pub fn apply_load(
 }
 
 pub fn apply(state: &LanguagesState, backend: Arc<dyn Backend>, cx: &mut App) {
-    let wanted: Vec<Script> = {
-        let applied = APPLIED.lock();
-        Script::ALL
+    let (asked, wanted) = {
+        let mut applied = APPLIED.lock();
+        let wanted: Vec<Script> = Script::ALL
             .into_iter()
             .filter(|s| state.font_in_use(*s) == FontInUse::Readwyn && !applied.has(*s))
-            .collect()
+            .collect();
+        (applied.asked.ask(), wanted)
     };
     let state = state.clone();
     if wanted.is_empty() {
@@ -124,7 +128,10 @@ pub fn apply(state: &LanguagesState, backend: Arc<dyn Backend>, cx: &mut App) {
                     APPLIED.lock().loaded.push((script, faces));
                 }
             }
-            set_fallbacks(&state, cx);
+            let latest = APPLIED.lock().asked.is_latest(asked);
+            if latest {
+                set_fallbacks(&state, cx);
+            }
         });
     })
     .detach();
