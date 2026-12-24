@@ -70,7 +70,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-app` | `ryn-api`, `ryn-cli`, `ryn-client`, `ryn-core`, `ryn-knobs`, `ryn-parse`, `ryn-server`, `ryn-store`, `ryn-text`, `ryn-ui` | `ryn-dict`, `ryn-fixtures`, `ryn-http`, `ryn-protocol`, `ryn-speech`, `ryn-test-rules`, `ryn-view` |
 | `ryn-assets` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-http`, `ryn-library3d`, `ryn-text` | `ryn-test-rules` |
 | `ryn-ax-probe` | `ryn-api` | – |
-| `ryn-book-styles` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-reader`, `ryn-test-rules`, `ryn-ui`, `ryn-view` | – |
+| `ryn-book-styles` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-reader`, `ryn-test-rules`, `ryn-ui`, `ryn-view` | `ryn-fixtures` |
 | `ryn-capture-diff` | – | – |
 | `ryn-cli` | `ryn-api`, `ryn-client`, `ryn-core`, `ryn-dict`, `ryn-knobs`, `ryn-server`, `ryn-store`, `ryn-text`, `ryn-view` | `ryn-fixtures`, `ryn-http`, `ryn-speech`, `ryn-sync`, `ryn-test-rules` |
 | `ryn-cli-launcher` | – | `ryn-test-rules` |
