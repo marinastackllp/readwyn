@@ -1370,11 +1370,23 @@ fn name_on_disk(name: &str, windows: bool) -> String {
 }
 
 fn upload_path(root: &Path, name: &str, dir: Option<&str>) -> ApiResult<PathBuf> {
-    if name.contains('\0') || name.len() > MAX_UPLOAD_NAME {
-        return Err(ApiError::invalid(text!(
+    let not_plain = |name: &str| {
+        ApiError::invalid(text!(
             "server-not-a-plain-file-name",
             name = shown_upload_name(name)
-        )));
+        ))
+    };
+    let too_long = |name: &str| {
+        ApiError::invalid(text!(
+            "server-file-name-too-long",
+            name = shown_upload_name(name)
+        ))
+    };
+    if name.contains('\0') {
+        return Err(not_plain(name));
+    }
+    if name.len() > MAX_UPLOAD_NAME {
+        return Err(too_long(name));
     }
     // The names in a folder stay exact: the databases of calibre and the e-readers find the files
     // by them.
@@ -1388,12 +1400,8 @@ fn upload_path(root: &Path, name: &str, dir: Option<&str>) -> ApiResult<PathBuf>
             std::path::Component::Normal(part) if part.len() <= MAX_UPLOAD_NAME_PART => {
                 relative.push(part)
             }
-            _ => {
-                return Err(ApiError::invalid(text!(
-                    "server-not-a-plain-file-name",
-                    name = shown_upload_name(&name)
-                )));
-            }
+            std::path::Component::Normal(part) => return Err(too_long(&part.to_string_lossy())),
+            _ => return Err(not_plain(&name)),
         }
     }
     if relative.as_os_str().is_empty() {

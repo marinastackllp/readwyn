@@ -165,6 +165,7 @@ server-device-copy-unknown = 此裝置副本不明。
 server-file-does-not-exist = 這個檔案已不在書庫中。請再次同步，然後再試一次。
 server-not-a-file-of-libraries = 這個檔案不是書庫中的檔案，因此 { -brand-name } 伺服器不會傳送它。
 server-not-a-plain-file-name = 「{ $name }」不是單純的檔案名稱。請使用不含資料夾的名稱。
+server-file-name-too-long = 檔案名稱「{ $name }」太長。請為該檔案改用較短的名稱，然後再試一次。
 server-upload-folder-not-valid = 此請求的上傳資料夾無效。請再試一次。
 
 server-reader-app-needs-name = 請為閱讀器應用程式命名。

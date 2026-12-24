@@ -165,6 +165,7 @@ server-device-copy-unknown = デバイスのこのコピーは不明です。
 server-file-does-not-exist = このファイルはもうライブラリにありません。再度同期してから、もう一度お試しください。
 server-not-a-file-of-libraries = このファイルはライブラリのファイルではないため、{ -brand-name }サーバーは送信しません。
 server-not-a-plain-file-name = 「{ $name }」は単純なファイル名ではありません。フォルダーを含まない名前を使用してください。
+server-file-name-too-long = ファイル名「{ $name }」が長すぎます。ファイルに短い名前を付けてから、もう一度お試しください。
 server-upload-folder-not-valid = このリクエストのアップロードフォルダーが無効です。もう一度お試しください。
 
 server-reader-app-needs-name = リーダーアプリに名前を付けてください。

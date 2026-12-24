@@ -180,6 +180,7 @@ server-device-copy-unknown = This copy of the device is unknown.
 server-file-does-not-exist = This file is no longer in the libraries. Sync again, then try again.
 server-not-a-file-of-libraries = This file is not a file of the libraries, so { -brand-name } server does not send it.
 server-not-a-plain-file-name = “{ $name }” is not a plain file name. Use a name without a folder.
+server-file-name-too-long = The file name “{ $name }” is too long. Give the file a shorter name, then try again.
 server-upload-folder-not-valid = The upload folder of this request is not valid. Try again.
 
 server-reader-app-needs-name = Give the reader app a name.

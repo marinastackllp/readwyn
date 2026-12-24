@@ -83,6 +83,25 @@ fn a_long_name_keeps_its_extension_and_fits() {
 }
 
 #[test]
+fn a_name_in_a_folder_that_is_too_long_is_refused_as_too_long() {
+    let long = "本".repeat(90);
+    let whole = ["a"; 600].join("/");
+    for (name, shown) in [
+        (format!("Author/{long}.epub"), format!("{long}.epub")),
+        (whole.clone(), whole),
+    ] {
+        let error = upload_path(Path::new("uploads"), &name, Some("f1")).unwrap_err();
+        assert_eq!(
+            error.message,
+            text!(
+                "server-file-name-too-long",
+                name = shown_upload_name(&shown)
+            )
+        );
+    }
+}
+
+#[test]
 fn sec_a_name_that_leaves_its_folder_is_refused_also_without_a_folder() {
     for name in ["..", "../a.epub", "/etc/a.epub", "a/../b.epub", "a\0?.epub"] {
         let path = upload_path(Path::new("uploads"), name, None);

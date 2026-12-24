@@ -180,6 +180,7 @@ server-device-copy-unknown = Deze kopie van het apparaat is onbekend.
 server-file-does-not-exist = Dit bestand staat niet meer in de bibliotheken. Synchroniseer opnieuw en probeer het dan opnieuw.
 server-not-a-file-of-libraries = Dit bestand is geen bestand van de bibliotheken, dus de { -brand-name }-server verstuurt het niet.
 server-not-a-plain-file-name = ‘{ $name }’ is geen gewone bestandsnaam. Gebruik een naam zonder map.
+server-file-name-too-long = De bestandsnaam ‘{ $name }’ is te lang. Geef het bestand een kortere naam en probeer het opnieuw.
 server-upload-folder-not-valid = De uploadmap van dit verzoek is ongeldig. Probeer het opnieuw.
 
 server-reader-app-needs-name = Geef de leesapp een naam.

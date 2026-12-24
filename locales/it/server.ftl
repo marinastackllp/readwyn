@@ -195,6 +195,7 @@ server-device-copy-unknown = Questa copia del dispositivo è sconosciuta.
 server-file-does-not-exist = Questo file non è più nelle biblioteche. Sincronizza di nuovo, poi riprova.
 server-not-a-file-of-libraries = Questo file non è un file delle biblioteche, quindi il server di { -brand-name } non lo invia.
 server-not-a-plain-file-name = “{ $name }” non è un nome di file semplice. Usa un nome senza cartella.
+server-file-name-too-long = Il nome del file “{ $name }” è troppo lungo. Assegna al file un nome più breve, poi riprova.
 server-upload-folder-not-valid = La cartella di caricamento di questa richiesta non è valida. Riprova.
 
 server-reader-app-needs-name = Dai un nome all’app di lettura.

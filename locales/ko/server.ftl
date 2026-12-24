@@ -165,6 +165,7 @@ server-device-copy-unknown = 이 기기 사본을 알 수 없습니다.
 server-file-does-not-exist = 이 파일은 더 이상 서재에 없습니다. 다시 동기화한 다음 다시 시도하십시오.
 server-not-a-file-of-libraries = 이 파일은 서재의 파일이 아니므로 { -brand-name } 서버가 보내지 않습니다.
 server-not-a-plain-file-name = “{ $name }”은(는) 일반 파일 이름이 아닙니다. 폴더가 없는 이름을 사용하십시오.
+server-file-name-too-long = 파일 이름 “{ $name }”이(가) 너무 깁니다. 파일에 더 짧은 이름을 지정한 다음 다시 시도하십시오.
 server-upload-folder-not-valid = 이 요청의 업로드 폴더가 잘못되었습니다. 다시 시도하십시오.
 
 server-reader-app-needs-name = 리더 앱의 이름을 지정하십시오.
