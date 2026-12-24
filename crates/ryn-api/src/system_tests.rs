@@ -43,6 +43,38 @@ fn a_message_of_the_server_names_this_device_only() {
 }
 
 #[test]
+fn a_message_of_a_server_in_each_language_does_not_call_this_device_a_mac() {
+    let (_, source) = ryn_text::files("en")
+        .iter()
+        .find(|(name, _)| *name == "server.ftl")
+        .expect("the messages of the server");
+    let text = |language: &str, id: &str| {
+        let args = [
+            "system", "name", "level", "needed", "access", "size", "count",
+        ]
+        .map(|name| (name, if name == "system" { "linux" } else { "7" }.into()));
+        ryn_text::texts_of(language).message_with(id, &args)
+    };
+    let ids: Vec<&str> = source
+        .lines()
+        .filter(|line| line.starts_with("server-"))
+        .filter_map(|line| Some(line.split_once(" =")?.0))
+        .filter(|id| this_device_words(&text("en", id)) != text("en", id))
+        .collect();
+    assert!(ids.contains(&"server-blocked"), "{ids:?}");
+    let mut failures = Vec::new();
+    for language in ryn_text::languages() {
+        for id in &ids {
+            let shown = this_device_words(&text(language, id));
+            if shown.contains("Mac") {
+                failures.push(format!("{language} {id}: {shown}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn linux_keeps_the_other_words() {
     assert_eq!(linux_words("macOS Dictionary"), "macOS Dictionary");
     assert_eq!(linux_words("Sid’s iMac"), "Sid’s iMac");

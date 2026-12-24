@@ -184,7 +184,8 @@ server-connecting = Connecting
 
 ### The messages of Readwyn server: crates/ryn-server. A message that the server sends to
 ### another device names that device "this Mac", and has no $system: the device words it
-### for its own system (ryn_api::system::of_this_device). A message about the computer of
+### for its own system (ryn_api::system::of_this_device). That finds only the English
+### words, so a translation says "this device". A message about the computer of
 ### the server, or about a computer that the server does not know, chooses by $system: the
 ### system of the server.
 
