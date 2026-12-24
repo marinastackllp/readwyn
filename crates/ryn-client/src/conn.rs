@@ -107,6 +107,31 @@ pub enum Failure {
 }
 
 impl Failure {
+    pub fn not_admitted(greeting: Greeting) -> Failure {
+        let name = greeting.server_name.as_str();
+        let message = match greeting.status {
+            MacStatus::Waiting => text!("client-waiting-to-allow", name = name),
+            MacStatus::Denied => text!("client-did-not-allow-this-mac", name = name),
+            MacStatus::Removed => text!("client-removed-this-mac", name = name),
+            MacStatus::Other => text!("client-bad-answer", name = name),
+            MacStatus::Unknown | MacStatus::Paired => {
+                return Failure::NeedsPairing {
+                    server_id: greeting.server_id,
+                    server_name: greeting.server_name,
+                    headless: greeting.headless,
+                };
+            }
+        };
+        Failure::Refused {
+            status: greeting.status,
+            message,
+            server_id: greeting.server_id,
+            server_name: greeting.server_name,
+            sent_nothing: false,
+            refused_pin: None,
+        }
+    }
+
     pub fn into_error(self) -> ApiError {
         match self {
             Failure::Unreachable(message) => ApiError::new(ErrorKind::Network, message),
@@ -561,42 +586,7 @@ impl Link {
                 )),
             }
         } else {
-            let message = match greeting.status {
-                MacStatus::Waiting => {
-                    text!(
-                        "client-waiting-to-allow",
-                        name = greeting.server_name.as_str()
-                    )
-                }
-                MacStatus::Denied => text!(
-                    "client-did-not-allow-this-mac",
-                    name = greeting.server_name.as_str()
-                ),
-                MacStatus::Removed => {
-                    text!(
-                        "client-removed-this-mac",
-                        name = greeting.server_name.as_str()
-                    )
-                }
-                MacStatus::Other => {
-                    text!("client-bad-answer", name = greeting.server_name.as_str())
-                }
-                MacStatus::Unknown | MacStatus::Paired => {
-                    return Err(Failure::NeedsPairing {
-                        server_id: greeting.server_id,
-                        server_name: greeting.server_name,
-                        headless: greeting.headless,
-                    });
-                }
-            };
-            return Err(Failure::Refused {
-                status: greeting.status,
-                message,
-                server_id: greeting.server_id,
-                server_name: greeting.server_name,
-                sent_nothing: false,
-                refused_pin: None,
-            });
+            return Err(Failure::not_admitted(greeting));
         };
         admit(read, write, greeting, &opening, &address)
     }

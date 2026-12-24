@@ -20,6 +20,7 @@ struct Mac {
     _dir: tempfile::TempDir,
     paths: Paths,
     server: Arc<Server>,
+    server_clock: Arc<StepClock>,
     client: Client,
     secrets: Arc<MemorySecrets>,
     name: String,
@@ -87,13 +88,9 @@ impl Mac {
         let http = Arc::new(ryn_http::FakeHttp::new());
         let core = core(&paths, &http);
         let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-        let server = Server::with_lock(
-            core.clone(),
-            StepClock::at(1_800_000_000_000, 1000),
-            lock,
-            name.to_owned(),
-        )
-        .unwrap();
+        let server_clock = StepClock::at(1_800_000_000_000, 1000);
+        let server =
+            Server::with_lock(core.clone(), server_clock.clone(), lock, name.to_owned()).unwrap();
         server.start().unwrap();
         let secrets = Arc::new(MemorySecrets::default());
         let client = Client::new(
@@ -110,6 +107,7 @@ impl Mac {
             _dir: dir,
             paths,
             server,
+            server_clock,
             client,
             secrets,
             name: name.to_owned(),
@@ -1141,6 +1139,39 @@ fn a_second_ask_keeps_the_request_that_waits() {
         let requests = a.client.connected_macs().unwrap().requests;
         assert_eq!(requests.len(), 1);
         assert_eq!(waiting.pairing_number.as_ref(), Some(&requests[0].number));
+        allow_the_request(&a);
+        let connection = b.client.check_connection().unwrap();
+        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+    }
+}
+
+#[test]
+fn a_request_that_the_other_mac_no_longer_holds_does_not_wait() {
+    for (removed_before, state) in [(false, LinkState::NeedsPairing), (true, LinkState::Removed)] {
+        let a = Mac::new("Mac A");
+        let mut b = Mac::new("Mac B");
+        if removed_before {
+            b.pair_with(&a, Level::Reading);
+            let id = a.client.connected_macs().unwrap().macs[0].id.clone();
+            a.client.remove_mac(&id).unwrap();
+        }
+        b.client.connect_to(&a.address()).unwrap();
+        let asked = b.client.ask_to_pair().unwrap();
+        assert_eq!(asked.state, LinkState::Waiting, "{asked:?}");
+        a.server_clock.advance(24 * 60 * 60);
+
+        let connection = b.client.check_connection().unwrap();
+
+        assert_eq!(connection.state, state, "{connection:?}");
+        assert_eq!(connection.name, "Mac A");
+        assert_eq!(connection.pairing_number, None);
+        assert_eq!(b.client.connection().unwrap(), connection);
+        b.reopen_app();
+        assert_ne!(b.client.connection().unwrap().state, LinkState::Waiting);
+
+        b.client.connect_to(&a.address()).unwrap();
+        let asked = b.client.ask_to_pair().unwrap();
+        assert_eq!(asked.state, LinkState::Waiting, "{asked:?}");
         allow_the_request(&a);
         let connection = b.client.check_connection().unwrap();
         assert_eq!(connection.state, LinkState::Connected, "{connection:?}");

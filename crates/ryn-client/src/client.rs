@@ -10,7 +10,7 @@ use ryn_api::fault::is_file_fault;
 use ryn_api::*;
 use ryn_core::{Core, SecretStore};
 use ryn_protocol::keys::HybridKey;
-use ryn_protocol::wire::{MacStatus, Standing};
+use ryn_protocol::wire::{Greeting, MacStatus, Standing};
 use ryn_server::{LibraryLock, Server};
 use serde::{Deserialize, Serialize};
 
@@ -921,6 +921,16 @@ impl Client {
                 })
             }
         }
+    }
+
+    fn not_waiting(&self, pending: &Pending, greeting: Greeting) -> Connection {
+        let request_gone = matches!(greeting.status, MacStatus::Unknown | MacStatus::Removed);
+        let failure = Failure::not_admitted(greeting);
+        let connection = self.store_failure(&pending.address, pending.endpoint.clone(), failure);
+        if request_gone && self.save_connection().is_ok() {
+            let _ = self.secrets.delete(&pending_secret_name(&pending.address));
+        }
+        connection
     }
 
     fn flush_offline(&self) -> bool {
@@ -2994,22 +3004,14 @@ impl ServerCalls for Client {
                             )),
                         }
                     }
-                    Ok(greeting) if greeting.status == MacStatus::Denied => {
+                    Ok(greeting) if greeting.status == MacStatus::Waiting => Ok(state),
+                    Ok(greeting) => {
                         let Some(_chosen) = self.still_chosen(choice) else {
                             return self.connection();
                         };
-                        Ok(self.set_state(self.remote_connection(
-                            &pending.address,
-                            LinkState::Denied,
-                            &greeting.server_name,
-                            None,
-                            Some(text!(
-                                "client-did-not-allow-this-mac",
-                                name = greeting.server_name.as_str()
-                            )),
-                        )))
+                        Ok(self.not_waiting(&pending, greeting))
                     }
-                    Ok(_) | Err(Failure::Unreachable(_)) => Ok(state),
+                    Err(Failure::Unreachable(_)) => Ok(state),
                     Err(failure) => {
                         Ok(self.failed(choice, &pending.address, pending.endpoint, failure))
                     }
