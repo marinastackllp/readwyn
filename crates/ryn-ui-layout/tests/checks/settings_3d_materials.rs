@@ -24,6 +24,7 @@ impl PartialBackend for StoppedDownload {
             kept: 0,
             download: DictionaryState::NotDownloaded,
             accepted: self.accepted.load(Ordering::SeqCst),
+            stopped: false,
         })
     }
     fn remove_library_3d_materials(&self) -> ApiResult<()> {

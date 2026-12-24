@@ -32,7 +32,7 @@ The stars change as soon as you click. If the library cannot keep the rating, fo
 
 ## There is no "Save" button
 
-The tab says "Saved as you type" and counts the words. The review goes to the book that you typed it for, also if you switch to another library before it saves.
+The tab says "Saved as you type" and counts the words. The review goes to the book that you typed it for, also if you switch to another library before it saves. If a save fails, for example because the other computer whose libraries you use is out of reach, the tab says "Your review is not saved yet. Readwyn tries again." until a save succeeds.
 
 ## A reading service
 

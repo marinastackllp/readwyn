@@ -1556,6 +1556,7 @@ impl ryn_api::PartialBackend for DesignBackend {
                 kept: 34_000_000,
                 download: downloading,
                 accepted: true,
+                stopped: false,
             },
             "settings-3d-none" => Library3dMaterials::default(),
             _ => Library3dMaterials {

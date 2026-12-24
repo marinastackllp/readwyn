@@ -31,6 +31,10 @@ pub struct TurnFrame {
     pub edge: Option<f32>,
 }
 
+pub fn less_motion_fades(less_motion: bool, turn: PageTurn) -> bool {
+    less_motion && turn != PageTurn::None
+}
+
 pub fn ease(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     if t < 0.5 {

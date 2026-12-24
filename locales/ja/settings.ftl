@@ -234,6 +234,7 @@ settings-ereaders-restore-sync-first = 先に同期してから復元
 settings-ereaders-restore-now = 同期せずに復元
 settings-ereaders-restore-go = 復元
 settings-ereaders-restored = { $device }に{ $time }のバックアップを復元しました。復元で置き換えられた内容は{ $new }のバックアップにあります。復元を取り消すには、そのバックアップを復元してください。
+settings-ereaders-restored-missing-files = { $device }に{ $time }のバックアップを復元しました。
 settings-ereaders-restored-nothing = { $device }には{ $time }のバックアップのファイルがすでにありました。何も変更されていません。
 
 settings-devices-app-server = { -brand-name }サーバー
@@ -340,6 +341,14 @@ settings-reader-apps-cancel = キャンセル
 settings-reader-apps-add-a-reader-app-2 = リーダーアプリを追加
 settings-reader-apps-app-makes-user-name-password = { -brand-name }は、1つのリーダーアプリ用にユーザー名とパスワードを作成します。ここでアプリを取り除くと、すぐに利用を停止できます。
 settings-reader-apps-catalogue-off-turn-share-reader = カタログはオフです。先に「リーダーアプリと共有」をオンにしてください。
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] 共有は一時停止中です：このMacは、共有を設定していないネットワークに接続しています。アドレスを表示するには、「完了」をクリックしてから「このネットワークで共有」をクリックしてください。
+   *[other] 共有は一時停止中です：このコンピューターは、共有を設定していないネットワークに接続しています。アドレスを表示するには、「完了」をクリックしてから「このネットワークで共有」をクリックしてください。
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] このMacはネットワークに接続していません。アドレスを表示するには、ネットワークに接続してください。
+   *[other] このコンピューターはネットワークに接続していません。アドレスを表示するには、ネットワークに接続してください。
+}
 settings-reader-apps-user-name = ユーザー名
 settings-reader-apps-password = パスワード
 settings-reader-apps-shows-only-now-if-you = 表示されるのは今だけです。わからなくなった場合は、リーダーアプリを取り除いてから、もう一度追加してください。

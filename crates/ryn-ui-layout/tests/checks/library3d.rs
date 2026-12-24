@@ -196,6 +196,25 @@ fn back_from_the_book_screen_comes_back_with_the_book_on_its_shelf() {
 }
 
 #[test]
+fn back_on_a_book_that_the_3d_library_opened_says_back_to_the_3d_library() {
+    let fake = fake();
+    fake.settings_3d.lock().unwrap().controls_shown = true;
+    let (view, _l3d, vcx) = enter(fake);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    let back = |vcx: &mut VisualTestContext| -> Vec<String> {
+        let mut names = names_of_role(vcx, Role::Button);
+        names.retain(|n| n.starts_with("Back"));
+        names
+    };
+    update(&view, vcx, |v, _, cx| {
+        v.state.open_book_from_3d(BookId(1));
+        cx.notify();
+    });
+    settle(vcx);
+    assert_eq!(back(vcx), ["Back to the 3D library"]);
+}
+
+#[test]
 fn details_opens_the_book_screen_and_back_comes_to_the_3d_library() {
     let fake = fake();
     fake.settings_3d.lock().unwrap().controls_shown = true;
@@ -370,6 +389,30 @@ fn c_crouches_v_rises_on_tiptoe_and_a_movement_key_stands() {
     l3d.update(vcx, |l, cx| l.put_back(cx));
     wait(vcx, 0.5);
     assert!((eye(vcx) - EYE).abs() < 0.01, "{}", eye(vcx));
+}
+
+#[test]
+fn c_at_rest_asks_for_frames_until_the_eye_is_down() {
+    use ryn_library3d::movement::EYE;
+    use ryn_library3d::movement::player::CROUCH_EYE;
+    let fake = fake();
+    fake.settings_3d.lock().unwrap().controls_shown = true;
+    let (_view, l3d, vcx) = enter(fake);
+    let changes = |vcx: &mut VisualTestContext| l3d.read_with(vcx, |l, _| l.motion().stance);
+    let eye = |vcx: &mut VisualTestContext| l3d.read_with(vcx, |l, _| l.pose().unwrap().eye.y);
+    let floor = eye(vcx) - EYE;
+    assert!(!changes(vcx));
+    vcx.simulate_keystrokes("c");
+    assert!(changes(vcx), "no frame follows the press");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while changes(vcx) {
+        assert!(std::time::Instant::now() < end, "the frames never end");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        vcx.update(|w, _| w.refresh());
+        settle(vcx);
+    }
+    let height = eye(vcx) - floor;
+    assert!((height - CROUCH_EYE).abs() < 0.001, "{height}");
 }
 
 fn with_book_out(

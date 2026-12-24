@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] { -brand-name }は{ $language }で表示されていて、このMacにはその言語用のフォントがほかにありません。次回の起動時、{ -brand-name }は英語で起動します。
    *[other] { -brand-name }は{ $language }で表示されていて、このコンピューターにはその言語用のフォントがほかにありません。次回の起動時、{ -brand-name }は英語で起動します。
 }
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name }は{ $language }で表示されていて、このMacにはその言語用のフォントがほかにありません。次回の起動時、{ -brand-name }は{ $next }で起動します。
+   *[other] { -brand-name }は{ $language }で表示されていて、このコンピューターにはその言語用のフォントがほかにありません。次回の起動時、{ -brand-name }は{ $next }で起動します。
+}
 languages-font-ready-spoken = { $script }フォントをダウンロードしました。
 languages-font-progress-spoken = { $script }フォント、{ $percent }パーセント
 
@@ -52,3 +56,4 @@ languages-reader-offer = この本は{ $script }で書かれています。読�
 languages-reader-download = ダウンロード
 languages-reader-not-now = 今はしない
 languages-reader-downloading = { $script }フォントをダウンロード中 · { $progress }
+languages-reader-retry = 再試行

@@ -1,5 +1,5 @@
 use ryn_text::text;
-use ryn_view::book::{self as view, BookChange, ReviewSave, ReviewSaved};
+use ryn_view::book::{self as view, BookChange, ReviewLine, ReviewSave, ReviewSaved};
 
 use super::screen::{REVIEW_DELAY, REVIEW_RETRY, big_star};
 use crate::window::prelude::*;
@@ -209,22 +209,30 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let colors = &t.colors;
-        let saving = self.state.book.review.dirty;
+        let line = self.state.book.review.line();
+        let (mark, words) = match line {
+            ReviewLine::Saved => (
+                Some((Icon::Check, colors.positive)),
+                text!("book-review-saved"),
+            ),
+            ReviewLine::Saving => (None, text!("book-review-saving")),
+            ReviewLine::NotSaved => (
+                Some((Icon::Alert, colors.warn)),
+                text!("book-review-not-saved"),
+            ),
+        };
         // No live status: it would say "Saved as you type" at each visit of the tab. `send_review`
         // says each save.
         let saved = div()
-            .id(("review-saved", usize::from(saving)))
+            .id(("review-saved", line as usize))
+            .min_w_0()
             .flex()
             .items_center()
             .gap(px(6.))
-            .when(!saving, |d| {
-                d.child(icon(Icon::Check, 13., c(colors.positive)))
+            .when_some(mark, |d, (glyph, color)| {
+                d.child(icon(glyph, 13., c(color)))
             })
-            .child(ui::sm(t).child(if saving {
-                text!("book-review-saving")
-            } else {
-                text!("book-review-saved")
-            }));
+            .child(ui::sm(t).min_w_0().child(words));
         let spoilers = detail.review_spoilers;
         let spoiler = div()
             .id("review-spoilers")

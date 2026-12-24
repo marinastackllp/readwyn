@@ -309,7 +309,9 @@ impl LibraryWindow {
             } else {
                 row.a11y(
                     A11y::labeled(Role::Switch, choice.name.to_owned())
-                        .description(spoken)
+                        .description(ryn_text::join_sentences(
+                            std::iter::once(spoken).chain(choice.system.as_deref()),
+                        ))
                         .toggled(choice.on),
                 )
             };
@@ -560,7 +562,13 @@ fn lower_fade(ground: crate::theme::Rgba, scroll: &ScrollHandle) -> Option<gpui:
 }
 
 pub fn show_again(view: &mut LibraryWindow, cx: &mut Context<LibraryWindow>) {
-    view.open_intro(Intro::again(), cx);
+    let first_run = view
+        .intro
+        .as_ref()
+        .is_some_and(|s| s.intro.ends_first_run());
+    if !first_run {
+        view.open_intro(Intro::again(), cx);
+    }
 }
 
 pub fn show_in_library_window(cx: &mut App) {

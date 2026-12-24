@@ -106,6 +106,7 @@ impl Library3dView {
                 || self.returning.is_some()
                 || self.unwash.is_some(),
             keys: self.keys.moves(),
+            stance: self.player.as_ref().is_some_and(Player::changes_stance),
             camera: self.camera_moved,
             run: self.run.is_some(),
         }

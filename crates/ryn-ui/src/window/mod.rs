@@ -497,13 +497,15 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    pub fn back_to_library(&mut self, cx: &mut Context<Self>) {
-        let target = self.state.back_target();
-        if target == Screen::Library3d && self.library3d.is_none() {
-            self.go(Screen::Library, cx);
-        } else {
-            self.go(target, cx);
+    pub(crate) fn back_screen(&self) -> Screen {
+        match self.state.back_target() {
+            Screen::Library3d if self.library3d.is_none() => Screen::Library,
+            target => target,
         }
+    }
+
+    pub fn back_to_library(&mut self, cx: &mut Context<Self>) {
+        self.go(self.back_screen(), cx);
     }
 
     pub(crate) fn nav(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut ViewState)) {
@@ -565,6 +567,18 @@ impl LibraryWindow {
 
 impl Render for LibraryWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let drawn = self.book.said_drawn.take();
+        let frame = self.render_frame(window, cx);
+        // A screen reader says a live node again each time it enters the tree.
+        if drawn == Some(self.book.said_count) && self.book.said_drawn.get().is_none() {
+            self.book.said = None;
+        }
+        frame
+    }
+}
+
+impl LibraryWindow {
+    fn render_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         crate::a11y::apply_zoom_to(window, cx, None, gpui::size(px(960.), px(640.)));
         let t = theme::active(cx);
         self.chrome = crate::chrome::Chrome::of(window, cx);

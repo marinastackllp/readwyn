@@ -121,9 +121,10 @@ pub enum OfferStep {
 /// it offers.
 fn reason_in(language: &str, reason: String) -> String {
     macro_rules! messages {
-        ($($id:literal),+ $(,)?) => {
+        ($($id:literal),+ $(,)?) => {{
+            debug_assert!([$($id),+].into_iter().all(ryn_text::draws_before_font));
             [$((ryn_text::text!($id), ryn_text::text_in!(language, $id))),+]
-        };
+        }};
     }
     let whole = messages![
         "core-download-not-expected",
@@ -170,6 +171,7 @@ pub struct ReaderOffer {
     pub script: Script,
     pub text: String,
     pub progress: Option<f32>,
+    pub failed: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -187,7 +189,7 @@ pub struct LanguagesState {
     /// The scripts whose offer in the reader the user closed with "Not now".
     pub reader_offers: Vec<Script>,
     pub question: Option<RemoveQuestion>,
-    pub finished: Vec<Script>,
+    pub finished: Option<Script>,
     pub loads_asked: Asks,
 }
 
@@ -207,12 +209,14 @@ impl LanguagesState {
             return;
         }
         let (setting, fonts) = reply;
-        for font in &fonts {
-            let was_downloading = self.downloading(font.script).is_some();
-            if font.ready && was_downloading && !self.finished.contains(&font.script) {
-                self.finished.push(font.script);
-            }
-        }
+        let ready = |script| fonts.iter().any(|f| f.script == script && f.ready);
+        let started = fonts
+            .iter()
+            .any(|f| in_progress(&f.download) && self.downloading(f.script).is_none());
+        let ended = Script::ALL
+            .into_iter()
+            .find(|script| ready(*script) && self.downloading(*script).is_some());
+        self.finished = ended.or(self.finished.filter(|script| ready(*script) && !started));
         self.setting = Some(setting);
         self.fonts = fonts;
     }
@@ -237,12 +241,16 @@ impl LanguagesState {
     }
 
     fn downloading(&self, script: Script) -> Option<&DictionaryState> {
-        self.font(script).map(|f| &f.download).filter(|d| {
-            matches!(
-                d,
-                DictionaryState::Downloading { .. } | DictionaryState::Finishing { .. }
-            )
-        })
+        self.font(script)
+            .map(|f| &f.download)
+            .filter(|d| in_progress(d))
+    }
+
+    fn failed(&self, script: Script) -> Option<String> {
+        match &self.font(script)?.download {
+            DictionaryState::Failed { message } => Some(message.clone()),
+            _ => None,
+        }
     }
 
     pub fn any_download(&self) -> bool {
@@ -300,16 +308,30 @@ impl LanguagesState {
             .to_owned()
     }
 
+    fn font_line(&self, language: &str) -> (Option<String>, Option<f32>) {
+        let Some(script) = Script::of_language(language) else {
+            return (None, None);
+        };
+        if let Some((share, progress)) = self.progress(script) {
+            let line = text!("languages-font-downloading", progress = progress);
+            return (Some(line), Some(share));
+        }
+        let missing = !self.drawable(language);
+        let line = missing.then(|| text!("languages-needs-font", size = self.size_of(script)));
+        (line, None)
+    }
+
     pub fn choices(&self, available: &[&str]) -> Vec<LanguageRow> {
         let chosen = self.setting.as_ref().and_then(|s| s.chosen.clone());
+        let system = self.system_language(available);
+        let (font_line, progress) = self.font_line(&system);
         let mut rows = vec![LanguageRow {
             language: None,
             name: text!("languages-same-as-system").to_owned(),
-            line: Some(text!(
-                "languages-system-now",
-                language = language_name(&self.system_language(available))
-            )),
-            progress: None,
+            line: Some(font_line.unwrap_or_else(|| {
+                text!("languages-system-now", language = language_name(&system))
+            })),
+            progress,
             chosen: chosen.is_none(),
         }];
         let mut languages: Vec<&str> = ORDER
@@ -319,33 +341,24 @@ impl LanguagesState {
             .collect();
         languages.extend(available.iter().copied().filter(|l| !ORDER.contains(l)));
         for language in languages {
-            let script = Script::of_language(language);
-            let progress = script.and_then(|script| self.progress(script));
-            let line = match (script, &progress) {
-                (Some(_), Some((_, progress))) => Some(text!(
-                    "languages-font-downloading",
-                    progress = progress.as_str()
-                )),
-                (Some(script), None) if !self.drawable(language) => {
-                    Some(text!("languages-needs-font", size = self.size_of(script)))
-                }
-                _ => None,
-            };
+            let (line, progress) = self.font_line(language);
             rows.push(LanguageRow {
                 language: Some(language.to_owned()),
                 name: language_name(language),
                 line,
-                progress: progress.map(|(share, _)| share),
+                progress,
                 chosen: chosen.as_deref() == Some(language),
             });
         }
         rows
     }
 
-    pub fn choose(&mut self, language: Option<String>) -> ChooseRequest {
-        let download = language
-            .as_deref()
-            .and_then(Script::of_language)
+    pub fn choose(&mut self, language: Option<String>, available: &[&str]) -> ChooseRequest {
+        let wanted = match &language {
+            Some(language) => language.clone(),
+            None => self.system_language(available),
+        };
+        let download = Script::of_language(&wanted)
             .filter(|script| self.font_in_use(*script) == FontInUse::Missing)
             .filter(|script| self.downloading(*script).is_none());
         if let Some(setting) = self.setting.as_mut() {
@@ -381,8 +394,7 @@ impl LanguagesState {
             }
         }
         self.finished
-            .last()
-            .map(|script| text!("languages-font-ready-spoken", script = script_name(*script)))
+            .map(|script| text!("languages-font-ready-spoken", script = script_name(script)))
     }
 
     pub fn font_rows(&self, system: &str) -> Vec<FontRow> {
@@ -396,10 +408,7 @@ impl LanguagesState {
                     FontInUse::Readwyn => text!("languages-font-readwyn").to_owned(),
                     FontInUse::Missing => text!("languages-font-none", system = system),
                 };
-                let failed = self.font(script).and_then(|f| match &f.download {
-                    DictionaryState::Failed { message } => Some(message.clone()),
-                    _ => None,
-                });
+                let failed = self.failed(script);
                 let action = if let Some((share, line)) = self.progress(script) {
                     FontAction::Progress(share, line)
                 } else if let Some(reason) = failed {
@@ -430,19 +439,32 @@ impl LanguagesState {
         &mut self,
         script: Script,
         language: &str,
+        available: &[&str],
         system: &str,
     ) -> Option<RemoveQuestion> {
         if Script::of_language(language) != Some(script) || self.system_font(script).is_some() {
             return None;
         }
-        let question = RemoveQuestion {
-            script,
-            title: text!("languages-remove-title", script = script_name(script)),
-            message: text!(
+        let next = self.next_language(available);
+        let next_draws = Script::of_language(&next) != Some(script) && self.drawable(&next);
+        let message = if next_draws && next != ryn_text::DEFAULT_LANGUAGE {
+            text!(
+                "languages-remove-message-next",
+                language = language_name(language),
+                next = language_name(&next),
+                system = system
+            )
+        } else {
+            text!(
                 "languages-remove-message",
                 language = language_name(language),
                 system = system
-            ),
+            )
+        };
+        let question = RemoveQuestion {
+            script,
+            title: text!("languages-remove-title", script = script_name(script)),
+            message,
         };
         self.question = Some(question.clone());
         Some(question)
@@ -460,10 +482,7 @@ impl LanguagesState {
         let script_words = script_name_in(wanted, script);
         let name = language_name(wanted);
         let size = self.size_of(script);
-        let failed = self.font(script).and_then(|f| match &f.download {
-            DictionaryState::Failed { message } => Some(message.clone()),
-            _ => None,
-        });
+        let failed = self.failed(script);
         let (step, text, main, not_now) = if let Some((share, progress)) = self.progress(script) {
             (
                 OfferStep::Downloading(share),
@@ -546,6 +565,7 @@ impl LanguagesState {
                     progress = progress
                 ),
                 progress: Some(share),
+                failed: None,
             });
         }
         if self.font_in_use(script) != FontInUse::Missing {
@@ -566,6 +586,7 @@ impl LanguagesState {
                 size = self.size_of(script)
             ),
             progress: None,
+            failed: self.failed(script),
         })
     }
 
@@ -611,6 +632,13 @@ impl LanguagesState {
         }
         families
     }
+}
+
+fn in_progress(download: &DictionaryState) -> bool {
+    matches!(
+        download,
+        DictionaryState::Downloading { .. } | DictionaryState::Finishing { .. }
+    )
 }
 
 fn share(done: u64, total: u64) -> f32 {

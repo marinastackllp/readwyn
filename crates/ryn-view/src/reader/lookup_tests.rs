@@ -84,11 +84,6 @@ fn without_a_ready_dictionary_the_popover_offers_the_download() {
     );
     assert_eq!(finishing.title, "Downloading Open English WordNet");
     assert_eq!(finishing.offer, None);
-    assert!(offer_busy(&[wordnet(DictionaryState::Finishing {
-        done: 1,
-        total: 2
-    })]));
-    assert!(!offer_busy(&[wordnet(DictionaryState::NotDownloaded)]));
     let failed = no_dictionary(
         &[wordnet(DictionaryState::Failed {
             message: "The download stopped: the server answered 503.".into(),
@@ -425,9 +420,13 @@ fn the_offer_is_followed_only_on_a_popover_without_a_dictionary() {
     model.doc.dictionaries = vec![busy];
     assert_eq!(model.offer_progress(), OfferProgress::Idle);
     model.marks.lookup.as_mut().unwrap().lookup.source.clear();
-    assert_eq!(model.offer_progress(), OfferProgress::Busy);
+    assert_eq!(model.offer_progress(), OfferProgress::Waits);
     model.doc.dictionaries = vec![wordnet(DictionaryState::NotDownloaded)];
-    assert_eq!(model.offer_progress(), OfferProgress::Idle);
+    assert_eq!(
+        model.offer_progress(),
+        OfferProgress::Waits,
+        "a download can start in Settings"
+    );
     model.doc.dictionaries = vec![wordnet(DictionaryState::Ready)];
     assert_eq!(model.offer_progress(), OfferProgress::Ready);
 }
@@ -443,7 +442,7 @@ fn try_again_says_that_it_tries_again() {
     let mut model = open(vec![reading("wadd")]);
     model.marks.lookup.as_mut().unwrap().lookup.source.clear();
     model.doc.dictionaries = failed();
-    assert_eq!(model.offer_progress(), OfferProgress::Idle);
+    assert_eq!(model.offer_progress(), OfferProgress::Waits);
 
     model.offer_acted(Offer::TryAgain, name);
     assert_eq!(model.said.words.as_deref(), Some("Trying again…"));
@@ -454,7 +453,7 @@ fn try_again_says_that_it_tries_again() {
     assert_eq!(view.offer, Some((Offer::Stop, name.to_owned())));
     assert_eq!(
         model.offer_progress(),
-        OfferProgress::Busy,
+        OfferProgress::Waits,
         "the poll finds the end of the try"
     );
 

@@ -24,6 +24,6 @@ With "Two pages when the window is wide", the reader shows two pages if the wind
 
 ## Less motion
 
-If "Less motion" is on in Settings › Accessibility, each page turns with a fade, whatever the page turn. Under "Page turn", Settings says "Less motion is on: pages fade." "Less motion" starts at the setting of your system: "Reduce motion" on a Mac, the animations of the desktop on Linux, and "Animation effects" on Windows.
+If "Less motion" is on in Settings › Accessibility, each page turns with a fade, unless the page turn is None. Under "Page turn", Settings then says "Less motion is on: pages fade." "Less motion" starts at the setting of your system: "Reduce motion" on a Mac, the animations of the desktop on Linux, and "Animation effects" on Windows.
 
 The row "Page turn" in Text › Customize › Layout of the reader is the same choice as "Page turn" of Settings › Reading.

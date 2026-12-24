@@ -1,6 +1,8 @@
 use std::path::Path;
 
+use ryn_repo_rules::daily::is_test;
 use ryn_repo_rules::{const_value, dependency_tables, members, read, root, toml_of, tracked_files};
+use syn::parse::Parser;
 
 const NOT_PRODUCTION: [&str; 3] = [
     "crates/ryn-fixtures/",
@@ -47,7 +49,8 @@ fn tests_in(source: &str) -> Vec<usize> {
     let mut found = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         let t = line.trim();
-        if t == "#[test]" {
+        let attributes = syn::Attribute::parse_outer.parse_str(t);
+        if attributes.is_ok_and(|a| a.iter().any(is_test)) {
             found.push(i + 1);
         }
         if t.starts_with("#[cfg(test)]") || t.starts_with("#[cfg(all(test") {
@@ -64,6 +67,13 @@ fn tests_in(source: &str) -> Vec<usize> {
         }
     }
     found
+}
+
+#[test]
+fn each_form_of_the_test_attribute_is_a_test_in_a_source_file() {
+    let source = "#[test]\nfn a() {}\n#[gpui::test]\nfn b() {}\n#[gpui::test(iterations = 8)]\n\
+                  fn c() {}\n#[core::prelude::v1::test]\nfn d() {}\n#[cfg(test)]\nfn e() {}\n";
+    assert_eq!(tests_in(source), [1, 3, 5, 7]);
 }
 
 #[test]

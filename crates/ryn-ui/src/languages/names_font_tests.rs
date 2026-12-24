@@ -1,4 +1,6 @@
-use ryn_api::Script;
+use ryn_api::{DictionaryState, LanguageSetting, Script, ScriptFont};
+use ryn_text::text;
+use ryn_view::languages::LanguagesState;
 use skrifa::raw::TableProvider;
 use skrifa::{FontRef, MetadataProvider};
 
@@ -34,6 +36,71 @@ fn the_small_font_of_each_script_has_each_character_of_its_names_and_offers() {
     }
 }
 
+fn failed_offer(script: Script, reason: &str) -> String {
+    let mut languages = LanguagesState::default();
+    let counter = languages.load();
+    let setting = LanguageSetting {
+        system: vec![script.language().to_owned()],
+        ..LanguageSetting::default()
+    };
+    let font = ScriptFont {
+        script,
+        size: 9_400_000,
+        ready: false,
+        download: DictionaryState::Failed {
+            message: reason.to_owned(),
+        },
+        used: None,
+        families: Vec::new(),
+        serif_families: Vec::new(),
+    };
+    languages.apply_load(counter, (setting, vec![font]));
+    let offer = languages.offer("en", script.language()).expect("the offer");
+    offer.text
+}
+
+#[test]
+fn the_small_font_of_each_script_draws_the_reason_of_a_failed_download() {
+    let clauses = [
+        text!("core-download-unreachable").to_owned(),
+        text!("core-download-busy").to_owned(),
+        text!("core-download-server-answered").to_owned(),
+        text!("core-download-not-written").to_owned(),
+        text!("core-download-not-read").to_owned(),
+        text!("core-download-not-kept").to_owned(),
+        text!("core-download-lost").to_owned(),
+        text!("core-download-too-large", what = "font"),
+        text!("core-icon-stopped").to_owned(),
+    ];
+    let mut reasons = vec![
+        text!("core-download-not-expected").to_owned(),
+        text!("core-download-cannot-start").to_owned(),
+        text!("core-script-font-gone").to_owned(),
+    ];
+    reasons.extend(
+        clauses
+            .iter()
+            .map(|clause| text!("core-download-stopped", reason = clause.as_str())),
+    );
+    for script in Script::ALL {
+        let font = FontRef::new(small_font(script)).expect("a font");
+        let charmap = font.charmap();
+        for reason in &reasons {
+            let shown = failed_offer(script, reason);
+            assert_ne!(&shown, reason, "the offer is in the language of {script:?}");
+            let missing: String = shown
+                .chars()
+                .filter(|c| script.has_char(*c) && charmap.map(*c).is_none())
+                .collect();
+            assert!(
+                missing.is_empty(),
+                "the small font of {script:?} has no glyph for {missing:?} of {shown:?}: run \
+                 `ryn-make-fonts scripts names`"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_small_font_of_each_script_has_a_family_of_its_own() {
     for script in Script::ALL {
@@ -55,8 +122,8 @@ fn the_small_font_of_each_script_has_a_family_of_its_own() {
 
 #[test]
 fn the_small_fonts_stay_small() {
-    // The fonts had 63,504 bytes with 12 translations. A much larger size means that a text that is
-    // no name or offer is in them.
+    // The fonts had 136,844 bytes with 12 translations. A much larger size means that a text that is
+    // no name, offer, or reason of a failed download is in them.
     let total: usize = Script::ALL.into_iter().map(|s| small_font(s).len()).sum();
-    assert!(total < 80_000, "the small fonts are {total} bytes");
+    assert!(total < 170_000, "the small fonts are {total} bytes");
 }

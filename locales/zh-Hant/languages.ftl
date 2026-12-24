@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] { -brand-name } 的語言是{ $language }，而這台 Mac 上沒有適用於它的其他字體。下次啟動時，{ -brand-name } 會使用英文。
    *[other] { -brand-name } 的語言是{ $language }，而這台電腦上沒有適用於它的其他字體。下次啟動時，{ -brand-name } 會使用英文。
 }
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name } 的語言是{ $language }，而這台 Mac 上沒有適用於它的其他字體。下次啟動時，{ -brand-name } 會使用{ $next }。
+   *[other] { -brand-name } 的語言是{ $language }，而這台電腦上沒有適用於它的其他字體。下次啟動時，{ -brand-name } 會使用{ $next }。
+}
 languages-font-ready-spoken = { $script }字體已下載。
 languages-font-progress-spoken = { $script }字體，百分之 { $percent }
 
@@ -52,3 +56,4 @@ languages-reader-offer = 這本書使用{ $script }。下載{ $script }字體（
 languages-reader-download = 下載
 languages-reader-not-now = 現在不要
 languages-reader-downloading = 正在下載{ $script }字體 · { $progress }
+languages-reader-retry = 重試

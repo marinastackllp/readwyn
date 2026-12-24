@@ -8,6 +8,7 @@ use crate::book::highlights::with_reader_pages;
 
 use super::state::{
     ExportRequest, NotebookSelect, SpeechRequest, WordsReply, WordsRequest, dictionary_ready,
+    ready_dictionaries,
 };
 
 pub fn load_notebook_books(backend: &dyn Backend, library: &LibraryId) -> ApiResult<Vec<BookRow>> {
@@ -16,18 +17,17 @@ pub fn load_notebook_books(backend: &dyn Backend, library: &LibraryId) -> ApiRes
 
 /// If the list of the dictionaries fails, the terms say only that they have no entry.
 pub fn load_words(backend: &dyn Backend, request: &WordsRequest) -> ApiResult<WordsReply> {
+    // Before the words: a dictionary that gets ready between the two reads then counts as a change.
+    let dictionaries = backend.dictionaries().ok();
     let words = if request.query.trim().is_empty() {
         backend.my_words(request.only.as_ref())?
     } else {
         backend.search_words(request.only.as_ref(), &request.query)?
     };
-    let ready = match backend.dictionaries() {
-        Ok(list) => dictionary_ready(&list),
-        Err(_) => true,
-    };
     Ok(WordsReply {
         words,
-        dictionary_ready: ready,
+        dictionary_ready: dictionaries.as_deref().is_none_or(dictionary_ready),
+        ready_dictionaries: dictionaries.as_deref().map(ready_dictionaries),
     })
 }
 

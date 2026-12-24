@@ -1,7 +1,7 @@
 ## The languages of the app and the fonts of their scripts: Settings › Language
 ## (SettingsLanguage*.dc.html, LinuxSettingsLanguage*.dc.html, WindowsSettingsLanguage*.dc.html),
 ## the offer of a language at the top of the library (LibraryLanguageOffer*.dc.html), and the
-## offer of a font in the reader (ReaderScriptOffer.dc.html).
+## offer of a font in the reader (ReaderScriptOffer*.dc.html).
 
 ### The name of each language of the app, in its own language and script. Settings lists
 ### the languages by these names, in every language of the app. A translation leaves them
@@ -78,6 +78,12 @@ languages-remove-message = { $system ->
     [mac] { -brand-name } is in { $language }, and this Mac has no other font for it. { -brand-name } starts in English next time.
    *[other] { -brand-name } is in { $language }, and this computer has no other font for it. { -brand-name } starts in English next time.
 }
+# The same question when the next start is not in English: the user chose another language
+# already, and $next is its own name (languages-name-*).
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name } is in { $language }, and this Mac has no other font for it. { -brand-name } starts in { $next } next time.
+   *[other] { -brand-name } is in { $language }, and this computer has no other font for it. { -brand-name } starts in { $next } next time.
+}
 # What a screen reader says at the end of a download.
 languages-font-ready-spoken = The { $script } font is downloaded.
 # What a screen reader says for the progress of a download: "Tamil font, 40 percent".
@@ -107,3 +113,4 @@ languages-reader-offer = This book is in { $script }. Download the { $script } f
 languages-reader-download = Download
 languages-reader-not-now = Not now
 languages-reader-downloading = Downloading the { $script } font · { $progress }
+languages-reader-retry = Retry

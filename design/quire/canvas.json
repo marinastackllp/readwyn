@@ -1274,6 +1274,26 @@
    "expand": "fill",
    "is_interactive": true
   },
+  "OpdsAddFailed.dc.html": {
+   "x": 4080,
+   "y": 5122,
+   "w": 1280,
+   "h": 800,
+   "title": "Add a reader app · not added",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "OpdsAddedNoAddress.dc.html": {
+   "x": 5440,
+   "y": 5122,
+   "w": 1280,
+   "h": 800,
+   "title": "Add a reader app · no address now",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
   "OpdsRemove.dc.html": {
    "x": 2720,
    "y": 5122,
@@ -3809,6 +3829,14 @@
    "title": "Reader · the highlights did not load",
    "page": "reader"
   },
+  "ReaderScriptOfferFailed.dc.html": {
+   "x": 5060,
+   "y": 11960,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a book in a script with no font, the download of the font stopped",
+   "page": "reader"
+  },
   "StatsBookMenu.dc.html": {
    "x": 0,
    "y": 3820,
@@ -4215,6 +4243,16 @@
    "is_interactive": true,
    "page": "book"
   },
+  "BookReviewNotSaved.dc.html": {
+   "x": 5440,
+   "y": 10500,
+   "w": 1280,
+   "h": 900,
+   "title": "Book · Review · a review that is not saved yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
   "ImportGoodreads.dc.html": {
    "x": 0,
    "y": 16000,
@@ -4517,6 +4555,7 @@
   "BookHighlights.dc.html",
   "BookReview.dc.html",
   "BookReviewHover.dc.html",
+  "BookReviewNotSaved.dc.html",
   "BookReviewShare.dc.html",
   "BookReviewShareWide.dc.html",
   "BookDetails.dc.html",
@@ -4665,6 +4704,8 @@
   "SettingsReaderAppsServerOff.dc.html",
   "OpdsAdd.dc.html",
   "OpdsAdded.dc.html",
+  "OpdsAddFailed.dc.html",
+  "OpdsAddedNoAddress.dc.html",
   "OpdsRemove.dc.html",
   "LibrarySelect.dc.html",
   "LibrarySelectList.dc.html",

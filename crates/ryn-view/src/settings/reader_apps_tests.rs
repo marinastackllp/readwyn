@@ -103,3 +103,80 @@ fn typed_names_split_at_commas_and_spaces() {
     );
     assert!(typed_names("  ").is_empty());
 }
+
+fn added(address: Option<&str>) -> NewReaderApp {
+    NewReaderApp {
+        app: ryn_api::ReaderApp {
+            id: "boox".into(),
+            name: "Boox".into(),
+            user: "boox".into(),
+            added_at: ryn_api::Timestamp(0),
+            last_connected: None,
+            currently_reading: false,
+        },
+        address: address.map(str::to_owned),
+        password: "k7mq-2xfp-9rtw-hb3n".into(),
+    }
+}
+
+fn shared(change: impl FnOnce(&mut ReaderApps)) -> ReaderAppsState {
+    let mut apps = ReaderApps {
+        sharing: true,
+        server_enabled: true,
+        listen: ListenAddress::AllNetworks,
+        ..apps(7314)
+    };
+    change(&mut apps);
+    ReaderAppsState {
+        apps: Some(apps),
+        ..ReaderAppsState::default()
+    }
+}
+
+#[test]
+fn a_new_reader_app_without_an_address_says_why() {
+    let text = ryn_api::system::text;
+    let why = |state: &ReaderAppsState, paused: bool| {
+        let server = ServerStatus {
+            enabled: true,
+            network_paused: paused,
+            ..ServerStatus::default()
+        };
+        state.address_of(&added(None), Some(&server)).unwrap_err()
+    };
+
+    let error = "The catalogue cannot use the port 7314.";
+    let port_in_use = shared(|apps| apps.listen_error = Some(error.into()));
+    assert_eq!(why(&port_in_use, false), error);
+
+    let no_network = "This Mac is not connected to a network. Connect it to get the address.";
+    assert_eq!(why(&shared(|_| {}), false), text(no_network));
+
+    let paused = "Sharing is paused: this Mac is on a network that you did not share on. To get \
+                  the address, click Done, then “Share on this network”.";
+    assert_eq!(why(&shared(|_| {}), true), text(paused));
+    let one_network = shared(|apps| apps.listen = ListenAddress::Network("192.168.1.20".into()));
+    assert_eq!(why(&one_network, true), text(paused));
+
+    assert_eq!(
+        why(&shared(|apps| apps.sharing = false), false),
+        "The catalogue is off. Turn on Share with reader apps first."
+    );
+    assert_eq!(
+        why(&shared(|apps| apps.server_enabled = false), false),
+        "Turn on Readwyn server to share with reader apps."
+    );
+}
+
+#[test]
+fn a_new_reader_app_shows_the_address_that_the_catalogue_gets_later() {
+    let address = "http://192.168.1.20:7314/opds";
+    let state = shared(|_| {});
+    assert!(state.address_of(&added(None), None).is_err());
+    assert_eq!(
+        state.address_of(&added(Some(address)), None).as_deref(),
+        Ok(address)
+    );
+    let state = shared(|apps| apps.addresses = vec![address.into()]);
+    assert_eq!(state.address_of(&added(None), None).as_deref(), Ok(address));
+}

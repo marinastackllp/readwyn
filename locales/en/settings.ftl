@@ -428,6 +428,9 @@ settings-ereaders-restore-go = Restore
 # The note after a restore. "time" is the time of the restored backup, "new" the time of the
 # new backup of the files that the restore replaced, both as in settings-ereaders-restore-spoken.
 settings-ereaders-restored = Restored the backup of { $time } on { $device }. The backup of { $new } holds what the restore replaced: restore it to undo the restore.
+# The note after a restore that only put back files that the e-reader no longer had: no file was
+# replaced, so there is no new backup.
+settings-ereaders-restored-missing-files = Restored the backup of { $time } on { $device }.
 # The note after a restore that replaced no file: the e-reader had the files of the backup.
 settings-ereaders-restored-nothing = { $device } already had the files of the backup of { $time }. Nothing changed.
 
@@ -560,6 +563,18 @@ settings-reader-apps-cancel = Cancel
 settings-reader-apps-add-a-reader-app-2 = Add a reader app
 settings-reader-apps-app-makes-user-name-password = { -brand-name } makes a user name and a password for one reader app. Remove the app here to stop it at once.
 settings-reader-apps-catalogue-off-turn-share-reader = The catalogue is off. Turn on Share with reader apps first.
+# In the sheet with the user name and the password of a new reader app, in place of the address
+# (OpdsAddedNoAddress.dc.html). “Done” is settings-reader-apps-done, the button of the sheet, and
+# “Share on this network” is settings-devices-share-here, a button behind the sheet.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] Sharing is paused: this Mac is on a network that you did not share on. To get the address, click Done, then “Share on this network”.
+   *[other] Sharing is paused: this computer is on a network that you did not share on. To get the address, click Done, then “Share on this network”.
+}
+# The same place while this computer has no network. When it has one, the address shows there.
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] This Mac is not connected to a network. Connect it to get the address.
+   *[other] This computer is not connected to a network. Connect it to get the address.
+}
 settings-reader-apps-user-name = User name
 settings-reader-apps-password = Password
 settings-reader-apps-shows-only-now-if-you = Shows only now. If you lose it, remove the reader app and add it again.

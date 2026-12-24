@@ -1,3 +1,5 @@
+use crate::modules::{self, Package};
+
 pub const ELSEWHERE: [(&str, &str); 11] = [
     (
         "(package(ryn-render3d) & binary(",
@@ -129,6 +131,25 @@ impl Entry {
     pub fn name(&self) -> &str {
         self.path.rsplit("::").next().unwrap_or_default()
     }
+
+    fn covers(&self, test: &Entry) -> bool {
+        self.binary == test.binary
+            && test
+                .path
+                .strip_prefix(&self.path)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
+    }
+
+    pub fn inner(&self, path: &str) -> Entry {
+        let path = match self.path.as_str() {
+            "" => path.to_owned(),
+            outer => format!("{outer}::{path}"),
+        };
+        Entry {
+            binary: self.binary.clone(),
+            path,
+        }
+    }
 }
 
 pub fn entry(part: &str) -> Option<Entry> {
@@ -220,6 +241,11 @@ pub fn user_data_faults(filter: &str) -> Vec<String> {
         .collect()
 }
 
+pub fn is_test(attribute: &syn::Attribute) -> bool {
+    let name = attribute.path().segments.last();
+    name.is_some_and(|name| name.ident == "test")
+}
+
 const SUPERUSER_WORDS: [&str; 2] = ["geteuid", "superuser"];
 const MODE_CALLS: [&str; 2] = ["from_mode", "set_mode"];
 
@@ -230,7 +256,7 @@ pub fn superuser_tests(path: &str, source: &str) -> Vec<String> {
         .iter()
         .chain(&MODE_CALLS)
         .any(|w| source.contains(w));
-    if !marked || !source.contains("#[test]") {
+    if !marked {
         return Vec::new();
     }
     #[derive(Default)]
@@ -263,18 +289,26 @@ pub fn superuser_tests(path: &str, source: &str) -> Vec<String> {
     }
     struct Tests<'s> {
         lines: Vec<&'s str>,
+        inside: Vec<String>,
         found: Vec<String>,
     }
     impl<'a> syn::visit::Visit<'a> for Tests<'_> {
+        fn visit_item_mod(&mut self, module: &'a syn::ItemMod) {
+            self.inside.push(module.ident.to_string());
+            syn::visit::visit_item_mod(self, module);
+            self.inside.pop();
+        }
         fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
-            if f.attrs.iter().any(|a| a.path().is_ident("test")) {
+            if f.attrs.iter().any(is_test) {
                 let first = f.sig.fn_token.span.start().line;
                 let last = f.block.brace_token.span.close().end().line;
                 let body = self.lines[first - 1..last].join("\n");
                 let mut modes = Modes::default();
                 modes.visit_block(&f.block);
                 if modes.takes_away || SUPERUSER_WORDS.iter().any(|w| body.contains(w)) {
-                    self.found.push(f.sig.ident.to_string());
+                    let mut path = self.inside.clone();
+                    path.push(f.sig.ident.to_string());
+                    self.found.push(path.join("::"));
                 }
             }
             syn::visit::visit_item_fn(self, f);
@@ -283,6 +317,7 @@ pub fn superuser_tests(path: &str, source: &str) -> Vec<String> {
     let file = syn::parse_file(source).unwrap_or_else(|e| panic!("{path}: {e}"));
     let mut tests = Tests {
         lines: source.lines().collect(),
+        inside: Vec::new(),
         found: Vec::new(),
     };
     syn::visit::Visit::visit_file(&mut tests, &file);
@@ -303,15 +338,43 @@ pub fn superuser_faults(parts: &[String], names: &[String]) -> Vec<String> {
     faults
 }
 
-pub fn wrapper_faults(filter: &str, names: &[String]) -> Vec<String> {
-    names
+pub fn superuser_entries(package: &Package) -> Vec<Entry> {
+    let found: Vec<(&String, Vec<String>)> = package
+        .files
         .iter()
-        .filter(|name| !has_word(filter, name))
-        .map(|name| {
+        .map(|file| (file, superuser_tests(file, &(package.read)(file))))
+        .filter(|(_, tests)| !tests.is_empty())
+        .collect();
+    if found.is_empty() {
+        return Vec::new();
+    }
+    let places = modules::places(package);
+    let mut entries = Vec::new();
+    for (file, tests) in found {
+        let places = places
+            .get(file)
+            .unwrap_or_else(|| panic!("{file}: no test binary of {} has it", package.name));
+        for place in places {
+            entries.extend(tests.iter().map(|test| place.inner(test)));
+        }
+    }
+    entries
+}
+
+pub fn wrapper_faults(filter: &str, tests: &[Entry]) -> Vec<String> {
+    let entries: Vec<Entry> = alternatives(filter)
+        .iter()
+        .filter_map(|part| entry(part))
+        .collect();
+    tests
+        .iter()
+        .filter(|test| !entries.iter().any(|entry| entry.covers(test)))
+        .map(|test| {
             format!(
-                "`{name}` checks whether it runs as the superuser or takes a permission away, \
-                 and the filter of the wrapper `normal-user` in .config/nextest.toml does not \
-                 name it: the container runs it as root"
+                "`{}` of `{}` checks whether it runs as the superuser or takes a permission \
+                 away, and the filter of the wrapper `normal-user` in .config/nextest.toml does \
+                 not name it: the container runs it as root",
+                test.path, test.binary
             )
         })
         .collect()
@@ -364,7 +427,7 @@ pub fn ignore_faults(path: &str, source: &str) -> (Vec<String>, Vec<String>) {
     }
     impl<'a> syn::visit::Visit<'a> for Tests<'_> {
         fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
-            if f.attrs.iter().any(|a| a.path().is_ident("test")) {
+            if f.attrs.iter().any(is_test) {
                 let name = f.sig.ident.to_string();
                 for attr in &f.attrs {
                     let found = if attr.path().is_ident("cfg_attr") {

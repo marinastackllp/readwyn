@@ -236,6 +236,7 @@ settings-ereaders-restore-sync-first = Synchroniser d’abord, puis restaurer
 settings-ereaders-restore-now = Restaurer sans synchroniser
 settings-ereaders-restore-go = Restaurer
 settings-ereaders-restored = Sauvegarde ({ $time }) restaurée sur { $device }. La sauvegarde ({ $new }) contient ce que la restauration a remplacé : restaurez-la pour annuler la restauration.
+settings-ereaders-restored-missing-files = Sauvegarde ({ $time }) restaurée sur { $device }.
 settings-ereaders-restored-nothing = La liseuse { $device } avait déjà les fichiers de la sauvegarde ({ $time }). Rien n’a changé.
 
 settings-devices-app-server = Serveur { -brand-name }
@@ -342,6 +343,14 @@ settings-reader-apps-cancel = Annuler
 settings-reader-apps-add-a-reader-app-2 = Ajouter une app de lecture
 settings-reader-apps-app-makes-user-name-password = { -brand-name } crée un nom d’utilisateur et un mot de passe pour une seule app de lecture. Retirez l’app ici pour lui couper l’accès immédiatement.
 settings-reader-apps-catalogue-off-turn-share-reader = Le catalogue est désactivé. Activez d’abord « Partager avec les apps de lecture ».
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] Le partage est en pause : ce Mac est sur un réseau où vous n’avez pas activé le partage. Pour obtenir l’adresse, cliquez sur « Terminé », puis sur « Partager sur ce réseau ».
+   *[other] Le partage est en pause : cet ordinateur est sur un réseau où vous n’avez pas activé le partage. Pour obtenir l’adresse, cliquez sur « Terminé », puis sur « Partager sur ce réseau ».
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] Ce Mac n’est connecté à aucun réseau. Connectez-le pour obtenir l’adresse.
+   *[other] Cet ordinateur n’est connecté à aucun réseau. Connectez-le pour obtenir l’adresse.
+}
 settings-reader-apps-user-name = Nom d’utilisateur
 settings-reader-apps-password = Mot de passe
 settings-reader-apps-shows-only-now-if-you = Ne s’affiche que maintenant. Si vous le perdez, retirez l’app de lecture et ajoutez-la de nouveau.

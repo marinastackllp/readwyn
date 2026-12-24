@@ -9,6 +9,7 @@ fn materials(kept: u64, download: DictionaryState) -> Library3dMaterials {
         kept,
         download,
         accepted: true,
+        stopped: false,
     }
 }
 

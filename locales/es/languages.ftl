@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] { -brand-name } está en { $language } y esta Mac no tiene otro tipo de letra para ese idioma. La próxima vez, { -brand-name } se abrirá en inglés.
    *[other] { -brand-name } está en { $language } y este equipo no tiene otro tipo de letra para ese idioma. La próxima vez, { -brand-name } se abrirá en inglés.
 }
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name } está en { $language } y esta Mac no tiene otro tipo de letra para ese idioma. La próxima vez, { -brand-name } se abrirá en { $next }.
+   *[other] { -brand-name } está en { $language } y este equipo no tiene otro tipo de letra para ese idioma. La próxima vez, { -brand-name } se abrirá en { $next }.
+}
 languages-font-ready-spoken = El tipo de letra { $script } está descargado.
 languages-font-progress-spoken = Tipo de letra { $script }, { $percent } por ciento
 
@@ -52,3 +56,4 @@ languages-reader-offer = Este libro está en { $script }. Descarga el tipo de le
 languages-reader-download = Descargar
 languages-reader-not-now = Ahora no
 languages-reader-downloading = Descargando el tipo de letra { $script } · { $progress }
+languages-reader-retry = Reintentar

@@ -234,6 +234,7 @@ settings-ereaders-restore-sync-first = 先同步，再恢复
 settings-ereaders-restore-now = 不同步，直接恢复
 settings-ereaders-restore-go = 恢复
 settings-ereaders-restored = 已将 { $time } 的备份恢复到 { $device }。{ $new } 的备份保存了恢复所替换的内容：恢复它即可撤销此次恢复。
+settings-ereaders-restored-missing-files = 已将 { $time } 的备份恢复到 { $device }。
 settings-ereaders-restored-nothing = { $device } 已有 { $time } 的备份中的文件。没有任何更改。
 
 settings-devices-app-server = { -brand-name } 服务器
@@ -340,6 +341,14 @@ settings-reader-apps-cancel = 取消
 settings-reader-apps-add-a-reader-app-2 = 添加阅读器应用
 settings-reader-apps-app-makes-user-name-password = { -brand-name } 会为一个阅读器应用生成用户名和密码。在这里移除该应用即可立即停止它的访问。
 settings-reader-apps-catalogue-off-turn-share-reader = 书目已关闭。请先开启与阅读器应用共享。
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] 共享已暂停：这台 Mac 所在的网络不是你选择共享的网络。要获取地址，请点击“完成”，然后点击“在此网络上共享”。
+   *[other] 共享已暂停：这台电脑所在的网络不是你选择共享的网络。要获取地址，请点击“完成”，然后点击“在此网络上共享”。
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] 这台 Mac 未连接到网络。连接网络后即可获取地址。
+   *[other] 这台电脑未连接到网络。连接网络后即可获取地址。
+}
 settings-reader-apps-user-name = 用户名
 settings-reader-apps-password = 密码
 settings-reader-apps-shows-only-now-if-you = 仅显示这一次。如果丢失，请移除该阅读器应用并重新添加。

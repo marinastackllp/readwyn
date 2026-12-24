@@ -35,7 +35,7 @@ If you turn "Stronger contrast" off, a page in "High contrast" goes back to the 
 
 ## Less motion
 
-Each page of a book turns with a fade, whatever the page turn of Settings › Reading. While "Less motion" is on, Settings › Reading says "Less motion is on: pages fade." under "Page turn". The 3D library fades instead of gliding, and the slides of the introduction do not slide.
+Each page of a book turns with a fade, unless the page turn of Settings › Reading is None. Settings › Reading then says "Less motion is on: pages fade." under "Page turn". The 3D library fades instead of gliding, and the slides of the introduction do not slide.
 
 ## Sound cues in the 3D library
 

@@ -234,6 +234,7 @@ settings-ereaders-restore-sync-first = 먼저 동기화한 후 복원
 settings-ereaders-restore-now = 동기화하지 않고 복원
 settings-ereaders-restore-go = 복원
 settings-ereaders-restored = { $device }에 { $time } 백업을 복원했습니다. 복원으로 대체된 내용은 { $new } 백업에 있습니다. 복원을 되돌리려면 그 백업을 복원하십시오.
+settings-ereaders-restored-missing-files = { $device }에 { $time } 백업을 복원했습니다.
 settings-ereaders-restored-nothing = { $device }에 이미 { $time } 백업의 파일이 있었습니다. 변경된 내용이 없습니다.
 
 settings-devices-app-server = { -brand-name } 서버
@@ -340,6 +341,14 @@ settings-reader-apps-cancel = 취소
 settings-reader-apps-add-a-reader-app-2 = 리더 앱 추가
 settings-reader-apps-app-makes-user-name-password = { -brand-name }이 리더 앱 하나에 사용할 사용자 이름과 암호를 만듭니다. 즉시 중단하려면 여기에서 앱을 제거하십시오.
 settings-reader-apps-catalogue-off-turn-share-reader = 카탈로그가 꺼져 있습니다. 먼저 “리더 앱과 공유”를 켜십시오.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] 공유가 일시 정지되었습니다: 이 Mac이 공유하도록 설정하지 않은 네트워크에 있습니다. 주소를 받으려면 “완료”를 클릭한 다음 “이 네트워크에서 공유”를 클릭하십시오.
+   *[other] 공유가 일시 정지되었습니다: 이 컴퓨터가 공유하도록 설정하지 않은 네트워크에 있습니다. 주소를 받으려면 “완료”를 클릭한 다음 “이 네트워크에서 공유”를 클릭하십시오.
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] 이 Mac이 네트워크에 연결되어 있지 않습니다. 주소를 받으려면 네트워크에 연결하십시오.
+   *[other] 이 컴퓨터가 네트워크에 연결되어 있지 않습니다. 주소를 받으려면 네트워크에 연결하십시오.
+}
 settings-reader-apps-user-name = 사용자 이름
 settings-reader-apps-password = 암호
 settings-reader-apps-shows-only-now-if-you = 지금만 표시됩니다. 잊어버리면 리더 앱을 제거하고 다시 추가하십시오.

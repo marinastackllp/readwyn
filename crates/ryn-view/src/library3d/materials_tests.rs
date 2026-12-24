@@ -14,6 +14,7 @@ fn materials(missing: u64, accepted: bool, download: DictionaryState) -> Library
         kept: 0,
         download,
         accepted,
+        stopped: false,
     }
 }
 
@@ -126,4 +127,44 @@ fn the_question_names_the_tier_and_the_size() {
 #[test]
 fn a_backend_without_a_folder_gives_plain_materials() {
     assert_eq!(scene_folder(&Library3dMaterials::default()), None);
+}
+
+fn going() -> DictionaryState {
+    DictionaryState::Downloading {
+        done: 34_000_000,
+        total: Some(84_000_000),
+        seconds_left: None,
+    }
+}
+
+#[test]
+fn a_stop_in_settings_ends_the_download_of_the_open_visit() {
+    let mut s = screen();
+    s.apply_materials(&materials(
+        84_000_000,
+        false,
+        DictionaryState::NotDownloaded,
+    ));
+    s.accept_materials();
+    s.apply_materials(&materials(50_000_000, true, going()));
+    let stopped = Library3dMaterials {
+        stopped: true,
+        ..materials(50_000_000, true, DictionaryState::NotDownloaded)
+    };
+    assert_eq!(s.apply_materials(&stopped), MaterialsStep::default());
+    assert_eq!(s.materials, MaterialsView::Declined);
+
+    let mut next_visit = screen();
+    assert!(next_visit.apply_materials(&stopped).download);
+}
+
+#[test]
+fn the_end_of_a_download_for_a_smaller_library_starts_the_rest() {
+    let mut s = screen();
+    assert!(
+        !s.apply_materials(&materials(50_000_000, true, going()))
+            .download
+    );
+    let step = s.apply_materials(&materials(30_000_000, true, DictionaryState::NotDownloaded));
+    assert!(step.download && step.poll);
 }

@@ -237,6 +237,7 @@ settings-ereaders-restore-sync-first = Najpierw zsynchronizuj, potem przywróć
 settings-ereaders-restore-now = Przywróć bez synchronizacji
 settings-ereaders-restore-go = Przywróć
 settings-ereaders-restored = Przywrócono kopię zapasową z { $time } na urządzeniu { $device }. Kopia zapasowa z { $new } zawiera to, co przywracanie zastąpiło: przywróć ją, aby cofnąć przywracanie.
+settings-ereaders-restored-missing-files = Przywrócono kopię zapasową z { $time } na urządzeniu { $device }.
 settings-ereaders-restored-nothing = Urządzenie { $device } miało już pliki kopii zapasowej z { $time }. Nic się nie zmieniło.
 
 settings-devices-app-server = Serwer { -brand-name }
@@ -343,6 +344,14 @@ settings-reader-apps-cancel = Anuluj
 settings-reader-apps-add-a-reader-app-2 = Dodaj aplikację do czytania
 settings-reader-apps-app-makes-user-name-password = { -brand-name } tworzy nazwę użytkownika i hasło dla jednej aplikacji do czytania. Usuń tu aplikację, aby od razu odciąć jej dostęp.
 settings-reader-apps-catalogue-off-turn-share-reader = Katalog jest wyłączony. Najpierw włącz „Udostępniaj aplikacjom do czytania”.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] Udostępnianie jest wstrzymane: ten Mac jest w sieci, w której nie udostępniasz bibliotek. Aby uzyskać adres, kliknij „Gotowe”, a potem „Udostępniaj w tej sieci”.
+   *[other] Udostępnianie jest wstrzymane: ten komputer jest w sieci, w której nie udostępniasz bibliotek. Aby uzyskać adres, kliknij „Gotowe”, a potem „Udostępniaj w tej sieci”.
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] Ten Mac nie jest połączony z żadną siecią. Połącz go z siecią, aby uzyskać adres.
+   *[other] Ten komputer nie jest połączony z żadną siecią. Połącz go z siecią, aby uzyskać adres.
+}
 settings-reader-apps-user-name = Nazwa użytkownika
 settings-reader-apps-password = Hasło
 settings-reader-apps-shows-only-now-if-you = Widoczne tylko teraz. Jeśli je zgubisz, usuń aplikację do czytania i dodaj ją ponownie.

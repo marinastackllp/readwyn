@@ -25,6 +25,8 @@ pub struct WordsRequest {
 pub struct WordsReply {
     pub words: MyWords,
     pub dictionary_ready: bool,
+    /// `None`: the list did not load.
+    pub ready_dictionaries: Option<Vec<String>>,
 }
 
 /// An empty list tells nothing: a backend also lists each dictionary that it can download.
@@ -33,6 +35,14 @@ pub fn dictionary_ready(dictionaries: &[DictionaryInfo]) -> bool {
         || dictionaries
             .iter()
             .any(|d| d.state == DictionaryState::Ready)
+}
+
+pub fn ready_dictionaries(dictionaries: &[DictionaryInfo]) -> Vec<String> {
+    dictionaries
+        .iter()
+        .filter(|d| d.state == DictionaryState::Ready)
+        .map(|d| d.name.clone())
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -212,6 +222,7 @@ pub struct NotebookState {
     pub words_said: Option<(u64, String)>,
     pub said_turn: u64,
     pub no_dictionary: bool,
+    pub(crate) words_dictionaries: Option<Vec<String>>,
     pub(crate) words_asked: Asks,
     pub(crate) books_asked: Asks,
     pub(crate) selects_asked: Asks,
@@ -370,8 +381,18 @@ impl NotebookState {
         let applied = self.apply_words(asked, reply.words);
         if applied != WordsApplied::Stale {
             self.no_dictionary = !reply.dictionary_ready;
+            self.words_dictionaries = reply.ready_dictionaries;
         }
         applied
+    }
+
+    pub fn apply_polled_dictionaries(&mut self, ready: Vec<String>) -> bool {
+        if self.words.is_none() || self.words_dictionaries.as_ref() == Some(&ready) {
+            return false;
+        }
+        // Kept before the words load: a load that fails does not start again at each poll.
+        self.words_dictionaries = Some(ready);
+        true
     }
 
     pub fn no_entry_text(&self) -> &'static str {

@@ -254,6 +254,7 @@ dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
  "serde_json",
+ "tempfile",
  "ureq",
 ]
 

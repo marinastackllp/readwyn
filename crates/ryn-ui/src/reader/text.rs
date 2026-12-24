@@ -1086,7 +1086,10 @@ impl ReaderView {
     }
 
     fn layout_rows(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let less_motion = crate::a11y::less_motion(cx);
+        let fades = turn::less_motion_fades(
+            crate::a11y::less_motion(cx),
+            self.model.doc.settings.page_turn,
+        );
         let views: Vec<_> = ReadingView::ALL
             .into_iter()
             .map(|v| (v, v.label()))
@@ -1133,7 +1136,7 @@ impl ReaderView {
                 self.text_row(text!("reader-text-page-turn"), self.turn_select(cx))
                     .when(self.scrolls(), |row| row.opacity(0.42)),
             )
-            .when(less_motion && !self.scrolls(), |d| {
+            .when(fades && !self.scrolls(), |d| {
                 d.child(
                     div()
                         .debug_selector(|| "reader-less-motion-fades".into())

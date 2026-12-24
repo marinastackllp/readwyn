@@ -96,6 +96,8 @@ book-loading = 불러오는 중…
 book-back-library = 서재
 book-back-library-spoken = 서재로 돌아가기
 book-back-stats-spoken = 통계로 돌아가기
+book-back-series-spoken = 시리즈로 돌아가기
+book-back-library3d-spoken = 3D 서재로 돌아가기
 book-page-spoken = 책 페이지: { $book }
 book-page-spoken-status = { $book }, 상태 { $status }
 book-action-read-spoken = { $title } 읽기
@@ -347,6 +349,7 @@ book-restoring-highlight = 하이라이트 복원 중
 book-your-review = 내 리뷰
 book-spoilers = 스포일러 포함
 book-review-saving = 저장 중…
+book-review-not-saved = 내 리뷰가 아직 저장되지 않았습니다. { -brand-name }은 다시 시도합니다.
 book-review-saved = 입력하는 대로 저장됨
 
 book-share-review = 리뷰 공유…

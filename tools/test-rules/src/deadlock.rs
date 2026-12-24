@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+use std::io::Write as _;
 use std::sync::Once;
 use std::time::Duration;
 
@@ -20,13 +22,24 @@ fn watch() {
         if cycles.is_empty() {
             continue;
         }
-        eprintln!("deadlock check: {} cycles of locks", cycles.len());
+        let mut report = format!("deadlock check: {} cycles of locks\n", cycles.len());
         for (index, cycle) in cycles.iter().enumerate() {
-            eprintln!("cycle {index}:");
+            let _ = writeln!(report, "cycle {index}:");
             for thread in cycle {
-                eprintln!("thread {:?}:\n{:?}", thread.thread_id(), thread.backtrace());
+                let _ = writeln!(
+                    report,
+                    "thread {:?}:\n{:?}",
+                    thread.thread_id(),
+                    thread.backtrace()
+                );
             }
         }
+        // libtest captures `eprintln!` of this thread, and an abort loses the captured text.
+        let _ = std::io::stderr().write_all(report.as_bytes());
         std::process::abort();
     }
 }
+
+#[cfg(test)]
+#[path = "deadlock_tests.rs"]
+mod tests;

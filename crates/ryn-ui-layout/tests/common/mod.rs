@@ -24,6 +24,7 @@ pub use windows::*;
 
 pub type Shared<T> = Arc<Mutex<Vec<T>>>;
 pub type SlowCall = Arc<Mutex<Option<BackgroundExecutor>>>;
+pub type OnCall = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 
 fn wait_for_others(call: &SlowCall) {
     let executor = call.lock().unwrap().take();
@@ -199,11 +200,13 @@ pub struct Fake {
     pub opens: Arc<Mutex<usize>>,
     pub closes: Arc<Mutex<usize>>,
     pub closed_books: Shared<BookId>,
+    pub on_close: OnCall,
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
     pub progress_set: Shared<(BookId, f32)>,
     pub dictionaries: Vec<DictionaryInfo>,
+    pub next_dictionaries: Arc<Mutex<Option<Vec<DictionaryInfo>>>>,
     pub script_fonts: Arc<Mutex<Vec<ScriptFont>>>,
     pub series_page: SeriesPage,
     pub smart_preview: SmartPreview,
@@ -237,6 +240,7 @@ pub struct Fake {
     pub server: Option<ryn_api::ServerStatus>,
     pub accessibility: BookAccessibility,
     pub reader_apps: Arc<Mutex<Option<ryn_api::ReaderApps>>>,
+    pub reader_app_fails: Arc<Mutex<Option<String>>>,
     pub comic: Option<ComicBook>,
     pub positions: Arc<Mutex<Vec<ReadingPosition>>>,
     pub kept_page_starts: Shared<BookId>,
@@ -362,11 +366,13 @@ impl Fake {
             opens: Arc::new(Mutex::new(0)),
             closes: Arc::new(Mutex::new(0)),
             closed_books: Arc::default(),
+            on_close: Arc::default(),
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
             progress_set: Arc::default(),
             dictionaries: vec![],
+            next_dictionaries: Arc::default(),
             script_fonts: Arc::default(),
             series_page: SeriesPage::default(),
             smart_preview: SmartPreview::default(),
@@ -394,6 +400,7 @@ impl Fake {
             server: None,
             accessibility: BookAccessibility::default(),
             reader_apps: Arc::new(Mutex::new(None)),
+            reader_app_fails: Arc::default(),
             comic: None,
             page_failures: Arc::default(),
             page_calls: Arc::default(),
@@ -657,6 +664,9 @@ impl ryn_api::PartialBackend for Fake {
         name: &str,
         currently_reading: bool,
     ) -> ApiResult<ryn_api::NewReaderApp> {
+        if let Some(why) = self.reader_app_fails.lock().unwrap().clone() {
+            return Err(ApiError::other(why));
+        }
         let mut apps = self.reader_apps.lock().unwrap();
         let apps = apps.get_or_insert_with(Default::default);
         let app = ryn_api::ReaderApp {
@@ -1127,6 +1137,10 @@ impl ryn_api::PartialBackend for Fake {
     fn close_reader(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
         *self.closes.lock().unwrap() += 1;
         self.closed_books.lock().unwrap().push(book);
+        let on_close = self.on_close.lock().unwrap().take();
+        if let Some(on_close) = on_close {
+            on_close();
+        }
         Ok(())
     }
     fn reader_chapter(&self, _: &LibraryId, _: BookId, index: u32) -> ApiResult<RenderChapter> {
@@ -1174,7 +1188,8 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.lookup.clone())
     }
     fn dictionaries(&self) -> ApiResult<Vec<DictionaryInfo>> {
-        Ok(self.dictionaries.clone())
+        let next = self.next_dictionaries.lock().unwrap().clone();
+        Ok(next.unwrap_or_else(|| self.dictionaries.clone()))
     }
     fn download_dictionary(&self, _: &str) -> ApiResult<()> {
         Ok(())

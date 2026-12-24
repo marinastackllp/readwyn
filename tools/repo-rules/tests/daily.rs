@@ -1,4 +1,6 @@
-use ryn_repo_rules::daily::{self, ELSEWHERE};
+use ryn_repo_rules::crates::workspace;
+use ryn_repo_rules::daily::{self, ELSEWHERE, Entry};
+use ryn_repo_rules::modules::Package;
 use ryn_repo_rules::{members, read, root, toml_of, tracked_files};
 
 #[test]
@@ -58,18 +60,33 @@ fn each_test_that_checks_for_the_superuser_runs_as_a_normal_user() {
     let [filter] = filters[..] else {
         panic!("one script of the profile `container` runs the wrapper `normal-user`: {filters:?}")
     };
-    let names: Vec<String> = tracked_files(&root)
+    let files = tracked_files(&root);
+    let tests: Vec<Entry> = workspace(&root)
         .iter()
-        .filter(|f| f.ends_with(".rs") && (f.starts_with("crates/") || f.starts_with("tools/")))
-        .filter(|f| !f.starts_with("tools/repo-rules/"))
-        .flat_map(|f| daily::superuser_tests(f, &read(&root, f)))
+        .filter(|member| member.name != "ryn-repo-rules")
+        .flat_map(|member| {
+            let folder = format!("{}/", member.folder);
+            let files: Vec<String> = files
+                .iter()
+                .filter(|f| f.starts_with(&folder) && f.ends_with(".rs"))
+                .cloned()
+                .collect();
+            daily::superuser_entries(&Package {
+                name: &member.name,
+                folder: &member.folder,
+                manifest: &toml_of(&root, &format!("{}/Cargo.toml", member.folder)),
+                files: &files,
+                read: &|file| read(&root, file),
+            })
+        })
         .collect();
     assert!(
-        !names.is_empty(),
+        !tests.is_empty(),
         "no test of crates/ or tools/ checks for the superuser: daily::superuser_tests finds none"
     );
+    let names: Vec<String> = tests.iter().map(|test| test.name().to_owned()).collect();
     let mut faults = daily::superuser_faults(&container_parts(&root), &names);
-    faults.extend(daily::wrapper_faults(filter, &names));
+    faults.extend(daily::wrapper_faults(filter, &tests));
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
@@ -113,7 +130,7 @@ fn each_ignored_test_names_where_it_runs() {
         .filter(|f| !f.starts_with("tools/repo-rules/"))
     {
         let source = read(&root, f);
-        if !source.contains("ignore") || !source.contains("#[test]") {
+        if !source.contains("ignore") {
             continue;
         }
         let (ignored, found) = daily::ignore_faults(f, &source);

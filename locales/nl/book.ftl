@@ -96,6 +96,8 @@ book-loading = Laden…
 book-back-library = Bibliotheek
 book-back-library-spoken = Terug naar de bibliotheek
 book-back-stats-spoken = Terug naar Statistieken
+book-back-series-spoken = Terug naar de serie
+book-back-library3d-spoken = Terug naar de 3D-bibliotheek
 book-page-spoken = Het boekoverzicht van { $book }
 book-page-spoken-status = { $book }, status { $status }
 book-action-read-spoken = Lees { $title }
@@ -351,6 +353,7 @@ book-restoring-highlight = De markering wordt teruggezet
 book-your-review = Je recensie
 book-spoilers = Bevat spoilers
 book-review-saving = Bewaren…
+book-review-not-saved = Je recensie is nog niet bewaard. { -brand-name } probeert het opnieuw.
 book-review-saved = Bewaard terwijl je typt
 
 book-share-review = Deel recensie…

@@ -96,6 +96,8 @@ book-loading = 読み込み中…
 book-back-library = ライブラリ
 book-back-library-spoken = ライブラリに戻る
 book-back-stats-spoken = 統計に戻る
+book-back-series-spoken = シリーズに戻る
+book-back-library3d-spoken = 3Dライブラリに戻る
 book-page-spoken = { $book }のページ
 book-page-spoken-status = { $book }、ステータス：{ $status }
 book-action-read-spoken = { $title }を読む
@@ -347,6 +349,7 @@ book-restoring-highlight = ハイライトを復元中
 book-your-review = 自分のレビュー
 book-spoilers = ネタバレを含む
 book-review-saving = 保存中…
+book-review-not-saved = レビューはまだ保存されていません。{ -brand-name }が再試行します。
 book-review-saved = 入力すると自動で保存されます
 
 book-share-review = レビューを共有…

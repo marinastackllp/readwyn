@@ -235,6 +235,38 @@ fn the_offer_of_the_reader_goes_when_the_font_comes_from_another_window() {
 }
 
 #[test]
+fn the_offer_of_the_reader_says_why_the_download_failed() {
+    let _turn = in_english_for_tamil();
+    let mut cx = TestAppContext::single();
+    let chapter = chapter("吾輩は猫である。", 4, vec![]);
+    let mut book = reader_book("吾輩は猫である", &chapter, 0);
+    book.language = Some("ja".into());
+    let fake = middlemarch();
+    let shared = fake.script_fonts.clone();
+    *shared.lock().unwrap() = script_fonts(false);
+    let (_view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    let reason = "The download stopped: this computer could not reach the server.";
+    for font in shared.lock().unwrap().iter_mut() {
+        font.download = DictionaryState::Failed {
+            message: reason.to_owned(),
+        };
+    }
+    press_button(vcx, "Download");
+    settle(vcx);
+    let nodes = tree(vcx);
+    let offer = starting(&nodes, Role::Dialog, "This book is in Japanese.").expect("the offer");
+    let label = offer.label().unwrap_or_default();
+    assert!(label.ends_with(reason), "{label}");
+    assert!(vcx.debug_bounds("reader-script-offer-failed").is_some());
+    *shared.lock().unwrap() = script_fonts(true);
+    press_button(vcx, "Retry");
+    settle(vcx);
+    assert!(!offers_the_japanese_font(vcx), "the font is there");
+}
+
+#[test]
 fn the_offer_of_the_library_is_ready_when_the_font_comes_from_another_window() {
     let _turn = in_english_for_tamil();
     let mut cx = TestAppContext::single();

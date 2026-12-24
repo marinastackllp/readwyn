@@ -84,6 +84,7 @@ pub struct PollRequest {
     pub remote: bool,
     pub away: bool,
     pub asks: bool,
+    pub words: bool,
     pub library: Option<LibraryId>,
 }
 
@@ -94,6 +95,7 @@ pub struct ServerPoll {
     pub macs: Option<ConnectedMacs>,
     pub version: Option<SeenVersion>,
     pub refused: Vec<RefusedBook>,
+    pub dictionaries: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,6 +131,7 @@ pub struct PollFollowUp {
     pub version: VersionStep,
     pub connection: Option<ConnectionFollowUp>,
     pub show: Option<ShowRequest>,
+    pub load_words: bool,
     pub redraw: bool,
 }
 
@@ -248,6 +251,8 @@ impl ViewState {
             remote: connection.shows_another_mac(),
             away: connection.is_unreachable(),
             asks: !self.server.macs.requests.is_empty(),
+            words: self.screen == crate::state::Screen::Notebook
+                && self.notebook.view == crate::state::NotebookView::Words,
             library: self.library.current.clone(),
         }
     }
@@ -287,6 +292,7 @@ impl ViewState {
             macs,
             version,
             refused,
+            dictionaries,
         } = poll;
         let version = match version {
             Some(version) => {
@@ -316,6 +322,8 @@ impl ViewState {
             version,
             connection,
             show,
+            load_words: dictionaries
+                .is_some_and(|ready| self.notebook.apply_polled_dictionaries(ready)),
             redraw: status_changed || macs_changed,
         }
     }

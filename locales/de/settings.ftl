@@ -235,6 +235,7 @@ settings-ereaders-restore-sync-first = Erst synchronisieren, dann wiederherstell
 settings-ereaders-restore-now = Ohne Synchronisierung wiederherstellen
 settings-ereaders-restore-go = Wiederherstellen
 settings-ereaders-restored = Die Sicherung ({ $time }) ist auf { $device } wiederhergestellt. Die Sicherung ({ $new }) enthält, was die Wiederherstellung ersetzt hat: Stelle sie wieder her, um die Wiederherstellung rückgängig zu machen.
+settings-ereaders-restored-missing-files = Die Sicherung ({ $time }) ist auf { $device } wiederhergestellt.
 settings-ereaders-restored-nothing = { $device } hatte die Dateien der Sicherung ({ $time }) schon. Nichts hat sich geändert.
 
 settings-devices-app-server = { -brand-name }-Server
@@ -341,6 +342,14 @@ settings-reader-apps-cancel = Abbrechen
 settings-reader-apps-add-a-reader-app-2 = Lese-App hinzufügen
 settings-reader-apps-app-makes-user-name-password = { -brand-name } erstellt einen Benutzernamen und ein Passwort für eine Lese-App. Entferne die App hier, um ihren Zugriff sofort zu beenden.
 settings-reader-apps-catalogue-off-turn-share-reader = Der Katalog ist deaktiviert. Aktiviere zuerst „Mit Lese-Apps teilen“.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] Das Teilen ist pausiert: Dieser Mac ist in einem Netzwerk, in dem du nicht teilst. Um die Adresse zu erhalten, klicke auf „Fertig“ und dann auf „In diesem Netzwerk teilen“.
+   *[other] Das Teilen ist pausiert: Dieser Computer ist in einem Netzwerk, in dem du nicht teilst. Um die Adresse zu erhalten, klicke auf „Fertig“ und dann auf „In diesem Netzwerk teilen“.
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] Dieser Mac ist mit keinem Netzwerk verbunden. Verbinde ihn, um die Adresse zu erhalten.
+   *[other] Dieser Computer ist mit keinem Netzwerk verbunden. Verbinde ihn, um die Adresse zu erhalten.
+}
 settings-reader-apps-user-name = Benutzername
 settings-reader-apps-password = Passwort
 settings-reader-apps-shows-only-now-if-you = Wird nur jetzt angezeigt. Wenn du es verlierst, entferne die Lese-App und füge sie erneut hinzu.
