@@ -198,3 +198,22 @@ fn an_aside_that_is_not_a_footnote_stays_an_aside() {
     assert_eq!(rules(&built), 0);
     assert_eq!(aside.scale, 1.0);
 }
+
+#[test]
+fn a_note_with_the_attribute_hidden_prints_no_rule_and_takes_no_number() {
+    let built = chapter(
+        "<p>Text<a epub:type=\"noteref\" href=\"#n1\">1</a>.</p>\
+         <aside epub:type=\"footnote\" id=\"n1\" hidden=\"hidden\"><p>Note one.</p></aside>\
+         <p>More<a epub:type=\"noteref\" href=\"#n2\">2</a>.</p>\
+         <aside epub:type=\"footnote\" id=\"n2\" hidden=\"hidden\"><p>Note two.</p></aside>",
+    );
+    assert_eq!(rules(&built), 0, "{:?}", built.blocks);
+    assert_eq!(built.blocks.len(), 2, "{:?}", built.blocks);
+
+    let built = chapter(
+        "<aside epub:type=\"footnote\" hidden=\"hidden\"><p>Note one.</p></aside>\
+         <p>Text.</p><aside epub:type=\"footnote\"><p>Note two.</p></aside>",
+    );
+    assert_eq!(rules(&built), 1, "{:?}", built.blocks);
+    assert_eq!(block_with(&built, "Note two").marker.as_deref(), Some("1"));
+}

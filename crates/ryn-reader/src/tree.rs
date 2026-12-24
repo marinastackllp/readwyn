@@ -1083,7 +1083,7 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
-            if note {
+            if note && !hidden {
                 self.open_note(&mut frame, attrs, position);
             }
         } else {
