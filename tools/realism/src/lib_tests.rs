@@ -1,5 +1,7 @@
 use super::*;
 use serde_json::json;
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::net::TcpListener;
 
 fn answer(scores: [i64; 8], notes: &str) -> Value {
     let mut map = Map::new();
@@ -158,6 +160,82 @@ fn the_thumbnail_is_the_first_image_of_the_first_page() {
         json!({"query": {"pages": {"123": {"imageinfo": [{"thumburl": "https://x/y.jpg"}]}}}});
     assert_eq!(thumb_url(&reply).unwrap(), "https://x/y.jpg");
     assert!(thumb_url(&json!({"query": {"pages": {"-1": {"missing": ""}}}})).is_err());
+}
+
+fn two_references() -> Vec<Value> {
+    vec![
+        json!({"file": "ref-01.jpg", "commons_title": "one"}),
+        json!({"file": "ref-02.jpg", "commons_title": "two"}),
+    ]
+}
+
+#[test]
+fn a_sheet_without_each_reference_photograph_is_an_error_that_names_the_missing_ones() {
+    let refs = tempfile::tempdir().unwrap();
+    let (one, two) = (
+        refs.path().join("ref-01.jpg"),
+        refs.path().join("ref-02.jpg"),
+    );
+    std::fs::write(&one, "photo").unwrap();
+    let error = reference_photographs(&two_references(), refs.path()).unwrap_err();
+    assert!(error.contains("ref-02.jpg"), "{error}");
+    assert!(!error.contains("ref-01.jpg"), "{error}");
+    std::fs::write(&two, "photo").unwrap();
+    assert_eq!(
+        reference_photographs(&two_references(), refs.path()),
+        Ok(vec![one, two])
+    );
+}
+
+#[test]
+fn a_fetch_that_commons_limits_downloads_the_other_photographs_and_fails() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let thumbs = address.clone();
+    std::thread::spawn(move || {
+        for client in listener.incoming() {
+            let mut client = client.unwrap();
+            let request: Vec<String> = BufReader::new(&client)
+                .lines()
+                .map_while(std::io::Result::ok)
+                .take_while(|line| !line.is_empty())
+                .collect();
+            let path = request[0].split(' ').nth(1).unwrap();
+            let (status, body) = match path.strip_prefix("/query/") {
+                Some(title) => {
+                    let url = format!("{thumbs}/thumb/{title}");
+                    let page = json!({"imageinfo": [{"thumburl": url}]});
+                    (
+                        "200 OK",
+                        json!({"query": {"pages": {"1": page}}}).to_string(),
+                    )
+                }
+                None if path == "/thumb/one" => ("429 Too Many Requests", String::new()),
+                None => ("200 OK", "photo".to_owned()),
+            };
+            write!(
+                client,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+    });
+    let refs = tempfile::tempdir().unwrap();
+    let fetched = fetch_with(
+        &two_references(),
+        refs.path(),
+        |title| format!("{address}/query/{title}"),
+        |_| {},
+    );
+    assert!(!refs.path().join("ref-01.jpg").exists());
+    assert_eq!(
+        std::fs::read_to_string(refs.path().join("ref-02.jpg")).unwrap(),
+        "photo"
+    );
+    let error = fetched.unwrap_err();
+    assert!(error.contains("ref-01.jpg"), "{error}");
+    assert!(!error.contains("ref-02.jpg"), "{error}");
 }
 
 #[test]
