@@ -140,6 +140,25 @@ fn a_status_of_disk_arbitration_without_a_name_shows_its_number() {
     assert_eq!(super::da_status_name(0xC010), "0x0000c010");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_mount_point_that_a_link_reaches_has_its_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let run_media = dir.path().join("run-media");
+    std::fs::create_dir_all(run_media.join("KOBOeReader")).unwrap();
+    let media = dir.path().join("media");
+    std::os::unix::fs::symlink(&run_media, &media).unwrap();
+    let point = run_media.join("KOBOeReader").canonicalize().unwrap();
+    let mountinfo = format!(
+        "512 22 8:17 / {} rw,relatime shared:280 - vfat /dev/sdb1 rw\n",
+        point.display()
+    );
+    assert_eq!(
+        mount_source(mountinfo.as_bytes(), &media.join("KOBOeReader")),
+        Some("/dev/sdb1".to_owned())
+    );
+}
+
 #[test]
 fn a_mount_of_the_system_whose_name_is_not_utf_8_hides_no_other_mount() {
     let mut mountinfo = MOUNTINFO.as_bytes().to_vec();

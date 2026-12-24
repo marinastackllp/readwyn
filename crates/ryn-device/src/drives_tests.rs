@@ -63,3 +63,15 @@ fn a_device_drive_is_removable_or_a_fixed_drive_on_usb() {
     }
     assert_eq!(asked.get(), 2, "only a fixed drive is asked");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_volume_that_two_mount_roots_reach_through_a_link_is_one_volume() {
+    let dir = tempfile::tempdir().unwrap();
+    let run_media = dir.path().join("run-media");
+    std::fs::create_dir_all(run_media.join("KOBOeReader")).unwrap();
+    let media = dir.path().join("media");
+    std::os::unix::fs::symlink(&run_media, &media).unwrap();
+    let found = mounts(&[media.clone(), run_media]);
+    assert_eq!(found, [Mount::of_folder(media.join("KOBOeReader"))]);
+}

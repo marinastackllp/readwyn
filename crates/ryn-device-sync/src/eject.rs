@@ -182,6 +182,8 @@ fn output_of(program: &str, args: &[&std::ffi::OsStr], deadline: Duration) -> Re
 
 /// The last mount on a point is the one that shows.
 pub(crate) fn mount_source(mountinfo: &[u8], mount: &Path) -> Option<String> {
+    // The kernel writes the resolved path, and `/media` can be a link to `/run/media`.
+    let mount = std::fs::canonicalize(mount).unwrap_or_else(|_| mount.to_owned());
     let mount = mount.to_str()?;
     String::from_utf8_lossy(mountinfo)
         .lines()

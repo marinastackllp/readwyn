@@ -16,8 +16,11 @@ impl Mount {
 }
 
 pub fn mounts(mount_roots: &[PathBuf]) -> Vec<Mount> {
+    // `/media` can be a link to `/run/media`: both roots are then one folder.
+    let mut resolved = std::collections::HashSet::new();
     let found: Vec<Mount> = mount_roots
         .iter()
+        .filter(|root| resolved.insert(root.canonicalize().unwrap_or_else(|_| (*root).clone())))
         .filter_map(|root| std::fs::read_dir(root).ok())
         .flat_map(|entries| entries.filter_map(|e| e.ok()).map(|e| e.path()))
         .map(Mount::of_folder)
