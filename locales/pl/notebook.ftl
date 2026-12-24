@@ -99,6 +99,7 @@ notebook-all-words = { $count ->
 } · wszystkie biblioteki
 notebook-all-books = Wszystkie książki
 notebook-words-loading = Wczytywanie…
+notebook-words-not-loaded = Nie udało się wczytać słów
 notebook-no-words-yet = Nie ma jeszcze słów
 notebook-no-words-help = Przytrzymaj słowo w widoku czytania, aby sprawdzić je w słowniku, a potem zapisz je na liście „Moje słowa”.
 notebook-no-words-help-sync = Przytrzymaj słowo w widoku czytania, aby sprawdzić je w słowniku, a potem zapisz je na liście „Moje słowa”. Słowa zapisane na czytniku Kobo lub Kindle trafiają tu podczas synchronizacji: przejrzyj kierunek Urządzenie → { -brand-name } na ekranie „Synchronizacja”.

@@ -78,6 +78,7 @@ notebook-all-words = { $count ->
 } · 所有书库
 notebook-all-books = 所有图书
 notebook-words-loading = 正在加载…
+notebook-words-not-loaded = 无法加载词
 notebook-no-words-yet = 还没有词
 notebook-no-words-help = 在阅读器中按住一个词即可查询，然后将它保存到我的生词。
 notebook-no-words-help-sync = 在阅读器中按住一个词即可查询，然后将它保存到我的生词。在 Kobo 或 Kindle 上保存的词会随同步传入：请在同步页面上审阅“设备 → { -brand-name }”。

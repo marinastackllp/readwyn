@@ -92,6 +92,7 @@ notebook-all-words = { $count ->
 } · toutes les bibliothèques
 notebook-all-books = Tous les livres
 notebook-words-loading = Chargement…
+notebook-words-not-loaded = Impossible de charger les mots
 notebook-no-words-yet = Aucun mot pour l’instant
 notebook-no-words-help = Maintenez un mot dans le lecteur pour le chercher, puis enregistrez-le dans Mes mots.
 notebook-no-words-help-sync = Maintenez un mot dans le lecteur pour le chercher, puis enregistrez-le dans Mes mots. Les mots enregistrés sur votre Kobo ou votre Kindle arrivent avec une synchronisation : vérifiez Appareil → { -brand-name } sur la page Synchronisation.

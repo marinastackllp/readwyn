@@ -85,6 +85,7 @@ notebook-all-words = { $count ->
 } · alle Bibliotheken
 notebook-all-books = Alle Bücher
 notebook-words-loading = Wird geladen …
+notebook-words-not-loaded = Die Wörter konnten nicht geladen werden
 notebook-no-words-yet = Noch keine Wörter
 notebook-no-words-help = Halte ein Wort in der Leseansicht gedrückt, um es nachzuschlagen, und speichere es dann in „Meine Wörter“.
 notebook-no-words-help-sync = Halte ein Wort in der Leseansicht gedrückt, um es nachzuschlagen, und speichere es dann in „Meine Wörter“. Wörter, die du auf einem Kobo oder einem Kindle speicherst, kommen mit einer Synchronisierung hinzu: Prüfe „Gerät → { -brand-name }“ in der Ansicht „Synchronisierung“.

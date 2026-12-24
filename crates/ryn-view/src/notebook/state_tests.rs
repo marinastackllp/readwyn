@@ -902,3 +902,21 @@ fn a_library_whose_highlights_did_not_load_does_not_say_that_it_has_none() {
     assert_eq!(*state.notebook_books_load(), BooksLoad::Loaded);
     assert_eq!(state.notebook.books.len(), 1);
 }
+
+#[test]
+fn a_failed_first_load_of_the_words_keeps_its_reason_until_the_next_load() {
+    let mut state = NotebookState::default();
+    let first = state.words_request();
+    let second = state.words_request();
+    state.apply_words_failed(&first, "Late.");
+    assert_eq!(state.words_failed, None);
+    state.apply_words_failed(&second, "The iMac is away.");
+    assert_eq!(state.words_failed.as_deref(), Some("The iMac is away."));
+
+    let again = state.words_request();
+    assert_eq!(state.words_failed, None);
+    state.apply_words(&again, words(vec![], &[]));
+    let later = state.words_request();
+    state.apply_words_failed(&later, "The iMac is away.");
+    assert_eq!(state.words_failed, None, "the words that show stay");
+}

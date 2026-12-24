@@ -96,6 +96,7 @@ notebook-all-words = { $count ->
 } · tutte le biblioteche
 notebook-all-books = Tutti i libri
 notebook-words-loading = Caricamento…
+notebook-words-not-loaded = Impossibile caricare le parole
 notebook-no-words-yet = Ancora nessuna parola
 notebook-no-words-help = Tieni premuta una parola nel lettore per cercarla, poi salvala in Le mie parole.
 notebook-no-words-help-sync = Tieni premuta una parola nel lettore per cercarla, poi salvala in Le mie parole. Le parole salvate su un Kobo o un Kindle arrivano con una sincronizzazione: rivedi Dispositivo → { -brand-name } nella pagina Sincronizzazione.

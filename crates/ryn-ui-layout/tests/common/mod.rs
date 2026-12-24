@@ -274,6 +274,7 @@ pub struct Fake {
     pub delete_fails: Arc<Mutex<bool>>,
     pub book_fails: Arc<Mutex<bool>>,
     pub search_fails: Arc<Mutex<bool>>,
+    pub words_fail: Arc<Mutex<bool>>,
     pub slow_delete: SlowCall,
     pub slow_restore: SlowCall,
     pub saves_fail: Arc<Mutex<bool>>,
@@ -446,6 +447,7 @@ impl Fake {
             delete_fails: Arc::default(),
             book_fails: Arc::default(),
             search_fails: Arc::default(),
+            words_fail: Arc::default(),
             slow_delete: Arc::default(),
             slow_restore: Arc::default(),
             saves_fail: Arc::default(),
@@ -1461,6 +1463,9 @@ impl ryn_api::PartialBackend for Fake {
         Ok(folders.clone())
     }
     fn my_words(&self, _: Option<&WordBook>) -> ApiResult<MyWords> {
+        if *self.words_fail.lock().unwrap() {
+            return Err(ApiError::other("The other computer cannot be reached."));
+        }
         let removed = self.removed_words.lock().unwrap();
         let mut words = self.words.clone();
         let count = |words: &MyWords| words.groups.iter().map(|g| g.terms.len()).sum::<usize>();

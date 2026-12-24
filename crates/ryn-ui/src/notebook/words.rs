@@ -2,7 +2,7 @@ use gpui::AnyElement;
 use ryn_api::{SavedWord, WordGroup};
 use ryn_view::notebook as view;
 
-use crate::notebook::screen::{book_item, list_row, page_message};
+use crate::notebook::screen::{book_item, list_row, not_loaded, page_message};
 use crate::reader::EntryDrawer;
 use crate::window::prelude::*;
 
@@ -81,6 +81,10 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(words) = self.state.notebook.words.clone() else {
+            if let Some(reason) = self.state.notebook.words_failed.clone() {
+                let title = ryn_text::text!("notebook-words-not-loaded");
+                return not_loaded(t, title, reason, cx, |this, cx| this.load_words(cx));
+            }
             return ui::sm(t)
                 .child(ryn_text::text!("notebook-words-loading"))
                 .into_any_element();

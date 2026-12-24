@@ -222,6 +222,7 @@ pub struct NotebookState {
     pub view: NotebookView,
     pub counts: Option<NotebookCounts>,
     pub words: Option<MyWords>,
+    pub words_failed: Option<String>,
     pub words_book: Option<WordBook>,
     pub open_words: BTreeSet<String>,
     pub speaking_word: Option<String>,
@@ -339,6 +340,7 @@ impl NotebookState {
     }
 
     pub fn words_request(&mut self) -> WordsRequest {
+        self.words_failed = None;
         WordsRequest {
             only: self.words_book.clone(),
             query: self.words_query.clone(),
@@ -404,6 +406,12 @@ impl NotebookState {
             self.words_dictionaries = reply.ready_dictionaries;
         }
         applied
+    }
+
+    pub fn apply_words_failed(&mut self, asked: &WordsRequest, reason: &str) {
+        if self.words_asked.is_latest(asked.seq) && self.words.is_none() {
+            self.words_failed = Some(reason.to_owned());
+        }
     }
 
     pub fn apply_polled_dictionaries(&mut self, ready: Vec<String>) -> bool {

@@ -85,6 +85,7 @@ notebook-all-words = { $count ->
 } · every library
 notebook-all-books = All books
 notebook-words-loading = Loading…
+notebook-words-not-loaded = The words did not load
 notebook-no-words-yet = No words yet
 notebook-no-words-help = Hold a word in the reader to look it up, then save it to My Words.
 notebook-no-words-help-sync = Hold a word in the reader to look it up, then save it to My Words. Words saved on a Kobo or a Kindle come in with a sync: review Device → { -brand-name } on the Sync page.

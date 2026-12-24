@@ -103,7 +103,7 @@ impl LibraryWindow {
                 NotebookView::Highlights => {
                     matches!(self.state.notebook_books_load(), view::BooksLoad::Failed(_))
                 }
-                NotebookView::Words => false,
+                NotebookView::Words => self.state.notebook.words_failed.is_some(),
             };
         self.page(t)
             .child(toolbar)

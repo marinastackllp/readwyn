@@ -78,6 +78,7 @@ notebook-all-words = { $count ->
 } · 所有書庫
 notebook-all-books = 所有書籍
 notebook-words-loading = 正在載入⋯
+notebook-words-not-loaded = 無法載入字詞
 notebook-no-words-yet = 還沒有字詞
 notebook-no-words-help = 請在閱讀器中按住字詞來查詢，然後將它儲存到我的字詞。
 notebook-no-words-help-sync = 請在閱讀器中按住字詞來查詢，然後將它儲存到我的字詞。在 Kobo 或 Kindle 上儲存的字詞會透過同步匯入：請在同步頁面上檢閱裝置 → { -brand-name }。
