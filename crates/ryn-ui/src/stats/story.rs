@@ -612,7 +612,7 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    fn end_story(&mut self) {
+    pub(crate) fn end_story(&mut self) {
         self.state.stats.story = None;
         self.desk.story = StoryDesk::default();
     }

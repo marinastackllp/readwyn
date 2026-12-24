@@ -2269,6 +2269,43 @@ fn with_less_motion_the_shelf_card_holds_each_cover_and_the_name_of_the_month() 
 }
 
 #[test]
+fn a_book_file_that_opens_over_the_story_ends_the_story_and_its_music() {
+    let book = crate::reader_opened_file::fake(&[("home", "Home library")]);
+    let comic = Fake::new(Vec::new());
+    *comic.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
+        id: FileId(7),
+        copy: "/cache/opened-files/1/The Lantern Keeper.cbz".into(),
+        content: FileContent::Comic(ComicBook {
+            book: BookId(0),
+            ..crate::comic::comic(ReadingDirection::LeftToRight)
+        }),
+    }))));
+    for (mut fake, file) in [
+        (book, "/Downloads/Frankenstein.epub"),
+        (comic, "/Downloads/The Lantern Keeper.cbz"),
+    ] {
+        let mut cx = TestAppContext::single();
+        fake.libraries = vec![library("home", "Home library")];
+        fake.review = Some(review());
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+        update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
+        settle(vcx);
+        assert!(story_playing(&view, vcx));
+        update(&view, vcx, |v, _, cx| {
+            v.open_book_files(vec![file.into()], cx)
+        });
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            assert!(v.reader.is_some() || v.comic.is_some(), "{file} opens");
+            assert!(
+                v.state.stats.story.is_none(),
+                "{file}: the story and its music go on under the book"
+            );
+        });
+    }
+}
+
+#[test]
 fn a_full_row_of_finished_books_ends_at_the_edge() {
     for width in [1280., 1281., 1300., 1337.] {
         let mut cx = TestAppContext::single();
