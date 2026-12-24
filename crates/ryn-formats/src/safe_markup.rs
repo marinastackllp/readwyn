@@ -929,6 +929,8 @@ pub fn clean_document(src: &str, path: &str) -> String {
     // The count for each name, so that an end tag of a name that is not open does not search the
     // whole stack.
     let mut open: HashMap<String, usize> = HashMap::new();
+    // Whether each start tag without a slash is written: XHTML can give it an end tag.
+    let mut voids: HashMap<String, Vec<bool>> = HashMap::new();
     let mut removing: Option<usize> = None;
     let mut style: Option<PrefixedStyle> = None;
     while let Some(token) = tokens.next() {
@@ -964,6 +966,8 @@ pub fn clean_document(src: &str, path: &str) -> String {
                         name: local.clone(),
                         unwrapped: action == Action::Unwrap,
                     });
+                } else if !self_closing {
+                    voids.entry(local.clone()).or_default().push(false);
                 }
                 // After `<style/>`, an HTML parser reads the text of the page as CSS.
                 if action != Action::Keep || (self_closing && name.eq_ignore_ascii_case("style")) {
@@ -1001,6 +1005,11 @@ pub fn clean_document(src: &str, path: &str) -> String {
                 if local == "link" && had_href && !has_href {
                     continue;
                 }
+                if !self_closing
+                    && let Some(written) = voids.get_mut(&local).and_then(|v| v.last_mut())
+                {
+                    *written = true;
+                }
                 let out_tag = out.len();
                 if changed {
                     out.push_str(&tag);
@@ -1020,7 +1029,8 @@ pub fn clean_document(src: &str, path: &str) -> String {
             Token::End { name } => {
                 let local = local_name(name);
                 if open.get(&local).is_none_or(|&count| count == 0) {
-                    if removing.is_none() {
+                    let written = voids.get_mut(&local).and_then(Vec::pop).unwrap_or(true);
+                    if removing.is_none() && written {
                         out.push_str(raw);
                     }
                     continue;
