@@ -204,6 +204,7 @@ pub struct Fake {
     pub removals: Shared<(&'static str, Vec<BookId>)>,
     pub progress_set: Shared<(BookId, f32)>,
     pub dictionaries: Vec<DictionaryInfo>,
+    pub next_dictionaries: Arc<Mutex<Option<Vec<DictionaryInfo>>>>,
     pub script_fonts: Arc<Mutex<Vec<ScriptFont>>>,
     pub series_page: SeriesPage,
     pub smart_preview: SmartPreview,
@@ -367,6 +368,7 @@ impl Fake {
             removals: Arc::default(),
             progress_set: Arc::default(),
             dictionaries: vec![],
+            next_dictionaries: Arc::default(),
             script_fonts: Arc::default(),
             series_page: SeriesPage::default(),
             smart_preview: SmartPreview::default(),
@@ -1174,7 +1176,8 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.lookup.clone())
     }
     fn dictionaries(&self) -> ApiResult<Vec<DictionaryInfo>> {
-        Ok(self.dictionaries.clone())
+        let next = self.next_dictionaries.lock().unwrap().clone();
+        Ok(next.unwrap_or_else(|| self.dictionaries.clone()))
     }
     fn download_dictionary(&self, _: &str) -> ApiResult<()> {
         Ok(())

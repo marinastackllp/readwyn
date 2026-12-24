@@ -434,18 +434,6 @@ pub fn turn_on_more(mac: bool) -> Option<&'static str> {
     mac.then(|| text!("reader-lookup-turn-on-more"))
 }
 
-pub fn offer_busy(dictionaries: &[DictionaryInfo]) -> bool {
-    dictionaries
-        .iter()
-        .find(|d| d.downloadable)
-        .is_some_and(|d| {
-            matches!(
-                d.state,
-                DictionaryState::Downloading { .. } | DictionaryState::Finishing { .. }
-            )
-        })
-}
-
 pub fn speaking_text(voice: Option<&str>) -> String {
     match voice {
         Some(name) => text!("reader-lookup-speaking-voice", voice = name),
@@ -494,7 +482,7 @@ pub enum ChosenReading {
 pub enum OfferProgress {
     Idle,
     Ready,
-    Busy,
+    Waits,
 }
 
 impl ReaderModel {
@@ -642,10 +630,7 @@ impl ReaderModel {
         {
             return OfferProgress::Ready;
         }
-        if !offer_busy(&self.doc.dictionaries) && !self.doc.retry.goes_on() {
-            return OfferProgress::Idle;
-        }
-        OfferProgress::Busy
+        OfferProgress::Waits
     }
 
     pub fn no_dictionary(&self, system: &str, now: Timestamp) -> NoDictionary {

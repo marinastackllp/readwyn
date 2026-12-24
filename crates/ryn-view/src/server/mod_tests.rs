@@ -431,6 +431,7 @@ fn poll(version: Option<SeenVersion>) -> ServerPoll {
         macs: None,
         version,
         refused: Vec::new(),
+        dictionaries: None,
     }
 }
 
@@ -464,6 +465,7 @@ fn a_check_keeps_the_version_and_reloads_only_if_nothing_waits() {
             version: VersionStep::Ignore,
             connection: None,
             show: None,
+            load_words: false,
             redraw: false,
         }
     );
@@ -515,6 +517,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
             macs: None,
             version: None,
             refused: Vec::new(),
+            dictionaries: None,
         },
         false,
         started,
@@ -530,6 +533,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
                 open_pairing: false,
             }),
             show: Some(page),
+            load_words: false,
             redraw: true,
         }
     );
@@ -543,6 +547,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
             macs: None,
             version: None,
             refused: Vec::new(),
+            dictionaries: None,
         },
         false,
         started,

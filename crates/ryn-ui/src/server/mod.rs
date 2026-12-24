@@ -208,6 +208,9 @@ impl LibraryWindow {
                     if let Some(show) = &follow_up.show {
                         view.show_page(show, window, cx);
                     }
+                    if follow_up.load_words {
+                        view.load_words(cx);
+                    }
                     if follow_up.redraw {
                         cx.notify();
                     }

@@ -66,6 +66,7 @@ pub fn poll_server(backend: &dyn Backend, request: PollRequest) -> ServerPoll {
         remote,
         away,
         asks,
+        words,
         library,
     } = request;
     let connection = if check {
@@ -87,11 +88,16 @@ pub fn poll_server(backend: &dyn Backend, request: PollRequest) -> ServerPoll {
     } else {
         backend.version(library.as_ref()).ok()
     };
+    let dictionaries = words
+        .then(|| backend.dictionaries().ok())
+        .flatten()
+        .map(|list| crate::notebook::state::ready_dictionaries(&list));
     ServerPoll {
         connection: connection.ok(),
         status,
         macs,
         version: version.map(|v| (library, v)),
         refused,
+        dictionaries,
     }
 }
