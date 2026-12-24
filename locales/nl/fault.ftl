@@ -17,3 +17,4 @@ fault-network-portal = Het netwerk vraagt om in te loggen. Log in bij het netwer
 
 fault-device-gone = De verbinding met de e-⁠reader is verbroken. Sluit hem opnieuw aan en probeer het opnieuw.
 fault-device-read-only = De e-⁠reader is alleen-lezen, dus { -brand-name } kan er niets op bewaren. Maak de e-⁠reader beschrijfbaar en probeer het opnieuw.
+fault-device-unreadable = { -brand-name } kan de e-⁠reader niet lezen. Koppel hem los, sluit hem opnieuw aan en probeer het opnieuw.

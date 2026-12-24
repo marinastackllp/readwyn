@@ -21,7 +21,7 @@ use crate::layout::Layout;
 use crate::schema::{Part, Schema};
 pub use crate::send::DetailsChange;
 use crate::stops::{self, Step};
-use crate::{KoboDevice, KoboError, color, io_error};
+use crate::{KoboDevice, KoboError, color, io_error, write_error};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewBookmark {
@@ -1154,7 +1154,7 @@ impl KoboDevice {
         // SQLite does not sync the folder after it removes the journal: a power loss could bring
         // the journal back, and the next open would roll the sync back.
         let folder = self.mount.join(crate::files::FOLDER);
-        ryn_api::fs_temp::sync_folder_checked(&folder).map_err(crate::io_error(&folder))?;
+        ryn_api::fs_temp::sync_folder_checked(&folder).map_err(crate::write_error(&folder))?;
         checked
     }
 }
@@ -1272,7 +1272,7 @@ impl KoboDevice {
             match std::io::copy(&mut source_read, &mut out) {
                 Ok(_) => {}
                 Err(error) if source_read.failed => return Err(mac_error(&source)(error)),
-                Err(error) => return Err(io_error(&temp)(error)),
+                Err(error) => return Err(write_error(&temp)(error)),
             }
             drop(out);
             stops::reached(Step::RestoreCopied)?;
@@ -1319,11 +1319,11 @@ impl KoboDevice {
             match fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(io_error(&path)(error)),
+                Err(error) => return Err(write_error(&path)(error)),
             }
         }
         let folder = self.mount.join(crate::files::FOLDER);
-        ryn_api::fs_temp::sync_folder_checked(&folder).map_err(io_error(&folder))
+        ryn_api::fs_temp::sync_folder_checked(&folder).map_err(write_error(&folder))
     }
 }
 
@@ -1542,6 +1542,7 @@ fn copy_durably_from(
         Err(ryn_device::DeviceError::Io {
             path,
             source: error,
+            ..
         }) => Err(mac_error(&path)(error)),
         Err(error) => Err(KoboError::from(error)),
     }

@@ -13,7 +13,7 @@ use ryn_device::journal::{FileChange, temp_of};
 use serde_json::{Map, Value};
 use sha1::{Digest, Sha1};
 
-use crate::{Generation, KindleDevice, KindleError, header, io_error};
+use crate::{Generation, KindleDevice, KindleError, header, io_error, write_error};
 
 pub const FILE: &str = "system/collections.json";
 
@@ -314,7 +314,7 @@ impl KindleDevice {
         let new = edit(old.as_deref(), &edits, now.0).map_err(KindleError::Invalid)?;
         if old.is_none() {
             let folder = self.mount.join("system");
-            fs::create_dir_all(&folder).map_err(io_error(&folder))?;
+            fs::create_dir_all(&folder).map_err(write_error(&folder))?;
         }
         Ok(FileChange {
             path: FILE.to_owned(),

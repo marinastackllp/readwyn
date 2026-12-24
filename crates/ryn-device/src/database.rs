@@ -126,7 +126,8 @@ pub fn open_for_reading<E: ReadError>(
                 | OpenFlags::SQLITE_OPEN_URI
                 | OpenFlags::SQLITE_OPEN_NO_MUTEX
                 | flags,
-        )?;
+        )
+        .map_err(|error| refused_read(database).unwrap_or_else(|| E::from(error)))?;
         return Ok(ReadConnection { conn, _copy: None });
     }
     let copied = DatabaseCopy::of(
@@ -138,6 +139,14 @@ pub fn open_for_reading<E: ReadError>(
         return Err(E::refused());
     }
     copied.open()
+}
+
+/// SQLite gives the same error for a file that the system does not let it read and for a file that
+/// is gone.
+fn refused_read<E: ReadError>(database: &Path) -> Option<E> {
+    let error = crate::files::open_device_file(database).err()?;
+    (error.kind() == io::ErrorKind::PermissionDenied)
+        .then(|| E::from(crate::io_error(database)(error)))
 }
 
 /// A copy takes the files in this order. SQLite writes the old content of a page to the `-journal`

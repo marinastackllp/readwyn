@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags};
+use ryn_api::fault::Access;
 use ryn_api::{AnnotationKind, Timestamp};
 use ryn_device::calibre::{
     CalibreEntry, CalibreIndex, read_calibre_list, read_calibre_list_checked,
@@ -40,7 +41,11 @@ pub const DEVICE_KIND: &str = "kobo";
 #[derive(Debug, thiserror::Error)]
 pub enum KoboError {
     #[error("{path}: {source}")]
-    Io { path: PathBuf, source: io::Error },
+    Io {
+        path: PathBuf,
+        source: io::Error,
+        access: Access,
+    },
     /// The text of SQLite is not shown: it can hold a statement, a line break, or bytes of the
     /// device.
     #[error("{}", database_text())]
@@ -56,7 +61,9 @@ pub enum KoboError {
 impl KoboError {
     pub fn fault(&self) -> Option<ryn_api::fault::Fault> {
         match self {
-            KoboError::Io { source, .. } => ryn_api::fault::Fault::of_device_io(source),
+            KoboError::Io { source, access, .. } => {
+                ryn_api::fault::Fault::of_device_io(source, *access)
+            }
             KoboError::AfterCommit(inner) => inner.fault(),
             KoboError::Database(rusqlite::Error::SqliteFailure(error, _)) => {
                 use rusqlite::ErrorCode;
@@ -123,17 +130,27 @@ impl ryn_device::database::ReadError for KoboError {
 impl From<DeviceError> for KoboError {
     fn from(error: DeviceError) -> KoboError {
         match error {
-            DeviceError::Io { path, source } => KoboError::Io { path, source },
+            DeviceError::Io {
+                path,
+                source,
+                access,
+            } => KoboError::Io {
+                path,
+                source,
+                access,
+            },
             DeviceError::Invalid(reason) => KoboError::Invalid(reason),
         }
     }
 }
 
+/// For a read of the e-reader. For a write, use [`write_error`].
 pub fn io_error(path: &Path) -> impl FnOnce(io::Error) -> KoboError + '_ {
-    move |source| KoboError::Io {
-        path: path.to_owned(),
-        source,
-    }
+    move |source| ryn_device::io_error(path)(source).into()
+}
+
+pub fn write_error(path: &Path) -> impl FnOnce(io::Error) -> KoboError + '_ {
+    move |source| ryn_device::write_error(path)(source).into()
 }
 
 fn opened<T>(
@@ -660,7 +677,7 @@ impl KoboDevice {
         }
         let _write = ryn_device::facts::begin_write(&self.mount);
         if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(io_error(parent))?;
+            fs::create_dir_all(parent).map_err(write_error(parent))?;
         }
         let temp = ryn_device::files::temp_file_of(&target);
         ryn_device::files::write_through(&temp, &target, |out| {
@@ -689,7 +706,7 @@ impl KoboDevice {
         }
         let _write = ryn_device::facts::begin_write(&self.mount);
         let parent = target.parent().expect("a device path is below the mount");
-        fs::create_dir_all(parent).map_err(io_error(parent))?;
+        fs::create_dir_all(parent).map_err(write_error(parent))?;
         let temp = ryn_device::files::temp_file_of(&target);
         ryn_device::files::write_through(&temp, &target, |out| {
             io::copy(&mut input, out).map(|_| ())

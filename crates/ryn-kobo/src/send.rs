@@ -19,7 +19,7 @@ use crate::layout::Layout;
 use crate::schema::Schema;
 use crate::stops::{self, Step};
 use crate::write::{Deadline, DeviceWrite, pages_check};
-use crate::{KoboDevice, KoboError, io_error};
+use crate::{KoboDevice, KoboError, io_error, write_error};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DetailsChange {
@@ -201,7 +201,8 @@ fn entries<R: Read + std::io::Seek>(reader: R) -> std::io::Result<Option<Entries
     fn fault(error: zip::result::ZipError) -> std::io::Result<()> {
         match error {
             zip::result::ZipError::Io(error)
-                if ryn_api::fault::Fault::of_device_io(&error).is_some() =>
+                if ryn_api::fault::Fault::of_device_io(&error, ryn_api::fault::Access::Read)
+                    .is_some() =>
             {
                 Err(error)
             }
@@ -428,7 +429,7 @@ impl KoboDevice {
             // The new file is whole on the disk before its row changes.
             out.write_all(bytes)
                 .and_then(|()| out.sync_all())
-                .map_err(ryn_device::io_error(&temp))
+                .map_err(ryn_device::write_error(&temp))
         });
         let filled = filled
             .map_err(KoboError::from)
@@ -448,7 +449,7 @@ impl KoboDevice {
             }
         };
         let renamed = stops::reached(Step::SendRowWritten)
-            .and_then(|()| fs::rename(&temp, &target).map_err(io_error(&target)));
+            .and_then(|()| fs::rename(&temp, &target).map_err(write_error(&target)));
         if let Err(error) = renamed {
             let _ = fs::remove_file(&temp);
             self.restore(&report.backup)?;

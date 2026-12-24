@@ -17,3 +17,4 @@ fault-network-portal = 此网络要求登录。请在浏览器中登录该网络
 
 fault-device-gone = 电子阅读器已断开连接。请重新连接，然后重试。
 fault-device-read-only = 电子阅读器为只读，因此 { -brand-name } 无法在其上保存。请将电子阅读器设为可写，然后重试。
+fault-device-unreadable = { -brand-name } 无法读取电子阅读器。请断开连接，重新连接，然后重试。

@@ -92,10 +92,7 @@ impl KindleDevice {
     pub fn read_words(&self) -> Result<Option<Vec<DeviceWord>>, KindleError> {
         // Check the links on the real path of the mount: a linked folder above the device (`/var`
         // on macOS) is no link of the device.
-        let mount = std::fs::canonicalize(&self.mount).map_err(|source| KindleError::Io {
-            path: self.mount.clone(),
-            source,
-        })?;
+        let mount = std::fs::canonicalize(&self.mount).map_err(crate::io_error(&self.mount))?;
         let Some(path) = ryn_device::files::database_file(&mount, VOCAB_DB)? else {
             return Ok(None);
         };

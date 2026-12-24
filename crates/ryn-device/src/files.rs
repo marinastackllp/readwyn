@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::{DeviceError, io_error, nfc};
+use crate::{DeviceError, io_error, nfc, write_error};
 
 pub fn read_device_file(path: &Path, limit: u64) -> Option<Vec<u8>> {
     read_device_file_checked(path, limit).ok().flatten()
@@ -63,7 +63,11 @@ pub fn read_device_file_with_time_checked(
     let file = match open_device_file(path) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) if ryn_api::fault::Fault::of_device_io(&e).is_some() => return Err(e),
+        Err(e)
+            if ryn_api::fault::Fault::of_device_io(&e, ryn_api::fault::Access::Read).is_some() =>
+        {
+            return Err(e);
+        }
         Err(_) => return Ok(None),
     };
     let meta = file.metadata()?;
@@ -200,13 +204,13 @@ pub fn new_temp_file(path: &Path) -> Result<fs::File, DeviceError> {
     match fs::remove_file(path) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(io_error(path)(e)),
+        Err(e) => return Err(write_error(path)(e)),
     }
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(path)
-        .map_err(io_error(path))
+        .map_err(write_error(path))
 }
 
 /// [`sweep_temps`] tells the file of a stopped write from the file of a write that runs by the ID
@@ -322,7 +326,7 @@ pub fn write_through(
         sweep_once(folder);
     }
     let result = new_temp_file(temp).and_then(|mut file| {
-        write(&mut file).map_err(io_error(temp))?;
+        write(&mut file).map_err(write_error(temp))?;
         drop(file);
         commit(temp, target)
     });
@@ -337,8 +341,8 @@ pub fn commit(temp: &Path, target: &Path) -> Result<(), DeviceError> {
     options.write(true);
     ryn_api::fs_open::open(&options, temp)
         .and_then(|file| file.sync_all())
-        .map_err(io_error(temp))?;
-    fs::rename(temp, target).map_err(io_error(target))?;
+        .map_err(write_error(temp))?;
+    fs::rename(temp, target).map_err(write_error(target))?;
     sync_renamed(target)
 }
 
@@ -350,9 +354,9 @@ pub fn sync_renamed(target: &Path) -> Result<(), DeviceError> {
     options.write(true);
     ryn_api::fs_open::open(&options, target)
         .and_then(|file| file.sync_all())
-        .map_err(io_error(target))?;
+        .map_err(write_error(target))?;
     if let Some(parent) = target.parent() {
-        ryn_api::fs_temp::sync_folder_checked(parent).map_err(io_error(parent))?;
+        ryn_api::fs_temp::sync_folder_checked(parent).map_err(write_error(parent))?;
     }
     Ok(())
 }
@@ -403,7 +407,7 @@ pub fn device_fault(
     use ryn_api::fault::Fault;
     if !matches!(
         fault,
-        Fault::DeviceGone | Fault::DeviceReadOnly | Fault::DiskError
+        Fault::DeviceGone | Fault::DeviceReadOnly | Fault::DeviceUnreadable | Fault::DiskError
     ) {
         return fault;
     }
@@ -412,6 +416,7 @@ pub fn device_fault(
         Some(Fault::NoAccess | Fault::ReadOnly) if fs::read_dir(mount).is_err() => {
             Fault::DeviceGone
         }
+        _ if fault == Fault::DeviceUnreadable => Fault::DeviceUnreadable,
         Some(Fault::NoAccess | Fault::ReadOnly) => Fault::DeviceReadOnly,
         Some(other) => other,
         None if fault == Fault::DiskError => Fault::DiskError,

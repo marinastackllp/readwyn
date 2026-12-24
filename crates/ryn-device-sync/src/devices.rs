@@ -352,7 +352,11 @@ impl DeviceSync<'_> {
             let meta = match std::fs::metadata(&file) {
                 Ok(meta) => meta,
                 Err(error) if checked && error.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(fault(ryn_api::fault::device_io_error(&file, &error)));
+                    return Err(fault(ryn_api::fault::device_io_error(
+                        &file,
+                        &error,
+                        ryn_api::fault::Access::Read,
+                    )));
                 }
                 Err(_) => continue,
             };

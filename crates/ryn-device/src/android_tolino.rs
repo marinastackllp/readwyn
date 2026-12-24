@@ -172,7 +172,7 @@ impl AndroidTolino {
         let parent = target
             .parent()
             .expect("a book path has the folder Books above its file");
-        std::fs::create_dir_all(parent).map_err(crate::io_error(parent))?;
+        std::fs::create_dir_all(parent).map_err(crate::write_error(parent))?;
         let temp = crate::files::temp_file_of(&target);
         crate::files::write_through(&temp, &target, |file| {
             std::io::Write::write_all(file, bytes)
@@ -189,7 +189,7 @@ impl AndroidTolino {
             return Ok(false);
         }
         let _write = crate::facts::begin_write(&self.mount);
-        ryn_api::fs_temp::remove(&file).map_err(crate::io_error(&file))?;
+        ryn_api::fs_temp::remove(&file).map_err(crate::write_error(&file))?;
         Ok(true)
     }
 }

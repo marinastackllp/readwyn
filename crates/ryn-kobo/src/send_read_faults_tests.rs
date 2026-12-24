@@ -37,7 +37,7 @@ fn a_disk_error_in_the_read_of_an_entry_is_an_error() {
     });
     let error = read.unwrap_err();
     assert!(
-        ryn_api::fault::Fault::of_device_io(&error).is_some(),
+        ryn_api::fault::Fault::of_device_io(&error, ryn_api::fault::Access::Read).is_some(),
         "{error}"
     );
     assert!(entries(Cursor::new(epub)).unwrap().is_some());
@@ -154,4 +154,26 @@ fn a_new_title_stays_out_while_a_folder_that_can_hold_a_new_book_does_not_read()
     assert_eq!(fs::read(device.database()).unwrap(), before);
     assert!(send().unwrap());
     assert_eq!(fs::read(device.mount.join(path)).unwrap(), second);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_database_that_the_system_does_not_let_the_app_read_is_a_refused_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let dune = KoboBook::new("Books/Herbert - Dune.kepub.epub", "Dune", "Herbert");
+    write_device(&root.path().join("KOBOeReader"), &[dune]);
+    let device = crate::detect(root.path()).remove(0);
+    let database = device.database();
+    fs::set_permissions(&database, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read(&database).is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who reads a file without permission");
+        return;
+    }
+    let error = device.list_books().unwrap_err();
+    assert_eq!(
+        error.fault(),
+        Some(ryn_api::fault::Fault::DeviceUnreadable),
+        "{error}"
+    );
 }

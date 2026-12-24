@@ -84,7 +84,9 @@ fn skippable(error: impl Into<ImportError>) -> Result<(), ImportError> {
 impl From<DeviceError> for ImportError {
     fn from(error: DeviceError) -> ImportError {
         match error {
-            DeviceError::Io { path, source } => ImportError::Store(StoreError::Io { path, source }),
+            DeviceError::Io { path, source, .. } => {
+                ImportError::Store(StoreError::Io { path, source })
+            }
             DeviceError::Invalid(reason) => ImportError::Copy(reason),
         }
     }

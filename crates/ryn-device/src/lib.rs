@@ -5,6 +5,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use ryn_api::fault::Access;
 use ryn_api::{
     AnnotationAnchor, AnnotationContext, AnnotationKind, AnnotationLocation, HighlightColor,
     Timestamp,
@@ -62,7 +63,11 @@ pub const CARD_PREFIX: &str = "file:///mnt/sd/";
 #[derive(Debug, thiserror::Error)]
 pub enum DeviceError {
     #[error("{path}: {source}")]
-    Io { path: PathBuf, source: io::Error },
+    Io {
+        path: PathBuf,
+        source: io::Error,
+        access: Access,
+    },
     #[error("{0}")]
     Invalid(String),
 }
@@ -70,16 +75,28 @@ pub enum DeviceError {
 impl DeviceError {
     pub fn fault(&self) -> Option<ryn_api::fault::Fault> {
         match self {
-            DeviceError::Io { source, .. } => ryn_api::fault::Fault::of_device_io(source),
+            DeviceError::Io { source, access, .. } => {
+                ryn_api::fault::Fault::of_device_io(source, *access)
+            }
             _ => None,
         }
     }
 }
 
+/// For a read of the e-reader. For a write, use [`write_error`].
 pub fn io_error(path: &Path) -> impl FnOnce(io::Error) -> DeviceError + '_ {
+    access_error(path, Access::Read)
+}
+
+pub fn write_error(path: &Path) -> impl FnOnce(io::Error) -> DeviceError + '_ {
+    access_error(path, Access::Write)
+}
+
+fn access_error(path: &Path, access: Access) -> impl FnOnce(io::Error) -> DeviceError + '_ {
     move |source| DeviceError::Io {
         path: path.to_owned(),
         source,
+        access,
     }
 }
 

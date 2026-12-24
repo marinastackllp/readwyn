@@ -17,3 +17,4 @@ fault-network-portal = Le réseau demande une connexion. Connectez-vous au rése
 
 fault-device-gone = La liseuse a été déconnectée. Rebranchez-la, puis réessayez.
 fault-device-read-only = La liseuse est en lecture seule : { -brand-name } ne peut donc pas y enregistrer. Rendez la liseuse accessible en écriture, puis réessayez.
+fault-device-unreadable = { -brand-name } ne peut pas lire la liseuse. Débranchez-la, rebranchez-la, puis réessayez.

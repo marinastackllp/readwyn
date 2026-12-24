@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ryn_api::fault::Access;
 use ryn_api::{AnnotationKind, DeviceFeature, Timestamp, UnavailableFeature};
 use ryn_device::calibre::{CalibreEntry, CalibreIndex};
 use ryn_device::files::{Beside, FatFolders, FileFinder, Owner};
@@ -35,6 +36,7 @@ pub enum KindleError {
     Io {
         path: PathBuf,
         source: std::io::Error,
+        access: Access,
     },
     #[error("{0}")]
     Invalid(String),
@@ -47,7 +49,9 @@ pub enum KindleError {
 impl KindleError {
     pub fn fault(&self) -> Option<ryn_api::fault::Fault> {
         match self {
-            KindleError::Io { source, .. } => ryn_api::fault::Fault::of_device_io(source),
+            KindleError::Io { source, access, .. } => {
+                ryn_api::fault::Fault::of_device_io(source, *access)
+            }
             KindleError::Database(rusqlite::Error::SqliteFailure(error, _)) => {
                 use rusqlite::ErrorCode;
                 use ryn_api::fault::Fault;
@@ -101,17 +105,27 @@ impl ryn_device::database::ReadError for KindleError {
 impl From<DeviceError> for KindleError {
     fn from(error: DeviceError) -> KindleError {
         match error {
-            DeviceError::Io { path, source } => KindleError::Io { path, source },
+            DeviceError::Io {
+                path,
+                source,
+                access,
+            } => KindleError::Io {
+                path,
+                source,
+                access,
+            },
             DeviceError::Invalid(reason) => KindleError::Invalid(reason),
         }
     }
 }
 
+/// For a read of the e-reader. For a write, use [`write_error`].
 fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> KindleError + '_ {
-    move |source| KindleError::Io {
-        path: path.to_owned(),
-        source,
-    }
+    move |source| ryn_device::io_error(path)(source).into()
+}
+
+fn write_error(path: &Path) -> impl FnOnce(std::io::Error) -> KindleError + '_ {
+    move |source| ryn_device::write_error(path)(source).into()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,7 +210,7 @@ pub(crate) fn is_regular_file(path: &Path) -> bool {
 pub(crate) fn no_data<T>(error: std::io::Error) -> std::io::Result<Option<T>> {
     match error.kind() {
         std::io::ErrorKind::NotFound | std::io::ErrorKind::UnexpectedEof => Ok(None),
-        _ if ryn_api::fault::Fault::of_device_io(&error).is_some() => Err(error),
+        _ if ryn_api::fault::Fault::of_device_io(&error, Access::Read).is_some() => Err(error),
         _ => Ok(None),
     }
 }
@@ -1099,7 +1113,7 @@ impl KindleDevice {
         }
         let _write = ryn_device::facts::begin_write(&self.mount);
         let parent = target.parent().expect("a device path is below the mount");
-        fs::create_dir_all(parent).map_err(io_error(parent))?;
+        fs::create_dir_all(parent).map_err(write_error(parent))?;
         let temp = ryn_device::files::temp_file_of(&target);
         ryn_device::files::write_through(&temp, &target, |file| {
             std::io::Write::write_all(file, bytes)

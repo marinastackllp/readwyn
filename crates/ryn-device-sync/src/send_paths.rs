@@ -60,7 +60,9 @@ fn own_file(
 }
 
 fn same_bytes(file: &Path, bytes: &[u8]) -> ApiResult<bool> {
-    same_bytes_of(file, bytes).map_err(|error| ryn_api::fault::device_io_error(file, &error))
+    same_bytes_of(file, bytes).map_err(|error| {
+        ryn_api::fault::device_io_error(file, &error, ryn_api::fault::Access::Read)
+    })
 }
 
 fn same_bytes_of(file: &Path, bytes: &[u8]) -> std::io::Result<bool> {
@@ -79,7 +81,9 @@ fn same_bytes_of(file: &Path, bytes: &[u8]) -> std::io::Result<bool> {
 fn same_file(file: &Path, source: &Path) -> ApiResult<bool> {
     use std::io::Read;
     let mac = |error: std::io::Error| ryn_api::fault::io_error(source, &error);
-    let device = |error: std::io::Error| ryn_api::fault::device_io_error(file, &error);
+    let device = |error: std::io::Error| {
+        ryn_api::fault::device_io_error(file, &error, ryn_api::fault::Access::Read)
+    };
     let size = std::fs::metadata(source).map_err(mac)?.len();
     match std::fs::symlink_metadata(file) {
         Ok(meta) if meta.is_file() && meta.len() == size => {}
