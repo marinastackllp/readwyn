@@ -470,6 +470,12 @@ pub struct Page {
 }
 
 impl Page {
+    fn shows_text(&self, offset: u32) -> bool {
+        let mut fragments = self.lines.iter().flat_map(|l| &l.fragments);
+        (self.start..self.end).contains(&offset)
+            && fragments.any(|f| f.start <= offset && offset < f.end())
+    }
+
     fn is_empty(&self) -> bool {
         self.lines.is_empty() && self.images.is_empty() && self.rules.is_empty()
     }
@@ -484,14 +490,11 @@ pub struct ChapterLayout {
 fn pages_have(pages: &[Arc<Page>], need: Need) -> bool {
     match need {
         Need::Pages(n) => pages.len() >= n,
-        Need::Offset(offset) => pages.last().is_some_and(|page| {
-            page.lines
-                .iter()
-                .flat_map(|l| &l.fragments)
-                .map(Fragment::end)
-                .chain(page.images.iter().map(|i| i.offset))
-                .any(|end| end > offset)
-        }),
+        Need::Offset(offset) => {
+            // The first cell of a table row can go on after a page that ends in the second cell.
+            pages.last().is_some_and(|page| page.start > offset)
+                || pages.iter().rev().any(|page| page.shows_text(offset))
+        }
         Need::All => false,
     }
 }
@@ -502,23 +505,45 @@ impl ChapterLayout {
     }
 
     pub fn page_for_offset(&self, offset: u32) -> usize {
-        page_holding(self.pages.iter().map(|p| p.start), offset)
+        let after = page_holding(self.pages.iter().map(|p| p.start), offset);
+        let reached = self.pages.get(after).map_or(0, |p| p.start);
+        if reached == offset {
+            return after;
+        }
+        // In a table row that is taller than a page, the first cell goes on after the page on which
+        // the second cell starts.
+        let nearest = |page: &Page| {
+            let fragments = page.lines.iter().flat_map(|l| &l.fragments);
+            let places = fragments
+                .map(|f| f.start)
+                .chain(page.images.iter().map(|i| i.offset));
+            let before = places.filter(|place| *place <= offset);
+            before.max().unwrap_or(page.start).max(page.start)
+        };
+        let starts = self.pages.iter().map(|page| {
+            if page.start < offset && page.end > reached {
+                nearest(page)
+            } else {
+                page.start
+            }
+        });
+        page_holding(starts, offset)
     }
 }
 
 /// Two pages start at one offset if the first has no text (a page of pictures): the place of that
 /// offset is the first of them.
 pub fn page_holding(starts: impl Iterator<Item = u32>, offset: u32) -> usize {
-    let mut before = None;
+    let mut before = (0, 0);
     for (index, start) in starts.enumerate() {
         if start == offset {
             return index;
         }
-        if start < offset {
-            before = Some(index);
+        if start < offset && start >= before.0 {
+            before = (start, index);
         }
     }
-    before.unwrap_or(0)
+    before.1
 }
 
 enum Token {

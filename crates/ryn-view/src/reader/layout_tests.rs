@@ -674,6 +674,69 @@ fn a_table_row_taller_than_a_page_continues_on_the_next_pages() {
 }
 
 #[test]
+fn a_place_in_the_second_column_of_a_tall_row_opens_the_page_that_shows_it() {
+    let long = vec!["word word word word"; 20].join(" ");
+    let layout = paginate(
+        &chapter(vec![table(&[long.as_str(), "short cell"])]),
+        &config(),
+        &FakeMeasure,
+    );
+    let second = long.chars().count() as u32 + 1;
+    assert!(layout.pages.len() >= 5, "{} pages", layout.pages.len());
+    assert_eq!(layout.page_for_offset(second), 0, "its first word");
+    assert_eq!(layout.page_for_offset(second + 5), 0, "the space");
+    assert_eq!(layout.page_for_offset(second + 8), 0, "inside a word");
+    for (index, page) in layout.pages.iter().enumerate() {
+        for f in page.lines.iter().flat_map(|l| &l.fragments) {
+            assert_eq!(layout.page_for_offset(f.start), index, "{f:?}");
+        }
+    }
+}
+
+#[test]
+fn a_picture_after_a_tall_row_opens_its_page() {
+    let long = vec!["word word word word"; 20].join(" ");
+    let offset = long.chars().count() as u32 + 11;
+    for height in [30, 300] {
+        let picture = RenderBlock::Image(ImageBlock {
+            path: "plate.jpg".into(),
+            width: Some(40),
+            height: Some(height),
+            offset,
+            ..ImageBlock::default()
+        });
+        let layout = paginate(
+            &chapter(vec![table(&[long.as_str(), "short cell"]), picture]),
+            &config(),
+            &FakeMeasure,
+        );
+        let shown = layout.pages.iter().position(|p| !p.images.is_empty());
+        assert_eq!(Some(layout.page_for_offset(offset)), shown);
+    }
+}
+
+#[test]
+fn a_layout_in_part_reaches_the_rest_of_the_first_column() {
+    let long = ["word"; 5].join(" ");
+    let row = table(&[long.as_str(), "short cell"]);
+    let after = (0..40).map(|i| RenderBlock::Text(paragraph("word word", 100 + i * 10)));
+    let chapter = std::sync::Arc::new(chapter([row].into_iter().chain(after).collect()));
+    let full = paginate(&chapter, &config(), &FakeMeasure);
+    assert!(full.page_for_offset(long.len() as u32 - 1) > 0);
+    for offset in 0..long.len() as u32 {
+        let mut paginator = Paginator::new(chapter.clone(), config());
+        paginator.advance(&FakeMeasure, Need::Offset(offset), None);
+        let part = paginator.layout();
+        assert!(!part.complete);
+        assert_eq!(
+            part.page_for_offset(offset),
+            full.page_for_offset(offset),
+            "{offset}"
+        );
+    }
+}
+
+#[test]
 fn a_broken_word_of_a_cell_does_not_go_on_in_another_cell() {
     let left = format!("Monday {}", ["unaccountableness"; 12].join(" "));
     let right = format!("Friday {}", ["incomprehensibility"; 12].join(" "));
