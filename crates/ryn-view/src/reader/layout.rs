@@ -432,7 +432,6 @@ pub struct PlacedImage {
 }
 
 impl PlacedImage {
-    /// A screen reader skips it.
     pub fn is_decoration(&self) -> bool {
         self.alt.as_deref().is_some_and(|alt| alt.trim().is_empty())
     }

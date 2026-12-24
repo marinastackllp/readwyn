@@ -302,8 +302,8 @@ impl Column<'_> {
             .any(|top| -0.5 <= top && top < height)
     }
 
-    /// Each line whose middle is in the view, to the start of the line after it. Two cells of a
-    /// table stand side by side, also over two pages, so the lines that show are not one range.
+    /// Each line whose middle is in the view, to the start of the next line. Cells of a table stand
+    /// side by side, also over two pages, so these lines are not one range.
     pub fn lines_in_view(&self, place: Place, height: f32) -> Vec<(u32, Range<u32>)> {
         let mut shown = Vec::new();
         for strip in self.shown(place, height, 0.0) {

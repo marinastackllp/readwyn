@@ -1219,7 +1219,7 @@ impl ReviewDraft {
         (self.book.is_some() && self.differs(text)).then(|| text.to_owned())
     }
 
-    /// `false` while a save of the book runs: two saves at once have no order.
+    /// `false` while a save of the book runs.
     pub fn begin_save(&mut self, save: &ReviewSave) -> bool {
         let key = (save.target.library.clone(), save.target.book);
         self.sent.insert(key, true) != Some(true)

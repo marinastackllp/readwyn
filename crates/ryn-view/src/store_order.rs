@@ -28,8 +28,7 @@ impl StoreOrder {
         }
     }
 
-    /// For a read and a store of what was read. It takes no turn: a store that waits, with a choice
-    /// of the user, must still run.
+    /// It takes no turn: a store that waits holds a choice of the user and must still run.
     pub fn hold<T>(&self, work: impl FnOnce() -> T) -> T {
         let _storing = self.0.storing.lock();
         work()
