@@ -146,11 +146,14 @@ impl<'a> Pdb<'a> {
     /// kindlegen also puts a `BOUNDARY` record before the HD image container (`CONT`, `CRES`). That
     /// one does not start a book.
     pub fn boundary(&self) -> Option<usize> {
+        let last_text = self.record(0).and_then(|r| be_u16(r, 8)).unwrap_or(0);
         (0..self.record_count()).find(|&i| {
+            let next = self.record(i + 1).unwrap_or_default();
             self.record(i).is_some_and(|r| r.starts_with(BOUNDARY))
-                && !self
-                    .record(i + 1)
-                    .is_some_and(|next| next.starts_with(b"CONT") || next.starts_with(b"CRES"))
+                && !next.starts_with(b"CONT")
+                && !next.starts_with(b"CRES")
+                // The text of a book can hold the word at the start of a record.
+                && (i > usize::from(last_text) || Record0::new(next).is_mobi())
         })
     }
 }
