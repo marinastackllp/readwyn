@@ -36,6 +36,16 @@ fn a_command_with_a_failed_book_names_it_and_fails_after_the_other_books() {
 }
 
 #[test]
+fn fetch_takes_only_the_ids_of_the_list() {
+    let list = ["a", "b"].map(book);
+    let ids = ["a", "wrong"].map(String::from);
+    let of = |ids: &[&String]| chosen(&list, ids);
+    assert_eq!(of(&[]), Ok(list.to_vec()));
+    assert_eq!(of(&[&ids[0]]), Ok(list[..1].to_vec()));
+    assert_eq!(of(&[&ids[0], &ids[1]]), Err("no book wrong".into()));
+}
+
+#[test]
 fn the_time_of_the_books_names_each_book_that_does_not_open() {
     let dir = tempfile::tempdir().expect("a folder");
     let books = ["no_zip", "opens", "not_fetched"].map(|id| Book {

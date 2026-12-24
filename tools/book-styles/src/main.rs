@@ -75,6 +75,18 @@ fn books(args: &[String]) -> Result<Vec<Book>, String> {
         .collect()
 }
 
+fn chosen(list: &[Book], ids: &[&String]) -> Result<Vec<Book>, String> {
+    let unknown = ids.iter().find(|id| list.iter().all(|b| b.id != ***id));
+    if let Some(id) = unknown {
+        return Err(format!("no book {id}"));
+    }
+    Ok(list
+        .iter()
+        .filter(|b| ids.is_empty() || ids.contains(&&b.id))
+        .cloned()
+        .collect())
+}
+
 fn each(
     books: &[Book],
     what: &str,
@@ -147,11 +159,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let accept = rest.iter().any(|a| a == "--accept");
             let ids: Vec<&String> = rest.iter().filter(|a| *a != "--accept").collect();
             let list = list::read_list()?;
-            let mut chosen: Vec<Book> = list
-                .iter()
-                .filter(|b| ids.is_empty() || ids.contains(&&b.id))
-                .cloned()
-                .collect();
+            let mut chosen = chosen(&list, &ids)?;
             let (failures, changed) = list::fetch(&mut chosen, accept)?;
             if changed {
                 chosen.retain(|book| !list.contains(book));
