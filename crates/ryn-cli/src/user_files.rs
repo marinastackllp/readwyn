@@ -41,7 +41,7 @@ pub(crate) fn readable(files: Vec<PathBuf>) -> (Vec<PathBuf>, Vec<(PathBuf, Stri
     let mut refused_files = Vec::new();
     for file in files {
         open(&file);
-        let message = std::fs::File::open(&file)
+        let message = ryn_api::fs_open::read_no_wait(&file)
             .err()
             .and_then(|error| refused(&file, &error));
         match message {

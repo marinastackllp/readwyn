@@ -421,9 +421,11 @@ impl dyn ReadingHost + '_ {
         if length > MAX_OPENED_FILE {
             return Err(too_large(&name));
         }
-        let format = ryn_formats::detect_format(&copy).ok_or_else(|| {
-            ApiError::invalid(text!("core-open-not-a-book", name = name.as_str()))
-        })?;
+        let format = ryn_formats::detect_format_checked(&copy)
+            .map_err(|e| io_error(&copy, e))?
+            .ok_or_else(|| {
+                ApiError::invalid(text!("core-open-not-a-book", name = name.as_str()))
+            })?;
         let blob = BlobRef {
             hash: hash.clone(),
             extension: format.extension().to_owned(),
