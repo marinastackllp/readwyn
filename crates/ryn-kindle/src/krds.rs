@@ -240,7 +240,7 @@ fn all_with_checked(sdr: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, Kin
     let entries = match fs::read_dir(sdr) {
         Ok(entries) => entries,
         Err(e) => {
-            crate::no_data::<()>(e).map_err(crate::io_error(sdr))?;
+            crate::no_data::<()>(e).map_err(crate::read_error(sdr))?;
             return Ok(Vec::new());
         }
     };
@@ -249,7 +249,7 @@ fn all_with_checked(sdr: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, Kin
         match entry {
             Ok(entry) => found.push(entry.path()),
             Err(e) => {
-                crate::no_data::<()>(e).map_err(crate::io_error(sdr))?;
+                crate::no_data::<()>(e).map_err(crate::read_error(sdr))?;
             }
         }
     }
@@ -319,7 +319,7 @@ fn book_format(file: &Path) -> Result<Option<usize>, KindleError> {
     let mobi = || {
         header::read_header_checked(file)
             .map(|header| header.is_some())
-            .map_err(crate::io_error(file))
+            .map_err(crate::read_error(file))
     };
     Ok(match extension.as_str() {
         "kfx" | "azw8" | "yj" => Some(KFX),
@@ -394,7 +394,7 @@ pub(crate) fn unplaced_book_state_in(
     };
     let first = files_of_the_book(file, &sdr, &FIRST_FILES)?;
     let second = files_of_the_book(file, &sdr, &SECOND_FILES)?;
-    let header = header::read_header_checked(file).map_err(crate::io_error(file))?;
+    let header = header::read_header_checked(file).map_err(crate::read_error(file))?;
     // The offsets of these files count in the KF8 text, and Readwyn reads the MOBI 6 text.
     let of_other_text = |f: &Path| {
         header.as_ref().is_some_and(|header| header.combo)

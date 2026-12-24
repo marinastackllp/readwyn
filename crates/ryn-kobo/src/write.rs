@@ -21,7 +21,7 @@ use crate::layout::Layout;
 use crate::schema::{Part, Schema};
 pub use crate::send::DetailsChange;
 use crate::stops::{self, Step};
-use crate::{KoboDevice, KoboError, color, io_error, write_error};
+use crate::{KoboDevice, KoboError, color, read_error, write_error};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewBookmark {
@@ -1500,10 +1500,10 @@ pub(crate) fn copy_durably(from: &Path, to: &Path) -> Result<(), KoboError> {
         if fs::symlink_metadata(from).is_ok_and(|m| !m.is_file()) {
             not_a_file(from)
         } else {
-            io_error(from)(error)
+            read_error(from)(error)
         }
     })?;
-    if file.metadata().map_err(io_error(from))?.len() > MAX_BACKUP_FILE {
+    if file.metadata().map_err(read_error(from))?.len() > MAX_BACKUP_FILE {
         return Err(too_large(from, MAX_BACKUP_FILE));
     }
     copy_durably_from(file, from, to, MAX_BACKUP_FILE)
@@ -1537,7 +1537,7 @@ fn copy_durably_from(
     match written {
         Ok(()) => Ok(()),
         Err(ryn_device::DeviceError::Io { source: error, .. }) if source.failed => {
-            Err(io_error(from)(error))
+            Err(read_error(from)(error))
         }
         Err(ryn_device::DeviceError::Io {
             path,
@@ -1549,7 +1549,7 @@ fn copy_durably_from(
 }
 
 pub(crate) fn check_backup_file(path: &Path) -> Result<(), KoboError> {
-    let meta = fs::symlink_metadata(path).map_err(io_error(path))?;
+    let meta = fs::symlink_metadata(path).map_err(read_error(path))?;
     if !meta.is_file() {
         return Err(not_a_file(path));
     }

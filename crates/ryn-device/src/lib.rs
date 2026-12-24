@@ -83,8 +83,7 @@ impl DeviceError {
     }
 }
 
-/// For a read of the e-reader. For a write, use [`write_error`].
-pub fn io_error(path: &Path) -> impl FnOnce(io::Error) -> DeviceError + '_ {
+pub fn read_error(path: &Path) -> impl FnOnce(io::Error) -> DeviceError + '_ {
     access_error(path, Access::Read)
 }
 

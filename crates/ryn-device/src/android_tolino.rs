@@ -129,7 +129,7 @@ impl AndroidTolino {
     pub fn notes_checked(&self) -> Result<notes::Notes, DeviceError> {
         let path = self.mount.join(notes::NOTES);
         let bytes = crate::files::read_device_file_checked(&path, MAX_NOTES)
-            .map_err(crate::io_error(&path))?;
+            .map_err(crate::read_error(&path))?;
         Ok(bytes
             .map(|bytes| notes::parse(&String::from_utf8_lossy(&bytes)))
             .unwrap_or_default())

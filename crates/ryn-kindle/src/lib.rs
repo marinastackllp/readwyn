@@ -119,9 +119,8 @@ impl From<DeviceError> for KindleError {
     }
 }
 
-/// For a read of the e-reader. For a write, use [`write_error`].
-fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> KindleError + '_ {
-    move |source| ryn_device::io_error(path)(source).into()
+fn read_error(path: &Path) -> impl FnOnce(std::io::Error) -> KindleError + '_ {
+    move |source| ryn_device::read_error(path)(source).into()
 }
 
 fn write_error(path: &Path) -> impl FnOnce(std::io::Error) -> KindleError + '_ {
@@ -200,7 +199,7 @@ pub(crate) fn read_limited(path: &Path, limit: u64) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn read_checked(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, KindleError> {
-    ryn_device::files::read_device_file_checked(path, limit).map_err(io_error(path))
+    ryn_device::files::read_device_file_checked(path, limit).map_err(read_error(path))
 }
 
 pub(crate) fn is_regular_file(path: &Path) -> bool {
@@ -293,7 +292,7 @@ fn walk_in(root: &Path, checked: bool) -> Result<(Vec<PathBuf>, Vec<PathBuf>), K
     }
     let fault = |dir: &Path, error: std::io::Error| -> Result<(), KindleError> {
         match no_data::<()>(error) {
-            Err(error) if checked => Err(io_error(dir)(error)),
+            Err(error) if checked => Err(read_error(dir)(error)),
             _ => Ok(()),
         }
     };
@@ -765,7 +764,7 @@ impl KindleDevice {
         let Some(file) = finder.find_checked(&self.mount, path)? else {
             return Ok(None);
         };
-        header::read_header_checked(&file).map_err(io_error(&file))
+        header::read_header_checked(&file).map_err(read_error(&file))
     }
 
     fn book_state_with(
@@ -813,7 +812,7 @@ impl KindleDevice {
             });
         };
         let uid = header::read_header_checked(&file)
-            .map_err(io_error(&file))?
+            .map_err(read_error(&file))?
             .and_then(|h| h.unique_id);
         let at = mbp
             .modified
