@@ -90,6 +90,11 @@ fn a_font_chooser_that_does_not_open_shows_an_error_in_the_reader() {
     click_on(vcx, "reader-font-add");
     let shown = update_reader(&view, vcx, |r, _, _| r.model.doc.font_error.clone());
     assert_eq!(shown, None, "the next try takes the error away");
+
+    vcx.simulate_paths_answer(Ok(None));
+    settle(vcx);
+    let shown = update_reader(&view, vcx, |r, _, _| r.model.doc.font_error.clone());
+    assert_eq!(shown, None, "a cancel shows no error");
 }
 
 #[test]

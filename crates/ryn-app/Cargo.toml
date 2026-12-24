@@ -89,7 +89,7 @@ extended-description = "Readwyn keeps your books, your highlights and your Kobo 
 section = "text"
 priority = "optional"
 depends = "libc6 (>= 2.35), libxkbcommon0, libxkbcommon-x11-0, libxcb1, libfontconfig1, libfreetype6, fonts-dejavu-core, libvulkan1, libwayland-client0, libwayland-cursor0, libasound2 | libasound2t64"
-recommends = "speech-dispatcher, mesa-vulkan-drivers, shared-mime-info"
+recommends = "speech-dispatcher, mesa-vulkan-drivers, shared-mime-info, xdg-desktop-portal-gtk"
 assets = [
     ["target/release/readwyn", "usr/bin/", "755"],
     ["target/release/readwyn-cli", "usr/bin/", "755"],
@@ -176,6 +176,7 @@ alsa-lib = "*"
 [package.metadata.generate-rpm.recommends]
 speech-dispatcher = "*"
 mesa-vulkan-drivers = "*"
+xdg-desktop-portal-gtk = "*"
 
 [lints]
 workspace = true

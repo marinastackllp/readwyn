@@ -378,6 +378,26 @@ fn the_linux_builds_and_the_packages_link_against_one_c_library() {
 }
 
 #[test]
+fn the_linux_packages_recommend_a_program_that_shows_the_file_chooser() {
+    const CHOOSER: &str = "xdg-desktop-portal-gtk";
+    let Some(root) = root() else { return };
+    let message = ryn_repo_rules::read(&root, "locales/en/window.ftl");
+    assert!(
+        message.contains(&format!("Install {CHOOSER}")),
+        "the message window-chooser-failed names the package of the recommends"
+    );
+    let manifest = toml_of(&root, "crates/ryn-app/Cargo.toml");
+    let metadata = &manifest["package"]["metadata"];
+    let deb = metadata["deb"]["recommends"].as_str().unwrap_or_default();
+    assert!(
+        deb.split(',').any(|package| package.trim() == CHOOSER),
+        "the deb: {deb:?}"
+    );
+    let rpm = &metadata["generate-rpm"]["recommends"];
+    assert!(rpm.get(CHOOSER).is_some(), "the rpm: {rpm:?}");
+}
+
+#[test]
 fn only_a_dev_dependency_turns_on_the_test_support() {
     let Some(root) = root() else { return };
     let mut wrong = Vec::new();
