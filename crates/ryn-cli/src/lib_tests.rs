@@ -1,32 +1,36 @@
 use super::*;
 
+fn program_args(list: &[&str]) -> Vec<OsString> {
+    list.iter().map(OsString::from).collect()
+}
+
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|a| (*a).to_owned()).collect()
 }
 
 #[test]
 fn the_program_runs_as_the_cli_by_its_name_or_by_the_first_argument() {
-    assert!(wanted(&args(&["/usr/bin/readwyn-cli", "books"])));
-    assert!(wanted(&args(&["readwyn-cli"])));
-    assert!(wanted(&args(&[
+    assert!(wanted(&program_args(&["/usr/bin/readwyn-cli", "books"])));
+    assert!(wanted(&program_args(&["readwyn-cli"])));
+    assert!(wanted(&program_args(&[
         r"C:\Program Files\Readwyn\readwyn-cli.exe"
     ])));
-    assert!(wanted(&args(&["readwyn", "--cli", "books"])));
-    assert!(!wanted(&args(&["readwyn"])));
-    assert!(!wanted(&args(&["readwyn", "book.epub"])));
-    assert!(!wanted(&args(&["readwyn", "--server"])));
-    assert!(!wanted(&args(&["readwyn", "a.epub", "--cli"])));
+    assert!(wanted(&program_args(&["readwyn", "--cli", "books"])));
+    assert!(!wanted(&program_args(&["readwyn"])));
+    assert!(!wanted(&program_args(&["readwyn", "book.epub"])));
+    assert!(!wanted(&program_args(&["readwyn", "--server"])));
+    assert!(!wanted(&program_args(&["readwyn", "a.epub", "--cli"])));
 }
 
 #[test]
 fn the_command_drops_the_program_and_the_cli_flag() {
     assert_eq!(
-        command_args(args(&["readwyn", "--cli", "books"])),
-        args(&["books"])
+        command_args(program_args(&["readwyn", "--cli", "books"])),
+        program_args(&["books"])
     );
     assert_eq!(
-        command_args(args(&["readwyn-cli", "books", "--cli"])),
-        args(&["books", "--cli"])
+        command_args(program_args(&["readwyn-cli", "books", "--cli"])),
+        program_args(&["books", "--cli"])
     );
 }
 

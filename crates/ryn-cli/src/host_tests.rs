@@ -27,7 +27,7 @@ fn a_program_that_does_not_start_is_an_error_of_the_start() {
 
 #[test]
 fn the_program_runs_as_the_command_host_only_with_its_argument() {
-    let args = |list: &[&str]| -> Vec<String> { list.iter().map(|a| (*a).to_owned()).collect() };
+    let args = |list: &[&str]| -> Vec<OsString> { list.iter().map(OsString::from).collect() };
     assert!(wanted(&args(&["/usr/bin/readwyn", "--cli-host"])));
     assert!(!wanted(&args(&["/usr/bin/readwyn", "--cli", "--cli-host"])));
     assert!(!wanted(&args(&["/usr/bin/readwyn"])));

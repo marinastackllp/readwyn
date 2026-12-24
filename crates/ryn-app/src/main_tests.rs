@@ -1,7 +1,7 @@
 use super::*;
 
-fn args(list: &[&str]) -> Vec<String> {
-    list.iter().map(|a| a.to_string()).collect()
+fn args(list: &[&str]) -> Vec<OsString> {
+    list.iter().map(OsString::from).collect()
 }
 
 #[test]
@@ -33,5 +33,17 @@ fn the_app_opens_each_file_of_its_arguments() {
             "file:///home/me/Books/relative/d.pdf",
             "file:///tmp/e.cbz",
         ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_app_opens_a_file_whose_name_is_not_unicode() {
+    use std::os::unix::ffi::OsStringExt;
+    let mut start = args(&["readwyn"]);
+    start.push(OsString::from_vec(b"caf\xe9.epub".to_vec()));
+    assert_eq!(
+        urls_to_open(&start, Path::new("/home/me")),
+        ["file:///home/me/caf%E9.epub"]
     );
 }

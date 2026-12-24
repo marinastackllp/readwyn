@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -24,7 +25,7 @@ const CLOSE_WAIT: Duration = Duration::from_secs(5);
 
 const LOG: &str = "cli-host.log";
 
-pub fn wanted(args: &[String]) -> bool {
+pub fn wanted(args: &[OsString]) -> bool {
     args.get(1).is_some_and(|arg| arg == ARG)
 }
 

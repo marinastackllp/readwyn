@@ -246,6 +246,7 @@ pub(crate) fn add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         api.add_books(&library.id, &files)?
     };
     report.failed.extend(refused);
+    report.failed.extend(ctx.env.refused_files.iter().cloned());
     decide(api, &library.id, &mut report, action)?;
     Ok(Output::Json(add_report(&report)))
 }

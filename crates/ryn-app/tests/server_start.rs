@@ -1,6 +1,8 @@
 #![cfg(target_os = "linux")]
 
+use std::ffi::OsStr;
 use std::io::{Read, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -51,9 +53,10 @@ fn a_background_server_that_cannot_start_ends_with_status_0_and_logs_why() {
     assert!(log.contains("Readwyn server could not start"), "{log}");
 }
 
-fn the_start_fails_with_its_alert(home: &Path, display: &[(&str, &Path)]) {
+fn the_start_fails_with_its_alert(home: &Path, display: &[(&str, &Path)], books: &[&OsStr]) {
     let mut command = readwyn(home);
     command
+        .args(books)
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("WAYLAND_SOCKET")
         .env_remove("DISPLAY")
@@ -105,6 +108,7 @@ fn without_a_graphics_driver_the_start_gives_its_alert_and_no_crash_report() {
             ("VK_DRIVER_FILES", no_driver),
             ("VK_ICD_FILENAMES", no_driver),
         ],
+        &[],
     );
 }
 
@@ -116,6 +120,17 @@ fn a_display_that_does_not_answer_gives_the_alert_and_no_crash_report() {
         ("WAYLAND_DISPLAY", nothing.as_path()),
         ("DISPLAY", Path::new(":59999")),
     ] {
-        the_start_fails_with_its_alert(home.path(), &[display]);
+        the_start_fails_with_its_alert(home.path(), &[display], &[]);
     }
+}
+
+#[test]
+fn a_book_whose_file_name_is_not_unicode_goes_through_the_start_of_the_app() {
+    let home = tempfile::tempdir().unwrap();
+    let nothing = home.path().join("nothing");
+    the_start_fails_with_its_alert(
+        home.path(),
+        &[("WAYLAND_DISPLAY", &nothing)],
+        &[OsStr::from_bytes(b"caf\xe9.epub")],
+    );
 }

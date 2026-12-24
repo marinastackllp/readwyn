@@ -302,7 +302,7 @@ fn find(positional: &[&str]) -> Option<&'static Command> {
         .max_by_key(|c| c.path.len())
 }
 
-fn takes_value(name: &str) -> bool {
+pub(crate) fn takes_value(name: &str) -> bool {
     COMMANDS
         .iter()
         .flat_map(|c| c.options.iter())

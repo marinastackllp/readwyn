@@ -21,8 +21,9 @@ mod remote;
 mod smart;
 mod user_files;
 
+use std::ffi::OsString;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ryn_api::calls::Backend;
@@ -49,6 +50,8 @@ pub struct Env {
     pub progress: bool,
     pub input: Option<String>,
     pub stop_host: Option<StopHost>,
+    /// The files of `book add` whose names are not Unicode: the JSON of a call cannot carry them.
+    pub refused_files: Vec<(PathBuf, String)>,
 }
 
 pub type StopHost = Box<dyn Fn() -> ApiResult<Option<u32>>>;
@@ -127,28 +130,84 @@ pub(crate) enum Output {
     Bytes(Vec<u8>),
 }
 
-pub fn wanted(args: &[String]) -> bool {
-    let named = args
-        .first()
+pub fn wanted(args: &[OsString]) -> bool {
+    let program = args.first().map(|program| program.to_string_lossy());
+    let named = program
+        .as_deref()
         .and_then(|program| program.rsplit(['/', '\\']).next())
         .and_then(|name| Path::new(name).file_stem())
         .is_some_and(|stem| stem.eq_ignore_ascii_case(PROGRAM));
     named || args.get(1).is_some_and(|arg| arg == "--cli")
 }
 
-fn command_args(args: Vec<String>) -> Vec<String> {
-    let mut rest: Vec<String> = args.into_iter().skip(1).collect();
+fn command_args(args: Vec<OsString>) -> Vec<OsString> {
+    let mut rest: Vec<OsString> = args.into_iter().skip(1).collect();
     if rest.first().is_some_and(|arg| arg == "--cli") {
         rest.remove(0);
     }
     rest
 }
 
-pub fn main(args: Vec<String>, agent: Arc<dyn Agent>) -> i32 {
-    let args = command_args(args);
-    if complete::wanted(&args) {
-        return complete_in_time(&args, agent);
+type RefusedFiles = Vec<(PathBuf, String)>;
+
+fn text_args(args: Vec<OsString>) -> CliResult<(Vec<String>, RefusedFiles)> {
+    let mut texts: Vec<String> = Vec::new();
+    let mut refused = Vec::new();
+    for arg in args {
+        let raw = match arg.into_string() {
+            Ok(text) => {
+                texts.push(text);
+                continue;
+            }
+            Err(raw) => raw,
+        };
+        let value = texts
+            .last()
+            .is_some_and(|text| text == "-l" || complete::takes_value(text));
+        if value || raw.as_encoded_bytes().starts_with(b"-") {
+            return Err(not_unicode(&raw));
+        }
+        refused.push(raw);
     }
+    if let Some(raw) = refused.first()
+        && !adds_books(&texts)
+    {
+        return Err(not_unicode(raw));
+    }
+    let refused = refused.iter().map(|raw| {
+        let file = books::absolute(&raw.to_string_lossy());
+        (file, not_unicode(raw).message)
+    });
+    Ok((texts, refused.collect()))
+}
+
+fn adds_books(args: &[String]) -> bool {
+    matches!(
+        args::parse(args),
+        Ok(args::Parsed { action: args::Action::Run(call), .. })
+            if call.command.path == ["book", "add"]
+    )
+}
+
+fn not_unicode(raw: &OsString) -> CliError {
+    CliError::usage(format!(
+        "{raw:?} is not valid Unicode. If it is the name of a file, rename the file and try again."
+    ))
+}
+
+pub fn main(args: Vec<OsString>, agent: Arc<dyn Agent>) -> i32 {
+    let args = command_args(args);
+    if args.first().is_some_and(|arg| arg == complete::COMPLETE) {
+        let words: Vec<String> = args
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        return complete_in_time(&words, agent);
+    }
+    let (args, refused_files) = match text_args(args) {
+        Ok(args) => args,
+        Err(error) => return report(&mut std::io::stderr(), &error),
+    };
     // Do not lock the streams for the whole run: a thread of the server can warn on the standard
     // error while `release` waits for it.
     let mut stdout = std::io::stdout();
@@ -180,6 +239,7 @@ pub fn main(args: Vec<String>, agent: Arc<dyn Agent>) -> i32 {
         progress: std::io::IsTerminal::is_terminal(&std::io::stderr()),
         input: None,
         stop_host: None,
+        refused_files,
     };
     run(client.as_ref(), &env, &args, &mut stdout, &mut stderr)
 }
