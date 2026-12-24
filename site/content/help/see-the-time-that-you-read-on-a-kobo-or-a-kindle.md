@@ -29,7 +29,7 @@ The same rule applies to these parts of Stats:
 
 - "Top authors", "Top genres", and "Top series" in a week, a month, or a year count only the time from the Readwyn reader. Choose "By books finished" to rank by the books that you finished on any device.
 - "Streak", "Reading speed", "By hour of the day", and "By day of the week" count only reading in the Readwyn reader.
-- Year in review counts the hours of the Readwyn reader only.
+- "When you read" and the longest streak of year in review count only reading in the Readwyn reader. The hours of the story are an estimate from the books that you finished on any device: see [Look back at your year in books](@/help/look-back-at-your-year-in-books.md).
 
 ## What a Kobo does count
 

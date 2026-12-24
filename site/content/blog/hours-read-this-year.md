@@ -2,6 +2,7 @@
 title = "How many hours did you read this year?"
 description = "Pick Year in Readwyn's Stats to see the hours you've read since 1 January, with a monthly average and a bar for each month."
 date = 2026-10-31
+updated = 2026-12-24
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -19,7 +20,7 @@ Choose “Year” at the top of Stats. The large figure is your answer: the time
 
 {{<plate screen="stats-year" alt="Reading stats for 2026: 249 h read, a monthly average of 24 h 52 min, a bar for each month from January to October, and the figures of the year" caption="The hours of a year, month by month" />}}
 
-Below the chart come the year's other figures: books finished (with “Up from 31 in 2025” when you've beaten last year), pages read, your streak, reading speed, and average rating. The same hours, books, and pages fill the first card of [your year in books](/blog/year-in-books/).
+Below the chart come the year's other figures: books finished (with “Up from 31 in 2025” when you've beaten last year), pages read, your streak, reading speed, and average rating. The same books and pages fill the first card of [your year in books](/blog/year-in-books/). The hours on that card are an estimate instead: the time an average reader takes for the books you finished.
 
 ## Where the hours come from
 
