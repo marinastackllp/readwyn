@@ -155,3 +155,95 @@ fn a_calibre_library_that_did_not_get_its_folder_fails_the_copy() {
         },
     );
 }
+
+fn plug_the_kindle(root: &Path) {
+    put_books(&root.join("kindle/documents"), "mobi");
+    write_tool(
+        root,
+        "lsblk",
+        "#!/bin/bash\nroot=$RYN_SPEECH_BOX_TEST_ROOT\n\
+         [[ $* == *NAME,TYPE* ]] && printf '/dev/sdb disk\\n/dev/sdb1 part\\n' && exit\n\
+         echo /dev/sda\n[[ ! -e $root/attached ]] || echo /dev/sdb\n",
+    );
+    write_tool(
+        root,
+        "mount",
+        "#!/bin/bash\nroot=$RYN_SPEECH_BOX_TEST_ROOT\n\
+         mkdir \"$root/mounted\" && cp -r \"$root/kindle/.\" \"${!#}\"\n",
+    );
+    write_tool(
+        root,
+        "umount",
+        "#!/bin/bash\nroot=$RYN_SPEECH_BOX_TEST_ROOT\n[[ ! -e $root/busy ]] || exit 32\n\
+         rmdir \"$root/mounted\" && rm -r \"${!#}\"/*\n",
+    );
+}
+
+#[test]
+fn a_cut_copy_of_the_kindle_books_is_made_again() {
+    in_a_fake_box(
+        "a_cut_copy_of_the_kindle_books_is_made_again",
+        |root, seats| {
+            plug_the_kindle(root);
+            std::fs::create_dir_all(root.join("opt/robots/data/kindle")).unwrap();
+            let cp = "#!/bin/bash\nPATH=${PATH#*:}\ncp \"$@\"\n\
+                      [[ $* != *.mobi* ]] || kill -9 $PPID\n";
+            write_tool(root, "cp", cp);
+            assert!(kindle_books(seats).is_err());
+            std::fs::remove_file(root.join("bin/cp")).unwrap();
+            assert_eq!(kindle_books(seats), Ok(()));
+            let copy = root.join("opt/robots/data/kindle");
+            assert_eq!(whole_books(&copy, "mobi"), BOOKS);
+        },
+    );
+}
+
+#[test]
+fn a_kindle_book_that_does_not_copy_fails_the_copy() {
+    in_a_fake_box(
+        "a_kindle_book_that_does_not_copy_fails_the_copy",
+        |root, seats| {
+            plug_the_kindle(root);
+            let book = root.join("kindle/documents/b.mobi");
+            std::fs::remove_file(&book).unwrap();
+            std::os::unix::fs::symlink("missing", &book).unwrap();
+            assert!(kindle_books(seats).is_err());
+        },
+    );
+}
+
+#[test]
+fn a_kindle_copy_that_did_not_run_fails() {
+    in_a_fake_box("a_kindle_copy_that_did_not_run_fails", |root, seats| {
+        plug_the_kindle(root);
+        std::fs::write(root.join("lost"), "").unwrap();
+        assert!(kindle_books(seats).is_err());
+    });
+}
+
+#[test]
+fn a_dropped_kindle_copy_that_still_runs_comes_whole() {
+    in_a_fake_box(
+        "a_dropped_kindle_copy_that_still_runs_comes_whole",
+        |root, seats| {
+            plug_the_kindle(root);
+            let cp = "#!/bin/bash\nroot=$RYN_SPEECH_BOX_TEST_ROOT\nPATH=${PATH#*:}\n\
+                      [[ $* == *.mobi* ]] || exec cp \"$@\"\n\
+                      mkdir \"$root/first\" 2>/dev/null && exec cp \"$@\"\ntouch \"$root/busy\"\n\
+                      until [[ -e $root/again ]]; do sleep 0.05; done\nsleep 0.3\n\
+                      cp \"$@\"\ncode=$?\nrm \"$root/busy\"\nexit $code\n";
+            write_tool(root, "cp", cp);
+            std::fs::write(root.join("dropped"), "").unwrap();
+            let copied = kindle_books(seats);
+            let copy = root.join("opt/robots/data/kindle");
+            for _ in 0..100 {
+                if copy.exists() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            assert_eq!(whole_books(&copy, "mobi"), BOOKS);
+            assert_eq!(copied, Ok(()));
+        },
+    );
+}

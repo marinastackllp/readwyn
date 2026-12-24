@@ -332,17 +332,46 @@ fn calibre_library(seats: &Seats) -> Result<()> {
     copy_came(seats, &folder)
 }
 
+/// The script runs again after a drop, also if the first run ended or still copies.
+fn kindle_copy_script(before: &str, folder: &str) -> String {
+    let before = shell::quote(before);
+    format!(
+        r#"set -e
+exec 9>{LOCAL}/kindle.lock
+flock 9
+[ -z "$(ls -A {folder} 2>/dev/null)" ] || exit 0
+for _ in $(seq 60); do
+  disk=$(LC_ALL=C comm -13 <(printf '%s\n' {before}) <(lsblk -dnpo NAME | LC_ALL=C sort) | head -1)
+  [ -n "$disk" ] && break
+  sleep 1
+done
+[ -n "$disk" ]
+part=$(lsblk -nrpo NAME,TYPE "$disk" | awk '$2 == "part" {{ print $1; exit }}')
+part=${{part:-$disk}}
+umount /mnt/speech-kindle 2>/dev/null || true
+rm -rf {folder}.partial
+mkdir -p /mnt/speech-kindle {folder}.partial
+mount -o ro "$part" /mnt/speech-kindle
+(
+  set -o pipefail
+  find /mnt/speech-kindle/documents -name '*.mobi' -not -name '._*' -print0 |
+    xargs -0 -I{{}} cp {{}} {folder}.partial/
+)
+umount /mnt/speech-kindle
+mv -T {folder}.partial {folder}
+"#
+    )
+}
+
 fn kindle_books(seats: &Seats) -> Result<()> {
-    let have = seats.incus.sh_output_retry(
-        &seats.vm,
-        None,
-        &format!("ls {SHARE}/data/kindle/*.mobi 2>/dev/null | head -1"),
-        true,
-    )?;
-    if !have.trim().is_empty() {
+    let folder = format!("{SHARE}/data/kindle");
+    if copied(seats, &folder)? {
         return Ok(());
     }
     let vm = seats.incus.name(&seats.vm);
+    seats
+        .incus
+        .succeeds(&["config", "device", "remove", &vm, "kindle-source"]);
     let before =
         seats
             .incus
@@ -358,10 +387,7 @@ fn kindle_books(seats: &Seats) -> Result<()> {
         "source=readwyn-kindle",
         "readonly=true",
     ])?;
-    let copy = format!(
-        "set -e\nfor _ in $(seq 60); do\n  disk=$(LC_ALL=C comm -13 <(printf '%s\n' {before}) <(lsblk -dnpo NAME | LC_ALL=C sort) | head -1)\n  [ -n \"$disk\" ] && break\n  sleep 1\ndone\n[ -n \"$disk\" ]\npart=$(lsblk -nrpo NAME,TYPE \"$disk\" | awk '$2 == \"part\" {{ print $1; exit }}')\npart=${{part:-$disk}}\nmkdir -p /mnt/speech-kindle {SHARE}/data/kindle\nmount -o ro \"$part\" /mnt/speech-kindle\nfind /mnt/speech-kindle/documents -name '*.mobi' -not -name '._*' -exec cp {{}} {SHARE}/data/kindle/ \\;\numount /mnt/speech-kindle\nls {SHARE}/data/kindle\n",
-        before = shell::quote(&before),
-    );
+    let copy = kindle_copy_script(&before, &folder);
     let result = seats.incus.sh_output_retry(
         &seats.vm,
         None,
@@ -371,7 +397,8 @@ fn kindle_books(seats: &Seats) -> Result<()> {
     seats
         .incus
         .run(&["config", "device", "remove", &vm, "kindle-source"])?;
-    result.map(|_| ())
+    result?;
+    copy_came(seats, &folder)
 }
 
 fn shared_disks(seats: &Seats) -> Result<()> {
