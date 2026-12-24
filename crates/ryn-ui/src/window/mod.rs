@@ -497,13 +497,15 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    pub fn back_to_library(&mut self, cx: &mut Context<Self>) {
-        let target = self.state.back_target();
-        if target == Screen::Library3d && self.library3d.is_none() {
-            self.go(Screen::Library, cx);
-        } else {
-            self.go(target, cx);
+    pub(crate) fn back_screen(&self) -> Screen {
+        match self.state.back_target() {
+            Screen::Library3d if self.library3d.is_none() => Screen::Library,
+            target => target,
         }
+    }
+
+    pub fn back_to_library(&mut self, cx: &mut Context<Self>) {
+        self.go(self.back_screen(), cx);
     }
 
     pub(crate) fn nav(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut ViewState)) {

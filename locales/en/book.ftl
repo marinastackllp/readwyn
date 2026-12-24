@@ -139,6 +139,8 @@ book-back-library = Library
 # The back button for a screen reader: "Library" alone is the place of the sidebar too.
 book-back-library-spoken = Back to the library
 book-back-stats-spoken = Back to Stats
+book-back-series-spoken = Back to the series
+book-back-library3d-spoken = Back to the 3D library
 # What a screen reader hears as the page of a book opens. "book" is the book in words:
 # "The page of Middlemarch, by George Eliot, status Reading, 22 %".
 book-page-spoken = The page of { $book }

@@ -196,6 +196,25 @@ fn back_from_the_book_screen_comes_back_with_the_book_on_its_shelf() {
 }
 
 #[test]
+fn back_on_a_book_that_the_3d_library_opened_says_back_to_the_3d_library() {
+    let fake = fake();
+    fake.settings_3d.lock().unwrap().controls_shown = true;
+    let (view, _l3d, vcx) = enter(fake);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    let back = |vcx: &mut VisualTestContext| -> Vec<String> {
+        let mut names = names_of_role(vcx, Role::Button);
+        names.retain(|n| n.starts_with("Back"));
+        names
+    };
+    update(&view, vcx, |v, _, cx| {
+        v.state.open_book_from_3d(BookId(1));
+        cx.notify();
+    });
+    settle(vcx);
+    assert_eq!(back(vcx), ["Back to the 3D library"]);
+}
+
+#[test]
 fn details_opens_the_book_screen_and_back_comes_to_the_3d_library() {
     let fake = fake();
     fake.settings_3d.lock().unwrap().controls_shown = true;

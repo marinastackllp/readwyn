@@ -281,10 +281,11 @@ impl LibraryWindow {
             .a11y(
                 gpui::A11y::labeled(
                     gpui::Role::Button,
-                    if self.state.back_target() == Screen::Stats {
-                        text!("book-back-stats-spoken")
-                    } else {
-                        text!("book-back-library-spoken")
+                    match self.back_screen() {
+                        Screen::Stats => text!("book-back-stats-spoken"),
+                        Screen::Series => text!("book-back-series-spoken"),
+                        Screen::Library3d => text!("book-back-library3d-spoken"),
+                        _ => text!("book-back-library-spoken"),
                     },
                 )
                 .shortcut(crate::keys::label("⌘[")),
