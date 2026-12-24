@@ -1708,6 +1708,17 @@ fn mac_run(
     part: &crate::batch::Part,
     deadline: crate::batch::Deadline,
 ) -> Result<crate::batch::Answer> {
+    let covered = (1..=options.repeat).any(|round| {
+        journeys
+            .iter()
+            .any(|(journey, _)| part.covers(round, &journey.run_id()))
+    });
+    if !covered {
+        return Err(format!(
+            "the part {} is no run of the journeys of the worktree: their files changed after the start",
+            part.word()
+        ));
+    }
     let guest_folder = mac_guest_folder();
     let mut tally = Tally::default();
     'rounds: for round in 1..=options.repeat {

@@ -1057,3 +1057,34 @@ fn a_lost_connection_to_the_guest_is_not_run_and_a_fail_line_of_the_guest_stays_
         (Verdict::Fail, fail.to_owned())
     );
 }
+
+#[test]
+fn a_hold_whose_run_has_no_journey_in_the_worktree_is_not_run() {
+    let run = tempfile::tempdir().unwrap();
+    let gate = Journey::parse(
+        r#"{"id": "gate", "about": "A test.", "steps": [{"name": "start", "start": {}}]}"#,
+    )
+    .unwrap();
+    let journeys = [(gate, PathBuf::from("gate.json"))];
+    let options = run_options(&words("macos")).unwrap();
+    for part in ["1:renamed", "2:gate"] {
+        let part = crate::batch::Part::parse(part).unwrap();
+        let mut why = String::new();
+        let verdict = crate::batch::inside(run.path(), |run| {
+            let answer = mac_run(
+                "no-vm".to_owned(),
+                &options,
+                &journeys,
+                run,
+                &part,
+                crate::batch::Deadline::NONE,
+            );
+            why = answer.as_ref().err().cloned().unwrap_or_default();
+            answer
+        });
+        assert_eq!(verdict, Ok(Verdict::NotRun), "{part:?}");
+        assert!(why.contains(&part.word()), "{part:?}: {why:?}");
+        let answer = std::fs::read_to_string(run.path().join("answer.txt")).unwrap();
+        assert_ne!(answer.trim(), "PASS", "{part:?}");
+    }
+}
