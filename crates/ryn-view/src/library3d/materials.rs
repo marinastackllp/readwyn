@@ -126,6 +126,12 @@ impl Library3dScreen {
         }
     }
 
+    pub fn materials_not_started(&mut self, message: String) {
+        if matches!(self.materials, MaterialsView::Downloading { .. }) {
+            self.materials = MaterialsView::Failed { message };
+        }
+    }
+
     pub fn decline_materials(&mut self) {
         self.materials = MaterialsView::Declined;
     }
