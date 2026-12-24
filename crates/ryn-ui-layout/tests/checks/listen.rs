@@ -723,12 +723,20 @@ fn open_picker(
     Entity<ryn_ui::listen::picker::VoicePickerSheet>,
     &mut VisualTestContext,
 ) {
+    let speak = std::sync::Mutex::new(english_voices());
+    open_picker_on(cx, std::sync::Arc::new(ChoosableVoices { speak }))
+}
+
+fn open_picker_on(
+    cx: &mut TestAppContext,
+    backend: std::sync::Arc<dyn Backend>,
+) -> (
+    Entity<ryn_ui::listen::picker::VoicePickerSheet>,
+    &mut VisualTestContext,
+) {
     cx.update(|cx| {
         ryn_ui::install(cx);
         ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let backend: std::sync::Arc<dyn Backend> = std::sync::Arc::new(ChoosableVoices {
-        speak: std::sync::Mutex::new(english_voices()),
     });
     let (sheet, vcx) = cx.add_window_view(move |_, cx| {
         let theme = ryn_ui::theme::active(cx);
@@ -1286,4 +1294,60 @@ fn the_reader_knows_that_the_user_can_only_read_before_the_other_computer_answer
     update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
     rest(vcx);
     assert_eq!(*before_the_answer.lock().unwrap(), Some(true));
+}
+
+struct RefusingVoices;
+
+const REFUSED: &str = "The disk is full.";
+
+impl PartialBackend for RefusingVoices {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(Vec::new())
+    }
+    fn speak_settings(&self, _: &[String]) -> ApiResult<SpeakSettings> {
+        Ok(english_voices())
+    }
+    fn set_language_voice(&self, _: &str, _: Option<&str>) -> ApiResult<()> {
+        Err(ApiError::other(REFUSED))
+    }
+    fn download_voice_pack(&self, _: &str) -> ApiResult<()> {
+        Err(ApiError::other(REFUSED))
+    }
+    fn remove_voice_pack(&self, _: &str) -> ApiResult<()> {
+        Err(ApiError::other(REFUSED))
+    }
+    fn play_voice_sample(&self, _: &str) -> ApiResult<()> {
+        Err(ApiError::other(REFUSED))
+    }
+}
+
+#[test]
+fn a_step_of_the_voice_picker_that_fails_says_why_over_the_sheet() {
+    let steps: [&[(Role, &str)]; 4] = [
+        &[
+            (Role::Button, "Remove the Natural voices"),
+            (Role::Button, "Remove"),
+        ],
+        &[(Role::RadioButton, "Emma, British")],
+        &[(Role::Button, "Download Joe")],
+        &[(Role::Button, "Play a sample of Heart")],
+    ];
+    for step in steps {
+        let mut cx = TestAppContext::single();
+        let (_sheet, vcx) = open_picker_on(&mut cx, std::sync::Arc::new(RefusingVoices));
+        assert_eq!(names_of_role(vcx, Role::Alert), [""; 0]);
+        for (role, start) in step {
+            let nodes = tree(vcx);
+            let (id, _) = find_with_id(&nodes, *role, start).expect(start);
+            a11y_press(vcx, id);
+            settle(vcx);
+        }
+        assert_eq!(names_of_role(vcx, Role::Alert), [REFUSED], "{step:?}");
+        assert!(find_node(vcx, Role::Dialog, "English voices").is_some());
+        assert!(tab_to_role_named(vcx, Role::Button, "Dismiss"));
+        press(vcx, "space");
+        assert_eq!(names_of_role(vcx, Role::Alert), [""; 0], "{step:?}");
+        let focus = focused(vcx).map(|(role, _)| role);
+        assert_eq!(focus, Some(Role::RadioButton), "{step:?}");
+    }
 }
