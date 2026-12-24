@@ -113,6 +113,9 @@ client-folder-empty = { $folder } is empty
 # "Add books", a cover, or an import from calibre: $name is the name of the file, $size the
 # limit in GB.
 client-file-too-large = “{ $name }” is too large to send to the other device: the limit is { $size } GB.
+# A file or a folder of the user on Linux, whose name holds bytes that are not text. For example
+# the folder of a calibre library.
+client-name-not-readable = A file or a folder has a name with characters that { -brand-name } server cannot read. Rename it, then try again.
 client-no-device = No device is connected.
 client-preview-out-of-date = This preview is out of date. Open the sync again.
 # The sync of a device on another Mac: this Mac did not upload its copy of the files of

@@ -81,6 +81,7 @@ client-highlight-cannot-come-back = Nie można przywrócić zakreślenia, dopók
 client-choose-calibre-folder = Wybierz folder biblioteki calibre.
 client-folder-empty = { $folder }: folder jest pusty
 client-file-too-large = Plik „{ $name }” jest za duży, aby wysłać go na drugie urządzenie: limit wynosi { $size } GB.
+client-name-not-readable = Nazwa pliku lub folderu zawiera znaki, których serwer { -brand-name } nie może odczytać. Zmień tę nazwę, a potem spróbuj ponownie.
 client-no-device = Nie podłączono żadnego urządzenia.
 client-preview-out-of-date = Ten podgląd jest nieaktualny. Otwórz synchronizację ponownie.
 client-copy-not-uploaded = Nie przesłano kopii urządzenia.

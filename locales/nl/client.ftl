@@ -81,6 +81,7 @@ client-highlight-cannot-come-back = De markering kan niet worden teruggezet zola
 client-choose-calibre-folder = Kies de map van de calibre-bibliotheek.
 client-folder-empty = { $folder } is leeg
 client-file-too-large = ‘{ $name }’ is te groot om naar het andere apparaat te versturen: de limiet is { $size } GB.
+client-name-not-readable = Een bestand of map heeft een naam met tekens die de { -brand-name }-server niet kan lezen. Wijzig de naam en probeer het opnieuw.
 client-no-device = Er is geen apparaat aangesloten.
 client-preview-out-of-date = Deze voorvertoning is verouderd. Open de synchronisatie opnieuw.
 client-copy-not-uploaded = De kopie van het apparaat is niet geüpload.

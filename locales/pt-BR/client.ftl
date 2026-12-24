@@ -81,6 +81,7 @@ client-highlight-cannot-come-back = Não é possível restaurar o destaque enqua
 client-choose-calibre-folder = Escolha a pasta da biblioteca do calibre.
 client-folder-empty = A pasta { $folder } está vazia
 client-file-too-large = “{ $name }” é grande demais para enviar ao outro dispositivo: o limite é { $size } GB.
+client-name-not-readable = Um arquivo ou uma pasta tem um nome com caracteres que o servidor do { -brand-name } não consegue ler. Renomeie o arquivo ou a pasta e tente novamente.
 client-no-device = Nenhum dispositivo está conectado.
 client-preview-out-of-date = Esta prévia está desatualizada. Abra a sincronização novamente.
 client-copy-not-uploaded = A cópia do dispositivo não foi enviada.

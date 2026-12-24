@@ -186,6 +186,14 @@ impl CallError {
         }
     }
 }
+
+/// The only value of a call that has no JSON form is a path that is not UTF-8. No byte went out.
+fn is_no_json(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|error| error.is::<serde_json::Error>())
+}
+
 type Writer = BufWriter<Box<dyn Write + Send>>;
 
 pub struct Link {
@@ -940,6 +948,10 @@ impl Pool {
                         self.idle.lock().push(link);
                     }
                     return result;
+                }
+                Err(CallError::NotSent(error)) if is_no_json(&error) => {
+                    self.idle.lock().push(link);
+                    return Err(ApiError::invalid(text!("client-name-not-readable")));
                 }
                 Err(CallError::NotSent(_)) if !fresh => {
                     link = self.open().map_err(Failure::into_error)?;
