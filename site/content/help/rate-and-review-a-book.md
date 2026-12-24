@@ -38,4 +38,4 @@ The tab says "Saved as you type" and counts the words. The review goes to the bo
 
 ## A reading service
 
-If you connected a reading service, for example Goodreads, the review goes there with the next sync. The tab says so under the review. See [Sync your reading with Goodreads](@/help/sync-your-reading-with-goodreads.md).
+If you connected a reading service, for example Goodreads, a new or changed review goes there with the next sync. The tab says so under the review until the review is the same there. See [Sync your reading with Goodreads](@/help/sync-your-reading-with-goodreads.md).

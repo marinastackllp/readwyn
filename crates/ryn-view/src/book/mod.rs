@@ -505,6 +505,9 @@ pub fn review_notice(detail: &BookDetail, services: &[ServiceInfo]) -> Option<Re
         .service_reviews
         .iter()
         .find(|r| r.service == service.id);
+    if on_service.is_some_and(|r| r.same) {
+        return None;
+    }
     let text = match on_service {
         Some(review) => text!(
             "book-review-updated",

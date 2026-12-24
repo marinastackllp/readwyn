@@ -8,7 +8,7 @@ use ryn_api::{
     BookDetail, BookId, BookKind, BookOrigin, BookQuery, BookRow, BookSection, BookVoice, Bookmark,
     FacetValue, Facets, FileInfo, Filter, Format, Genre, HighlightColor, LibraryId, MetadataFetch,
     ReadOutcome, ReadRecord, ReadingStatus, Rgb, SeriesRef, ServiceBookState, ServiceProgress,
-    ServiceProgressSent, ServiceReview, SortKey, StatusFilter, Timestamp, VoiceSource,
+    ServiceProgressSent, ServiceReview, SortKey, StatusFilter, Timestamp, VoiceSource, same_review,
 };
 
 use crate::StoreError;
@@ -2037,9 +2037,19 @@ impl Cache {
                     name: service.clone(),
                     service,
                     updated: Timestamp(r.get(1)?),
+                    same: false,
                 })
             })?;
-            rows.collect::<Result<Vec<_>, _>>()?
+            let mut reviews = rows.collect::<Result<Vec<_>, _>>()?;
+            for on_service in &mut reviews {
+                on_service.same = self
+                    .service_base(book, &on_service.service)?
+                    .is_some_and(|b| {
+                        same_review(b.state.review.as_deref(), review.as_deref())
+                            && b.state.review_spoilers == (spoilers != 0)
+                    });
+            }
+            reviews
         };
         let service_progress = self.service_progress(book)?;
         let spine = self.spine_info(book, blobs)?;

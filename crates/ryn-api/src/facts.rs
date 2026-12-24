@@ -22,6 +22,9 @@ pub struct ServiceReview {
     pub service: String,
     pub name: String,
     pub updated: Timestamp,
+    /// After the last sync, the review and its spoiler flag did not change here.
+    #[serde(default)]
+    pub same: bool,
 }
 
 pub fn identifier_link(scheme: &str, value: &str) -> Option<String> {

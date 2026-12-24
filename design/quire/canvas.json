@@ -4299,6 +4299,16 @@
    "is_interactive": true,
    "page": "book"
   },
+  "BookReviewSynced.dc.html": {
+   "x": 6800,
+   "y": 10500,
+   "w": 1280,
+   "h": 900,
+   "title": "Book · Review · the same review on Goodreads",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
   "ImportGoodreads.dc.html": {
    "x": 0,
    "y": 16000,
@@ -4602,6 +4612,7 @@
   "BookReview.dc.html",
   "BookReviewHover.dc.html",
   "BookReviewNotSaved.dc.html",
+  "BookReviewSynced.dc.html",
   "BookReviewShare.dc.html",
   "BookReviewShareWide.dc.html",
   "BookDetails.dc.html",

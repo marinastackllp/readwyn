@@ -460,6 +460,7 @@ fn the_review_notice_names_the_service_and_the_date_of_its_review() {
         service: "goodreads".into(),
         name: "Goodreads".into(),
         updated: at("2019-05-30"),
+        same: false,
     }];
     let notice = review_notice(&detail, std::slice::from_ref(&goodreads)).unwrap();
     assert_eq!(notice.service, "goodreads");
@@ -486,6 +487,7 @@ fn the_review_notice_promises_no_sync_that_sends_no_review() {
         service: "goodreads".into(),
         name: "Goodreads".into(),
         updated: at("2019-05-30"),
+        same: false,
     }];
     let goodreads = |connected| ServiceInfo {
         id: "goodreads".into(),
@@ -495,6 +497,9 @@ fn the_review_notice_promises_no_sync_that_sends_no_review() {
         developer_key: ryn_api::DeveloperKeyState::NotNeeded,
     };
     assert!(review_notice(&detail, &[goodreads(true)]).is_some());
+    detail.service_reviews[0].same = true;
+    assert_eq!(review_notice(&detail, &[goodreads(true)]), None);
+    detail.service_reviews[0].same = false;
     let disconnected = review_notice(&detail, &[goodreads(false)]);
     detail.review = None;
     let without_a_review = review_notice(&detail, &[goodreads(true)]);
