@@ -377,6 +377,16 @@ fn the_last_group_of_the_tests_is_the_rest_of_the_workspace() {
     );
 }
 
+#[test]
+fn each_group_of_the_tests_fails_a_test_that_skips() {
+    let variable = format!(" {}=1 ", ryn_test_rules::REQUIRE_ALL);
+    for group in TEST_GROUPS {
+        let command = group_command(group.packages);
+        let (before, _) = command.split_once(" cargo ").expect("cargo");
+        assert!(format!("{before} ").contains(&variable), "{command}");
+    }
+}
+
 /// The `kill -TERM 0` of the watchdog must not reach the test runner. macOS has no program
 /// `setsid`.
 fn run_watched(script: &str, limit: Duration) -> (String, Duration) {
@@ -1011,7 +1021,15 @@ fn tree_home(status: u8) -> (tempfile::TempDir, String) {
     ryn_test_rules::script::write(
         &bin.join("cargo"),
         &format!(
-            "#!/bin/sh\npwd -P > \"$HOME/cargo-call\"\necho \"$*\" >> \"$HOME/cargo-call\"\nexit {status}\n"
+            "#!/bin/sh\npwd -P >> \"$HOME/cargo-call\"\necho \"$*\" >> \"$HOME/cargo-call\"\n\
+             case \"$*\" in *fetch) exit {status};; esac\n"
+        ),
+    );
+    ryn_test_rules::script::write(
+        &bin.join("brew"),
+        &format!(
+            "#!/bin/sh\necho \"$*\" >> \"$HOME/brew-call\"\nln -s /bin/sh '{}'\n",
+            bin.join("7zz").display()
         ),
     );
     let path = format!(
@@ -1066,6 +1084,39 @@ fn the_tree_of_the_tests_gets_the_crates_of_every_target() {
     let args: Vec<&str> = lines.next().unwrap_or_default().split(' ').collect();
     assert!(args.contains(&"fetch"), "{call}");
     assert!(!args.iter().any(|a| a.starts_with("--target")), "{call}");
+}
+
+#[test]
+fn a_vm_without_7zz_gets_it_one_time_and_each_tree_makes_its_espeak_ng() {
+    let (home, path) = tree_home(0);
+    let bin = home.path().join("bin");
+    for name in ["sh", "mkdir", "ln", "touch"] {
+        let program = std::env::split_paths(&path)
+            .map(|dir| dir.join(name))
+            .find(|program| program.is_file())
+            .expect(name);
+        std::os::unix::fs::symlink(program, bin.join(name)).expect("link");
+    }
+    for _ in 0..2 {
+        let out = run_finish_tree(home.path(), &bin.to_string_lossy());
+        assert!(out.status.success(), "{out:?}");
+    }
+    let read = |name: &str| std::fs::read_to_string(home.path().join(name)).expect(name);
+    assert_eq!(read("brew-call"), "install -q sevenzip\n");
+    let calls = read("cargo-call");
+    assert_eq!(
+        calls.matches("run -q -p espeak-build\n").count(),
+        2,
+        "{calls}"
+    );
+    let command = group_command(&[]);
+    assert!(
+        command.contains(
+            " READWYN_ESPEAK=$HOME/readwyn-check/dot-tools/espeak/out/espeak-ng \
+             READWYN_ESPEAK_DATA=$HOME/readwyn-check/dot-tools/espeak/out "
+        ),
+        "{command}"
+    );
 }
 
 #[test]

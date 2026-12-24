@@ -82,12 +82,15 @@ pub static CLIPPY: LazyLock<String> =
 
 /// `cargo fetch` has no `--target`: the test `linux_dependencies` of `ryn-core` reads the crates of
 /// Linux offline.
+/// Without `7zz` and espeak-ng, tests of `ryn-formats` and `ryn-tts` fail.
 /// Without the 3D assets, `the_floor_is_darker_at_the_foot_of_each_thing` of `ryn-scene3d` fails.
 fn finish_tree(commit: &str) -> String {
     format!(
         "mkdir -p ~/readwyn-check/dot-tools \
          && ln -sfn ~/readwyn-check/dot-tools ~/readwyn-check/tree/.tools \
-         && (cd ~/readwyn-check/tree && cargo +1.97.0 fetch && tools/fetch-tools && tools/fetch-library3d-assets) \
+         && (cd ~/readwyn-check/tree \
+         && (command -v 7zz >/dev/null || brew install -q sevenzip) \
+         && cargo +1.97.0 fetch && cargo +1.97.0 run -q -p espeak-build && tools/fetch-tools && tools/fetch-library3d-assets) \
          && echo {commit} > {MARKER}"
     )
 }
@@ -110,7 +113,7 @@ fn private_unpack(commit: &str) -> String {
 
 /// With debug information and incremental files, the tests filled 34 GiB of the 41 GiB free in the
 /// VM; without them, 19 GiB.
-const TEST: &str = "cd ~/readwyn-check/tree && CARGO_TARGET_DIR=$HOME/readwyn-check/target/repair-tests CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo +1.97.0 test";
+const TEST: &str = "cd ~/readwyn-check/tree && CARGO_TARGET_DIR=$HOME/readwyn-check/target/repair-tests RYN_REQUIRE_ALL=1 READWYN_ESPEAK=$HOME/readwyn-check/dot-tools/espeak/out/espeak-ng READWYN_ESPEAK_DATA=$HOME/readwyn-check/dot-tools/espeak/out CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo +1.97.0 test";
 
 const REMOVE_TEST_TARGET: &str = "rm -rf ~/readwyn-check/target/repair-tests";
 
@@ -843,7 +846,7 @@ impl<'a> Hold<'a> {
         match parse::status(&send.text) {
             Some(0) => Ok(()),
             Some(_) => Err(Why::machine(format!(
-                "the send of the tree to the macOS VM failed (the unpack, cargo fetch, tools/fetch-tools, or tools/fetch-library3d-assets): {}",
+                "the send of the tree to the macOS VM failed (the unpack, brew install sevenzip, cargo fetch, espeak-build, tools/fetch-tools, or tools/fetch-library3d-assets): {}",
                 tail(&send, 3)
             ))),
             None => Err(self.why_not_ended("the send of the tree to the macOS VM", &send)),
