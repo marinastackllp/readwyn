@@ -801,7 +801,7 @@ struct Results {
     rss_first_visit_mb: f64,
     rss_third_visit_mb: f64,
     /// Before the library switches, because they load the other libraries.
-    peak_rss_mb: f64,
+    peak_rss_mb: Option<f64>,
     footprint_first_visit_mb: f64,
     footprint_third_visit_mb: f64,
 }
@@ -1739,7 +1739,7 @@ fn main() {
             d.settle(cx, SETTLE).await;
             d.update(cx, |v, _, cx| v.back_to_library(cx));
             d.settle(cx, SETTLE).await;
-            d.results.borrow_mut().peak_rss_mb = mb(sys::peak_rss());
+            d.results.borrow_mut().peak_rss_mb = Some(mb(sys::peak_rss()));
             d.save();
 
             for other in &others {

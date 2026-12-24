@@ -235,3 +235,28 @@ fn a_comparison_needs_the_results_of_one_library_of_each_run() {
         assert!(error.contains(&file), "{error}");
     }
 }
+
+#[test]
+fn a_run_that_stopped_early_does_not_replace_the_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("performance.md");
+    std::fs::write(&out, "the last document").unwrap();
+    for size in SIZES {
+        save(dir.path(), size, &complete_run());
+    }
+    let stopped = json!({
+        "switches": {"Open book": [20.0]},
+        "queries": {},
+        "searches": {},
+        "library_switches": {},
+        "scroll": {},
+        "page_turns": {},
+        "peak_rss_mb": null,
+    });
+    save(dir.path(), 10000, &stopped);
+    let file = dir.path().join("10000.json").display().to_string();
+    let error = write_document(dir.path(), &out).unwrap_err();
+    assert!(error.contains(&file), "{error}");
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "the last document");
+    assert!(compare_runs(dir.path(), dir.path()).is_ok());
+}

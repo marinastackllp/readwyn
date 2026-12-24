@@ -573,7 +573,16 @@ fn compare_runs(a: &Path, b: &Path) -> Result<String, String> {
 }
 
 fn write_document(results_dir: &Path, out: &Path) -> Result<usize, String> {
-    let table = make(load(results_dir, &SIZES)?);
+    let results = load(results_dir, &SIZES)?;
+    for (&size, result) in &results {
+        // `crates/ryn-app/tests/perf.rs` saves the library switches last.
+        let switches = result["library_switches"].as_object();
+        if switches.is_none_or(|switches| switches.is_empty()) {
+            let path = result_file(results_dir, size);
+            return Err(format!("{}: the run stopped early", path.display()));
+        }
+    }
+    let table = make(results);
     // Not the hash of the commit: the document must not depend on the history.
     let date = std::process::Command::new("git")
         .args(["log", "-1", "--format=%cs"])
