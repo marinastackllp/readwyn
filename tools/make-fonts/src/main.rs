@@ -10,6 +10,8 @@ use std::process::ExitCode;
 use ryn_make_fonts::sfnt::tag;
 use ryn_make_fonts::{Result, compare, err, finish, glyphs, instance, names, scripts};
 
+const USAGE: &str = "usage: ryn-make-fonts [--out DIR] SOURCE_DIR [FAMILY...] | --obliques | --derived; ryn-make-fonts compare OLD_DIR NEW_DIR";
+
 const HAIR_SPACE_EM: f64 = 0.02;
 
 /// (family name, source file, fixed axes, weights, italic).
@@ -215,6 +217,25 @@ fn make_obliques(out: &Path) -> Result<Vec<String>> {
         .collect()
 }
 
+fn need_family(name: &str) -> Result<()> {
+    if SOURCES.iter().any(|s| s.0 == name) {
+        return Ok(());
+    }
+    let oblique_of = name.strip_suffix(" Oblique");
+    let flag = if DERIVED.iter().any(|d| d.0 == name) {
+        "--derived"
+    } else if OBLIQUES.iter().any(|o| Some(o.0) == oblique_of) {
+        "--obliques"
+    } else {
+        return Err(err(format!(
+            "{name} is not a family of the sources\n{USAGE}"
+        )));
+    };
+    Err(err(format!(
+        "{name} is made from another face: run ryn-make-fonts {flag}"
+    )))
+}
+
 fn run(args: Vec<String>) -> Result<()> {
     let mut args = args.into_iter().peekable();
     if args.peek().map(String::as_str) == Some("compare") {
@@ -248,6 +269,9 @@ fn run(args: Vec<String>) -> Result<()> {
         }
         [source, only @ ..] if !source.starts_with('-') => {
             let source = Path::new(source);
+            for family in only {
+                need_family(family)?;
+            }
             if !only.is_empty() {
                 for s in SOURCES.iter().filter(|s| only.iter().any(|f| f == s.0)) {
                     make_static(source, &out, s)?;
@@ -279,9 +303,7 @@ fn run(args: Vec<String>) -> Result<()> {
             }
         }
         _ => {
-            return Err(err(
-                "usage: ryn-make-fonts [--out DIR] SOURCE_DIR [FAMILY...] | --obliques | --derived; ryn-make-fonts compare OLD_DIR NEW_DIR",
-            ));
+            return Err(err(USAGE));
         }
     }
     Ok(())
@@ -296,3 +318,7 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;
