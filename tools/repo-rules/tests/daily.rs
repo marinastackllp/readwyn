@@ -130,7 +130,7 @@ fn each_ignored_test_names_where_it_runs() {
         .filter(|f| !f.starts_with("tools/repo-rules/"))
     {
         let source = read(&root, f);
-        if !source.contains("ignore") || !source.contains("#[test]") {
+        if !source.contains("ignore") {
             continue;
         }
         let (ignored, found) = daily::ignore_faults(f, &source);

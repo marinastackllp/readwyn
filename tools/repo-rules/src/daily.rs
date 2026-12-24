@@ -241,6 +241,11 @@ pub fn user_data_faults(filter: &str) -> Vec<String> {
         .collect()
 }
 
+pub fn is_test(attribute: &syn::Attribute) -> bool {
+    let name = attribute.path().segments.last();
+    name.is_some_and(|name| name.ident == "test")
+}
+
 const SUPERUSER_WORDS: [&str; 2] = ["geteuid", "superuser"];
 const MODE_CALLS: [&str; 2] = ["from_mode", "set_mode"];
 
@@ -251,7 +256,7 @@ pub fn superuser_tests(path: &str, source: &str) -> Vec<String> {
         .iter()
         .chain(&MODE_CALLS)
         .any(|w| source.contains(w));
-    if !marked || !source.contains("#[test]") {
+    if !marked {
         return Vec::new();
     }
     #[derive(Default)]
@@ -294,7 +299,7 @@ pub fn superuser_tests(path: &str, source: &str) -> Vec<String> {
             self.inside.pop();
         }
         fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
-            if f.attrs.iter().any(|a| a.path().is_ident("test")) {
+            if f.attrs.iter().any(is_test) {
                 let first = f.sig.fn_token.span.start().line;
                 let last = f.block.brace_token.span.close().end().line;
                 let body = self.lines[first - 1..last].join("\n");
@@ -422,7 +427,7 @@ pub fn ignore_faults(path: &str, source: &str) -> (Vec<String>, Vec<String>) {
     }
     impl<'a> syn::visit::Visit<'a> for Tests<'_> {
         fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
-            if f.attrs.iter().any(|a| a.path().is_ident("test")) {
+            if f.attrs.iter().any(is_test) {
                 let name = f.sig.ident.to_string();
                 for attr in &f.attrs {
                     let found = if attr.path().is_ident("cfg_attr") {

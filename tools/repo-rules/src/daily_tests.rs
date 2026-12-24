@@ -196,3 +196,17 @@ fn an_ignored_test_names_its_place_unless_linux_runs_it() {
     assert_eq!(faults.len(), 3, "{faults:?}");
     assert!(faults[0].contains("`b`") && faults[1].contains("`c`") && faults[2].contains("`f`"));
 }
+
+#[test]
+fn each_form_of_the_test_attribute_makes_a_test() {
+    let forms = "#[gpui::test]\n#[ignore]\nfn a(cx: &mut TestAppContext) {}\n\
+                 #[gpui::test(iterations = 8)]\n#[ignore]\nfn b(cx: &mut TestAppContext) {}\n\
+                 #[core::prelude::v1::test]\n#[ignore]\nfn c() {}\n\
+                 #[cfg(test)]\n#[ignore]\nfn helper() {}\n";
+    let (ignored, faults) = ignore_faults("x.rs", forms);
+    assert_eq!(ignored, ["a", "b", "c"]);
+    assert_eq!(faults.len(), 3, "{faults:?}");
+    let superuser = "#[gpui::test]\nfn a(cx: &mut TestAppContext) {\n    superuser();\n}\n\
+                     #[core::prelude::v1::test]\nfn b() {\n    superuser();\n}\n";
+    assert_eq!(superuser_tests("x.rs", superuser), ["a", "b"]);
+}
