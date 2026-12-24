@@ -250,6 +250,30 @@ fn fault_a_calibre_library_on_a_disk_that_left_asks_for_its_disk() {
 }
 
 #[test]
+fn fault_a_read_that_the_network_ends_stops_the_import() {
+    let error = |kind| std::io::Error::from(kind);
+    let path = Path::new("Emma - Jane Austen.epub");
+    for kind in [
+        std::io::ErrorKind::TimedOut,
+        std::io::ErrorKind::StaleNetworkFileHandle,
+        std::io::ErrorKind::Deadlock,
+    ] {
+        let signature = read_by_import::<bool>(path, Err(error(kind)));
+        let cover = read_by_import::<Option<Vec<u8>>>(path, Err(error(kind)));
+        let copy = ImportError::from(StoreError::io(path, error(kind)));
+        assert_eq!(
+            [
+                signature.map(|_| ()).map_err(|error| error.fault()),
+                cover.map(|_| ()).map_err(|error| error.fault()),
+                Err(copy.fault()),
+            ],
+            [Err(Some(Fault::DiskError)); 3],
+            "{kind:?}"
+        );
+    }
+}
+
+#[test]
 fn a_name_in_its_other_unicode_form_is_found() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();

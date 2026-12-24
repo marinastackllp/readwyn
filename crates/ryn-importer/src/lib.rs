@@ -64,6 +64,7 @@ impl ImportError {
     pub fn fault(&self) -> Option<Fault> {
         match self {
             ImportError::Fault(fault) => Some(*fault),
+            ImportError::Store(StoreError::Io { path, source }) => Some(read_fault(path, source)),
             ImportError::Store(error) => error.fault(),
             ImportError::Database(rusqlite::Error::SqliteFailure(error, _)) => {
                 StoreError::Cache(rusqlite::Error::SqliteFailure(*error, None)).fault()
@@ -109,7 +110,6 @@ impl From<ImportError> for ApiError {
         }
         let kind = match error {
             ImportError::NotALibrary(_) => ErrorKind::NotFound,
-            ImportError::Store(StoreError::Io { .. }) => ErrorKind::Io,
             _ => ErrorKind::Other,
         };
         ApiError::new(kind, error.to_string())
@@ -368,6 +368,10 @@ fn in_other_form(path: &Path) -> io::Result<Option<PathBuf>> {
         found.push(name);
     }
     Ok(Some(found))
+}
+
+fn read_by_import<T>(path: &Path, read: io::Result<T>) -> Result<T, ImportError> {
+    read.map_err(|error| ImportError::Fault(read_fault(path, &error)))
 }
 
 fn read_capped(path: &Path, cap: u64) -> io::Result<Option<Vec<u8>>> {
@@ -1710,14 +1714,7 @@ impl CalibreLibrary {
                 });
                 continue;
             }
-            let is_book = match ryn_formats::has_book_signature(&real) {
-                Ok(is_book) => is_book,
-                Err(e) => match Fault::of_io(&real, &e) {
-                    Some(fault) => return Err(ImportError::Fault(fault)),
-                    None => false,
-                },
-            };
-            if !is_book {
+            if !read_by_import(&real, ryn_formats::has_book_signature(&real))? {
                 warnings.push(|| {
                     text!(
                         "importer-file-not-a-book",
@@ -1752,8 +1749,8 @@ impl CalibreLibrary {
             let cover = folder.join("cover.jpg");
             match library_file(&self.root, &cover) {
                 LibraryFile::File { path, size } if size <= MAX_COVER_BYTES => {
-                    match read_capped(&path, MAX_COVER_BYTES) {
-                        Ok(Some(bytes)) => match ryn_formats::checked_image_extension(&bytes) {
+                    match read_by_import(&path, read_capped(&path, MAX_COVER_BYTES))? {
+                        Some(bytes) => match ryn_formats::checked_image_extension(&bytes) {
                             Some(extension) => {
                                 let blob = blobs.put_bytes(&bytes, extension)?;
                                 // calibre does not tell where its cover comes from. Without an
@@ -1766,11 +1763,7 @@ impl CalibreLibrary {
                             }
                             None => warnings.push(|| skipped("not-image")),
                         },
-                        Ok(None) => warnings.push(|| skipped("too-large")),
-                        Err(e) => match Fault::of_io(&path, &e) {
-                            Some(fault) => return Err(ImportError::Fault(fault)),
-                            None => warnings.push(|| skipped("missing")),
-                        },
+                        None => warnings.push(|| skipped("too-large")),
                     }
                 }
                 LibraryFile::File { .. } => warnings.push(|| skipped("too-large")),
