@@ -1457,3 +1457,7 @@ mod server_no_server_path_goes_to_another_mac_tests;
 #[cfg(test)]
 #[path = "server_upload_names_tests.rs"]
 mod server_upload_names_tests;
+
+#[cfg(test)]
+#[path = "server_stops_without_its_address_tests.rs"]
+mod server_stops_without_its_address_tests;

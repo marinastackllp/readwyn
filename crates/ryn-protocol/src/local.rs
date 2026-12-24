@@ -1,4 +1,4 @@
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::time::Duration;
 
@@ -17,6 +17,44 @@ pub const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(2);
 pub const KEEPALIVE_PROBES: u32 = 3;
 /// On Linux, `TCP_USER_TIMEOUT` also replaces `KEEPALIVE_PROBES`.
 pub const UNACKED_DROP: Duration = Duration::from_secs(15);
+
+/// The listener must be non-blocking: a connection can go between `wait` and `next`.
+pub trait Listener {
+    type Stream;
+
+    fn wait(&self, limit: Duration) -> std::io::Result<()>;
+
+    fn next(&self) -> std::io::Result<Self::Stream>;
+}
+
+macro_rules! listener {
+    ($listener:ty, $stream:ty) => {
+        impl Listener for $listener {
+            type Stream = $stream;
+
+            fn wait(&self, limit: Duration) -> std::io::Result<()> {
+                #[cfg(unix)]
+                {
+                    unix::wait_readable(self, limit)
+                }
+                #[cfg(windows)]
+                {
+                    win::wait_readable(self, limit)
+                }
+            }
+
+            fn next(&self) -> std::io::Result<$stream> {
+                let (stream, _) = self.accept()?;
+                // On macOS and Windows, the connection takes the mode of its listener.
+                stream.set_nonblocking(false)?;
+                Ok(stream)
+            }
+        }
+    };
+}
+
+listener!(TcpListener, TcpStream);
+listener!(UnixListener, UnixStream);
 
 pub fn local_handle(stream: UnixStream) -> SocketHandle {
     #[cfg(unix)]
@@ -184,6 +222,20 @@ mod unix {
         true
     }
 
+    pub(super) fn wait_readable(socket: &impl AsRawFd, limit: Duration) -> std::io::Result<()> {
+        let mut entry = libc::pollfd {
+            fd: socket.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let limit = libc::c_int::try_from(limit.as_millis()).unwrap_or(libc::c_int::MAX);
+        // SAFETY: the descriptor is open for the life of `socket`, and `entry` is one entry.
+        if unsafe { libc::poll(&mut entry, 1, limit) } < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
     pub(super) fn keep_alive(stream: &TcpStream) {
         let set = |level: libc::c_int, name: libc::c_int, value: libc::c_int| {
             // SAFETY: the descriptor is open for the life of `stream`, and the value is a
@@ -233,10 +285,11 @@ mod win {
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::{AsRawHandle, AsRawSocket};
     use std::path::Path;
+    use std::time::Duration;
 
     use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
     use windows::Win32::Networking::WinSock::{
-        POLLRDNORM, SOCKET, WSAIoctl, WSAPOLLFD, WSAPoll, setsockopt,
+        POLLRDNORM, SOCKET, WSAGetLastError, WSAIoctl, WSAPOLLFD, WSAPoll, setsockopt,
     };
     use windows::Win32::Security::Authorization::{
         ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
@@ -520,6 +573,22 @@ mod win {
         // SAFETY: the socket is open for the life of `socket`; the timeout 0 does not wait.
         let ready = unsafe { WSAPoll(fds.as_mut_ptr(), 1, 0) };
         ready != 0
+    }
+
+    pub(super) fn wait_readable(socket: &impl AsRawSocket, limit: Duration) -> std::io::Result<()> {
+        let mut fds = [WSAPOLLFD {
+            fd: SOCKET(socket.as_raw_socket() as usize),
+            events: POLLRDNORM,
+            revents: Default::default(),
+        }];
+        let limit = i32::try_from(limit.as_millis()).unwrap_or(i32::MAX);
+        // SAFETY: the socket is open for the life of `socket`, and `fds` has one entry.
+        if unsafe { WSAPoll(fds.as_mut_ptr(), 1, limit) } < 0 {
+            // SAFETY: WSAGetLastError has no preconditions.
+            let error = unsafe { WSAGetLastError() };
+            return Err(std::io::Error::from_raw_os_error(error.0));
+        }
+        Ok(())
     }
 
     pub(super) fn keep_alive(stream: &TcpStream) {
