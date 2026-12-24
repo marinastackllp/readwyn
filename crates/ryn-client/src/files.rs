@@ -92,10 +92,10 @@ impl FileCache {
         let temp = self.dir.join(ryn_api::fs_temp::temporary_name(&name));
         let written = write_to_disk(&temp, bytes).and_then(|()| {
             let _guard = self.busy.lock();
-            fs::rename(&temp, local)
+            ryn_api::fs_retry::rename(&temp, local)
         });
         if let Err(error) = written {
-            let _ = fs::remove_file(&temp);
+            let _ = ryn_api::fs_retry::remove_file(&temp);
             return Err(io_error(local, &error));
         }
         Ok(())

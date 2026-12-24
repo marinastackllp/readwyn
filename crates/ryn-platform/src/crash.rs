@@ -350,7 +350,7 @@ mod abort {
     extern "C" fn remove_pending() {
         if let Ok(files) = PENDING_FILES.lock() {
             for file in files.iter() {
-                let _ = std::fs::remove_file(file);
+                let _ = ryn_api::fs_retry::remove_file(file);
             }
         }
     }
@@ -382,7 +382,7 @@ mod abort {
             .ok()
             .flatten();
         if let Some(earlier) = earlier.filter(|earlier| *earlier != pending) {
-            let _ = std::fs::remove_file(&earlier);
+            let _ = ryn_api::fs_retry::remove_file(&earlier);
         }
         if let Ok(mut files) = PENDING_FILES.lock() {
             files.push(pending.clone());
@@ -392,7 +392,7 @@ mod abort {
             .name("ryn-crash-pending".into())
             .spawn(move || {
                 std::thread::sleep(wait);
-                let _ = std::fs::remove_file(&pending);
+                let _ = ryn_api::fs_retry::remove_file(&pending);
             });
     }
 
@@ -410,7 +410,7 @@ mod abort {
                 continue;
             };
             if pid_of_report(report).is_some_and(|pid| !runs(pid)) {
-                let _ = std::fs::rename(entry.path(), folder.join(report));
+                let _ = ryn_api::fs_retry::rename(&entry.path(), &folder.join(report));
             }
         }
     }

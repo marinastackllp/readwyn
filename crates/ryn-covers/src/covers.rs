@@ -428,10 +428,10 @@ fn write_thumbnail(
         }
         .map_err(io::Error::other)?;
         out.into_inner()?.sync_all()?;
-        fs::rename(&temp, &thumb)
+        ryn_api::fs_retry::rename(&temp, &thumb)
     })();
     if written.is_err() {
-        let _ = fs::remove_file(&temp);
+        let _ = ryn_api::fs_retry::remove_file(&temp);
     }
     written.map(|()| thumb)
 }

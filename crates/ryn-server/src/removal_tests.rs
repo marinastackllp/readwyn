@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 use std::path::PathBuf;
 
 fn folder_of(files: usize) -> (tempfile::TempDir, PathBuf) {
