@@ -267,6 +267,36 @@ fn two_chapters_whose_paths_differ_only_in_case_stay_two_files() {
 }
 
 #[test]
+fn many_images_whose_paths_differ_only_in_case_convert_in_linear_time() {
+    const IMAGES: usize = 20_000;
+    let name = |n: usize| -> String {
+        let upper = |(i, c): (usize, char)| match n >> i & 1 {
+            0 => c,
+            _ => c.to_ascii_uppercase(),
+        };
+        "abcdefghijklmno.png".char_indices().map(upper).collect()
+    };
+    let names: Vec<String> = (0..IMAGES).map(name).collect();
+    let images: Vec<(&str, &[u8])> = names
+        .iter()
+        .map(|name| (name.as_str(), b"\x89PNG\r\n\x1a\n".as_slice()))
+        .collect();
+    let bytes = two_chapters(&images);
+    let package = ryn_test_rules::cpu::within(
+        std::time::Duration::from_secs(15),
+        "the conversion of 20,000 images",
+        move || convert(&bytes, Kind::Oeb).unwrap(),
+    );
+    let paths: HashSet<String> = package
+        .items
+        .iter()
+        .map(|item| item.href.to_ascii_lowercase())
+        .filter(|path| path.ends_with(".png"))
+        .collect();
+    assert_eq!(paths.len(), IMAGES);
+}
+
+#[test]
 fn an_href_whose_escapes_are_not_utf8_names_no_file() {
     assert_eq!(item_path("", "chap%FF02.htm"), None);
     assert_eq!(

@@ -853,8 +853,8 @@ pub fn clean_archive_path(path: &str) -> String {
 }
 
 /// `taken` holds paths in ASCII lowercase, so that a file system that ignores case keeps both
-/// files.
-pub fn twin_path(path: &str, taken: &HashSet<String>) -> String {
+/// files. `last` belongs to one `taken`: each number up to the stored one is in use.
+pub fn twin_path(path: &str, taken: &HashSet<String>, last: &mut HashMap<String, usize>) -> String {
     let (folder, name) = match path.rsplit_once('/') {
         Some((folder, name)) => (format!("{folder}/"), name),
         None => (String::new(), path),
@@ -863,13 +863,13 @@ pub fn twin_path(path: &str, taken: &HashSet<String>) -> String {
         Some((stem, extension)) => (stem, format!(".{extension}")),
         None => (name, String::new()),
     };
-    let mut n: usize = 1;
+    let n = last.entry(path.to_ascii_lowercase()).or_default();
     loop {
+        *n += 1;
         let candidate = format!("{folder}{stem}-{n}{extension}");
         if !taken.contains(&candidate.to_ascii_lowercase()) {
             return candidate;
         }
-        n += 1;
     }
 }
 

@@ -28,6 +28,7 @@ impl Renamed {
         taken: &mut HashSet<String>,
     ) -> Renamed {
         let mut renamed = Renamed::default();
+        let mut twins = HashMap::new();
         for path in paths {
             if renamed.exact.contains_key(path) {
                 continue;
@@ -37,7 +38,7 @@ impl Renamed {
                 continue;
             }
             let new = if taken.contains(&clean.to_ascii_lowercase()) {
-                twin_path(&clean, taken)
+                twin_path(&clean, taken, &mut twins)
             } else {
                 clean
             };
