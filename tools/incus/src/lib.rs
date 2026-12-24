@@ -1,6 +1,7 @@
-//! What `tools/linux-driver` and `tools/windows-driver` share: the calls of the `incus` client and
-//! the seat files of the strangers.
+//! What `tools/linux-driver` and `tools/windows-driver` share: the calls of the `incus` client,
+//! the cargo commands of a work container, and the seat files of the strangers.
 
+pub mod container;
 pub mod drive;
 pub mod seat;
 

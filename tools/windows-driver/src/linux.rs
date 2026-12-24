@@ -1,10 +1,11 @@
 use std::time::{Duration, Instant};
 
+pub use ryn_incus::container::TREE;
+
 use crate::incus::{ANSWER_LIMIT, Incus, Result};
 use crate::job::{LOOK_PAUSE, Silence, at_two_looks, on_silence};
 use crate::{instance_scratch, prepare_sync};
 
-pub const TREE: &str = "/work/readwyn";
 const SUMS_FILE: &str = "/work/readwyn.sums";
 const SYNC_TAR: &str = "/work/sync.tar";
 const SYNC_REMOVE: &str = "/work/sync-remove.txt";
@@ -21,24 +22,6 @@ pub fn removal_lines(remove: &[String]) -> String {
         .map(|path| format!("{TREE}/{path}\n"))
         .collect()
 }
-
-/// The tests of the Secret Service and the speech need a desktop session with D-Bus, a keyring, and
-/// speech-dispatcher.
-/// The check of a cover file without read permission needs a user other than root: the container
-/// runs as root.
-/// The CPU of the server (2018) counts the first range of the 60,000 books in 985 ms in a debug
-/// build, the Mac in 127 ms.
-pub const SKIPPED_IN_THE_CONTAINER: [&str; 9] = [
-    "a_secret_round_trips_through_the_secret_service",
-    "a_secret_of_another_collection_is_found_through_the_secret_service",
-    "a_locked_keyring_without_the_secret_asks_nothing_through_the_secret_service",
-    "linux_has_voices_by_language_and_none_for_an_unknown_language",
-    "the_linux_speech_ends_after_the_text_and_speak_returns",
-    "the_muted_linux_speech_speaks_until_a_stop",
-    "without_a_linux_voice_for_the_language_the_default_voice_speaks",
-    "a_missing_cover_file_is_not_found_and_an_error_tells_no_detail",
-    "a_library_of_60000_books_counts_each_range_in_less_than_100_ms",
-];
 
 /// In a container or a VM without a GPU, their tests draw on the CPU (lavapipe, WARP) and take
 /// hours.
@@ -57,25 +40,23 @@ pub fn windows_test_args() -> Vec<String> {
     args
 }
 
-pub fn default_args(sub: &str) -> Vec<String> {
-    let mut args: Vec<&str> = vec!["--workspace"];
-    match sub {
-        "test" => {
-            for name in ["ryn-ui", "ryn-ui-layout", "ryn-app"]
-                .into_iter()
-                .chain(GPU_CRATES)
-            {
-                args.extend(["--exclude", name]);
-            }
-            args.extend(["--no-fail-fast", "--"]);
-            for name in SKIPPED_IN_THE_CONTAINER {
-                args.extend(["--skip", name]);
-            }
+/// The profile `container` of nextest leaves out the tests that need a desktop session, and starts
+/// the tests that root cannot check as another user: `cargo test` does neither.
+pub fn default_command(sub: &str) -> (&str, Vec<String>) {
+    let (sub, mut args) = match sub {
+        "test" => ("nextest", vec!["run", "--workspace"]),
+        "clippy" => (sub, vec!["--workspace", "--all-targets"]),
+        _ => (sub, vec!["--workspace"]),
+    };
+    if sub == "nextest" {
+        for name in ["ryn-ui", "ryn-ui-layout", "ryn-app"]
+            .into_iter()
+            .chain(GPU_CRATES)
+        {
+            args.extend(["--exclude", name]);
         }
-        "clippy" => args.push("--all-targets"),
-        _ => {}
     }
-    args.into_iter().map(str::to_owned).collect()
+    (sub, args.into_iter().map(str::to_owned).collect())
 }
 
 pub fn bash_line(program: &str, args: &[String]) -> String {
@@ -108,10 +89,10 @@ pub fn run(incus: &Incus, args: &[String], toolchain: &str) -> Result<i32> {
             None => Err("usage: readwyn-windows linux cargo SUB [ARGS]".into()),
         },
         Some((sub, rest)) if ["build", "clippy", "test"].contains(&sub.as_str()) => {
-            let args = if rest.is_empty() {
-                default_args(sub)
+            let (sub, args) = if rest.is_empty() {
+                default_command(sub)
             } else {
-                rest.to_vec()
+                (sub.as_str(), rest.to_vec())
             };
             cargo(incus, &vm, sub, args)
         }
@@ -201,11 +182,12 @@ pub(crate) fn cargo(incus: &Incus, vm: &str, sub: &str, args: Vec<String>) -> Re
 }
 
 pub fn cargo_script(words: &[String], private: &str) -> String {
+    let words = ryn_incus::container::cargo_words(words);
     format!(
         "cd {TREE} && CARGO_TERM_COLOR=never RUST_TEST_THREADS={} {}={private} {}",
         crate::test_threads(),
         ryn_test_rules::private::VARIABLE,
-        bash_line("cargo", words)
+        bash_line(&words[0], &words[1..])
     )
 }
 

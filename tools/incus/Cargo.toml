@@ -7,10 +7,11 @@ license.workspace = true
 
 [dependencies]
 ryn-api.workspace = true
+ryn-knobs.workspace = true
+ryn-test-rules.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-ryn-test-rules.workspace = true
 tempfile.workspace = true
 
 [lints]
