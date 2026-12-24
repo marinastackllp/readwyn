@@ -50,6 +50,7 @@ pub struct FindCovers {
     pub library: Option<LibraryId>,
     pub found: Option<FoundCovers>,
     pub reviewing: bool,
+    pub replacing: bool,
     pub unticked: HashSet<BookId>,
 }
 
@@ -168,9 +169,28 @@ impl FindCovers {
         Some(ApplyCoversRequest { job, books })
     }
 
-    pub fn apply_replaced(&mut self, replaced: u32, ticked: usize) -> ReviewSaved {
-        *self = FindCovers::default();
-        ReviewSaved::new(applied_message(replaced, ticked))
+    pub fn begin_replace(&mut self) -> Option<ApplyCoversRequest> {
+        if self.replacing {
+            return None;
+        }
+        let request = self.apply_covers_request()?;
+        self.replacing = true;
+        Some(request)
+    }
+
+    pub fn apply_replaced(
+        &mut self,
+        job: JobId,
+        reply: ApiResult<u32>,
+        ticked: usize,
+    ) -> ApiResult<ReviewSaved> {
+        if self.waits_for(job) {
+            match &reply {
+                Ok(_) => *self = FindCovers::default(),
+                Err(_) => self.replacing = false,
+            }
+        }
+        reply.map(|replaced| ReviewSaved::new(applied_message(replaced, ticked)))
     }
 }
 
@@ -370,3 +390,7 @@ mod picture_tests;
 #[cfg(test)]
 #[path = "mod_failed_run_tests.rs"]
 mod failed_run_tests;
+
+#[cfg(test)]
+#[path = "mod_replace_once_tests.rs"]
+mod replace_once_tests;

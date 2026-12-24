@@ -390,6 +390,7 @@ pub fn found_details() -> ryn_view::health::fetch::FetchDetails {
             }],
         }),
         reviewing: false,
+        saving: false,
         unticked: Default::default(),
     }
 }

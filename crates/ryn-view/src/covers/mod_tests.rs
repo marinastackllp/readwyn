@@ -22,7 +22,7 @@ fn change(book: u64, now: Option<CoverSize>) -> CoverChange {
     }
 }
 
-fn kept(book: u64, reason: CoverKept) -> KeptCover {
+pub(super) fn kept(book: u64, reason: CoverKept) -> KeptCover {
     KeptCover {
         book: BookId(book),
         title: "Jane Eyre".into(),
@@ -164,7 +164,7 @@ fn the_toast_after_the_review_counts_the_covers_that_stayed() {
     );
 }
 
-fn job(id: u64, state: JobState, message: Option<&str>) -> Job {
+pub(super) fn job(id: u64, state: JobState, message: Option<&str>) -> Job {
     Job {
         id: JobId(id),
         kind: JobKind::FindCovers,
@@ -183,12 +183,13 @@ fn job(id: u64, state: JobState, message: Option<&str>) -> Job {
     }
 }
 
-fn reviewing_run() -> FindCovers {
+pub(super) fn reviewing_run() -> FindCovers {
     FindCovers {
         job: Some(JobId(1)),
         library: Some(LibraryId("l".into())),
         found: Some(found()),
         reviewing: true,
+        replacing: false,
         unticked: HashSet::from([BookId(1)]),
     }
 }
@@ -327,12 +328,12 @@ fn replace_needs_a_run_and_a_ticked_book() {
 fn a_replace_ends_the_run_and_gives_the_toast() {
     let mut run = reviewing_run();
     assert_eq!(
-        run.apply_replaced(2, 3),
-        ReviewSaved {
+        run.apply_replaced(JobId(1), Ok(2), 3),
+        Ok(ReviewSaved {
             toast: "Replaced 2 covers. 1 cover changed since the search and stays.".into(),
             refresh: true,
             load_health: true,
-        }
+        })
     );
     assert_eq!(run, FindCovers::default());
 }

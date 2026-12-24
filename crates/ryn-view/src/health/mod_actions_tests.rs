@@ -386,12 +386,12 @@ fn a_save_needs_a_run_and_a_ticked_field() {
 fn a_saved_review_ends_the_run_and_says_what_was_saved() {
     let mut details = run(1);
     assert_eq!(
-        details.apply_saved_details(2, 2),
-        ReviewSaved {
+        details.apply_saved_details(JobId(1), Ok(2), 2),
+        Ok(ReviewSaved {
             toast: "Saved 2 details.".into(),
             refresh: true,
             load_health: true,
-        }
+        })
     );
     assert_eq!(details, FetchDetails::default());
 }

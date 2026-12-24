@@ -152,18 +152,19 @@ impl LibraryWindow {
     }
 
     fn apply_covers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(request) = self.state.find_covers.apply_covers_request() else {
+        let Some(request) = self.state.find_covers.begin_replace() else {
             return;
         };
+        let job = request.job;
         let ticked = request.books.len();
         window.focus(&self.focus.main);
-        self.call(
+        self.call_result(
             Some(ryn_text::text!("covers-replacing")),
             cx,
             move |backend| ryn_view::covers::actions::apply_covers(backend, &request),
-            move |view, replaced: u32, cx| {
-                let then = view.state.find_covers.apply_replaced(replaced, ticked);
-                view.review_saved(then, cx);
+            move |view, reply, cx| match view.state.find_covers.apply_replaced(job, reply, ticked) {
+                Ok(then) => view.review_saved(then, cx),
+                Err(error) => view.state.notices.error(error.message),
             },
         );
     }

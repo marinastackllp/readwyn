@@ -135,18 +135,23 @@ impl LibraryWindow {
     }
 
     pub fn apply_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(request) = self.state.fetch_details.save_request() else {
+        let Some(request) = self.state.fetch_details.begin_save() else {
             return;
         };
+        let job = request.job;
         let ticked = request.picks.len();
         window.focus(&self.focus.main);
-        self.call(
+        self.call_result(
             Some(ryn_text::text!("health-fetch-saving-the-details")),
             cx,
             move |backend| ryn_view::health::actions::apply_details(backend, &request),
-            move |view, stored: u32, cx| {
-                let then = view.state.fetch_details.apply_saved_details(stored, ticked);
-                view.review_saved(then, cx);
+            move |view, reply, cx| match view
+                .state
+                .fetch_details
+                .apply_saved_details(job, reply, ticked)
+            {
+                Ok(then) => view.review_saved(then, cx),
+                Err(error) => view.state.notices.error(error.message),
             },
         );
     }
