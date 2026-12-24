@@ -552,8 +552,7 @@ impl ViewState {
         listed.extend(ryn_api::book_rows(&rows).map(|r| r.id));
         let in_notebook =
             self.screen == Screen::Notebook && self.notebook.book == self.book.selected;
-        // A book of a series page, the book screen, or the Notebook can be outside the filters of
-        // the list.
+        // A book of a series page, the book screen, or the Notebook can be outside these filters.
         if let Some(selected) = self.book.selected
             && !self.series.from_series
             && self.screen != Screen::Book

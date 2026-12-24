@@ -295,7 +295,7 @@ fn line_language<'a>(block: &'a TextBlock, range: &Range<u32>) -> Option<&'a str
 struct TableShape {
     block: usize,
     cells: Vec<Vec<(usize, usize)>>,
-    /// Without the columns in which no cell starts (`colspan="100"` of a title).
+    /// Only columns in which a cell starts: a title with `colspan="100"` over 2 columns gives 2.
     columns: usize,
     head: Option<usize>,
 }

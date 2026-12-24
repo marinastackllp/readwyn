@@ -933,7 +933,7 @@ impl SyncState {
 }
 
 impl ViewState {
-    /// True once if the list loads again: this filter turns "Group series" off (`list_query`).
+    /// This filter turned "Group series" off (`list_query`), so the groups need a new list.
     pub fn device_filter_ended(&mut self) -> bool {
         std::mem::take(&mut self.sync.device_filter_ended) && self.appearance.group_series
     }
