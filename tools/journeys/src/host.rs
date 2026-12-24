@@ -1575,6 +1575,35 @@ sudo launchctl bootstrap gui/501 /tmp/journeys-{label}.plist
     )
 }
 
+const EACH_JOB: &str = ".*";
+
+/// A job outlives the `orchard ssh` that started it. `launchctl bootout` returns before the process
+/// ends, and `launchctl print` names the job until then.
+fn mac_end_jobs_script(label: &str) -> String {
+    format!(
+        r#"for turn in $(seq 1 40); do
+    jobs=$(sudo launchctl print gui/501 2>/dev/null | grep -o 'com\.readwyn\.journeys\.[A-Za-z0-9._-]*' | grep -x 'com\.readwyn\.journeys\.{label}' | sort -u)
+    [ -n "$jobs" ] || exit 0
+    printf '%s\n' "$jobs" | while IFS= read -r job; do
+        sudo launchctl bootout "gui/501/$job" 2>/dev/null
+    done
+    sleep 0.5
+done
+echo "a journey still runs in the VM: $jobs" >&2
+exit 1
+"#
+    )
+}
+
+/// In its own process group, so that a signal to the group of the run does not end it.
+fn mac_end_jobs(vm: &str, label: &str, limit: Duration) -> Result<()> {
+    let mut command = Command::new("orchard");
+    command.args(["ssh", "vm", vm, &mac_end_jobs_script(label)]);
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let what = format!("orchard ssh vm {vm} (the end of the journeys)");
+    call(&mut command, None, limit, &what).map(|_| ())
+}
+
 /// `orchard ssh` also ends with 1 if the connection fails: only the last line of the script gives
 /// the status of the build.
 fn mac_build(vm: &str, run: &Path) -> Result<bool> {
@@ -1615,6 +1644,7 @@ fn mac_vm(
         mac_shell_for(&vm, "pgrep -x Dock >/dev/null", None, limit).map(|_| ())
     })?;
     eprintln!("VM start: {:.0} s", begin.elapsed().as_secs_f64());
+    mac_end_jobs(&vm, EACH_JOB, deadline.left(CLEANUP_LIMIT))?;
     let guest_folder = mac_guest_folder();
     let stamp = || {
         let script = crate::batch::stamp_script(&guest_folder);
@@ -1711,14 +1741,22 @@ fn mac_run(
                 .map(|saved| format!("{guest_folder}/homes/{}", saved.build));
             args.extend(home_args(journey, at.as_deref(), &record, options));
             let job = mac_job_script(&label, &args, &record);
+            // Only its own job: after a signal, the VM can already have another holder.
             let bootout = || {
-                let script = format!(
-                    "sudo launchctl bootout gui/501/com.readwyn.journeys.{label} 2>/dev/null; true"
-                );
-                let _ = mac_shell_for(&vm, &script, None, CLEANUP_LIMIT);
+                if let Err(e) = mac_end_jobs(&vm, &label, CLEANUP_LIMIT) {
+                    eprintln!("{label}: {e}");
+                }
+                ryn_land::signals::uninstall();
+                if crate::batch::signalled() {
+                    return Err(crate::batch::SIGNALLED.to_owned());
+                }
+                Ok(())
             };
+            // Only while the job can run: no other call of a hold looks at the signal, and a hold
+            // that goes on after it would outlive its lease.
+            ryn_land::signals::install();
             if let Err(e) = mac_shell_for(&vm, &job, None, deadline.left(CALL_LIMIT)) {
-                bootout();
+                bootout()?;
                 unstage(journey, "macos", &vm, CLEANUP_LIMIT);
                 let why = format!("the job of the guest did not start: {e}");
                 let line = crate::batch::not_run_summary(&journey.id, &why);
@@ -1728,6 +1766,9 @@ fn mac_run(
             let done = format!("cat {record}/outcome.txt 2>/dev/null; true");
             let limit = deadline.left(JOURNEY_LIMIT + GUEST_MARGIN);
             let waited = crate::wait::until(limit, Duration::from_secs(1), || {
+                if crate::batch::signalled() {
+                    return Ok(String::new());
+                }
                 let out = mac_shell_for(&vm, &done, None, deadline.left(CALL_LIMIT))?;
                 let line = String::from_utf8_lossy(&out).trim().to_owned();
                 if line.is_empty() {
@@ -1736,7 +1777,7 @@ fn mac_run(
                     Ok(line)
                 }
             });
-            bootout();
+            bootout()?;
             let (verdict, line, hung) = match waited {
                 Ok(line) => (
                     Verdict::of_summary(&line).unwrap_or(Verdict::NotRun),

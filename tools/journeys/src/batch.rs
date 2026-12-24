@@ -241,15 +241,15 @@ pub fn not_run_summary(id: &str, why: &str) -> String {
     format!("NOT RUN {id} ({})", one_line(why))
 }
 
-const SIGNALLED: &str = "a signal stopped the run";
+pub const SIGNALLED: &str = "a signal stopped the run";
 
 #[cfg(unix)]
-fn signalled() -> bool {
+pub fn signalled() -> bool {
     ryn_land::signals::signalled()
 }
 
 #[cfg(not(unix))]
-fn signalled() -> bool {
+pub fn signalled() -> bool {
     false
 }
 
