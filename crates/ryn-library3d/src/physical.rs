@@ -10,7 +10,7 @@ pub const MAX_HEIGHT: f64 = 0.268;
 pub const HEIGHT_VARIATION: f64 = 0.025;
 
 pub const MIN_SPINE_THICKNESS: f64 = 0.006;
-/// The thickness of a book with a printed spine image, in metres.
+/// In metres.
 pub const MAX_SPINE_THICKNESS: f64 = 0.080;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -151,7 +151,7 @@ pub fn book_size(book: &Library3dBook, genre: Genre) -> BookSize {
         (f.height * (1.0 + rng.range(-HEIGHT_VARIATION, HEIGHT_VARIATION))).min(MAX_HEIGHT);
     let thickness = match book.spine_ratio.filter(|r| r.is_finite() && *r > 0.0) {
         Some(ratio) => (height * f64::from(ratio)).clamp(MIN_SPINE_THICKNESS, MAX_SPINE_THICKNESS),
-        None => (pages * f.paper_mm + f.cover_mm) / 1000.0,
+        None => ((pages * f.paper_mm + f.cover_mm) / 1000.0).min(MAX_SPINE_THICKNESS),
     };
     BookSize {
         format,

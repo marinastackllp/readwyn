@@ -45,7 +45,6 @@ covers-review-subtitle = { $books ->
 covers-reason-chosen = 직접 선택한 표지입니다. 세부 정보 편집에서 변경하십시오.
 covers-reason-no-taller = 더 큰 표지가 있는 출처가 없습니다.
 covers-reason-not-found = 이 책을 아는 출처가 없습니다.
-covers-reason-failed = 출처가 응답하지 않았습니다. { $reason }
 covers-ticked = { $count ->
    *[other] 표지 { $shown }장
 } 중 { $ticked }장 체크됨

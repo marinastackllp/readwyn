@@ -2,6 +2,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization as _;
 
 use crate::Timestamp;
 
@@ -73,17 +74,21 @@ impl LibraryStats {
     }
 }
 
+pub fn library_name_key(name: &str) -> String {
+    name.trim().nfc().collect::<String>().to_lowercase()
+}
+
 pub fn library_name_free(
     name: &str,
     libraries: &[LibraryInfo],
     renamed: Option<&LibraryId>,
 ) -> bool {
-    let name = name.trim().to_lowercase();
+    let name = library_name_key(name);
     !name.is_empty()
         && !libraries
             .iter()
             .filter(|l| Some(&l.id) != renamed)
-            .any(|l| l.name.trim().to_lowercase() == name)
+            .any(|l| library_name_key(&l.name) == name)
 }
 
 pub fn import_library_name(source: &std::path::Path) -> String {

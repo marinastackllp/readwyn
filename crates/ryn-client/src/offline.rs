@@ -549,7 +549,11 @@ impl Offline {
             chapter_lengths: doc.chapter_lengths(),
             toc: doc.toc().to_vec(),
             position,
-            language: detail.row.languages.first().cloned(),
+            language: detail
+                .row
+                .languages
+                .first()
+                .map(|code| doc.language(code.clone())),
             bookmarks: Vec::new(),
         };
         reader.set_bookmarks(self.bookmarks_with_queued(library, book, detail.bookmarks.clone()));

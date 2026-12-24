@@ -80,6 +80,11 @@ pub fn find_running_server(core: &Arc<Core>, identity: &Identity) -> ApiResult<O
     })
 }
 
+pub fn server_answers(app_support: &Path) -> bool {
+    let socket = ryn_server::socket_path(app_support);
+    socket_of_this_user(&socket) && ryn_protocol::local::UnixStream::connect(socket).is_ok()
+}
+
 pub fn stop_command_host(core: &Arc<Core>, identity: &Identity) -> bool {
     running_server(core, identity).is_some_and(|wired| stop_command_host_of(&wired))
 }

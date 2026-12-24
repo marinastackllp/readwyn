@@ -217,6 +217,43 @@ fn a_name_belongs_to_one_shelf() {
 }
 
 #[test]
+fn a_shelf_by_hand_with_the_name_of_a_smart_shelf_takes_more_books() {
+    let mut env = Env::new();
+    let lib = env.core.create_library("Home library").unwrap();
+    let mut records = events();
+    records.push(Event::ShelfAdded {
+        book: BookId(1),
+        shelf: "favourites".into(),
+    });
+    records.push(Event::SmartShelfSet {
+        id: "smart-1".into(),
+        name: "Favourites".into(),
+        rules: to_read(),
+    });
+    support::write_records(&lib.data_folder, Timestamp(START), &records);
+    env.restart();
+    let lib = lib.id;
+
+    env.core
+        .set_shelf(&lib, BookId(2), " favourites ", true)
+        .unwrap();
+    env.core
+        .set_books_shelf(&lib, &[BookId(3)], "favourites", true)
+        .unwrap();
+    let by_hand = Filter {
+        shelf: Some("favourites".into()),
+        ..Filter::default()
+    };
+    assert_eq!(titles(&env, &lib, by_hand), ["Dune", "Emma", "Walden"]);
+
+    let new_shelf = env
+        .core
+        .set_shelf(&lib, BookId(2), "FAVOURITES", true)
+        .unwrap_err();
+    assert_eq!(new_shelf.message, "A smart shelf has this name.");
+}
+
+#[test]
 fn a_save_needs_a_name_and_complete_rules() {
     let mut env = Env::new();
     let lib = library(&mut env);

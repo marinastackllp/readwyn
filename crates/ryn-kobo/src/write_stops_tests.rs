@@ -340,3 +340,20 @@ fn other_content_after_a_stopped_send_gives_the_row_the_size_of_the_replaced_fil
     let (_, size, file) = book_state(&device);
     assert_eq!((size, file), (new.len() as i64, edition));
 }
+
+#[test]
+fn a_send_and_a_restore_wait_for_another_program_that_holds_a_file() {
+    use ryn_api::fs_retry::test_holds::hold;
+    let (_root, model, _, new) = device_with_book_file();
+    let (root, device) = twin(&model);
+    let hold_of_book = hold(&device.mount.join(BOOK), 2);
+    assert!(send(&device, &new, "B: A Novel", &root.path().join("backups")).unwrap());
+    assert!(hold_of_book.has_ended());
+    assert_eq!(fs::read(device.mount.join(BOOK)).unwrap(), new);
+    let index = device.mount.join(".kobo/KoboReader.sqlite-shm");
+    fs::write(&index, b"").unwrap();
+    let hold_of_index = hold(&index, 2);
+    device.fold_journals().unwrap();
+    assert!(hold_of_index.has_ended());
+    assert!(!index.exists());
+}

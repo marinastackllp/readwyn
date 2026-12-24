@@ -32,6 +32,19 @@ pub(crate) fn nouns(words: &[(&str, &str)]) -> String {
     lmf(&(entries + &synsets))
 }
 
+pub(crate) fn words_with_forms(words: &[(&str, &str, Option<&str>)]) -> String {
+    let mut body = String::new();
+    for (n, (word, pos, form)) in words.iter().enumerate() {
+        let form = form.map_or(String::new(), |f| format!(r#"<Form writtenForm="{f}"/>"#));
+        body.push_str(&format!(
+            r#"<LexicalEntry id="e{n}"><Lemma writtenForm="{word}" partOfSpeech="{pos}"/>{form}<Sense id="e{n}-1" synset="s"/></LexicalEntry>"#
+        ));
+    }
+    // Not UI text: the definition of a test file.
+    body.push_str(r#"<Synset id="s"><Definition>a sense of the test</Definition></Synset>"#);
+    lmf(&body)
+}
+
 pub(crate) fn cat() -> String {
     // Not UI text: the definition of a test file.
     nouns(&[("cat", "a small domesticated feline")])

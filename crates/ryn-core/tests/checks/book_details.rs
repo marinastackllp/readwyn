@@ -299,7 +299,8 @@ fn fetch_details_without_a_query_searches_with_the_stored_title() {
     let lib = env.imported();
     dune_without_isbn(&env, &lib);
 
-    env.core.lookup_metadata(&lib, DUNE, None).unwrap();
+    let unknown = env.core.lookup_metadata(&lib, DUNE, None);
+    assert!(unknown.is_err(), "no source has a book with this title");
 
     assert!(
         searched_titles(&env)
@@ -318,7 +319,8 @@ fn a_blank_typed_title_searches_with_the_stored_title() {
         authors: vec!["Anonymous".into()],
     };
 
-    env.core.lookup_metadata(&lib, DUNE, Some(&blank)).unwrap();
+    let unknown = env.core.lookup_metadata(&lib, DUNE, Some(&blank));
+    assert!(unknown.is_err(), "no source has a book with this title");
 
     assert!(
         searched_titles(&env)

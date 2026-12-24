@@ -56,7 +56,7 @@ pub fn book_time_left(detail: &BookDetail, wpm: f64) -> Option<u64> {
     if detail.row.status == Some(ReadingStatus::Read) || percent >= 100.0 {
         return None;
     }
-    match detail.word_count {
+    match detail.word_count.filter(|w| *w > 0) {
         Some(words) => {
             let rest = (words as f64 * (100.0 - percent as f64) / 100.0).round() as u64;
             Some(seconds_for(rest, wpm))

@@ -65,7 +65,6 @@ covers-review-subtitle = { $covers ->
 covers-reason-chosen = Elegiste esta portada. Cámbiala en Editar detalles.
 covers-reason-no-taller = Ninguna fuente tiene una portada más alta.
 covers-reason-not-found = Ninguna fuente conoce este libro.
-covers-reason-failed = Las fuentes no respondieron. { $reason }
 covers-ticked = { $ticked } de { $count ->
     [one] 1 portada marcada
     [many] { $shown } de portadas marcadas

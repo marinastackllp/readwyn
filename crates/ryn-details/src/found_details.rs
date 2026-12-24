@@ -44,9 +44,10 @@ pub(crate) fn query_of(
     let typed_title = typed
         .map(|t| t.title.trim())
         .filter(|title| !title.is_empty());
+    let authors = typed.map_or(&detail.row.authors, |t| &t.authors);
     ryn_metadata::LookupQuery {
         title: typed_title.map_or_else(|| detail.row.title.clone(), str::to_owned),
-        authors: typed.map_or_else(|| detail.row.authors.clone(), |t| t.authors.clone()),
+        authors: ryn_api::details::named_authors(authors).to_vec(),
         identifiers: detail.identifiers.clone(),
     }
 }
@@ -526,7 +527,7 @@ impl dyn DetailsHost + '_ {
         book: BookId,
         query: Option<&ryn_api::FetchQuery>,
     ) -> ApiResult<MetadataLookup> {
-        let merged = self.fetch_merged_from(library, book, None, query)?;
+        let (merged, _) = self.fetch_merged_from(library, book, None, query)?;
         let mut lookup = details::lookup(merged, |id| self.source_name(id));
         let current = self.current_cover(library, book)?;
         if lookup
@@ -550,15 +551,17 @@ impl dyn DetailsHost + '_ {
         query: Option<&ryn_api::FetchQuery>,
     ) -> ApiResult<CoverImage> {
         // Give the cover also if it is not taller: the user decides.
-        let merged = self.fetch_merged_from(library, book, only, query)?;
+        let (merged, failure) = self.fetch_merged_from(library, book, only, query)?;
         let mut image = details::lookup(merged, |id| self.source_name(id))
             .cover
-            .ok_or_else(|| match only {
-                None => ApiError::not_found(text!("core-no-source-cover")),
-                Some(id) => ApiError::not_found(text!(
-                    "core-source-no-cover",
-                    source = self.source_name(id)
-                )),
+            .ok_or_else(|| {
+                failure.unwrap_or_else(|| match only {
+                    None => ApiError::not_found(text!("core-no-source-cover")),
+                    Some(id) => ApiError::not_found(text!(
+                        "core-source-no-cover",
+                        source = self.source_name(id)
+                    )),
+                })
             })?;
         image.replaces = self.current_cover(library, book)?.size;
         Ok(image)
@@ -576,7 +579,8 @@ impl dyn DetailsHost + '_ {
     }
 
     fn fetch_merged(&self, library: &LibraryId, book: BookId) -> ApiResult<ryn_metadata::Merged> {
-        self.fetch_merged_from(library, book, None, None)
+        let (merged, _) = self.fetch_merged_from(library, book, None, None)?;
+        Ok(merged)
     }
 
     fn fetch_merged_from(
@@ -585,7 +589,7 @@ impl dyn DetailsHost + '_ {
         book: BookId,
         only: Option<&str>,
         typed: Option<&ryn_api::FetchQuery>,
-    ) -> ApiResult<ryn_metadata::Merged> {
+    ) -> ApiResult<(ryn_metadata::Merged, Option<ApiError>)> {
         let before = self.book(library, book)?;
         let query = query_of(&before, typed);
         let sources: Vec<Arc<dyn ryn_metadata::MetadataSource>> = self
@@ -603,9 +607,11 @@ impl dyn DetailsHost + '_ {
         }
         let (merged, errors) = ryn_metadata::fetch_each(&sources, self.http().as_ref(), &query)
             .map_err(|e| fetch_errors::metadata_error(&e))?;
-        if merged.sources_used.is_empty() && !errors.is_empty() {
+        if merged.sources_used.is_empty() {
             return Err(fetch_errors::fetch_error(&sources, &merged, &errors));
         }
-        Ok(merged)
+        let failure =
+            (!errors.is_empty()).then(|| fetch_errors::fetch_error(&sources, &merged, &errors));
+        Ok((merged, failure))
     }
 }

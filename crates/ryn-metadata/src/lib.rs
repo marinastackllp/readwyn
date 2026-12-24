@@ -290,6 +290,7 @@ pub fn fetch_each(
                     break;
                 }
                 Err(error) if error.net_fault().is_some() => return Err(error),
+                Err(MetadataError::Status(404)) => {}
                 Err(error) => failed.push(error),
             }
         }
@@ -312,7 +313,7 @@ pub fn fetch_each(
 
 /// A failure that a new try does not change would keep the book in the Small cover check for ever.
 fn is_temporary(error: &MetadataError) -> bool {
-    !matches!(error, MetadataError::Status(404) | MetadataError::Parse(_))
+    !matches!(error, MetadataError::Parse(_))
 }
 
 pub fn fetch_all(

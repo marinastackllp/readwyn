@@ -18,7 +18,7 @@ use ryn_device::{Membership, modified_text};
 
 use crate::collections;
 use crate::layout::Layout;
-use crate::schema::{Part, Schema};
+use crate::schema::{Part, Schema, integer, lossy};
 pub use crate::send::DetailsChange;
 use crate::stops::{self, Step};
 use crate::{KoboDevice, KoboError, color, read_error, write_error};
@@ -295,13 +295,13 @@ impl Columns {
 }
 
 type CheckedRow = (
-    String,
-    String,
+    Option<String>,
+    Option<String>,
     Option<String>,
     Option<String>,
     Option<i64>,
-    String,
-    i64,
+    Option<String>,
+    Option<i64>,
     bool,
 );
 
@@ -326,13 +326,13 @@ fn read_row(conn: &Connection, columns: Columns, id: &str) -> rusqlite::Result<O
         [id],
         |r| {
             Ok((
-                r.get(0)?,
-                r.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                r.get(2)?,
-                r.get(3)?,
-                r.get(4)?,
-                r.get(5)?,
-                r.get(6)?,
+                lossy(r.get_ref(0)?),
+                lossy(r.get_ref(1)?),
+                lossy(r.get_ref(2)?),
+                lossy(r.get_ref(3)?),
+                integer(r.get_ref(4)?),
+                lossy(r.get_ref(5)?),
+                integer(r.get_ref(6)?),
                 r.get(7)?,
             ))
         },
@@ -497,13 +497,13 @@ fn check(conn: &Connection, write: &DeviceWrite, places: &Places) -> Result<(), 
     };
     for new in &write.inserts {
         let expected = (
-            new.content_id.clone(),
-            new.text.clone(),
+            Some(new.content_id.clone()),
+            Some(new.text.clone()),
             new.note.clone(),
             columns.kind.then(|| kind(&new.note).to_owned()),
             columns.color.then(|| color::to_kobo(new.color)),
-            new.start.0.clone(),
-            i64::from(new.start.1),
+            Some(new.start.0.clone()),
+            Some(i64::from(new.start.1)),
             true,
         );
         if read_row(conn, columns, &new.id)? != Some(expected) {
@@ -1282,7 +1282,7 @@ impl KoboDevice {
             Ok(())
         })();
         if let Err(error) = copied {
-            let _ = fs::remove_file(&temp);
+            let _ = ryn_api::fs_retry::remove_file(&temp);
             return Err(error);
         }
         stops::reached(Step::RestoreRenamed)
@@ -1316,7 +1316,7 @@ impl KoboDevice {
         }
         for suffix in ["-wal", "-shm", "-journal"] {
             let path = beside(suffix);
-            match fs::remove_file(&path) {
+            match ryn_api::fs_retry::remove_file(&path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(write_error(&path)(error)),

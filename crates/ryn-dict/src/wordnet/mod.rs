@@ -6,6 +6,7 @@ mod morphy;
 mod test_files;
 
 use ryn_text::text;
+use std::collections::HashSet;
 use std::fs;
 use std::io::Read;
 use std::ops::Range;
@@ -55,6 +56,10 @@ const PARTIAL: &str = "download.part";
 /// A hostile file cannot fill the popover with readings. A word of the 2026 edition has at most 3
 /// ("axes").
 const BASES: usize = 8;
+
+/// Each word of a term can have several base forms: without this bound, the combinations fill the
+/// memory.
+const BASED_PHRASES: usize = 64;
 
 const POSSESSIVES: &[&str] = &["my", "your", "his", "her", "its", "our", "their"];
 const REFLEXIVES: &[&str] = &[
@@ -215,22 +220,42 @@ fn entry_of(index: &Index, term: &str) -> Option<Entry> {
     own_entry(index, term).or_else(|| base_entries(index, term).next())
 }
 
-fn base(index: &Index, word: &str) -> String {
-    let base = bases(index, word)
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| word.to_lowercase());
-    let mut chars = base.chars();
-    match chars.next() {
-        Some(first) if word.starts_with(char::is_uppercase) => {
-            first.to_uppercase().chain(chars).collect()
-        }
-        _ => base,
+fn phrase_bases(index: &Index, word: &str) -> Vec<String> {
+    let lower = word.to_lowercase();
+    if POSSESSIVES.contains(&lower.as_str()) {
+        return vec![word.to_owned()];
     }
+    let as_written = |base: String| {
+        let mut chars = base.chars();
+        match chars.next() {
+            Some(first) if word.starts_with(char::is_uppercase) => {
+                first.to_uppercase().chain(chars).collect()
+            }
+            _ => base,
+        }
+    };
+    bases(index, word)
+        .into_iter()
+        .take(BASES)
+        .chain([lower])
+        .map(as_written)
+        .collect()
 }
 
 fn phrase_forms(index: &Index, words: &[String]) -> Vec<String> {
-    let base: Vec<String> = words.iter().map(|w| base(index, w)).collect();
+    let mut based: Vec<Vec<String>> = vec![Vec::new()];
+    for word in words {
+        let bases = phrase_bases(index, word);
+        based = based
+            .iter()
+            .flat_map(|before| {
+                bases
+                    .iter()
+                    .map(|base| before.iter().chain([base]).cloned().collect())
+            })
+            .take(BASED_PHRASES)
+            .collect();
+    }
     let general = |words: &[String]| -> Vec<String> {
         words
             .iter()
@@ -246,14 +271,17 @@ fn phrase_forms(index: &Index, words: &[String]) -> Vec<String> {
             })
             .collect()
     };
-    let mut forms: Vec<String> = Vec::new();
-    for form in [words.to_vec(), base.clone(), general(words), general(&base)] {
-        let form = form.join(" ");
-        if !forms.iter().any(|f| word_key(f) == word_key(&form)) {
-            forms.push(form);
-        }
-    }
-    forms
+    let (first, others) = based.split_at(1);
+    let nearest = [words, &first[0]];
+    let mut seen = HashSet::new();
+    nearest
+        .iter()
+        .map(|form| form.to_vec())
+        .chain(nearest.iter().map(|form| general(form)))
+        .chain(others.iter().flat_map(|form| [form.clone(), general(form)]))
+        .map(|form| form.join(" "))
+        .filter(|form| seen.insert(word_key(form)))
+        .collect()
 }
 
 fn phrase_entry(index: &Index, words: &[String]) -> Option<Entry> {
@@ -507,3 +535,7 @@ mod wordnet_two_bases_tests;
 #[cfg(test)]
 #[path = "wordnet_possessive_tests.rs"]
 mod wordnet_possessive_tests;
+
+#[cfg(test)]
+#[path = "wordnet_phrase_bases_tests.rs"]
+mod wordnet_phrase_bases_tests;

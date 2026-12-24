@@ -136,7 +136,7 @@ fn build_within(
             .open(&part)
             .and_then(|file| file.sync_all())
             .map_err(|e| file_error(&part, &e))?;
-        fs::rename(&part, path).map_err(|e| file_error(path, &e))?;
+        ryn_api::fs_retry::rename(&part, path).map_err(|e| file_error(path, &e))?;
         if let Some(folder) = folder {
             sync_folder(folder).map_err(|e| file_error(folder, &e))?;
         }

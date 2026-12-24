@@ -153,3 +153,37 @@ fn a_tier_is_stored_by_its_id() {
     }
     assert_eq!(Tier::from_id("castle"), None);
 }
+
+#[test]
+fn a_change_of_the_choice_with_a_change_of_the_books_never_gives_a_false_card() {
+    let hall = TierChoice::Chosen(Tier::Hall);
+    let gallery = TierChoice::Chosen(Tier::Gallery);
+    for (books, choice, books_after, choice_after) in [
+        (150, hall, 250, TierChoice::Automatic),
+        (150, hall, 250, gallery),
+        (150, gallery, 250, hall),
+        (250, TierChoice::Automatic, 150, hall),
+        (250, hall, 150, gallery),
+    ] {
+        let before = decide_tier(books, None, choice);
+        let after = decide_tier(books_after, Some(before.state), choice_after);
+        assert_ne!(after.state.automatic, before.state.automatic);
+        assert_eq!(
+            after.change, None,
+            "{books} books, {choice:?}, then {books_after} books, {choice_after:?}"
+        );
+    }
+}
+
+#[test]
+fn a_library_that_outgrows_the_chosen_tier_gives_a_card() {
+    let home = TierChoice::Chosen(Tier::Home);
+    let before = decide_tier(150, None, home);
+    assert_eq!(
+        decide_tier(1_300, Some(before.state), home).change,
+        Some(TierChange {
+            from: Tier::Home,
+            to: Tier::Gallery
+        })
+    );
+}

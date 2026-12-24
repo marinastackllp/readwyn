@@ -16,8 +16,8 @@ fn is_busy(error: &io::Error) -> bool {
 }
 
 #[cfg(not(windows))]
-fn is_busy(_: &io::Error) -> bool {
-    false
+fn is_busy(error: &io::Error) -> bool {
+    cfg!(any(test, feature = "test-support")) && error.kind() == io::ErrorKind::ResourceBusy
 }
 
 pub fn with_retries<T>(
@@ -35,8 +35,22 @@ pub fn with_retries<T>(
     }
 }
 
+fn while_busy<T>(paths: &[&Path], call: impl Fn() -> io::Result<T>) -> io::Result<T> {
+    with_retries(LIMIT, PAUSE, is_busy, || {
+        #[cfg(any(test, feature = "test-support"))]
+        test_holds::refuse(paths)?;
+        #[cfg(not(any(test, feature = "test-support")))]
+        let _ = paths;
+        call()
+    })
+}
+
+pub fn open(options: &std::fs::OpenOptions, path: &Path) -> io::Result<std::fs::File> {
+    while_busy(&[path], || crate::fs_open::open(options, path))
+}
+
 pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
-    with_retries(LIMIT, PAUSE, is_busy, || std::fs::rename(from, to))
+    while_busy(&[from, to], || std::fs::rename(from, to))
 }
 
 /// The check and the rename are one call of the system. On Linux with musl, and on a file system
@@ -158,11 +172,59 @@ fn long_path(path: &Path) -> io::Result<std::path::PathBuf> {
 }
 
 pub fn remove_file(path: &Path) -> io::Result<()> {
-    with_retries(LIMIT, PAUSE, is_busy, || std::fs::remove_file(path))
+    while_busy(&[path], || std::fs::remove_file(path))
+}
+
+pub fn remove_dir(path: &Path) -> io::Result<()> {
+    while_busy(&[path], || std::fs::remove_dir(path))
 }
 
 pub fn remove_dir_all(path: &Path) -> io::Result<()> {
-    with_retries(LIMIT, PAUSE, is_busy, || std::fs::remove_dir_all(path))
+    while_busy(&[path], || std::fs::remove_dir_all(path))
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_holds {
+    use std::io;
+    use std::path::{Path, PathBuf};
+
+    static HELD: parking_lot::Mutex<Vec<(PathBuf, u32)>> = parking_lot::const_mutex(Vec::new());
+
+    #[must_use]
+    pub struct Hold(PathBuf);
+
+    impl Hold {
+        pub fn has_ended(&self) -> bool {
+            HELD.lock().iter().all(|(path, _)| *path != self.0)
+        }
+    }
+
+    impl Drop for Hold {
+        fn drop(&mut self) {
+            HELD.lock().retain(|(path, _)| *path != self.0);
+        }
+    }
+
+    pub fn hold(path: &Path, tries: u32) -> Hold {
+        HELD.lock().push((path.to_owned(), tries));
+        Hold(path.to_owned())
+    }
+
+    pub(super) fn refuse(paths: &[&Path]) -> io::Result<()> {
+        let mut held = HELD.lock();
+        let Some(at) = held.iter().position(|(path, _)| paths.contains(&&**path)) else {
+            return Ok(());
+        };
+        held[at].1 -= 1;
+        if held[at].1 == 0 {
+            held.remove(at);
+        }
+        // ERROR_SHARING_VIOLATION.
+        #[cfg(windows)]
+        return Err(io::Error::from_raw_os_error(32));
+        #[cfg(not(windows))]
+        return Err(io::ErrorKind::ResourceBusy.into());
+    }
 }
 
 #[cfg(test)]

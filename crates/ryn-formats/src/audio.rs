@@ -1,19 +1,21 @@
 //! symphonia 0.6.1 has no Opus decoder, so a book with Opus reads with a voice.
-//! symphonia takes off the encoder delay of an MP3 file with a LAME or Xing tag, but not of AAC in
-//! MP4 (`itunes_gapless`).
+//! symphonia marks the encoder delay of an MP3 file with a LAME or Xing tag in its packets, but not
+//! that of AAC in MP4 (`itunes_gapless`).
 
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
+use ryn_parse::bytes::be_u32;
 use ryn_parse::wav::{MAX_CLIP_SECONDS, Wav};
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::well_known::FORMAT_ID_ISOMP4;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::{MetadataOptions, RawValue};
-use symphonia::core::units::{Time, TimeBase};
+use symphonia::core::units::{Duration, Time, TimeBase};
 
 /// The highest sample rate that plays. A real narration has 22,050 to 48,000 Hz.
 pub const MAX_RATE: u32 = 192_000;
@@ -23,6 +25,10 @@ pub const MAX_CHANNELS: usize = 8;
 
 /// The most packets of a clip that do not decode. A real file has none.
 pub const MAX_BAD_PACKETS: usize = 100;
+
+/// The most packets of a clip that are of another track or have no data. A clip of
+/// [`MAX_CLIP_SECONDS`] beside a video of 60 frames each second has 36,000.
+const MAX_SILENT_PACKETS: usize = 200_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pcm {
@@ -83,16 +89,44 @@ fn limits(rate: u32, channels: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// symphonia loops over each sample of a `trun` box, also if the box gives no field for each sample,
+/// so that a few bytes can declare 2^32 samples. A real sample has data.
+fn runs_fit(bytes: &[u8]) -> bool {
+    const FIELDS_OF_EACH_SAMPLE: u32 = 0xF00;
+    let mut declared = 0;
+    for at in (4..bytes.len()).filter(|&at| bytes[at..].starts_with(b"trun")) {
+        // 0 is a box to the end of the file, and 1 a box with a size of 64 bits after its name.
+        // Another size shows that the four letters are a chance of the audio data.
+        let fields = match be_u32(bytes, at - 4) {
+            Some(1) => at + 12,
+            Some(size) if size == 0 || (8..=bytes.len()).contains(&(size as usize)) => at + 4,
+            _ => continue,
+        };
+        if let (Some(flags), Some(count)) = (be_u32(bytes, fields), be_u32(bytes, fields + 4))
+            && flags & FIELDS_OF_EACH_SAMPLE == 0
+        {
+            declared += u64::from(count);
+        }
+    }
+    declared <= bytes.len() as u64
+}
+
 struct Opened {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
     track: u32,
     rate: u32,
     time_base: Option<TimeBase>,
-    /// In frames. Only the delay that symphonia does not take off.
+    /// In frames. Only the delay that symphonia does not mark.
     delay: u64,
     valid: Option<u64>,
+    /// In frames. `None` if the end that symphonia trims to is not the end of the audio: an estimate,
+    /// or the end of the first of joined files.
+    padding: Option<usize>,
+    /// The audio after that end: only padding, if it is no longer than `padding`.
+    after_end: Vec<f32>,
     bad: usize,
+    silent: usize,
     buffer: Vec<f32>,
 }
 
@@ -108,6 +142,10 @@ impl Opened {
                 MetadataOptions::default(),
             )
             .map_err(error)?;
+        if format.format_info().format == FORMAT_ID_ISOMP4 && !runs_fit(bytes) {
+            // Not UI text: an error of the audio, for developers.
+            return Err("audio: the file declares more samples than it has bytes".to_owned());
+        }
         let track = format
             .default_track(TrackType::Audio)
             .ok_or_else(no_audio)?;
@@ -121,12 +159,13 @@ impl Opened {
         let channels = params.channels.as_ref().map_or(0, |c| c.count());
         limits(rate, channels)?;
         let (id, time_base, known) = (track.id, track.time_base, track.delay);
+        let padding = track.padding.map(|frames| frames as usize);
         let gapless = match known {
             Some(_) => None,
             None => itunes_gapless(&mut *format, rate),
         };
         let decoder = symphonia::default::get_codecs()
-            .make_audio_decoder(&params, &AudioDecoderOptions::default())
+            .make_audio_decoder(&params, &AudioDecoderOptions::default().gapless(false))
             .map_err(error)?;
         Ok(Opened {
             format,
@@ -136,7 +175,10 @@ impl Opened {
             time_base,
             delay: gapless.map_or(0, |g| g.0),
             valid: gapless.map(|g| g.1),
+            padding,
+            after_end: Vec::new(),
             bad: 0,
+            silent: 0,
             buffer: Vec::new(),
         })
     }
@@ -185,6 +227,10 @@ impl Opened {
         }
     }
 
+    fn frames(&self, duration: Duration) -> usize {
+        usize::try_from(self.ticks_to_frames(duration.get())).unwrap_or(usize::MAX)
+    }
+
     fn next(&mut self) -> Result<Option<Vec<f32>>, String> {
         loop {
             let packet = match self.format.next_packet() {
@@ -193,6 +239,13 @@ impl Opened {
                 Err(Error::IoError(_)) => return Ok(None),
                 Err(e) => return Err(error(e)),
             };
+            if packet.track_id != self.track || packet.data.is_empty() {
+                self.silent += 1;
+                if self.silent > MAX_SILENT_PACKETS {
+                    // Not UI text: an error of the audio, for developers.
+                    return Err("audio: too many packets hold no audio".to_owned());
+                }
+            }
             if packet.track_id != self.track {
                 continue;
             }
@@ -216,7 +269,7 @@ impl Opened {
             }
             limits(spec.rate(), channels)?;
             decoded.copy_to_vec_interleaved(&mut self.buffer);
-            let mono = self
+            let mut mono: Vec<f32> = self
                 .buffer
                 .chunks_exact(channels)
                 .map(|frame| {
@@ -224,6 +277,16 @@ impl Opened {
                     (sum / channels as f32).clamp(-1.0, 1.0)
                 })
                 .collect();
+            let start = self.frames(packet.trim_start).min(mono.len());
+            mono.drain(..start);
+            if let Some(padding) = self.padding {
+                let kept = mono.len().saturating_sub(self.frames(packet.trim_end));
+                self.after_end.extend(mono.drain(kept..));
+                if self.after_end.len() > padding {
+                    self.padding = None;
+                    mono.append(&mut self.after_end);
+                }
+            }
             return Ok(Some(mono));
         }
     }

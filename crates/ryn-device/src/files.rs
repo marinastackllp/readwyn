@@ -201,7 +201,7 @@ pub fn has_other_names(meta: &fs::Metadata) -> bool {
 }
 
 pub fn new_temp_file(path: &Path) -> Result<fs::File, DeviceError> {
-    match fs::remove_file(path) {
+    match ryn_api::fs_retry::remove_file(path) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(write_error(path)(e)),
@@ -244,7 +244,7 @@ pub fn sweep_temps(dir: &Path) -> usize {
     };
     let mut removed = 0;
     for entry in entries.flatten() {
-        if is_stopped_temp(&entry) && fs::remove_file(entry.path()).is_ok() {
+        if is_stopped_temp(&entry) && ryn_api::fs_retry::remove_file(&entry.path()).is_ok() {
             removed += 1;
         }
     }
@@ -289,7 +289,7 @@ pub fn sweep_device(root: &Path) -> usize {
         let mut swept = 0;
         for entry in entries.flatten() {
             if is_stopped_temp(&entry) {
-                if fs::remove_file(entry.path()).is_ok() {
+                if ryn_api::fs_retry::remove_file(&entry.path()).is_ok() {
                     swept += 1;
                 }
                 continue;
@@ -331,30 +331,30 @@ pub fn write_through(
         commit(temp, target)
     });
     if result.is_err() {
-        let _ = fs::remove_file(temp);
+        let _ = ryn_api::fs_retry::remove_file(temp);
     }
     result
 }
 
 pub fn commit(temp: &Path, target: &Path) -> Result<(), DeviceError> {
+    sync_file(temp)?;
+    ryn_api::fs_retry::rename(temp, target).map_err(write_error(target))?;
+    sync_renamed(target)
+}
+
+fn sync_file(path: &Path) -> Result<(), DeviceError> {
     let mut options = ryn_api::fs_open::no_follow();
     options.write(true);
-    ryn_api::fs_open::open(&options, temp)
+    ryn_api::fs_retry::open(&options, path)
         .and_then(|file| file.sync_all())
-        .map_err(write_error(temp))?;
-    fs::rename(temp, target).map_err(write_error(target))?;
-    sync_renamed(target)
+        .map_err(write_error(path))
 }
 
 /// On FAT, Linux writes the renamed entry with no size and no first cluster until it writes the
 /// inode of the file, up to 30 s later. The sync of the folder does not write them, so sync the
 /// file at its new name too.
 pub fn sync_renamed(target: &Path) -> Result<(), DeviceError> {
-    let mut options = ryn_api::fs_open::no_follow();
-    options.write(true);
-    ryn_api::fs_open::open(&options, target)
-        .and_then(|file| file.sync_all())
-        .map_err(write_error(target))?;
+    sync_file(target)?;
     if let Some(parent) = target.parent() {
         ryn_api::fs_temp::sync_folder_checked(parent).map_err(write_error(parent))?;
     }
@@ -377,7 +377,7 @@ pub fn probe_folder(folder: &Path) -> Option<ryn_api::fault::Fault> {
         Ok(mut f) => {
             let written = f.write_all(b"x").and_then(|()| f.sync_all());
             drop(f);
-            let _ = fs::remove_file(&file);
+            let _ = ryn_api::fs_retry::remove_file(&file);
             written.err().and_then(|e| Fault::of_io(&file, &e))
         }
         Err(e) => Fault::of_io(&file, &e),
@@ -663,7 +663,7 @@ pub mod test_faults {
     }
 }
 
-fn is_no_folder(error: &io::Error) -> bool {
+pub(crate) fn is_no_folder(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
@@ -1255,3 +1255,7 @@ mod files_final_sigma_tests;
 #[cfg(test)]
 #[path = "files_listing_that_fails_after_its_entries_tests.rs"]
 mod files_listing_that_fails_after_its_entries_tests;
+
+#[cfg(test)]
+#[path = "files_held_by_another_program_tests.rs"]
+mod held_by_another_program_tests;

@@ -51,6 +51,32 @@ fn a_scan_counts_the_books_and_the_bytes_and_estimates_the_time() {
 }
 
 #[test]
+fn a_metadata_db_that_does_not_read_gives_a_message_without_the_words_of_sqlite() {
+    let env = Env::new();
+    let source = env.dir.path().join("Old books");
+    std::fs::create_dir_all(&source).unwrap();
+    let database = source.join("metadata.db");
+    for bytes in ["this is no database", ""] {
+        std::fs::write(&database, bytes).unwrap();
+        let error = env.core.scan_calibre(Some(source.clone())).unwrap_err();
+        assert_eq!(
+            error.message,
+            "Old books cannot be read: its file metadata.db is damaged or is not a calibre \
+             database. Open the library in calibre to check it, or choose another folder."
+        );
+    }
+
+    let file = std::fs::File::create(&database).unwrap();
+    file.set_len((4 << 30) + 1).unwrap();
+    let error = env.core.scan_calibre(Some(source)).unwrap_err();
+    assert_eq!(
+        error.message,
+        "Old books cannot be imported: its file metadata.db holds more data than Readwyn can \
+         read. Open the library in calibre to check it, or choose another folder."
+    );
+}
+
+#[test]
 fn an_import_runs_as_a_job_into_a_new_library_with_its_name() {
     let env = Env::new();
     env.calibre_library();

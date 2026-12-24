@@ -483,7 +483,7 @@ pub fn transfer(
                 }));
             }
         }
-        fs::rename(&part, &path)
+        ryn_api::fs_retry::rename(&part, &path)
             .and_then(|()| match path.parent() {
                 Some(parent) => ryn_api::fs_temp::sync_folder_checked(parent),
                 None => Ok(()),

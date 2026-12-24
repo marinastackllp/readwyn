@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use ryn_api::language_code::two_letter_of;
+use ryn_api::language_code::{three_letter, two_letter_of};
 use ryn_api::listen::is_voice_id;
 use ryn_api::voice::DEFAULT_LANGUAGE_TAG;
 use ryn_api::{
@@ -103,7 +103,7 @@ impl ReaderDoc {
         Some(VoiceRequest {
             library: self.source.library()?.clone(),
             book: self.book.book,
-            language: self.book.language.clone(),
+            language: self.book.language.as_deref().map(three_letter),
         })
     }
 }

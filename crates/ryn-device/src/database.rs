@@ -58,10 +58,21 @@ pub trait ReadError: From<rusqlite::Error> + From<DeviceError> {
 }
 
 pub fn immutable_uri(path: &Path) -> String {
-    let text = path.to_string_lossy().replace('\\', "/");
+    let is_drive = |text: &str| text.as_bytes().get(1) == Some(&b':');
+    let text = path.to_string_lossy();
+    let text = if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{share}")
+    } else {
+        let short = text.strip_prefix(r"\\?\").filter(|rest| is_drive(rest));
+        short.unwrap_or(&text).to_owned()
+    };
+    let text = text.replace('\\', "/");
     let mut uri = String::from("file:");
-    if text.as_bytes().get(1) == Some(&b':') {
+    if is_drive(&text) {
         uri.push('/');
+    } else if text.starts_with("//") {
+        // SQLite refuses an authority other than `localhost`: an empty one keeps the server in the path.
+        uri.push_str("//");
     }
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || b"-._~/:".contains(&byte) {

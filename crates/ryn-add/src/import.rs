@@ -7,12 +7,13 @@ use std::time::Instant;
 use ryn_api::{
     ApiError, ApiResult, BookDetail, BookId, CalibreBook, CalibreScan, Format, ImportInto,
     ImportReport, ImportStep, Job, JobKind, JobState, LibraryId, SpinePreview, Timestamp,
+    import_library_name,
 };
 use ryn_formats::comic::ComicScan;
 use ryn_host::jobs::{OnCaller, run_on_caller, spawn};
 use ryn_host::library_file::{remove_import_mark, write_library_file};
 use ryn_host::store::{StoreLock, lock_store, store_error};
-use ryn_importer::{CalibreLibrary, ScannedBook};
+use ryn_importer::{CalibreLibrary, ImportError, ScannedBook};
 use ryn_match::duplicates::{self, Facts, Keys, MatchIndex};
 use ryn_parse::clean::clean_value;
 use ryn_store::{BlobStore, Event, Store};
@@ -334,10 +335,24 @@ fn count_comic_pages(
 
 pub fn open_calibre(source: &std::path::Path) -> ApiResult<CalibreLibrary> {
     CalibreLibrary::open(source).map_err(|e| match e {
-        ryn_importer::ImportError::NotALibrary(_) => ApiError::not_found(text!(
+        ImportError::NotALibrary(_) => ApiError::not_found(text!(
             "core-calibre-not-a-library",
             folder = source.display().to_string()
         )),
+        ImportError::TooLarge(..) => {
+            log::warn!("{e}");
+            ApiError::invalid(text!(
+                "core-calibre-too-large",
+                folder = import_library_name(source)
+            ))
+        }
+        ImportError::Database(_) | ImportError::Copy(_) if e.fault().is_none() => {
+            log::warn!("{e}");
+            ApiError::invalid(text!(
+                "core-calibre-not-read",
+                folder = import_library_name(source)
+            ))
+        }
         other => ApiError::from(other),
     })
 }

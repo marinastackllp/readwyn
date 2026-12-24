@@ -91,6 +91,7 @@ impl DeviceSync<'_> {
                     self.send_comic(library, &file, chosen, kobo, &device, &mut sent)
                 }
                 What::Book { epub, details } => {
+                    let details = with_full_language(details, &epub);
                     ryn_kobo::kepubify::device_book(&epub, convert, &details)
                         .map_err(|e| ereader::device_error(ryn_kobo::KoboError::Invalid(e)))
                         .and_then(|bytes| {
@@ -247,6 +248,16 @@ pub(crate) fn package_details(detail: &ryn_api::BookDetail) -> ryn_formats::Pack
             .map(|code| ryn_api::voice::language_tag(code)),
         description: detail.description.clone().filter(|d| !d.trim().is_empty()),
     }
+}
+
+pub(crate) fn with_full_language(
+    mut details: ryn_formats::PackageDetails,
+    epub: &std::path::Path,
+) -> ryn_formats::PackageDetails {
+    details.language = details
+        .language
+        .map(|language| ryn_formats::full_language(epub, &language));
+    details
 }
 
 #[cfg(any(test, feature = "test-support"))]

@@ -54,7 +54,11 @@ pub fn fetch_error(
     merged: &Merged,
     errors: &[SourceError],
 ) -> ApiError {
-    ApiError::other(message(sources, merged, errors))
+    let message = message(sources, merged, errors);
+    match errors.is_empty() {
+        true => ApiError::not_found(message),
+        false => ApiError::other(message),
+    }
 }
 
 /// Not `ErrorKind::Network`: a client would take the server for unreachable.

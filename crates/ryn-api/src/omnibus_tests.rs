@@ -93,6 +93,25 @@ fn a_new_book_runs_to_the_next_checked_entry() {
 }
 
 #[test]
+fn a_new_book_of_only_a_picture_ends_at_the_next_checked_entry() {
+    let entry = |words_before| SplitEntry {
+        label: String::new(),
+        depth: 0,
+        words_before,
+        splittable: true,
+        front_page: false,
+    };
+    let outline = SplitOutline {
+        entries: vec![entry(0), entry(0), entry(700)],
+        words: 1000,
+        words_per_page: 250,
+    };
+    assert_eq!(outline.words_of(0, &[0, 1, 2]), 0);
+    assert_eq!(outline.words_of(1, &[0, 1, 2]), 700);
+    assert_eq!(outline.words_of(0, &[0, 2]), 700);
+}
+
+#[test]
 fn an_entry_from_a_peer_without_front_pages_is_no_front_page() {
     let entry: SplitEntry =
         serde_json::from_str(r#"{"label":"Cover","depth":0,"words_before":0,"splittable":true}"#)

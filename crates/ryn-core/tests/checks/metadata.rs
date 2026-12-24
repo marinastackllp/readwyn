@@ -95,3 +95,23 @@ fn a_failed_fetch_names_each_source_and_what_to_do() {
          another source. Google Books is busy. Try again in a few minutes."
     );
 }
+
+#[test]
+fn a_fetch_of_a_book_that_no_source_knows_says_so() {
+    let env = Env::new();
+    let lib = env.imported();
+    env.http.on(
+        Method::Get,
+        "https://www.googleapis.com/books/v1/volumes",
+        Response::ok(r#"{"totalItems":0}"#),
+    );
+    let unknown = "Open Library does not know this book. Check the title and the author, or try \
+                   another source. Google Books does not know this book. Check the title and the \
+                   author, or try another source.";
+
+    let lookup = env.core.lookup_metadata(&lib, BookId(1), None).unwrap_err();
+    assert_eq!(lookup.message, unknown);
+    assert_eq!(lookup.kind, ryn_api::ErrorKind::NotFound);
+    let fetch = env.core.fetch_metadata(&lib, BookId(1)).unwrap_err();
+    assert_eq!(fetch.message, unknown);
+}

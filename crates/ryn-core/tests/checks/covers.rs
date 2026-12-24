@@ -281,6 +281,80 @@ fn fetch_a_cover_without_a_cover_of_a_source_names_the_source() {
     );
 }
 
+#[test]
+fn fetch_a_cover_names_the_source_whose_cover_does_not_download() {
+    let env = Env::new();
+    let lib = env.imported();
+    dune_on_open_library(&env, 400, 600);
+    env.http.on(
+        Method::Get,
+        "https://covers.openlibrary.org/",
+        Response::new(500, "down"),
+    );
+    env.http
+        .on(Method::Get, ORIGINAL, Response::new(500, "down"));
+
+    for source in [from_open_library(), CoverSource::Fetch { query: None }] {
+        let error = env.core.cover_image(&lib, DUNE, &source).unwrap_err();
+        assert_eq!(
+            error.message,
+            "Open Library could not answer now. Try again later."
+        );
+    }
+}
+
+fn dune_with_a_cover_that_does_not_exist(env: &Env) {
+    dune_on_open_library(env, 400, 600);
+    env.http
+        .on(Method::Get, ORIGINAL, Response::new(404, "none"));
+}
+
+#[test]
+fn fetch_a_cover_says_that_a_source_has_no_cover_if_its_cover_does_not_exist() {
+    let env = Env::new();
+    let lib = env.imported();
+    dune_with_a_cover_that_does_not_exist(&env);
+
+    let message = |source| {
+        let error = env.core.cover_image(&lib, DUNE, &source).unwrap_err();
+        error.message
+    };
+
+    assert_eq!(
+        message(from_open_library()),
+        "Open Library has no cover for this book."
+    );
+    assert_eq!(
+        message(CoverSource::Fetch { query: None }),
+        "No source has a cover for this book."
+    );
+}
+
+#[test]
+fn fetch_a_cover_names_the_source_that_fails_beside_a_source_without_a_cover() {
+    let env = Env::new();
+    let lib = env.imported();
+    env.on_open_library(&OpenLibraryBook {
+        isbn: DUNE_ISBN,
+        pages: None,
+        cover: None,
+        description: "Desert planet.",
+        subjects: &[],
+    });
+    env.http
+        .on(Method::Get, GOOGLE_SEARCH, Response::new(429, "busy"));
+
+    let error = env
+        .core
+        .cover_image(&lib, DUNE, &CoverSource::Fetch { query: None })
+        .unwrap_err();
+
+    assert_eq!(
+        error.message,
+        "Google Books is busy. Try again in a few minutes."
+    );
+}
+
 fn finished(env: &Env, id: JobId) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
@@ -718,7 +792,7 @@ fn find_better_covers_settles_nothing_for_a_taller_cover_or_a_failed_source() {
     finished(&env, job.id);
     assert_eq!(
         env.core.found_covers(job.id).unwrap().kept[0].reason,
-        CoverKept::NoTaller
+        CoverKept::Failed("Google Books could not answer now. Try again later.".into())
     );
     assert!(small(&env, &lib, DUNE));
     assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
@@ -761,8 +835,29 @@ fn find_better_covers_settles_nothing_for_a_large_cover_that_fails_to_download()
     let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
     finished(&env, job.id);
 
+    assert_eq!(
+        env.core.found_covers(job.id).unwrap().kept[0].reason,
+        CoverKept::Failed("Google Books could not answer now. Try again later.".into())
+    );
     assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
     assert!(small(&env, &lib, DUNE));
+}
+
+#[test]
+fn find_better_covers_settles_a_small_cover_if_the_cover_of_the_source_does_not_exist() {
+    let env = Env::new();
+    let lib = env.imported();
+    env.core.set_cover_pace(Duration::ZERO);
+    dune_with_a_cover_that_does_not_exist(&env);
+
+    let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
+    finished(&env, job.id);
+
+    assert_eq!(
+        env.core.found_covers(job.id).unwrap().kept[0].reason,
+        CoverKept::NoTaller
+    );
+    assert!(!small(&env, &lib, DUNE));
 }
 
 #[test]

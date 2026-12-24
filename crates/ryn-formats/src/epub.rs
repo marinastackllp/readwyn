@@ -58,6 +58,11 @@ pub fn read_metadata(path: &Path) -> Result<EmbeddedMetadata, FormatError> {
     Ok(meta)
 }
 
+pub fn full_language(path: &Path, stored: &str) -> String {
+    let tags = Book::open(path).map_or_else(|_| Vec::new(), |book| book.languages());
+    ryn_api::language_code::full_tag(stored, &tags)
+}
+
 pub fn read_spine(path: &Path) -> Result<Option<crate::SpineImage>, FormatError> {
     Book::open(path)?.spine_image()
 }
@@ -456,6 +461,10 @@ impl Book {
         toc.and_then(|toc| ncx.clone().find(|item| item.id.trim() == toc.trim()))
             .or_else(|| ncx.next())
             .map(|item| item.href.clone())
+    }
+
+    pub fn languages(&self) -> Vec<String> {
+        self.package_metadata().cleaned().languages
     }
 
     fn package_metadata(&self) -> EmbeddedMetadata {

@@ -136,6 +136,13 @@ pub(crate) fn sevenz_failed(what: &str, error: sevenz_rust2::Error) -> FormatErr
     }
 }
 
+fn checksum_failed(error: &std::io::Error) -> bool {
+    matches!(
+        error.get_ref().and_then(|inner| inner.downcast_ref()),
+        Some(sevenz_rust2::Error::ChecksumVerificationFailed)
+    )
+}
+
 pub(crate) struct Watched<R> {
     inner: R,
     pub failed: bool,
@@ -749,7 +756,15 @@ impl<R: Read + Seek> SevenZ<R> {
                 match each(index, reader) {
                     Ok(Step::Next) => {
                         // The next entry starts where this one ends.
-                        std::io::copy(reader, &mut std::io::sink())?;
+                        if let Err(e) = std::io::copy(reader, &mut std::io::sink()) {
+                            // The checksum comes after the last byte of the entry.
+                            if !checksum_failed(&e) {
+                                return Err(e.into());
+                            }
+                            // Not UI text: an error of the reader of the file format, for developers.
+                            let error = malformed("an entry of the 7z archive is damaged", e);
+                            damaged.get_or_insert(error);
+                        }
                         Ok(true)
                     }
                     Ok(Step::Stop) => {
@@ -931,7 +946,7 @@ impl<R: Read + Seek> SevenZ<R> {
             let Some(&i) = position.get(&index) else {
                 return Ok(Step::Next);
             };
-            let reader = &mut CutAtImageEnd::new(reader);
+            let reader = &mut CutAtImageEnd::checked(reader);
             if i != next {
                 let page = &pages[i];
                 if in_memory + page.len <= limits.waiting {

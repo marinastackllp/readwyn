@@ -64,6 +64,24 @@ fn a_download_into_an_app_folder_that_is_gone_makes_no_folder() {
 }
 
 #[test]
+fn a_file_that_another_program_holds_for_a_moment_is_replaced() {
+    let dir = tempfile::tempdir().expect("dir");
+    let folder = dir.path().join("Voices");
+    let body = b"the data".to_vec();
+    let file = Wanted {
+        name: "a.bin".to_owned(),
+        url: "https://example.test/a".to_owned(),
+        size: body.len() as u64,
+        sha256: ryn_hash::sha256_hex(&body),
+    };
+    let hold = ryn_api::fs_retry::test_holds::hold(&folder.join("a.bin"), 2);
+    let end = download(&Sends(body.clone()), &[file], &folder, &job(), &WORDS);
+    assert_eq!(end, Ok(End::Done));
+    assert!(hold.has_ended());
+    assert_eq!(fs::read(folder.join("a.bin")).expect("a"), body);
+}
+
+#[test]
 fn a_download_makes_its_own_folders_under_the_app_folder() {
     let dir = tempfile::tempdir().expect("dir");
     let folder = dir.path().join("Voices").join("pack");

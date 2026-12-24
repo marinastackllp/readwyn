@@ -75,7 +75,6 @@ covers-review-subtitle = { $covers ->
 covers-reason-chosen = Ta okładka jest Twoim wyborem. Zmień ją w oknie „Edytuj szczegóły”.
 covers-reason-no-taller = Żadne źródło nie ma wyższej okładki.
 covers-reason-not-found = Żadne źródło nie zna tej książki.
-covers-reason-failed = Źródła nie odpowiedziały. { $reason }
 covers-ticked = Zaznaczone: { $ticked } z { $count ->
     [one] 1 okładki
     [few] { $shown } okładek

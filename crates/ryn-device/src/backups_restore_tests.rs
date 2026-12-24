@@ -140,3 +140,40 @@ fn a_restore_that_stops_goes_back_through_the_journal() {
     crate::journal::recover(&s.backups, &s.mount).unwrap();
     assert_eq!(fs::read(s.mount.join(MBP)).unwrap(), before);
 }
+
+const DUNE: &str = "documents/Frank Herbert/Dune.sdr/Dune.mbp";
+
+fn backup_with_a_file_of_a_removed_folder(s: &Setup) -> Backup {
+    let old = s.backups.join("2026-10-01T10-00-00Z-kindle.1a2b3c4d");
+    fs::create_dir_all(old.join(DUNE).parent().unwrap()).unwrap();
+    fs::write(old.join(DUNE), b"the position in Dune").unwrap();
+    list_backups(&s.backups).unwrap().remove(0)
+}
+
+#[test]
+fn a_restore_makes_the_folders_that_went_from_the_e_reader() {
+    let s = setup();
+    let backup = backup_with_a_file_of_a_removed_folder(&s);
+    let at = ryn_api::Timestamp(1_795_000_000_000);
+    let restored = restore_files(&backup, &s.mount, &s.backups, at, |_| false).unwrap();
+    assert_eq!(restored.files, [MBP, DUNE]);
+    assert_eq!(
+        fs::read(s.mount.join(DUNE)).unwrap(),
+        b"the position in Dune"
+    );
+    assert_eq!(
+        fs::read(s.mount.join(MBP)).unwrap(),
+        b"the position of yesterday"
+    );
+}
+
+#[test]
+fn a_restore_that_fails_leaves_no_new_folder() {
+    let s = setup();
+    let backup = backup_with_a_file_of_a_removed_folder(&s);
+    fs::write(s.mount.join(COLLECTIONS), b"{}").unwrap();
+    fs::create_dir_all(s.mount.join(temp_of(COLLECTIONS)).join("stuck")).unwrap();
+    let at = ryn_api::Timestamp(1_795_000_000_000);
+    assert!(restore_files(&backup, &s.mount, &s.backups, at, |_| false).is_err());
+    assert!(!s.mount.join("documents/Frank Herbert").exists());
+}

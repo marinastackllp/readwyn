@@ -1739,6 +1739,27 @@ fn switching_back_shows_this_macs_libraries_unchanged() {
 }
 
 #[test]
+fn a_book_available_offline_keeps_the_region_of_its_chinese() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Main").unwrap().id;
+    let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Sketches", "A. Writer");
+    spec.language = "zh-TW".into();
+    let file = a.paths.home.join("harbour.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let connected = b.client.open_reader(&library, book).unwrap().language;
+    a.server.release();
+    let away = b.client.open_reader(&library, book).unwrap().language;
+    assert_eq!(connected.as_deref(), Some("zh-TW"));
+    assert_eq!(away, connected);
+}
+
+#[test]
 fn a_book_available_offline_reads_while_the_other_mac_is_away() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
@@ -2081,6 +2102,35 @@ fn an_import_on_the_other_mac_passes_over_a_folder_that_does_not_open() {
     let done = finished(&b.client, started.unwrap().id);
     assert_eq!(done.state, JobState::Done, "{done:?}");
     assert_eq!(a.client.library_stats(&done.library).unwrap().books, 8);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_import_on_the_other_mac_stops_at_a_book_folder_that_does_not_open() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Admin);
+    let root = b.paths.home.join("Calibre Library");
+    ryn_fixtures::calibre::write_standard_library(&root);
+    let closed = root.join("Jane Austen/Emma (3)");
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&closed).is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who opens each folder");
+        return;
+    }
+
+    let into = ImportInto::NewLibrary("From Mac B".into());
+    let started = b.client.start_import(None, &into, &[]);
+    let without_the_book = b.client.start_import(None, &into, &[BookId(3)]);
+
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        started.map(|_| ()).map_err(|error| error.message),
+        Err(ryn_api::fault::Fault::NoAccess.message())
+    );
+    let done = finished(&b.client, without_the_book.unwrap().id);
+    assert_eq!(done.state, JobState::Done, "{done:?}");
 }
 
 #[test]

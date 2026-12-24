@@ -346,6 +346,8 @@ core-job-more-warnings = { $count ->
 }
 core-calibre-choose-folder = Choose the calibre library folder.
 core-calibre-not-a-library = { $folder } is not a calibre library: it has no file metadata.db. Choose the folder of your calibre library.
+core-calibre-not-read = { $folder } cannot be read: its file metadata.db is damaged or is not a calibre database. Open the library in calibre to check it, or choose another folder.
+core-calibre-too-large = { $folder } cannot be imported: its file metadata.db holds more data than { -brand-name } can read. Open the library in calibre to check it, or choose another folder.
 # The name of a new library of an import from calibre: the name field of the import sheet
 # starts with it, and the import gives it if the folder has no name.
 core-calibre-library-name = Calibre Library

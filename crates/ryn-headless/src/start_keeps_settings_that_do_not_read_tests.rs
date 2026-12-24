@@ -83,3 +83,18 @@ fn only_the_networks_that_the_server_listens_on_show() {
     status.addresses = vec!["192.168.1.20:7313".into()];
     assert_eq!(network_lines(&status), ["Ethernet · 192.168.1.20:7313"]);
 }
+
+#[test]
+fn a_server_that_listens_on_this_machine_only_says_so() {
+    let status = ServerStatus {
+        enabled: true,
+        listen: ListenAddress::ThisMac,
+        port: 7313,
+        networks: vec![Network {
+            name: "Ethernet".into(),
+            ip: "192.168.1.20".into(),
+        }],
+        ..ServerStatus::default()
+    };
+    assert_eq!(network_lines(&status), [status.listen_label()]);
+}

@@ -134,6 +134,21 @@ fn a_book_whose_file_does_not_know_its_language_reads_aloud_as_a_book_without_on
 }
 
 #[test]
+fn a_book_that_names_its_language_in_words_reads_aloud() {
+    let env = Env::new();
+    let lib = env.core.create_library("Main").unwrap().id;
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Sketches", "A. Writer");
+    spec.language = "English".to_owned();
+    let file = env.file("harbour.epub", &ryn_fixtures::books::epub(&spec));
+    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    let started = env.core.listen(&request_of(&env, &lib, book)).unwrap();
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    assert!(matches!(started, ListenStart::Started(_)), "{started:?}");
+}
+
+#[test]
 fn automatic_picks_the_nearest_natural_accent_and_a_standard_voice_on_a_slow_computer() {
     let env = Env::new();
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
@@ -747,9 +762,9 @@ fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
 #[ignore = "on request, the speech checks: downloads voices from the network"]
 fn a_real_download_from_the_servers_speaks() {
     let home = tempfile::tempdir().unwrap();
+    let paths = ryn_core::config::Paths::for_home(home.path());
     let core =
-        Core::production_with_secrets(home.path(), Arc::new(ryn_core::MemorySecrets::default()))
-            .unwrap();
+        Core::production_with_secrets(paths, Arc::new(ryn_core::MemorySecrets::default())).unwrap();
     let packs =
         std::env::var("RYN_REAL_PACKS").unwrap_or_else(|_| "standard-chaowen,natural".to_owned());
     for pack in packs.split(',') {

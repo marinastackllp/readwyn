@@ -100,7 +100,7 @@ pub fn recover(backup_root: &Path, mount: &Path) -> Result<(), DeviceError> {
             Some(device) => id.as_deref() == Some(device.as_str()),
             None => journal.mount == place,
         };
-        if !ours || journal.busy(mount) {
+        if !ours || journal.busy(mount) || !journal.is_there(mount)? {
             continue;
         }
         let folder = file.parent().unwrap_or(backup_root);
@@ -142,7 +142,7 @@ pub fn remove_files(
             remove_if_empty(folder);
         }
     };
-    if let Err(error) = fs::remove_file(&book)
+    if let Err(error) = ryn_api::fs_retry::remove_file(&book)
         && !is_missing(&book)
     {
         end(folder.as_deref());
@@ -255,7 +255,7 @@ impl Removal {
                 break;
             };
             let empty = fs::read_dir(&dir).is_ok_and(|mut e| e.next().is_none());
-            if !empty || fs::remove_dir(&dir).is_err() {
+            if !empty || ryn_api::fs_retry::remove_dir(&dir).is_err() {
                 break;
             }
             if let Some(parent) = dir.parent() {
@@ -266,7 +266,7 @@ impl Removal {
         for folder in changed.iter().filter(|f| f.is_dir()) {
             ryn_api::fs_temp::sync_folder_checked(folder).map_err(write_error(folder))?;
         }
-        Ok(())
+        check_there(mount, [self.book.as_str()])
     }
 }
 
@@ -309,7 +309,7 @@ fn remove_beside(
         Err(e) => return Err(read_error(side)(e)),
     };
     let removed = match held {
-        None if meta.is_dir() => fs::remove_dir_all(side),
+        None if meta.is_dir() => ryn_api::fs_retry::remove_dir_all(side),
         Some(_) if meta.is_dir() => {
             for (file, path) in entries_of(side, path)? {
                 remove_beside(&file, &path, held, changed)?;
@@ -317,7 +317,7 @@ fn remove_beside(
             if !entries_of(side, path)?.is_empty() {
                 return Ok(());
             }
-            fs::remove_dir(side)
+            ryn_api::fs_retry::remove_dir(side)
         }
         Some(held) if meta.is_file() => {
             let same = matches!(
@@ -327,9 +327,9 @@ fn remove_beside(
             if !same {
                 return Ok(());
             }
-            fs::remove_file(side)
+            ryn_api::fs_retry::remove_file(side)
         }
-        _ => fs::remove_file(side),
+        _ => ryn_api::fs_retry::remove_file(side),
     };
     if let Err(error) = removed
         && !is_missing(side)
@@ -351,6 +351,37 @@ fn removal_path(mount: &Path, relative: &str) -> Option<PathBuf> {
         files::inside_root(mount, folder)?;
     }
     Some(mount.join(relative))
+}
+
+/// On a volume that left, each path gives "not found", and its mount can stay as an empty folder. No
+/// removal takes the first folder of a path.
+fn is_there<'a>(
+    mount: &Path,
+    paths: impl IntoIterator<Item = &'a str>,
+) -> Result<bool, DeviceError> {
+    for path in paths {
+        let top = match path.split_once('/') {
+            Some((top, _)) => mount.join(top),
+            None => mount.to_owned(),
+        };
+        match files::read_folder(&top) {
+            Ok(_) => return Ok(true),
+            Err(e) if files::is_no_folder(&e) => {}
+            Err(e) => return Err(read_error(&top)(e)),
+        }
+    }
+    Ok(false)
+}
+
+fn check_there<'a>(
+    mount: &Path,
+    paths: impl IntoIterator<Item = &'a str>,
+) -> Result<(), DeviceError> {
+    if is_there(mount, paths)? {
+        Ok(())
+    } else {
+        Err(read_error(mount)(io::ErrorKind::NotFound.into()))
+    }
 }
 
 fn is_missing(path: &Path) -> bool {
@@ -489,6 +520,15 @@ impl Journal {
         }
     }
 
+    fn is_there(&self, mount: &Path) -> Result<bool, DeviceError> {
+        is_there(mount, self.paths())
+    }
+
+    fn paths(&self) -> impl Iterator<Item = &str> {
+        let removed = self.removal.iter().map(|removal| removal.book.as_str());
+        removed.chain(self.files.iter().map(|entry| entry.path.as_str()))
+    }
+
     fn finish(&self, mount: &Path, folder: &Path) -> Result<(), DeviceError> {
         if let Some(removal) = &self.removal {
             removal.finish(mount, &self.held)?;
@@ -529,6 +569,7 @@ impl Journal {
             }
         }
         remove_temps(mount, &self.files)?;
+        check_there(mount, self.paths())?;
         let file = folder.join(JOURNAL);
         ryn_api::fs_temp::remove(&file).map_err(mac_error(&file))?;
         remove_if_empty(folder);
@@ -618,6 +659,7 @@ fn undo(mount: &Path, backup: &Path, journal: &Journal, touched: &[FileChange]) 
     if remove_temps(mount, &journal.files).is_err() {
         whole = false;
     }
+    let whole = whole && check_there(mount, journal.paths()).is_ok();
     if whole && ryn_api::fs_temp::remove(&backup.join(JOURNAL)).is_ok() {
         remove_if_empty(backup);
     }

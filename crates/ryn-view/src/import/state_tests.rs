@@ -978,6 +978,10 @@ fn the_sheet_proposes_a_free_name_and_import_waits_for_one() {
         free_library_name("Calibre Library", &libraries),
         "Calibre Library 3"
     );
+    assert_eq!(
+        free_library_name("Bu\u{308}cher", &[info("books", "B\u{fc}cher")]),
+        "Bu\u{308}cher 2"
+    );
 
     let mut form = ImportForm::new(false);
     assert!(!form.can_start("Poetry", &libraries), "no scan yet");

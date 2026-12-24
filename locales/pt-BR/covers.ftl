@@ -65,7 +65,6 @@ covers-review-subtitle = { $covers ->
 covers-reason-chosen = Você escolheu esta capa. Altere-⁠a em Editar detalhes.
 covers-reason-no-taller = Nenhuma origem tem uma capa mais alta.
 covers-reason-not-found = Nenhuma origem conhece este livro.
-covers-reason-failed = As origens não responderam. { $reason }
 covers-ticked = { $ticked } de { $count ->
     [one] { $shown } capa marcada
     [many] { $shown } de capas marcadas

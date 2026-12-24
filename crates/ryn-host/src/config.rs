@@ -33,9 +33,22 @@ impl Paths {
     /// `XDG_DATA_HOME`, `XDG_CACHE_HOME`, and `FOLDERID_LocalAppData` count only for the home
     /// folder of the user, not for another `home` such as a test home.
     pub fn for_home(home: &Path) -> Paths {
+        let own = if cfg!(target_os = "linux") {
+            std::env::var_os("HOME").map(PathBuf::from)
+        } else {
+            std::env::home_dir()
+        };
+        Paths::in_home(home, own.is_some_and(|own| own == home))
+    }
+
+    /// For a service of the system, which does not have the variables of the login shell.
+    pub fn default_for_home(home: &Path) -> Paths {
+        Paths::in_home(home, false)
+    }
+
+    fn in_home(home: &Path, own_home: bool) -> Paths {
         #[cfg(windows)]
         let (app_support, cache_root, mount_roots) = {
-            let own_home = std::env::home_dir().is_some_and(|h| h == home);
             let local = own_home
                 .then(crate::known_folders::local_app_data)
                 .flatten()
@@ -45,6 +58,8 @@ impl Paths {
             // Not UI text: the name of a folder.
             (root.clone(), root.join("Cache"), Vec::new())
         };
+        #[cfg(target_os = "macos")]
+        let _ = own_home;
         #[cfg(target_os = "macos")]
         let (app_support, cache_root, mount_roots) = (
             // Not UI text: the name of a folder.
@@ -56,7 +71,6 @@ impl Paths {
         #[cfg(target_os = "linux")]
         let (app_support, cache_root, mount_roots) = {
             let base = |variable: &str, default: &str| {
-                let own_home = std::env::var_os("HOME").is_some_and(|h| Path::new(&h) == home);
                 std::env::var_os(variable)
                     .filter(|value| own_home && Path::new(value).is_absolute())
                     .map(PathBuf::from)

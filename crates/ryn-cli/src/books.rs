@@ -6,6 +6,7 @@ use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{
     AddReport, BookEdit, BookId, BookKind, BookQuery, BooksEdit, Facets, Filter, LibraryId,
     LibraryInfo, NamesChange, ReadingPosition, ReadingStatus, SeriesRef, SortKey, StatusFilter,
+    library_name_key,
 };
 use serde_json::{Value, json};
 
@@ -17,7 +18,7 @@ pub(crate) fn find_library(libraries: &[LibraryInfo], wanted: &str) -> CliResult
     let by_name = || {
         libraries
             .iter()
-            .find(|l| l.name.trim().to_lowercase() == wanted.trim().to_lowercase())
+            .find(|l| library_name_key(&l.name) == library_name_key(wanted))
     };
     by_id.or_else(by_name).cloned().ok_or_else(|| {
         let names: Vec<&str> = libraries.iter().map(|l| l.name.as_str()).collect();

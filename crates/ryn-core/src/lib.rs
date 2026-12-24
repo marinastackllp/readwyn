@@ -261,15 +261,16 @@ fn image_file_error(path: &Path, error: std::io::Error) -> ApiError {
 
 impl Core {
     pub fn production(home: &std::path::Path) -> ApiResult<Core> {
-        Core::production_with_secrets(home, system_secrets(&Paths::for_home(home)))
+        let paths = Paths::for_home(home);
+        let secrets = system_secrets(&paths);
+        Core::production_with_secrets(paths, secrets)
     }
 
     pub fn production_with_secrets(
-        home: &std::path::Path,
+        mut paths: Paths,
         secrets: Arc<dyn SecretStore>,
     ) -> ApiResult<Core> {
-        let mut paths = Paths::for_home(home);
-        // In the App Sandbox, `home` is the container; calibre is in the real home.
+        // In the App Sandbox, `paths.home` is the container; calibre is in the real home.
         if access::sandboxed()
             && let Some(user) = access::user_home()
         {

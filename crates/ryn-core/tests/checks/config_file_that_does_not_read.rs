@@ -8,10 +8,11 @@ use ryn_core::{Core, MemorySecrets, SecretStore};
 
 /// The core has the real HTTP client: no test of this file sends a request.
 fn core_with(home: &Path, config: &[u8], secrets: MemorySecrets) -> Core {
-    let file = Paths::for_home(home).config_file();
+    let paths = Paths::for_home(home);
+    let file = paths.config_file();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, config).unwrap();
-    Core::production_with_secrets(home, Arc::new(secrets)).unwrap()
+    Core::production_with_secrets(paths, Arc::new(secrets)).unwrap()
 }
 
 fn key_state(core: &Core) -> DeveloperKeyState {

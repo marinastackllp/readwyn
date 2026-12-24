@@ -226,6 +226,8 @@ core-job-more-warnings = { $count ->
 }
 core-calibre-choose-folder = 請選擇 calibre 書庫資料夾。
 core-calibre-not-a-library = { $folder } 不是 calibre 書庫：它沒有 metadata.db 檔案。請選擇你的 calibre 書庫的資料夾。
+core-calibre-not-read = 無法讀取 { $folder }：它的 metadata.db 檔案已損毀，或者不是 calibre 資料庫。請在 calibre 中開啟該書庫進行檢查，或選擇其他資料夾。
+core-calibre-too-large = 無法匯入 { $folder }：它的 metadata.db 檔案包含的資料超出 { -brand-name } 能讀取的範圍。請在 calibre 中開啟該書庫進行檢查，或選擇其他資料夾。
 core-calibre-library-name = calibre 書庫
 core-import-stopped = 匯入在完成前停止了。請重新開始。
 core-call-not-run = 在呼叫執行之前，書庫已移交給另一個處理程序。請稍後再試一次。

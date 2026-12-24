@@ -15,7 +15,7 @@ use ryn_api::Format;
 use ryn_api::server::size_label;
 use ryn_formats::{
     EmbeddedMetadata, FormatError, MAX_COVER_PIXELS, comic, count_words, detect_format,
-    extract_text, open_no_wait, read_metadata,
+    extract_text, is_protected, open_no_wait, read_metadata,
 };
 
 pub use lines::first_lines;
@@ -308,11 +308,12 @@ fn usable_cover(bytes: &[u8]) -> bool {
 }
 
 fn text_of(path: &Path, format: Format) -> Option<(u64, Option<String>)> {
-    if format.is_comic() {
+    if format.is_comic() || matches!(is_protected(path, format), Ok(true)) {
         return None;
     }
     let text = extract_text(path, format).ok()?;
-    Some((count_words(&text), first_lines(&text)))
+    let words = count_words(&text);
+    (words > 0).then(|| (words, first_lines(&text)))
 }
 
 #[cfg(test)]

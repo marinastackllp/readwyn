@@ -137,3 +137,14 @@ fn a_chosen_file_is_written_after_the_refusal_of_a_temporary_file() {
     replace_chosen(&file, b"newest").unwrap();
     assert_eq!(fs::read(&file).unwrap(), b"newest");
 }
+
+#[test]
+fn a_removal_waits_for_another_program_that_holds_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a.json");
+    fs::write(&file, b"one").unwrap();
+    let hold = crate::fs_retry::test_holds::hold(&file, 2);
+    remove(&file).unwrap();
+    assert!(hold.has_ended());
+    assert!(!file.exists());
+}

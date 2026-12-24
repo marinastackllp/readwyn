@@ -133,7 +133,7 @@ pub use labels::{group_digits, language_name};
 pub use languages::{LanguageSetting, Script, ScriptFont, ScriptFontUse};
 pub use library::{
     CalibreBook, CalibreScan, CompactReport, ImportInto, ImportReport, LibraryId, LibraryInfo,
-    LibraryStats, id_folder_name, import_library_name, library_name_free,
+    LibraryStats, id_folder_name, import_library_name, library_name_free, library_name_key,
 };
 pub use library3d::{
     BookSection, DEFAULT_LOOK_SPEED, Family, Genre, Library3dBook, Library3dMaterials,

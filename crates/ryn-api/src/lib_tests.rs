@@ -101,6 +101,17 @@ fn a_library_name_must_be_new_and_not_empty() {
 }
 
 #[test]
+fn a_library_name_in_the_other_form_of_an_accented_letter_is_taken() {
+    let libraries = [LibraryInfo {
+        id: LibraryId("a".into()),
+        name: "B\u{fc}cher".into(),
+        data_folder: PathBuf::from("/tmp/a"),
+    }];
+    assert!(!library_name_free("Bu\u{308}cher", &libraries, None));
+    assert!(library_name_free("Bucher", &libraries, None));
+}
+
+#[test]
 fn a_mark_finds_the_query_without_regard_to_case() {
     assert_eq!(search_marks("Kazuo Ishiguro", "ishi"), [6..10]);
     assert_eq!(search_marks("Kazuo Ishiguro", "ISHI"), [6..10]);

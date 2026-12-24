@@ -21,7 +21,8 @@ struct Home {
 impl Home {
     fn with_a_device(level: Level) -> Home {
         let dir = tempfile::tempdir().unwrap();
-        let app_support = Paths::for_home(dir.path()).app_support;
+        let paths = Paths::for_home(dir.path());
+        let app_support = paths.app_support.clone();
         ServerConfig {
             enabled: true,
             listen: ListenAddress::ThisMac,
@@ -39,7 +40,7 @@ impl Home {
         drop(macs);
 
         let secrets = Arc::new(MemorySecrets::default());
-        let core = Arc::new(Core::production_with_secrets(dir.path(), secrets).unwrap());
+        let core = Arc::new(Core::production_with_secrets(paths, secrets).unwrap());
         let lock = LibraryLock::try_take(&app_support).unwrap().unwrap();
         let server =
             Server::with_lock(core, Arc::new(SystemClock), lock, "home-nas".into()).unwrap();

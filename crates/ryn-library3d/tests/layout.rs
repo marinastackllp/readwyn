@@ -1104,3 +1104,30 @@ fn the_layout_of_60000_books_is_fast() {
         assert!(best_ten < 0.1, "{best_ten} s");
     }
 }
+
+#[test]
+fn a_book_with_a_very_large_page_count_fits_on_its_shelf_and_in_its_room() {
+    for (count, tier) in [(20, Tier::Nook), (300, Tier::Home)] {
+        for pages in [20_000, 200_000, 306_406_157, u32::MAX] {
+            let mut books = common::library(count);
+            let long = count / 2;
+            books[long].pages = Some(pages);
+            let lib = Library3d::new(&books, tier);
+            assert_eq!(lib.tier, tier, "{pages} pages");
+            for b in &lib.books {
+                let half = b.size.thickness / 2.0;
+                assert!(
+                    b.x - half >= SIDE - 1e-4 && b.x + half <= BAY_WIDTH - SIDE + 1e-4,
+                    "{tier:?}, {pages} pages: a book sticks out: {b:?}"
+                );
+            }
+            let position = lib.books.iter().position(|b| b.book == long).unwrap();
+            let eye = lib.view_of_book(position).eye;
+            let (lo, hi) = lib.bounds;
+            assert!(
+                (lo.x..=hi.x).contains(&eye.x) && (lo.z..=hi.z).contains(&eye.z),
+                "{tier:?}, {pages} pages: the view {eye:?} is outside the room"
+            );
+        }
+    }
+}

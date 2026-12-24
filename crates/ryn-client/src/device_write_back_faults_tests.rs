@@ -106,3 +106,16 @@ fn a_book_with_a_long_name_goes_to_the_device() {
     assert_eq!(fs::read(mount.join(&book)).unwrap(), b"a book");
     assert_eq!(fs::read_dir(mount.join("Books")).unwrap().count(), 1);
 }
+
+#[test]
+fn a_removal_from_a_device_that_left_is_an_error() {
+    let base = tempfile::tempdir().unwrap();
+    let mount = base.path().join("KOBOeReader");
+    let removals = || vec![("Books/Dune.kepub.epub".to_owned(), None)];
+
+    let error = place_files(&mount, removals()).unwrap_err();
+
+    assert_eq!(error.message, Fault::DeviceGone.message());
+    fs::create_dir(&mount).unwrap();
+    place_files(&mount, removals()).unwrap();
+}

@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ryn_api::language_code::full_tag;
 use ryn_api::{
     Annotation, AnnotationAnchor, AnnotationContext, AnnotationLocation, Bookmark, LinkTarget,
     PlacedHighlight, ReadingPosition, RenderChapter, Timestamp, TocEntry, fs_temp,
@@ -170,6 +171,15 @@ impl ReaderDoc {
 
     pub fn file(&self) -> &Path {
         &self.file
+    }
+
+    /// Only for Chinese, whose region names its script. The region of another language would choose
+    /// another voice here than for the audiobook, which knows only the stored code.
+    pub fn language(&self, stored: String) -> String {
+        match stored.as_str() {
+            "zho" | "cmn" | "yue" => full_tag(&stored, &self.epub.borrow().languages()),
+            _ => stored,
+        }
     }
 
     pub fn chapters(&self) -> &[String] {

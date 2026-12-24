@@ -266,7 +266,7 @@ fn create_temporary(temp: &Path, permissions: Option<&fs::Permissions>) -> io::R
 /// The sync of the folder keeps a power loss from bringing the file back. A step that records the
 /// removal (a log event) calls this first.
 pub fn remove(path: &Path) -> io::Result<()> {
-    fs::remove_file(path)?;
+    crate::fs_retry::remove_file(path)?;
     match path.parent() {
         Some(parent) => sync_folder_checked(parent),
         None => Ok(()),
