@@ -127,11 +127,7 @@ impl Formulas {
     ) -> Option<MathBox> {
         let formula = self.get(index)?;
         let drawing = ryn_api::math::layout::layout(formula, size, &MathMeasures(measure));
-        Some(if drawing.width > room && room > 0.0 {
-            drawing.scaled(room / drawing.width)
-        } else {
-            drawing
-        })
+        Some(scaled_to(&drawing, room).unwrap_or(drawing))
     }
 
     fn is_display(&self, block: &TextBlock) -> bool {
@@ -146,6 +142,10 @@ impl Formulas {
             && self.block.get(first as usize).copied().unwrap_or(false)
             && self.get(Some(first)).is_some()
     }
+}
+
+fn scaled_to(drawing: &MathBox, room: f32) -> Option<MathBox> {
+    (drawing.width > room && room > 0.0).then(|| drawing.scaled(room / drawing.width))
 }
 
 /// In ems of the size of each piece of text.
@@ -1406,6 +1406,12 @@ fn layout_lines(
                         finish(&mut line, &mut lines, false);
                         fragments.insert(0, fragment);
                         continue;
+                    }
+                    if let Some(drawing) = &fragment.math
+                        && let Some(scaled) = scaled_to(drawing, available - line.x)
+                    {
+                        fragment.width = scaled.width;
+                        fragment.math = Some(Arc::new(scaled));
                     }
                     let single = fragment.chars() == 1 && !line.fragments.is_empty();
                     if line.x + fragment.width > fits
