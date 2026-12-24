@@ -21,6 +21,7 @@ pub mod kept_json;
 #[cfg(windows)]
 pub mod known_folders;
 pub mod library_file;
+pub mod library_volume;
 pub mod network;
 pub mod reading;
 pub mod settings_upgrade;

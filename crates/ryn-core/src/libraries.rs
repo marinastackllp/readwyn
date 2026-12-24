@@ -1,4 +1,4 @@
-use ryn_host::library_file::{folder_size, forget_left_mark, names_library};
+use ryn_host::library_file::{delete_library_folder, folder_size, forget_left_mark, remove_folder};
 use ryn_text::text;
 use std::fs;
 use std::path::{Component, Path};
@@ -77,25 +77,17 @@ impl Core {
         }
         self.as_reading().close_library(library);
         let audiobooks = self.listening.remove_audiobooks_of_library(self, library);
-        let mut folders = vec![
-            self.paths.cache_root.join(&library.0),
-            self.paths.light_cache().join(&library.0),
+        let deleted = [
+            delete_library_folder(&info.data_folder, library),
+            remove_folder(&self.paths.cache_root.join(&library.0)),
+            remove_folder(&self.paths.light_cache().join(&library.0)),
         ];
-        if names_library(&info.data_folder, library) {
-            folders.push(info.data_folder);
-        }
-        for folder in folders {
-            match fs::remove_dir_all(&folder) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                    log::warn!("a deleted library: {}: {e}", folder.display());
-                    let shown = folder.display().to_string();
-                    return Err(ApiError::new(
-                        ryn_api::ErrorKind::Io,
-                        text!("core-library-folder-stays", folder = shown.as_str()),
-                    ));
-                }
-                _ => {}
-            }
+        if let Some(folder) = deleted.into_iter().find_map(Result::err) {
+            let shown = folder.display().to_string();
+            return Err(ApiError::new(
+                ryn_api::ErrorKind::Io,
+                text!("core-library-folder-stays", folder = shown.as_str()),
+            ));
         }
         audiobooks
     }

@@ -9,6 +9,7 @@ use ryn_text::text;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{io_error, try_write_if_changed, write_if_changed};
+use crate::library_volume::is_top_of_a_disk;
 
 pub const LIBRARY_FILE: &str = "library.json";
 
@@ -41,8 +42,41 @@ pub fn library_id(folder: &Path) -> io::Result<Option<LibraryId>> {
     }
 }
 
-pub fn names_library(folder: &Path, library: &LibraryId) -> bool {
-    library_id(folder).is_ok_and(|id| id.as_ref() == Some(library))
+/// A folder that names another library or none stays. The error has the path of a folder of the
+/// library that stays.
+pub fn delete_library_folder(folder: &Path, library: &LibraryId) -> Result<(), PathBuf> {
+    let link = fs::read_link(folder).ok();
+    let shown = match &link {
+        Some(target) => folder.parent().unwrap_or(folder).join(target),
+        None => folder.to_owned(),
+    };
+    let failed = |e| stays(&shown, &e);
+    let real = match &link {
+        Some(_) => fs::canonicalize(&shown).map_err(failed)?,
+        None => shown.clone(),
+    };
+    if library_id(&real).map_err(failed)?.as_ref() != Some(library) {
+        return Ok(());
+    }
+    // The user can have moved the library to the top of a disk, beside other files.
+    if link.is_some() && is_top_of_a_disk(&real) {
+        return Err(shown);
+    }
+    remove_folder(&real).map_err(|_| shown)?;
+    // Of a link, `remove_dir_all` removes only the link.
+    remove_folder(folder)
+}
+
+pub fn remove_folder(folder: &Path) -> Result<(), PathBuf> {
+    match fs::remove_dir_all(folder) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(stays(folder, &e)),
+        _ => Ok(()),
+    }
+}
+
+fn stays(folder: &Path, error: &io::Error) -> PathBuf {
+    log::warn!("a deleted library: {}: {error}", folder.display());
+    folder.to_owned()
 }
 
 pub fn check_library_format(folder: &Path) -> ApiResult<()> {
