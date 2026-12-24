@@ -347,7 +347,7 @@ pub fn upload_folder_with_empty(pool: &Pool, root: &Path, empty: &[String]) -> A
 /// of a drive has folders that the user cannot read.
 pub fn upload_calibre(pool: &Pool, root: &Path, skip: &[BookId]) -> ApiResult<PathBuf> {
     let files = open_calibre(root)?
-        .files(skip)
+        .files(skip)?
         .into_iter()
         .map(|(relative, source)| {
             let path = root.join(&relative);

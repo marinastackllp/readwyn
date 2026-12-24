@@ -116,10 +116,11 @@ impl From<ImportError> for ApiError {
     }
 }
 
-fn not_opened(source: &Path, path: &Path, error: &io::Error) -> ImportError {
-    match Fault::of_io(path, error) {
-        Some(fault) if error.kind() != io::ErrorKind::NotFound => ImportError::Fault(fault),
-        _ => ImportError::NotALibrary(source.to_owned()),
+fn not_opened(source: &Path, error: &io::Error) -> ImportError {
+    if is_absent(error) {
+        ImportError::NotALibrary(source.to_owned())
+    } else {
+        ImportError::Fault(read_fault(source, error))
     }
 }
 
@@ -266,26 +267,58 @@ enum LibraryFile {
     Missing,
     Outside,
     NotAFile,
+    Fault(Fault),
+}
+
+/// `InvalidInput`: a name of the calibre database can hold a NUL byte.
+fn is_absent(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound
+            | io::ErrorKind::NotADirectory
+            | io::ErrorKind::InvalidFilename
+            | io::ErrorKind::InvalidInput
+    )
+}
+
+fn if_there<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if is_absent(&error) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn read_fault(path: &Path, error: &io::Error) -> Fault {
+    Fault::of_io(path, error).unwrap_or(Fault::DiskError)
 }
 
 fn library_file(root: &Path, path: &Path) -> LibraryFile {
-    let Some(real) = std::fs::canonicalize(path)
-        .ok()
-        .or_else(|| in_other_form(path).and_then(|p| std::fs::canonicalize(p).ok()))
-    else {
-        return LibraryFile::Missing;
+    find_library_file(root, path)
+        .unwrap_or_else(|error| LibraryFile::Fault(read_fault(path, &error)))
+}
+
+fn find_library_file(root: &Path, path: &Path) -> io::Result<LibraryFile> {
+    let mut real = if_there(std::fs::canonicalize(path))?;
+    if real.is_none()
+        && let Some(other) = in_other_form(path)?
+    {
+        real = if_there(std::fs::canonicalize(other))?;
+    }
+    let Some(real) = real else {
+        return Ok(LibraryFile::Missing);
     };
     if !real.starts_with(root) {
-        return LibraryFile::Outside;
+        return Ok(LibraryFile::Outside);
     }
-    match std::fs::metadata(&real) {
-        Ok(meta) if meta.is_file() => LibraryFile::File {
+    Ok(match if_there(std::fs::metadata(&real))? {
+        Some(meta) if meta.is_file() => LibraryFile::File {
             path: real,
             size: meta.len(),
         },
-        Ok(_) => LibraryFile::NotAFile,
-        Err(_) => LibraryFile::Missing,
-    }
+        Some(_) => LibraryFile::NotAFile,
+        None => LibraryFile::Missing,
+    })
 }
 
 /// calibre makes a folder for the author and a folder for the book. A crafted `books.path` can have
@@ -294,32 +327,47 @@ const MAX_PATH_PARTS: usize = 32;
 
 /// calibre stores a name in NFC, but a library that a Mac copied can hold it in NFD, or the other
 /// way.
-fn in_other_form(path: &Path) -> Option<PathBuf> {
+fn in_other_form(path: &Path) -> io::Result<Option<PathBuf>> {
     let mut missing = Vec::new();
     let mut found = None;
     for part in path.ancestors().take(MAX_PATH_PARTS) {
-        if part.exists() {
+        if if_there(std::fs::metadata(part))?.is_some() {
             found = Some(part.to_owned());
             break;
         }
-        missing.push(part.file_name()?);
+        let Some(name) = part.file_name() else {
+            return Ok(None);
+        };
+        missing.push(name);
     }
-    let mut found = found?;
+    let Some(mut found) = found else {
+        return Ok(None);
+    };
     for name in missing.into_iter().rev() {
-        let wanted: String = name.to_str()?.nfc().collect();
-        let mut matches = std::fs::read_dir(&found).ok()?.flatten().filter(|entry| {
-            entry
-                .file_name()
+        let Some(name) = name.to_str() else {
+            return Ok(None);
+        };
+        let wanted: String = name.nfc().collect();
+        let Some(entries) = if_there(std::fs::read_dir(&found))? else {
+            return Ok(None);
+        };
+        let mut matching = None;
+        for entry in entries {
+            let name = entry?.file_name();
+            if name
                 .to_str()
                 .is_some_and(|name| name.nfc().eq(wanted.chars()))
-        });
-        let entry = matches.next()?;
-        if matches.next().is_some() {
-            return None;
+                && matching.replace(name).is_some()
+            {
+                return Ok(None);
+            }
         }
-        found.push(entry.file_name());
+        let Some(name) = matching else {
+            return Ok(None);
+        };
+        found.push(name);
     }
-    Some(found)
+    Ok(Some(found))
 }
 
 fn read_capped(path: &Path, cap: u64) -> io::Result<Option<Vec<u8>>> {
@@ -1218,14 +1266,11 @@ pub struct CalibreLibrary {
 
 impl CalibreLibrary {
     pub fn open(source: &Path) -> Result<CalibreLibrary, ImportError> {
-        let root =
-            std::fs::canonicalize(source).map_err(|error| not_opened(source, source, &error))?;
-        let database = source.join("metadata.db");
-        let LibraryFile::File { path: db, .. } = library_file(&root, &database) else {
-            return Err(match std::fs::metadata(&database) {
-                Ok(_) => ImportError::NotALibrary(source.to_owned()),
-                Err(error) => not_opened(source, &database, &error),
-            });
+        let root = std::fs::canonicalize(source).map_err(|error| not_opened(source, &error))?;
+        let db = match library_file(&root, &source.join("metadata.db")) {
+            LibraryFile::File { path, .. } => path,
+            LibraryFile::Fault(fault) => return Err(ImportError::Fault(fault)),
+            _ => return Err(ImportError::NotALibrary(source.to_owned())),
         };
         let (conn, left_out) = open_read_only(&db)?;
         CalibreLibrary::read(source, root, conn, &left_out)
@@ -1291,11 +1336,10 @@ impl CalibreLibrary {
             }
             books.push(scanned);
         }
-        if !matches!(
-            library_file(&root, &source.join("metadata.db")),
-            LibraryFile::File { .. }
-        ) {
-            return Err(ImportError::Fault(gone(&root, source)));
+        match library_file(&root, &source.join("metadata.db")) {
+            LibraryFile::File { .. } => {}
+            LibraryFile::Fault(fault) => return Err(ImportError::Fault(fault)),
+            _ => return Err(ImportError::Fault(gone(&root, source))),
         }
         Ok(CalibreLibrary {
             source: source.to_owned(),
@@ -1311,7 +1355,7 @@ impl CalibreLibrary {
     }
 
     /// From the path below the library to the real file: a name can be a link, or in another form.
-    pub fn files(&self, skip: &[BookId]) -> BTreeMap<PathBuf, PathBuf> {
+    pub fn files(&self, skip: &[BookId]) -> Result<BTreeMap<PathBuf, PathBuf>, ImportError> {
         // Not UI text: the name of a file.
         let database = SUFFIXES.map(|suffix| self.source.join(format!("metadata.db{suffix}")));
         let skip: HashSet<&BookId> = skip.iter().collect();
@@ -1330,8 +1374,12 @@ impl CalibreLibrary {
             });
         let mut files = BTreeMap::new();
         for path in database.into_iter().chain(books) {
-            if let LibraryFile::File { path: real, .. } = library_file(&self.root, &path)
-                && let Ok(relative) = path.strip_prefix(&self.source)
+            let real = match library_file(&self.root, &path) {
+                LibraryFile::File { path, .. } => path,
+                LibraryFile::Fault(fault) => return Err(ImportError::Fault(fault)),
+                _ => continue,
+            };
+            if let Ok(relative) = path.strip_prefix(&self.source)
                 && relative
                     .components()
                     .all(|part| matches!(part, Component::Normal(_)))
@@ -1339,7 +1387,7 @@ impl CalibreLibrary {
                 files.insert(relative.to_owned(), real);
             }
         }
-        files
+        Ok(files)
     }
 
     pub fn books(&self) -> &[ScannedBook] {
@@ -1638,6 +1686,7 @@ impl CalibreLibrary {
                 LibraryFile::Missing if self.found.contains(&path) => {
                     return Err(ImportError::Fault(gone(&self.root, &folder)));
                 }
+                LibraryFile::Fault(fault) => return Err(ImportError::Fault(fault)),
                 LibraryFile::Missing | LibraryFile::NotAFile => {
                     warnings.push(|| {
                         text!(
@@ -1728,6 +1777,7 @@ impl CalibreLibrary {
                 LibraryFile::Missing if self.found.contains(&cover) => {
                     return Err(ImportError::Fault(gone(&self.root, &folder)));
                 }
+                LibraryFile::Fault(fault) => return Err(ImportError::Fault(fault)),
                 LibraryFile::Missing => warnings.push(|| skipped("missing")),
                 LibraryFile::Outside => warnings.push(|| skipped("outside")),
                 LibraryFile::NotAFile => warnings.push(|| skipped("not-a-file")),

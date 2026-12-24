@@ -142,6 +142,41 @@ fn fault_a_book_file_without_permission_gives_the_message_of_the_fault() {
 
 #[cfg(unix)]
 #[test]
+fn fault_a_book_folder_without_permission_gives_the_message_of_the_fault() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, source) = library();
+    let folder = source.join(EMMA_FOLDER);
+    let set_mode = |mode| {
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    set_mode(0o000);
+    if std::fs::read_dir(&folder).is_ok() {
+        set_mode(0o700);
+        ryn_test_rules::skip("the test runs as the superuser, who opens each folder");
+        return;
+    }
+    let import = || {
+        let library = CalibreLibrary::open(&source)?;
+        let blobs = BlobStore::new(dir.path().join("blobs"));
+        let mut warnings = Vec::new();
+        library.book_events(index_of(&library, 3), &blobs, Timestamp(0), &mut warnings)?;
+        Ok(warnings)
+    };
+    let closed = import();
+    set_mode(0o700);
+    std::fs::rename(source.join(EMMA_FILE), folder.join("Other name.epub")).unwrap();
+    set_mode(0o300);
+    let not_listed = import();
+    set_mode(0o700);
+    let fault = |result: Result<Vec<String>, ImportError>| result.map_err(|error| error.fault());
+    assert_eq!(
+        (fault(closed), fault(not_listed)),
+        (Err(Some(Fault::NoAccess)), Err(Some(Fault::NoAccess)))
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn fault_a_calibre_library_without_permission_gives_the_message_of_the_fault() {
     use std::os::unix::fs::PermissionsExt;
     let (_dir, source) = library();
@@ -210,7 +245,7 @@ fn fault_a_calibre_library_on_a_disk_that_left_asks_for_its_disk() {
     // ERROR_NOT_READY, ENXIO.
     let code = if cfg!(windows) { 21 } else { 6 };
     let source = Path::new("Calibre Library");
-    let error = not_opened(source, source, &io::Error::from_raw_os_error(code));
+    let error = not_opened(source, &io::Error::from_raw_os_error(code));
     assert_eq!(error.fault(), Some(Fault::FolderGone), "{error}");
 }
 
