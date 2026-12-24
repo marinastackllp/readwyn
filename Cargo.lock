@@ -8449,6 +8449,7 @@ name = "ryn-test-rules"
 version = "0.1.0"
 dependencies = [
  "parking_lot",
+ "tempfile",
 ]
 
 [[package]]

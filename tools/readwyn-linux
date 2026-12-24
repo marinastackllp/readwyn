@@ -4,6 +4,7 @@ set -euo pipefail
 VM="${READWYN_LINUX_VM:-readwyn-linux}"
 IMAGE="${READWYN_LINUX_IMAGE:-ghcr.io/cirruslabs/ubuntu:latest}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export READWYN_TOOL_TREE="$REPO"
 STATE="${TMPDIR:-/tmp}/readwyn-linux-$VM"
 LOG="$STATE/tart-run.log"
 # This Mac has 24 GB: run at most three VMs at once.
