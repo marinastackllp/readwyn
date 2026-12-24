@@ -7,6 +7,9 @@ use ryn_api::{
     SmartRule, SmartRules, Timestamp,
 };
 use ryn_store::Event;
+use ryn_view::library::LibraryState;
+use ryn_view::smart::{SmartForm, actions};
+use ryn_view::state::FacetKind;
 use support::{Env, START};
 
 fn events() -> Vec<Event> {
@@ -279,4 +282,26 @@ fn a_shelf_of_calibre_with_decomposed_accents_is_the_shelf_that_i_add_a_book_to(
 
     env.core.set_shelf(&lib, BookId(3), name, true).unwrap();
     assert_eq!(cafes(), [shelf("Caf\u{e9} Zoo", count + 1)]);
+}
+
+#[test]
+fn a_chosen_shelf_keeps_its_books_after_a_rename_to_a_pasted_name() {
+    let mut env = Env::new();
+    let lib = library(&mut env);
+    let mut old = "Victorian".to_owned();
+    for typed in ["Cafe\u{301}", "Zoo\tCaf\u{e9}\u{200b}"] {
+        let mut state = LibraryState::default();
+        state.toggle_facet(FacetKind::Shelf, &old);
+        let mut form = state.open_smart_sheet(SmartForm::of_hand_shelf(&old));
+        form.name = typed.into();
+        let facets = env.core.facets(&lib).unwrap();
+        let request = form.rename_request(lib.clone(), &facets).unwrap();
+        actions::rename_shelf(&env.core, &request).unwrap();
+        state.apply_rename_shelf(&request.shelf, &request.name);
+        let rows = env.core.list_books(&lib, &state.query).unwrap();
+        let mut titles: Vec<String> = rows.into_iter().map(|r| r.title).collect();
+        titles.sort();
+        assert_eq!(titles, ["Dune", "Emma"], "{typed:?}");
+        old = request.name;
+    }
 }

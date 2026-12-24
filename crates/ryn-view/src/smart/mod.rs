@@ -1,6 +1,6 @@
 pub mod actions;
 
-use ryn_api::smart::{MAX_SMART_RULES, NO_STATUS, name_taken, rating_words};
+use ryn_api::smart::{MAX_SMART_RULES, NO_STATUS, name_taken, rating_words, shelf_name};
 use ryn_api::{
     BookRow, FacetKind, Facets, Format, Genre, LibraryId, ReadingStatus, RuleState, SmartCondition,
     SmartField, SmartMatch, SmartPreview, SmartRule, SmartRules, SmartShelf, SmartValue,
@@ -136,12 +136,21 @@ impl SmartForm {
         }
     }
 
+    /// The library cleans the name of a shelf by hand, and only trims the name of a smart shelf.
+    fn stored_name(&self) -> Option<String> {
+        if self.is_by_hand() {
+            return shelf_name(&self.name);
+        }
+        let name = self.name.trim();
+        (!name.is_empty()).then(|| name.to_owned())
+    }
+
     /// For a shelf by hand, a status counts as taken: the core keeps the statuses apart from the
     /// shelves.
     pub fn name_taken(&self, facets: &Facets) -> bool {
-        if self.name.trim().is_empty() {
+        let Some(name) = self.stored_name() else {
             return false;
-        }
+        };
         let own = self.shelf.as_deref();
         let shelves = facets
             .shelves
@@ -149,12 +158,12 @@ impl SmartForm {
             .map(|v| v.value.as_str())
             .filter(|value| Some(*value) != own);
         let own_id = self.id.as_deref();
-        let status = self.is_by_hand() && self.name.trim().parse::<ReadingStatus>().is_ok();
-        status || name_taken(&self.name, shelves, &facets.smart_shelves, own_id)
+        let status = self.is_by_hand() && name.parse::<ReadingStatus>().is_ok();
+        status || name_taken(&name, shelves, &facets.smart_shelves, own_id)
     }
 
     pub fn can_save(&self, facets: &Facets) -> bool {
-        !self.name.trim().is_empty()
+        self.stored_name().is_some()
             && !self.name_taken(facets)
             && (self.is_by_hand() || self.rules.can_save())
     }
@@ -165,10 +174,11 @@ impl SmartForm {
         facets: &Facets,
     ) -> Option<ShelfRenameRequest> {
         let shelf = self.shelf.clone()?;
+        let name = self.stored_name()?;
         self.can_save(facets).then(|| ShelfRenameRequest {
             library,
             shelf,
-            name: self.name.trim().to_owned(),
+            name,
             sheet: self.sheet,
         })
     }

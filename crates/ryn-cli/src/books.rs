@@ -704,8 +704,13 @@ fn put_on_shelf(ctx: &mut Ctx<'_>, on: bool) -> CliResult<Output> {
     let books = ctx.books_from(1)?;
     ctx.api()?
         .set_books_shelf(&library.id, &books, &shelf, on)?;
+    let stored = if on {
+        ryn_api::smart::shelf_name(&shelf)
+    } else {
+        None
+    };
     Ok(Output::Json(json!({
-        "shelf": shelf,
+        "shelf": stored.unwrap_or(shelf),
         "books": books.iter().map(|b| b.0).collect::<Vec<_>>(),
         "on": on,
     })))
@@ -738,7 +743,7 @@ pub(crate) fn shelf_rename(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ctx.api()?
         .rename_shelf(&library.id, ctx.arg(0), ctx.arg(1))?;
     Ok(Output::Json(
-        json!({ "shelf": ctx.arg(1), "was": ctx.arg(0) }),
+        json!({ "shelf": ryn_api::smart::shelf_name(ctx.arg(1)), "was": ctx.arg(0) }),
     ))
 }
 

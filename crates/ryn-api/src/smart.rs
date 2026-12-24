@@ -418,6 +418,12 @@ pub fn name_key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
+/// NFC: macOS gives some input in NFD, and the same name must be one shelf.
+pub fn shelf_name(name: &str) -> Option<String> {
+    use unicode_normalization::UnicodeNormalization;
+    ryn_parse::clean::clean_value(name).map(|name| name.nfc().collect())
+}
+
 pub fn name_taken<'a>(
     name: &str,
     shelves: impl IntoIterator<Item = &'a str>,

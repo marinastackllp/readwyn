@@ -78,6 +78,18 @@ fn a_name_that_a_shelf_has_shows_and_keeps_the_button_off() {
 }
 
 #[test]
+fn a_smart_shelf_with_loose_accents_or_a_joiner_keeps_its_name_taken() {
+    let mut facets = facets();
+    for stored in ["Cafe\u{301}", "\u{1f469}\u{200d}\u{1f4bb} Work"] {
+        facets.smart_shelves[0].name = stored.into();
+        assert!(
+            form(stored, vec![to_read()]).name_taken(&facets),
+            "{stored:?}"
+        );
+    }
+}
+
+#[test]
 fn a_newer_answer_wins_over_an_older_one() {
     let mut sheet = form("Soon", vec![to_read()]);
     let (first, _) = sheet.ask().unwrap();

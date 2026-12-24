@@ -156,3 +156,10 @@ fn a_half_star_counts_its_whole_stars() {
     assert_eq!(half("pl", "1½", 1), "1½\u{a0}gwiazdki");
     assert_eq!(half("pl", "4½", 4), "4½\u{a0}gwiazdki");
 }
+
+#[test]
+fn a_shelf_name_has_no_spaces_at_its_ends_and_is_not_blank() {
+    assert_eq!(shelf_name("  Holiday  ").as_deref(), Some("Holiday"));
+    assert_eq!(shelf_name("   "), None);
+    assert_eq!(shelf_name(""), None);
+}
