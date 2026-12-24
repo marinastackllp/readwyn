@@ -340,7 +340,7 @@ impl Book {
         (!is_link_entry(&entry)).then(|| entry.name().to_owned())
     }
 
-    fn entry_index(&mut self, name: &str) -> Option<usize> {
+    pub(crate) fn entry_index(&mut self, name: &str) -> Option<usize> {
         match self.archive.index_for_name(name) {
             Some(index) => Some(index),
             None => self.index_ignoring_case(name),

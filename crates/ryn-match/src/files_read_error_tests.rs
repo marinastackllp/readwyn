@@ -61,3 +61,14 @@ fn a_cover_whose_read_fails_gives_no_fact() {
         Read::Unread
     ));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_epub_whose_read_fails_gives_no_fact() {
+    let memory = std::path::PathBuf::from(format!("/proc/{}/mem", std::process::id()));
+    assert!(std::fs::File::open(&memory).is_ok());
+    assert!(matches!(
+        read(UncheckedFile::Epub { blob: blob("epub") }, &memory),
+        Read::Unread
+    ));
+}
