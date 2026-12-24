@@ -64,30 +64,11 @@ pub(crate) fn read_memberships(conn: &Connection) -> Result<Vec<Membership>, Kob
     Ok(out)
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The internal names of the collections of one name: two collections can have the same name.
+#[derive(Debug, Default)]
 pub(crate) struct CollectionState {
-    pub(crate) live: bool,
-    live_internal: Option<String>,
-    any_internal: Option<String>,
-}
-
-impl CollectionState {
-    pub(crate) fn internal_name(&self) -> Option<&str> {
-        self.live_internal
-            .as_deref()
-            .or(self.any_internal.as_deref())
-    }
-
-    pub(crate) fn revive(&mut self) {
-        self.live = true;
-        self.live_internal = self.any_internal.clone();
-    }
-
-    pub(crate) fn make(&mut self, internal: &str) {
-        self.live = true;
-        self.live_internal = Some(internal.to_owned());
-        self.any_internal.get_or_insert_with(|| internal.to_owned());
-    }
+    pub(crate) live: Vec<String>,
+    pub(crate) deleted: Option<String>,
 }
 
 /// One scan for all names: `Shelf` has no index of `Name`, and a query for each of 15,000
@@ -123,11 +104,11 @@ pub(crate) fn collection_states(
             continue;
         }
         let state = states.entry(name.to_owned()).or_default();
-        if live && state.live_internal.is_none() {
-            state.live_internal = Some(internal.clone());
+        if live {
+            state.live.push(internal);
+        } else {
+            state.deleted.get_or_insert(internal);
         }
-        state.any_internal.get_or_insert(internal);
-        state.live |= live;
     }
     Ok(states)
 }

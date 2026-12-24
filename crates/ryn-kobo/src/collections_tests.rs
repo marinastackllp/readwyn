@@ -241,3 +241,62 @@ fn a_shelf_with_the_screen_name_of_a_collection_of_the_kobo_gets_its_own_collect
         assert_eq!(of_the_kobo, (deleted.to_owned(), 0), "{internal} {kind:?}");
     }
 }
+
+fn second_sci_fi(device: &KoboDevice, deleted: &str) -> Connection {
+    let conn = Connection::open(device.mount.join(".kobo/KoboReader.sqlite")).unwrap();
+    conn.execute_batch(&format!(
+        "INSERT INTO Shelf (Id, InternalName, Name, Type, _IsDeleted, _IsVisible, _IsSynced)
+         VALUES ('uuid-2', 'uuid-2', 'Sci-fi', 'UserTag', 'false', 'true', 'true');
+         INSERT INTO ShelfContent (ShelfName, ContentId, DateModified, _IsDeleted, _IsSynced)
+         VALUES ('uuid-2', '{DUNE}', '2026-01-09T20:47:22Z', 'false', 'true');
+         UPDATE Shelf SET _IsDeleted = '{deleted}' WHERE Name = 'Sci-fi';"
+    ))
+    .unwrap();
+    conn
+}
+
+#[test]
+fn a_removal_takes_the_book_out_of_each_collection_of_the_name() {
+    let (root, device) = device();
+    second_sci_fi(&device, "false");
+    let write = DeviceWrite {
+        collection_adds: vec![member("Favourites", EMMA)],
+        collection_removes: vec![member("Sci-fi", DUNE)],
+        ..DeviceWrite::default()
+    };
+    device
+        .write_annotations(&write, &root.path().join("backups"), Timestamp(0))
+        .unwrap();
+    assert_eq!(
+        device.read_collections().unwrap(),
+        Some(vec![member("Favourites", EMMA), member("Favourites", DUNE)])
+    );
+}
+
+#[test]
+fn an_add_brings_back_only_one_of_the_deleted_collections_of_the_name() {
+    let (root, device) = device();
+    let conn = second_sci_fi(&device, "true");
+    let write = DeviceWrite {
+        collection_adds: vec![member("Sci-fi", EMMA)],
+        ..DeviceWrite::default()
+    };
+    device
+        .write_annotations(&write, &root.path().join("backups"), Timestamp(0))
+        .unwrap();
+    assert!(
+        device
+            .read_collections()
+            .unwrap()
+            .unwrap()
+            .contains(&member("Sci-fi", EMMA))
+    );
+    let live: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM Shelf WHERE Name = 'Sci-fi' AND _IsDeleted = 'false'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(live, 1);
+}
