@@ -135,6 +135,21 @@ fn with_less_motion_animation_says_that_pages_fade() {
 }
 
 #[test]
+fn with_less_motion_a_page_turn_of_none_has_no_note_that_pages_fade() {
+    let mut cx = TestAppContext::single();
+    let less_motion = Accessibility {
+        less_motion: Some(true),
+        ..Accessibility::default()
+    };
+    install_with(&mut cx, less_motion);
+    let mut fake = Fake::new(vec![]);
+    fake.reader_settings.page_turn = PageTurn::None;
+    let vcx = open_reading_of(&mut cx, fake);
+    assert!(shows_words(vcx, "Page turn"), "the control shows");
+    assert!(!shows_words(vcx, "pages fade"));
+}
+
+#[test]
 fn without_less_motion_animation_has_no_note() {
     let mut cx = TestAppContext::single();
     let vcx = open_reading(&mut cx, false);
