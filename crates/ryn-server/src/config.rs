@@ -1,6 +1,9 @@
 use ryn_text::text;
 use std::collections::HashMap;
+#[cfg(windows)]
+use std::collections::HashSet;
 use std::fs;
+use std::net::{Ipv4Addr, UdpSocket};
 use std::path::{Path, PathBuf};
 
 use ryn_api::server::DEFAULT_PORT;
@@ -129,21 +132,36 @@ fn hostname() -> Option<String> {
 pub fn networks() -> Vec<Network> {
     #[cfg(unix)]
     {
-        named_networks(interface_addresses(), &interface_names())
+        let names = interface_names();
+        let physical = |interface: &str| names.contains_key(interface);
+        named_networks(interface_addresses(), &names, physical, default_route_ip())
     }
     #[cfg(windows)]
     {
-        let (found, names) = adapters();
-        named_networks(found, &names)
+        let (found, names, physical) = adapters();
+        let physical = |interface: &str| physical.contains(interface);
+        named_networks(found, &names, physical, default_route_ip())
     }
+}
+
+/// `connect` on a UDP socket sends nothing: it only makes the system choose the route.
+fn default_route_ip() -> Option<String> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+    Some(socket.local_addr().ok()?.ip().to_string())
 }
 
 fn named_networks(
     mut found: Vec<(String, String)>,
     names: &HashMap<String, String>,
+    physical: impl Fn(&str) -> bool,
+    default_route: Option<String>,
 ) -> Vec<Network> {
     found.sort();
     found.dedup();
+    // The app shows only the first address, and no other device reaches the one of a container
+    // network or of a VPN.
+    found.sort_by_key(|(interface, ip)| (!physical(interface), default_route.as_ref() != Some(ip)));
     found
         .into_iter()
         .map(|(interface, ip)| Network {
@@ -282,11 +300,21 @@ fn windows_network_name(if_type: u32, friendly: &str) -> String {
     }
 }
 
+/// The switch of Hyper-V and WSL has the type of Ethernet too, but no gateway.
+#[cfg(any(windows, test))]
+fn windows_physical(if_type: u32, has_gateway: bool) -> bool {
+    matches!(if_type, 6 | 71) && has_gateway
+}
+
 #[cfg(windows)]
-fn adapters() -> (Vec<(String, String)>, HashMap<String, String>) {
+fn adapters() -> (
+    Vec<(String, String)>,
+    HashMap<String, String>,
+    HashSet<String>,
+) {
     use windows::Win32::NetworkManagement::IpHelper::{
-        GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
-        GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH,
+        GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER,
+        GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH,
     };
     use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
     use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
@@ -294,6 +322,7 @@ fn adapters() -> (Vec<(String, String)>, HashMap<String, String>) {
     const LOOPBACK: u32 = 24;
     let mut found = Vec::new();
     let mut names = HashMap::new();
+    let mut physical = HashSet::new();
     let mut size: u32 = 16 * 1024;
     let mut buf: Vec<u64> = Vec::new();
     for _ in 0..4 {
@@ -302,7 +331,10 @@ fn adapters() -> (Vec<(String, String)>, HashMap<String, String>) {
         let rc = unsafe {
             GetAdaptersAddresses(
                 u32::from(AF_INET.0),
-                GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
+                GAA_FLAG_SKIP_ANYCAST
+                    | GAA_FLAG_SKIP_MULTICAST
+                    | GAA_FLAG_SKIP_DNS_SERVER
+                    | GAA_FLAG_INCLUDE_GATEWAYS,
                 None,
                 Some(buf.as_mut_ptr().cast()),
                 &mut size,
@@ -311,7 +343,7 @@ fn adapters() -> (Vec<(String, String)>, HashMap<String, String>) {
         match rc {
             0 => break,
             BUFFER_OVERFLOW => continue,
-            _ => return (found, names),
+            _ => return (found, names, physical),
         }
     }
     let mut cursor = buf.as_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
@@ -326,6 +358,9 @@ fn adapters() -> (Vec<(String, String)>, HashMap<String, String>) {
             let key = adapter.AdapterName.to_string().unwrap_or_default();
             let friendly = adapter.FriendlyName.to_string().unwrap_or_default();
             names.insert(key.clone(), windows_network_name(adapter.IfType, &friendly));
+            if windows_physical(adapter.IfType, !adapter.FirstGatewayAddress.is_null()) {
+                physical.insert(key.clone());
+            }
             let mut address = adapter.FirstUnicastAddress;
             while !address.is_null() {
                 let unicast = &*address;
@@ -343,7 +378,7 @@ fn adapters() -> (Vec<(String, String)>, HashMap<String, String>) {
             }
         }
     }
-    (found, names)
+    (found, names, physical)
 }
 
 pub fn catalogue_addresses(listen: &ListenAddress, port: u16, networks: &[Network]) -> Vec<String> {
@@ -379,6 +414,10 @@ mod config_write_makes_no_app_folder_tests;
 #[cfg(test)]
 #[path = "config_defaults_and_host_names_tests.rs"]
 mod config_defaults_and_host_names_tests;
+
+#[cfg(test)]
+#[path = "config_network_order_tests.rs"]
+mod config_network_order_tests;
 
 #[cfg(test)]
 #[path = "config_interface_flags_tests.rs"]
