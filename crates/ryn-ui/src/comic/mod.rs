@@ -23,8 +23,8 @@ use crate::images::RecentImages;
 use crate::reader::full_screen::{self, FullScreenUi};
 use crate::reader::source::{self, Notice, OutsideFile};
 use crate::reader::{
-    COMIC_FOOTER_HEIGHT, PendingClose, TOOLBAR_HEIGHT, ToggleBookmark, bar, bars, pending_close,
-    reader_theme,
+    COMIC_FOOTER_HEIGHT, CloseReader, NextPage, PendingClose, PreviousPage, TOOLBAR_HEIGHT,
+    ToggleBookmark, bar, bars, pending_close, reader_theme,
 };
 use crate::theme::{self, Theme};
 use crate::ui::{self, TextStyled};
@@ -32,8 +32,6 @@ use crate::ui::{self, TextStyled};
 actions!(
     readwyn_comic,
     [
-        NextPage,
-        PreviousPage,
         TurnLeft,
         TurnRight,
         CloseComic,
@@ -1331,6 +1329,7 @@ impl ComicView {
         .on_action(cx.listener(|view, _: &PreviousPage, _, cx| view.previous_page(cx)))
         .on_action(cx.listener(|view, _: &TurnLeft, _, cx| view.turn_left(cx)))
         .on_action(cx.listener(|view, _: &TurnRight, _, cx| view.turn_right(cx)))
+        .on_action(cx.listener(|view, _: &CloseReader, _, cx| view.close(cx)))
         .on_action(cx.listener(|view, _: &CloseComic, window, cx| view.escape(window, cx)))
         .on_action(
             cx.listener(|view, _: &LeaveFullScreen, window, cx| view.leave_full_screen(window, cx)),

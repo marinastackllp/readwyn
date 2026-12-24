@@ -772,6 +772,28 @@ fn space_on_a_control_of_the_comic_presses_it_and_keeps_the_page() {
 }
 
 #[test]
+fn the_menus_turn_the_page_of_a_comic_and_close_it() {
+    use ryn_ui::reader::{CloseReader, NextPage, PreviousPage};
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_comic_reader(&mut cx, plain_comic(ReadingDirection::RightToLeft));
+    let choose = |vcx: &mut VisualTestContext, action: &dyn gpui::Action| {
+        assert!(
+            vcx.update(|window, cx| window.is_action_available(action, cx)),
+            "{} is on in a comic",
+            action.name()
+        );
+        vcx.update(|window, cx| window.dispatch_action(action.boxed_clone(), cx));
+        settle(vcx);
+    };
+    choose(vcx, &NextPage);
+    assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), 2);
+    choose(vcx, &PreviousPage);
+    assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), 0);
+    choose(vcx, &CloseReader);
+    assert!(view.read_with(vcx, |v, _| v.comic.is_none()));
+}
+
+#[test]
 fn the_comic_says_its_keys_at_the_open_and_on_f1() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_comic_reader(&mut cx, plain_comic(ReadingDirection::LeftToRight));

@@ -151,8 +151,6 @@ fn every_command_with_a_shortcut_is_in_a_menu() {
         "readwyn_reader::NextPageByArrow",
         "readwyn_reader::PreviousPageByArrow",
         "readwyn_reader::LeaveFullScreen",
-        "readwyn_comic::NextPage",
-        "readwyn_comic::PreviousPage",
         "readwyn_comic::TurnLeft",
         "readwyn_comic::TurnRight",
         "readwyn_comic::ScrollUp",
