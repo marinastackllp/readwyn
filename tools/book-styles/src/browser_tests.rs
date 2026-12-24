@@ -222,3 +222,60 @@ document.getElementById('half').textContent = 'half \ud83d';
     assert_eq!(record.elements[1].raw, cut);
     assert_eq!(record.elements[2].text, "half \u{FFFD}");
 }
+
+fn laid_out(dir: &Path, chapter: &str, page: &str) -> PathBuf {
+    let epub = dir.join("book.epub");
+    let package = format!(
+        r#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><manifest>
+<item id="c" href="{chapter}" media-type="application/xhtml+xml"/></manifest>
+<spine><itemref idref="c"/></spine></package>"#
+    );
+    let container = r#"<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles><rootfile full-path="book.opf"/></rootfiles></container>"#;
+    let files = [
+        ("META-INF/container.xml", container),
+        ("book.opf", &package),
+        (chapter, page),
+    ];
+    fs::write(
+        &epub,
+        ryn_fixtures::structure::archive(
+            files
+                .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()))
+                .into(),
+        ),
+    )
+    .expect("a book");
+    let out = dir.join("out");
+    readwyn::render_book(&epub, &out).expect("the reader lays out the book");
+    out
+}
+
+#[cfg(unix)]
+#[test]
+fn a_book_whose_chapter_fails_is_an_error_and_keeps_no_old_picture() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let out = laid_out(
+        dir.path(),
+        "c.xhtml",
+        r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text.</p></body></html>"#,
+    );
+    let old = ["000.browser.png", "000.browser.json"].map(|name| out.join(name));
+    for file in &old {
+        fs::write(file, "an earlier run").expect("a file");
+    }
+    let mut child = Command::new("true").spawn().expect("a process");
+    child.wait().expect("the process ends");
+    let mut dead = Chrome {
+        child,
+        commands: std::io::pipe().expect("a pipe").1,
+        answers: channel().1,
+        events: Vec::new(),
+        next: 0,
+        session: String::new(),
+        profile: dir.path().join("profile"),
+    };
+    let error = render_book(&mut dead, &out, "").expect_err("Chrome is dead");
+    assert!(error.contains("000"), "{error}");
+    assert!(!old.iter().any(|file| file.exists()));
+}

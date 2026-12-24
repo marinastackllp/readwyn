@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write};
+use std::io::{BufRead, BufReader, ErrorKind, PipeReader, PipeWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
@@ -427,28 +427,43 @@ pub fn render_book(chrome: &mut Chrome, out: &Path, script: &str) -> Result<(), 
     )
     .map_err(|e| e.to_string())?;
     let source = out.join("epub").canonicalize().map_err(|e| e.to_string())?;
-    for chapter in &record.chapters {
-        let page = source.join(&chapter.path);
-        if !page.exists() {
-            eprintln!("{}: no file", page.display());
-            continue;
-        }
-        let name = readwyn::chapter_name(chapter.index);
-        match chrome.render(&page, script) {
-            Ok((column, page)) => {
-                column
-                    .save(out.join(format!("{name}.browser.png")))
-                    .map_err(|e| e.to_string())?;
-                fs::write(
-                    out.join(format!("{name}.browser.json")),
-                    serde_json::to_string(&page).map_err(|e| e.to_string())?,
-                )
-                .map_err(|e| e.to_string())?;
+    let files = |index: usize| {
+        let name = readwyn::chapter_name(index);
+        ["png", "json"].map(|kind| out.join(format!("{name}.browser.{kind}")))
+    };
+    for file in record.chapters.iter().flat_map(|c| files(c.index)) {
+        match fs::remove_file(&file) {
+            Err(e) if e.kind() != ErrorKind::NotFound => {
+                return Err(format!("{}: {e}", file.display()));
             }
-            Err(e) => eprintln!("{}: {e}", page.display()),
+            _ => {}
         }
     }
-    Ok(())
+    let mut failed = Vec::new();
+    for chapter in &record.chapters {
+        let page = source.join(&chapter.path);
+        if let Err(e) = render_page(chrome, &page, script, &files(chapter.index)) {
+            eprintln!("{}: {e}", page.display());
+            failed.push(readwyn::chapter_name(chapter.index));
+        }
+    }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("no page of the chapters {}", failed.join(", ")))
+    }
+}
+
+fn render_page(
+    chrome: &mut Chrome,
+    page: &Path,
+    script: &str,
+    [png, json]: &[PathBuf; 2],
+) -> Result<(), String> {
+    let (column, record) = chrome.render(page, script)?;
+    column.save(png).map_err(|e| e.to_string())?;
+    let record = serde_json::to_string(&record).map_err(|e| e.to_string())?;
+    fs::write(json, record).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
