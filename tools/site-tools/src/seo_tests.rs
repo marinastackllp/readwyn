@@ -442,10 +442,51 @@ fn the_live_site_is_checked() {
 
 #[test]
 fn an_internal_link_has_a_path_and_a_fragment() {
-    assert_eq!(target("https://readwyn.com"), Some(("/", "")));
-    assert_eq!(target("https://readwyn.com/a/#b"), Some(("/a/", "b")));
-    assert_eq!(target("/blog/?tag=kobo#x"), Some(("/blog/", "x")));
-    assert_eq!(target("#top"), Some(("", "top")));
-    assert_eq!(target("mailto:a@b.c"), None);
-    assert_eq!(target("https://example.com/"), None);
+    let internal = |href: &str, path: &str, fragment: &str| {
+        let found = target("/blog/a-post/", href);
+        assert_eq!(found, Some((path.into(), fragment.into())), "{href}");
+    };
+    internal("https://readwyn.com", "/", "");
+    internal("https://readwyn.com/a/#b", "/a/", "b");
+    internal("/blog/?tag=kobo#x", "/blog/", "x");
+    internal("#top", "/blog/a-post/", "top");
+    internal("/größe/#größe", "/größe/", "größe");
+    assert_eq!(target("/", "mailto:a@b.c"), None);
+    assert_eq!(target("/", "https://example.com/"), None);
+}
+
+#[test]
+fn a_relative_link_is_checked_from_the_path_of_its_page() {
+    let post = |link: &str| {
+        let site = Site::new();
+        let spec = &SPECS[3];
+        let body = format!("{}<a href=\"{link}\">Link</a>", spec.body);
+        site.page(
+            spec.path,
+            &html(spec.path, spec.title, &desc(spec.title), spec.ld, &body),
+        );
+        site.problems()
+    };
+    for link in ["download/", "../a-post", "../../download/x/"] {
+        assert_eq!(
+            post(link),
+            [format!("/blog/a-post/: broken link {link}")],
+            "{link}"
+        );
+    }
+    assert_eq!(
+        post("../../download/#client"),
+        ["/blog/a-post/: link ../../download/#client: no id 'client'"]
+    );
+    for link in [
+        "../../download/#server",
+        "../a-post/#one",
+        "./",
+        "?tag=kobo",
+        "../../x.png",
+        "mailto:a@b.c",
+        "//example.com/download/",
+    ] {
+        assert_eq!(post(link), [""; 0], "{link}");
+    }
 }

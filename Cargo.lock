@@ -8332,6 +8332,7 @@ dependencies = [
  "regex",
  "roxmltree",
  "ryn-hash",
+ "ryn-parse",
  "ryn-test-rules",
  "scraper",
  "serde",
@@ -8341,6 +8342,7 @@ dependencies = [
  "tempfile",
  "toml 0.8.23",
  "ureq",
+ "url",
  "woofwoof",
 ]
 

@@ -132,7 +132,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-secrets` | `ryn-api`, `ryn-host`, `ryn-text` | `ryn-test-rules` |
 | `ryn-serve` | `ryn-parse`, `ryn-test-rules` | – |
 | `ryn-server` | `ryn-api`, `ryn-core`, `ryn-device`, `ryn-formats`, `ryn-hash`, `ryn-parse`, `ryn-protocol`, `ryn-store`, `ryn-text` | `ryn-dict`, `ryn-fixtures`, `ryn-http`, `ryn-speech`, `ryn-sync`, `ryn-test-rules` |
-| `ryn-site` | `ryn-hash`, `ryn-test-rules` | – |
+| `ryn-site` | `ryn-hash`, `ryn-parse`, `ryn-test-rules` | – |
 | `ryn-speech` | `ryn-api` | – |
 | `ryn-spines` | `ryn-api`, `ryn-covers`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-library3d`, `ryn-store`, `ryn-text` | – |
 | `ryn-stats` | `ryn-api`, `ryn-covers`, `ryn-host`, `ryn-library3d`, `ryn-store` | `ryn-test-rules` |

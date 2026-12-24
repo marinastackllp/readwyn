@@ -11,7 +11,7 @@ rustls.workspace = true
 ryn-parse.workspace = true
 thiserror.workspace = true
 ureq = { workspace = true, features = ["rustls-no-provider", "rustls-webpki-roots"] }
-url = "2.5"
+url.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
