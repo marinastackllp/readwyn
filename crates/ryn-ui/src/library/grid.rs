@@ -175,6 +175,7 @@ pub(crate) struct BooksListKey {
     tile: u32,
     count: usize,
     rows_version: u64,
+    rows_start: u64,
     only_on_device: bool,
     only_offline: bool,
     placeholders: usize,
@@ -185,6 +186,12 @@ pub(crate) struct BooksListKey {
 impl BooksListKey {
     pub(crate) fn columns(self) -> usize {
         self.columns
+    }
+
+    fn same_list(self, other: BooksListKey) -> bool {
+        self.rows_start == other.rows_start
+            && self.only_on_device == other.only_on_device
+            && self.only_offline == other.only_offline
     }
 }
 
@@ -347,6 +354,7 @@ impl LibraryWindow {
             tile: tile.to_bits(),
             count,
             rows_version: self.state.library.rows_version,
+            rows_start: self.state.library.rows_start,
             only_on_device: self.state.sync.only_on_device,
             only_offline: self.state.library.extras.only_offline,
             placeholders,
@@ -357,25 +365,23 @@ impl LibraryWindow {
             ),
         };
         let measured = self.lists.books_list_key == Some(key);
-        if self.lists.books_list_key != Some(key) {
+        let mut new_list = false;
+        if !measured {
             let top = self.lists.books_list.logical_scroll_top();
-            let first_book = match self.lists.books_list_key {
-                Some(old) => top.item_ix * old.columns,
-                None => 0,
-            };
             self.lists.books_list.reset(lines);
-            let same_lines = self
-                .lists
-                .books_list_key
-                .is_some_and(|old| old.columns == columns);
-            self.lists.books_list.scroll_to(gpui::ListOffset {
-                item_ix: first_book / columns,
-                offset_in_item: if same_lines {
-                    top.offset_in_item
-                } else {
-                    px(0.)
-                },
-            });
+            match self.lists.books_list_key {
+                Some(old) if old.same_list(key) => {
+                    self.lists.books_list.scroll_to(gpui::ListOffset {
+                        item_ix: top.item_ix * old.columns / columns,
+                        offset_in_item: if old.columns == columns {
+                            top.offset_in_item
+                        } else {
+                            px(0.)
+                        },
+                    });
+                }
+                _ => new_list = true,
+            }
             self.lists.books_list_key = Some(key);
         }
         self.scroll_to_reveal(measured, window);
@@ -383,10 +389,14 @@ impl LibraryWindow {
             self.measure_table(t, width, window, cx);
         }
         let view = cx.entity();
+        if new_list {
+            self.cursor_to_added_book();
+        }
         self.desk.cursor_shown = self.cursor_book();
         self.desk.book_columns = columns;
         let said = self.said_selection(window, cx);
-        if asked && books > 0 {
+        let keeps_focus = new_list && self.focus.books.is_focused(window);
+        if (asked || keeps_focus) && books > 0 {
             if let Some(line) = self.cursor_line(columns) {
                 self.reveal_books_line(line);
             }
@@ -499,6 +509,13 @@ impl LibraryWindow {
             self.focus_search(window, cx);
         } else {
             window.focus(&self.focus.status_tabs);
+        }
+    }
+
+    fn cursor_to_added_book(&mut self) {
+        let rows = self.state.visible_rows();
+        if let Some(added) = rows.iter().find(|row| self.state.row_is_new(row)) {
+            self.desk.book_cursor = Some(added.id);
         }
     }
 

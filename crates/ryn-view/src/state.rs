@@ -650,6 +650,7 @@ impl ViewState {
         self.library.query.sort = SortKey::DateAdded;
         self.library.query.descending = true;
         self.sync.only_on_device = false;
+        self.library.rows_of = None;
         self.library.extras.added = Some(crate::library::Added {
             books,
             query: self.library.query.clone(),

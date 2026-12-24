@@ -240,6 +240,10 @@ pub struct LibraryState {
     pub lists_asked: Asks,
     pub rows_text: Option<String>,
     pub rows_filter: Option<ryn_api::Filter>,
+    pub rows_of: Option<(LibraryId, BookQuery)>,
+    /// Goes up if `rows` answer another library or query, or hold books that the user added: the
+    /// list of books then starts at its top.
+    pub rows_start: u64,
     pub smart_sheets: u64,
     pub showing_said: Option<ShowingSaid>,
     pub removing: crate::library::removing::Removing,
@@ -303,6 +307,8 @@ impl Default for LibraryState {
             lists_asked: Asks::default(),
             rows_text: None,
             rows_filter: None,
+            rows_of: None,
+            rows_start: 0,
             smart_sheets: 0,
             showing_said: None,
             removing: Default::default(),
@@ -854,6 +860,11 @@ impl ViewState {
         self.library.query_facets = Some(reply.query_facets);
         self.library.rows_text = self.library.query.filter.text.clone();
         self.library.rows_filter = Some(self.library.query.filter.clone());
+        let answer = self.library.current.clone().zip(Some(self.list_query()));
+        if self.library.rows_of != answer {
+            self.library.rows_of = answer;
+            self.library.rows_start += 1;
+        }
         let refresh_again = self.library.drop_gone_smart_shelves();
         self.notebook.counts = reply.notebook_counts;
         RefreshFollowUp {

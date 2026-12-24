@@ -183,3 +183,127 @@ fn the_search_says_its_result_after_a_pause_in_the_typing() {
     let moved = results_said(vcx);
     assert!(moved.is_some(), "said after Down: {moved:?}");
 }
+
+fn scrolled_down(
+    cx: &mut TestAppContext,
+    books: Fake,
+) -> (
+    gpui::Entity<ryn_ui::window::LibraryWindow>,
+    &mut VisualTestContext,
+) {
+    let (view, vcx) = open_with(cx, books);
+    update(&view, vcx, |v, _, cx| {
+        v.scroll_books_to(gpui::ListOffset {
+            item_ix: 20,
+            offset_in_item: gpui::px(0.),
+        });
+        cx.notify();
+    });
+    settle(vcx);
+    assert_eq!(top_line(&view, vcx), 20);
+    (view, vcx)
+}
+
+fn top_line(
+    view: &gpui::Entity<ryn_ui::window::LibraryWindow>,
+    vcx: &mut VisualTestContext,
+) -> usize {
+    view.read_with(vcx, |v, _| v.books_list_top().item_ix)
+}
+
+#[test]
+fn a_new_list_of_books_starts_at_its_top() {
+    type Change =
+        fn(&mut ryn_ui::window::LibraryWindow, &mut gpui::Context<ryn_ui::window::LibraryWindow>);
+    let changes: [(&str, Change); 5] = [
+        ("a search", |v, cx| v.type_search("Book", cx)),
+        ("a sort", |v, cx| v.sort_by(SortKey::Title, cx)),
+        ("the other direction", |v, cx| v.set_descending(false, cx)),
+        ("a status tab", |v, cx| {
+            v.set_status_tab(Some(StatusFilter::Is(ReadingStatus::Read)), cx)
+        }),
+        ("another library", |v, cx| {
+            v.select_library(LibraryId("work".into()), cx)
+        }),
+    ];
+    for (name, change) in changes {
+        let mut cx = TestAppContext::single();
+        let mut books = Fake::new(numbered_books(200));
+        books.libraries = vec![library("home", "Home library"), library("work", "Work")];
+        let (view, vcx) = scrolled_down(&mut cx, books);
+        update(&view, vcx, |v, _, cx| change(v, cx));
+        settle(vcx);
+        assert_eq!(top_line(&view, vcx), 0, "{name}");
+        assert!(
+            view.read_with(vcx, |v, _| v.book_in_view(BookId(1))),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_refresh_of_the_same_list_keeps_its_place() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = scrolled_down(&mut cx, Fake::new(numbered_books(200)));
+    let before = view.read_with(vcx, |v, _| v.state.library.rows_version);
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    settle(vcx);
+    let after = view.read_with(vcx, |v, _| v.state.library.rows_version);
+    assert!(after > before, "a new answer came");
+    assert_eq!(top_line(&view, vcx), 20);
+}
+
+#[test]
+fn added_books_show_at_the_top_of_the_list() {
+    for (newest_first, on_books) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut cx = TestAppContext::single();
+        let books = Fake::new(numbered_books(200));
+        *books.add_answer.lock().unwrap() = Some(Ok(AddReport {
+            added: vec![BookId(1)],
+            ..AddReport::default()
+        }));
+        let (view, vcx) = open_with(&mut cx, books);
+        if newest_first {
+            update(&view, vcx, |v, _, cx| v.sort_by(SortKey::DateAdded, cx));
+            settle(vcx);
+        }
+        update(&view, vcx, |v, _, cx| {
+            v.scroll_books_to(gpui::ListOffset {
+                item_ix: 20,
+                offset_in_item: gpui::px(0.),
+            });
+            cx.notify();
+        });
+        settle(vcx);
+        assert_eq!(top_line(&view, vcx), 20);
+        if on_books {
+            assert!(tab_to(vcx, "Book ", 60), "Tab reaches the books");
+            assert_ne!(top_line(&view, vcx), 0);
+        }
+        update(&view, vcx, |v, _, cx| {
+            v.add_files(LibraryId("home".into()), vec!["/books/a.epub".into()], cx)
+        });
+        settle(vcx);
+        let case = format!("newest first: {newest_first}, on the books: {on_books}");
+        assert_eq!(top_line(&view, vcx), 0, "{case}");
+        assert!(
+            view.read_with(vcx, |v, _| v.book_in_view(BookId(1))),
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn a_new_order_keeps_the_book_with_the_focus_in_view() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(200)));
+    assert!(tab_to(vcx, "Book 1,", 60), "Tab reaches the books");
+    for _ in 0..12 {
+        press(vcx, "down");
+    }
+    let book = view.read_with(vcx, |v, _| v.desk.cursor_shown).unwrap();
+    update(&view, vcx, |v, _, cx| v.choose_sort(SortKey::Title, cx));
+    settle(vcx);
+    assert_eq!(view.read_with(vcx, |v, _| v.desk.cursor_shown), Some(book));
+    assert!(view.read_with(vcx, |v, _| v.book_in_view(book)));
+}
