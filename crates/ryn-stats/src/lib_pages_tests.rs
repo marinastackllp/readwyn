@@ -1,3 +1,4 @@
+use ryn_api::stats::ReviewCard;
 use ryn_api::{ReadOutcome, StatsRange, Timestamp};
 use ryn_store::Event;
 
@@ -73,4 +74,34 @@ fn each_book_finished_carries_its_page_count() {
             ("Cape Cod", None),
         ]
     );
+}
+
+#[test]
+fn the_fastest_finish_of_a_book_with_0_pages_has_no_page_count() {
+    let now = Timestamp::parse_rfc3339("2026-12-22T12:00:00Z").unwrap().0;
+    let host = host(StepClock::at(now, 1));
+    let area = host.stats();
+    let library = host.add_library("Home");
+    let day = "2026-03-05T12:00:00Z";
+    let mut events = finished_book(1, "Walden", Some(0), day);
+    for event in &mut events {
+        if let Event::ReadSet { started, .. } = event {
+            *started = Some(Timestamp::parse_rfc3339(day).unwrap());
+        }
+    }
+    area.with_store(&library, |store| ryn_host::store::append(store, events))
+        .unwrap();
+    let query = StatsQuery {
+        scope: StatsScope::Library(library.clone()),
+        range: StatsRange::Year,
+        day: None,
+        zone: Some("UTC".into()),
+        years_of: None,
+    };
+    let review = area.year_review_of(&query, 2026).unwrap();
+    let fastest = review.cards.iter().find_map(|card| match card {
+        ReviewCard::FastestFinish { book, pages, .. } => Some((book.title.as_str(), *pages)),
+        _ => None,
+    });
+    assert_eq!(fastest, Some(("Walden", None)));
 }

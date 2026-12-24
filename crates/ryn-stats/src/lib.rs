@@ -432,7 +432,7 @@ fn count_facts(
                 authors: b.authors,
                 series: b.series,
                 genre: (genre != Genre::Other).then_some(genre),
-                pages: b.page_count,
+                pages: b.page_count.filter(|p| *p > 0),
                 words: b.word_count,
                 comic: b.comic,
                 time_spent: b.time_spent,
@@ -502,7 +502,7 @@ fn stats_of(f: Figures, facts: &Facts, rows: &HashMap<usize, ryn_api::BookRow>) 
                 row: rows.get(&fin.book)?.clone(),
                 finished: fin.day,
                 rating: fin.rating,
-                pages: facts.books[fin.book].pages.filter(|p| *p > 0),
+                pages: facts.books[fin.book].pages,
             })
         })
         .collect();

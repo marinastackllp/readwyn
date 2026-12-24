@@ -126,12 +126,7 @@ pub(crate) fn review(
     let longest = f
         .finished
         .iter()
-        .filter_map(|fin| {
-            facts.books[fin.book]
-                .pages
-                .filter(|p| *p > 0)
-                .map(|p| (p, fin))
-        })
+        .filter_map(|fin| facts.books[fin.book].pages.map(|p| (p, fin)))
         .max_by(|a, b| a.0.cmp(&b.0).then(b.1.day.cmp(&a.1.day)));
     if let Some((pages, fin)) = longest {
         cards.push(ReviewCard::LongestBook {
