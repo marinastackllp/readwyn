@@ -331,14 +331,16 @@ pub fn chapter_name(index: usize) -> String {
 
 pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
-    let source = out.join("epub");
-    if !source.exists() {
-        extract(epub, &source)?;
+    let [source, images] = ["epub", "images"].map(|name| out.join(name));
+    for old in [&source, &images] {
+        if old.exists() {
+            fs::remove_dir_all(old).map_err(|e| format!("{}: {e}", old.display()))?;
+        }
     }
+    extract(epub, &source)?;
     let types = Epub::open(epub)
         .map_err(|e| format!("{}: {e}", epub.display()))?
         .media_types(|_| true);
-    let images: PathBuf = out.join("images");
     let doc = ReaderDoc::open(epub, &images).map_err(|e| format!("{}: {e}", epub.display()))?;
     let measure = Spaced::new(PaintMeasure::new(FAMILY), Spacing::NONE);
     let pictures = Pictures::default();
