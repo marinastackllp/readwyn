@@ -509,27 +509,32 @@ fn the_cards_go_only_to_the_story_of_their_year() {
 
 #[test]
 fn the_card_of_the_library_closes_once() {
+    let home = LibraryId("home".into());
     let mut state = StatsState::default();
     assert!(!state.story_closes_card(2026));
-    assert_eq!(state.close_card(), None);
-    state.apply_review_card(Some(ReviewTeaser {
-        year: 2026,
-        seconds: 0,
-        finished: 1,
-        top_author: None,
-        closed: false,
-        covers: Vec::new(),
-    }));
+    assert_eq!(state.close_card(&home), None);
+    state.apply_review_card(
+        &home,
+        Some(ReviewTeaser {
+            year: 2026,
+            seconds: 0,
+            finished: 1,
+            top_author: None,
+            closed: false,
+            covers: Vec::new(),
+        }),
+    );
     assert!(state.story_closes_card(2026));
     assert!(!state.story_closes_card(2025));
-    assert_eq!(state.close_card(), Some(2026));
+    assert_eq!(state.close_card(&home), Some(2026));
     assert_eq!(state.shown_card(), None);
-    assert_eq!(state.close_card(), None);
+    assert_eq!(state.close_card(&home), None);
     assert!(!state.story_closes_card(2026));
 }
 
 #[test]
 fn the_row_of_the_sidebar_stays_for_the_season_after_the_card_closes() {
+    let home = LibraryId("home".into());
     let mut state = StatsState::default();
     assert_eq!(
         state.season_card().map(|c| c.year),
@@ -544,21 +549,24 @@ fn the_row_of_the_sidebar_stays_for_the_season_after_the_card_closes() {
         closed: false,
         covers: Vec::new(),
     };
-    state.apply_review_card(Some(teaser.clone()));
+    state.apply_review_card(&home, Some(teaser.clone()));
     assert_eq!(state.season_card().map(|c| c.year), Some(2026));
-    assert_eq!(state.close_card(), Some(2026));
+    assert_eq!(state.close_card(&home), Some(2026));
     assert_eq!(
         state.season_card().map(|c| c.year),
         Some(2026),
         "after the card closes"
     );
-    state.apply_review_card(Some(ReviewTeaser {
-        closed: true,
-        ..teaser
-    }));
+    state.apply_review_card(
+        &home,
+        Some(ReviewTeaser {
+            closed: true,
+            ..teaser
+        }),
+    );
     assert_eq!(state.shown_card(), None);
     assert_eq!(state.season_card().map(|c| c.year), Some(2026));
-    state.apply_review_card(None);
+    state.apply_review_card(&home, None);
     assert_eq!(state.season_card().map(|c| c.year), None, "8\u{a0}January");
 }
 
@@ -582,6 +590,34 @@ fn season(finished: u32, covers: Vec<ReviewBook>) -> ReviewTeaser {
         closed: false,
         covers,
     }
+}
+
+#[test]
+fn a_reply_asked_before_the_close_leaves_the_card_closed() {
+    let home = LibraryId("home".into());
+    let kids = LibraryId("kids".into());
+    let open = season(1, Vec::new());
+    let mut state = StatsState::default();
+    state.apply_review_card(&home, Some(open.clone()));
+    assert_eq!(state.close_card(&home), Some(2026));
+
+    state.apply_review_card(&home, Some(season(2, Vec::new())));
+    assert_eq!(state.shown_card(), None);
+    assert_eq!(
+        state.season_card().map(|c| (c.year, c.finished)),
+        Some((2026, 2)),
+        "the row of the sidebar takes the new figures"
+    );
+
+    state.apply_review_card(&kids, Some(open.clone()));
+    assert_eq!(
+        state.shown_card(),
+        Some(&open),
+        "the card of another library"
+    );
+    let next = ReviewTeaser { year: 2027, ..open };
+    state.apply_review_card(&home, Some(next.clone()));
+    assert_eq!(state.shown_card(), Some(&next), "the card of the next year");
 }
 
 #[test]

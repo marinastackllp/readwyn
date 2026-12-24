@@ -206,6 +206,8 @@ pub struct StatsState {
     pub kept: Vec<(StatsQuery, ReadingStats)>,
     pub story: Option<StoryState>,
     pub card: Option<ReviewTeaser>,
+    /// A reply that was asked before the close is stored still says that the card is open.
+    closed_cards: Vec<(ryn_api::LibraryId, i32)>,
     pub counts_asked: Asks,
     pub(crate) stories_asked: Asks,
     pub back_tile: Option<usize>,
@@ -356,13 +358,20 @@ impl StatsState {
         }
     }
 
-    pub fn apply_review_card(&mut self, card: Option<ReviewTeaser>) {
+    pub fn apply_review_card(&mut self, library: &ryn_api::LibraryId, card: Option<ReviewTeaser>) {
         self.card = card;
+        if let Some(card) = &mut self.card {
+            card.closed |= self
+                .closed_cards
+                .iter()
+                .any(|(of, year)| of == library && *year == card.year);
+        }
     }
 
-    pub fn close_card(&mut self) -> Option<i32> {
+    pub fn close_card(&mut self, library: &ryn_api::LibraryId) -> Option<i32> {
         let card = self.card.as_mut().filter(|card| !card.closed)?;
         card.closed = true;
+        self.closed_cards.push((library.clone(), card.year));
         Some(card.year)
     }
 }
