@@ -696,3 +696,28 @@ mod colon_in_a_file_name {
         );
     }
 }
+
+#[test]
+fn a_chapter_and_an_image_with_utf8_names_and_no_utf8_flag_stay_in_the_converted_epub() {
+    let opf = OPF.replace("Text/ch1.xhtml", "Text/chapitre-é.xhtml");
+    let ncx = NCX.replace("Text/ch1.xhtml", "Text/chapitre-é.xhtml");
+    let chapter = CHAPTER.replace("map.png", "carte-é.png");
+    let original = ryn_fixtures::without_utf8_flags(zip(&[
+        ("mimetype", &b"application/epub+zip"[..]),
+        ("META-INF/container.xml", CONTAINER.as_bytes()),
+        ("OEBPS/content.opf", opf.as_bytes()),
+        ("OEBPS/toc.ncx", ncx.as_bytes()),
+        ("OEBPS/Text/chapitre-é.xhtml", chapter.as_bytes()),
+        ("OEBPS/Images/carte-é.png", PNG),
+    ]));
+    let conversion = ryn_convert::convert(&original).unwrap();
+    let converted = inspect::epub_structure(&conversion.epub)
+        .unwrap()
+        .inspection;
+    assert!(
+        converted.text.contains("The captain unrolled the map"),
+        "{:?}",
+        converted.text
+    );
+    assert_eq!(converted.images, vec![PNG.to_vec()]);
+}

@@ -196,3 +196,19 @@ fn assert_whole_after(rootfile: &str) {
     let file = epub(&files);
     assert_eq!(check(file.path()).unwrap(), EpubHealth::default());
 }
+
+#[test]
+fn an_epub_whose_utf8_names_have_no_utf8_flag_is_not_broken() {
+    let opf = opf(
+        r#"<item id="c" href="text/chapitre-%C3%A9.xhtml" media-type="application/xhtml+xml"/>"#,
+    );
+    let flagged = epub(&[
+        ("mimetype", "application/epub+zip"),
+        ("META-INF/container.xml", CONTAINER),
+        ("OEBPS/content.opf", &opf),
+        ("OEBPS/text/chapitre-é.xhtml", "<html/>"),
+    ]);
+    let bytes = ryn_fixtures::without_utf8_flags(std::fs::read(flagged.path()).unwrap());
+    std::fs::write(flagged.path(), bytes).unwrap();
+    assert_eq!(check(flagged.path()).unwrap(), EpubHealth::default());
+}
