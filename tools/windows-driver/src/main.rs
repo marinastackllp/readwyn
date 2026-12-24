@@ -85,6 +85,10 @@ The Windows VM (READWYN_WIN_VM):
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = strangers::freed(&args) {
+        println!("the seat of {code} is freed");
+        return;
+    }
     let code = match under_leases(&args).and_then(|done| match done {
         Some(code) => {
             if strangers::releases(&args)

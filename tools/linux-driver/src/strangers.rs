@@ -933,6 +933,10 @@ fn windows_driver(repo: &Path) -> PathBuf {
 fn free_seat(leases: &Leases, base: &Config, code: &str) -> Result<i32> {
     valid_code(code)?;
     match read_seat(&base.repo, code) {
+        Some(seat) if seat.kind == Kind::Windows && seat.freed => {
+            println!("the seat of {code} is freed");
+            Ok(0)
+        }
         Some(seat) if seat.kind == Kind::Windows => {
             let mut command = Command::new(windows_driver(&base.repo));
             command

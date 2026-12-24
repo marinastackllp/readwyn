@@ -750,3 +750,38 @@ fn no_seat_takes_a_holder_while_the_pool_gets_its_new_image() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_second_free_of_a_windows_seat_does_not_start_the_windows_driver() {
+    let Some(dir) = folder_of_the_child() else {
+        let dir = closed_dir("windows-free");
+        for (code, freed) in [("w-1", true), ("w-2", false)] {
+            write_seat(
+                &dir,
+                code,
+                json!({"kind": "windows", "vm": "readwyn-win-1", "remote": "remote-a",
+                       "out": "/r", "freed": freed}),
+            );
+        }
+        std::fs::create_dir_all(dir.join("tools")).unwrap();
+        ryn_test_rules::script::write(
+            &dir.join(WINDOWS_DRIVER),
+            &format!(
+                "#!/bin/sh\necho \"$*\" >> '{}'\n",
+                dir.join("calls").display()
+            ),
+        );
+        run_again(
+            "a_second_free_of_a_windows_seat_does_not_start_the_windows_driver",
+            &dir,
+            "export CARGO_TARGET_DIR=/nonexistent",
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    };
+    for code in ["w-1", "w-2"] {
+        assert_eq!(free_seat(&Leases::of(None), &config_in(&dir), code), Ok(0));
+    }
+    assert_eq!(calls_in(&dir), ["strangers free w-2"]);
+}
