@@ -113,3 +113,28 @@ fn a_frame_misses_the_refresh_after_one_and_a_half_periods_or_a_long_gpu_time() 
     assert_eq!(index_at(0.5, 11), 5);
     assert_eq!(index_at(1.0, 11), 10);
 }
+
+#[test]
+fn an_entry_waits_for_the_movement_that_an_entry_of_the_same_time_starts() {
+    for (entry, action) in [
+        ("glide 0.9", Action::Glide(0.9)),
+        ("place 0.5", Action::Place(0.5)),
+        ("take", Action::Take),
+        ("click", Action::Click),
+        ("search Dune", Action::Search("Dune".into())),
+        ("down W", Action::Down(vec![Key::W])),
+    ] {
+        let run = Run::parse(&format!("start entrance\n0 {entry}\n0 back\n0 read\n0 end")).unwrap();
+        let mut clock = Clock::default();
+        let mut tick = |held| clock.tick(&run, 1.0 / 60.0, held);
+        let first = tick(false);
+        assert_eq!(first.actions, [action], "{entry}");
+        assert!(!first.done, "{entry}");
+        assert_eq!(tick(true).actions, [], "{entry}");
+        assert_eq!(tick(false).actions, [Action::Back], "{entry}");
+        assert_eq!(tick(true).actions, [], "{entry}");
+        let last = tick(false);
+        assert_eq!(last.actions, [Action::Read], "{entry}");
+        assert!(last.done, "{entry}");
+    }
+}

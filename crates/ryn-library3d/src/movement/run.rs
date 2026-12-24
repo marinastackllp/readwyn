@@ -23,6 +23,26 @@ pub enum Action {
     Snapshot(String),
 }
 
+impl Action {
+    fn can_start_a_hold(&self) -> bool {
+        match self {
+            Action::Down(_)
+            | Action::Glide(_)
+            | Action::Place(_)
+            | Action::Take
+            | Action::Back
+            | Action::Click
+            | Action::Search(_) => true,
+            Action::Up(_)
+            | Action::Look(..)
+            | Action::Sweep { .. }
+            | Action::Read
+            | Action::Aim(_)
+            | Action::Snapshot(_) => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Aim {
     Sign(f64),
@@ -173,6 +193,9 @@ impl Clock {
                     }
                 }
                 other => tick.actions.push(other.clone()),
+            }
+            if action.can_start_a_hold() {
+                break;
             }
         }
         self.time = to;
