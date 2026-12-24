@@ -10,7 +10,9 @@ use ryn_land::lease::OWNER_CLOSED;
 use ryn_land::macos::space::{Space, Where, make_space};
 
 use crate::cut::Parts;
-use crate::detectors::{Context, Outcome, diagnostics_or_tail, journeys, part, tail};
+use crate::detectors::{
+    Context, Outcome, diagnostics_or_tail, journeys, machine_failed, part, tail,
+};
 use crate::finding::{Kind, Observation, Why, last_lines};
 use crate::parse;
 use crate::run::{self, Ended};
@@ -423,6 +425,10 @@ fn clippy(hold: &Hold) -> Outcome {
     match parse::status(&clippy.text) {
         Some(status) => {
             if status != 0 {
+                if let Some(why) = machine_failed(&clippy) {
+                    not_run(&mut outcome, &why);
+                    return outcome;
+                }
                 outcome.found.push(
                     Observation::new("macos-clippy", Kind::Fault, "macos", "clippy", &CLIPPY)
                         .with_output(diagnostics_or_tail(&clippy)),
@@ -458,6 +464,10 @@ fn tests(hold: &Hold, group: &str, packages: &[&str], command: &str) -> Outcome 
     match parse::status(&build.text) {
         Some(0) => {}
         Some(_) => {
+            if let Some(why) = machine_failed(&build) {
+                not_run(&mut outcome, &why);
+                return outcome;
+            }
             outcome.found.push(
                 Observation::new("macos-tests", Kind::Fault, "macos", &run_name, command)
                     .with_output(diagnostics_or_tail(&build)),

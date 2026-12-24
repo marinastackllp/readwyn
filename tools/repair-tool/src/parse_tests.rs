@@ -149,6 +149,14 @@ fn a_fault_of_the_machine_is_a_line_that_is_not_a_warning() {
         machine_fault("warning: spurious network error: Could not resolve host"),
         None
     );
+    assert_eq!(
+        machine_fault(
+            "error: this literal is not used\n   --> tools/a/src/b.rs:189:5\n    |\n\
+             189 |     \"failed to download\",\n    |     ^^^^^^\n\
+             189 -     \"failed to download\",\n189 +     \"No space left on device\",\n"
+        ),
+        None
+    );
 }
 
 #[test]

@@ -1169,6 +1169,79 @@ fn the_private_files_of_a_commit_unpack_into_the_store_of_the_vm() {
     assert_eq!(names, ["c1"]);
 }
 
+fn vm_that_answers(dir: &Path, step: &str, answer: &str) -> Context {
+    std::fs::create_dir_all(dir.join("logs")).expect("logs");
+    let file = dir.join(ryn_test_rules::private::COMMIT_FILE);
+    std::fs::create_dir_all(file.parent().expect("parent")).expect("tools");
+    std::fs::write(file, "0".repeat(40)).expect("commit");
+    std::fs::write(dir.join("answer"), answer).expect("answer");
+    let fake = dir.join("dc-lease");
+    ryn_test_rules::script::write(
+        &fake,
+        &format!(
+            "#!/bin/sh\ncase \"$*\" in\n\
+             *ryn-disk*) printf 'ryn-disk: free 99999999\\nryn-disk: now 1\\nryn-disk: end\\n';;\n\
+             *'{step}'*) cat '{}'; exit;;\n\
+             *'cat {MARKER}'*) echo c1;;\nesac\necho '{}0'\n",
+            dir.join("answer").display(),
+            parse::STATUS_LINE
+        ),
+    );
+    Context {
+        dc_lease: fake.to_string_lossy().into_owned(),
+        ..context(dir)
+    }
+}
+
+fn hold_of(context: &Context) -> Hold<'_> {
+    let mut hold = spent_hold(context);
+    hold.start = Instant::now();
+    hold
+}
+
+fn only_not_run_of_the_machine(outcome: &Outcome, id: &str, line: &str) {
+    let ids: Vec<String> = outcome.found.iter().map(Observation::id).collect();
+    assert_eq!(ids, [id]);
+    let found = &outcome.found[0];
+    assert_eq!(found.cause, Some(crate::finding::Cause::Machine));
+    assert!(found.output.join("\n").contains(line), "{found:?}");
+    assert_eq!(
+        outcome.passed,
+        [Pass::these(DISK.0, "macos", vec![DISK.1.into()])]
+    );
+}
+
+#[test]
+fn a_clippy_that_cannot_download_a_crate_is_not_run_and_no_fault_of_the_code() {
+    let dir = tempfile::tempdir().expect("temp");
+    let line = "error: failed to download from `https://static.crates.io/crates/x/1.0.0/download`";
+    let context = vm_that_answers(
+        dir.path(),
+        "clippy --workspace",
+        &format!(
+            "{line}\n\nCaused by:\n  [6] Could not resolve host: static.crates.io\n\
+             ryn-land: the build ended with status 101\nryn-repair: status 101\n"
+        ),
+    );
+    let outcome = clippy(&hold_of(&context));
+    only_not_run_of_the_machine(&outcome, "macos-clippy-clippy-macos-not-run", line);
+}
+
+#[test]
+fn a_build_of_the_tests_on_a_full_disk_is_not_run_and_no_fault_of_the_code() {
+    let dir = tempfile::tempdir().expect("temp");
+    let line = "error: failed to write x.rmeta: No space left on device (os error 28)";
+    let context = vm_that_answers(
+        dir.path(),
+        "--no-run",
+        &format!("   Compiling x v1.0.0\n{line}\nryn-repair: status 101\n"),
+    );
+    let packages = ["ryn-core"];
+    let command = group_command(&packages);
+    let outcome = tests(&hold_of(&context), "core", &packages, &command);
+    only_not_run_of_the_machine(&outcome, "macos-tests-core-run-macos-not-run", line);
+}
+
 fn spent_hold(context: &Context) -> Hold<'_> {
     Hold {
         context,

@@ -194,8 +194,17 @@ pub const MACHINE_FAULTS: [&str; 5] = [
 /// Cargo retries after a `warning: spurious network error`: a warning is no fault of the machine.
 pub fn machine_fault(log: &str) -> Option<&str> {
     log.lines().map(str::trim).find(|line| {
-        !line.starts_with("warning") && MACHINE_FAULTS.iter().any(|text| line.contains(text))
+        !line.starts_with("warning")
+            && !shows_code(line)
+            && MACHINE_FAULTS.iter().any(|text| line.contains(text))
     })
+}
+
+/// A diagnostic of the compiler shows code of the repository, which can hold a text of
+/// [`MACHINE_FAULTS`], as `189 |     "failed to download",` or with `~`, `+`, or `-`.
+fn shows_code(line: &str) -> bool {
+    let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    rest.len() < line.len() && rest.trim_start().starts_with(['|', '~', '+', '-'])
 }
 
 /// The names in `targets` are the ones of the test binaries in the output of `cargo test`:
