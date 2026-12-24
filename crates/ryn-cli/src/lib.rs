@@ -155,7 +155,7 @@ pub fn main(args: Vec<String>, agent: Arc<dyn Agent>) -> i32 {
     let mut stderr = std::io::stderr();
     // These commands also work while a broken data folder or the app of another user would stop the
     // start.
-    if needs_no_backend(&args) {
+    if commands::needs_no_library(&args) {
         return execute(None, &Env::default(), &args, &mut stdout, &mut stderr);
     }
     let Some(home) = std::env::home_dir() else {
@@ -237,10 +237,6 @@ fn stop_host(home: &Path, args: &[String], out: &mut dyn Write, err: &mut dyn Wr
         ..Env::default()
     };
     execute(None, &env, args, out, err)
-}
-
-fn needs_no_backend(args: &[String]) -> bool {
-    commands::needs_no_library(args) || args::parse(args).is_err()
 }
 
 fn connect(home: &Path, agent: Arc<dyn Agent>) -> ApiResult<(Arc<Client>, host::Finder, Holder)> {

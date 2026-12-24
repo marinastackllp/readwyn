@@ -46,14 +46,43 @@ fn the_app_starts_through_open_inside_a_bundle() {
 
 #[test]
 fn a_wrong_command_line_needs_no_libraries() {
-    assert!(needs_no_backend(&args(&["nosuch"])));
-    assert!(needs_no_backend(&args(&["books", "--nosuch"])));
-    assert!(needs_no_backend(&args(&["book", "show"])));
-    assert!(needs_no_backend(&args(&["help"])));
-    assert!(needs_no_backend(&args(&["version"])));
-    assert!(needs_no_backend(&args(&["books", "--help"])));
-    assert!(!needs_no_backend(&args(&["books"])));
-    assert!(!needs_no_backend(&args(&["book", "show", "1"])));
+    assert!(commands::needs_no_library(&args(&["nosuch"])));
+    assert!(commands::needs_no_library(&args(&["books", "--nosuch"])));
+    assert!(commands::needs_no_library(&args(&["book", "show"])));
+    assert!(commands::needs_no_library(&args(&["help"])));
+    assert!(commands::needs_no_library(&args(&["version"])));
+    assert!(commands::needs_no_library(&args(&["books", "--help"])));
+    assert!(!commands::needs_no_library(&args(&["books"])));
+    assert!(!commands::needs_no_library(&args(&["book", "show", "1"])));
+}
+
+#[test]
+fn host_stop_is_known_after_the_options_of_every_command() {
+    for line in [
+        &["host", "stop"][..],
+        &["--library", "Work", "host", "stop"],
+        &["-l", "Work", "host", "stop"],
+        &["--library=Work", "--pretty", "host", "stop"],
+        &["host", "--library", "Work", "stop"],
+    ] {
+        assert!(commands::stops_the_host(&args(line)), "{line:?}");
+    }
+    for line in [
+        &["book", "search", "12", "host", "stop"][..],
+        &["--library", "host", "stop"],
+    ] {
+        assert!(!commands::stops_the_host(&args(line)), "{line:?}");
+    }
+}
+
+#[test]
+fn a_help_option_after_two_dashes_is_text_of_a_command_that_needs_the_libraries() {
+    for line in [
+        &["book", "search", "12", "--", "--help"][..],
+        &["book", "review", "3", "--", "-h"],
+    ] {
+        assert!(!commands::needs_no_library(&args(line)), "{line:?}");
+    }
 }
 
 #[test]

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use ryn_api::calls::Backend;
 use ryn_api::{ApiError, BookId, Job, JobId, JobState, LibraryInfo};
 
-use crate::args::{Call, GLOBAL};
+use crate::args::{self, Action, Call, GLOBAL};
 use crate::{
     CliError, CliResult, Env, Output, PROGRAM, books, comics, complete, details, devices, extras,
     health, other, reading, remote, smart,
@@ -1596,22 +1596,19 @@ pub(crate) fn is_group(word: &str) -> bool {
         .any(|c| c.path.len() == 2 && c.path[0] == word)
 }
 
-pub(crate) fn needs_no_library(args: &[String]) -> bool {
-    let first = args.iter().find(|a| !a.starts_with('-'));
-    match first.map(String::as_str) {
-        None | Some("help" | "version" | "completions") => true,
-        Some(_) => args.iter().any(|a| a == "--help" || a == "-h"),
+fn command_of(args: &[String]) -> Option<&'static Command> {
+    match args::parse(args).ok()?.action {
+        Action::Run(call) => Some(call.command),
+        Action::Help(_) => None,
     }
 }
 
+pub(crate) fn needs_no_library(args: &[String]) -> bool {
+    command_of(args).is_none_or(|c| matches!(c.path, ["version" | "completions"]))
+}
+
 pub(crate) fn stops_the_host(args: &[String]) -> bool {
-    let words: Vec<&str> = args
-        .iter()
-        .filter(|a| !a.starts_with('-'))
-        .take(2)
-        .map(String::as_str)
-        .collect();
-    words == ["host", "stop"]
+    command_of(args).is_some_and(|c| c.path == ["host", "stop"])
 }
 
 pub(crate) fn overview() -> String {
