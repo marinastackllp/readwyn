@@ -1007,6 +1007,23 @@ fn the_export_menu_of_the_notebook_has_a_name() {
 }
 
 #[test]
+fn export_of_the_notebook_says_that_its_menu_is_open() {
+    let mut cx = TestAppContext::single();
+    let mut book = detail(row(3, "The Keeper's Almanac", &["Wren Ashdown"]));
+    book.row.highlights = 1;
+    book.annotations = vec![highlight("tea", "The Lamp Room")];
+    let (view, vcx) = open_with(&mut cx, Fake::new(vec![book]));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(3), cx));
+    let button = ryn_text::text!("notebook-export");
+    assert_eq!(button_expanded(vcx, button), Some(false));
+    update(&view, vcx, |v, _, cx| {
+        v.toggle_menu(Menu::NotebookExport, cx)
+    });
+    assert_eq!(button_expanded(vcx, button), Some(true));
+}
+
+#[test]
 fn a_word_says_that_tab_goes_to_its_remove_button() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_saved_words());

@@ -629,6 +629,24 @@ fn the_open_menu_of_it_can_ends_near_the_foot_of_the_sheet() {
     );
 }
 
+#[test]
+fn the_level_button_of_the_pairing_sheet_says_that_its_menu_is_open() {
+    let mut cx = TestAppContext::single();
+    let mut backend = Fake::new(vec![]);
+    server_with_request(&mut backend);
+    let (view, vcx) = settings_over(&mut cx, backend);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    view.update(vcx, |v, cx| v.open_pairing(ryn_api::Level::Reading, cx));
+    settle(vcx);
+    let level = ryn_api::Level::Reading.label();
+    assert_eq!(button_expanded(vcx, level), Some(false));
+    view.update(vcx, |v, cx| {
+        v.toggle_menu(ryn_ui::settings::SettingsMenu::PairLevel, cx)
+    });
+    settle(vcx);
+    assert_eq!(button_expanded(vcx, level), Some(true));
+}
+
 struct RefusesCodes {
     codes: Arc<std::sync::Mutex<Vec<String>>>,
 }

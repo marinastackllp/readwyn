@@ -205,13 +205,20 @@ pub fn add_button(
     let mut button = ui::button("reader-add", Kind::Primary)
         .size(Size::Small)
         .icon(Icon::Plus)
-        .label(text)
+        .label(text.clone())
         .disabled(file.adding);
     if several {
         button = button.caret_of(12.);
     }
     let button = button
         .build(t)
+        .when(several, |b| {
+            b.a11y(
+                gpui::A11y::labeled(gpui::Role::Button, text)
+                    .disabled(file.adding)
+                    .expanded(file.menu),
+            )
+        })
         .debug_selector(|| "reader-add".into())
         .on_click(on_add);
     let arrow = several.then(|| {

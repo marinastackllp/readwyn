@@ -398,7 +398,7 @@ impl Button {
             a11y = a11y.description(text.clone());
         }
         if self.caret.is_some() {
-            a11y = a11y.expanded(self.menu_open);
+            a11y = a11y.expanded(self.menu_open || self.pressed);
         }
         b = b.a11y(a11y);
         if let Some(text) = self.tooltip {
