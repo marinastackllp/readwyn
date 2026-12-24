@@ -1,32 +1,21 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let mut pid = None;
-    let mut name = "readwyn".to_owned();
-    while args.first().is_some_and(|a| a.starts_with("--")) {
-        let flag = args.remove(0);
-        let Some(value) = (!args.is_empty()).then(|| args.remove(0)) else {
-            eprintln!("{flag} needs a value");
-            return ExitCode::from(2);
-        };
-        match flag.as_str() {
-            "--pid" => pid = value.parse::<i32>().ok(),
-            "--name" => name = value,
-            _ => {
-                eprintln!("unknown option {flag}");
-                return ExitCode::from(2);
-            }
-        }
-    }
-    let pid = match pid.or_else(|| find_pid(&name)) {
-        Some(pid) => pid,
-        None => {
-            eprintln!("no process named {name}");
+    let options = match ryn_ax_probe::process::options(std::env::args().skip(1).collect()) {
+        Ok(options) => options,
+        Err(e) => {
+            eprintln!("{e}");
             return ExitCode::from(2);
         }
     };
-    run(pid, &args)
+    let pid = match options.pid.or_else(|| find_pid(&options.name)) {
+        Some(pid) => pid,
+        None => {
+            eprintln!("no process named {}", options.name);
+            return ExitCode::from(2);
+        }
+    };
+    run(pid, &options.command)
 }
 
 fn find_pid(name: &str) -> Option<i32> {

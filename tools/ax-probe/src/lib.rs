@@ -1,6 +1,7 @@
 //! An accessibility client: it reads the tree of a running app as a screen reader reads it, presses
 //! its elements, and sends keys as a keyboard does.
 
+pub mod process;
 pub mod tree;
 
 #[cfg(target_os = "linux")]
