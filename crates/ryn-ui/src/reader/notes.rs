@@ -56,7 +56,7 @@ impl ReaderView {
         let range = request.range();
         let before = self.beside();
         cx.notify();
-        self.call_result(
+        self.call_past_close(
             cx,
             move |backend| highlights::highlight_selection(backend, &request),
             move |view, result, cx| {
@@ -73,8 +73,8 @@ impl ReaderView {
                         if rolled.selection_back {
                             view.popovers.selection_open = true;
                         }
-                        view.model.doc.notices.show(Notice::failure(rolled.message));
-                        return true;
+                        view.show_notice(Notice::failure(rolled.message), cx);
+                        return;
                     }
                 };
                 let colour = made.made.color;
@@ -97,7 +97,13 @@ impl ReaderView {
                 } else if applied == (NewHighlightApplied::Shown { edit: false }) {
                     view.note.focus_popover = true;
                 }
-                true
+                cx.notify();
+            },
+            |result| {
+                let error = result.err()?;
+                Some(Change::HighlightNotStored(highlights::not_saved_text(
+                    &error,
+                )))
             },
         );
         true
@@ -235,7 +241,7 @@ impl ReaderView {
         };
         let id = edit.id.clone();
         let chapter = self.chapter_of(&id);
-        self.call_result(
+        self.call_past_close(
             cx,
             move |backend| highlights::store_highlight(backend, &target, edit),
             move |view, result, cx| {
@@ -252,8 +258,9 @@ impl ReaderView {
                         view.model.roll_back_color(&id, color);
                     }
                 }
-                true
+                cx.notify();
             },
+            |result| Some(Change::HighlightNotStored(result.err()?.message)),
         );
     }
 
@@ -286,7 +293,7 @@ impl ReaderView {
                 Err(error) => Err(error.message),
             },
             Self::delete_ended,
-            Change::HighlightDeleted,
+            |deleted| Some(Change::HighlightDeleted(deleted)),
         );
         cx.notify();
     }
@@ -326,7 +333,7 @@ impl ReaderView {
                 (undo, result.err().map(|error| error.message))
             },
             |view, (undo, error), cx| view.undo_ended(undo, error, cx),
-            |(undo, error)| Change::HighlightUndone { undo, error },
+            |(undo, error)| Some(Change::HighlightUndone { undo, error }),
         );
         cx.notify();
     }
