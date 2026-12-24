@@ -101,7 +101,7 @@ pub fn convert_chapter(html: &str) -> String {
 }
 
 /// A chapter with spans stays unchanged: a second span would put each `kobo.*` ID on two elements.
-/// `None` if the tags need more than `left` bytes, and then `left` is 0.
+/// `None` if the tags need more than `left` bytes.
 fn with_spans(html: &str, left: &mut usize) -> Option<String> {
     if has_kobo_spans(html) {
         return Some(html.to_owned());

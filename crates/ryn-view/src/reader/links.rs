@@ -10,7 +10,7 @@ pub struct PageLink {
     pub text: String,
     pub range: Range<u32>,
     pub rects: Vec<Rect>,
-    /// The index in [`Page::images`] of the picture that is the link. Its `range` is empty.
+    /// The index in [`Page::images`]. The link of a picture has an empty `range`.
     pub picture: Option<usize>,
 }
 
