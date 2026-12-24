@@ -9,8 +9,8 @@ use crate::desktop::{CliAnswer, Desktop};
 use crate::device::Device;
 use crate::faults::{Injector, Network, NoFault};
 use crate::journey::{
-    Check, CliCall, Expect, Expected, Fault, Journey, Name, Result, Step, Target, Trigger, Unlike,
-    Verb, WaitFor,
+    Check, CliCall, Expect, Expected, Fault, FaultKind, Journey, Name, Result, Step, Target,
+    Trigger, Unlike, Verb, WaitFor,
 };
 use crate::record::Record;
 use crate::text::{Pattern, number_of, resolve, shown};
@@ -756,10 +756,9 @@ impl Runner<'_> {
             plan.injector.heal(r.desktop).map_err(machine)?;
             Ok(String::new())
         })?;
-        if self.desktop.running() {
+        if plan.fault.kind != FaultKind::K {
             self.phase(format!("fault {name}: quit"), record, &mut |r, _| {
-                r.send_quit()?;
-                r.wait_end(r.limits.start)
+                r.quit_if_running()
             })?;
         }
         self.phase(format!("fault {name}: start"), record, &mut |r, record| {
@@ -768,12 +767,9 @@ impl Runner<'_> {
         for step in &plan.fault.recover {
             self.run_step(step, record)?;
         }
-        if self.desktop.running() {
-            self.phase(format!("fault {name}: quit"), record, &mut |r, _| {
-                r.send_quit()?;
-                r.wait_end(r.limits.start)
-            })?;
-        }
+        self.phase(format!("fault {name}: quit"), record, &mut |r, _| {
+            r.quit_if_running()
+        })?;
         let mut checks: Vec<&Check> = journey.steps[..plan.index]
             .iter()
             .flat_map(|s| &s.checks)
@@ -870,7 +866,19 @@ impl Runner<'_> {
                 Ok(())
             }
         })?;
-        Ok(String::new())
+        match self.desktop.exit_status() {
+            Some(status) if !status.success() => {
+                Err(Stop::Fail(format!("the app ended with {status}")))
+            }
+            _ => Ok(String::new()),
+        }
+    }
+
+    fn quit_if_running(&mut self) -> Done<String> {
+        if self.desktop.running() {
+            self.send_quit()?;
+        }
+        self.wait_end(self.limits.start)
     }
 
     fn send_keys(&mut self, keys: &str, times: u32) -> Done<()> {

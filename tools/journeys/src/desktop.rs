@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
 use std::time::Duration;
 
 use ryn_ax_probe::Node;
@@ -45,6 +46,9 @@ pub trait Desktop {
     fn start(&mut self, log: &Path) -> Result<()>;
 
     fn running(&mut self) -> bool;
+
+    /// `None` while the app runs and before its first start.
+    fn exit_status(&mut self) -> Option<ExitStatus>;
 
     fn pid(&self) -> Option<u32>;
 
