@@ -29,6 +29,7 @@ pub struct BookState {
     pub page_starts: Option<(BookTarget, ryn_api::PageStarts)>,
     pub audiobook: (Option<BookId>, Option<ryn_api::AudiobookState>),
     pub audiobook_voice: Option<String>,
+    pub voice_names: HashMap<String, String>,
     /// Oldest first. Only the last one can be in the toast that shows.
     pub pending_undos: Vec<PendingUndo>,
     pub highlights: Option<super::dialog::HighlightsDialog>,
@@ -45,6 +46,12 @@ pub struct BookState {
     pub(crate) reloads_asked: Asks,
     pub(crate) held_menu: Option<BookTarget>,
     pub(crate) unconfirmed: super::pending::UnconfirmedFields,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoiceNameRequest {
+    pub voice: String,
+    pub language: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -222,6 +229,17 @@ impl BookState {
             return true;
         }
         false
+    }
+
+    pub fn voice_name_request(&self, detail: &BookDetail) -> Option<VoiceNameRequest> {
+        let voice = detail.voice.chosen.clone()?;
+        if !ryn_api::listen::is_voice_id(&voice) || self.voice_names.contains_key(&voice) {
+            return None;
+        }
+        Some(VoiceNameRequest {
+            voice,
+            language: detail.row.languages.first()?.clone(),
+        })
     }
 
     pub fn apply_detail(&mut self, detail: BookDetail) {

@@ -133,8 +133,25 @@ fn only_macos_names_its_dictionary_settings_under_no_entry() {
 
 #[test]
 fn the_speech_names_its_voice() {
-    assert_eq!(speaking_text(Some("en-GB")), "Speaking, English (UK)");
+    assert_eq!(speaking_text(Some("Emma")), "Speaking, Emma");
     assert_eq!(speaking_text(None), "Speaking");
+}
+
+#[test]
+fn each_speech_asks_again_which_voice_speaks() {
+    let mut model = open(vec![reading("wadd")]);
+    for (turn, name) in [(1, "Emma"), (3, "Heart")] {
+        assert!(matches!(
+            model.begin_speech(),
+            SpeechStart::Speak(SpeechRequest { turn: t, .. }) if t == turn
+        ));
+        assert_eq!(model.doc.voice, None, "the line keeps no earlier name");
+        assert!(model.doc.voice_request().is_some());
+        model.apply_voice(turn, Some(name.into()));
+        model.apply_voice(turn - 1, Some("Bella".into()));
+        assert_eq!(model.doc.voice.as_deref(), Some(name));
+        assert!(model.marks.begin_stop_speech());
+    }
 }
 
 fn book() -> ReaderBook {

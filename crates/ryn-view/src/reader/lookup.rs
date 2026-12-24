@@ -448,10 +448,7 @@ pub fn offer_busy(dictionaries: &[DictionaryInfo]) -> bool {
 
 pub fn speaking_text(voice: Option<&str>) -> String {
     match voice {
-        Some(tag) => text!(
-            "reader-lookup-speaking-voice",
-            voice = crate::edit::voice_name(tag)
-        ),
+        Some(name) => text!("reader-lookup-speaking-voice", voice = name),
         None => text!("reader-lookup-speaking").to_owned(),
     }
 }
@@ -596,6 +593,7 @@ impl ReaderModel {
         };
         let term = reading.text.clone();
         popover.speaking = true;
+        self.doc.voice = None;
         SpeechStart::Speak(SpeechRequest {
             term,
             book: self.doc.source.library().map(|library| WordBook {
@@ -604,6 +602,12 @@ impl ReaderModel {
             }),
             turn: self.marks.speeches_asked.ask(),
         })
+    }
+
+    pub fn apply_voice(&mut self, turn: u64, voice: Option<String>) {
+        if self.marks.speeches_asked.is_latest(turn) {
+            self.doc.voice = voice;
+        }
     }
 
     pub fn apply_speech(&mut self, turn: u64, result: ApiResult<()>) -> bool {

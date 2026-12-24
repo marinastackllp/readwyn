@@ -7,7 +7,7 @@ use ryn_api::{
 
 use super::dialog::AnnotationsRequest;
 use super::pending::{BookChange, FieldChangeRequest};
-use super::state::{BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit};
+use super::state::{BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit, VoiceNameRequest};
 
 pub fn load_detail(
     backend: &dyn Backend,
@@ -19,6 +19,18 @@ pub fn load_detail(
         Err(error) if error.kind == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+pub fn load_voice_name(
+    backend: &dyn Backend,
+    request: &VoiceNameRequest,
+) -> ApiResult<Option<String>> {
+    let voices = crate::edit::actions::listening(backend, &request.language).map(|l| l.voices);
+    Ok(voices
+        .into_iter()
+        .flatten()
+        .find(|v| v.id == request.voice)
+        .map(|v| v.name))
 }
 
 pub fn send_field_change(backend: &dyn Backend, request: &FieldChangeRequest) -> ApiResult<()> {
