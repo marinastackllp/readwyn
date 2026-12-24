@@ -190,6 +190,7 @@ pub(crate) struct BookScreen {
     /// Each change is a node of its own, numbered by `said_count`, so that a screen reader says it.
     pub(crate) said: Option<String>,
     pub(crate) said_count: usize,
+    pub(crate) said_drawn: std::cell::Cell<Option<usize>>,
     /// The words of the opening of the page. With a new status or progress in them, a screen reader
     /// would say the book again after each change.
     pub(crate) spoken: Option<(BookId, String)>,
@@ -242,6 +243,7 @@ impl BookScreen {
             shelves_focus: cx.focus_handle(),
             said: None,
             said_count: 0,
+            said_drawn: Default::default(),
             spoken: None,
             close_runs: false,
             rating_focus: cx.focus_handle().tab_stop(true),
@@ -431,6 +433,7 @@ impl LibraryWindow {
             return None;
         }
         let words = self.book.said.clone()?;
+        self.book.said_drawn.set(Some(self.book.said_count));
         Some(
             div()
                 .id(("book-said", self.book.said_count))

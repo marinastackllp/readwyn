@@ -1520,6 +1520,117 @@ fn the_page_says_its_book_after_the_reader_if_the_book_does_not_load() {
     );
 }
 
+fn choose_did_not_finish(vcx: &mut VisualTestContext) {
+    assert!(
+        press_to(vcx, "down", 30, Role::MenuItem, "Status"),
+        "Down reaches Status: {:?}",
+        focused(vcx)
+    );
+    press(vcx, "right");
+    settle(vcx);
+    assert!(
+        press_to(vcx, "down", 10, Role::MenuItemRadio, "Did not finish"),
+        "Down reaches Did not finish: {:?}",
+        focused(vcx)
+    );
+    press(vcx, "enter");
+    settle(vcx);
+}
+
+fn says_did_not_finish(vcx: &mut VisualTestContext) -> bool {
+    said(vcx).iter().any(|s| s == "Status: Did not finish")
+}
+
+#[test]
+fn a_change_that_the_page_said_is_not_said_again_after_the_reader() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_page(&mut cx, next_up_books_with_a_reader());
+    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
+    settle(vcx);
+    choose_did_not_finish(vcx);
+    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
+    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    settle(vcx);
+    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
+}
+
+#[test]
+fn a_change_that_the_library_said_is_not_said_again_after_another_screen() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, two_books());
+    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
+    press(vcx, "shift-f10");
+    settle(vcx);
+    settle(vcx);
+    choose_did_not_finish(vcx);
+    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
+}
+
+#[test]
+fn a_change_that_the_library_said_is_not_said_again_after_the_year_in_review() {
+    let mut cx = TestAppContext::single();
+    let mut fake = two_books();
+    fake.review = Some(YearReview {
+        year: 2025,
+        shelf: Vec::new(),
+        authors: None,
+        cards: vec![ReviewCard::Totals {
+            seconds: 200 * 3600,
+            finished: 30,
+            pages: 9000,
+            covers: Vec::new(),
+        }],
+    });
+    let (view, vcx) = open_with(&mut cx, fake);
+    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
+    press(vcx, "shift-f10");
+    settle(vcx);
+    settle(vcx);
+    choose_did_not_finish(vcx);
+    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
+    update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
+    update(&view, vcx, |v, _, cx| v.close_story(cx));
+    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
+}
+
+#[test]
+fn a_change_that_the_library_said_is_not_said_again_after_a_search_without_a_match() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, two_books());
+    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
+    press(vcx, "shift-f10");
+    settle(vcx);
+    settle(vcx);
+    choose_did_not_finish(vcx);
+    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
+    let books = update(&view, vcx, |v, _, cx| {
+        let library = &mut v.state.library;
+        library.query.filter.text = Some("Meditations".into());
+        library.rows_version += 1;
+        cx.notify();
+        std::mem::take(&mut library.rows)
+    });
+    update(&view, vcx, |v, _, cx| {
+        let library = &mut v.state.library;
+        library.query.filter.text = None;
+        library.rows = books;
+        library.rows_version += 1;
+        cx.notify();
+    });
+    assert!(
+        names_of(&tree(vcx), Role::Button)
+            .iter()
+            .any(|n| n.contains("Middlemarch"))
+    );
+    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
+}
+
 #[test]
 fn set_says_the_stored_progress() {
     let mut cx = TestAppContext::single();
