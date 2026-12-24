@@ -52,3 +52,16 @@ fn the_tolino_device_holds_its_signs_and_a_book() {
         std::fs::read_to_string(folder.path().join(".adobe-digital-editions/device.xml")).unwrap();
     assert!(xml.contains("value=\"16.2.2\""));
 }
+
+#[test]
+fn a_folder_that_holds_a_device_takes_no_second_one() {
+    let folder = tempfile::tempdir().unwrap();
+    write_device(Band::Kindle5_16_6, folder.path()).unwrap();
+    for band in [Band::Kindle5_17_1, Band::TolinoA4] {
+        let error = write_device(band, folder.path()).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{error}");
+    }
+    let version = std::fs::read_to_string(folder.path().join("system/version.txt")).unwrap();
+    assert!(version.contains("5.16.6"), "{version}");
+    assert!(!folder.path().join(".tolino").exists());
+}

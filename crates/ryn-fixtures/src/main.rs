@@ -265,7 +265,10 @@ fn main() {
                 std::process::exit(2);
             };
             let folder = PathBuf::from(folder);
-            ryn_fixtures::mtp::write_device(band, &folder).unwrap();
+            if let Err(error) = ryn_fixtures::mtp::write_device(band, &folder) {
+                eprintln!("no MTP test device: {error}");
+                std::process::exit(1);
+            }
             println!(
                 "wrote the MTP test device {} to {}",
                 band.name(),
