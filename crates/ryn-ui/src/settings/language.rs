@@ -1,5 +1,6 @@
 use gpui::{
-    A11y, ClickEvent, Context, FontWeight, Live, ParentElement, Role, Styled, div, prelude::*, px,
+    A11y, ClickEvent, Context, FontWeight, KeyDownEvent, Live, ParentElement, Role, Styled, div,
+    prelude::*, px,
 };
 use ryn_api::{Script, ScriptFontUse};
 use ryn_view::languages::{FontAction, FontRow, LanguageRow, actions};
@@ -265,8 +266,23 @@ impl SettingsWindow {
                 ryn_text::text!("languages-use-system"),
             ),
         ];
-        let mut seg = ui::seg_choice(t, ryn_text::text!("languages-fonts")).mt(px(6.));
+        let focus = self.script_font_focus.entry(script);
+        let focus = focus.or_insert_with(|| cx.focus_handle()).clone();
+        let chosen = options
+            .iter()
+            .position(|(value, _)| *value == used)
+            .unwrap_or(0);
+        let mut seg = ui::seg_choice(t, ryn_text::text!("languages-fonts"))
+            .mt(px(6.))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                let Some(next) = ui::choice_arrow_move(event, chosen, options.len()) else {
+                    return;
+                };
+                cx.stop_propagation();
+                this.set_script_font_use(script, options[next].0, cx);
+            }));
         for (index, (value, label)) in options.into_iter().enumerate() {
+            let focus = focus.clone();
             seg = seg.child(
                 ui::seg_option(
                     t,
@@ -274,10 +290,12 @@ impl SettingsWindow {
                     label,
                     used == value,
                     index,
-                    2,
+                    options.len(),
                 )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.set_script_font_use(script, value, cx)
+                .when(used == value, |d| d.track_focus(&focus))
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.set_script_font_use(script, value, cx);
+                    focus.focus(window);
                 })),
             );
         }
