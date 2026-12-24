@@ -6,8 +6,8 @@ use parking_lot::Mutex;
 use ryn_api::fault::Fault;
 use ryn_api::reading_place::{open_place, percent_at};
 use ryn_api::{
-    ApiError, ApiResult, BookId, DeviceKind, LibraryId, ReaderBook, ReadingPosition, RenderChapter,
-    Timestamp,
+    ApiError, ApiResult, BookId, DeviceKind, ErrorKind, LibraryId, ReaderBook, ReadingPosition,
+    RenderChapter, Timestamp,
 };
 use ryn_reader::ReaderDoc;
 use ryn_store::{Event, Store};
@@ -37,6 +37,11 @@ pub fn format_error(path: &Path, error: ryn_formats::FormatError) -> ApiError {
         Some(fault) => fault.error(),
         None => ApiError::other(error.to_string()),
     }
+}
+
+/// Not a fault of the volume: that one ends, and a damaged or missing file of a book can stay so.
+pub(crate) fn book_does_not_open(error: &ApiError) -> bool {
+    error.kind == ErrorKind::Other || error.message == Fault::FileGone.message()
 }
 
 pub(crate) fn close_library(slot: &OpenBookSlot, library: &LibraryId) {

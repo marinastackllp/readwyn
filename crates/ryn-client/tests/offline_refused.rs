@@ -494,3 +494,53 @@ fn the_app_names_the_books_whose_changes_a_command_sent_and_the_other_mac_refuse
     b.start_another_process();
     assert!(b.client.take_refused_books().unwrap().is_empty());
 }
+
+#[test]
+fn a_page_turn_of_a_book_whose_file_does_not_open_holds_back_no_other_change() {
+    type Damage = fn(&Path);
+    let damages: [(&str, Damage); 2] = [
+        ("damaged", |file| std::fs::write(file, b"no ZIP").unwrap()),
+        ("gone", |file| std::fs::remove_file(file).unwrap()),
+    ];
+    for (name, damage) in damages {
+        let s = setup();
+        let rows = s.core.list_books(&s.library, &BookQuery::default());
+        let rows = rows.unwrap();
+        let unread = |row: &&BookRow| row.status != Some(ReadingStatus::Read);
+        let mut unread = rows.iter().filter(unread);
+        let read = unread.by_ref().find(|row| row.readable).unwrap().id;
+        let other = unread.next().unwrap().id;
+        let place = ReadingPosition {
+            chapter: s.core.reader_book(&s.library, read).unwrap().chapters[0].clone(),
+            offset: 7,
+        };
+        let offline = offline_at(&s.dir);
+        offline.queue_position(&s.library, read, &place).unwrap();
+        offline
+            .queue_status(&s.library, other, Some(ReadingStatus::Read))
+            .unwrap();
+        let detail = s.core.book(&s.library, read).unwrap();
+        let file = &detail.reading_epub().unwrap().path;
+        let whole = std::fs::read(file).unwrap();
+        damage(file);
+        let server = core(&Paths::for_home(&s.dir.join("home")));
+
+        let flushed = offline.flush(&*server);
+
+        assert_eq!(
+            server.book(&s.library, other).unwrap().row.status,
+            Some(ReadingStatus::Read),
+            "{name}: the status did not arrive: {flushed:?}"
+        );
+        flushed.unwrap();
+        let refused = offline.take_refused().unwrap();
+        assert!(refused.is_empty(), "{name}: {refused:?} was refused");
+        assert!(offline.queued().is_empty(), "{name}: a change waits");
+        std::fs::write(file, whole).unwrap();
+        assert_eq!(
+            server.reader_book(&s.library, read).unwrap().position,
+            Some(place),
+            "{name}: the place is lost"
+        );
+    }
+}
