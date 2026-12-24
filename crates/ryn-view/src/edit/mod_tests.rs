@@ -489,6 +489,38 @@ fn a_second_fetch_keeps_a_value_that_the_user_changed_after_the_first() {
 }
 
 #[test]
+fn a_second_fetch_that_no_source_knows_removes_what_the_first_fetch_filled() {
+    let mut form = form();
+    let stored = form.values.clone();
+    let cover = form.cover.clone();
+    let asked = form.edit_book();
+    let first = MetadataLookup {
+        sources_used: vec!["google".into()],
+        description: Some("<p>Another book.</p>".into()),
+        page_count: Some(904),
+        genres: vec!["Victorian".into()],
+        identifiers: BTreeMap::from([("google".into(), "g1".into())]),
+        cover: Some(fetched_cover()),
+        ..MetadataLookup::default()
+    };
+    assert!(form.apply_metadata(&first, &asked));
+    let filled = form.values.clone();
+    assert_ne!(filled.pages, stored.pages);
+
+    assert!(!form.apply_metadata_error(&ApiError::other("Google Books is busy."), &asked));
+    assert_eq!(form.values.pages, filled.pages);
+
+    assert!(form.apply_metadata_error(&ApiError::not_found("No source knows it."), &asked));
+    assert_eq!(form.values.description, stored.description);
+    assert_eq!(form.values.pages, stored.pages);
+    assert_eq!(form.values.genres, stored.genres);
+    assert_eq!(form.values.identifier("google"), "");
+    assert_eq!(form.cover, cover);
+    assert_eq!(form.fetch_notice(), None);
+    assert_eq!(form.changes(), 0);
+}
+
+#[test]
 fn a_fetch_with_nothing_new_says_so() {
     let mut form = form();
     let lookup = MetadataLookup {

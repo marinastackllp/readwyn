@@ -9,9 +9,9 @@ use std::path::PathBuf;
 
 use ryn_api::details::{description_text, pubdate_text, series_index_text};
 use ryn_api::{
-    BookDetail, BookEdit, BookId, BookVoice, CoverImage, CoverSource, DeviceKind, EditReport,
-    Family, FetchQuery, Genre, LibraryId, MetadataLookup, SpeakLanguage, SpineInfo, SpineOrigin,
-    SpinePreview, SpineSource, VoiceOption, VoiceSource,
+    ApiError, BookDetail, BookEdit, BookId, BookVoice, CoverImage, CoverSource, DeviceKind,
+    EditReport, ErrorKind, Family, FetchQuery, Genre, LibraryId, MetadataLookup, SpeakLanguage,
+    SpineInfo, SpineOrigin, SpinePreview, SpineSource, VoiceOption, VoiceSource,
 };
 
 use crate::asks::Asks;
@@ -1240,6 +1240,15 @@ impl EditForm {
         // The sequence of the covers stays: a cover that the user asked for before this reply still
         // replaces this one.
         self.apply_lookup(lookup, description);
+        true
+    }
+
+    pub fn apply_metadata_error(&mut self, error: &ApiError, asked: &EditBook) -> bool {
+        if error.kind != ErrorKind::NotFound || !self.edits(&asked.library, asked.book) {
+            return false;
+        }
+        self.put_back_last_fetch();
+        self.fetched = None;
         true
     }
 

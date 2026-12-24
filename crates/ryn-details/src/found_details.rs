@@ -604,7 +604,7 @@ impl dyn DetailsHost + '_ {
         }
         let (merged, errors) = ryn_metadata::fetch_each(&sources, self.http().as_ref(), &query)
             .map_err(|e| fetch_errors::metadata_error(&e))?;
-        if merged.sources_used.is_empty() && !errors.is_empty() {
+        if merged.sources_used.is_empty() {
             return Err(fetch_errors::fetch_error(&sources, &merged, &errors));
         }
         Ok(merged)

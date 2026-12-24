@@ -1095,6 +1095,42 @@ fn the_end_of_a_fetch_is_spoken() {
 }
 
 #[test]
+fn a_second_fetch_that_no_source_knows_empties_the_fields_of_the_first() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sheet(&mut cx);
+    let shown = |vcx: &mut VisualTestContext| -> Vec<Option<String>> {
+        let nodes = tree(vcx);
+        in_dialog(&nodes, &[Role::TextInput, Role::MultilineTextInput])
+            .into_iter()
+            .map(|(node, _)| node.value().map(str::to_owned))
+            .collect()
+    };
+    open_more(&view, vcx);
+    let before = shown(vcx);
+    update(&view, vcx, |v, _, cx| {
+        let lookup = MetadataLookup {
+            sources_used: vec!["openlibrary".into()],
+            page_count: Some(904),
+            ..MetadataLookup::default()
+        };
+        let asked = v.edit_form().unwrap().edit_book();
+        v.edit_fetched(&lookup, &asked, cx);
+    });
+    settle(vcx);
+    assert!(shown(vcx).contains(&Some("904".to_owned())));
+
+    update(&view, vcx, |v, _, cx| {
+        let asked = v.edit_form().unwrap().edit_book();
+        v.edit_fetch_failed(&ApiError::not_found("No source knows it."), &asked, cx);
+    });
+    settle(vcx);
+
+    assert_eq!(shown(vcx), before);
+    let notice = view.read_with(vcx, |v, _| v.edit_form().unwrap().fetch_notice());
+    assert_eq!(notice, None);
+}
+
+#[test]
 fn a_new_cover_is_spoken_and_its_undo_says_it() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sheet(&mut cx);

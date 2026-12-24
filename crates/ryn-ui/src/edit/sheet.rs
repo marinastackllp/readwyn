@@ -713,13 +713,21 @@ impl LibraryWindow {
         let sheet = edit.focus.clone();
         let request = edit.form.metadata_request(library);
         let asked = request.asked.clone();
-        self.call(
+        self.call_result(
             Some(text!("edit-fetching-metadata")),
             cx,
             move |backend| actions::lookup_metadata(backend, &request),
-            move |view, lookup, cx| {
-                if view.edit_that_asked(&sheet).is_some() {
-                    view.edit_fetched(&lookup, &asked, cx);
+            move |view, reply, cx| {
+                let open = view.edit_that_asked(&sheet).is_some();
+                match reply {
+                    Ok(lookup) if open => view.edit_fetched(&lookup, &asked, cx),
+                    Ok(_) => {}
+                    Err(error) => {
+                        if open {
+                            view.edit_fetch_failed(&error, &asked, cx);
+                        }
+                        view.state.notices.error(error.message);
+                    }
                 }
             },
         );
@@ -741,6 +749,22 @@ impl LibraryWindow {
         if let Some(words) = edit.form.fetch_spoken() {
             edit.say(words);
         }
+        self.sync_inputs(cx);
+    }
+
+    pub fn edit_fetch_failed(
+        &mut self,
+        error: &ryn_api::ApiError,
+        asked: &EditBook,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(edit) = self.edit_to_change() else {
+            return;
+        };
+        if !edit.form.apply_metadata_error(error, asked) {
+            return;
+        }
+        edit.show_new_cover();
         self.sync_inputs(cx);
     }
 
