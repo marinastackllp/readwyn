@@ -17,7 +17,7 @@ const THUMB_WIDTH: f32 = 44.0;
 const THUMB_HEIGHT: f32 = 66.0;
 const ROW_HEIGHT: f32 = THUMB_HEIGHT + 22.0;
 /// The backend can remove the page file of a row that left the list, so each thumbnail stays until
-/// the list closes: 256 of them have about 11 MB at a scale of 2.
+/// the list closes. A full cache has about 11 MB at a scale of 2.
 const KEEP_THUMBS: usize = 256;
 
 pub(super) struct BookmarkList {

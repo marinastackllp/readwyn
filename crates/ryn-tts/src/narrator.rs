@@ -344,7 +344,7 @@ impl Shared {
         }
     }
 
-    /// The feeder asks 50 times a second, and a load can use the disk or the network.
+    /// It loads no chapter: the feeder asks in a fast loop, and a load can use the disk or the network.
     fn next_loaded(&self, pos: Pos) -> Option<Pos> {
         let inner = self.inner.lock();
         let (mut chapter, mut index) = (pos.0, pos.1 + 1);

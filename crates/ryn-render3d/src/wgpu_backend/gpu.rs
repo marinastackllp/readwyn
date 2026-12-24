@@ -956,7 +956,7 @@ impl Device {
         });
         let adapter = instance.enumerate_adapters(wgpu::Backends::NOOP).remove(0);
         let mut limits = adapter.limits();
-        // wgpu panics at the layout of a kernel if the limit is above its own maximum of 8.
+        // wgpu panics at the layout of a kernel if the limit is above its own maximum.
         limits.max_bind_groups = 8;
         limit(&mut limits);
         Device(Arc::new(Gpu::open(&adapter, limits).unwrap()))
