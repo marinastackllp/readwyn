@@ -121,3 +121,17 @@ fn mut_a_book_marked_read_or_at_its_end_has_no_time_left() {
     assert_eq!(book_time_left(&detail, 250.0), Some(120));
     assert_eq!(comic_time_left(&detail, 2.0), Some(150));
 }
+
+#[test]
+fn a_book_with_a_count_of_0_words_has_the_time_left_of_the_device_or_none() {
+    let (_dir, _clock, core, library, book) =
+        core_with(&BookSpec::with_chapter_words("Pictures", &[100]));
+    let mut detail = core.book(&library, book).unwrap();
+    detail.word_count = Some(0);
+    detail.row.percent_read = Some(10.0);
+    detail.rest_of_book_estimate_seconds = Some(3600);
+    assert_eq!(book_time_left(&detail, 250.0), Some(3600));
+
+    detail.rest_of_book_estimate_seconds = None;
+    assert_eq!(book_time_left(&detail, 250.0), None);
+}
