@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
 
 use super::*;
 use crate::desktop::Folders;
@@ -7,6 +8,8 @@ use crate::desktop::Folders;
 struct Fake {
     folders: Folders,
     running: bool,
+    quit_status: ExitStatus,
+    exit_status: Option<ExitStatus>,
     page: u32,
     hidden_reads: u32,
     twice: bool,
@@ -21,6 +24,7 @@ struct Fake {
     keys: Vec<String>,
     starts: u32,
     answers: VecDeque<CliAnswer>,
+    cli_takes: Duration,
     calls: Vec<Vec<String>>,
     nodes: Vec<(usize, String)>,
     title: String,
@@ -66,6 +70,8 @@ impl Fake {
                 downloads: home.join("Downloads"),
             },
             running: false,
+            quit_status: ExitStatus::default(),
+            exit_status: None,
             page: 1,
             hidden_reads: 0,
             twice: false,
@@ -80,6 +86,7 @@ impl Fake {
             keys: Vec::new(),
             starts: 0,
             answers: VecDeque::new(),
+            cli_takes: Duration::ZERO,
             calls: Vec::new(),
             nodes: Vec::new(),
             title: "Readwyn".to_owned(),
@@ -119,6 +126,7 @@ impl Desktop for Fake {
 
     fn start(&mut self, log: &Path) -> Result<()> {
         self.running = true;
+        self.exit_status = None;
         self.starts += 1;
         let text: String = self.log.iter().map(|l| format!("{l}\n")).collect();
         std::fs::write(log, text).map_err(|e| e.to_string())
@@ -130,6 +138,10 @@ impl Desktop for Fake {
 
     fn running(&mut self) -> bool {
         self.running
+    }
+
+    fn exit_status(&mut self) -> Option<ExitStatus> {
+        self.exit_status
     }
 
     fn kill(&mut self) -> Result<()> {
@@ -224,7 +236,10 @@ impl Desktop for Fake {
                     std::fs::write(queue.join("queue.jsonl"), lines).map_err(|e| e.to_string())?;
                 }
             }
-            "ctrl-q" => self.running = false,
+            "ctrl-q" => {
+                self.running = false;
+                self.exit_status = Some(self.quit_status);
+            }
             _ => {}
         }
         Ok(())
@@ -245,8 +260,16 @@ impl Desktop for Fake {
         std::fs::write(path, b"png").map_err(|e| e.to_string())
     }
 
-    fn cli(&mut self, args: &[String], _limit: Duration) -> Result<CliAnswer> {
+    fn cli(&mut self, args: &[String], limit: Duration) -> Result<CliAnswer> {
         self.calls.push(args.to_vec());
+        std::thread::sleep(self.cli_takes.min(limit));
+        if limit < self.cli_takes {
+            return Ok(CliAnswer {
+                status: -1,
+                timed_out: true,
+                ..CliAnswer::default()
+            });
+        }
         Ok(self.answers.pop_front().unwrap_or_else(|| answer("{}")))
     }
 }
@@ -452,6 +475,29 @@ fn a_cli_that_gives_no_answer_by_its_deadline_fails_the_step() {
     );
 }
 
+fn runner_of(desktop: &mut dyn Desktop) -> Runner<'_> {
+    Runner {
+        limits: short(),
+        homes: Homes::default(),
+        loaded: None,
+        desktop,
+        texts: ryn_text::texts_of("en"),
+        language: "en".into(),
+        saved: BTreeMap::new(),
+        last_tree: None,
+        starts: 0,
+        number: 0,
+        logs: Vec::new(),
+        allowed_alerts: Vec::new(),
+        allowed_logs: Vec::new(),
+        unexpected: None,
+        device: None,
+        server: None,
+        network: None,
+        started: Instant::now(),
+    }
+}
+
 #[test]
 fn gone_does_not_pass_on_a_tree_that_the_app_did_not_serve() {
     let home = tempfile::tempdir().unwrap();
@@ -468,26 +514,7 @@ fn gone_does_not_pass_on_a_tree_that_the_app_did_not_serve() {
     runner_fake.failing_reads = 100;
     let journey = Journey::parse(&journey).unwrap();
     let target = journey.steps[6].target().unwrap().clone();
-    let mut runner = Runner {
-        limits: short(),
-        homes: Homes::default(),
-        loaded: None,
-        desktop: &mut runner_fake,
-        texts: ryn_text::texts_of("en"),
-        language: "en".into(),
-        saved: BTreeMap::new(),
-        last_tree: None,
-        starts: 0,
-        number: 0,
-        logs: Vec::new(),
-        allowed_alerts: Vec::new(),
-        allowed_logs: Vec::new(),
-        unexpected: None,
-        device: None,
-        server: None,
-        network: None,
-        started: Instant::now(),
-    };
+    let mut runner = runner_of(&mut runner_fake);
     let waited = runner.wait_gone(&target, Duration::from_millis(300));
     assert!(
         matches!(&waited, Err(Stop::Fail(r)) if r.ends_with(" s: a read of the tree failed")),
@@ -595,6 +622,71 @@ fn fault_k_during_a_step_kills_at_the_first_write() {
     assert_eq!(fake.starts, 2);
 }
 
+#[cfg(unix)]
+fn segmentation_fault() -> ExitStatus {
+    std::os::unix::process::ExitStatusExt::from_raw(libc::SIGSEGV)
+}
+
+#[cfg(unix)]
+#[test]
+fn an_app_that_a_signal_ends_at_its_quit_fails_the_journey() {
+    let home = tempfile::tempdir().unwrap();
+    let mut fake = Fake::new(home.path()).answer(r#"{"progress": 13.0}"#);
+    fake.quit_status = segmentation_fault();
+    let (outcome, _) = run_fake(&mut fake, &read_and_turn("", ""), None, home.path());
+    assert_eq!(outcome.verdict, Verdict::Fail, "{outcome:?}");
+    let (step, reason) = outcome.failure.unwrap();
+    assert_eq!(step, "quit");
+    assert!(reason.contains("signal: 11"), "{reason}");
+}
+
+#[cfg(unix)]
+struct CrashAfterMessage;
+
+#[cfg(unix)]
+impl Injector for CrashAfterMessage {
+    fn inject(
+        &mut self,
+        _desktop: &mut dyn Desktop,
+        _written: Option<&Path>,
+    ) -> crate::faults::Injected {
+        Ok("the app shows the message".to_owned())
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_app_that_a_signal_ends_after_a_fault_fails_the_recovery() {
+    let home = tempfile::tempdir().unwrap();
+    let mut fake = Fake::new(home.path()).answer(r#"{"progress": 6.0}"#);
+    let faults = FAULT_AFTER.replace(r#""K""#, r#""D""#);
+    let journey = Journey::parse(&read_and_turn("", &faults)).unwrap();
+    let recovered = |fake: &mut Fake| {
+        let mut record = Record::new(&home.path().join("record")).unwrap();
+        let mut runner = runner_of(fake);
+        runner
+            .saved
+            .insert("page".to_owned(), "p. 1 of 78".to_owned());
+        let mut plan = Planned {
+            name: "D",
+            fault: &journey.faults["D"],
+            index: 4,
+            during: false,
+            injector: Box::new(CrashAfterMessage),
+        };
+        runner.recover(&journey, &mut plan, &mut record)
+    };
+    fake.exit_status = Some(segmentation_fault());
+    let (step, stop) = recovered(&mut fake).unwrap_err();
+    assert_eq!(step, "fault D: quit");
+    assert!(
+        matches!(&stop, Stop::Fail(reason) if reason.contains("signal: 11")),
+        "{stop:?}"
+    );
+    fake.exit_status = Some(ExitStatus::default());
+    assert_eq!(recovered(&mut fake), Ok(()));
+}
+
 #[test]
 fn a_device_check_fails_for_the_app_and_does_not_run_for_the_machine() {
     use crate::device::Wrong;
@@ -630,13 +722,11 @@ fn the_verdict_has_a_word_and_an_exit_status() {
     ] {
         assert_eq!(verdict.word(), word);
         assert_eq!(verdict.exit_status(), status);
-        assert_eq!(Verdict::of_exit_status(i32::from(status)), verdict);
         assert_eq!(
             Verdict::of_summary(&format!("{word} t in 1.0 s")),
             Some(verdict)
         );
     }
-    assert_eq!(Verdict::of_exit_status(101), Verdict::NotRun);
     assert_eq!(Verdict::of_summary("ryn-journeys: no such file"), None);
 }
 
@@ -767,6 +857,21 @@ fn fault_k_with_a_write_path_kills_at_a_write_under_that_folder() {
     assert!(steps.contains("fault K at the write of"), "{steps}");
     assert!(steps.contains("queue.jsonl"), "{steps}");
     assert!(!steps.contains("0001.jsonl"), "{steps}");
+}
+
+#[test]
+fn a_wait_for_an_answer_that_does_not_come_true_names_the_last_value() {
+    let home = tempfile::tempdir().unwrap();
+    let mut fake = Fake::new(home.path());
+    fake.cli_takes = Duration::from_millis(200);
+    let journey = r#"{"id": "t", "about": "A test.", "steps": [{"name": "wait", "wait":
+        {"cli": {"args": ["jobs"], "expect": [{"pointer": "/jobs", "present": true}]}}}]}"#;
+    let (outcome, _) = run_fake(&mut fake, journey, None, home.path());
+    assert_eq!(outcome.verdict, Verdict::Fail);
+    let (step, reason) = outcome.failure.unwrap();
+    assert_eq!(step, "wait");
+    assert!(reason.contains("/jobs"), "{reason}");
+    assert!(!reason.contains("gave no answer"), "{reason}");
 }
 
 #[test]
@@ -1001,6 +1106,50 @@ fn a_run_that_saves_the_home_stops_the_command_host_and_writes_the_archive_and_t
         saved.facts["book show 1"],
         serde_json::json!({"title": "A", "progress": 12.5})
     );
+}
+
+#[test]
+fn a_command_host_that_does_not_stop_fails_the_save_of_the_home_and_leaves_no_archive() {
+    let home = tempfile::tempdir().unwrap();
+    let to = home.path().join("record/home");
+    let homes = Homes {
+        load: None,
+        save: Some(to.clone()),
+    };
+    let journey = Journey::parse(
+        r#"{"id": "s", "about": "A test.", "steps": [{"name": "books", "cli": {"args": ["books"]}}]}"#,
+    )
+    .unwrap();
+    let mut fake = Fake::new(home.path())
+        .answer("[]")
+        .answer("[]")
+        .answer("[]")
+        .answer("[]")
+        .answer("[]")
+        .answer(r#"{"version": "0.9.0"}"#);
+    fake.answers.push_back(CliAnswer {
+        status: 1,
+        stderr: "the command host 7 did not give up the libraries within 20 s".to_owned(),
+        ..CliAnswer::default()
+    });
+    let mut record = Record::new(&home.path().join("record")).unwrap();
+    let outcome = run(
+        &mut fake,
+        &journey,
+        "en",
+        None,
+        &mut record,
+        short(),
+        &homes,
+    );
+    assert_eq!(outcome.verdict, Verdict::Fail, "{outcome:?}");
+    let (step, reason) = outcome.failure.unwrap();
+    assert_eq!(step, "save the home");
+    assert!(
+        reason.contains("host stop") && reason.contains("did not give up the libraries"),
+        "{reason}"
+    );
+    assert!(!to.join(crate::home::ARCHIVE).exists());
 }
 
 #[test]

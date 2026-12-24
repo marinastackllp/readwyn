@@ -12,6 +12,9 @@ deadlock = ["dep:parking_lot", "parking_lot/deadlock_detection"]
 [dependencies]
 parking_lot = { workspace = true, optional = true }
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [[bin]]
 name = "ryn-test-log"
 path = "src/main.rs"

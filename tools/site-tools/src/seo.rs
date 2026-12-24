@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ryn_parse::percent;
 // `minify_html` of Zola removes the quotes of attribute values, so a search for quoted strings
 // misses them.
 use scraper::{ElementRef, Html};
+use url::Url;
 
 use crate::text::quoted;
 
@@ -99,18 +101,15 @@ fn types(page: &Page) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-fn target(href: &str) -> Option<(&str, &str)> {
-    let href = match href.strip_prefix(BASE) {
-        Some("") => "/",
-        Some(rest) => rest,
-        None => href,
-    };
-    if !href.starts_with('/') && !href.starts_with('#') {
-        return None;
-    }
-    let (path, frag) = href.split_once('#').unwrap_or((href, ""));
-    let path = path.split_once('?').map_or(path, |(path, _)| path);
-    Some((path, frag))
+fn target(page: &str, href: &str) -> Option<(String, String)> {
+    let page = Url::parse(BASE).and_then(|base| base.join(page)).ok()?;
+    let link = page.join(href).ok()?;
+    (link.origin() == page.origin()).then(|| {
+        (
+            percent::decode(link.path()),
+            percent::decode(link.fragment().unwrap_or_default()),
+        )
+    })
 }
 
 fn index_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -304,13 +303,8 @@ fn check_build(root: &Path) -> (Vec<String>, Vec<String>) {
             }
         }
         for href in &p.hrefs {
-            let Some((tpath, frag)) = target(href) else {
+            let Some((tpath, frag)) = target(path, href) else {
                 continue;
-            };
-            let tpath = if tpath.is_empty() {
-                path.as_str()
-            } else {
-                tpath
             };
             let mut file = root.join(tpath.trim_start_matches('/'));
             if tpath.ends_with('/') {
@@ -321,12 +315,12 @@ fn check_build(root: &Path) -> (Vec<String>, Vec<String>) {
                 continue;
             }
             if !frag.is_empty() && file.file_name().is_some_and(|n| n == "index.html") {
-                let has = match pages.get(tpath) {
-                    Some(page) => page.ids.contains(frag),
-                    None => read(&file).is_ok_and(|html| parse(&html).ids.contains(frag)),
+                let has = match pages.get(&tpath) {
+                    Some(page) => page.ids.contains(&frag),
+                    None => read(&file).is_ok_and(|html| parse(&html).ids.contains(&frag)),
                 };
                 if !has {
-                    bad(format!("link {href}: no id {}", quoted(frag)));
+                    bad(format!("link {href}: no id {}", quoted(&frag)));
                 }
             }
         }

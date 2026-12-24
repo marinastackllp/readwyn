@@ -139,7 +139,9 @@ pub fn bindings() -> Vec<KeyBinding> {
     // Not UI text: a predicate of key contexts.
     let pages = Some("Reader && !TextInput && !Menu && !ReaderTabs && !ReaderPanel");
     // Not UI text: a predicate of key contexts.
-    let space = Some("Reader && !TextInput && !Menu && !ReaderTabs && !ReaderBar && !ReaderPanel");
+    let space = "Reader && !TextInput && !Menu && !ReaderTabs && !ReaderBar && !ReaderPanel";
+    // Not UI text: a predicate of key contexts.
+    let pause = format!("{space} && listening");
     let colours = Some(COLOURS_CONTEXT);
     // On Linux, → and ← keep the caret of the screen reader where it is: Orca says one character
     // for a caret move after these keys, a stray letter after each turn.
@@ -160,10 +162,10 @@ pub fn bindings() -> Vec<KeyBinding> {
         crate::keys::binding("left", PreviousColour, colours),
         crate::keys::binding("up", PreviousColour, colours),
         right,
-        crate::keys::binding("space", NextPage, space),
+        crate::keys::binding("space", NextPage, Some(space)),
         crate::keys::binding("pagedown", NextPage, pages),
         left,
-        crate::keys::binding("shift-space", PreviousPage, space),
+        crate::keys::binding("shift-space", PreviousPage, Some(space)),
         crate::keys::binding("pageup", PreviousPage, pages),
         crate::keys::binding("up", LineUp, pages),
         crate::keys::binding("down", LineDown, pages),
@@ -198,11 +200,7 @@ pub fn bindings() -> Vec<KeyBinding> {
         crate::keys::binding("alt-shift-right", SelectNextWord, pages),
         crate::keys::binding("alt-shift-left", SelectPreviousWord, pages),
         // After the page keys: the later binding wins.
-        crate::keys::binding(
-            "space",
-            PlayPause,
-            Some("Reader && listening && !TextInput && !ReaderBar && !ReaderPanel"),
-        ),
+        crate::keys::binding("space", PlayPause, Some(&pause)),
     ]
     .into_iter()
     .flatten()
@@ -260,6 +258,7 @@ pub enum ReaderPanel {
 struct Press {
     at: gpui::Point<gpui::Pixels>,
     offset: Option<u32>,
+    drag_from: Option<u32>,
     /// `None` if the pointer is not on a word.
     character: Option<u32>,
     in_line: bool,
@@ -379,6 +378,20 @@ impl ReaderView {
         cx: &mut Context<Self>,
     ) -> ReaderView {
         Self::with_first_chapter(backend, library, book, None, settings, private, cx)
+    }
+
+    pub fn new_at(
+        backend: Arc<dyn Backend>,
+        library: LibraryId,
+        book: ReaderBook,
+        at: Option<ryn_api::ReadingPosition>,
+        settings: ReaderSettings,
+        private: bool,
+        cx: &mut Context<Self>,
+    ) -> ReaderView {
+        let source = source::Source::Library(library);
+        let model = ReaderModel::open_at(source, book, at, settings, private);
+        Self::with_model(backend, model, cx)
     }
 
     pub fn with_first_chapter(

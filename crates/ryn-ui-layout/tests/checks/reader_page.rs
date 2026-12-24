@@ -5,10 +5,12 @@ use std::time::Duration;
 
 use common::*;
 use gpui::accesskit::{Node, NodeId, Role};
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, Focusable, Modifiers, MouseButton, TestAppContext, VisualTestContext, point};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
-use ryn_ui::reader::PLACE_PAUSE;
+use ryn_ui::reader::bookmarks::ContentsTab;
+use ryn_ui::reader::{PLACE_PAUSE, ReaderView};
+use ryn_view::reader::find::Find;
 
 const ORCA: bool = cfg!(all(unix, not(target_os = "macos")));
 
@@ -533,6 +535,92 @@ fn space_on_a_button_of_the_bar_presses_it_and_keeps_the_page() {
 }
 
 #[test]
+fn space_presses_a_control_over_the_page_and_keeps_the_page() {
+    type Open = fn(&mut ReaderView, &mut gpui::Window, &mut gpui::Context<ReaderView>);
+    type Pressed = fn(&ReaderView) -> bool;
+    let mark = Bookmark {
+        id: "one".into(),
+        position: ReadingPosition {
+            chapter: "c.xhtml".into(),
+            offset: 0,
+        },
+        title: Some("Chapter 1".into()),
+        text: "Some discouragement".into(),
+        created: Timestamp::now(),
+    };
+    let ways: [(&str, Open, &str, Pressed); 4] = [
+        (
+            "the panel Contents",
+            |r, _, cx| r.toggle_contents(cx),
+            "Close the contents panel",
+            |r| r.panels.panel.is_none(),
+        ),
+        (
+            "a bookmark",
+            |r, _, cx| {
+                r.toggle_contents(cx);
+                r.show_contents_tab(ContentsTab::Bookmarks, cx);
+            },
+            "Remove bookmark",
+            |r| r.model.doc.book.bookmarks.is_empty(),
+        ),
+        (
+            "the bar of a selection",
+            |r, _, cx| r.select(5..19, cx),
+            "Add note",
+            |r| r.model.marks.popover.as_ref().is_some_and(|p| p.editing),
+        ),
+        (
+            "the matches of the find",
+            |r, _, cx| {
+                let mut find = Find::new();
+                find.matches = vec![BookMatch {
+                    chapter: 0,
+                    start: 5,
+                    end: 19,
+                }];
+                find.contexts.insert(
+                    0,
+                    MatchContext {
+                        before: "Some ".into(),
+                        text: "discouragement".into(),
+                        after: ", some".into(),
+                        chapter_title: Some("Chapter 1".into()),
+                        percent: 0.,
+                    },
+                );
+                find.list_open = true;
+                r.model.find = Some(find);
+                cx.notify();
+            },
+            "Chapter 1",
+            |r| r.model.find.as_ref().is_some_and(|f| f.current == Some(0)),
+        ),
+    ];
+    for (place, open, control, pressed) in ways {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_middlemarch_marked(&mut cx, vec![mark.clone()]);
+        update_reader(&view, vcx, open);
+        settle(vcx);
+        let page = read_reader(&view, vcx, |r| r.model.place.spread.page);
+        assert!(
+            press_until(vcx, "tab", 60, |role, name| role == Role::Button
+                && name.starts_with(control)),
+            "{place}: Tab reaches {control}: {:?}",
+            focused(vcx)
+        );
+        assert!(!read_reader(&view, vcx, pressed), "{place}");
+        press(vcx, "space");
+        assert!(read_reader(&view, vcx, pressed), "{place}: Space presses");
+        assert_eq!(
+            read_reader(&view, vcx, |r| r.model.place.spread.page),
+            page,
+            "{place}: the page stays"
+        );
+    }
+}
+
+#[test]
 fn escape_on_a_button_of_the_bar_gives_the_focus_to_the_page() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_middlemarch(&mut cx);
@@ -930,6 +1018,55 @@ fn go_to_page_puts_the_caret_on_the_page_and_the_description_names_it() {
         ),
         "{place:?}"
     );
+}
+
+#[test]
+fn a_press_on_the_page_closes_go_to_page_and_turns_no_page() {
+    for (button, share) in [
+        (MouseButton::Left, 0.5),
+        (MouseButton::Left, 0.95),
+        (MouseButton::Right, 0.5),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_laid_out(&mut cx);
+        let place = read_reader(&view, vcx, |r| r.model.place.spread);
+        press(vcx, &shortcut("alt-cmd-g"));
+        assert!(read_reader(&view, vcx, |r| r.go_to_page_open()));
+        let page = bounds(vcx, "reader-spread");
+        let at = point(
+            page.left() + page.size.width * share,
+            page.top() + page.size.height * 0.4,
+        );
+        vcx.simulate_mouse_down(at, button, Modifiers::none());
+        vcx.simulate_mouse_up(at, button, Modifiers::none());
+        settle(vcx);
+        assert!(
+            !read_reader(&view, vcx, |r| r.go_to_page_open()),
+            "{button:?} at {share}"
+        );
+        assert_eq!(
+            read_reader(&view, vcx, |r| r.model.place.spread),
+            place,
+            "{button:?} at {share}: the press only closes the popover"
+        );
+    }
+}
+
+#[test]
+fn escape_on_the_page_closes_go_to_page_before_the_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    press(vcx, &shortcut("alt-cmd-g"));
+    update_reader(&view, vcx, |r, window, cx| {
+        window.focus(&r.focus_handle(cx))
+    });
+    assert!(read_reader(&view, vcx, |r| r.go_to_page_open()));
+    press(vcx, "escape");
+    assert!(
+        view.read_with(vcx, |v, _| v.reader.is_some()),
+        "the book stays open"
+    );
+    assert!(!read_reader(&view, vcx, |r| r.go_to_page_open()));
 }
 
 #[test]

@@ -4,6 +4,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 pub mod pronunciation;
 
@@ -119,20 +120,31 @@ pub fn dictionary_files(dictsource: &Path, name: &str) -> Vec<PathBuf> {
     files
 }
 
+const DOWNLOAD_LIMIT: Duration = Duration::from_secs(30 * 60);
+
+/// Not with `ryn-http`: the Corresponding Source ([`SOURCE_REPOSITORY`]) holds only `ryn-hash`.
+fn download(url: &str, limit: Duration) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    ureq::get(url)
+        .config()
+        .timeout_global(Some(limit))
+        .build()
+        .call()
+        .map_err(|e| format!("{url}: {e}"))?
+        .into_body()
+        .into_reader()
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("{url}: {e}"))?;
+    Ok(bytes)
+}
+
 pub fn fetch(downloads: &Path) -> Result<PathBuf, String> {
     let path = downloads.join(format!("espeak-ng-{VERSION}.tar.gz"));
     if fs::read(&path).is_ok_and(|bytes| ryn_hash::sha256_hex(&bytes) == SOURCE_SHA256) {
         return Ok(path);
     }
     fs::create_dir_all(downloads).map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    ureq::get(SOURCE_URL)
-        .call()
-        .map_err(|e| format!("{SOURCE_URL}: {e}"))?
-        .into_body()
-        .into_reader()
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("{SOURCE_URL}: {e}"))?;
+    let bytes = download(SOURCE_URL, DOWNLOAD_LIMIT)?;
     let got = ryn_hash::sha256_hex(&bytes);
     if got != SOURCE_SHA256 {
         return Err(format!("{SOURCE_URL}: SHA-256 {got}, not {SOURCE_SHA256}"));
@@ -146,10 +158,19 @@ pub fn unpack(archive: &Path, dest: &Path) -> Result<PathBuf, String> {
     if root.join("src").is_dir() {
         return Ok(root);
     }
+    let new = dest.join(format!("espeak-ng-{VERSION}.new"));
+    for old in [&new, &root] {
+        if old.exists() {
+            fs::remove_dir_all(old).map_err(|e| format!("{}: {e}", old.display()))?;
+        }
+    }
     let file = fs::File::open(archive).map_err(|e| e.to_string())?;
     tar::Archive::new(flate2::read::GzDecoder::new(file))
-        .unpack(dest)
+        .unpack(&new)
         .map_err(|e| format!("{}: {e}", archive.display()))?;
+    fs::rename(new.join(format!("espeak-ng-{VERSION}")), &root)
+        .and_then(|()| fs::remove_dir_all(&new))
+        .map_err(|e| format!("{}: {e}", root.display()))?;
     Ok(root)
 }
 

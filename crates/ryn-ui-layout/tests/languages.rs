@@ -284,3 +284,24 @@ fn a_reply_that_a_newer_question_made_old_changes_no_fonts() {
     vcx.update(|_, cx| fonts::apply_load(&mut languages, old, loaded, backend, cx));
     assert_eq!(fonts::generation(), before);
 }
+
+#[test]
+fn space_presses_not_now_in_the_offer_of_the_reader_and_keeps_the_page() {
+    let _turn = in_english_for_tamil();
+    let mut cx = TestAppContext::single();
+    let chapter = chapter(PROSE, 40, vec![]);
+    let mut book = reader_book("Middlemarch", &chapter, 1);
+    book.language = Some("ja".into());
+    let mut fake = middlemarch();
+    *fake.script_fonts.lock().unwrap() = script_fonts(false);
+    fake.reader_settings.page_turn = PageTurn::None;
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    lay_out(&view, vcx);
+    assert!(find_node(vcx, Role::Dialog, "This book is in Japanese").is_some());
+    let spread = read_reader(&view, vcx, |r| r.model.place.spread);
+    assert!(tab_to_node(vcx, (Role::Button, "Not now"), 60));
+    press(vcx, "space");
+    assert_eq!(read_reader(&view, vcx, |r| r.model.place.spread), spread);
+    assert!(find_node(vcx, Role::Dialog, "This book is in Japanese").is_none());
+}

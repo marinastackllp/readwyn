@@ -215,3 +215,59 @@ fn the_note_of_the_source_names_the_tag_of_this_version() {
         .expect("the tag is readwyn-<VERSION>-<n>");
     assert!(number.parse::<u32>().is_ok_and(|n| n >= 1), "{SOURCE_TAG}");
 }
+
+#[test]
+fn a_download_ends_with_an_error_if_the_server_stops_sending() {
+    use std::io::Write;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let url = format!(
+        "http://{}/a.tar.gz",
+        listener.local_addr().expect("address")
+    );
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("a connection");
+        let mut request = [0u8; 4096];
+        let _ = stream.read(&mut request);
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npart");
+        while stream.read(&mut request).is_ok_and(|n| n > 0) {}
+    });
+    let (send, result) = std::sync::mpsc::channel();
+    let from = url.clone();
+    std::thread::spawn(move || {
+        let _ = send.send(download(&from, Duration::from_millis(300)));
+    });
+    let error = result
+        .recv_timeout(Duration::from_secs(30))
+        .expect("the download never ends")
+        .expect_err("the body is not whole");
+    assert!(error.contains(&url), "{error}");
+}
+
+#[test]
+fn an_unpack_that_stops_leaves_no_source_that_a_later_build_takes() {
+    let dir = tempfile::tempdir().expect("dir");
+    let encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::none());
+    let mut builder = tar::Builder::new(encoder);
+    for (name, size) in [("src/common.c", 10), ("phsource/ph_french", 100_000)] {
+        let mut header = tar::Header::new_gnu();
+        header.set_mode(0o644);
+        header.set_size(size as u64);
+        let path = format!("espeak-ng-{VERSION}/{name}");
+        builder
+            .append_data(&mut header, path, &vec![b'x'; size][..])
+            .expect("an entry");
+    }
+    let good = builder
+        .into_inner()
+        .and_then(|gz| gz.finish())
+        .expect("the archive");
+    let (archive, dest) = (dir.path().join("a.tar.gz"), dir.path().join("src"));
+    std::fs::write(&archive, &good[..50_000]).expect("a cut archive");
+    unpack(&archive, &dest).expect_err("the archive is cut");
+
+    std::fs::write(&archive, &good).expect("the archive");
+    let root = unpack(&archive, &dest).expect("the whole archive");
+    assert_eq!(root, dest.join(format!("espeak-ng-{VERSION}")));
+    let last = std::fs::read(root.join("phsource/ph_french")).expect("each file");
+    assert_eq!(last.len(), 100_000);
+}

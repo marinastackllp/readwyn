@@ -2,9 +2,10 @@ use crate::common;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Context, Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_ui::reader::ReaderView;
 
 fn pack(id: &str, quality: VoiceQuality) -> VoicePack {
     VoicePack {
@@ -17,17 +18,36 @@ fn pack(id: &str, quality: VoiceQuality) -> VoicePack {
     }
 }
 
+struct Offer {
+    packs: common::Shared<VoicePack>,
+    listens: common::Shared<ListenRequest>,
+}
+
+impl Offer {
+    fn finish_downloads(&self) {
+        for pack in self.packs.lock().unwrap().iter_mut() {
+            pack.state = DictionaryState::Ready;
+        }
+    }
+}
+
 fn picker_of_the_offer(
     cx: &mut TestAppContext,
-) -> (
-    Entity<LibraryWindow>,
-    &mut VisualTestContext,
-    common::Shared<VoicePack>,
-) {
+) -> (Entity<LibraryWindow>, &mut VisualTestContext, Offer) {
+    let (view, vcx, offer) = offer_of(cx, false, |r, cx| r.toggle_listen(cx));
+    update_reader(&view, vcx, |r, _, cx| r.open_voice_picker(cx));
+    (view, vcx, offer)
+}
+
+fn offer_of(
+    cx: &mut TestAppContext,
+    ready: bool,
+    listen: fn(&mut ReaderView, &mut Context<ReaderView>),
+) -> (Entity<LibraryWindow>, &mut VisualTestContext, Offer) {
     let mut fake = middlemarch();
     fake.facets.languages = vec![value("en", 1)];
     let heart = VoiceOption {
-        ready: false,
+        ready,
         ..natural_voice("natural-heart", "Heart", "American")
     };
     let cori = VoiceOption {
@@ -53,16 +73,18 @@ fn picker_of_the_offer(
         end: 10,
         ..ListenState::default()
     });
-    let packs = fake.voice_packs.clone();
+    let offer = Offer {
+        packs: fake.voice_packs.clone(),
+        listens: fake.listens.clone(),
+    };
     let chapter = chapter(PROSE, 2, vec![]);
     let book = reader_book("Middlemarch", &chapter, 0);
     let (view, vcx) = open_reader(cx, fake, book, chapter, WIDTH, HEIGHT);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
+    update_reader(&view, vcx, |r, _, cx| listen(r, cx));
     rest(vcx);
     assert!(find_node(vcx, Role::Button, "Not now").is_some());
-    update_reader(&view, vcx, |r, _, cx| r.open_voice_picker(cx));
-    (view, vcx, packs)
+    (view, vcx, offer)
 }
 
 #[test]
@@ -72,7 +94,7 @@ fn the_offer_follows_a_download_of_the_voice_picker_and_then_listens() {
         ("Download Cori, 64 MB", "standard-cori"),
     ] {
         let mut cx = TestAppContext::single();
-        let (view, vcx, packs) = picker_of_the_offer(&mut cx);
+        let (view, vcx, Offer { packs, .. }) = picker_of_the_offer(&mut cx);
         let nodes = tree(vcx);
         let (dialog, _) = dialog_of_sheet(&nodes);
         let download = subtree(&nodes, dialog)
@@ -102,8 +124,36 @@ fn the_offer_follows_a_download_of_the_voice_picker_and_then_listens() {
 #[test]
 fn a_picker_that_closes_with_no_download_leaves_the_offer() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx, _packs) = picker_of_the_offer(&mut cx);
+    let (_view, vcx, _offer) = picker_of_the_offer(&mut cx);
     click_on(vcx, "speak-picker-done");
     rest(vcx);
     assert!(find_node(vcx, Role::Button, "Not now").is_some());
+}
+
+#[test]
+fn listen_from_here_starts_at_the_word_after_the_download_of_a_voice() {
+    const WORD: u32 = 120;
+    let from_word = |r: &mut ReaderView, cx: &mut Context<ReaderView>| {
+        r.model.marks.selection = Some(WORD..WORD + 6);
+        r.listen_from_selection(cx);
+    };
+    for picker in [false, true] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx, offer) = offer_of(&mut cx, picker, from_word);
+        if picker {
+            update_reader(&view, vcx, |r, _, cx| r.open_voice_picker(cx));
+            offer.finish_downloads();
+            click_on(vcx, "speak-picker-done");
+        } else {
+            let nodes = tree(vcx);
+            let (download, _) = find_with_id(&nodes, Role::Button, "Download").unwrap();
+            a11y_press(vcx, download);
+            offer.finish_downloads();
+        }
+        rest(vcx);
+        assert!(read_reader(&view, vcx, |r| r.model.listen.bar_shows()));
+        let listens = offer.listens.lock().unwrap();
+        let asked: Vec<_> = listens.iter().map(|l| (l.from.offset, l.word)).collect();
+        assert_eq!(asked, [(WORD, true); 2], "picker: {picker}");
+    }
 }

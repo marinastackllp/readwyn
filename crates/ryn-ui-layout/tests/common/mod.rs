@@ -1185,6 +1185,12 @@ impl ryn_api::PartialBackend for Fake {
     fn speak(&self, _: &str, _: Option<&WordBook>) -> ApiResult<()> {
         Ok(())
     }
+    fn ready_voices(&self, language: &str) -> ApiResult<Vec<VoiceOption>> {
+        let language = self.speak_languages.get(language);
+        Ok(language
+            .map(SpeakLanguage::ready_voices)
+            .unwrap_or_default())
+    }
     fn listen(&self, request: &ListenRequest) -> ApiResult<ListenStart> {
         self.listens.lock().unwrap().push(request.clone());
         wait_for_others(&self.slow_listen);
@@ -1207,6 +1213,22 @@ impl ryn_api::PartialBackend for Fake {
         self.listen_controls.lock().unwrap().push(control.clone());
         if *control == ListenControl::Stop {
             *self.voice_reads.lock().unwrap() = false;
+        }
+        if let ListenControl::Seek(place) = control {
+            let executor = self.slow_listen.lock().unwrap().take();
+            if let Some(executor) = executor {
+                executor.advance_clock(Duration::from_millis(500));
+                executor.run_until_parked();
+            }
+            let (book, _) = self.reader.as_ref().expect("the reader is open");
+            let chapter = book.chapter_index(&place.chapter).unwrap() as u32;
+            if self.chapter_fails_now(chapter) {
+                return Err(ApiError::other("The chapter could not be read."));
+            }
+            if let Some(state) = self.listening.lock().unwrap().as_mut() {
+                (state.chapter, state.start) = (chapter, place.offset);
+                (state.end, state.word) = (place.offset + 10, None);
+            }
         }
         Ok(())
     }

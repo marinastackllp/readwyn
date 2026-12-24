@@ -212,11 +212,13 @@ fn a_rule_takes_its_width() {
                 offset: 0,
                 width: Some(Length::Percent(25.0)),
                 space: None,
+                before_notes: false,
             },
             RenderBlock::Rule {
                 offset: 1,
                 width: None,
                 space: None,
+                before_notes: false,
             },
         ]),
         &config(),
@@ -239,11 +241,13 @@ fn a_rule_takes_its_space() {
                     offset: 0,
                     width: None,
                     space,
+                    before_notes: false,
                 },
                 RenderBlock::Rule {
                     offset: 1,
                     width: None,
                     space,
+                    before_notes: false,
                 },
             ]),
             &config(),
@@ -1395,6 +1399,42 @@ fn a_box_that_starts_a_new_page_keeps_the_space_inside_its_line() {
     let page = layout.pages.last().expect("a page");
     let rule = page.rules.iter().find(|r| r.height == 1.0).map(|r| r.y);
     assert_eq!((page.lines[0].top, rule), (10.0, Some(0.0)));
+}
+
+#[test]
+fn a_box_with_more_space_than_a_page_shows_its_first_line() {
+    let border = ryn_api::BlockBorder {
+        top: true,
+        pad_top: 30.0,
+        ..Default::default()
+    };
+    let title = RenderBlock::Text(TextBlock {
+        border,
+        ..paragraph("The Title", 0)
+    });
+    let row = |start: u32| vec![cell("one", start), cell("two two two two", start + 4)];
+    let table = RenderBlock::Table {
+        rows: vec![row(0), row(20)],
+        headers: Vec::new(),
+        style: ryn_api::TableStyle {
+            border,
+            ..Default::default()
+        },
+    };
+    for block in [title, table] {
+        let layout = paginate(
+            &chapter(vec![block, RenderBlock::Text(paragraph("Author", 50))]),
+            &config(),
+            &FakeMeasure,
+        );
+        assert!(layout.pages[0].lines[0].top > 100.0, "the space of the box");
+        for line in layout.pages.iter().flat_map(|p| &p.lines) {
+            assert!(
+                line.top + line.height <= config().height + 0.5,
+                "{line:?} is below the page"
+            );
+        }
+    }
 }
 
 #[test]

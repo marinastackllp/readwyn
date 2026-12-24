@@ -187,8 +187,9 @@ fn a_sheet_without_each_reference_photograph_is_an_error_that_names_the_missing_
     );
 }
 
-#[test]
-fn a_fetch_that_commons_limits_downloads_the_other_photographs_and_fails() {
+type Answer = (&'static str, usize, &'static str);
+
+fn commons(photograph: fn(&str) -> Answer) -> String {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let thumbs = address.clone();
@@ -201,28 +202,40 @@ fn a_fetch_that_commons_limits_downloads_the_other_photographs_and_fails() {
                 .take_while(|line| !line.is_empty())
                 .collect();
             let path = request[0].split(' ').nth(1).unwrap();
-            let (status, body) = match path.strip_prefix("/query/") {
+            let (status, length, body) = match path.strip_prefix("/query/") {
                 Some(title) => {
                     let url = format!("{thumbs}/thumb/{title}");
                     let page = json!({"imageinfo": [{"thumburl": url}]});
-                    (
-                        "200 OK",
-                        json!({"query": {"pages": {"1": page}}}).to_string(),
-                    )
+                    let body = json!({"query": {"pages": {"1": page}}}).to_string();
+                    ("200 OK", body.len(), body)
                 }
-                None if path == "/thumb/one" => ("429 Too Many Requests", String::new()),
-                None => ("200 OK", "photo".to_owned()),
+                None => {
+                    let (status, length, body) = photograph(path.trim_start_matches("/thumb/"));
+                    (status, length, body.to_owned())
+                }
             };
             write!(
                 client,
-                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
+                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
             )
             .unwrap();
+            if body.len() < length {
+                let _ = client.read(&mut [0]);
+            }
         }
+    });
+    address
+}
+
+#[test]
+fn a_fetch_that_commons_limits_downloads_the_other_photographs_and_fails() {
+    let address = commons(|name| match name {
+        "one" => ("429 Too Many Requests", 0, ""),
+        _ => ("200 OK", 5, "photo"),
     });
     let refs = tempfile::tempdir().unwrap();
     let fetched = fetch_with(
+        &UreqClient::allowing_plain_http(),
         &two_references(),
         refs.path(),
         |title| format!("{address}/query/{title}"),
@@ -236,6 +249,29 @@ fn a_fetch_that_commons_limits_downloads_the_other_photographs_and_fails() {
     let error = fetched.unwrap_err();
     assert!(error.contains("ref-01.jpg"), "{error}");
     assert!(!error.contains("ref-02.jpg"), "{error}");
+}
+
+#[test]
+fn a_fetch_ends_with_an_error_if_commons_stops_sending() {
+    let address = commons(|_| ("200 OK", 100, "part"));
+    let (send, result) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let refs = tempfile::tempdir().unwrap();
+        let fetched = fetch_with(
+            &UreqClient::build(false, Duration::from_millis(300)),
+            &two_references(),
+            refs.path(),
+            |title| format!("{address}/query/{title}"),
+            |_| {},
+        );
+        let _ = send.send((fetched, refs.path().join("ref-01.jpg").exists()));
+    });
+    let (fetched, saved) = result
+        .recv_timeout(Duration::from_secs(30))
+        .expect("the fetch never ends");
+    let error = fetched.unwrap_err();
+    assert!(error.contains("/thumb/one"), "{error}");
+    assert!(!saved);
 }
 
 #[test]

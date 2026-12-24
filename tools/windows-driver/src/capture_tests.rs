@@ -10,6 +10,15 @@ fn the_default_screens_are_those_of_macos_and_the_look_up_of_windows() {
 }
 
 #[test]
+fn the_default_screens_leave_out_the_screens_with_the_materials_of_macos() {
+    let script =
+        "x\n    screens=\"${SCREENS:-library library-3d-walk library-3d-book sync}\"\n    y\n";
+    let screens = default_screens(script).unwrap();
+    assert_eq!(&screens[..2], ["library", "sync"]);
+    assert!(!screens.iter().any(|s| s.starts_with("library-3d")));
+}
+
+#[test]
 fn a_script_without_the_default_list_is_an_error() {
     assert!(default_screens("x\ny\n").is_err());
 }

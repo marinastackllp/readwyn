@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use common::*;
 use gpui::{
-    Bounds, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase,
-    VisualTestContext, point, px,
+    Bounds, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext,
+    TouchPhase, VisualTestContext, point, px,
 };
 use ryn_api::*;
 use ryn_ui::reader::canvas::GpuiMeasure;
@@ -992,6 +992,64 @@ fn a_click_on_a_note_mark_opens_the_highlight() {
     });
     assert_eq!(popover.as_deref(), Some("h"));
     assert_eq!((page, turning), (0, false));
+}
+
+#[test]
+fn a_drag_from_a_place_without_a_line_selects_and_turns_no_page() {
+    for (from, above_the_page) in [("the top margin", true), ("a paragraph gap", false)] {
+        let mut cx = TestAppContext::single();
+        let mut chapter = chapter(PROSE, 40, vec![]);
+        for block in &mut chapter.blocks {
+            if let RenderBlock::Text(block) = block {
+                block.space_before = 1.5;
+            }
+        }
+        let book = reader_book("Middlemarch", &chapter, 1);
+        let mut backend = middlemarch();
+        backend.reader_settings.page_turn = PageTurn::None;
+        let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
+        count_until(&view, vcx, "the chapter", |r| r.page_count(0).is_some());
+        let (left, top, line) = read_reader(&view, vcx, |r| {
+            let lines = &r.layout(0).expect("a layout").pages[1].lines;
+            let line = if above_the_page {
+                &lines[0]
+            } else {
+                let next = lines
+                    .windows(2)
+                    .position(|l| l[1].top - l[0].top - l[0].height > 8.)
+                    .expect("a gap between two paragraphs");
+                &lines[next + 1]
+            };
+            let (left, top) = r.text_origin(1280., 1).expect("the right page");
+            (left, top + line.top, line.clone())
+        });
+        let press = point(px(left + 330.), px(top - 3.));
+        assert!(f(press.x) > 1280. * 0.65, "a click there turns the page");
+        let drag = |vcx: &mut VisualTestContext, to| {
+            vcx.simulate_mouse_down(press, MouseButton::Left, Modifiers::none());
+            vcx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+            vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+            settle(vcx);
+            read_reader(&view, vcx, |r| {
+                (
+                    r.model.place.spread.page,
+                    r.model.marks.selection.clone(),
+                    r.popovers.selection_open,
+                )
+            })
+        };
+        let beside = drag(vcx, press + point(px(6.), px(0.)));
+        assert_eq!(beside, (0, None, false), "{from}: a drag beside the text");
+        let (page, selection, open) = drag(vcx, press + point(px(0.), px(line.height * 2.5)));
+        assert_eq!(page, 0, "{from}: the page stays");
+        let selection = selection.expect("the drag selects");
+        let first = line.fragments[0].start..=line.fragments.last().expect("a text").end();
+        assert!(
+            first.contains(&selection.start) && selection.end > *first.end(),
+            "{from}: {selection:?} starts in the line {first:?} and goes on after it"
+        );
+        assert!(open, "{from}: the bar of the selection");
+    }
 }
 
 #[test]

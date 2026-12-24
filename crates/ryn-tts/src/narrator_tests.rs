@@ -239,7 +239,7 @@ fn listening_after_the_last_text() -> Run {
 #[test]
 fn listening_that_starts_after_the_last_text_reads_from_a_later_place() {
     let run = listening_after_the_last_text();
-    run.narrator.seek(0, 0);
+    run.narrator.seek(0, 0).unwrap();
     let state = wait(&run, "playing", |s| s.status == Status::Playing);
     assert_eq!(text(&state), Some("One."));
     assert_eq!(run.spoke("One."), 1);
@@ -254,13 +254,13 @@ fn listening_that_starts_after_the_last_text_reads_from_a_later_place() {
 fn a_seek_into_a_chapter_with_no_text_reads_the_next_text_or_ends() {
     let run = start(0, 0, None, None);
     wait(&run, "playing", |s| s.status == Status::Playing);
-    run.narrator.seek(1, 0);
+    run.narrator.seek(1, 0).unwrap();
     wait(&run, "the next text", |s| {
         s.status == Status::Playing && text(s) == Some("Four.")
     });
 
     let run = listening_after_the_last_text();
-    run.narrator.seek(2, 0);
+    run.narrator.seek(2, 0).unwrap();
     wait(&run, "the end", |s| s.status == Status::Ended);
 }
 
@@ -272,9 +272,9 @@ fn a_paused_voice_that_goes_to_the_end_of_the_book_speaks_again_after_a_seek() {
     });
     wait(&run, "playing", |s| s.status == Status::Playing);
     run.narrator.pause();
-    run.narrator.seek(1, 0);
+    run.narrator.seek(1, 0).unwrap();
     wait(&run, "the end", |s| s.status == Status::Ended);
-    run.narrator.seek(0, 0);
+    run.narrator.seek(0, 0).unwrap();
     wait(&run, "playing", |s| s.status == Status::Playing);
     run.output.advance(CLIP);
     wait(&run, "the clip played", |s| s.status == Status::Ended);
@@ -526,14 +526,14 @@ fn seek_starts_at_the_word_of_the_place() {
         ..opts()
     });
     wait(&run, "playing", |s| s.status == Status::Playing);
-    run.narrator.seek(0, 25);
+    run.narrator.seek(0, 25).unwrap();
     let partial = "epsilon zeta eta theta.";
     wait(&run, "the partial text", |_| run.spoke(partial) == 1);
     wait_len(&run, CLIP);
     let state = run.narrator.state();
     assert_eq!(text(&state), Some(LONG));
     assert_eq!(run.narrator.place(), Some((0, 23)));
-    run.narrator.seek(0, 2);
+    run.narrator.seek(0, 2).unwrap();
     wait(&run, "the whole sentence", |_| run.spoke(LONG) == 2);
 }
 
@@ -567,7 +567,7 @@ fn a_jump_away_from_a_partial_sentence_speaks_it_whole_again() {
         ..opts()
     });
     wait(&run, "both sentences", |_| run.spoke(LONG) == 1);
-    run.narrator.seek(0, 41);
+    run.narrator.seek(0, 41).unwrap();
     wait(&run, "the partial text", |s| {
         run.spoke("epsilon zeta eta theta.") == 1 && text(s) == Some(LONG)
     });
@@ -627,7 +627,7 @@ fn a_seek_into_the_last_words_of_a_sentence_speaks_it_whole() {
     let whole = LONG.len() * PER_CHAR + PAUSE;
     wait_len(&run, whole);
     run.output.advance(12_000);
-    run.narrator.seek(0, 36);
+    run.narrator.seek(0, 36).unwrap();
     wait(&run, "the whole clip again", |_| {
         run.output
             .playing()
@@ -678,7 +678,7 @@ fn the_word_that_plays_counts_the_head_of_the_sentence() {
         ..opts()
     });
     wait_len(&run, LONG.len() * PER_CHAR + PAUSE);
-    run.narrator.seek(0, 25);
+    run.narrator.seek(0, 25).unwrap();
     let pcm = 23 * PER_CHAR;
     wait_len(&run, pcm + PAUSE);
     assert_eq!(word(&run), Some(23..30));

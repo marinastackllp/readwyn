@@ -128,7 +128,7 @@ pub fn open_reader_with(
         } else {
             backend.open_reader(&target.library, target.book)?
         };
-        let index = super::model::start_chapter(&book);
+        let index = super::model::start_chapter(&book, book.position.as_ref());
         let first = backend
             .reader_chapter(&target.library, target.book, index)
             .ok()

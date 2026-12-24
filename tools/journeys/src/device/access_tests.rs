@@ -174,6 +174,10 @@ impl Desktop for Panel {
         true
     }
 
+    fn exit_status(&mut self) -> Option<std::process::ExitStatus> {
+        None
+    }
+
     fn pid(&self) -> Option<u32> {
         None
     }

@@ -36,6 +36,7 @@ pub struct ReaderListen {
     pub state: ListenState,
     pub offer: Option<ListenOffer>,
     pub language: String,
+    pub start_word: Option<(u32, u32)>,
     pub voices: Vec<VoiceOption>,
     pub book_voices: BookVoices,
     pub followed: Option<(u32, Range<u32>)>,
@@ -72,6 +73,12 @@ pub fn request(
         language: book.language.clone(),
         word,
     }
+}
+
+pub fn listening_language(book: &ReaderBook) -> String {
+    book.language
+        .clone()
+        .unwrap_or_else(|| ryn_api::voice::DEFAULT_LANGUAGE_TAG.to_owned())
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -181,14 +188,14 @@ impl ReaderListen {
         shows.then_some((self.state.chapter, self.state.start..self.state.end))
     }
 
-    pub fn picker_language(&self, book: Option<&str>) -> Option<String> {
+    pub fn picker_language(&self, book: &str) -> String {
         if !self.language.is_empty() {
-            return Some(self.language.clone());
+            return self.language.clone();
         }
-        let primary = |tag: &str| tag.split(['-', '_']).next().map(str::to_owned);
+        let primary = |tag: &str| tag.split(['-', '_']).next().unwrap_or(tag).to_owned();
         match &self.state.voice {
             Some(voice) => primary(&voice.tag),
-            None => primary(book?).map(|code| ryn_api::voice::language_tag(&code)),
+            None => ryn_api::voice::language_tag(&primary(book)),
         }
     }
 
@@ -295,6 +302,26 @@ impl ReaderListen {
     pub fn apply_choice(&mut self, state: ListenState) -> Option<NewPlace> {
         self.choosing = false;
         self.apply_state(state)
+    }
+
+    pub fn begin_seek(&mut self) -> u64 {
+        self.begin_choice();
+        self.polls.last()
+    }
+
+    /// The old place plays until the seek ends, so only its reply restarts the follow.
+    pub fn apply_seek(&mut self, seek: u64, state: ListenState) -> Option<NewPlace> {
+        if !self.polls.is_latest(seek) {
+            return None;
+        }
+        self.restart_follow();
+        self.apply_choice(state)
+    }
+
+    pub fn seek_failed(&mut self, seek: u64) {
+        if self.polls.is_latest(seek) {
+            self.choice_failed();
+        }
     }
 
     pub fn choice_failed(&mut self) {

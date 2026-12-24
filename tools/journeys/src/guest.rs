@@ -9,8 +9,8 @@ use crate::desktop::{CliAnswer, Desktop};
 use crate::device::Device;
 use crate::faults::{Injector, Network, NoFault};
 use crate::journey::{
-    Check, CliCall, Expect, Expected, Fault, Journey, Name, Result, Step, Target, Trigger, Unlike,
-    Verb, WaitFor,
+    Check, CliCall, Expect, Expected, Fault, FaultKind, Journey, Name, Result, Step, Target,
+    Trigger, Unlike, Verb, WaitFor,
 };
 use crate::record::Record;
 use crate::text::{Pattern, number_of, resolve, shown};
@@ -70,14 +70,6 @@ impl Verdict {
             Verdict::Pass => 0,
             Verdict::Fail => 1,
             Verdict::NotRun => 2,
-        }
-    }
-
-    pub fn of_exit_status(status: i32) -> Verdict {
-        match status {
-            0 => Verdict::Pass,
-            1 => Verdict::Fail,
-            _ => Verdict::NotRun,
         }
     }
 
@@ -333,8 +325,13 @@ impl Runner<'_> {
         Ok(())
     }
 
-    fn cli_json(&mut self, args: &[String], record: &Record) -> Done<serde_json::Value> {
-        let answer = self.cli_answer(args, record, self.limits.step)?;
+    fn cli_success(
+        &mut self,
+        args: &[String],
+        record: &Record,
+        limit: Duration,
+    ) -> Done<CliAnswer> {
+        let answer = self.cli_answer(args, record, limit)?;
         if answer.status != 0 {
             return Err(Stop::Fail(format!(
                 "readwyn-cli {} ended with status {}: {}",
@@ -343,6 +340,11 @@ impl Runner<'_> {
                 answer.stderr.trim()
             )));
         }
+        Ok(answer)
+    }
+
+    fn cli_json(&mut self, args: &[String], record: &Record) -> Done<serde_json::Value> {
+        let answer = self.cli_success(args, record, self.limits.step)?;
         serde_json::from_str(&answer.stdout)
             .map_err(|e| Stop::Fail(format!("readwyn-cli {}: {e}", args.join(" "))))
     }
@@ -393,7 +395,7 @@ impl Runner<'_> {
             .ok_or("readwyn-cli version gave no version")?
             .to_owned();
         let stop = ["host".to_owned(), "stop".to_owned()];
-        self.cli_answer(&stop, record, HOST_STOP_LIMIT)?;
+        self.cli_success(&stop, record, HOST_STOP_LIMIT)?;
         let saved = crate::home::Saved {
             build: build.clone(),
             system: std::env::consts::OS.to_owned(),
@@ -754,10 +756,9 @@ impl Runner<'_> {
             plan.injector.heal(r.desktop).map_err(machine)?;
             Ok(String::new())
         })?;
-        if self.desktop.running() {
+        if plan.fault.kind != FaultKind::K {
             self.phase(format!("fault {name}: quit"), record, &mut |r, _| {
-                r.send_quit()?;
-                r.wait_end(r.limits.start)
+                r.quit_if_running()
             })?;
         }
         self.phase(format!("fault {name}: start"), record, &mut |r, record| {
@@ -766,12 +767,9 @@ impl Runner<'_> {
         for step in &plan.fault.recover {
             self.run_step(step, record)?;
         }
-        if self.desktop.running() {
-            self.phase(format!("fault {name}: quit"), record, &mut |r, _| {
-                r.send_quit()?;
-                r.wait_end(r.limits.start)
-            })?;
-        }
+        self.phase(format!("fault {name}: quit"), record, &mut |r, _| {
+            r.quit_if_running()
+        })?;
         let mut checks: Vec<&Check> = journey.steps[..plan.index]
             .iter()
             .flat_map(|s| &s.checks)
@@ -868,7 +866,19 @@ impl Runner<'_> {
                 Ok(())
             }
         })?;
-        Ok(String::new())
+        match self.desktop.exit_status() {
+            Some(status) if !status.success() => {
+                Err(Stop::Fail(format!("the app ended with {status}")))
+            }
+            _ => Ok(String::new()),
+        }
+    }
+
+    fn quit_if_running(&mut self) -> Done<String> {
+        if self.desktop.running() {
+            self.send_quit()?;
+        }
+        self.wait_end(self.limits.start)
     }
 
     fn send_keys(&mut self, keys: &str, times: u32) -> Done<()> {
@@ -1232,8 +1242,7 @@ impl Runner<'_> {
         let args = self.cli_args(call)?;
         let started = Instant::now();
         loop {
-            let left = limit.saturating_sub(started.elapsed()).max(POLL);
-            let answer = self.cli_answer(&args, record, left)?;
+            let answer = self.cli_answer(&args, record, limit)?;
             match self.answer_holds(&answer, &call.expect) {
                 Ok(seen) => return Ok(seen),
                 Err(reason) if started.elapsed() >= limit => {

@@ -78,7 +78,7 @@ impl ReaderView {
     }
 
     fn refresh_voices(&mut self, cx: &mut Context<Self>) {
-        let language = self.model.doc.book.language.clone().unwrap_or_default();
+        let language = reader_listen::listening_language(&self.model.doc.book);
         self.call(
             cx,
             move |backend| backend.ready_voices(&language),
@@ -131,6 +131,14 @@ impl ReaderView {
         self.start_listening_at(chapter, offset, false, cx);
     }
 
+    fn start_after_download(&mut self, cx: &mut Context<Self>) {
+        self.model.listen.offer = None;
+        match self.model.listen.start_word {
+            Some((chapter, offset)) => self.start_listening_at(chapter, offset, true, cx),
+            None => self.start_listening(cx),
+        }
+    }
+
     /// With `word`, at the word of `offset`, else at the start of its sentence.
     fn start_listening_at(
         &mut self,
@@ -141,6 +149,7 @@ impl ReaderView {
     ) {
         self.model.listen.begin_open();
         self.model.listen.open = true;
+        self.model.listen.start_word = word.then_some((chapter, offset));
         self.model.listen.restart_follow();
         self.model.place.kept_heard = false;
         let request = reader_listen::request(
@@ -150,7 +159,7 @@ impl ReaderView {
             offset,
             word,
         );
-        let language = request.language.clone().unwrap_or_default();
+        let language = reader_listen::listening_language(&self.model.doc.book);
         let stopped = self.model.listen.begin_start();
         let stop = stopped.clone();
         self.call(
@@ -205,8 +214,7 @@ impl ReaderView {
             |view, pack, cx| {
                 let polled = view.model.listen.polls();
                 if view.model.listen.apply_offer_pack(pack) {
-                    view.model.listen.offer = None;
-                    view.start_listening(cx);
+                    view.start_after_download(cx);
                 } else if !polled {
                     view.poll_listening(cx);
                 }
@@ -376,20 +384,29 @@ impl ReaderView {
             return;
         };
         let paused = !self.model.listen.plays();
-        self.model.listen.restart_follow();
+        let seek = self.model.listen.begin_seek();
         self.model.place.kept_heard = false;
         let place = ryn_api::ReadingPosition {
             chapter: path,
             offset,
         };
         self.popovers.listen_menu = None;
-        self.call(
+        self.call_result(
             cx,
             move |backend| listen::listen_from(backend, place, paused),
-            |view, state, cx| {
-                if let Some(new) = view.model.listen.apply_state(state) {
-                    view.follow_voice(new, cx);
+            move |view, reply, cx| {
+                match reply {
+                    Ok(state) => {
+                        if let Some(new) = view.model.listen.apply_seek(seek, state) {
+                            view.follow_voice(new, cx);
+                        }
+                    }
+                    Err(error) => {
+                        view.model.listen.seek_failed(seek);
+                        view.show_failure(error);
+                    }
                 }
+                true
             },
         );
         cx.notify();
@@ -1143,10 +1160,8 @@ impl ReaderView {
 
     pub fn open_voice_picker(&mut self, cx: &mut Context<Self>) {
         self.popovers.listen_menu = None;
-        let book_language = self.model.doc.book.language.clone();
-        let Some(language) = self.model.listen.picker_language(book_language.as_deref()) else {
-            return;
-        };
+        let book_language = reader_listen::listening_language(&self.model.doc.book);
+        let language = self.model.listen.picker_language(&book_language);
         let backend = self.backend.clone();
         let theme = self.theme;
         let book = PickerBook {
@@ -1160,8 +1175,7 @@ impl ReaderView {
             if *event == PickerEvent::Closed {
                 view.popovers.voice_picker = None;
                 if view.model.listen.offer.is_some() && ready {
-                    view.model.listen.offer = None;
-                    view.start_listening(cx);
+                    view.start_after_download(cx);
                 } else {
                     view.refresh_offer(cx);
                 }

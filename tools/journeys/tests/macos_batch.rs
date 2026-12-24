@@ -317,3 +317,82 @@ fn the_release_of_a_hold_ends_while_a_stop_signals_the_group_in_rounds() {
         "{status}"
     );
 }
+
+fn run_build_in_a_stand_in_vm(dir: &Path, build: &str) -> (Option<i32>, String) {
+    let home = dir.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    ryn_test_rules::script::write(
+        &dir.join("dc-lease"),
+        "#!/bin/sh\n\
+         [ \"$1\" = run ] || exit 0\n\
+         while [ \"$1\" != -- ]; do shift; done\n\
+         shift\n\
+         exec env READWYN_VM=vm-1 \"$@\"\n",
+    );
+    ryn_test_rules::script::write(&dir.join("git"), "#!/bin/sh\nexit 0\n");
+    ryn_test_rules::script::write(
+        &dir.join("make-app"),
+        "#!/bin/sh\necho 'error[E0425]: cannot find value `x` in this scope' >&2\nexit 1\n",
+    );
+    ryn_test_rules::script::write(
+        &dir.join("orchard"),
+        &format!(
+            "#!/bin/sh\n\
+             case \"$4\" in\n\
+             *'tools/make-app --sandbox'*)\n\
+             \x20   tree=$(printf '%s' \"$4\" | sed -n 's/.*cd ~\\/\\([A-Za-z0-9._-]*\\).*/\\1/p' | head -n 1)\n\
+             \x20   mkdir -p '{home}'/\"$tree\"/tools\n\
+             \x20   cp '{dir}/make-app' '{home}'/\"$tree\"/tools/make-app\n\
+             \x20   {build} ;;\n\
+             *'ryn-disk: free'*) printf 'ryn-disk: free 999999999\\nryn-disk: end\\n' ;;\n\
+             esac\n",
+            home = home.display(),
+            dir = dir.display(),
+        ),
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_ryn-journeys"))
+        .args(["run", "macos", "first-books", "--repeat", "2"])
+        .env(
+            "PATH",
+            format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+        )
+        .env("STAND_IN_HOME", &home)
+        .output()
+        .unwrap();
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+    )
+}
+
+#[test]
+fn a_macos_build_that_fails_is_a_fail_with_the_error_and_a_lost_vm_is_not_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let (code, text) = run_build_in_a_stand_in_vm(
+        dir.path(),
+        "export HOME=\"$STAND_IN_HOME\"; exec sh -c \"$4\"",
+    );
+    assert_eq!(code, Some(1), "{text}");
+    let lines = ryn_land::journey::journey_lines(&text);
+    assert_eq!(lines.len(), 1, "{text}");
+    assert!(
+        lines[0].line.starts_with("build: FAIL first-books "),
+        "{text}"
+    );
+    assert!(
+        lines[0].error.iter().any(|l| l.contains("error[E0425]")),
+        "{text}"
+    );
+    let record = lines[0].record.as_deref().unwrap();
+    let kept = std::fs::read_to_string(Path::new(record).join("build-error.log")).unwrap();
+    assert!(kept.contains("error[E0425]"), "{kept}");
+
+    let dir = tempfile::tempdir().unwrap();
+    let (code, text) =
+        run_build_in_a_stand_in_vm(dir.path(), "echo 'the connection closed' >&2; exit 1");
+    assert_eq!(code, Some(2), "{text}");
+    assert!(
+        text.contains("first-books-1: NOT RUN first-books ("),
+        "{text}"
+    );
+}
