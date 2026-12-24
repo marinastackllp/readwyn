@@ -146,7 +146,7 @@ fn valid_code(code: &str) -> Result<()> {
         Ok(())
     } else {
         Err(format!(
-            "`{code}` is not a code: letters, digits, and dashes"
+            "`{code}` is not a code: 1 to 24 letters, digits, and dashes"
         ))
     }
 }
@@ -1243,6 +1243,9 @@ fn round_with(
     valid_code(round)?;
     let dir = folder(&base.repo).join("rounds").join(round);
     let codes = pending(&dir, round)?;
+    for code in &codes {
+        valid_code(code)?;
+    }
     println!("round {round}: {} strangers", codes.len());
     let mut running: Vec<std::thread::JoinHandle<()>> = Vec::new();
     'codes: for code in codes {
@@ -1257,7 +1260,6 @@ fn round_with(
             }
             std::thread::sleep(wait);
         }
-        valid_code(&code)?;
         let (leases, base, dir, round) =
             (leases.clone(), base.clone(), dir.clone(), round.to_owned());
         running.push(std::thread::spawn(move || {

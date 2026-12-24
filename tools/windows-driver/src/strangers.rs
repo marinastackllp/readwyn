@@ -76,7 +76,7 @@ fn valid_code(code: &str) -> Result<()> {
         Ok(())
     } else {
         Err(format!(
-            "`{code}` is not a code: letters, digits, and dashes"
+            "`{code}` is not a code: 1 to 24 letters, digits, and dashes"
         ))
     }
 }
