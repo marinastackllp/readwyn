@@ -251,32 +251,39 @@ impl LibraryWindow {
         head = head.child(div().flex_1());
         // "Remove" is in the tree also at rest, so that Shift-Tab from the next group reaches it.
         let terms = group.terms.len();
-        let remove = ui::button(("remove-words", index), Kind::Normal)
-            .size(Size::Small)
-            .label(state::remove_words_label(terms))
-            .build(t)
-            .a11y(gpui::A11y::labeled(
-                gpui::Role::Button,
-                view::state::remove_words_name(&group.headword, terms),
-            ))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                // The first click of a double click removed its group: the second one must not
-                // remove the group that took its place.
-                if ui::repeats(event) {
+        let removes = self.state.can_save();
+        let remove = removes.then(|| {
+            ui::button(("remove-words", index), Kind::Normal)
+                .size(Size::Small)
+                .label(state::remove_words_label(terms))
+                .build(t)
+                .a11y(gpui::A11y::labeled(
+                    gpui::Role::Button,
+                    view::state::remove_words_name(&group.headword, terms),
+                ))
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    // The first click of a double click removed its group: the second one must not
+                    // remove the group that took its place.
+                    if ui::repeats(event) {
+                        cx.stop_propagation();
+                        return;
+                    }
+                    if this.desk.hovered_word != Some(index)
+                        && this.desk.focused_word != Some(index)
+                    {
+                        return;
+                    }
                     cx.stop_propagation();
-                    return;
-                }
-                if this.desk.hovered_word != Some(index) && this.desk.focused_word != Some(index) {
-                    return;
-                }
-                cx.stop_propagation();
-                this.remove_word_group_in(index, window, cx)
-            }));
-        head = head.child(if hovered {
-            remove
-        } else {
-            remove.absolute().top_0().right_0().opacity(0.)
+                    this.remove_word_group_in(index, window, cx)
+                }))
         });
+        head = head.children(remove.map(|remove| {
+            if hovered {
+                remove
+            } else {
+                remove.absolute().top_0().right_0().opacity(0.)
+            }
+        }));
         if entry.is_some() {
             head = head.child(div().flex_none().child(icon(
                 if open {
@@ -354,7 +361,10 @@ impl LibraryWindow {
         if entry.is_some() {
             a11y = a11y.expanded(open);
         }
-        a11y = a11y.description(view::state::word_group_description(sense.as_deref(), terms));
+        let terms = removes.then_some(terms);
+        if let Some(said) = view::state::word_group_description(sense.as_deref(), terms) {
+            a11y = a11y.description(said);
+        }
         let target = self.notebook.word_target == Some(index);
         let row = div()
             .id(gpui::ElementId::NamedChild(

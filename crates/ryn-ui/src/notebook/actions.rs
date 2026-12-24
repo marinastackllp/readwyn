@@ -169,6 +169,9 @@ impl LibraryWindow {
         index: usize,
         cx: &mut Context<Self>,
     ) -> Option<RemoveWordsRequest> {
+        if !self.state.can_save() {
+            return None;
+        }
         let request = self.state.notebook.remove_words_request(index)?;
         if request.speaks {
             self.stop_word_speech(cx);

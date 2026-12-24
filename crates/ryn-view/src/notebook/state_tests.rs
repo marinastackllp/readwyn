@@ -517,11 +517,17 @@ fn another_view_ends_what_a_remove_said() {
 
 #[test]
 fn a_word_group_says_the_key_to_its_remove_button() {
-    assert_eq!(word_group_description(None, 1), "Tab goes to Remove.");
+    let said = |sense, removable| word_group_description(sense, removable);
+    assert_eq!(said(None, Some(1)).as_deref(), Some("Tab goes to Remove."));
     assert_eq!(
-        word_group_description(Some("Sad and alone."), 1),
-        "Sad and alone. Tab goes to Remove."
+        said(Some("Sad and alone."), Some(1)).as_deref(),
+        Some("Sad and alone. Tab goes to Remove.")
     );
+    assert_eq!(
+        said(Some("Sad and alone."), None).as_deref(),
+        Some("Sad and alone.")
+    );
+    assert_eq!(said(None, None), None);
 }
 
 #[test]

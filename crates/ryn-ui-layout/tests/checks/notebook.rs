@@ -643,6 +643,42 @@ fn after_remove_the_focus_goes_to_a_word_and_a_live_status_says_which_word_went(
 }
 
 #[test]
+fn a_guest_sees_the_words_and_no_remove() {
+    let removes = |level: Level| {
+        let mut cx = TestAppContext::single();
+        let mut fake = two_saved_words();
+        fake.connection = Connection {
+            target: ryn_api::server::Target::AnotherMac {
+                address: "192.168.1.20:7313".into(),
+            },
+            level: Some(level),
+            ..Connection::this_mac("Sid’s iMac")
+        };
+        let removed = fake.removed_words.clone();
+        let (view, vcx) = open_with(&mut cx, fake);
+        update(&view, vcx, |v, _, cx| {
+            v.go(Screen::Notebook, cx);
+            v.set_notebook_view(NotebookView::Words, cx);
+        });
+        settle(vcx);
+        assert!(key_to(vcx, "tab", "forlorn", 60), "Tab reaches forlorn");
+        let said = focused_node(vcx).and_then(|n| n.description().map(str::to_owned));
+        let nodes = tree(vcx);
+        let buttons = nodes
+            .values()
+            .filter(|n| n.role() == Role::Button && name(&nodes, n).starts_with("Remove"))
+            .count();
+        update(&view, vcx, |v, _, cx| v.remove_word_group(0, cx));
+        settle(vcx);
+        let removed = removed.lock().unwrap().len();
+        (buttons, said, removed)
+    };
+    assert_eq!(removes(Level::Guest), (0, None, 0));
+    let said = Some("Tab goes to Remove.".to_owned());
+    assert_eq!(removes(Level::Reading), (2, said, 1));
+}
+
+#[test]
 fn the_tab_my_words_counts_the_words_that_show() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_notebook(&mut cx, true);
