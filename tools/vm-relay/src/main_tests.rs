@@ -6,8 +6,9 @@ fn echo_through_relay(capture: Option<(PathBuf, usize)>) -> Vec<u8> {
     std::thread::spawn(move || {
         let (mut conn, _) = service.accept().unwrap();
         let mut buffer = [0u8; 5];
-        conn.read_exact(&mut buffer).unwrap();
-        conn.write_all(b"world").unwrap();
+        if conn.read_exact(&mut buffer).is_ok() {
+            conn.write_all(b"world").unwrap();
+        }
     });
     let front = TcpListener::bind("127.0.0.1:0").unwrap();
     let front_addr = front.local_addr().unwrap();
@@ -18,7 +19,15 @@ fn echo_through_relay(capture: Option<(PathBuf, usize)>) -> Vec<u8> {
     let mut client = TcpStream::connect(front_addr).unwrap();
     client.write_all(b"hello").unwrap();
     let mut answer = Vec::new();
-    client.read_to_end(&mut answer).unwrap();
+    if let Err(error) = client.read_to_end(&mut answer) {
+        assert!(
+            matches!(
+                error.kind(),
+                std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+            ),
+            "{error}"
+        );
+    }
     relay_thread.join().unwrap();
     answer
 }
@@ -44,4 +53,29 @@ fn a_capture_holds_the_bytes_of_each_direction() {
     let found = tls_check::check_folder(&dir).unwrap();
     assert_eq!(found.len(), 1);
     assert!(!found[0].1.passes());
+}
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("ryn-relay-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_connection_ends_at_a_failed_write_of_its_capture_and_does_not_pass() {
+    let dir = temp_dir("full");
+    std::os::unix::fs::symlink("/dev/full", dir.join("7-up.bin")).unwrap();
+    assert_eq!(echo_through_relay(Some((dir.clone(), 7))), b"");
+    let found = tls_check::check_folder(&dir).unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(!found[0].1.passes());
+    assert_eq!(check_tls(&dir), 1);
+}
+
+#[test]
+fn the_relay_forwards_nothing_of_a_connection_that_it_cannot_capture() {
+    let dir = temp_dir("missing").join("removed");
+    assert_eq!(echo_through_relay(Some((dir, 7))), b"");
 }

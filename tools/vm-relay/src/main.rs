@@ -72,12 +72,23 @@ fn check_tls(dir: &Path) -> i32 {
     status
 }
 
-fn capture_files(capture: Option<(PathBuf, usize)>) -> (Option<File>, Option<File>) {
+struct Copy {
+    file: File,
+    path: PathBuf,
+}
+
+fn capture_files(capture: Option<(PathBuf, usize)>) -> Result<[Option<Copy>; 2], String> {
     let Some((dir, n)) = capture else {
-        return (None, None);
+        return Ok([None, None]);
     };
-    let open = |side: &str| File::create(dir.join(format!("{n}-{side}.bin"))).ok();
-    (open("up"), open("down"))
+    let open = |side: &str| {
+        let path = dir.join(format!("{n}-{side}.bin"));
+        match File::create(&path) {
+            Ok(file) => Ok(Some(Copy { file, path })),
+            Err(error) => Err(format!("{}: {error}", path.display())),
+        }
+    };
+    Ok([open("up")?, open("down")?])
 }
 
 fn relay(client: TcpStream, (host, port): &(String, u16), capture: Option<(PathBuf, usize)>) {
@@ -100,21 +111,32 @@ fn relay(client: TcpStream, (host, port): &(String, u16), capture: Option<(PathB
     let (Ok(client_in), Ok(upstream_out)) = (client.try_clone(), upstream.try_clone()) else {
         return;
     };
-    let (up, down) = capture_files(capture);
+    let [up, down] = match capture_files(capture) {
+        Ok(copies) => copies,
+        Err(error) => {
+            let _ = client.shutdown(Shutdown::Both);
+            let _ = upstream.shutdown(Shutdown::Both);
+            println!("relay: capture {error}");
+            return;
+        }
+    };
     std::thread::spawn(move || pipe(client_in, upstream_out, up));
     pipe(upstream, client, down);
 }
 
-fn pipe(mut source: TcpStream, mut target: TcpStream, mut copy: Option<File>) {
+fn pipe(mut source: TcpStream, mut target: TcpStream, mut copy: Option<Copy>) {
+    let mut failed = None;
     let mut buffer = [0u8; 65536];
     loop {
         match source.read(&mut buffer) {
             Ok(0) | Err(_) => break,
             Ok(n) => {
-                if let Some(file) = &mut copy
-                    && file.write_all(&buffer[..n]).is_err()
+                if let Some(Copy { file, path }) = &mut copy
+                    && let Err(error) = file.write_all(&buffer[..n])
                 {
-                    copy = None;
+                    let marked = std::fs::rename(&*path, path.with_extension("cut"));
+                    failed = Some((path.clone(), error, marked));
+                    break;
                 }
                 if target.write_all(&buffer[..n]).is_err() {
                     break;
@@ -124,6 +146,12 @@ fn pipe(mut source: TcpStream, mut target: TcpStream, mut copy: Option<File>) {
     }
     let _ = source.shutdown(Shutdown::Both);
     let _ = target.shutdown(Shutdown::Both);
+    if let Some((path, error, marked)) = failed {
+        println!("relay: capture {}: {error}", path.display());
+        if let Err(error) = marked {
+            println!("relay: cannot rename {}: {error}", path.display());
+        }
+    }
 }
 
 #[cfg(test)]

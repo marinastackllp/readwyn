@@ -1,6 +1,7 @@
 //! TLS 1.3 sends one `change_cipher_spec` (20) in clear in its compatibility mode, so the check
 //! allows it.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::path::Path;
 
@@ -115,22 +116,38 @@ pub fn check(up: &[u8], down: &[u8]) -> Connection {
     found
 }
 
-pub fn check_folder(dir: &Path) -> std::io::Result<Vec<(String, Connection)>> {
-    let mut names: Vec<String> = std::fs::read_dir(dir)?
-        .flatten()
-        .filter_map(|e| {
-            e.file_name()
-                .to_str()?
-                .strip_suffix("-up.bin")
-                .map(str::to_owned)
-        })
-        .collect();
+pub fn captured_names(dir: &Path) -> std::io::Result<Vec<String>> {
+    let mut names = BTreeSet::new();
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str())
+            && let Some(name) = stem
+                .strip_suffix("-up")
+                .or_else(|| stem.strip_suffix("-down"))
+        {
+            names.insert(name.to_owned());
+        }
+    }
+    let mut names: Vec<String> = names.into_iter().collect();
     names.sort_by_key(|n| n.parse::<u64>().unwrap_or(u64::MAX));
+    Ok(names)
+}
+
+pub fn check_folder(dir: &Path) -> std::io::Result<Vec<(String, Connection)>> {
     let mut out = Vec::new();
-    for name in names {
-        let up = std::fs::read(dir.join(format!("{name}-up.bin")))?;
-        let down = std::fs::read(dir.join(format!("{name}-down.bin"))).unwrap_or_default();
-        out.push((name, check(&up, &down)));
+    for name in captured_names(dir)? {
+        let mut unread = Vec::new();
+        let mut read = |side: &str| {
+            let file = format!("{name}-{side}.bin");
+            std::fs::read(dir.join(&file)).unwrap_or_else(|error| {
+                unread.push(format!("{file}: {error}"));
+                Vec::new()
+            })
+        };
+        let (up, down) = (read("up"), read("down"));
+        let mut found = check(&up, &down);
+        found.problems.extend(unread);
+        out.push((name, found));
     }
     Ok(out)
 }
