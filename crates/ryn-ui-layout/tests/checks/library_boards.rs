@@ -238,6 +238,35 @@ fn a_kept_book_opens_offline_without_an_error() {
 }
 
 #[test]
+fn all_books_show_when_the_other_computer_goes_away_under_a_status_tab() {
+    let mut cx = TestAppContext::single();
+    let mut fake = books();
+    let connected = Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        ..Connection::this_mac("Sid’s iMac")
+    };
+    fake.connection = Connection {
+        state: LinkState::Unreachable,
+        ..connected.clone()
+    };
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| {
+        v.state.server.connection = connected;
+        let reading = StatusFilter::Is(ReadingStatus::CurrentlyReading);
+        v.state.library.set_status_tab(Some(reading));
+        v.state.library.rows.truncate(1);
+        v.load_server(cx);
+    });
+    settle(vcx);
+    let (away, books) =
+        view.read_with(vcx, |v, _| (v.state.unreachable(), v.state.visible_books()));
+    assert!(away);
+    assert_eq!(books, 2);
+}
+
+#[test]
 fn a_reload_keeps_the_book_screen_and_a_gone_book_leaves_it() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, books(), Appearance::default(), 1280., 800.);

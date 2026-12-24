@@ -1372,7 +1372,10 @@ impl LibraryWindow {
         let key = ryn_view::library::showing_spoken(&line, &labels);
         let spoken = ryn_view::library::showing_spoken_in_tab(
             &line,
-            self.state.library.chosen_status_tab(),
+            self.state
+                .library
+                .chosen_status_tab()
+                .filter(|_| !self.state.unreachable()),
             &labels,
         );
         // Before the rows answer the filters, the line has the old count, and a new smart shelf
