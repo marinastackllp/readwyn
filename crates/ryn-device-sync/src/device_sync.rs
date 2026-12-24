@@ -1163,6 +1163,7 @@ impl BookPlanner<'_> {
                             capture: captured.get(&id).cloned(),
                         },
                     );
+                    self.mark_newer(current.modified.or(current.created), annotation.modified);
                 }
                 (SyncDirection::FromDevice, Change::OnlyOnTarget { id }) => {
                     let current = by_id[id.as_str()];
@@ -1278,6 +1279,10 @@ impl BookPlanner<'_> {
                                 modified: annotation.modified.or(annotation.created),
                             },
                         },
+                    );
+                    self.mark_newer(
+                        on_device.modified,
+                        annotation.modified.or(annotation.created),
                     );
                 }
                 // The Kobo changes `DateModified` only with the note or the colour, which an update
