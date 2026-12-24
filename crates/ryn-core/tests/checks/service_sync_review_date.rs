@@ -40,7 +40,7 @@ fn the_book_says_if_its_review_is_the_same_on_goodreads() {
     let env = synced_with_a_review();
     let same = || {
         let book = env.core.book(&env.lib, PIRANESI).unwrap();
-        book.service_reviews[0].same
+        book.service_reviews[0].unchanged_here
     };
     assert!(same());
     env.clock.advance(3600);

@@ -2045,12 +2045,12 @@ impl Cache {
                     name: service.clone(),
                     service,
                     updated: Timestamp(r.get(1)?),
-                    same: false,
+                    unchanged_here: false,
                 })
             })?;
             let mut reviews = rows.collect::<Result<Vec<_>, _>>()?;
             for on_service in &mut reviews {
-                on_service.same = self
+                on_service.unchanged_here = self
                     .service_base(book, &on_service.service)?
                     .is_some_and(|b| {
                         same_review(b.state.review.as_deref(), review.as_deref())

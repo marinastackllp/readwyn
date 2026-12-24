@@ -264,8 +264,7 @@ impl DeviceSync<'_> {
         let mut writes = None;
         loop {
             match mtp.eject(mount) {
-                // The device still takes a write that the app gave up at the time limit of a call.
-                // Each eject waits for that limit itself, so this loop does not spin.
+                // Each eject waits for the time limit of a call, so this loop does not spin.
                 Err(MtpError::Busy) => {
                     writes.get_or_insert_with(|| ryn_device::facts::begin_write(mount));
                 }
