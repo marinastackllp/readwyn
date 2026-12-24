@@ -263,7 +263,7 @@ pub(crate) fn candidates(store: &Store, service: &dyn SyncService) -> ApiResult<
 pub(crate) enum ReviewOnService {
     None,
     At(Timestamp),
-    /// With the last change of the whole entry of the book: a date only if none is stored.
+    /// The time is of the whole entry: it dates the review only if no date is stored.
     Unchanged(Timestamp),
     Sent,
 }

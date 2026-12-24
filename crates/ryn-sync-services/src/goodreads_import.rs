@@ -274,7 +274,6 @@ fn shown(state: &BookState) -> ServiceBookState {
     }
 }
 
-/// A sync gives only the first 300 characters of a review.
 fn is_start_of_review(review: Option<&str>, row: &ExportBook) -> bool {
     let count = |text: &str| text.chars().filter(|c| !c.is_whitespace()).count();
     let long = |text: &str| row.review_start.is_some_and(|start| count(text) >= start);
