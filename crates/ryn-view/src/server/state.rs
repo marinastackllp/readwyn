@@ -471,7 +471,7 @@ impl ViewState {
     pub fn queued_files(&self, files: Vec<PathBuf>) -> QueuedFiles {
         if files.is_empty() {
             QueuedFiles::NoFile
-        } else if self.library.loaded {
+        } else if self.library.first_list_came {
             QueuedFiles::Open(files)
         } else {
             QueuedFiles::Wait(files.iter().map(|path| ryn_api::file_url(path)).collect())

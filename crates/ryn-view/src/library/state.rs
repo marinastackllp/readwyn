@@ -238,6 +238,9 @@ pub struct LibraryState {
     pub library_books: HashMap<LibraryId, u32>,
     pub library_had_books: HashSet<LibraryId>,
     pub loaded: bool,
+    /// Unlike `loaded`, a switch of the library keeps it: files and links from outside wait only
+    /// for the first list of the window.
+    pub first_list_came: bool,
     pub offline: BTreeSet<BookId>,
     pub extras: LibraryExtras,
     pub lists_asked: Asks,
@@ -308,6 +311,7 @@ impl Default for LibraryState {
             library_books: HashMap::new(),
             library_had_books: HashSet::new(),
             loaded: false,
+            first_list_came: false,
             offline: BTreeSet::new(),
             extras: LibraryExtras::default(),
             lists_asked: Asks::default(),
@@ -985,6 +989,7 @@ impl ViewState {
         }
         if self.library.current.is_none() {
             self.library.loaded = true;
+            self.library.first_list_came = true;
         }
         LibraryLoads {
             device_contents: true,

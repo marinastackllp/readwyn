@@ -218,6 +218,8 @@ impl ViewState {
             self.library.rows.clear();
             self.library.rows_version += 1;
             self.library.facets = Facets::default();
+            self.library.query_facets = None;
+            self.library.loaded = false;
             self.book.selected = None;
             self.book.detail = None;
             self.book.device_files = Default::default();
@@ -565,6 +567,7 @@ impl ViewState {
         self.library.rows_version += 1;
         self.library.facets = facets;
         self.library.loaded = true;
+        self.library.first_list_came = true;
     }
 
     pub fn visible_rows(&self) -> Vec<&BookRow> {

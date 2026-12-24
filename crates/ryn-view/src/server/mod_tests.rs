@@ -571,7 +571,7 @@ fn a_file_waits_in_the_queue_until_the_libraries_are_loaded() {
             "file:///b/Two.epub".to_owned()
         ])
     );
-    state.library.loaded = true;
+    state.set_rows(Vec::new(), ryn_api::Facets::default());
     assert_eq!(state.queued_files(Vec::new()), QueuedFiles::NoFile);
     assert_eq!(state.queued_files(files.clone()), QueuedFiles::Open(files));
 }

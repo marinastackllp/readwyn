@@ -2111,6 +2111,45 @@ fn an_empty_library_shows_the_welcome() {
 }
 
 #[test]
+fn a_library_whose_list_failed_after_a_switch_does_not_show_as_empty() {
+    let library = |id: &str| LibraryInfo {
+        id: LibraryId(id.into()),
+        name: id.into(),
+        data_folder: PathBuf::from("/l"),
+    };
+    let work = LibraryId("work".into());
+    let mut state = ViewState::default();
+    state.set_libraries(vec![library("home"), library("work")]);
+    let one = Facets {
+        total: 1,
+        ..Facets::default()
+    };
+    state.set_rows(vec![row(1)], one.clone());
+    state.library.query_facets = Some(one);
+    state.library.library_books.insert(work.clone(), 412);
+
+    state.select_library(work.clone());
+    state.finish_call(
+        false,
+        Err::<(), _>(ryn_api::ApiError::new(
+            ryn_api::ErrorKind::Other,
+            "The folder is gone.",
+        )),
+    );
+
+    assert!(!state.shows_welcome());
+    assert_eq!(state.library.library_line(&work), "412 books");
+    assert_eq!(state.switcher_line(), "");
+    assert_eq!(state.status_tab_shown_count(None), None);
+    let file = PathBuf::from("/b/One.epub");
+    assert_eq!(
+        state.queued_files(vec![file.clone()]),
+        crate::server::state::QueuedFiles::Open(vec![file]),
+        "a file from outside still opens"
+    );
+}
+
+#[test]
 fn the_library_of_an_away_device_shows_all_or_the_books_offline() {
     let mut state = ViewState::default();
     let rows = vec![row(1), row(2), row(3)];
