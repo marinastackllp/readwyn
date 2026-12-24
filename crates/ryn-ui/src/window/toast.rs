@@ -312,7 +312,7 @@ impl LibraryWindow {
             cx.background_executor().timer(MESSAGE_SHOWN_FOR).await;
             let _ = this.update(cx, |view, cx| {
                 if view.desk.message_seq == seq {
-                    if view.desk.toast_hovered || view.desk.toast_focused.get() {
+                    if view.desk.toast_hovered.get() || view.desk.toast_focused.get() {
                         view.hide_message_later(seq, cx);
                     } else {
                         view.dismiss_message(cx);
@@ -635,12 +635,17 @@ impl LibraryWindow {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        let ryn_view::state::Toast {
+        let Some(ryn_view::state::Toast {
             text,
             error,
             busy,
             checked,
-        } = self.state.toast()?;
+        }) = self.state.toast()
+        else {
+            // An element that leaves the screen gets no event when the pointer goes.
+            self.desk.toast_hovered.set(false);
+            return None;
+        };
         let (text, meter) = self.add_progress_parts(t, busy, text);
         self.desk
             .toast_focused
@@ -722,7 +727,7 @@ impl LibraryWindow {
                 .track_focus(&self.focus.toast)
                 .no_tab()
                 .on_hover(cx.listener(|this, hovered: &bool, _, _| {
-                    this.desk.toast_hovered = *hovered;
+                    this.desk.toast_hovered.set(*hovered);
                 }))
                 .a11y(spoken)
                 .flex_row()

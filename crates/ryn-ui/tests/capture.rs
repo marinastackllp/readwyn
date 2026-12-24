@@ -1169,7 +1169,7 @@ fn settle_pointer(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, screen
     });
     let toast = holds_toast(screen);
     let _ = window.update(cx, |view, _, cx| {
-        view.desk.toast_hovered = toast;
+        view.desk.toast_hovered.set(toast);
         cx.notify();
     });
 }

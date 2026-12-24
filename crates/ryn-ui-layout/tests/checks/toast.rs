@@ -1,10 +1,11 @@
 use crate::common;
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use common::*;
-use gpui::TestAppContext;
 use gpui::accesskit::Role;
+use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::state::Screen;
@@ -234,4 +235,60 @@ fn the_toast_of_a_send_that_copied_nothing_has_no_check() {
         ..Default::default()
     });
     assert!(check.is_none(), "{check:?}");
+}
+
+fn a_library_that_takes_books() -> Fake {
+    let fake = two_books();
+    *fake.add_answer.lock().unwrap() = Some(Ok(AddReport {
+        added: vec![BookId(1)],
+        ..AddReport::default()
+    }));
+    fake
+}
+
+fn add_a_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| {
+        v.add_files(LibraryId("home".into()), vec!["/books/a.epub".into()], cx)
+    });
+    assert!(message(view, vcx).is_some(), "the toast of the add");
+}
+
+fn message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
+    view.read_with(vcx, |v, _| v.state.notices.message.clone())
+}
+
+fn wait(vcx: &mut VisualTestContext, seconds: u64) {
+    vcx.executor().advance_clock(Duration::from_secs(seconds));
+    settle(vcx);
+}
+
+#[test]
+fn a_toast_goes_by_itself_after_a_click_dismissed_the_one_before() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, a_library_that_takes_books());
+    let sort = view.read_with(vcx, |v, _| v.state.library.query.sort);
+    assert_ne!(sort, SortKey::DateAdded);
+    add_a_book(&view, vcx);
+    let dismiss = bounds(vcx, "toast-dismiss").center();
+    vcx.simulate_mouse_move(dismiss, None, Modifiers::none());
+    settle(vcx);
+    wait(vcx, 6);
+    assert!(
+        message(&view, vcx).is_some(),
+        "the toast stays under the pointer"
+    );
+    vcx.simulate_click(dismiss, Modifiers::none());
+    settle(vcx);
+    assert_eq!(message(&view, vcx), None);
+    vcx.simulate_mouse_move(point(px(2.), px(2.)), None, Modifiers::none());
+    settle(vcx);
+    update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+    add_a_book(&view, vcx);
+    wait(vcx, 6);
+    assert_eq!(message(&view, vcx), None, "the toast goes by itself");
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.library.query.sort),
+        sort,
+        "the sort of the user is back"
+    );
 }
