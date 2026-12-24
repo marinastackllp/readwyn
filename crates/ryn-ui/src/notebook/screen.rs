@@ -486,20 +486,25 @@ impl LibraryWindow {
             cx,
             move |backend| actions::export_notebook_book(backend, &request),
             |this, export, cx| {
-                let folder = crate::start_folder::chooser_start_folder(
-                    crate::start_folder::Chooser::Export,
-                    this.notebook.last_export.as_deref(),
+                let last = this.notebook.last_export.clone();
+                let opens = |view: &mut Self, folder: &std::path::Path, cx: &mut Context<Self>| {
+                    view.say_in_highlights(super::export::chooser_opens(folder), cx);
+                };
+                super::export::save_export(
+                    export,
+                    last,
+                    cx,
+                    opens,
+                    |view, saved, cx| match saved {
+                        Ok(saved) => {
+                            view.notebook.last_export = saved.folder;
+                            view.info(ryn_view::notebook::exported_text(&saved.path), cx);
+                            view.desk.exported = Some((view.desk.message_seq, saved.path));
+                            view.say_in_highlights(saved.said, cx);
+                        }
+                        Err(message) => view.error(message, cx),
+                    },
                 );
-                this.say_in_highlights(super::export::chooser_opens(&folder), cx);
-                super::export::save_export(export, &folder, cx, |view, saved, cx| match saved {
-                    Ok(saved) => {
-                        view.notebook.last_export = saved.folder;
-                        view.info(ryn_view::notebook::exported_text(&saved.path), cx);
-                        view.desk.exported = Some((view.desk.message_seq, saved.path));
-                        view.say_in_highlights(saved.said, cx);
-                    }
-                    Err(message) => view.error(message, cx),
-                });
             },
         );
     }

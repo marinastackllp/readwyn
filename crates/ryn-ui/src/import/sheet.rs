@@ -191,13 +191,22 @@ impl LibraryWindow {
             sheet.form.left_for_chooser = true;
             cx.notify();
         }
-        let default = ryn_view::import::actions::default_calibre_library(self.backend.as_ref());
+        let backend = self.backend.clone();
+        let default = move || {
+            vec![ryn_view::import::actions::default_calibre_library(
+                backend.as_ref(),
+            )]
+        };
+        crate::start_folder::in_first_folder(default, cx, Self::choose_import_folder_in);
+    }
+
+    fn choose_import_folder_in(&mut self, default: Option<PathBuf>, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
             prompt: Some(ryn_text::text!("import-choose-prompt").into()),
-            directory: default.is_dir().then_some(default),
+            directory: default,
         });
         self.when_chosen(paths, cx, |view, mut folders, cx| {
             let Some(folder) = folders.pop() else { return };

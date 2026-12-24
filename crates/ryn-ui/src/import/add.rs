@@ -12,21 +12,24 @@ impl LibraryWindow {
             return;
         };
         self.say_chooser_opens(cx);
-        let folder = crate::start_folder::chooser_start_folder(
+        crate::start_folder::in_start_folder(
             crate::start_folder::Chooser::Books,
             self.desk.books_folder.as_deref(),
+            cx,
+            |view, folder, cx| {
+                let paths = cx.prompt_for_paths(PathPromptOptions {
+                    files: true,
+                    directories: false,
+                    multiple: true,
+                    prompt: Some(ryn_text::text!("import-add-prompt").into()),
+                    directory: Some(folder),
+                });
+                view.when_chosen(paths, cx, move |view, files, cx| {
+                    view.desk.books_folder = crate::start_folder::folder_of(&files);
+                    view.add_files(library, files, cx)
+                });
+            },
         );
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: Some(ryn_text::text!("import-add-prompt").into()),
-            directory: Some(folder),
-        });
-        self.when_chosen(paths, cx, move |view, files, cx| {
-            view.desk.books_folder = crate::start_folder::folder_of(&files);
-            view.add_files(library, files, cx)
-        });
     }
 
     pub fn add_files(&mut self, library: LibraryId, files: Vec<PathBuf>, cx: &mut Context<Self>) {

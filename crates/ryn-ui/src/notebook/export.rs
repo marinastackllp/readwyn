@@ -4,6 +4,8 @@ use gpui::Context;
 use ryn_api::HighlightExport;
 use ryn_view::notebook as view;
 
+use crate::start_folder::{Chooser, in_start_folder};
+
 pub(crate) struct Saved {
     pub(crate) said: String,
     pub(crate) folder: Option<PathBuf>,
@@ -22,6 +24,19 @@ pub(crate) fn chooser_opens(folder: &Path) -> String {
 }
 
 pub(crate) fn save_export<V: 'static>(
+    export: HighlightExport,
+    last: Option<PathBuf>,
+    cx: &mut Context<V>,
+    opens: impl FnOnce(&mut V, &Path, &mut Context<V>) + 'static,
+    done: impl FnOnce(&mut V, Result<Saved, String>, &mut Context<V>) + 'static,
+) {
+    in_start_folder(Chooser::Export, last.as_deref(), cx, |view, folder, cx| {
+        opens(view, &folder, cx);
+        save_export_in(export, &folder, cx, done);
+    });
+}
+
+fn save_export_in<V: 'static>(
     export: HighlightExport,
     folder: &Path,
     cx: &mut Context<V>,

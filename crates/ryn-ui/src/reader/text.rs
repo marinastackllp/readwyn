@@ -125,10 +125,15 @@ impl ReaderView {
     fn pick_font_files(&mut self, cx: &mut Context<Self>) {
         self.model.doc.clear_font_error();
         cx.notify();
-        let folder = crate::start_folder::chooser_start_folder(
+        crate::start_folder::in_start_folder(
             crate::start_folder::Chooser::Fonts,
             self.panels.fonts_folder.as_deref(),
+            cx,
+            |_, folder, cx| Self::choose_font_files(folder, cx),
         );
+    }
+
+    fn choose_font_files(folder: PathBuf, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,

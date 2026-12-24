@@ -1,8 +1,38 @@
 //! On Linux, without a start folder that exists, GTK opens the chooser on an empty view of the
 //! recent files.
 
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::FutureExt as _;
+use futures::channel::oneshot;
+use futures::future::BoxFuture;
+use gpui::{AsyncApp, Context, FutureExt as _, Global};
+use parking_lot::Mutex;
+
+const FOLDER_ANSWERS_WITHIN: Duration = Duration::from_secs(1);
+
+struct FolderChecks {
+    is_dir: fn(PathBuf) -> BoxFuture<'static, bool>,
+    /// Not asked again: each check of a folder whose computer is away holds a thread of the pool.
+    waiting: Arc<Mutex<HashSet<PathBuf>>>,
+    asked: u64,
+}
+
+impl Default for FolderChecks {
+    fn default() -> FolderChecks {
+        FolderChecks {
+            is_dir: |folder| async move { folder.is_dir() }.boxed(),
+            waiting: Arc::default(),
+            asked: 0,
+        }
+    }
+}
+
+impl Global for FolderChecks {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Chooser {
@@ -49,29 +79,80 @@ impl Chooser {
     }
 }
 
-pub(crate) fn chooser_start_folder(chooser: Chooser, last: Option<&Path>) -> PathBuf {
-    let env = |name: &str| std::env::var_os(name);
-    let user_dirs = user_dirs_file(&env).and_then(|file| std::fs::read_to_string(file).ok());
-    start_folder(chooser, last, &env, user_dirs.as_deref(), &|folder| {
-        folder.is_dir()
+pub(crate) fn in_start_folder<V: 'static>(
+    chooser: Chooser,
+    last: Option<&Path>,
+    cx: &mut Context<V>,
+    then: impl FnOnce(&mut V, PathBuf, &mut Context<V>) + 'static,
+) {
+    let last = last.map(Path::to_path_buf);
+    let folders = move || {
+        let env = |name: &str| std::env::var_os(name);
+        let user_dirs = user_dirs_file(&env).and_then(|file| std::fs::read_to_string(file).ok());
+        candidates(chooser, last.as_deref(), &env, user_dirs.as_deref())
+    };
+    in_first_folder(folders, cx, |view, folder, cx| {
+        then(view, folder.unwrap_or_default(), cx)
+    });
+}
+
+pub(crate) fn in_first_folder<V: 'static>(
+    folders: impl FnOnce() -> Vec<PathBuf> + Send + 'static,
+    cx: &mut Context<V>,
+    then: impl FnOnce(&mut V, Option<PathBuf>, &mut Context<V>) + 'static,
+) {
+    let checks = cx.default_global::<FolderChecks>();
+    checks.asked += 1;
+    let asked = checks.asked;
+    cx.spawn(async move |this, cx| {
+        let folders = cx
+            .background_executor()
+            .spawn(async move { folders() })
+            .await;
+        let mut first = None;
+        for folder in folders {
+            if answers(&folder, cx).await {
+                first = Some(folder);
+                break;
+            }
+        }
+        let _ = this.update(cx, |view, cx| {
+            // A second click during the wait opens no second chooser.
+            if cx.global::<FolderChecks>().asked == asked {
+                then(view, first, cx);
+            }
+        });
     })
+    .detach();
+}
+
+async fn answers(folder: &Path, cx: &mut AsyncApp) -> bool {
+    let Ok((is_dir, waiting)) =
+        cx.read_global(|checks: &FolderChecks, _| (checks.is_dir, checks.waiting.clone()))
+    else {
+        return false;
+    };
+    if !waiting.lock().insert(folder.to_path_buf()) {
+        return false;
+    }
+    let (send, answer) = oneshot::channel();
+    let asked = folder.to_path_buf();
+    let executor = cx.background_executor().clone();
+    executor
+        .spawn(async move {
+            let found = is_dir(asked.clone()).await;
+            waiting.lock().remove(&asked);
+            let _ = send.send(found);
+        })
+        .detach();
+    matches!(
+        answer.with_timeout(FOLDER_ANSWERS_WITHIN, &executor).await,
+        Ok(Ok(true))
+    )
 }
 
 pub(crate) fn folder_of(files: &[PathBuf]) -> Option<PathBuf> {
     files.first()?.parent().map(Path::to_path_buf)
-}
-
-pub(crate) fn start_folder(
-    chooser: Chooser,
-    last: Option<&Path>,
-    env: &dyn Fn(&str) -> Option<OsString>,
-    user_dirs: Option<&str>,
-    is_dir: &dyn Fn(&Path) -> bool,
-) -> PathBuf {
-    candidates(chooser, last, env, user_dirs)
-        .into_iter()
-        .find(|folder| is_dir(folder))
-        .unwrap_or_default()
 }
 
 fn candidates(

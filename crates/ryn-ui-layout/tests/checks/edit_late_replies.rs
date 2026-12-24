@@ -92,10 +92,8 @@ fn an_image_chosen_for_a_closed_sheet_does_not_change_the_sheet_of_the_next_book
     let sources = fake.cover_sources.clone();
     let (view, vcx) = open_page(&mut cx, fake);
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-    update(&view, vcx, |v, _, cx| {
-        v.choose_cover(cx);
-        v.choose_spine(cx);
-    });
+    update(&view, vcx, |v, _, cx| v.choose_cover(cx));
+    update(&view, vcx, |v, _, cx| v.choose_spine(cx));
     let first = view.read_with(vcx, |v, _| v.edit_form().unwrap().book);
 
     update(&view, vcx, |v, window, cx| v.close_edit(window, cx));

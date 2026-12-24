@@ -2,7 +2,7 @@ use gpui::ClipboardEntry;
 use ryn_api::{CoverSource, SpineSource};
 use ryn_text::text;
 
-use crate::start_folder::{Chooser, chooser_start_folder, folder_of};
+use crate::start_folder::{Chooser, folder_of, in_start_folder};
 use crate::window::prelude::*;
 
 impl LibraryWindow {
@@ -39,21 +39,23 @@ impl LibraryWindow {
             return;
         };
         self.desk.menu = None;
-        let folder = chooser_start_folder(Chooser::Images, self.desk.images_folder.as_deref());
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(text!("edit-choose-prompt").into()),
-            directory: Some(folder),
-        });
-        self.when_chosen(paths, cx, move |view, mut files, cx| {
-            let folder = folder_of(&files);
-            let Some(file) = files.pop() else { return };
-            view.desk.images_folder = folder;
-            if view.edit_that_asked(&sheet).is_some() {
-                then(view, file, cx);
-            }
+        let last = self.desk.images_folder.clone();
+        in_start_folder(Chooser::Images, last.as_deref(), cx, |view, folder, cx| {
+            let paths = cx.prompt_for_paths(PathPromptOptions {
+                files: true,
+                directories: false,
+                multiple: false,
+                prompt: Some(text!("edit-choose-prompt").into()),
+                directory: Some(folder),
+            });
+            view.when_chosen(paths, cx, move |view, mut files, cx| {
+                let folder = folder_of(&files);
+                let Some(file) = files.pop() else { return };
+                view.desk.images_folder = folder;
+                if view.edit_that_asked(&sheet).is_some() {
+                    then(view, file, cx);
+                }
+            });
         });
         cx.notify();
     }
