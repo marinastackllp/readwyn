@@ -111,7 +111,7 @@ impl LibraryWindow {
                 apply: "sync-apply",
                 summary: view::ticked_summary(checked, dialog.change_count()),
                 apply_label: state::apply_label(checked),
-                ticked: if dialog.reads_tab() { 0 } else { checked },
+                ticked: if dialog.waits_for_read() { 0 } else { checked },
             },
             cx.listener(|this, _: &ClickEvent, window, cx| this.close_sync(window, cx)),
             cx.listener(|this, _: &ClickEvent, window, cx| this.apply_sync(window, cx)),
