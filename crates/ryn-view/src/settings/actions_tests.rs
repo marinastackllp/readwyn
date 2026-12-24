@@ -18,7 +18,7 @@ fn the_stored_appearance_comes_from_the_backend() {
         accent: Accent::Mint,
         ..Appearance::default()
     };
-    assert_eq!(stored_appearance(&Stored(Some(dark))), dark);
+    assert_eq!(AppearanceStore::default().read(&Stored(Some(dark))), dark);
 }
 
 #[derive(Default)]
@@ -44,7 +44,10 @@ fn a_confirmed_reset_resets_its_file() {
 
 #[test]
 fn a_failed_read_gives_the_default_appearance() {
-    assert_eq!(stored_appearance(&Stored(None)), Appearance::default());
+    assert_eq!(
+        AppearanceStore::default().read(&Stored(None)),
+        Appearance::default()
+    );
 }
 
 struct Fonts(StoredFonts);

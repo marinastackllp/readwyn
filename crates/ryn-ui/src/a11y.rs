@@ -116,8 +116,9 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
     crate::shared::publish(crate::shared::Change::Appearance(appearance), cx);
     if let Some(backend) = crate::shared::backend(cx) {
         let turn = crate::shared::store_orders(cx).appearance.next();
+        let store = crate::shared::appearance_store(cx);
         crate::background::send(&backend, cx, move |backend| {
-            turn.store(|| ryn_view::settings::actions::set_appearance(backend, appearance))
+            turn.store(|| store.set(backend, appearance))
         });
     }
 }
