@@ -1058,6 +1058,25 @@ fn show_in_library_shows_the_books_of_that_shelf_alone() {
 }
 
 #[test]
+fn show_in_library_shows_also_the_books_that_are_not_on_the_e_reader() {
+    let mut state = ViewState::default();
+    state.library.rows = [1, 2]
+        .map(|id| ryn_api::BookRow {
+            id: BookId(id),
+            ..middlemarch().row
+        })
+        .into();
+    state.sync.device_contents = Some(ryn_api::DeviceContents {
+        in_library: vec![BookId(1)],
+        ..Default::default()
+    });
+    state.sync.only_on_device = true;
+    assert_eq!(state.visible_rows().len(), 1);
+    state.show_in_library(FacetKind::Shelf, "owned");
+    assert_eq!(state.visible_rows().len(), 2);
+}
+
+#[test]
 fn a_send_that_failed_has_one_full_stop_after_its_reason() {
     let mut state = ViewState::default();
     let mut gone = ryn_api::SendReport::default();

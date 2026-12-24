@@ -847,6 +847,7 @@ impl ViewState {
 
     pub fn show_in_library(&mut self, kind: FacetKind, value: &str) {
         self.library.clear_filters();
+        self.sync.only_on_device = false;
         if !self.library.facet_active(kind, value) {
             self.library.toggle_facet(kind, value);
         }
