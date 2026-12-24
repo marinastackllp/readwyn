@@ -8186,6 +8186,7 @@ dependencies = [
  "parking_lot",
  "png 0.18.1",
  "pollster",
+ "ryn-api",
  "ryn-parse",
  "ryn-test-rules",
  "ryn-text",

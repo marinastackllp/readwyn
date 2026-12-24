@@ -402,10 +402,7 @@ impl BakedData {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        // A reader never sees half a file.
-        let tmp = path.with_extension(format!("tmp{}", std::process::id()));
-        std::fs::write(&tmp, &bytes)?;
-        std::fs::rename(&tmp, path)
+        ryn_api::fs_temp::replace_without_sync(path, &bytes)
     }
 
     pub fn load(path: &Path) -> Option<BakedData> {

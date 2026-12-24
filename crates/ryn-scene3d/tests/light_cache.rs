@@ -67,7 +67,6 @@ fn pruning_keeps_the_newest_cache_files_only() {
         f.set_modified(now - Duration::from_secs(100 - i * 10))
             .unwrap();
     }
-    fs::write(dir.join("light-0.tmp4242"), b"x").unwrap();
     fs::write(dir.join("notes.txt"), b"x").unwrap();
     prune(&dir, KEEP);
     let mut left: Vec<String> = fs::read_dir(&dir)
@@ -78,7 +77,6 @@ fn pruning_keeps_the_newest_cache_files_only() {
     assert_eq!(
         left,
         vec![
-            "light-0.tmp4242".to_string(),
             format!("light-{:032x}.bin", 3),
             format!("light-{:032x}.bin", 4),
             "notes.txt".to_string(),
@@ -86,5 +84,22 @@ fn pruning_keeps_the_newest_cache_files_only() {
     );
     assert_eq!(KEEP, 2);
     prune(&dir.join("missing"), KEEP);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn pruning_removes_the_temporary_files_of_stopped_processes_only() {
+    let dir = temp("prune-temporary");
+    let stopped = format!(".light-{:032x}.bin.99999999-1a.tmp", 1);
+    let running = ryn_api::fs_temp::temporary_name(&format!("light-{:032x}.bin", 2));
+    for name in [&stopped, &running] {
+        fs::write(dir.join(name), b"x").unwrap();
+    }
+    prune(&dir, KEEP);
+    let left: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(left, [running]);
     fs::remove_dir_all(&dir).unwrap();
 }
