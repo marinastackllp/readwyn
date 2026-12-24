@@ -86,27 +86,18 @@ pub fn open_shown(urls: &[String]) {
 }
 
 pub fn launch_app(_bundle: &Path, urls: &[String]) {
-    launch_binary(urls);
+    super::wait_for_the_end(launch_binary(urls));
 }
 
 /// In a process group of its own, so that the app keeps running if this process stops.
-pub fn launch_binary(urls: &[String]) {
+pub fn launch_binary(urls: &[String]) -> std::io::Result<std::process::Child> {
     use std::os::unix::process::CommandExt;
-    let Ok(exe) = std::env::current_exe() else {
-        return;
-    };
-    let mut command = std::process::Command::new(executable(&exe));
+    let mut command = std::process::Command::new(executable(&std::env::current_exe()?));
     for url in urls {
         command.arg("--open").arg(url);
     }
     command.stdin(std::process::Stdio::null()).process_group(0);
-    match command.spawn() {
-        // Without the wait, the app leaves a zombie.
-        Ok(mut child) => {
-            std::thread::spawn(move || child.wait());
-        }
-        Err(error) => eprintln!("Readwyn could not start: {error}"),
-    }
+    command.spawn()
 }
 
 static TRAY: Mutex<Option<ksni::blocking::Handle<ReadwynTray>>> = Mutex::new(None);

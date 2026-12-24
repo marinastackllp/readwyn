@@ -44,13 +44,12 @@ fn start_arguments(urls: &[String], sandboxed: bool) -> &[String] {
 }
 
 fn open_app_at(urls: &[String], starts_at: bool) {
-    if platform::activate_app() || launched_lately() {
+    if !starts_app(platform::activate_app()) {
         if let Some(state) = STATE.get() {
             state.server.request_show_all(urls);
         }
         return;
     }
-    *LAUNCHED.lock() = Some(Instant::now());
     let urls = if starts_at { urls } else { &[] };
     let sandboxed = ryn_core::access::sandboxed();
     if sandboxed && let Some(state) = STATE.get() {
@@ -59,8 +58,31 @@ fn open_app_at(urls: &[String], starts_at: bool) {
     let arguments = start_arguments(urls, sandboxed);
     match app_bundle() {
         Some(bundle) => platform::launch_app(&bundle, arguments),
-        None => platform::launch_binary(arguments),
+        None => {
+            wait_for_the_end(platform::launch_binary(arguments));
+        }
     }
+}
+
+fn wait_for_the_end(
+    started: std::io::Result<std::process::Child>,
+) -> Option<std::thread::JoinHandle<()>> {
+    let mut app = match started {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("Readwyn could not start: {error}");
+            app_ended(Duration::ZERO);
+            return None;
+        }
+    };
+    let start = Instant::now();
+    std::thread::Builder::new()
+        .name("readwyn-app-end".into())
+        .spawn(move || {
+            let _ = app.wait();
+            app_ended(start.elapsed());
+        })
+        .ok()
 }
 
 /// In the App Sandbox, the system gave this process the access to the files, not the app: a
@@ -87,10 +109,19 @@ static LAUNCHED: Mutex<Option<Instant>> = Mutex::new(None);
 #[cfg(target_os = "macos")]
 static URL_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
-fn launched_lately() -> bool {
-    LAUNCHED
-        .lock()
-        .is_some_and(|at| at.elapsed() < Duration::from_secs(10))
+fn starts_app(runs: bool) -> bool {
+    let mut launched = LAUNCHED.lock();
+    let lately = launched.is_some_and(|at| at.elapsed() < Duration::from_secs(10));
+    let starts = !runs && !lately;
+    if starts {
+        *launched = Some(Instant::now());
+    }
+    starts
+}
+
+/// The end of an app from before the last start leaves that start as it is.
+fn app_ended(ran: Duration) {
+    LAUNCHED.lock().take_if(|at| at.elapsed() >= ran);
 }
 
 fn turn_off() {
@@ -516,6 +547,12 @@ mod platform {
 
     type Id = *mut Object;
 
+    #[link(name = "AppKit", kind = "framework")]
+    unsafe extern "C" {
+        static NSWorkspaceApplicationKey: Id;
+        static NSWorkspaceDidTerminateApplicationNotification: Id;
+    }
+
     #[repr(C)]
     struct Queue {
         _private: [u8; 0],
@@ -588,15 +625,23 @@ mod platform {
             .0
     }
 
+    fn app_id() -> Id {
+        // SAFETY: NSBundle is always available.
+        unsafe {
+            let bundle: Id = msg_send![class!(NSBundle), mainBundle];
+            let id: Id = msg_send![bundle, bundleIdentifier];
+            if id.is_null() {
+                string("com.readwyn.Readwyn")
+            } else {
+                id
+            }
+        }
+    }
+
     pub fn activate_app() -> bool {
         // SAFETY: NSRunningApplication calls with valid objects.
         unsafe {
-            let bundle: Id = msg_send![class!(NSBundle), mainBundle];
-            let mut id: Id = msg_send![bundle, bundleIdentifier];
-            if id.is_null() {
-                id = string("com.readwyn.Readwyn");
-            }
-            let apps: Id = msg_send![class!(NSRunningApplication), runningApplicationsWithBundleIdentifier: id];
+            let apps: Id = msg_send![class!(NSRunningApplication), runningApplicationsWithBundleIdentifier: app_id()];
             let count: usize = msg_send![apps, count];
             let me = std::process::id() as i32;
             for index in 0..count {
@@ -628,14 +673,12 @@ mod platform {
         unsafe { dispatch_async_f(&_dispatch_main_q, urls.cast(), open) };
     }
 
-    pub fn launch_binary(urls: &[String]) {
-        if let Ok(exe) = std::env::current_exe() {
-            let mut command = std::process::Command::new(exe);
-            for url in urls {
-                command.arg("--open").arg(url);
-            }
-            let _ = command.spawn();
+    pub fn launch_binary(urls: &[String]) -> std::io::Result<std::process::Child> {
+        let mut command = std::process::Command::new(std::env::current_exe()?);
+        for url in urls {
+            command.arg("--open").arg(url);
         }
+        command.spawn()
     }
 
     pub fn launch_app(bundle: &std::path::Path, urls: &[String]) {
@@ -657,6 +700,20 @@ mod platform {
             }
             let nil: Id = std::ptr::null_mut();
             let _: () = msg_send![workspace, openApplicationAtURL: bundle_url configuration: configuration completionHandler: nil];
+        }
+    }
+
+    extern "C" fn other_app_ended(_: &Object, _: Sel, notification: Id) {
+        // SAFETY: a notification of NSWorkspace, whose `userInfo` has the NSRunningApplication.
+        let (id, start): (String, f64) = unsafe {
+            let info: Id = msg_send![notification, userInfo];
+            let app: Id = msg_send![info, objectForKey: NSWorkspaceApplicationKey];
+            let id: Id = msg_send![app, bundleIdentifier];
+            let date: Id = msg_send![app, launchDate];
+            (rust_string(id), msg_send![date, timeIntervalSinceNow])
+        };
+        if id == rust_string(app_id()) {
+            super::app_ended(Duration::try_from_secs_f64(-start).unwrap_or_default());
         }
     }
 
@@ -1077,6 +1134,10 @@ mod platform {
                 should_reopen as extern "C" fn(&Object, Sel, Id, BOOL) -> BOOL,
             );
             decl.add_method(
+                sel!(otherAppEnded:),
+                other_app_ended as extern "C" fn(&Object, Sel, Id),
+            );
+            decl.add_method(
                 sel!(openAppLater:),
                 open_app_later as extern "C" fn(&Object, Sel, Id),
             );
@@ -1126,6 +1187,13 @@ mod platform {
             let _: BOOL = msg_send![app, setActivationPolicy: 1isize];
             *TARGET.lock() = Some(Item(declare_target()));
             let _: () = msg_send![app, setDelegate: target()];
+            let workspace: Id = msg_send![class!(NSWorkspace), sharedWorkspace];
+            let center: Id = msg_send![workspace, notificationCenter];
+            let _: () = msg_send![center,
+                addObserver: target()
+                selector: sel!(otherAppEnded:)
+                name: NSWorkspaceDidTerminateApplicationNotification
+                object: std::ptr::null_mut::<Object>()];
             refresh();
             setup_notifications();
             super::notify_requests();

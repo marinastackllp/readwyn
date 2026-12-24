@@ -231,6 +231,24 @@ fn a_request_posts_the_notification_of_the_design() {
 
 #[test]
 #[cfg(unix)]
+fn an_app_that_ended_starts_again_at_the_next_open() {
+    assert!(starts_app(false));
+    app_ended(Duration::from_secs(60));
+    assert!(!starts_app(false), "one open started the app twice");
+    let app = std::process::Command::new("true").spawn();
+    wait_for_the_end(app).unwrap().join().unwrap();
+    assert!(starts_app(false), "the app ended, and nothing opened");
+    assert!(!starts_app(true));
+    let missing = std::process::Command::new("/nonexistent/readwyn").spawn();
+    assert!(wait_for_the_end(missing).is_none());
+    assert!(
+        starts_app(false),
+        "the app did not start, and nothing opened"
+    );
+}
+
+#[test]
+#[cfg(unix)]
 fn a_turn_off_that_is_not_stored_keeps_the_server_and_says_so() {
     let root = tempfile::tempdir().unwrap();
     let server = agent_notified_requests_stay_bounded_tests::test_server(root.path());

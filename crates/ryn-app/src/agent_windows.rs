@@ -65,26 +65,21 @@ pub fn open_shown(urls: &[String]) {
 }
 
 pub fn launch_app(_bundle: &Path, urls: &[String]) {
-    launch_binary(urls);
+    super::wait_for_the_end(launch_binary(urls));
 }
 
-pub fn launch_binary(urls: &[String]) {
+pub fn launch_binary(urls: &[String]) -> std::io::Result<std::process::Child> {
     use std::os::windows::process::CommandExt;
     /// `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`.
     const DETACHED: u32 = 0x0000_0008 | 0x0000_0200;
-    let Ok(exe) = std::env::current_exe() else {
-        return;
-    };
-    let mut command = std::process::Command::new(exe);
+    let mut command = std::process::Command::new(std::env::current_exe()?);
     for url in urls {
         command.arg("--open").arg(url);
     }
     command
         .stdin(std::process::Stdio::null())
         .creation_flags(DETACHED);
-    if let Err(error) = command.spawn() {
-        eprintln!("Readwyn could not start: {error}");
-    }
+    command.spawn()
 }
 
 pub fn refresh_on_main_thread() {
