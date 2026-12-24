@@ -35,9 +35,9 @@ fn main() {
     };
     let capture = std::env::var_os("RYN_RELAY_CAPTURE").map(PathBuf::from);
     if let Some(dir) = &capture
-        && let Err(error) = std::fs::create_dir_all(dir)
+        && let Err(error) = prepare_capture(dir)
     {
-        eprintln!("relay: cannot make {}: {error}", dir.display());
+        eprintln!("relay: cannot capture to {}: {error}", dir.display());
         std::process::exit(1);
     }
     let target = (target_host.clone(), port(target_port));
@@ -47,6 +47,17 @@ fn main() {
         let capture = capture.clone().map(|dir| (dir, n));
         std::thread::spawn(move || relay(client, &target, capture));
     }
+}
+
+fn prepare_capture(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    if !tls_check::captured_names(dir)?.is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "the folder holds an earlier capture",
+        ));
+    }
+    Ok(())
 }
 
 fn check_tls(dir: &Path) -> i32 {

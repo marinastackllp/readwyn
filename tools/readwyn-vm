@@ -214,8 +214,10 @@ relay)
     host_ip=$(ifconfig bridge100 | awk '/inet / {print $2}')
     [[ -n "$host_ip" ]] || { echo "no bridge100 address" >&2; exit 1; }
     nohup "${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-vm-relay" "$host_ip" "$port" "$vm_ip" "$port" >"$STATE/relay.log" 2>&1 &
-    echo $! >"$STATE/relay.pid"
+    relay=$!
+    echo "$relay" >"$STATE/relay.pid"
     sleep 1
+    kill -0 "$relay" 2>/dev/null || { rm -f "$STATE/relay.pid"; cat "$STATE/relay.log" >&2; exit 1; }
     echo "$host_ip:$port"
     ;;
 kobo)

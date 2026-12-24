@@ -79,3 +79,18 @@ fn the_relay_forwards_nothing_of_a_connection_that_it_cannot_capture() {
     let dir = temp_dir("missing").join("removed");
     assert_eq!(echo_through_relay(Some((dir, 7))), b"");
 }
+
+#[test]
+fn the_relay_refuses_a_folder_that_holds_an_earlier_capture() {
+    let dir = temp_dir("earlier");
+    std::fs::write(dir.join("notes.txt"), "").unwrap();
+    prepare_capture(&dir).unwrap();
+    prepare_capture(&dir.join("new")).unwrap();
+    for earlier in ["0-up.bin", "3-down.bin", "4-up.cut"] {
+        let file = dir.join(earlier);
+        std::fs::write(&file, "earlier").unwrap();
+        assert!(prepare_capture(&dir).is_err(), "{earlier}");
+        assert_eq!(std::fs::read(&file).unwrap(), b"earlier");
+        std::fs::remove_file(&file).unwrap();
+    }
+}
