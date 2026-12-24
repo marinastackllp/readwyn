@@ -141,6 +141,7 @@ impl Server {
             listen_error: self.opds_error.lock().clone(),
             apps: self.reader_apps.lock().list(),
             names: config.opds_names,
+            network_paused: self.network_paused(),
         }
     }
 
