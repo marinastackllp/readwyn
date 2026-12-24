@@ -700,6 +700,32 @@ fn the_second_pass_keeps_the_filter_and_reveals_what_shows() {
 }
 
 #[test]
+fn a_dropped_book_inside_a_series_tile_reveals_the_tile() {
+    let mut tile = row(1);
+    tile.series_group = Some(Box::new(ryn_api::SeriesGroup {
+        name: "Barsetshire".into(),
+        rows: vec![row(1), row(2)],
+        size: None,
+        read: None,
+    }));
+    let mut state = ViewState::default();
+    state.library.query.filter.text = Some("book".into());
+    state.library.rows = vec![row(7), tile];
+    let report = AddReport {
+        duplicates: vec![(PathBuf::from("/x/2.epub"), BookId(2))],
+        ..AddReport::default()
+    };
+
+    assert_eq!(
+        state.apply_reveal_dropped(&report, true),
+        RevealDropped::Reveal {
+            books: vec![BookId(2)],
+            first: Some(BookId(1)),
+        }
+    );
+}
+
+#[test]
 fn a_list_without_a_filter_reveals_the_books_at_once() {
     let mut state = ViewState::default();
     let report = AddReport {

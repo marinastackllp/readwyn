@@ -651,7 +651,9 @@ impl ViewState {
 
     pub fn apply_reveal_dropped(&mut self, report: &AddReport, may_clear: bool) -> RevealDropped {
         let books = report.dropped_books();
-        let shown: Vec<BookId> = self.visible_rows().iter().map(|r| r.id).collect();
+        let rows = self.visible_rows();
+        let first = drops::first_dropped(&rows, report);
+        let shown: HashSet<BookId> = rows.iter().flat_map(|r| r.book_ids()).collect();
         let hidden = books.iter().any(|b| !shown.contains(b));
         let narrowed = self.library.has_filters()
             || self.filter_count() > 0
@@ -661,10 +663,7 @@ impl ViewState {
             self.sync.only_on_device = false;
             return RevealDropped::FilterCleared;
         }
-        RevealDropped::Reveal {
-            first: drops::first_dropped(&shown, report),
-            books,
-        }
+        RevealDropped::Reveal { books, first }
     }
 
     pub fn drop_add(&self, checks: &[FileCheck], unsaved_edit: bool) -> Option<DropAdd> {

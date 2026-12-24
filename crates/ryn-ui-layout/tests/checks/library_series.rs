@@ -649,3 +649,25 @@ fn group_series_says_its_two_lines_with_a_pause() {
     let item = node_of(&nodes, Role::MenuItemCheckBox, "Group series");
     assert_eq!(item.label(), Some("Group series, One tile for each series"));
 }
+
+#[test]
+fn the_tile_of_a_series_pulses_for_a_dropped_book_inside_it() {
+    let mut cx = TestAppContext::single();
+    let fake = grouped_library(3);
+    let file = std::path::PathBuf::from("/books/Book 1.epub");
+    *fake.add_answer.lock().unwrap() = Some(Ok(AddReport {
+        duplicates: vec![(file.clone(), BookId(11))],
+        ..AddReport::default()
+    }));
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.drag_files(vec![file], cx));
+    update(&view, vcx, |v, window, cx| v.drop_files(window, cx));
+    settle(vcx);
+
+    let stack = bounds(vcx, "series-stack");
+    let ring = bounds(vcx, "pulse-ring");
+    assert!(
+        ring.contains(&stack.center()) && ring.size.width >= stack.size.width,
+        "{ring:?} round {stack:?}"
+    );
+}
