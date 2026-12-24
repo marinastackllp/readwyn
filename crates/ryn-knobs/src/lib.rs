@@ -49,7 +49,7 @@ pub const TTS_PRONUNCIATION: Knob = Knob("RYN_TTS_PRONUNCIATION");
 /// The ONNX Runtime library on Linux and Windows, for a build that runs outside a package.
 pub const ONNXRUNTIME: Knob = Knob("READWYN_ONNXRUNTIME");
 
-/// The program espeak-ng, for the tests.
+/// The program espeak-ng that the tests and `narration_book` of `ryn-fixtures` run.
 pub const ESPEAK: Knob = Knob("READWYN_ESPEAK");
 
 /// The folder that holds `espeak-ng-data` for [`ESPEAK`].

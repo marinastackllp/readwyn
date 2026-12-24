@@ -157,6 +157,8 @@ fn a_fault_of_the_machine_is_a_line_that_is_not_a_warning() {
         ),
         None
     );
+    let dated = "2026-12-24 08:00:00 write: No space left on device";
+    assert_eq!(machine_fault(dated), Some(dated));
 }
 
 #[test]

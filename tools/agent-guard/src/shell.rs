@@ -4,7 +4,7 @@ use std::mem::take;
 pub struct Command {
     /// Without the quotes. A `$(...)` stays as its text.
     pub words: Vec<String>,
-    /// Each file after its operator: `>out.txt`.
+    /// Each file after the first character of its operator: `>out.txt` for `>>out.txt`.
     pub redirects: Vec<String>,
 }
 

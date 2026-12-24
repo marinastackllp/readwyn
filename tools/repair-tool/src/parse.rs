@@ -204,7 +204,8 @@ pub fn machine_fault(log: &str) -> Option<&str> {
 /// [`MACHINE_FAULTS`], as `189 |     "failed to download",` or with `~`, `+`, or `-`.
 fn shows_code(line: &str) -> bool {
     let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
-    rest.len() < line.len() && rest.trim_start().starts_with(['|', '~', '+', '-'])
+    let mark = rest.trim_start_matches(' ');
+    rest.len() < line.len() && mark.len() < rest.len() && mark.starts_with(['|', '~', '+', '-'])
 }
 
 /// The names in `targets` are the ones of the test binaries in the output of `cargo test`:
