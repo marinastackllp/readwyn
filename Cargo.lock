@@ -7899,6 +7899,7 @@ dependencies = [
  "ryn-test-rules",
  "ryn-text",
  "skrifa 0.49.0",
+ "tempfile",
  "write-fonts",
 ]
 
