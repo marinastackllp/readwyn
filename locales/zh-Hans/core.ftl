@@ -274,6 +274,7 @@ core-this-mac = { $system ->
 }
 
 core-open-unreadable = { -brand-name } 无法打开“{ $name }”。该文件已损坏，或不是图书。请打开这本书的另一个副本。
+core-open-protected = { -brand-name } 无法打开“{ $name }”。该文件有复制保护。请在支持此保护的应用中打开，例如出售该文件的商店的应用。
 core-open-gone = “{ $name }”已不存在。请找到该文件，然后重新打开。
 core-open-no-access = { -brand-name } 没有“{ $name }”的访问权限。请重新选择该文件，以授予 { -brand-name } 访问权限。
 core-open-cannot-read = { -brand-name } 无法读取“{ $name }”。请重新复制该文件，然后打开副本。

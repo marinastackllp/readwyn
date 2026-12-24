@@ -286,6 +286,7 @@ core-this-mac = { $system ->
 }
 
 core-open-unreadable = O { -brand-name } não consegue abrir “{ $name }”. O arquivo está danificado ou não é um livro. Abra outra cópia do livro.
+core-open-protected = O { -brand-name } não consegue abrir “{ $name }”. O arquivo tem proteção contra cópia. Abra-o em um app compatível com essa proteção, por exemplo, o app da loja que o vendeu.
 core-open-gone = “{ $name }” não está mais lá. Encontre o arquivo e abra-o novamente.
 core-open-no-access = O { -brand-name } não tem acesso a “{ $name }”. Escolha o arquivo novamente para dar acesso ao { -brand-name }.
 core-open-cannot-read = O { -brand-name } não consegue ler “{ $name }”. Copie o arquivo novamente e abra a cópia.

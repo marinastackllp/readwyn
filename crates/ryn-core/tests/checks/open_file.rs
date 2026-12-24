@@ -523,6 +523,29 @@ fn a_palm_database_of_another_reader_is_no_book_file() {
     assert_eq!(files_under(&opened_files(&env)), Vec::<PathBuf>::new());
 }
 
+#[test]
+fn a_file_with_copy_protection_says_so_and_leaves_nothing() {
+    let env = Env::new();
+    let mobi = books::mobi(&spec("Persuasion"), MobiCompression::None);
+    let mobi = env.file("bought.mobi", &ryn_fixtures::protection::mobi(mobi));
+    let pdf = String::from_utf8(books::pdf(&spec("Persuasion")))
+        .unwrap()
+        .replace(
+            "trailer\n<<",
+            "trailer\n<< /Encrypt << /Filter /Standard >>",
+        );
+    let pdf = env.file("bought.pdf", pdf.as_bytes());
+    for (path, name) in [(mobi, "bought.mobi"), (pdf, "bought.pdf")] {
+        let error = env.core.open_file(&path, None).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Invalid, "{name}");
+        assert_eq!(
+            error.message,
+            ryn_text::text!("core-open-protected", name = name)
+        );
+        assert_eq!(files_under(&opened_files(&env)), Vec::<PathBuf>::new());
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn a_file_with_a_long_name_that_is_not_utf_8_opens_and_adds() {

@@ -274,6 +274,7 @@ core-this-mac = { $system ->
 }
 
 core-open-unreadable = { -brand-name }は「{ $name }」を開けません。ファイルが破損しているか、本ではありません。この本の別のコピーを開いてください。
+core-open-protected = { -brand-name }は「{ $name }」を開けません。ファイルにコピープロテクトがあります。販売元のストアのアプリなど、このコピープロテクトに対応するアプリで開いてください。
 core-open-gone = 「{ $name }」はもうありません。ファイルを見つけてから、もう一度開いてください。
 core-open-no-access = { -brand-name }には「{ $name }」へのアクセス権がありません。ファイルをもう一度選択して、{ -brand-name }にアクセスを許可してください。
 core-open-cannot-read = { -brand-name }は「{ $name }」を読み込めません。ファイルをもう一度コピーしてから、そのコピーを開いてください。

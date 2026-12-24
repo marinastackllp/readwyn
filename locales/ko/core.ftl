@@ -274,6 +274,7 @@ core-this-mac = { $system ->
 }
 
 core-open-unreadable = { -brand-name }에서 “{ $name }”을(를) 열 수 없습니다. 파일이 손상되었거나 책이 아닙니다. 이 책의 다른 사본을 여십시오.
+core-open-protected = { -brand-name }에서 “{ $name }”을(를) 열 수 없습니다. 파일에 복사 방지가 있습니다. 파일을 판매한 스토어의 앱처럼 이 복사 방지를 지원하는 앱에서 여십시오.
 core-open-gone = “{ $name }”이(가) 더 이상 없습니다. 파일을 찾은 다음 다시 여십시오.
 core-open-no-access = { -brand-name }에 “{ $name }”에 대한 접근 권한이 없습니다. { -brand-name }에 접근 권한을 주려면 파일을 다시 선택하십시오.
 core-open-cannot-read = { -brand-name }에서 “{ $name }”을(를) 읽을 수 없습니다. 파일을 다시 복사한 다음 사본을 여십시오.

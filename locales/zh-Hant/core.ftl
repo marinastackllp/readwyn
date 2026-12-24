@@ -274,6 +274,7 @@ core-this-mac = { $system ->
 }
 
 core-open-unreadable = { -brand-name } 無法打開「{ $name }」。檔案已損毀，或不是書籍。請打開這本書的另一個副本。
+core-open-protected = { -brand-name } 無法打開「{ $name }」。該檔案有防拷保護。請在支援此保護的應用程式中打開，例如出售該檔案的商店的應用程式。
 core-open-gone = 「{ $name }」已不在原處。請找到該檔案，然後再次打開。
 core-open-no-access = { -brand-name } 沒有「{ $name }」的存取權。請再次選擇該檔案，以授予 { -brand-name } 存取權。
 core-open-cannot-read = { -brand-name } 無法讀取「{ $name }」。請重新複製該檔案，然後打開新的副本。

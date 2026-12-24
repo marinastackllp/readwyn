@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
+use ryn_api::conversion::ConversionFailure;
 use ryn_api::language_code::code_of_name;
 use ryn_api::{
     ApiError, ApiResult, Backend, BookId, BookMatch, BookSearch, ComicBook, ErrorKind, FileContent,
@@ -302,7 +303,15 @@ fn epub_to_read(
             Ok(epub)
         }
         _ if format == Format::Epub => Ok(copy.to_owned()),
-        Ok(Outcome::Failed(_) | Outcome::Damaged(_)) => Err(unreadable(name)),
+        Ok(Outcome::Failed(reason) | Outcome::Damaged(reason)) => {
+            let protected = reason == ConversionFailure::Drm
+                || contained(|| ryn_formats::is_protected(copy, format).ok()) == Some(true);
+            Err(if protected {
+                ApiError::invalid(text!("core-open-protected", name = name))
+            } else {
+                unreadable(name)
+            })
+        }
         Err(fault) => Err(fault),
     }
 }
@@ -313,9 +322,8 @@ fn open_book(
     folder: &Path,
     name: &str,
 ) -> ApiResult<(ReaderDoc, ReaderBook, PathBuf)> {
-    let outcome = contained(|| Some(ryn_host::convert::convert_stored(copy))).unwrap_or(Ok(
-        Outcome::Failed(ryn_api::conversion::ConversionFailure::ConverterFailed),
-    ));
+    let outcome = contained(|| Some(ryn_host::convert::convert_stored(copy)))
+        .unwrap_or(Ok(Outcome::Failed(ConversionFailure::ConverterFailed)));
     let epub = epub_to_read(outcome, copy, format, folder, name)?;
     let doc = match contained(|| Some(ReaderDoc::open(&epub, &folder.join("images")))) {
         Some(Ok(doc)) => doc,
