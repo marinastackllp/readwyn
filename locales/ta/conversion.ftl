@@ -8,6 +8,7 @@ conversion-note-kf8-part-left-out = கோப்பின் KF8 பகுதி
 conversion-note-document-too-large = { $document } மிகப் பெரியது: வரம்புக்குப் பிறகு உள்ள அதன் உரை விடப்பட்டது
 conversion-note-document-too-complex = { $document } மிகச் சிக்கலானது: வரம்புக்குப் பிறகு உள்ள அதன் உரை விடப்பட்டது
 conversion-note-book-too-complex = புத்தகம் மிகச் சிக்கலானது: வரம்புக்குப் பிறகு உள்ள { $document }-இன் உரை விடப்பட்டது
+conversion-note-document-left-out = { $document }-ஐப் படிக்க முடியவில்லை: அது விடப்பட்டது
 conversion-note-links-left-out = பக்கம் { $page }-இன் சில இணைப்புகள் விடப்பட்டன
 conversion-note-image-left-out = பக்கம் { $page }-இன் ஒரு படம் மாற்றப்படவில்லை
 conversion-note-image-mask-left-out = பக்கம் { $page }-இன் ஒரு படம், PDF மறைக்கும் பகுதிகளைக் காட்டுகிறது

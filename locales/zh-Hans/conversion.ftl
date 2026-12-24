@@ -8,6 +8,7 @@ conversion-note-kf8-part-left-out = 文件的 KF8 部分未能转换：已改用
 conversion-note-document-too-large = { $document } 太大：略去了超出限制的文本
 conversion-note-document-too-complex = { $document } 太复杂：略去了超出限制的文本
 conversion-note-book-too-complex = 图书太复杂：略去了 { $document } 中超出限制的文本
+conversion-note-document-left-out = 无法读取 { $document }：已略去该文档
 conversion-note-links-left-out = 第 { $page } 页的部分链接被略去
 conversion-note-image-left-out = 第 { $page } 页的一张图片未能转换
 conversion-note-image-mask-left-out = 第 { $page } 页的一张图片显示了 PDF 中隐藏的部分

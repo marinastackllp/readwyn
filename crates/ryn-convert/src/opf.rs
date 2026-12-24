@@ -50,6 +50,9 @@ const MAX_SHEET_BYTES: usize = 16 * 1024 * 1024;
 /// The further links of a document to style sheets are dropped. A real document has one to three.
 const MAX_DOCUMENT_SHEETS: usize = 64;
 
+/// The notes about documents that do not read: the log of the library keeps each note.
+const MAX_UNREAD_NOTES: usize = 100;
+
 const FONT_OBFUSCATION: [&str; 2] = [
     "http://www.idpf.org/2008/embedding",
     "http://ns.adobe.com/pdf/enc#RC",
@@ -90,6 +93,8 @@ pub enum Kind {
     Epub2,
     Oeb,
 }
+
+type Files = BTreeMap<String, Vec<u8>>;
 
 type Archive<'a> = zip::ZipArchive<ryn_formats::FirstEntries<std::io::Cursor<&'a [u8]>>>;
 
@@ -192,6 +197,11 @@ fn text_head(bytes: &[u8], limit: usize) -> &[u8] {
 /// An entry that the manifest does not list is not decompressed, so that it takes no memory. An
 /// image or a font is the exception: a chapter can show one that the manifest forgot.
 pub(crate) fn read_listed(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, ConvertError> {
+    Ok(read_listed_and_unread(bytes)?.0)
+}
+
+/// The second value holds the paths of the entries that did not read, in ASCII lowercase.
+fn read_listed_and_unread(bytes: &[u8]) -> Result<(Files, HashSet<String>), ConvertError> {
     let mut zip = ryn_formats::open_zip(std::io::Cursor::new(bytes))
         // Not UI text: a detail of the converter, for developers.
         .map_err(|e| ConvertError::corrupt(format!("ZIP: {e}")))?;
@@ -284,7 +294,12 @@ pub(crate) fn read_listed(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Con
         reads.item(&mut zip, &entries, &mut files, &name)?;
     }
     files.retain(|name, _| reads.read.contains(name));
-    Ok(files)
+    let unread = reads
+        .tried
+        .difference(&reads.read)
+        .map(|name| name.to_ascii_lowercase())
+        .collect();
+    Ok((files, unread))
 }
 
 #[derive(Default)]
@@ -1000,7 +1015,7 @@ pub fn convert_noting(
     kind: Kind,
     notes: &mut Vec<ryn_api::conversion::ConversionNote>,
 ) -> Result<Package, ConvertError> {
-    let files = read_listed(bytes)?;
+    let (files, mut unread) = read_listed_and_unread(bytes)?;
     check_drm(&files)?;
     // Not UI text: a detail of the converter, for developers.
     let opf_full = opf_path(&files).ok_or_else(|| ConvertError::corrupt("no package document"))?;
@@ -1039,6 +1054,7 @@ pub fn convert_noting(
         taken.insert(own.to_ascii_lowercase());
         kept.insert(own.to_ascii_lowercase());
     }
+    let mut unread_items: HashMap<&str, String> = HashMap::new();
     let mut first_ncx = None;
     if let Some(manifest) = opf.find("manifest") {
         // An unclosed `item` tag of a package written by hand holds the next items.
@@ -1050,10 +1066,13 @@ pub fn convert_noting(
             let Some(full) = e.attr("href").and_then(|href| item_path(&dir, href)) else {
                 continue;
             };
+            let old_id = e.attr("id").unwrap_or_default();
             let Some((actual, data)) = paths.get(&files, &full) else {
+                if unread.contains(&full.to_ascii_lowercase()) {
+                    unread_items.entry(old_id.trim()).or_insert(full);
+                }
                 continue;
             };
-            let old_id = e.attr("id").unwrap_or_default();
             if !seen_paths.insert(actual.clone()) {
                 if let Some(&index) = item_of_file.get(actual.as_str()) {
                     let item: &SourceItem = &items[index];
@@ -1085,6 +1104,8 @@ pub fn convert_noting(
                 continue;
             } else if document && ryn_formats::is_binary_document(data) {
                 if ryn_formats::image_extension(data).is_none() {
+                    unread.insert(lower);
+                    unread_items.entry(old_id.trim()).or_insert(full);
                     continue;
                 }
                 media_type(actual, data)
@@ -1408,12 +1429,25 @@ pub fn convert_noting(
     let mut spine = Vec::new();
     if let Some(s) = spine_el {
         let mut in_spine: HashSet<&str> = HashSet::new();
+        let mut unread_notes = 0;
         for r in s
             .descendants()
             .into_iter()
             .filter(|e| e.is_local("itemref"))
         {
-            let Some(idref) = r.attr("idref").and_then(|i| ids.page.get(i.trim())) else {
+            let Some(old_id) = r.attr("idref").map(str::trim) else {
+                continue;
+            };
+            let Some(idref) = ids.page.get(old_id) else {
+                if let Some(document) = unread_items.get(old_id)
+                    && unread.remove(&document.to_ascii_lowercase())
+                    && unread_notes < MAX_UNREAD_NOTES
+                {
+                    unread_notes += 1;
+                    notes.push(ConversionNote::DocumentLeftOut {
+                        document: document.clone(),
+                    });
+                }
                 continue;
             };
             if !in_spine.insert(idref.as_str()) {

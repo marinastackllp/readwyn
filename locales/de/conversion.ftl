@@ -8,6 +8,7 @@ conversion-note-kf8-part-left-out = der KF8-Teil der Datei wurde nicht konvertie
 conversion-note-document-too-large = { $document } ist zu groß: Der Text nach der Grenze ist ausgelassen
 conversion-note-document-too-complex = { $document } ist zu komplex: Der Text nach der Grenze ist ausgelassen
 conversion-note-book-too-complex = das Buch ist zu komplex: Der Text von { $document } nach der Grenze ist ausgelassen
+conversion-note-document-left-out = { $document } konnte nicht gelesen werden: Das Dokument ist ausgelassen
 conversion-note-links-left-out = einige Links von Seite { $page } wurden ausgelassen
 conversion-note-image-left-out = ein Bild von Seite { $page } wurde nicht konvertiert
 conversion-note-image-mask-left-out = ein Bild von Seite { $page } zeigt Teile, die das PDF verbirgt

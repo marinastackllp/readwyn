@@ -155,7 +155,7 @@ impl Check {
             Check::Case => ryn_text::text!("health-about-case"),
             Check::AuthorSpellings => ryn_text::text!("health-about-author-spellings"),
             Check::DidNotConvert => ryn_text::text!("health-about-did-not-convert"),
-            Check::PartlyConverted => ryn_text::text!("health-about-partly-converted"),
+            Check::PartlyConverted => ryn_text::text!("health-about-converted-in-part"),
             Check::BrokenEpub => ryn_text::text!("health-about-broken-epub"),
             Check::Drm => ryn_text::text!("health-about-drm"),
         }
