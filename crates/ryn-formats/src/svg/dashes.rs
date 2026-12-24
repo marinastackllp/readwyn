@@ -8,7 +8,7 @@ const DASH_WORK: f64 = 2048.0;
 const ROW_WORK: f64 = 64.0;
 const PIECE_WORK: f64 = 16.0;
 
-/// To measure a curve, the renderer cuts it into straight pieces.
+/// To measure a curve, the renderer cuts it into straight pieces, and stops near this number.
 const MAX_PIECES: f64 = (1 << 20) as f64;
 
 /// The renderer cuts the whole path into dashes, also the part outside the canvas.

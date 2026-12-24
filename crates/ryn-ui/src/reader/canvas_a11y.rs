@@ -1281,7 +1281,8 @@ fn caret_in_layout(
 ) -> Option<(u64, usize)> {
     type LinkAndFormula = (Option<usize>, Option<u32>);
     let (before, before_formulas) = before.unzip();
-    // From the line before the first line of the last word: that line can hold the start of the run.
+    // From the line before the first line of the last word: its hyphen decides where the run of that
+    // first line starts.
     let before_lines = before.map_or(&[][..], |b| {
         let word = b.lines.iter().rposition(|line| !is_middle_of_word(line));
         b.lines
