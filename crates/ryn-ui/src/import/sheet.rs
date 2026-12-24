@@ -74,6 +74,10 @@ impl LibraryWindow {
             return;
         }
         self.desk.menu = None;
+        if self.import.as_ref().is_some_and(|s| s.form.starting) {
+            cx.notify();
+            return;
+        }
         let mut form = ryn_view::import::actions::import_form(self.backend.as_ref());
         let proposed = form.propose_name(
             ImportForm::default_library_name(),
@@ -213,10 +217,18 @@ impl LibraryWindow {
     }
 
     pub(crate) fn close_import(&mut self, cx: &mut Context<Self>) {
-        if self.import.take().is_some() {
-            self.focus.focus_window = true;
-            cx.notify();
+        let Some(sheet) = self.import.take() else {
+            return;
+        };
+        if sheet.form.starting {
+            let starting = ryn_text::text!("import-starting");
+            self.state
+                .notices
+                .busy
+                .take_if(|busy| busy.as_str() == starting);
         }
+        self.focus.focus_window = true;
+        cx.notify();
     }
 
     fn set_import_into(&mut self, into: Option<LibraryId>, cx: &mut Context<Self>) {
@@ -260,19 +272,26 @@ impl LibraryWindow {
         };
         sheet.form.starting = true;
         let started = sheet.name.entity_id();
+        let target = self.state.server.connection.target.clone();
         self.call_result(
             Some(ryn_text::text!("import-starting")),
             cx,
             move |backend| ryn_view::import::actions::start_import(backend, request),
             move |view, reply: ApiResult<Job>, cx| {
+                let sheet = view.import.as_mut();
+                let Some(sheet) = sheet.filter(|s| s.name.entity_id() == started) else {
+                    // The ID of the job can be the ID of another job on another device.
+                    if let Ok(job) = reply
+                        && view.state.server.connection.target == target
+                    {
+                        view.stop_cancelled_import(job, cx);
+                    }
+                    return;
+                };
                 let job = match reply {
                     Ok(job) => job,
                     Err(error) => {
-                        if let Some(sheet) = &mut view.import
-                            && sheet.name.entity_id() == started
-                        {
-                            sheet.form.starting = false;
-                        }
+                        sheet.form.starting = false;
                         view.state.notices.error(error.message);
                         return;
                     }
@@ -293,6 +312,14 @@ impl LibraryWindow {
                 view.watches._jobs_watch = view.watch_jobs(cx);
             },
         );
+    }
+
+    fn stop_cancelled_import(&mut self, job: Job, cx: &mut Context<Self>) {
+        let id = job.id;
+        self.state.list_import(job);
+        self.stop_job(id, cx);
+        self.reload_libraries(cx);
+        self.watches._jobs_watch = self.watch_jobs(cx);
     }
 
     /// The status goes after the pause, so that a screen reader says the same words again at a

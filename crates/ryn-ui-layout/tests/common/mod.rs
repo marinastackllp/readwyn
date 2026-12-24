@@ -319,6 +319,7 @@ pub struct Fake {
     pub calibre: Option<(CalibreScan, Vec<bool>)>,
     pub calibre_matches_errors: Shared<ApiError>,
     pub imports_started: Shared<ImportInto>,
+    pub jobs_stopped: Shared<JobId>,
     pub library_stats_fail: bool,
     pub sandboxed: bool,
 }
@@ -480,6 +481,7 @@ impl Fake {
             calibre: None,
             calibre_matches_errors: Arc::default(),
             imports_started: Arc::default(),
+            jobs_stopped: Arc::default(),
             library_stats_fail: false,
             sandboxed: false,
             opening: Arc::default(),
@@ -834,6 +836,14 @@ impl ryn_api::PartialBackend for Fake {
         };
         self.jobs.lock().unwrap().push(job.clone());
         Ok(job)
+    }
+    fn stop_job(&self, job: JobId) -> ApiResult<()> {
+        self.jobs_stopped.lock().unwrap().push(job);
+        let mut jobs = self.jobs.lock().unwrap();
+        for stopped in jobs.iter_mut().filter(|j| j.id == job) {
+            stopped.state = JobState::Stopped;
+        }
+        Ok(())
     }
     fn library_stats(&self, _: &LibraryId) -> ApiResult<LibraryStats> {
         if self.library_stats_fail {

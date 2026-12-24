@@ -498,14 +498,19 @@ impl ViewState {
     /// name gives no library, so nothing else says the switch.
     pub fn apply_import_started(&mut self, job: Job) -> Option<&'static str> {
         self.library.extras.import_done = None;
-        self.library.extras.jobs.retain(|j| j.id != job.id);
         let library = job.library.clone();
-        self.library.extras.jobs.push(job);
+        self.list_import(job);
         let switched = self.library.current.as_ref() != Some(&library);
         self.go(Screen::Library);
         self.library.current = None;
         self.select_library(library);
         switched.then(|| ryn_text::text!("import-window-shows-library"))
+    }
+
+    pub fn list_import(&mut self, job: Job) {
+        let jobs = &mut self.library.extras.jobs;
+        jobs.retain(|j| j.id != job.id);
+        jobs.push(job);
     }
 
     pub fn jobs_request(&self) -> JobsRequest {
