@@ -97,7 +97,7 @@ impl ReaderView {
             cx.notify();
         }
         if self.close_footnote() || self.close_text_panel() {
-            self.model.marks.selection = None;
+            self.model.marks.end_selection();
             cx.notify();
             return;
         }
@@ -109,7 +109,7 @@ impl ReaderView {
             None
         };
         let character = self.character_under(window, position);
-        self.model.marks.selection = None;
+        self.model.marks.end_selection();
         self.pointer.press_serial += 1;
         let serial = self.pointer.press_serial;
         self.pointer.press = Some(Press {
@@ -170,7 +170,7 @@ impl ReaderView {
             }
             None => {
                 self.close_popovers(cx);
-                self.model.marks.selection = None;
+                self.model.marks.end_selection();
             }
         }
         cx.notify();

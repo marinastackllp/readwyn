@@ -422,7 +422,7 @@ impl ReaderModel {
             Direction::Forward => self.next_spread(),
             Direction::Backward => self.previous_spread(),
         }?;
-        self.marks.selection = None;
+        self.marks.end_selection();
         Some(to)
     }
 
@@ -717,7 +717,7 @@ impl ReaderModel {
             self.leave_kept_jump();
         }
         self.place.turn = None;
-        self.marks.selection = None;
+        self.marks.end_selection();
         self.place.go_to(chapter, offset);
     }
 

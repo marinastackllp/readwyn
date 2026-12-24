@@ -453,7 +453,7 @@ impl ReaderModel {
 
     /// Call it only without a press: a drag keeps the selection and its chapter.
     pub fn leave_place(&mut self) {
-        self.marks.selection = None;
+        self.marks.end_selection();
         self.place.pressed_chapter = None;
     }
 

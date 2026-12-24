@@ -736,3 +736,41 @@ fn the_caret_goes_to_the_end_of_a_chapter_that_loads_after_the_turn() {
     frame(&mut left);
     assert_eq!(left.place.a11y_caret, None, "a jump sets its own caret");
 }
+
+#[test]
+fn an_empty_selection_of_the_keyboard_ends_with_a_turn_a_jump_and_a_scroll() {
+    let mut turned = broken_pages_model(1);
+    turned.select_by_key(KeyStep::LineStart);
+    turn(&mut turned, Direction::Forward);
+    turned.finish_turn();
+    turned.select_by_key(KeyStep::NextLine);
+    assert_eq!(turned.marks.selection, Some(20..28), "after a turn");
+
+    let mut jumped = second_chapter_model();
+    jumped.place.a11y_caret = Some((1, 14));
+    jumped.select_by_key(KeyStep::NextWord);
+    jumped.select_by_key(KeyStep::PreviousWord);
+    jumped.go_to(0, 0);
+    frame(&mut jumped);
+    jumped.select_by_key(KeyStep::NextCharacter);
+    assert_eq!(jumped.marks.selection, Some(0..1), "after a jump");
+
+    let mut scrolled = model();
+    scrolled.place.a11y_caret = Some((0, 8));
+    scrolled.select_by_key(KeyStep::LineStart);
+    scrolled.place.a11y_caret = None;
+    scrolled.leave_place();
+    scrolled.select_by_key(KeyStep::NextWord);
+    assert_eq!(scrolled.marks.selection, Some(0..3), "after a scroll");
+}
+
+#[test]
+fn an_empty_selection_of_the_keyboard_keeps_its_start_on_the_same_pages() {
+    let mut model = model();
+    model.place.a11y_caret = Some((0, 8));
+    model.select_by_key(KeyStep::NextWord);
+    model.select_by_key(KeyStep::PreviousWord);
+    assert_eq!(model.marks.selection, None);
+    model.select_by_key(KeyStep::PreviousWord);
+    assert_eq!(model.marks.selection, Some(4..8));
+}

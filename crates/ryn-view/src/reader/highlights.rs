@@ -388,6 +388,11 @@ pub fn note_mark_on(highlight: &PlacedHighlight, page: &Page) -> bool {
 }
 
 impl ReaderMarks {
+    pub fn end_selection(&mut self) {
+        self.selection = None;
+        self.key_selection = None;
+    }
+
     pub fn select(&mut self, range: Range<u32>) -> bool {
         self.selection = (!range.is_empty()).then_some(range);
         self.selection.is_some()
