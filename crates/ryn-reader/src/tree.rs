@@ -1220,8 +1220,7 @@ impl<'a> Builder<'a> {
         self.stack.push(frame);
     }
 
-    /// The walk gives no end of a cell, a row, or a group whose end tag is missing before the end
-    /// of an element around it.
+    /// The walk gives no end for a table part without its end tag until an element around it ends.
     fn end_table_parts(&mut self, next: &str, position: usize) {
         let ended: &[&str] = match next {
             "td" | "th" => &["td", "th"],

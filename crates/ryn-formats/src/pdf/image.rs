@@ -701,7 +701,6 @@ impl Document {
         })
     }
 
-    /// `None` also for a mask of another size than the image.
     fn mask<'d>(&'d self, image: &'d Dict, size: (usize, usize)) -> Option<Mask<'d>> {
         let fits = |mask: &Stream| self.declared_size(&mask.dict) == Some(size);
         if let Some(Object::Stream(mask)) = self.get(image, b"SMask") {
