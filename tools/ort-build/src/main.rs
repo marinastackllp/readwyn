@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::time::Duration;
 
 use ryn_http::{Download, HttpClient, Request, UreqClient};
 
@@ -194,6 +195,34 @@ fn unpack(archive: &Path, src: &Path) -> Result<(), String> {
     std::fs::rename(&new, src).map_err(|e| format!("{}: {e}", src.display()))
 }
 
+const OLDEST_PYTHON: [&str; 2] = ["-c", "import sys; sys.exit(sys.version_info < (3, 10))"];
+
+fn succeeds(python: &Path, args: &[&str]) -> bool {
+    ryn_api::child::run(
+        Command::new(python).args(args),
+        None,
+        Duration::from_secs(60),
+    )
+    .is_ok_and(|done| done.status.success())
+}
+
+fn environment(python3: &Path, venv: &Path) -> Result<PathBuf, String> {
+    let python = venv.join("bin/python3");
+    if succeeds(&python, &OLDEST_PYTHON) && succeeds(&python, &["-m", "pip", "--version"]) {
+        return Ok(python);
+    }
+    if !succeeds(python3, &OLDEST_PYTHON) {
+        return Err(format!(
+            "{} does not run as Python 3.10 or later: put a newer Python first on the PATH",
+            python3.display()
+        ));
+    }
+    run(Command::new(python3)
+        .args(["-m", "venv", "--clear"])
+        .arg(venv))?;
+    Ok(python)
+}
+
 fn earlier_dependencies(base: &Path, out: &Path) -> Vec<String> {
     let prefix = format!("build-{}", ort_build::VERSION);
     let Ok(entries) = std::fs::read_dir(base) else {
@@ -234,11 +263,7 @@ fn build(config: &Path, tools: &Path) -> Result<PathBuf, String> {
     let src = base.join(format!("src-{}", ort_build::VERSION));
     unpack(&archive, &src)?;
     // The reduction of the operators needs the Python module `flatbuffers`.
-    let venv = base.join("venv");
-    let python = venv.join("bin/python3");
-    if !python.is_file() {
-        run(Command::new("python3").args(["-m", "venv"]).arg(&venv))?;
-    }
+    let python = environment(Path::new("python3"), &base.join("venv"))?;
     run(Command::new(&python).args([
         "-m",
         "pip",

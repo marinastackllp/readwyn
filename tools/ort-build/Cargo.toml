@@ -10,6 +10,7 @@ name = "ort-build"
 path = "src/main.rs"
 
 [dependencies]
+ryn-api.workspace = true
 ryn-hash.workspace = true
 ryn-http.workspace = true
 flate2.workspace = true
@@ -19,6 +20,7 @@ sha2.workspace = true
 tar.workspace = true
 
 [dev-dependencies]
+ryn-test-rules.workspace = true
 tempfile.workspace = true
 
 [lints]

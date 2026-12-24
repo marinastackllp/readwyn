@@ -135,3 +135,61 @@ fn an_unpack_that_stops_leaves_no_source_that_a_later_build_takes() {
     assert_eq!(list.len(), 100_000);
     assert!(src.join("tools/ci_build/build.py").is_file());
 }
+
+#[cfg(unix)]
+fn python(path: &Path, version_status: u8, pip_status: u8) {
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("folder");
+    let calls = path.with_file_name("calls");
+    ryn_test_rules::script::write(
+        path,
+        &format!(
+            "#!/bin/sh\n\
+             case \"$*\" in\n\
+             -c*) exit {version_status} ;;\n\
+             \"-m pip\"*) exit {pip_status} ;;\n\
+             \"-m venv\"*)\n\
+             \x20   echo \"$*\" >>'{}'\n\
+             \x20   for venv; do :; done\n\
+             \x20   mkdir -p \"$venv/bin\"\n\
+             \x20   printf '#!/bin/sh\\nexit 0\\n' >\"$venv/bin/python3\"\n\
+             \x20   chmod 755 \"$venv/bin/python3\" ;;\n\
+             esac\n",
+            calls.display()
+        ),
+    );
+}
+
+#[cfg(unix)]
+fn made_again(version_status: u8, pip_status: u8) -> bool {
+    let folder = tempfile::tempdir().expect("temporary folder");
+    let (path, venv) = (
+        folder.path().join("path/python3"),
+        folder.path().join("venv"),
+    );
+    python(&path, 0, 0);
+    python(&venv.join("bin/python3"), version_status, pip_status);
+    assert_eq!(environment(&path, &venv), Ok(venv.join("bin/python3")));
+    path.with_file_name("calls").exists()
+}
+
+#[cfg(unix)]
+#[test]
+fn the_environment_is_made_again_if_its_python_is_too_old_or_has_no_pip() {
+    assert!(made_again(1, 0), "an environment of Python 3.9 stays");
+    assert!(made_again(0, 1), "an environment without pip stays");
+    assert!(!made_again(0, 0), "a good environment is made again");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_python_that_is_too_old_makes_no_environment() {
+    let folder = tempfile::tempdir().expect("temporary folder");
+    let (path, venv) = (
+        folder.path().join("path/python3"),
+        folder.path().join("venv"),
+    );
+    python(&path, 1, 0);
+    let error = environment(&path, &venv).expect_err("Python 3.9 cannot build");
+    assert!(error.contains("3.10"), "{error}");
+    assert!(!venv.exists());
+}

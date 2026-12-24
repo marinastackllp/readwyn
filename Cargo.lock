@@ -5852,8 +5852,10 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "hex",
+ "ryn-api",
  "ryn-hash",
  "ryn-http",
+ "ryn-test-rules",
  "ryn-tts",
  "sha2 0.10.9",
  "tar",

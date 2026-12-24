@@ -63,7 +63,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 |---|---|---|
 | `app-store` | – | – |
 | `espeak-build` | `ryn-hash` | – |
-| `ort-build` | `ryn-hash`, `ryn-http`, `ryn-tts` | – |
+| `ort-build` | `ryn-api`, `ryn-hash`, `ryn-http`, `ryn-tts` | `ryn-test-rules` |
 | `ryn-agent-guard` | – | – |
 | `ryn-add` | `ryn-api`, `ryn-convert`, `ryn-formats`, `ryn-host`, `ryn-importer`, `ryn-match`, `ryn-parse`, `ryn-store`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-api` | `ryn-math`, `ryn-parse`, `ryn-search`, `ryn-text` | – |
