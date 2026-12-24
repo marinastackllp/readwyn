@@ -397,6 +397,43 @@ fn a_fault_found_again_after_a_fix_that_the_owner_named_goes_back_to_the_owner()
 }
 
 #[test]
+fn a_fault_on_a_commit_older_than_the_fix_that_the_owner_named_asks_nothing() {
+    let (_dir, store) = store();
+    let (id, run) = asked(&store, noisy("quit", 12, "QJdzBE"));
+    answer(&store, &id, Decision::Landed("cc9637a70".into())).expect("answer");
+    let holds = |landing: &str, commit: &str| landing == FULL && commit != "c1";
+    let find = |main: &str| {
+        store
+            .record(&run(main, noisy("quit", 12, "QJdzBE")), &holds)
+            .expect("again")
+    };
+    assert!(find("c1").named_landings.is_empty());
+    let finding = store.need(&id).expect("get");
+    assert_eq!(finding.state, State::Landed);
+    assert_eq!(finding.question, None);
+    assert_eq!(find("c2").named_landings, [id]);
+}
+
+#[test]
+fn a_new_text_of_the_owner_opens_a_landed_finding_on_each_commit() {
+    let (_dir, store) = store();
+    let seen = Observation::new("owner", Kind::Fault, "any", "lost", "none");
+    let id = seen.id();
+    let mut landed = record(&id, "owner", "fault", "landed", "");
+    landed.landing = Some(FULL.into());
+    store.save(&landed).expect("save");
+    let run = Run {
+        main: "c1".into(),
+        now: "t".into(),
+        found: vec![seen.with_output(vec!["it is lost again".into()])],
+        passed: vec![],
+    };
+    let holds = |_: &str, commit: &str| commit != "c1";
+    let tally = store.record(&run, &holds).expect("again");
+    assert_eq!(tally.named_landings, [id]);
+}
+
+#[test]
 fn an_answer_landed_of_a_finding_of_the_owner_needs_a_changed_test() {
     let (_dir, store) = store();
     let id = "owner-site-crates-csv-not-up-to-date-any";

@@ -310,3 +310,51 @@ fn land_check_reads_the_commit_of_a_landed_repair_again() {
         assert_eq!(store.need(&id).expect("finding").state, state);
     }
 }
+
+#[test]
+fn a_repair_fails_only_if_a_fetch_shows_that_main_does_not_hold_its_landing() {
+    use crate::finding::State;
+    let (dir, repo, store) = clone_and_store();
+    let (machine, _calls) = closed_machine(dir.path());
+    land_stand_in(&repo, false);
+    let origin = dir.path().join("origin");
+    let path = origin.to_string_lossy().into_owned();
+    git_in(&repo, &["init", "-q", "--bare", "-b", "main", &path]);
+    let push = |main: &str| {
+        let refs = format!("{main}:refs/heads/main");
+        git_in(&repo, &["push", "-q", "-f", &path, &refs]);
+    };
+    let bad = land(&repo, "no record  x");
+    let old = git(&repo, &["rev-parse", "HEAD"]).expect("old");
+    let on_side = |subject: &str| {
+        let landing = land(&repo, subject);
+        git_in(&repo, &["reset", "-q", "--hard", &old]);
+        git_in(&repo, &["update-ref", "refs/remotes/origin/main", &old]);
+        landing
+    };
+    run_detect(&repo, &store, &only_land_check(), &machine).expect("detect");
+    let id = format!("land-check-{bad}-any");
+    let branch = format!("repair/{id}");
+    let none = |_: &str| Ok(crate::store::Changes::default());
+    let options = Options {
+        commit: Some(old.clone()),
+        ..only_land_check()
+    };
+    let find = || {
+        run_detect(&repo, &store, &options, &machine).expect("detect");
+        store.need(&id).expect("finding").state
+    };
+
+    let landing = on_side("landed  the repair");
+    store.start(&id, &branch, "t").expect("start");
+    store.landed(&id, &landing, "t", &none).expect("landed");
+    assert_eq!(find(), State::Landed, "no fetch is possible");
+
+    git_in(&repo, &["remote", "add", "origin", &path]);
+    push(&landing);
+    assert_eq!(find(), State::Landed, "the fetched main holds the landing");
+
+    push(&old);
+    git_in(&repo, &["update-ref", "refs/remotes/origin/main", &old]);
+    assert_eq!(find(), State::Open, "the fetched main does not hold it");
+}

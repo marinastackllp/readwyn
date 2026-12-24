@@ -10,6 +10,8 @@ pub const ATTEMPTS: usize = 2;
 
 pub const STOP: &str = "STOP";
 
+pub const MAIN: &str = "origin/main";
+
 pub const DIR_VARIABLE: &str = "RYN_REPAIR_DIR";
 
 pub fn default_dir() -> Result<PathBuf, String> {
@@ -193,7 +195,8 @@ impl Store {
         Ok(())
     }
 
-    /// `contains(landing, main)` is true if the commit `main` holds the commit `landing`.
+    /// `contains(landing, main)` is true if the commit `main` holds the commit `landing`. `main`
+    /// is the commit of the run or `MAIN`.
     pub fn record(
         &self,
         run: &Run,
@@ -213,8 +216,9 @@ impl Store {
                 Some(old) => {
                     let before = old.state;
                     let attempt = old.landing_attempt();
-                    let finding = found_again(old, seen, run);
+                    let finding = found_again(old, seen, run, contains);
                     let list = match (before, finding.state) {
+                        (State::Landed, State::Landed) => &mut tally.again,
                         (State::Landed, _) if attempt => &mut tally.failed_repairs,
                         (State::Landed, _) => &mut tally.named_landings,
                         (State::Kept, State::Kept) => &mut tally.kept,
@@ -658,7 +662,21 @@ pub fn person_found(id: &str, commit: &str, changes: &Changes) -> Result<(), Str
     ))
 }
 
-fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
+/// A landing that `MAIN` does not hold never landed, so its fault counts on each commit.
+fn before_landing(finding: &Finding, run: &Run, contains: &dyn Fn(&str, &str) -> bool) -> bool {
+    !NO_RERUN.contains(&finding.detector.as_str())
+        && finding
+            .landing
+            .as_deref()
+            .is_some_and(|l| !contains(l, &run.main) && contains(l, MAIN))
+}
+
+fn found_again(
+    mut finding: Finding,
+    seen: &Observation,
+    run: &Run,
+    contains: &dyn Fn(&str, &str) -> bool,
+) -> Finding {
     finding.found += 1;
     finding.kind = seen.kind;
     finding.main = run.main.clone();
@@ -677,6 +695,7 @@ fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
     let now = &run.now;
     let main = &run.main;
     match finding.state {
+        State::Landed | State::Confirmed if before_landing(&finding, run, contains) => {}
         State::Landed => {
             let landing = finding.landing.clone().unwrap_or_default();
             if finding.landing_attempt() {
