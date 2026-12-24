@@ -31,7 +31,7 @@ pub fn normalize(lang: &str, text: &str) -> Vec<String> {
     } else {
         tokens(text)
     };
-    join_numbers(numbers(lang, &words))
+    join_numbers(lang, numbers(lang, &words))
 }
 
 fn without_dutch_ordinal_endings(text: &str) -> String {
@@ -91,7 +91,7 @@ fn fold(lang: &str, text: &str) -> String {
     }
 }
 
-fn join_numbers(words: Vec<String>) -> Vec<String> {
+fn join_numbers(lang: &str, words: Vec<String>) -> Vec<String> {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let mut out: Vec<String> = Vec::with_capacity(words.len());
     for w in words {
@@ -102,6 +102,18 @@ fn join_numbers(words: Vec<String>) -> Vec<String> {
             && w.len() == 2
         {
             last.push_str(&w);
+            continue;
+        }
+        if lang == "en"
+            && let [.., high, oh] = out.as_mut_slice()
+            && oh == "oh"
+            && digits(high)
+            && high.len() <= 2
+            && matches!(w.as_bytes(), [b'1'..=b'9'])
+        {
+            high.push('0');
+            high.push_str(&w);
+            out.pop();
             continue;
         }
         out.push(w);

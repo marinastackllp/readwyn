@@ -130,6 +130,14 @@ fn a_dutch_year_before_an_article_is_heard_as_expected() {
 }
 
 #[test]
+fn an_english_year_with_oh_is_heard_as_expected() {
+    for text in ["In 1905", "From 1101 to 1909"] {
+        assert_eq!(expected("en-GB", text), words::normalize("en", text));
+    }
+    assert_eq!(expected("en-GB", "Oh, five men"), words("oh 5 men"));
+}
+
+#[test]
 fn a_rescore_aligns_the_heard_words_with_the_expected_words_of_today() {
     let dir = std::env::temp_dir().join(format!("tts-check-rescore-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
