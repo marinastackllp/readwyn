@@ -54,6 +54,21 @@ fn a_save_chooser_that_does_not_open_shows_an_error() {
 }
 
 #[test]
+fn an_export_from_the_reader_shows_an_error_if_its_save_chooser_does_not_open() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    update_reader(&view, vcx, |r, _, cx| {
+        r.export_highlights(ExportFormat::Markdown, cx)
+    });
+    vcx.simulate_new_path_failure("no portal");
+    settle(vcx);
+    let notice = read_reader(&view, vcx, |r| r.model.doc.notices.shown().cloned());
+    let notice = notice.expect("a notice shows");
+    assert!(notice.error);
+    assert_eq!(notice.text, text!("window-chooser-failed"));
+}
+
+#[test]
 fn a_font_chooser_that_does_not_open_shows_an_error_in_the_reader() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out(&mut cx);
