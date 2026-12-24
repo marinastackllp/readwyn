@@ -128,7 +128,7 @@ pub fn install(cx: &mut App) {
         in_active_window(cx, |window, _| window.minimize_window())
     });
     cx.on_action(|_: &Zoom, cx: &mut App| {
-        in_active_window(cx, |window, _| window.zoom_window())
+        in_active_window(cx, |window, _| crate::chrome::zoom(window))
     });
     cx.on_action(|_: &ToggleFullScreen, cx: &mut App| {
         in_active_window(cx, |window, _| {

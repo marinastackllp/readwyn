@@ -81,9 +81,18 @@ impl Control {
     fn act(self, window: &mut Window, cx: &mut App) {
         match self {
             Control::Minimize => window.minimize_window(),
-            Control::Maximize => window.zoom_window(),
+            Control::Maximize => zoom(window),
             Control::Close => crate::window::quit::close_window(window, cx),
         }
+    }
+}
+
+/// On Windows, a zoom under the full screen leaves a small window without a frame.
+pub fn zoom(window: &Window) {
+    if window.is_fullscreen() {
+        window.toggle_fullscreen();
+    } else {
+        window.zoom_window();
     }
 }
 
@@ -384,7 +393,7 @@ pub fn drag_area<E: InteractiveElement>(bar: E) -> E {
                 match press(chrome, event.button, event.click_count, taken) {
                     Press::Nothing => {}
                     Press::Arm => ARMED.set(Some(event.position)),
-                    Press::Zoom => window.zoom_window(),
+                    Press::Zoom => zoom(window),
                     Press::Menu => window.show_window_menu(event.position),
                 }
             })

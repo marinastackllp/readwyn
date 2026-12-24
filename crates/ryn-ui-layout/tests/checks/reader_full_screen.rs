@@ -193,6 +193,22 @@ fn the_button_in_the_top_bar_leaves_full_screen() {
 }
 
 #[test]
+fn maximize_in_full_screen_leaves_full_screen_and_does_not_zoom() {
+    let mut cx = TestAppContext::single();
+    cx.update(ryn_ui::chrome::simulate_windows);
+    let (_view, vcx) = open_book(&mut cx);
+    enter(vcx);
+    move_to(vcx, 1.);
+    click_on(vcx, "window-maximize");
+    settle(vcx);
+    assert_eq!(vcx.zoom_count(), 0, "no other size under the full screen");
+    assert!(!window_full(vcx), "the window leaves full screen");
+    assert!(in_window(bounds(vcx, "reader-percent")), "the bars");
+    click_on(vcx, "window-maximize");
+    assert_eq!(vcx.zoom_count(), 1, "the button maximizes the window again");
+}
+
+#[test]
 fn closing_the_book_leaves_full_screen_and_the_next_book_has_its_bars() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_book(&mut cx);
