@@ -433,19 +433,32 @@ impl LanguagesState {
         &mut self,
         script: Script,
         language: &str,
+        available: &[&str],
         system: &str,
     ) -> Option<RemoveQuestion> {
         if Script::of_language(language) != Some(script) || self.system_font(script).is_some() {
             return None;
         }
-        let question = RemoveQuestion {
-            script,
-            title: text!("languages-remove-title", script = script_name(script)),
-            message: text!(
+        let next = self.next_language(available);
+        let next_draws = Script::of_language(&next) != Some(script) && self.drawable(&next);
+        let message = if next_draws && next != ryn_text::DEFAULT_LANGUAGE {
+            text!(
+                "languages-remove-message-next",
+                language = language_name(language),
+                next = language_name(&next),
+                system = system
+            )
+        } else {
+            text!(
                 "languages-remove-message",
                 language = language_name(language),
                 system = system
-            ),
+            )
+        };
+        let question = RemoveQuestion {
+            script,
+            title: text!("languages-remove-title", script = script_name(script)),
+            message,
         };
         self.question = Some(question.clone());
         Some(question)

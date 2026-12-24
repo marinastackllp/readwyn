@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] De taal van { -brand-name } is { $language }, en deze Mac heeft daarvoor geen ander lettertype. { -brand-name } start de volgende keer in het Engels.
    *[other] De taal van { -brand-name } is { $language }, en deze computer heeft daarvoor geen ander lettertype. { -brand-name } start de volgende keer in het Engels.
 }
+languages-remove-message-next = { $system ->
+    [mac] De taal van { -brand-name } is { $language }, en deze Mac heeft daarvoor geen ander lettertype. { -brand-name } start de volgende keer in het { $next }.
+   *[other] De taal van { -brand-name } is { $language }, en deze computer heeft daarvoor geen ander lettertype. { -brand-name } start de volgende keer in het { $next }.
+}
 languages-font-ready-spoken = Het lettertype voor het { $script } is gedownload.
 languages-font-progress-spoken = Lettertype voor het { $script }, { $percent } procent
 

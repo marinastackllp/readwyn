@@ -28,7 +28,7 @@ Tamil, Japanese, Chinese, and Korean need a font that Readwyn does not bring. Th
 - "Download" with a size gets the Readwyn font. "Cancel" stops the download, and "Retry" tries again after an error.
 - After a download, "Remove" deletes the font. If your computer has a font for the script too, choose "Readwyn font" or "System font". A change of the font shows at once.
 
-If you remove the font that the language of Readwyn needs, and your computer has no other font for it, Readwyn asks first. It then starts in English the next time.
+If you remove the font that the language of Readwyn needs, and your computer has no other font for it, Readwyn asks first. It then starts in English the next time, unless you chose another language.
 
 ## The offer at the top of the library
 

@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] { -brand-name } est en { $language }, et ce Mac n’a pas d’autre police pour cette langue. { -brand-name } démarrera en anglais au prochain lancement.
    *[other] { -brand-name } est en { $language }, et cet ordinateur n’a pas d’autre police pour cette langue. { -brand-name } démarrera en anglais au prochain lancement.
 }
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name } est en { $language }, et ce Mac n’a pas d’autre police pour cette langue. { -brand-name } démarrera en { $next } au prochain lancement.
+   *[other] { -brand-name } est en { $language }, et cet ordinateur n’a pas d’autre police pour cette langue. { -brand-name } démarrera en { $next } au prochain lancement.
+}
 languages-font-ready-spoken = { $script } : la police est téléchargée.
 languages-font-progress-spoken = { $script } : téléchargement de la police, { $percent } pour cent
 

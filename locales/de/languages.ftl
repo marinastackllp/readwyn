@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] { -brand-name } ist auf { $language } eingestellt, und dieser Mac hat keine andere Schrift dafür. Beim nächsten Start ist { -brand-name } auf Englisch.
    *[other] { -brand-name } ist auf { $language } eingestellt, und dieser Computer hat keine andere Schrift dafür. Beim nächsten Start ist { -brand-name } auf Englisch.
 }
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name } ist auf { $language } eingestellt, und dieser Mac hat keine andere Schrift dafür. Beim nächsten Start wechselt { -brand-name } zu { $next }.
+   *[other] { -brand-name } ist auf { $language } eingestellt, und dieser Computer hat keine andere Schrift dafür. Beim nächsten Start wechselt { -brand-name } zu { $next }.
+}
 languages-font-ready-spoken = Die Schrift für { $script } ist heruntergeladen.
 languages-font-progress-spoken = Schrift für { $script }, { $percent } Prozent
 

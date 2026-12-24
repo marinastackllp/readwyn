@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] O { -brand-name } está em { $language }, e este Mac não tem outra fonte para esse idioma. Na próxima vez, o { -brand-name } abrirá em inglês.
    *[other] O { -brand-name } está em { $language }, e este computador não tem outra fonte para esse idioma. Na próxima vez, o { -brand-name } abrirá em inglês.
 }
+languages-remove-message-next = { $system ->
+    [mac] O { -brand-name } está em { $language }, e este Mac não tem outra fonte para esse idioma. Na próxima vez, o { -brand-name } abrirá em { $next }.
+   *[other] O { -brand-name } está em { $language }, e este computador não tem outra fonte para esse idioma. Na próxima vez, o { -brand-name } abrirá em { $next }.
+}
 languages-font-ready-spoken = A fonte para { $script } foi baixada.
 languages-font-progress-spoken = Fonte para { $script }, { $percent } por cento
 

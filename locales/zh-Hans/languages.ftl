@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] { -brand-name } 的语言是{ $language }，而这台 Mac 上没有适用于它的其他字体。下次启动时，{ -brand-name } 将使用英语。
    *[other] { -brand-name } 的语言是{ $language }，而这台电脑上没有适用于它的其他字体。下次启动时，{ -brand-name } 将使用英语。
 }
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name } 的语言是{ $language }，而这台 Mac 上没有适用于它的其他字体。下次启动时，{ -brand-name } 将使用{ $next }。
+   *[other] { -brand-name } 的语言是{ $language }，而这台电脑上没有适用于它的其他字体。下次启动时，{ -brand-name } 将使用{ $next }。
+}
 languages-font-ready-spoken = { $script }字体已下载。
 languages-font-progress-spoken = { $script }字体，百分之 { $percent }
 

@@ -269,17 +269,49 @@ fn the_rows_of_the_fonts_show_each_state() {
 fn remove_asks_first_only_for_the_font_that_the_app_needs() {
     let mut state = state(&["ta-IN"], None);
     state.fonts[0] = font(Script::Tamil, true);
-    let question = state.ask_remove(Script::Tamil, "ta", "linux").unwrap();
+    let question = state.ask_remove(Script::Tamil, "ta", ALL, "linux").unwrap();
     assert_eq!(question.title, "Remove the Tamil font?");
     assert!(
         question.message.contains("starts in English next time"),
         "{}",
         question.message
     );
-    assert!(state.ask_remove(Script::Japanese, "ta", "linux").is_none());
-    assert!(state.ask_remove(Script::Tamil, "en", "linux").is_none());
+    assert!(
+        state
+            .ask_remove(Script::Japanese, "ta", ALL, "linux")
+            .is_none()
+    );
+    assert!(
+        state
+            .ask_remove(Script::Tamil, "en", ALL, "linux")
+            .is_none()
+    );
     state.system_fonts = vec![(Script::Tamil, Some("Noto Sans Tamil".to_owned()))];
-    assert!(state.ask_remove(Script::Tamil, "ta", "linux").is_none());
+    assert!(
+        state
+            .ask_remove(Script::Tamil, "ta", ALL, "linux")
+            .is_none()
+    );
+}
+
+#[test]
+fn the_question_before_a_remove_names_the_language_of_the_next_start() {
+    let mut state = state(&["ta-IN"], None);
+    state.fonts[0] = font(Script::Tamil, true);
+    let mut message = |chosen: Option<&str>| {
+        state.choose(chosen.map(str::to_owned), ALL);
+        let question = state.ask_remove(Script::Tamil, "ta", ALL, "linux");
+        question.unwrap().message
+    };
+    let german = message(Some("de"));
+    assert!(german.contains("starts in Deutsch next time"), "{german}");
+    for chosen in [Some("ta"), Some("ja"), Some("en"), None] {
+        let english = message(chosen);
+        assert!(
+            english.contains("starts in English next time"),
+            "{chosen:?}: {english}"
+        );
+    }
 }
 
 #[test]

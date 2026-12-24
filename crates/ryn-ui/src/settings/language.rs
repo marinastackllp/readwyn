@@ -350,10 +350,12 @@ impl SettingsWindow {
     }
 
     fn remove_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
-        let question =
-            self.state
-                .languages
-                .ask_remove(script, ryn_text::language(), ryn_api::system::NAME);
+        let question = self.state.languages.ask_remove(
+            script,
+            ryn_text::language(),
+            &ryn_text::languages(),
+            ryn_api::system::NAME,
+        );
         match question {
             Some(question) => self.ask(
                 Confirm::RemoveScriptFont {

@@ -78,6 +78,12 @@ languages-remove-message = { $system ->
     [mac] { -brand-name } is in { $language }, and this Mac has no other font for it. { -brand-name } starts in English next time.
    *[other] { -brand-name } is in { $language }, and this computer has no other font for it. { -brand-name } starts in English next time.
 }
+# The same question when the next start is not in English: the user chose another language
+# already, and $next is its own name (languages-name-*).
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name } is in { $language }, and this Mac has no other font for it. { -brand-name } starts in { $next } next time.
+   *[other] { -brand-name } is in { $language }, and this computer has no other font for it. { -brand-name } starts in { $next } next time.
+}
 # What a screen reader says at the end of a download.
 languages-font-ready-spoken = The { $script } font is downloaded.
 # What a screen reader says for the progress of a download: "Tamil font, 40 percent".

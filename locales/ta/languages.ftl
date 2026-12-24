@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] { -brand-name } { $language } மொழியில் உள்ளது, இந்த Mac-இல் அதற்கு வேறு எழுத்துரு இல்லை. அடுத்த முறை { -brand-name } ஆங்கிலத்தில் தொடங்கும்.
    *[other] { -brand-name } { $language } மொழியில் உள்ளது, இந்தக் கணினியில் அதற்கு வேறு எழுத்துரு இல்லை. அடுத்த முறை { -brand-name } ஆங்கிலத்தில் தொடங்கும்.
 }
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name } { $language } மொழியில் உள்ளது, இந்த Mac-இல் அதற்கு வேறு எழுத்துரு இல்லை. அடுத்த முறை { -brand-name } { $next } மொழியில் தொடங்கும்.
+   *[other] { -brand-name } { $language } மொழியில் உள்ளது, இந்தக் கணினியில் அதற்கு வேறு எழுத்துரு இல்லை. அடுத்த முறை { -brand-name } { $next } மொழியில் தொடங்கும்.
+}
 languages-font-ready-spoken = { $script } எழுத்துரு பதிவிறக்கப்பட்டது.
 languages-font-progress-spoken = { $script } எழுத்துரு, { $percent } சதவீதம்
 
