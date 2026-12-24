@@ -779,12 +779,12 @@ fn a_service_row_is_connecting_only_for_its_own_service() {
         developer_key: ryn_api::DeveloperKeyState::NotNeeded,
     };
     assert_eq!(
-        sync.service_row(&service, Timestamp(0), 0).label,
+        sync.service_row(&service, Timestamp(0), |_| 0).label,
         "Connect Readwise"
     );
     sync.connecting = Some("readwise".to_owned());
     assert_eq!(
-        sync.service_row(&service, Timestamp(0), 0).label,
+        sync.service_row(&service, Timestamp(0), |_| 0).label,
         "Finish connecting Readwise"
     );
 }
@@ -1034,7 +1034,7 @@ fn a_service_that_refused_the_access_offers_connect_again() {
         view.apply_connect_begun("goodreads".to_owned());
         view.apply_connect_failed(service, ApiError::new(kind, "It failed."));
         assert_eq!(view.notices.message.as_deref(), Some("It failed."));
-        view.sync.service_row(&goodreads, Timestamp(0), 0).label
+        view.sync.service_row(&goodreads, Timestamp(0), |_| 0).label
     };
     assert_eq!(
         after("goodreads", ErrorKind::NotConnected),

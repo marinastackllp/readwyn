@@ -87,7 +87,7 @@ impl BackupsState {
         ereaders: &[KnownDevice],
         connected: &[DeviceInfo],
         now: Timestamp,
-        offset: i64,
+        offset_at: fn(i64) -> i64,
     ) -> Vec<BackupGroup> {
         let mut groups: Vec<BackupGroup> = Vec::new();
         for backup in &self.list {
@@ -126,11 +126,11 @@ impl BackupsState {
             };
             group.rows.push(BackupRow {
                 name: backup.name.clone(),
-                time: time_of(backup, now, offset, false),
+                time: time_of(backup, now, offset_at, false),
                 what: what_of(backup),
                 spoken: ryn_text::text!(
                     "settings-ereaders-restore-spoken",
-                    time = time_of(backup, now, offset, true),
+                    time = time_of(backup, now, offset_at, true),
                     device = device.as_str()
                 ),
                 blocked,
@@ -189,13 +189,13 @@ impl BackupsState {
         &self,
         library: Option<&LibraryId>,
         now: Timestamp,
-        offset: i64,
+        offset_at: fn(i64) -> i64,
     ) -> Option<RestoreAlert> {
         let RestoreAsk { backup, target } = self.asked.as_ref()?;
         let device = target.name.as_str();
         let title = ryn_text::text!(
             "settings-ereaders-restore-title",
-            time = time_of(backup, now, offset, true),
+            time = time_of(backup, now, offset_at, true),
             device = device
         );
         let mut text = match backup.kind {
@@ -228,12 +228,12 @@ impl BackupsState {
         library: Option<LibraryId>,
         sync_first: bool,
         now: Timestamp,
-        offset: i64,
+        offset_at: fn(i64) -> i64,
     ) -> Option<RestoreRequest> {
         let RestoreAsk { backup, target } = self.asked.take()?;
         self.running = Some(backup.name.clone());
         Some(RestoreRequest {
-            time: time_of(&backup, now, offset, true),
+            time: time_of(&backup, now, offset_at, true),
             backup: backup.name,
             target,
             sync_first: library.filter(|_| sync_first),
@@ -253,7 +253,7 @@ impl BackupsState {
         request: &RestoreRequest,
         reply: ApiResult<RestoreReport>,
         now: Timestamp,
-        offset: i64,
+        offset_at: fn(i64) -> i64,
     ) -> Option<String> {
         self.running = None;
         let device = request.target.name.as_str();
@@ -266,7 +266,7 @@ impl BackupsState {
                         time = time,
                         device = device,
                         new = ryn_api::backup_time(&new)
-                            .map(|at| crate::sync::day_and_time(at, now, offset, true))
+                            .map(|at| crate::sync::day_and_time(at, now, offset_at, true))
                             .unwrap_or(new)
                     ),
                     None if !report.files.is_empty() => ryn_text::text!(
@@ -392,9 +392,14 @@ fn target(
     })
 }
 
-fn time_of(backup: &DeviceBackup, now: Timestamp, offset: i64, in_line: bool) -> String {
+fn time_of(
+    backup: &DeviceBackup,
+    now: Timestamp,
+    offset_at: fn(i64) -> i64,
+    in_line: bool,
+) -> String {
     match backup.at() {
-        Some(at) => crate::sync::day_and_time(at, now, offset, in_line),
+        Some(at) => crate::sync::day_and_time(at, now, offset_at, in_line),
         None => backup.time.clone(),
     }
 }
@@ -447,3 +452,7 @@ pub fn restore(backend: &dyn Backend, request: &RestoreRequest) -> ApiResult<Res
 #[cfg(test)]
 #[path = "backups_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "backups_time_zone_tests.rs"]
+mod time_zone_tests;

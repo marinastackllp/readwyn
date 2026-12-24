@@ -417,7 +417,6 @@ impl LibraryWindow {
 
     fn your_devices(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let now = Timestamp::now();
-        let offset = crate::shared::local_offset();
         let mut list = card(t);
         for (i, device) in self.state.sync.known.iter().enumerate() {
             list = list.child(
@@ -426,7 +425,7 @@ impl LibraryWindow {
                     .child(row_text(
                         t,
                         div().child(device.name.clone()),
-                        Some(view::known_device_line(device, now, offset)),
+                        Some(view::known_device_line(device, now, ryn_api::local_offset)),
                     ))
                     .child(
                         described(
@@ -1010,7 +1009,7 @@ impl LibraryWindow {
         let view::ServiceRow { line, label } =
             self.state
                 .sync
-                .service_row(service, Timestamp::now(), crate::shared::local_offset());
+                .service_row(service, Timestamp::now(), ryn_api::local_offset);
         let id = service.id.clone();
         let disconnect = service.id.clone();
         let asked = service.clone();
@@ -1063,10 +1062,9 @@ impl LibraryWindow {
 
     fn recent_syncs(&self, t: &Theme) -> Div {
         let now = Timestamp::now();
-        let offset = crate::shared::local_offset();
         let mut list = card(t);
         for (i, record) in self.state.sync.recent.iter().enumerate() {
-            let (time, title, result) = view::recent_row(record, now, offset);
+            let (time, title, result) = view::recent_row(record, now, ryn_api::local_offset);
             list = list.child(
                 card_row(t, i == 0)
                     .child(ui::sm(t).tnum().w(px(120.)).flex_none().child(time))

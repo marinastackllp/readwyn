@@ -123,16 +123,3 @@ pub fn set_backend(backend: Arc<dyn Backend>, cx: &mut App) {
 pub fn backend(cx: &App) -> Option<Arc<dyn Backend>> {
     cx.try_global::<AppBackend>().map(|b| b.0.clone())
 }
-
-pub fn local_offset() -> i64 {
-    #[cfg(target_os = "macos")]
-    {
-        use core_foundation::date::CFDate;
-        use core_foundation::timezone::CFTimeZone;
-        CFTimeZone::system().seconds_from_gmt(CFDate::now()) as i64
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        ryn_api::local_offset(ryn_api::Timestamp::now().millis().div_euclid(1000))
-    }
-}
