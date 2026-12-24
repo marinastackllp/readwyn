@@ -66,8 +66,7 @@ The owner decides when a change is checked on Windows (`docs/information/process
 
 ## Tests that already fail on Windows
 
-- Six tests failed in the last Windows run, so do not blame a new change for them. They stay open faults until a Windows run passes them. The causes differ:
-  - `a_failed_write_at_the_close_is_saved_by_the_next_close` and `a_failed_write_at_the_close_keeps_the_time_for_the_next_write_of_the_book` cannot make their write fail.
+- Four tests failed in the last Windows run, so do not blame a new change for them. They stay open faults until a Windows run passes them. The causes differ:
   - `a_choice_that_is_not_saved_fails_the_download` and `remove_with_settings_that_do_not_read_keeps_the_font` (`script_fonts_tests.rs`) get `fault-no-access` where they expect `fault-disk-error`.
   - `a_folder_that_goes_away_in_the_middle_gives_the_message_of_the_fault` (the download test) reports a lost connection where it expects `fault-folder-gone`.
   - `an_import_whose_calibre_folder_goes_away_stops_with_its_message` fails too.
