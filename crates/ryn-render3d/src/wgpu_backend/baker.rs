@@ -43,47 +43,56 @@ fn table_texture(gpu: &Gpu, what: &str, data: &[u8]) -> Result<wgpu::TextureView
             gpu.name
         )));
     }
-    let size = wgpu::Extent3d {
-        width: TABLE_WIDTH,
-        height: rows,
-        depth_or_array_layers: 1,
-    };
-    let texture = gpu.bake_made(what, || {
-        gpu.device.create_texture(&wgpu::TextureDescriptor {
+    let mut bytes = data.to_vec();
+    bytes.resize((rows * TABLE_WIDTH) as usize * 16, 0);
+    let texture = filled_texture(
+        gpu,
+        what,
+        &wgpu::TextureDescriptor {
             label: Some("render3d bake table"),
-            size,
+            size: wgpu::Extent3d {
+                width: TABLE_WIDTH,
+                height: rows,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba32Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
-        })
-    });
-    let mut bytes = data.to_vec();
-    bytes.resize((rows * TABLE_WIDTH) as usize * 16, 0);
-    gpu.queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
         },
         &bytes,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(TABLE_WIDTH * 16),
-            rows_per_image: Some(rows),
-        },
-        size,
-    );
+    )?;
     Ok(texture.create_view(&Default::default()))
 }
 
-fn storage(gpu: &Gpu, data: &[u8]) -> Buffer {
+fn filled_texture(
+    gpu: &Gpu,
+    what: &str,
+    descriptor: &wgpu::TextureDescriptor,
+    bytes: &[u8],
+) -> Result<Texture, Error> {
+    gpu.checked(what, || {
+        let texture = gpu.device.create_texture(descriptor);
+        gpu.queue.write_texture(
+            texture.as_image_copy(),
+            bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some((bytes.len() / descriptor.size.height as usize) as u32),
+                rows_per_image: Some(descriptor.size.height),
+            },
+            descriptor.size,
+        );
+        texture
+    })
+}
+
+fn storage(gpu: &Gpu, data: &[u8]) -> Result<Buffer, Error> {
     let mut bytes = data.to_vec();
     bytes.resize(bytes.len().max(256).div_ceil(16) * 16, 0);
-    gpu.bake_made("a table of the bake", || {
+    gpu.checked("a table of the bake", || {
         super::gpu::buffer_with(
             gpu,
             &bytes,
@@ -94,8 +103,8 @@ fn storage(gpu: &Gpu, data: &[u8]) -> Buffer {
     })
 }
 
-fn work_buffer(gpu: &Gpu, bytes: usize) -> Buffer {
-    gpu.bake_made("the results of the bake", || {
+fn work_buffer(gpu: &Gpu, bytes: usize) -> Result<Buffer, Error> {
+    gpu.checked("the results of the bake", || {
         gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("render3d bake results"),
             size: bytes.max(256).div_ceil(16) as u64 * 16,
@@ -123,8 +132,8 @@ fn kernel_group(
     })
 }
 
-fn uniform(gpu: &Gpu, data: &[u8]) -> Buffer {
-    gpu.bake_made("the values of the bake", || {
+fn uniform(gpu: &Gpu, data: &[u8]) -> Result<Buffer, Error> {
+    gpu.checked("the values of the bake", || {
         super::gpu::buffer_with(gpu, data, wgpu::BufferUsages::UNIFORM)
     })
 }
@@ -135,7 +144,6 @@ fn dispatch(
     group: &wgpu::BindGroup,
     groups: (u32, u32),
 ) -> Result<f64, Error> {
-    gpu.bake_check()?;
     let start = Instant::now();
     let mut encoder = gpu
         .device
@@ -157,15 +165,14 @@ fn dispatch(
 
 fn read_f32(gpu: &Gpu, buffer: &Buffer, n: usize) -> Result<Vec<f32>, Error> {
     let bytes = (n * 4).max(4) as u64;
-    let read = gpu.bake_made("a read of the bake", || {
+    let read = gpu.checked("a read of the bake", || {
         gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("render3d bake read"),
             size: bytes.div_ceil(4) * 4,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         })
-    });
-    gpu.bake_check()?;
+    })?;
     let mut encoder = gpu
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
@@ -182,15 +189,14 @@ fn read_f32(gpu: &Gpu, buffer: &Buffer, n: usize) -> Result<Vec<f32>, Error> {
 fn read_texture(gpu: &Gpu, t: &Texture, w: u32, h: u32) -> Result<Vec<u16>, Error> {
     let row =
         (w * 8).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-    let read = gpu.bake_made("a read of the atlas", || {
+    let read = gpu.checked("a read of the atlas", || {
         gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("render3d bake atlas read"),
             size: row as u64 * h as u64,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         })
-    });
-    gpu.bake_check()?;
+    })?;
     let mut encoder = gpu
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
@@ -309,7 +315,7 @@ impl BakeGpu {
             gpu.check_binding(what, bytes)?;
         }
         let buffers = BakeBuffers {
-            points: storage(gpu, bytes_of_slice(tables.points)),
+            points: storage(gpu, bytes_of_slice(tables.points))?,
             nodes: table_texture(
                 gpu,
                 "the nodes of the hierarchy",
@@ -341,10 +347,17 @@ impl BakeGpu {
                 view_formats: &[],
             })
         };
-        let atlas_a = gpu.bake_made("the atlas of the bake", atlas_texture);
-        let atlas_b = gpu.bake_made("the atlas of the bake", atlas_texture);
-        let charts = gpu.bake_made("the charts of the bake", || {
-            gpu.device.create_texture(&wgpu::TextureDescriptor {
+        let atlas_a = gpu.checked("the atlas of the bake", atlas_texture)?;
+        let atlas_b = gpu.checked("the atlas of the bake", atlas_texture)?;
+        let chart_ids: Vec<u32> = if unwrapped.chart_ids.len() == (w * h) as usize {
+            unwrapped.chart_ids.clone()
+        } else {
+            vec![0; (w * h) as usize]
+        };
+        let charts = filled_texture(
+            gpu,
+            "the charts of the bake",
+            &wgpu::TextureDescriptor {
                 label: Some("render3d bake charts"),
                 size: wgpu::Extent3d {
                     width: w,
@@ -357,33 +370,9 @@ impl BakeGpu {
                 format: wgpu::TextureFormat::R32Uint,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
-            })
-        });
-        let chart_ids: Vec<u32> = if unwrapped.chart_ids.len() == (w * h) as usize {
-            unwrapped.chart_ids.clone()
-        } else {
-            vec![0; (w * h) as usize]
-        };
-        gpu.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &charts,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
             },
             bytes_of_slice(&chart_ids),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(w * 4),
-                rows_per_image: Some(h),
-            },
-            wgpu::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
-            },
-        );
-        gpu.bake_check()?;
+        )?;
         Ok(BakeGpu {
             gpu: gpu.clone(),
             kernels,
@@ -403,7 +392,7 @@ impl BakeGpu {
         "wgpu, the software tracer".to_string()
     }
 
-    pub(crate) fn results(&self) -> Buffer {
+    pub(crate) fn results(&self) -> Result<Buffer, Error> {
         work_buffer(&self.gpu, 16 * self.count.max(1))
     }
 
@@ -411,7 +400,7 @@ impl BakeGpu {
         &self.atlas_b
     }
 
-    fn values(&self, params: &BakeParams) -> Buffer {
+    fn values(&self, params: &BakeParams) -> Result<Buffer, Error> {
         let values = WgpuBakeParams {
             params: *params,
             scene_a: self.scene_a,
@@ -431,7 +420,7 @@ impl BakeGpu {
         let gpu = &self.gpu;
         let buffers = &self.buffers;
         let atlas_in = atlas_in.create_view(&Default::default());
-        let values = self.values(params);
+        let values = self.values(params)?;
         let (kernel, entries) = if pass == 0 {
             (
                 &self.kernels.direct,
@@ -478,7 +467,7 @@ impl BakeGpu {
         );
         dispatch(gpu, &self.kernels.clear, &group, groups)?;
         if self.texel_count > 0 {
-            let n = uniform(gpu, bytes_of(&[self.texel_count as u32, 0, 0, 0]));
+            let n = uniform(gpu, bytes_of(&[self.texel_count as u32, 0, 0, 0]))?;
             let group = kernel_group(
                 gpu,
                 &self.kernels.scatter,
@@ -506,11 +495,11 @@ impl BakeGpu {
 
     pub(crate) fn contacts(&self, params: &BakeParams, books: usize) -> Result<Vec<f32>, Error> {
         let gpu = &self.gpu;
-        let contacts = work_buffer(gpu, 4 * books.max(1));
+        let contacts = work_buffer(gpu, 4 * books.max(1))?;
         if books > 0 {
             let n = books as u32;
-            let values = uniform(gpu, bytes_of(&[n, 0, 0, 0]));
-            let scene_params = self.values(params);
+            let values = uniform(gpu, bytes_of(&[n, 0, 0, 0]))?;
+            let scene_params = self.values(params)?;
             let group = kernel_group(
                 gpu,
                 &self.kernels.contact,
@@ -563,7 +552,7 @@ impl AtlasSteps<'_> {
             (15, wgpu::BindingResource::TextureView(&self.gpu.charts)),
         ];
         if let Some(s) = s {
-            step_values = uniform(gpu, bytes_of(&[s, 0, 0, 0]));
+            step_values = uniform(gpu, bytes_of(&[s, 0, 0, 0]))?;
             entries.push((12, step_values.as_entire_binding()));
         }
         let group = kernel_group(gpu, kernel, entries);
@@ -585,44 +574,37 @@ impl AtlasSteps<'_> {
     }
 }
 
-pub(crate) fn upload_half_texture(device: &Device, w: u32, h: u32, src: &[u16]) -> Texture {
-    let gpu = &device.0;
-    let t = gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("render3d light map"),
-        size: wgpu::Extent3d {
-            width: w,
-            height: h,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba16Float,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    gpu.queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &t,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
+pub(crate) fn upload_half_texture(
+    device: &Device,
+    w: u32,
+    h: u32,
+    src: &[u16],
+) -> Result<Texture, Error> {
+    filled_texture(
+        &device.0,
+        "the light map",
+        &wgpu::TextureDescriptor {
+            label: Some("render3d light map"),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba16Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
         },
         bytes_of_slice(src),
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(w * 8),
-            rows_per_image: Some(h),
-        },
-        wgpu::Extent3d {
-            width: w,
-            height: h,
-            depth_or_array_layers: 1,
-        },
-    );
-    t
+    )
 }
 
-pub(crate) fn upload_half_buffer(device: &Device, src: &[u16]) -> Buffer {
+pub(crate) fn upload_half_buffer(device: &Device, src: &[u16]) -> Result<Buffer, Error> {
     storage(&device.0, bytes_of_slice(src))
 }
+
+#[cfg(test)]
+#[path = "baker_tests.rs"]
+mod tests;

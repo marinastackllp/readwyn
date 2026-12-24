@@ -24,6 +24,14 @@ pub(crate) type PixelBuffer = core_video::pixel_buffer::CVPixelBuffer;
 
 const METALLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/render3d.metallib"));
 
+pub(crate) fn checked<T>(
+    _device: &Device,
+    _what: &str,
+    make: impl FnOnce() -> T,
+) -> Result<T, crate::Error> {
+    Ok(make())
+}
+
 fn shader_library(device: &Device) -> Result<metal::Library, crate::Error> {
     device
         .new_library_with_data(METALLIB)

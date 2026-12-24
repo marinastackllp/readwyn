@@ -38,6 +38,9 @@ wgpu = { version = "25.0.2", default-features = false, features = ["wgsl", "vulk
 cosmic-text.workspace = true
 tiny-skia.workspace = true
 
+[target.'cfg(not(target_os = "macos"))'.dev-dependencies]
+wgpu = { version = "25.0.2", default-features = false, features = ["noop"] }
+
 [target.'cfg(windows)'.dev-dependencies]
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading"] }
 

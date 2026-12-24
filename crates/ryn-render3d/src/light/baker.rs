@@ -170,9 +170,9 @@ pub(crate) fn run(
     let (vertex_buffer, index_buffer, draws) =
         upload_meshes(device, &meshes, input.materials.len(), &lighting, true)?;
 
-    let atlas = half_texture(device, data.width.max(1), data.height.max(1), &data.atlas);
-    let books = half_buffer(device, &data.books);
-    let probe_buffer = half_buffer(device, &data.probe_data);
+    let atlas = half_texture(device, data.width.max(1), data.height.max(1), &data.atlas)?;
+    let books = half_buffer(device, &data.books)?;
+    let probe_buffer = half_buffer(device, &data.probe_data)?;
     let grid = ProbeGridGpu {
         origin: [
             probes.origin[0],
@@ -183,7 +183,7 @@ pub(crate) fn run(
         dims: [probes.dims[0], probes.dims[1], probes.dims[2], 0],
     };
     Ok(BakeResult {
-        contacts: half_buffer(device, &data.contacts),
+        contacts: half_buffer(device, &data.contacts)?,
         level: data.level,
         room_levels: data.room_levels.clone(),
         atlas,
@@ -512,8 +512,8 @@ fn bake(
         },
         unwrapped,
     )?;
-    let direct = gpu.results();
-    let ping_pong = [gpu.results(), gpu.results()];
+    let direct = gpu.results()?;
+    let ping_pong = [gpu.results()?, gpu.results()?];
 
     let passes = 1 + config.bounces as usize;
     let log = std::env::var("RYN_BAKE_LOG").is_ok();
@@ -544,7 +544,7 @@ fn bake(
             samples_of(pass).div_ceil(BATCH)
         }
     };
-    let acc = gpu.results();
+    let acc = gpu.results()?;
     let mut done_points = 0usize;
     let total_points = (count * (0..passes).map(|p| batches_of(p) as usize).sum::<usize>()).max(1);
     let mut run_pass = |pass: usize,
@@ -725,7 +725,7 @@ fn bake(
     })
 }
 
-fn half_texture(device: &Device, w: u32, h: u32, data: &[u16]) -> Texture {
+fn half_texture(device: &Device, w: u32, h: u32, data: &[u16]) -> Result<Texture, Error> {
     let zero = [0u16; 4];
     let (src, w, h) = if data.len() == (w * h * 4) as usize {
         (data, w, h)
@@ -735,7 +735,7 @@ fn half_texture(device: &Device, w: u32, h: u32, data: &[u16]) -> Texture {
     upload_half_texture(device, w, h, src)
 }
 
-fn half_buffer(device: &Device, data: &[u16]) -> Buffer {
+fn half_buffer(device: &Device, data: &[u16]) -> Result<Buffer, Error> {
     let zero = [0u16; 8];
     let src: &[u16] = if data.is_empty() { &zero } else { data };
     upload_half_buffer(device, src)
@@ -770,3 +770,7 @@ fn split_triangle(t: [Corner; 3], max: f32, out: &mut Vec<[Corner; 3]>) {
     split_triangle([a, m, c], max, out);
     split_triangle([m, b, c], max, out);
 }
+
+#[cfg(all(test, not(target_os = "macos")))]
+#[path = "baker_failed_uploads_tests.rs"]
+mod failed_uploads_tests;

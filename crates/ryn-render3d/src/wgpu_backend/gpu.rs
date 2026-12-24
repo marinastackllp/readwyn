@@ -1,4 +1,5 @@
 use std::{
+    cell::RefCell,
     collections::HashMap,
     sync::{Arc, OnceLock},
     time::Instant,
@@ -260,7 +261,12 @@ pub(crate) struct Gpu {
     mip_pipelines: Mutex<HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>>,
     compute_pipelines: Mutex<HashMap<(&'static str, &'static str), wgpu::ComputePipeline>>,
     pub errors: Arc<Mutex<Vec<String>>>,
-    bake_failure: Mutex<Option<String>>,
+}
+
+thread_local! {
+    /// One entry for each open [`Gpu::checked`]. Not the error scopes of wgpu: they are one stack
+    /// for all threads, so the bake and a frame would take the errors of each other.
+    static FAILURES: RefCell<Vec<Option<String>>> = const { RefCell::new(Vec::new()) };
 }
 
 static SHARED: OnceLock<Result<Arc<Gpu>, String>> = OnceLock::new();
@@ -307,11 +313,15 @@ impl Gpu {
                 "no Vulkan device (install the Mesa Vulkan drivers)".into()
             })
         })?;
+        // The bake and the large scenes need more than the default limits of WebGPU.
+        let limits = adapter.limits();
+        Gpu::open(&adapter, limits)
+    }
+
+    fn open(adapter: &wgpu::Adapter, limits: wgpu::Limits) -> Result<Gpu, Error> {
         let info = adapter.get_info();
         let wanted = wgpu::Features::TEXTURE_COMPRESSION_ASTC;
         let features = adapter.features() & wanted;
-        // The bake and the large scenes need more than the default limits of WebGPU.
-        let limits = adapter.limits();
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("render3d"),
             required_features: features,
@@ -322,7 +332,16 @@ impl Gpu {
         .map_err(|e| Error(format!("the {:?} device does not open: {e}", info.backend)))?;
         let errors: Arc<Mutex<Vec<String>>> = Arc::default();
         let sink = errors.clone();
+        // wgpu calls it on the thread of the call that failed, before the call returns.
         device.on_uncaptured_error(Box::new(move |e| {
+            let caught = FAILURES.with_borrow_mut(|open| {
+                open.last_mut()
+                    .map(|failure| failure.get_or_insert_with(|| e.to_string()))
+                    .is_some()
+            });
+            if caught {
+                return;
+            }
             eprintln!("render3d: GPU error: {e}");
             sink.lock().push(e.to_string());
         }));
@@ -514,7 +533,6 @@ impl Gpu {
             mip_pipelines: Mutex::default(),
             compute_pipelines: Mutex::default(),
             errors,
-            bake_failure: Mutex::default(),
         })
     }
 
@@ -531,31 +549,10 @@ impl Gpu {
         Ok(())
     }
 
-    pub fn bake_made<T>(&self, what: &str, make: impl FnOnce() -> T) -> T {
-        self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-        let value = make();
-        let memory = pollster::block_on(self.device.pop_error_scope());
-        let validation = pollster::block_on(self.device.pop_error_scope());
-        if let Some(e) = memory.or(validation) {
-            self.bake_failure
-                .lock()
-                .get_or_insert_with(|| format!("{what}: {e}"));
-        }
-        value
-    }
-
-    pub fn bake_check(&self) -> Result<(), Error> {
-        match self.bake_failure.lock().take() {
-            Some(e) => Err(Error(e)),
-            None => Ok(()),
-        }
-    }
-
     pub fn checked<T>(&self, what: &str, make: impl FnOnce() -> T) -> Result<T, Error> {
-        self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        FAILURES.with_borrow_mut(|open| open.push(None));
         let value = make();
-        match pollster::block_on(self.device.pop_error_scope()) {
+        match FAILURES.with_borrow_mut(Vec::pop).flatten() {
             Some(e) => Err(Error(format!("{what}: {e}"))),
             None => Ok(value),
         }
@@ -945,6 +942,24 @@ pub struct Device(pub(crate) Arc<Gpu>);
 impl Device {
     pub fn system_default() -> Option<Device> {
         shared().ok().map(Device)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn without_gpu(limit: impl FnOnce(&mut wgpu::Limits)) -> Device {
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::NOOP,
+            backend_options: wgpu::BackendOptions {
+                noop: wgpu::NoopBackendOptions { enable: true },
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        let adapter = instance.enumerate_adapters(wgpu::Backends::NOOP).remove(0);
+        let mut limits = adapter.limits();
+        // wgpu panics at the layout of a kernel if the limit is above its own maximum of 8.
+        limits.max_bind_groups = 8;
+        limit(&mut limits);
+        Device(Arc::new(Gpu::open(&adapter, limits).unwrap()))
     }
 
     pub fn name(&self) -> String {

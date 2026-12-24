@@ -443,11 +443,13 @@ pub(crate) fn upload_meshes(
     if draws.is_empty() {
         return Ok((None, None, draws));
     }
-    Ok((
-        Some(buffer_with(device, &vertices)),
-        Some(buffer_with(device, &indices)),
-        draws,
-    ))
+    let (vertices, indices) = backend::checked(device, "the meshes", || {
+        (
+            buffer_with(device, &vertices),
+            buffer_with(device, &indices),
+        )
+    })?;
+    Ok((Some(vertices), Some(indices), draws))
 }
 
 /// The cells of the far levels. Then for each part its triangles at the full detail and at each far

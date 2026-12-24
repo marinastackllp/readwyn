@@ -16,6 +16,14 @@ pub(crate) use renderer::{
 };
 pub(crate) use wgpu::{Buffer, Texture, TextureFormat as PixelFormat};
 
+pub(crate) fn checked<T>(
+    device: &Device,
+    what: &str,
+    make: impl FnOnce() -> T,
+) -> Result<T, crate::Error> {
+    device.0.checked(what, make)
+}
+
 pub(crate) type Output = wgpu::TextureView;
 
 pub(crate) struct Commands<'a> {
