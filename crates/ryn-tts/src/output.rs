@@ -14,6 +14,15 @@ pub struct Playing {
     pub len: usize,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum OutputState {
+    #[default]
+    Works,
+    /// It still plays its clips, so listening goes on. A new start opens another output.
+    Outdated,
+    Lost,
+}
+
 pub trait Output: Send + Sync {
     fn rate(&self) -> u32;
     fn push(&self, id: u64, samples: Vec<f32>);
@@ -21,6 +30,9 @@ pub trait Output: Send + Sync {
     fn set_paused(&self, paused: bool);
     fn playing(&self) -> Option<Playing>;
     fn queued(&self) -> Vec<u64>;
+    fn state(&self) -> OutputState {
+        OutputState::Works
+    }
 }
 
 #[derive(Default)]
@@ -121,6 +133,7 @@ macro_rules! forward_queue {
 pub struct Manual {
     queue: Shared,
     rate: u32,
+    state: Mutex<OutputState>,
 }
 
 impl Manual {
@@ -128,7 +141,12 @@ impl Manual {
         Manual {
             queue: Shared::default(),
             rate,
+            state: Mutex::default(),
         }
+    }
+
+    pub fn set_state(&self, state: OutputState) {
+        *self.state.lock() = state;
     }
 
     pub fn advance(&self, n: usize) {
@@ -140,12 +158,16 @@ impl Output for Manual {
     fn rate(&self) -> u32 {
         self.rate
     }
+    fn state(&self) -> OutputState {
+        *self.state.lock()
+    }
     forward_queue!();
 }
 
 pub struct Clock {
     queue: Shared,
     stop: Arc<AtomicBool>,
+    state: OutputState,
 }
 
 const CLOCK_RATE: u32 = 24_000;
@@ -168,7 +190,17 @@ impl Clock {
                     q.0.lock().advance(n as usize);
                 }
             });
-        Clock { queue, stop }
+        Clock {
+            queue,
+            stop,
+            state: OutputState::Works,
+        }
+    }
+
+    fn in_place_of_a_device() -> Clock {
+        let mut clock = Clock::new();
+        clock.state = OutputState::Outdated;
+        clock
     }
 }
 
@@ -188,6 +220,9 @@ impl Output for Clock {
     fn rate(&self) -> u32 {
         CLOCK_RATE
     }
+    fn state(&self) -> OutputState {
+        self.state
+    }
     forward_queue!();
 }
 
@@ -195,6 +230,7 @@ pub struct Device {
     queue: Shared,
     rate: u32,
     stop: Arc<AtomicBool>,
+    state: Arc<Mutex<OutputState>>,
 }
 
 impl Device {
@@ -205,6 +241,8 @@ impl Device {
         let stop = Arc::new(AtomicBool::new(false));
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<u32, String>>();
         let (q, s) = (queue.clone(), stop.clone());
+        let state = Arc::new(Mutex::new(OutputState::Works));
+        let (now, seen) = (state.clone(), state.clone());
         std::thread::Builder::new()
             // Not UI text: the name of a thread.
             .name("listen output".to_owned())
@@ -224,7 +262,10 @@ impl Device {
                             move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
                                 q.0.lock().fill(data, channels);
                             },
-                            |_err| {},
+                            move |error| {
+                                let mut now = now.lock();
+                                *now = (*now).max(state_after(error.kind()));
+                            },
                             None,
                         )
                         .map_err(|e| e.to_string())?;
@@ -234,7 +275,7 @@ impl Device {
                 match open() {
                     Ok((stream, rate)) => {
                         let _ = ready_tx.send(Ok(rate));
-                        while !s.load(Ordering::Relaxed) {
+                        while !s.load(Ordering::Relaxed) && *seen.lock() != OutputState::Lost {
                             std::thread::park_timeout(Duration::from_millis(250));
                         }
                         drop(stream);
@@ -247,8 +288,16 @@ impl Device {
             .map_err(|e| e.to_string())?;
         let rate = ready_rx
             .recv_timeout(Duration::from_secs(5))
-            .map_err(|_| text!("tts-output-not-answering").to_owned())??;
-        Ok(Device { queue, rate, stop })
+            .map_err(|_| {
+                stop.store(true, Ordering::Relaxed);
+                text!("tts-output-not-answering").to_owned()
+            })??;
+        Ok(Device {
+            queue,
+            rate,
+            stop,
+            state,
+        })
     }
 }
 
@@ -262,13 +311,76 @@ impl Output for Device {
     fn rate(&self) -> u32 {
         self.rate
     }
+    fn state(&self) -> OutputState {
+        *self.state.lock()
+    }
     forward_queue!();
 }
 
-pub fn system() -> Arc<dyn Output> {
-    match Device::open() {
+fn state_after(error: cpal::ErrorKind) -> OutputState {
+    use cpal::ErrorKind;
+    match error {
+        ErrorKind::DeviceBusy
+        | ErrorKind::DeviceChanged
+        | ErrorKind::RealtimeDenied
+        | ErrorKind::Xrun => OutputState::Works,
+        // Also after a change of the default device of Windows: the stream plays on the old device.
+        ErrorKind::StreamInvalidated => OutputState::Outdated,
+        _ => OutputState::Lost,
+    }
+}
+
+fn device_or_clock(opened: Result<Device, String>) -> Arc<dyn Output> {
+    match opened {
         Ok(device) => Arc::new(device),
-        Err(_) => Arc::new(Clock::new()),
+        Err(_) => Arc::new(Clock::in_place_of_a_device()),
+    }
+}
+
+fn system() -> Arc<dyn Output> {
+    device_or_clock(Device::open())
+}
+
+type Opener = Box<dyn Fn() -> Arc<dyn Output> + Send + Sync>;
+
+pub struct KeptOutput {
+    open: Opener,
+    kept: Mutex<Option<Arc<dyn Output>>>,
+}
+
+impl Default for KeptOutput {
+    fn default() -> Self {
+        KeptOutput::opened_with(system)
+    }
+}
+
+impl KeptOutput {
+    pub fn opened_with(open: impl Fn() -> Arc<dyn Output> + Send + Sync + 'static) -> KeptOutput {
+        KeptOutput {
+            open: Box::new(open),
+            kept: Mutex::new(None),
+        }
+    }
+
+    pub fn set(&self, output: Arc<dyn Output>) {
+        *self.kept.lock() = Some(output);
+    }
+
+    pub fn opened(&self) -> Option<Arc<dyn Output>> {
+        self.kept.lock().clone()
+    }
+
+    pub fn get(&self) -> Arc<dyn Output> {
+        let working = |kept: &Option<Arc<dyn Output>>| {
+            kept.clone().filter(|o| o.state() == OutputState::Works)
+        };
+        if let Some(output) = working(&self.kept.lock()) {
+            return output;
+        }
+        // An audio system that does not answer holds the open for seconds: open outside the lock.
+        let new = (self.open)();
+        let mut kept = self.kept.lock();
+        working(&kept).unwrap_or_else(|| kept.insert(new).clone())
     }
 }
 

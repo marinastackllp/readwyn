@@ -2,7 +2,7 @@ use std::sync::atomic::AtomicUsize;
 use std::time::Instant;
 
 use super::*;
-use crate::output::Manual;
+use crate::output::{Manual, OutputState};
 
 struct FakeBook(Vec<Vec<&'static str>>);
 
@@ -994,4 +994,27 @@ fn an_empty_clip_of_a_narration_is_passed() {
     });
     wait(&run, "playing", |s| s.status == Status::Playing);
     play_until(&run, "Three.");
+}
+
+#[test]
+fn listening_fails_with_a_message_if_the_sound_output_goes_away() {
+    let no_answer = Status::Failed(text!("tts-output-not-answering").to_owned());
+    let run = start_with(opts());
+    wait(&run, "playing", |s| s.status == Status::Playing);
+    run.output.set_state(OutputState::Outdated);
+    play_until(&run, "Two.");
+    run.output.set_state(OutputState::Lost);
+    wait(&run, "failed", |s| s.status == no_answer);
+}
+
+#[test]
+fn a_paused_voice_whose_sound_output_goes_away_keeps_its_place_until_it_goes_on() {
+    let run = start_with(opts());
+    wait(&run, "playing", |s| s.status == Status::Playing);
+    run.narrator.pause();
+    run.output.set_state(OutputState::Lost);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(run.narrator.state().status, Status::Paused);
+    run.narrator.resume();
+    wait(&run, "failed", |s| matches!(s.status, Status::Failed(_)));
 }

@@ -14,7 +14,7 @@ use crate::TtsError;
 use crate::audio::{self, Mark, RATE};
 use crate::cache::{AudioCache, Store};
 use crate::engine::Synth;
-use crate::output::Output;
+use crate::output::{Output, OutputState};
 use crate::stretch::stretch;
 use crate::text::{
     Sentence, audio_key, word_at, word_count, word_end_offset, word_offset, word_start,
@@ -569,6 +569,10 @@ impl Shared {
         let advance = {
             let mut inner = self.inner.lock();
             if matches!(inner.status, Status::Failed(_) | Status::Ended) {
+                return;
+            }
+            if self.output.state() == OutputState::Lost && inner.status != Status::Paused {
+                inner.status = Status::Failed(text!("tts-output-not-answering").to_owned());
                 return;
             }
             let mut finished = None;

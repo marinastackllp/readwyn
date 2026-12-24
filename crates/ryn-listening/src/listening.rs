@@ -18,7 +18,7 @@ use ryn_tts::cache::{AudioCache, CACHE_LIMIT, Folder, Store};
 use ryn_tts::catalog::{self, Engine, Pack, Quality, VoiceSpec};
 use ryn_tts::engine::Synth;
 use ryn_tts::narrator::{self, Book, Narrator, Setup, Status};
-use ryn_tts::output::{self, Output};
+use ryn_tts::output::{KeptOutput, Output, OutputState};
 use ryn_tts::text::{Sentence, chapter_sentences_for, join_for_voices};
 
 use crate::narration::{BookNarration, KnownNarrations, LastNarration};
@@ -42,8 +42,8 @@ pub struct Listening {
     stops: AtomicU64,
     /// One start at a time: the narrators share the output, and the end of one empties it.
     starting: Mutex<()>,
-    output: Mutex<Option<Arc<dyn Output>>>,
-    speech_output: Mutex<Option<Arc<dyn Output>>>,
+    output: KeptOutput,
+    speech_output: KeptOutput,
     audiobooks: Arc<Mutex<HashMap<(LibraryId, BookId), BookJob>>>,
     maker: Mutex<Option<VoiceMaker>>,
     term_voice: Mutex<TermVoice>,
@@ -253,17 +253,10 @@ impl Listening {
     }
 
     pub fn set_listening_parts(&self, output: Arc<dyn Output>, maker: VoiceMaker) {
-        *self.output.lock() = Some(output.clone());
-        *self.speech_output.lock() = Some(output);
+        self.output.set(output.clone());
+        self.speech_output.set(output);
         *self.maker.lock() = Some(maker);
         *self.term_voice.lock() = None;
-    }
-
-    fn sound(&self) -> Arc<dyn Output> {
-        self.output
-            .lock()
-            .get_or_insert_with(output::system)
-            .clone()
     }
 
     fn maker(&self) -> VoiceMaker {
@@ -735,7 +728,7 @@ impl Listening {
             let speed = config::Settings::load(host.paths())
                 .listen_speed
                 .unwrap_or(1.0);
-            let output = self.sound();
+            let output = self.output.get();
             let narrator = Narrator::start(Setup {
                 book: book.clone(),
                 chapter: chapter_of(request),
@@ -792,7 +785,7 @@ impl Listening {
         let speed = config::Settings::load(host.paths())
             .listen_speed
             .unwrap_or(1.0);
-        let output = self.sound();
+        let output = self.output.get();
         let others = self.other_voices(host, &language);
         let narrator = Narrator::start(Setup {
             book: Arc::new(FetchBook::new(
@@ -1052,18 +1045,11 @@ pub fn speech_tag(voice: Option<&str>, language: Option<&str>) -> Option<String>
 type TermVoice = Option<(&'static str, Box<dyn Synth>)>;
 
 impl Listening {
-    fn speech_sound(&self) -> Arc<dyn Output> {
-        self.speech_output
-            .lock()
-            .get_or_insert_with(output::system)
-            .clone()
-    }
-
     /// Call it only from `Speech::begin` and `Speech::stop`, which hold the turn: without it, the
     /// clip of a newer speech could go.
     pub fn end_term_clip(&self) {
         // With one output for both (tests), the clips of listening stay.
-        if let Some(out) = self.speech_output.lock().as_ref()
+        if let Some(out) = self.speech_output.opened()
             && out.queued().iter().any(|id| *id > u64::MAX / 2)
         {
             out.clear();
@@ -1071,10 +1057,13 @@ impl Listening {
     }
 
     fn play_and_wait(&self, turn: &Turn<'_>, pcm: Vec<f32>) {
-        let out = self.speech_sound();
+        let out = self.speech_output.get();
         let id = u64::MAX - turn.number();
         let clip = ryn_tts::audio::resample(&pcm, ryn_tts::audio::RATE, out.rate());
-        turn.play(|| out.push(id, clip), || out.queued().contains(&id));
+        turn.play(
+            || out.push(id, clip),
+            || out.state() != OutputState::Lost && out.queued().contains(&id),
+        );
     }
 
     fn term_audio(
@@ -1518,3 +1507,7 @@ mod listening_resume_tests;
 #[cfg(test)]
 #[path = "listening_languages_to_speak_tests.rs"]
 mod listening_languages_to_speak_tests;
+
+#[cfg(test)]
+#[path = "listening_sound_output_tests.rs"]
+mod listening_sound_output_tests;
