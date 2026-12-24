@@ -13,7 +13,7 @@ use ryn_api::{
 };
 use ryn_library3d::Tier;
 
-use super::actions::{DevicesReply, EreadersReply, LibrariesReply};
+use super::actions::{DevicesReply, EreaderOptionsReply, EreadersReply, LibrariesReply};
 use super::reader_apps::ReaderAppsState;
 use crate::asks::Asks;
 use crate::download_line::DownloadLine;
@@ -1031,6 +1031,7 @@ pub struct SettingsState {
     pub detected: Option<Vec<DeviceInfo>>,
     pub(crate) ereaders_asked: Asks,
     pub device_options: DeviceOptions,
+    pub device_options_read: bool,
     pub on_connect: OnDeviceConnect,
     pub offline: OfflineBooks,
     pub this_mac_libraries: Option<usize>,
@@ -1083,6 +1084,7 @@ impl Default for SettingsState {
             detected: None,
             ereaders_asked: Asks::default(),
             device_options: DeviceOptions::default(),
+            device_options_read: false,
             on_connect: OnDeviceConnect::default(),
             offline: OfflineBooks::default(),
             this_mac_libraries: None,
@@ -1352,17 +1354,25 @@ impl SettingsState {
         if !self.ereaders_asked.is_latest(asked.seq) {
             return;
         }
-        self.ereaders = reply.ereaders;
+        let mut failed = self.backups.apply_list(reply.backups);
+        match reply.ereaders {
+            Ok(ereaders) => self.ereaders = ereaders,
+            Err(error) => failed = Some(error.message),
+        }
+        if failed.is_some() {
+            self.message = failed;
+        }
         self.connected_ereaders = reply.connected;
         if let Some(devices) = &self.detected {
             crate::sync::state::mark_connected(&mut self.ereaders, devices);
             self.connected_ereaders = devices.clone();
         }
+    }
+
+    pub fn apply_ereader_options(&mut self, reply: EreaderOptionsReply) {
         self.device_options = reply.options;
+        self.device_options_read = true;
         self.on_connect = reply.on_connect;
-        if let Some(message) = self.backups.apply_list(reply.backups) {
-            self.message = Some(message);
-        }
     }
 
     pub fn no_ereader_line(&self) -> String {

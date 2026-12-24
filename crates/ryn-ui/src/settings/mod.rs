@@ -577,17 +577,27 @@ impl SettingsWindow {
     }
 
     fn load_ereaders(&mut self, cx: &mut Context<Self>) {
+        self.load_ereader_options(cx);
         // A request makes the reply of the load that runs stale.
         let asked = (!self.state.load_runs("ereaders")).then(|| self.state.ereaders_request());
         self.call(
             Some(("ereaders", Self::load_ereaders)),
             cx,
-            settings_actions::load_ereaders,
+            |backend| Ok(settings_actions::load_ereaders(backend)),
             move |view, reply, _| {
                 if let Some(asked) = asked {
                     view.state.apply_ereaders(&asked, reply);
                 }
             },
+        );
+    }
+
+    pub(super) fn load_ereader_options(&mut self, cx: &mut Context<Self>) {
+        self.call(
+            Some(("ereader-options", Self::load_ereader_options)),
+            cx,
+            settings_actions::load_ereader_options,
+            |view, reply, _| view.state.apply_ereader_options(reply),
         );
     }
 

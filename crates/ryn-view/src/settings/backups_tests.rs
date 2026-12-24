@@ -620,7 +620,7 @@ impl PartialBackend for NoBackups {
 
 #[test]
 fn the_tab_loads_without_the_backups() {
-    let reply = crate::settings::actions::load_ereaders(&NoBackups).expect("the tab loads");
+    let reply = crate::settings::actions::load_ereaders(&NoBackups);
     let mut state = crate::settings::state::SettingsState::default();
     let asked = state.ereaders_request();
     state.apply_ereaders(&asked, reply);

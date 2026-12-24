@@ -311,7 +311,7 @@ impl SettingsWindow {
         kindle
     }
 
-    fn set_on_connect(&mut self, action: OnDeviceConnect, cx: &mut Context<Self>) {
+    pub(super) fn set_on_connect(&mut self, action: OnDeviceConnect, cx: &mut Context<Self>) {
         self.note_applied();
         self.state.on_connect = action;
         self.call(
@@ -323,7 +323,11 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    fn set_device_options(&mut self, options: DeviceOptions, cx: &mut Context<Self>) {
+    pub(super) fn set_device_options(&mut self, options: DeviceOptions, cx: &mut Context<Self>) {
+        if !self.state.device_options_read {
+            self.load_ereader_options(cx);
+            return;
+        }
         self.note_applied();
         self.state.device_options = options;
         self.call(
