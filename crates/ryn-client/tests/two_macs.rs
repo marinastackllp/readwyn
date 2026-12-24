@@ -2447,6 +2447,27 @@ fn the_last_list_of_the_window_shows_in_each_sort_while_the_other_mac_is_away() 
 }
 
 #[test]
+fn the_counts_of_the_last_list_stay_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let all = listed(&b, &library, &BookQuery::default()).len();
+    let author = b.client.facets(&library).unwrap().authors[0].clone();
+    let mut query = BookQuery::default();
+    query.filter.toggle_facet(FacetKind::Author, &author.value);
+    let of_author = listed(&b, &library, &query).len();
+    assert!(0 < of_author && of_author < all, "{of_author} of {all}");
+
+    a.server.release();
+
+    let facets = b.client.facets(&library).unwrap();
+    assert_eq!(facets.total as usize, all);
+    let facets = b.client.facets_for(&library, &query.filter).unwrap();
+    assert_eq!(facets.total as usize, of_author);
+}
+
+#[test]
 fn the_notebook_and_the_filters_choose_their_books_while_the_other_mac_is_away() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");

@@ -14,9 +14,10 @@ use ryn_api::fault::Fault;
 use ryn_api::queue::{add_highlight, apply_change};
 use ryn_api::{
     Annotation, AnnotationKind, ApiError, ApiResult, Backend, BookDetail, BookId, BookKind,
-    BookMatch, BookQuery, BookRow, BookSearch, Bookmark, ErrorKind, Filter, HighlightChange,
-    LibraryId, LibraryInfo, MatchContext, NewHighlight, OfflineBooks, PendingChanges, ReaderBook,
-    ReadingPosition, ReadingStatus, RenderChapter, SOURCE_MAC, SortKey, Timestamp, word_key,
+    BookMatch, BookQuery, BookRow, BookSearch, Bookmark, ErrorKind, Facets, Filter,
+    HighlightChange, LibraryId, LibraryInfo, MatchContext, NewHighlight, OfflineBooks,
+    PendingChanges, ReaderBook, ReadingPosition, ReadingStatus, RenderChapter, SOURCE_MAC, SortKey,
+    Timestamp, word_key,
 };
 use ryn_reader::ReaderDoc;
 use ryn_store::cache::{search_fold, sort_title};
@@ -256,6 +257,10 @@ impl Offline {
     /// The filter by status does not apply: the window shows no status tabs while the server cannot
     /// be reached. A row has no genre, tag, or smart shelf.
     pub fn rows(&self, library: &LibraryId, query: &BookQuery) -> Option<Vec<BookRow>> {
+        Some(sorted(self.chosen_rows(library, &query.filter)?, query))
+    }
+
+    fn chosen_rows(&self, library: &LibraryId, filter: &Filter) -> Option<Vec<BookRow>> {
         let dir = self.library_dir(library)?;
         let mut rows: Vec<BookRow> = read_json(&dir.join("rows.json")).or_else(|| {
             let rows: Vec<BookRow> = self
@@ -267,8 +272,8 @@ impl Offline {
             (!rows.is_empty()).then_some(rows)
         })?;
         self.count_queued_highlights(library, &mut rows);
-        rows.retain(|row| chosen(row, &query.filter));
-        let words = ryn_search::loose::words(query.filter.text.as_deref().unwrap_or_default());
+        rows.retain(|row| chosen(row, filter));
+        let words = ryn_search::loose::words(filter.text.as_deref().unwrap_or_default());
         if !words.is_empty() {
             rows.retain(|r| {
                 let series = r.series.as_ref().map_or("", |s| s.name.as_str());
@@ -276,7 +281,19 @@ impl Offline {
                 ryn_search::loose::has_words(&text, &words)
             });
         }
-        Some(sorted(rows, query))
+        Some(rows)
+    }
+
+    pub fn facets(&self, library: &LibraryId) -> Facets {
+        self.facets_for(library, &Filter::default())
+    }
+
+    pub fn facets_for(&self, library: &LibraryId, filter: &Filter) -> Facets {
+        let rows = self.chosen_rows(library, filter).unwrap_or_default();
+        Facets {
+            total: u32::try_from(rows.len()).unwrap_or(u32::MAX),
+            ..Facets::default()
+        }
     }
 
     fn count_queued_highlights(&self, library: &LibraryId, rows: &mut [BookRow]) {
