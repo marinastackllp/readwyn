@@ -97,7 +97,7 @@ fn a_reload_of_the_libraries_does_not_put_the_defaults_into_the_device_options()
             data_folder: "/Users/reader/Readwyn/main".into(),
         }],
         Ok(Vec::new()),
-        defaults,
+        Ok(defaults),
     );
 
     let Some(request) = state.sync.device_options_request(DeviceOption::Merge) else {

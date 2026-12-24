@@ -12,17 +12,17 @@ pub struct LibrariesReply {
     pub connection: Connection,
     pub libraries: Vec<LibraryInfo>,
     pub services: ApiResult<Vec<ServiceInfo>>,
-    pub device_options: DeviceOptions,
+    pub device_options: ApiResult<DeviceOptions>,
 }
 
-/// The sync services read the keychain. If it cannot be read, the libraries still show, with the
-/// error.
+/// The sync services read the keychain, and the device options read the settings file. If one
+/// cannot be read, the libraries still show, with the error.
 pub fn reload_libraries(backend: &dyn Backend) -> ApiResult<LibrariesReply> {
     Ok(LibrariesReply {
         connection: backend.connection()?,
         libraries: backend.libraries()?,
         services: backend.services(),
-        device_options: backend.device_options()?,
+        device_options: backend.device_options(),
     })
 }
 
@@ -132,3 +132,7 @@ pub fn load_library_books(
 #[cfg(test)]
 #[path = "actions_close_tests.rs"]
 mod close_tests;
+
+#[cfg(test)]
+#[path = "actions_unread_settings_tests.rs"]
+mod unread_settings_tests;
