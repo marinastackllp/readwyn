@@ -83,6 +83,10 @@ fn text_without_spaces_breaks_between_wide_characters() {
 #[test]
 fn line_breaks_become_spaces() {
     assert_eq!(lines("one\ntwo", 70., 1), ["one two"]);
+    assert_eq!(
+        lines("one\u{2029}two\u{85}three", 70., 3),
+        ["one two", "three"]
+    );
 }
 
 #[test]

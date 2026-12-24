@@ -542,3 +542,23 @@ fn a_book_shows_a_title_in_a_script_whose_font_the_reader_downloaded() {
         assert!(ids.len() == 3 && !ids.contains(&0), "{face:?}: {ids:?}");
     }
 }
+
+#[test]
+fn a_title_with_paragraphs_in_two_directions_is_one_line() {
+    let fonts = fonts();
+    let mut cx = fonts.context();
+    for separator in [
+        '\u{2029}', '\u{85}', '\u{1c}', '\u{1d}', '\u{1e}', '\n', '\r',
+    ] {
+        let title = format!("\u{5e1}\u{5e4}\u{5e8}{separator}Darkness");
+        let shaped = shape_line(&mut cx.system, &fonts.serif.attrs(), &title);
+        let ends: Vec<usize> = shaped
+            .spans
+            .iter()
+            .flat_map(|span| &span.words)
+            .flat_map(|word| &word.glyphs)
+            .map(|glyph| glyph.end)
+            .collect();
+        assert_eq!(ends.into_iter().max(), Some(title.len()), "{separator:?}");
+    }
+}

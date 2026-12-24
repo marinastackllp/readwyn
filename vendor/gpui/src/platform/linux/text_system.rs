@@ -535,6 +535,8 @@ impl CosmicTextSystemState {
 
     #[profiling::function]
     fn layout_line(&mut self, text: &str, font_size: Pixels, font_runs: &[FontRun]) -> LineLayout {
+        // Readwyn: the glyphs keep their byte offsets in the text of the caller.
+        let text = &one_paragraph(text);
         let mut attrs_list = AttrsList::new(&Attrs::new());
         let mut offs = 0;
         // Readwyn: the dash, the ellipsis, and the quotation marks of Japanese and Chinese take
@@ -760,6 +762,25 @@ fn face_info_into_properties(
 fn check_is_known_emoji_font(postscript_name: &str) -> bool {
     // TODO: Include other common emoji fonts
     postscript_name == "NotoColorEmoji"
+}
+
+/// Readwyn: `text` with a space of the same byte length in place of each paragraph separator (the
+/// bidi class B). cosmic-text panics on a line of two paragraphs with different directions.
+fn one_paragraph(text: &str) -> Cow<'_, str> {
+    let separates =
+        |c: char| matches!(c, '\n' | '\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2029}');
+    if !text.contains(separates) {
+        return Cow::Borrowed(text);
+    }
+    let space = |c: char| match c.len_utf8() {
+        1 => ' ',
+        2 => '\u{a0}',
+        _ => '\u{2005}',
+    };
+    let spaced = text
+        .chars()
+        .map(|c| if separates(c) { space(c) } else { c });
+    Cow::Owned(spaced.collect())
 }
 
 #[cfg(test)]
@@ -1119,5 +1140,27 @@ mod readwyn_fallback_tests {
         let mut expected = vec!["Geist"; 6];
         expected.push("Readwyn Names Traditional Chinese");
         assert_eq!(families, expected);
+    }
+
+    /// Readwyn: cosmic-text panics on a line of two paragraphs with different directions
+    /// (`READWYN.md`, "A line with a paragraph separator on Linux").
+    #[test]
+    fn readwyn_a_line_with_paragraphs_in_two_directions_has_a_layout() {
+        let system = system_with(&[GEIST[0]], "en");
+        let font_id = system.font_id(&crate::font("Geist")).unwrap();
+        for separator in ["\u{2029}", "\u{85}", "\u{1c}", "\r"] {
+            let text = format!("\u{5e1}\u{5e4}\u{5e8}{separator}abc");
+            let layout = system.layout_line(
+                &text,
+                px(18.),
+                &[FontRun {
+                    font_id,
+                    len: text.len(),
+                }],
+            );
+            let glyphs = layout.runs.iter().flat_map(|run| &run.glyphs);
+            assert_eq!(layout.len, text.len());
+            assert_eq!(glyphs.map(|glyph| glyph.index).max(), Some(text.len() - 1));
+        }
     }
 }

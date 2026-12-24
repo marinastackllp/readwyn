@@ -31,7 +31,7 @@ pub fn fit_lines_indented(
     max_lines: usize,
     measure: &mut dyn FnMut(&str) -> f32,
 ) -> Vec<String> {
-    let text = text.replace(['\n', '\r'], " ");
+    let text = text.replace(line_break::separates_paragraphs, " ");
     let max_lines = max_lines.max(1);
     let room = |line: usize| if line == 0 { width - indent } else { width };
     if measure(&text) <= room(0) {
@@ -341,8 +341,13 @@ impl Element for FitText {
                 });
                 // GPUI also rounds the width of a text up to a whole pixel.
                 let Some(room) = room else {
-                    let width =
-                        shape(window, &style, &text.replace(['\n', '\r'], " ")).width + px(indent);
+                    let width = shape(
+                        window,
+                        &style,
+                        &text.replace(line_break::separates_paragraphs, " "),
+                    )
+                    .width
+                        + px(indent);
                     return size(width.ceil(), line_height);
                 };
                 let style = style_in(window, &style, &text, f32::from(room), least_size);
