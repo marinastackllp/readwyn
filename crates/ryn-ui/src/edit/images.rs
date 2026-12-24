@@ -35,6 +35,9 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, PathBuf, &mut Context<Self>) + 'static,
     ) {
+        let Some(sheet) = self.edit.as_ref().map(|edit| edit.focus.clone()) else {
+            return;
+        };
         self.desk.menu = None;
         let folder = chooser_start_folder(Chooser::Images, self.desk.images_folder.as_deref());
         let paths = cx.prompt_for_paths(PathPromptOptions {
@@ -52,7 +55,9 @@ impl LibraryWindow {
             let Some(file) = files.pop() else { return };
             let _ = this.update(cx, |view, cx| {
                 view.desk.images_folder = folder;
-                then(view, file, cx)
+                if view.edit_that_asked(&sheet).is_some() {
+                    then(view, file, cx);
+                }
             });
         })
         .detach();

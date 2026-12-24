@@ -21,6 +21,8 @@ impl LibraryWindow {
     }
 
     pub(crate) fn choose_goodreads_export(&mut self, cx: &mut Context<Self>) {
+        let review = |view: &Self| view.state.sync.service_review.as_ref().map(|r| r.seq);
+        let asked = review(self);
         let folder =
             chooser_start_folder(Chooser::Downloaded, self.desk.goodreads_folder.as_deref());
         let paths = cx.prompt_for_paths(PathPromptOptions {
@@ -38,7 +40,9 @@ impl LibraryWindow {
             let Some(file) = files.pop() else { return };
             let _ = this.update(cx, |view, cx| {
                 view.desk.goodreads_folder = folder;
-                view.read_goodreads_export(file, cx);
+                if review(view) == asked {
+                    view.read_goodreads_export(file, cx);
+                }
             });
         })
         .detach();

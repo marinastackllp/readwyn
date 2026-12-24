@@ -612,6 +612,12 @@ To run the tests: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/g
 
 GPUI 0.2.2 asks the graphics card for a texture as large as the image, and `blade-graphics` panics if the card refuses it. `BladeAtlas::get_or_insert_with` (`src/platform/blade/blade_atlas.rs`) now gives an error for an image with a side over 16,384 pixels, as the atlases of Metal and Direct3D do. No test of GPUI covers it: it needs a graphics card.
 
+## The change: a test answers the file chooser
+
+The test platform of GPUI 0.2.2 panics at `App::prompt_for_paths`, and a test cannot make `App::prompt_for_new_path` fail. `TestAppContext::simulate_paths_answer` gives the files, a cancel, or an error to the open prompt, and `TestAppContext::simulate_new_path_failure` gives an error to the save prompt.
+
+The changed files: `src/app/test_context.rs` and `src/platform/test/platform.rs`.
+
 ## The change: no examples
 
 GPUI 0.2.2 has 30 examples in `examples/`. The workspace takes GPUI through `[patch.crates-io]`, and GPUI is not a member of the workspace. Cargo resolves the dev-dependencies of a member only, so the examples that take `env_logger`, `unicode-segmentation`, `collections` with `test-support`, or `lyon` with `extra` did not build, and the example `image` takes `reqwest_client`, which the manifest does not name. `cargo clippy -p gpui --all-targets -- -D warnings` failed on them (2026-12-20). Readwyn runs no example of GPUI.

@@ -319,6 +319,24 @@ impl TestAppContext {
         self.test_platform.simulate_new_path_selection(select_path);
     }
 
+    /// Readwyn: the platform's "Save" dialog does not open.
+    #[track_caller]
+    pub fn simulate_new_path_failure(&self, error: &'static str) {
+        self.test_platform
+            .fail_new_path_prompt(anyhow::anyhow!(error));
+    }
+
+    /// Readwyn: simulates the answer of the platform's "Open" dialog: the chosen files, `None` for
+    /// a cancel, or the error of a dialog that does not open.
+    #[track_caller]
+    pub fn simulate_paths_answer(
+        &self,
+        answer: Result<Option<Vec<std::path::PathBuf>>, &'static str>,
+    ) {
+        self.test_platform
+            .answer_paths_prompt(answer.map_err(|error| anyhow::anyhow!(error)));
+    }
+
     /// Simulates clicking a button in an platform-level alert dialog.
     #[track_caller]
     pub fn simulate_prompt_answer(&self, button: &str) {
