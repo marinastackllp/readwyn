@@ -79,8 +79,13 @@ pub const DISK_COMMAND: &str = "tools/land macos-space";
 
 const MARKER: &str = "~/readwyn-check/tree/.repair-commit";
 
-pub static CLIPPY: LazyLock<String> =
-    LazyLock::new(|| format!("cd ~/readwyn-check/tree && {}", ryn_land::macos::CLIPPY));
+pub static CLIPPY_AND_APP: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "cd ~/readwyn-check/tree && {} && {}",
+        ryn_land::macos::CLIPPY,
+        ryn_land::macos::BUILD_APP
+    )
+});
 
 /// `cargo fetch` has no `--target`: the test `linux_dependencies` of `ryn-core` reads the crates of
 /// Linux offline.
@@ -286,7 +291,9 @@ pub fn macos_within(
         context, "clippy", PART_LIMIT, PART_LIMIT, deadline, host_full,
     ) {
         Err(Taken::Closed) => closed = true,
-        Err(Taken::Not(why)) => part.not_run("macos-clippy", "macos", "clippy", &CLIPPY, &why),
+        Err(Taken::Not(why)) => {
+            part.not_run("macos-clippy", "macos", "clippy", &CLIPPY_AND_APP, &why)
+        }
         Ok(hold) => {
             claimed = true;
             closed = hold.join_into(&mut part, clippy(&hold));
@@ -400,7 +407,7 @@ pub fn disk_outcome(space: Space, outcome: &mut Outcome) -> Result<(), Why> {
 fn clippy(hold: &Hold) -> Outcome {
     let mut outcome = Outcome::default();
     let not_run = |outcome: &mut Outcome, why: &Why| {
-        outcome.not_run("macos-clippy", "macos", "clippy", &CLIPPY, why);
+        outcome.not_run("macos-clippy", "macos", "clippy", &CLIPPY_AND_APP, why);
     };
     let space = hold.space();
     if let Err(why) = disk_outcome(space, &mut outcome) {
@@ -430,8 +437,14 @@ fn clippy(hold: &Hold) -> Outcome {
                     return outcome;
                 }
                 outcome.found.push(
-                    Observation::new("macos-clippy", Kind::Fault, "macos", "clippy", &CLIPPY)
-                        .with_output(diagnostics_or_tail(&clippy)),
+                    Observation::new(
+                        "macos-clippy",
+                        Kind::Fault,
+                        "macos",
+                        "clippy",
+                        &CLIPPY_AND_APP,
+                    )
+                    .with_output(diagnostics_or_tail(&clippy)),
                 );
             }
             outcome

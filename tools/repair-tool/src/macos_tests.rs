@@ -995,11 +995,10 @@ fn the_build_script_of_tools_land_prints_the_line_after_clippy() {
     assert!(script.contains(ryn_land::macos::BUILD_ENDED), "{script}");
     assert!(script.contains("clippy --workspace"), "{script}");
     assert!(script.contains(ryn_land::macos::CLIPPY), "{script}");
-    assert_eq!(
-        *CLIPPY,
-        format!("cd ~/readwyn-check/tree && {}", ryn_land::macos::CLIPPY)
-    );
-    assert!(CLIPPY.contains("CARGO_INCREMENTAL=0 "), "{}", *CLIPPY);
+    let command = &*CLIPPY_AND_APP;
+    let clippy = format!("cd ~/readwyn-check/tree && {} && ", ryn_land::macos::CLIPPY);
+    assert!(command.starts_with(&clippy), "{command}");
+    assert!(clippy.contains("CARGO_INCREMENTAL=0 "), "{clippy}");
 }
 
 fn tree_home(status: u8) -> (tempfile::TempDir, String) {
@@ -1240,6 +1239,23 @@ fn a_build_of_the_tests_on_a_full_disk_is_not_run_and_no_fault_of_the_code() {
     let command = group_command(&packages);
     let outcome = tests(&hold_of(&context), "core", &packages, &command);
     only_not_run_of_the_machine(&outcome, "macos-tests-core-run-macos-not-run", line);
+}
+
+#[test]
+fn the_command_of_a_failed_build_of_the_app_builds_the_app() {
+    let dir = tempfile::tempdir().expect("temp");
+    let context = vm_that_answers(
+        dir.path(),
+        "clippy --workspace",
+        "    Finished `dev` profile\nerror: linking with `cc` failed: exit status: 1\n\
+         ryn-land: the build ended with status 101\nryn-repair: status 101\n",
+    );
+    let outcome = clippy(&hold_of(&context));
+    let ids: Vec<String> = outcome.found.iter().map(Observation::id).collect();
+    assert_eq!(ids, ["macos-clippy-clippy-macos"]);
+    let command = &outcome.found[0].command;
+    let steps = [ryn_land::macos::CLIPPY, ryn_land::macos::BUILD_APP].join(" && ");
+    assert!(command.ends_with(&steps), "{command}");
 }
 
 fn spent_hold(context: &Context) -> Hold<'_> {
