@@ -24,6 +24,7 @@ mod edit_menu;
 mod edit_paste_cover;
 mod edit_typed_names;
 mod edit_undo_language;
+mod file_drop;
 mod first_run;
 mod first_run_reader_settings;
 mod health;

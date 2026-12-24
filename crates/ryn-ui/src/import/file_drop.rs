@@ -277,6 +277,7 @@ impl LibraryWindow {
             let _ = view.update(cx, |view, cx| {
                 if view.desk.drag.is_some() {
                     cx.stop_propagation();
+                    cx.stop_active_drag(window);
                     view.drag_exited(cx);
                 }
             });
