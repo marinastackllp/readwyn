@@ -19,6 +19,9 @@ impl PartialBackend for Stores {
     fn record_progress(&self, _: &LibraryId, _: BookId, _: f32) -> ApiResult<()> {
         Ok(())
     }
+    fn set_review_spoilers(&self, _: &LibraryId, _: BookId, _: bool) -> ApiResult<()> {
+        Ok(())
+    }
 }
 
 struct Refuses;
@@ -38,6 +41,9 @@ impl PartialBackend for Refuses {
         Err(refusal())
     }
     fn record_progress(&self, _: &LibraryId, _: BookId, _: f32) -> ApiResult<()> {
+        Err(refusal())
+    }
+    fn set_review_spoilers(&self, _: &LibraryId, _: BookId, _: bool) -> ApiResult<()> {
         Err(refusal())
     }
 }
@@ -335,6 +341,34 @@ fn a_reload_during_a_pending_change_keeps_the_new_value() {
 }
 
 #[test]
+fn a_refused_spoiler_flag_goes_back_to_the_last_flag_that_the_library_stored() {
+    let flag = |state: &ViewState| state.book.detail.as_ref().map(|d| d.review_spoilers);
+    let mut state = shows_middlemarch();
+    let on = state
+        .begin_field_change(BookChange::Spoilers(true))
+        .expect("a book is selected");
+    assert_eq!(flag(&state), Some(true));
+    let asked = state.detail_request(BookId(1)).expect("a library is open");
+    state.apply_book_detail(&asked, Some(middlemarch()));
+    assert_eq!(flag(&state), Some(true), "an older load changes nothing");
+    let off = state
+        .begin_field_change(BookChange::Spoilers(false))
+        .expect("a book is selected");
+    assert_eq!(flag(&state), Some(false));
+    assert_eq!(reply(&mut state, &Stores, &on), FieldChangeApplied::Stale);
+    assert_eq!(flag(&state), Some(false));
+    assert_eq!(
+        reply(&mut state, &Refuses, &off),
+        FieldChangeApplied::RolledBack
+    );
+    assert_eq!(flag(&state), Some(true));
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("The spoiler flag of Middlemarch was not saved. This Mac can only read the library.")
+    );
+}
+
+#[test]
 fn a_change_shows_in_the_row_of_a_book_in_a_series_group() {
     let mut state = shows_middlemarch();
     let mut group = emma();
@@ -422,6 +456,9 @@ fn each_change_goes_to_its_call_of_the_backend() {
         fn record_progress(&self, _: &LibraryId, book: BookId, percent: f32) -> ApiResult<()> {
             self.push(format!("progress {} {percent}", book.0))
         }
+        fn set_review_spoilers(&self, _: &LibraryId, book: BookId, on: bool) -> ApiResult<()> {
+            self.push(format!("spoilers {} {on}", book.0))
+        }
     }
     let records = Records::default();
     let mut state = shows_middlemarch();
@@ -433,6 +470,7 @@ fn each_change_goes_to_its_call_of_the_backend() {
             on: true,
         },
         BookChange::Progress(40.0),
+        BookChange::Spoilers(true),
     ] {
         let request = state
             .begin_field_change(change)
@@ -446,6 +484,7 @@ fn each_change_goes_to_its_call_of_the_backend() {
             "status 1 None",
             "shelf 1 Victorian true",
             "progress 1 40",
+            "spoilers 1 true",
         ]
     );
 }

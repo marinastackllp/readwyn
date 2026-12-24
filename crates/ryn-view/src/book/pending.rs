@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use ryn_api::{ApiResult, BookId, BookRow, LibraryId, ReadingStatus};
+use ryn_api::{ApiResult, BookDetail, BookId, BookRow, LibraryId, ReadingStatus};
 use ryn_text::text;
 
 use super::state::BookTarget;
@@ -12,6 +12,7 @@ pub enum BookField {
     Status,
     Progress,
     Shelf(String),
+    Spoilers,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -25,6 +26,7 @@ pub enum BookChange {
         name: String,
         on: bool,
     },
+    Spoilers(bool),
 }
 
 impl BookChange {
@@ -34,6 +36,7 @@ impl BookChange {
             BookChange::Status(_) => BookField::Status,
             BookChange::Progress(_) => BookField::Progress,
             BookChange::Shelf { name, .. } => BookField::Shelf(name.clone()),
+            BookChange::Spoilers(_) => BookField::Spoilers,
         }
     }
 
@@ -43,6 +46,7 @@ impl BookChange {
             BookChange::Status(status) => FieldValue::Status(*status),
             BookChange::Progress(percent) => FieldValue::Progress(Some(*percent)),
             BookChange::Shelf { on, .. } => FieldValue::Shelf(*on),
+            BookChange::Spoilers(on) => FieldValue::Spoilers(*on),
         }
     }
 
@@ -69,6 +73,9 @@ impl BookChange {
                 shelf = name.as_str(),
                 reason = reason
             ),
+            BookChange::Spoilers(_) => {
+                text!("book-spoilers-not-saved", title = title, reason = reason)
+            }
         }
     }
 }
@@ -79,16 +86,18 @@ enum FieldValue {
     Status(Option<ReadingStatus>),
     Progress(Option<f32>),
     Shelf(bool),
+    Spoilers(bool),
 }
 
 impl FieldValue {
-    fn of(row: &BookRow, field: &BookField) -> Self {
-        match field {
+    fn of(row: &BookRow, detail: Option<&BookDetail>, field: &BookField) -> Option<Self> {
+        Some(match field {
             BookField::Rating => FieldValue::Rating(row.rating),
             BookField::Status => FieldValue::Status(row.status),
             BookField::Progress => FieldValue::Progress(row.percent_read),
             BookField::Shelf(name) => FieldValue::Shelf(row.shelves.contains(name)),
-        }
+            BookField::Spoilers => FieldValue::Spoilers(detail?.review_spoilers),
+        })
     }
 
     fn put(&self, row: &mut BookRow, field: &BookField) {
@@ -103,7 +112,15 @@ impl FieldValue {
                     row.shelves.push(name.clone());
                 }
             }
-            (_, FieldValue::Shelf(_)) => {}
+            (_, FieldValue::Shelf(_) | FieldValue::Spoilers(_)) => {}
+        }
+    }
+
+    fn put_in_detail(&self, detail: &mut BookDetail, field: &BookField) {
+        if let FieldValue::Spoilers(on) = self {
+            detail.review_spoilers = *on;
+        } else {
+            self.put(&mut detail.row, field);
         }
     }
 }
@@ -146,12 +163,21 @@ impl UnconfirmedFields {
     }
 
     /// A load that the library answered before it stored a change holds the old value.
-    pub(crate) fn show_in(&self, library: &LibraryId, row: &mut BookRow) {
-        for ((of, book, field), unconfirmed) in &self.fields {
-            if of == library && *book == row.id {
-                unconfirmed.shown.put(row, field);
-            }
+    pub(crate) fn show_in_detail(&self, library: &LibraryId, detail: &mut BookDetail) {
+        for (field, shown) in self.shown_of(library, detail.row.id) {
+            shown.put_in_detail(detail, field);
         }
+    }
+
+    fn shown_of(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> impl Iterator<Item = (&BookField, &FieldValue)> {
+        self.fields
+            .iter()
+            .filter(move |((of, id, _), _)| of == library && *id == book)
+            .map(|((_, _, field), unconfirmed)| (field, &unconfirmed.shown))
     }
 
     pub(crate) fn show_in_rows(&self, library: Option<&LibraryId>, rows: &mut [BookRow]) {
@@ -162,7 +188,9 @@ impl UnconfirmedFields {
             return;
         }
         for row in ryn_api::book_rows_mut(rows) {
-            self.show_in(library, row);
+            for (field, shown) in self.shown_of(library, row.id) {
+                shown.put(row, field);
+            }
         }
     }
 }
@@ -172,9 +200,11 @@ impl ViewState {
         let target = self.book_target()?;
         let field = change.field();
         let shown = change.value();
+        let detail = self.book.detail.as_ref();
+        let detail = detail.filter(|d| d.row.id == target.book);
         let before = self
             .shown_row(target.book)
-            .map(|row| (FieldValue::of(row, &field), row.title.clone()));
+            .map(|row| (FieldValue::of(row, detail, &field), row.title.clone()));
         let pending = &mut self.book.unconfirmed;
         pending.asked += 1;
         let seq = pending.asked;
@@ -184,7 +214,7 @@ impl ViewState {
             Unconfirmed {
                 latest: seq,
                 shown: shown.clone(),
-                confirmed,
+                confirmed: confirmed.flatten(),
                 confirmed_seq: 0,
                 title: title.unwrap_or_default(),
             }
@@ -260,7 +290,7 @@ impl ViewState {
 
     fn show_field(&mut self, book: BookId, field: &BookField, value: &FieldValue) {
         if let Some(detail) = self.book.detail.as_mut().filter(|d| d.row.id == book) {
-            value.put(&mut detail.row, field);
+            value.put_in_detail(detail, field);
         }
         for row in ryn_api::book_rows_mut(&mut self.library.rows).filter(|row| row.id == book) {
             value.put(row, field);

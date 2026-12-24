@@ -660,7 +660,7 @@ impl LibraryWindow {
         });
     }
 
-    fn change_field(
+    pub(super) fn change_field(
         &mut self,
         change: BookChange,
         said: Option<String>,

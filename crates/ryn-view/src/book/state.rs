@@ -315,12 +315,6 @@ impl BookState {
         }
     }
 
-    pub fn apply_review_spoilers(&mut self, book: BookId, on: bool) {
-        if let Some(detail) = self.detail.as_mut().filter(|d| d.row.id == book) {
-            detail.review_spoilers = on;
-        }
-    }
-
     pub fn device_files_of(&self, book: BookId) -> &[DeviceFile] {
         match &self.device_files {
             (Some(shown), files) if *shown == book => files,
@@ -610,7 +604,7 @@ impl ViewState {
         let mut detail = detail;
         self.book
             .unconfirmed
-            .show_in(&asked.target.library, &mut detail.row);
+            .show_in_detail(&asked.target.library, &mut detail);
         let current = self.book.highlights_current(asked);
         if !current && let Some(stored) = self.book.detail.as_ref().filter(|d| d.row.id == book) {
             detail.annotations.clone_from(&stored.annotations);

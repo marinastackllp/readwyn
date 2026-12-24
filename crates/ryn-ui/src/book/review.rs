@@ -1,5 +1,5 @@
 use ryn_text::text;
-use ryn_view::book::{self as view, ReviewSave};
+use ryn_view::book::{self as view, BookChange, ReviewSave};
 
 use super::screen::{REVIEW_DELAY, REVIEW_RETRY, big_star};
 use crate::window::prelude::*;
@@ -275,18 +275,7 @@ impl LibraryWindow {
     }
 
     fn set_review_spoilers(&mut self, on: bool, cx: &mut Context<Self>) {
-        let Some(target) = self.state.book_target() else {
-            return;
-        };
-        let book = target.book;
-        self.state.book.apply_review_spoilers(book, on);
-        cx.notify();
-        self.call(
-            None,
-            cx,
-            move |backend| ryn_view::book::actions::set_review_spoilers(backend, &target, on),
-            move |view, (), cx| view.load_detail(book, cx),
-        );
+        self.change_field(BookChange::Spoilers(on), None, None, cx);
     }
 
     pub(crate) fn review_changed(&mut self, cx: &mut Context<Self>) {

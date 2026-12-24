@@ -147,6 +147,7 @@ book-status-not-saved = { $title }のステータスは保存されませんで�
 book-shelf-on-not-saved = { $title }は{ $shelf }に追加されませんでした。{ $reason }
 book-shelf-off-not-saved = { $title }は{ $shelf }から取り除かれませんでした。{ $reason }
 book-progress-not-saved = { $title }の進捗は保存されませんでした。{ $reason }
+book-spoilers-not-saved = { $title }のネタバレ設定は保存されませんでした。{ $reason }
 book-your-rating-small = 自分の評価
 book-your-rating = 自分の評価
 book-your-rating-spoken = 自分の評価

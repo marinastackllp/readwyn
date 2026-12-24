@@ -44,6 +44,7 @@ pub fn send_field_change(backend: &dyn Backend, request: &FieldChangeRequest) ->
         BookChange::Progress(percent) => {
             backend.record_progress(&target.library, target.book, *percent)
         }
+        BookChange::Spoilers(on) => backend.set_review_spoilers(&target.library, target.book, *on),
     }
 }
 
@@ -170,10 +171,6 @@ pub fn flush_review(
     review: Option<String>,
 ) -> ApiResult<()> {
     backend.set_review(&target.library, target.book, review)
-}
-
-pub fn set_review_spoilers(backend: &dyn Backend, target: &BookTarget, on: bool) -> ApiResult<()> {
-    backend.set_review_spoilers(&target.library, target.book, on)
 }
 
 /// While the other Mac cannot be reached, the banner of the library says so already.
