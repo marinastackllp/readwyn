@@ -297,6 +297,26 @@ impl ReaderListen {
         self.apply_state(state)
     }
 
+    pub fn begin_seek(&mut self) -> u64 {
+        self.begin_choice();
+        self.polls.last()
+    }
+
+    /// The old place plays until the seek ends, so only its reply restarts the follow.
+    pub fn apply_seek(&mut self, seek: u64, state: ListenState) -> Option<NewPlace> {
+        if !self.polls.is_latest(seek) {
+            return None;
+        }
+        self.restart_follow();
+        self.apply_choice(state)
+    }
+
+    pub fn seek_failed(&mut self, seek: u64) {
+        if self.polls.is_latest(seek) {
+            self.choice_failed();
+        }
+    }
+
     pub fn choice_failed(&mut self) {
         self.choosing = false;
     }

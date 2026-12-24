@@ -945,12 +945,12 @@ impl Narrator {
         self.shared.jump(target.unwrap_or(cursor), None);
     }
 
-    pub fn seek(&self, chapter: u32, offset: u32) {
-        if let Ok(sentences) = self.shared.chapter(chapter) {
-            let pos = (chapter, sentence_at(&sentences, offset));
-            let head = sentences.get(pos.1).and_then(|s| word_head(pos, s, offset));
-            self.shared.jump(pos, head);
-        }
+    pub fn seek(&self, chapter: u32, offset: u32) -> Result<(), String> {
+        let sentences = self.shared.chapter(chapter)?;
+        let pos = (chapter, sentence_at(&sentences, offset));
+        let head = sentences.get(pos.1).and_then(|s| word_head(pos, s, offset));
+        self.shared.jump(pos, head);
+        Ok(())
     }
 
     pub fn set_speed(&self, speed: f32) {

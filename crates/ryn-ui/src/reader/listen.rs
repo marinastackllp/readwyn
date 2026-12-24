@@ -376,20 +376,29 @@ impl ReaderView {
             return;
         };
         let paused = !self.model.listen.plays();
-        self.model.listen.restart_follow();
+        let seek = self.model.listen.begin_seek();
         self.model.place.kept_heard = false;
         let place = ryn_api::ReadingPosition {
             chapter: path,
             offset,
         };
         self.popovers.listen_menu = None;
-        self.call(
+        self.call_result(
             cx,
             move |backend| listen::listen_from(backend, place, paused),
-            |view, state, cx| {
-                if let Some(new) = view.model.listen.apply_state(state) {
-                    view.follow_voice(new, cx);
+            move |view, reply, cx| {
+                match reply {
+                    Ok(state) => {
+                        if let Some(new) = view.model.listen.apply_seek(seek, state) {
+                            view.follow_voice(new, cx);
+                        }
+                    }
+                    Err(error) => {
+                        view.model.listen.seek_failed(seek);
+                        view.show_failure(error);
+                    }
                 }
+                true
             },
         );
         cx.notify();

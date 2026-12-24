@@ -465,3 +465,28 @@ fn the_voice_menu_says_that_the_audiobook_plays_only_in_its_voice() {
         Some("The audiobook plays only in Heart. Another voice reads without it.")
     );
 }
+
+#[test]
+fn only_the_reply_of_the_last_seek_moves_the_page() {
+    let mut listen = ReaderListen::default();
+    listen.begin_open();
+    listen.apply_start(ListenStart::Started(heart()));
+    listen.apply_state(playing(0, 10, 40));
+    let first = listen.begin_seek();
+    assert_eq!(listen.poll_mark(), None);
+    let last = listen.begin_seek();
+    assert_eq!(listen.apply_seek(first, playing(1, 0, 9)), None);
+    listen.seek_failed(first);
+    assert_eq!(listen.poll_mark(), None);
+    assert_eq!(
+        listen.apply_seek(last, playing(2, 0, 9)),
+        Some(NewPlace {
+            place: (2, 0..9),
+            previous: None
+        })
+    );
+    assert!(listen.poll_mark().is_some());
+    let failed = listen.begin_seek();
+    listen.seek_failed(failed);
+    assert!(listen.poll_mark().is_some());
+}

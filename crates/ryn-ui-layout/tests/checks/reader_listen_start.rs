@@ -1,8 +1,10 @@
 use crate::common;
 
+use std::sync::{Arc, Mutex};
+
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Modifiers, TestAppContext, point, px};
+use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
@@ -76,4 +78,77 @@ fn listen_starts_at_the_top_of_the_view_after_a_click_on_the_next_chapter() {
     update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
     let top = read_reader(&view, vcx, |r| r.current_offset().unwrap());
     assert_eq!(asked(&listens), Some(("c0.xhtml".to_owned(), top)));
+}
+
+fn narrated() -> Fake {
+    let fake = middlemarch();
+    *fake.listening.lock().unwrap() = Some(ListenState {
+        status: ListenStatus::Playing,
+        end: 10,
+        narration: true,
+        narrated: true,
+        ..ListenState::default()
+    });
+    fake
+}
+
+fn listen_here_in_another_chapter(
+    cx: &mut TestAppContext,
+    loads: bool,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let chapter = chapter(PROSE, 2, vec![]);
+    let mut book = reader_book("Middlemarch", &chapter, 0);
+    book.chapters = (0..6).map(|i| format!("c{i}.xhtml")).collect();
+    book.chapter_lengths = vec![chapter.length; 6];
+    let fake = narrated();
+    let (slow, controls) = (fake.slow_listen.clone(), fake.listen_controls.clone());
+    let failures = fake.chapter_failures.clone();
+
+    let (view, vcx) = open_reader(cx, fake, book, chapter, WIDTH, HEIGHT);
+    update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
+    rest(vcx);
+    update_reader(&view, vcx, |r, _, cx| r.go_to(3, 0, cx));
+    rest(vcx);
+
+    let shown = Arc::new(Mutex::new(Vec::new()));
+    let seen = shown.clone();
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().unwrap());
+    let _watch = vcx.update(|_, cx| {
+        cx.observe(&reader, move |reader, cx| {
+            let chapter = reader.read(cx).model.place.spread.chapter;
+            seen.lock().unwrap().push(chapter);
+        })
+    });
+    *slow.lock().unwrap() = Some(vcx.executor());
+    failures.lock().unwrap().insert(3, u32::from(!loads));
+    click_on(vcx, "listen-from-page");
+    rest(vcx);
+
+    let asked = controls.lock().unwrap().clone();
+    assert!(matches!(&asked[..], [ListenControl::Seek(to)] if to.chapter == "c3.xhtml"));
+    let shown = shown.lock().unwrap().clone();
+    assert!(shown.iter().all(|chapter| *chapter == 3), "{shown:?}");
+    (view, vcx)
+}
+
+#[test]
+fn listen_here_keeps_the_page_while_the_voice_comes_from_another_chapter() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = listen_here_in_another_chapter(&mut cx, true);
+    let voice = read_reader(&view, vcx, |r| r.model.listen.spoken_place());
+    assert_eq!(voice.map(|(chapter, _)| chapter), Some(3));
+}
+
+#[test]
+fn listen_here_in_a_chapter_that_does_not_load_keeps_the_page_and_says_why() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = listen_here_in_another_chapter(&mut cx, false);
+    let (voice, polls, notice) = read_reader(&view, vcx, |r| {
+        let listen = &r.model.listen;
+        let notice = r.model.doc.notices.shown().map(|n| n.text.clone());
+        (listen.spoken_place(), listen.poll_mark().is_some(), notice)
+    });
+    assert_eq!(voice.map(|(chapter, _)| chapter), Some(0));
+    assert!(polls, "the bar follows the voice again");
+    assert_eq!(notice.as_deref(), Some("The chapter could not be read."));
 }

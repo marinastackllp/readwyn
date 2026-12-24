@@ -1208,6 +1208,22 @@ impl ryn_api::PartialBackend for Fake {
         if *control == ListenControl::Stop {
             *self.voice_reads.lock().unwrap() = false;
         }
+        if let ListenControl::Seek(place) = control {
+            let executor = self.slow_listen.lock().unwrap().take();
+            if let Some(executor) = executor {
+                executor.advance_clock(Duration::from_millis(500));
+                executor.run_until_parked();
+            }
+            let (book, _) = self.reader.as_ref().expect("the reader is open");
+            let chapter = book.chapter_index(&place.chapter).unwrap() as u32;
+            if self.chapter_fails_now(chapter) {
+                return Err(ApiError::other("The chapter could not be read."));
+            }
+            if let Some(state) = self.listening.lock().unwrap().as_mut() {
+                (state.chapter, state.start) = (chapter, place.offset);
+                (state.end, state.word) = (place.offset + 10, None);
+            }
+        }
         Ok(())
     }
     fn stop_speaking(&self) -> ApiResult<()> {
