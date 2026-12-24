@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use crate::{Incus, capture, devices, send, testvm, win_vm};
+use crate::{Incus, capture, devices, job, send, testvm, win_vm};
 
 const FOLDER: &str = "FAKE_INCUS_FOLDER";
 
@@ -449,5 +449,41 @@ done"#,
     passes(
         dir.path(),
         "an_error_text_that_is_not_utf_8_ends_neither_the_command_nor_its_errors",
+    );
+}
+
+#[test]
+fn a_job_that_a_restart_of_the_vm_ended_starts_again() {
+    if let Some(folder) = folder_of_the_child() {
+        let status = within(Duration::from_secs(60), |incus| {
+            job::run_resumable(incus, &win_vm(), "test", "exit 0")
+        });
+        assert_eq!(status, Some(Ok(0)));
+        let starts = std::fs::read_to_string(folder.join("starts")).unwrap();
+        assert_eq!(starts.lines().count(), 2);
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(
+        dir.path(),
+        r#"case "$1 $2 $4" in
+"file push "*) cp "$4" pushed ;;
+"file pull "*.done)
+    if [ "$(grep -c start starts)" = 1 ]; then
+        echo "Error: file does not exist" >&2
+        exit 1
+    fi
+    echo 0 > "$5" ;;
+"file pull "*) echo "the output" > "$5" ;;
+"exec fake:$vm powershell")
+    case "$*" in
+    *" -File "*) if grep -q "^Start-ScheduledTask" pushed; then echo start >> starts; fi ;;
+    *Get-ScheduledTask*) echo Ready ;;
+    esac ;;
+esac"#,
+    );
+    passes(
+        dir.path(),
+        "a_job_that_a_restart_of_the_vm_ended_starts_again",
     );
 }
