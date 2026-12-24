@@ -13,7 +13,7 @@ const MOUNTINFO: &str = "\
 #[test]
 fn the_source_of_a_mount_point_is_its_device() {
     assert_eq!(
-        mount_source(MOUNTINFO, Path::new("/media/admin/Kindle")),
+        mount_source(MOUNTINFO.as_bytes(), Path::new("/media/admin/Kindle")),
         Some("/dev/sdb1".to_owned())
     );
 }
@@ -21,19 +21,25 @@ fn the_source_of_a_mount_point_is_its_device() {
 #[test]
 fn a_space_in_the_mount_point_is_escaped_as_octal() {
     assert_eq!(
-        mount_source(MOUNTINFO, Path::new("/media/admin/KOBO eReader")),
+        mount_source(MOUNTINFO.as_bytes(), Path::new("/media/admin/KOBO eReader")),
         Some("/dev/sdc1".to_owned())
     );
 }
 
 #[test]
 fn a_path_that_is_no_mount_point_has_no_source() {
-    assert_eq!(mount_source(MOUNTINFO, Path::new("/media/admin")), None);
     assert_eq!(
-        mount_source(MOUNTINFO, Path::new("/media/admin/Kindle/documents")),
+        mount_source(MOUNTINFO.as_bytes(), Path::new("/media/admin")),
         None
     );
-    assert_eq!(mount_source("", Path::new("/media/admin/Kindle")), None);
+    assert_eq!(
+        mount_source(
+            MOUNTINFO.as_bytes(),
+            Path::new("/media/admin/Kindle/documents")
+        ),
+        None
+    );
+    assert_eq!(mount_source(b"", Path::new("/media/admin/Kindle")), None);
 }
 
 #[test]
@@ -41,7 +47,7 @@ fn the_last_mount_on_a_point_wins() {
     let stacked =
         format!("{MOUNTINFO}600 512 8:49 / /media/admin/Kindle rw,relatime - vfat /dev/sdd1 rw\n");
     assert_eq!(
-        mount_source(&stacked, Path::new("/media/admin/Kindle")),
+        mount_source(stacked.as_bytes(), Path::new("/media/admin/Kindle")),
         Some("/dev/sdd1".to_owned())
     );
 }
@@ -49,7 +55,10 @@ fn the_last_mount_on_a_point_wins() {
 #[test]
 fn a_line_without_the_separator_is_skipped() {
     let broken = "512 22 8:17 / /media/admin/Kindle rw vfat /dev/sdb1 rw\n";
-    assert_eq!(mount_source(broken, Path::new("/media/admin/Kindle")), None);
+    assert_eq!(
+        mount_source(broken.as_bytes(), Path::new("/media/admin/Kindle")),
+        None
+    );
 }
 
 #[test]
@@ -129,4 +138,14 @@ fn a_status_of_disk_arbitration_without_a_name_shows_its_number() {
     );
     assert_eq!(super::da_status_name(0xF8DA_000D_u32 as i32), "0xf8da000d");
     assert_eq!(super::da_status_name(0xC010), "0x0000c010");
+}
+
+#[test]
+fn a_mount_of_the_system_whose_name_is_not_utf_8_hides_no_other_mount() {
+    let mut mountinfo = MOUNTINFO.as_bytes().to_vec();
+    mountinfo.extend(b"514 22 252:1 /x /mnt/caf\xe9 rw,relatime shared:1 - ext4 /dev/vda1 rw\n");
+    assert_eq!(
+        mount_source(&mountinfo, Path::new("/media/admin/Kindle")),
+        Some("/dev/sdb1".to_owned())
+    );
 }

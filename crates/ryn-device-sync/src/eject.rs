@@ -25,7 +25,10 @@ pub fn system_eject(mount: &Path) -> ApiResult<()> {
 /// A drive that cannot power off (a disk that is not removable) counts as ejected: its volume is
 /// gone.
 pub fn udisks_eject(mount: &Path) -> ApiResult<()> {
-    let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let mountinfo = std::fs::read("/proc/self/mountinfo").map_err(|error| {
+        log::warn!("an eject: /proc/self/mountinfo: {error}");
+        ApiError::other(text!("core-device-not-ejected"))
+    })?;
     let device = mount_source(&mountinfo, mount).ok_or_else(|| {
         ApiError::new(ErrorKind::NotConnected, text!("core-device-not-connected"))
     })?;
@@ -178,14 +181,17 @@ fn output_of(program: &str, args: &[&std::ffi::OsStr], deadline: Duration) -> Re
 }
 
 /// The last mount on a point is the one that shows.
-pub(crate) fn mount_source(mountinfo: &str, mount: &Path) -> Option<String> {
+pub(crate) fn mount_source(mountinfo: &[u8], mount: &Path) -> Option<String> {
     let mount = mount.to_str()?;
-    mountinfo.lines().rev().find_map(|line| {
-        let (head, tail) = line.split_once(" - ")?;
-        let point = head.split(' ').nth(4)?;
-        let source = tail.split(' ').nth(1)?;
-        (unescape(point) == mount).then(|| unescape(source))
-    })
+    String::from_utf8_lossy(mountinfo)
+        .lines()
+        .rev()
+        .find_map(|line| {
+            let (head, tail) = line.split_once(" - ")?;
+            let point = head.split(' ').nth(4)?;
+            let source = tail.split(' ').nth(1)?;
+            (unescape(point) == mount).then(|| unescape(source))
+        })
 }
 
 /// Defender, the Search indexer, and Explorer can hold a file of the device for a short time.
