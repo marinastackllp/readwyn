@@ -93,6 +93,7 @@ impl ryn_api::PartialBackend for DesignBackend {
             requests: u32::from(matches!(self.screen.as_str(), "server" | "pair-request")),
             listen_error: None,
             show: None,
+            earlier_shows: Vec::new(),
             access_requests: 0,
             background: true,
             command_host: None,

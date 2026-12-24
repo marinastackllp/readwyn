@@ -282,6 +282,10 @@ pub const MAX_UPLOAD_NAME: usize = 1024;
 /// The longest file name.
 pub const MAX_UPLOAD_NAME_PART: usize = 255;
 
+/// A file manager can start the app once for each selected file, all before the window reads the
+/// status.
+const MAX_SHOWS: usize = 100;
+
 pub const SESSION_WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
 fn shown_upload_name(name: &str) -> String {
@@ -478,7 +482,7 @@ pub struct Server {
     tcp: Mutex<Option<Listening>>,
     unix: Mutex<Option<Listening>>,
     listen_error: Mutex<Option<String>>,
-    show: Mutex<Option<ryn_api::ShowRequest>>,
+    shows: Mutex<VecDeque<ryn_api::ShowRequest>>,
     on_stop: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     on_enable: Mutex<Option<EnableHook>>,
     on_change: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
@@ -761,7 +765,7 @@ impl Server {
             tcp: Mutex::new(None),
             unix: Mutex::new(None),
             listen_error: Mutex::new(None),
-            show: Mutex::new(None),
+            shows: Mutex::new(VecDeque::new()),
             on_stop: Mutex::new(None),
             on_enable: Mutex::new(None),
             on_change: Mutex::new(None),
@@ -950,6 +954,8 @@ impl Server {
         let networks = config::networks();
         let now = self.clock.now();
         let (listen_error, damaged) = self.listen_problem();
+        let mut shows = self.shows.lock().clone();
+        let show = shows.pop_back();
         let mut macs = self.macs.lock();
         ServerStatus {
             enabled: config.enabled,
@@ -967,7 +973,8 @@ impl Server {
             menu_bar_icon: config.menu_bar_icon,
             requests: macs.request_count(now),
             listen_error,
-            show: self.show.lock().clone(),
+            show,
+            earlier_shows: shows.into(),
             access_requests: macs.access_request_count(now),
             background,
             command_host: self.command_host.then(std::process::id),
@@ -1002,14 +1009,17 @@ impl Server {
         let Some((url, more)) = urls.split_first() else {
             return;
         };
-        let mut show = self.show.lock();
-        let id = show.as_ref().map_or(1, |s| s.id + 1);
-        *show = Some(ryn_api::ShowRequest {
+        let mut shows = self.shows.lock();
+        let id = shows.back().map_or(1, |s| s.id + 1);
+        shows.push_back(ryn_api::ShowRequest {
             id,
             url: url.clone(),
             more: more.to_vec(),
             at: self.clock.now(),
         });
+        while shows.len() > MAX_SHOWS {
+            shows.pop_front();
+        }
     }
 
     pub fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {

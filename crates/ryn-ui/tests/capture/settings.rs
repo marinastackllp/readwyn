@@ -430,6 +430,7 @@ pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
         requests: u32::from(screen == "settings-devices"),
         listen_error: None,
         show: None,
+        earlier_shows: Vec::new(),
         access_requests: 0,
         background: true,
         command_host: None,

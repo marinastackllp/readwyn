@@ -207,8 +207,8 @@ impl LibraryWindow {
                     if let Some(connection) = follow_up.connection {
                         view.after_connection(connection, cx);
                     }
-                    if let Some(show) = &follow_up.show {
-                        view.show_page(show, window, cx);
+                    if !follow_up.shows.is_empty() {
+                        view.show_pages(&follow_up.shows, window, cx);
                     }
                     if follow_up.load_words {
                         view.load_words(cx);
@@ -226,15 +226,17 @@ impl LibraryWindow {
 
     /// On Linux and Windows, the activation of the app does nothing: only the activation of a
     /// window raises that window.
-    fn show_page(
+    fn show_pages(
         &mut self,
-        show: &ryn_api::ShowRequest,
+        shows: &[ryn_api::ShowRequest],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let mut urls = crate::OPEN_URLS.lock();
-        urls.push(show.url.clone());
-        urls.extend(show.more.iter().cloned());
+        for show in shows {
+            urls.push(show.url.clone());
+            urls.extend(show.more.iter().cloned());
+        }
         drop(urls);
         let settings_opened = self.open_urls(cx);
         if !settings_opened {

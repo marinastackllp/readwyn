@@ -139,7 +139,7 @@ pub struct ConnectionFollowUp {
 pub struct PollFollowUp {
     pub version: VersionStep,
     pub connection: Option<ConnectionFollowUp>,
-    pub show: Option<ShowRequest>,
+    pub shows: Vec<ShowRequest>,
     pub load_words: bool,
     pub redraw: bool,
 }
@@ -346,8 +346,8 @@ impl ViewState {
             (_, Some(load_detail)) => VersionStep::Reload { load_detail },
             (step, None) => step,
         };
-        let show = status.as_ref().and_then(|status| {
-            takes_show(&mut self.server.seen_show, status.show.as_ref(), started).cloned()
+        let shows = status.as_ref().map_or_else(Vec::new, |status| {
+            takes_shows(&mut self.server.seen_show, status, started)
         });
         let status_changed = self.server.apply_polled_status(status);
         let macs_changed = self.server.apply_polled_macs(macs.unwrap_or_default());
@@ -356,7 +356,7 @@ impl ViewState {
         PollFollowUp {
             version,
             connection,
-            show,
+            shows,
             load_words: dictionaries
                 .is_some_and(|ready| self.notebook.apply_polled_dictionaries(ready)),
             redraw: status_changed || macs_changed || pending_changed,
@@ -516,24 +516,20 @@ impl ViewState {
 
 /// A request of the last 10 s before `started` counts: the user asked for the page while the app
 /// started.
-pub fn takes_show<'a>(
+pub fn takes_shows(
     seen: &mut Option<u64>,
-    show: Option<&'a ShowRequest>,
+    status: &ServerStatus,
     started: Timestamp,
-) -> Option<&'a ShowRequest> {
-    let id = show.map_or(0, |s| s.id);
-    match *seen {
-        None => {
-            *seen = Some(id);
-            let started = started.0 - 10_000;
-            if !show.is_some_and(|s| s.at.0 >= started) {
-                return None;
-            }
-        }
-        Some(last) if last == id => return None,
-        Some(_) => *seen = Some(id),
-    }
-    show
+) -> Vec<ShowRequest> {
+    let newest = status.show.as_ref().map_or(0, |s| s.id);
+    let last = seen.replace(newest);
+    let is_new = |show: &&ShowRequest| match last {
+        None => show.at.0 >= started.0 - 10_000,
+        // A server that started again counts from 1.
+        Some(last) => show.id > last || newest < last,
+    };
+    let shows = status.earlier_shows.iter().chain(&status.show);
+    shows.filter(is_new).cloned().collect()
 }
 
 #[cfg(test)]

@@ -89,10 +89,11 @@ impl Server {
             },
             None => call,
         };
-        // `show` names files of this computer.
+        // `show` and `earlier_shows` name files of this computer.
         if session.mac.is_some() && matches!(call, Call::ServerStatus) {
             let mut status = self.status();
             status.show = None;
+            status.earlier_shows = Vec::new();
             return ok(status);
         }
         if matches!(call, Call::Libraries) && session.mac.is_some() && level < Level::Admin {
