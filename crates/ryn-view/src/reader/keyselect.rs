@@ -1,7 +1,7 @@
 use ryn_api::PlacedHighlight;
 use ryn_text::text;
 
-use super::layout::{Line, Page};
+use super::layout::{Fragment, Line, Page};
 use super::model::{ReaderModel, SpreadRef};
 use super::structure::cell_at;
 
@@ -92,36 +92,51 @@ fn line_of(lines: &[(u32, u32)], offset: u32) -> Option<(u32, u32)> {
         .copied()
 }
 
+fn text_fragments<'a>(pages: &[&'a Page]) -> impl Iterator<Item = &'a Fragment> {
+    pages
+        .iter()
+        .flat_map(|page| &page.lines)
+        .flat_map(|line| &line.fragments)
+        .filter(|f| !f.text.trim().is_empty())
+}
+
+fn words_on(pages: &[&Page]) -> Vec<(u32, u32)> {
+    let mut fragments: Vec<(u32, u32)> =
+        text_fragments(pages).map(|f| (f.start, f.end())).collect();
+    fragments.sort_unstable();
+    let mut words: Vec<(u32, u32)> = Vec::new();
+    for (start, end) in fragments {
+        match words.last_mut() {
+            Some(last) if last.1 >= start => last.1 = last.1.max(end),
+            _ => words.push((start, end)),
+        }
+    }
+    words
+}
+
 impl ReaderModel {
-    fn shown_words(&self) -> Vec<(u32, u32)> {
+    fn shown_text_pages(&self) -> Vec<&Page> {
         let chapter = self.place.text_chapter();
-        let mut fragments: Vec<(u32, u32)> = self
-            .shown_layout_pages()
+        self.shown_layout_pages()
             .into_iter()
             .filter(|(shown, _)| *shown == chapter)
-            .flat_map(|(_, page)| &page.lines)
-            .flat_map(|line| &line.fragments)
-            .filter(|f| !f.text.trim().is_empty())
-            .map(|f| (f.start, f.end()))
-            .collect();
-        fragments.sort_unstable();
-        let mut words: Vec<(u32, u32)> = Vec::new();
-        for (start, end) in fragments {
-            match words.last_mut() {
-                Some(last) if last.1 >= start => last.1 = last.1.max(end),
-                _ => words.push((start, end)),
-            }
-        }
-        words
+            .map(|(_, page)| page)
+            .collect()
+    }
+
+    fn shown_words(&self) -> Vec<(u32, u32)> {
+        words_on(&self.shown_text_pages())
+    }
+
+    fn shown_lines(&self) -> Vec<(u32, u32)> {
+        self.lines_on(self.place.text_chapter(), &self.shown_text_pages())
     }
 
     fn shown_characters(&self) -> Vec<(u32, u32)> {
-        let chapter = self.place.text_chapter();
         let mut characters: Vec<(u32, u32)> = self
-            .shown_layout_pages()
+            .shown_text_pages()
             .into_iter()
-            .filter(|(shown, _)| *shown == chapter)
-            .flat_map(|(_, page)| &page.lines)
+            .flat_map(|page| &page.lines)
             .filter_map(|line| {
                 let start = line.fragments.iter().map(|f| f.start).min()?;
                 let end = line.fragments.iter().map(|f| f.end()).max()?;
@@ -136,8 +151,7 @@ impl ReaderModel {
 
     /// A word that the layout breaks belongs to its first line, also over the end of a page, as in
     /// the lines that a screen reader reads (`canvas_a11y` of `ryn-ui`).
-    fn shown_lines(&self) -> Vec<(u32, u32)> {
-        let chapter = self.place.text_chapter();
+    fn lines_on(&self, chapter: u32, shown: &[&Page]) -> Vec<(u32, u32)> {
         let pages: &[std::sync::Arc<Page>] = self
             .pages
             .layouts
@@ -145,10 +159,7 @@ impl ReaderModel {
             .map(|layout| layout.pages.as_slice())
             .unwrap_or_default();
         let mut lines: Vec<(u32, u32)> = Vec::new();
-        for (shown, page) in self.shown_layout_pages() {
-            if shown != chapter {
-                continue;
-            }
+        for &page in shown {
             let mut carried_to: Option<u32> = next_to(pages, page, false)
                 .and_then(|before| before.lines.last())
                 .zip(page.lines.first())
@@ -470,18 +481,22 @@ impl ReaderModel {
         let per = self.pages.pages_per_spread().max(1);
         let layout = self.pages.layouts.get(&spread.chapter)?;
         let end = spread.page.checked_add(per)?.min(layout.pages.len());
-        let pages = layout.pages.get(spread.page..end)?;
-        let line = pages
+        let pages: Vec<&Page> = layout
+            .pages
+            .get(spread.page..end)?
             .iter()
-            .rev()
-            .flat_map(|page| page.lines.iter().rev())
-            .find(|line| line.fragments.iter().any(|f| !f.text.trim().is_empty()))?;
-        let starts = line
-            .fragments
+            .map(|page| &**page)
+            .collect();
+        let last = text_fragments(&pages).map(|f| f.start).max()?;
+        let units = if by_word {
+            words_on(&pages)
+        } else {
+            self.lines_on(spread.chapter, &pages)
+        };
+        units
             .iter()
-            .filter(|f| !f.text.trim().is_empty())
-            .map(|f| f.start);
-        if by_word { starts.max() } else { starts.min() }
+            .map(|unit| unit.0)
+            .rfind(|start| *start <= last)
     }
 
     /// Call it after the turn back to `spread` began: a turn drops the caret that waits.

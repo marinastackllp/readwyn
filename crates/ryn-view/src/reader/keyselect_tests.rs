@@ -625,6 +625,53 @@ fn a_character_step_takes_the_space_between_two_words() {
     );
 }
 
+fn three_lines_model() -> ReaderModel {
+    let mut model = model();
+    let mut second = line(&[("shows", 8), ("a", 14), ("dis", 16)]);
+    second.hyphen = Some(fragment("-", 19));
+    model.pages.layouts.insert(
+        0,
+        Arc::new(ChapterLayout {
+            pages: vec![Arc::new(Page {
+                lines: vec![
+                    line(&[("one", 0), ("two", 4)]),
+                    second,
+                    line(&[("tance", 19), ("of", 25), ("four", 28)]),
+                ],
+                start: 0,
+                end: 32,
+                height: 100.0,
+                ..Page::default()
+            })],
+            complete: true,
+        }),
+    );
+    model
+}
+
+#[test]
+fn up_after_a_turn_back_reads_the_line_before_a_line_that_starts_with_the_rest_of_a_word() {
+    let mut model = three_lines_model();
+    let spread = model.place.spread;
+    model.put_caret_at_end(spread, false);
+    assert_eq!(model.move_caret(KeyStep::PreviousLine), CaretMove::Moved);
+    assert_eq!(model.place.a11y_caret, Some((0, 8)), "\"shows a distance\"");
+    model.put_caret_at_end(spread, false);
+    assert_eq!(model.place.a11y_caret, Some((0, 25)), "\"of four\"");
+}
+
+#[test]
+fn a_turn_back_by_word_puts_the_caret_at_the_start_of_a_word_that_two_lines_share() {
+    let mut model = broken_model();
+    let mut only_the_rest = ChapterLayout::clone(&model.pages.layouts[&0]);
+    Arc::make_mut(&mut only_the_rest.pages[0]).lines[1] = line(&[("tance", 14)]);
+    model.pages.layouts.insert(0, Arc::new(only_the_rest));
+    let spread = model.place.spread;
+    model.put_caret_at_end(spread, true);
+    assert_eq!(model.move_caret(KeyStep::PreviousWord), CaretMove::Moved);
+    assert_eq!(model.place.a11y_caret, Some((0, 9)), "\"a\"");
+}
+
 fn second_chapter_model() -> ReaderModel {
     let mut model = model();
     model.doc.book.chapters = vec!["a".into(), "b".into()];
