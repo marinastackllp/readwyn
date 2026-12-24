@@ -270,6 +270,15 @@ pub fn expand(
     journeys: Vec<(Journey, PathBuf)>,
     options: &RunOptions,
 ) -> Result<(Runs, Vec<EmptyList>)> {
+    if let Some(named) = &options.homes
+        && !named.join(&options.system).is_dir()
+    {
+        return Err(format!(
+            "--homes {}: no folder {} in it",
+            named.display(),
+            options.system
+        ));
+    }
     let root = options
         .homes
         .clone()
