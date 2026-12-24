@@ -60,6 +60,7 @@ struct Heard {
     words: usize,
     edits: Vec<Edit>,
     seconds: f64,
+    error: Option<String>,
 }
 
 struct VoiceResult {
@@ -80,6 +81,22 @@ impl VoiceResult {
     fn wer(&self) -> f64 {
         self.errors() as f64 / self.words().max(1) as f64
     }
+    fn fail(&mut self, sentence: Option<usize>, error: String) {
+        let Some(sentence) = sentence else {
+            self.error = Some(error);
+            return;
+        };
+        let lang = catalog::primary(self.voice.tag);
+        let lost = words::normalize(&lang, sentences(&lang)[sentence]);
+        self.heard.push(Heard {
+            sentence,
+            heard: String::new(),
+            words: lost.len(),
+            edits: lost.into_iter().map(Edit::Deleted).collect(),
+            seconds: 0.0,
+            error: Some(error),
+        });
+    }
 }
 
 enum Spoken {
@@ -91,6 +108,7 @@ enum Spoken {
     },
     Failed {
         voice: usize,
+        sentence: Option<usize>,
         error: String,
     },
 }
@@ -164,6 +182,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
                 Err(e) => {
                     let _ = tx.send(Spoken::Failed {
                         voice: vi,
+                        sentence: None,
                         error: e.to_string(),
                     });
                     continue;
@@ -180,7 +199,8 @@ pub fn run(opts: &Options) -> Result<(), String> {
                     },
                     Err(e) => Spoken::Failed {
                         voice: vi,
-                        error: format!("sentence {}: {e}", si + 1),
+                        sentence: Some(si),
+                        error: e.to_string(),
                     },
                 };
                 if tx.send(msg).is_err() {
@@ -192,9 +212,17 @@ pub fn run(opts: &Options) -> Result<(), String> {
 
     for msg in rx {
         match msg {
-            Spoken::Failed { voice, error } => {
-                eprintln!("{}: {error}", results[voice].voice.id);
-                results[voice].error = Some(error);
+            Spoken::Failed {
+                voice,
+                sentence,
+                error,
+            } => {
+                let id = results[voice].voice.id;
+                match sentence {
+                    Some(sentence) => eprintln!("{id} {:2} fails: {error}", sentence + 1),
+                    None => eprintln!("{id}: {error}"),
+                }
+                results[voice].fail(sentence, error);
             }
             Spoken::Sentence {
                 voice,
@@ -234,6 +262,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
                     words: a.reference,
                     edits: a.edits,
                     seconds: audio,
+                    error: None,
                 });
             }
         }
@@ -273,9 +302,7 @@ fn report(results: &[VoiceResult], model: &str, total: f64) -> String {
     );
     let _ = writeln!(s, "|---|---|---|---:|---:|---:|---:|---:|");
     for r in results {
-        if let Some(e) = &r.error
-            && r.heard.is_empty()
-        {
+        if let Some(e) = &r.error {
             // ONNX Runtime names a missing input after a long path.
             let line = e.lines().next().unwrap_or_default();
             let e: String = match line.find("Missing Input") {
@@ -375,6 +402,10 @@ fn report(results: &[VoiceResult], model: &str, total: f64) -> String {
         }
         let _ = writeln!(s, "\n#### `{}`\n", r.voice.id);
         for h in bad {
+            if let Some(e) = &h.error {
+                let _ = writeln!(s, "- {} fails: {}", h.sentence + 1, e.replace('\n', " "));
+                continue;
+            }
             let edits: Vec<String> = h.edits.iter().map(describe).collect();
             let _ = writeln!(
                 s,
@@ -388,3 +419,7 @@ fn report(results: &[VoiceResult], model: &str, total: f64) -> String {
     }
     s
 }
+
+#[cfg(test)]
+#[path = "pronounce_tests.rs"]
+mod tests;
