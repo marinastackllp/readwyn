@@ -3,7 +3,7 @@ use ryn_api::{
     PairRequest, PairingCode, ServerStatus, Target, Timestamp,
 };
 
-use super::state::{Confirm, SettingsState};
+use super::state::{CONNECTION_LOAD, Confirm, SettingsState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestAnswer {
@@ -595,6 +595,10 @@ impl SettingsState {
         }
     }
 
+    pub fn offers_offline_books(&self) -> bool {
+        self.connection.effective_level().can_save() || self.offline.books > 0
+    }
+
     pub fn devices_waiting(&self) -> bool {
         !self.connection.shows_another_mac()
             && self
@@ -603,14 +607,19 @@ impl SettingsState {
                 .is_some_and(|s| s.waiting_requests() > 0)
     }
 
+    pub fn connection_unread(&self) -> bool {
+        self.load_errors.contains_key(CONNECTION_LOAD)
+    }
+
     pub fn choose_this_mac(&mut self) -> ThisMacChoice {
-        if self.connection.is_remote() {
-            if self.connection.shows_another_mac() {
-                let name = self.connection.name.clone();
-                ThisMacChoice::Confirm(Confirm::Disconnect { name })
-            } else {
-                ThisMacChoice::UseThisMac
-            }
+        if self.connection.shows_another_mac() {
+            let name = self.connection.name.clone();
+            ThisMacChoice::Confirm(Confirm::Disconnect { name })
+        } else if self.connection.is_remote()
+            || self.connection_unread()
+            || self.running_connects > 0
+        {
+            ThisMacChoice::UseThisMac
         } else {
             self.choosing_another = false;
             ThisMacChoice::Chosen

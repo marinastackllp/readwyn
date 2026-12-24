@@ -193,6 +193,11 @@ impl Finding {
         attempt.result.as_deref() == Some(&format!("landed {landing}"))
     }
 
+    fn named_landing(&self) -> bool {
+        let decision = self.answer.as_ref().map(|a| &a.decision);
+        matches!(decision, Some(Decision::Landed(commit)) if self.landing.as_ref() == Some(commit))
+    }
+
     pub fn row(&self, carrier: Option<&Finding>) -> String {
         let answered = match (&self.answer, self.carried_by(), self.state) {
             (Some(answer), Some(carrier_id), State::Escalated) => Some(format!(
@@ -208,8 +213,14 @@ impl Finding {
             _ => None,
         };
         let end = answered
-            .or_else(|| self.landing.clone())
-            .or_else(|| self.question.clone())
+            .or_else(|| match self.state {
+                State::Escalated => self.question.clone(),
+                State::Landed => self.landing.clone(),
+                State::Confirmed if self.landing_attempt() || self.named_landing() => {
+                    self.landing.clone()
+                }
+                _ => None,
+            })
             .unwrap_or_default();
         format!(
             "{}\t{}\t{}\t{}\tfound {}\tattempts {}\t{end}",

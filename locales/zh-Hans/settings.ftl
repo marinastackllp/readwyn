@@ -131,6 +131,7 @@ settings-library3d-moving = 移动
 settings-library3d-materials = 材质
 settings-library3d-changes-apply-right-away = 更改会立即生效。
 settings-library3d-remove = 移除…
+settings-library3d-ask-first = 先询问
 settings-library3d-stop = 停止
 settings-library3d-automatic-chooses-space-from-number = 自动模式会根据图书数量选择空间。你可以选择更大的空间，但不能选择更小的空间：每本书始终有自己的位置。
 
@@ -407,6 +408,7 @@ settings-state-never-connected = 从未连接
 settings-state-1-week-ago = 1 周前
 settings-state-just-now = 刚刚
 settings-state-no-code-is-open = 当前没有有效的配对码。
+settings-state-code-expired = 此配对码已过期。请生成新配对码。
 settings-state-waiting-other-device = 正在等待另一台设备…
 settings-state-no-libraries-yet = 还没有书库
 settings-state-shelves-ratings-reviews-progress-dates = 书架、评分、书评和阅读日期
@@ -440,6 +442,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = 你的 3D 书库的木材、灰泥和家具。更大的书库只下载它新增的部分。
 settings-state-not-downloaded-3d-library-asks = 尚未下载。打开 3D 书库时会询问你。
+settings-state-not-downloaded-3d-library-downloads = 尚未下载。打开 3D 书库时会下载材质。
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

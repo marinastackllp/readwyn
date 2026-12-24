@@ -273,6 +273,26 @@ impl Incus {
         pulled(out.status.success(), &String::from_utf8_lossy(&out.stderr))
     }
 
+    pub fn show_output(&self, vm: &str, guest: &str, local: &Path) -> String {
+        let bytes = self.pull(vm, guest, local).and_then(|came| {
+            if !came {
+                return Err(format!("{vm} has no {guest}"));
+            }
+            std::fs::read(local).map_err(|e| format!("{}: {e}", local.display()))
+        });
+        match bytes {
+            Ok(bytes) => {
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                print!("{text}");
+                text
+            }
+            Err(e) => {
+                eprintln!("the output of the command did not come back: {e}");
+                String::new()
+            }
+        }
+    }
+
     /// A script runs again after an error of the connection, so each script must be safe to run
     /// twice.
     pub fn ps(&self, vm: &str, script: &str, scratch: &Path) -> Result<i32> {

@@ -378,6 +378,12 @@ fn merge(tree: &Tree, head: &str, base: &str, branch: &str, shown: &str) -> Resu
     tree.head()
 }
 
+fn fetch(git: &Git, options: &Options, target: &str) -> Result<String, String> {
+    let refspec = format!("+refs/heads/{}:{target}", options.branch);
+    git.run(&["fetch", "-q", &options.remote, &refspec])?;
+    git.run(&["rev-parse", target])
+}
+
 pub fn land(
     options: &Options,
     worktree_roots: &Result<Vec<std::path::PathBuf>, String>,
@@ -416,10 +422,9 @@ pub fn land(
     let _lock = lock_checkout(&logs)?;
     let target = format!("refs/remotes/{}/{}", options.remote, options.branch);
     let shown = format!("{}/{}", options.remote, options.branch);
-    let refspec = format!("+refs/heads/{}:{target}", options.branch);
     // Before the turn: a branch without its review does not wait in the queue. A later `main`
     // cannot change the additions of the branch.
-    git.run(&["fetch", "-q", &options.remote, &refspec])?;
+    fetch(&git, options, &target)?;
     let review = docs_review::check(&git, &target, &branch, &head)?;
     let start = Instant::now();
     println!("waiting for the turn ...");
@@ -437,8 +442,7 @@ pub fn land(
             return Err(stopped(&shown));
         }
         let start = Instant::now();
-        git.run(&["fetch", "-q", &options.remote, &refspec])?;
-        let base = git.run(&["rev-parse", &target])?;
+        let base = fetch(&git, options, &target)?;
         let tip = merge(&tree, &head, &base, &branch, &shown)?;
         println!("merged {shown} ({} s)", step::seconds(start));
         if tree.git.ok(&["merge-base", "--is-ancestor", &tip, &base]) {
@@ -525,40 +529,51 @@ pub fn land(
             .env(PUSH_VARIABLE, "1")
             .output()
             .map_err(|e| format!("git push: {e}"))?;
-        if out.status.success() {
-            let _ = git.run(&["fetch", "-q", &options.remote]);
-            println!(
-                "landed {landed} on {shown} ({} s in all, attempt {attempt})",
-                step::seconds(total)
-            );
-            if tip != head && git.ok(&["merge", "--ff-only", "-q", &tip]) {
+        if !out.status.success() {
+            let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+            // A lost connection or a signal can end `git push` after the remote took the commit.
+            let now = fetch(&git, options, &target).map_err(|e| {
+                format!(
+                    "the push failed: {why}\n{shown} may be at the landing commit {landed}: it \
+                     gave no answer after the push ({e})"
+                )
+            })?;
+            if !git.ok(&["merge-base", "--is-ancestor", &landed, &now]) {
+                if now != base {
+                    println!("{shown} moved before the push: merge and check again");
+                    continue;
+                }
+                return Err(format!("the push failed: {why}"));
+            }
+        }
+        let _ = git.run(&["fetch", "-q", &options.remote]);
+        println!(
+            "landed {landed} on {shown} ({} s in all, attempt {attempt})",
+            step::seconds(total)
+        );
+        if tip != head {
+            let now = git.run(&["symbolic-ref", "--short", "-q", "HEAD"]);
+            if now.as_ref() != Ok(&branch) {
+                println!(
+                    "the branch {branch} stays as it is, because the checkout left it: run \
+                     `git fetch . {tip}:{branch}`"
+                );
+            } else if git.ok(&["merge", "--ff-only", "-q", &tip]) {
                 println!("the branch {branch} is at the checked merge {tip}");
-            } else if tip != head {
+            } else {
                 println!("the branch {branch} stays as it is: run `git merge --ff-only {tip}`");
             }
-            drop(turn);
-            if let Err(e) = docs_review::forget(&git, &branch) {
-                println!("warning: the verdicts of the documents stay: {e}");
-            }
-            match hook::ensure(&git) {
-                Ok((path, true)) => println!("installed the pre-push hook {}", path.display()),
-                Ok((_, false)) => {}
-                Err(e) => println!("warning: the pre-push hook is not installed: {e}"),
-            }
-            return Ok(());
         }
-        if git
-            .remote_head(&options.remote, &options.branch)?
-            .as_deref()
-            != Some(&base)
-        {
-            println!("{shown} moved before the push: merge and check again");
-            continue;
+        drop(turn);
+        if let Err(e) = docs_review::forget(&git, &branch) {
+            println!("warning: the verdicts of the documents stay: {e}");
         }
-        return Err(format!(
-            "the push failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        match hook::ensure(&git) {
+            Ok((path, true)) => println!("installed the pre-push hook {}", path.display()),
+            Ok((_, false)) => {}
+            Err(e) => println!("warning: the pre-push hook is not installed: {e}"),
+        }
+        return Ok(());
     }
     Err(format!(
         "{shown} moved {ATTEMPTS} times during the checks: run tools/land again later"
@@ -569,18 +584,12 @@ pub fn check_macos(options: &Options) -> Result<Outcome, String> {
     signals::install();
     let git = Git::here()?;
     let target = format!("refs/remotes/{}/{}", options.remote, options.branch);
-    git.run(&[
-        "fetch",
-        "-q",
-        &options.remote,
-        &format!("+refs/heads/{}:{target}", options.branch),
-    ])?;
-    let tip = git.run(&["rev-parse", &target])?;
     let logs = Logs {
         dir: git.folder("--git-dir")?.join("land"),
     };
     let _lock = lock_checkout(&logs)?;
     let _turn = Turn::take(&git.dir)?;
+    let tip = fetch(&git, options, &target)?;
     let tree = Tree::open(&git, &tip)?;
     println!("the macOS check of {tip}");
     let check = macos(

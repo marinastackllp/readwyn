@@ -22,7 +22,7 @@ pub fn test_vm() -> String {
 
 pub fn fresh(incus: &Incus) -> Result<i32> {
     let vm = test_vm();
-    if incus.state(&vm).is_some() {
+    if incus.state(&vm)?.is_some() {
         incus.run(&["delete", "--force", &incus.name(&vm)])?;
     }
     incus.run(&[
@@ -192,12 +192,7 @@ fn wait_for_run(incus: &Incus, vm: &str, id: &str, limit: Duration) -> Result<i3
         }
     }
     let log = instance_scratch(vm)?.join(format!("{id}.log"));
-    if incus
-        .pull(vm, &format!(r"{RUNS}\{id}.log"), &log)
-        .unwrap_or(false)
-    {
-        print!("{}", std::fs::read_to_string(&log).unwrap_or_default());
-    }
+    incus.show_output(vm, &format!(r"{RUNS}\{id}.log"), &log);
     let status = std::fs::read_to_string(&done)
         .ok()
         .and_then(|t| t.trim().parse::<i32>().ok());

@@ -4,7 +4,7 @@ fn git_in(dir: &Path, args: &[&str]) {
     git(dir, args).expect("git");
 }
 
-fn clone_and_store() -> (tempfile::TempDir, PathBuf, Store) {
+pub(crate) fn clone_and_store() -> (tempfile::TempDir, PathBuf, Store) {
     let dir = tempfile::tempdir().expect("temp");
     let repo = dir.path().join("clone");
     std::fs::create_dir_all(&repo).expect("clone");
@@ -267,7 +267,7 @@ fn the_report_names_each_list_of_the_tally_on_its_own_line() {
     }
 }
 
-fn land(repo: &Path, subject: &str) -> String {
+pub(crate) fn land(repo: &Path, subject: &str) -> String {
     let id = ["-c", "user.name=t", "-c", "user.email=t@t"];
     let words = [&id[..], &["commit", "-q", "--allow-empty", "-m", subject]].concat();
     git_in(repo, &words);

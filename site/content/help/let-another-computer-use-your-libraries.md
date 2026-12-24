@@ -32,6 +32,7 @@ You can change the level later: see [Change what a paired computer can do, or re
 
 - The code works once, for the next 10 minutes, also after you click "Done".
 - A new code replaces the code before it. One code is open at a time.
+- After the 10 minutes, the sheet says "This code has expired. Make a new code." Click "New code".
 - After too many wrong codes, Readwyn says "Too many wrong codes. Make a new code." Click "New code".
 - If the sheet says "This computer listens to itself only. Choose a network in “Network” first." ("This Mac listens…" on a Mac), choose your network in "Network".
 

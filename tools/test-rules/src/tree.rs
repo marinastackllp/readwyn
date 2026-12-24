@@ -11,6 +11,11 @@ pub const PACKAGE_VARIABLE: &str = "CARGO_MANIFEST_DIR";
 
 pub const TOOL_VARIABLE: &str = "READWYN_TOOL_TREE";
 
+/// cargo takes an empty folder of `crates/` as a member of the workspace too, and refuses to build.
+/// The reverse order gives `rmdir` each folder before its parent.
+pub const REMOVE_EMPTY_FOLDERS: &str = "find . \\( -path ./target -o -path ./.tools \\) -prune \
+     -o -type d -print0 | LC_ALL=C sort -rz | xargs -0 rmdir 2>/dev/null || true";
+
 pub fn root() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("the path of the binary: {e}"))?;
     let package = std::env::var_os(PACKAGE_VARIABLE).filter(|v| !v.is_empty());

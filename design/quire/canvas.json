@@ -2235,6 +2235,16 @@
    "is_interactive": true,
    "page": "settings"
   },
+  "PairCodeExpired.dc.html": {
+   "x": 13600,
+   "y": 1630,
+   "w": 1280,
+   "h": 800,
+   "title": "Pair a device · the code expired",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
   "PairWrongServer.dc.html": {
    "x": 9520,
    "y": 1630,
@@ -2292,6 +2302,16 @@
    "h": 800,
    "title": "Sidebar · a device asks to connect, no other section",
    "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsRemoteGuestOffline.dc.html": {
+   "x": 9520,
+   "y": 10846,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Guest level, books still kept offline",
+   "page": "settings",
    "expand": "fill",
    "is_interactive": true
   },
@@ -2961,6 +2981,16 @@
    "w": 1280,
    "h": 900,
    "title": "Settings · 3D library, no materials",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Settings3dMaterialsAgreed.dc.html": {
+   "x": 5440,
+   "y": 2760,
+   "w": 1280,
+   "h": 900,
+   "title": "Settings · 3D library, the materials download at the next visit",
    "expand": "fill",
    "is_interactive": true,
    "page": "library3d"
@@ -4414,6 +4444,16 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "library"
+  },
+  "LibraryOfflineList.dc.html": {
+   "x": 9520,
+   "y": 17320,
+   "w": 1280,
+   "h": 850,
+   "title": "Library · list, other device out of reach",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
   }
  },
  "order": [
@@ -4578,10 +4618,12 @@
   "About.dc.html",
   "PairWaiting.dc.html",
   "PairCodeLocked.dc.html",
+  "PairCodeExpired.dc.html",
   "PairWrongServer.dc.html",
   "PairForgetServer.dc.html",
   "SettingsRemoteRead.dc.html",
   "SettingsRemoteGuest.dc.html",
+  "SettingsRemoteGuestOffline.dc.html",
   "SettingsRemoteAdmin.dc.html",
   "SettingsRemoteFlushStopped.dc.html",
   "SettingsWordNet.dc.html",
@@ -4605,6 +4647,7 @@
   "Library3dDownloading.dc.html",
   "Settings3dDownloading.dc.html",
   "Settings3dNoMaterials.dc.html",
+  "Settings3dMaterialsAgreed.dc.html",
   "SettingsReaderApps.dc.html",
   "SettingsReaderAppsOff.dc.html",
   "SettingsReaderAppsThisMac.dc.html",
@@ -4758,7 +4801,8 @@
   "ImportDeviceRunning.dc.html",
   "ImportDeviceDone.dc.html",
   "ImportDeviceStopped.dc.html",
-  "WelcomeImportStopped.dc.html"
+  "WelcomeImportStopped.dc.html",
+  "LibraryOfflineList.dc.html"
  ],
  "notes": {
   "foundations": {

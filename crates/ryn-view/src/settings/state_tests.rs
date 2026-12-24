@@ -510,16 +510,17 @@ fn a_paired_device_says_when_it_connected_last() {
 
 #[test]
 fn the_pairing_sheet_shows_the_open_code_or_the_closed_code() {
-    let code = ryn_api::PairingCode {
+    let now = at("2026-10-14");
+    let mut code = ryn_api::PairingCode {
         code: "482913".into(),
         level: Level::Reading,
-        expires: Timestamp(0),
+        expires: Timestamp(now.0 + 1),
         name: "Sid’s iMac".into(),
         addresses: vec!["192.168.1.20:7313".into()],
     };
     let mut macs = ryn_api::ConnectedMacs::default();
     assert_eq!(
-        sheet_code(&code, &macs),
+        sheet_code(&code, &macs, now),
         SheetCode {
             code: "482 913".into(),
             closed: None,
@@ -528,10 +529,20 @@ fn the_pairing_sheet_shows_the_open_code_or_the_closed_code() {
     );
     macs.codes_closed = true;
     assert_eq!(
-        sheet_code(&code, &macs),
+        sheet_code(&code, &macs, now),
         SheetCode {
             code: "482 913".into(),
             closed: Some("Too many wrong codes. Make a new code."),
+            foot: "No code is open.",
+        }
+    );
+    macs.codes_closed = false;
+    code.expires = now;
+    assert_eq!(
+        sheet_code(&code, &macs, now),
+        SheetCode {
+            code: "482 913".into(),
+            closed: Some("This code has expired. Make a new code."),
             foot: "No code is open.",
         }
     );

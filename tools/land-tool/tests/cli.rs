@@ -1,5 +1,6 @@
 #![cfg(unix)]
 
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -318,6 +319,27 @@ fn a_main_that_moves_during_the_checks_is_merged_and_checked_again() {
 }
 
 #[test]
+fn a_landing_moves_no_other_branch_that_the_checkout_switched_to() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let head = git(&f.work(), &["rev-parse", "HEAD"]);
+    f.move_main("src/new.txt", "new\n");
+    let gate = format!("git -C '{}' switch -q -c next", f.work().display());
+    let r = f.run(&f.work(), &[], &[env("RYN_LAND_GATE", gate)]);
+    assert!(r.passed(), "{r:?}");
+    let at = |branch: &str| git(&f.work(), &["rev-parse", branch]);
+    assert_eq!(at("next"), head);
+    assert_eq!(at("feature"), head);
+    assert!(!r.text.contains("is at the checked merge"), "{}", r.text);
+    let (_, rest) = r.text.split_once("run `git ").unwrap();
+    let (command, _) = rest.split_once('`').unwrap();
+    let words: Vec<&str> = command.split(' ').collect();
+    git(&f.work(), &words);
+    assert_eq!(at("feature"), at("origin/main^2"));
+    assert_eq!(at("next"), head);
+}
+
+#[test]
 fn a_main_that_never_stops_moving_ends_the_landing_with_a_message() {
     let f = Fixture::new();
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
@@ -338,6 +360,60 @@ fn a_main_that_never_stops_moving_ends_the_landing_with_a_message() {
             &["log", "-1", "--format=%s", "main"]
         ),
         "Other"
+    );
+}
+
+fn receive_pack(f: &Fixture, after: &str) {
+    let program = f.root().join("receive-pack");
+    ryn_test_rules::script::write(
+        &program,
+        &format!("#!/bin/sh\ngit-receive-pack \"$@\"\n{after}\nexit 1\n"),
+    );
+    git(
+        &f.work(),
+        &[
+            "config",
+            "remote.origin.receivepack",
+            program.to_str().unwrap(),
+        ],
+    );
+}
+
+#[test]
+fn a_push_that_moved_main_and_then_failed_is_a_landing() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    f.move_main("src/new.txt", "new\n");
+    receive_pack(&f, "");
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(r.passed(), "{r:?}");
+    let landed = f.main();
+    assert!(r.text.contains(&format!("landed {landed}")), "{}", r.text);
+    assert_eq!(
+        git(&f.work(), &["rev-parse", "HEAD"]),
+        git(&f.work(), &["rev-parse", &format!("{landed}^2")])
+    );
+}
+
+#[test]
+fn a_failed_push_to_a_remote_that_is_gone_names_the_commit_that_main_may_hold() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let remote = f.root().join("remote.git");
+    let gone = f.root().join("gone.git");
+    receive_pack(
+        &f,
+        &format!("mv '{}' '{}'", remote.display(), gone.display()),
+    );
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(!r.passed(), "{r:?}");
+    let landed = git(&gone, &["rev-parse", "main"]);
+    assert!(
+        r.text.contains(&format!(
+            "origin/main may be at the landing commit {landed}"
+        )),
+        "{}",
+        r.text
     );
 }
 
@@ -1158,6 +1234,40 @@ fn check_macos_runs_the_macos_check_on_the_head_of_main() {
     assert!(!r.passed(), "{r:?}");
     assert!(r.text.contains("runs in this checkout"), "{}", r.text);
     assert!(!r.text.contains("the mac built"), "{}", r.text);
+}
+
+#[test]
+fn check_macos_checks_the_main_that_it_finds_after_the_wait_for_the_turn() {
+    let f = Fixture::new();
+    let turn = std::fs::File::create(f.root().join("turn.lock")).unwrap();
+    turn.try_lock().unwrap();
+    let checked = f.root().join("checked");
+    let mac = format!("git rev-parse HEAD > '{}'", checked.display());
+    let mut child = f
+        .land(
+            &f.work(),
+            &["check", "--macos"],
+            &[env("RYN_LAND_MACOS", mac)],
+        )
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    while !line.contains("waiting for the turn") {
+        line.clear();
+        assert_ne!(output.read_line(&mut line).unwrap(), 0, "no wait");
+    }
+    f.move_main("src/new.txt", "new\n");
+    drop(turn);
+    let mut rest = String::new();
+    output.read_to_string(&mut rest).unwrap();
+    assert!(child.wait().unwrap().success(), "{rest}");
+    assert_eq!(
+        std::fs::read_to_string(&checked).unwrap().trim(),
+        f.main(),
+        "{rest}"
+    );
 }
 
 #[test]

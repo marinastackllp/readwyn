@@ -271,3 +271,80 @@ fn an_unpack_that_stops_leaves_no_source_that_a_later_build_takes() {
     let last = std::fs::read(root.join("phsource/ph_french")).expect("each file");
     assert_eq!(last.len(), 100_000);
 }
+
+#[test]
+fn a_program_of_another_build_is_built_again_and_the_one_of_this_build_stays() {
+    for target in [Target::Container, Target::Mac] {
+        let out = tempfile::tempdir().expect("dir");
+        let folder = out.path().join(program_dir(target));
+        let program = folder.join("espeak-ng");
+        std::fs::create_dir_all(&folder).expect("folder");
+        std::fs::write(&program, "old").expect("old");
+        let run = |text: &'static str| {
+            unless_built(out.path(), target, || {
+                std::fs::write(&program, text).map_err(|e| e.to_string())?;
+                Ok(program.clone())
+            })
+            .expect("build");
+            std::fs::read_to_string(&program).expect("program")
+        };
+        assert_eq!(run("new"), "new");
+        assert_eq!(run("again"), "new");
+        std::fs::write(folder.join(BUILD_STAMP), "other").expect("stamp");
+        assert_eq!(run("changed"), "changed");
+    }
+}
+
+#[test]
+fn a_build_that_failed_half_way_runs_again() {
+    let out = tempfile::tempdir().expect("dir");
+    let program = out.path().join("container/espeak-ng");
+    std::fs::create_dir(out.path().join("container")).expect("container");
+    let stamp = out.path().join("container").join(BUILD_STAMP);
+    std::fs::write(&stamp, build_stamp()).expect("stamp");
+    let failed = unless_built(out.path(), Target::Container, || {
+        std::fs::write(&program, "half").map_err(|e| e.to_string())?;
+        Err("no compiler".to_owned())
+    });
+    assert_eq!(failed, Err("no compiler".to_owned()));
+    let built = unless_built(out.path(), Target::Container, || {
+        Err("built again".to_owned())
+    });
+    assert_eq!(built, Err("built again".to_owned()));
+}
+
+#[test]
+fn a_published_file_of_the_data_keeps_its_bytes_and_its_entry() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (out, site) = (dir.path().join("out"), dir.path().join("static"));
+    let all = files(&LANGUAGES.iter().map(|(tag, _)| *tag).collect::<Vec<_>>());
+    let build = |text: &str| {
+        for path in &all {
+            let file = match *path {
+                "COPYING" | "SOURCE.txt" => out.join(path),
+                _ => out.join("espeak-ng-data").join(path),
+            };
+            std::fs::create_dir_all(file.parent().expect("parent")).expect("folder");
+            std::fs::write(file, format!("{text} {path}")).expect("file");
+        }
+    };
+    let published = |path: &str| {
+        std::fs::read_to_string(site.join(site_folder()).join(path)).expect("published")
+    };
+    build("first");
+    let first = publish(&out, &site).expect("first");
+    std::fs::remove_file(site.join(site_folder()).join("pl_dict")).expect("remove");
+
+    build("the second");
+    let second = publish(&out, &site).expect("second");
+
+    for (path, (old, new)) in all.iter().zip(first.iter().zip(&second)) {
+        if *path == "pl_dict" {
+            assert_eq!(published(path), "the second pl_dict");
+            assert_eq!(new.size, "the second pl_dict".len() as u64);
+        } else {
+            assert_eq!(published(path), format!("first {path}"));
+            assert_eq!(new, old);
+        }
+    }
+}

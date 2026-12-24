@@ -307,3 +307,81 @@ fn a_fixed_number_beside_a_number_hole_stays_fixed() {
     );
     assert_eq!(samples_beside("1 and 0"), [2, 5, 22, 1_000_000]);
 }
+
+#[test]
+fn a_saved_number_selects_the_plural_form_and_shows_as_it_was_saved() {
+    let name: Name = serde_json::from_str(
+        r#"{"id": "format-books", "args": {"count": {"saved": "books"}, "shown": {"saved": "books"}}}"#,
+    )
+    .unwrap();
+    for (language, n) in [
+        ("en", 1),
+        ("en", 1_204),
+        ("de", 1_204),
+        ("pl", 1),
+        ("pl", 2),
+        ("pl", 5),
+        ("pl", 1_204),
+        ("pl", 1_205),
+    ] {
+        let texts = ryn_text::texts_of(language);
+        let grouped = ryn_text::group_digits_in(language, n);
+        let app = texts.message_with(
+            "format-books",
+            &[
+                ("count", Arg::from(n as f64)),
+                ("shown", Arg::from(grouped.clone())),
+            ],
+        );
+        let saved: BTreeMap<String, String> = [("books".to_owned(), grouped.clone())].into();
+        let pattern = resolve(texts, &name, &saved).unwrap();
+        assert!(pattern.matches(&app), "{language}: {app:?} {pattern:?}");
+        assert_eq!(pattern.choices.len(), 1, "{language}: {pattern:?}");
+        let expected = shown(texts, &name, &saved).replace(" (saved books)", "");
+        assert_eq!(expected, format!("\"{app}\""), "{language}");
+    }
+}
+
+#[test]
+fn a_saved_number_beside_a_number_hole_stays_fixed() {
+    let name: Name = serde_json::from_str(
+        r##"{"id": "reader-spoken-page-of", "args": {"page": {"saved": "page"}, "total": "#"}}"##,
+    )
+    .unwrap();
+    let saved: BTreeMap<String, String> = [("page".to_owned(), "2".to_owned())].into();
+    let pattern = resolve(english(), &name, &saved).unwrap();
+    assert_eq!(pattern.captures("Page 2 of 261").unwrap()["total"], "261");
+    assert!(pattern.matches("Page 2 of 2"));
+    assert!(!pattern.matches("Page 3 of 261"), "{pattern:?}");
+}
+
+#[test]
+fn a_fixed_number_shows_in_the_plural_form_that_the_pattern_takes() {
+    let books = r#"{"id": "format-books", "args": {"count": "COUNT", "shown": "COUNT"}}"#;
+    let tab = format!(
+        r#"{{"id": "library-status-tab-spoken", "args": {{"label": "*", "books": {books}}}}}"#
+    );
+    for (language, count) in [("en", 1), ("en", 2), ("pl", 1), ("pl", 2), ("pl", 5)] {
+        let texts = ryn_text::texts_of(language);
+        let app = texts.message_with(
+            "format-books",
+            &[
+                ("count", Arg::from(f64::from(count))),
+                ("shown", Arg::from(count.to_string())),
+            ],
+        );
+        let read = |json: &str| -> Name {
+            serde_json::from_str(&json.replace("COUNT", &count.to_string())).unwrap()
+        };
+        let name = read(books);
+        let saved = BTreeMap::new();
+        assert!(resolve(texts, &name, &saved).unwrap().matches(&app));
+        assert_eq!(
+            shown(texts, &name, &saved),
+            format!("\"{app}\""),
+            "{language}"
+        );
+        let inside = shown(texts, &read(&tab), &saved);
+        assert!(inside.contains(&app), "{language}: {inside} has no {app:?}");
+    }
+}

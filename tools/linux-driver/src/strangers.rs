@@ -1001,7 +1001,11 @@ fn clean_slot(code: &str) -> Result<()> {
     let incus = strangers_incus()?;
     again(
         "the stop of the VM",
-        || incus.state(vm).as_deref() != Some("Running"),
+        || {
+            incus
+                .state(vm)
+                .is_ok_and(|state| state.as_deref() != Some("Running"))
+        },
         || run_words(&incus, &stop_words(&incus, vm)),
     )?;
     unplug_drives(&incus, vm)?;

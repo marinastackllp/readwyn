@@ -89,6 +89,64 @@ fn the_linux_install_has_each_file_of_the_deb_at_its_path() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn the_stage_installs_the_onnx_runtime_and_the_espeak_of_this_tree_and_not_the_ones_of_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path().display().to_string();
+    let write = |path: &str, text: &str| {
+        let file = dir.path().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    let runtime = ".tools/linux-sysroot/x86_64/onnxruntime";
+    let espeak = ".tools/espeak/out";
+    for file in [
+        format!("{runtime}/libonnxruntime.so"),
+        format!("{runtime}/LICENSE"),
+        format!("{runtime}/ThirdPartyNotices.txt"),
+        format!("{espeak}/container/espeak-ng"),
+        format!("{espeak}/COPYING"),
+        format!("{espeak}/SOURCE.txt"),
+    ] {
+        write(&file, "old");
+    }
+    ryn_test_rules::script::write(
+        &dir.path().join(format!("{espeak}/container/espeak-ng")),
+        "old",
+    );
+    std::fs::create_dir(dir.path().join("bin")).unwrap();
+    ryn_test_rules::script::write(
+        &dir.path().join("bin/cargo"),
+        &format!(
+            "#!/bin/sh\ncase \"$*\" in\n\
+             *ryn-fetch-linux-sysroot*) printf new > '{work}/{runtime}/libonnxruntime.so' ;;\n\
+             *espeak-build*) printf new > '{work}/{espeak}/container/espeak-ng' ;;\n\
+             esac\n"
+        ),
+    );
+    let assets = ["onnxruntime/libonnxruntime.so", "espeak-ng/espeak-ng"].map(|file| {
+        (
+            format!("../../target/linux-packages/{file}"),
+            "usr/lib/readwyn/".to_owned(),
+            "755".to_owned(),
+        )
+    });
+    let script = stage_script(&assets)
+        .replace(WORK_TREE, &work)
+        .replace("/root/.cargo/bin", &format!("{work}/bin"));
+    let mut stage = Command::new("bash");
+    stage.args(["-c", &script]);
+    call(&mut stage, None, CALL_LIMIT, "the stage").unwrap();
+    for file in ["libonnxruntime.so", "espeak-ng"] {
+        let staged = dir
+            .path()
+            .join("target/journeys-root/usr/lib/readwyn")
+            .join(file);
+        assert_eq!(std::fs::read_to_string(staged).unwrap(), "new", "{file}");
+    }
+}
+
 #[test]
 fn a_tally_with_a_failure_fails_and_one_without_a_run_does_not_run() {
     let folder = Path::new("/tmp/r");
@@ -137,10 +195,8 @@ fn prune(home: &Path, repo: &Path, tree: &[&str]) -> Vec<String> {
     let listed = in_vm(home, &mac_files_script(TREE), None);
     let sums: Vec<(String, String)> = tree.iter().map(|p| ("0".into(), (*p).into())).collect();
     let stale = stale_files(repo, &listed, &sums).unwrap();
-    if !stale.is_empty() {
-        let list: Vec<u8> = stale.iter().flat_map(|p| p.bytes().chain([0])).collect();
-        in_vm(home, &mac_remove_script(TREE), Some(&list));
-    }
+    let list: Vec<u8> = stale.iter().flat_map(|p| p.bytes().chain([0])).collect();
+    in_vm(home, &mac_remove_script(TREE), Some(&list));
     stale
 }
 
@@ -186,6 +242,27 @@ fn the_macos_sync_removes_a_file_with_a_space_or_a_new_line_in_its_name() {
     assert!(!tree.join("crates/a b.rs").exists());
     assert!(!tree.join("crates/c\nd.rs").exists());
     assert!(tree.join("crates/kept.rs").exists());
+}
+
+#[test]
+fn the_macos_sync_leaves_no_folder_of_a_crate_that_the_tree_does_not_have() {
+    let repo = ignoring_repo();
+    let home = vm_home(&[
+        "crates/a/Cargo.toml",
+        "crates/gone/Cargo.toml",
+        "crates/gone/src/a b/lib.rs",
+        "target/release/x",
+    ]);
+    let tree = home.path().join(TREE);
+    std::fs::create_dir_all(tree.join("target/release/empty")).unwrap();
+    prune(home.path(), repo.path(), &["crates/a/Cargo.toml"]);
+    assert!(!tree.join("crates/gone").exists());
+    assert!(tree.join("crates/a/Cargo.toml").exists());
+    assert!(tree.join("target/release/empty").is_dir());
+
+    std::fs::create_dir_all(tree.join("crates/empty/src")).unwrap();
+    assert!(prune(home.path(), repo.path(), &["crates/a/Cargo.toml"]).is_empty());
+    assert!(!tree.join("crates/empty").exists());
 }
 
 #[test]
@@ -460,6 +537,36 @@ fn a_run_that_did_not_run_shows_the_line_that_the_repair_tool_reads() {
     );
 }
 
+#[test]
+fn a_run_whose_record_did_not_come_keeps_its_verdict_and_its_reason_in_its_line() {
+    let options = run_options(&words("linux")).unwrap();
+    let line = "FAIL gate at step \"quit\" in 3.0 s: no page".to_owned();
+    let pulled = Err("incus file pull -r: exit status: 1\nError: connection reset\n".to_owned());
+    let (_, line) = after_pull(&options, Verdict::Fail, Path::new("/tmp/r"), line, pulled);
+    let shown = Tally::shown("gate-1", &line);
+    assert_eq!(
+        shown,
+        "gate-1: FAIL gate at step \"quit\" in 3.0 s: no page \
+         (no record: incus file pull -r: exit status: 1; Error: connection reset)"
+    );
+    let lines = ryn_land::journey::journey_lines(&shown);
+    assert_eq!(lines.len(), 1, "{shown}");
+    assert_eq!(lines[0].id, "gate");
+    assert_eq!(lines[0].verdict, ryn_land::journey::Verdict::Fail);
+}
+
+#[test]
+fn a_reason_of_more_than_one_line_stays_in_the_line_of_the_run() {
+    assert_eq!(
+        Tally::shown("gate-1", "FAIL gate: the page is\n\n  not there\n"),
+        "gate-1: FAIL gate: the page is; not there"
+    );
+    assert_eq!(
+        Tally::shown("gate-1", "\n"),
+        "gate-1: no answer of the guest"
+    );
+}
+
 #[cfg(unix)]
 fn sixty_nine(dir: &Path, closed: bool) -> String {
     let line = if closed {
@@ -511,7 +618,8 @@ fn a_command_under_a_closed_pool_gives_the_note_of_the_owner_and_other_statuses_
         "the build of readwyn",
         None,
     )
-    .unwrap_err();
+    .unwrap_err()
+    .text();
     assert_eq!(
         error,
         "the build of readwyn: the owner closed the pool readwyn-linux: no claim again \
@@ -528,7 +636,9 @@ fn a_command_under_a_closed_pool_gives_the_note_of_the_owner_and_other_statuses_
             ryn_land::lease::CLOSED,
         ),
     ] {
-        let error = call_under(lease, &mut ends(code), None, limit, "x", None).unwrap_err();
+        let error = call_under(lease, &mut ends(code), None, limit, "x", None)
+            .unwrap_err()
+            .text();
         assert!(error.contains("the message of dc-lease"), "{error}");
         assert!(!error.contains("the owner closed"), "{error}");
     }
@@ -575,7 +685,8 @@ fn a_failed_step_of_the_build_keeps_its_whole_error_in_the_run_folder() {
         "the stage of the deb content",
         Some(&keep),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .text();
     assert!(
         error.starts_with("the stage of the deb content: exit status: 1\n"),
         "{error}"
@@ -688,6 +799,78 @@ fn a_run_with_a_slot_wait_ends_as_not_run_when_no_slot_comes_in_time() {
             format!("claim {LINUX_DESKTOP_POOL}"),
             format!("status {LINUX_DESKTOP_POOL}")
         ]
+    );
+}
+
+#[cfg(unix)]
+fn build_end(program: &str, slot_wait: Duration, limit: Duration) -> Result<Verdict> {
+    let run = tempfile::tempdir().unwrap();
+    built_under(program, slot_wait, &["gate"], run.path(), || {
+        call_under(
+            Some((program, LINUX_BUILD_POOL)),
+            Command::new(program).args(["run", LINUX_BUILD_POOL]),
+            None,
+            limit,
+            "the build of readwyn",
+            None,
+        )
+        .map(|_| ())
+    })
+}
+
+#[cfg(unix)]
+fn build_pool(dir: &Path, status: &str, claim: &str, run: &str) -> String {
+    let program = dir.join("dc-lease");
+    ryn_test_rules::script::write(
+        &program,
+        &format!(
+            "#!/bin/sh\ncase \"$1\" in\nstatus) echo '{status}' ;;\nclaim) {claim} ;;\n\
+             run) {run} ;;\nesac\n"
+        ),
+    );
+    program.display().to_string()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_build_that_the_machine_stopped_is_not_run_and_a_failed_build_is_a_fail() {
+    let closed = "  closed since 2026-12-19 08:00:00 UTC (1 min) by user@machine: a test";
+    let open = "  box-1  free";
+    let long = Duration::from_secs(60);
+    let short = Duration::from_secs(1);
+    let ends = |status, claim, run, slot_wait, limit| {
+        let dir = tempfile::tempdir().unwrap();
+        let program = build_pool(dir.path(), status, claim, run);
+        build_end(&program, slot_wait, limit)
+    };
+    let of_the_machine = |error: &str| {
+        ryn_land::journey::MACHINE_REASONS
+            .iter()
+            .any(|reason| error.contains(reason))
+    };
+
+    let error = ends(closed, "exit 0", "exit 69", long, long).unwrap_err();
+    assert!(
+        error.contains("the owner closed the pool readwyn-linux"),
+        "{error}"
+    );
+    assert!(of_the_machine(&error), "{error}");
+
+    let error = ends(open, "exec sleep 60", "exec sleep 60", short, short).unwrap_err();
+    assert!(error.contains("no free slot of readwyn-linux"), "{error}");
+    assert!(of_the_machine(&error), "{error}");
+
+    assert_eq!(
+        ends(open, "exit 0", "exit 101", long, long),
+        Ok(Verdict::Fail)
+    );
+    assert_eq!(
+        ends(open, "exit 0", "exec sleep 60", long, short),
+        Ok(Verdict::Fail)
+    );
+    assert_eq!(
+        ends(open, "exit 0", "exit 0", long, long),
+        Ok(Verdict::Pass)
     );
 }
 
@@ -873,4 +1056,35 @@ fn a_lost_connection_to_the_guest_is_not_run_and_a_fail_line_of_the_guest_stays_
         ended(&format!("echo '{fail}'; exit 1")),
         (Verdict::Fail, fail.to_owned())
     );
+}
+
+#[test]
+fn a_hold_whose_run_has_no_journey_in_the_worktree_is_not_run() {
+    let run = tempfile::tempdir().unwrap();
+    let gate = Journey::parse(
+        r#"{"id": "gate", "about": "A test.", "steps": [{"name": "start", "start": {}}]}"#,
+    )
+    .unwrap();
+    let journeys = [(gate, PathBuf::from("gate.json"))];
+    let options = run_options(&words("macos")).unwrap();
+    for part in ["1:renamed", "2:gate"] {
+        let part = crate::batch::Part::parse(part).unwrap();
+        let mut why = String::new();
+        let verdict = crate::batch::inside(run.path(), |run| {
+            let answer = mac_run(
+                "no-vm".to_owned(),
+                &options,
+                &journeys,
+                run,
+                &part,
+                crate::batch::Deadline::NONE,
+            );
+            why = answer.as_ref().err().cloned().unwrap_or_default();
+            answer
+        });
+        assert_eq!(verdict, Ok(Verdict::NotRun), "{part:?}");
+        assert!(why.contains(&part.word()), "{part:?}: {why:?}");
+        let answer = std::fs::read_to_string(run.path().join("answer.txt")).unwrap();
+        assert_ne!(answer.trim(), "PASS", "{part:?}");
+    }
 }

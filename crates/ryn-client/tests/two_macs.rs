@@ -1101,6 +1101,63 @@ fn a_check_that_ends_after_cancel_does_not_connect() {
 }
 
 #[test]
+fn a_connect_that_ends_after_a_newer_one_keeps_the_newer_connection() {
+    let ends: [fn(&Relay); 2] = [Relay::cut, Relay::open];
+    for end in ends {
+        let a = Mac::new("Mac A");
+        let b = Mac::new("Mac B");
+        b.pair_with(&a, Level::Reading);
+        b.client.use_this_mac().unwrap();
+        let relay = Relay::before(&a);
+        let comes = relay.hold();
+        std::thread::scope(|scope| {
+            let older = scope.spawn(|| b.client.connect_to(&relay.address));
+            comes.recv().unwrap();
+            let newer = b.client.connect_to(&a.address()).unwrap();
+            assert_eq!(newer.state, LinkState::Connected, "{newer:?}");
+            end(&relay);
+            assert_eq!(older.join().unwrap().unwrap(), newer);
+            assert_eq!(b.client.connection().unwrap(), newer);
+        });
+        b.client.libraries().unwrap();
+    }
+}
+
+#[test]
+fn a_connect_or_a_pairing_that_ends_after_the_choice_of_this_mac_changes_nothing() {
+    type Call = fn(&Client, &str, &str) -> ryn_api::ApiResult<Connection>;
+    let calls: [Call; 3] = [
+        |client, address, _| client.connect_to(address),
+        |client, _, code| client.pair_with_code(code),
+        |client, _, _| client.ask_to_pair(),
+    ];
+    for call in calls {
+        let a = Mac::new("Mac A");
+        let mut b = Mac::new("Mac B");
+        let relay = Relay::before(&a);
+        let code = a.client.new_pairing_code(Level::Reading).unwrap().code;
+        let connection = b.client.connect_to(&relay.address).unwrap();
+        assert_eq!(connection.state, LinkState::NeedsPairing);
+        let comes = relay.hold();
+        std::thread::scope(|scope| {
+            let running = scope.spawn(|| call(&b.client, &relay.address, &code));
+            comes.recv().unwrap();
+            b.client.use_this_mac().unwrap();
+            relay.open();
+            assert_eq!(
+                running.join().unwrap().unwrap(),
+                Connection::this_mac("Mac B")
+            );
+        });
+        b.reopen_app();
+        assert_eq!(
+            b.client.connection().unwrap(),
+            Connection::this_mac("Mac B")
+        );
+    }
+}
+
+#[test]
 fn a_mac_whose_readwyn_server_is_off_accepts_no_other_mac() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");

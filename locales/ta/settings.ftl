@@ -131,6 +131,7 @@ settings-library3d-moving = நகர்தல்
 settings-library3d-materials = மெட்டீரியல்கள்
 settings-library3d-changes-apply-right-away = மாற்றங்கள் உடனே செயல்படும்.
 settings-library3d-remove = அகற்று…
+settings-library3d-ask-first = முதலில் கேள்
 settings-library3d-stop = நிறுத்து
 settings-library3d-automatic-chooses-space-from-number = தானியங்கு என்ற தேர்வு புத்தகங்களின் எண்ணிக்கையைக் கொண்டு இடத்தைத் தேர்வுசெய்கிறது. நீங்கள் பெரிய இடத்தைத் தேர்வுசெய்யலாம், சிறியதை அல்ல: ஒவ்வொரு புத்தகத்துக்கும் எப்போதும் அதற்கான இடம் உண்டு.
 
@@ -408,6 +409,7 @@ settings-state-never-connected = ஒருபோதும் இணைக்க�
 settings-state-1-week-ago = 1 வாரத்துக்கு முன்பு
 settings-state-just-now = இப்போதுதான்
 settings-state-no-code-is-open = எந்தக் குறியீடும் திறந்திருக்கவில்லை.
+settings-state-code-expired = இந்தக் குறியீடு காலாவதியாகிவிட்டது. புதிய குறியீட்டை உருவாக்கவும்.
 settings-state-waiting-other-device = மற்ற சாதனத்துக்காகக் காத்திருக்கிறது…
 settings-state-no-libraries-yet = இன்னும் நூலகங்கள் இல்லை
 settings-state-shelves-ratings-reviews-progress-dates = அலமாரிகள், மதிப்பீடுகள், மதிப்புரைகள் மற்றும் படித்த தேதிகள்
@@ -441,6 +443,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = உங்கள் 3D நூலகங்களின் மரம், சுவர்ப் பூச்சு, அறைகலன்கள். இன்னும் பெரிய நூலகம் தான் கூடுதலாகச் சேர்ப்பதை மட்டுமே பதிவிறக்கும்.
 settings-state-not-downloaded-3d-library-asks = பதிவிறக்கப்படவில்லை. நீங்கள் 3D நூலகத்தைத் திறக்கும்போது அது அனுமதி கோரும்.
+settings-state-not-downloaded-3d-library-downloads = பதிவிறக்கப்படவில்லை. நீங்கள் 3D நூலகத்தைத் திறக்கும்போது அது மெட்டீரியல்களைப் பதிவிறக்கும்.
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

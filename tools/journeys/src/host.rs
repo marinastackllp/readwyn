@@ -232,11 +232,10 @@ pub fn run_command(args: &[String]) -> Result<Verdict> {
         ("linux", None) => {
             let run = run_folder("linux")?;
             let begin = Instant::now();
-            // A build that fails is a fault of the tree, not of the machine: the run fails.
-            if let Err(e) = build_linux(&run) {
-                let ids: Vec<&str> = journeys.iter().map(|(j, _)| j.id.as_str()).collect();
-                println!("{}", build_failure(&ids, &e, &run));
-                return Ok(Verdict::Fail);
+            let ids: Vec<&str> = journeys.iter().map(|(j, _)| j.id.as_str()).collect();
+            let built = built_under(DC_LEASE, BUILD_LIMIT, &ids, &run, || build_linux(&run))?;
+            if built != Verdict::Pass {
+                return Ok(built);
             }
             eprintln!("build: {:.0} s", begin.elapsed().as_secs_f64());
             under_lease(DC_LEASE, LINUX_DESKTOP_POOL, &args, &run, options.slot_wait)
@@ -340,7 +339,7 @@ fn after_pull(
     let whole = pulled.is_ok();
     let line = match pulled {
         Ok(_) => line,
-        Err(e) => format!("{line} (no record: {e})"),
+        Err(e) => format!("{line} (no record: {})", crate::batch::one_line(&e)),
     };
     let Some(root) = &options.save_home else {
         return (verdict, line);
@@ -493,7 +492,27 @@ fn call(
     limit: Duration,
     what: &str,
 ) -> Result<Vec<u8>> {
-    call_under(None, command, input, limit, what, None)
+    call_under(None, command, input, limit, what, None).map_err(CallError::text)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum CallError {
+    Machine(String),
+    Failed(String),
+}
+
+impl CallError {
+    fn text(self) -> String {
+        match self {
+            CallError::Machine(text) | CallError::Failed(text) => text,
+        }
+    }
+}
+
+impl From<String> for CallError {
+    fn from(text: String) -> CallError {
+        CallError::Failed(text)
+    }
 }
 
 fn call_under(
@@ -503,7 +522,7 @@ fn call_under(
     limit: Duration,
     what: &str,
     keep: Option<&Path>,
-) -> Result<Vec<u8>> {
+) -> std::result::Result<Vec<u8>, CallError> {
     match run_child(command, input, limit) {
         Ok(done) if done.status.success() => Ok(done.stdout),
         Ok(done)
@@ -512,7 +531,7 @@ fn call_under(
             }) =>
         {
             let pool = lease.map(|(_, pool)| pool).unwrap_or_default();
-            Err(format!("{what}: {}", closed_note(pool)))
+            Err(CallError::Machine(format!("{what}: {}", closed_note(pool))))
         }
         Ok(done) => {
             let stderr = String::from_utf8_lossy(&done.stderr);
@@ -520,10 +539,12 @@ fn call_under(
             if let Some(file) = keep {
                 keep_error(file, &whole);
             }
-            Err(shown_error(&whole))
+            Err(shown_error(&whole).into())
         }
-        Err(ChildError::TimedOut(_)) => Err(format!("{what}: no end in {} s", limit.as_secs())),
-        Err(e) => Err(format!("{what}: {e}")),
+        Err(ChildError::TimedOut(_)) => {
+            Err(format!("{what}: no end in {} s", limit.as_secs()).into())
+        }
+        Err(e) => Err(format!("{what}: {e}").into()),
     }
 }
 
@@ -538,7 +559,25 @@ pub const GUEST_PROGRAMS: [(&str, &str); 3] = [
 
 const LINUX_ROOT: &str = "target/journeys-root.tgz";
 
-fn build_linux(run: &Path) -> Result<()> {
+fn built_under(
+    dc_lease: &str,
+    slot_wait: Duration,
+    ids: &[&str],
+    run: &Path,
+    build: impl FnOnce() -> std::result::Result<(), CallError>,
+) -> Result<Verdict> {
+    claim_within(dc_lease, LINUX_BUILD_POOL, slot_wait)?;
+    match build() {
+        Ok(()) => Ok(Verdict::Pass),
+        Err(CallError::Machine(e)) => Err(e),
+        Err(CallError::Failed(e)) => {
+            println!("{}", build_failure(ids, &e, run));
+            Ok(Verdict::Fail)
+        }
+    }
+}
+
+fn build_linux(run: &Path) -> std::result::Result<(), CallError> {
     let repo = repo();
     let keep = run.join(BUILD_ERROR);
     for (package, binary) in APP_BUILDS.iter().chain(&GUEST_PROGRAMS) {
@@ -630,8 +669,8 @@ pub fn stage_script(assets: &[(String, String, String)]) -> String {
          export PATH=/root/.cargo/bin:$PATH\n\
          cd {WORK_TREE}\n\
          sysroot=.tools/linux-sysroot/x86_64\n\
-         [ -f $sysroot/onnxruntime/libonnxruntime.so ] || cargo run -q --release -p ryn-fetch-linux-sysroot -- --root .tools/linux-sysroot x86_64 >&2\n\
-         [ -x .tools/espeak/out/container/espeak-ng ] || cargo run -q --release -p espeak-build -- container {WORK_TREE}/.tools >&2\n\
+         cargo run -q --release -p ryn-fetch-linux-sysroot -- --root .tools/linux-sysroot --onnxruntime x86_64 >&2\n\
+         cargo run -q --release -p espeak-build -- container {WORK_TREE}/.tools >&2\n\
          stage=target/linux-packages\n\
          mkdir -p $stage/onnxruntime $stage/espeak-ng $stage/app\n\
          cp $sysroot/onnxruntime/libonnxruntime.so $sysroot/onnxruntime/LICENSE $sysroot/onnxruntime/ThirdPartyNotices.txt $stage/onnxruntime/\n\
@@ -1192,8 +1231,11 @@ impl Tally {
     }
 
     pub fn shown(label: &str, line: &str) -> String {
-        let last = line.lines().last().unwrap_or("no answer of the guest");
-        format!("{label}: {last}")
+        let line = crate::batch::one_line(line);
+        if line.is_empty() {
+            return format!("{label}: no answer of the guest");
+        }
+        format!("{label}: {line}")
     }
 
     pub fn passed_without_homes(&mut self, empty: &[(String, String)]) {
@@ -1327,11 +1369,7 @@ fn mac_sync(vm: &str, scratch: &Path) -> Result<()> {
     );
     if !gone.is_empty() {
         let list: Vec<u8> = gone.iter().flat_map(|p| p.bytes().chain([0])).collect();
-        mac_shell(
-            vm,
-            &format!("cd ~/{tree} && xargs -0 rm -f --"),
-            Some(&list),
-        )?;
+        mac_shell(vm, &mac_remove_script(&tree), Some(&list))?;
     }
     if !changed.is_empty() {
         let list: Vec<u8> = changed.iter().flat_map(|p| p.bytes().chain([0])).collect();
@@ -1387,9 +1425,9 @@ fn mac_prune(vm: &str, tree: &str, sums: &[(String, String)]) -> Result<()> {
             "sync: {} files that the tree does not have removed",
             stale.len()
         );
-        let list: Vec<u8> = stale.iter().flat_map(|p| p.bytes().chain([0])).collect();
-        mac_shell(vm, &mac_remove_script(tree), Some(&list))?;
     }
+    let list: Vec<u8> = stale.iter().flat_map(|p| p.bytes().chain([0])).collect();
+    mac_shell(vm, &mac_remove_script(tree), Some(&list))?;
     Ok(())
 }
 
@@ -1401,7 +1439,12 @@ fn mac_files_script(tree: &str) -> String {
 }
 
 fn mac_remove_script(tree: &str) -> String {
-    format!("cd ~/{tree} && xargs -0 rm -f --")
+    format!(
+        "cd ~/{tree} 2>/dev/null || exit 0\n\
+         xargs -0 rm -f -- || exit 1\n\
+         {}\n",
+        ryn_test_rules::tree::REMOVE_EMPTY_FOLDERS
+    )
 }
 
 fn stale_files(repo: &Path, listed: &[u8], sums: &[(String, String)]) -> Result<Vec<String>> {
@@ -1532,6 +1575,35 @@ sudo launchctl bootstrap gui/501 /tmp/journeys-{label}.plist
     )
 }
 
+const EACH_JOB: &str = ".*";
+
+/// A job outlives the `orchard ssh` that started it. `launchctl bootout` returns before the process
+/// ends, and `launchctl print` names the job until then.
+fn mac_end_jobs_script(label: &str) -> String {
+    format!(
+        r#"for turn in $(seq 1 40); do
+    jobs=$(sudo launchctl print gui/501 2>/dev/null | grep -o 'com\.readwyn\.journeys\.[A-Za-z0-9._-]*' | grep -x 'com\.readwyn\.journeys\.{label}' | sort -u)
+    [ -n "$jobs" ] || exit 0
+    printf '%s\n' "$jobs" | while IFS= read -r job; do
+        sudo launchctl bootout "gui/501/$job" 2>/dev/null
+    done
+    sleep 0.5
+done
+echo "a journey still runs in the VM: $jobs" >&2
+exit 1
+"#
+    )
+}
+
+/// In its own process group, so that a signal to the group of the run does not end it.
+fn mac_end_jobs(vm: &str, label: &str, limit: Duration) -> Result<()> {
+    let mut command = Command::new("orchard");
+    command.args(["ssh", "vm", vm, &mac_end_jobs_script(label)]);
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let what = format!("orchard ssh vm {vm} (the end of the journeys)");
+    call(&mut command, None, limit, &what).map(|_| ())
+}
+
 /// `orchard ssh` also ends with 1 if the connection fails: only the last line of the script gives
 /// the status of the build.
 fn mac_build(vm: &str, run: &Path) -> Result<bool> {
@@ -1572,6 +1644,7 @@ fn mac_vm(
         mac_shell_for(&vm, "pgrep -x Dock >/dev/null", None, limit).map(|_| ())
     })?;
     eprintln!("VM start: {:.0} s", begin.elapsed().as_secs_f64());
+    mac_end_jobs(&vm, EACH_JOB, deadline.left(CLEANUP_LIMIT))?;
     let guest_folder = mac_guest_folder();
     let stamp = || {
         let script = crate::batch::stamp_script(&guest_folder);
@@ -1635,6 +1708,17 @@ fn mac_run(
     part: &crate::batch::Part,
     deadline: crate::batch::Deadline,
 ) -> Result<crate::batch::Answer> {
+    let covered = (1..=options.repeat).any(|round| {
+        journeys
+            .iter()
+            .any(|(journey, _)| part.covers(round, &journey.run_id()))
+    });
+    if !covered {
+        return Err(format!(
+            "the part {} is no run of the journeys of the worktree: their files changed after the start",
+            part.word()
+        ));
+    }
     let guest_folder = mac_guest_folder();
     let mut tally = Tally::default();
     'rounds: for round in 1..=options.repeat {
@@ -1668,14 +1752,22 @@ fn mac_run(
                 .map(|saved| format!("{guest_folder}/homes/{}", saved.build));
             args.extend(home_args(journey, at.as_deref(), &record, options));
             let job = mac_job_script(&label, &args, &record);
+            // Only its own job: after a signal, the VM can already have another holder.
             let bootout = || {
-                let script = format!(
-                    "sudo launchctl bootout gui/501/com.readwyn.journeys.{label} 2>/dev/null; true"
-                );
-                let _ = mac_shell_for(&vm, &script, None, CLEANUP_LIMIT);
+                if let Err(e) = mac_end_jobs(&vm, &label, CLEANUP_LIMIT) {
+                    eprintln!("{label}: {e}");
+                }
+                ryn_land::signals::uninstall();
+                if crate::batch::signalled() {
+                    return Err(crate::batch::SIGNALLED.to_owned());
+                }
+                Ok(())
             };
+            // Only while the job can run: no other call of a hold looks at the signal, and a hold
+            // that goes on after it would outlive its lease.
+            ryn_land::signals::install();
             if let Err(e) = mac_shell_for(&vm, &job, None, deadline.left(CALL_LIMIT)) {
-                bootout();
+                bootout()?;
                 unstage(journey, "macos", &vm, CLEANUP_LIMIT);
                 let why = format!("the job of the guest did not start: {e}");
                 let line = crate::batch::not_run_summary(&journey.id, &why);
@@ -1685,6 +1777,9 @@ fn mac_run(
             let done = format!("cat {record}/outcome.txt 2>/dev/null; true");
             let limit = deadline.left(JOURNEY_LIMIT + GUEST_MARGIN);
             let waited = crate::wait::until(limit, Duration::from_secs(1), || {
+                if crate::batch::signalled() {
+                    return Ok(String::new());
+                }
                 let out = mac_shell_for(&vm, &done, None, deadline.left(CALL_LIMIT))?;
                 let line = String::from_utf8_lossy(&out).trim().to_owned();
                 if line.is_empty() {
@@ -1693,7 +1788,7 @@ fn mac_run(
                     Ok(line)
                 }
             });
-            bootout();
+            bootout()?;
             let (verdict, line, hung) = match waited {
                 Ok(line) => (
                     Verdict::of_summary(&line).unwrap_or(Verdict::NotRun),

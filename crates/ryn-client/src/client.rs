@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use parking_lot::{Mutex, RwLock};
+use parking_lot::{Mutex, MutexGuard, RwLock};
 use ryn_api::calls::*;
 use ryn_api::fault::is_file_fault;
 use ryn_api::*;
@@ -95,6 +95,9 @@ pub struct Client {
     remote: RwLock<Option<Remote>>,
     pending: Mutex<Option<Pending>>,
     state: Mutex<Connection>,
+    /// The number of the newest choice of a connection. A call holds the lock while it stores its
+    /// result, and stores nothing after a newer choice. Take it before the locks above.
+    choice: Mutex<u64>,
     offline: Arc<Offline>,
     device_copies: Mutex<Vec<PreviewCopy>>,
     preview_mount: Mutex<Option<PathBuf>>,
@@ -250,6 +253,7 @@ impl Client {
         crate::files::sweep_caches(&local.paths().cache_root.join("Remote"));
         let client = Client {
             state: Mutex::new(Connection::this_mac(identity.mac_name.clone())),
+            choice: Mutex::new(0),
             local,
             identity,
             secrets,
@@ -659,6 +663,7 @@ impl Client {
     /// A device or a reading service that is not connected gives the same error kind as a Mac that
     /// is no longer let in. A new handshake tells them apart.
     fn check_admission(&self, wired: &Arc<Wired>) {
+        let choice = *self.choice.lock();
         match wired.pool().open() {
             Ok(_) => {}
             Err(Failure::Unreachable(message)) => self.unreachable(wired, &message),
@@ -666,7 +671,7 @@ impl Client {
                 let shown = self.change_state_of(wired, |state| state.target.clone());
                 if let Some(Target::AnotherMac { address }) = shown {
                     let endpoint = wired.pool().endpoint().clone();
-                    self.failed(&address, endpoint, failure);
+                    self.failed(choice, &address, endpoint, failure);
                 }
             }
         }
@@ -677,6 +682,23 @@ impl Client {
             remote.wired.pool().close();
         }
         self.offline.set_server(None);
+    }
+
+    fn new_choice(&self) -> MutexGuard<'_, u64> {
+        let mut choice = self.choice.lock();
+        *choice += 1;
+        choice
+    }
+
+    fn choose_pending(&self) -> ApiResult<(u64, Pending)> {
+        let mut choice = self.choice.lock();
+        let pending = self.pending()?;
+        *choice += 1;
+        Ok((*choice, pending))
+    }
+
+    fn still_chosen(&self, choice: u64) -> Option<MutexGuard<'_, u64>> {
+        Some(self.choice.lock()).filter(|newest| **newest == choice)
     }
 
     fn set_state(&self, connection: Connection) -> Connection {
@@ -727,11 +749,15 @@ impl Client {
     /// goes.
     fn connected(
         &self,
+        choice: u64,
         address: &str,
         endpoint: Endpoint,
         link: Link,
         key: Option<PairedKey>,
     ) -> ApiResult<Connection> {
+        let Some(chosen) = self.still_chosen(choice) else {
+            return self.connection();
+        };
         let welcome = link.welcome.clone();
         let connection = self.remote_connection(
             address,
@@ -756,6 +782,7 @@ impl Client {
         *self.pending.lock() = None;
         self.offline.set_server(Some(&welcome.server_id));
         let connection = self.set_state(connection);
+        drop(chosen);
         self.refresh_standing();
         let _ = self.flush_offline();
         Ok(self.connection().unwrap_or(connection))
@@ -765,14 +792,17 @@ impl Client {
     /// the request.
     fn connected_as_asked(
         &self,
+        choice: u64,
         address: &str,
         endpoint: Endpoint,
         link: Link,
         paired: PairedKey,
     ) -> ApiResult<Connection> {
         self.store_key(&paired)?;
-        let connection = self.connected(address, endpoint, link, Some(paired))?;
-        let _ = self.secrets.delete(&pending_secret_name(address));
+        let connection = self.connected(choice, address, endpoint, link, Some(paired))?;
+        if self.still_chosen(choice).is_some() {
+            let _ = self.secrets.delete(&pending_secret_name(address));
+        }
         Ok(connection)
     }
 
@@ -808,11 +838,25 @@ impl Client {
             before != state.level
         });
         if changed == Some(true) {
+            let _choice = self.choice.lock();
             let _ = self.save_connection();
         }
     }
 
-    fn failed(&self, address: &str, endpoint: Endpoint, failure: Failure) -> Connection {
+    fn failed(
+        &self,
+        choice: u64,
+        address: &str,
+        endpoint: Endpoint,
+        failure: Failure,
+    ) -> Connection {
+        match self.still_chosen(choice) {
+            Some(_chosen) => self.store_failure(address, endpoint, failure),
+            None => self.state.lock().clone(),
+        }
+    }
+
+    fn store_failure(&self, address: &str, endpoint: Endpoint, failure: Failure) -> Connection {
         self.leave_remote();
         match failure {
             Failure::Unreachable(message) => {
@@ -2678,8 +2722,11 @@ impl ServerCalls for Client {
         self.restored()?;
         let address = address.trim().to_owned();
         let endpoint = Endpoint::tcp(&address)?;
-        let waiting = self.pending_of(&address);
+        let chosen = self.new_choice();
         *self.pending.lock() = None;
+        let choice = *chosen;
+        drop(chosen);
+        let waiting = self.pending_of(&address);
         let pins = |id: &str| {
             self.pinned_of(id).or_else(|| {
                 waiting
@@ -2694,7 +2741,7 @@ impl ServerCalls for Client {
         drop(check);
         let greeting = match status {
             Ok(greeting) => greeting,
-            Err(failure) => return Ok(self.failed(&address, endpoint, failure)),
+            Err(failure) => return Ok(self.failed(choice, &address, endpoint, failure)),
         };
         // `key_of` gives no key also if the store does not read. That must stop here, not start a
         // new pairing.
@@ -2709,6 +2756,7 @@ impl ServerCalls for Client {
             .filter(|paired| paired.server_id == greeting.server_id);
         if greeting.status == MacStatus::Waiting
             && let Some((key, asked)) = waiting
+            && let Some(_chosen) = self.still_chosen(choice)
         {
             *self.pending.lock() = Some(Pending {
                 address: address.clone(),
@@ -2718,21 +2766,21 @@ impl ServerCalls for Client {
             });
         }
         let failure = match Link::open(&endpoint, &self.identity, key.as_ref()) {
-            Ok(link) => return self.connected(&address, endpoint, link, key),
+            Ok(link) => return self.connected(choice, &address, endpoint, link, key),
             Err(failure) => failure,
         };
         if !matches!(failure, Failure::Unreachable(_))
             && let Some(paired) = allowed
             && let Ok(link) = Link::open(&endpoint, &self.identity, Some(&paired))
         {
-            return self.connected_as_asked(&address, endpoint, link, paired);
+            return self.connected_as_asked(choice, &address, endpoint, link, paired);
         }
-        Ok(self.failed(&address, endpoint, failure))
+        Ok(self.failed(choice, &address, endpoint, failure))
     }
 
     fn pair_with_code(&self, code: &str) -> ApiResult<Connection> {
         self.restored()?;
-        let pending = self.pending()?;
+        let (choice, pending) = self.choose_pending()?;
         let key = HybridKey::generate();
         let pins = |id: &str| self.pinned_of(id);
         match Link::pair_with_code(&pending.endpoint, &self.identity, &key, code, &pins) {
@@ -2743,15 +2791,21 @@ impl ServerCalls for Client {
                     pinned,
                 };
                 self.store_key(&paired)?;
-                self.connected(&pending.address, pending.endpoint, link, Some(paired))
+                self.connected(
+                    choice,
+                    &pending.address,
+                    pending.endpoint,
+                    link,
+                    Some(paired),
+                )
             }
-            Err(failure) => Ok(self.failed(&pending.address, pending.endpoint, failure)),
+            Err(failure) => Ok(self.failed(choice, &pending.address, pending.endpoint, failure)),
         }
     }
 
     fn ask_to_pair(&self) -> ApiResult<Connection> {
         self.restored()?;
-        let pending = self.pending()?;
+        let (choice, pending) = self.choose_pending()?;
         let key = HybridKey::generate();
         // Store the key before the request: if the app quits on the way, the server keeps the
         // request.
@@ -2761,6 +2815,9 @@ impl ServerCalls for Client {
             .map_err(ApiError::other)?;
         let pins = |id: &str| self.pinned_of(id);
         let (failure, asked) = Link::ask_to_pair(&pending.endpoint, &self.identity, &key, &pins);
+        let Some(_chosen) = self.still_chosen(choice) else {
+            return self.connection();
+        };
         if let Some(asked) = &asked {
             self.secrets
                 .set(&name, &PendingItem::text(&key, Some(asked)))
@@ -2770,7 +2827,7 @@ impl ServerCalls for Client {
             pending.key = Some(key);
             pending.asked = asked;
         }
-        let connection = self.failed(&pending.address, pending.endpoint, failure);
+        let connection = self.store_failure(&pending.address, pending.endpoint, failure);
         self.save_connection()?;
         Ok(connection)
     }
@@ -2778,6 +2835,7 @@ impl ServerCalls for Client {
     fn use_this_mac(&self) -> ApiResult<Connection> {
         // No `restored` here: this choice replaces a file that does not read.
         let mut unrestored = self.unrestored.lock();
+        let _chosen = self.new_choice();
         let connection = Connection::this_mac(self.identity.mac_name.clone());
         let path = self.connection_file();
         if let Ok(bytes) = fs::read(&path)
@@ -2815,6 +2873,7 @@ impl ServerCalls for Client {
             }
         };
         let endpoint = Endpoint::tcp(&address)?;
+        let _chosen = self.new_choice();
         self.secrets
             .delete(&secret_name(server_id))
             .map_err(ApiError::other)?;
@@ -2845,6 +2904,7 @@ impl ServerCalls for Client {
         if host_down {
             self.recover_host();
         }
+        let choice = *self.choice.lock();
         let state = self.state.lock().clone();
         match state.state {
             LinkState::Waiting => {
@@ -2873,21 +2933,32 @@ impl ServerCalls for Client {
                         }
                         match (link, paired) {
                             (Ok(link), Some(paired)) => self.connected_as_asked(
+                                choice,
                                 &pending.address,
                                 pending.endpoint,
                                 link,
                                 paired,
                             ),
-                            (Ok(link), None) => {
-                                self.connected(&pending.address, pending.endpoint, link, None)
-                            }
+                            (Ok(link), None) => self.connected(
+                                choice,
+                                &pending.address,
+                                pending.endpoint,
+                                link,
+                                None,
+                            ),
                             (Err(Failure::Unreachable(_)), _) => Ok(state),
-                            (Err(failure), _) => {
-                                Ok(self.failed(&pending.address, pending.endpoint, failure))
-                            }
+                            (Err(failure), _) => Ok(self.failed(
+                                choice,
+                                &pending.address,
+                                pending.endpoint,
+                                failure,
+                            )),
                         }
                     }
                     Ok(greeting) if greeting.status == MacStatus::Denied => {
+                        let Some(_chosen) = self.still_chosen(choice) else {
+                            return self.connection();
+                        };
                         Ok(self.set_state(self.remote_connection(
                             &pending.address,
                             LinkState::Denied,
@@ -2900,7 +2971,9 @@ impl ServerCalls for Client {
                         )))
                     }
                     Ok(_) | Err(Failure::Unreachable(_)) => Ok(state),
-                    Err(failure) => Ok(self.failed(&pending.address, pending.endpoint, failure)),
+                    Err(failure) => {
+                        Ok(self.failed(choice, &pending.address, pending.endpoint, failure))
+                    }
                 }
             }
             _ => {

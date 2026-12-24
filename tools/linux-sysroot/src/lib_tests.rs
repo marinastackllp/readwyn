@@ -494,6 +494,35 @@ fn onnx_runtime_keeps_the_library_and_its_licences() {
     assert!(onnxruntime_release("riscv64").is_none());
 }
 
+#[test]
+fn an_onnx_runtime_of_another_release_is_fetched_again_and_the_pinned_one_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = dir.path().join("onnxruntime/libonnxruntime.so");
+    let asked = std::cell::Cell::new(0);
+    let renew = || {
+        renew_onnxruntime("x86_64", dir.path(), |url| {
+            asked.set(asked.get() + 1);
+            Err(format!("asked for {url}"))
+        })
+    };
+    std::fs::create_dir(dir.path().join("onnxruntime")).unwrap();
+    std::fs::write(&library, "of an earlier build").unwrap();
+    assert!(renew().unwrap_err().contains(ONNXRUNTIME_VERSION));
+
+    onnxruntime_files(&onnxruntime_tgz(b"of another release"), dir.path()).unwrap();
+    assert!(renew().unwrap_err().contains(ONNXRUNTIME_VERSION));
+    assert_eq!(asked.get(), 2);
+
+    std::fs::write(
+        dir.path().join("onnxruntime").join(ONNXRUNTIME_STAMP),
+        ONNXRUNTIME_X64_SHA256,
+    )
+    .unwrap();
+    renew().unwrap();
+    assert_eq!(asked.get(), 2);
+    assert!(library.is_file());
+}
+
 fn read_request(client: &TcpStream) -> bool {
     BufReader::new(client)
         .lines()

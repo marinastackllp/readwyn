@@ -97,9 +97,8 @@ impl LibraryWindow {
         self.anchor_below(field, menu, 4.)
             .flex()
             .w(px(width))
-            .min_w(px(160.))
             .flex_shrink()
-            .min_w(px(160.))
+            .min_w_0()
             .on_action(cx.listener(|this, _: &crate::input::Up, _, cx| this.move_search(-1, cx)))
             .on_action(cx.listener(|this, _: &crate::input::Down, _, cx| {
                 if this.state.library.search_down_leaves() {
@@ -324,7 +323,10 @@ impl LibraryWindow {
     pub(crate) fn open_search_result(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
         match self.state.library.apply_search_entry(index) {
             None => {}
-            Some(ryn_view::library::SearchPicked::Book(book)) => self.select_book(book, cx),
+            Some(ryn_view::library::SearchPicked::Book(book)) => match self.state.book_open(book) {
+                state::BookOpen::Away => self.book_not_available(book, cx),
+                state::BookOpen::Open => self.select_book(book, cx),
+            },
             Some(ryn_view::library::SearchPicked::Filter) => {
                 self.empty_search_field(cx);
                 self.desk.book_cursor = None;

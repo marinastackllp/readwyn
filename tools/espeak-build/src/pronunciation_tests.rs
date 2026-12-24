@@ -81,3 +81,44 @@ fn the_notices_are_beside_the_data_and_in_no_pack() {
         assert!(data.iter().all(|(of, _)| of != name), "{name}");
     }
 }
+
+#[test]
+fn other_bytes_for_a_published_file_are_an_error_and_change_no_file() {
+    let dir = tempfile::tempdir().expect("temp");
+    let site = dir.path().join("static");
+    let sources =
+        ["tagger.bin", "us_gold.json"].map(|name| (name.to_owned(), dir.path().join(name)));
+    std::fs::write(&sources[1].1, b"{}").expect("write");
+    let first = publish(&sources[1..], &site).expect("first");
+    assert_eq!(
+        publish(&sources[1..], &site).expect("the same bytes"),
+        first
+    );
+
+    std::fs::write(&sources[0].1, b"new").expect("write");
+    std::fs::write(&sources[1].1, br#"{"a":"b"}"#).expect("write");
+    let error = publish(&sources, &site).expect_err("other bytes");
+
+    assert!(error.contains("us_gold.json"), "{error}");
+    assert!(error.contains("SITE_FOLDER"), "{error}");
+    let folder = site.join(SITE_FOLDER);
+    assert_eq!(
+        std::fs::read(folder.join("us_gold.json")).expect("copy"),
+        b"{}"
+    );
+    assert!(!folder.join("tagger.bin").exists());
+}
+
+#[test]
+fn a_changed_notice_replaces_the_published_one() {
+    let dir = tempfile::tempdir().expect("temp");
+    let from = dir.path().join("NOTICE.md");
+    let site = dir.path().join("static");
+    let notices = [("NOTICE.md".to_owned(), from.clone())];
+    for text in ["old", "new"] {
+        std::fs::write(&from, text).expect("write");
+        publish_notices(&notices, &site).expect("publish");
+        let copy = std::fs::read_to_string(site.join(SITE_FOLDER).join("NOTICE.md"));
+        assert_eq!(copy.expect("copy"), text);
+    }
+}

@@ -42,7 +42,7 @@ fn a_network_shows_the_name_that_macos_gives_its_interface() {
         ("en0".to_owned(), "192.168.1.20".to_owned()),
     ];
     assert_eq!(
-        named_networks(found, &names),
+        named_networks(found, &names, |i| names.contains_key(i), None),
         [
             Network {
                 name: "Wi-Fi".into(),

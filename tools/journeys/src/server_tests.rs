@@ -74,7 +74,7 @@ fn the_alias_of_the_other_computer_is_found_in_lo0() {
     let script = teardown_script();
     assert!(script.contains("pkill -x ryn-server"), "{script}");
     assert!(
-        script.contains("find /tmp -maxdepth 1 -type d -name 'ryn-journeys-server-*'"),
+        script.contains("find /tmp/ -maxdepth 1 -type d -name 'ryn-journeys-server-*'"),
         "{script}"
     );
 }
@@ -130,4 +130,21 @@ fn a_section_is_below_admin_only_if_no_level_is_admin() {
     ] {
         assert_eq!(section(json).unwrap().below_admin(), below, "{json}");
     }
+}
+
+#[test]
+fn the_cleanup_removes_a_home_in_a_folder_that_is_a_symlink() {
+    let root = tempfile::tempdir().unwrap();
+    let real = root.path().join("real");
+    let home = real.join("ryn-journeys-server-1");
+    let log = real.join("ryn-journeys-server.log");
+    std::fs::create_dir_all(home.join("books")).unwrap();
+    std::fs::write(&log, "").unwrap();
+    let link = root.path().join("link");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let script = remove_homes_script(&link.display().to_string());
+    let done = Command::new("sh").args(["-c", &script]).output().unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert!(!home.exists(), "{script}");
+    assert!(log.exists() && real.exists(), "{script}");
 }

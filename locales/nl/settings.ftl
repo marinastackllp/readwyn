@@ -131,6 +131,7 @@ settings-library3d-moving = Bewegen
 settings-library3d-materials = Materialen
 settings-library3d-changes-apply-right-away = Wijzigingen gelden meteen.
 settings-library3d-remove = Haal weg…
+settings-library3d-ask-first = Eerst vragen
 settings-library3d-stop = Stop
 settings-library3d-automatic-chooses-space-from-number = ‘Automatisch’ kiest de grootte op basis van het aantal boeken. Je kunt een grotere kiezen, geen kleinere: elk boek heeft altijd zijn plek.
 
@@ -408,6 +409,7 @@ settings-state-never-connected = Nooit verbonden
 settings-state-1-week-ago = 1 week geleden
 settings-state-just-now = Zojuist
 settings-state-no-code-is-open = Er is geen code actief.
+settings-state-code-expired = Deze code is verlopen. Maak een nieuwe code aan.
 settings-state-waiting-other-device = Wachten op het andere apparaat…
 settings-state-no-libraries-yet = Nog geen bibliotheken
 settings-state-shelves-ratings-reviews-progress-dates = planken, beoordelingen, recensies en leesdatums
@@ -441,6 +443,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = Het hout, het pleisterwerk en de meubels van je 3D-bibliotheken. Een grotere bibliotheek downloadt alleen wat erbij komt.
 settings-state-not-downloaded-3d-library-asks = Niet gedownload. De 3D-bibliotheek vraagt erom als je hem opent.
+settings-state-not-downloaded-3d-library-downloads = Niet gedownload. De 3D-bibliotheek downloadt de materialen als je hem opent.
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

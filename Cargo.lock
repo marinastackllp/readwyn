@@ -7694,7 +7694,10 @@ name = "ryn-incus"
 version = "0.1.0"
 dependencies = [
  "ryn-api",
+ "ryn-knobs",
+ "ryn-test-rules",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

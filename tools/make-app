@@ -176,10 +176,7 @@ for licence in "${font_licences[@]}"; do
 done
 
 espeak="$REPO/.tools/espeak/out"
-if [[ ! -x "$espeak/espeak-ng" || ! -f "$espeak/SOURCE.txt" \
-    || "$(lipo -archs "$espeak/espeak-ng")" != arm64 ]]; then
-    (cd "$REPO" && cargo run --release -p espeak-build -- "$REPO/.tools" >&2)
-fi
+(cd "$REPO" && cargo run --release -p espeak-build -- "$REPO/.tools" >&2)
 cp "$espeak/espeak-ng" "$helpers/espeak-ng"
 
 # A link, so that it runs with the signature of the app. `readwyn` runs the command line when its

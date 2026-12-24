@@ -38,6 +38,9 @@ pub const KIB_IN_GIB: u64 = 1024 * 1024;
 
 const GIT_LIMIT: Duration = Duration::from_secs(120);
 
+/// ZFS shows freed blocks in `df` only after the commit of their transaction group, each 5 s.
+const FREED_LIMIT: Duration = Duration::from_secs(15);
+
 /// `git cow remove --warm` gives the build folder of the worktree to the extra checkout first.
 const REMOVE_LIMIT: Duration = Duration::from_secs(600);
 
@@ -241,6 +244,7 @@ pub struct Host<'a> {
     pub repair_root: &'a Path,
     pub proc_dir: &'a Path,
     pub free_kib: &'a dyn Fn() -> Result<u64, String>,
+    pub pause: &'a dyn Fn(Duration),
     pub now: SystemTime,
     pub stop: &'a dyn Fn() -> bool,
     pub holders: &'a dyn Fn() -> Result<Vec<String>, String>,
@@ -372,6 +376,19 @@ impl Host<'_> {
             Err(e) => Some(e),
             Ok(found) => process_in(&worktree.path, &found)
                 .map(|p| format!("a process works in it ({})", p.display())),
+        }
+    }
+
+    pub fn free_after_removal(&self, limit_kib: u64) -> Option<u64> {
+        let step = Duration::from_secs(1);
+        let mut waited = Duration::ZERO;
+        loop {
+            let free = (self.free_kib)().ok()?;
+            if free >= limit_kib || waited >= FREED_LIMIT || (self.stop)() {
+                return Some(free);
+            }
+            (self.pause)(step);
+            waited += step;
         }
     }
 
@@ -619,7 +636,7 @@ pub fn clean_targets(
                 Err(e) => say(&format!("could not remove {}: {e}", shown.display())),
             }
         }
-        rung.free_kib = (host.free_kib)().ok();
+        rung.free_kib = host.free_after_removal(limit_kib);
         if let Some(free) = rung.free_kib {
             say(&format!("free: {} GiB", free / KIB_IN_GIB));
             if free >= limit_kib {
@@ -851,6 +868,7 @@ pub fn at_landing(dir: &Path, roots: &Result<Vec<PathBuf>, String>) -> Vec<Strin
         repair_root,
         proc_dir: Path::new("/proc"),
         free_kib: &free,
+        pause: &std::thread::sleep,
         now: SystemTime::now(),
         stop: &stop,
         holders: &lease_holders,

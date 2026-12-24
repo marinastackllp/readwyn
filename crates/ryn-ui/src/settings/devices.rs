@@ -81,7 +81,7 @@ impl SettingsWindow {
                 Some(actions::access_set_on(&connection.name)),
                 self.your_access(t, level, cx),
             );
-            if level.can_save() {
+            if self.state.offers_offline_books() {
                 rows.add(
                     t,
                     ryn_text::text!("settings-devices-offline-books"),
@@ -810,6 +810,11 @@ impl SettingsWindow {
 
     fn offline_books(&mut self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let any = self.state.offline.books > 0;
+        let connection = &self.state.connection;
+        let note = connection
+            .effective_level()
+            .can_save()
+            .then(|| ui::sm(t).child(actions::offline_note(&connection.name)));
         div()
             .flex()
             .flex_col()
@@ -835,7 +840,7 @@ impl SettingsWindow {
                         }),
                     ),
             )
-            .child(ui::sm(t).child(actions::offline_note(&self.state.connection.name)))
+            .children(note)
     }
 
     fn listen_on(
@@ -1473,11 +1478,13 @@ impl SettingsWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<Connection> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.change(cx, work, |view, connection, cx| {
-            view.set_connection(connection.clone(), cx);
-            shared::publish(Change::Connection(connection), cx);
-            view.load_devices(cx);
-        });
+        self.change(cx, work, Self::connection_changed);
+    }
+
+    fn connection_changed(&mut self, connection: Connection, cx: &mut Context<Self>) {
+        self.set_connection(connection.clone(), cx);
+        shared::publish(Change::Connection(connection), cx);
+        self.load_devices(cx);
     }
 
     pub(super) fn connect_to_address(&mut self, cx: &mut Context<Self>) {
@@ -1487,7 +1494,17 @@ impl SettingsWindow {
         if !crate::switch_may_go_on(cx) {
             return;
         }
-        self.connection_call(move |backend| actions::connect_to(backend, &address), cx);
+        self.state.running_connects += 1;
+        self.change(
+            cx,
+            move |backend| Ok(actions::connect_to(backend, &address)),
+            |view, result, cx| {
+                view.state.running_connects -= 1;
+                if let Some(connection) = view.take_result(result) {
+                    view.connection_changed(connection, cx);
+                }
+            },
+        );
     }
 
     pub(super) fn pair_with_code(&mut self, cx: &mut Context<Self>) {
@@ -1517,7 +1534,13 @@ impl SettingsWindow {
             return;
         }
         self.state.choosing_another = false;
-        self.connection_call(actions::use_this_mac, cx);
+        let unread = self.state.connection_unread();
+        self.change(cx, actions::use_this_mac, move |view, connection, cx| {
+            view.connection_changed(connection, cx);
+            if unread {
+                shared::publish(Change::Libraries, cx);
+            }
+        });
     }
 
     pub(super) fn save_port(&mut self, cx: &mut Context<Self>) {
@@ -1627,7 +1650,7 @@ impl SettingsWindow {
                 ))
                 .into_any_element(),
         };
-        let shown = state::sheet_code(&code, &self.state.macs);
+        let shown = state::sheet_code(&code, &self.state.macs, ryn_api::Timestamp::now());
         let digits = |selector: &'static str| {
             div()
                 .debug_selector(move || selector.into())
@@ -1800,3 +1823,7 @@ fn asks_to_connect(name: &str) -> gpui::StyledText {
         },
     )])
 }
+
+#[cfg(test)]
+#[path = "devices_this_mac_ends_a_connect_tests.rs"]
+mod devices_this_mac_ends_a_connect_tests;

@@ -131,6 +131,7 @@ settings-library3d-moving = Poruszanie się
 settings-library3d-materials = Materiały
 settings-library3d-changes-apply-right-away = Zmiany działają od razu.
 settings-library3d-remove = Usuń…
+settings-library3d-ask-first = Najpierw pytaj
 settings-library3d-stop = Zatrzymaj
 settings-library3d-automatic-chooses-space-from-number = Opcja „Automatycznie” wybiera rozmiar na podstawie liczby książek. Możesz wybrać większy rozmiar, ale nie mniejszy: każda książka zawsze ma swoje miejsce.
 
@@ -410,6 +411,7 @@ settings-state-never-connected = Nigdy nie połączono
 settings-state-1-week-ago = tydzień temu
 settings-state-just-now = Przed chwilą
 settings-state-no-code-is-open = Brak aktywnego kodu.
+settings-state-code-expired = Ten kod wygasł. Utwórz nowy kod.
 settings-state-waiting-other-device = Oczekiwanie na drugie urządzenie…
 settings-state-no-libraries-yet = Nie ma jeszcze bibliotek
 settings-state-shelves-ratings-reviews-progress-dates = półki, oceny, recenzje i daty lektury
@@ -443,6 +445,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = Drewno, tynk i meble Twoich bibliotek 3D. Większa biblioteka pobiera tylko to, co dodaje.
 settings-state-not-downloaded-3d-library-asks = Nie pobrano. Biblioteka 3D zapyta, gdy ją otworzysz.
+settings-state-not-downloaded-3d-library-downloads = Nie pobrano. Biblioteka 3D pobierze materiały, gdy ją otworzysz.
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

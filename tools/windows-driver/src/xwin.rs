@@ -32,9 +32,12 @@ pub fn workspace_args(extra: &[&str]) -> Vec<String> {
 const CARGO_XWIN_VERSION: &str = "0.24.2";
 const CARGO_XWIN_SHA256: &str = "b17075336a26dbbb11e6ad02c91b198da175f2fab7e252ca60cce532ab61337d";
 
-const TARGETED: [&str; 9] = [
-    "build", "check", "clippy", "test", "bench", "doc", "rustc", "run", "fix",
+const TARGETED: [&str; 15] = [
+    "build", "b", "check", "c", "clippy", "test", "t", "bench", "doc", "d", "rustc", "rustdoc",
+    "run", "r", "fix",
 ];
+
+const NEXTEST_TARGETED: [&str; 4] = ["run", "r", "list", "archive"];
 
 pub fn vm_path(path: &str) -> String {
     format!(r"C:{}", path.replace('/', "\\"))
@@ -86,14 +89,18 @@ export CL="$CL_FLAGS"{flags}"#
 
 pub fn cargo_args(sub: &str, args: &[String]) -> Vec<String> {
     let mut out = vec![sub.to_owned()];
-    if TARGETED.contains(&sub)
-        && !args
-            .iter()
-            .any(|a| a == "--target" || a.starts_with("--target="))
-    {
-        out.extend(["--target".to_owned(), TARGET.to_owned()]);
-    }
     out.extend(args.iter().cloned());
+    let at = match args.first() {
+        _ if TARGETED.contains(&sub) => 1,
+        Some(first) if sub == "nextest" && NEXTEST_TARGETED.contains(&first.as_str()) => 2,
+        _ => return out,
+    };
+    if !args
+        .iter()
+        .any(|a| a == "--target" || a.starts_with("--target="))
+    {
+        out.splice(at..at, ["--target".to_owned(), TARGET.to_owned()]);
+    }
     out
 }
 

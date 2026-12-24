@@ -92,7 +92,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-host` | `ryn-api`, `ryn-convert`, `ryn-device`, `ryn-formats`, `ryn-http`, `ryn-parse`, `ryn-speech`, `ryn-store`, `ryn-test-rules`, `ryn-text` | `ryn-hash` |
 | `ryn-http` | `ryn-parse` | – |
 | `ryn-importer` | `ryn-api`, `ryn-device`, `ryn-formats`, `ryn-parse`, `ryn-store`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
-| `ryn-incus` | `ryn-api` | – |
+| `ryn-incus` | `ryn-api`, `ryn-knobs`, `ryn-test-rules` | – |
 | `ryn-journeys` | `ryn-api`, `ryn-ax-probe`, `ryn-device`, `ryn-fixtures`, `ryn-formats`, `ryn-incus`, `ryn-kindle`, `ryn-kobo`, `ryn-land`, `ryn-parse`, `ryn-store`, `ryn-test-rules`, `ryn-text`, `ryn-vnc` | `ryn-hash` |
 | `ryn-kindle` | `ryn-api`, `ryn-convert`, `ryn-device`, `ryn-formats`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-knobs` | – | – |
