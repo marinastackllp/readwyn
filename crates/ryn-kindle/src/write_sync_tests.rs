@@ -151,6 +151,30 @@ fn a_sync_of_new_files_only_names_no_backup() {
 }
 
 #[test]
+fn a_change_of_the_last_read_date_alone_goes_to_the_kindle() {
+    let root = tempfile::tempdir().unwrap();
+    let device = kindle(root.path());
+    let backups = root.path().join("backups");
+    let write = |read_at: i64| {
+        let change = ProgressChange {
+            last_read: Some(Timestamp(read_at)),
+            ..progress(80)
+        };
+        let now = Timestamp(1_795_000_200_000);
+        device
+            .write_sync(&[change], &[], &[], &backups, now)
+            .unwrap()
+    };
+    let last_read = || device.list_books()[0].last_read;
+    write(1_795_000_000_000);
+    let place = device.book_state(DUNE).last_read;
+    assert_eq!(write(1_795_000_100_500).progress, 1);
+    assert_eq!(last_read(), Some(Timestamp(1_795_000_100_000)));
+    assert_eq!(device.book_state(DUNE).last_read, place);
+    assert_eq!(write(1_795_000_100_700).progress, 0);
+}
+
+#[test]
 fn a_removal_takes_the_book_out_of_the_collection_of_each_language() {
     let root = tempfile::tempdir().unwrap();
     let device = kindle(root.path());

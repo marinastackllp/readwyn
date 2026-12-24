@@ -41,8 +41,24 @@ impl KindleSyncReport {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct Place {
+    position: u32,
+    /// In seconds since 1970.
+    read_at: u32,
+}
+
+impl Place {
+    fn of(mbp: &mbp::Mbp) -> Option<Place> {
+        Some(Place {
+            position: mbp.last_read?,
+            read_at: mbp.modified.unwrap_or(0),
+        })
+    }
+}
+
 enum Expect {
-    Position { book: String, position: u32 },
+    Position { book: String, place: Place },
     Collections,
 }
 
@@ -112,13 +128,11 @@ impl KindleDevice {
         let mut finder = FileFinder::new();
         let folders = FatFolders::default();
         for change in progress {
-            if let Some((file, position)) =
-                self.progress_change(change, now, &mut finder, &folders)?
-            {
+            if let Some((file, place)) = self.progress_change(change, now, &mut finder, &folders)? {
                 changes.push(file);
                 expects.push(Expect::Position {
                     book: change.path.clone(),
-                    position,
+                    place,
                 });
                 report.progress += 1;
             }
@@ -138,8 +152,8 @@ impl KindleDevice {
         };
         report.backup = backup.clone();
         let check = |i: usize, change: &FileChange| match expects.get(i) {
-            Some(Expect::Position { book, position }) => {
-                self.check_position(&change.path, book, *position)
+            Some(Expect::Position { book, place }) => {
+                self.check_position(&change.path, book, *place)
             }
             Some(Expect::Collections) => self.check_collections(adds, removes),
             None => Ok(()),
@@ -156,7 +170,7 @@ impl KindleDevice {
         now: Timestamp,
         finder: &mut FileFinder,
         folders: &FatFolders,
-    ) -> Result<Option<(FileChange, u32)>, KindleError> {
+    ) -> Result<Option<(FileChange, Place)>, KindleError> {
         let (file, length) = self
             .progress_target_with(&change.path, finder, folders)
             .map_err(KindleError::Invalid)?;
@@ -168,12 +182,16 @@ impl KindleDevice {
                 path = change.path.as_str()
             ))
         })?;
-        if mbp::read(&old).and_then(|m| m.last_read) == Some(position) {
+        let at = change.last_read.unwrap_or(now);
+        let read_at = (at.0 / 1000).clamp(0, i64::from(u32::MAX)) as u32;
+        let place = Place { position, read_at };
+        let found = mbp::read(&old).as_ref().and_then(Place::of);
+        if found.is_some_and(|found| {
+            found == place || (change.last_read.is_none() && found.position == position)
+        }) {
             return Ok(None);
         }
-        let at = change.last_read.unwrap_or(now);
-        let seconds = (at.0 / 1000).clamp(0, i64::from(u32::MAX)) as u32;
-        let new = mbp::set_last_read(&old, position, seconds)
+        let new = mbp::set_last_read(&old, position, read_at)
             .map_err(|e| KindleError::Invalid(e.to_string()))?;
         let path = self.relative(&file)?;
         Ok(Some((
@@ -183,16 +201,16 @@ impl KindleDevice {
                 old: Some(old),
                 new,
             },
-            position,
+            place,
         )))
     }
 
-    fn check_position(&self, path: &str, book: &str, position: u32) -> Result<(), KindleError> {
+    fn check_position(&self, path: &str, book: &str, place: Place) -> Result<(), KindleError> {
         let file = self.mount.join(path);
         let data = ryn_device::files::read_device_file_checked(&file, MAX_STATE_FILE)
             .map_err(read_error(&file))?;
         let found = data.as_deref().and_then(mbp::read);
-        if found.and_then(|m| m.last_read) != Some(position) {
+        if found.as_ref().and_then(Place::of) != Some(place) {
             return Err(KindleError::Invalid(text!(
                 "kindle-position-not-back",
                 path = book
