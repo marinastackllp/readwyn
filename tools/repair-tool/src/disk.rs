@@ -11,6 +11,8 @@ pub const NAME: &str = "free-space";
 
 const ROWS: usize = 12;
 
+const STILL_LESS: &str = " GiB free, still less than ";
+
 const DU_LIMIT: Duration = Duration::from_secs(120);
 const TABLE_LIMIT: Duration = Duration::from_secs(600);
 
@@ -139,7 +141,7 @@ pub fn clean(
         ),
         format!(
             "the cleanup of the cargo output of the landed idle worktrees removed {} folders: \
-             {} GiB free, still less than {} GiB",
+             {}{STILL_LESS}{} GiB",
             rung.removed.len(),
             gib(after),
             gib(limit_kib)
@@ -168,6 +170,13 @@ pub fn clean(
         .with_output(output),
     );
     cleanup
+}
+
+pub fn free_gib(output: &[String]) -> Option<(u64, &String)> {
+    output.iter().find_map(|line| {
+        let (before, _) = line.split_once(STILL_LESS)?;
+        Some((before.rsplit(' ').next()?.parse().ok()?, line))
+    })
 }
 
 fn targets(worktrees: &[Worktree]) -> Vec<PathBuf> {

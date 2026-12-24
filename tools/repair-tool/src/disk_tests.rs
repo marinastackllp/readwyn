@@ -402,3 +402,23 @@ fn a_dry_run_names_each_rung_and_records_nothing() {
     assert!(f.path(0, "sid-landed/target/debug/file").exists());
     assert!(f.removals().is_empty());
 }
+
+#[test]
+fn a_kept_free_space_comes_back_only_with_clearly_less_free_space() {
+    let f = Fixture::new(&[(0, "open", "open-head", "sid/open")], &[]);
+    let seen = |free: u64| {
+        let cleanup = f.clean(&[], &[free], false);
+        cleanup.found.into_iter().next().expect("finding")
+    };
+    let saw = seen(40);
+    std::fs::create_dir_all(f.sessions.join("session-of-the-next-day")).expect("session");
+    for free in [46, 40, 37] {
+        let finding = crate::kept::tests::kept_then(&saw, &seen(free));
+        assert_eq!(finding.state, State::Kept, "{free} GiB");
+    }
+    let finding = crate::kept::tests::kept_then(&saw, &seen(36));
+    let question = crate::kept::tests::asked(&finding);
+    let (before, now) = question.split_once("; now: ").expect("now");
+    assert!(before.contains(": 40 GiB free"), "{question}");
+    assert!(now.contains(": 36 GiB free"), "{question}");
+}

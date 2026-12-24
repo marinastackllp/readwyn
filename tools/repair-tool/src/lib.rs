@@ -6,6 +6,7 @@ pub mod detect;
 pub mod detectors;
 pub mod disk;
 pub mod finding;
+pub mod kept;
 pub mod macos;
 pub mod mark;
 pub mod parse;
@@ -60,7 +61,9 @@ tools/repair start, landed, failed, escalate
                       worktrees of the repair and of its review.
 tools/repair answer   records the answer of the owner to an escalated finding: TEXT word for
                       word in its notes, and the result. repair: open again, with new
-                      attempts. keep: closed while a detector finds the same fault again.
+                      attempts. keep: closed while a detector finds the same fault again
+                      (host-disk: no clearly smaller free space; co-change: no new wide
+                      commit; landings: the same failure text).
                       landed COMMIT: the fix is COMMIT of origin/main. carried ID: the
                       finding stays escalated until the finding ID lands; landed,
                       escalate, answer, failed, and detect then print what to run.
