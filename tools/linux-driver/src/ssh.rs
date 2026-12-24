@@ -1,9 +1,10 @@
 //! The driver never opens an SSH connection of its own: each new connection asks the owner to
 //! approve a key. It uses the master that runs.
 
-use std::net::TcpListener;
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use crate::incus::Result;
 
@@ -106,6 +107,13 @@ impl Drop for Forward {
     }
 }
 
+const PORT_LIMIT: Duration = Duration::from_secs(30);
+
+fn connect(address: &str) -> std::io::Result<()> {
+    let to: SocketAddr = address.parse().map_err(std::io::Error::other)?;
+    TcpStream::connect_timeout(&to, Duration::from_secs(2)).map(drop)
+}
+
 pub enum VncRoute {
     Direct(String),
     Forward(Forward),
@@ -113,15 +121,26 @@ pub enum VncRoute {
 
 impl VncRoute {
     pub fn open(remote: &str, address: &str, port: u16) -> Result<Self> {
+        Self::open_within(remote, address, port, PORT_LIMIT)
+    }
+
+    fn open_within(remote: &str, address: &str, port: u16, limit: Duration) -> Result<Self> {
         let direct = format!("{address}:{port}");
-        let answers = direct.parse::<std::net::SocketAddr>().is_ok_and(|to| {
-            std::net::TcpStream::connect_timeout(&to, std::time::Duration::from_secs(2)).is_ok()
-        });
-        if answers {
-            return Ok(VncRoute::Direct(direct));
-        }
-        let socket = control_socket(remote)?;
-        Ok(VncRoute::Forward(Forward::open(&socket, address, port)?))
+        let start = Instant::now();
+        let cause = loop {
+            match connect(&direct) {
+                Ok(()) => return Ok(VncRoute::Direct(direct)),
+                Err(e) if e.kind() != std::io::ErrorKind::ConnectionRefused => break e,
+                Err(e) if start.elapsed() >= limit => {
+                    return Err(format!("{direct} does not answer: {e}"));
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(500)),
+            }
+        };
+        control_socket(remote)
+            .and_then(|socket| Forward::open(&socket, address, port))
+            .map(VncRoute::Forward)
+            .map_err(|e| format!("no direct route to {direct} ({cause}), and no forward: {e}"))
     }
 
     pub fn server(&self) -> String {
