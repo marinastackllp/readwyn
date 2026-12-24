@@ -108,7 +108,7 @@ keeper_session() {
     fi
     bash "$seat_script" "$seat" key home/keeper/5 "$from" ctrl+q >/dev/null
     for _ in $(seq 30); do
-        bash "$seat_script" "$seat" running || break
+        [[ $(bash "$seat_script" "$seat" running) == yes ]] || break
         sleep 1
     done
     bash "$seat_script" "$seat" stop >/dev/null 2>&1 || true

@@ -18,7 +18,7 @@ pub struct HeadlessClientState {
 }
 
 #[derive(Clone)]
-pub(crate) struct HeadlessClient(Rc<RefCell<HeadlessClientState>>);
+pub(crate) struct HeadlessClient(pub(in crate::platform::linux) Rc<RefCell<HeadlessClientState>>);
 
 impl HeadlessClient {
     pub(crate) fn new() -> Self {

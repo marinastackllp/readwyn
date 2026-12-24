@@ -418,10 +418,6 @@ impl ReaderSettings {
         (Self::DEFAULT_FONT_SIZE * zoom.max(0.5)).min(Self::MAX_FONT_SIZE)
     }
 
-    pub fn chosen_size(size: f32) -> Option<f32> {
-        Self::chosen_size_at(size, 1.0)
-    }
-
     pub fn screen_size(&self, zoom: f32) -> f32 {
         self.font_size
             .unwrap_or_else(|| Self::default_screen_size(zoom))

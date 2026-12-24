@@ -160,6 +160,17 @@ impl Incus {
         true
     }
 
+    /// The users of an image volume ask only for its existence: write the image into another volume,
+    /// and give it this name at the end.
+    pub fn name_written_volume(&self, written: &str, volume: &str) -> Result<()> {
+        let pool = format!("{}:{POOL}", self.remote());
+        again(
+            &format!("the name of {volume}"),
+            || self.volume_exists(volume),
+            || self.run(&["storage", "volume", "rename", &pool, written, volume]),
+        )
+    }
+
     pub fn has_device(&self, instance: &str, device: &str) -> bool {
         Command::new("incus")
             .args(["config", "device", "show", &self.name(instance)])

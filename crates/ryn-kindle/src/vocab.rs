@@ -281,9 +281,13 @@ impl KindleDevice {
                 .as_deref()
                 .and_then(|key| volumes.get(key).cloned())
                 .unwrap_or_default();
+            let title = book
+                .as_deref()
+                .and_then(|key| books.get(key)?.title.clone());
             words.push(DeviceWord {
                 text: text.to_owned(),
                 volume_id: volume,
+                book_title: title,
                 dict_suffix: None,
                 created,
             });

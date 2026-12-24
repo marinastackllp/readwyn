@@ -156,6 +156,7 @@ core-tolino-lacks-collections-unknown = Tolino 將收藏集保留在裝置內部
 
 core-word-not-in-library = 所屬的書籍《{ $title }》不在此書庫中。
 core-word-book-not-on-device = 所屬的書籍不在裝置上。
+core-word-book-no-readable-file = 所屬的書籍《{ $title }》在裝置上沒有 { -brand-name } 可以讀取的檔案。
 core-word-other-library = 所屬的書籍在另一個書庫中。
 core-word-title-not-on-device = 所屬的書籍《{ $title }》不在裝置上。
 core-word-no-book = 它在 { -brand-name } 中沒有所屬的書籍。

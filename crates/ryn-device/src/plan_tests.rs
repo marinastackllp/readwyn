@@ -65,6 +65,14 @@ fn another_note_or_colour_takes_the_source_version() {
 }
 
 #[test]
+fn a_target_that_keeps_no_colour_gets_no_colour_change() {
+    let mut colourless = h("a", Some("n"), Yellow, 5);
+    colourless.color = None;
+    let source = side(vec![h("a", Some("n"), Blue, 5)]);
+    assert_eq!(plan_book(&source, &side(vec![colourless])), []);
+}
+
+#[test]
 fn another_modification_time_alone_takes_the_source_date() {
     let source = side(vec![
         h("a", Some("n"), Blue, 5_000),

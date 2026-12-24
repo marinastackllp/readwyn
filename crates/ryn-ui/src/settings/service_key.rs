@@ -97,8 +97,7 @@ impl SettingsWindow {
             return;
         };
         cx.notify();
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| actions::save_service_key(backend, &request),
             |view, reply, cx| view.apply_service_key(reply, cx),
@@ -110,8 +109,7 @@ impl SettingsWindow {
             return;
         };
         cx.notify();
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| actions::remove_service_key(backend, &service),
             |view, reply, cx| view.apply_service_key(reply, cx),

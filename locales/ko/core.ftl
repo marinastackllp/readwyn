@@ -156,6 +156,7 @@ core-tolino-lacks-collections-unknown = Tolino는 컬렉션을 기기 내부에 
 
 core-word-not-in-library = 이 단어가 나온 책 “{ $title }”이(가) 이 서재에 없습니다.
 core-word-book-not-on-device = 이 단어가 나온 책이 기기에 없습니다.
+core-word-book-no-readable-file = 이 단어가 나온 책 “{ $title }”에는 { -brand-name }이 읽을 수 있는 파일이 기기에 없습니다.
 core-word-other-library = 이 단어가 나온 책은 다른 서재에 있습니다.
 core-word-title-not-on-device = 이 단어가 나온 책 “{ $title }”이(가) 기기에 없습니다.
 core-word-no-book = { -brand-name }에 이 단어가 나온 책이 없습니다.

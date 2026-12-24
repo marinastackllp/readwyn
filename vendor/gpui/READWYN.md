@@ -581,6 +581,14 @@ The changed files: `src/interactive.rs`, `src/platform/linux.rs`, `src/platform/
 
 To run the tests: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/gpui/Cargo.toml --lib -- readwyn_file_drag`.
 
+## The change: a new light or dark setting of a Linux desktop
+
+The portal of a Linux desktop reports its light or dark setting at the start and at each change. GPUI 0.2.2 told the windows while it held the borrow of the client, so an observer that called `App::window_appearance` ended the app with "RefCell already borrowed". `change_appearance` (`src/platform/linux/platform.rs`) ends the borrow before it tells the windows.
+
+The changed files: `src/platform/linux/headless/client.rs` (the tests reach its state), `src/platform/linux/platform.rs` (with the test `readwyn_appearance_tests`), `src/platform/linux/wayland/client.rs`, and `src/platform/linux/x11/client.rs`.
+
+To run the test: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/gpui/Cargo.toml --lib -- readwyn_appearance`.
+
 ## The change: a press ends a composition on Windows and macOS
 
 GPUI 0.2.2 ends the composition of an input method at a press of a mouse button on X11 and Wayland, but not on Windows and macOS. On Windows, the text after the press went to the place of the old composition. On macOS, only the input method decided if its composition ends. `end_composition` of each platform ends the composition before the app sees the press, and the composed text stays as normal text.

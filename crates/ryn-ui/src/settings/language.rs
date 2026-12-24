@@ -1,5 +1,6 @@
 use gpui::{
-    A11y, ClickEvent, Context, FontWeight, Live, ParentElement, Role, Styled, div, prelude::*, px,
+    A11y, ClickEvent, Context, FontWeight, KeyDownEvent, Live, ParentElement, Role, Styled, div,
+    prelude::*, px,
 };
 use ryn_api::{Script, ScriptFontUse};
 use ryn_view::languages::{FontAction, FontRow, LanguageRow, actions};
@@ -184,8 +185,7 @@ impl SettingsWindow {
                 .build(t)
                 .min_w(px(84.))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.call(
-                        None,
+                    this.change(
                         cx,
                         move |backend| actions::stop(backend, script),
                         |view, (), cx| view.load_languages(cx),
@@ -266,8 +266,23 @@ impl SettingsWindow {
                 ryn_text::text!("languages-use-system"),
             ),
         ];
-        let mut seg = ui::seg_choice(t, ryn_text::text!("languages-fonts")).mt(px(6.));
+        let focus = self.script_font_focus.entry(script);
+        let focus = focus.or_insert_with(|| cx.focus_handle()).clone();
+        let chosen = options
+            .iter()
+            .position(|(value, _)| *value == used)
+            .unwrap_or(0);
+        let mut seg = ui::seg_choice(t, ryn_text::text!("languages-fonts"))
+            .mt(px(6.))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                let Some(next) = ui::choice_arrow_move(event, chosen, options.len()) else {
+                    return;
+                };
+                cx.stop_propagation();
+                this.set_script_font_use(script, options[next].0, cx);
+            }));
         for (index, (value, label)) in options.into_iter().enumerate() {
+            let focus = focus.clone();
             seg = seg.child(
                 ui::seg_option(
                     t,
@@ -275,10 +290,12 @@ impl SettingsWindow {
                     label,
                     used == value,
                     index,
-                    2,
+                    options.len(),
                 )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.set_script_font_use(script, value, cx)
+                .when(used == value, |d| d.track_focus(&focus))
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.set_script_font_use(script, value, cx);
+                    focus.focus(window);
                 })),
             );
         }
@@ -286,18 +303,24 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_languages(&mut self, cx: &mut Context<Self>) {
-        let counter = self.state.languages.load();
-        self.call(None, cx, fonts::load, move |view, loaded, cx| {
-            let backend = view.backend.clone();
-            fonts::apply_load(&mut view.state.languages, counter, loaded, backend, cx);
-        });
+        // A new number makes the reply of the load that runs stale.
+        let asked = (!self.state.load_runs("languages")).then(|| self.state.languages.load());
+        self.load(
+            ("languages", Self::load_languages),
+            cx,
+            fonts::load,
+            move |view, loaded, cx| {
+                let Some(counter) = asked else { return };
+                let backend = view.backend.clone();
+                fonts::apply_load(&mut view.state.languages, counter, loaded, backend, cx);
+            },
+        );
     }
 
     fn choose_language(&mut self, language: Option<String>, cx: &mut Context<Self>) {
         let request = self.state.languages.choose(language);
         cx.notify();
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| actions::choose(backend, &request),
             |view, (), cx| view.load_languages(cx),
@@ -305,8 +328,7 @@ impl SettingsWindow {
     }
 
     fn download_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| actions::download(backend, script),
             |view, (), cx| view.load_languages(cx),
@@ -314,12 +336,13 @@ impl SettingsWindow {
     }
 
     fn set_script_font_use(&mut self, script: Script, used: ScriptFontUse, cx: &mut Context<Self>) {
-        self.note_applied();
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| actions::set_use(backend, script, used),
-            |view, (), cx| view.load_languages(cx),
+            |view, (), cx| {
+                view.note_applied();
+                view.load_languages(cx)
+            },
         );
     }
 
@@ -337,8 +360,7 @@ impl SettingsWindow {
                 },
                 cx,
             ),
-            None => self.call(
-                None,
+            None => self.change(
                 cx,
                 move |backend| actions::remove(backend, script),
                 |view, (), cx| view.load_languages(cx),

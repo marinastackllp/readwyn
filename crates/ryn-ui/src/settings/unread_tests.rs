@@ -180,10 +180,7 @@ fn the_e_reader_options_of_this_computer_show_and_save_without_the_list_of_e_rea
     view.read_with(vcx, |v, _| {
         assert_eq!(v.state.device_options, ereaders_of_the_user());
         assert_eq!(v.state.on_connect, OnDeviceConnect::Stay);
-        assert_eq!(
-            v.state.message.as_deref(),
-            Some("the other computer is away")
-        );
+        assert_eq!(v.state.error(), Some("the other computer is away"));
     });
     view.update(vcx, toggle_kepub);
     vcx.run_until_parked();

@@ -468,11 +468,11 @@ fn larger_text_grows_the_default_size_and_keeps_a_size_that_the_user_set() {
     assert_eq!(set.for_page(1.25).font_size, Some(20.0));
     assert_eq!(default.for_page(1.25).font_size, None);
     assert_eq!(
-        ReaderSettings::chosen_size(ReaderSettings::DEFAULT_FONT_SIZE),
+        ReaderSettings::chosen_size_at(ReaderSettings::DEFAULT_FONT_SIZE, 1.0),
         None
     );
     assert_eq!(
-        ReaderSettings::chosen_size(40.0),
+        ReaderSettings::chosen_size_at(40.0, 1.0),
         Some(ReaderSettings::MAX_FONT_SIZE)
     );
 }

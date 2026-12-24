@@ -10,6 +10,7 @@ fn device_word(text: &str, created: Option<i64>) -> DeviceWord {
     DeviceWord {
         text: text.to_owned(),
         volume_id: content_id(),
+        book_title: None,
         dict_suffix: Some("-en".to_owned()),
         created: created.map(Timestamp),
     }
@@ -58,11 +59,9 @@ fn mut_earliest_by_key_prefers_a_dated_row_to_an_undated_row() {
     assert_eq!(kept(&words, "perfunctory"), "perfunctory");
 }
 
-#[test]
-fn mut_to_device_an_app_word_saved_earlier_updates_the_device_word() {
-    let library = LibraryId("main".to_owned());
-    let scope = WordScope {
-        library: &library,
+fn scope(library: &LibraryId) -> WordScope<'_> {
+    WordScope {
+        library,
         synced: vec![SyncedBook {
             key: BOOK_PATH.to_owned(),
             book: BookId(1),
@@ -74,7 +73,13 @@ fn mut_to_device_an_app_word_saved_earlier_updates_the_device_word() {
         device_titles: HashMap::from([(BOOK_PATH.to_owned(), "A Book".to_owned())]),
         dict_languages: Vec::new(),
         now: Timestamp(9_000_000),
-    };
+    }
+}
+
+#[test]
+fn mut_to_device_an_app_word_saved_earlier_updates_the_device_word() {
+    let library = LibraryId("main".to_owned());
+    let scope = scope(&library);
     let app = [StoredWord {
         term: "Perfunctory".to_owned(),
         library: Some(library.clone()),
@@ -110,4 +115,24 @@ fn mut_to_device_an_app_word_saved_earlier_updates_the_device_word() {
     }];
     let plan = plan_words(SyncDirection::ToDevice, &scope, &later, &device);
     assert!(plan.rows.is_empty());
+}
+
+#[test]
+fn dates_of_the_same_second_are_equal_in_both_directions() {
+    let library = LibraryId("main".to_owned());
+    let scope = scope(&library);
+    let rows = |direction, saved_at, created| {
+        let app = [StoredWord {
+            term: "perfunctory".to_owned(),
+            library: Some(library.clone()),
+            book: Some(BookId(1)),
+            saved_at: Timestamp(saved_at),
+        }];
+        let device = [device_word("perfunctory", Some(created))];
+        plan_words(direction, &scope, &app, &device).rows.len()
+    };
+    assert_eq!(rows(SyncDirection::FromDevice, 1_000_500, 1_000_000), 0);
+    assert_eq!(rows(SyncDirection::FromDevice, 1_000_500, 999_000), 1);
+    assert_eq!(rows(SyncDirection::ToDevice, 1_000_000, 1_000_500), 0);
+    assert_eq!(rows(SyncDirection::ToDevice, 999_000, 1_000_500), 1);
 }

@@ -22,6 +22,26 @@ fn chapter(blocks: Vec<RenderBlock>) -> RenderChapter {
     }
 }
 
+fn cell_text_widths(
+    blocks: &[TextBlock],
+    config: &LayoutConfig,
+    measure: &dyn Measure,
+) -> (f32, f32) {
+    let own = super::cell_text_widths(blocks, config, measure, &Formulas::default());
+    assert_eq!(own.narrowest_with_scaled_formulas, own.narrowest);
+    (own.narrowest, own.widest)
+}
+
+fn table_grid(
+    rows: &[Vec<Vec<TextBlock>>],
+    style: &ryn_api::TableStyle,
+    config: &LayoutConfig,
+    measure: &dyn Measure,
+    pad: f32,
+) -> TableGrid {
+    super::table_grid(rows, style, config, measure, pad, &Formulas::default())
+}
+
 fn styled(text: &str, start: u32, style: RunStyle) -> Inline {
     Inline::Text(StyledRun {
         text: text.into(),
@@ -505,6 +525,45 @@ fn a_cell_of_two_columns_takes_both() {
         2.0,
     );
     assert_eq!(grid.widths.len(), MAX_COLUMNS);
+}
+
+#[test]
+fn the_columns_of_a_spanning_cell_hold_its_text() {
+    let style = |width: Option<Length>, spans: Vec<Vec<u32>>| ryn_api::TableStyle {
+        spans,
+        rules: Some(false),
+        width,
+        ..Default::default()
+    };
+    let grid = |rows: &[Vec<Vec<TextBlock>>], style: &ryn_api::TableStyle| {
+        table_grid(rows, style, &config(), &FakeMeasure, 2.0)
+    };
+    let alone = [vec![cell("Title", 0)]];
+    let own = grid(&alone, &style(None, vec![vec![2]]));
+    assert_eq!(own.cell(0, 0), (0.0, 29.0));
+    let full = grid(&alone, &style(Some(Length::Percent(100.0)), vec![vec![2]]));
+    assert_eq!(full.cell(0, 0), (0.0, 100.0));
+
+    let title = |text: &str| [vec![cell(text, 0)], vec![cell("1", 30), cell("2", 32)]];
+    let spans = || vec![vec![2], vec![1, 1]];
+    let short = grid(&title("The persons"), &style(None, spans()));
+    assert_eq!(short.widths, vec![29.5, 29.5]);
+    let long = grid(&title("The persons of the play"), &style(None, spans()));
+    assert_eq!(long.width(), 100.0);
+    let narrow = grid(&title("persons"), &style(Some(Length::Em(1.0)), spans()));
+    assert_eq!(narrow.width(), 10.0);
+    let one_width = ryn_api::TableStyle {
+        widths: vec![Some(Length::Em(2.0)), None],
+        ..style(None, spans())
+    };
+    let one_width = grid(&title("The persons"), &one_width);
+    assert_eq!(one_width.widths, vec![20.0, 39.0]);
+    let book_widths = ryn_api::TableStyle {
+        widths: vec![Some(Length::Em(1.0)), Some(Length::Em(1.0))],
+        ..style(None, spans())
+    };
+    let word = grid(&title("persons"), &book_widths);
+    assert_eq!(word.width(), 39.0);
 }
 
 #[test]

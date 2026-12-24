@@ -88,7 +88,7 @@ use crate::{
 use crate::{
     SharedString,
     platform::linux::{
-        LinuxClient,
+        LinuxClient, change_appearance,
         file_drag::{FileDrag, ListCame},
         get_xkb_compose_state, is_within_click_distance, open_uri_internal, read_fd,
         reveal_path_internal,
@@ -651,13 +651,14 @@ impl WaylandClient {
                 move |event, _, client| match event {
                     XDPEvent::WindowAppearance(appearance) => {
                         if let Some(client) = client.0.upgrade() {
-                            let mut client = client.borrow_mut();
-
-                            client.common.appearance = appearance;
-
-                            for window in client.windows.values_mut() {
-                                window.set_appearance(appearance);
-                            }
+                            change_appearance(
+                                &client,
+                                |state| {
+                                    state.common.appearance = appearance;
+                                    state.windows.values().cloned().collect()
+                                },
+                                |mut window| window.set_appearance(appearance),
+                            );
                         }
                     }
                     XDPEvent::CursorTheme(theme) => {

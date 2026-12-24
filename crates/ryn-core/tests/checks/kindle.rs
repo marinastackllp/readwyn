@@ -1164,6 +1164,36 @@ fn a_vocabulary_that_does_not_read_leaves_out_the_words_and_syncs_the_rest() {
 }
 
 #[test]
+fn a_word_of_a_kfx_book_does_not_say_that_the_book_is_gone_from_the_kindle() {
+    let env = Env::new();
+    let lib = env.imported();
+    kindle_with_dune(&env);
+    let mount = kindle(&env);
+    fs::write(
+        mount.join("documents/Red Rising_ABCDEF0123456789.kfx"),
+        b"\xe0\x01\x00\xea not a MOBI book",
+    )
+    .unwrap();
+    ryn_fixtures::kindle::write_vocab(&mount, ryn_fixtures::kindle::VocabFiles::Journal);
+    rusqlite::Connection::open(mount.join("system/vocabulary/vocab.db"))
+        .unwrap()
+        .execute(
+            "INSERT INTO BOOK_INFO VALUES ('b1', 'B00I2VWW5U', NULL, 'en', 'Red Rising', 'Brown, Pierce')",
+            [],
+        )
+        .unwrap();
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    let reasons: Vec<&str> = preview.left_out.iter().map(|w| w.reason.as_str()).collect();
+    assert_eq!(
+        reasons,
+        ["Its book, “Red Rising”, has no file on the device that Readwyn can read."; 2]
+    );
+}
+
+#[test]
 fn a_collection_of_another_form_is_left_out_with_a_note() {
     let env = Env::new();
     let lib = env.imported();

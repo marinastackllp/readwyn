@@ -249,6 +249,7 @@ pub struct SettingsWindow {
     answer_focus: FocusHandle,
     answer_moved: bool,
     page_colour_focus: FocusHandle,
+    script_font_focus: HashMap<ryn_api::Script, FocusHandle>,
     one_column: bool,
     pub state: SettingsState,
     pub menu: Option<SettingsMenu>,
@@ -394,6 +395,7 @@ impl SettingsWindow {
             answer_focus: cx.focus_handle(),
             answer_moved: false,
             page_colour_focus: cx.focus_handle(),
+            script_font_focus: HashMap::new(),
             one_column: false,
             state: SettingsState::default(),
             menu: None,
@@ -442,8 +444,8 @@ impl SettingsWindow {
     }
 
     fn load_connection(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            Some(("connection", Self::load_connection)),
+        self.load(
+            ("connection", Self::load_connection),
             cx,
             settings_actions::load_connection,
             |view, connection, cx| view.set_connection(connection, cx),
@@ -462,6 +464,7 @@ impl SettingsWindow {
         }
         self.tab = self.state.shown_tab(self.tab);
         if applied.other {
+            self.state.load_errors.clear();
             self.load_tab(cx);
         }
         cx.notify();
@@ -515,8 +518,8 @@ impl SettingsWindow {
     }
 
     fn load_library3d(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            None,
+        self.load(
+            ("library3d", Self::load_library3d),
             cx,
             settings_actions::load_library3d,
             |view, settings, _| view.state.apply_library3d(settings),
@@ -525,8 +528,8 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_materials(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            None,
+        self.load(
+            ("materials", Self::load_materials),
             cx,
             settings_actions::load_materials,
             |view, materials, _| view.state.apply_materials(materials),
@@ -534,8 +537,8 @@ impl SettingsWindow {
     }
 
     fn load_reading(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            None,
+        self.load(
+            ("reading", Self::load_reading),
             cx,
             settings_actions::load_reading,
             |view, settings, _| view.state.apply_reading(settings),
@@ -545,8 +548,8 @@ impl SettingsWindow {
     }
 
     fn load_dictionaries(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            Some(("dictionaries", Self::load_dictionaries)),
+        self.load(
+            ("dictionaries", Self::load_dictionaries),
             cx,
             settings_actions::load_dictionaries,
             |view, dictionaries, _| view.state.apply_dictionaries(dictionaries),
@@ -554,8 +557,8 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_services(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            Some(("services", Self::load_services)),
+        self.load(
+            ("services", Self::load_services),
             cx,
             settings_actions::load_services,
             |view, services, _| view.state.apply_services(services),
@@ -563,8 +566,8 @@ impl SettingsWindow {
     }
 
     fn load_jobs(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            Some(("jobs", Self::load_jobs)),
+        self.load(
+            ("jobs", Self::load_jobs),
             cx,
             settings_actions::load_jobs,
             |view, jobs, cx| {
@@ -580,8 +583,8 @@ impl SettingsWindow {
         self.load_ereader_options(cx);
         // A request makes the reply of the load that runs stale.
         let asked = (!self.state.load_runs("ereaders")).then(|| self.state.ereaders_request());
-        self.call(
-            Some(("ereaders", Self::load_ereaders)),
+        self.load(
+            ("ereaders", Self::load_ereaders),
             cx,
             |backend| Ok(settings_actions::load_ereaders(backend)),
             move |view, reply, _| {
@@ -593,8 +596,8 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_ereader_options(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            Some(("ereader-options", Self::load_ereader_options)),
+        self.load(
+            ("ereader-options", Self::load_ereader_options),
             cx,
             settings_actions::load_ereader_options,
             |view, reply, _| view.state.apply_ereader_options(reply),
@@ -603,8 +606,8 @@ impl SettingsWindow {
 
     fn load_devices(&mut self, cx: &mut Context<Self>) {
         self.load_reader_apps(cx);
-        self.call(
-            Some(("devices", Self::load_devices)),
+        self.load(
+            ("devices", Self::load_devices),
             cx,
             settings_actions::load_devices,
             |view, reply, cx| {
@@ -635,7 +638,9 @@ impl SettingsWindow {
 
     fn tick(&mut self, cx: &mut Context<Self>) {
         if let Some(ticks) = self.applied_wait {
-            if ticks + 1 >= APPLIED_NOTE_TICKS {
+            if self.state.message.is_some() {
+                self.applied_wait = None;
+            } else if ticks + 1 >= APPLIED_NOTE_TICKS {
                 self.applied_wait = None;
                 self.applied = true;
                 cx.notify();
@@ -912,8 +917,7 @@ impl SettingsWindow {
             Editing::Ereader(_) => SettingsList::Ereaders,
             Editing::Library(_) | Editing::NewLibrary => SettingsList::Libraries,
         };
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| Ok(settings_actions::save_name(backend, &request)),
             move |view, saved: ApiResult<NameSaved>, cx| match saved {
@@ -944,8 +948,7 @@ impl SettingsWindow {
         match run {
             ConfirmRun::Disconnect => self.use_this_mac(cx),
             ConfirmRun::ForgetServer(id) => self.forget_server(id, cx),
-            ConfirmRun::Call(call) => self.call(
-                None,
+            ConfirmRun::Call(call) => self.change(
                 cx,
                 move |backend| settings_actions::confirmed(backend, &call),
                 |view, done: Confirmed, cx| view.run_reload(done.reload(), cx),
@@ -1129,11 +1132,17 @@ impl SettingsWindow {
             .pb(px(if one { 24. } else { 28. }))
             .children(rows.rows)
             .children(rows.foot)
-            .children(self.state.message.clone().map(|message| {
+            .children(self.state.error().map(|message| {
                 ui::sm(t)
+                    .id("settings-error")
+                    .a11y(
+                        gpui::A11y::new(gpui::Role::Alert)
+                            .label(message.to_owned())
+                            .live(gpui::Live::Assertive),
+                    )
                     .pt(px(8.))
                     .text_color(c(t.colors.negative))
-                    .child(message)
+                    .child(div().a11y_hidden().child(message.to_owned()))
             }))
             .child(
                 canvas(

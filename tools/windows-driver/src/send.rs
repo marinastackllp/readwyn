@@ -67,6 +67,14 @@ pub fn plan(old: &Sums, new: &Sums, complete: &[&str]) -> Plan {
     Plan { send, remove }
 }
 
+/// NTFS keeps two names that differ only in case as one file: a removal of the old name would delete
+/// the new file.
+fn without_other_case(mut old: Sums, new: &Sums) -> Sums {
+    let names: BTreeSet<String> = new.keys().map(|path| path.to_lowercase()).collect();
+    old.retain(|path, _| new.contains_key(path) || !names.contains(&path.to_lowercase()));
+    old
+}
+
 fn pending(old: &Sums, plan: &Plan) -> Sums {
     let mut sums = old.clone();
     for path in plan.send.iter().chain(&plan.remove) {
@@ -253,6 +261,7 @@ pub fn send(
             missing.len()
         ));
     }
+    let old = without_other_case(old, &new);
     let plan = plan(&old, &new, complete);
     eprintln!(
         "copy into {vm}: {} files to send, {} to remove",
