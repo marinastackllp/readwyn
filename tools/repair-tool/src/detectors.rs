@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::finding::{Kind, Observation, State, Why, id_of, last_lines, slug};
+use crate::mark::shows_only;
 use crate::parse::{self, Verdict};
 use crate::run::{self, Ended};
 use crate::store::Pass;
+use ryn_land::journey;
 
 pub const LINUX_POOLS: [&str; 2] = ["readwyn-linux", "readwyn-linux-desktop"];
 
@@ -27,6 +29,8 @@ const CO_CHANGE_WINDOW: usize = 200;
 const CO_CHANGE_FEWEST: usize = 50;
 const CO_CHANGE_CRATES: usize = 5;
 const CO_CHANGE_SHARE_PERCENT: usize = 5;
+const WIDE: &str = "wide: ";
+const TEXT_INDENT: &str = "  ";
 
 pub struct Context {
     pub tree: PathBuf,
@@ -93,8 +97,10 @@ fn read_text(path: &Path) -> io::Result<String> {
     let bytes = std::fs::read(path)?;
     let utf16 = |unit: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = bytes[2..]
-            .chunks_exact(2)
-            .map(|pair| unit([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| unit(*pair))
             .collect();
         String::from_utf16_lossy(&units)
     };
@@ -231,8 +237,8 @@ pub fn landings(context: &Context) -> Outcome {
     outcome
 }
 
-fn journey_name() -> String {
-    format!("journey-{}", ryn_land::journey::JOURNEY)
+pub fn journey_name() -> String {
+    format!("journey-{}", journey::JOURNEY)
 }
 
 /// A failed step can stop before the test of `name` ran, and a landing of documents only runs no
@@ -253,25 +259,37 @@ fn landings_found(lines: &[&parse::Landing], command: &str) -> Vec<Observation> 
     for landing in lines {
         for test in &landing.failed_tests {
             let of = branches_of.entry(test.as_str()).or_default();
-            if !of.iter().any(|l| l.branch == landing.branch) {
+            let text = landing.failure_text(test);
+            if !of.iter().any(|l| {
+                l.branch == landing.branch
+                    && (text.is_empty() || shows_only(&l.failure_text(test), &text))
+            }) {
                 of.push(landing);
             }
         }
     }
     for (test, landings) in branches_of {
-        if landings.len() < LANDING_BRANCHES {
+        let branches: BTreeSet<&str> = landings.iter().map(|l| l.branch.as_str()).collect();
+        if branches.len() < LANDING_BRANCHES {
             continue;
         }
         let output = landings
             .iter()
-            .map(|l| format!("{} {} {}: failed in the gate", l.time, l.branch, l.tip))
+            .flat_map(|l| {
+                let text = l.failure_text(test);
+                std::iter::once(format!(
+                    "{} {} {}: failed in the gate",
+                    l.time, l.branch, l.tip
+                ))
+                .chain(text.into_iter().map(|line| format!("{TEXT_INDENT}{line}")))
+            })
             .collect();
         found.push(
             Observation::new("landings", Kind::Unstable, "linux", test, command)
                 .with_output(output),
         );
     }
-    let second = format!("pass: {}", ryn_land::journey::SECOND_RUN);
+    let second = format!("pass: {}", journey::SECOND_RUN);
     let late: Vec<String> = lines
         .iter()
         .filter(|l| l.journey.starts_with(&second))
@@ -284,6 +302,24 @@ fn landings_found(lines: &[&parse::Landing], command: &str) -> Vec<Observation> 
         );
     }
     found
+}
+
+pub fn failure_text(output: &[String]) -> Vec<String> {
+    let mut text = Vec::new();
+    for line in output {
+        if let Some(line) = line.strip_prefix(TEXT_INDENT) {
+            text.push(line.to_owned());
+        } else if let Some((_, failure)) = line.split_once(journey::FIRST_RUN) {
+            let (head, tail) = failure
+                .split_once(journey::ERROR_ENDS)
+                .unwrap_or((failure, ""));
+            // The record is a folder with the time of the run.
+            let head = head.split_once(journey::RECORD).map_or(head, |(h, _)| h);
+            text.push(head.to_owned());
+            text.extend(tail.split(journey::ERROR_LINES).map(str::to_owned));
+        }
+    }
+    text
 }
 
 /// The landings before a fix hold its fault, so a detector of a past window counts only the ones
@@ -618,7 +654,7 @@ pub fn co_change(context: &Context) -> Outcome {
             ""
         };
         output.push(format!(
-            "wide: {} {} crates ({}): {}{revert}",
+            "{WIDE}{} {} crates ({}): {}{revert}",
             short(&commit.hash),
             names.len(),
             names.join(", "),
@@ -633,6 +669,13 @@ pub fn co_change(context: &Context) -> Outcome {
         .passed
         .push(Pass::these("co-change", "any", vec!["run".into()]));
     outcome
+}
+
+pub fn wide_commits(output: &[String]) -> Vec<(&str, &String)> {
+    output
+        .iter()
+        .filter_map(|line| Some((line.strip_prefix(WIDE)?.split_whitespace().next()?, line)))
+        .collect()
 }
 
 fn co_change_commits(tree: &Path, commit: &str) -> Result<Vec<parse::CrateCommit>, Why> {
@@ -983,7 +1026,7 @@ fn failed_tests(
     let mut found = Vec::new();
     let mut closed = false;
     for (n, test) in tests.iter().enumerate() {
-        let output = parse::test_output(&gate.text, test);
+        let output = ryn_test_rules::log::test_output(&gate.text, test);
         let Some((binary, name)) = test.split_once(' ') else {
             continue;
         };

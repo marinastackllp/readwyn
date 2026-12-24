@@ -7776,6 +7776,7 @@ dependencies = [
  "regex",
  "ryn-api",
  "ryn-test-rules",
+ "serde_json",
  "tempfile",
  "time",
 ]
