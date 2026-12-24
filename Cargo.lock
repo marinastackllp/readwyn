@@ -10212,6 +10212,7 @@ dependencies = [
  "ryn-api",
  "ryn-formats",
  "ryn-hash",
+ "ryn-http",
  "ryn-reader",
  "ryn-test-rules",
  "ryn-tts",
@@ -10219,7 +10220,6 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "unicode-normalization",
- "ureq",
 ]
 
 [[package]]

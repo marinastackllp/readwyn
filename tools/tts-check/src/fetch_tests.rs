@@ -1,3 +1,7 @@
+use std::net::TcpListener;
+use std::sync::mpsc;
+use std::time::Duration;
+
 use super::*;
 
 fn pack_file(name: &'static str, url: &'static str, bytes: &[u8]) -> catalog::PackFile {
@@ -92,4 +96,58 @@ fn a_pack_folder_gets_a_good_file_in_place_of_a_damaged_copy_or_a_dead_link() {
         piper_files(tts, &pack).unwrap();
         assert_eq!(std::fs::read_to_string(&model).unwrap(), "new model");
     }
+}
+
+fn file_server(answer: &'static [u8]) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/model.onnx", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = [0u8; 1024];
+        let _ = stream.read(&mut request).unwrap();
+        stream.write_all(answer).unwrap();
+        while stream.read(&mut request).is_ok_and(|n| n > 0) {}
+    });
+    url
+}
+
+fn downloaded(client: UreqClient, answer: &'static [u8]) -> (String, Result<Vec<u8>, String>) {
+    let url = file_server(answer);
+    let (send, result) = mpsc::channel();
+    let from = url.clone();
+    std::thread::spawn(move || {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("model.onnx");
+        let done = download_with(&client, &from, &dest, 0, "");
+        let _ = send.send(done.map(|()| std::fs::read(&dest).unwrap()));
+    });
+    let result = result
+        .recv_timeout(Duration::from_secs(30))
+        .expect("the download never ends");
+    (url, result)
+}
+
+#[test]
+fn a_download_ends_with_an_error_that_names_the_url_if_the_server_stops_sending() {
+    let (url, result) = downloaded(
+        UreqClient::build(false, Duration::from_millis(300)),
+        b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n0123456789",
+    );
+    let error = result.unwrap_err();
+    assert!(error.contains(&url), "{error}");
+}
+
+#[test]
+fn a_download_takes_the_body_of_a_good_answer_only() {
+    let (_, good) = downloaded(
+        UreqClient::allowing_plain_http(),
+        b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nmodel",
+    );
+    assert_eq!(good, Ok(b"model".to_vec()));
+    let (url, missing) = downloaded(
+        UreqClient::allowing_plain_http(),
+        b"HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\n\r\ngone",
+    );
+    let error = missing.unwrap_err();
+    assert!(error.contains(&url) && error.contains("404"), "{error}");
 }

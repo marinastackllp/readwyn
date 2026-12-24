@@ -151,4 +151,4 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-win-session` | – | – |
 | `ryn-windows` | `ryn-hash`, `ryn-incus`, `ryn-knobs`, `ryn-test-rules` | `ryn-land`, `ryn-repo-rules` |
 | `ryn-words` | `ryn-api`, `ryn-covers`, `ryn-dict`, `ryn-host`, `ryn-http`, `ryn-store`, `ryn-text` | – |
-| `tts-check` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-reader`, `ryn-test-rules`, `ryn-tts` | – |
+| `tts-check` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-http`, `ryn-reader`, `ryn-test-rules`, `ryn-tts` | – |
