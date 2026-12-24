@@ -1,5 +1,6 @@
 #![cfg(unix)]
 
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -1158,6 +1159,40 @@ fn check_macos_runs_the_macos_check_on_the_head_of_main() {
     assert!(!r.passed(), "{r:?}");
     assert!(r.text.contains("runs in this checkout"), "{}", r.text);
     assert!(!r.text.contains("the mac built"), "{}", r.text);
+}
+
+#[test]
+fn check_macos_checks_the_main_that_it_finds_after_the_wait_for_the_turn() {
+    let f = Fixture::new();
+    let turn = std::fs::File::create(f.root().join("turn.lock")).unwrap();
+    turn.try_lock().unwrap();
+    let checked = f.root().join("checked");
+    let mac = format!("git rev-parse HEAD > '{}'", checked.display());
+    let mut child = f
+        .land(
+            &f.work(),
+            &["check", "--macos"],
+            &[env("RYN_LAND_MACOS", mac)],
+        )
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    while !line.contains("waiting for the turn") {
+        line.clear();
+        assert_ne!(output.read_line(&mut line).unwrap(), 0, "no wait");
+    }
+    f.move_main("src/new.txt", "new\n");
+    drop(turn);
+    let mut rest = String::new();
+    output.read_to_string(&mut rest).unwrap();
+    assert!(child.wait().unwrap().success(), "{rest}");
+    assert_eq!(
+        std::fs::read_to_string(&checked).unwrap().trim(),
+        f.main(),
+        "{rest}"
+    );
 }
 
 #[test]

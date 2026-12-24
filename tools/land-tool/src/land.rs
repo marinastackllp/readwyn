@@ -378,6 +378,12 @@ fn merge(tree: &Tree, head: &str, base: &str, branch: &str, shown: &str) -> Resu
     tree.head()
 }
 
+fn fetch(git: &Git, options: &Options, target: &str) -> Result<String, String> {
+    let refspec = format!("+refs/heads/{}:{target}", options.branch);
+    git.run(&["fetch", "-q", &options.remote, &refspec])?;
+    git.run(&["rev-parse", target])
+}
+
 pub fn land(
     options: &Options,
     worktree_roots: &Result<Vec<std::path::PathBuf>, String>,
@@ -416,10 +422,9 @@ pub fn land(
     let _lock = lock_checkout(&logs)?;
     let target = format!("refs/remotes/{}/{}", options.remote, options.branch);
     let shown = format!("{}/{}", options.remote, options.branch);
-    let refspec = format!("+refs/heads/{}:{target}", options.branch);
     // Before the turn: a branch without its review does not wait in the queue. A later `main`
     // cannot change the additions of the branch.
-    git.run(&["fetch", "-q", &options.remote, &refspec])?;
+    fetch(&git, options, &target)?;
     let review = docs_review::check(&git, &target, &branch, &head)?;
     let start = Instant::now();
     println!("waiting for the turn ...");
@@ -437,8 +442,7 @@ pub fn land(
             return Err(stopped(&shown));
         }
         let start = Instant::now();
-        git.run(&["fetch", "-q", &options.remote, &refspec])?;
-        let base = git.run(&["rev-parse", &target])?;
+        let base = fetch(&git, options, &target)?;
         let tip = merge(&tree, &head, &base, &branch, &shown)?;
         println!("merged {shown} ({} s)", step::seconds(start));
         if tree.git.ok(&["merge-base", "--is-ancestor", &tip, &base]) {
@@ -569,18 +573,12 @@ pub fn check_macos(options: &Options) -> Result<Outcome, String> {
     signals::install();
     let git = Git::here()?;
     let target = format!("refs/remotes/{}/{}", options.remote, options.branch);
-    git.run(&[
-        "fetch",
-        "-q",
-        &options.remote,
-        &format!("+refs/heads/{}:{target}", options.branch),
-    ])?;
-    let tip = git.run(&["rev-parse", &target])?;
     let logs = Logs {
         dir: git.folder("--git-dir")?.join("land"),
     };
     let _lock = lock_checkout(&logs)?;
     let _turn = Turn::take(&git.dir)?;
+    let tip = fetch(&git, options, &target)?;
     let tree = Tree::open(&git, &tip)?;
     println!("the macOS check of {tip}");
     let check = macos(
