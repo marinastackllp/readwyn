@@ -1483,12 +1483,10 @@ fn text_records(text: &[u8]) -> Vec<Vec<u8>> {
 }
 
 fn locale(language: &str) -> u32 {
-    let primary = language
-        .split(['-', '_'])
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let id = match primary.as_str() {
+    let Some(code) = ryn_api::language_code::two_letter_of(language) else {
+        return 0;
+    };
+    let id = match code.as_str() {
         "ar" => 0x01,
         "bg" => 0x02,
         "ca" => 0x03,

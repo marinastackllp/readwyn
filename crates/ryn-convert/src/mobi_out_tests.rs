@@ -388,6 +388,31 @@ fn a_tamil_book_round_trips() {
 }
 
 #[test]
+fn each_form_of_a_language_gives_the_locale_of_the_language() {
+    let (_dir, path) = epub_file(&showcase_epub());
+    let locale = |language: &str| {
+        let mut m = meta("Locale");
+        m.language = Some(language.to_owned());
+        let output = epub_to_mobi6(&path, &m).unwrap();
+        let pdb = Pdb::parse(&output.bytes).unwrap();
+        let header = Header::parse(pdb.record(0).unwrap()).unwrap();
+        header.mobi.unwrap().locale & 0xFF
+    };
+    for (id, languages) in [
+        (0x07, &["de", "deu", "ger", "de-AT", "DEU"][..]),
+        (0x09, &["en", "eng", "en-GB"]),
+        (0x0C, &["fr", "fra", "fre"]),
+        (0x14, &["no", "nor", "nb", "nob", "nno"]),
+        (0x49, &["ta", "tam"]),
+        (0, &["grc", "x-unknown", ""]),
+    ] {
+        for language in languages {
+            assert_eq!(locale(language), id, "{language:?}");
+        }
+    }
+}
+
+#[test]
 fn filepos_links_reach_their_targets() {
     for bytes in [
         showcase_epub(),
