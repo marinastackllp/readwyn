@@ -17,6 +17,7 @@ kindle-lacks-colours = Kindleのハイライトには、{ -brand-name }が読み
 kindle-lacks-modern-colours = Kindleは、ソフトウェア5.18.1以降でハイライトの色を保存します。黄色、ピンク、青、緑のハイライトは、その色のまま取り込まれます。ほかのハイライトは黄色として取り込まれ、{ -brand-name }で設定した色はそのまま残り、Kindleには色が送られません。
 kindle-lacks-classic-highlights = Kindleファームウェア1～4の注釈ファイルには、記録を追加する方法の公開された説明がありません。また、ファイルが壊れるとKindle自身のメモが失われます。
 kindle-lacks-classic-words = Kindleファームウェア1～4には単語帳機能がありません。
+kindle-lacks-early-words = 5.4.2より前のKindleファームウェアには単語帳機能がありません。
 kindle-lacks-unknown = このKindleではまだ本が開かれていないため、{ -brand-name }はKindleがどのファイルを保存するかを判断できません。
 kindle-lacks-modern-highlights = Kindleファームウェア5がMOBIの本で使う位置には、公開された説明がありません。また、Kindleは自身の注釈をAmazonに送信します。
 kindle-lacks-modern-words = Kindleの単語帳には、単語を追加する方法の公開された説明がありません。

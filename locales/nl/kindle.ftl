@@ -17,6 +17,7 @@ kindle-lacks-colours = Markeringen van een Kindle hebben geen kleur die { -brand
 kindle-lacks-modern-colours = Een Kindle bewaart de kleur van een markering vanaf software 5.18.1. Gele, roze, blauwe en groene markeringen worden met hun kleur overgenomen. Andere markeringen worden als geel overgenomen, een kleur die in { -brand-name } is ingesteld, blijft behouden, en er gaat geen kleur naar de Kindle.
 kindle-lacks-classic-highlights = Voor het annotatiebestand van Kindle-firmware 1 tot en met 4 is niet openbaar beschreven hoe een item wordt toegevoegd, en bij een beschadigd bestand gaan de eigen notities van de Kindle verloren.
 kindle-lacks-classic-words = Kindle-firmware 1 tot en met 4 heeft geen Vocabulary Builder.
+kindle-lacks-early-words = Kindle-firmware ouder dan 5.4.2 heeft geen Vocabulary Builder.
 kindle-lacks-unknown = Deze Kindle heeft nog geen boek geopend, dus { -brand-name } kan niet zien welke bestanden hij bewaart.
 kindle-lacks-modern-highlights = De posities van Kindle-firmware 5 in MOBI-boeken zijn niet openbaar beschreven, en de Kindle stuurt de eigen annotaties naar Amazon.
 kindle-lacks-modern-words = Voor de Vocabulary Builder van de Kindle is niet openbaar beschreven hoe een woord wordt toegevoegd.

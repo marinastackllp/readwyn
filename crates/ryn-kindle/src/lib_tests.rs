@@ -99,6 +99,54 @@ fn a_kindle_of_firmware_5_is_modern_and_tells_its_firmware() {
 }
 
 #[test]
+fn a_kindle_of_firmware_before_5_4_2_lacks_my_words() {
+    let root = tempfile::tempdir().unwrap();
+    let mount = root.path().join("Kindle");
+    std::fs::create_dir_all(mount.join("documents/Dune.sdr")).unwrap();
+    std::fs::create_dir_all(mount.join("system")).unwrap();
+    let my_words = |lacks: &[UnavailableFeature]| -> Vec<String> {
+        lacks
+            .iter()
+            .filter(|u| u.feature == DeviceFeature::MyWords)
+            .map(|u| u.reason.clone())
+            .collect()
+    };
+    let words = ryn_text::text!("sync-carries-my-words");
+    for (version, lacks_words) in [
+        (None, true),
+        (Some("5.3.7.3"), true),
+        (Some("5.4"), true),
+        (Some("5.4.1"), true),
+        (Some("5.4.2"), false),
+        (Some("5.4.2.1"), false),
+        (Some("5.10"), false),
+        (Some("5.16.2.1.1"), false),
+    ] {
+        if let Some(version) = version {
+            let text = format!("Kindle {version} (1234567890)\n");
+            std::fs::write(mount.join("system/version.txt"), text).unwrap();
+        }
+        let device = KindleDevice::at(&mount).unwrap();
+        assert_eq!(device.generation, Generation::Modern);
+        let lacks = device.unavailable();
+        let reasons = my_words(&lacks);
+        assert_eq!(reasons.len(), usize::from(lacks_words), "{version:?}");
+        assert!(reasons.iter().all(|r| r.contains("5.4.2")), "{reasons:?}");
+        let lacks: Vec<DeviceFeature> = lacks.iter().map(|u| u.feature).collect();
+        let carries =
+            ryn_api::devices::direction_carries(ryn_api::SyncDirection::FromDevice, &lacks);
+        assert_eq!(carries.contains(&words), !lacks_words, "{version:?}");
+
+        let hidden = my_words(&device.unavailable_over_mtp(true, false));
+        assert_eq!(hidden, [text!("kindle-mtp-lacks-words")], "{version:?}");
+    }
+    std::fs::remove_file(mount.join("system/version.txt")).unwrap();
+    std::fs::create_dir_all(mount.join("system/vocabulary")).unwrap();
+    let device = KindleDevice::at(&mount).unwrap();
+    assert_eq!(my_words(&device.unavailable()), [""; 0]);
+}
+
+#[test]
 fn a_classic_kindle_lacks_what_firmware_1_to_4_cannot_do() {
     let (_root, device, _) = device();
     let missing: Vec<DeviceFeature> = device.unavailable().iter().map(|u| u.feature).collect();

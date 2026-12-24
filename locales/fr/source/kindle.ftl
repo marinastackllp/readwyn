@@ -17,6 +17,7 @@ kindle-lacks-colours = Kindle highlights have no colour that { -brand-name } can
 kindle-lacks-modern-colours = A Kindle keeps the colour of a highlight from software 5.18.1 on. Yellow, pink, blue, and green highlights come in with their colour. Other highlights come in as yellow, a colour set in { -brand-name } stays, and no colour goes to the Kindle.
 kindle-lacks-classic-highlights = The annotation file of Kindle firmware 1 to 4 has no public description of how to add a record, and a damaged file loses the Kindle's own notes.
 kindle-lacks-classic-words = Kindle firmware 1 to 4 has no Vocabulary Builder.
+kindle-lacks-early-words = Kindle firmware before 5.4.2 has no Vocabulary Builder.
 kindle-lacks-unknown = This Kindle has not opened a book yet, so { -brand-name } cannot tell which files it keeps.
 kindle-lacks-modern-highlights = The positions of Kindle firmware 5 in MOBI books have no public description, and the Kindle sends its own annotations to Amazon.
 kindle-lacks-modern-words = The Vocabulary Builder of the Kindle has no public description of how to add a word.

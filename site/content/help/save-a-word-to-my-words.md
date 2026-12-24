@@ -27,4 +27,4 @@ My Words is your list of words to learn. Save a word when you look it up, and fi
 
 My Words belongs to the app, not to one library: it holds the words of every library. If you remove a book or a library, its words stay in My Words, without a book.
 
-A sync with a Kobo also carries your words to and from the list of words of the Kobo. A Kindle with firmware 5 or later gives the words of its Vocabulary Builder to My Words.
+A sync with a Kobo also carries your words to and from the list of words of the Kobo. A Kindle with firmware 5.4.2 or later gives the words of its Vocabulary Builder to My Words.

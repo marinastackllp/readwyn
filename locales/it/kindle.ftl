@@ -17,6 +17,7 @@ kindle-lacks-colours = Le evidenziazioni del Kindle non hanno un colore che { -b
 kindle-lacks-modern-colours = Un Kindle conserva il colore di un’evidenziazione dalla versione 5.18.1 del software in poi. Le evidenziazioni gialle, rosa, blu e verdi arrivano con il loro colore. Le altre evidenziazioni arrivano in giallo, un colore impostato in { -brand-name } resta e nessun colore viene inviato al Kindle.
 kindle-lacks-classic-highlights = Il file delle annotazioni del firmware del Kindle dalla versione 1 alla 4 non ha una descrizione pubblica di come aggiungere una voce, e un file danneggiato perde le note del Kindle stesso.
 kindle-lacks-classic-words = Il firmware del Kindle dalla versione 1 alla 4 non ha il Costruttore di vocabolario.
+kindle-lacks-early-words = Il firmware del Kindle precedente alla versione 5.4.2 non ha il Costruttore di vocabolario.
 kindle-lacks-unknown = Questo Kindle non ha ancora aperto nessun libro, quindi { -brand-name } non può sapere quali file conserva.
 kindle-lacks-modern-highlights = Le posizioni del firmware 5 del Kindle nei libri MOBI non hanno una descrizione pubblica, e il Kindle invia le sue annotazioni ad Amazon.
 kindle-lacks-modern-words = Il Costruttore di vocabolario del Kindle non ha una descrizione pubblica di come aggiungere una parola.

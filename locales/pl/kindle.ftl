@@ -17,6 +17,7 @@ kindle-lacks-colours = Zakreślenia z czytnika Kindle nie mają koloru, który 
 kindle-lacks-modern-colours = Czytnik Kindle przechowuje kolor zakreślenia od oprogramowania w wersji 5.18.1. Zakreślenia żółte, różowe, niebieskie i zielone trafiają do aplikacji ze swoim kolorem. Pozostałe zakreślenia trafiają do aplikacji jako żółte, kolor ustawiony w aplikacji { -brand-name } zostaje, a żaden kolor nie trafia na czytnik Kindle.
 kindle-lacks-classic-highlights = Nie ma publicznego opisu tego, jak dodać wpis do pliku adnotacji czytnika Kindle z firmware w wersji od 1 do 4, a uszkodzony plik traci własne notatki czytnika Kindle.
 kindle-lacks-classic-words = Czytnik Kindle z firmware w wersji od 1 do 4 nie ma funkcji „Vocabulary Builder”.
+kindle-lacks-early-words = Czytnik Kindle z firmware w wersji starszej niż 5.4.2 nie ma funkcji „Vocabulary Builder”.
 kindle-lacks-unknown = Ten czytnik Kindle nie otworzył jeszcze żadnej książki, więc { -brand-name } nie może ustalić, które pliki przechowuje.
 kindle-lacks-modern-highlights = Nie ma publicznego opisu tego, jak firmware czytnika Kindle w wersji 5 zapisuje miejsca w książkach MOBI, a czytnik Kindle wysyła własne adnotacje do firmy Amazon.
 kindle-lacks-modern-words = Nie ma publicznego opisu tego, jak dodać słowo do funkcji „Vocabulary Builder” czytnika Kindle.

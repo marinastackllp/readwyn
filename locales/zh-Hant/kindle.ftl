@@ -17,6 +17,7 @@ kindle-lacks-colours = Kindle 的螢光標記沒有 { -brand-name } 能讀取的
 kindle-lacks-modern-colours = Kindle 從軟體 5.18.1 起會保留螢光標記的顏色。黃色、粉紅色、藍色和綠色的螢光標記匯入後會保留顏色。其他螢光標記匯入後為黃色，在 { -brand-name } 中設定的顏色會保留，而且不會有任何顏色傳送到 Kindle。
 kindle-lacks-classic-highlights = Kindle 韌體 1 到 4 的註記檔案沒有關於如何加入記錄的公開說明，而且損毀的檔案會遺失 Kindle 自己的筆記。
 kindle-lacks-classic-words = Kindle 韌體 1 到 4 沒有 Vocabulary Builder。
+kindle-lacks-early-words = 5.4.2 之前的 Kindle 韌體沒有 Vocabulary Builder。
 kindle-lacks-unknown = 這台 Kindle 還沒有打開過書籍，所以 { -brand-name } 無法判斷它保留哪些檔案。
 kindle-lacks-modern-highlights = Kindle 韌體 5 在 MOBI 書籍中的位置沒有公開說明，而且 Kindle 會將自己的註記傳送到 Amazon。
 kindle-lacks-modern-words = Kindle 的 Vocabulary Builder 沒有關於如何加入字詞的公開說明。

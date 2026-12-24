@@ -17,6 +17,7 @@ kindle-lacks-colours = Los resaltados de Kindle no tienen ningún color que { -b
 kindle-lacks-modern-colours = Un Kindle guarda el color de un resaltado a partir del software 5.18.1. Los resaltados amarillos, rosas, azules y verdes llegan con su color. Los demás resaltados llegan en amarillo, el color establecido en { -brand-name } se conserva y no se envía ningún color al Kindle.
 kindle-lacks-classic-highlights = El archivo de anotaciones del firmware 1 a 4 de Kindle no tiene una descripción pública de cómo agregar un registro, y un archivo dañado pierde las notas propias del Kindle.
 kindle-lacks-classic-words = El firmware 1 a 4 de Kindle no tiene Generador de vocabulario.
+kindle-lacks-early-words = El firmware de Kindle anterior al 5.4.2 no tiene Generador de vocabulario.
 kindle-lacks-unknown = Este Kindle aún no abrió ningún libro, así que { -brand-name } no puede saber qué archivos guarda.
 kindle-lacks-modern-highlights = Las posiciones del firmware 5 de Kindle en los libros MOBI no tienen una descripción pública, y el Kindle envía sus propias anotaciones a Amazon.
 kindle-lacks-modern-words = El Generador de vocabulario del Kindle no tiene una descripción pública de cómo agregar una palabra.

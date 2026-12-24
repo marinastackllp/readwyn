@@ -34,7 +34,7 @@ Bookmarks aren't read, on any Kindle. Colours depend on the firmware. From firmw
 
 ## Reviewing the sync
 
-On the Sync screen, the “Device → Readwyn” card says “Bring progress, highlights, notes and shelves from the Kindle into the library.” A Kindle with firmware 5 or later has My Words in that list in place of shelves. Below the sentence are a count of the changes and a button to review them.
+On the Sync screen, the “Device → Readwyn” card says “Bring progress, highlights, notes and shelves from the Kindle into the library.” A Kindle with firmware 5.4.2 or later has My Words in that list in place of shelves. Below the sentence are a count of the changes and a button to review them.
 
 Nothing is copied until you've looked at the list. The review sheet groups the changes by book: a new highlight is a row marked “Add · Highlight” with its text, and one that has a note is “Add · Note”. Untick a row and it stays behind. The button at the foot counts the ticked rows, for example “Apply 7 changes”, and a click on it does the copy. At the top is “Merge highlights, notes and words”, which is on by default. Leave it on, and the sync deletes no highlight. Turn it off, and the library's highlights of each synced book become exactly the Kindle's, so anything you [highlighted in the reader on the Mac](/blog/highlight-and-take-notes-in-epub-on-mac/) in those books would go. The review lists each deletion before you apply the sync.
 

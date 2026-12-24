@@ -596,6 +596,13 @@ impl KindleDevice {
             .map(str::to_owned)
     }
 
+    fn has_vocabulary_builder(&self) -> bool {
+        // Firmware 5.0 to 5.2 writes no version.
+        let version = self.firmware().unwrap_or_default();
+        let version: Vec<u32> = version.split('.').map_while(|p| p.parse().ok()).collect();
+        version.as_slice() >= [5, 4, 2].as_slice() || self.mount.join("system/vocabulary").exists()
+    }
+
     pub fn unavailable(&self) -> Vec<UnavailableFeature> {
         let item = |feature, reason: &str| UnavailableFeature {
             feature,
@@ -642,6 +649,12 @@ impl KindleDevice {
                     DeviceFeature::HighlightsToDevice,
                     text!("kindle-lacks-modern-highlights"),
                 ));
+                if !self.has_vocabulary_builder() {
+                    out.push(item(
+                        DeviceFeature::MyWords,
+                        text!("kindle-lacks-early-words"),
+                    ));
+                }
                 out.push(item(
                     DeviceFeature::MyWordsToDevice,
                     text!("kindle-lacks-modern-words"),
@@ -675,28 +688,16 @@ impl KindleDevice {
             out.retain(|u| u.feature != DeviceFeature::Model);
         }
         if !system_shown {
-            for u in &mut out {
-                if u.feature == DeviceFeature::Firmware {
-                    u.reason = text!("kindle-mtp-lacks-firmware").to_owned();
+            for (feature, reason) in [
+                (DeviceFeature::Firmware, text!("kindle-mtp-lacks-firmware")),
+                (DeviceFeature::MyWords, text!("kindle-mtp-lacks-words")),
+            ] {
+                let reason = reason.to_owned();
+                match out.iter_mut().find(|u| u.feature == feature) {
+                    Some(u) => u.reason = reason,
+                    None => out.push(UnavailableFeature { feature, reason }),
                 }
             }
-            if !out.iter().any(|u| u.feature == DeviceFeature::Firmware) {
-                out.push(UnavailableFeature {
-                    feature: DeviceFeature::Firmware,
-                    reason: text!("kindle-mtp-lacks-firmware").to_owned(),
-                });
-            }
-            let at = out
-                .iter()
-                .position(|u| u.feature == DeviceFeature::MyWordsToDevice)
-                .unwrap_or(out.len());
-            out.insert(
-                at,
-                UnavailableFeature {
-                    feature: DeviceFeature::MyWords,
-                    reason: text!("kindle-mtp-lacks-words").to_owned(),
-                },
-            );
         }
         out
     }

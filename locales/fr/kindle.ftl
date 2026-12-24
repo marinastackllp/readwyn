@@ -17,6 +17,7 @@ kindle-lacks-colours = Les surlignages Kindle n’ont aucune couleur que { -bran
 kindle-lacks-modern-colours = Une liseuse Kindle conserve la couleur d’un surlignage à partir du logiciel 5.18.1. Les surlignages jaunes, roses, bleus et verts sont importés avec leur couleur. Les autres surlignages sont importés en jaune, une couleur définie dans { -brand-name } reste, et aucune couleur n’est envoyée vers la liseuse Kindle.
 kindle-lacks-classic-highlights = Le fichier d’annotations des versions 1 à 4 du micrologiciel Kindle n’a aucune description publique de la façon d’ajouter un enregistrement, et un fichier endommagé fait perdre les notes enregistrées sur la liseuse.
 kindle-lacks-classic-words = Les versions 1 à 4 du micrologiciel Kindle n’ont pas de Générateur de vocabulaire.
+kindle-lacks-early-words = Les versions du micrologiciel Kindle antérieures à la 5.4.2 n’ont pas de Générateur de vocabulaire.
 kindle-lacks-unknown = Cette liseuse Kindle n’a encore ouvert aucun livre : { -brand-name } ne peut donc pas savoir quels fichiers elle conserve.
 kindle-lacks-modern-highlights = Les positions de la version 5 du micrologiciel Kindle dans les livres MOBI n’ont aucune description publique, et la liseuse envoie ses propres annotations à Amazon.
 kindle-lacks-modern-words = Le Générateur de vocabulaire des liseuses Kindle n’a aucune description publique de la façon d’ajouter un mot.
