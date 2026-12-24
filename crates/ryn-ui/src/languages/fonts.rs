@@ -173,7 +173,7 @@ fn set_fallbacks(state: &LanguagesState, cx: &mut App) {
     let sans = state.fallbacks(language, false, names_family);
     let serif = state.fallbacks(language, true, names_family);
     if set_family_fallbacks(sans, serif, cx) {
-        crate::shared::publish(crate::shared::Change::ScriptFonts, cx);
+        crate::shared::publish(crate::shared::Change::Languages, cx);
     }
 }
 

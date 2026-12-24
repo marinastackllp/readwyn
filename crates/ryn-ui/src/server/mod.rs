@@ -134,7 +134,7 @@ impl LibraryWindow {
             }
             Change::CurrentLibrary(_) => {}
             Change::NoteNotStored(why) => self.say(why.clone(), true, cx),
-            Change::ScriptFonts => {
+            Change::Languages => {
                 self.load_languages(cx);
                 if let Some(reader) = &self.reader {
                     reader.update(cx, |reader, cx| reader.load_script_fonts(cx));

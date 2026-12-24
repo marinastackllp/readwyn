@@ -337,3 +337,84 @@ fn space_presses_not_now_in_the_offer_of_the_reader_and_keeps_the_page() {
     assert_eq!(read_reader(&view, vcx, |r| r.model.place.spread), spread);
     assert!(find_node(vcx, Role::Dialog, "This book is in Japanese").is_none());
 }
+
+struct TamilFont {
+    chosen: Mutex<Option<String>>,
+    ready: Mutex<bool>,
+}
+
+impl PartialBackend for TamilFont {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(vec![library("home", "Home")])
+    }
+    fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
+        Ok(Vec::new())
+    }
+    fn device_options(&self) -> ApiResult<DeviceOptions> {
+        Ok(DeviceOptions::default())
+    }
+    fn language_setting(&self) -> ApiResult<LanguageSetting> {
+        Ok(LanguageSetting {
+            chosen: self.chosen.lock().unwrap().clone(),
+            system: vec!["ta-IN".to_owned()],
+            offers_closed: vec![],
+        })
+    }
+    fn set_language(&self, language: Option<&str>) -> ApiResult<()> {
+        *self.chosen.lock().unwrap() = language.map(str::to_owned);
+        Ok(())
+    }
+    fn script_fonts(&self) -> ApiResult<Vec<ScriptFont>> {
+        let mut fonts = script_fonts(false);
+        for font in fonts.iter_mut().filter(|f| f.script == Script::Tamil) {
+            font.ready = *self.ready.lock().unwrap();
+            font.families = vec!["Noto Sans Tamil".to_owned()];
+        }
+        Ok(fonts)
+    }
+    fn remove_script_font(&self, _: Script) -> ApiResult<()> {
+        *self.ready.lock().unwrap() = false;
+        Ok(())
+    }
+}
+
+fn choose(vcx: &mut VisualTestContext, language: &str) {
+    let nodes = tree(vcx);
+    let (id, _) = find_with_id(&nodes, Role::RadioButton, language).expect("the language");
+    a11y_press(vcx, id);
+    settle(vcx);
+}
+
+#[test]
+fn the_offer_of_the_library_follows_the_language_and_the_font_of_settings() {
+    let _turn = in_english_for_tamil();
+    let mut cx = TestAppContext::single();
+    ryn_ui::library3d::draw_no_scene();
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let backend = Arc::new(TamilFont {
+        chosen: Mutex::new(None),
+        ready: Mutex::new(true),
+    });
+    let shared = backend.clone();
+    let library = cx.add_window(move |window, cx| ryn_ui::LibraryWindow::new(shared, window, cx));
+    let (_settings, vcx) = cx
+        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Language, window, cx));
+    vcx.simulate_resize(size(px(880.), px(1400.)));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    let offer = |vcx: &mut VisualTestContext| {
+        let offer = library.read_with(vcx, |v, _| v.state.languages.offer("en", "ta"));
+        offer.expect("the library").map(|offer| offer.step)
+    };
+    assert_eq!(offer(vcx), Some(OfferStep::Ready));
+    choose(vcx, "English");
+    assert_eq!(offer(vcx), None, "the user chose a language");
+    choose(vcx, "Same as the");
+    assert_eq!(offer(vcx), Some(OfferStep::Ready));
+    press_button(vcx, "Remove");
+    settle(vcx);
+    assert_eq!(offer(vcx), Some(OfferStep::Offer), "the font is gone");
+}

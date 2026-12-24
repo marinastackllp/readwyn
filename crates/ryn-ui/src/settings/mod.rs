@@ -705,8 +705,8 @@ impl SettingsWindow {
                 self.load_server_status(cx);
             }
             Change::ImportCalibre | Change::OpenLibrary(_) | Change::NoteNotStored(_) => {}
-            Change::ScriptFonts if self.tab == Tab::Language => self.load_languages(cx),
-            Change::ScriptFonts => {}
+            Change::Languages if self.tab == Tab::Language => self.load_languages(cx),
+            Change::Languages => {}
             Change::Library3d(settings) => {
                 self.state.apply_library3d(settings.clone());
                 cx.notify();

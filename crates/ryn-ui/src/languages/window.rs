@@ -1,4 +1,5 @@
 use super::fonts;
+use crate::shared::{Change, publish};
 use crate::window::prelude::*;
 use ryn_api::Script;
 use ryn_view::languages::actions;
@@ -24,7 +25,7 @@ impl LibraryWindow {
             None,
             cx,
             move |backend| actions::download(backend, script),
-            |view, (), cx| view.load_languages(cx),
+            |_, (), cx| publish(Change::Languages, cx),
         );
     }
 
@@ -35,7 +36,7 @@ impl LibraryWindow {
             None,
             cx,
             move |backend| actions::close_offer(backend, &language),
-            |_, (), _| {},
+            |_, (), cx| publish(Change::Languages, cx),
         );
     }
 
