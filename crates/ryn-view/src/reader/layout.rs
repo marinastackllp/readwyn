@@ -1201,6 +1201,16 @@ fn leading(block: &TextBlock, config: &LayoutConfig) -> f32 {
     }
 }
 
+fn indent_and_least_line(block: &TextBlock, width: f32, font_size: f32) -> (f32, f32) {
+    // An indent never pushes the text out of its column. A box as wide as its text fits each line
+    // with its indent, so 1 em is enough: the deep steps of a shaped poem keep their indents.
+    let ems = if block.shrink.is_some() { 1.0 } else { 4.0 };
+    let least = (font_size * font_scale(block.scale) * ems)
+        .min(width)
+        .max(0.0);
+    ((block.margin_left * font_size).min(width - least), least)
+}
+
 fn layout_lines(
     block: &TextBlock,
     left: f32,
@@ -1230,11 +1240,7 @@ fn layout_lines(
             _ => None,
         })
         .collect();
-    // An indent never pushes the text out of its column. A box as wide as its text fits each line
-    // with its indent, so 1 em is enough: the deep steps of a shaped poem keep their indents.
-    let room = if block.shrink.is_some() { 1.0 } else { 4.0 };
-    let least = (em * room).min(width).max(0.0);
-    let indent = (block.margin_left * config.font_size).min(width - least);
+    let (indent, least) = indent_and_least_line(block, width, config.font_size);
     let indent_left = left + indent;
     let available = width - indent;
     let fits = available + FIT_SLACK;
@@ -1900,6 +1906,24 @@ pub fn fit_column(
     (left + shift, used)
 }
 
+/// `None` if the text of the block has no room between the edges of the floats.
+fn column_beside(
+    block: &TextBlock,
+    (left, width): (f32, f32),
+    (start, end): (f32, f32),
+    font_size: f32,
+) -> Option<(f32, f32)> {
+    let least = (font_size * 4.0).min(width);
+    let indent = (block.margin_left * font_size).max(0.0);
+    let beside = left + (start - left - indent).max(0.0);
+    let room = (left + width).min(end) - beside;
+    if room + FIT_SLACK < least {
+        return None;
+    }
+    let (shown, _) = indent_and_least_line(block, room, font_size);
+    (beside + shown.max(0.0) + FIT_SLACK >= start).then_some((beside, room))
+}
+
 fn shrink_groups(chapter: &RenderChapter) -> HashMap<u32, (Vec<TextBlock>, Option<f32>)> {
     let mut groups: HashMap<u32, (Vec<TextBlock>, Option<f32>)> = HashMap::new();
     for block in &chapter.blocks {
@@ -1983,19 +2007,17 @@ fn place_block_with(
                 Some(widest) => fit_column(text, 0.0, config.width, em, widest),
                 None => block_column(text, 0.0, config.width, em),
             };
-            let beside = pager.float.take().filter(|f| f.page == pager.page_number());
+            let mut beside = pager.float.take().filter(|f| f.page == pager.page_number());
             if let Some(float) = beside {
-                let least = (em * 4.0).min(width);
-                match float.side {
-                    BlockPlace::End => {
-                        let reach = (left + width) - (config.width - float.room);
-                        width = (width - reach.max(0.0)).max(least);
-                    }
-                    _ => {
-                        let indent = left + (text.margin_left * config.font_size).max(0.0);
-                        let reach = (float.room - indent).max(0.0).min(width - least);
-                        left += reach;
-                        width -= reach;
+                let edges = match float.side {
+                    BlockPlace::End => (0.0, config.width - float.room),
+                    _ => (float.room, config.width),
+                };
+                match column_beside(text, (left, width), edges, em) {
+                    Some(column) => (left, width) = column,
+                    None => {
+                        pager.y = pager.y.max(float.bottom);
+                        beside = None;
                     }
                 }
             }
