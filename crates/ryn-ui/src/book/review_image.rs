@@ -74,20 +74,19 @@ fn fit_review(
             lines: wrap(review, size, width, max_lines),
         }
     };
-    let short = at(kind.max * SHORT_SCALE, &mut *wrap, usize::MAX);
+    let short = at(kind.max * SHORT_SCALE, &mut *wrap, SHORT_LINES + 1);
     if short.lines.len() <= SHORT_LINES && short.lines.len() as f32 * short.line_height <= height {
         return short;
     }
     let mut size = kind.max;
     loop {
-        let fit = at(size, &mut *wrap, usize::MAX);
-        if fit.lines.len() as f32 * fit.line_height <= height {
+        let most = (height / (size * kind.leading).round()).floor() as usize;
+        let fit = at(size, &mut *wrap, most + 1);
+        if fit.lines.len() <= most {
             return fit;
         }
         if size - SIZE_STEP < kind.min {
-            let line_height = fit.line_height;
-            let most = ((height / line_height).floor() as usize).max(1);
-            return at(size, &mut *wrap, most);
+            return at(size, &mut *wrap, most.max(1));
         }
         size -= SIZE_STEP;
     }

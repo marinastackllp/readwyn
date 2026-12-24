@@ -122,6 +122,26 @@ fn a_long_review_ends_with_an_ellipsis_at_the_smallest_size() {
 }
 
 #[test]
+fn a_very_long_review_fits_without_a_measure_of_the_text_that_does_not_show() {
+    let text = "word ".repeat(10_000);
+    let mut measured = 0;
+    let fit = fit_review(
+        text.trim(),
+        300.,
+        100.,
+        KIND,
+        &mut |text, size, width, max| {
+            crate::fit::fit_lines(text, width, max, &mut |line| {
+                measured += line.len();
+                line.chars().count() as f32 * size / 2.
+            })
+        },
+    );
+    assert_eq!((fit.size, fit.lines.len()), (15., 4));
+    assert!(measured < 10 * text.len(), "{measured} bytes");
+}
+
+#[test]
 fn each_shape_paints_at_twice_its_size_with_round_corners() {
     #[cfg(target_os = "macos")]
     crate::fonts::register_with_core_text();

@@ -24,6 +24,20 @@ pub fn fit_lines(
     fit_lines_indented(text, width, 0., max_lines, measure)
 }
 
+/// A measure of all of a long text for each of its lines takes minutes. The head is twice as wide
+/// as the line, so that no break of the line depends on the end of the head.
+fn head_of<'a>(text: &'a str, width: f32, measure: &mut dyn FnMut(&str) -> f32) -> (&'a str, f32) {
+    let mut len = 64;
+    loop {
+        let head = &text[..text.ceil_char_boundary(len)];
+        let head_width = measure(head);
+        if head.len() == text.len() || head_width > 2. * width {
+            return (head, head_width);
+        }
+        len *= 2;
+    }
+}
+
 pub fn fit_lines_indented(
     text: &str,
     width: f32,
@@ -34,19 +48,21 @@ pub fn fit_lines_indented(
     let text = text.replace(line_break::separates_paragraphs, " ");
     let max_lines = max_lines.max(1);
     let room = |line: usize| if line == 0 { width - indent } else { width };
-    if measure(&text) <= room(0) {
+    let (head, head_width) = head_of(&text, room(0), measure);
+    if head.len() == text.len() && head_width <= room(0) {
         return vec![text];
     }
     let mut lines = Vec::new();
     let mut rest = text.trim_start();
     while !rest.is_empty() {
         let width = room(lines.len());
-        if measure(rest) <= width {
+        let (head, head_width) = head_of(rest, width, measure);
+        if head.len() == rest.len() && head_width <= width {
             lines.push(rest.to_owned());
             return lines;
         }
         if max_lines == 1 {
-            lines.push(cut(rest, width, measure));
+            lines.push(cut(head, width, measure));
             return lines;
         }
         // The word goes to the next line whole, as a browser breaks after an inline icon.
@@ -60,7 +76,7 @@ pub fn fit_lines_indented(
                 continue;
             }
         }
-        let end = wrap_end(rest, &mut |end| measure(rest[..end].trim_end()) <= width);
+        let end = wrap_end(head, &mut |end| measure(head[..end].trim_end()) <= width);
         if lines.len() + 1 == max_lines {
             // The last of several lines ends after its last whole word, as `-webkit-line-clamp`
             // does.
@@ -86,7 +102,7 @@ fn keep_company(rest: &str, end: usize, next: f32, measure: &mut dyn FnMut(&str)
     let after = &rest[end..];
     if rest[..end].ends_with(char::is_whitespace)
         || after.starts_with(char::is_whitespace)
-        || after.graphemes(true).count() != 1
+        || after.graphemes(true).take(2).count() != 1
     {
         return end;
     }
