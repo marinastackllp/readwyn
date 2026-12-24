@@ -41,8 +41,19 @@ pub(crate) struct StoryDesk {
     pressed: Option<Instant>,
     music: Option<StoryMusic>,
     pill_hovered: bool,
+    pill_focused: bool,
     pill_open: f32,
     music_time: Duration,
+}
+
+impl StoryDesk {
+    fn pill_target(&self) -> f32 {
+        if self.pill_hovered || self.pill_focused {
+            1.0
+        } else {
+            0.0
+        }
+    }
 }
 
 struct StoryMotion {
@@ -677,7 +688,7 @@ impl LibraryWindow {
         if bars {
             desk.music_time = desk.music_time.saturating_add(elapsed);
         }
-        let target = if desk.pill_hovered { 1.0 } else { 0.0 };
+        let target = desk.pill_target();
         let pill = desk.pill_open != target;
         if pill {
             let step = elapsed.as_secs_f32() / PILL_TIME.as_secs_f32();
@@ -696,10 +707,19 @@ impl LibraryWindow {
     }
 
     fn hover_story_pill(&mut self, hovered: bool, cx: &mut Context<Self>) {
+        self.desk.story.pill_hovered = hovered;
+        self.move_story_pill(cx);
+    }
+
+    fn focus_story_pill(&mut self, focused: bool, cx: &mut Context<Self>) {
+        self.desk.story.pill_focused = focused;
+        self.move_story_pill(cx);
+    }
+
+    fn move_story_pill(&mut self, cx: &mut Context<Self>) {
         let desk = &mut self.desk.story;
-        desk.pill_hovered = hovered;
         if crate::a11y::less_motion(cx) {
-            desk.pill_open = if hovered { 1.0 } else { 0.0 };
+            desk.pill_open = desk.pill_target();
         }
         cx.notify();
     }
@@ -1121,7 +1141,9 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let ink = c(look(t, view::on_accent(story.index, card)).ink);
-        let control = move |id: &'static str, glyph: Icon, name: &'static str, tip, key| {
+        let desk = &self.desk.story;
+        let open = ryn_view::reader::turn::ease(desk.pill_open);
+        let control = move |id: &'static str, glyph, name: &'static str, tip, key| {
             div()
                 .id(id)
                 .debug_selector(move || id.into())
@@ -1135,14 +1157,16 @@ impl LibraryWindow {
                 .cursor_pointer()
                 .hover(move |s| s.bg(ink.opacity(0.14)))
                 .tooltip(move |_, cx| cx.new(|_| ui::Tooltip(SharedString::from(tip))).into())
-                .child(icon(glyph, 16., ink))
+                .child(glyph)
         };
+        let play_icon = |glyph| icon(glyph, 16., ink);
+        let music_icon = |glyph| icon(glyph, 16., ink.opacity(open));
         let playing = story.play.playing;
         let muted = theme::appearance(cx).story_muted;
         let play = if playing {
             control(
                 "story-play",
-                Icon::Pause,
+                play_icon(Icon::Pause),
                 ryn_text::text!("stats-story-pause"),
                 ryn_text::text!("stats-story-pause-tip"),
                 ryn_text::text!("stats-story-key-play"),
@@ -1150,7 +1174,7 @@ impl LibraryWindow {
         } else {
             control(
                 "story-play",
-                Icon::Play,
+                play_icon(Icon::Play),
                 ryn_text::text!("stats-story-play"),
                 ryn_text::text!("stats-story-play-tip"),
                 ryn_text::text!("stats-story-key-play"),
@@ -1159,7 +1183,7 @@ impl LibraryWindow {
         let music = if muted {
             control(
                 "story-music",
-                Icon::SoundOff,
+                music_icon(Icon::SoundOff),
                 ryn_text::text!("stats-story-unmute"),
                 ryn_text::text!("stats-story-unmute-tip"),
                 ryn_text::text!("stats-story-key-mute"),
@@ -1167,7 +1191,7 @@ impl LibraryWindow {
         } else {
             control(
                 "story-music",
-                Icon::Sound,
+                music_icon(Icon::Sound),
                 ryn_text::text!("stats-story-mute"),
                 ryn_text::text!("stats-story-mute-tip"),
                 ryn_text::text!("stats-story-key-mute"),
@@ -1175,9 +1199,14 @@ impl LibraryWindow {
         };
         let music = music
             .size(px(PILL_MUTE))
+            // The closed pill must hold it: a screen reader presses no control that is clipped.
+            .absolute()
+            .top(px((CONTROL - PILL_MUTE) / 2.))
+            .right(px(PILL_PAD_RIGHT))
+            .on_focus_within(cx.listener(|this, focused: &bool, window, cx| {
+                this.focus_story_pill(*focused && window.focus_visible(), cx)
+            }))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_story_music(cx)));
-        let desk = &self.desk.story;
-        let open = ryn_view::reader::turn::ease(desk.pill_open);
         let sounds = story.music(muted) == view::Music::Plays;
         let family = t.text.body.family;
         let song_w = ui::text_width(
@@ -1209,6 +1238,7 @@ impl LibraryWindow {
                 gpui::Role::Group,
                 ryn_text::text!("stats-story-song-spoken"),
             ))
+            .relative()
             .h(px(CONTROL))
             .flex_none()
             .w(px(PILL_CLOSED + (open_w - PILL_CLOSED) * open))
@@ -1226,30 +1256,37 @@ impl LibraryWindow {
             .child(pill_mark(ink, sounds, muted, open, desk.music_time))
             .child(
                 div()
-                    .debug_selector(|| "story-song".into())
-                    .a11y_hidden()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(SONG_DOT_GAP))
-                    .whitespace_nowrap()
-                    .text_size(px(SONG_SIZE))
-                    .line_height(px(16.))
-                    .text_color(ink)
-                    .opacity(open)
+                    .flex_1()
+                    .min_w_0()
+                    .mr(px(PILL_GAP + PILL_MUTE))
+                    .overflow_hidden()
                     .child(
                         div()
-                            .font_weight(FontWeight(600.))
-                            .child(ryn_text::text!("stats-story-song-title")),
-                    )
-                    .child(div().size(px(SONG_DOT)).rounded_full().bg(ink.opacity(0.7)))
-                    .child(
-                        div()
-                            .text_color(ink.opacity(0.85))
-                            .child(ryn_text::text!("stats-story-song-artist")),
+                            .debug_selector(|| "story-song".into())
+                            .a11y_hidden()
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap(px(SONG_DOT_GAP))
+                            .whitespace_nowrap()
+                            .text_size(px(SONG_SIZE))
+                            .line_height(px(16.))
+                            .text_color(ink)
+                            .opacity(open)
+                            .child(
+                                div()
+                                    .font_weight(FontWeight(600.))
+                                    .child(ryn_text::text!("stats-story-song-title")),
+                            )
+                            .child(div().size(px(SONG_DOT)).rounded_full().bg(ink.opacity(0.7)))
+                            .child(
+                                div()
+                                    .text_color(ink.opacity(0.85))
+                                    .child(ryn_text::text!("stats-story-song-artist")),
+                            ),
                     ),
             )
-            .child(music.flex_none());
+            .child(music);
         div()
             .absolute()
             .top(px(CONTROLS_TOP))

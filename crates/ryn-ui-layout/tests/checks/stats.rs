@@ -2306,6 +2306,57 @@ fn a_book_file_that_opens_over_the_story_ends_the_story_and_its_music() {
 }
 
 #[test]
+fn a_screen_reader_and_the_keyboard_reach_the_button_in_the_closed_music_pill() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
+    settle(vcx);
+    let muted = |vcx: &mut VisualTestContext| {
+        view.update(vcx, |_, cx| ryn_ui::theme::appearance(cx).story_muted)
+    };
+    assert_eq!(f(bounds(vcx, "story-pill").size.width), 36., "closed");
+    press_button(vcx, "Mute the music");
+    assert!(muted(vcx), "a press of the screen reader mutes the music");
+
+    let card = bounds(vcx, "story-card-body");
+    vcx.simulate_mouse_move(card.center(), None, gpui::Modifiers::none());
+    settle(vcx);
+    wait(vcx, 400);
+    assert_eq!(f(bounds(vcx, "story-pill").size.width), 36., "closed again");
+    press_button(vcx, "Turn on the music");
+    assert!(!muted(vcx), "a press of the screen reader turns it on");
+
+    vcx.simulate_mouse_move(card.center(), None, gpui::Modifiers::none());
+    settle(vcx);
+    wait(vcx, 400);
+    assert!(
+        move_to(vcx, "tab", 12, |role, n| role == Role::Button
+            && n == "Mute the music"),
+        "Tab reaches the button: {:?}",
+        focused(vcx)
+    );
+    wait(vcx, 400);
+    let pill = bounds(vcx, "story-pill");
+    let music = bounds(vcx, "story-music");
+    assert!(
+        f(pill.size.width) > 100.,
+        "the focus opens the pill: {pill:?}"
+    );
+    assert!(
+        music.left() >= pill.left() && music.right() <= pill.right(),
+        "{music:?} in {pill:?}"
+    );
+    press(vcx, "tab");
+    wait(vcx, 400);
+    assert_eq!(
+        f(bounds(vcx, "story-pill").size.width),
+        36.,
+        "the pill closes as the focus leaves it"
+    );
+}
+
+#[test]
 fn a_full_row_of_finished_books_ends_at_the_edge() {
     for width in [1280., 1281., 1300., 1337.] {
         let mut cx = TestAppContext::single();
