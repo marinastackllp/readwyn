@@ -9,7 +9,7 @@ use ryn_store::{SmartSql, StoredWord};
 use super::*;
 
 pub struct TestStatsHost {
-    host: TestHost,
+    pub host: TestHost,
     fields: StatsFields,
     thumbs: covers::KnownThumbs,
     libraries: Mutex<Vec<LibraryInfo>>,

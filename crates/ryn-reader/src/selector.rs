@@ -1,7 +1,7 @@
 //! The reader reads a chapter from its start to its end, so a selector that looks ahead
 //! (`:last-child`, `:only-child`, `:empty`) is skipped.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 /// The most earlier siblings that a match of `+` and `~` sees.
 pub const MAX_SIBLINGS: usize = 32;
@@ -71,7 +71,7 @@ struct Node {
     element: Element,
     children: VecDeque<Element>,
     count: u32,
-    tags: Vec<(String, u32)>,
+    tags: HashMap<String, u32>,
     keys_at: usize,
 }
 
@@ -118,11 +118,11 @@ impl Ancestry {
         parent.count = parent.count.saturating_add(1);
         let type_index = if !self.types {
             0
-        } else if let Some((_, of_tag)) = parent.tags.iter_mut().find(|(t, _)| t == tag) {
+        } else if let Some(of_tag) = parent.tags.get_mut(tag) {
             *of_tag = of_tag.saturating_add(1);
             *of_tag
         } else {
-            parent.tags.push((tag.to_owned(), 1));
+            parent.tags.insert(tag.to_owned(), 1);
             1
         };
         let index = parent.count;
@@ -208,7 +208,8 @@ impl Ancestry {
         }
         if self.spare.len() < MAX_SPARE {
             node.children.clear();
-            node.tags.clear();
+            // `clear` takes the time of the capacity, which one element can make very large.
+            node.tags = HashMap::new();
             node.count = 0;
             self.spare.push(node);
         }

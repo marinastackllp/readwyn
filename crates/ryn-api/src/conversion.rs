@@ -46,6 +46,9 @@ pub enum ConversionNote {
     ImageLeftOut {
         page: u32,
     },
+    ImageMaskLeftOut {
+        page: u32,
+    },
     ImagesOverLimit {
         count: u32,
     },
@@ -76,6 +79,9 @@ impl ConversionNote {
             }
             ConversionNote::ImageLeftOut { page } => {
                 ryn_text::text!("conversion-note-image-left-out", page = *page)
+            }
+            ConversionNote::ImageMaskLeftOut { page } => {
+                ryn_text::text!("conversion-note-image-mask-left-out", page = *page)
             }
             ConversionNote::ImagesOverLimit { count } => {
                 ryn_text::text!("conversion-note-images-over-limit", count = *count)

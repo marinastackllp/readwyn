@@ -280,6 +280,58 @@ fn stats_counts_again_for_another_library() {
 }
 
 #[test]
+fn a_failed_count_of_another_library_shows_no_figures() {
+    let mut cx = TestAppContext::single();
+    let fake = stats_fake();
+    let fails = fake.stats_fail.clone();
+    let (view, vcx) = open_stats_of(&mut cx, fake, 800.);
+    let figures = |vcx: &mut VisualTestContext| said(vcx).iter().any(|s| s.contains("hours read"));
+    assert!(figures(vcx));
+    *fails.lock().unwrap() = true;
+    update(&view, vcx, |v, _, cx| {
+        v.select_library(LibraryId("kids".into()), cx)
+    });
+    settle(vcx);
+    assert!(!figures(vcx), "{:?}", said(vcx));
+    assert!(view.read_with(vcx, |v, _| v.state.notices.message.is_some()));
+}
+
+#[test]
+fn a_control_that_goes_with_the_figures_gives_the_focus_to_the_range() {
+    for (start, after) in [
+        ("Previous month", "Month"),
+        ("1. Frank Herbert", "Month"),
+        ("2025 in books", "Month"),
+        ("Notebook", "Notebook"),
+    ] {
+        let mut cx = TestAppContext::single();
+        let fake = stats_fake();
+        let fails = fake.stats_fail.clone();
+        let (view, vcx) = open_stats_of(&mut cx, fake, 800.);
+        assert!(tab_to(vcx, start, 80), "Tab reaches {start}");
+        *fails.lock().unwrap() = true;
+        press(vcx, &shortcut("cmd-2"));
+        settle(vcx);
+        assert!(view.read_with(vcx, |v, _| v.state.stats.stats.is_none()));
+        let now = focused(vcx).map(|(_, n)| n).unwrap_or_default();
+        assert!(now.starts_with(after), "{start}: {now}");
+    }
+}
+
+#[test]
+fn a_click_on_a_blank_part_of_stats_leaves_the_focus_on_the_window() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_stats_of(&mut cx, stats_fake(), 800.);
+    click_on(vcx, "stats-time");
+    vcx.dispatch_action(ryn_ui::menus::GoHealth);
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.state.screen == Screen::Health));
+    press(vcx, &shortcut("cmd-2"));
+    let current = view.read_with(vcx, |v, _| v.state.library.current.clone());
+    assert_eq!(current, Some(LibraryId("kids".into())));
+}
+
+#[test]
 fn all_libraries_list_and_open_the_years_of_the_current_library() {
     let mut cx = TestAppContext::single();
     let fake = fake();

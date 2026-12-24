@@ -150,6 +150,35 @@ fn a_compaction_that_ended_asks_for_the_figures() {
     assert_eq!(state.jobs, vec![job(1, JobState::Running)]);
 }
 
+struct Away;
+
+impl ryn_api::PartialBackend for Away {
+    fn libraries(&self) -> ryn_api::ApiResult<Vec<LibraryInfo>> {
+        Ok(Vec::new())
+    }
+
+    fn jobs(&self) -> ryn_api::ApiResult<Vec<Job>> {
+        Err(ryn_api::ApiError::new(
+            ryn_api::ErrorKind::Network,
+            "Can't reach the Mac.",
+        ))
+    }
+}
+
+#[test]
+fn a_compaction_stays_known_while_the_other_device_is_away() {
+    use crate::settings::actions;
+    let running = vec![job(1, JobState::Running)];
+    let mut state = SettingsState {
+        jobs: running.clone(),
+        ..SettingsState::default()
+    };
+    assert_eq!(actions::load_jobs(&Away), Ok(None));
+    state.apply_libraries(actions::load_libraries(&Away).unwrap());
+    assert_eq!(state.jobs, running);
+    assert!(state.apply_jobs(vec![job(1, JobState::Done)]));
+}
+
 #[test]
 fn the_devices_give_the_new_port_once_and_the_new_pairing() {
     let mut state = SettingsState {

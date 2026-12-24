@@ -16,6 +16,7 @@ conversion-note-document-too-complex = { $document } is too complex: its text af
 conversion-note-book-too-complex = the book is too complex: the text of { $document } after the limit is left out
 conversion-note-links-left-out = some links of page { $page } were left out
 conversion-note-image-left-out = an image of page { $page } did not convert
+conversion-note-image-mask-left-out = an image of page { $page } shows parts that the PDF hides
 conversion-note-images-over-limit = { $count ->
     [one] { $count } image was over the limit and did not convert
    *[other] { $count } images were over the limit and did not convert

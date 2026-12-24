@@ -26,6 +26,13 @@ pub const MAX_JPEG_COEFFICIENT_BYTES: u64 = 256 * 1024 * 1024;
 /// picture is in memory.
 pub const MAX_SCALED_PIXELS: u64 = 256 * 1024 * 1024;
 
+/// The textures of the window on macOS and Windows, and of many graphics cards on Linux, have no
+/// larger side.
+pub const MAX_WINDOW_SIDE: u32 = 16_384;
+
+/// The smooth filter holds 16 bytes for each pixel between its two passes.
+const MAX_SMOOTH_PIXELS: u64 = 24 * 1024 * 1024;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Header {
     pub format: ImageFormat,
@@ -243,7 +250,7 @@ fn kept_by_window(kind: &[u8]) -> bool {
 
 /// Copies the chunks: a decode and an encode of each page of a comic would slow each turn of a
 /// page.
-pub fn png_for_window(bytes: &[u8]) -> Option<Vec<u8>> {
+fn png_for_window(bytes: &[u8]) -> Option<Vec<u8>> {
     if format_of(bytes) != Some(ImageFormat::Png) || png_keeps_little(bytes) {
         return None;
     }
@@ -273,6 +280,44 @@ pub fn png_for_window(bytes: &[u8]) -> Option<Vec<u8>> {
         at += whole.map_or(rest.len(), <[u8]>::len);
     }
     Some(out)
+}
+
+/// `None`: a picture over [`MAX_WINDOW_SIDE`] that does not decode within `max_pixels`.
+pub fn picture_for_window(bytes: Vec<u8>, max_pixels: u64) -> Option<Vec<u8>> {
+    match header(&bytes) {
+        Some(header) if header.width.max(header.height) > MAX_WINDOW_SIDE => {
+            caught(|| scaled_for_window(&bytes, header, max_pixels))
+        }
+        _ => Some(png_for_window(&bytes).unwrap_or(bytes)),
+    }
+}
+
+fn scaled_for_window(bytes: &[u8], header: Header, max_pixels: u64) -> Option<Vec<u8>> {
+    if header.pixels() > max_pixels {
+        return None;
+    }
+    let scale = f64::from(MAX_WINDOW_SIDE) / f64::from(header.width.max(header.height));
+    let side = |side: u32| ((f64::from(side) * scale).round() as u32).clamp(1, MAX_WINDOW_SIDE);
+    let (width, height) = (side(header.width), side(header.height));
+    let max_bytes = max_pixels.saturating_mul(4);
+    let picture = match header.format {
+        ImageFormat::Jpeg => match jpeg_scaled(bytes, width, height, max_pixels) {
+            Scaled::Image(image) => image,
+            Scaled::Refused => return None,
+            Scaled::Other => with_image(bytes, ImageFormat::Jpeg, max_bytes)?,
+        },
+        _ => decode_checked(bytes, header, max_bytes)?,
+    };
+    let between = u64::from(picture.width()) * u64::from(height);
+    let small = if between <= MAX_SMOOTH_PIXELS {
+        picture.resize_exact(width, height, FilterType::Triangle)
+    } else {
+        picture.thumbnail_exact(width, height)
+    };
+    drop(picture);
+    let mut png = Cursor::new(Vec::new());
+    small.write_to(&mut png, ImageFormat::Png).ok()?;
+    Some(png.into_inner())
 }
 
 /// A decoder can panic on a crafted file.

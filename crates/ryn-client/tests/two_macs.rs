@@ -3155,6 +3155,33 @@ fn an_import_of_this_mac_stays_a_job_of_the_app_while_another_mac_shows() {
 }
 
 #[test]
+fn the_jobs_of_the_other_mac_are_an_error_and_not_an_empty_list_while_it_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let relay = Relay::before(&a);
+    let code = a.client.new_pairing_code(Level::Admin).unwrap();
+    b.client.connect_to(&relay.address).unwrap();
+    b.client.pair_with_code(&code.code).unwrap();
+    let root = a.paths.home.join("Calibre Library");
+    ryn_fixtures::calibre::write_standard_library(&root);
+    a.server.core().hold_jobs(true);
+    let into = ImportInto::NewLibrary("Books".into());
+    let job = a.client.start_import(None, &into, &[]).unwrap();
+    let shown = || b.client.jobs().map(|jobs| jobs[0].state);
+    assert_eq!(shown().unwrap(), JobState::Running);
+
+    relay.lose_answers();
+    let away = b.client.jobs().unwrap_err();
+    assert_eq!(away.kind, ErrorKind::Network, "{away:?}");
+    a.server.core().hold_jobs(false);
+    finished(&a.client, job.id);
+
+    relay.open();
+    b.client.check_connection().unwrap();
+    assert_eq!(shown().unwrap(), JobState::Done);
+}
+
+#[test]
 fn readwyn_server_cannot_turn_on_while_another_mac_shows() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");

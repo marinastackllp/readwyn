@@ -109,7 +109,11 @@ pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal
         load: system_fonts,
         any_face: false,
     };
-    check_svg_with(bytes, max_pixels, fonts)
+    let (width, height) = check_svg_with(bytes, max_pixels, fonts)?;
+    if width.max(height) > crate::raster::MAX_WINDOW_SIDE {
+        return Err(SvgRefusal::TooLarge { width, height });
+    }
+    Ok((width, height))
 }
 
 fn check_svg_with(bytes: &[u8], max_pixels: u64, fonts: Fonts) -> Result<(u32, u32), SvgRefusal> {
@@ -292,7 +296,8 @@ pub fn shrink_svg(bytes: &[u8], max_pixels: u64) -> Result<(Vec<u8>, (u32, u32))
     // `fit` has a margin for rounding.
     let scale = f64::from(SVG_SCALE);
     let (old_width, old_height) = (width / scale, height / scale);
-    let fit = (max_pixels as f64 / (width * height)).sqrt() * 0.99;
+    let side = f64::from(crate::raster::MAX_WINDOW_SIDE) / width.max(height);
+    let fit = (max_pixels as f64 / (width * height)).sqrt().min(side) * 0.99;
     let new_width = (old_width * fit).max(1.0);
     let new_height = (old_height * fit).max(1.0);
     let mut cut: Vec<std::ops::Range<usize>> = root
