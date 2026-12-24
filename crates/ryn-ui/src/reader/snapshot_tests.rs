@@ -255,6 +255,7 @@ fn a_picture_draws_in_its_rectangle_and_faintly_mirrored_on_the_back() {
                 height: 20.0,
             },
             offset: 0,
+            alt: None,
         }],
         ..Page::default()
     };

@@ -204,6 +204,44 @@ fn the_name_of_a_heading_has_no_hyphen_of_the_layout() {
     );
 }
 
+fn image_labels(chapter: &RenderChapter, height: f32) -> Vec<Vec<String>> {
+    let mut pages = parts(chapter, height);
+    for page in &mut pages {
+        page.retain(|part| part.starts_with("Image"));
+    }
+    pages
+}
+
+#[test]
+fn two_pictures_in_a_row_each_give_their_own_description() {
+    let plates = |first: Option<&str>, second: Option<&str>| {
+        chapter(vec![
+            RenderBlock::Text(paragraph("Before", 0)),
+            image(7, first),
+            image(7, second),
+            RenderBlock::Text(paragraph("After", 7)),
+        ])
+    };
+    let map = "Image Some(\"A map\")";
+    let lighthouse = "Image Some(\"A lighthouse\")";
+    let both = plates(Some("A map"), Some("A lighthouse"));
+    assert_eq!(image_labels(&both, 1000.0), [[map, lighthouse]]);
+    let pages: Vec<Vec<String>> = image_labels(&both, 30.0)
+        .into_iter()
+        .filter(|page| !page.is_empty())
+        .collect();
+    assert_eq!(pages, [[map], [lighthouse]]);
+    let after_ornament = plates(Some(""), Some("A lighthouse"));
+    assert_eq!(image_labels(&after_ornament, 1000.0), [[lighthouse]]);
+    let before_ornament = plates(Some("A map"), Some(""));
+    assert_eq!(image_labels(&before_ornament, 1000.0), [[map]]);
+    let after_undescribed = plates(None, Some("A lighthouse"));
+    assert_eq!(
+        image_labels(&after_undescribed, 1000.0),
+        [["Image None", lighthouse]]
+    );
+}
+
 #[test]
 fn only_the_visible_lines_are_parts() {
     let chapter = chapter(vec![

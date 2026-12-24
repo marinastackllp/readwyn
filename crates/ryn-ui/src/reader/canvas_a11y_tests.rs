@@ -385,6 +385,7 @@ fn a_page_of_pictures_says_them_in_its_line() {
                 height: 600.0,
             },
             offset: 0,
+            alt: None,
         }],
         rules: Vec::new(),
         start: 0,

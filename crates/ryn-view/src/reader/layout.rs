@@ -424,6 +424,7 @@ pub struct PlacedImage {
     pub path: PathBuf,
     pub rect: Rect,
     pub offset: u32,
+    pub alt: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -2121,6 +2122,7 @@ fn place_block_with(
                     height,
                 },
                 offset,
+                alt: image.alt.clone(),
             });
             pager.y += height;
             pager.after = em * 0.6;

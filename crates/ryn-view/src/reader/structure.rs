@@ -346,10 +346,7 @@ pub fn page_parts(
         .images
         .iter()
         .enumerate()
-        .filter(|(_, image)| {
-            let alt = image_alt(chapter, image.offset);
-            alt.is_none_or(|a| !a.trim().is_empty())
-        })
+        .filter(|(_, image)| image.alt.as_deref().is_none_or(|a| !a.trim().is_empty()))
         .peekable();
     let mut parts = Vec::new();
     let mut open: Vec<(Holder, usize)> = Vec::new();
@@ -361,7 +358,7 @@ pub fn page_parts(
             close_to(&mut parts, &mut open, 0);
             parts.push(PagePart::Image {
                 index: *i,
-                label: image_alt(chapter, image.offset).map(str::to_owned),
+                label: image.alt.clone(),
             });
             images.next();
         }
@@ -404,7 +401,7 @@ pub fn page_parts(
     for (i, image) in images {
         parts.push(PagePart::Image {
             index: i,
-            label: image_alt(chapter, image.offset).map(str::to_owned),
+            label: image.alt.clone(),
         });
     }
     for part in &mut parts {
@@ -413,13 +410,6 @@ pub fn page_parts(
         }
     }
     parts
-}
-
-fn image_alt(chapter: &RenderChapter, offset: u32) -> Option<&str> {
-    chapter.blocks.iter().find_map(|b| match b {
-        RenderBlock::Image(image) if image.offset == offset => image.alt.as_deref(),
-        _ => None,
-    })
 }
 
 #[derive(Debug, Clone, PartialEq)]
