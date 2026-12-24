@@ -272,7 +272,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         if let Some(library) = self.state.stats_book_library(library) {
-            // The books that are kept offline are of the library before, until its list comes.
+            // `offline` holds the books of the library before until the new list comes.
             self.select_library(library, cx);
         } else if self.state.book_away(book) {
             self.book_not_available(book, cx);
