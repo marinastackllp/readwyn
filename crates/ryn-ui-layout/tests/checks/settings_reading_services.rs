@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{TestAppContext, px, size};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
+use ryn_view::state::Screen;
 
 fn goodreads(connected: bool) -> ServiceInfo {
     ServiceInfo {
@@ -115,4 +116,79 @@ fn the_3d_library_starts_with_the_space_of_each_library() {
             .any(|b| b.starts_with("3D space of Home library")),
         "{names:?}"
     );
+}
+
+struct TakesKeys;
+
+impl PartialBackend for TakesKeys {
+    fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
+        Ok(vec![goodreads(false)])
+    }
+    fn begin_connect(&self, _: &str) -> ApiResult<AuthStart> {
+        Ok(AuthStart {
+            url: "https://example.org".into(),
+        })
+    }
+    fn set_service_key(&self, _: &str, _: &ServiceKey) -> ApiResult<()> {
+        Ok(())
+    }
+}
+
+fn open_services(cx: &mut TestAppContext) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let (view, vcx) = cx.add_window_view(|window, cx| {
+        SettingsWindow::new(Arc::new(TakesKeys), Tab::Services, window, cx)
+    });
+    vcx.simulate_resize(size(px(880.), px(900.)));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    (view, vcx)
+}
+
+fn save_another_key(view: &Entity<SettingsWindow>, vcx: &mut VisualTestContext) {
+    press_button(vcx, "Developer key…");
+    view.update(vcx, |v, cx| {
+        v.type_service_key("another key", "another secret", cx);
+        v.save_service_key(cx);
+    });
+    settle(vcx);
+}
+
+#[test]
+fn another_developer_key_ends_the_connection_that_waits_for_the_browser() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_services(&mut cx);
+    press_button(vcx, "Connect Goodreads…");
+    let names = buttons(vcx);
+    assert!(names.iter().any(|b| b == "Finish connecting"), "{names:?}");
+    save_another_key(&view, vcx);
+    let names = buttons(vcx);
+    assert!(names.iter().any(|b| b == "Connect Goodreads…"), "{names:?}");
+}
+
+#[test]
+fn another_developer_key_ends_the_connection_that_waits_in_sync() {
+    let mut cx = TestAppContext::single();
+    let mut settings_cx = cx.clone();
+    let mut fake = middlemarch();
+    fake.services = vec![goodreads(false)];
+    let (library, library_cx) = open_with(&mut cx, fake);
+    update(&library, library_cx, |v, _, cx| {
+        v.go(Screen::Sync, cx);
+        v.state.apply_connect_begun("goodreads".into());
+        cx.notify();
+    });
+    let names = buttons(library_cx);
+    let waits = "Finish connecting Goodreads";
+    assert!(names.iter().any(|b| b.starts_with(waits)), "{names:?}");
+
+    let (view, vcx) = open_services(&mut settings_cx);
+    save_another_key(&view, vcx);
+    settle(library_cx);
+    let names = buttons(library_cx);
+    let offers = names.iter().any(|b| b.starts_with("Connect Goodreads"));
+    assert!(offers, "{names:?}");
 }

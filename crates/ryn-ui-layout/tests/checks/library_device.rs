@@ -508,3 +508,54 @@ fn the_head_of_the_device_card_gives_its_focus_to_the_sync_screen() {
         name(&nodes, &node)
     );
 }
+
+fn books_with_a_send_button(vcx: &mut VisualTestContext) -> Vec<String> {
+    let nodes = tree(vcx);
+    let mut books: Vec<String> = nodes
+        .iter()
+        .filter(|(_, n)| n.label().is_some_and(|l| l.starts_with("Book ")))
+        .filter(|(id, _)| {
+            nodes_inside(&nodes, **id)
+                .iter()
+                .any(|n| name(&nodes, n).starts_with("Send"))
+        })
+        .filter_map(|(_, n)| n.label().map(|l| l[..6].to_owned()))
+        .collect();
+    books.sort();
+    books
+}
+
+#[test]
+fn the_send_button_follows_the_keyboard_between_the_books() {
+    for (layout, next, back) in [
+        (Layout::Grid, "right", "left"),
+        (Layout::List, "down", "up"),
+    ] {
+        let mut cx = TestAppContext::single();
+        let mut fake = Fake::new(numbered_books(3));
+        fake.devices = vec![kobo_without_counts()];
+        fake.contents = Some(DeviceContents::default());
+        let (view, vcx) = open_with(&mut cx, fake);
+        update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
+        assert!(tab_to(vcx, "Book 1", 60), "{layout:?}: Tab reaches it");
+        settle(vcx);
+        assert_eq!(books_with_a_send_button(vcx), ["Book 1"], "{layout:?}");
+        press(vcx, next);
+        settle(vcx);
+        assert_eq!(books_with_a_send_button(vcx), ["Book 2"], "{layout:?}");
+        press(vcx, back);
+        settle(vcx);
+        assert_eq!(books_with_a_send_button(vcx), ["Book 1"], "{layout:?}");
+        press(vcx, "tab");
+        settle(vcx);
+        let send = focused(vcx);
+        assert!(
+            send.as_ref().is_some_and(|(_, n)| n.starts_with("Send")),
+            "{layout:?}: {send:?}"
+        );
+        assert_eq!(books_with_a_send_button(vcx), ["Book 1"], "{layout:?}");
+        press(vcx, "tab");
+        settle(vcx);
+        assert!(books_with_a_send_button(vcx).is_empty(), "{layout:?}");
+    }
+}

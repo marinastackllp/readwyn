@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use crate::incus::{Incus, Result};
+use crate::incus::{ANSWER_LIMIT, Incus, Result};
 use crate::{ps, scratch};
 
 const JOBS: &str = r"C:\work\jobs";
@@ -80,6 +80,8 @@ pub const SILENCE: Duration = Duration::from_secs(10 * 60);
 
 pub const RESTARTS: u32 = 5;
 
+pub const LOOK_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 15_000 });
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Silence {
     Wait,
@@ -95,6 +97,27 @@ pub fn on_silence(silent: Duration, restarts: u32, resumable: bool) -> Silence {
     } else {
         Silence::GiveUp
     }
+}
+
+/// The job can write its status between the pull and the question for its end: only the next pull
+/// proves that the status is missing.
+pub fn at_two_looks(ended: &mut bool, now: bool) -> bool {
+    std::mem::replace(ended, now) && now
+}
+
+fn task_ended(incus: &Incus, vm: &str, id: &str) -> bool {
+    let mut question = incus.command(&[
+        "exec",
+        &incus.name(vm),
+        "--",
+        "powershell",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        &format!("(Get-ScheduledTask -TaskName {id}).State"),
+    ]);
+    ryn_incus::output_within(&mut question, Duration::from_secs(120))
+        .is_some_and(|state| String::from_utf8_lossy(&state).trim() == "Ready")
 }
 
 /// The script can start again after a restart of the VM: it must go on where it stopped, or make
@@ -140,19 +163,32 @@ fn run_job(incus: &Incus, vm: &str, command: &str, script: &str, resumable: bool
     let start = Instant::now();
     let mut heard = Instant::now();
     let mut restarts = 0;
+    let mut ended = false;
     let status = loop {
-        std::thread::sleep(Duration::from_secs(15));
-        if incus
-            .pull(vm, &guest(&format!("{id}.done")), &done)
-            .unwrap_or(false)
-        {
+        std::thread::sleep(LOOK_PAUSE);
+        let pulled = incus.pull(vm, &guest(&format!("{id}.done")), &done);
+        if pulled == Ok(true) {
             break std::fs::read_to_string(&done)
                 .ok()
                 .and_then(|t| parse_status(&t));
         }
-        if incus.answers(vm, Duration::from_secs(30)) {
+        if incus.answers(vm, ANSWER_LIMIT) {
             heard = Instant::now();
+            let now_ended = pulled == Ok(false) && task_ended(incus, vm, &id);
+            if at_two_looks(&mut ended, now_ended) {
+                if !resumable || restarts >= RESTARTS {
+                    break None;
+                }
+                restarts += 1;
+                eprintln!(
+                    "job {id} ended without a status: start {} of the job",
+                    restarts + 1
+                );
+                start_job()?;
+                ended = false;
+            }
         } else {
+            ended = false;
             match on_silence(heard.elapsed(), restarts, resumable) {
                 Silence::Wait => {}
                 Silence::Restart => {

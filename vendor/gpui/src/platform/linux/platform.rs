@@ -205,8 +205,6 @@ impl<P: LinuxClient + 'static> Platform for P {
     }
 
     fn restart(&self, binary_path: Option<PathBuf>) {
-        use std::os::unix::process::CommandExt as _;
-
         // get the process id of the current process
         let app_pid = std::process::id().to_string();
         // get the path to the executable
@@ -224,29 +222,7 @@ impl<P: LinuxClient + 'static> Platform for P {
 
         log::info!("Restarting process, using app path: {:?}", app_path);
 
-        // Script to wait for the current process to exit and then restart the app.
-        let script = format!(
-            r#"
-            while kill -0 {pid} 2>/dev/null; do
-                sleep 0.1
-            done
-
-            {app_path}
-            "#,
-            pid = app_pid,
-            app_path = app_path.display()
-        );
-
-        #[allow(
-            clippy::disallowed_methods,
-            reason = "We are restarting ourselves, using std command thus is fine"
-        )]
-        let restart_process = Command::new("/usr/bin/env")
-            .arg("bash")
-            .arg("-c")
-            .arg(script)
-            .process_group(0)
-            .spawn();
+        let restart_process = restart_command(&app_pid, &app_path).spawn();
 
         match restart_process {
             Ok(_) => self.quit(),
@@ -1038,6 +1014,54 @@ pub(super) fn change_appearance<S, W>(
 ) {
     let windows = store(&mut client.borrow_mut());
     windows.into_iter().for_each(tell);
+}
+
+#[allow(
+    clippy::disallowed_methods,
+    reason = "We are restarting ourselves, using std command thus is fine"
+)]
+fn restart_command(app_pid: &str, app_path: &Path) -> Command {
+    use std::os::unix::process::CommandExt as _;
+
+    // Script to wait for the current process to exit and then restart the app.
+    let script = r#"
+        while kill -0 "$0" 2>/dev/null; do
+            sleep 0.1
+        done
+
+        "$1"
+    "#;
+    let mut command = Command::new("/usr/bin/env");
+    command
+        .arg("bash")
+        .arg("-c")
+        .arg(script)
+        .arg(app_pid)
+        .arg(app_path)
+        .process_group(0);
+    command
+}
+
+// Readwyn: the start of the app again.
+#[cfg(test)]
+mod readwyn_restart_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    #[test]
+    fn test_an_app_in_a_folder_with_a_space_starts_again() {
+        let folder = env::temp_dir().join(format!("readwyn restart $HOME {}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let app = folder.join("readwyn");
+        std::fs::write(&app, "#!/bin/sh\ntouch \"$0.started\"\n").unwrap();
+        std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut ended = Command::new("true").spawn().unwrap();
+        ended.wait().unwrap();
+        let status = restart_command(&ended.id().to_string(), &app).status();
+        let started = folder.join("readwyn.started").exists();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(started, "{status:?}");
+    }
 }
 
 #[cfg(test)]

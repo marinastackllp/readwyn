@@ -1,6 +1,5 @@
 use crate::incus::{Incus, Result};
 use crate::{ps, scratch, win_vm};
-use std::time::Duration;
 
 pub const POOL: &str = "readwyn-windows";
 
@@ -53,10 +52,7 @@ pub fn prepare(incus: &Incus) -> Result<()> {
         return Ok(());
     }
     let vm = win_vm();
-    if incus.state(&vm).as_deref() != Some("Running") {
-        incus.run(&["start", &incus.name(&vm)])?;
-    }
-    incus.wait_agent(&vm, Duration::from_secs(600))?;
+    crate::up(incus, &vm)?;
     eprintln!(
         "lease: {vm} for {}: clearing what the last holder left",
         holder()

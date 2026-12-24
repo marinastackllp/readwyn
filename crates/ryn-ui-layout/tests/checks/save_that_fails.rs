@@ -348,3 +348,36 @@ fn the_split_sheet_shows_again_with_its_input_if_the_split_fails() {
         assert_eq!(form.titles[1], "The second part");
     });
 }
+
+#[test]
+fn the_end_of_the_first_run_and_larger_text_of_the_menu_say_that_they_are_not_saved() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = full_disk(&mut cx, Fake::new(numbered_books(4)));
+    update(&view, vcx, |v, _, cx| {
+        v.open_intro(ryn_view::intro::Intro::first_run(), cx)
+    });
+    click_on(vcx, "intro-choices-skip");
+    assert!(update(&view, vcx, |v, _, _| v.intro.is_none()));
+    says_the_error(&view, vcx);
+    update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
+
+    vcx.dispatch_action(ryn_ui::menus::LargerTextUp);
+    settle(vcx);
+    says_the_error(&view, vcx);
+}
+
+#[test]
+fn a_choice_that_settings_made_shows_its_error_only_there() {
+    let mut cx = TestAppContext::single();
+    let settings_cx = cx.clone();
+    let (library, library_cx, _) = full_disk(&mut cx, Fake::new(numbered_books(4)));
+    let settings_cx = Box::leak(Box::new(settings_cx));
+    let tab = ryn_view::settings::state::Tab::Accessibility;
+    let (_view, vcx) = open_settings(settings_cx, middlemarch(), tab);
+    vcx.update(|window, _| window.activate_window());
+    press(vcx, "tab");
+    press(vcx, "right");
+    assert_eq!(times_said(&tree(vcx), "The disk is full."), 1);
+    let said = library.read_with(library_cx, |v, _| v.state.notices.message.clone());
+    assert_eq!(said, None);
+}

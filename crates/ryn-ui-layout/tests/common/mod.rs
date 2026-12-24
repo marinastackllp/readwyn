@@ -1293,7 +1293,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(Appearance::default())
     }
     fn set_appearance(&self, _: Appearance) -> ApiResult<()> {
-        Ok(())
+        self.saves()
     }
     fn create_highlight(
         &self,

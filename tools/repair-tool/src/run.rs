@@ -50,13 +50,18 @@ impl Ended {
     }
 }
 
+/// `timeout 0` sets no limit.
+fn timeout_seconds(limit: Duration) -> String {
+    limit.as_secs().max(1).to_string()
+}
+
 pub fn run(dir: &Path, logs: &Path, label: &str, words: &[&str], limit: Duration) -> Ended {
     let mut command = Command::new("timeout");
     command
         .args([
             "-k",
             "30",
-            &limit.as_secs().to_string(),
+            &timeout_seconds(limit),
             "sh",
             "-c",
             "exec \"$@\" 2>&1",
@@ -77,7 +82,7 @@ pub fn script(
 ) -> Ended {
     let mut command = Command::new("timeout");
     command
-        .args(["-k", "30", &limit.as_secs().to_string(), "sh", "-c"])
+        .args(["-k", "30", &timeout_seconds(limit), "sh", "-c"])
         .arg(format!("( {script} ) 2>&1"))
         .arg("sh")
         .args(args)
@@ -101,7 +106,7 @@ pub fn follow(
     let _ = std::fs::write(&log, "");
     let mut command = Command::new("timeout");
     command
-        .args(["-k", "30", &limit.as_secs().to_string(), "sh", "-c"])
+        .args(["-k", "30", &timeout_seconds(limit), "sh", "-c"])
         .arg("log=$1; shift; exec \"$@\" > \"$log\" 2>&1")
         .arg("sh")
         .arg(&log)

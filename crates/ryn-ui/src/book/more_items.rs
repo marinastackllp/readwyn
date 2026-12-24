@@ -153,8 +153,7 @@ impl LibraryWindow {
         item.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             close.run(this);
             this.book.in_place = None;
-            this.session.listen_after_open = true;
-            this.open_reader_as(false, cx)
+            this.open_reader_to_listen(cx)
         }))
     }
 
@@ -211,6 +210,7 @@ impl LibraryWindow {
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
             close.run(this);
             if !this.open_page_of_menu(AfterFocus::Progress, cx) {
+                this.keep_held_page();
                 this.set_book_tab(BookTab::Details, window, cx);
                 this.focus_progress_later(window, cx);
             }
@@ -234,6 +234,7 @@ impl LibraryWindow {
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
             close.run(this);
             if !this.open_page_of_menu(AfterFocus::Highlights, cx) {
+                this.keep_held_page();
                 this.set_book_tab(BookTab::Highlights, window, cx);
             }
         }))

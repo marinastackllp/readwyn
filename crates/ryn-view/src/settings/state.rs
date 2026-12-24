@@ -1303,6 +1303,7 @@ impl SettingsState {
     }
 
     pub fn apply_services(&mut self, services: Vec<ServiceInfo>) {
+        crate::sync::state::end_finished_start(&mut self.connecting, &services);
         self.services = services;
     }
 
@@ -1437,6 +1438,10 @@ impl SettingsState {
     pub fn apply_compact(&mut self, job: Job) {
         self.jobs.retain(|j| j.id != job.id);
         self.jobs.push(job);
+    }
+
+    pub fn apply_service_key_changed(&mut self, service: &str) {
+        crate::sync::state::end_start_of(&mut self.connecting, service);
     }
 
     pub fn apply_begin_connect(&mut self, service: String) {

@@ -595,28 +595,53 @@ impl LibraryWindow {
         };
         self.wait_for_detail(book, cx);
         let asked = request.clone();
-        self.call(
+        self.call_result(
             None,
             cx,
             move |backend| ryn_view::book::actions::load_detail(backend, &request),
-            move |view, detail: Option<BookDetail>, cx| match view
-                .state
-                .apply_book_detail(&asked, detail)
-            {
-                DetailLoaded::Ignored => {}
-                DetailLoaded::BackToLibrary => view.back_to_library(cx),
-                DetailLoaded::Stored { highlights } => {
-                    view.detail_came(book);
-                    let Some(detail) = view.state.book.detail.clone() else {
+            move |view, detail: ApiResult<Option<BookDetail>>, cx| {
+                let detail = match detail {
+                    Ok(detail) => detail,
+                    Err(error) => {
+                        view.state.notices.error(error.message);
+                        view.close_menu_without_detail(&asked.target);
+                        if view.state.failed_load_left_no_detail(&asked) {
+                            view.detail_failed(cx);
+                        }
                         return;
-                    };
-                    view.detail_loaded(&detail, cx);
-                    if highlights {
-                        view.build_highlights(&detail, cx);
+                    }
+                };
+                let gone = detail.is_none();
+                let loaded = view.state.apply_book_detail(&asked, detail);
+                view.stop_sample_of_closed_sheet(cx);
+                match loaded {
+                    DetailLoaded::Ignored if gone => view.close_menu_without_detail(&asked.target),
+                    DetailLoaded::Ignored => {}
+                    DetailLoaded::BackToLibrary => view.back_to_library(cx),
+                    DetailLoaded::Stored { highlights } => {
+                        view.detail_came(book);
+                        let Some(detail) = view.state.book.detail.clone() else {
+                            return;
+                        };
+                        view.detail_loaded(&detail, cx);
+                        if highlights {
+                            view.build_highlights(&detail, cx);
+                        }
                     }
                 }
             },
         );
+    }
+
+    /// Such a menu does not draw, but its backdrop takes the next click.
+    fn close_menu_without_detail(&mut self, of: &BookTarget) {
+        if self.library().as_ref() == Some(&of.library)
+            && self.open_menu_book() == Some(of.book)
+            && self.state.held_menu_detail(of.book).is_none()
+        {
+            self.desk.menu = None;
+            self.book.in_place = None;
+        }
     }
 
     fn change_book(
@@ -932,6 +957,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         self.state.book.book_tab = tab;
+        self.book.rating_hover = None;
         if tab == BookTab::Highlights {
             self.show_annotations(opened, window, cx);
         } else if tab == BookTab::Accessibility {

@@ -37,6 +37,8 @@ pub(crate) struct TestPlatform {
     pub opened_url: RefCell<Option<String>>,
     /// Readwyn: the callback of `App::on_should_quit`.
     pub(crate) should_quit: RefCell<Option<Box<dyn FnMut() -> bool>>>,
+    /// Readwyn: the program of the last `App::restart`.
+    pub(crate) restarted: RefCell<Option<PathBuf>>,
     pub text_system: Arc<dyn PlatformTextSystem>,
     #[cfg(target_os = "windows")]
     bitmap_factory: std::mem::ManuallyDrop<IWICImagingFactory>,
@@ -121,6 +123,7 @@ impl TestPlatform {
             weak: weak.clone(),
             opened_url: Default::default(),
             should_quit: Default::default(),
+            restarted: Default::default(),
             #[cfg(target_os = "windows")]
             bitmap_factory,
             text_system,
@@ -278,8 +281,9 @@ impl Platform for TestPlatform {
 
     fn quit(&self) {}
 
-    fn restart(&self, _: Option<PathBuf>) {
-        //
+    fn restart(&self, binary_path: Option<PathBuf>) {
+        let program = binary_path.or_else(|| std::env::current_exe().ok());
+        *self.restarted.borrow_mut() = program;
     }
 
     fn activate(&self, _ignoring_other_apps: bool) {

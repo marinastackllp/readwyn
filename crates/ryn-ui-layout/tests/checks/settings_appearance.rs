@@ -31,6 +31,7 @@ pub fn wait(vcx: &mut VisualTestContext, ms: u64) {
 fn larger_text_says_what_it_does_and_that_a_change_applies() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Accessibility);
+    vcx.update(|window, _| window.activate_window());
     press(vcx, "tab");
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::RadioButton));
     let first = focused_description_or_empty(vcx);

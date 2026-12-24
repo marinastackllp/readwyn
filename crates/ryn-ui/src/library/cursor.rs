@@ -56,12 +56,16 @@ impl LibraryWindow {
     }
 
     pub(crate) fn book_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let on_books = self.state.screen == Screen::Library && self.focus.books.is_focused(window);
+        if on_books && self.state.selection_bar_count().is_some() {
+            self.focus_selection_bar(window, cx);
+            return;
+        }
+        if !self.state.can_save() {
+            return;
+        }
         match self.state.screen {
-            Screen::Library if self.focus.books.is_focused(window) => {
-                if self.state.selection_bar_count().is_some() {
-                    self.focus_selection_bar(window, cx);
-                    return;
-                }
+            Screen::Library if on_books => {
                 let Some(book) = self.desk.cursor_shown else {
                     return;
                 };
@@ -110,7 +114,8 @@ impl LibraryWindow {
             self.open_edit(window, cx);
             return;
         }
-        let Some(book) = self.desk.cursor_shown else {
+        let menu = self.open_menu_book();
+        let Some(book) = self.state.edit_key_book(menu, self.desk.cursor_shown) else {
             return;
         };
         if !self.state.is_admin() {

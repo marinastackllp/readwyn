@@ -253,12 +253,27 @@ pub fn keep(from: &Path, root: &Path) -> Result<PathBuf> {
             saved.build
         ));
     }
-    std::fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+    // Beside the folders of the systems: `listed` takes each folder in them for a saved home.
+    let part = root.join(ryn_api::fs_temp::temporary_name(&saved.build));
+    let kept = copy_home(from, &part).and_then(|()| {
+        let system = root.join(&saved.system);
+        std::fs::create_dir_all(&system).map_err(|e| format!("{}: {e}", system.display()))?;
+        ryn_api::fs_retry::rename_new(&part, &to).map_err(|e| format!("{}: {e}", to.display()))
+    });
+    if kept.is_err() {
+        let _ = std::fs::remove_dir_all(&part);
+    }
+    kept.map(|()| to)
+}
+
+fn copy_home(from: &Path, to: &Path) -> Result<()> {
+    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     for file in [ARCHIVE, RECORD] {
         std::fs::copy(from.join(file), to.join(file))
             .map_err(|e| format!("{}: {e}", from.join(file).display()))?;
     }
-    Ok(to)
+    tar(Command::new("tar").arg("-tzf").arg(to.join(ARCHIVE)))
+        .map_err(|e| format!("{}: {e}", from.join(ARCHIVE).display()))
 }
 
 pub fn today() -> Result<String> {

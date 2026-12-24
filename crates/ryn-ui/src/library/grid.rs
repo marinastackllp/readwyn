@@ -175,6 +175,7 @@ pub(crate) struct BooksListKey {
     tile: u32,
     count: usize,
     rows_version: u64,
+    rows_start: u64,
     only_on_device: bool,
     only_offline: bool,
     placeholders: usize,
@@ -185,6 +186,12 @@ pub(crate) struct BooksListKey {
 impl BooksListKey {
     pub(crate) fn columns(self) -> usize {
         self.columns
+    }
+
+    fn same_list(self, other: BooksListKey) -> bool {
+        self.rows_start == other.rows_start
+            && self.only_on_device == other.only_on_device
+            && self.only_offline == other.only_offline
     }
 }
 
@@ -347,6 +354,7 @@ impl LibraryWindow {
             tile: tile.to_bits(),
             count,
             rows_version: self.state.library.rows_version,
+            rows_start: self.state.library.rows_start,
             only_on_device: self.state.sync.only_on_device,
             only_offline: self.state.library.extras.only_offline,
             placeholders,
@@ -357,25 +365,23 @@ impl LibraryWindow {
             ),
         };
         let measured = self.lists.books_list_key == Some(key);
-        if self.lists.books_list_key != Some(key) {
+        let mut new_list = false;
+        if !measured {
             let top = self.lists.books_list.logical_scroll_top();
-            let first_book = match self.lists.books_list_key {
-                Some(old) => top.item_ix * old.columns,
-                None => 0,
-            };
             self.lists.books_list.reset(lines);
-            let same_lines = self
-                .lists
-                .books_list_key
-                .is_some_and(|old| old.columns == columns);
-            self.lists.books_list.scroll_to(gpui::ListOffset {
-                item_ix: first_book / columns,
-                offset_in_item: if same_lines {
-                    top.offset_in_item
-                } else {
-                    px(0.)
-                },
-            });
+            match self.lists.books_list_key {
+                Some(old) if old.same_list(key) => {
+                    self.lists.books_list.scroll_to(gpui::ListOffset {
+                        item_ix: top.item_ix * old.columns / columns,
+                        offset_in_item: if old.columns == columns {
+                            top.offset_in_item
+                        } else {
+                            px(0.)
+                        },
+                    });
+                }
+                _ => new_list = true,
+            }
             self.lists.books_list_key = Some(key);
         }
         self.scroll_to_reveal(measured, window);
@@ -383,10 +389,14 @@ impl LibraryWindow {
             self.measure_table(t, width, window, cx);
         }
         let view = cx.entity();
+        if new_list {
+            self.cursor_to_added_book();
+        }
         self.desk.cursor_shown = self.cursor_book();
         self.desk.book_columns = columns;
         let said = self.said_selection(window, cx);
-        if asked && books > 0 {
+        let keeps_focus = new_list && self.focus.books.is_focused(window);
+        if (asked || keeps_focus) && books > 0 {
             if let Some(line) = self.cursor_line(columns) {
                 self.reveal_books_line(line);
             }
@@ -499,6 +509,13 @@ impl LibraryWindow {
             self.focus_search(window, cx);
         } else {
             window.focus(&self.focus.status_tabs);
+        }
+    }
+
+    fn cursor_to_added_book(&mut self) {
+        let rows = self.state.visible_rows();
+        if let Some(added) = rows.iter().find(|row| self.state.row_is_new(row)) {
+            self.desk.book_cursor = Some(added.id);
         }
     }
 
@@ -777,7 +794,7 @@ impl LibraryWindow {
         let picked = self.state.selection.contains(id);
         let on_device = marks.is_some() && self.state.sync.on_device(id);
         let send = marks
-            .filter(|_| !on_device && self.send_shown(id, window))
+            .filter(|_| !on_device && self.send_shown(id, window, cx))
             .map(|m| {
                 let room = width - SEND_CHROME;
                 let label = if send_label_fits(window, t, &m.send_label, room) {
@@ -796,11 +813,6 @@ impl LibraryWindow {
             .when(cursor, |d| d.track_focus(&self.focus.books))
             .when(!cursor, |d| d.no_tab())
             .on_hover(cx.listener(move |this, on: &bool, _, cx| this.hover_book(id, *on, cx)))
-            .when(marks.is_some() && cursor, |d| {
-                d.on_focus_within(
-                    cx.listener(move |this, on: &bool, _, cx| this.focus_book(id, *on, cx)),
-                )
-            })
             // The ring of the cursor goes around the cover.
             .focus_visible(|s| s)
             .debug_selector(move || format!("tile {}", id.0))
@@ -1254,9 +1266,11 @@ fn book_a11y(
 }
 
 impl LibraryWindow {
-    pub(super) fn send_shown(&self, book: BookId, window: &Window) -> bool {
+    pub(super) fn send_shown(&self, book: BookId, window: &Window, cx: &App) -> bool {
         self.desk.hovered_book == Some(book)
-            || (self.desk.focused_book == Some(book) && window.focus_visible())
+            || (self.desk.cursor_shown == Some(book)
+                && window.focus_visible()
+                && self.focus.books.contains_focused(window, cx))
     }
 
     pub(crate) fn hover_book(&mut self, book: BookId, on: bool, cx: &mut Context<Self>) {
@@ -1269,20 +1283,6 @@ impl LibraryWindow {
         };
         if now != self.desk.hovered_book {
             self.desk.hovered_book = now;
-            cx.notify();
-        }
-    }
-
-    pub(super) fn focus_book(&mut self, book: BookId, on: bool, cx: &mut Context<Self>) {
-        let now = if on {
-            Some(book)
-        } else if self.desk.focused_book == Some(book) {
-            None
-        } else {
-            self.desk.focused_book
-        };
-        if now != self.desk.focused_book {
-            self.desk.focused_book = now;
             cx.notify();
         }
     }

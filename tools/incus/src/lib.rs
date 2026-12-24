@@ -11,6 +11,8 @@ pub use drive::{Drive, again, not_found};
 
 pub type Result<T> = std::result::Result<T, String>;
 
+pub const ANSWER_LIMIT: Duration = Duration::from_secs(30);
+
 pub struct Incus {
     remote: String,
 }
@@ -126,6 +128,11 @@ impl Incus {
         let info = self.instance(instance)?;
         Some(info["state"]["processes"].as_i64() != Some(-1))
     }
+}
+
+pub fn output_within(command: &mut Command, limit: Duration) -> Option<Vec<u8>> {
+    let done = ryn_api::child::run(command, None, limit).ok()?;
+    done.status.success().then_some(done.stdout)
 }
 
 pub fn find<'a>(list: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::Value> {

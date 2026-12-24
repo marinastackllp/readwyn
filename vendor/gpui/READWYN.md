@@ -589,6 +589,12 @@ The changed files: `src/platform/linux/headless/client.rs` (the tests reach its 
 
 To run the test: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/gpui/Cargo.toml --lib -- readwyn_appearance`.
 
+## The change: the start of the app again on Linux
+
+`App::restart` on Linux put the path of the app without quotes into a bash script. If the path had a space, the app ended and did not start again. `restart_command` (`src/platform/linux/platform.rs`) gives the path to the script as an argument, as macOS does. The test `readwyn_restart_tests` starts a program in such a folder: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/gpui/Cargo.toml --lib -- readwyn_restart`.
+
+`TestAppContext::restarted_program` (`src/app/test_context.rs`, `src/platform/test/platform.rs`) gives the program that the last restart starts.
+
 ## The change: a press ends a composition on Windows and macOS
 
 GPUI 0.2.2 ends the composition of an input method at a press of a mouse button on X11 and Wayland, but not on Windows and macOS. On Windows, the text after the press went to the place of the old composition. On macOS, only the input method decided if its composition ends. `end_composition` of each platform ends the composition before the app sees the press, and the composed text stays as normal text.

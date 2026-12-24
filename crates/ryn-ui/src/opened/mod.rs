@@ -158,7 +158,7 @@ impl LibraryWindow {
                 }
                 self.nav(cx, |s| s.apply_found_book(book));
                 self.load_detail(book, cx);
-                self.open_reader_with(false, notice, cx);
+                self.open_reader_with(false, false, notice, cx);
             }
         }
     }

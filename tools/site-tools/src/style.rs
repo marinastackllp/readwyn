@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use regex::Regex;
+use regex::{Captures, Regex};
 
 use crate::text::{head, lines, quoted};
 
@@ -134,7 +134,8 @@ fn re(pattern: &str) -> Regex {
 }
 
 static BANNED_RE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
-    let pattern = format!(r"(?i)(?<![\w-])({})(?![\w-])", BANNED.join("|"));
+    let banned = BANNED.join("|").replace('\'', "['\u{2019}]");
+    let pattern = format!(r"(?i)(?<![\w-])({banned})(?![\w-])");
     fancy_regex::Regex::new(&pattern).expect("a valid pattern")
 });
 static HEADINGS_RE: LazyLock<Regex> =
@@ -179,7 +180,10 @@ fn is_utc_time(value: &str) -> bool {
 fn prose(text: &str) -> String {
     static STEPS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         vec![
-            (re(r"(?ms)^```.*?^```"), ""),
+            (
+                re(r"(?ms)^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?```.*?^[ \t]*```"),
+                "",
+            ),
             (re(r"`[^`\n]*`"), ""),
             (re(r"\]\([^)]*\)"), "]"),
             (re("\u{201c}[^\u{201d}\n]*\u{201d}"), "\u{201c}\u{201d}"),
@@ -188,7 +192,12 @@ fn prose(text: &str) -> String {
     });
     let mut text = text.to_string();
     for (pattern, with) in STEPS.iter() {
-        text = pattern.replace_all(&text, *with).into_owned();
+        text = pattern
+            .replace_all(&text, |found: &Captures| {
+                let line_feeds = found[0].matches('\n').count();
+                format!("{with}{}", "\n".repeat(line_feeds))
+            })
+            .into_owned();
     }
     text
 }
@@ -279,12 +288,13 @@ pub fn check(name: &str, raw: &str, tags: &HashSet<String>) -> Vec<String> {
     .into_iter()
     .map(|(field, value)| (field.to_string(), prose(value)))
     .collect();
+    let first_line = lines(&raw[..raw.len() - body.len()]).len();
     let body = prose(body);
     texts.extend(
         lines(&body)
             .into_iter()
             .enumerate()
-            .map(|(i, line)| (format!("line {}", i + 1), line.to_string())),
+            .map(|(i, line)| (format!("line {}", first_line + i), line.to_string())),
     );
     for (place, text) in &texts {
         let shown = head(text.trim(), 80);

@@ -776,12 +776,12 @@ impl SyncState {
     }
 
     pub fn apply_services(&mut self, services: Vec<ServiceInfo>) {
-        if let Some(waiting) = &self.connecting
-            && services.iter().any(|s| &s.id == waiting && s.connected)
-        {
-            self.connecting = None;
-        }
+        end_finished_start(&mut self.connecting, &services);
         self.services = services;
+    }
+
+    pub fn apply_service_key_changed(&mut self, service: &str) {
+        end_start_of(&mut self.connecting, service);
     }
 
     pub fn open_service_review(
@@ -1189,9 +1189,19 @@ impl ViewState {
 /// The backend gives `NotConnected` if the service refused the access, and `Invalid` if the start of
 /// the connection is gone. After each other error, the same start can still finish.
 pub(crate) fn end_refused_start(connecting: &mut Option<String>, service: &str, error: &ApiError) {
-    if matches!(error.kind, ErrorKind::NotConnected | ErrorKind::Invalid)
-        && connecting.as_deref() == Some(service)
-    {
+    if matches!(error.kind, ErrorKind::NotConnected | ErrorKind::Invalid) {
+        end_start_of(connecting, service);
+    }
+}
+
+pub(crate) fn end_finished_start(connecting: &mut Option<String>, services: &[ServiceInfo]) {
+    for service in services.iter().filter(|s| s.connected) {
+        end_start_of(connecting, &service.id);
+    }
+}
+
+pub(crate) fn end_start_of(connecting: &mut Option<String>, service: &str) {
+    if connecting.as_deref() == Some(service) {
         *connecting = None;
     }
 }

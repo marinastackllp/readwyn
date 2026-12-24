@@ -136,7 +136,8 @@ impl SettingsWindow {
             .speak
             .credits
             .iter()
-            .map(|credit| {
+            .enumerate()
+            .map(|(index, credit)| {
                 let line = credit_line(credit);
                 let url = line.url.clone();
                 div()
@@ -145,10 +146,8 @@ impl SettingsWindow {
                     .child(ui::sm(t).tnum().child(line.text))
                     .child(
                         ui::sm(t)
-                            .id(SharedString::from(format!(
-                                "voice-licence-{}",
-                                line.licence
-                            )))
+                            .id(("voice-licence", index))
+                            .debug_selector(move || format!("voice-licence-{index}"))
                             .text_color(c(t.colors.accent_ink))
                             .font_weight(FontWeight(500.))
                             .cursor_pointer()

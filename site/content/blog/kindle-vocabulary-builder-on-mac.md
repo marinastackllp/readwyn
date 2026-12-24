@@ -24,7 +24,7 @@ Amazon’s [Kindle Paperwhite User’s Guide](https://d1ergij2b6wmg5.cloudfront.
 
 On the Kindle’s drive the whole list is one file, `system/vocabulary/vocab.db`, an SQLite database. Readwyn opens it with a connection that can’t write. One of Readwyn’s tests runs on a real `vocab.db` from a Kindle with firmware 5: all 410 words come out with the time of their first lookup, and the database and its folder are unchanged afterwards.
 
-Look a word up again in another book a year later and it still arrives once, under the first book and the first date. Nothing else is read: not the usage example that the Kindle shows with a word, and not whether you’re still learning the word or have mastered it.
+Look a word up again in another book a year later and it still arrives once, under the first book and the first date. Nothing else is read: not the usage example that the Kindle shows with a word, and not the mark that says you’re still learning the word or have mastered it.
 
 ## Which words come across
 

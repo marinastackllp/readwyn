@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::incus::{Incus, Result};
+use crate::incus::{ANSWER_LIMIT, Incus, Result};
 use crate::{TREE, instance_scratch, ps, scratch};
 
 pub const USER: &str = "readwyn";
@@ -113,20 +113,19 @@ fn settle(incus: &Incus, vm: &str) -> Result<()> {
 }
 
 fn boot_time(incus: &Incus, vm: &str) -> Option<String> {
-    if !incus.answers(vm, Duration::from_secs(30)) {
+    if !incus.answers(vm, ANSWER_LIMIT) {
         return None;
     }
-    let out = incus
-        .output(&[
-            "exec",
-            &incus.name(vm),
-            "--",
-            "powershell",
-            "-NoProfile",
-            "-Command",
-            "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('o')",
-        ])
-        .ok()?;
+    let mut question = incus.command(&[
+        "exec",
+        &incus.name(vm),
+        "--",
+        "powershell",
+        "-NoProfile",
+        "-Command",
+        "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('o')",
+    ]);
+    let out = ryn_incus::output_within(&mut question, Duration::from_secs(120))?;
     let text = String::from_utf8_lossy(&out).trim().to_owned();
     (!text.is_empty()).then_some(text)
 }

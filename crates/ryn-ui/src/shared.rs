@@ -28,6 +28,7 @@ pub enum Change {
     ImportCalibre,
     OpenLibrary(LibraryId),
     Services,
+    ServiceKey(String),
     Library3d(ryn_api::Library3dSettings),
     NoteNotStored(String),
     ScriptFonts,

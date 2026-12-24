@@ -270,6 +270,15 @@ pub fn expand(
     journeys: Vec<(Journey, PathBuf)>,
     options: &RunOptions,
 ) -> Result<(Runs, Vec<EmptyList>)> {
+    if let Some(named) = &options.homes
+        && !named.join(&options.system).is_dir()
+    {
+        return Err(format!(
+            "--homes {}: no folder {} in it",
+            named.display(),
+            options.system
+        ));
+    }
     let root = options
         .homes
         .clone()
@@ -321,17 +330,29 @@ fn home_args(
     args
 }
 
-fn keep_home(
+fn after_pull(
     options: &RunOptions,
     verdict: Verdict,
     local: &Path,
     line: String,
+    pulled: Result<Vec<u8>>,
 ) -> (Verdict, String) {
+    let whole = pulled.is_ok();
+    let line = match pulled {
+        Ok(_) => line,
+        Err(e) => format!("{line} (no record: {e})"),
+    };
     let Some(root) = &options.save_home else {
         return (verdict, line);
     };
     if verdict != Verdict::Pass {
         return (verdict, line);
+    }
+    if !whole {
+        return (
+            Verdict::Fail,
+            format!("{line}; the saved home was not kept"),
+        );
     }
     match crate::home::keep(&local.join("home"), root) {
         Ok(to) => (verdict, format!("{line}; the home is in {}", to.display())),
@@ -973,11 +994,7 @@ fn linux_vm(
                     &["file", "pull", "-r", &source, &run.display().to_string()],
                 )
             };
-            let line = match pulled {
-                Ok(_) => line,
-                Err(e) => format!("{line} (no record: {e})"),
-            };
-            let (verdict, line) = keep_home(options, verdict, &local, line);
+            let (verdict, line) = after_pull(options, verdict, &local, line, pulled);
             tally.add(&label, verdict, &line, &local);
             unstage(journey, "linux", &vm, crate::device::STAGE_LIMIT);
             if hung {
@@ -1722,11 +1739,7 @@ fn mac_run(
                     untar.arg("-xzf").arg("-").arg("-C").arg(&local);
                     call(&mut untar, Some(&archive), CLEANUP_LIMIT, "tar")
                 });
-            let line = match pulled {
-                Ok(_) => line,
-                Err(e) => format!("{line} (no record: {e})"),
-            };
-            let (verdict, line) = keep_home(options, verdict, &local, line);
+            let (verdict, line) = after_pull(options, verdict, &local, line, pulled);
             tally.add(&label, verdict, &line, &local);
             unstage(journey, "macos", &vm, CLEANUP_LIMIT);
             if hung {

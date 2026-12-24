@@ -61,6 +61,7 @@ impl Fake {
         let app = home.join("app");
         let library = app.join("Libraries/My library");
         std::fs::create_dir_all(library.join("log")).unwrap();
+        std::fs::write(library.join("library.json"), "{}").unwrap();
         let libraries = serde_json::json!({"libraries": [{"data_folder": library}]});
         std::fs::write(app.join("libraries.json"), libraries.to_string()).unwrap();
         Fake {

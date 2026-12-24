@@ -6,6 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+ryn-api.workspace = true
 serde_json.workspace = true
 
 [lints]

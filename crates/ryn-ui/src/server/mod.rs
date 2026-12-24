@@ -128,6 +128,10 @@ impl LibraryWindow {
             }
             Change::Server => self.load_server(cx),
             Change::Services => self.load_services(cx),
+            Change::ServiceKey(service) => {
+                self.state.sync.apply_service_key_changed(service);
+                self.load_services(cx);
+            }
             Change::CurrentLibrary(_) => {}
             Change::NoteNotStored(why) => self.say(why.clone(), true, cx),
             Change::ScriptFonts => {
