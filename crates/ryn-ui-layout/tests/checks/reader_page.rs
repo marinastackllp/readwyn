@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use common::*;
 use gpui::accesskit::{Node, NodeId, Role};
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, Focusable, Modifiers, MouseButton, TestAppContext, VisualTestContext, point};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::PLACE_PAUSE;
@@ -930,6 +930,55 @@ fn go_to_page_puts_the_caret_on_the_page_and_the_description_names_it() {
         ),
         "{place:?}"
     );
+}
+
+#[test]
+fn a_press_on_the_page_closes_go_to_page_and_turns_no_page() {
+    for (button, share) in [
+        (MouseButton::Left, 0.5),
+        (MouseButton::Left, 0.95),
+        (MouseButton::Right, 0.5),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_laid_out(&mut cx);
+        let place = read_reader(&view, vcx, |r| r.model.place.spread);
+        press(vcx, &shortcut("alt-cmd-g"));
+        assert!(read_reader(&view, vcx, |r| r.go_to_page_open()));
+        let page = bounds(vcx, "reader-spread");
+        let at = point(
+            page.left() + page.size.width * share,
+            page.top() + page.size.height * 0.4,
+        );
+        vcx.simulate_mouse_down(at, button, Modifiers::none());
+        vcx.simulate_mouse_up(at, button, Modifiers::none());
+        settle(vcx);
+        assert!(
+            !read_reader(&view, vcx, |r| r.go_to_page_open()),
+            "{button:?} at {share}"
+        );
+        assert_eq!(
+            read_reader(&view, vcx, |r| r.model.place.spread),
+            place,
+            "{button:?} at {share}: the press only closes the popover"
+        );
+    }
+}
+
+#[test]
+fn escape_on_the_page_closes_go_to_page_before_the_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    press(vcx, &shortcut("alt-cmd-g"));
+    update_reader(&view, vcx, |r, window, cx| {
+        window.focus(&r.focus_handle(cx))
+    });
+    assert!(read_reader(&view, vcx, |r| r.go_to_page_open()));
+    press(vcx, "escape");
+    assert!(
+        view.read_with(vcx, |v, _| v.reader.is_some()),
+        "the book stays open"
+    );
+    assert!(!read_reader(&view, vcx, |r| r.go_to_page_open()));
 }
 
 #[test]

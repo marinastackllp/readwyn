@@ -97,12 +97,13 @@ impl ReaderView {
         if self.model.place.note_wash.take().is_some() {
             cx.notify();
         }
+        let page_entry = self.close_go_to_page();
         if self.close_footnote() || self.close_text_panel() {
             self.model.marks.end_selection();
             cx.notify();
             return;
         }
-        let dismissed = self.close_popovers(cx);
+        let dismissed = self.close_popovers(cx) || page_entry;
         self.press_chapter(position);
         let offset = if self.model.place.turn.is_none() {
             self.offset_under(window, position)
@@ -165,6 +166,7 @@ impl ReaderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.close_go_to_page();
         self.close_footnote();
         self.close_text_panel();
         self.pointer.press = None;
