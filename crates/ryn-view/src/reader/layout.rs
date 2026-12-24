@@ -1960,7 +1960,6 @@ pub fn fit_column(
     (left + shift, used)
 }
 
-/// `None` if the text of the block has no room between the edges of the floats.
 fn column_beside(
     block: &TextBlock,
     (left, width): (f32, f32),
@@ -2555,8 +2554,7 @@ impl TableGrid {
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 struct TextWidths {
-    /// With each formula scaled down to 4 em at most.
-    scaled: f32,
+    narrowest_with_scaled_formulas: f32,
     narrowest: f32,
     widest: f32,
 }
@@ -2659,7 +2657,7 @@ fn cell_text_widths(
         widest = widest.max(indent + line);
     }
     TextWidths {
-        scaled,
+        narrowest_with_scaled_formulas: scaled,
         narrowest,
         widest: widest.max(narrowest),
     }
@@ -2793,12 +2791,14 @@ pub fn table_grid(
             let own = cell_text_widths(blocks, config, measure, formulas);
             if count != 1 {
                 let need = spanning.entry((count, first)).or_default();
-                need.scaled = need.scaled.max(own.scaled + 2.0 * pad);
+                need.narrowest_with_scaled_formulas = need
+                    .narrowest_with_scaled_formulas
+                    .max(own.narrowest_with_scaled_formulas + 2.0 * pad);
                 need.narrowest = need.narrowest.max(own.narrowest + 2.0 * pad);
                 need.widest = need.widest.max(own.widest + 2.0 * pad);
                 continue;
             }
-            scaled[first] = scaled[first].max(own.scaled + 2.0 * pad);
+            scaled[first] = scaled[first].max(own.narrowest_with_scaled_formulas + 2.0 * pad);
             narrowest[first] = narrowest[first].max(own.narrowest + 2.0 * pad);
             widest[first] = widest[first].max(own.widest + 2.0 * pad);
         }
@@ -2826,7 +2826,7 @@ pub fn table_grid(
         for (widths, need) in [
             (&mut widest, need.widest),
             (&mut narrowest, need.narrowest),
-            (&mut scaled, need.scaled),
+            (&mut scaled, need.narrowest_with_scaled_formulas),
         ] {
             let held = |c: usize, width: f32| width.max(given[c].unwrap_or(0.0));
             let more = need - span.clone().map(|c| held(c, widths[c])).sum::<f32>();

@@ -18,9 +18,9 @@ const LINUX_SCREENS: [&str; 7] = [
 
 const MACOS_ONLY: [&str; 1] = ["sync-access"];
 
-/// In a row without a new capture. `ryn-vnc capture` stops after 40 screens or when GNOME Shell
-/// fails, so each new attempt starts a new session of GNOME.
-const ATTEMPTS: usize = 5;
+/// `ryn-vnc capture` stops after 40 screens or when GNOME Shell fails, so each new attempt starts a
+/// new session of GNOME.
+const ATTEMPTS_IN_VAIN: usize = 5;
 
 /// The exit status of `ryn-vnc capture` (`tools/vnc/src/capture.rs`).
 const UNKNOWN_SCREEN: i32 = 3;
@@ -104,7 +104,7 @@ fn in_attempts(
     let mut pairs = pending();
     let mut attempt = 0;
     let mut in_vain = 0;
-    while !pairs.is_empty() && in_vain < ATTEMPTS {
+    while !pairs.is_empty() && in_vain < ATTEMPTS_IN_VAIN {
         if stops_the_attempts(run(attempt, &pairs)?) {
             return Err(
                 "the capture binary of the VM does not know a screen; run build (or install) first"

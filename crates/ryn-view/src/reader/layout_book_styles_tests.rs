@@ -28,7 +28,7 @@ fn cell_text_widths(
     measure: &dyn Measure,
 ) -> (f32, f32) {
     let own = super::cell_text_widths(blocks, config, measure, &Formulas::default());
-    assert_eq!(own.scaled, own.narrowest);
+    assert_eq!(own.narrowest_with_scaled_formulas, own.narrowest);
     (own.narrowest, own.widest)
 }
 
