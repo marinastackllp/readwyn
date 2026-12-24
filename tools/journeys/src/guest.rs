@@ -73,14 +73,6 @@ impl Verdict {
         }
     }
 
-    pub fn of_exit_status(status: i32) -> Verdict {
-        match status {
-            0 => Verdict::Pass,
-            1 => Verdict::Fail,
-            _ => Verdict::NotRun,
-        }
-    }
-
     pub fn of_summary(line: &str) -> Option<Verdict> {
         [Verdict::Pass, Verdict::Fail, Verdict::NotRun]
             .into_iter()

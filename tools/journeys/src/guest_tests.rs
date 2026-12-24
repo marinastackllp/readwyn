@@ -630,13 +630,11 @@ fn the_verdict_has_a_word_and_an_exit_status() {
     ] {
         assert_eq!(verdict.word(), word);
         assert_eq!(verdict.exit_status(), status);
-        assert_eq!(Verdict::of_exit_status(i32::from(status)), verdict);
         assert_eq!(
             Verdict::of_summary(&format!("{word} t in 1.0 s")),
             Some(verdict)
         );
     }
-    assert_eq!(Verdict::of_exit_status(101), Verdict::NotRun);
     assert_eq!(Verdict::of_summary("ryn-journeys: no such file"), None);
 }
 

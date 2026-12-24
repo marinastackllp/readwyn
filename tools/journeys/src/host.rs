@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use ryn_api::child::{ChildError, run as run_child};
+use ryn_api::child::{ChildError, Finished, run as run_child};
 use ryn_api::command_line::shell_word;
 use ryn_incus::Incus;
 
@@ -905,11 +905,7 @@ fn linux_vm(
             let limit = JOURNEY_LIMIT + GUEST_MARGIN;
             let (verdict, line, hung) = match run_child(&mut incus.command(&refs), None, limit) {
                 Ok(done) => {
-                    let line = String::from_utf8_lossy(&done.stdout).trim().to_owned();
-                    let line = line.lines().last().unwrap_or_default().to_owned();
-                    let verdict = Verdict::of_summary(&line).unwrap_or_else(|| {
-                        Verdict::of_exit_status(done.status.code().unwrap_or(-1))
-                    });
+                    let (verdict, line) = guest_result(&journey.id, &done);
                     let _ = std::fs::create_dir_all(&local);
                     let _ = std::fs::write(local.join("guest.err"), &done.stderr);
                     (verdict, line, false)
@@ -1035,6 +1031,20 @@ fn linux_user_exec(name: &str, script: &str) -> Vec<String> {
     }
     args.extend(["--".into(), "bash".into(), "-c".into(), script.into()]);
     args
+}
+
+/// The `incus` client also ends with status 1 if it loses the connection: only the line of the
+/// guest gives a verdict.
+fn guest_result(id: &str, done: &Finished) -> (Verdict, String) {
+    let stdout = String::from_utf8_lossy(&done.stdout);
+    let line = stdout.trim().lines().last().unwrap_or_default();
+    if let Some(verdict) = Verdict::of_summary(line) {
+        return (verdict, line.to_owned());
+    }
+    let stderr = String::from_utf8_lossy(&done.stderr);
+    let error = stderr.trim().lines().last().unwrap_or("no error text");
+    let why = format!("the guest printed no result: {}: {error}", done.status);
+    (Verdict::NotRun, crate::batch::not_run_summary(id, &why))
 }
 
 pub fn after_leftovers(
