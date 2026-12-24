@@ -411,9 +411,11 @@ capture)
             done
         done
     }
-    for attempt in 1 2 3 4 5; do
-        find_pending
-        [[ ${#pending[@]} -eq 0 ]] && break
+    attempt=0
+    in_vain=0
+    find_pending
+    while [[ ${#pending[@]} -gt 0 && $in_vain -lt 5 ]]; do
+        attempt=$((attempt + 1))
         running || start_vm >/dev/null
         if [[ $attempt -eq 1 ]]; then prepare; else prepare new; fi
         endpoint=$(vnc_endpoint) || exit 1
@@ -424,8 +426,10 @@ capture)
             echo "the capture binary does not know a screen; build it again first" >&2
             exit 3
         fi
+        before=${#pending[@]}
+        find_pending
+        if [[ ${#pending[@]} -lt $before ]]; then in_vain=0; else in_vain=$((in_vain + 1)); fi
     done
-    find_pending
     [[ ${#pending[@]} -eq 0 ]] || { echo "no capture of ${pending[*]}" >&2; exit 1; }
     ;;
 3d-libraries)

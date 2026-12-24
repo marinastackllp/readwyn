@@ -147,3 +147,57 @@ fn a_seek_stops_at_the_first_speech_with_its_target() {
     ));
     assert!(!found("Sync", &said(&["Library, 2 books"])));
 }
+
+#[test]
+fn each_wait_of_the_repository_lasts_as_long_as_the_file_says() {
+    let json = include_str!("../../speech/checks.json");
+    let file: Value = serde_json::from_str(json).expect("json");
+    for (check, item) in parse(json)
+        .expect("parse")
+        .iter()
+        .zip(file.as_array().unwrap())
+    {
+        for (step, value) in check.steps.iter().zip(item["steps"].as_array().unwrap()) {
+            if let Action::Wait(seconds) = step.action {
+                assert_eq!(value["wait"], seconds, "check {}", check.id);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_wait_or_a_seek_over_its_limit_is_refused() {
+    let steps = |step: &str| {
+        parse(&format!(
+            r#"[{{"id": "a", "task": "t", "cause": "c", "steps": [{step}]}}]"#
+        ))
+        .map(|checks| checks[0].steps.len())
+    };
+    assert_eq!(steps(r#"{"wait": 300}"#), Ok(1));
+    assert_eq!(
+        steps(r#"{"wait": 301}"#),
+        Err("check a: wait is not a number from 0 to 300".to_owned())
+    );
+    assert_eq!(steps(r#"{"seek": "Tab", "to": "x", "max": 60}"#), Ok(1));
+    assert_eq!(
+        steps(r#"{"seek": "Tab", "to": "x", "max": 61}"#),
+        Err("check a: max is not a number from 0 to 60".to_owned())
+    );
+}
+
+#[test]
+fn a_forbidden_text_of_a_whole_line_is_found_at_each_place_of_a_step() {
+    let json = r#"[{"id": "a", "task": "t", "cause": "c", "steps": [
+      {"key": ["Right"], "not": ["\ng\n"]}
+    ]}]"#;
+    let checks = parse(json).expect("parse");
+    let faults = |texts: &[&str]| {
+        let said: Vec<String> = texts.iter().map(|t| (*t).to_owned()).collect();
+        judge(&checks[0].steps[0], &said).len()
+    };
+    assert_eq!(faults(&["g", "Pages 3 to 4"]), 1);
+    assert_eq!(faults(&["Pages 3 to 4", "g"]), 1);
+    assert_eq!(faults(&["g"]), 1);
+    assert_eq!(faults(&["Pages g to 4"]), 0);
+    assert_eq!(faults(&[]), 0);
+}

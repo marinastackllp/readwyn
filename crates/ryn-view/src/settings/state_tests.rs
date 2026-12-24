@@ -560,9 +560,9 @@ fn the_ask_action_names_the_next_level() {
 #[test]
 fn the_sliders_map_to_the_reader_settings() {
     let mut settings = ReaderSettings::default();
-    assert!((size_share(&settings) - 7.0 / 24.0).abs() < 1e-4);
+    assert!((size_share(settings.size()) - 7.0 / 24.0).abs() < 1e-4);
     settings.font_size = Some(ReaderSettings::MAX_FONT_SIZE);
-    assert_eq!(size_share(&settings), 1.0);
+    assert_eq!(size_share(settings.size()), 1.0);
     assert_eq!(size_at(0.0), ReaderSettings::MIN_FONT_SIZE);
     assert_eq!(size_at(1.0), ReaderSettings::MAX_FONT_SIZE);
     assert_eq!(size_at(0.3), 19.0);

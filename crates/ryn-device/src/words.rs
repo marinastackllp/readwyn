@@ -17,6 +17,7 @@ pub const MAX_WORDS: usize = 100_000;
 pub struct DeviceWord {
     pub text: String,
     pub volume_id: String,
+    pub book_title: Option<String>,
     pub dict_suffix: Option<String>,
     pub created: Option<Timestamp>,
 }

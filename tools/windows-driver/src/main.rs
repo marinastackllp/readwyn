@@ -91,7 +91,8 @@ fn main() {
     }
     let code = match under_leases(&args).and_then(|done| match done {
         Some(code) => {
-            if strangers::releases(&args)
+            if code == 0
+                && strangers::releases(&args)
                 && let Ok(repo) = repo().canonicalize()
             {
                 lease::release(&repo);

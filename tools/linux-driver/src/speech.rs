@@ -35,6 +35,7 @@ const STATE_DIR: &str = "target/speech";
 const STAGE: &str = "/tmp/speech-share";
 const SETUP: &str = include_str!("../guest/speech-setup.sh");
 const SEAT: &str = include_str!("../guest/speech-seat.sh");
+const SPEECH_END: &str = "SEAT: end of the speech\n";
 const HOMES: &str = include_str!("../guest/speech-homes.sh");
 const SEAT_SCRIPT: &str = "/var/lib/robots/speech-seat.sh";
 const HOMES_SCRIPT: &str = "/var/lib/robots/speech-homes.sh";
@@ -101,18 +102,40 @@ impl Seats {
 
     /// A connection that the server cut can end with status 0 and no output, so the command runs
     /// again.
-    fn check_json(&self, seat: u32, words: &[&str]) -> Result<Value> {
-        let mut args = vec!["check"];
-        args.extend_from_slice(words);
+    fn answer<T>(&self, seat: u32, words: &[&str], read: impl Fn(&str) -> Result<T>) -> Result<T> {
         let mut last = String::new();
         for _ in 0..3 {
-            let out = self.seat(seat, &args)?;
-            match serde_json::from_str(out.trim()) {
+            match read(&self.seat(seat, words)?) {
                 Ok(value) => return Ok(value),
-                Err(e) => last = format!("ryn-check {}: {e}", words.join(" ")),
+                Err(e) => last = e,
             }
         }
         Err(last)
+    }
+
+    fn check_json(&self, seat: u32, words: &[&str]) -> Result<Value> {
+        let mut args = vec!["check"];
+        args.extend_from_slice(words);
+        self.answer(seat, &args, |out| {
+            serde_json::from_str(out.trim())
+                .map_err(|e| format!("ryn-check {}: {e}", words.join(" ")))
+        })
+    }
+
+    fn speech(&self, seat: u32, words: &[&str]) -> Result<String> {
+        self.answer(seat, words, |out| {
+            out.strip_suffix(SPEECH_END)
+                .map(str::to_owned)
+                .ok_or_else(|| format!("the speech of `{}` has no end", words.join(" ")))
+        })
+    }
+
+    fn app_runs(&self, seat: u32) -> Result<bool> {
+        self.answer(seat, &["running"], |out| match out.trim() {
+            "yes" => Ok(true),
+            "no" => Ok(false),
+            other => Err(format!("the seat does not say if the app runs: {other}")),
+        })
     }
 
     fn tasks(&self) -> Result<Vec<Task>> {
@@ -123,8 +146,8 @@ impl Seats {
     }
 }
 
-/// True if the command can run twice with the same effect. A key, a text, and a wait carry the
-/// token of their step, and the seat sends them once.
+/// True if the command can run twice with the same effect. A key and a text carry the token of
+/// their step, and the seat sends them once.
 pub fn repeatable(words: &[&str]) -> bool {
     match words.first().copied() {
         Some(
@@ -568,31 +591,17 @@ fn detached(seats: &Seats, instance: &str, unit: &str, script: &str) -> Result<(
     Err(format!("{unit} in {instance} ended with {end:?}:\n{log}"))
 }
 
+const KOBO_UPLOAD: &str = "readwyn-kobo-upload";
+
 fn kobo_volume(seats: &Seats) -> Result<()> {
-    let pool = format!("{}:default", seats.incus.remote());
-    let complete = (0..3).any(|_| {
-        Command::new("incus")
-            .args([
-                "storage",
-                "volume",
-                "get",
-                &pool,
-                "readwyn-kobo",
-                "user.readwyn-complete",
-            ])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
-            .unwrap_or(false)
-    });
-    if complete {
+    if seats.incus.volume_exists("readwyn-kobo") {
         return Ok(());
     }
+    let pool = format!("{}:default", seats.incus.remote());
     let vm = seats.incus.name(&seats.vm);
     for args in [
         vec!["config", "device", "remove", &vm, "kobo-upload"],
-        vec!["storage", "volume", "delete", &pool, "readwyn-kobo"],
+        vec!["storage", "volume", "delete", &pool, KOBO_UPLOAD],
     ] {
         let _ = Command::new("incus")
             .args(&args)
@@ -611,7 +620,7 @@ fn kobo_volume(seats: &Seats) -> Result<()> {
         "volume",
         "create",
         &pool,
-        "readwyn-kobo",
+        KOBO_UPLOAD,
         "--type=block",
         &format!("size={}MiB", mib + 64),
     ])?;
@@ -623,7 +632,7 @@ fn kobo_volume(seats: &Seats) -> Result<()> {
         "kobo-upload",
         "disk",
         "pool=default",
-        "source=readwyn-kobo",
+        &format!("source={KOBO_UPLOAD}"),
     ])?;
     let disk = device_disk(seats, "kobo-upload")?;
     detached(
@@ -637,14 +646,7 @@ fn kobo_volume(seats: &Seats) -> Result<()> {
     seats
         .incus
         .run(&["config", "device", "remove", &vm, "kobo-upload"])?;
-    seats.incus.run(&[
-        "storage",
-        "volume",
-        "set",
-        &pool,
-        "readwyn-kobo",
-        "user.readwyn-complete=true",
-    ])
+    seats.incus.name_written_volume(KOBO_UPLOAD, "readwyn-kobo")
 }
 
 pub fn disk_script(name: &str) -> String {
@@ -1208,7 +1210,7 @@ fn begin(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Result<S
 }
 
 fn speech_after(seats: &Seats, seat: u32, from: u64) -> Result<(Vec<String>, u64)> {
-    let out = seats.seat(seat, &["speech", &from.to_string()])?;
+    let out = seats.speech(seat, &["speech", &from.to_string()])?;
     let lines = out.lines().count() as u64;
     Ok((log::texts(&out), from + lines))
 }
@@ -1239,16 +1241,16 @@ fn send(
             let mut args = vec!["key", token.as_str(), from.as_str()];
             args.extend(keys.iter().map(String::as_str));
             (
-                seats.seat(seat, &args)?,
+                seats.speech(seat, &args)?,
                 format!("Keys: `{}`", keys.join("` `")),
             )
         }
         checks::Action::Type(text) => (
-            seats.seat(seat, &["type", &token, &from, text])?,
+            seats.speech(seat, &["type", &token, &from, text])?,
             format!("Typed: `{text}`"),
         ),
         checks::Action::Wait(seconds) => (
-            seats.seat(seat, &["wait", &token, &from, &seconds.to_string()])?,
+            seats.speech(seat, &["wait", &from, &seconds.to_string()])?,
             format!("Waited {seconds} s"),
         ),
         checks::Action::Seek { key, to, max } => {
@@ -1281,7 +1283,7 @@ fn seek(
         presses += 1;
         let press = format!("{token}.{presses}");
         let from = started.from.to_string();
-        let out = seats.seat(seat, &["key", &press, &from, key])?;
+        let out = seats.speech(seat, &["key", &press, &from, key])?;
         started.from += out.lines().count() as u64;
         let texts = log::texts(&out);
         let done = checks::found(to, &texts);
@@ -1410,6 +1412,7 @@ fn run_check(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Resu
                 .map(|fault| format!("step {}: {fault}", n + 1)),
         );
     }
+    faults.extend(faults_at_the_end(seats, seat, &mut started)?);
     let result = if faults.is_empty() {
         "PASS".to_owned()
     } else {
@@ -1420,6 +1423,22 @@ fn run_check(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Resu
         &format!("\n## End\n\nResult: {result}\n"),
     )?;
     close(seats, seat, &started.transcript)?;
+    Ok(faults)
+}
+
+fn faults_at_the_end(seats: &Seats, seat: u32, started: &mut Started) -> Result<Vec<String>> {
+    let mut faults = Vec::new();
+    if !seats.app_runs(seat)? {
+        faults.push("the app does not run after the last step".to_owned());
+    }
+    let where_am_i = checks::Action::Seek {
+        key: "KP_Enter".to_owned(),
+        to: String::new(),
+        max: 3,
+    };
+    if send(seats, seat, started, &where_am_i)?.is_empty() {
+        faults.push("Orca does not answer after the last step".to_owned());
+    }
     Ok(faults)
 }
 

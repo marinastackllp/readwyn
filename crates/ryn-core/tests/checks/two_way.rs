@@ -623,6 +623,9 @@ fn the_target_takes_the_source_version_and_a_newer_target_is_a_hint() {
         .find(|r| matches!(r.item, SyncItem::UpdateHighlight { .. }))
         .unwrap();
     assert!(update.target_newer);
+    let changed_here = library_note(&env, &lib, "kobo-1").unwrap().modified;
+    assert!(changed_here.is_some());
+    assert_eq!(update.target_modified, changed_here);
     apply(&env, &lib, preview.id, true, vec![]);
     let note = library_note(&env, &lib, "kobo-1").unwrap();
     assert_eq!(note.note.as_deref(), Some("Kobo note."));
@@ -638,6 +641,31 @@ fn the_target_takes_the_source_version_and_a_newer_target_is_a_hint() {
     env.sync(&lib, SyncDirection::ToDevice);
     let (_, note, color, _, _) = row(&env, "kobo-1").unwrap();
     assert_eq!((note.as_deref(), color), (Some("Mac again."), 3));
+}
+
+#[test]
+fn a_highlight_that_changed_later_on_the_kobo_shows_the_date_of_that_change() {
+    let env = Env::new();
+    let lib = env.imported();
+    piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
+    env.sync(&lib, SyncDirection::FromDevice);
+    db_at(&env.kobo())
+        .execute(
+            "UPDATE Bookmark SET Annotation = 'Kobo note.', DateModified = '2099-01-01T00:00:00Z' WHERE BookmarkID = 'kobo-1'",
+            [],
+        )
+        .unwrap();
+    let preview = env.preview(&lib, SyncDirection::ToDevice);
+    let update = preview
+        .rows
+        .iter()
+        .find(|r| matches!(r.item, SyncItem::UpdateHighlight { .. }))
+        .unwrap();
+    assert!(update.target_newer);
+    assert_eq!(
+        update.target_modified,
+        ryn_api::Timestamp::parse_rfc3339("2099-01-01T00:00:00Z")
+    );
 }
 
 #[test]

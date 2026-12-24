@@ -1029,6 +1029,17 @@ impl crate::Capslock {
     }
 }
 
+/// Readwyn: `tell` runs observers that can borrow the client, so its borrow ends first.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub(super) fn change_appearance<S, W>(
+    client: &std::cell::RefCell<S>,
+    store: impl FnOnce(&mut S) -> Vec<W>,
+    tell: impl FnMut(W),
+) {
+    let windows = store(&mut client.borrow_mut());
+    windows.into_iter().for_each(tell);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1093,5 +1104,31 @@ mod readwyn_path_prompt_tests {
         let request = format!("{:?}", open_file_request(&options));
         assert!(request.contains("current_folder: None"), "{request}");
         assert!(request.contains("directory: Some(true)"), "{request}");
+    }
+}
+
+// Readwyn: a new light or dark setting of the desktop.
+#[cfg(all(test, any(feature = "wayland", feature = "x11")))]
+mod readwyn_appearance_tests {
+    use super::change_appearance;
+    use crate::platform::linux::HeadlessClient;
+    use crate::{Platform, WindowAppearance};
+
+    #[test]
+    fn a_window_that_hears_of_the_new_appearance_can_read_it_from_the_client() {
+        let client = HeadlessClient::new();
+        assert_eq!(client.window_appearance(), WindowAppearance::Light);
+
+        let mut read = Vec::new();
+        change_appearance(
+            &client.0,
+            |state| {
+                state.common.appearance = WindowAppearance::Dark;
+                vec![client.clone(), client.clone()]
+            },
+            |window| read.push(window.window_appearance()),
+        );
+
+        assert_eq!(read, [WindowAppearance::Dark; 2]);
     }
 }

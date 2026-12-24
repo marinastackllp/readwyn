@@ -11,6 +11,7 @@ fn device_word(text: &str) -> DeviceWord {
     DeviceWord {
         text: text.to_owned(),
         volume_id: format!("file:///mnt/onboard/{BOOK_PATH}"),
+        book_title: None,
         dict_suffix: Some("-en".to_owned()),
         created: Some(Timestamp(1_000_000)),
     }

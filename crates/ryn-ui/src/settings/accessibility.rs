@@ -242,6 +242,11 @@ pub(crate) fn toggle(id: &str, cx: &mut App, reader: ReaderSettings) -> Option<R
 }
 
 impl SettingsWindow {
+    fn choice_applied(&mut self) {
+        self.state.message = None;
+        self.note_applied();
+    }
+
     pub(super) fn render_accessibility(&mut self, t: &Theme, cx: &mut Context<Self>) -> Rows {
         let reader = self.state.reader;
         let easy = reader.easy_to_read();
@@ -265,12 +270,12 @@ impl SettingsWindow {
                             if let Some((from, to)) = stepped_size(event, cx) {
                                 this.larger_stepped.step(from, to);
                                 if from != to {
-                                    this.note_applied();
+                                    this.choice_applied();
                                 }
                             }
                         }))
                         .capture_any_mouse_down(
-                            cx.listener(|this, _: &MouseDownEvent, _, _| this.note_applied()),
+                            cx.listener(|this, _: &MouseDownEvent, _, _| this.choice_applied()),
                         ),
                     );
                     continue;
@@ -287,10 +292,10 @@ impl SettingsWindow {
                     )
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
-                            this.note_applied();
                             let reader = this.state.reader;
-                            if let Some(next) = toggle(id, cx, reader) {
-                                this.set_reader(next, cx);
+                            match toggle(id, cx, reader) {
+                                Some(next) => this.set_reader(next, cx),
+                                None => this.choice_applied(),
                             }
                             cx.notify();
                         },

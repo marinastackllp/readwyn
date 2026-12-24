@@ -4,7 +4,9 @@ mod support;
 use std::fs;
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, ReadOutcome, ReadingStatus, SyncDirection, SyncItem, Timestamp};
+use ryn_api::{
+    BookId, HighlightVersion, ReadOutcome, ReadingStatus, SyncDirection, SyncItem, Timestamp,
+};
 use ryn_fixtures::kobo::{KoboBook, write_device};
 use support::Env;
 
@@ -1258,6 +1260,42 @@ fn a_kobo_without_highlight_colours_changes_no_colour_in_the_library() {
     );
     env.sync(&lib, SyncDirection::FromDevice);
     assert_eq!(colours(&env, &lib)[1].1, ryn_api::HighlightColor::Blue);
+}
+
+#[test]
+fn a_kobo_without_highlight_colours_gets_no_colour_change() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_at(
+        &env,
+        dune_in_colours(),
+        &ryn_fixtures::kobo::KoboLayout::new(174),
+    );
+    env.sync(&lib, SyncDirection::FromDevice);
+    let updates = || -> Vec<(HighlightVersion, HighlightVersion)> {
+        env.preview(&lib, SyncDirection::ToDevice)
+            .rows
+            .into_iter()
+            .filter_map(|row| match row.item {
+                SyncItem::UpdateHighlight { from, to, .. } => Some((from, to)),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(updates(), []);
+    env.core
+        .update_highlight(
+            &lib,
+            BookId(1),
+            "c1",
+            &ryn_api::HighlightChange::both(Some("A note.".into()), ryn_api::HighlightColor::Blue),
+        )
+        .unwrap();
+    let rows = updates();
+    assert_eq!(rows.len(), 1);
+    let (from, to) = &rows[0];
+    assert_eq!(to.note.as_deref(), Some("A note."));
+    assert_eq!(from.color, to.color);
 }
 
 fn piranesi_at(

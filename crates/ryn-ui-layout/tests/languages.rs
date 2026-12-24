@@ -1,15 +1,23 @@
 mod common;
 
+use std::sync::{Arc, Mutex};
+
 use common::*;
-use gpui::TestAppContext;
+use gpui::accesskit::Role;
+use gpui::{TestAppContext, px, size};
 use ryn_api::*;
+use ryn_ui::settings::SettingsWindow;
+use ryn_view::settings::state::Tab;
 
 fn in_english_for_tamil() {
     ryn_text::set_language(ryn_text::Decision {
         language: "en".to_owned(),
         wanted: "ta".to_owned(),
     });
-    ryn_ui::languages::system_fonts::assume(Script::ALL.into_iter().map(|s| (s, None)).collect());
+    let font = |script| (script == Script::Korean).then_some("Noto Sans CJK KR");
+    ryn_ui::languages::system_fonts::assume(
+        Script::ALL.into_iter().map(|s| (s, font(s))).collect(),
+    );
 }
 
 fn script_fonts(ready: bool) -> Vec<ScriptFont> {
@@ -89,4 +97,55 @@ fn the_restart_of_the_offer_asks_first_while_an_import_runs() {
     assert_eq!(asked, [JobId(1)], "the restart did not ask");
     click_on(vcx, "quit-alert-quit");
     assert_eq!(count(), 1, "the app did not start again");
+}
+
+#[derive(Default)]
+struct KoreanFont {
+    used: Mutex<Option<ScriptFontUse>>,
+}
+
+impl PartialBackend for KoreanFont {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(vec![library("home", "Home")])
+    }
+    fn script_fonts(&self) -> ApiResult<Vec<ScriptFont>> {
+        let mut fonts = script_fonts(true);
+        for font in &mut fonts {
+            font.used = (*self.used.lock().unwrap()).filter(|_| font.script == Script::Korean);
+        }
+        Ok(fonts)
+    }
+    fn set_script_font_use(&self, script: Script, used: ScriptFontUse) -> ApiResult<()> {
+        assert_eq!(script, Script::Korean);
+        *self.used.lock().unwrap() = Some(used);
+        Ok(())
+    }
+}
+
+#[test]
+fn the_arrow_keys_choose_the_font_of_a_script() {
+    in_english_for_tamil();
+    let mut cx = TestAppContext::single();
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let backend = Arc::new(KoreanFont::default());
+    let shared = backend.clone();
+    let (_view, vcx) = cx
+        .add_window_view(move |window, cx| SettingsWindow::new(shared, Tab::Language, window, cx));
+    vcx.simulate_resize(size(px(880.), px(1400.)));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    assert!(tab_to_role_named(vcx, Role::RadioButton, "Readwyn font"));
+    for (key, used, name) in [
+        ("right", ScriptFontUse::System, "System font"),
+        ("left", ScriptFontUse::Readwyn, "Readwyn font"),
+        ("down", ScriptFontUse::System, "System font"),
+    ] {
+        press(vcx, key);
+        assert_eq!(*backend.used.lock().unwrap(), Some(used), "{key}");
+        let now = Some((Role::RadioButton, name.to_owned()));
+        assert_eq!(focused(vcx), now, "{key}");
+    }
 }
