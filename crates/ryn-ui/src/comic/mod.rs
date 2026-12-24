@@ -4,16 +4,16 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
-    KeyBinding, MouseButton, MouseDownEvent, ObjectFit, Pixels, ScrollDelta, ScrollWheelEvent,
-    Stateful, StyledImage, TouchPhase, Window, actions, div, img, linear_color_stop,
-    linear_gradient, prelude::*, px,
+    KeyBinding, MouseButton, MouseDownEvent, ObjectFit, Pixels, ScrollWheelEvent, Stateful,
+    StyledImage, TouchPhase, Window, actions, div, img, linear_color_stop, linear_gradient,
+    prelude::*, px,
 };
 use ryn_api::{ApiResult, Backend, BookId, ComicBook, LibraryId, ReaderSettings, ReadingDirection};
 use ryn_view::comic::ComicState;
 use ryn_view::comic::layout::{self, Fit, Spread};
 use ryn_view::comic::state::{AHEAD, ComicEscape, ComicFooter, FooterEnd, Pan, TurnButton};
 use ryn_view::reader::place::BookClose;
-use ryn_view::reader::turn::{SWIPE_DISTANCE, Swipe};
+use ryn_view::reader::turn::Swipe;
 
 mod bookmarks;
 
@@ -24,7 +24,7 @@ use crate::reader::full_screen::{self, FullScreenUi};
 use crate::reader::source::{self, Notice, OutsideFile};
 use crate::reader::{
     COMIC_FOOTER_HEIGHT, CloseReader, NextPage, PendingClose, PreviousPage, TOOLBAR_HEIGHT,
-    ToggleBookmark, bar, bars, pending_close, reader_theme,
+    ToggleBookmark, bar, bars, pending_close, reader_theme, scroll_step,
 };
 use crate::theme::{self, Theme};
 use crate::ui::{self, TextStyled};
@@ -428,10 +428,8 @@ impl ComicView {
     }
 
     fn scroll(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
-        let (dx, dy) = match event.delta {
-            ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y)),
-            ScrollDelta::Lines(l) => (l.x * SWIPE_DISTANCE, l.y * SWIPE_DISTANCE),
-        };
+        let scroll = scroll_step(event, cx);
+        let (dx, dy) = scroll.pixels();
         match self.state.scroll_pages(dx, dy, event.modifiers.secondary()) {
             Pan::Fits => {}
             Pan::Zoomed => {
@@ -445,14 +443,7 @@ impl ComicView {
                 }
             }
         }
-        let turn = self.swipe.add(
-            dx,
-            dy,
-            self.state.comic.direction,
-            matches!(event.touch_phase, TouchPhase::Started),
-            matches!(event.touch_phase, TouchPhase::Ended)
-                || matches!(event.delta, ScrollDelta::Lines(_)),
-        );
+        let turn = self.swipe.add(scroll, self.state.comic.direction);
         if let Some(delta) = turn {
             self.turn(delta, cx);
         }

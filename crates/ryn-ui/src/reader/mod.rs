@@ -50,6 +50,7 @@ pub mod text;
 pub use desk::{ListenMenu, ReaderFindUi, ReaderNote, ReaderPanels, ReaderPointer, ReaderPopovers};
 pub use pause::PLACE_PAUSE;
 pub(crate) use place::pending_close;
+pub(crate) use pointer::scroll_step;
 pub use ryn_view::reader::TURN_BUTTONS_WIDTH;
 pub use ryn_view::reader::geometry::{
     COMIC_FOOTER_HEIGHT, CONTENTS_WIDTH, FOOTER_HEIGHT, Geometry, TOOLBAR_HEIGHT, TWO_PAGE_WIDTH,

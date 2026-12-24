@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use ryn_api::{PageTurn, ReadingDirection};
 
 /// Also the pixels of one line of a wheel.
@@ -122,35 +124,89 @@ pub fn swipe_forward(dx: f32, dy: f32, direction: ReadingDirection) -> f32 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ScrollBy {
+    Pixels(f32, f32),
+    Lines(f32, f32),
+    /// Lines that only a wheel can send: each event is a gesture of its own.
+    Notches(f32, f32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrollPhase {
+    Started,
+    Moved,
+    Ended,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Scroll {
+    pub by: ScrollBy,
+    pub phase: ScrollPhase,
+    pub at: Instant,
+}
+
+impl ScrollBy {
+    /// X11 computes the lines of a notch: 3 can arrive as 2.9999998.
+    fn is_whole_lines(self) -> bool {
+        let ScrollBy::Lines(x, y) = self else {
+            return false;
+        };
+        let lines = x.abs().max(y.abs());
+        lines.round() >= 1.0 && (lines - lines.round()).abs() < 0.01
+    }
+}
+
+impl Scroll {
+    pub fn pixels(&self) -> (f32, f32) {
+        match self.by {
+            ScrollBy::Pixels(x, y) => (x, y),
+            ScrollBy::Lines(x, y) | ScrollBy::Notches(x, y) => {
+                (x * SWIPE_DISTANCE, y * SWIPE_DISTANCE)
+            }
+        }
+    }
+}
+
+/// Wayland, Windows, and X11 give no end of a swipe: only a pause ends it.
+const SWIPE_PAUSE: Duration = Duration::from_millis(150);
+
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Swipe {
     distance: f32,
     used: bool,
+    fingers_down: bool,
+    smooth: bool,
+    last: Option<Instant>,
 }
 
 impl Swipe {
-    /// `ended` is also true for a scroll of a wheel by lines.
-    pub fn add(
-        &mut self,
-        dx: f32,
-        dy: f32,
-        direction: ReadingDirection,
-        started: bool,
-        ended: bool,
-    ) -> Option<isize> {
-        if started {
+    pub fn add(&mut self, scroll: Scroll, direction: ReadingDirection) -> Option<isize> {
+        let paused = self
+            .last
+            .is_none_or(|last| scroll.at.saturating_duration_since(last) >= SWIPE_PAUSE);
+        let by_lines = !matches!(scroll.by, ScrollBy::Pixels(..));
+        // A touchpad on Windows can move by a whole line in the middle of a swipe.
+        let notch = matches!(scroll.by, ScrollBy::Notches(..))
+            || scroll.by.is_whole_lines() && (paused || !self.smooth);
+        let starts = scroll.phase == ScrollPhase::Started;
+        // Fingers that rest on a trackpad of macOS pause the events, but not the swipe.
+        let over = if self.fingers_down { by_lines } else { paused };
+        if starts || notch || over {
             *self = Swipe::default();
         }
+        self.last = Some(scroll.at);
+        self.smooth |= by_lines && !notch;
+        // macOS sends the momentum after `Ended`: it belongs to the same swipe.
+        self.fingers_down = (self.fingers_down || starts) && scroll.phase != ScrollPhase::Ended;
+        let (dx, dy) = scroll.pixels();
         self.distance += swipe_forward(dx, dy, direction);
-        let mut turn = None;
-        if !self.used && self.distance.abs() >= SWIPE_DISTANCE {
-            self.used = true;
-            turn = Some(if self.distance > 0.0 { 1 } else { -1 });
+        let far = self.distance.abs() >= SWIPE_DISTANCE || notch && self.distance != 0.0;
+        if self.used || !far {
+            return None;
         }
-        if ended {
-            *self = Swipe::default();
-        }
-        turn
+        self.used = true;
+        Some(if self.distance > 0.0 { 1 } else { -1 })
     }
 }
 

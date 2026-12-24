@@ -382,23 +382,29 @@ impl ReaderView {
             self.scroll_by(-dy, cx);
             return;
         }
-        let (dx, dy) = match event.delta {
-            ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y)),
-            ScrollDelta::Lines(l) => (l.x * turn::SWIPE_DISTANCE, l.y * turn::SWIPE_DISTANCE),
-        };
-        let started = matches!(event.touch_phase, TouchPhase::Started);
-        let ended = matches!(event.touch_phase, TouchPhase::Ended)
-            || matches!(event.delta, ScrollDelta::Lines(_));
-        match self.pointer.swipe.add(
-            dx,
-            dy,
-            ryn_api::ReadingDirection::LeftToRight,
-            started,
-            ended,
-        ) {
+        let scroll = scroll_step(event, cx);
+        let direction = ryn_api::ReadingDirection::LeftToRight;
+        match self.pointer.swipe.add(scroll, direction) {
             Some(step) if step > 0 => self.next_page(cx),
             Some(_) => self.previous_page(cx),
             None => {}
         }
+    }
+}
+
+pub(crate) fn scroll_step(event: &ScrollWheelEvent, cx: &App) -> turn::Scroll {
+    turn::Scroll {
+        by: match event.delta {
+            ScrollDelta::Pixels(p) => turn::ScrollBy::Pixels(f32::from(p.x), f32::from(p.y)),
+            // A trackpad of macOS scrolls by pixels, and a quick wheel by parts of a line.
+            ScrollDelta::Lines(l) if cfg!(target_os = "macos") => turn::ScrollBy::Notches(l.x, l.y),
+            ScrollDelta::Lines(l) => turn::ScrollBy::Lines(l.x, l.y),
+        },
+        phase: match event.touch_phase {
+            TouchPhase::Started => turn::ScrollPhase::Started,
+            TouchPhase::Moved => turn::ScrollPhase::Moved,
+            TouchPhase::Ended => turn::ScrollPhase::Ended,
+        },
+        at: cx.background_executor().now(),
     }
 }
