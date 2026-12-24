@@ -1048,27 +1048,80 @@ fn listen_in_the_reader_asks_for_the_voice_of_the_audiobook_only_over_a_narratio
     }
 }
 
+fn with_epub(hash: &str) -> BookDetail {
+    let mut detail = middlemarch();
+    detail.files = vec![ryn_api::FileInfo {
+        format: ryn_api::Format::Epub,
+        path: format!("/books/{hash}.epub").into(),
+        content_hash: hash.into(),
+        size: 1,
+        original_name: None,
+        converted_from: None,
+        added: None,
+    }];
+    detail
+}
+
+fn claims(feature: &str) -> ryn_api::BookAccessibility {
+    ryn_api::BookAccessibility {
+        features: vec![feature.into()],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_accessibility_of_a_book_with_another_epub_loads_again() {
+    let book = middlemarch().row.id;
+    let mut without = middlemarch();
+    without.files.clear();
+    for (before, claimed) in [
+        (without, ryn_api::BookAccessibility::default()),
+        (with_epub("old"), claims("MathML")),
+    ] {
+        let mut state = shows_book(book);
+        load(&mut state, book, Some(before));
+        let first = state.accessibility_request().expect("not loaded");
+        state.apply_accessibility(first.clone(), claimed.clone());
+        assert_eq!(state.accessibility(), Some(&claimed));
+        assert_eq!(state.accessibility_request(), None);
+
+        load(&mut state, book, Some(with_epub("new")));
+        assert_eq!(state.accessibility(), None);
+        let second = state.accessibility_request().expect("another file");
+        state.apply_accessibility(second, claims("alternativeText"));
+        state.apply_accessibility(first, claimed);
+        assert_eq!(state.accessibility(), Some(&claims("alternativeText")));
+        assert_eq!(state.accessibility_request(), None);
+    }
+}
+
+#[test]
+fn a_book_that_opens_again_reads_its_accessibility_again() {
+    let book = middlemarch().row.id;
+    let mut state = shows_book(book);
+    load(&mut state, book, Some(with_epub("same")));
+    let asked = state.accessibility_request().expect("not loaded");
+    state.apply_accessibility(asked.clone(), ryn_api::BookAccessibility::default());
+    state.open_book(book);
+    assert_eq!(state.accessibility_request(), Some(asked));
+}
+
 #[test]
 fn the_accessibility_of_the_selected_book_loads_until_it_is_there() {
     let mut state = ViewState::default();
     state.book.selected = Some(BookId(1));
     assert_eq!(state.accessibility_request(), None, "no library is open");
     state.library.current = Some(library());
-    let target = BookTarget {
-        library: library(),
-        book: BookId(1),
+    let asked = |library: LibraryId, book| AccessibilityRequest {
+        target: BookTarget { library, book },
+        epub_hash: None,
     };
+    let target = asked(library(), BookId(1));
     assert_eq!(state.accessibility_request(), Some(target.clone()));
     assert_eq!(state.accessibility_request(), Some(target.clone()));
     assert_eq!(state.accessibility(), None);
-    let claims = ryn_api::BookAccessibility {
-        features: vec!["MathML".into()],
-        ..Default::default()
-    };
-    let other = BookTarget {
-        library: library(),
-        book: BookId(2),
-    };
+    let claims = claims("MathML");
+    let other = asked(library(), BookId(2));
     state.apply_accessibility(other, claims.clone());
     assert_eq!(state.accessibility(), None);
     state.apply_accessibility(target, claims.clone());
@@ -1078,16 +1131,13 @@ fn the_accessibility_of_the_selected_book_loads_until_it_is_there() {
     assert_eq!(state.accessibility(), None);
     assert_eq!(
         state.accessibility_request(),
-        Some(BookTarget {
-            library: LibraryId("b".into()),
-            book: BookId(1),
-        })
+        Some(asked(LibraryId("b".into()), BookId(1)))
     );
     state.library.current = Some(library());
     state.book.selected = Some(BookId(2));
     assert_eq!(state.accessibility(), None);
     assert_eq!(
-        state.accessibility_request().map(|t| t.book),
+        state.accessibility_request().map(|asked| asked.target.book),
         Some(BookId(2))
     );
 }

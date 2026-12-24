@@ -570,6 +570,7 @@ impl ViewState {
         self.book.book_tab = BookTab::Overview;
         self.book.editing_review = false;
         self.book.progress_given = None;
+        self.book.accessibility = None;
         if self.book.detail.as_ref().is_some_and(|d| d.row.id != book) {
             self.book.detail = None;
         }
