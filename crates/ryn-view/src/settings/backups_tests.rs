@@ -625,10 +625,7 @@ fn the_tab_loads_without_the_backups() {
     let asked = state.ereaders_request();
     state.apply_ereaders(&asked, reply);
     assert_eq!(state.ereaders.len(), 2);
-    assert_eq!(
-        state.message.as_deref(),
-        Some("device backups are not supported")
-    );
+    assert_eq!(state.error(), Some("device backups are not supported"));
     let groups = state
         .backups
         .groups(&state.ereaders, &state.connected_ereaders, now(), 0);

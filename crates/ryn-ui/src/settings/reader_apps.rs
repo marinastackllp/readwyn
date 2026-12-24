@@ -65,8 +65,8 @@ impl ReaderAppsView {
 
 impl SettingsWindow {
     pub(super) fn load_reader_apps(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            Some(("reader-apps", Self::load_reader_apps)),
+        self.load(
+            ("reader-apps", Self::load_reader_apps),
             cx,
             actions::load_reader_apps,
             |view, apps, cx| {
@@ -90,8 +90,7 @@ impl SettingsWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.state.message = None;
-        self.call(None, cx, work, |view, (), cx| view.load_reader_apps(cx));
+        self.change(cx, work, |view, (), cx| view.load_reader_apps(cx));
     }
 
     fn save_reader_app_port(&mut self, cx: &mut Context<Self>) {
@@ -136,9 +135,7 @@ impl SettingsWindow {
         let Some(request) = self.opds.state.add_request(&typed) else {
             return;
         };
-        self.state.message = None;
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| actions::add_reader_app(backend, &request),
             |view, added, cx| {

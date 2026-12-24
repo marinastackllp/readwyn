@@ -184,8 +184,7 @@ impl SettingsWindow {
                 .build(t)
                 .min_w(px(84.))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.call(
-                        None,
+                    this.change(
                         cx,
                         move |backend| actions::stop(backend, script),
                         |view, (), cx| view.load_languages(cx),
@@ -286,18 +285,24 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_languages(&mut self, cx: &mut Context<Self>) {
-        let counter = self.state.languages.load();
-        self.call(None, cx, fonts::load, move |view, loaded, cx| {
-            let backend = view.backend.clone();
-            fonts::apply_load(&mut view.state.languages, counter, loaded, backend, cx);
-        });
+        // A new number makes the reply of the load that runs stale.
+        let asked = (!self.state.load_runs("languages")).then(|| self.state.languages.load());
+        self.load(
+            ("languages", Self::load_languages),
+            cx,
+            fonts::load,
+            move |view, loaded, cx| {
+                let Some(counter) = asked else { return };
+                let backend = view.backend.clone();
+                fonts::apply_load(&mut view.state.languages, counter, loaded, backend, cx);
+            },
+        );
     }
 
     fn choose_language(&mut self, language: Option<String>, cx: &mut Context<Self>) {
         let request = self.state.languages.choose(language);
         cx.notify();
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| actions::choose(backend, &request),
             |view, (), cx| view.load_languages(cx),
@@ -305,8 +310,7 @@ impl SettingsWindow {
     }
 
     fn download_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| actions::download(backend, script),
             |view, (), cx| view.load_languages(cx),
@@ -315,8 +319,7 @@ impl SettingsWindow {
 
     fn set_script_font_use(&mut self, script: Script, used: ScriptFontUse, cx: &mut Context<Self>) {
         self.note_applied();
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| actions::set_use(backend, script, used),
             |view, (), cx| view.load_languages(cx),
@@ -337,8 +340,7 @@ impl SettingsWindow {
                 },
                 cx,
             ),
-            None => self.call(
-                None,
+            None => self.change(
                 cx,
                 move |backend| actions::remove(backend, script),
                 |view, (), cx| view.load_languages(cx),

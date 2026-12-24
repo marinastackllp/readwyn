@@ -3,7 +3,6 @@ use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::{self, RowAction, credit_line, speak_rows};
 use ryn_view::listen::sample::Sample;
 
-use crate::background;
 use crate::listen::sample_button;
 
 use super::*;
@@ -111,8 +110,7 @@ impl SettingsWindow {
                         move |this, _: &ClickEvent, _, cx| {
                             this.menu = None;
                             let language = language.clone();
-                            this.call(
-                                None,
+                            this.change(
                                 cx,
                                 move |backend| listen::add_language(backend, &language),
                                 |view, speak, _| view.state.apply_speak(speak),
@@ -239,18 +237,15 @@ impl SettingsWindow {
 
     fn play_sample(&mut self, voice: String, cx: &mut Context<Self>) {
         match self.state.speak_sample.toggle(&voice) {
-            Sample::Stop => self.call(None, cx, listen::stop_sample, |_, (), _| {}),
-            Sample::Play(played) => background::run(
-                &self.backend,
+            Sample::Stop => self.change(cx, listen::stop_sample, |_, (), _| {}),
+            Sample::Play(played) => self.change(
                 cx,
-                move |backend| listen::play_sample(backend, &voice),
-                move |view, result, cx| {
+                move |backend| Ok(listen::play_sample(backend, &voice)),
+                move |view, result, _| {
                     view.state.speak_sample.ended(&played);
                     view.take_result(result);
-                    cx.notify();
                 },
-            )
-            .detach(),
+            ),
         }
         cx.notify();
     }
@@ -268,8 +263,7 @@ impl SettingsWindow {
                 .min_w(px(84.))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let pack = pack.clone();
-                    this.call(
-                        None,
+                    this.change(
                         cx,
                         move |backend| listen::download_pack(backend, &pack),
                         |view, speak, _| view.state.apply_speak(speak),
@@ -281,8 +275,7 @@ impl SettingsWindow {
                     .min_w(px(84.))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let pack = pack.clone();
-                        this.call(
-                            None,
+                        this.change(
                             cx,
                             move |backend| listen::stop_pack(backend, &pack),
                             |view, speak, _| view.state.apply_speak(speak),
@@ -311,8 +304,8 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_speak(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            Some(("speak", Self::load_speak)),
+        self.load(
+            ("speak", Self::load_speak),
             cx,
             listen::load_speak,
             |view, speak, _| view.state.apply_speak(speak),

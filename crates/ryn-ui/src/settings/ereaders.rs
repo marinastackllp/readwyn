@@ -315,11 +315,11 @@ impl SettingsWindow {
         self.note_applied();
         self.state.on_connect = action;
         let turn = shared::store_orders(cx).on_connect.next();
-        self.call(
-            None,
+        self.store(
+            turn,
             cx,
-            move |backend| turn.store(|| settings_actions::set_on_device_connect(backend, action)),
-            |_, (), cx| shared::publish(Change::EreaderOptions, cx),
+            move |backend| settings_actions::set_on_device_connect(backend, action),
+            |_, cx| shared::publish(Change::EreaderOptions, cx),
         );
         cx.notify();
     }
@@ -332,11 +332,11 @@ impl SettingsWindow {
         self.note_applied();
         self.state.device_options = options;
         let turn = shared::store_orders(cx).device_options.next();
-        self.call(
-            None,
+        self.store(
+            turn,
             cx,
-            move |backend| turn.store(|| settings_actions::set_device_options(backend, options)),
-            |_, (), cx| shared::publish(Change::EreaderOptions, cx),
+            move |backend| settings_actions::set_device_options(backend, options),
+            |_, cx| shared::publish(Change::EreaderOptions, cx),
         );
         cx.notify();
     }
@@ -431,8 +431,7 @@ impl SettingsWindow {
                 )
                 .build(t)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.call(
-                        None,
+                    this.change(
                         cx,
                         settings_actions::device_backups_folder,
                         |_, folder, cx| cx.open_with_system(&folder),
@@ -552,10 +551,8 @@ impl SettingsWindow {
             return;
         };
         window.focus(&self.focus);
-        self.state.message = None;
         let asked = request.clone();
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| Ok(backups::restore(backend, &asked)),
             move |view, reply, cx| {

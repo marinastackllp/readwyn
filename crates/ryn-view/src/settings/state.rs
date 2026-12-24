@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -1045,6 +1045,7 @@ pub struct SettingsState {
     pub request_levels: Vec<(String, Level)>,
     pub answered: Option<super::devices::Answered>,
     pub message: Option<String>,
+    pub load_errors: BTreeMap<&'static str, String>,
     pub choosing_another: bool,
     pub port_shown: Option<u16>,
     pub(crate) loads: HashMap<&'static str, RunningLoad>,
@@ -1098,6 +1099,7 @@ impl Default for SettingsState {
             request_levels: Vec::new(),
             answered: None,
             message: None,
+            load_errors: BTreeMap::new(),
             choosing_another: false,
             port_shown: None,
             loads: HashMap::new(),
@@ -1133,6 +1135,18 @@ impl SettingsState {
         self.loads.remove(name).is_some_and(|load| load.stale)
     }
 
+    pub fn set_load_error(&mut self, name: &'static str, error: Option<String>) {
+        match error {
+            Some(error) => self.load_errors.insert(name, error),
+            None => self.load_errors.remove(name),
+        };
+    }
+
+    pub fn error(&self) -> Option<&str> {
+        let of_a_load = || self.load_errors.values().next();
+        self.message.as_ref().or_else(of_a_load).map(String::as_str)
+    }
+
     pub fn shown_tab(&self, tab: Tab) -> Tab {
         if tabs(&self.connection).contains(&tab) {
             tab
@@ -1148,6 +1162,7 @@ impl SettingsState {
         }
         self.editing = None;
         self.message = None;
+        self.load_errors.clear();
         Some(tab)
     }
 
@@ -1359,9 +1374,7 @@ impl SettingsState {
             Ok(ereaders) => self.ereaders = ereaders,
             Err(error) => failed = Some(error.message),
         }
-        if failed.is_some() {
-            self.message = failed;
-        }
+        self.set_load_error("ereaders", failed);
         self.connected_ereaders = reply.connected;
         if let Some(devices) = &self.detected {
             crate::sync::state::mark_connected(&mut self.ereaders, devices);

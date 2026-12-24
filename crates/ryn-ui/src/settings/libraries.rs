@@ -392,8 +392,7 @@ impl SettingsWindow {
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let job = job.id;
-                    this.call(
-                        None,
+                    this.change(
                         cx,
                         move |backend| settings_actions::stop_job(backend, job),
                         |view, (), cx| view.load_jobs(cx),
@@ -565,8 +564,7 @@ impl SettingsWindow {
                         return;
                     }
                     let folder = folder.clone();
-                    this.call(
-                        None,
+                    this.change(
                         cx,
                         move |backend| Ok(command_line::remove_folder(backend, &folder)),
                         |view, reply, cx| {
@@ -622,8 +620,7 @@ impl SettingsWindow {
                 }
             };
             let Some(folder) = folder else { return };
-            view.call(
-                None,
+            view.change(
                 cx,
                 move |backend| {
                     Ok(ryn_view::settings::command_line::allow_folder(
@@ -688,8 +685,7 @@ impl SettingsWindow {
                         cx.notify();
                         // The reply carries its error, so the group leaves "Installing…" also when
                         // the install fails.
-                        this.call(
-                            None,
+                        this.change(
                             cx,
                             |backend| Ok(command_line::install(backend)),
                             |view, reply, _| {
@@ -735,8 +731,7 @@ impl SettingsWindow {
     }
 
     fn compact(&mut self, library: LibraryId, cx: &mut Context<Self>) {
-        self.call(
-            None,
+        self.change(
             cx,
             move |backend| settings_actions::compact(backend, &library),
             |view, job, cx| {
@@ -785,8 +780,8 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_libraries(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            Some(("libraries", Self::load_libraries)),
+        self.load(
+            ("libraries", Self::load_libraries),
             cx,
             settings_actions::load_libraries,
             |view, reply, _| {
@@ -800,8 +795,8 @@ impl SettingsWindow {
         if !cx.default_global::<crate::presence::Presence>().is_shown() {
             return;
         }
-        self.call(
-            Some(("libraries-version", Self::check_libraries)),
+        self.load(
+            ("libraries-version", Self::check_libraries),
             cx,
             |backend| Ok(settings_actions::load_libraries_version(backend)),
             |view, version, cx| {
@@ -817,11 +812,11 @@ impl SettingsWindow {
             return;
         };
         let turn = shared::store_orders(cx).libraries.next();
-        self.call(
-            None,
+        self.store(
+            turn,
             cx,
-            move |backend| turn.store(|| settings_actions::set_library_order(backend, &order)),
-            |view, (), cx| view.run_reload(state::library_order_set(), cx),
+            move |backend| settings_actions::set_library_order(backend, &order),
+            |view, cx| view.run_reload(state::library_order_set(), cx),
         );
         cx.notify();
     }
