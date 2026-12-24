@@ -144,7 +144,10 @@ pub fn decide_tier(count: usize, previous: Option<TierState>, choice: TierChoice
         TierChoice::Chosen(chosen) => chosen.max(automatic),
     };
     let change = previous.and_then(|p| {
-        (p.shown != shown && p.automatic != automatic).then_some(TierChange {
+        let outgrown = automatic > p.shown;
+        // A shown tier above the automatic one is a choice, so fewer books do not end it.
+        let shrank = p.shown == p.automatic && shown < p.shown;
+        (outgrown || shrank).then_some(TierChange {
             from: p.shown,
             to: shown,
         })
