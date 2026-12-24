@@ -271,3 +271,44 @@ fn an_unpack_that_stops_leaves_no_source_that_a_later_build_takes() {
     let last = std::fs::read(root.join("phsource/ph_french")).expect("each file");
     assert_eq!(last.len(), 100_000);
 }
+
+#[test]
+fn a_program_of_another_build_is_built_again_and_the_one_of_this_build_stays() {
+    for target in [Target::Container, Target::Mac] {
+        let out = tempfile::tempdir().expect("dir");
+        let folder = out.path().join(program_dir(target));
+        let program = folder.join("espeak-ng");
+        std::fs::create_dir_all(&folder).expect("folder");
+        std::fs::write(&program, "old").expect("old");
+        let run = |text: &'static str| {
+            unless_built(out.path(), target, || {
+                std::fs::write(&program, text).map_err(|e| e.to_string())?;
+                Ok(program.clone())
+            })
+            .expect("build");
+            std::fs::read_to_string(&program).expect("program")
+        };
+        assert_eq!(run("new"), "new");
+        assert_eq!(run("again"), "new");
+        std::fs::write(folder.join(BUILD_STAMP), "other").expect("stamp");
+        assert_eq!(run("changed"), "changed");
+    }
+}
+
+#[test]
+fn a_build_that_failed_half_way_runs_again() {
+    let out = tempfile::tempdir().expect("dir");
+    let program = out.path().join("container/espeak-ng");
+    std::fs::create_dir(out.path().join("container")).expect("container");
+    let stamp = out.path().join("container").join(BUILD_STAMP);
+    std::fs::write(&stamp, build_stamp()).expect("stamp");
+    let failed = unless_built(out.path(), Target::Container, || {
+        std::fs::write(&program, "half").map_err(|e| e.to_string())?;
+        Err("no compiler".to_owned())
+    });
+    assert_eq!(failed, Err("no compiler".to_owned()));
+    let built = unless_built(out.path(), Target::Container, || {
+        Err("built again".to_owned())
+    });
+    assert_eq!(built, Err("built again".to_owned()));
+}

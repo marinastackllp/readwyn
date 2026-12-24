@@ -338,6 +338,35 @@ pub fn compile(root: &Path, out: &Path, target: Target) -> Result<PathBuf, Strin
     Ok(program)
 }
 
+const BUILD_STAMP: &str = "build.sha256";
+
+/// The program and its data come from this code and the source that it pins.
+fn build_stamp() -> String {
+    ryn_hash::sha256_hex(
+        [include_str!("lib.rs"), include_str!("main.rs")]
+            .concat()
+            .as_bytes(),
+    )
+}
+
+pub fn unless_built(
+    out: &Path,
+    target: Target,
+    build: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
+    let dir = out.join(program_dir(target));
+    let program = dir.join(program_name(target));
+    let stamp = dir.join(BUILD_STAMP);
+    if program.is_file() && fs::read_to_string(&stamp).is_ok_and(|have| have == build_stamp()) {
+        return Ok(program);
+    }
+    // A build that fails half way must not keep the stamp of an earlier one.
+    let _ = fs::remove_file(&stamp);
+    let built = build()?;
+    fs::write(&stamp, build_stamp()).map_err(|e| format!("{}: {e}", stamp.display()))?;
+    Ok(built)
+}
+
 pub fn target_flags(target: Target) -> Vec<&'static str> {
     match target {
         Target::Mac => vec!["-arch", "arm64", "-mmacosx-version-min=11.0"],

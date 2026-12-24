@@ -92,10 +92,7 @@ server() {
 
 stage_onnxruntime() {
     local from="$REPO/.tools/linux-sysroot/$1/onnxruntime" stage="$STAGE/onnxruntime"
-    if [[ ! -f "$from/libonnxruntime.so" ]]; then
-        echo "no $from/libonnxruntime.so: run tools/fetch-linux-sysroot $1" >&2
-        exit 1
-    fi
+    "$REPO/tools/fetch-linux-sysroot" --onnxruntime "$1" >&2
     rm -rf "$stage"
     mkdir -p "$stage"
     cp "$from/libonnxruntime.so" "$from/LICENSE" "$from/ThirdPartyNotices.txt" "$stage/"
@@ -104,9 +101,6 @@ stage_onnxruntime() {
 stage_espeak() {
     local out="$REPO/.tools/espeak/out" stage="$STAGE/espeak-ng"
     (cd "$REPO" && cargo run --release -p espeak-build -- linux "$1" "$REPO/.tools" >&2)
-    if [[ ! -f "$out/COPYING" ]]; then
-        (cd "$REPO" && cargo run --release -p espeak-build -- "$REPO/.tools" >&2)
-    fi
     rm -rf "$stage"
     mkdir -p "$stage"
     cp "$out/linux-$1/espeak-ng" "$out/COPYING" "$out/SOURCE.txt" "$stage/"

@@ -669,8 +669,8 @@ pub fn stage_script(assets: &[(String, String, String)]) -> String {
          export PATH=/root/.cargo/bin:$PATH\n\
          cd {WORK_TREE}\n\
          sysroot=.tools/linux-sysroot/x86_64\n\
-         [ -f $sysroot/onnxruntime/libonnxruntime.so ] || cargo run -q --release -p ryn-fetch-linux-sysroot -- --root .tools/linux-sysroot x86_64 >&2\n\
-         [ -x .tools/espeak/out/container/espeak-ng ] || cargo run -q --release -p espeak-build -- container {WORK_TREE}/.tools >&2\n\
+         cargo run -q --release -p ryn-fetch-linux-sysroot -- --root .tools/linux-sysroot --onnxruntime x86_64 >&2\n\
+         cargo run -q --release -p espeak-build -- container {WORK_TREE}/.tools >&2\n\
          stage=target/linux-packages\n\
          mkdir -p $stage/onnxruntime $stage/espeak-ng $stage/app\n\
          cp $sysroot/onnxruntime/libonnxruntime.so $sysroot/onnxruntime/LICENSE $sysroot/onnxruntime/ThirdPartyNotices.txt $stage/onnxruntime/\n\

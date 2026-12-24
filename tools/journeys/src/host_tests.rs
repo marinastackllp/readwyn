@@ -89,6 +89,64 @@ fn the_linux_install_has_each_file_of_the_deb_at_its_path() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn the_stage_installs_the_onnx_runtime_and_the_espeak_of_this_tree_and_not_the_ones_of_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path().display().to_string();
+    let write = |path: &str, text: &str| {
+        let file = dir.path().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    let runtime = ".tools/linux-sysroot/x86_64/onnxruntime";
+    let espeak = ".tools/espeak/out";
+    for file in [
+        format!("{runtime}/libonnxruntime.so"),
+        format!("{runtime}/LICENSE"),
+        format!("{runtime}/ThirdPartyNotices.txt"),
+        format!("{espeak}/container/espeak-ng"),
+        format!("{espeak}/COPYING"),
+        format!("{espeak}/SOURCE.txt"),
+    ] {
+        write(&file, "old");
+    }
+    ryn_test_rules::script::write(
+        &dir.path().join(format!("{espeak}/container/espeak-ng")),
+        "old",
+    );
+    std::fs::create_dir(dir.path().join("bin")).unwrap();
+    ryn_test_rules::script::write(
+        &dir.path().join("bin/cargo"),
+        &format!(
+            "#!/bin/sh\ncase \"$*\" in\n\
+             *ryn-fetch-linux-sysroot*) printf new > '{work}/{runtime}/libonnxruntime.so' ;;\n\
+             *espeak-build*) printf new > '{work}/{espeak}/container/espeak-ng' ;;\n\
+             esac\n"
+        ),
+    );
+    let assets = ["onnxruntime/libonnxruntime.so", "espeak-ng/espeak-ng"].map(|file| {
+        (
+            format!("../../target/linux-packages/{file}"),
+            "usr/lib/readwyn/".to_owned(),
+            "755".to_owned(),
+        )
+    });
+    let script = stage_script(&assets)
+        .replace(WORK_TREE, &work)
+        .replace("/root/.cargo/bin", &format!("{work}/bin"));
+    let mut stage = Command::new("bash");
+    stage.args(["-c", &script]);
+    call(&mut stage, None, CALL_LIMIT, "the stage").unwrap();
+    for file in ["libonnxruntime.so", "espeak-ng"] {
+        let staged = dir
+            .path()
+            .join("target/journeys-root/usr/lib/readwyn")
+            .join(file);
+        assert_eq!(std::fs::read_to_string(staged).unwrap(), "new", "{file}");
+    }
+}
+
 #[test]
 fn a_tally_with_a_failure_fails_and_one_without_a_run_does_not_run() {
     let folder = Path::new("/tmp/r");

@@ -27,23 +27,16 @@ fn main() -> ExitCode {
                     "aarch64"
                 };
                 program(&tools(2), Target::Linux(arch))
+                    .and_then(|program| with_licence(&tools(2), program))
             }
             _ => Err("usage: espeak-build linux x86_64|aarch64 [TOOLS]".to_owned()),
         },
-        Some("windows") => program(&tools(1), Target::Windows).and_then(|program| {
-            let base = tools(1).join("espeak");
-            let root = espeak_build::unpack(
-                &base.join("download").join(archive_name()),
-                &base.join("src"),
-            )?;
-            espeak_build::licence(&root, &base.join("out"))?;
-            Ok(program)
-        }),
-        Some("container") => {
-            program(&tools(1), Target::Container).and_then(|program| with_data(&tools(1), program))
+        Some("windows") => {
+            program(&tools(1), Target::Windows).and_then(|program| with_licence(&tools(1), program))
         }
+        Some("container") => program_and_data(&tools(1), Target::Container),
         Some("site") => site(&tools(1)).and_then(|_| pronunciation()),
-        _ => program(&tools(0), Target::Mac).and_then(|program| with_data(&tools(0), program)),
+        _ => program_and_data(&tools(0), Target::Mac),
     };
     match result {
         Ok(path) => {
@@ -61,14 +54,26 @@ fn archive_name() -> String {
     format!("espeak-ng-{}.tar.gz", espeak_build::VERSION)
 }
 
-fn with_data(tools: &Path, program: PathBuf) -> Result<PathBuf, String> {
+fn unpacked(tools: &Path) -> Result<PathBuf, String> {
     let base = tools.join("espeak");
-    let root = espeak_build::unpack(
+    espeak_build::unpack(
         &base.join("download").join(archive_name()),
         &base.join("src"),
-    )?;
-    espeak_build::data(&root, &program, &base.join("out"))?;
+    )
+}
+
+fn with_licence(tools: &Path, program: PathBuf) -> Result<PathBuf, String> {
+    espeak_build::licence(&unpacked(tools)?, &tools.join("espeak/out"))?;
     Ok(program)
+}
+
+fn program_and_data(tools: &Path, target: Target) -> Result<PathBuf, String> {
+    let out = tools.join("espeak/out");
+    espeak_build::unless_built(&out, target, || {
+        let program = program(tools, target)?;
+        espeak_build::data(&unpacked(tools)?, &program, &out)?;
+        Ok(program)
+    })
 }
 
 fn program(tools: &Path, target: Target) -> Result<PathBuf, String> {
