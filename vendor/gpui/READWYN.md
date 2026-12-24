@@ -106,7 +106,8 @@ The changed files:
 
 - `src/platform.rs`: the field `PathPromptOptions::directory`.
 - `src/platform/mac/platform.rs`: `setDirectoryURL:` in `prompt_for_paths`.
-- `src/platform/windows/platform.rs`: `SetFolder` in `file_open_dialog`.
+- `src/platform/windows/platform.rs`: `set_start_folder`, which `file_open_dialog` and `file_save_dialog` call. In GPUI 0.2.2, the save dialog did not open if the shell refused the start folder.
+- `src/platform/shell_path.rs`: the form of a folder on a network share that the shell reads, with the tests `readwyn_shell_path_tests`, which run on each system.
 - `src/platform/linux/platform.rs`: `open_file_request`, which `prompt_for_paths` sends, with the tests `readwyn_path_prompt_tests`. To run them on Linux: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/gpui/Cargo.toml --lib -- readwyn_path_prompt`.
 
 ## The change: Metal work of the app before a frame, and BGRA8 surfaces

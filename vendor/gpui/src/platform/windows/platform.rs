@@ -26,7 +26,7 @@ use windows::{
     core::*,
 };
 
-use crate::*;
+use crate::{platform::shell_path::shell_path, *};
 
 pub(crate) struct WindowsPlatform {
     inner: Rc<WindowsPlatformInner>,
@@ -903,6 +903,27 @@ fn open_target_in_explorer(target: &Path) -> Result<()> {
     })
 }
 
+/// Readwyn: without a start folder, the dialog opens in the folder that Windows chooses.
+fn set_start_folder(dialog: &IFileDialog, directory: &Path) {
+    let Some(full_path) = directory
+        .canonicalize()
+        .context("failed to canonicalize directory")
+        .log_err()
+    else {
+        return;
+    };
+    let path = shell_path(SanitizedPath::new(&full_path).to_string());
+    unsafe {
+        let item: Result<IShellItem, _> = SHCreateItemFromParsingName(&HSTRING::from(path), None);
+        if let Some(item) = item.log_err() {
+            dialog
+                .SetFolder(&item)
+                .context("failed to set dialog folder")
+                .log_err();
+        }
+    }
+}
+
 fn file_open_dialog(
     options: PathPromptOptions,
     window: Option<HWND>,
@@ -927,17 +948,8 @@ fn file_open_dialog(
         }
 
         // Readwyn: the folder that the prompt shows first.
-        if let Some(directory) = options
-            .directory
-            .as_ref()
-            .and_then(|d| d.canonicalize().ok())
-        {
-            let path = SanitizedPath::new(&directory).to_string();
-            let item: Result<IShellItem, _> =
-                SHCreateItemFromParsingName(&HSTRING::from(path), None);
-            if let Ok(item) = item {
-                folder_dialog.SetFolder(&item).log_err();
-            }
+        if let Some(directory) = &options.directory {
+            set_start_folder(&folder_dialog, directory);
         }
 
         if folder_dialog.Show(window).is_err() {
@@ -968,22 +980,8 @@ fn file_save_dialog(
     window: Option<HWND>,
 ) -> Result<Option<PathBuf>> {
     let dialog: IFileSaveDialog = unsafe { CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL)? };
-    if !directory.to_string_lossy().is_empty()
-        && let Some(full_path) = directory
-            .canonicalize()
-            .context("failed to canonicalize directory")
-            .log_err()
-    {
-        let full_path = SanitizedPath::new(&full_path);
-        let full_path_string = full_path.to_string();
-        let path_item: IShellItem =
-            unsafe { SHCreateItemFromParsingName(&HSTRING::from(full_path_string), None)? };
-        unsafe {
-            dialog
-                .SetFolder(&path_item)
-                .context("failed to set dialog folder")
-                .log_err()
-        };
+    if !directory.to_string_lossy().is_empty() {
+        set_start_folder(&dialog, &directory);
     }
 
     if let Some(suggested_name) = suggested_name {

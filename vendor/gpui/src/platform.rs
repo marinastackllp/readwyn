@@ -31,6 +31,10 @@ mod test;
 #[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
 pub(crate) mod pointer_lock;
 
+// Readwyn: the start folder of a file dialog, without Windows types, so that the host tests it too.
+#[cfg(any(test, target_os = "windows"))]
+pub(crate) mod shell_path;
+
 #[cfg(target_os = "windows")]
 mod windows;
 
