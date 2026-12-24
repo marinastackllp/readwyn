@@ -40,6 +40,7 @@ fn go_to_the_note_puts_the_caret_on_the_first_character_of_the_printed_note() {
         offset: aside,
         width: None,
         space: None,
+        notes: true,
     });
     chapter.blocks.push(RenderBlock::Text(TextBlock {
         scale: 0.78,
@@ -125,6 +126,7 @@ fn open_with_note(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut Visua
         offset: aside,
         width: None,
         space: None,
+        notes: true,
     });
     chapter.blocks.push(RenderBlock::Text(TextBlock {
         scale: 0.78,

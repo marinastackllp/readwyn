@@ -27,6 +27,7 @@ fn chapter() -> RenderChapter {
                 offset: 41,
                 width: None,
                 space: None,
+                notes: true,
             },
             block("The tide tables came from the harbour office.", 43),
         ],

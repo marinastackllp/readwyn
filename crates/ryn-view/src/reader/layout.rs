@@ -2235,7 +2235,11 @@ fn place_block_with(
             pager.y += height;
             pager.after = em * 0.6;
         }
-        RenderBlock::Rule { offset, .. } if pager.note_places.binary_search(offset).is_ok() => {
+        RenderBlock::Rule {
+            offset,
+            notes: true,
+            ..
+        } if pager.note_places.binary_search(offset).is_ok() => {
             place_notes_head(pager, measure, config);
         }
         RenderBlock::Rule { width, space, .. } => {

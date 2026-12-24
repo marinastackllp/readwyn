@@ -207,7 +207,8 @@ struct BlockBuild {
 enum Out {
     Text(BlockBuild),
     Image(ImageBlock),
-    Rule(u32, Option<Length>, Option<[f32; 2]>),
+    /// `true` for the rule before the printed notes.
+    Rule(u32, Option<Length>, Option<[f32; 2]>, bool),
     Table(Vec<Vec<Vec<BlockBuild>>>, Vec<Vec<bool>>, TableStyle),
 }
 
@@ -624,7 +625,7 @@ impl<'a> Builder<'a> {
                 self.pending_fixed = inside;
                 self.pending_before = after - inside;
             }
-            Some(Out::Rule(_, _, Some(space))) => {
+            Some(Out::Rule(_, _, Some(space), _)) => {
                 self.pending_before = std::mem::take(&mut space[1]);
             }
             _ => {}
@@ -1251,7 +1252,7 @@ impl<'a> Builder<'a> {
     fn open_note(&mut self, frame: &mut Frame, attrs: &[(&str, String)], position: usize) {
         self.notes = self.notes.saturating_add(1);
         if self.table.is_none() && !self.out.is_empty() && self.note_end != Some(self.out.len()) {
-            self.out.push(Out::Rule(position as u32, None, None));
+            self.out.push(Out::Rule(position as u32, None, None, true));
         }
         frame.scale = font_scale(frame.scale * NOTE_SCALE);
         frame.align = TextAlignment::Start;
@@ -1297,6 +1298,7 @@ impl<'a> Builder<'a> {
                     position as u32,
                     crate::css::used_width(before.width, before.max_width),
                     space,
+                    false,
                 ));
             } else if let Some(text) = before.content.filter(|t| !t.is_empty()) {
                 self.generate(&text);
@@ -1631,6 +1633,7 @@ impl<'a> Builder<'a> {
                     position as u32,
                     crate::css::used_width(style.width, style.max_width),
                     space,
+                    false,
                 ));
             }
             "br" => {
@@ -1834,7 +1837,7 @@ impl<'a> Builder<'a> {
             if frame.margin_bottom > 0.0
                 && self.table.is_none()
                 && frame.out_at < self.out.len()
-                && let Some(Out::Rule(_, _, space)) = self.out.last_mut()
+                && let Some(Out::Rule(_, _, space, _)) = self.out.last_mut()
             {
                 let [top, bottom] = space.unwrap_or([0.8, 0.8]);
                 *space = Some([top, bottom.max(frame.margin_bottom)]);
@@ -2437,10 +2440,11 @@ impl<'a> Builder<'a> {
             .map(|out| match out {
                 Out::Text(build) => RenderBlock::Text(finish_block(build)),
                 Out::Image(image) => RenderBlock::Image(image),
-                Out::Rule(offset, width, space) => RenderBlock::Rule {
+                Out::Rule(offset, width, space, notes) => RenderBlock::Rule {
                     offset,
                     width,
                     space,
+                    notes,
                 },
                 Out::Table(rows, headers, style) => RenderBlock::Table {
                     rows: rows

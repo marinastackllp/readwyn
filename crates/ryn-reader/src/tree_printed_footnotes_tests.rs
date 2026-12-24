@@ -103,6 +103,20 @@ fn a_footnote_aside_prints_as_a_small_note_under_a_rule() {
 }
 
 #[test]
+fn only_the_rule_before_the_printed_notes_is_theirs() {
+    let built = chapter(&format!("<p>Text.</p><hr/><h2 id=\"s2\">2</h2>{TIDES}"));
+    let notes: Vec<bool> = built
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RenderBlock::Rule { notes, .. } => Some(*notes),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes, [false, true]);
+}
+
+#[test]
 fn the_text_of_a_printed_note_has_its_place_in_the_chapter() {
     let built = chapter(TIDES);
     let paragraph = block_with(&built, "keeper");

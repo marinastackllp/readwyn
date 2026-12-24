@@ -29,6 +29,7 @@ fn notes_chapter() -> RenderChapter {
             offset: 40,
             width: None,
             space: None,
+            notes: true,
         },
         RenderBlock::Text(TextBlock {
             marker: Some("1".into()),
@@ -43,6 +44,33 @@ fn notes_chapter() -> RenderChapter {
             ..paragraph("A list item.", 60)
         }),
     ])
+}
+
+#[test]
+fn a_rule_of_the_book_before_the_target_of_a_short_link_stays_a_rule() {
+    let mut chapter = notes_chapter();
+    let heading = RenderBlock::Text(TextBlock {
+        role: ryn_api::BlockRole::Heading(2),
+        ..paragraph("2", 40)
+    });
+    chapter.blocks.splice(2.., [heading]);
+    let RenderBlock::Rule { notes, .. } = &mut chapter.blocks[1] else {
+        panic!("a rule");
+    };
+    *notes = false;
+    let config = LayoutConfig {
+        width: 400.0,
+        height: 2000.0,
+        font_size: 19.0,
+        line_spacing: 1.5,
+        hyphenate: false,
+    };
+    let layout = paginate(&chapter, &config, &FakeMeasure);
+    let page = &layout.pages[0];
+    let markers: Vec<&Marker> = page.lines.iter().flat_map(|l| &l.marker).collect();
+    assert!(markers.is_empty(), "{markers:?}");
+    let rules: Vec<(f32, f32)> = page.rules.iter().map(|r| (r.x, r.width)).collect();
+    assert_eq!(rules, [(120.0, 160.0)], "in the middle of the column");
 }
 
 fn marker_of(page: &Page, start: u32) -> Marker {

@@ -884,6 +884,7 @@ fn images_fit_the_page_and_tables_keep_rows_whole() {
                 offset: 8,
                 width: None,
                 space: None,
+                notes: false,
             },
             table,
         ]),
@@ -1093,6 +1094,7 @@ fn printed_notes_start_with_a_short_rule_at_the_left_and_the_heading_notes() {
             offset: 41,
             width: None,
             space: None,
+            notes: true,
         },
         RenderBlock::Text(TextBlock {
             marker: Some("1".into()),
@@ -1102,6 +1104,7 @@ fn printed_notes_start_with_a_short_rule_at_the_left_and_the_heading_notes() {
             offset: 60,
             width: None,
             space: None,
+            notes: false,
         },
         RenderBlock::Text(paragraph("After.", 61)),
     ]);
