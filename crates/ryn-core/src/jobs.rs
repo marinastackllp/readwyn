@@ -71,6 +71,16 @@ pub(crate) enum Work {
     },
 }
 
+impl Work {
+    fn found_something(&self) -> bool {
+        match self {
+            Work::FindCovers { found, .. } => !found.changes.is_empty(),
+            Work::FetchDetails { found, .. } => !found.changes.is_empty(),
+            Work::Import { .. } | Work::Compact => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Handed {
     #[serde(deserialize_with = "strict_job")]
@@ -234,11 +244,12 @@ impl Jobs {
     }
 
     fn take(&self, mut job: Job, more_warnings: u64) -> Arc<Slot> {
-        job.state = JobState::Running;
-        job.current = None;
-        job.step = None;
-        job.seconds_left = None;
-        job.message = None;
+        if job.state == JobState::Running {
+            job.current = None;
+            job.step = None;
+            job.seconds_left = None;
+            job.message = None;
+        }
         self.ids.skip_to(job.id);
         let slot = self.slot(job);
         slot.more_warnings.store(more_warnings, Ordering::SeqCst);
@@ -296,6 +307,28 @@ impl Jobs {
             }
         }
         handed
+    }
+
+    /// The last run of each kind in each library, as the review of a window shows only that one.
+    fn ended_runs(&self) -> Vec<Handed> {
+        let slots = self.list.lock().clone();
+        let mut runs: Vec<Handed> = Vec::new();
+        for slot in slots {
+            let job = slot.snapshot();
+            if job.state == JobState::Running {
+                continue;
+            }
+            let work = slot.work.lock().as_ref().map(|work| work());
+            if let Some(work) = work.filter(Work::found_something) {
+                runs.retain(|r| (r.job.kind, &r.job.library) != (job.kind, &job.library));
+                runs.push(Handed {
+                    job,
+                    work,
+                    more_warnings: 0,
+                });
+            }
+        }
+        runs
     }
 
     fn all(&self) -> Vec<Job> {
@@ -445,11 +478,11 @@ impl Core {
         } in handed
         {
             let slot = self.jobs.take(job, more_warnings);
-            let library = slot.snapshot().library;
+            let Job { library, state, .. } = slot.snapshot();
             let import = matches!(work, Work::Import { .. });
             let started = match &removed {
-                Err(error) => Err(error.clone()),
-                Ok(()) => match work {
+                Err(error) if state == JobState::Running => Err(error.clone()),
+                _ => match work {
                     Work::Import { source, at, plan } => {
                         self.as_add()
                             .continue_import(slot.clone(), source, at, plan)
@@ -524,11 +557,18 @@ impl Core {
 
     fn hand_over_jobs(&self) {
         let handed = self.jobs.hand_over_all();
-        if handed.is_empty() {
+        // After the release, the list belongs to the next holder of the libraries.
+        let mut ended = match self.refuse_if_released() {
+            Ok(()) => self.jobs.ended_runs(),
+            Err(_) => Vec::new(),
+        };
+        ended.retain(|run| self.library(&run.job.library).is_ok());
+        if handed.is_empty() && ended.is_empty() {
             return;
         }
         let file = self.paths.jobs_to_continue_file();
         let written = self.read_handed().and_then(|mut all| {
+            all.extend(ended);
             all.extend(handed.iter().map(|(_, job)| job.clone()));
             let json =
                 serde_json::to_vec_pretty(&all).map_err(|e| ApiError::other(e.to_string()))?;
