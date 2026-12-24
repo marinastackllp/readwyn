@@ -140,6 +140,15 @@ struct Moving {
     then: Option<usize>,
 }
 
+impl Moving {
+    fn end(&self) -> Pose {
+        match &self.transition {
+            Transition::Glide(g) => g.pose_at(g.duration()),
+            Transition::Fade(f) => f.to,
+        }
+    }
+}
+
 struct Loaded {
     library: Library3d,
     scene: ryn_render3d::Scene,

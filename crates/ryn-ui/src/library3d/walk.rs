@@ -40,6 +40,7 @@ impl Library3dView {
             Some(slot) => (Some(slot), layout.nav(slot, step)),
             None => {
                 let Some(slot) = layout.book_in_front(&pose) else {
+                    self.stop_moving();
                     return;
                 };
                 (
@@ -85,9 +86,6 @@ impl Library3dView {
         if self.library.is_none() || self.reading.is_some() || self.returning.is_some() {
             return false;
         }
-        if self.moving.is_some() {
-            self.stop_moving();
-        }
         self.arrival = None;
         if self.screen.panel_slot.is_some() {
             self.put_back_and_lock(false, cx);
@@ -104,7 +102,11 @@ impl Library3dView {
         let location = layout.location(moved.slot);
         let note = moved.edge.and_then(|e| state::edge_note(e, &location));
         let words = state::spoken_place(&location, library.book(moved.slot), note);
-        let step = (from != Some(moved.slot))
+        let there = self
+            .moving
+            .as_ref()
+            .is_none_or(|m| !state::camera_moved(&m.end(), &layout.view_of_book(moved.slot)));
+        let step = (from != Some(moved.slot) || !there)
             .then(|| layout.step_to_book(pose, moved.slot, crate::a11y::less_motion(cx)));
         if let Some(edge) = moved.edge
             && crate::a11y::choices(cx).sound_cues
@@ -129,7 +131,11 @@ impl Library3dView {
                     then: None,
                 });
             }
-            None => {}
+            None => {
+                if let Some(m) = &mut self.moving {
+                    m.then = None;
+                }
+            }
         }
         self.pointer.unlock();
         self.keys = Input::default();

@@ -176,10 +176,7 @@ impl Library3dView {
         if let Some(m) = &mut self.moving {
             m.time += dt;
             if m.time >= m.transition.duration() {
-                let end = match &m.transition {
-                    Transition::Glide(g) => g.pose_at(g.duration()),
-                    Transition::Fade(f) => f.to,
-                };
+                let end = m.end();
                 let then = m.then;
                 self.moving = None;
                 if let Some(words) = self.arrival.take() {

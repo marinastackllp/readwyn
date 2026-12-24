@@ -1420,3 +1420,58 @@ fn a_card_that_closes_over_a_book_leaves_the_focus_on_read() {
     assert!(l3d.read_with(vcx, |l, _| l.card().is_none() && l.panel().is_some()));
     assert_eq!(focused(vcx), read);
 }
+
+fn assert_at_the_book(l3d: &Entity<Library3dView>, vcx: &mut VisualTestContext, slot: usize) {
+    assert!(pump(vcx, 20.0, |vcx| !l3d.read_with(vcx, |l, _| l.is_moving())));
+    l3d.read_with(vcx, |l, _| {
+        assert_eq!(l.screen.cursor, Some(slot));
+        assert!(l.panel().is_none());
+        let (pose, view) = (
+            l.pose().unwrap(),
+            l.library.as_ref().unwrap().layout.view_of_book(slot),
+        );
+        assert!(pose.eye.distance(view.eye) < 1e-3, "{pose:?} {view:?}");
+    });
+}
+
+#[test]
+fn an_arrow_key_at_the_end_of_a_row_lets_the_camera_reach_the_book() {
+    use ryn_library3d::layout::Move;
+    let (_view, l3d, vcx) = enter_with_controls_known(fake());
+    let (before, last) = l3d.read_with(vcx, |l, _| {
+        let layout = &l.library.as_ref().unwrap().layout;
+        (0..22)
+            .map(|slot| (slot, layout.nav(slot, Move::Right).slot))
+            .find(|&(slot, next)| next != slot && layout.nav(next, Move::Right).slot == next)
+            .expect("a row with two books")
+    });
+    l3d.update(vcx, |l, cx| l.walk_to_book(before, cx));
+    assert_at_the_book(&l3d, vcx, before);
+    l3d.update(vcx, |l, cx| {
+        l.walk(Move::Right, cx);
+        l.walk(Move::Right, cx);
+    });
+    assert_at_the_book(&l3d, vcx, last);
+
+    l3d.update(vcx, |l, cx| l.walk_to_book(before, cx));
+    assert_at_the_book(&l3d, vcx, before);
+    l3d.update(vcx, |l, cx| {
+        l.glide_to(last, false, cx);
+        l.walk(Move::Right, cx);
+    });
+    assert_at_the_book(&l3d, vcx, last);
+
+    let far = l3d.read_with(vcx, |l, _| {
+        let layout = &l.library.as_ref().unwrap().layout;
+        let eye = layout.view_of_book(last).eye;
+        (0..22)
+            .max_by_key(|&slot| (layout.view_of_book(slot).eye.distance(eye) * 1e3) as u64)
+            .unwrap()
+    });
+    l3d.update(vcx, |l, cx| {
+        l.glide_to(far, false, cx);
+        l.screen.walk_to(last);
+        l.walk(Move::Right, cx);
+    });
+    assert_at_the_book(&l3d, vcx, last);
+}
