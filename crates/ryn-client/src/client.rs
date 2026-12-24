@@ -1443,10 +1443,7 @@ impl LibraryCalls for Client {
     }
 
     fn jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
-        let mut jobs = match self.lib(|b| b.jobs()) {
-            Err(error) if error.kind == ErrorKind::Network => Vec::new(),
-            other => other?,
-        };
+        let mut jobs = self.lib(|b| b.jobs())?;
         if self.libraries_are_elsewhere() {
             for device in jobs.iter_mut().filter_map(|j| j.device.as_mut()) {
                 device.here = false;
