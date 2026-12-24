@@ -393,3 +393,26 @@ fn the_wait_for_an_agent_that_never_answers_ends_with_an_error() {
         "the_wait_for_an_agent_that_never_answers_ends_with_an_error",
     );
 }
+
+#[test]
+fn a_dropped_push_into_the_container_goes_again_after_a_moment() {
+    if let Some(folder) = folder_of_the_child() {
+        let file = folder.join("sync.tar");
+        std::fs::write(&file, "tree").unwrap();
+        let pushed = within(Duration::from_secs(60), move |incus| {
+            incus.push(&file, "work", "/work/sync.tar")
+        });
+        assert_eq!(pushed, Some(Ok(())));
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(
+        dir.path(),
+        r#"[ "$1 $2" = "file push" ] || exit 127
+[ -e dropped ] || { : > dropped; exit 1; }"#,
+    );
+    passes(
+        dir.path(),
+        "a_dropped_push_into_the_container_goes_again_after_a_moment",
+    );
+}

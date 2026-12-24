@@ -245,14 +245,16 @@ impl Incus {
         let target = format!("{}/{guest}", self.name(vm));
         let local = local.to_str().ok_or("a local path that is not UTF-8")?;
         let mut last = String::new();
-        for _ in 0..TRIES {
-            match self.run(&["file", "push", "--quiet", local, &target]) {
-                Ok(()) => return Ok(()),
-                Err(e) => {
-                    last = e;
-                    std::thread::sleep(Duration::from_secs(5));
+        for attempt in 0..TRIES {
+            if attempt > 0 {
+                std::thread::sleep(Duration::from_secs(5));
+                if !guest.starts_with('/') {
                     let _ = self.wait_agent(vm, Duration::from_secs(600));
                 }
+            }
+            match self.run(&["file", "push", "--quiet", local, &target]) {
+                Ok(()) => return Ok(()),
+                Err(e) => last = e,
             }
         }
         Err(last)
