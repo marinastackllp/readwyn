@@ -88,6 +88,10 @@ impl Library3dScreen {
         }
         match self.materials {
             MaterialsView::Declined => MaterialsStep::default(),
+            _ if m.accepted && m.stopped && was_downloading => {
+                self.materials = MaterialsView::Declined;
+                MaterialsStep::default()
+            }
             _ if m.accepted => {
                 self.materials = MaterialsView::Downloading {
                     done: 0,

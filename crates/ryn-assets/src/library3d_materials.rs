@@ -17,6 +17,7 @@ use ryn_host::downloads::{self, End, Job};
 #[derive(Default)]
 pub struct Materials {
     job: Arc<Mutex<Option<Job>>>,
+    stopped: AtomicBool,
 }
 
 const WORDS: downloads::Words = downloads::Words {
@@ -124,19 +125,21 @@ impl Materials {
         if !paths.app_support.is_dir() {
             error = Some(Fault::FolderGone.message());
         }
-        let download = self
-            .job
-            .lock()
+        let slot = self.job.lock();
+        let stopped = self.stopped.load(Ordering::SeqCst);
+        let download = slot
             .as_ref()
             .map(|job| job.state.lock().clone())
             .or_else(|| error.map(|message| DictionaryState::Failed { message }))
             .unwrap_or(DictionaryState::NotDownloaded);
+        drop(slot);
         Ok(Library3dMaterials {
             folder: folder.to_string_lossy().into_owned(),
             missing,
             kept,
             download,
             accepted: config::Settings::load(paths).library_3d.materials,
+            stopped,
         })
     }
 
@@ -170,6 +173,7 @@ impl Materials {
             })),
         };
         *slot = Some(job.clone());
+        self.stopped.store(false, Ordering::SeqCst);
         drop(slot);
         let state = job.state.clone();
         let library = host.paths().library3d_folder();
@@ -260,8 +264,10 @@ impl Materials {
     }
 
     pub fn stop_library_3d_materials(&self) {
-        if let Some(job) = self.job.lock().take() {
+        let mut slot = self.job.lock();
+        if let Some(job) = slot.take() {
             job.stop.store(true, Ordering::SeqCst);
+            self.stopped.store(true, Ordering::SeqCst);
         }
     }
 
@@ -296,3 +302,7 @@ mod checked_once_tests;
 #[cfg(test)]
 #[path = "library3d_materials_removal_race_tests.rs"]
 mod removal_race_tests;
+
+#[cfg(test)]
+#[path = "library3d_materials_stopped_tests.rs"]
+mod stopped_tests;

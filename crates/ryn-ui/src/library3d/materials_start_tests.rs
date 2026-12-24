@@ -36,6 +36,7 @@ impl PartialBackend for ThisMac {
                 DictionaryState::NotDownloaded
             },
             accepted: self.accepted || runs,
+            stopped: false,
         })
     }
 
