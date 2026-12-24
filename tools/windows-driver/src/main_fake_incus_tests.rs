@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use crate::{Incus, capture, devices, job, linux, send, testvm, win_vm};
+use crate::{Incus, capture, devices, job, linux, run, send, testvm, win_vm};
 
 const FOLDER: &str = "FAKE_INCUS_FOLDER";
 
@@ -569,5 +569,35 @@ esac"#,
     passes(
         dir.path(),
         "a_job_that_a_restart_of_the_container_ended_gives_an_error",
+    );
+}
+
+#[test]
+fn without_an_answer_the_vm_counts_neither_as_stopped_nor_as_missing() {
+    if folder_of_the_child().is_some() {
+        let ended = std::thread::scope(|scope| {
+            ["down", "up", "fresh"]
+                .map(|command| scope.spawn(move || run(&[command.to_owned()])))
+                .map(|running| running.join().unwrap())
+        });
+        for without_an_answer in &ended {
+            assert!(
+                without_an_answer
+                    .as_ref()
+                    .is_err_and(|e| e.contains("no answer")),
+                "{ended:?}"
+            );
+        }
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(
+        dir.path(),
+        r#"echo "Error: Get \"https://server\": EOF" >&2
+exit 1"#,
+    );
+    passes(
+        dir.path(),
+        "without_an_answer_the_vm_counts_neither_as_stopped_nor_as_missing",
     );
 }

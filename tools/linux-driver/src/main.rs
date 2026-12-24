@@ -225,7 +225,7 @@ fn run(args: &[String]) -> Result<i32> {
             Ok(0)
         }
         "down" => {
-            if incus.state(vm).as_deref() == Some("Running") {
+            if incus.state(vm)?.as_deref() == Some("Running") {
                 incus.run(&["stop", &incus.name(vm)])?;
             }
             Ok(0)
@@ -332,7 +332,7 @@ fn run(args: &[String]) -> Result<i32> {
 
 fn setup_build(incus: &Incus, config: &Config) -> Result<()> {
     let build = &config.build;
-    if incus.state(build).is_none() {
+    if incus.state(build)?.is_none() {
         incus.run(&[
             "launch",
             BUILD_IMAGE,
@@ -377,7 +377,7 @@ fn vm_launch_words(name: &str) -> Vec<String> {
 
 fn setup_vm(incus: &Incus, config: &Config) -> Result<()> {
     let vm = &config.vm;
-    if incus.state(vm).is_none() {
+    if incus.state(vm)?.is_none() {
         let words = vm_launch_words(&incus.name(vm));
         incus.run(&words.iter().map(String::as_str).collect::<Vec<_>>())?;
     }
@@ -1064,3 +1064,7 @@ pub fn push_folder(
 #[cfg(test)]
 #[path = "main_tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "main_answer_of_the_server_tests.rs"]
+mod answer_of_the_server_tests;

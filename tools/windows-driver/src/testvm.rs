@@ -22,7 +22,7 @@ pub fn test_vm() -> String {
 
 pub fn fresh(incus: &Incus) -> Result<i32> {
     let vm = test_vm();
-    if incus.state(&vm).is_some() {
+    if incus.state(&vm)?.is_some() {
         incus.run(&["delete", "--force", &incus.name(&vm)])?;
     }
     incus.run(&[

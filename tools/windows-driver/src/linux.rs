@@ -120,7 +120,8 @@ pub fn run(incus: &Incus, args: &[String], toolchain: &str) -> Result<i32> {
 }
 
 fn setup(incus: &Incus, vm: &str, toolchain: &str) -> Result<i32> {
-    if incus.state(vm).is_none() {
+    let state = incus.state(vm)?;
+    if state.is_none() {
         incus.run(&[
             "launch",
             IMAGE,
@@ -132,7 +133,7 @@ fn setup(incus: &Incus, vm: &str, toolchain: &str) -> Result<i32> {
         ])?;
         // The network of a new container comes up a moment after the start.
         std::thread::sleep(Duration::from_secs(10));
-    } else if incus.state(vm).as_deref() != Some("Running") {
+    } else if state.as_deref() != Some("Running") {
         incus.run(&["start", &incus.name(vm)])?;
     }
     let script = SETUP.replace("__TOOLCHAIN__", toolchain);

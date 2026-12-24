@@ -96,36 +96,42 @@ impl Incus {
         }
     }
 
-    pub fn instance(&self, instance: &str) -> Option<serde_json::Value> {
+    pub fn instance(&self, instance: &str) -> Result<Option<serde_json::Value>> {
         let remote = format!("{}:", self.remote);
+        let mut last = String::new();
         for attempt in 0..5 {
             if attempt > 0 {
                 std::thread::sleep(Duration::from_secs(3));
             }
             // Two arguments: `incus list <remote>:<vm>` takes the whole text as a filter of the
             // remote.
-            if let Ok(out) = self.output(&["list", &remote, instance, "--format", "json"]) {
-                let list = serde_json::from_slice(&out).ok()?;
-                return find(&list, instance).cloned();
+            let list = self
+                .output(&["list", &remote, instance, "--format", "json"])
+                .and_then(|out| {
+                    serde_json::from_slice(&out).map_err(|e| format!("incus list: {e}"))
+                });
+            match list {
+                Ok(list) => return Ok(find(&list, instance).cloned()),
+                Err(e) => last = e,
             }
         }
-        None
+        Err(format!("Incus gave no answer about {instance}: {last}"))
     }
 
-    pub fn state(&self, instance: &str) -> Option<String> {
-        self.instance(instance)?["status"]
-            .as_str()
-            .map(str::to_string)
+    /// None: the server has no such instance.
+    pub fn state(&self, instance: &str) -> Result<Option<String>> {
+        let info = self.instance(instance)?;
+        Ok(info.and_then(|info| info["status"].as_str().map(str::to_string)))
     }
 
     pub fn ipv4(&self, instance: &str) -> Option<String> {
-        ipv4(&self.instance(instance)?)
+        ipv4(&self.instance(instance).ok()??)
     }
 
     /// A VM without a running agent has `processes` -1. This call does not go through the agent, so
     /// it never hangs on it.
     pub fn agent_running(&self, instance: &str) -> Option<bool> {
-        let info = self.instance(instance)?;
+        let info = self.instance(instance).ok()??;
         Some(info["state"]["processes"].as_i64() != Some(-1))
     }
 }
