@@ -7207,6 +7207,7 @@ name = "ryn-ax-probe"
 version = "0.1.0"
 dependencies = [
  "core-foundation 0.10.1",
+ "ryn-api",
  "serde",
  "x11rb",
  "zbus",

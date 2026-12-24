@@ -1,29 +1,22 @@
 use std::process::ExitCode;
 
+use ryn_ax_probe::process;
+
 fn main() -> ExitCode {
-    let options = match ryn_ax_probe::process::options(std::env::args().skip(1).collect()) {
-        Ok(options) => options,
+    let started = process::options(std::env::args().skip(1).collect()).and_then(|options| {
+        let pid = match options.pid {
+            Some(pid) => pid,
+            None => process::find(&options.name)?,
+        };
+        Ok((pid, options.command))
+    });
+    match started {
+        Ok((pid, command)) => run(pid, &command),
         Err(e) => {
             eprintln!("{e}");
-            return ExitCode::from(2);
+            ExitCode::from(2)
         }
-    };
-    let pid = match options.pid.or_else(|| find_pid(&options.name)) {
-        Some(pid) => pid,
-        None => {
-            eprintln!("no process named {}", options.name);
-            return ExitCode::from(2);
-        }
-    };
-    run(pid, &options.command)
-}
-
-fn find_pid(name: &str) -> Option<i32> {
-    let out = std::process::Command::new("pgrep")
-        .args(["-n", "-x", name])
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+    }
 }
 
 #[cfg(target_os = "macos")]
