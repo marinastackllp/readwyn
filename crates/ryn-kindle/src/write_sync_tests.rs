@@ -7,7 +7,7 @@ use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{KindleBook, kindle_mbp, write_kindle};
 
 use crate::KindleDevice;
-use crate::collections::FILE;
+use crate::collections::{FILE, path_item};
 use crate::write::ProgressChange;
 
 const DUNE: &str = "documents/Dune - Frank Herbert.mobi";
@@ -148,6 +148,40 @@ fn a_sync_of_new_files_only_names_no_backup() {
     assert!(device.mount.join("system/collections.json").is_file());
     assert!(!report.backup.exists());
     assert_eq!(report.made_backup(), None);
+}
+
+#[test]
+fn a_removal_takes_the_book_out_of_the_collection_of_each_language() {
+    let root = tempfile::tempdir().unwrap();
+    let device = kindle(root.path());
+    let dune = path_item(DUNE);
+    fs::write(
+        device.mount.join(FILE),
+        format!(
+            r##"{{"Favourites@de-DE":{{"items":[],"lastAccess":1}},
+                "Favourites@en-US":{{"items":["{dune}","#B00EMMA^EBOK"],"lastAccess":2}},
+                "Favourites@fr-FR":{{"items":["{dune}"],"lastAccess":3}}}}"##
+        ),
+    )
+    .unwrap();
+    device
+        .write_collections(
+            &[],
+            &[favourites()],
+            &root.path().join("backups"),
+            Timestamp(1_795_000_000_000),
+        )
+        .unwrap();
+    let json: serde_json::Value =
+        serde_json::from_slice(&fs::read(device.mount.join(FILE)).unwrap()).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "Favourites@de-DE": {"items": [], "lastAccess": 1},
+            "Favourites@en-US": {"items": ["#B00EMMA^EBOK"], "lastAccess": 2},
+            "Favourites@fr-FR": {"items": [], "lastAccess": 3},
+        })
+    );
 }
 
 #[test]

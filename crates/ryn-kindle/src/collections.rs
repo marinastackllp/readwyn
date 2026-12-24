@@ -202,17 +202,18 @@ pub fn edit(old: Option<&[u8]>, edits: &CollectionEdits, now_ms: i64) -> Result<
         },
     };
     let language = language(&collections);
-    let mut keys: HashMap<String, String> = HashMap::new();
+    let mut keys: HashMap<String, Vec<String>> = HashMap::new();
     for key in collections.keys() {
         keys.entry(name_of(key).to_owned())
-            .or_insert_with(|| key.clone());
+            .or_default()
+            .push(key.clone());
     }
     for (name, item) in &edits.adds {
         let name = name.trim();
         if name.is_empty() {
             continue;
         }
-        let key = match keys.get(name) {
+        let key = match keys.get(name).and_then(|keys| keys.first()) {
             Some(key) => key.clone(),
             None => {
                 let key = format!("{name}@{language}");
@@ -220,7 +221,7 @@ pub fn edit(old: Option<&[u8]>, edits: &CollectionEdits, now_ms: i64) -> Result<
                 fields.insert("items".into(), Value::Array(Vec::new()));
                 fields.insert("lastAccess".into(), Value::from(now_ms));
                 collections.insert(key.clone(), Value::Object(fields));
-                keys.insert(name.to_owned(), key.clone());
+                keys.insert(name.to_owned(), vec![key.clone()]);
                 key
             }
         };
@@ -233,14 +234,13 @@ pub fn edit(old: Option<&[u8]>, edits: &CollectionEdits, now_ms: i64) -> Result<
         }
     }
     for (name, gone) in &edits.removes {
-        let Some(key) = keys.get(name.trim()) else {
-            continue;
-        };
-        let items = items_of(collections.get_mut(key).ok_or_else(form)?)?;
-        items.retain(|i| {
-            i.as_str()
-                .is_none_or(|i| !gone.iter().any(|g| bare(g) == bare(i)))
-        });
+        for key in keys.get(name.trim()).into_iter().flatten() {
+            let items = items_of(collections.get_mut(key).ok_or_else(form)?)?;
+            items.retain(|i| {
+                i.as_str()
+                    .is_none_or(|i| !gone.iter().any(|g| bare(g) == bare(i)))
+            });
+        }
     }
     serde_json::to_vec(&Value::Object(collections)).map_err(|e| e.to_string())
 }
