@@ -102,6 +102,15 @@ pub const MAX_GENRE_CHARS: usize = 100;
 /// A work of Open Library can have hundreds of subjects.
 pub(crate) const MAX_GENRES: usize = 5;
 
+pub(crate) fn is_known_genre(text: &str) -> bool {
+    // The table needs quadratic time for a long text of a hostile answer.
+    if text.chars().count() > MAX_GENRE_CHARS {
+        return false;
+    }
+    let class = ryn_library3d::genre::Table::standard().classify(text);
+    class.subject.is_some() || class.audience.is_some() || class.fiction || class.marker.is_some()
+}
+
 pub(crate) use ryn_formats::checked_isbn;
 
 pub(crate) fn service_id(value: &str) -> Option<String> {

@@ -155,6 +155,31 @@ fn a_title_search_reads_the_subtitle_of_the_volume() {
     );
 }
 
+fn genres_of(categories: &[&str]) -> Vec<String> {
+    let volume = serde_json::json!({ "items": [{ "id": "DUNE", "volumeInfo": {
+        "title": "Dune", "categories": categories
+    } }] });
+    GoogleBooksSource::new(fake(&volume.to_string()), None)
+        .fetch(&query("Dune", &["Frank Herbert"], &[]))
+        .unwrap()
+        .unwrap()
+        .genres
+}
+
+#[test]
+fn a_category_that_is_no_genre_gives_the_book_no_genre() {
+    assert_eq!(
+        genres_of(&[
+            "Dogs",
+            "Dune (Imaginary place)",
+            "Juvenile Fiction / Animals / Dogs",
+            "Fiction / Science Fiction / General",
+        ]),
+        ["Juvenile Fiction", "Fiction", "Science Fiction"]
+    );
+    assert!(genres_of(&["Dogs", "Dune (Imaginary place)"]).is_empty());
+}
+
 #[test]
 fn appends_the_api_key_only_when_set() {
     let http = fake(VOLUMES);
