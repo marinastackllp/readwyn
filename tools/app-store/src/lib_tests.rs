@@ -73,3 +73,73 @@ fn the_signature_of_the_token_is_es256_over_its_first_two_parts() {
         .verify(signed.as_bytes(), &signature)
         .expect("a valid signature");
 }
+
+const BODY: &str = r#"{"data":[{"type":"betaTesters","id":"7"}]}"#;
+
+fn words(args: &[&str]) -> Vec<String> {
+    args.iter().map(|arg| (*arg).to_owned()).collect()
+}
+
+fn received(args: &[&str]) -> (String, String) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a stand-in of the API");
+    let url = format!("http://{}/v1/x", listener.local_addr().expect("address"));
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("a request");
+        let mut reader = BufReader::new(stream);
+        let mut head = String::new();
+        while !head.ends_with("\r\n\r\n") {
+            let read = reader.read_line(&mut head).expect("a line of the head");
+            assert_ne!(read, 0, "the head has an end: {head}");
+        }
+        let head = head.to_lowercase();
+        let length = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length: "))
+            .map_or(0, |n| n.parse().expect("a length"));
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).expect("the body");
+        reader
+            .get_mut()
+            .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+            .expect("the answer");
+        (head, String::from_utf8(body).expect("UTF-8"))
+    });
+    let request = request(&words(args), &mut BODY.as_bytes()).expect("a request");
+    let (status, _) = send(&url, &request, "the-token").expect("an answer");
+    assert_eq!(status, 204);
+    server.join().expect("the stand-in")
+}
+
+#[test]
+fn a_delete_sends_the_body_that_the_user_gives() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("body.json");
+    std::fs::write(&file, BODY).expect("body.json");
+    for source in ["-", file.to_str().expect("UTF-8")] {
+        let (head, body) = received(&["delete", "/v1/x", source]);
+        assert!(head.starts_with("delete /v1/x "), "{head}");
+        assert!(head.contains("authorization: bearer the-token"), "{head}");
+        assert_eq!(body, BODY, "{head}");
+        assert!(head.contains("content-type: application/json"), "{head}");
+    }
+    let (head, body) = received(&["delete", "/v1/x"]);
+    assert!(head.starts_with("delete /v1/x "), "{head}");
+    assert_eq!(body, "");
+    let gone = dir.path().join("gone.json");
+    let gone = words(&["delete", "/v1/x", gone.to_str().expect("UTF-8")]);
+    let error = request(&gone, &mut std::io::empty()).expect_err("no such file");
+    assert!(error.contains("gone.json"), "{error}");
+}
+
+#[test]
+fn an_argument_that_the_request_does_not_use_is_an_error() {
+    for args in [
+        &["get", "/v1/x", "body.json"][..],
+        &["delete", "/v1/x", "-", "more"],
+        &["put", "/v1/x"],
+    ] {
+        let error = request(&words(args), &mut BODY.as_bytes()).expect_err("an error");
+        assert_eq!(error, USAGE, "{args:?}");
+    }
+}
