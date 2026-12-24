@@ -439,6 +439,10 @@ fn each_motion_draws_the_next_frame() {
             ..Motion::default()
         },
         Motion {
+            stance: true,
+            ..Motion::default()
+        },
+        Motion {
             camera: true,
             ..Motion::default()
         },

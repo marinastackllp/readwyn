@@ -372,6 +372,30 @@ fn c_crouches_v_rises_on_tiptoe_and_a_movement_key_stands() {
     assert!((eye(vcx) - EYE).abs() < 0.01, "{}", eye(vcx));
 }
 
+#[test]
+fn c_at_rest_asks_for_frames_until_the_eye_is_down() {
+    use ryn_library3d::movement::EYE;
+    use ryn_library3d::movement::player::CROUCH_EYE;
+    let fake = fake();
+    fake.settings_3d.lock().unwrap().controls_shown = true;
+    let (_view, l3d, vcx) = enter(fake);
+    let changes = |vcx: &mut VisualTestContext| l3d.read_with(vcx, |l, _| l.motion().stance);
+    let eye = |vcx: &mut VisualTestContext| l3d.read_with(vcx, |l, _| l.pose().unwrap().eye.y);
+    let floor = eye(vcx) - EYE;
+    assert!(!changes(vcx));
+    vcx.simulate_keystrokes("c");
+    assert!(changes(vcx), "no frame follows the press");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while changes(vcx) {
+        assert!(std::time::Instant::now() < end, "the frames never end");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        vcx.update(|w, _| w.refresh());
+        settle(vcx);
+    }
+    let height = eye(vcx) - floor;
+    assert!((height - CROUCH_EYE).abs() < 0.001, "{height}");
+}
+
 fn with_book_out(
     readable: bool,
 ) -> (

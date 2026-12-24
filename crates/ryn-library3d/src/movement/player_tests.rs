@@ -235,3 +235,24 @@ fn a_pose_looks_at_its_target() {
     assert!((d.x + 1.0).abs() < 1e-12 && d.z.abs() < 1e-12, "{d:?}");
     assert!((pose.yaw - PI / 2.0).abs() < 1e-12);
 }
+
+#[test]
+fn a_press_of_c_or_v_in_a_frame_of_no_time_goes_on_until_the_eye_is_there() {
+    let world = flat();
+    for (key, height) in [(C, CROUCH_EYE), (V, TIPTOE_EYE)] {
+        let mut p = Player::new(&world, Vec3::ZERO, 0.0);
+        p.update(&world, &Input::default(), 1.0 / 120.0);
+        assert!(!p.changes_stance());
+        for target in [height, EYE] {
+            p.update(&world, &key, 0.0);
+            assert!(p.changes_stance(), "the press waits");
+            let mut frames = 0;
+            while p.changes_stance() && frames < 1200 {
+                p.update(&world, &Input::default(), 1.0 / 120.0);
+                frames += 1;
+            }
+            assert!(frames < 1200, "the frames never end");
+            assert!((p.pose().eye.y - target).abs() < 1e-3, "{}", p.pose().eye.y);
+        }
+    }
+}

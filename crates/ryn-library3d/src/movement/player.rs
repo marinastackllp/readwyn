@@ -39,6 +39,7 @@ pub const EYE_CLEARANCE: f64 = 0.06;
 /// A crouch reaches 95 % in about 0.63 s, at most 1.8 m/s and 15 m/s²: about the pace of a person.
 pub const STANCE_LAG_RATE: f64 = 10.0;
 pub const STANCE_RATE: f64 = 10.0;
+pub const STANCE_STILL: f64 = 1e-5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Input {
@@ -132,6 +133,7 @@ pub struct Player {
     jump_down: bool,
     safe: Vec3,
     stance: Stance,
+    stance_target: f64,
     crouch_down: bool,
     tiptoe_down: bool,
     crouch_pressed: bool,
@@ -172,6 +174,7 @@ impl Player {
             jump_down: false,
             safe: feet,
             stance: Stance::Stand,
+            stance_target: 0.0,
             crouch_down: false,
             tiptoe_down: false,
             crouch_pressed: false,
@@ -206,6 +209,7 @@ impl Player {
                 player.stance = stance;
                 player.cur.stance = eye.y - player.cur.feet.y - EYE;
                 player.cur.stance_lag = player.cur.stance;
+                player.stance_target = player.cur.stance;
             }
             None => {
                 player.cur.camera = feet.y - player.cur.feet.y;
@@ -232,6 +236,12 @@ impl Player {
 
     pub fn stance(&self) -> Stance {
         self.stance
+    }
+
+    pub fn changes_stance(&self) -> bool {
+        self.crouch_pressed
+            || self.tiptoe_pressed
+            || (self.cur.stance - self.stance_target).abs() > STANCE_STILL
     }
 
     /// At once and exactly: no acceleration and no smoothing.
@@ -439,6 +449,7 @@ impl Player {
             Stance::Crouch => CROUCH_EYE - EYE,
             Stance::Tiptoe => (TIPTOE_EYE - EYE).min(room),
         };
+        self.stance_target = target;
         s.stance_lag = target + (s.stance_lag - target) * (-STANCE_LAG_RATE * h).exp();
         (s.stance, s.stance_rate) = spring(s.stance, s.stance_rate, s.stance_lag, STANCE_RATE, h);
         // On a walk under a low shelf, the eye can come down from a tiptoe too slowly.

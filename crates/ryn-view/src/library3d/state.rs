@@ -130,6 +130,7 @@ pub struct Motion {
     pub renderer: bool,
     pub animation: bool,
     pub keys: bool,
+    pub stance: bool,
     pub camera: bool,
     pub run: bool,
 }
@@ -141,10 +142,11 @@ impl Motion {
             renderer,
             animation,
             keys,
+            stance,
             camera,
             run,
         } = *self;
-        opening || renderer || animation || keys || camera || run
+        opening || renderer || animation || keys || stance || camera || run
     }
 }
 
