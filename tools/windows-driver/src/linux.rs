@@ -139,9 +139,8 @@ fn setup(incus: &Incus, vm: &str, toolchain: &str) -> Result<i32> {
     bash(incus, vm, "bash /root/linux-setup.sh")
 }
 
-/// `tools/readwyn-linux box` writes the same tree with rsync, so the list of the last sync of this
-/// driver can be out of date. The list also needs its own paths: the sync sends some files that git
-/// ignores (`sync::CACHE`).
+/// `tools/readwyn-linux box` writes the same tree, so the list of the last sync can be out of date.
+/// It keeps its own paths, because the sync also sends files that git ignores (`sync::CACHE`).
 pub fn real_sums_script() -> String {
     format!(
         r#"set -e
