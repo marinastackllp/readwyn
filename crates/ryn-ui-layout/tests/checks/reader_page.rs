@@ -1264,3 +1264,45 @@ fn a_caret_that_the_screen_reader_puts_in_a_cell_says_the_row_and_the_column() {
     update_reader(&view, vcx, |r, _, cx| r.reach(0, monday + 2, true, cx));
     assert_eq!(read_reader(&view, vcx, |r| r.model.said.serial), serial);
 }
+
+#[test]
+fn a_read_through_a_book_of_pictures_keeps_only_the_pictures_near_the_page() {
+    let mut cx = TestAppContext::single();
+    let dir = tempfile::tempdir().expect("a folder");
+    let mut chapter = chapter("Plates.", 1, vec![]);
+    for n in 0..60u8 {
+        let path = dir.path().join(format!("{n}.png"));
+        image::RgbaImage::from_pixel(10, 16, image::Rgba([n, 80, 120, 255]))
+            .save(&path)
+            .expect("a picture");
+        chapter.blocks.push(RenderBlock::Image(ImageBlock {
+            path,
+            width: Some(1000),
+            height: Some(1600),
+            offset: 8,
+            ..ImageBlock::default()
+        }));
+    }
+    let book = reader_book("Plates", &chapter, 0);
+    let mut fake = middlemarch();
+    fake.reader_settings.page_turn = PageTurn::None;
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 700., 440.);
+    rest(vcx);
+    let mut most = 0;
+    for _ in 0..60 {
+        update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+        vcx.simulate_next_frame();
+        settle(vcx);
+        let kept = view.read_with(vcx, |v, cx| {
+            v.reader
+                .as_ref()
+                .expect("a reader")
+                .read(cx)
+                .kept_images(cx)
+        });
+        most = most.max(kept);
+    }
+    let last = read_reader(&view, vcx, |r| r.model.place.spread.page);
+    assert_eq!(last, 60, "the last picture shows");
+    assert!((1..=26).contains(&most), "{most} pictures in memory");
+}

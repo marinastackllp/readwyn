@@ -21,6 +21,8 @@ mod linux;
 #[cfg(not(target_os = "macos"))]
 use linux as platform;
 
+use crate::images::Recent;
+
 use super::bookmarks::{RIBBON_HEIGHT, RIBBON_RIGHT, RIBBON_WIDTH};
 
 const SHOW_THROUGH: f32 = 0.14;
@@ -183,8 +185,23 @@ pub(crate) fn rgba_image(picture: image::RgbaImage) -> Image {
     .image()
 }
 
-#[derive(Default)]
-pub struct Pictures(Mutex<HashMap<(PathBuf, u32, u32), Option<Picture>>>);
+type PictureKey = (PathBuf, u32, u32);
+
+pub struct Pictures(Mutex<KeptPictures>);
+
+struct KeptPictures {
+    made: HashMap<PictureKey, Option<Picture>>,
+    recent: Recent<PictureKey>,
+}
+
+impl Default for Pictures {
+    fn default() -> Pictures {
+        Pictures(Mutex::new(KeptPictures {
+            made: HashMap::new(),
+            recent: Recent::new(super::KEPT_IMAGES),
+        }))
+    }
+}
 
 #[derive(Clone)]
 struct Picture {
@@ -202,8 +219,13 @@ impl Picture {
 impl Pictures {
     pub fn get(&self, path: &Path, width: u32, height: u32) -> Option<Image> {
         let key = (path.to_owned(), width, height);
-        if let Some(found) = self.0.lock().get(&key) {
-            return found.as_ref().map(Picture::image);
+        {
+            let KeptPictures { made, recent } = &mut *self.0.lock();
+            recent.next_frame();
+            if let Some(found) = made.get(&key) {
+                recent.touch(key);
+                return found.as_ref().map(Picture::image);
+            }
         }
         let made = decoded(path).map(|decoded| {
             let rgba = scaled(decoded, width, height);
@@ -214,13 +236,18 @@ impl Pictures {
             }
         });
         let image = made.as_ref().map(Picture::image);
-        self.0.lock().insert(key, made);
+        let mut kept = self.0.lock();
+        kept.recent.touch(key.clone());
+        kept.made.insert(key, made);
+        for old in kept.recent.evict() {
+            kept.made.remove(&old);
+        }
         image
     }
 
     #[cfg(test)]
     fn len(&self) -> usize {
-        self.0.lock().len()
+        self.0.lock().made.len()
     }
 }
 
