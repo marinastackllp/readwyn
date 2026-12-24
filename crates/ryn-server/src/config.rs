@@ -159,8 +159,8 @@ fn named_networks(
 ) -> Vec<Network> {
     found.sort();
     found.dedup();
-    // The app shows only the first address, and no other device reaches the one of a container
-    // network or of a VPN.
+    // The app shows only the first address, and a device that is only in the local network does not
+    // reach the one of a container network or of a VPN.
     found.sort_by_key(|(interface, ip)| (!physical(interface), default_route.as_ref() != Some(ip)));
     found
         .into_iter()

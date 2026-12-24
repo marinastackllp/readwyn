@@ -2867,7 +2867,8 @@ impl ServerCalls for Client {
             }
         };
         let endpoint = Endpoint::tcp(&address)?;
-        self.new_choice();
+        let mut choice = self.choice.lock();
+        *choice += 1;
         self.secrets
             .delete(&secret_name(server_id))
             .map_err(ApiError::other)?;
@@ -2950,6 +2951,9 @@ impl ServerCalls for Client {
                         }
                     }
                     Ok(greeting) if greeting.status == MacStatus::Denied => {
+                        let Some(_chosen) = self.still_chosen(choice) else {
+                            return self.connection();
+                        };
                         Ok(self.set_state(self.remote_connection(
                             &pending.address,
                             LinkState::Denied,

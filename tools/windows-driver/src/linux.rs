@@ -40,8 +40,7 @@ pub fn windows_test_args() -> Vec<String> {
     args
 }
 
-/// The profile `container` of nextest leaves out the tests that need a desktop session, and starts
-/// the tests that root cannot check as another user: `cargo test` does neither.
+/// `cargo test` takes no profile of nextest, so it would run tests that a work container cannot pass.
 pub fn default_command(sub: &str) -> (&str, Vec<String>) {
     let (sub, mut args) = match sub {
         "test" => ("nextest", vec!["run", "--workspace"]),
