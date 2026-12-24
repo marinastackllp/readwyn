@@ -14,6 +14,11 @@ pub struct ComicMarks {
 }
 
 impl ComicState {
+    pub fn open_bookmarks(&mut self) {
+        self.marks.open = true;
+        self.asked.clear();
+    }
+
     pub fn shown_bookmarks(&self) -> Vec<String> {
         let Some(spread) = self.spread(self.area_width()) else {
             return Vec::new();

@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::calls::*;
 use ryn_api::{
-    BookId, BookKind, BookQuery, Filter, Format, LibraryId, ReadingDirection, ReadingStatus,
-    comic_percent,
+    BookId, BookKind, BookQuery, Bookmark, Filter, Format, LibraryId, ReaderSettings,
+    ReadingDirection, ReadingStatus, Timestamp, comic_percent,
 };
 use ryn_fixtures::kobo::write_device;
 use ryn_store::StepClock;
+use ryn_view::comic::ComicState;
 use support::{Env, START};
 
 fn comics() -> Option<PathBuf> {
@@ -541,4 +542,68 @@ fn a_calibre_import_makes_the_reading_copy_of_a_cb7() {
         .join("comics")
         .join(format!("{hash}.cbz"));
     assert!(copy.is_file(), "the import made the reading copy");
+}
+
+fn small_pages(pages: usize) -> Vec<u8> {
+    use std::io::{Cursor, Write};
+    let mut page = Cursor::new(Vec::new());
+    image::RgbImage::new(4, 6)
+        .write_to(&mut page, image::ImageFormat::Png)
+        .unwrap();
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..pages {
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file(format!("{index:03}.png"), options).unwrap();
+        zip.write_all(page.get_ref()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+fn load_spread(env: &Env, state: &mut ComicState) {
+    let spread = state.lay_out((600., 800.)).unwrap();
+    for index in state.pages_around(spread) {
+        load_page(env, state, index);
+    }
+}
+
+fn load_page(env: &Env, state: &mut ComicState, index: usize) {
+    if let Some(request) = state.begin_load_page(index) {
+        let page = ryn_view::comic::actions::load_page(&env.core, &request);
+        state.apply_page(index, page);
+    }
+}
+
+fn page_is_there(state: &ComicState, index: usize) -> bool {
+    matches!(state.files.get(&index), Some(Ok(path)) if path.is_file())
+}
+
+#[test]
+fn a_bookmarked_page_shows_again_after_more_pages_than_the_cache_keeps() {
+    let env = Env::new();
+    let lib = library(&env);
+    let path = env.file("night-tram.cbz", &small_pages(80));
+    let book = env.core.add_books(&lib, &[path]).unwrap().added[0];
+    let mut comic = env.core.open_comic(&lib, book).unwrap();
+    let marked = 2;
+    comic.set_bookmarks(vec![Bookmark {
+        id: "m".into(),
+        position: comic.position_of(marked),
+        title: None,
+        text: String::new(),
+        created: Timestamp(0),
+    }]);
+    let mut state = ComicState::for_library(lib, comic, ReaderSettings::default(), false);
+    for page in 0..80 {
+        state.go_to(page);
+        load_spread(&env, &mut state);
+        assert!(page_is_there(&state, page), "page {page}");
+    }
+
+    state.open_bookmarks();
+    load_page(&env, &mut state, marked);
+    assert!(page_is_there(&state, marked), "the row of the bookmark");
+
+    state.go_to(state.bookmark_target("m").unwrap());
+    load_spread(&env, &mut state);
+    assert!(page_is_there(&state, marked), "the page of the bookmark");
 }

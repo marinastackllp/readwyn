@@ -99,6 +99,12 @@ impl<K: Eq + Hash + Clone> Recent<K> {
         }
     }
 
+    fn forget(&mut self, key: &K) {
+        if let Some(entry) = self.used.remove(key) {
+            self.total_bytes -= entry.bytes;
+        }
+    }
+
     pub fn next_frame(&mut self) {
         self.frame += 1;
     }
@@ -126,9 +132,7 @@ impl<K: Eq + Hash + Clone> Recent<K> {
             if self.used.len() <= self.keep && self.total_bytes <= budget {
                 break;
             }
-            if let Some(entry) = self.used.remove(&key) {
-                self.total_bytes -= entry.bytes;
-            }
+            self.forget(&key);
             gone.push(key);
         }
         gone
@@ -213,6 +217,20 @@ impl RecentImages {
         self.items
             .values()
             .any(|item| item.source.path() == Some(path))
+    }
+
+    pub fn forget_failed(&mut self, path: &Path) {
+        let failed: Vec<u64> = self
+            .items
+            .iter_mut()
+            .filter(|(_, item)| item.source.path() == Some(path))
+            .filter_map(|(key, item)| matches!(item.image.get(), Some(Err(_))).then_some(*key))
+            .collect();
+        for key in failed {
+            self.items.remove(&key);
+            self.loading.remove(&key);
+            self.recent.forget(&key);
+        }
     }
 
     /// Once a frame, not in `load`: an image that decodes after its view went away is never asked
