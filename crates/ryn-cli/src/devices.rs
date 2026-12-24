@@ -290,9 +290,14 @@ pub(crate) fn options(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     })))
 }
 
-fn service(ctx: &Ctx<'_>) -> CliResult<String> {
+pub(crate) fn service(ctx: &Ctx<'_>) -> CliResult<String> {
     let wanted = ctx.arg(0);
     let services = ctx.api()?.services()?;
+    // `services` hides a network error behind an empty list.
+    if services.is_empty() {
+        let message = "the other computer cannot be reached";
+        return Err(ApiError::new(ErrorKind::Network, message).into());
+    }
     services
         .iter()
         .find(|s| s.id == wanted || s.name.to_lowercase() == wanted.to_lowercase())

@@ -407,3 +407,21 @@ fn the_account_of_a_service_is_named_disconnected_and_its_history_listed() {
         assert_eq!(home.run(args).code, 3, "{args:?}");
     }
 }
+
+#[test]
+fn a_sync_with_a_service_takes_its_name_or_its_id() {
+    let home = Home::new();
+    let services = home.run(&["services"]).json();
+    let id = services[0]["id"].as_str().unwrap().to_owned();
+    let name = services[0]["name"].as_str().unwrap().to_owned();
+    let by_id = home.run(&["service", "sync", &id]);
+    assert_eq!(by_id.error()["error"]["kind"], "not-connected");
+    for wanted in [name.clone(), name.to_uppercase()] {
+        let by_name = home.run(&["service", "sync", &wanted]);
+        assert_eq!(by_name.error(), by_id.error(), "{wanted}");
+        assert_eq!(by_name.code, by_id.code, "{wanted}");
+    }
+    let unknown = home.run(&["service", "sync", "nothing"]);
+    assert_eq!(unknown.code, 3);
+    assert!(unknown.stderr.contains(&id), "{}", unknown.stderr);
+}

@@ -657,3 +657,15 @@ fn sec_json_escapes_each_control_character_of_a_book() {
     let message = missing.error()["error"]["message"].to_string();
     assert!(message.contains("\u{9b}2J"), "{message:?}");
 }
+
+#[test]
+fn a_service_command_gives_a_network_error_while_the_other_computer_is_away() {
+    let paired = Paired::new();
+    paired.server.release();
+    for command in ["sync", "disconnect", "history"] {
+        let args = ["service", command, "goodreads"];
+        let run = run_on(&paired.client(), &ryn_cli::Env::default(), &args);
+        assert_eq!(run.code, 4, "{command}: {}{}", run.stdout, run.stderr);
+        assert_eq!(run.error()["error"]["kind"], "network", "{command}");
+    }
+}
