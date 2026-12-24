@@ -241,6 +241,39 @@ fn a_second_panic_also_in_a_spawned_thread_is_another_fault() {
 }
 
 #[test]
+fn a_new_line_in_the_message_of_a_panic_is_another_fault() {
+    let run = |faults: &str, after: &str| {
+        lines(&format!(
+            "thread 't' (1) panicked at crates/ryn-ui/tests/boundary.rs:557:5:\n\
+             use secondary():\n{faults}\n{after}"
+        ))
+    };
+    let a = "/x/crates/ryn-ui/src/a.rs:10: event.modifiers.platform";
+    let b = "/x/crates/ryn-ui/src/b.rs:3: event.modifiers.platform";
+    let note = "note: run with `RUST_BACKTRACE=1`";
+    let saw = run(a, note);
+    for more in [format!("{a}\n{b}"), format!("{a}\n\n{b}")] {
+        assert!(!shows_only(&saw, &run(&more, note)), "{more}");
+        assert!(shows_only(&run(&more, note), &saw), "{more}");
+    }
+    for after in [
+        "note: run with `RUST_BACKTRACE=1`\nthe child ended",
+        "stack backtrace:\n   0: std::panicking::begin_panic",
+        "\n\nfailures:\n    t\n    u",
+        "---- u stdout ----\nthe output of u",
+        "test u ... ok\nthe output of u",
+        "test result: FAILED. 1 passed; 1 failed\nthe end",
+        "        PASS [   0.010s] (   3/10) ryn-ui u\nthe output of u",
+    ] {
+        let found = fault_lines(&run(a, after));
+        assert!(found.contains(&mark_line(a)), "{after}: {found:?}");
+        for line in after.lines().map(mark_line).filter(|l| !carries(l)) {
+            assert!(!found.contains(&line), "{line}: {found:?}");
+        }
+    }
+}
+
+#[test]
 fn a_second_compile_error_is_another_fault() {
     let saw = "error[E0425]: cannot find function `a`\n --> src/a.rs:1:1";
     let new = format!("{saw}\nerror[E0308]: mismatched types\n --> src/b.rs:2:2");

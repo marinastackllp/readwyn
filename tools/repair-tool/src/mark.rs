@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use regex::Regex;
+use ryn_test_rules::log;
 
 fn regex(pattern: &str) -> Regex {
     match Regex::new(pattern) {
@@ -131,6 +132,19 @@ const STOPS: [&str; 9] = [
     "Killed",
 ];
 
+/// An empty line does not end a message: a list of faults can hold one.
+fn ends_message(line: &str) -> bool {
+    let line = clean(line);
+    line.contains("panicked at")
+        || line.starts_with("note:")
+        || line == "stack backtrace:"
+        || line == "failures:"
+        || log::failed_block(&line).is_some()
+        || (line.starts_with("test ") && line.contains(" ... "))
+        || SUMMARY.is_match(&line)
+        || log::is_result_line(&line)
+}
+
 pub fn fault_lines(output: &[String]) -> BTreeSet<String> {
     let lines: Vec<String> = output.iter().map(|l| clean(l)).collect();
     let mut found = BTreeSet::new();
@@ -139,11 +153,14 @@ pub fn fault_lines(output: &[String]) -> BTreeSet<String> {
             continue;
         }
         found.insert(mark_line(line));
-        if line.contains("panicked at")
-            && let Some(message) = lines[at + 1..].iter().find(|l| !l.is_empty())
-            && !message.starts_with("note:")
-        {
-            found.insert(mark_line(message));
+        if line.contains("panicked at") {
+            found.extend(
+                output[at + 1..]
+                    .iter()
+                    .take_while(|line| !ends_message(line))
+                    .map(|line| mark_line(line))
+                    .filter(|line| !line.is_empty()),
+            );
         }
     }
     found

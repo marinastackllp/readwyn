@@ -306,7 +306,11 @@ pub fn test_output(log: &str, test: &str) -> Vec<String> {
     out
 }
 
-fn is_result_line(line: &str) -> bool {
+pub fn failed_block(line: &str) -> Option<&str> {
+    line.strip_prefix("---- ")?.strip_suffix(" stdout ----")
+}
+
+pub fn is_result_line(line: &str) -> bool {
     nextest_failed(line).is_some()
         || line.trim_start().split_once(" [").is_some_and(|(word, _)| {
             word == "Summary"
