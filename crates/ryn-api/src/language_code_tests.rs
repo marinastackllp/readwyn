@@ -31,6 +31,19 @@ fn an_english_name_of_a_language_gets_its_three_letter_code() {
 }
 
 #[test]
+fn a_stored_code_gets_the_script_and_the_region_of_the_file() {
+    let tag = |stored: &str, tags: &[&str]| {
+        let tags: Vec<String> = tags.iter().map(|&tag| tag.to_owned()).collect();
+        full_tag(stored, &tags)
+    };
+    assert_eq!(tag("zho", &["zh-TW"]), "zh-TW");
+    assert_eq!(tag("zh", &["en-GB", "chi_Hant_HK"]), "zh-Hant-HK");
+    assert_eq!(tag("eng", &["English"]), "eng");
+    assert_eq!(tag("jpn", &["zh-TW"]), "jpn");
+    assert_eq!(tag("zho", &[]), "zho");
+}
+
+#[test]
 fn an_unknown_code_stays_as_its_primary_subtag() {
     assert_eq!(three_letter("grc"), "grc");
     assert_eq!(three_letter("XX-yy"), "xx");

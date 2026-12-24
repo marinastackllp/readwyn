@@ -30,10 +30,11 @@ impl Source {
 
     fn bytes(&self) -> Result<Vec<u8>, String> {
         match self {
-            Source::Epub { path, details } => {
-                std::panic::catch_unwind(|| ryn_kobo::kepubify::device_book(path, false, details))
-                    .unwrap_or_else(|_| Err(text!("core-kindle-converter-failed").to_owned()))
-            }
+            Source::Epub { path, details } => std::panic::catch_unwind(|| {
+                let details = crate::send_to_device::with_full_language((**details).clone(), path);
+                ryn_kobo::kepubify::device_book(path, false, &details)
+            })
+            .unwrap_or_else(|_| Err(text!("core-kindle-converter-failed").to_owned())),
             Source::Pdf(path) => crate::blobs::read(path).map_err(|e| e.message),
         }
     }

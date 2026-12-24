@@ -309,7 +309,7 @@ impl dyn ReadingHost + '_ {
             chapter_lengths: lengths,
             toc: doc.toc().to_vec(),
             position,
-            language,
+            language: language.map(|code| doc.language(code)),
             bookmarks: Vec::new(),
             opened_from_device,
         };

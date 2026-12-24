@@ -1739,6 +1739,27 @@ fn switching_back_shows_this_macs_libraries_unchanged() {
 }
 
 #[test]
+fn a_book_available_offline_keeps_the_region_of_its_chinese() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Main").unwrap().id;
+    let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Sketches", "A. Writer");
+    spec.language = "zh-TW".into();
+    let file = a.paths.home.join("harbour.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let connected = b.client.open_reader(&library, book).unwrap().language;
+    a.server.release();
+    let away = b.client.open_reader(&library, book).unwrap().language;
+    assert_eq!(connected.as_deref(), Some("zh-TW"));
+    assert_eq!(away, connected);
+}
+
+#[test]
 fn a_book_available_offline_reads_while_the_other_mac_is_away() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");

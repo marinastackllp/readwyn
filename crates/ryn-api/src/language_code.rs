@@ -319,6 +319,19 @@ pub fn three_letter(code: &str) -> String {
         .map_or(base, |(_, t)| (*t).to_owned())
 }
 
+pub fn full_tag(stored: &str, tags: &[String]) -> String {
+    let code = three_letter(stored);
+    tags.iter()
+        .filter(|tag| three_letter(tag) == code)
+        .find_map(|tag| {
+            let subtags = tag.trim().replace('_', "-");
+            let (_, subtags) = subtags.split_once('-').filter(|(_, s)| !s.is_empty())?;
+            let language = two_letter(&code).unwrap_or(&code);
+            Some(format!("{language}-{subtags}"))
+        })
+        .unwrap_or_else(|| stored.to_owned())
+}
+
 pub fn two_letter(code: &str) -> Option<&'static str> {
     let code = code.to_ascii_lowercase();
     let terminology = BIBLIOGRAPHIC

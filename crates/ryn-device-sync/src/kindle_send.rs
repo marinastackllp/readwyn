@@ -31,7 +31,10 @@ fn mobi_of(
     let meta = ryn_convert::MobiMeta {
         title: row.title.clone(),
         authors: row.authors.clone(),
-        language: row.languages.first().cloned(),
+        language: row
+            .languages
+            .first()
+            .map(|code| ryn_formats::full_language(path, code)),
         uid: (row.id.0 & 0xFFFF_FFFF) as u32,
         created: mobi_created(row.date_added),
         asin: None,
