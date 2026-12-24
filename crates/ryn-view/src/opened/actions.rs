@@ -32,6 +32,8 @@ pub fn open_book_files(
     backend: &dyn Backend,
     request: &OpenFileRequest,
 ) -> ApiResult<OpenFileAnswer> {
+    // Before the open: a failure after it would leave a file open that no reader shows.
+    let settings = backend.reader_settings()?;
     let opening = backend.open_file(&request.path, request.current.as_ref());
     let targets = match &opening {
         Ok(FileOpening::Outside(_)) => {
@@ -39,7 +41,6 @@ pub fn open_book_files(
         }
         _ => Vec::new(),
     };
-    let settings = backend.reader_settings()?;
     Ok(OpenFileAnswer {
         opening: opening.map_err(|e| e.message),
         targets,

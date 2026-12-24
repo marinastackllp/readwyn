@@ -7,6 +7,7 @@ use ryn_api::{
     ReaderSettings,
 };
 
+use crate::reader::open::ReaderOpens;
 use crate::reader::source::{self, AddTarget};
 use crate::state::{Screen, ViewState};
 
@@ -55,20 +56,35 @@ pub enum FileOpened {
     AlreadyOpen {
         close_copy: Option<FileId>,
     },
+    Late {
+        close_copy: Option<FileId>,
+    },
 }
 
 impl OpenFileAnswer {
-    pub fn step(self, shows_file: impl FnOnce(FileId) -> bool) -> FileOpened {
+    pub fn step(self, seq: u64, opens: &mut ReaderOpens, shown: bool) -> FileOpened {
+        let unshown = match self.opening {
+            Ok(FileOpening::AlreadyOpen(file)) if !shown => Some(file),
+            _ => None,
+        };
+        if unshown.is_some() && opens.leaves_file_to_another_call(seq) {
+            return FileOpened::AlreadyOpen { close_copy: None };
+        }
+        let late = !opens.answer(seq);
         match self.opening {
             Err(message) => FileOpened::Failed(message),
+            Ok(FileOpening::InLibrary { .. }) if late => FileOpened::Late { close_copy: None },
+            Ok(FileOpening::Outside(file)) if late => FileOpened::Late {
+                close_copy: Some(file.id),
+            },
             Ok(FileOpening::InLibrary { library, book }) => FileOpened::InLibrary { library, book },
             Ok(FileOpening::Outside(file)) => FileOpened::Outside {
                 file,
                 targets: self.targets,
                 settings: self.settings,
             },
-            Ok(FileOpening::AlreadyOpen(file)) => FileOpened::AlreadyOpen {
-                close_copy: (!shows_file(file)).then_some(file),
+            Ok(FileOpening::AlreadyOpen(_)) => FileOpened::AlreadyOpen {
+                close_copy: unshown,
             },
         }
     }

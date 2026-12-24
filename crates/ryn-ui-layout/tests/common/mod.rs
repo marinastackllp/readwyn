@@ -33,6 +33,13 @@ fn wait_for_others(call: &SlowCall) {
     }
 }
 
+fn call_back(call: &OnCall) {
+    let run = call.lock().unwrap().take();
+    if let Some(run) = run {
+        run();
+    }
+}
+
 fn unsupported<T>() -> ApiResult<T> {
     Err(ApiError::other("not in the layout data"))
 }
@@ -202,6 +209,7 @@ pub struct Fake {
     pub closed_books: Shared<BookId>,
     pub on_close: OnCall,
     pub on_book_voice: OnCall,
+    pub on_library_stats: OnCall,
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
@@ -374,6 +382,7 @@ impl Fake {
             closed_books: Arc::default(),
             on_close: Arc::default(),
             on_book_voice: Arc::default(),
+            on_library_stats: Arc::default(),
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
@@ -856,6 +865,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn library_stats(&self, _: &LibraryId) -> ApiResult<LibraryStats> {
+        call_back(&self.on_library_stats);
         if self.library_stats_fail {
             return unsupported();
         }

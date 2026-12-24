@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use ryn_api::{AddReport, BookLink, FileContent, FileId, OpenFile, ReaderSettings};
+use ryn_api::{AddReport, BookLink, FileContent, FileId, FileOpening, OpenFile, ReaderSettings};
 use ryn_view::book::BookTarget;
 use ryn_view::opened::{
     AttachAnswer, AttachRequest, Attached, FileAdded, FileOpened, FoundBookStep, OpenFileAnswer,
@@ -46,16 +46,29 @@ impl LibraryWindow {
             OpenFileStart::Open { request, more } => (request, more),
         };
         let seq = self.state.book.opens.ask_file(&request.path);
-        self.call(
+        self.call_result(
             Some(ryn_text::text!("opened-opening")),
             cx,
             move |backend| ryn_view::opened::actions::open_book_files(backend, &request),
-            move |view, answer: OpenFileAnswer, cx| {
-                let opened = answer.step(|file| view.shows_file(file, cx));
-                let late = !view.state.book.opens.answer(seq);
-                match opened {
-                    FileOpened::InLibrary { .. } if late => {}
-                    FileOpened::Outside { file, .. } if late => view.close_copy(file.id, cx),
+            move |view, answer, cx| {
+                let answer: OpenFileAnswer = match answer {
+                    Ok(answer) => answer,
+                    Err(error) => {
+                        view.state.book.opens.answer(seq);
+                        view.say(error.message, true, cx);
+                        return;
+                    }
+                };
+                let shown = matches!(
+                    answer.opening,
+                    Ok(FileOpening::AlreadyOpen(file)) if view.shows_file(file, cx)
+                );
+                match answer.step(seq, &mut view.state.book.opens, shown) {
+                    FileOpened::Late { close_copy } => {
+                        if let Some(file) = close_copy {
+                            view.close_copy(file, cx);
+                        }
+                    }
                     FileOpened::Failed(message) => view.say(message, true, cx),
                     FileOpened::InLibrary { library, book } => {
                         view.open_found_book(library, book, more, cx)
