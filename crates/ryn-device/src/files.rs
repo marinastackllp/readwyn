@@ -628,8 +628,6 @@ pub mod test_faults {
         FailingPath(path.to_owned(), &FAILING)
     }
 
-    /// The listing gives its entries and then an error at each call, as Windows does for a damaged
-    /// folder.
     pub fn fail_after_entries_of(path: &Path) -> FailingPath {
         FAILING_AFTER_ENTRIES.lock().push(path.to_owned());
         FailingPath(path.to_owned(), &FAILING_AFTER_ENTRIES)
@@ -641,7 +639,7 @@ pub mod test_faults {
         let fails = FAILING_AFTER_ENTRIES.lock().iter().any(|p| p == path);
         (0..).take_while(move |_| fails).map(|call| {
             assert!(call < 1_000, "the listing does not end after its error");
-            // ERROR_FILE_CORRUPT of Windows, and no error that a system names.
+            // ERROR_FILE_CORRUPT.
             Err(io::Error::from_raw_os_error(1392))
         })
     }

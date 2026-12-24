@@ -559,7 +559,6 @@ impl ViewState {
         }
     }
 
-    /// Only an Admin edits the voice of a book.
     pub fn voice_to_write_for_audiobook(&self, book: BookId) -> Option<String> {
         self.book
             .voice_that_narration_hides(book)

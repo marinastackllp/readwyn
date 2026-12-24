@@ -5,8 +5,8 @@ use std::time::Duration;
 /// Below `MAX_DEPTH` (1,024), so the parser keeps each level.
 const DEPTH: usize = 1_000;
 
-/// A run took 0.8 s to 1.5 s of CPU time (2026-12-23). A pass over all the items at each level goes
-/// over the budget.
+/// A run took 0.8 s to 1.5 s of CPU time. A pass over all the items at each level goes over the
+/// budget.
 fn clean(nodes: Vec<Node>) -> Vec<Node> {
     ryn_test_rules::cpu::within_on_stack(
         512 * 1024 * 1024,
@@ -57,7 +57,7 @@ fn sec_removed_elements_nested_in_a_drawing_clean_in_time() {
 fn many_paragraphs_without_end_tags_stand_side_by_side() {
     const PARAGRAPHS: usize = 100_000;
     let cleaned = clean(parse(&"<p align=center>Zoo text.\n".repeat(PARAGRAPHS)));
-    // Below `MAX_DEPTH`, the text of a paragraph follows its empty element.
+    // Deeper than `MAX_DEPTH`, the text of a paragraph follows its empty element.
     assert!(cleaned.len() >= PARAGRAPHS, "{}", cleaned.len());
     for node in &cleaned {
         let Node::Element(p) = node else { continue };
