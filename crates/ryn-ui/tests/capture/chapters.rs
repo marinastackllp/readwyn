@@ -345,7 +345,7 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
             offset: note_at,
             width: None,
             space: None,
-            notes: true,
+            before_notes: true,
         });
         blocks.push(RenderBlock::Text(TextBlock {
             align: TextAlignment::Start,

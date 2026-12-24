@@ -165,7 +165,7 @@ fn a_picture_or_a_rule_after_empty_lines_is_below_the_float() {
         offset: NEXT,
         width: None,
         space: None,
-        notes: false,
+        before_notes: false,
     };
     for block in [picture, rule] {
         let page = page_of(

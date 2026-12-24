@@ -47,7 +47,7 @@ fn model() -> ReaderModel {
                     offset: 41,
                     width: None,
                     space: None,
-                    notes: true,
+                    before_notes: true,
                 },
                 block("The tide tables came from the harbour office.", 43),
             ],

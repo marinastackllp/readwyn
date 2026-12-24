@@ -29,7 +29,7 @@ fn notes_chapter() -> RenderChapter {
             offset: 40,
             width: None,
             space: None,
-            notes: true,
+            before_notes: true,
         },
         RenderBlock::Text(TextBlock {
             marker: Some("1".into()),
@@ -54,10 +54,10 @@ fn a_rule_of_the_book_before_the_target_of_a_short_link_stays_a_rule() {
         ..paragraph("2", 40)
     });
     chapter.blocks.splice(2.., [heading]);
-    let RenderBlock::Rule { notes, .. } = &mut chapter.blocks[1] else {
+    let RenderBlock::Rule { before_notes, .. } = &mut chapter.blocks[1] else {
         panic!("a rule");
     };
-    *notes = false;
+    *before_notes = false;
     let config = LayoutConfig {
         width: 400.0,
         height: 2000.0,

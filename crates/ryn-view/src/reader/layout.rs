@@ -483,6 +483,8 @@ impl Page {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ChapterLayout {
+    /// Not always in the order of the offsets: in a table row that is taller than a page, the first
+    /// cell goes on after the page on which the second cell starts.
     pub pages: Vec<Arc<Page>>,
     pub complete: bool,
 }
@@ -491,7 +493,6 @@ fn pages_have(pages: &[Arc<Page>], need: Need) -> bool {
     match need {
         Need::Pages(n) => pages.len() >= n,
         Need::Offset(offset) => {
-            // The first cell of a table row can go on after a page that ends in the second cell.
             pages.last().is_some_and(|page| page.start > offset)
                 || pages.iter().rev().any(|page| page.shows_text(offset))
         }
@@ -510,8 +511,6 @@ impl ChapterLayout {
         if reached == offset {
             return after;
         }
-        // In a table row that is taller than a page, the first cell goes on after the page on which
-        // the second cell starts.
         let nearest = |page: &Page| {
             let fragments = page.lines.iter().flat_map(|l| &l.fragments);
             let places = fragments
@@ -1231,8 +1230,7 @@ fn drop_word_head(fragments: &mut VecDeque<Fragment>, at: usize, measure: &dyn M
     }
 }
 
-/// Takes the head from `fragments`. `breaks` counts from the start of the word, of which the lines
-/// before hold `consumed` characters.
+/// `breaks` counts from the start of the word, of which the lines before hold `consumed` characters.
 fn hyphenate_word(
     fragments: &mut VecDeque<Fragment>,
     breaks: &[(usize, bool)],
@@ -2329,7 +2327,7 @@ fn place_block_with(
         }
         RenderBlock::Rule {
             offset,
-            notes: true,
+            before_notes: true,
             ..
         } if pager.note_places.binary_search(offset).is_ok() => {
             place_notes_head(pager, measure, config);

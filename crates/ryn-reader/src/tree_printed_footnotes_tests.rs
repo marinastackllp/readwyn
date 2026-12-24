@@ -109,7 +109,7 @@ fn only_the_rule_before_the_printed_notes_is_theirs() {
         .blocks
         .iter()
         .filter_map(|b| match b {
-            RenderBlock::Rule { notes, .. } => Some(*notes),
+            RenderBlock::Rule { before_notes, .. } => Some(*before_notes),
             _ => None,
         })
         .collect();
