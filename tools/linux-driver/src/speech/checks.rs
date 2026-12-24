@@ -147,7 +147,7 @@ pub fn parse(json: &str) -> Result<Vec<Check>> {
 }
 
 pub fn judge(step: &Step, said: &[String]) -> Vec<String> {
-    let all = said.join("\n");
+    let all = format!("\n{}\n", said.join("\n"));
     let mut faults = Vec::new();
     for text in &step.says {
         if !all.contains(text.as_str()) {

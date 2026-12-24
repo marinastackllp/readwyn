@@ -184,3 +184,20 @@ fn a_wait_or_a_seek_over_its_limit_is_refused() {
         Err("check a: max is not a number from 0 to 60".to_owned())
     );
 }
+
+#[test]
+fn a_forbidden_text_of_a_whole_line_is_found_at_each_place_of_a_step() {
+    let json = r#"[{"id": "a", "task": "t", "cause": "c", "steps": [
+      {"key": ["Right"], "not": ["\ng\n"]}
+    ]}]"#;
+    let checks = parse(json).expect("parse");
+    let faults = |texts: &[&str]| {
+        let said: Vec<String> = texts.iter().map(|t| (*t).to_owned()).collect();
+        judge(&checks[0].steps[0], &said).len()
+    };
+    assert_eq!(faults(&["g", "Pages 3 to 4"]), 1);
+    assert_eq!(faults(&["Pages 3 to 4", "g"]), 1);
+    assert_eq!(faults(&["g"]), 1);
+    assert_eq!(faults(&["Pages g to 4"]), 0);
+    assert_eq!(faults(&[]), 0);
+}
