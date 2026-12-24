@@ -190,6 +190,7 @@ impl ViewState {
             || self.book.confirm_remove
             || self.book.confirm_device_removal.is_some()
             || self.book.confirm_send_again.is_some()
+            || self.book.send_progress.is_some()
             || self.sync.dialog.is_some()
             || self.sync.service_review.is_some()
             || self.find_covers.reviewing
@@ -206,6 +207,7 @@ impl ViewState {
         self.book.confirm_remove = false;
         self.book.confirm_device_removal = None;
         self.book.confirm_send_again = None;
+        self.book.send_progress = None;
         self.book.drop_highlights();
         self.sync.close_review();
         self.sync.service_review = None;
@@ -319,6 +321,7 @@ impl ViewState {
         self.book.confirm_remove = false;
         self.book.confirm_device_removal = None;
         self.book.confirm_send_again = None;
+        self.book.send_progress = None;
         self.book.picked = None;
         if !matches!(screen, Screen::Book | Screen::Library3d) {
             self.from_3d = false;
