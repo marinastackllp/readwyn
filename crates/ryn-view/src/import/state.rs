@@ -527,17 +527,10 @@ impl ViewState {
     }
 
     pub fn jobs_request(&self) -> JobsRequest {
-        let requests = self
-            .server
-            .status
-            .as_ref()
-            .is_some_and(|s| s.waiting_requests() > 0)
-            || !self.server.macs.requests.is_empty()
-            || !self.server.macs.access_requests.is_empty();
         JobsRequest {
             remote: self.server.connection.shows_another_mac(),
             away: self.unreachable(),
-            requests,
+            requests: self.server.has_waiting_requests(),
             unseen_imports: self.library.extras.unseen_imports.is_none(),
         }
     }

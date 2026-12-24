@@ -1,6 +1,6 @@
 use ryn_api::{
-    ApiError, ConnectedMacs, Connection, Level, LibraryId, LinkState, ReadingStatus, ServerStatus,
-    ShowRequest, StatusFilter, Target, Timestamp,
+    AccessRequest, ApiError, ApiResult, ConnectedMacs, Connection, Level, LibraryId, LinkState,
+    PartialBackend, ReadingStatus, ServerStatus, ShowRequest, StatusFilter, Target, Timestamp,
 };
 
 use super::*;
@@ -602,4 +602,41 @@ fn an_ask_button_that_is_off_asks_nothing() {
     assert_eq!(asked(LinkState::Connected, None), Some(Level::Reading));
     assert_eq!(asked(LinkState::Connected, Some(Level::Reading)), None);
     assert_eq!(asked(LinkState::Unreachable, None), None);
+}
+
+struct AskedForAccess(ConnectedMacs);
+
+impl PartialBackend for AskedForAccess {
+    fn server_status(&self) -> ApiResult<ServerStatus> {
+        Ok(ServerStatus {
+            access_requests: 1,
+            ..ServerStatus::default()
+        })
+    }
+
+    fn connected_macs(&self) -> ApiResult<ConnectedMacs> {
+        Ok(self.0.clone())
+    }
+}
+
+#[test]
+fn the_card_of_an_access_request_shows_at_each_check_until_an_answer() {
+    let asked = ConnectedMacs {
+        access_requests: vec![AccessRequest {
+            id: "tablet".into(),
+            name: "Tablet".into(),
+            current: Level::Guest,
+            level: Level::Reading,
+            at: Timestamp(5),
+        }],
+        ..ConnectedMacs::default()
+    };
+    let backend = AskedForAccess(asked.clone());
+    let mut state = ViewState::default();
+    for tick in 1..=3 {
+        let found = actions::poll_server(&backend, state.poll_request(tick, 2));
+        let follow_up = state.apply_poll(found, false, Timestamp(0));
+        assert_eq!(state.server.macs, asked, "check {tick}");
+        assert_eq!(follow_up.redraw, tick == 1, "check {tick}");
+    }
 }

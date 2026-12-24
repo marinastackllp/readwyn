@@ -81,7 +81,7 @@ pub fn poll_server(backend: &dyn Backend, request: PollRequest) -> ServerPoll {
         Vec::new()
     };
     let status = backend.server_status().ok();
-    let wanted = !remote && (asks || status.as_ref().is_some_and(|s| s.requests > 0));
+    let wanted = !remote && (asks || status.as_ref().is_some_and(|s| s.waiting_requests() > 0));
     let macs = wanted.then(|| backend.connected_macs().unwrap_or_default());
     let version = if away {
         None

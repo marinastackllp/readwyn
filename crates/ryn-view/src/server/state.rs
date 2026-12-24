@@ -163,6 +163,14 @@ impl ServerState {
         connected && self.connection.asked_for.is_none()
     }
 
+    pub fn has_waiting_requests(&self) -> bool {
+        self.status
+            .as_ref()
+            .is_some_and(|status| status.waiting_requests() > 0)
+            || !self.macs.requests.is_empty()
+            || !self.macs.access_requests.is_empty()
+    }
+
     pub fn shows_requests(&self) -> bool {
         !self.macs.requests.is_empty() && !self.connection.shows_another_mac()
     }
@@ -258,7 +266,7 @@ impl ViewState {
             check: !switch_waits && connection.checks_at(tick, tick_seconds),
             remote: connection.shows_another_mac(),
             away: connection.is_unreachable(),
-            asks: !self.server.macs.requests.is_empty(),
+            asks: self.server.has_waiting_requests(),
             words: self.screen == crate::state::Screen::Notebook
                 && self.notebook.view == crate::state::NotebookView::Words,
             library: self.library.current.clone(),
