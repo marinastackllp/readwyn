@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use common::*;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
-use ryn_api::{Appearance, Connection, LinkState, Target};
+use ryn_api::{Appearance, Connection, LargerText, LinkState, Target};
+use ryn_ui::LibraryWindow;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
 
@@ -392,6 +393,111 @@ fn the_status_card_shows_the_pairing_number_of_a_request() {
     let card = bounds(vcx, "status-card");
     let number = bounds(vcx, "request-number");
     assert!(card.contains(&number.center()));
+}
+
+fn library_with_requests<'a>(
+    cx: &'a mut TestAppContext,
+    mut backend: Fake,
+    requests: &[&str],
+    larger: LargerText,
+    (width, height): (f32, f32),
+) -> (Entity<LibraryWindow>, &'a mut VisualTestContext) {
+    server_with_request(&mut backend);
+    {
+        let mut macs = backend.macs.lock().unwrap();
+        let request = macs.requests[0].clone();
+        macs.requests = requests
+            .iter()
+            .map(|id| ryn_api::PairRequest {
+                id: (*id).into(),
+                ..request.clone()
+            })
+            .collect();
+    }
+    let mut appearance = Appearance::default();
+    appearance.accessibility.larger_text = larger;
+    let (view, vcx) = open(cx, backend, appearance, width, height);
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(3));
+    settle(vcx);
+    (view, vcx)
+}
+
+fn in_window(vcx: &mut VisualTestContext, name: &'static str) -> gpui::Point<gpui::Pixels> {
+    let zoom = vcx.update(|window, _| window.zoom());
+    let at = bounds(vcx, name).center();
+    gpui::point(at.x * zoom, at.y * zoom)
+}
+
+fn scroll_sidebar_to_its_end(vcx: &mut VisualTestContext) {
+    let position = in_window(vcx, "library-switcher");
+    vcx.simulate_event(gpui::ScrollWheelEvent {
+        position,
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-2000.))),
+        modifiers: Modifiers::none(),
+        touch_phase: gpui::TouchPhase::Moved,
+    });
+    settle(vcx);
+}
+
+#[test]
+fn a_click_on_allow_answers_a_request_in_the_low_layout_of_larger_text() {
+    let mut cx = TestAppContext::single();
+    let backend = Fake::new(vec![]);
+    let answered = backend.requests_answered.clone();
+    let (_, vcx) = library_with_requests(
+        &mut cx,
+        backend,
+        &["laptop"],
+        LargerText::Percent150,
+        (1280., 800.),
+    );
+    scroll_sidebar_to_its_end(vcx);
+    let allow = in_window(vcx, "allow-laptop");
+    vcx.simulate_click(allow, Modifiers::none());
+    settle(vcx);
+    assert_eq!(
+        *answered.lock().unwrap(),
+        [("laptop".to_owned(), true, ryn_api::Level::Reading)]
+    );
+}
+
+#[test]
+fn a_click_on_allow_answers_the_second_request_in_the_least_window() {
+    let mut cx = TestAppContext::single();
+    let backend = Fake::new(vec![]);
+    let answered = backend.requests_answered.clone();
+    let (_, vcx) = library_with_requests(
+        &mut cx,
+        backend,
+        &["laptop", "phone"],
+        LargerText::Off,
+        (960., 640.),
+    );
+    scroll_sidebar_to_its_end(vcx);
+    click_on(vcx, "allow-phone");
+    assert_eq!(
+        *answered.lock().unwrap(),
+        [("phone".to_owned(), true, ryn_api::Level::Reading)]
+    );
+}
+
+#[test]
+fn the_menu_of_the_device_opens_under_two_requests() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = library_with_requests(
+        &mut cx,
+        kobo_fake(),
+        &["laptop", "phone"],
+        LargerText::Off,
+        (1280., 800.),
+    );
+    scroll_sidebar_to_its_end(vcx);
+    click_on(vcx, "device-more");
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.desk.menu),
+        Some(ryn_ui::window::Menu::Device)
+    );
 }
 
 #[test]
