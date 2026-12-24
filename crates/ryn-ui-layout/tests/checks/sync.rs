@@ -1255,3 +1255,31 @@ fn a_kindle_that_another_program_holds_shows_the_steps_and_try_again_finds_it() 
     assert!(find_with_id(&nodes, Role::Button, "Try again").is_none());
     bounds(vcx, "sync-from-device-card");
 }
+
+#[test]
+fn the_reading_services_of_another_computer_show_only_with_the_level_admin() {
+    for (level, shown) in [
+        (Level::Guest, false),
+        (Level::Reading, false),
+        (Level::Admin, true),
+    ] {
+        for connected in [false, true] {
+            let mut cx = TestAppContext::single();
+            let mut fake = goodreads_sync_fake();
+            fake.connection = Connection {
+                level: Some(level),
+                ..waiting_for_code(LinkState::Connected)
+            };
+            fake.services[0].connected = connected;
+            let (_view, vcx) = open_sync(&mut cx, fake);
+            let buttons = names_of_role(vcx, Role::Button);
+            let of_services = buttons
+                .iter()
+                .any(|b| b.contains("Goodreads") || b.starts_with("Disconnect"));
+            assert_eq!(
+                of_services, shown,
+                "{level:?}, connected {connected}: {buttons:?}"
+            );
+        }
+    }
+}

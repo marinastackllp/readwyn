@@ -95,7 +95,10 @@ impl LibraryWindow {
                     .children(self.device_options(t, device, cx));
             }
         }
-        if self.state.library.current.is_some() && !self.state.sync.services.is_empty() {
+        if self.state.library.current.is_some()
+            && self.state.is_admin()
+            && !self.state.sync.services.is_empty()
+        {
             body = body.child(self.reading_services(t, cx));
         }
         if device.is_some() && !self.state.sync.recent.is_empty() {
