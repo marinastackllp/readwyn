@@ -89,6 +89,62 @@ fn a_macos_vm_without_a_lease_in_the_limit_gives_a_not_run_finding_of_each_part(
 }
 
 #[test]
+fn a_run_that_does_not_wait_for_the_vm_leaves_no_claim_in_the_queue() {
+    let dir = tempfile::tempdir().expect("temp");
+    let pid = dir.path().join("pid");
+    let claim = format!(
+        "case \"$*\" in *--no-wait*) exit 75;; esac; echo $$ > '{}'; exec sleep 100",
+        pid.display()
+    );
+    let busy = no_wait(dir.path(), &claim);
+    let start = Instant::now();
+    let why = hold_limit(&busy, PART_LIMIT, PART_LIMIT).expect_err("no hold");
+    let took = start.elapsed();
+    let waits = std::fs::read_to_string(&pid).is_ok_and(|pid| {
+        Command::new("kill")
+            .args(["-0", pid.trim()])
+            .status()
+            .expect("kill")
+            .success()
+    });
+    assert!(!waits, "the claim is in the queue after {took:?}");
+    assert!(took < Duration::from_secs(30), "{took:?}");
+    assert!(why.contains("no lease of readwyn-macos"), "{why}");
+}
+
+#[test]
+fn a_run_that_does_not_wait_for_the_vm_takes_a_free_vm_and_waits_for_its_start() {
+    let dir = tempfile::tempdir().expect("temp");
+    let free = no_wait(dir.path(), "sleep 2");
+    assert_eq!(hold_limit(&free, PART_LIMIT, PART_LIMIT), Ok(PART_LIMIT));
+}
+
+#[test]
+fn a_run_that_does_not_wait_for_the_vm_starts_no_journey_if_the_vm_is_busy() {
+    let dir = tempfile::tempdir().expect("temp");
+    let outcome = macos(&no_wait(dir.path(), "exit 75"), None);
+    assert_eq!(part_ids(&outcome), EACH_PART);
+    for part in &outcome.found {
+        let why = part.output.join(" ");
+        assert!(
+            why.contains("no lease of readwyn-macos"),
+            "{}: {why}",
+            part.id()
+        );
+    }
+}
+
+#[test]
+fn a_run_that_does_not_wait_for_the_vm_ends_at_its_first_claim_of_a_closed_pool() {
+    let dir = tempfile::tempdir().expect("temp");
+    let mut context = no_wait(dir.path(), "true");
+    context.dc_lease = closing_stand_in(dir.path(), "claim", &closed_status());
+    let outcome = macos(&context, None);
+    assert_eq!(part_ids(&outcome), ["macos-closed-macos-not-run"]);
+    assert_eq!(verbs(dir.path()), ["claim readwyn-macos"]);
+}
+
+#[test]
 fn no_part_starts_later_than_the_part_limit_before_the_end_of_the_macos_time() {
     let dir = tempfile::tempdir().expect("temp");
     let logs = dir.path().join("logs");
@@ -160,11 +216,22 @@ fn a_hold_of_the_part_rest_has_time_left_after_20_minutes_and_ends_within_1_hour
     assert!(why.text.contains("60 minutes at most"), "{}", why.text);
 }
 
-fn started_ago(dir: &Path, ago: Duration) -> Context {
+fn logged_context(dir: &Path, claim: &str) -> Context {
     std::fs::create_dir_all(dir.join("logs")).expect("logs");
+    context_with(dir, claim)
+}
+
+fn no_wait(dir: &Path, claim: &str) -> Context {
+    Context {
+        mac_wait: Duration::ZERO,
+        ..logged_context(dir, claim)
+    }
+}
+
+fn started_ago(dir: &Path, ago: Duration) -> Context {
     Context {
         started: Instant::now().checked_sub(ago).expect("uptime"),
-        ..context_with(dir, "true")
+        ..logged_context(dir, "true")
     }
 }
 

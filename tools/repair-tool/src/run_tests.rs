@@ -67,3 +67,28 @@ fn a_followed_command_shows_its_output_while_it_runs_and_keeps_it_after_its_limi
     assert_eq!(seen, ["one\n", "one\ntwo\n"]);
     assert_eq!(std::fs::read_to_string(&log).expect("log"), "one\ntwo\n");
 }
+
+fn assert_ends_at_its_limit(run: impl FnOnce(&Path) -> Ended) {
+    let dir = tempfile::tempdir().expect("temp");
+    let start = Instant::now();
+    let ended = run(dir.path());
+    assert!(ended.timed_out, "{ended:?}");
+    assert!(start.elapsed() < Duration::from_secs(30), "{ended:?}");
+}
+
+#[test]
+fn a_command_with_a_limit_of_0_ends() {
+    assert_ends_at_its_limit(|dir| run(dir, dir, "run", &["sleep", "100"], Duration::ZERO));
+}
+
+#[test]
+fn a_script_with_a_limit_under_a_second_ends() {
+    let limit = Duration::from_millis(900);
+    assert_ends_at_its_limit(|dir| script(dir, dir, "script", "sleep 100", &[], limit));
+}
+
+#[test]
+fn a_followed_command_with_a_limit_of_0_ends() {
+    let words = ["sleep", "100"];
+    assert_ends_at_its_limit(|dir| follow(dir, dir, "follow", &words, Duration::ZERO, &mut |_| {}));
+}

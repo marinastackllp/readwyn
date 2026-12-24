@@ -51,6 +51,9 @@ const RUN_RESERVE: Duration = Duration::from_secs(5 * 60);
 /// 45 s for the start of `dc-lease run` and `orchard ssh`, and the 30 s of `timeout -k`.
 const HOST_GRACE: Duration = Duration::from_secs(45 + 30);
 const CLEAN_LIMIT: Duration = Duration::from_secs(60);
+const SHORTEST_WAIT: Duration = Duration::from_secs(1);
+/// The start of the VM takes about 30 s.
+const CLAIM_LIMIT_NO_WAIT: Duration = Duration::from_secs(5 * 60);
 const RELEASE_LIMIT: Duration = Duration::from_secs(30);
 const RELEASE_TIME: Duration = Duration::from_secs(30 + 30);
 const END_RESERVE: Duration = Duration::from_secs(75 + 60 + 75 + 60);
@@ -251,8 +254,20 @@ pub fn macos_within(
         return saver.end(&parts(), rest);
     }
     let mac_wait = context.mac_wait;
+    let mut busy = None;
+    if host_full.is_none() && mac_wait < SHORTEST_WAIT {
+        match claim(context, "journeys", mac_wait) {
+            Ok(_) => {}
+            Err(Taken::Not(why)) => busy = Some(why.text),
+            Err(Taken::Closed) => {
+                rest.not_run("macos", "macos", "closed", STATUS, &closed_why(None));
+                return saver.end(&parts(), rest);
+            }
+        }
+    }
+    let no_vm = host_full.or(busy.as_deref());
     let limit = |count| journeys_limit(count, mac_wait);
-    journeys(context, "macos", host_full, &limit, saver);
+    journeys(context, "macos", no_vm, &limit, saver);
     // A stop at the limit can end `ryn-journeys` before its own release: the next part must not
     // continue that hold.
     release_vm(context);
@@ -581,6 +596,39 @@ enum Taken {
     Not(Why),
 }
 
+fn claim(context: &Context, part: &str, wait: Duration) -> Result<Ended, Taken> {
+    let program = context.dc_lease.as_str();
+    let tree = context.tree.to_string_lossy().into_owned();
+    let label = format!("macos-claim-{}", part.replace(' ', "-"));
+    let mut words = vec![program, "claim", MACOS_POOL, "--repo", &tree];
+    let limit = if wait < SHORTEST_WAIT {
+        words.push("--no-wait");
+        CLAIM_LIMIT_NO_WAIT
+    } else {
+        wait
+    };
+    let claim = run::run(&context.tree, &context.logs, &label, &words, limit);
+    if ryn_land::lease::closed_after(claim.status, program, MACOS_POOL) {
+        return Err(Taken::Closed);
+    }
+    if claim.passed() {
+        return Ok(claim);
+    }
+    let status = run::run(
+        &context.tree,
+        &context.logs,
+        "macos-status",
+        &[program, "status", MACOS_POOL],
+        SHORT_LIMIT,
+    );
+    Err(Taken::Not(Why::machine(format!(
+        "no lease of {MACOS_POOL} after a wait of {} s ({}); {}",
+        claim.seconds,
+        claim.why_not_run(limit),
+        status.text.lines().take(4).collect::<Vec<_>>().join(" / ")
+    ))))
+}
+
 impl<'a> Hold<'a> {
     fn take(
         context: &'a Context,
@@ -611,34 +659,7 @@ impl<'a> Hold<'a> {
             return Err(Taken::Not(run_end_why(least)));
         }
         let wait = context.mac_wait.min(by_deadline).min(by_run_end);
-        let program = context.dc_lease.as_str();
-        let tree = context.tree.to_string_lossy().into_owned();
-        let label = format!("macos-claim-{}", part.replace(' ', "-"));
-        let claim = run::run(
-            &context.tree,
-            &context.logs,
-            &label,
-            &[program, "claim", MACOS_POOL, "--repo", &tree],
-            wait,
-        );
-        if ryn_land::lease::closed_after(claim.status, program, MACOS_POOL) {
-            return Err(Taken::Closed);
-        }
-        if !claim.passed() {
-            let status = run::run(
-                &context.tree,
-                &context.logs,
-                "macos-status",
-                &[program, "status", MACOS_POOL],
-                SHORT_LIMIT,
-            );
-            return Err(Taken::Not(Why::machine(format!(
-                "no lease of {MACOS_POOL} after a wait of {} s ({}); {}",
-                claim.seconds,
-                claim.why_not_run(wait),
-                status.text.lines().take(4).collect::<Vec<_>>().join(" / ")
-            ))));
-        }
+        let claim = claim(context, part, wait)?;
         let start = Instant::now();
         let hold = Hold {
             context,
