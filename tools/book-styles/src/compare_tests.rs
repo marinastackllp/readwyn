@@ -153,3 +153,48 @@ fn a_book_with_a_chapter_without_browser_output_is_an_error_and_keeps_its_review
     assert!(!error.contains("000"), "{error}");
     assert_eq!(kept.expect("the review"), "an earlier review");
 }
+
+fn styled(class: &str, y: f32) -> Element {
+    Element {
+        cls: class.into(),
+        space: "pre".into(),
+        y,
+        h: 30.0,
+        ..element("p")
+    }
+}
+
+fn crops_of(name: &str, pages: Vec<Vec<Element>>) -> Vec<(Crop, u32)> {
+    let out = book(name, pages);
+    compare_book(&out).expect("a review");
+    let review = out.join("review");
+    let index = fs::read_to_string(review.join("index.json")).expect("the index");
+    let crops: Vec<Crop> = serde_json::from_str(&index).expect("the crops");
+    let crops = crops
+        .into_iter()
+        .map(|crop| {
+            let (_, height) = image::image_dimensions(review.join(&crop.file)).expect("a crop");
+            (crop, height)
+        })
+        .collect();
+    fs::remove_dir_all(&out).ok();
+    crops
+}
+
+#[test]
+fn an_element_below_the_end_of_the_image_is_no_example_of_its_style() {
+    let end = PAGE_HEIGHT as f32;
+    let crops = crops_of(
+        "below",
+        vec![
+            vec![styled("verse", end), styled("verse", end + 1_000.0)],
+            vec![styled("verse", 300.0)],
+        ],
+    );
+    let places: Vec<_> = crops
+        .iter()
+        .map(|(c, _)| (c.chapter, c.elements.len()))
+        .collect();
+    assert_eq!(places, [(1, 1)]);
+    assert!(crops[0].1 > 100, "{} px high", crops[0].1);
+}

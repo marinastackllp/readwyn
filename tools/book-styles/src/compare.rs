@@ -244,6 +244,8 @@ pub fn compare_book(out: &Path) -> Result<usize, String> {
         let text = fs::read_to_string(out.join(format!("{name}.browser.json")))
             .map_err(|e| e.to_string())?;
         let page: Page = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        let picture = out.join(format!("{name}.browser.png"));
+        let (_, end) = image::image_dimensions(&picture).map_err(|e| e.to_string())?;
         let column = Column::new(chapter);
         let by_index: HashMap<usize, &Element> = page.elements.iter().map(|e| (e.i, e)).collect();
         let mut bands: Vec<Band<'_>> = Vec::new();
@@ -257,13 +259,16 @@ pub fn compare_book(out: &Path) -> Result<usize, String> {
             if *count >= EXAMPLES {
                 continue;
             }
-            *count += 1;
             let (top, bottom) = if element.shown {
                 (element.y, element.y + element.h.min(MAX_CROP))
             } else {
                 let y = parent.map_or(0.0, |p| p.y);
                 (y, y + 40.0)
             };
+            if top >= end as f32 {
+                continue;
+            }
+            *count += 1;
             match bands.last_mut() {
                 Some(last) if top <= last.1 + CONTEXT && bottom - last.0 <= MAX_CROP => {
                     last.1 = last.1.max(bottom);
@@ -275,9 +280,7 @@ pub fn compare_book(out: &Path) -> Result<usize, String> {
         if bands.is_empty() {
             continue;
         }
-        let browser = image::open(out.join(format!("{name}.browser.png")))
-            .map_err(|e| e.to_string())?
-            .to_rgba8();
+        let browser = image::open(&picture).map_err(|e| e.to_string())?.to_rgba8();
         let readwyn = image::open(out.join(format!("{name}.readwyn.png")))
             .map_err(|e| e.to_string())?
             .to_rgba8();
