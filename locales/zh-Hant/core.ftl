@@ -93,6 +93,7 @@ core-sync-kobo-product = Kobo（產品 { $product }）
 core-sync-no-place = 在裝置上的副本中沒有位置（{ $reason }）。
 core-sync-progress-stays = 進度保留在 { -brand-name } 中。{ $reason }
 core-sync-no-epub = 書庫中沒有這本書的 EPUB
+core-sync-highlight-in-another-copy = 螢光標記在裝置上的另一個副本中
 core-sync-no-highlights-kindle = 螢光標記無法傳送到 Kindle
 core-sync-out-of-date = 此預覽已過時。請重新打開同步。
 core-sync-other-device = 現在連接的是另一台裝置。請重新打開同步。

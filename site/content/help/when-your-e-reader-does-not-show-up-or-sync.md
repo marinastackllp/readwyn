@@ -50,7 +50,7 @@ The card says "The Kobo adds the books you sent when you eject it. Eject it, let
 
 - "Not in this library.": the book is on the e-reader but not in the open library. See [Bring the books on your e-reader into Readwyn](@/help/bring-the-books-on-your-e-reader-into-readwyn.md).
 - "Not on the device. Send it from its book page first.": Readwyn recorded the book on the e-reader, but it is not there now.
-- "Has no place in the copy on the device": the highlight has no place in the copy of the book on the e-reader, for example because that copy is another edition.
+- "Has no place in the copy on the device": the highlight has no place in the copy of the book on the e-reader, for example because that copy is another edition, or because the highlight is in another copy of the book on the e-reader.
 
 ## "Another device is connected now. Open the sync again."
 

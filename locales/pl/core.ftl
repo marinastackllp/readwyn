@@ -93,6 +93,7 @@ core-sync-kobo-product = Kobo (produkt { $product })
 core-sync-no-place = Nie ma położenia w kopii na urządzeniu ({ $reason }).
 core-sync-progress-stays = Postęp zostaje w aplikacji { -brand-name }. { $reason }
 core-sync-no-epub = książka nie ma pliku EPUB w bibliotece
+core-sync-highlight-in-another-copy = zakreślenie jest w innej kopii na urządzeniu
 core-sync-no-highlights-kindle = zakreślenia nie trafiają na czytnik Kindle
 core-sync-out-of-date = Ten podgląd jest nieaktualny. Otwórz synchronizację ponownie.
 core-sync-other-device = Teraz jest podłączone inne urządzenie. Otwórz synchronizację ponownie.

@@ -817,3 +817,75 @@ fn a_note_with_a_joined_emoji_is_the_same_on_both_sides_and_stays_whole() {
     env.sync(&lib, SyncDirection::ToDevice);
     assert_eq!(on_kobo().as_deref(), Some(FAMILY));
 }
+
+fn highlight_in_the_older_copy_on_the_kobo(env: &Env) -> (LibraryId, String) {
+    const EPUB: &str = "Books/Susanna Clarke - Piranesi.epub";
+    const KEPUB: &str = "Books/Susanna Clarke - Piranesi.kepub.epub";
+    let lib = env.imported();
+    let copy = |path: &str| {
+        let mut book = KoboBook::new(path, "Piranesi", "Susanna Clarke");
+        book.read_status = 1;
+        book.opf_folder = Some("OEBPS".into());
+        book.chapters = vec![("text/chapter1.xhtml".into(), None)];
+        book
+    };
+    let emma = KoboBook::new("Books/emma.epub", "Emma", "Jane Austen");
+    write_device(&env.kobo(), &[copy(EPUB), copy(KEPUB), emma]);
+    let send = |path: &str, convert_to_kepub: bool| {
+        std::fs::remove_file(env.kobo().join(path)).unwrap();
+        let options = ryn_api::DeviceOptions {
+            convert_to_kepub,
+            ..env.core.device_options().unwrap()
+        };
+        env.core.set_device_options(options).unwrap();
+        let report = env.core.send_to_device(&lib, &[PIRANESI]).unwrap();
+        assert_eq!(report.copied, [PIRANESI], "{report:?}");
+        let paths = env.core.book_device_paths(&lib, PIRANESI).unwrap();
+        assert_eq!(paths[0].1, path);
+    };
+    send(EPUB, false);
+    let quote = "I keep a list of the statues that I like best, and why.";
+    let id = mac_highlight(env, &lib, quote, HighlightColor::Yellow, None);
+    env.sync(&lib, SyncDirection::ToDevice);
+    assert!(row(env, &id).is_some());
+    send(KEPUB, true);
+    (lib, id)
+}
+
+#[test]
+fn a_highlight_in_another_copy_on_the_kobo_is_left_out_and_the_rest_syncs() {
+    const EMMA: BookId = BookId(3);
+    let env = Env::new();
+    let (lib, id) = highlight_in_the_older_copy_on_the_kobo(&env);
+    env.core
+        .set_status(&lib, EMMA, Some(ryn_api::ReadingStatus::CurrentlyReading))
+        .unwrap();
+
+    let preview = env.preview(&lib, SyncDirection::ToDevice);
+    apply(&env, &lib, preview.id, true, vec![]);
+
+    let left: Vec<_> = preview.left_out_rows.iter().map(|r| &r.reason).collect();
+    assert_eq!(
+        left,
+        [
+            "Has no place in the copy on the device (the highlight is in another copy on the device)."
+        ]
+    );
+    assert!(row(&env, &id).is_some());
+    let status: i64 = kobo_db(&env)
+        .query_row(
+            "SELECT ReadStatus FROM content WHERE ContentType = 6 AND Title = 'Emma'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(status, 1);
+}
+
+#[test]
+fn a_replacing_sync_keeps_a_highlight_that_another_copy_on_the_kobo_has() {
+    let env = Env::new();
+    let (lib, id) = highlight_in_the_older_copy_on_the_kobo(&env);
+    env.sync_replacing(&lib);
+    assert!(library_note(&env, &lib, &id).is_some());
+}

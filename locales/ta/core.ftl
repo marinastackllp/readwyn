@@ -93,6 +93,7 @@ core-sync-kobo-product = Kobo (தயாரிப்பு { $product })
 core-sync-no-place = சாதனத்தில் உள்ள நகலில் இதன் இருப்பிடம் இல்லை ({ $reason }).
 core-sync-progress-stays = முன்னேற்றம் { -brand-name }-இல் இருக்கும். { $reason }
 core-sync-no-epub = நூலகத்தில் இந்தப் புத்தகத்துக்கு EPUB இல்லை
+core-sync-highlight-in-another-copy = ஹைலைட் சாதனத்தில் உள்ள வேறொரு நகலில் உள்ளது
 core-sync-no-highlights-kindle = ஹைலைட்டுகள் Kindle-க்குச் செல்லாது
 core-sync-out-of-date = இந்த முன்னோட்டம் காலாவதியானது. ஒத்திசைவை மீண்டும் திறக்கவும்.
 core-sync-other-device = இப்போது வேறொரு சாதனம் இணைக்கப்பட்டுள்ளது. ஒத்திசைவை மீண்டும் திறக்கவும்.

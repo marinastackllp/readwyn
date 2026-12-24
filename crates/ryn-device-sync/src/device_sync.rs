@@ -825,6 +825,7 @@ struct BookPlanner<'a> {
     unsure_books: &'a HashSet<String>,
     too_long: &'a HashSet<String>,
     books_too_long: &'a HashSet<String>,
+    on_any_copy: HashSet<&'a str>,
     books_unread: Vec<BookId>,
     finder: FileFinder,
     folders: FatFolders,
@@ -919,6 +920,9 @@ impl BookPlanner<'_> {
         let adds_only = !to_device && lacks(DeviceFeature::HighlightDeletions);
         changes.retain(|c| match c {
             Change::Add { id } | Change::OnlyOnTarget { id } if self.too_long.contains(id) => false,
+            Change::OnlyOnTarget { id } if !to_device && self.on_any_copy.contains(id.as_str()) => {
+                false
+            }
             Change::Progress { .. } if lacks(DeviceFeature::Progress) => false,
             Change::Update { .. } | Change::Date { .. } | Change::OnlyOnTarget { .. }
                 if adds_only =>
@@ -1175,7 +1179,12 @@ impl BookPlanner<'_> {
                 }
                 (SyncDirection::ToDevice, Change::Add { id }) => {
                     let annotation = by_id[id.as_str()];
-                    if let Some(reason) = placer_error.clone() {
+                    // The Kobo has one row for each highlight ID, so an insert of this one fails.
+                    let other_copy = self
+                        .on_any_copy
+                        .contains(id.as_str())
+                        .then(|| text!("core-sync-highlight-in-another-copy").to_owned());
+                    if let Some(reason) = other_copy.or_else(|| placer_error.clone()) {
                         self.leave_out_highlight(
                             (book, &device_key),
                             &title,
@@ -2704,6 +2713,7 @@ fn build(
         unsure_books: &unsure_books,
         too_long: &state.too_long,
         books_too_long: &state.books_too_long,
+        on_any_copy: state.annotations.iter().map(|a| a.id.as_str()).collect(),
         books_unread: Vec::new(),
         finder: FileFinder::new(),
         folders: FatFolders::default(),
