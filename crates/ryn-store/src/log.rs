@@ -609,6 +609,10 @@ fn segment_files(dir: &Path) -> Result<(Vec<PathBuf>, u64), StoreError> {
         if !path.extension().is_some_and(|ext| ext == "jsonl") {
             continue;
         }
+        // On a disk without extended attributes, macOS keeps those of a file in a file `._<name>`.
+        if entry.file_name().as_encoded_bytes().starts_with(b"._") {
+            continue;
+        }
         let number = segment_number(&path).unwrap_or(0);
         highest = highest.max(number);
         if entry.file_type().is_ok_and(|kind| kind.is_file()) {

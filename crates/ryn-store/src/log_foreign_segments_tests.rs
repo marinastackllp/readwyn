@@ -150,3 +150,31 @@ fn into_order_gives_the_records_of_in_order() {
     let expected = in_order(&segments);
     assert_eq!(into_order(segments), expected);
 }
+
+#[test]
+fn a_file_of_macos_beside_a_segment_is_no_segment() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let log = data.join("log");
+    let open = || {
+        let clock = crate::StepClock::at(1_000_000, 1000);
+        crate::Store::open(&data, &dir.path().join("cache/index.db"), clock, "owner-1")
+    };
+    let added = Event::BookAdded {
+        book: BookId(1),
+        title: "Dune".into(),
+        authors: vec!["Frank Herbert".into()],
+        added_at: Timestamp(5),
+    };
+    open().unwrap().append(vec![added]).unwrap();
+    let mut beside = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        ".to_vec();
+    beside.extend_from_slice(b"\x00\x02com.apple.provenance\x00\x01\x0a\x7f\x02");
+    fs::write(log.join("._000001.jsonl"), &beside).unwrap();
+
+    let mut store = open().unwrap();
+    store.rebuild_cache().unwrap();
+    assert!(store.cache().book_exists(BookId(1)).unwrap());
+    store.append(vec![title(1, "Emma")]).unwrap();
+    assert_eq!(store.current_segment(), log.join("000002.jsonl"));
+    assert_eq!(fs::read(log.join("._000001.jsonl")).unwrap(), beside);
+}
