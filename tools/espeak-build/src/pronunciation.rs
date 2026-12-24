@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::Entry;
+use crate::{Entry, published, write_published};
 
 /// A published file never changes: other data goes into a new folder.
 pub const SITE_FOLDER: &str = "voices/pronunciation/1";
@@ -38,21 +38,42 @@ pub fn notices(misaki: &Path) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
+fn read(from: &Path) -> Result<Vec<u8>, String> {
+    fs::read(from).map_err(|e| format!("{}: {e}", from.display()))
+}
+
 pub fn publish(sources: &[(String, PathBuf)], site_static: &Path) -> Result<Vec<Entry>, String> {
     let dest = site_static.join(SITE_FOLDER);
-    fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
     let mut entries = Vec::new();
+    let mut missing = Vec::new();
     for (name, from) in sources {
-        let bytes = fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
+        let bytes = read(from)?;
+        entries.push(Entry::of(name, &bytes));
         let to = dest.join(name);
-        fs::write(&to, &bytes).map_err(|e| format!("{}: {e}", to.display()))?;
-        entries.push(Entry {
-            path: name.clone(),
-            size: bytes.len() as u64,
-            sha256: ryn_hash::sha256_hex(&bytes),
-        });
+        match published(&to)? {
+            None => missing.push((to, bytes)),
+            Some(have) if have == bytes => {}
+            Some(_) => {
+                return Err(format!(
+                    "{} is published with other bytes than {}: raise the number in SITE_FOLDER",
+                    to.display(),
+                    from.display()
+                ));
+            }
+        }
+    }
+    for (to, bytes) in &missing {
+        write_published(to, bytes)?;
     }
     Ok(entries)
+}
+
+pub fn publish_notices(notices: &[(String, PathBuf)], site_static: &Path) -> Result<(), String> {
+    let dest = site_static.join(SITE_FOLDER);
+    for (name, from) in notices {
+        write_published(&dest.join(name), &read(from)?)?;
+    }
+    Ok(())
 }
 
 pub fn catalog_source(entries: &[Entry]) -> String {

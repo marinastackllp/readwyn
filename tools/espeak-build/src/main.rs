@@ -116,7 +116,7 @@ fn pronunciation() -> Result<PathBuf, String> {
     let plus = p::registry_crate("piper-plus-g2p", PLUS_VERSION)?;
     let sources = p::sources(Path::new("vendor/misaki-rs"), &plus);
     let entries = p::publish(&sources, Path::new("site/static"))?;
-    p::publish(
+    p::publish_notices(
         &p::notices(Path::new("vendor/misaki-rs")),
         Path::new("site/static"),
     )?;
