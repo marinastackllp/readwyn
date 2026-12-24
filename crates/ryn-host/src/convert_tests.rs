@@ -1,3 +1,5 @@
+use std::io;
+
 use super::*;
 use ryn_convert::{ConvertError, SourceKind};
 
@@ -7,7 +9,7 @@ fn a_classifier_that_panics_fails_the_file_only() {
         panic!("a classifier panic on a bad file")
     };
     match convert_bytes(b"not a book", classify) {
-        Outcome::Failed(reason) => assert_eq!(reason, ConversionFailure::ConverterFailed),
+        Ok(Outcome::Failed(reason)) => assert_eq!(reason, ConversionFailure::ConverterFailed),
         _ => panic!("a panic of the classifier must fail the file"),
     }
 }
@@ -17,7 +19,7 @@ fn an_epub_3_needs_no_conversion() {
     let classify = |_: &[u8]| -> Result<SourceKind, ConvertError> { Ok(SourceKind::Epub3) };
     assert!(matches!(
         convert_bytes(b"an EPUB 3", classify),
-        Outcome::NotNeeded
+        Ok(Outcome::NotNeeded)
     ));
 }
 
@@ -28,10 +30,25 @@ fn a_damaged_file_is_damaged_and_other_failures_fail() {
     };
     assert!(matches!(
         convert_bytes(b"a book", corrupt),
-        Outcome::Damaged(_)
+        Ok(Outcome::Damaged(_))
     ));
     let drm = |_: &[u8]| -> Result<SourceKind, ConvertError> { Err(ConvertError::Drm) };
-    assert!(matches!(convert_bytes(b"a book", drm), Outcome::Failed(_)));
+    assert!(matches!(
+        convert_bytes(b"a book", drm),
+        Ok(Outcome::Failed(_))
+    ));
+}
+
+#[test]
+fn a_converter_that_cannot_start_is_a_fault_of_the_computer() {
+    for kind in [io::ErrorKind::WouldBlock, io::ErrorKind::OutOfMemory] {
+        let refused =
+            |_: &[u8]| -> Result<SourceKind, ConvertError> { Err(io::Error::from(kind).into()) };
+        let error = convert_bytes(b"a book", refused)
+            .err()
+            .expect("the caller records nothing");
+        assert_eq!(error.message, Fault::LowMemory.message());
+    }
 }
 
 #[test]

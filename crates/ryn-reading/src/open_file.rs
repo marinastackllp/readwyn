@@ -13,6 +13,7 @@ use ryn_api::{
 };
 use ryn_formats::comic::ZipPages;
 use ryn_host::config::io_error;
+use ryn_host::convert::Outcome;
 use ryn_parse::clean::{clean_text, clean_value};
 use ryn_reader::ReaderDoc;
 use ryn_store::{BlobRef, StoreError};
@@ -265,26 +266,36 @@ fn contained<T>(f: impl FnOnce() -> Option<T>) -> Option<T> {
         .flatten()
 }
 
+fn epub_to_read(
+    outcome: ApiResult<Outcome>,
+    copy: &Path,
+    format: Format,
+    folder: &Path,
+    name: &str,
+) -> ApiResult<PathBuf> {
+    match outcome {
+        Ok(Outcome::NotNeeded) => Ok(copy.to_owned()),
+        Ok(Outcome::Converted { epub: bytes, .. }) => {
+            let epub = folder.join("reading.epub");
+            ryn_api::fs_temp::replace(&epub, &bytes).map_err(|e| io_error(&epub, e))?;
+            Ok(epub)
+        }
+        _ if format == Format::Epub => Ok(copy.to_owned()),
+        Ok(Outcome::Failed(_) | Outcome::Damaged(_)) => Err(unreadable(name)),
+        Err(fault) => Err(fault),
+    }
+}
+
 fn open_book(
     copy: &Path,
     format: Format,
     folder: &Path,
     name: &str,
 ) -> ApiResult<(ReaderDoc, ReaderBook, PathBuf)> {
-    use ryn_host::convert::Outcome;
-    let outcome = contained(|| Some(ryn_host::convert::convert(copy))).unwrap_or(Outcome::Failed(
-        ryn_api::conversion::ConversionFailure::ConverterFailed,
+    let outcome = contained(|| Some(ryn_host::convert::convert(copy))).unwrap_or(Ok(
+        Outcome::Failed(ryn_api::conversion::ConversionFailure::ConverterFailed),
     ));
-    let epub = match outcome {
-        Outcome::NotNeeded => copy.to_owned(),
-        Outcome::Converted { epub: bytes, .. } => {
-            let epub = folder.join("reading.epub");
-            ryn_api::fs_temp::replace(&epub, &bytes).map_err(|e| io_error(&epub, e))?;
-            epub
-        }
-        Outcome::Failed(_) | Outcome::Damaged(_) if format == Format::Epub => copy.to_owned(),
-        Outcome::Failed(_) | Outcome::Damaged(_) => return Err(unreadable(name)),
-    };
+    let epub = epub_to_read(outcome, copy, format, folder, name)?;
     let doc = match contained(|| Some(ReaderDoc::open(&epub, &folder.join("images")))) {
         Some(Ok(doc)) => doc,
         Some(Err(error)) => {

@@ -82,3 +82,17 @@ fn the_sweep_removes_a_temporary_copy_of_a_stopped_process() {
     expected.sort();
     assert_eq!(names(&folder), expected);
 }
+
+#[test]
+fn a_converter_that_cannot_start_does_not_call_the_file_unreadable() {
+    let copy = Path::new("/opened/book");
+    let read = |format| {
+        let refused = Err(ryn_api::fault::Fault::LowMemory.error());
+        epub_to_read(refused, copy, format, Path::new("/opened"), "book")
+    };
+    assert_eq!(
+        read(Format::Mobi).unwrap_err().message,
+        ryn_api::fault::Fault::LowMemory.message()
+    );
+    assert_eq!(read(Format::Epub).unwrap(), copy);
+}
