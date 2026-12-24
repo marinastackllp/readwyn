@@ -69,6 +69,7 @@ mod reader_highlight_undo;
 mod reader_highlights;
 mod reader_jump_back;
 mod reader_late_open;
+mod reader_listen_download;
 mod reader_listen_pictures;
 mod reader_listen_start;
 mod reader_listen_stop;

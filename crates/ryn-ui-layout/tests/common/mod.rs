@@ -245,6 +245,7 @@ pub struct Fake {
     pub listens: Shared<ListenRequest>,
     pub listen_controls: Shared<ListenControl>,
     pub slow_listen: SlowCall,
+    pub voice_packs: Shared<VoicePack>,
     pub voice_reads: Arc<Mutex<bool>>,
     pub reader_settings: ReaderSettings,
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
@@ -402,6 +403,7 @@ impl Fake {
             listens: Arc::default(),
             listen_controls: Arc::default(),
             slow_listen: Arc::default(),
+            voice_packs: Arc::default(),
             voice_reads: Arc::default(),
             reader_settings: ReaderSettings::default(),
             stored_reader: Arc::default(),
@@ -744,8 +746,20 @@ impl ryn_api::PartialBackend for Fake {
                 .iter()
                 .filter_map(|language| self.speak_languages.get(language).cloned())
                 .collect(),
+            packs: self.voice_packs.lock().unwrap().clone(),
             ..SpeakSettings::default()
         })
+    }
+    fn download_voice_pack(&self, id: &str) -> ApiResult<()> {
+        let mut packs = self.voice_packs.lock().unwrap();
+        for pack in packs.iter_mut().filter(|pack| pack.id == id) {
+            pack.state = DictionaryState::Downloading {
+                done: 1,
+                total: Some(pack.size),
+                seconds_left: None,
+            };
+        }
+        Ok(())
     }
     fn library_3d_settings(&self) -> ApiResult<Library3dSettings> {
         Ok(self.settings_3d.lock().unwrap().clone())
@@ -1172,6 +1186,13 @@ impl ryn_api::PartialBackend for Fake {
     fn listen(&self, request: &ListenRequest) -> ApiResult<ListenStart> {
         self.listens.lock().unwrap().push(request.clone());
         wait_for_others(&self.slow_listen);
+        let packs = self.voice_packs.lock().unwrap();
+        if !packs.is_empty() && packs.iter().all(|p| p.state != DictionaryState::Ready) {
+            return Ok(ListenStart::NoVoice {
+                language: "en".into(),
+                offer: packs.first().cloned(),
+            });
+        }
         match &*self.listening.lock().unwrap() {
             Some(_) => {
                 *self.voice_reads.lock().unwrap() = true;

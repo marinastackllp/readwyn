@@ -190,26 +190,35 @@ impl ReaderView {
         }));
     }
 
+    fn refresh_offer(&mut self, cx: &mut Context<Self>) {
+        let Some(ListenOffer::Download(pack)) = &self.model.listen.offer else {
+            return;
+        };
+        let (id, language) = (pack.id.clone(), self.model.listen.language.clone());
+        self.call(
+            cx,
+            move |backend| {
+                let settings = backend.speak_settings(std::slice::from_ref(&language))?;
+                Ok(model::offer_pack(settings, &language, &id))
+            },
+            |view, pack, cx| {
+                let polled = view.model.listen.polls();
+                if view.model.listen.apply_offer_pack(pack) {
+                    view.model.listen.offer = None;
+                    view.start_listening(cx);
+                } else if !polled {
+                    view.poll_listening(cx);
+                }
+            },
+        );
+    }
+
     fn listen_tick(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.model.listen.polls() {
             return false;
         }
-        if let Some(ListenOffer::Download(pack)) = &self.model.listen.offer {
-            let (id, language) = (pack.id.clone(), self.model.listen.language.clone());
-            self.call_quietly(
-                cx,
-                move |backend| {
-                    let settings = backend.speak_settings(&[language])?;
-                    Ok(settings.packs.into_iter().find(|p| p.id == id))
-                },
-                |view, pack, cx| {
-                    if view.model.listen.apply_offer_pack(pack) {
-                        view.model.listen.offer = None;
-                        view.start_listening(cx);
-                    }
-                    true
-                },
-            );
+        if self.model.listen.offer.is_some() {
+            self.refresh_offer(cx);
             return true;
         }
         // A state from before a choice of the voice menu would give the voice chip the old voice
@@ -1139,6 +1148,8 @@ impl ReaderView {
                 if view.model.listen.offer.is_some() && ready {
                     view.model.listen.offer = None;
                     view.start_listening(cx);
+                } else {
+                    view.refresh_offer(cx);
                 }
             }
             if view.model.listen.bar_shows() {
