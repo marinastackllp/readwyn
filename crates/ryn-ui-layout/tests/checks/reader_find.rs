@@ -385,6 +385,29 @@ fn a_second_query_without_a_match_and_the_next_key_say_no_matches_again() {
     assert_ne!(third, fourth, "Return says the result again");
 }
 
+#[test]
+fn one_escape_closes_a_find_bar_that_shows_no_list() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    for keys in [&[][..], &["cmd-a", "backspace"][..]] {
+        press(vcx, &shortcut("cmd-f"));
+        vcx.simulate_input("xyzzy");
+        pause(vcx);
+        for key in keys {
+            press(vcx, &shortcut(key));
+        }
+        pause(vcx);
+        let position = read_reader(&view, vcx, |r| {
+            r.model.find.as_ref().and_then(|find| find.position_text())
+        });
+        let expected = keys.is_empty().then_some("No matches");
+        assert_eq!(position.as_deref(), expected);
+        assert!(find_field_value(vcx).is_some());
+        press(vcx, "escape");
+        assert_eq!(find_field_value(vcx), None, "after the keys {keys:?}");
+    }
+}
+
 fn find_field_value(vcx: &mut VisualTestContext) -> Option<String> {
     let nodes = tree(vcx);
     nodes

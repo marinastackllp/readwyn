@@ -259,6 +259,7 @@ fn escape_closes_the_list_then_the_bar_and_drops_the_answer_on_its_way() {
     let mut model = model();
     assert!(!model.escape_find());
     model.start_find(None, true);
+    model.find.as_mut().unwrap().matches = vec![hit(0, 1)];
     assert!(model.escape_find());
     assert!(model.find.is_some());
     assert_eq!(model.finds_asked.last(), 0);

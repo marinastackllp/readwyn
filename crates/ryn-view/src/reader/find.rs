@@ -80,6 +80,10 @@ impl Find {
         self.failure_said = false;
     }
 
+    pub fn shows_list(&self) -> bool {
+        self.list_open && !self.matches.is_empty()
+    }
+
     pub fn position_text(&self) -> Option<String> {
         if self.query.trim().is_empty() {
             return None;
@@ -375,7 +379,7 @@ impl ReaderModel {
 
     pub fn escape_find(&mut self) -> bool {
         match &mut self.find {
-            Some(find) if find.list_open => {
+            Some(find) if find.shows_list() => {
                 find.list_open = false;
                 true
             }
