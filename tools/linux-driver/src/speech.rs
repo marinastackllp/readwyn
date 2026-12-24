@@ -772,7 +772,7 @@ fn cargo(seats: &Seats, config: &crate::Config, rest: &[String]) -> Result<i32> 
     Ok(if result.is_ok() { 0 } else { 1 })
 }
 
-fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
+fn homes_to_make(rest: &[String]) -> Result<(Vec<u32>, String)> {
     let (numbers, words): (Vec<&String>, Vec<&String>) = rest
         .iter()
         .partition(|w| w.chars().all(|c| c.is_ascii_digit()));
@@ -785,10 +785,16 @@ fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
             .collect::<Result<_>>()?
     };
     for word in &words {
-        if !tasks::HOMES.contains(&word.as_str()) && word.as_str() != "peerhome" {
+        if !tasks::HOMES.contains(&word.as_str()) {
             return Err(format!("no home {word}"));
         }
     }
+    let names: Vec<&str> = words.iter().map(|w| w.as_str()).collect();
+    Ok((list, names.join(" ")))
+}
+
+fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
+    let (list, names) = homes_to_make(rest)?;
     seats.incus.up(&seats.vm, Duration::from_secs(300))?;
     push_text(seats, SEAT, SEAT_SCRIPT)?;
     push_text(
@@ -797,11 +803,6 @@ fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
         HOMES_SCRIPT,
     )?;
     local_bins(seats)?;
-    let names = words
-        .iter()
-        .map(|w| w.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
     let failed = std::thread::scope(|scope| {
         let handles: Vec<_> = list
             .iter()
