@@ -309,6 +309,7 @@ pub struct Fake {
     pub cover_3d_fails: bool,
     pub covers_3d_asked: Arc<Mutex<Vec<BookId>>>,
     pub calibre: Option<(CalibreScan, Vec<bool>)>,
+    pub library_stats_fail: bool,
     pub sandboxed: bool,
 }
 
@@ -460,6 +461,7 @@ impl Fake {
             cover_3d_fails: false,
             covers_3d_asked: Arc::default(),
             calibre: None,
+            library_stats_fail: false,
             sandboxed: false,
             opening: Arc::default(),
             files: Arc::default(),
@@ -796,6 +798,9 @@ impl ryn_api::PartialBackend for Fake {
         Ok(job)
     }
     fn library_stats(&self, _: &LibraryId) -> ApiResult<LibraryStats> {
+        if self.library_stats_fail {
+            return unsupported();
+        }
         let books = if self.calibre.is_some() { 412 } else { 0 };
         Ok(LibraryStats {
             books,

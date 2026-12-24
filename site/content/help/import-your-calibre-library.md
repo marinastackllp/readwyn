@@ -11,7 +11,7 @@ Do this once if your books are in calibre. Readwyn copies the library, and calib
 
 1. Click the small arrow next to "Add books" at the top of the library, and choose "Import from calibre…".
 2. Under "calibre library", check the folder and what Readwyn found in it, for example "Found 1,206 books, 3.4 GB". If it is not your calibre library, click "Choose…" and select the folder of your calibre library.
-3. Under "Import into", choose "A new library" and type its name, or choose one of your libraries. Each library shows its number of books, or "Empty".
+3. Under "Import into", choose "A new library" and type its name, or choose one of your libraries. Each library shows its number of books, or "Empty". A library that Readwyn cannot read now, for example on a disk that is not connected, shows only its name.
 4. If the library has books, check the list under "Books": the books that it does not have come first and are ticked, and the books that it already has come last and are not ticked. Click a book to tick or clear it.
 5. Read "What comes over" and the time that the import takes, for example "About 15 minutes for this library." Then click the import button: it counts the books that come in, for example "Import 1,206 books".
 6. Keep using Readwyn while the import runs. The library that gets the books shows "Importing 412 of 1,206 books" and "Stop import", and the books show up as they arrive.

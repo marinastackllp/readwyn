@@ -44,8 +44,8 @@ fn form() -> ImportForm {
         ],
     });
     form.apply_libraries(vec![
-        (info("home", "Home"), 412),
-        (info("kids", "Kids"), 36),
+        (info("home", "Home"), Some(412)),
+        (info("kids", "Kids"), Some(36)),
     ]);
     form
 }

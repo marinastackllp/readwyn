@@ -788,19 +788,21 @@ impl LibraryWindow {
         ));
         for (index, (library, books)) in sheet.form.libraries.iter().enumerate() {
             let on = sheet.form.into.as_ref() == Some(&library.id);
-            let line = if *books == 0 {
-                ryn_text::text!("import-empty").to_owned()
-            } else {
-                ryn_view::format::books_text((*books).into())
-            };
-            let spoken = if *books == 0 {
-                ryn_text::text!("import-into-empty-spoken", name = library.name.as_str())
-            } else {
-                ryn_text::text!(
-                    "import-into-library-spoken",
-                    name = library.name.as_str(),
-                    books = line.as_str()
-                )
+            let (line, spoken) = match *books {
+                None => (None, library.name.clone()),
+                Some(0) => (
+                    Some(ryn_text::text!("import-empty").to_owned()),
+                    ryn_text::text!("import-into-empty-spoken", name = library.name.as_str()),
+                ),
+                Some(books) => {
+                    let line = ryn_view::format::books_text(books.into());
+                    let spoken = ryn_text::text!(
+                        "import-into-library-spoken",
+                        name = library.name.as_str(),
+                        books = line.as_str()
+                    );
+                    (Some(line), spoken)
+                }
             };
             let id = library.id.clone();
             group = group.child(ui::roving(
@@ -820,7 +822,7 @@ impl LibraryWindow {
                             .flex_1()
                             .min_w_0()
                             .child(library.name.clone())
-                            .child(ui::sm(t).child(line)),
+                            .children(line.map(|line| ui::sm(t).child(line))),
                     )
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.set_import_into(Some(id.clone()), cx)

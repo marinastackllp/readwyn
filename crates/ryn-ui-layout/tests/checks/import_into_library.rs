@@ -68,3 +68,21 @@ fn the_new_books_come_first_and_the_books_of_the_library_after_their_heading() {
     let start = bounds(vcx, "import-start");
     assert!(start.bottom() <= sheet.bottom(), "{start:?} in {sheet:?}");
 }
+
+#[test]
+fn a_library_whose_books_cannot_be_counted_is_not_called_empty() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake {
+        library_stats_fail: true,
+        ..calibre()
+    };
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.import_calibre(None, cx));
+    settle(vcx);
+    let nodes = tree(vcx);
+    let choices: Vec<String> = radios(&nodes, "Import into")
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(choices, ["A new library", "Home library"]);
+}

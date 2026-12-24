@@ -20,7 +20,8 @@ pub struct ImportForm {
     pub scanning: Option<Option<PathBuf>>,
     pub error: Option<String>,
     pub into: Option<LibraryId>,
-    pub libraries: Vec<(LibraryInfo, u32)>,
+    /// The count of books is `None` if the library cannot be read now: it can have books.
+    pub libraries: Vec<(LibraryInfo, Option<u32>)>,
     /// One entry for each book of `CalibreScan::list`, in its order: true if the library has it.
     /// `None` while the comparison runs, and if the sheet compares nothing.
     pub matches: Option<Vec<bool>>,
@@ -152,7 +153,7 @@ impl ImportForm {
         }
     }
 
-    pub fn apply_libraries(&mut self, libraries: Vec<(LibraryInfo, u32)>) {
+    pub fn apply_libraries(&mut self, libraries: Vec<(LibraryInfo, Option<u32>)>) {
         self.libraries = libraries;
         self.libraries_known = true;
         if let Some(into) = &self.into
@@ -174,18 +175,14 @@ impl ImportForm {
         self.compare_request()
     }
 
-    fn books_of(&self, library: &LibraryId) -> Option<u32> {
+    fn can_have_books(&self, library: &LibraryId) -> bool {
         self.libraries
             .iter()
-            .find(|(l, _)| &l.id == library)
-            .map(|(_, books)| *books)
+            .any(|(l, books)| &l.id == library && *books != Some(0))
     }
 
     pub fn lists_books(&self) -> bool {
-        self.into
-            .as_ref()
-            .and_then(|l| self.books_of(l))
-            .is_some_and(|books| books > 0)
+        self.into.as_ref().is_some_and(|l| self.can_have_books(l))
             && self.scan.as_ref().is_some_and(|s| !s.list.is_empty())
     }
 
