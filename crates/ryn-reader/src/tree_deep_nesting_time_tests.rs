@@ -92,6 +92,50 @@ fn nested_lists_keep_their_markers() {
 }
 
 #[test]
+fn sec_the_blocks_of_deeply_nested_lists_share_a_bounded_number_of_places() {
+    const LISTS: usize = 498;
+    const PARAGRAPHS: usize = 2_000;
+    let html = format!(
+        "<html><body>{}{}</body></html>",
+        "<ul><li>".repeat(LISTS),
+        "<p>a</p>".repeat(PARAGRAPHS)
+    );
+    let places: Vec<usize> = build_plain(&html)
+        .iter()
+        .filter_map(|b| match b {
+            RenderBlock::Text(t) => Some(t.lists.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(places.len(), PARAGRAPHS);
+    let total: usize = places.iter().sum();
+    assert!(
+        total <= 100 * PARAGRAPHS,
+        "{PARAGRAPHS} paragraphs in {LISTS} lists hold {total} list places"
+    );
+}
+
+#[test]
+fn a_list_deeper_than_the_places_of_a_block_is_inside_the_items_around_it() {
+    let blocks = build_plain(&format!(
+        "<html><body>{}</body></html>",
+        "<ul><li>a".repeat(40)
+    ));
+    let places: Vec<Vec<u32>> = blocks
+        .iter()
+        .filter_map(|b| match b {
+            RenderBlock::Text(t) => Some(t.lists.iter().map(|place| place.list).collect()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(places.len(), 40);
+    assert_eq!(places[2], [0, 1, 2]);
+    for pair in places.windows(2) {
+        assert!(pair[1].starts_with(&pair[0]), "{pair:?}");
+    }
+}
+
+#[test]
 fn sec_many_readings_after_a_base_of_many_runs_build_in_bounded_time() {
     const RUNS: usize = 50_000;
     let base = "\u{a0}".repeat(RUNS);

@@ -87,6 +87,10 @@ const MAX_NOTE_LABEL_CHARS: usize = 4;
 /// `corpus/` nests 17 elements.
 const MAX_DEPTH: usize = 1_000;
 
+/// A block in deeper lists keeps the outer ones, so that it stays in the item that a screen reader
+/// has open. Each block holds its places: without a limit, their sum grows with blocks × depth.
+const MAX_LIST_PLACES: usize = 16;
+
 #[derive(Debug, Clone)]
 struct List {
     ordered: bool,
@@ -1986,6 +1990,7 @@ impl<'a> Builder<'a> {
                 .iter()
                 .filter_map(|&at| self.stack.get(at)?.list.as_ref())
                 .filter(|list| list.items > 0)
+                .take(MAX_LIST_PLACES)
                 .map(|list| ListPlace {
                     list: list.id,
                     item: list.items,
