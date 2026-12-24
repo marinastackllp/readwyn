@@ -99,11 +99,16 @@ impl Server {
             }
             (Peer::Network(_), None, _) => None,
             (Peer::Network(_), Some(exporter), Opening::Prove { signature }) => {
-                let (level, key) = {
+                let (level, key, request) = {
                     let macs = self.macs.lock();
-                    let level = macs.verify(&hello.mac_id, exporter, self.id(), &signature);
-                    let key = macs.get(&hello.mac_id).map(|m| m.public_key.clone());
-                    (level, key)
+                    let (id, server) = (&hello.mac_id, self.id());
+                    let level = macs.verify(id, exporter, server, &signature);
+                    let key = macs.get(id).map(|m| m.public_key.clone());
+                    let request = match level {
+                        Some(_) => None,
+                        None => macs.status_of_request(id, exporter, server, &signature),
+                    };
+                    (level, key, request)
                 };
                 match level {
                     Some(level) => {
@@ -114,6 +119,7 @@ impl Server {
                         })
                     }
                     None => {
+                        let status = request.unwrap_or(status);
                         refuse(write, status, text!("server-must-pair-first"));
                         None
                     }

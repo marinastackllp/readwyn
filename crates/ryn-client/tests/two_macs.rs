@@ -1430,6 +1430,114 @@ fn a_denied_mac_is_told_so() {
     );
 }
 
+fn mac_that_lost_its_key(a: &Mac) -> Mac {
+    let mut b = Mac::new("Mac B");
+    b.pair_with(a, Level::Reading);
+    b.secrets
+        .delete(&format!("server-key:{}", a.server.id()))
+        .unwrap();
+    b.reopen_app();
+    let connection = b.client.connect_to(&a.address()).unwrap();
+    assert_eq!(connection.state, LinkState::NeedsPairing, "{connection:?}");
+    b
+}
+
+fn mac_that_forgot(a: &Mac) -> Mac {
+    let mut b = Mac::new("Mac B");
+    b.pair_with(a, Level::Reading);
+    pin_another_key(&mut b, a);
+    b.client.check_connection().unwrap();
+    let connection = b.client.forget_server(a.server.id()).unwrap();
+    assert_eq!(connection.state, LinkState::NeedsPairing, "{connection:?}");
+    b
+}
+
+#[test]
+fn a_mac_that_the_other_mac_still_lists_waits_with_a_new_key_until_the_owner_allows_it() {
+    for start in [mac_that_lost_its_key, mac_that_forgot] {
+        let a = Mac::new("Mac A");
+        let mut b = start(&a);
+        let asked = b.client.ask_to_pair().unwrap();
+        assert_eq!(asked.state, LinkState::Waiting, "{asked:?}");
+        assert!(asked.pairing_number.is_some());
+
+        assert_eq!(b.client.check_connection().unwrap(), asked);
+        b.reopen_app();
+        assert_eq!(b.client.check_connection().unwrap(), asked);
+        b.client.use_this_mac().unwrap();
+        let again = b.client.connect_to(&a.address()).unwrap();
+        assert_eq!(again.state, LinkState::Waiting, "{again:?}");
+        assert_eq!(again.pairing_number, asked.pairing_number);
+        assert_eq!(b.client.check_connection().unwrap(), again);
+
+        allow_the_request(&a);
+        let connection = b.client.check_connection().unwrap();
+        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+    }
+}
+
+#[test]
+fn a_mac_that_the_other_mac_still_lists_is_told_that_its_new_key_is_denied() {
+    let a = Mac::new("Mac A");
+    let b = mac_that_lost_its_key(&a);
+    b.client.ask_to_pair().unwrap();
+    let request = a.client.connected_macs().unwrap().requests[0].clone();
+    a.client
+        .answer_request(&request.id, request.at, false, Level::Reading)
+        .unwrap();
+    for connection in [
+        b.client.check_connection().unwrap(),
+        b.client.connect_to(&a.address()).unwrap(),
+    ] {
+        assert_eq!(connection.state, LinkState::Denied, "{connection:?}");
+        assert_eq!(
+            connection.message,
+            Some(ryn_text::text!(
+                "client-did-not-allow-this-mac",
+                name = "Mac A"
+            ))
+        );
+    }
+    let asked = b.client.ask_to_pair().unwrap();
+    assert_eq!(asked.state, LinkState::Waiting, "{asked:?}");
+    allow_the_request(&a);
+    let connection = b.client.check_connection().unwrap();
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+}
+
+#[test]
+fn a_foreign_request_with_the_id_of_a_paired_mac_changes_nothing_for_that_mac() {
+    let a = Mac::new("Mac A");
+    let mut b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Reading);
+    let stranger = Client::new(
+        b.server.core().clone(),
+        Host::InProcess(b.server.clone()),
+        Identity {
+            mac_id: b.server.core().device_id().to_owned(),
+            mac_name: "Stranger".into(),
+        },
+        Arc::new(MemorySecrets::default()),
+        Arc::new(NoAgent),
+    );
+    stranger.use_this_mac().unwrap();
+    stranger.connect_to(&a.address()).unwrap();
+    let asked = stranger.ask_to_pair().unwrap();
+    assert_eq!(asked.state, LinkState::Waiting, "{asked:?}");
+    for allow in [None, Some(false)] {
+        if allow.is_some() {
+            let request = a.client.connected_macs().unwrap().requests[0].clone();
+            a.client
+                .answer_request(&request.id, request.at, false, Level::Reading)
+                .unwrap();
+        }
+        b.reopen_app();
+        let connection = b.client.connect_to(&a.address()).unwrap();
+        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+        assert_eq!(b.client.libraries().unwrap().len(), 1);
+    }
+}
+
 #[test]
 fn a_server_with_another_key_is_refused_before_this_mac_sends_anything() {
     let a = Mac::new("Mac A");
