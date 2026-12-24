@@ -355,7 +355,7 @@ fn execute(
                 call,
                 library: parsed.library.clone().or_else(|| env.library.clone()),
             };
-            (call.command.run)(&mut ctx)
+            ctx.deadline().and_then(|_| (call.command.run)(&mut ctx))
         }
     };
     let printed = result.and_then(|output| match &parsed.action {

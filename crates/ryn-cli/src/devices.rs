@@ -326,7 +326,9 @@ pub(crate) fn connect(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     if ctx.env.pretty {
         open_in_browser(&start.url);
     }
-    let deadline = Instant::now() + ctx.timeout()?.unwrap_or(SIGN_IN_WAIT);
+    let deadline = ctx
+        .deadline()?
+        .unwrap_or_else(|| Instant::now() + SIGN_IN_WAIT);
     loop {
         // Until the sign-in, the service refuses the exchange.
         let error = match api.finish_connect(&id) {

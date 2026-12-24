@@ -189,7 +189,7 @@ impl<'a> Ctx<'a> {
         self.value(name).map(book_id).transpose()
     }
 
-    pub fn timeout(&self) -> CliResult<Option<Duration>> {
+    pub fn deadline(&self) -> CliResult<Option<Instant>> {
         let Some(seconds) = self.number::<f64>("--timeout")? else {
             return Ok(None);
         };
@@ -198,7 +198,11 @@ impl<'a> Ctx<'a> {
                 "--timeout takes a number of seconds, 0 or more",
             ));
         }
-        Ok(Some(Duration::from_secs_f64(seconds)))
+        Duration::try_from_secs_f64(seconds)
+            .ok()
+            .and_then(|limit| Instant::now().checked_add(limit))
+            .map(Some)
+            .ok_or_else(|| CliError::usage(format!("--timeout {seconds} is too many seconds")))
     }
 
     pub fn wait_for<T>(
@@ -206,7 +210,7 @@ impl<'a> Ctx<'a> {
         again: &str,
         mut step: impl FnMut() -> CliResult<Waited<T>>,
     ) -> CliResult<T> {
-        let deadline = self.timeout()?.map(|limit| Instant::now() + limit);
+        let deadline = self.deadline()?;
         let mut shown = false;
         loop {
             let line = match step() {
