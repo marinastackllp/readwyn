@@ -355,7 +355,10 @@ fn sdr_folder_in(file: &Path, folders: &FatFolders) -> Option<Beside> {
     sdr_folder_checked_in(file, folders).ok().flatten()
 }
 
-fn sdr_folder_checked_in(file: &Path, folders: &FatFolders) -> Result<Option<Beside>, KindleError> {
+pub(crate) fn sdr_folder_checked_in(
+    file: &Path,
+    folders: &FatFolders,
+) -> Result<Option<Beside>, KindleError> {
     Ok(
         crate::beside_checked(file, "sdr", crate::Form::Short, folders)?
             .filter(|sdr| fs::symlink_metadata(&sdr.path).is_ok_and(|m| m.is_dir())),
@@ -473,11 +476,12 @@ pub(crate) fn unplaced_book_state_in(
             }
         }
     }
+    let protected = header.is_some_and(|h| h.protected);
     Ok(Some(BookState {
         last_read: lpr.as_ref().and_then(|(p, _)| byte_offset(p)),
         at: lpr.and_then(|(_, t)| t).or_else(|| file_time(&first)),
+        unread_highlights: unread_highlights || (protected && !found.is_empty()),
         annotations: found,
-        unread_highlights,
     }))
 }
 

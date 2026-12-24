@@ -15,6 +15,7 @@ pub struct BookHeader {
     pub cde_type: Option<String>,
     pub version: Option<u32>,
     pub combo: bool,
+    pub protected: bool,
 }
 
 fn tidy(text: &str) -> String {
@@ -95,6 +96,7 @@ pub fn parse_record0(record0: &[u8], name: &[u8]) -> BookHeader {
         header.title = (!palm_name.is_empty()).then_some(palm_name);
         return header;
     }
+    header.protected = palm::Header::parse_for_metadata(record0).is_ok_and(|h| h.is_protected());
     header.unique_id = record.unique_id();
     header.version = record.version();
     let full_name = record

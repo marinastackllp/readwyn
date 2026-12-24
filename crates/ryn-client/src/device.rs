@@ -657,7 +657,7 @@ impl DeviceCopy {
                 continue;
             };
             let lower = relative.to_ascii_lowercase();
-            if lower.ends_with(".mbp") || kindle_clippings(&relative) {
+            if lower.ends_with(".mbp") || lower.ends_with(".han") || kindle_clippings(&relative) {
                 self.copy_file(&relative)?;
             } else if annotated.contains(&ryn_device::nfc(&relative)) {
                 self.copy_text(&relative)?;
