@@ -76,3 +76,33 @@ fn a_font_chooser_that_does_not_open_shows_an_error_in_the_reader() {
     let shown = update_reader(&view, vcx, |r, _, _| r.model.doc.font_error.clone());
     assert_eq!(shown, None, "the next try takes the error away");
 }
+
+#[test]
+fn add_books_shows_an_error_if_its_chooser_does_not_open_and_none_after_a_cancel() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, middlemarch());
+
+    update(&view, vcx, |v, _, cx| v.add_books(cx));
+    vcx.simulate_paths_answer(Ok(None));
+    settle(vcx);
+    assert_eq!(shown_error(&view, vcx), None);
+
+    update(&view, vcx, |v, _, cx| v.add_books(cx));
+    vcx.simulate_paths_answer(Err("no portal"));
+    settle(vcx);
+    let error = shown_error(&view, vcx);
+    assert_eq!(error.as_deref(), Some(text!("window-chooser-failed")));
+}
+
+#[test]
+fn the_import_sheet_shows_an_error_if_its_folder_chooser_does_not_open() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, middlemarch());
+    update(&view, vcx, |v, _, cx| v.import_calibre(None, cx));
+
+    press_button(vcx, "Choose another calibre library");
+    vcx.simulate_paths_answer(Err("no portal"));
+    settle(vcx);
+    let error = shown_error(&view, vcx);
+    assert_eq!(error.as_deref(), Some(text!("window-chooser-failed")));
+}
