@@ -77,6 +77,44 @@ fn a_formula_is_one_fragment_with_its_text_and_its_drawing() {
 }
 
 #[test]
+fn the_text_of_before_and_after_stands_around_a_formula() {
+    let mut chapter = inline_chapter(SUM);
+    let RenderBlock::Text(block) = &mut chapter.blocks[0] else {
+        panic!("a block of text");
+    };
+    block.text_indent = 0.0;
+    block.inlines.remove(0);
+    let mut parts = [text("x +", 4, Some(0)), text(" 1", 7, Some(0))];
+    let [Inline::Text(first), Inline::Text(last)] = &mut parts else {
+        panic!("two runs");
+    };
+    first.before = Some("1. ".into());
+    last.after = Some(")".into());
+    block.inlines.splice(0..1, parts);
+    chapter.highlights = vec![ryn_api::PlacedHighlight {
+        id: "noted".into(),
+        start: 4,
+        end: 9,
+        color: ryn_api::HighlightColor::Yellow,
+        note: Some("A note.".into()),
+    }];
+    let layout = paginate(&chapter, &config(), &FakeMeasure);
+    let page = &layout.pages[0];
+    let line = &page.lines[0];
+    let generated: Vec<(&str, f32, u32)> = line
+        .generated
+        .iter()
+        .map(|f| (f.text.as_str(), f.x, f.start))
+        .collect();
+    let formula = &line.fragments[0];
+    let mark = note_mark(page, 4..9, &FakeMeasure).expect("the note mark");
+    assert_eq!(formula.x, 15.0);
+    assert_eq!(formula.text, "x + 1");
+    assert_eq!(generated, [("1. ", 0.0, 4), (")", mark.x + mark.width, 9)]);
+    assert_eq!(line.fragments[1].text, "be.");
+}
+
+#[test]
 fn a_formula_is_one_unit_for_a_selection_and_a_hit_test() {
     let layout = paginate(&inline_chapter(SUM), &config(), &FakeMeasure);
     let page = &layout.pages[0];

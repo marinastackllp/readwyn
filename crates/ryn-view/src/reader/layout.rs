@@ -742,17 +742,22 @@ fn tokens(
         {
             let mut text = first.text.clone();
             let mut end = first.start + first.text.chars().count() as u32;
+            let mut last = first;
             while let Some(Inline::Text(next)) = block.inlines.get(at)
                 && next.formula == first.formula
                 && next.start == end
             {
                 text.push_str(&next.text);
                 end += next.text.chars().count() as u32;
+                last = next;
                 at += 1;
             }
             let scale = font_scale(first.style.scale);
             let size = base * scale;
             if let Some(drawing) = formulas.drawing(first.formula, size, room, measure) {
+                if let Some(text) = first.before.as_deref().filter(|t| !t.is_empty()) {
+                    word.push(text_fragment(first, text, first.start, base, true, measure));
+                }
                 word.push(Fragment {
                     text,
                     start: first.start,
@@ -787,6 +792,9 @@ fn tokens(
                         ruby: None,
                     });
                 }
+                if let Some(text) = last.after.as_deref().filter(|t| !t.is_empty()) {
+                    word.push(text_fragment(last, text, end, base, true, measure));
+                }
                 before = None;
                 continue;
             }
@@ -807,22 +815,8 @@ fn tokens(
         let scale = font_scale(style.scale);
         let size = base * scale;
         let shift = run_shift(&style, base);
-        let generated = |text: &str, start: u32| Fragment {
-            text: text.to_owned(),
-            start,
-            x: 0.0,
-            width: measure.width(text, font, size),
-            size,
-            font,
-            shift,
-            underline: false,
-            strikethrough: false,
-            overline: false,
-            link: None,
-            math: None,
-            generated: true,
-            ruby: None,
-        };
+        let generated =
+            |text: &str, start: u32| text_fragment(run, text, start, base, true, measure);
         if let Some(text) = run.before.as_deref().filter(|t| !t.is_empty()) {
             word.push(generated(text, run.start));
         }
