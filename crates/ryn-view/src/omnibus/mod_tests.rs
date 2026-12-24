@@ -273,6 +273,69 @@ fn one_entry_with_entries_under_it_is_not_checked() {
     assert!(form.checked_entries().is_empty());
 }
 
+fn before_line_of(entries: &[(&str, u32, Option<u64>)], checked: &[usize]) -> Option<String> {
+    let mut form = split_form(SplitOutline {
+        entries: entries
+            .iter()
+            .map(|&(label, depth, words_before)| SplitEntry {
+                label: label.into(),
+                depth,
+                words_before: words_before.unwrap_or(0),
+                splittable: words_before.is_some(),
+                front_page: false,
+            })
+            .collect(),
+        words: 20000,
+        words_per_page: 250,
+    });
+    form.checked.fill(false);
+    for &entry in checked {
+        form.toggle(entry);
+    }
+    form.before_line()
+}
+
+#[test]
+fn an_entry_that_holds_the_first_checked_entry_is_not_named_as_left_out() {
+    let novels = [
+        ("The Complete Novels", 0, Some(0)),
+        ("Emma", 1, Some(50)),
+        ("Persuasion", 1, Some(5000)),
+    ];
+    assert_eq!(
+        before_line_of(&novels, &[1, 2]).as_deref(),
+        Some("The text before the first checked entry is in no new book.")
+    );
+    let with_a_preface = [
+        ("Preface", 0, Some(0)),
+        ("The Complete Novels", 0, Some(50)),
+        ("Emma", 1, Some(100)),
+    ];
+    assert_eq!(
+        before_line_of(&with_a_preface, &[2]).as_deref(),
+        Some("Preface comes before the first checked entry: it is in no new book.")
+    );
+}
+
+#[test]
+fn later_headings_without_a_page_are_not_named_as_left_out() {
+    let parts = [
+        ("Part One", 0, None),
+        ("Chapter 1", 1, Some(50)),
+        ("Part Two", 0, None),
+        ("Chapter 2", 1, Some(5000)),
+        ("Appendix", 0, None),
+    ];
+    assert_eq!(
+        before_line_of(&parts, &[1, 3]).as_deref(),
+        Some("The text before the first checked entry is in no new book.")
+    );
+    assert_eq!(
+        before_line_of(&parts, &[3]).as_deref(),
+        Some("Part One comes before the first checked entry: it is in no new book.")
+    );
+}
+
 #[test]
 fn a_typed_title_stays_after_a_new_order() {
     let mut form = merge_form();
