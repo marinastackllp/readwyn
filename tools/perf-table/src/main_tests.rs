@@ -177,3 +177,61 @@ fn the_document_has_three_columns_measurement_target_and_result() {
     assert!(text.contains("| **Start** | | |"), "{text}");
     assert!(!text.contains("bold value"), "{text}");
 }
+
+fn save(results: &Path, size: u32, value: &Value) {
+    std::fs::write(results.join(format!("{size}.json")), value.to_string()).unwrap();
+}
+
+fn complete_run() -> Value {
+    json!({
+        "switches": {"Open book": [20.0]},
+        "scroll": {"grid": {"work_max_ms": 10.0}},
+        "library_switches": {"10 books": 30.0},
+        "peak_rss_mb": 300.0,
+    })
+}
+
+#[test]
+fn a_run_without_the_results_of_a_library_does_not_replace_the_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("performance.md");
+    std::fs::write(&out, "the last document").unwrap();
+
+    let none = dir.path().join("none");
+    let first = none.join("10.json").display().to_string();
+    let error = write_document(&none, &out).unwrap_err();
+    assert!(error.contains(&first), "{error}");
+
+    let some = dir.path().join("some");
+    std::fs::create_dir(&some).unwrap();
+    save(&some, 10, &complete_run());
+    let second = some.join("100.json").display().to_string();
+    let error = write_document(&some, &out).unwrap_err();
+    assert!(error.contains(&second), "{error}");
+
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "the last document");
+
+    for size in SIZES {
+        save(&some, size, &complete_run());
+    }
+    assert_eq!(write_document(&some, &out), Ok(0));
+    let text = std::fs::read_to_string(&out).unwrap();
+    assert!(
+        text.contains("Every measurement meets its target."),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_comparison_needs_the_results_of_one_library_of_each_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = dir.path().join("none");
+    save(dir.path(), 10, &complete_run());
+    let text = compare_runs(dir.path(), dir.path()).unwrap();
+    assert!(text.contains("| Open book | ≤ 100 | 20 → 20"), "{text}");
+    let file = none.join("10.json").display().to_string();
+    for (a, b) in [(dir.path(), none.as_path()), (&none, dir.path())] {
+        let error = compare_runs(a, b).unwrap_err();
+        assert!(error.contains(&file), "{error}");
+    }
+}

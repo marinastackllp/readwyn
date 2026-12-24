@@ -542,23 +542,48 @@ fn compare(a: &Table, b: &Table) -> String {
     lines.join("\n") + "\n"
 }
 
-fn load(results_dir: &Path) -> BTreeMap<u32, Value> {
+fn result_file(results_dir: &Path, size: u32) -> PathBuf {
+    results_dir.join(format!("{size}.json"))
+}
+
+fn load(results_dir: &Path, sizes: &[u32]) -> Result<BTreeMap<u32, Value>, String> {
     let mut results = BTreeMap::new();
-    for size in SIZES {
-        let path = results_dir.join(format!("{size}.json"));
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            match serde_json::from_str(&text) {
-                Ok(value) => {
-                    results.insert(size, value);
-                }
-                Err(error) => {
-                    eprintln!("{}: {error}", path.display());
-                    std::process::exit(1);
-                }
-            }
-        }
+    for &size in sizes {
+        let path = result_file(results_dir, size);
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let value =
+            serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+        results.insert(size, value);
     }
-    results
+    Ok(results)
+}
+
+fn load_present(results_dir: &Path) -> Result<BTreeMap<u32, Value>, String> {
+    let mut sizes = SIZES.to_vec();
+    sizes.retain(|&size| result_file(results_dir, size).exists());
+    if sizes.is_empty() {
+        return load(results_dir, &SIZES);
+    }
+    load(results_dir, &sizes)
+}
+
+fn compare_runs(a: &Path, b: &Path) -> Result<String, String> {
+    Ok(compare(&make(load_present(a)?), &make(load_present(b)?)))
+}
+
+fn write_document(results_dir: &Path, out: &Path) -> Result<usize, String> {
+    let table = make(load(results_dir, &SIZES)?);
+    // Not the hash of the commit: the document must not depend on the history.
+    let date = std::process::Command::new("git")
+        .args(["log", "-1", "--format=%cs"])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .unwrap_or_default();
+    std::fs::write(out, document(&table, date.trim()))
+        .map_err(|error| format!("{}: {error}", out.display()))?;
+    Ok(table.misses)
 }
 
 fn main() {
@@ -568,9 +593,13 @@ fn main() {
             eprintln!("usage: ryn-perf-table compare RESULTS_A RESULTS_B");
             std::process::exit(2);
         };
-        let a = make(load(Path::new(a)));
-        let b = make(load(Path::new(b)));
-        print!("{}", compare(&a, &b));
+        match compare_runs(Path::new(a), Path::new(b)) {
+            Ok(text) => print!("{text}"),
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+        }
         return;
     }
     let Some(results_dir) = args.first().map(PathBuf::from) else {
@@ -579,25 +608,17 @@ fn main() {
         );
         std::process::exit(2);
     };
-    let repo = ryn_test_rules::tree::tool_root();
     let out = args
         .get(1)
         .map(PathBuf::from)
-        .unwrap_or_else(|| repo.join("docs/engine/performance.md"));
-    let results = load(&results_dir);
-    let table = make(results);
-    // Not the hash of the commit: the document must not depend on the history.
-    let date = std::process::Command::new("git")
-        .args(["log", "-1", "--format=%cs"])
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .unwrap_or_default();
-    if let Err(error) = std::fs::write(&out, document(&table, date.trim())) {
-        eprintln!("{}: {error}", out.display());
-        std::process::exit(1);
+        .unwrap_or_else(|| ryn_test_rules::tree::tool_root().join("docs/engine/performance.md"));
+    match write_document(&results_dir, &out) {
+        Ok(misses) => println!("{}: {misses} rows miss their target", out.display()),
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
     }
-    println!("{}: {} rows miss their target", out.display(), table.misses);
 }
 
 #[cfg(test)]

@@ -8040,6 +8040,7 @@ version = "0.1.0"
 dependencies = [
  "ryn-test-rules",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
