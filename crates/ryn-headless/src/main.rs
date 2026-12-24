@@ -73,6 +73,9 @@ fn turn_on(app_support: &Path) -> ApiResult<()> {
 }
 
 fn network_lines(status: &ServerStatus) -> Vec<String> {
+    if status.enabled && status.listen == ListenAddress::ThisMac && status.listen_error.is_none() {
+        return vec![status.listen_label()];
+    }
     status
         .networks
         .iter()
