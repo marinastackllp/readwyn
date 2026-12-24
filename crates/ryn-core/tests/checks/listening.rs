@@ -324,7 +324,7 @@ fn create_audiobook_keeps_the_whole_book_and_listening_reads_it() {
                 assert_eq!(voice, "Heart");
                 Some(bytes)
             }
-            AudiobookState::Failed { message } => panic!("{message}"),
+            AudiobookState::Failed { message, .. } => panic!("{message}"),
             _ => None,
         }
     });
@@ -386,7 +386,7 @@ fn sec_an_audiobook_of_another_server_stays_in_the_folder_of_the_audiobooks() {
             .unwrap();
         wait("ready", || match state() {
             AudiobookState::Ready { .. } => Some(()),
-            AudiobookState::Failed { message } => panic!("{message}"),
+            AudiobookState::Failed { message, .. } => panic!("{message}"),
             _ => None,
         });
         let written = walk(folder);
@@ -579,12 +579,27 @@ fn a_run_that_the_voice_failed_keeps_its_part_of_the_audiobook() {
     env.core.create_audiobook(&lib, PIRANESI).unwrap();
     let message = wait("failed", || {
         match env.core.audiobook(&lib, PIRANESI).unwrap() {
-            AudiobookState::Failed { message } => Some(message),
+            AudiobookState::Failed { message, .. } => Some(message),
             AudiobookState::Ready { .. } => panic!("a voice that tired out made an audiobook"),
             _ => None,
         }
     });
     assert_eq!(message, TtsError::Engine("no sound".to_owned()).to_string());
+    match env.core.audiobook(&lib, PIRANESI).unwrap() {
+        AudiobookState::Failed {
+            voice,
+            voices,
+            automatic,
+            kept,
+            ..
+        } => {
+            assert_eq!(voice.map(|v| v.name).as_deref(), Some("Heart"));
+            assert!(voices.iter().any(|v| v.name == "Emma"), "{voices:?}");
+            assert!(automatic);
+            assert!(kept.is_some(), "the audio so far is kept");
+        }
+        other => panic!("{other:?}"),
+    }
     let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
     let spoken = walk(&folder)
         .into_iter()
@@ -822,7 +837,7 @@ fn a_full_book_audiobook_plays_after_a_restart() {
                 assert_eq!(voice, "Cori");
                 break bytes;
             }
-            AudiobookState::Failed { message } => panic!("{message}"),
+            AudiobookState::Failed { message, .. } => panic!("{message}"),
             _ => {}
         }
         assert!(

@@ -315,6 +315,7 @@ pub struct Fake {
     pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
     pub cover_sources: Arc<Mutex<Vec<CoverSource>>>,
     pub speak_languages: BTreeMap<String, SpeakLanguage>,
+    pub audiobooks_created: Shared<BookId>,
     pub cover_3d: Option<Vec<u8>>,
     pub cover_3d_fails: bool,
     pub covers_3d_asked: Arc<Mutex<Vec<BookId>>>,
@@ -479,6 +480,7 @@ impl Fake {
             spine_sources: Arc::default(),
             cover_sources: Arc::default(),
             speak_languages: BTreeMap::new(),
+            audiobooks_created: Arc::default(),
             cover_3d: None,
             cover_3d_fails: false,
             covers_3d_asked: Arc::default(),
@@ -1274,6 +1276,10 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn listen_state(&self) -> ApiResult<ListenState> {
         Ok(self.listening.lock().unwrap().clone().unwrap_or_default())
+    }
+    fn create_audiobook(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.audiobooks_created.lock().unwrap().push(book);
+        Ok(())
     }
     fn play_voice_sample(&self, _: &str) -> ApiResult<()> {
         if self.failing_sample {

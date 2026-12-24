@@ -167,6 +167,9 @@ impl LibraryWindow {
         let (voice, automatic) = match state {
             AudiobookState::None {
                 voice, automatic, ..
+            }
+            | AudiobookState::Failed {
+                voice, automatic, ..
             } => (voice.as_ref(), *automatic),
             _ => (None, false),
         };
@@ -177,7 +180,9 @@ impl LibraryWindow {
             other => model::audiobook_line(other).map(|(line, _)| line)?,
         };
         let spoken_line = match state {
-            AudiobookState::None { .. } => model::spoken_create_audiobook_line(voice, automatic),
+            AudiobookState::None { .. } | AudiobookState::Failed { .. } => {
+                model::spoken_create_audiobook_line(voice, automatic)
+            }
             _ => line.clone(),
         };
         let has_voice = voice.is_some();
@@ -424,12 +429,20 @@ impl LibraryWindow {
             detail.row.title,
             ryn_text::join_list(&detail.row.authors)
         );
-        let Some(AudiobookState::None {
-            voices,
-            voice,
-            kept,
-            ..
-        }) = self.state.book.audiobook_of(book)
+        let Some(
+            AudiobookState::None {
+                voices,
+                voice,
+                kept,
+                ..
+            }
+            | AudiobookState::Failed {
+                voices,
+                voice,
+                kept,
+                ..
+            },
+        ) = self.state.book.audiobook_of(book)
         else {
             return None;
         };
@@ -795,7 +808,7 @@ fn audiobook_end_of(title: &str, state: &AudiobookState) -> Option<String> {
             title = title,
             size = ryn_api::server::size_label(*bytes)
         )),
-        AudiobookState::Failed { message } => Some(text!(
+        AudiobookState::Failed { message, .. } => Some(text!(
             "listen-audiobook-failed-of",
             title = title,
             reason = message.as_str()

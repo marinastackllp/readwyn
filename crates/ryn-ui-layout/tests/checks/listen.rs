@@ -1115,3 +1115,60 @@ fn the_alert_of_the_audiobook_of_a_book_that_is_gone_does_not_open_for_the_next_
     assert!(first_action(vcx).is_some(), "the page of the next book");
     assert_eq!(names_of_role(vcx, Role::Dialog), [""; 0]);
 }
+
+fn failed(voices: &[VoiceOption], kept: Option<u32>) -> AudiobookState {
+    AudiobookState::Failed {
+        message: "The disk is full.".into(),
+        voice: voices.first().cloned(),
+        voices: voices.to_vec(),
+        automatic: false,
+        kept,
+    }
+}
+
+fn press_create_audiobook(vcx: &mut VisualTestContext) -> String {
+    let nodes = tree(vcx);
+    let (item, node) =
+        find_with_id(&nodes, Role::MenuItem, "Create audiobook").expect("the item of the menu");
+    let said = name(&nodes, node);
+    a11y_press(vcx, item);
+    settle(vcx);
+    said
+}
+
+#[test]
+fn create_audiobook_after_a_run_that_failed_names_the_voice_and_starts_again() {
+    let heart = natural_voice("natural-heart", "Heart", "American");
+    let mut cx = TestAppContext::single();
+    let books = two_books();
+    let created = books.audiobooks_created.clone();
+    let (view, vcx) = open_with(&mut cx, books);
+    right_click_menu(&view, vcx, BookId(1));
+    apply_audiobook(&view, vcx, failed(&[heart], None));
+    assert_eq!(
+        press_create_audiobook(vcx),
+        "Create audiobook, voice: Heart, American, Natural"
+    );
+    assert_eq!(*created.lock().unwrap(), [BookId(1)]);
+}
+
+#[test]
+fn create_audiobook_after_a_run_that_failed_asks_for_the_voice_and_says_what_goes() {
+    let heart = natural_voice("natural-heart", "Heart", "American");
+    let emma = natural_voice("natural-emma", "Emma", "British");
+    let mut cx = TestAppContext::single();
+    let books = two_books();
+    let created = books.audiobooks_created.clone();
+    let (view, vcx) = open_with(&mut cx, books);
+    right_click_menu(&view, vcx, BookId(1));
+    apply_audiobook(&view, vcx, failed(&[heart, emma], Some(12)));
+    assert_eq!(
+        press_create_audiobook(vcx),
+        "Create audiobook…, voice: Heart, American, Natural"
+    );
+    let sheet = find_node(vcx, Role::Dialog, "Create audiobook").expect("the sheet of the voices");
+    let said = sheet.description().unwrap_or_default().to_owned();
+    assert!(said.contains("the 12% made in Heart goes"), "{said}");
+    click_on(vcx, "audiobook-voice-create");
+    assert_eq!(*created.lock().unwrap(), [BookId(1)]);
+}

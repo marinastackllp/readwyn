@@ -574,7 +574,7 @@ pub fn audiobook_line(state: &AudiobookState) -> Option<(String, Option<f32>)> {
             text!("listen-audiobook-ready", size = size_label(*bytes)),
             None,
         )),
-        AudiobookState::Failed { message } => Some((message.clone(), None)),
+        AudiobookState::Failed { message, .. } => Some((message.clone(), None)),
         AudiobookState::None {
             kept: Some(percent),
             ..
@@ -676,11 +676,18 @@ pub fn listen_item_line(
     state: Option<&AudiobookState>,
 ) -> Option<(String, String)> {
     let voice = match state {
-        Some(AudiobookState::None {
-            voice: Some(voice),
-            automatic,
-            ..
-        }) => Some((voice, *automatic)),
+        Some(
+            AudiobookState::None {
+                voice: Some(voice),
+                automatic,
+                ..
+            }
+            | AudiobookState::Failed {
+                voice: Some(voice),
+                automatic,
+                ..
+            },
+        ) => Some((voice, *automatic)),
         _ => None,
     };
     let chosen = voice.is_some_and(|(_, automatic)| !automatic);
@@ -699,7 +706,9 @@ pub fn listen_item_line(
 
 pub fn create_audiobook_label(state: &AudiobookState) -> &'static str {
     match state {
-        AudiobookState::None { voices, .. } if voices.len() > 1 => {
+        AudiobookState::None { voices, .. } | AudiobookState::Failed { voices, .. }
+            if voices.len() > 1 =>
+        {
             text!("listen-create-audiobook-ask")
         }
         _ => text!("listen-create-audiobook"),
