@@ -34,6 +34,11 @@ pub const MACHINE_REASONS: [&str; 4] = [NO_SLOT, VM_START, BLACK_SCREEN, CLOSED_
 
 pub const SECOND_RUN: &str = "passed at the second run";
 
+pub const FIRST_RUN: &str = "; the first run: ";
+pub const RECORD: &str = "; record ";
+pub const ERROR_ENDS: &str = "; the error ends: ";
+pub const ERROR_LINES: &str = " | ";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     Pass,
@@ -189,12 +194,11 @@ pub(crate) fn outcome_of(first: &Ended, second: Option<&Ended>) -> (Outcome, Opt
         }
         (Ended::Fail(first), Some(Ended::Pass)) => (
             Outcome::Pass,
-            Some(format!("{SECOND_RUN}; the first run: {first}")),
+            Some(format!("{SECOND_RUN}{FIRST_RUN}{first}")),
         ),
-        (Ended::Fail(first), Some(Ended::Fail(second))) => (
-            Outcome::Fail,
-            Some(format!("{second}; the first run: {first}")),
-        ),
+        (Ended::Fail(first), Some(Ended::Fail(second))) => {
+            (Outcome::Fail, Some(format!("{second}{FIRST_RUN}{first}")))
+        }
         (Ended::Fail(first), Some(Ended::NotRun(why))) => (
             Outcome::Fail,
             Some(format!("{first}; the second run did not run: {why}")),
@@ -360,14 +364,14 @@ fn failure(text: &str, tree: &Path) -> String {
                 .or_else(|_| path.strip_prefix(&real))
                 .map_or_else(|_| record.clone(), |p| p.display().to_string());
             one_line(&format!(
-                "{}; record {shown} of the tree of the landings",
+                "{}{RECORD}{shown} of the tree of the landings",
                 line.line
             ))
         }
         None => one_line(&line.line),
     };
     match error_tail(&line.error) {
-        Some(tail) => format!("{head}; the error ends: {tail}"),
+        Some(tail) => format!("{head}{ERROR_ENDS}{tail}"),
         None => head,
     }
 }
@@ -386,7 +390,7 @@ fn error_tail(error: &[String]) -> Option<String> {
         kept.push(line);
     }
     kept.reverse();
-    (!kept.is_empty()).then(|| kept.join(" | "))
+    (!kept.is_empty()).then(|| kept.join(ERROR_LINES))
 }
 
 fn last_words(text: &str) -> String {
@@ -401,7 +405,7 @@ fn last_words(text: &str) -> String {
 
 /// The result is one line of a record and one argument of a command, so it has no line break and no
 /// NUL byte.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     let flat: String = text
         .chars()
         .map(|c| {

@@ -2,8 +2,6 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-use crate::mark::{mark_line, shows_only};
-
 use crate::finding::{Answer, Attempt, Cause, Decision, Finding, Kind, Observation, State};
 
 pub const FOLDERS: [&str; 3] = ["open", "closed", "escalated"];
@@ -725,6 +723,18 @@ fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
 
 const CHANGED_LINES: usize = 3;
 
+fn shown(lines: &[String]) -> String {
+    if lines.is_empty() {
+        return "no other line".to_owned();
+    }
+    let text: Vec<&str> = lines
+        .iter()
+        .take(CHANGED_LINES)
+        .map(|l| l.trim().trim_end_matches('.'))
+        .collect();
+    text.join(" | ")
+}
+
 /// For `not-run`, only the `cause` counts: the owner kept a check that does not run, not one text.
 fn kept_again(finding: &mut Finding, now: &str, main: &str) {
     let Some(answer) = &finding.answer else {
@@ -744,29 +754,15 @@ fn kept_again(finding: &mut Finding, now: &str, main: &str) {
         );
         (changed, "Keep it with the new cause too, or repair it?")
     } else {
-        if shows_only(&answer.saw, &finding.output) {
+        let Some(change) = crate::kept::change(finding, &answer.saw) else {
             return;
-        }
-        let only = |lines: &[String], other: &[String]| {
-            let other = crate::mark::mark(other);
-            let text: Vec<String> = lines
-                .iter()
-                .filter(|l| !mark_line(l).is_empty() && !other.contains(&mark_line(l)))
-                .take(CHANGED_LINES)
-                .map(|l| l.trim().trim_end_matches('.').to_owned())
-                .collect();
-            if text.is_empty() {
-                "no other line".to_owned()
-            } else {
-                text.join(" | ")
-            }
         };
         let changed = format!(
             "The fault under {} changed since the owner kept it ({}): before: {}; now: {}",
             finding.id,
             answer.at,
-            only(&answer.saw, &finding.output),
-            only(&finding.output, &answer.saw)
+            shown(&change.before),
+            shown(&change.now)
         );
         (changed, "Keep the new fault too, or repair it?")
     };

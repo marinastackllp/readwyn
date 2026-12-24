@@ -57,61 +57,6 @@ fn a_landing_line_reads_its_fields() {
 }
 
 #[test]
-fn test_output_takes_the_block_of_the_test_under_its_line_of_nextest() {
-    let log = "\
-        FAIL [   0.029s] ( 3526/10867) ryn-hash tests::known
-  stdout ───
-
-    running 1 test
-    test tests::known ... FAILED
-
-  stderr ───
-
-    thread 'tests::known' (114725) panicked at crates/ryn-hash/src/lib_tests.rs:42:5:
-    assertion `left == right` failed
-
-        FAIL [   0.020s] ( 3528/10867) ryn-hash tests::parts
-  stdout ───
-    other output
-────────────
-        FAIL [   0.029s] ( 3526/10867) ryn-hash tests::known
-";
-    let out = test_output(log, "ryn-hash tests::known");
-    assert_eq!(
-        out[0],
-        "FAIL [   0.029s] ( 3526/10867) ryn-hash tests::known"
-    );
-    assert!(out.iter().any(|l| l.contains("panicked at")), "{out:?}");
-    assert!(!out.iter().any(|l| l.contains("other output")), "{out:?}");
-    assert_eq!(
-        out.last().map(String::as_str),
-        Some("    assertion `left == right` failed")
-    );
-}
-
-#[test]
-fn test_output_takes_the_block_of_cargo_test() {
-    let log = "\
-test books::adds ... FAILED
-
-failures:
-
----- books::adds stdout ----
-thread 'books::adds' panicked at src/books.rs:3:5:
-assertion failed
-
----- books::other stdout ----
-other output
-
-failures:
-";
-    let out = test_output(log, "checks books::adds");
-    assert_eq!(out[0], "---- books::adds stdout ----");
-    assert!(out.iter().any(|l| l.contains("assertion failed")));
-    assert!(!out.iter().any(|l| l.contains("other output")));
-}
-
-#[test]
 fn diagnostics_keep_each_message_and_its_place() {
     let log = "   Compiling x\nwarning: unused variable: `a`\n  --> src/lib.rs:3:9\n  |\nerror: could not compile `x`\n";
     assert_eq!(

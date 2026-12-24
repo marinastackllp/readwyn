@@ -108,19 +108,32 @@ pub struct Landing {
     pub result: String,
     pub failed_checks: Vec<String>,
     pub failed_tests: Vec<String>,
+    /// The failure text of each failed test, in their order. A line of an older `tools/land` has none.
+    pub failure_texts: Vec<Vec<String>>,
     pub macos: String,
     pub journey: String,
 }
 
+impl Landing {
+    pub fn failure_text(&self, test: &str) -> Vec<String> {
+        self.failed_tests
+            .iter()
+            .zip(&self.failure_texts)
+            .filter(|(name, _)| *name == test)
+            .flat_map(|(_, text)| text.clone())
+            .collect()
+    }
+}
+
 pub fn landing_line(line: &str) -> Option<Landing> {
     let fields: Vec<&str> = line.split('\t').collect();
-    let (time, branch, tip, result, checks, tests, macos, journey) = match fields.as_slice() {
-        [time, branch, tip, result, checks, tests, macos] => {
-            (time, branch, tip, result, checks, tests, macos, &"-")
-        }
-        [time, branch, tip, result, checks, tests, macos, journey] => {
-            (time, branch, tip, result, checks, tests, macos, journey)
-        }
+    let [time, branch, tip, result, checks, tests, macos, rest @ ..] = fields.as_slice() else {
+        return None;
+    };
+    let (journey, texts) = match rest {
+        [] => ("-", "[]"),
+        [journey] => (*journey, "[]"),
+        [journey, texts] => (*journey, *texts),
         _ => return None,
     };
     let list = |text: &str, separator: char| -> Vec<String> {
@@ -137,42 +150,10 @@ pub fn landing_line(line: &str) -> Option<Landing> {
         result: (*result).to_owned(),
         failed_checks: list(checks, ','),
         failed_tests: list(tests, ';'),
+        failure_texts: serde_json::from_str(texts).unwrap_or_default(),
         macos: (*macos).to_owned(),
-        journey: (*journey).to_owned(),
+        journey: journey.to_owned(),
     })
-}
-
-pub fn test_output(log: &str, test: &str) -> Vec<String> {
-    let name = test.rsplit(' ').next().unwrap_or(test);
-    let lines: Vec<&str> = log.lines().collect();
-    let mut out: Vec<String> = Vec::new();
-    if let Some(start) = lines
-        .iter()
-        .position(|l| is_result_line(l) && l.trim_end().ends_with(test))
-    {
-        out.push(lines[start].trim().to_owned());
-        for line in &lines[start + 1..] {
-            if is_result_line(line) || line.trim_start().starts_with('─') || out.len() >= 60 {
-                break;
-            }
-            out.push((*line).to_owned());
-        }
-    } else if let Some(start) = lines
-        .iter()
-        .position(|l| l.starts_with("---- ") && l.contains(name))
-    {
-        out.push(lines[start].to_owned());
-        for line in &lines[start + 1..] {
-            if line.starts_with("---- ") || line.starts_with("failures:") || out.len() >= 60 {
-                break;
-            }
-            out.push((*line).to_owned());
-        }
-    }
-    while out.last().is_some_and(|l| l.trim().is_empty()) {
-        out.pop();
-    }
-    out
 }
 
 /// A run that stopped early has `3/9 tests run`.
@@ -183,13 +164,6 @@ pub fn nextest_ran_all(log: &str) -> bool {
         .and_then(|rest| rest.split_once(']'))
         .and_then(|(_, rest)| rest.split_whitespace().next())
         .is_some_and(|count| count.parse::<u64>().is_ok())
-}
-
-fn is_result_line(line: &str) -> bool {
-    line.trim_start().split_once(" [").is_some_and(|(word, _)| {
-        word == "Summary"
-            || (!word.is_empty() && word.chars().all(|c| c.is_ascii_uppercase() || c == '-'))
-    })
 }
 
 pub fn not_compiled(log: &str) -> Vec<String> {
