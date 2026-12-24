@@ -1083,3 +1083,28 @@ fn each_copy_of_a_large_group_has_room_for_its_facts() {
         }
     }
 }
+
+#[test]
+fn two_quick_clicks_on_fields_that_count_keep_both_choices() {
+    let mut cx = TestAppContext::single();
+    let mut fake = panel();
+    if let Some(health) = fake.health.as_mut() {
+        health.fields = vec![DetailField::Cover];
+    }
+    let saved = fake.health_fields.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    update(&view, vcx, |v, _, cx| {
+        v.toggle_health_field(DetailField::Publisher, cx);
+        v.toggle_health_field(DetailField::Published, cx);
+    });
+    settle(vcx);
+    assert_eq!(
+        saved.lock().unwrap().last(),
+        Some(&vec![
+            DetailField::Cover,
+            DetailField::Publisher,
+            DetailField::Published
+        ])
+    );
+}

@@ -288,6 +288,7 @@ pub struct Fake {
     pub merge_plan: Option<ryn_api::health::MergePlan>,
     pub health_merges: Shared<ryn_api::health::BookMerge>,
     pub health_fixes: Shared<Vec<ryn_api::health::FixChange>>,
+    pub health_fields: Shared<Vec<ryn_api::health::DetailField>>,
     pub findings: Vec<ryn_api::health::Findings>,
     pub ignored: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
     pub shown_again: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
@@ -450,6 +451,7 @@ impl Fake {
             merge_plan: None,
             health_merges: Arc::default(),
             health_fixes: Arc::default(),
+            health_fields: Arc::default(),
             findings: Vec::new(),
             taller_cover: None,
             taller_cover_asked: Arc::default(),
@@ -1594,6 +1596,10 @@ impl ryn_api::PartialBackend for Fake {
         };
         list.lock().unwrap().push((book, check));
         Ok(())
+    }
+    fn set_health_fields(&self, fields: &[ryn_api::health::DetailField]) -> ApiResult<()> {
+        self.health_fields.lock().unwrap().push(fields.to_vec());
+        self.saves()
     }
     fn set_not_duplicates(&self, _: &LibraryId, _: &[BookId]) -> ApiResult<()> {
         Ok(())

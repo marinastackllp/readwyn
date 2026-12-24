@@ -1,7 +1,9 @@
 pub mod actions;
 pub mod fetch;
+mod fields;
 mod panel;
 
+pub use fields::{FieldsSaved, SaveFieldsRequest};
 pub use panel::{AddReviewStep, fix_label, spelling_count};
 
 use std::collections::BTreeSet;
@@ -38,6 +40,7 @@ pub struct HealthState {
     pub(crate) findings_asked: Asks,
     pub show_ignored: bool,
     pub undo: Option<PendingNotDuplicates>,
+    fields_save: Option<fields::FieldsSave>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -193,8 +196,10 @@ impl HealthState {
         let (mut asked, mut findings_asked) = (self.asked, self.findings_asked);
         asked.end_all();
         findings_asked.end_all();
+        let fields_save = self.fields_save.take();
         *self = HealthState::default();
         self.tab = tab;
+        self.fields_save = fields_save;
         self.asked = asked;
         self.findings_asked = findings_asked;
     }
@@ -285,11 +290,6 @@ impl HealthState {
         false
     }
 
-    pub fn toggled_fields(&self, field: DetailField) -> Option<Vec<DetailField>> {
-        let health = self.health.as_ref()?;
-        Some(toggle_field(&health.fields, field))
-    }
-
     pub fn begin_check_files(&mut self) {
         self.checking_files = true;
     }
@@ -354,6 +354,7 @@ impl ViewState {
     pub fn apply_health(&mut self, asked: &HealthRequest, health: LibraryHealth) -> Option<bool> {
         if !self.health.asked.is_latest(asked.seq)
             || self.library.current.as_ref() != Some(&asked.library)
+            || self.saves_health_fields()
         {
             return None;
         }

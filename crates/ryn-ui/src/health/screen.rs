@@ -3,8 +3,8 @@ use ryn_api::health::{
     MatchStrength,
 };
 use ryn_view::health::{
-    self as view, AddReviewStep, FixSheet, HealthChanged, HealthSheet, HealthTab, MergeSheet,
-    TallerCover,
+    self as view, AddReviewStep, FieldsSaved, FixSheet, HealthChanged, HealthSheet, HealthTab,
+    MergeSheet, SaveFieldsRequest, TallerCover,
 };
 
 use crate::window::prelude::*;
@@ -292,14 +292,23 @@ impl LibraryWindow {
     }
 
     pub fn toggle_health_field(&mut self, field: DetailField, cx: &mut Context<Self>) {
-        let Some(fields) = self.state.health.toggled_fields(field) else {
-            return;
-        };
-        self.call(
+        if let Some(request) = self.state.toggle_health_field(field) {
+            self.save_health_fields(request, cx);
+        }
+        cx.notify();
+    }
+
+    fn save_health_fields(&mut self, request: SaveFieldsRequest, cx: &mut Context<Self>) {
+        let asked = request.clone();
+        self.call_result(
             None,
             cx,
-            move |backend| ryn_view::health::actions::toggle_health_field(backend, &fields),
-            |view, (), cx| view.load_health(cx),
+            move |backend| ryn_view::health::actions::save_health_fields(backend, &request),
+            move |view, reply, cx| match view.state.apply_health_fields_saved(&asked, reply) {
+                FieldsSaved::Save(next) => view.save_health_fields(next, cx),
+                FieldsSaved::LoadHealth => view.load_health(cx),
+                FieldsSaved::Stale => {}
+            },
         );
     }
 
