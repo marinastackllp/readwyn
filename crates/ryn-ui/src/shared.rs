@@ -4,6 +4,7 @@ use gpui::{App, AppContext, Entity, EventEmitter, Global};
 use ryn_api::{Appearance, Backend, Connection, DeviceInfo, LibraryId, ReaderSettings};
 use ryn_view::reader::source::{DeletedHighlight, UndoHighlight};
 use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
+use ryn_view::settings::actions::AppearanceStore;
 use ryn_view::store_order::StoreOrder;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,6 +97,15 @@ impl Global for StoreOrders {}
 
 pub fn store_orders(cx: &mut App) -> &StoreOrders {
     cx.default_global::<StoreOrders>()
+}
+
+#[derive(Default)]
+struct AppAppearance(AppearanceStore);
+
+impl Global for AppAppearance {}
+
+pub fn appearance_store(cx: &mut App) -> AppearanceStore {
+    cx.default_global::<AppAppearance>().0.clone()
 }
 
 struct AppBackend(Arc<dyn Backend>);

@@ -539,10 +539,8 @@ impl PartialBackend for HeldSettings {
     }
 }
 
-#[test]
-fn settings_that_do_not_read_show_no_first_run_and_stay() {
-    let mut cx = TestAppContext::single();
-    let of_the_user = Appearance {
+fn choices_of_the_user() -> Appearance {
+    Appearance {
         accent: Accent::Mint,
         accessibility: Accessibility {
             larger_text: LargerText::Percent150,
@@ -550,18 +548,32 @@ fn settings_that_do_not_read_show_no_first_run_and_stay() {
             ..Accessibility::default()
         },
         ..Appearance::default()
-    };
-    let backend = std::sync::Arc::new(HeldSettings {
+    }
+}
+
+fn held_settings(of_the_user: Appearance) -> std::sync::Arc<HeldSettings> {
+    std::sync::Arc::new(HeldSettings {
         read: Default::default(),
         stored: std::sync::Mutex::new(of_the_user),
-    });
-    let of_the_app = backend.clone();
+    })
+}
+
+fn start_app(cx: &mut TestAppContext, backend: std::sync::Arc<HeldSettings>) {
     cx.update(|cx| {
         ryn_ui::install(cx);
-        let stored = ryn_view::settings::actions::stored_appearance(of_the_app.as_ref());
+        let stored = ryn_ui::shared::appearance_store(cx).read(backend.as_ref());
         ryn_ui::theme::apply(stored, cx);
-        ryn_ui::shared::set_backend(of_the_app.clone(), cx);
+        ryn_ui::shared::set_backend(backend, cx);
     });
+}
+
+#[test]
+fn settings_that_do_not_read_show_no_first_run_and_stay() {
+    let mut cx = TestAppContext::single();
+    let of_the_user = choices_of_the_user();
+    let backend = held_settings(of_the_user);
+    start_app(&mut cx, backend.clone());
+    let of_the_app = backend.clone();
     let (view, vcx) = cx.add_window_view(move |window, cx| {
         let mut view = LibraryWindow::new(of_the_app, window, cx);
         view.start_first_run(cx);
@@ -577,6 +589,34 @@ fn settings_that_do_not_read_show_no_first_run_and_stay() {
         ryn_ui::a11y::change(cx, |a| a.shapes = Some(true))
     });
     settle(vcx);
+    let mut expected = of_the_user;
+    expected.accessibility.shapes = Some(true);
+    assert_eq!(*backend.stored.lock().unwrap(), expected);
+}
+
+#[test]
+fn settings_that_do_not_read_stay_while_another_app_of_the_process_stores_its_own() {
+    let mut cx = TestAppContext::single();
+    let of_the_user = choices_of_the_user();
+    let backend = held_settings(of_the_user);
+    start_app(&mut cx, backend.clone());
+
+    let mut other = TestAppContext::single();
+    let of_the_other = std::sync::Arc::new(HeldSettings {
+        read: true.into(),
+        stored: Default::default(),
+    });
+    other.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+        ryn_ui::shared::set_backend(of_the_other.clone(), cx);
+        ryn_ui::a11y::change(cx, |a| a.introduced = true);
+    });
+    other.run_until_parked();
+    assert!(of_the_other.stored.lock().unwrap().accessibility.introduced);
+
+    cx.update(|cx| ryn_ui::a11y::change(cx, |a| a.shapes = Some(true)));
+    cx.run_until_parked();
     let mut expected = of_the_user;
     expected.accessibility.shapes = Some(true);
     assert_eq!(*backend.stored.lock().unwrap(), expected);
