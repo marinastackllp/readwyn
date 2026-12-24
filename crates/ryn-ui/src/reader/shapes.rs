@@ -47,6 +47,7 @@ impl ShapeKey {
 pub struct Shapes {
     lines: HashMap<ShapeKey, (ShapedLine, u64)>,
     generation: u64,
+    fonts: u64,
 }
 
 impl Shapes {
@@ -57,6 +58,11 @@ impl Shapes {
         run: TextRun,
         window: &Window,
     ) -> ShapedLine {
+        let fonts = crate::languages::fonts::generation();
+        if self.fonts != fonts {
+            self.fonts = fonts;
+            self.lines.clear();
+        }
         let key = ShapeKey::new(&text, size, &run);
         let generation = self.generation;
         let entry = self.lines.entry(key).or_insert_with(|| {

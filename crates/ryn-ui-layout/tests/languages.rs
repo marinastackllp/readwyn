@@ -1,15 +1,26 @@
 mod common;
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{TestAppContext, px, size};
+use gpui::{SharedString, TestAppContext, TextRun, VisualTestContext, font, px, rgb, size};
 use ryn_api::*;
+use ryn_ui::languages::fonts;
+use ryn_ui::reader::shapes::Shapes;
 use ryn_ui::settings::SettingsWindow;
+use ryn_view::languages::LanguagesState;
 use ryn_view::settings::state::Tab;
 
-fn in_english_for_tamil() {
+/// The tests of this binary share the fonts of the scripts of the process.
+static TURN: Mutex<()> = Mutex::new(());
+
+fn turn() -> MutexGuard<'static, ()> {
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn in_english_for_tamil() -> MutexGuard<'static, ()> {
+    let turn = turn();
     ryn_text::set_language(ryn_text::Decision {
         language: "en".to_owned(),
         wanted: "ta".to_owned(),
@@ -18,6 +29,7 @@ fn in_english_for_tamil() {
     ryn_ui::languages::system_fonts::assume(
         Script::ALL.into_iter().map(|s| (s, font(s))).collect(),
     );
+    turn
 }
 
 fn script_fonts(ready: bool) -> Vec<ScriptFont> {
@@ -37,7 +49,7 @@ fn script_fonts(ready: bool) -> Vec<ScriptFont> {
 
 #[test]
 fn the_first_run_shows_the_offer_of_the_language_of_the_system() {
-    in_english_for_tamil();
+    let _turn = in_english_for_tamil();
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(vec![]);
     fake.script_fonts = script_fonts(false);
@@ -56,7 +68,7 @@ fn the_first_run_shows_the_offer_of_the_language_of_the_system() {
 
 #[test]
 fn the_restart_of_the_offer_asks_first_while_an_import_runs() {
-    in_english_for_tamil();
+    let _turn = in_english_for_tamil();
     let mut cx = TestAppContext::single();
     let mut fake = victorian_shelf();
     fake.script_fonts = script_fonts(true);
@@ -124,7 +136,7 @@ impl PartialBackend for KoreanFont {
 
 #[test]
 fn the_arrow_keys_choose_the_font_of_a_script() {
-    in_english_for_tamil();
+    let _turn = in_english_for_tamil();
     let mut cx = TestAppContext::single();
     cx.update(|cx| {
         ryn_ui::install(cx);
@@ -148,4 +160,36 @@ fn the_arrow_keys_choose_the_font_of_a_script() {
         let now = Some((Role::RadioButton, name.to_owned()));
         assert_eq!(focused(vcx), now, "{key}");
     }
+}
+
+fn shape(shapes: &mut Shapes, text: &str, vcx: &mut VisualTestContext) {
+    let text = SharedString::from(text.to_owned());
+    let run = TextRun {
+        len: text.len(),
+        font: font("Literata"),
+        color: rgb(0x222222).into(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    vcx.update(|window, _| shapes.shape(text, px(19.), run, window));
+}
+
+#[test]
+fn a_new_font_of_a_script_ends_the_shapes_of_the_fonts_before_it() {
+    let _turn = turn();
+    let mut cx = TestAppContext::single();
+    let vcx = cx.add_empty_window();
+    let mut shapes = Shapes::default();
+    shape(&mut shapes, "日", vcx);
+    assert_eq!(shapes.len(), 1);
+    let mut languages = LanguagesState::default();
+    languages.set_system_fonts(vec![(Script::Japanese, Some("IPAexGothic".into()))]);
+    vcx.update(|_, cx| fonts::apply(&languages, Arc::new(Fake::new(vec![])), cx));
+    shape(&mut shapes, "本", vcx);
+    assert_eq!(
+        shapes.len(),
+        1,
+        "a shape with the old fonts is still in use"
+    );
 }
