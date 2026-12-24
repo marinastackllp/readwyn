@@ -124,3 +124,32 @@ fn the_part_of_speech_is_in_tracked_capitals() {
     assert_eq!(POS_STYLE.line_height, 16.0);
     assert_eq!(POS_STYLE.weight, 600.0);
 }
+
+#[test]
+fn a_phrase_shows_the_label_of_all_its_numbered_senses() {
+    let sense = |number, text: &str| Sense {
+        number: Some(number),
+        text: text.into(),
+        ..Sense::default()
+    };
+    let phrase = Phrase {
+        term: "blow someone away".into(),
+        parts: vec![PartOfSpeech {
+            name: "phrasal verbs".into(),
+            label: Some("informal".into()),
+            senses: vec![
+                sense(1, "kill someone using a firearm."),
+                sense(2, "impress someone greatly."),
+            ],
+        }],
+        ..Phrase::default()
+    };
+    let pieces = phrase_pieces(&phrase);
+    let line: String = pieces.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(
+        line,
+        "blow someone away informal 1 kill someone using a firearm. 2 impress someone greatly."
+    );
+    let label = pieces.iter().find(|(_, text)| text.contains("informal"));
+    assert_eq!(label.map(|(piece, _)| *piece), Some(Piece::Label));
+}
