@@ -131,6 +131,7 @@ settings-library3d-moving = Moverse
 settings-library3d-materials = Materiales
 settings-library3d-changes-apply-right-away = Los cambios se aplican al instante.
 settings-library3d-remove = Quitar…
+settings-library3d-ask-first = Preguntar antes
 settings-library3d-stop = Detener
 settings-library3d-automatic-chooses-space-from-number = Automático elige el espacio según el número de libros. Puedes elegir un espacio más grande, no uno más pequeño: cada libro siempre tiene su lugar.
 
@@ -443,6 +444,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = La madera, el yeso y los muebles de tus bibliotecas 3D. Una biblioteca más grande solo descarga lo que agrega.
 settings-state-not-downloaded-3d-library-asks = No descargados. La biblioteca 3D pregunta cuando la abres.
+settings-state-not-downloaded-3d-library-downloads = No descargados. La biblioteca 3D descarga los materiales cuando la abres.
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

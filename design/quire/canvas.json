@@ -2985,6 +2985,16 @@
    "is_interactive": true,
    "page": "library3d"
   },
+  "Settings3dMaterialsAgreed.dc.html": {
+   "x": 5440,
+   "y": 2760,
+   "w": 1280,
+   "h": 900,
+   "title": "Settings · 3D library, the materials download at the next visit",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
   "FocusRing.dc.html": {
    "x": 3040,
    "y": 0,
@@ -4637,6 +4647,7 @@
   "Library3dDownloading.dc.html",
   "Settings3dDownloading.dc.html",
   "Settings3dNoMaterials.dc.html",
+  "Settings3dMaterialsAgreed.dc.html",
   "SettingsReaderApps.dc.html",
   "SettingsReaderAppsOff.dc.html",
   "SettingsReaderAppsThisMac.dc.html",

@@ -131,6 +131,7 @@ settings-library3d-moving = 이동
 settings-library3d-materials = 재질
 settings-library3d-changes-apply-right-away = 변경 사항이 즉시 적용됩니다.
 settings-library3d-remove = 제거…
+settings-library3d-ask-first = 먼저 묻기
 settings-library3d-stop = 중단
 settings-library3d-automatic-chooses-space-from-number = 자동을 선택하면 책 수에 따라 공간이 정해집니다. 더 큰 공간은 선택할 수 있지만 더 작은 공간은 선택할 수 없습니다: 모든 책에는 항상 자리가 있습니다.
 
@@ -441,6 +442,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = 3D 서재의 목재, 석고 및 가구입니다. 더 큰 서재는 추가되는 부분만 다운로드합니다.
 settings-state-not-downloaded-3d-library-asks = 다운로드되지 않았습니다. 3D 서재를 열 때 묻습니다.
+settings-state-not-downloaded-3d-library-downloads = 다운로드되지 않았습니다. 3D 서재를 열면 재질을 다운로드합니다.
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

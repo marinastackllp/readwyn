@@ -1622,6 +1622,7 @@ pub enum MaterialsLine {
     Kept(String),
     Progress(f32, String),
     None(String),
+    Agreed(String),
     Error(String),
 }
 
@@ -1656,6 +1657,11 @@ pub fn materials_line(m: &ryn_api::Library3dMaterials) -> MaterialsLine {
                 "settings-state-size-here",
                 size = size_label(m.kept)
             ))
+        }
+        DictionaryState::NotDownloaded | DictionaryState::Ready if m.accepted => {
+            MaterialsLine::Agreed(
+                ryn_text::text!("settings-state-not-downloaded-3d-library-downloads").to_owned(),
+            )
         }
         DictionaryState::NotDownloaded | DictionaryState::Ready => MaterialsLine::None(
             ryn_text::text!("settings-state-not-downloaded-3d-library-asks").to_owned(),

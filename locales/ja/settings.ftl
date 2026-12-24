@@ -131,6 +131,7 @@ settings-library3d-moving = 移動
 settings-library3d-materials = 素材
 settings-library3d-changes-apply-right-away = 変更はすぐに適用されます。
 settings-library3d-remove = 削除…
+settings-library3d-ask-first = 先に確認する
 settings-library3d-stop = 停止
 settings-library3d-automatic-chooses-space-from-number = 「自動」では、本の数に合わせてスペースを選びます。大きいスペースは選べますが、小さいスペースは選べません。どの本にも必ず置き場所があるためです。
 
@@ -441,6 +442,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = 3Dライブラリの木材、しっくい、家具です。より大きいライブラリでは、追加分だけをダウンロードします。
 settings-state-not-downloaded-3d-library-asks = ダウンロードされていません。3Dライブラリを開いたときに、ダウンロードするかどうか確認します。
+settings-state-not-downloaded-3d-library-downloads = ダウンロードされていません。3Dライブラリを開いたときに、素材をダウンロードします。
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

@@ -6,8 +6,8 @@ use ryn_library3d::Tier;
 use ryn_view::library3d::state;
 use ryn_view::settings::actions as settings_actions;
 use ryn_view::settings::state::{
-    Confirm, MaterialsLine, look_speed_note, materials_line, materials_note, moving_note,
-    tier_items,
+    Confirm, ConfirmCall, MaterialsLine, look_speed_note, materials_line, materials_note,
+    moving_note, tier_items,
 };
 
 use super::{
@@ -143,6 +143,28 @@ impl SettingsWindow {
                     })),
                 ),
             MaterialsLine::None(text) => div().child(text),
+            MaterialsLine::Agreed(text) => div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .child(div().min_w_0().child(text))
+                .child(
+                    small_button(
+                        "materials-ask-first",
+                        Kind::Normal,
+                        ryn_text::text!("settings-library3d-ask-first"),
+                    )
+                    .build(t)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.change(
+                            cx,
+                            |backend| {
+                                settings_actions::confirmed(backend, &ConfirmCall::RemoveMaterials)
+                            },
+                            |view, done, cx| view.run_reload(done.reload(), cx),
+                        );
+                    })),
+                ),
             MaterialsLine::Error(text) => div()
                 .flex()
                 .items_center()
