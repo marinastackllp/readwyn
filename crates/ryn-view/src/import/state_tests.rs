@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use ryn_api::{ApiError, BookRow, Format, JobId, JobKind, JobState, LinkState, Timestamp};
+use ryn_api::{
+    ApiError, BookRow, Format, JobId, JobKind, JobState, LinkState, PendingChanges, Timestamp,
+};
 
 use super::*;
 
@@ -506,7 +508,10 @@ fn the_pending_changes_keep_their_peak_until_the_queue_is_empty() {
         ..PendingChanges::default()
     };
     let pending = |books| JobsFound {
-        pending: Some(waiting(books)),
+        pending: Some(library::QueueFound {
+            changes: waiting(books),
+            away: false,
+        }),
         ..JobsFound::default()
     };
 

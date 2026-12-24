@@ -2052,6 +2052,7 @@ fn the_changes_wait_while_the_other_device_is_away() {
         bookmarks: 0,
         words: 0,
     };
+    state.library.extras.pending_waits = true;
     assert_eq!(
         card_sections(&state),
         vec![CardSection::Waiting {

@@ -5,6 +5,7 @@ use ryn_api::{
     Filter, LibraryId, LibraryInfo, NotebookCounts, ReadingStatus, ServiceInfo,
 };
 
+use crate::library::QueueFound;
 use crate::library::state::{LibraryBooksRequest, RefreshRequest};
 use crate::reader::place::BookClose;
 
@@ -23,6 +24,15 @@ pub fn reload_libraries(backend: &dyn Backend) -> ApiResult<LibrariesReply> {
         libraries: backend.libraries()?,
         services: backend.services(),
         device_options: backend.device_options(),
+    })
+}
+
+/// The caller reads the connection first: a flush that ends between the two reads leaves no old
+/// count.
+pub fn read_queue(backend: &dyn Backend, connection: &Connection) -> Option<QueueFound> {
+    Some(QueueFound {
+        changes: backend.pending_changes().ok()?,
+        away: connection.is_unreachable(),
     })
 }
 

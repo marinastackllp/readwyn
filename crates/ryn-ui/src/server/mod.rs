@@ -300,9 +300,10 @@ impl LibraryWindow {
             Some(ryn_text::text!("server-connecting")),
             cx,
             ryn_view::server::actions::try_again,
-            |view, connection, cx| {
-                view.state.apply_try_again(&connection);
+            |view, tried, cx| {
+                let connection = view.state.apply_try_again(tried);
                 view.set_connection(connection, cx);
+                cx.notify();
             },
         );
     }

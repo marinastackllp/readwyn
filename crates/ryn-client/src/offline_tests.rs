@@ -592,3 +592,22 @@ fn a_kept_book_that_cannot_be_deleted_gives_the_fault_and_stays_in_the_list() {
     assert!(offline.books(&library()).is_empty());
     forget().unwrap();
 }
+
+#[test]
+fn the_count_of_the_waiting_changes_goes_down_with_each_sent_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
+    let changes = ["ash", "birch", "cedar", "elm", "fir"].map(word);
+    offline.push_all(&changes).unwrap();
+    let waiting = Mutex::new(Vec::new());
+
+    offline
+        .flush_with(&|_, _, _| {
+            waiting.lock().unwrap().push(offline.pending().total());
+            Ok(None)
+        })
+        .unwrap();
+
+    assert_eq!(*waiting.lock().unwrap(), [5, 4, 3, 2, 1]);
+    assert_eq!(offline.pending().total(), 0);
+}

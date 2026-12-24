@@ -29,6 +29,8 @@ pub struct LibraryExtras {
     pub jobs: Vec<Job>,
     pub pending: PendingChanges,
     pub pending_peak: u32,
+    /// Of the same read as `pending`: the connection of the window can be older or newer.
+    pub pending_waits: bool,
     pub only_offline: bool,
     pub this_mac_libraries: Option<usize>,
     pub library_offline: HashMap<LibraryId, u32>,
@@ -859,6 +861,25 @@ pub fn job_message(job: &Job, library: &str) -> (String, bool) {
         (JobKind::FetchDetails, JobState::Stopped) => plain(text!("library-details-stopped")),
         (JobKind::FetchDetails, _) => plain(text!("library-details-ended")),
         (JobKind::Other, _) => (job.message.clone().unwrap_or_default(), false),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct QueueFound {
+    pub changes: PendingChanges,
+    pub away: bool,
+}
+
+impl LibraryExtras {
+    pub fn apply_queue(&mut self, found: QueueFound) -> bool {
+        let peak = pending_peak(self.pending_peak, &found.changes);
+        let same = found.changes == self.pending
+            && peak == self.pending_peak
+            && found.away == self.pending_waits;
+        self.pending = found.changes;
+        self.pending_peak = peak;
+        self.pending_waits = found.away;
+        !same
     }
 }
 

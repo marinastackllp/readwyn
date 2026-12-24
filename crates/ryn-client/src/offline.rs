@@ -151,6 +151,20 @@ fn append_lines(file: &Path, mut lines: Vec<u8>) -> std::io::Result<()> {
     written
 }
 
+fn first_unsent(lines: &[String], sent_file: &Path) -> usize {
+    let last_sent = fs::read_to_string(sent_file).ok();
+    last_sent
+        .and_then(|sent| {
+            let sent = Some(sent.trim().to_owned());
+            lines.iter().position(|line| mark_of(line) == sent)
+        })
+        .map_or(0, |at| at + 1)
+}
+
+fn mark_of(line: &str) -> Option<String> {
+    serde_json::from_str::<Mark>(line).ok().map(|mark| mark.n)
+}
+
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
@@ -735,6 +749,16 @@ impl Offline {
         Ok(changes_of(&lines))
     }
 
+    /// Without the sent changes that a flush did not remove from the queue yet.
+    fn read_waiting(&self) -> ApiResult<Vec<Queued>> {
+        let (Some(file), Some(sent_file)) = (self.queue_file(), self.sent_file()) else {
+            return Ok(Vec::new());
+        };
+        let _guard = self.hold_queue(&file);
+        let lines = Self::lines(&file, !self.app_folder_gone())?;
+        Ok(changes_of(&lines[first_unsent(&lines, &sent_file)..]))
+    }
+
     pub fn pending(&self) -> PendingChanges {
         self.read_pending().unwrap_or_default()
     }
@@ -746,7 +770,7 @@ impl Offline {
         let mut bookmarks = HashSet::new();
         let mut new_marks = HashSet::new();
         let mut words = HashSet::new();
-        for change in self.read_queued()? {
+        for change in self.read_waiting()? {
             match change {
                 Queued::Position { library, book, .. }
                 | Queued::Progress { library, book, .. }
@@ -1285,16 +1309,10 @@ impl Offline {
             if lines.is_empty() {
                 break;
             }
-            let marks: Vec<Option<String>> = lines
-                .iter()
-                .map(|line| serde_json::from_str::<Mark>(line).ok().map(|m| m.n))
-                .collect();
-            let last_sent = fs::read_to_string(&sent_file).ok();
-            let start = last_sent
-                .and_then(|n| marks.iter().position(|m| m.as_deref() == Some(n.trim())))
-                .map_or(0, |at| at + 1);
+            let start = first_unsent(&lines, &sent_file);
             let mut dropped = 0;
-            for (at, (line, mark)) in lines.iter().zip(&marks).enumerate().skip(start) {
+            for (at, line) in lines.iter().enumerate().skip(start) {
+                let mark = mark_of(line);
                 let change: Option<Queued> = serde_json::from_str(line).ok();
                 // An object that does not read is a change of a newer version of the app: it stays,
                 // and the changes after it wait in order. A line that is no JSON is a part that a
@@ -1352,6 +1370,7 @@ impl Offline {
                 // A status that goes again after later changes is wrong, so each sent mark is
                 // written. Without a sync, the write survives a stop of the app and stays fast.
                 if let Some(mark) = mark {
+                    let _guard = self.hold_queue(&file);
                     let _ = fs::write(&sent_file, mark);
                 }
                 if at + 1 - dropped >= BATCH {

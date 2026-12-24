@@ -5,6 +5,7 @@ use ryn_api::{
     RefusedBook, ServerStatus, ShowRequest, Timestamp,
 };
 
+use crate::library::QueueFound;
 use crate::state::ViewState;
 use crate::sync::{DeviceOptionsApplied, EreadersChanged, EreadersReloaded};
 
@@ -97,6 +98,13 @@ pub struct ServerPoll {
     pub gone: Option<LibraryId>,
     pub refused: Vec<RefusedBook>,
     pub dictionaries: Option<Vec<String>>,
+    pub pending: Option<QueueFound>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TriedAgain {
+    pub connection: Connection,
+    pub pending: Option<QueueFound>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -314,6 +322,7 @@ impl ViewState {
             gone,
             refused,
             dictionaries,
+            pending,
         } = poll;
         let waits = open || self.notices.pending > 0;
         let version = match version {
@@ -342,13 +351,15 @@ impl ViewState {
         });
         let status_changed = self.server.apply_polled_status(status);
         let macs_changed = self.server.apply_polled_macs(macs.unwrap_or_default());
+        let pending_changed =
+            pending.is_some_and(|pending| self.library.extras.apply_queue(pending));
         PollFollowUp {
             version,
             connection,
             show,
             load_words: dictionaries
                 .is_some_and(|ready| self.notebook.apply_polled_dictionaries(ready)),
-            redraw: status_changed || macs_changed,
+            redraw: status_changed || macs_changed || pending_changed,
         }
     }
 
@@ -415,13 +426,21 @@ impl ViewState {
             .map(str::to_owned)
     }
 
-    pub fn apply_try_again(&mut self, connection: &Connection) {
+    pub fn apply_try_again(&mut self, tried: TriedAgain) -> Connection {
+        let TriedAgain {
+            connection,
+            pending,
+        } = tried;
+        if let Some(pending) = pending {
+            self.library.extras.apply_queue(pending);
+        }
         if connection.is_unreachable() {
             self.notices.error(ryn_text::text!(
                 "server-cant-reach",
                 name = connection.name.as_str()
             ));
         }
+        connection
     }
 
     pub fn apply_pair_answer(&mut self, answer: ApiResult<()>) {
