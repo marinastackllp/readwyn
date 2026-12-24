@@ -3,7 +3,7 @@ use ryn_host::library_volume::volume_of;
 use ryn_text::text;
 use std::fs;
 
-use ryn_api::{ApiError, ApiResult, LibraryId, LibraryInfo, LibraryStats};
+use ryn_api::{ApiError, ApiResult, LibraryId, LibraryInfo, LibraryStats, library_name_key};
 
 use crate::config::Registry;
 use crate::{Core, store_error};
@@ -173,16 +173,12 @@ pub(crate) fn check_name_free(
     name: &str,
     renamed: Option<&LibraryId>,
 ) -> ApiResult<()> {
-    let key = |text: &str| -> String {
-        use unicode_normalization::UnicodeNormalization as _;
-        text.trim().nfc().collect::<String>().to_lowercase()
-    };
-    let wanted = key(name);
+    let wanted = library_name_key(name);
     match registry
         .libraries
         .iter()
         .filter(|l| Some(&l.id) != renamed)
-        .find(|l| key(&l.name) == wanted)
+        .find(|l| library_name_key(&l.name) == wanted)
     {
         Some(other) => Err(ApiError::invalid(text!(
             "core-library-exists",

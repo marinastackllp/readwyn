@@ -7405,7 +7405,6 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
- "unicode-normalization",
  "uuid",
  "zip 8.6.0",
 ]

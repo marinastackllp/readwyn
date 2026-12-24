@@ -305,6 +305,14 @@ fn the_library_option_chooses_the_library_by_name_or_id() {
 }
 
 #[test]
+fn the_library_option_finds_a_name_in_the_other_form_of_an_accented_letter() {
+    let home = Home::new();
+    home.run(&["library", "create", "B\u{fc}cher"]).json();
+    let books = home.run(&["books", "--library", "Bu\u{308}cher"]);
+    assert_eq!(books.code, 0, "{}", books.error());
+}
+
+#[test]
 fn the_progress_of_a_book_is_recorded() {
     let home = Home::new();
     let id = home.add(&moby()).to_string();
