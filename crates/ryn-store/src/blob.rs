@@ -227,7 +227,7 @@ impl BlobStore {
     pub fn delete(&self, blob: &BlobRef) -> Result<bool, StoreError> {
         self.check_not_linked()?;
         let path = self.path(blob);
-        match fs::remove_file(&path) {
+        match ryn_api::fs_retry::remove_file(&path) {
             Ok(()) => Ok(true),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
             Err(e) => Err(StoreError::io(&path, e)),
@@ -263,7 +263,7 @@ impl TempFile {
 impl Drop for TempFile {
     fn drop(&mut self) {
         if !self.keep {
-            let _ = fs::remove_file(&self.path);
+            let _ = ryn_api::fs_retry::remove_file(&self.path);
         }
     }
 }

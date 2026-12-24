@@ -104,10 +104,12 @@ fn back_up(data_dir: &Path, backup: &Path) -> Result<(), StoreError> {
             let mark = staged.join(RUNNING);
             ryn_api::fs_temp::replace(&mark, b"").map_err(|e| StoreError::io(&mark, e))
         })
-        .and_then(|()| fs::rename(&staged, backup).map_err(|e| StoreError::io(backup, e)))
+        .and_then(|()| {
+            ryn_api::fs_retry::rename(&staged, backup).map_err(|e| StoreError::io(backup, e))
+        })
         .and_then(|()| sync_dir(backups));
     if made.is_err() {
-        let _ = fs::remove_dir_all(&staged);
+        let _ = ryn_api::fs_retry::remove_dir_all(&staged);
     }
     made
 }

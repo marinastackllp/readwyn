@@ -289,3 +289,12 @@ fn a_backup_that_fails_leaves_the_library_as_it_was() {
     assert_eq!(library.log(), before);
     assert_eq!(cache::schema_of(&library.cache).unwrap(), Some(37));
 }
+
+#[test]
+fn an_upgrade_waits_for_another_program_that_holds_the_backup() {
+    let library = Library::new(EARLY, &[book(1), rated(1, "8")]).with_schema(38);
+    let backup = library.backups.join("Novels");
+    let hold = ryn_api::fs_retry::test_holds::hold(&backup, 2);
+    assert_eq!(library.upgrade().as_deref(), Some(backup.as_path()));
+    assert!(hold.has_ended());
+}

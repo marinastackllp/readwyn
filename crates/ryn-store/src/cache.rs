@@ -2264,7 +2264,7 @@ pub(crate) fn schema_of(path: &Path) -> Result<Option<i64>, StoreError> {
 
 pub(crate) fn remove_cache_files(path: &Path) -> Result<(), StoreError> {
     for file in cache_files(path) {
-        match std::fs::remove_file(&file) {
+        match ryn_api::fs_retry::remove_file(&file) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(StoreError::io(&file, e)),

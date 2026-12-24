@@ -660,7 +660,8 @@ impl Store {
         ryn_api::fs_temp::replace(&commit_file, &json)
             .map_err(|e| StoreError::io(&commit_file, e))?;
         for (temp, segment) in rewritten {
-            fs::rename(&temp, &segment.path).map_err(|e| StoreError::io(&segment.path, e))?;
+            ryn_api::fs_retry::rename(&temp, &segment.path)
+                .map_err(|e| StoreError::io(&segment.path, e))?;
             sync_dir(
                 segment
                     .path
@@ -679,7 +680,7 @@ impl Store {
 
     pub fn end_compaction(&mut self) -> Result<(), StoreError> {
         let file = self.log_root().join(COMMIT_FILE);
-        match fs::remove_file(&file) {
+        match ryn_api::fs_retry::remove_file(&file) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(StoreError::io(&file, e)),
@@ -737,7 +738,7 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
         })?;
     for (temp, segment) in renames {
         if temp.exists() {
-            fs::rename(&temp, &segment).map_err(|e| StoreError::io(&segment, e))?;
+            ryn_api::fs_retry::rename(&temp, &segment).map_err(|e| StoreError::io(&segment, e))?;
         }
     }
     sync_dir(log_root)?;

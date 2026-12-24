@@ -1,3 +1,5 @@
+use ryn_api::fs_retry::test_holds::hold;
+
 use super::*;
 use crate::StepClock;
 
@@ -419,4 +421,52 @@ fn an_open_finishes_a_compaction_of_a_segment_with_the_name_of_a_sync_tool() {
     )
     .unwrap();
     assert_eq!(store.cache().applied().unwrap(), 1);
+}
+
+#[test]
+fn a_compaction_waits_for_another_program_that_holds_a_segment() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let log = data.join("log");
+    let cache = dir.path().join("cache/index.db");
+    let clock = || -> Arc<dyn Clock> { StepClock::at(1_000_000, 1000) };
+    let mut store = Store::open(&data, &cache, clock(), "owner-1").unwrap();
+    store
+        .append(vec![
+            Event::BookAdded {
+                book: BookId(1),
+                title: "Gone".into(),
+                authors: vec!["Nobody".into()],
+                added_at: Timestamp(10),
+            },
+            Event::BookAdded {
+                book: BookId(2),
+                title: "Kept".into(),
+                authors: vec!["Somebody".into()],
+                added_at: Timestamp(20),
+            },
+            Event::BookRemoved { book: BookId(1) },
+        ])
+        .unwrap();
+    let segment = store.current_segment().to_owned();
+    let held = hold(&segment, 2);
+    assert_eq!(store.compact().unwrap().segments_rewritten, 1);
+    assert!(held.has_ended());
+    let held = hold(&log.join(COMMIT_FILE), 2);
+    store.end_compaction().unwrap();
+    assert!(held.has_ended());
+    assert!(!log.join(COMMIT_FILE).exists());
+    drop(store);
+
+    fs::copy(&segment, log.join(".tmp-99999999-0")).unwrap();
+    let commit = Commit {
+        at: Timestamp(42_000),
+        renames: vec![(".tmp-99999999-0".into(), file_name(&segment))],
+        blobs: Vec::new(),
+    };
+    fs::write(log.join(COMMIT_FILE), serde_json::to_vec(&commit).unwrap()).unwrap();
+    let held = hold(&segment, 2);
+    let mut store = Store::open(&data, &cache, clock(), "owner-1").unwrap();
+    assert!(held.has_ended());
+    assert_eq!(store.take_finished_compaction(), Some(Timestamp(42_000)));
 }
