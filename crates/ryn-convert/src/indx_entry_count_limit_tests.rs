@@ -48,3 +48,18 @@ fn sec_the_reader_of_an_index_stops_at_its_count_of_values() {
     let offsets: Vec<Option<u64>> = index.entries.iter().map(|e| e.tag(1)).collect();
     assert_eq!(offsets, vec![Some(0), Some(1)]);
 }
+
+#[test]
+fn sec_a_table_with_thousands_of_tags_is_refused() {
+    let tags = vec![(1u8, 1u8, 0x01u8); 5_000];
+    let mut records = vec![record0(1, 0, 0, &[], &[])];
+    records.extend(index_records(&tags, &[("", vec![(1u8, vec![7])])], &[]));
+    let data = pdb("I", b"BOOKMOBI", &records);
+    let pdb = Pdb::parse(&data).expect("a Palm database");
+    let section = Section::new(&pdb, 0, pdb.record_count()).expect("a book");
+    let refused = Index::read(&section, 1);
+    assert!(
+        matches!(refused, Err(ConvertError::Corrupt(_))),
+        "{refused:?}"
+    );
+}

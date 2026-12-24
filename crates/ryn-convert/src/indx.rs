@@ -55,6 +55,9 @@ pub fn forward_int(data: &[u8]) -> Option<(u64, usize)> {
     None
 }
 
+/// The work of an index is its entries times its tags. The largest table of `corpus/` has 9.
+const MAX_TAGS: usize = 64;
+
 fn parse_tagx(record: &[u8], at: usize) -> Result<(Vec<Tag>, usize), ConvertError> {
     if record.get(at..at + 4) != Some(b"TAGX") {
         // Not UI text: a detail of the converter, for developers.
@@ -67,6 +70,10 @@ fn parse_tagx(record: &[u8], at: usize) -> Result<(Vec<Tag>, usize), ConvertErro
     let mut tags = Vec::new();
     let mut i = at + 12;
     while i + 4 <= at + length {
+        if tags.len() == MAX_TAGS {
+            // Not UI text: a detail of the converter, for developers.
+            return Err(bad("too many tags"));
+        }
         // Not UI text: a detail of the converter, for developers.
         let b = record.get(i..i + 4).ok_or_else(|| bad("truncated TAGX"))?;
         tags.push(Tag {
