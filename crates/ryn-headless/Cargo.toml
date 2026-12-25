@@ -13,6 +13,7 @@ path = "src/main.rs"
 ryn-api.workspace = true
 ryn-client.workspace = true
 ryn-core.workspace = true
+ryn-formats.workspace = true
 ryn-text.workspace = true
 ryn-server.workspace = true
 ryn-store.workspace = true

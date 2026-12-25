@@ -21,6 +21,7 @@ ryn-text.workspace = true
 ryn-cli.workspace = true
 ryn-client.workspace = true
 ryn-core.workspace = true
+ryn-formats.workspace = true
 ryn-server.workspace = true
 ryn-store.workspace = true
 ryn-ui.workspace = true
