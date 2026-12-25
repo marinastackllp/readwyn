@@ -12,7 +12,7 @@ Edit many books at once when they share a wrong detail: an author written in two
 1. Select the books: see [Select many books and change them at once](@/help/select-many-books-and-change-them-at-once.md).
 2. Click "Edit details…" in the selection bar, or press ⌘E on a Mac, Ctrl+E on Windows and Linux.
 3. Change only the fields that you want to change. A field that you do not change stays as it is in each book.
-4. For "Authors", "Genres", and "Tags", first choose "Replace with", "Add", or "Remove", then type the names.
+4. For "Authors", "Genres", and "Tags", first choose "Replace with", "Add", or "Remove", then type the names. While you type an author, a menu shows the matching authors of the library: press Return or click one to take it. With "Remove", the menu shows only the authors of the selected books.
 5. For a series, type its name in "Series", then tick "Number in order" and set the first number.
 6. Check the line under each changed field. It gives "Was" and the old value, or what the change does to the books, and "Undo".
 7. Click "Save 12 books". The button counts the selected books.

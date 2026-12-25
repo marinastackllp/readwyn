@@ -6,8 +6,8 @@ use ryn_api::{CoverImage, CoverSource, SpineSource};
 use ryn_text::text;
 use ryn_view::edit::actions;
 use ryn_view::edit::{
-    AuthorChoice, AuthorPicked, EditBook, EditForm, Field, NewSpine, SectionItem, identifier_label,
-    identifier_spoken, language_choices,
+    AuthorChoice, AuthorField, AuthorPicked, EditBook, EditForm, Field, NewSpine, SectionItem,
+    identifier_label, identifier_spoken, language_choices,
 };
 
 use super::menus::{named_menu, voice_menu_width};
@@ -27,6 +27,7 @@ mod save;
 mod spine;
 #[path = "sheet_voice.rs"]
 mod voice;
+pub(crate) use names::AuthorMenu;
 use names::{Leaving, Names};
 
 actions!(readwyn_edit, [EditDetails, ChooseCover, PasteCover]);

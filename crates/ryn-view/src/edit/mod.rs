@@ -2,7 +2,7 @@ pub mod actions;
 mod authors;
 mod fields;
 
-pub use authors::AuthorPicked;
+pub use authors::{AuthorField, AuthorPicked};
 pub use fields::{EditTarget, VoiceChoice, VoiceMenu, language_choices};
 
 use std::path::PathBuf;

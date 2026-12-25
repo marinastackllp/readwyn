@@ -5,6 +5,7 @@ use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::edit::Field;
+use ryn_view::many::{ManyField, Mode};
 
 fn window(cx: &mut TestAppContext, fake: Fake) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     open(cx, fake, Appearance::default(), 1280., 1100.)
@@ -219,4 +220,76 @@ fn escape_reaches_the_sheet_of_many_books_after_the_keyboard_removes_a_name() {
     view.read_with(vcx, |v, _| {
         assert!(v.many_form().is_none() || v.discard_open());
     });
+}
+
+fn library_with_kafka() -> Fake {
+    let mut fake = Fake::new(vec![
+        detail(row(1, "Persuasion", &["Jane Austen"])),
+        detail(row(2, "Klara and the Sun", &["Kazuo Ishiguro"])),
+        detail(row(3, "The Trial", &["Franz Kafka"])),
+    ]);
+    fake.facets.authors = [
+        ("Franz Kafka", 4),
+        ("Jane Austen", 1),
+        ("Kazuo Ishiguro", 3),
+    ]
+    .map(|(name, count)| FacetValue {
+        value: name.into(),
+        count,
+    })
+    .into();
+    fake
+}
+
+fn authors_of_many(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<String> {
+    view.read_with(vcx, |v, _| v.many_form().unwrap().authors.names.clone())
+}
+
+#[test]
+fn typing_an_author_of_many_books_opens_the_menu_of_the_library() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = sheet_of_many(&mut cx, library_with_kafka());
+    type_in(vcx, "many-well Authors", "ka");
+    let well = bounds(vcx, "many-well Authors");
+    let menu = vcx
+        .debug_bounds("author-menu")
+        .expect("no menu of the matching authors");
+    assert!(menu.top() >= well.bottom(), "{menu:?} under {well:?}");
+    press(vcx, "enter");
+    assert_eq!(authors_of_many(&view, vcx), ["Franz Kafka"]);
+
+    type_in(vcx, "many-well Authors", "a");
+    press(vcx, "down");
+    press(vcx, "enter");
+    assert_eq!(authors_of_many(&view, vcx), ["Franz Kafka", "a"]);
+
+    type_in(vcx, "many-well Authors", "ka");
+    press(vcx, "escape");
+    press(vcx, "enter");
+    assert!(
+        view.read_with(vcx, |v, _| v.many_form().is_none()),
+        "Escape closes the menu and empties the field, then Return saves"
+    );
+}
+
+#[test]
+fn the_authors_to_remove_from_many_books_are_the_authors_of_these_books() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = sheet_of_many(&mut cx, library_with_kafka());
+    update(&view, vcx, |v, _, cx| {
+        let form = v.many_form_mut().unwrap();
+        form.set_mode(ManyField::Authors, Mode::Remove);
+        v.many_changed(cx);
+    });
+    type_in(vcx, "many-well Authors", "ka");
+    press(vcx, "enter");
+    assert_eq!(authors_of_many(&view, vcx), ["Kazuo Ishiguro"]);
+
+    type_in(vcx, "many-well Authors", "franz");
+    press(vcx, "enter");
+    assert_eq!(
+        authors_of_many(&view, vcx),
+        ["Kazuo Ishiguro"],
+        "no chosen book has this author"
+    );
 }

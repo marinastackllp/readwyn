@@ -4624,6 +4624,26 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "book"
+  },
+  "EditDetailsManyAuthors.dc.html": {
+   "x": 10880,
+   "y": 1880,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · 12 books, the menu of the authors",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "EditDetailsManyAuthorsRemove.dc.html": {
+   "x": 5440,
+   "y": 2380,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · 12 books, the authors to remove",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
   }
  },
  "order": [
@@ -4986,7 +5006,9 @@
   "WelcomeImportStopped.dc.html",
   "LibraryOfflineList.dc.html",
   "EditDetailsNoCover.dc.html",
-  "EditDetailsFetchedIdentifier.dc.html"
+  "EditDetailsFetchedIdentifier.dc.html",
+  "EditDetailsManyAuthors.dc.html",
+  "EditDetailsManyAuthorsRemove.dc.html"
  ],
  "notes": {
   "foundations": {

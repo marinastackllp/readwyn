@@ -3,9 +3,11 @@ use std::path::PathBuf;
 
 use ryn_api::details::{parse_pubdate, pubdate_text};
 use ryn_api::edit_form::EditField;
-use ryn_api::{BookId, BooksDetails, BooksEdit, DeviceKind, Genre, LibraryId, NamesChange, Shared};
+use ryn_api::{
+    BookId, BooksDetails, BooksEdit, DeviceKind, FacetValue, Genre, LibraryId, NamesChange, Shared,
+};
 
-use crate::edit::SectionItem;
+use crate::edit::{AUTHOR_CHOICES, AuthorChoice, AuthorField, SectionItem};
 use crate::state::grouped;
 use ryn_text::text;
 
@@ -328,6 +330,8 @@ pub struct ManyForm {
     pub device: Option<String>,
     pub device_kind: DeviceKind,
     pub order: String,
+    pub book_authors: Vec<String>,
+    pub author_choice: usize,
     pub authors: Names,
     pub genres: Names,
     pub tags: Names,
@@ -388,6 +392,8 @@ impl ManyForm {
             heading,
             titles: titles.into_iter().take(3).collect(),
             covers: covers.into_iter().take(3).collect(),
+            book_authors: authors.to_vec(),
+            author_choice: 0,
             authors: Names {
                 mode: Mode::Replace,
                 names: start_list(&shared.authors),
@@ -858,6 +864,36 @@ impl ManyForm {
     pub fn save(&self) -> Result<Option<SaveManyRequest>, String> {
         let request = self.save_request()?;
         Ok((!request.edit.is_empty()).then_some(request))
+    }
+}
+
+impl AuthorField for ManyForm {
+    fn author_choices(&self, library: &[FacetValue], typed: &str) -> Vec<AuthorChoice> {
+        let Names { mode, names } = &self.authors;
+        if *mode != Mode::Remove {
+            return ryn_api::edit_form::author_choices(library, names, typed, AUTHOR_CHOICES);
+        }
+        let of_the_books: Vec<FacetValue> = library
+            .iter()
+            .filter(|author| self.book_authors.contains(&author.value))
+            .cloned()
+            .collect();
+        let mut choices =
+            ryn_api::edit_form::author_choices(&of_the_books, names, typed, AUTHOR_CHOICES);
+        choices.retain(|choice| matches!(choice, AuthorChoice::Library { .. }));
+        choices
+    }
+
+    fn add_author(&mut self, name: &str) {
+        self.add_name(ManyField::Authors, name);
+    }
+
+    fn author_choice(&self) -> usize {
+        self.author_choice
+    }
+
+    fn set_author_choice(&mut self, choice: usize) {
+        self.author_choice = choice;
     }
 }
 

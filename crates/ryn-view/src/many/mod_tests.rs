@@ -336,3 +336,24 @@ fn a_status_of_the_selection_says_the_books_and_the_status() {
     );
     assert_eq!(status_set(3, None), "Status of 3 books set to No status");
 }
+
+#[test]
+fn the_menu_of_the_authors_to_remove_holds_only_the_authors_of_the_books() {
+    let library: Vec<FacetValue> = [("Franz Kafka", 4), ("Jane Austen", 9)]
+        .map(|(name, count)| FacetValue {
+            value: name.into(),
+            count,
+        })
+        .into();
+    let mut form = form();
+    form.book_authors = vec!["Jane Austen".into()];
+    let names = |form: &ManyForm, typed: &str| -> Vec<String> {
+        let choices = form.author_choices(&library, typed);
+        choices.iter().map(|c| c.name().to_owned()).collect()
+    };
+    assert_eq!(names(&form, "a"), ["Jane Austen", "a"]);
+    assert_eq!(names(&form, "kafka"), ["Franz Kafka", "kafka"]);
+    form.set_mode(ManyField::Authors, Mode::Remove);
+    assert_eq!(names(&form, "a"), ["Jane Austen"]);
+    assert_eq!(names(&form, "kafka"), Vec::<String>::new());
+}

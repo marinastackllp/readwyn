@@ -1,11 +1,12 @@
 use gpui::Modifiers;
 use ryn_api::ReadingStatus;
 use ryn_text::text;
-use ryn_view::edit::SectionItem;
+use ryn_view::edit::{AuthorChoice, AuthorField, AuthorPicked, SectionItem};
 use ryn_view::many::{
     ManyField, ManyForm, ManyText, Mode, Selection, SelectionShelf, ShelfCheck, Was,
 };
 
+use crate::edit::sheet::AuthorMenu;
 use crate::ui::OptionalChild;
 use crate::window::prelude::*;
 
@@ -341,15 +342,27 @@ impl LibraryWindow {
         }
         let mut names = Vec::new();
         for field in [ManyField::Authors, ManyField::Genres, ManyField::Tags] {
-            let input = self.many_input(form.placeholder(field), "", cx);
+            let input = cx.new(|cx| {
+                let input = TextInput::new(form.placeholder(field), cx).bare();
+                if field == ManyField::Authors {
+                    input.passes_arrows()
+                } else {
+                    input
+                }
+            });
             subscriptions.push(
                 cx.subscribe(&input, move |this, _, event: &InputEvent, cx| match event {
                     InputEvent::Changed(_) => {
-                        if this.many_to_change().is_none() {
-                            this.put_back_many_typing(cx);
-                        }
+                        let Some(sheet) = this.many_to_change() else {
+                            return this.put_back_many_typing(cx);
+                        };
+                        sheet.form.reset_author_choice();
+                        cx.notify();
                     }
-                    InputEvent::Submitted(typed) => this.add_many_name(field, typed.clone(), cx),
+                    InputEvent::Submitted(typed) => match field {
+                        ManyField::Authors => this.pick_many_author(None, cx),
+                        _ => this.add_many_name(field, typed.clone(), cx),
+                    },
                 }),
             );
             names.push((field, input));
@@ -397,6 +410,47 @@ impl LibraryWindow {
         sheet.form.add_name(field, &typed);
         input.update(cx, |input, cx| input.set_text("", cx));
         self.many_changed(cx);
+    }
+
+    fn many_author_choices(&self, cx: &App) -> Vec<AuthorChoice> {
+        let Some(sheet) = &self.many.sheet else {
+            return Vec::new();
+        };
+        let typed = sheet.names(ManyField::Authors).read(cx).text();
+        sheet
+            .form
+            .author_choices(&self.state.library.facets.authors, &typed)
+    }
+
+    fn pick_many_author(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
+        // The filter of `many_to_change`: the call borrows the authors of the library too.
+        let Some(sheet) = self.many.sheet.as_mut().filter(|sheet| !sheet.saving) else {
+            return;
+        };
+        let input = sheet.names(ManyField::Authors).clone();
+        let typed = input.read(cx).text();
+        match sheet
+            .form
+            .pick_author(&self.state.library.facets.authors, &typed, index)
+        {
+            AuthorPicked::Nothing => {}
+            AuthorPicked::Save => {
+                self.save_many_now(cx);
+            }
+            AuthorPicked::Added => {
+                input.update(cx, |input, cx| input.set_text("", cx));
+                self.many_changed(cx);
+            }
+        }
+    }
+
+    fn move_many_author_choice(&mut self, step: isize, cx: &mut Context<Self>) {
+        let count = self.many_author_choices(cx).len();
+        if let Some(sheet) = &mut self.many.sheet
+            && sheet.form.move_author_choice(step, count)
+        {
+            cx.notify();
+        }
     }
 
     pub(crate) fn add_typed_many_names(&mut self, cx: &mut Context<Self>) {
@@ -1453,7 +1507,21 @@ impl LibraryWindow {
                     .child(remove),
             );
         }
-        well = well.child(sheet::name_input(input, count == 0));
+        well = well.child(sheet::name_input(input.clone(), count == 0));
+        if field == ManyField::Authors {
+            let choices = if focused {
+                self.many_author_choices(cx)
+            } else {
+                Vec::new()
+            };
+            let menu = AuthorMenu {
+                hovered: form.author_hovered(choices.len()),
+                choices,
+                pick: LibraryWindow::pick_many_author,
+                step: LibraryWindow::move_many_author_choice,
+            };
+            well = self.with_author_menu(t, well, input, menu, cx);
+        }
         div()
             .flex()
             .flex_col()
