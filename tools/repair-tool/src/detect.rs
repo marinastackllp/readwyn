@@ -167,7 +167,6 @@ fn machine(dc_lease: String) -> Machine {
 
 struct Machine {
     dc_lease: String,
-    /// The program that measures the free space of the host.
     df: String,
     macos_closed: Option<String>,
 }

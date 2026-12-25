@@ -29,15 +29,14 @@ pub(crate) fn clone_and_store() -> (tempfile::TempDir, PathBuf, Store) {
     (dir, repo, store)
 }
 
-/// A `df` that gives `free` GiB of free space, whatever the disk of the test holds.
-fn df_with(dir: &Path, free: u64) -> String {
-    let fake = dir.join(format!("df-{free}"));
+fn df_with(dir: &Path, free_gib: u64) -> String {
+    let fake = dir.join(format!("df-{free_gib}"));
     ryn_test_rules::script::write(
         &fake,
         &format!(
             "#!/bin/sh\necho 'Filesystem 1024-blocks Used Available Capacity Mounted on'\n\
              echo 'disk 209715200 0 {} 0% /'\n",
-            free * 1024 * 1024
+            free_gib * 1024 * 1024
         ),
     );
     fake.to_string_lossy().into_owned()
@@ -202,8 +201,6 @@ fn a_second_run_in_the_same_tree_stops_also_with_another_state_folder() {
     assert!(error.contains("another tools/repair detect"), "{error}");
 }
 
-/// Commits a driver `tools/readwyn-windows` to `origin/main` of `repo`. The driver writes the
-/// folder of its run to the returned file, and fails.
 fn windows_driver(dir: &Path, repo: &Path) -> PathBuf {
     let ran_in = dir.join("windows-ran-in");
     let wrapper = repo.join("tools").join("readwyn-windows");
