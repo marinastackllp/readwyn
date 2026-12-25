@@ -142,8 +142,7 @@ fn lost(notes: u64, reviews: u64) -> Vec<WaitingNote> {
         highlight,
         text: Some("typed".into()),
         replaces: Vec::new(),
-        drafts: Vec::new(),
-        others: Vec::new(),
+        joined: Vec::new(),
     };
     let notes = (0..notes).map(|n| text(1, Some(format!("h{n}"))));
     notes.chain((0..reviews).map(|n| text(n, None))).collect()

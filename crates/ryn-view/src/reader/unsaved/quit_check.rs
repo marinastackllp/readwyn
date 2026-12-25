@@ -1,9 +1,11 @@
 //! Only a write tells whether a place takes a typed text. The app can go on after the check (the user
 //! cancels, or the sign-out stops): then the disk follows the typed texts, and the library keeps its.
 
+use std::collections::{HashMap, HashSet};
+
 use ryn_api::{Backend, WaitingNote};
 
-use super::{Kept, Notes, Page, UnsavedNotes, store_reviews};
+use super::{Field, Kept, Notes, Page, UnsavedNotes, store_reviews};
 use crate::book::ReviewSave;
 
 #[derive(Debug, Clone)]
@@ -64,6 +66,22 @@ impl TypedTexts {
 }
 
 impl Notes {
+    /// The notes of the highlights that have a text here.
+    fn in_libraries(&self, backend: &dyn Backend) -> HashMap<Field, Option<String>> {
+        let notes = self.kept.iter().filter(|kept| !kept.is_review());
+        let books: HashSet<_> = notes
+            .map(|kept| (&kept.note.library, kept.note.book))
+            .collect();
+        let mut found = HashMap::new();
+        for (library, book) in books {
+            let shown = backend.book(library, book).map(|detail| detail.annotations);
+            for shown in shown.unwrap_or_default() {
+                found.insert((library.clone(), book, Some(shown.id)), shown.note);
+            }
+        }
+        found
+    }
+
     fn old_on_disk(&self) -> Vec<WaitingNote> {
         let mut old = self.on_disk.clone();
         old.retain(|note| !has_text(&self.typed, note));
@@ -83,7 +101,13 @@ impl Notes {
         old
     }
 
-    fn library_took(&mut self, texts: &TypedTexts, taken: &[Kept]) {
+    /// `before`: the notes that the library had.
+    fn library_took(
+        &mut self,
+        texts: &TypedTexts,
+        taken: &[Kept],
+        mut before: HashMap<Field, Option<String>>,
+    ) {
         for text in taken {
             let place = text.place();
             let is_newer = |number| number > texts.listed;
@@ -91,13 +115,13 @@ impl Notes {
                 .retain(|kept| is_newer(kept.number) || kept.place() != place);
             for newer in self.kept.iter_mut().filter(|kept| kept.place() == place) {
                 newer.note.replaces.push(text.note.text.clone());
-                newer.note.drafts.extend(text.note.text.clone());
-                let others = text.note.others.iter();
-                newer.note.add_others(others.map(String::as_str));
             }
-            let (_, library, book, highlight) = text.place();
-            self.joined.insert((library, book, highlight));
-            self.library_has(place, text.note.clone());
+            if !text.is_review() {
+                let joined = self.joined.entry(place.1.clone()).or_default();
+                let before = before.remove(&place.1).unwrap_or_else(|| joined.note());
+                *joined = joined.after(text.page, &text.note, before);
+            }
+            self.stored.insert(place, text.note.text.clone());
         }
     }
 }
@@ -110,7 +134,10 @@ impl UnsavedNotes {
         let copy = self.with_list(list);
         let reviews = add_open(&copy);
         let notes = copy.notes.lock().clone();
-        self.notes.lock().typed = notes.waiting();
+        let mut list = self.notes.lock();
+        list.typed = notes.waiting();
+        // An open field can know that the user saw the whole note.
+        list.joined.clone_from(&notes.joined);
         TypedTexts {
             notes,
             reviews,
@@ -168,22 +195,15 @@ impl UnsavedNotes {
             };
         }
         let _turn = self.turn.lock();
+        let before = texts.notes.in_libraries(backend);
         texts.drop_old(&self.notes.lock());
         let asked = texts.notes.waiting();
         store_reviews(backend, texts.reviews.clone());
-        let (mut left, mut stored) = backend.store_notes_in_libraries(&asked);
-        let mut in_library = Vec::new();
-        for kept in texts.notes.in_order() {
-            // Two pages can have the same text, each with its own `others`.
-            if let Some(at) = stored.iter().position(|note| note.has_text_of(&kept.note)) {
-                let note = stored.remove(at);
-                in_library.push(Kept {
-                    note,
-                    ..kept.clone()
-                });
-            }
-        }
-        self.notes.lock().library_took(&texts, &in_library);
+        let mut left = backend.store_notes_in_libraries(&asked);
+        let kept = texts.notes.in_order().into_iter();
+        let taken = kept.filter(|kept| !has_text(&left, &kept.note));
+        let in_library: Vec<Kept> = taken.cloned().collect();
+        self.notes.lock().library_took(&texts, &in_library, before);
         self.drop_replaced_on_disk(backend, &in_library, &left);
         let mut reviews_in_library = std::mem::take(&mut texts.reviews);
         reviews_in_library.retain(|save| {
@@ -225,7 +245,6 @@ impl UnsavedNotes {
         notes.typed.clear();
         notes.kept.clear();
         notes.stored.clear();
-        notes.joined.clear();
         waiting
     }
 }

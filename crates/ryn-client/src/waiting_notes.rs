@@ -186,13 +186,13 @@ impl Client {
         order.splice(0..0, highlights);
         let mut newer_waits = HashSet::new();
         for at in order {
-            let mut note = notes[at].clone();
+            let note = notes[at].clone();
             let of_book = (note.library.clone(), note.book);
             // Each call to a computer that is away waits some seconds.
             if away.contains(&note.library) || newer_waits.contains(&of_book) {
                 continue;
             }
-            match self.store_waiting_note(&mut note) {
+            match self.store_waiting_note(&note) {
                 Ok(()) => {
                     is_stored[at] = true;
                     if note.highlight.is_none() {
@@ -202,7 +202,6 @@ impl Client {
                             }
                         }
                     }
-                    notes[at] = note;
                 }
                 Err(error) => {
                     log::warn!("a typed note waits: {}", error.message);
@@ -226,25 +225,24 @@ impl Client {
         (left, stored)
     }
 
-    fn store_waiting_note(&self, note: &mut WaitingNote) -> ApiResult<()> {
-        let (library, book) = (&note.library.clone(), note.book);
+    fn store_waiting_note(&self, note: &WaitingNote) -> ApiResult<()> {
+        let (library, book) = (&note.library, note.book);
         // A queued change of the same highlight is newer than the note of the other computer.
         let detail = match self.queue_sent() {
             Ok(()) => self.read_book(library, book)?,
             Err(error) => self.offline.detail_with_queue(library, book).ok_or(error)?,
         };
-        let Some(id) = &note.highlight.clone() else {
+        let Some(id) = note.highlight.as_deref() else {
             return self.store_waiting_review(note, detail.review.as_deref());
         };
         let mut highlights = detail.annotations.into_iter();
-        let Some(highlight) = highlights.find(|a| a.id == *id) else {
+        let Some(highlight) = highlights.find(|a| a.id == id) else {
             // Not UI text: only the log shows it.
             return Err(ApiError::not_found("the highlight is gone"));
         };
         // Also if the library has the text: an older waiting note can replace it later.
         self.waiting_notes
             .keep_later_save(library, book, Some(id), note.text.as_deref())?;
-        note.keep_others(highlight.note.as_deref());
         match note.change_of(highlight.note.as_deref()) {
             Some(change) => self.update_highlight(library, book, id, &change),
             None => Ok(()),

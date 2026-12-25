@@ -194,14 +194,10 @@ pub struct WaitingNote {
     pub text: Option<String>,
     /// The notes that the user replaced. The user did not see any other note.
     pub replaces: Vec<Option<String>>,
-    /// The earlier texts of the same field that the library took. The library can have one in a note
-    /// with the text of another page or computer.
+    /// Each whole note that the app can have left in the library, and the note that this text makes of
+    /// it. If another writer changed the note since, no pair fits.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub drafts: Vec<String>,
-    /// The paragraphs of another page or computer that the library had in the note. This field takes
-    /// none of them out, also if a draft has the same words.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub others: Vec<String>,
+    pub joined: Vec<(String, Option<String>)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -251,74 +247,15 @@ impl WaitingNote {
     /// The change that gives the library the text one time, and keeps a note that the user did not
     /// see above it. `None`: the library needs no change.
     pub fn change_of(&self, stored: Option<&str>) -> Option<HighlightChange> {
-        if self.text.as_deref() == stored {
-            return None;
-        }
-        let note = match (&self.text, stored) {
-            (text, _) if self.replaces_note(stored) => text.clone(),
-            (text, Some(stored)) if let Some(note) = self.after_draft(text.as_deref(), stored) => {
-                Some(note).filter(|note| !note.is_empty())
-            }
-            (None, _) => return None,
-            (Some(text), Some(stored)) if has_paragraphs(stored, text) => return None,
-            (Some(text), Some(stored)) if !has_paragraphs(text, stored) => {
-                Some(format!("{stored}\n\n{text}"))
-            }
-            (Some(text), _) => Some(text.clone()),
+        let mut joined = self.joined.iter();
+        let note = if let Some((_, note)) = joined.find(|(left, _)| Some(left.as_str()) == stored) {
+            note.clone()
+        } else if self.replaces.iter().any(|note| note.as_deref() == stored) {
+            self.text.clone()
+        } else {
+            join_notes(stored, self.text.as_deref())
         };
-        Some(HighlightChange::note(note))
-    }
-
-    fn replaces_note(&self, stored: Option<&str>) -> bool {
-        self.replaces.iter().any(|note| note.as_deref() == stored)
-    }
-
-    fn draft_in(&self, stored: &str) -> Option<&String> {
-        let mut newest = self.drafts.iter().rev();
-        newest.find(|draft| !draft.trim().is_empty() && has_paragraphs(stored, draft))
-    }
-
-    /// `stored` with `text` in the place of the draft in it. `None`: there is no such draft, `text`
-    /// needs no place, or a text of another page or computer would go with the draft.
-    fn after_draft(&self, text: Option<&str>, stored: &str) -> Option<String> {
-        let draft = self.draft_in(stored)?;
-        let has_all = |text| {
-            has_paragraphs(text, stored)
-                || has_paragraphs(stored, text) && has_paragraphs(text, draft)
-        };
-        if text.is_some_and(has_all) {
-            return None;
-        }
-        let rest = replace_paragraphs(stored, draft, None)?;
-        let note = match text {
-            Some(text) if !has_paragraphs(&rest, text) => {
-                replace_paragraphs(stored, draft, Some(text))?
-            }
-            _ => rest,
-        };
-        let has = |note: &str, other: &str| paragraphs(note).any(|part| part == other);
-        let mut others = self.others.iter();
-        let keeps_others = others.all(|other| has(&note, other) || !has(stored, other));
-        keeps_others.then_some(note)
-    }
-
-    /// Call it with the note that the library has before it gets this text.
-    pub fn keep_others(&mut self, stored: Option<&str>) {
-        let Some(stored) = stored.filter(|stored| !self.replaces_note(Some(stored))) else {
-            return;
-        };
-        let draft = self.draft_in(stored);
-        let rest = draft.and_then(|draft| replace_paragraphs(stored, draft, None));
-        self.add_others([rest.as_deref().unwrap_or(stored)]);
-    }
-
-    /// Another page or computer gave these texts to the library.
-    pub fn add_others<'a>(&mut self, texts: impl IntoIterator<Item = &'a str>) {
-        for part in texts.into_iter().flat_map(paragraphs) {
-            if !self.others.iter().any(|other| other == part) {
-                self.others.push(part.to_owned());
-            }
-        }
+        (note.as_deref() != stored).then(|| HighlightChange::note(note))
     }
 
     /// The user saves `text` after this note: this note must not replace it.
@@ -327,8 +264,7 @@ impl WaitingNote {
             let mut replaces = std::mem::take(&mut self.replaces);
             replaces.retain(|note| !self.is_same(note.as_deref(), text));
             self.replaces = replaces;
-            let is_in_text = |draft: &String| text.is_some_and(|text| has_paragraphs(text, draft));
-            self.drafts.retain(|draft| !is_in_text(draft));
+            self.joined.retain(|(left, _)| Some(left.as_str()) != text);
         }
     }
 }
@@ -337,18 +273,15 @@ fn has_paragraphs(note: &str, part: &str) -> bool {
     format!("\n\n{note}\n\n").contains(&format!("\n\n{part}\n\n"))
 }
 
-fn paragraphs(note: &str) -> impl Iterator<Item = &str> {
-    let parts = note.split("\n\n").map(str::trim);
-    parts.filter(|part| !part.is_empty())
-}
-
-fn replace_paragraphs(note: &str, part: &str, text: Option<&str>) -> Option<String> {
-    let note = format!("\n\n{note}\n\n");
-    let (before, after) = note.split_once(&format!("\n\n{part}\n\n"))?;
-    let before = before.strip_prefix("\n\n");
-    let after = after.strip_suffix("\n\n");
-    let parts: Vec<_> = before.into_iter().chain(text).chain(after).collect();
-    Some(parts.join("\n\n"))
+/// `text` one time, below a `note` that does not have it. No paragraph goes.
+pub fn join_notes(note: Option<&str>, text: Option<&str>) -> Option<String> {
+    match (note, text) {
+        (Some(note), Some(text)) if has_paragraphs(note, text) => Some(note.to_owned()),
+        (Some(note), Some(text)) if !has_paragraphs(text, note) => {
+            Some(format!("{note}\n\n{text}"))
+        }
+        _ => text.or(note).map(str::to_owned),
+    }
 }
 
 pub const SOURCE_MAC: &str = "mac";

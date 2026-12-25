@@ -670,17 +670,9 @@ NotebookCalls {
             Ok(());
         /// Gives the notes that neither the library nor the disk of this computer took.
         fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> = Vec::new();
-        /// Gives the notes that the library did not take, and the ones that it took, each with the
-        /// `others` of its note. No note goes to the disk of this computer.
-        fn store_notes_in_libraries(
-            &self,
-            notes: &[WaitingNote],
-        ) -> (Vec<WaitingNote>, Vec<WaitingNote>) = {
-            let left = self.store_waiting_notes(notes);
-            let stored = notes.iter().filter(|note| !left.contains(note));
-            let stored = stored.cloned().collect();
-            (left, stored)
-        };
+        /// Gives the notes that the library did not take. No note goes to the disk of this computer.
+        fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> =
+            self.store_waiting_notes(notes);
         /// From then on, a library gets its waiting notes before its first book. Only the app calls it:
         /// `readwyn-cli` does not know the pages that the app shows.
         fn waiting_notes_come_first(&self) -> ApiResult<()> = Ok(());

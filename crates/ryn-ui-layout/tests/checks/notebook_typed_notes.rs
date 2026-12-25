@@ -97,7 +97,7 @@ impl PartialBackend for Notes {
         Ok(())
     }
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        store_waiting(self, notes).0
+        store_waiting(self, notes)
     }
 }
 

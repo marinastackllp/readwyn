@@ -240,7 +240,7 @@ fn a_text_that_the_user_saves_during_the_check_replaces_the_one_that_the_library
     assert_eq!(texts(&waiting), [Some("one and more")]);
     for (stored, wanted) in [
         ("one", "one and more"),
-        ("other\n\none", "other\n\none and more"),
+        ("other\n\none", "other\n\none\n\none and more"),
     ] {
         let change = HighlightChange::note(Some(wanted.into()));
         assert_eq!(waiting[0].change_of(Some(stored)), Some(change));
@@ -453,9 +453,14 @@ impl OneNote<'_> {
     }
 
     fn check(&self, unsaved: &UnsavedNotes, fields: Fields) {
+        self.check_opened(unsaved, "old", fields);
+    }
+
+    /// The user opened the fields when the note was `opened`.
+    fn check_opened(&self, unsaved: &UnsavedNotes, opened: &str, fields: Fields) {
         let typed = unsaved.typed_texts(|texts| {
             for (page, text) in fields {
-                let _ = save_on(texts, *page, text);
+                let _ = save_over(texts, *page, opened, text);
             }
             Vec::new()
         });
@@ -483,28 +488,26 @@ impl PartialBackend for OneNote<'_> {
         Err(ApiError::other("The disk is full."))
     }
 
-    fn store_notes_in_libraries(
-        &self,
-        notes: &[WaitingNote],
-    ) -> (Vec<WaitingNote>, Vec<WaitingNote>) {
-        let mut stored = notes.to_vec();
-        for note in &mut stored {
-            let before = self.note();
-            note.keep_others(before.as_deref());
-            if let Some(change) = note.change_of(before.as_deref()) {
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        for note in notes {
+            if let Some(change) = note.change_of(self.note().as_deref()) {
                 self.update_highlight(&note.library, note.book, "h", &change)
                     .unwrap();
             }
         }
         (self.during)();
-        (Vec::new(), stored)
+        Vec::new()
     }
 }
 
 fn save_on(unsaved: &UnsavedNotes, page: Page, text: &str) -> NoteStore {
+    save_over(unsaved, page, "old", text)
+}
+
+fn save_over(unsaved: &UnsavedNotes, page: Page, opened: &str, text: &str) -> NoteStore {
     match page {
-        Page::Book => on_book_page(unsaved, Some("old"), text),
-        Page::Reader => begin(unsaved, "h", Some("old"), text),
+        Page::Book => on_book_page(unsaved, Some(opened), text),
+        Page::Reader => begin(unsaved, "h", Some(opened), text),
     }
 }
 
@@ -562,7 +565,8 @@ fn a_removal_keeps_a_text_of_another_computer_with_the_same_words() {
         library.write("newer\n\ntyped\n\ntyped\n\nmore");
         for text in ["typed", ""] {
             save_on(&unsaved, page, text).run(&library).unwrap();
-            assert_eq!(library.note().as_deref(), BOTH, "{page:?}, {text:?}");
+            let later = Some("newer\n\ntyped\n\ntyped\n\nmore");
+            assert_eq!(library.note().as_deref(), later, "{page:?}, {text:?}");
         }
     }
 }
@@ -616,6 +620,171 @@ fn a_removal_on_one_page_keeps_the_same_words_of_the_other_page() {
 }
 
 #[test]
+fn a_text_that_the_user_changes_after_the_check_replaces_only_its_own_text() {
+    for (page, other) in PAGES {
+        for text in ["typed\n\nmore", "typed", "other", "other words", ""] {
+            for changes_other in [false, true] {
+                let library = OneNote::new("newer");
+                let unsaved = UnsavedNotes::default();
+                library.check(&unsaved, &[(page, "typed\n\nmore"), (other, "other")]);
+                let other_text = if changes_other { "last" } else { "other" };
+                let last = changes_other.then(|| save_on(&unsaved, other, other_text));
+                save_on(&unsaved, page, text).run(&library).unwrap();
+                if let Some(last) = last {
+                    last.run(&library).unwrap();
+                }
+                let mut wanted = [(page, text), (other, other_text)];
+                wanted.sort();
+                let mut note = "newer".to_owned();
+                for (_, text) in wanted {
+                    if !text.is_empty() && !note.ends_with(&format!("\n\n{text}")) {
+                        note.push_str(&format!("\n\n{text}"));
+                    }
+                }
+                let way = format!("{page:?}, {text:?}, {other_text:?}");
+                assert_eq!(library.note(), Some(note), "{way}");
+            }
+        }
+    }
+}
+
+#[test]
+fn two_texts_that_wait_for_one_note_replace_their_earlier_texts() {
+    let library = OneNote::new("newer");
+    let unsaved = UnsavedNotes::default();
+    library.check(
+        &unsaved,
+        &[(Page::Book, "one\n\ntwo"), (Page::Reader, "three\n\nfour")],
+    );
+    let _ = save_on(&unsaved, Page::Book, "one");
+    let _ = save_on(&unsaved, Page::Reader, "four");
+    let waiting = unsaved.stop_at_end(&library);
+    for (refused, wanted) in [
+        (None, "newer\n\none\n\nfour"),
+        (Some(0), "newer\n\none\n\ntwo\n\nfour"),
+        (Some(1), "newer\n\none\n\nthree\n\nfour"),
+    ] {
+        library.write("newer\n\none\n\ntwo\n\nthree\n\nfour");
+        let taken = waiting
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| Some(*at) != refused);
+        let taken: Vec<_> = taken.map(|(_, note)| note.clone()).collect();
+        assert_eq!(library.store_notes_in_libraries(&taken), []);
+        assert_eq!(library.note().as_deref(), Some(wanted), "{refused:?}");
+    }
+}
+
+#[test]
+fn a_page_that_saw_the_joined_note_can_change_all_of_it() {
+    for (page, _) in PAGES {
+        let library = OneNote::new("newer");
+        let unsaved = UnsavedNotes::default();
+        library.check(&unsaved, &[(page, "typed")]);
+        for (base, text) in [(BOTH, "newer\n\ntyped\n\nmore"), (Some("old"), "")] {
+            let store = match page {
+                Page::Book => on_book_page(&unsaved, base, text),
+                Page::Reader => begin(&unsaved, "h", base, text),
+            };
+            store.run(&library).unwrap();
+        }
+        assert_eq!(library.note(), None, "{page:?}");
+    }
+}
+
+#[test]
+fn a_page_that_saw_only_the_text_of_the_other_page_can_remove_it() {
+    for (page, other) in PAGES {
+        let library = OneNote::new("old");
+        let unsaved = UnsavedNotes::default();
+        library.check(&unsaved, &[(other, "typed")]);
+        let store = save_over(&unsaved, page, "typed", "");
+        store.run(&library).unwrap();
+        assert_eq!(library.note(), None, "{page:?}");
+    }
+}
+
+#[test]
+fn two_pages_that_saw_the_joined_note_each_keep_the_new_text() {
+    for (page, _) in PAGES {
+        for (book, reader, wanted) in [
+            ("one", "two", "one\n\ntwo"),
+            ("typed", "", "typed"),
+            ("", "typed", "typed"),
+        ] {
+            let library = OneNote::new("newer");
+            let unsaved = UnsavedNotes::default();
+            library.check(&unsaved, &[(page, "typed")]);
+            let fields = [(Page::Book, book), (Page::Reader, reader)];
+            library.check_opened(&unsaved, "newer\n\ntyped", &fields);
+            assert_eq!(library.note().as_deref(), Some(wanted), "{page:?}");
+        }
+    }
+}
+
+#[test]
+fn a_text_with_the_words_of_the_other_page_takes_them_out_of_no_other_text() {
+    for (page, other) in PAGES {
+        let library = OneNote::new("old");
+        let unsaved = UnsavedNotes::default();
+        library.check(&unsaved, &[(page, "one"), (other, "one\n\ntwo")]);
+        assert_eq!(library.note().as_deref(), Some("one\n\ntwo"));
+        let store = save_over(&unsaved, other, "one\n\ntwo", "two");
+        store.run(&library).unwrap();
+        let mut wanted = [(page, "one"), (other, "two")];
+        wanted.sort();
+        let wanted = wanted.map(|(_, text)| text).join("\n\n");
+        assert_eq!(library.note(), Some(wanted), "{page:?}");
+    }
+
+    let library = OneNote::new("old");
+    let unsaved = UnsavedNotes::default();
+    library.check(&unsaved, &[(Page::Book, "one"), (Page::Reader, "two")]);
+    let fields = [(Page::Book, "one\n\ntwo"), (Page::Reader, "three")];
+    library.check(&unsaved, &fields);
+    assert_eq!(library.note().as_deref(), Some("one\n\ntwo\n\nthree"));
+}
+
+#[test]
+fn a_removal_stays_away_from_a_later_save_that_has_the_words_of_the_reader() {
+    let library = OneNote::new("old");
+    let unsaved = UnsavedNotes::default();
+    library.check(&unsaved, &[(Page::Book, "one")]);
+    library.write("one\n\ntwo");
+    library.check(&unsaved, &[(Page::Book, ""), (Page::Reader, "two")]);
+    assert_eq!(library.note().as_deref(), Some("one\n\ntwo"));
+}
+
+#[test]
+fn a_check_knows_that_the_user_saw_the_joined_note() {
+    for (page, other) in PAGES {
+        let library = OneNote::new("newer");
+        let unsaved = UnsavedNotes::default();
+        library.check(&unsaved, &[(page, "typed")]);
+        library.check_opened(&unsaved, "newer\n\ntyped", &[(page, "more")]);
+        assert_eq!(library.note().as_deref(), Some("more"), "{page:?}");
+        save_on(&unsaved, other, "other").run(&library).unwrap();
+        save_on(&unsaved, page, "").run(&library).unwrap();
+        assert_eq!(library.note().as_deref(), Some("other"), "{page:?}");
+    }
+}
+
+#[test]
+fn a_waiting_review_names_no_joined_note() {
+    let unsaved = UnsavedNotes::default();
+    let review = |text: &str| ReviewSave::new(target(), None, text.into());
+    let typed = unsaved.typed_texts(|texts| {
+        texts.review(review("one"));
+        vec![review("one")]
+    });
+    unsaved.check_at_end(&OneNote::new("newer"), typed);
+    unsaved.review(review("two"));
+    let waiting = unsaved.stop_at_end(&Takes);
+    assert_eq!(texts(&waiting), [Some("two")]);
+    assert_eq!(waiting[0].joined, []);
+}
+
+#[test]
 fn the_second_end_of_a_quit_knows_which_texts_the_library_took() {
     let ends = |note: &str, text: &str| {
         let library = OneNote::new(note);
@@ -633,4 +802,26 @@ fn the_second_end_of_a_quit_knows_which_texts_the_library_took() {
     let more = HighlightChange::note(Some("newer\n\nmore typed".into()));
     assert_eq!(ends("newer", "more typed"), Some(more));
     assert_eq!(ends("newer\n\ntyped", ""), None);
+}
+
+#[test]
+fn a_text_that_waits_after_an_ordinary_save_takes_nothing_out_of_a_later_save() {
+    for (page, _) in PAGES {
+        for text in ["typed", "more", "other words", ""] {
+            for later in ["typed\n\nmore\n\nlater", "later\n\ntyped\n\nmore"] {
+                let unsaved = UnsavedNotes::default();
+                let library = OneNote::new("old");
+                save_on(&unsaved, page, "typed\n\nmore")
+                    .run(&library)
+                    .unwrap();
+                let _ = save_on(&unsaved, page, text);
+                let waiting = unsaved.stop_at_end(&Takes);
+                let change = waiting[0].change_of(Some(later));
+                let note = change.map_or(later.into(), |change| {
+                    change.note.flatten().expect("a note")
+                });
+                assert!(note.contains(later), "{page:?}, {text:?}: {note:?}");
+            }
+        }
+    }
 }
