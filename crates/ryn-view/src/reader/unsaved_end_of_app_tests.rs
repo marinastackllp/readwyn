@@ -166,8 +166,12 @@ impl PartialBackend for TakesOne {
     }
 }
 
+fn texts(notes: &[WaitingNote]) -> Vec<Option<&str>> {
+    notes.iter().map(|note| note.text.as_deref()).collect()
+}
+
 #[test]
-fn a_quit_that_stops_keeps_the_list_and_names_only_the_texts_in_no_place() {
+fn a_quit_that_stops_keeps_the_list_and_knows_the_text_that_the_library_took() {
     let unsaved = UnsavedNotes::default();
     let _ = begin(&unsaved, "h", Some("old"), "one");
     let _ = begin(&unsaved, "other", None, "two");
@@ -175,43 +179,138 @@ fn a_quit_that_stops_keeps_the_list_and_names_only_the_texts_in_no_place() {
         let _ = begin(texts, "field", None, "three");
         Vec::new()
     });
-    let lost = unsaved.lost_at_end(&TakesOne, typed);
-    let texts: Vec<_> = lost.iter().map(|note| note.text.as_deref()).collect();
-    assert_eq!(texts, [Some("two"), Some("three")]);
-    for (id, kept) in [("h", true), ("other", true), ("field", false)] {
+    let checked = unsaved.check_at_end(&TakesOne, typed);
+    let lost = checked.lost(&checked.asked).expect("an answer");
+    assert_eq!(texts(&lost), [Some("two"), Some("three")]);
+    assert_eq!(texts(&checked.in_library), [Some("one")]);
+    for (id, kept) in [("h", false), ("other", true), ("field", false)] {
         assert_eq!(unsaved.kept(&target(), id).is_some(), kept, "{id}");
+    }
+
+    unsaved.notes.lock().kept.clear();
+    let _ = begin(&unsaved, "h", Some("old"), "one and more");
+    let waiting = unsaved.stop_at_end(&Takes);
+    let change = HighlightChange::note(Some("one and more".into()));
+    assert_eq!(waiting[0].change_of(Some("one")), Some(change));
+}
+
+struct Acts<'a> {
+    before: &'a (dyn Fn() + Sync),
+    during: &'a (dyn Fn() + Sync),
+    asked: Mutex<Vec<WaitingNote>>,
+}
+
+impl PartialBackend for Acts<'_> {
+    fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
+        (self.before)();
+        Err(ApiError::other("The disk is full."))
+    }
+
+    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        self.asked.lock().extend_from_slice(notes);
+        (self.during)();
+        Vec::new()
+    }
+}
+
+#[test]
+fn a_text_that_the_user_saves_during_the_check_replaces_the_one_that_the_library_took() {
+    let unsaved = UnsavedNotes::default();
+    let typed = unsaved.typed_texts(|texts| {
+        let _ = begin(texts, "h", Some("old"), "one");
+        Vec::new()
+    });
+    let library = Acts {
+        before: &|| (),
+        during: &|| drop(begin(&unsaved, "h", Some("old"), "one and more")),
+        asked: Mutex::default(),
+    };
+    unsaved.check_at_end(&library, typed);
+    let waiting = unsaved.stop_at_end(&Takes);
+    assert_eq!(texts(&waiting), [Some("one and more")]);
+    let change = HighlightChange::note(Some("one and more".into()));
+    assert_eq!(waiting[0].change_of(Some("one")), Some(change));
+}
+
+#[test]
+fn a_text_that_the_user_discards_during_the_check_does_not_go_to_the_library() {
+    let unsaved = UnsavedNotes::default();
+    let review = ReviewSave::new(target(), None, "review".into());
+    let typed = unsaved.typed_texts(|texts| {
+        let _ = begin(texts, "h", None, "discarded");
+        texts.review(review.clone());
+        vec![review]
+    });
+    let library = Acts {
+        before: &|| drop(unsaved.typed_texts(|_| Vec::new())),
+        during: &|| (),
+        asked: Mutex::default(),
+    };
+    let checked = unsaved.check_at_end(&library, typed);
+    assert_eq!(texts(&library.asked.lock()), []);
+    assert_eq!(checked.lost(&checked.asked), Some(Vec::new()));
+    let _ = unsaved.typed_texts(|texts| {
+        let _ = begin(texts, "h", None, "discarded");
+        Vec::new()
+    });
+    assert_eq!(checked.lost(&unsaved.typed()), None, "ask again");
+}
+
+#[derive(Default)]
+struct Disk {
+    notes: Mutex<Vec<WaitingNote>>,
+    writes: Mutex<u32>,
+}
+
+impl PartialBackend for Disk {
+    fn update_highlight(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: &str,
+        _: &HighlightChange,
+    ) -> ApiResult<()> {
+        Ok(())
+    }
+
+    fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
+        *self.writes.lock() += 1;
+        let mut disk = self.notes.lock();
+        disk.retain(|note| !old.contains(note) && !notes.contains(note));
+        disk.extend_from_slice(notes);
+        Ok(())
     }
 }
 
 #[test]
 fn the_end_takes_a_text_off_the_disk_whose_store_ended_after_the_question_of_the_quit() {
-    #[derive(Default)]
-    struct Disk(Mutex<Vec<WaitingNote>>);
-    impl PartialBackend for Disk {
-        fn update_highlight(
-            &self,
-            _: &LibraryId,
-            _: BookId,
-            _: &str,
-            _: &HighlightChange,
-        ) -> ApiResult<()> {
-            Ok(())
-        }
-
-        fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
-            let mut disk = self.0.lock();
-            disk.retain(|note| !old.contains(note));
-            disk.extend_from_slice(notes);
-            Ok(())
-        }
-    }
     let disk = Disk::default();
     let unsaved = UnsavedNotes::default();
     let store = begin(&unsaved, "h", Some("old"), "typed");
     let typed = unsaved.typed_texts(|_| Vec::new());
-    assert_eq!(unsaved.lost_at_end(&disk, typed), []);
-    assert_eq!(disk.0.lock().len(), 1);
+    let checked = unsaved.check_at_end(&disk, typed);
+    assert_eq!(checked.lost(&checked.asked), Some(Vec::new()));
+    assert_eq!(disk.notes.lock().len(), 1);
     store.run(&disk).unwrap();
     assert_eq!(unsaved.stop_at_end(&disk), []);
-    assert_eq!(*disk.0.lock(), []);
+    assert_eq!(*disk.notes.lock(), []);
+}
+
+#[test]
+fn one_write_replaces_the_text_on_the_disk_with_the_one_that_the_user_typed_on() {
+    let disk = Disk::default();
+    let unsaved = UnsavedNotes::default();
+    for (at, text) in ["one", "one and more"].into_iter().enumerate() {
+        let typed = unsaved.typed_texts(|texts| {
+            let _ = begin(texts, "h", None, text);
+            Vec::new()
+        });
+        if at == 0 {
+            unsaved.check_at_end(&disk, typed);
+        } else {
+            unsaved.keep_typed_on_disk(&disk);
+        }
+        assert_eq!(texts(&disk.notes.lock()), [Some(text)]);
+    }
+    assert_eq!(*disk.writes.lock(), 2);
 }

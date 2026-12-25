@@ -61,9 +61,10 @@ fn a_quit_does_not_ask_about_a_text_whose_store_ends_well_meanwhile() {
         scope.spawn(|| store.run(&library).unwrap());
         running.recv().unwrap();
         let texts = unsaved.typed_texts(|_| Vec::new());
-        let asks = scope.spawn(|| unsaved.lost_at_end(&library, texts));
+        let asks = scope.spawn(|| unsaved.check_at_end(&library, texts));
         refused.recv().unwrap();
         go.send(()).unwrap();
-        assert_eq!(asks.join().unwrap(), []);
+        let checked = asks.join().unwrap();
+        assert_eq!(checked.lost(&checked.asked), Some(Vec::new()));
     });
 }

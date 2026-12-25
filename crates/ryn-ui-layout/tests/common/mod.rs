@@ -287,6 +287,8 @@ pub struct Fake {
     pub review_fails: Arc<Mutex<bool>>,
     pub waiting_notes: Shared<WaitingNote>,
     pub waiting_notes_fail: Arc<Mutex<bool>>,
+    /// The note that another computer writes after the library took the texts of a quit.
+    pub other_note: Arc<Mutex<Option<String>>>,
     pub waiting_notes_come_first: Arc<Mutex<bool>>,
     pub bookmarks_and_words_fail: Arc<Mutex<bool>>,
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
@@ -471,6 +473,7 @@ impl Fake {
             review_fails: Arc::default(),
             waiting_notes: Shared::default(),
             waiting_notes_fail: Arc::default(),
+            other_note: Arc::default(),
             waiting_notes_come_first: Arc::default(),
             bookmarks_and_words_fail: Arc::default(),
             stats: None,
@@ -1526,10 +1529,17 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        let left = store_waiting(self, notes);
+        let left = PartialBackend::store_notes_in_libraries(self, notes);
         let mut waiting = self.waiting_notes.lock().unwrap();
         waiting.retain(|note| !notes.contains(note) || left.contains(note));
         left.into_iter().filter(|n| !waiting.contains(n)).collect()
+    }
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        let left = store_waiting(self, notes);
+        if let Some(note) = self.other_note.lock().unwrap().take() {
+            self.details.lock().unwrap()[0].annotations[0].note = Some(note);
+        }
+        left
     }
     fn waiting_notes_come_first(&self) -> ApiResult<()> {
         *self.waiting_notes_come_first.lock().unwrap() = true;

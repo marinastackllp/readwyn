@@ -110,6 +110,13 @@ impl NotebookCalls for Core {
         notes.to_vec()
     }
 
+    fn store_notes_in_libraries(
+        &self,
+        notes: &[ryn_api::WaitingNote],
+    ) -> Vec<ryn_api::WaitingNote> {
+        notes.to_vec()
+    }
+
     fn waiting_notes_come_first(&self) -> ApiResult<()> {
         Ok(())
     }

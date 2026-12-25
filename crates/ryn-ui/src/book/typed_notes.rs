@@ -1,3 +1,4 @@
+use ryn_api::WaitingNote;
 use ryn_view::book::{BookTarget, TypedNote};
 use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
 
@@ -107,6 +108,43 @@ impl LibraryWindow {
         }
         if self.state.screen == Screen::Notebook {
             self.load_notebook_books(cx);
+        }
+    }
+
+    /// The check of a quit gave these texts to their libraries, and the app can go on.
+    pub(crate) fn show_stored(
+        &mut self,
+        texts: &[WaitingNote],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let field = self.inputs.review.read(cx).text();
+        for save in self.state.book.review.unsaved_saves(&field) {
+            let (library, book) = (&save.target.library, save.target.book);
+            let is_stored =
+                |text: &WaitingNote| text.is_of(library, book, None) && text.text == save.review;
+            if texts.iter().any(is_stored) {
+                self.review_stored(&save.target, &save.text, cx);
+            }
+        }
+        for note in texts {
+            let (Some(id), Some(text)) = (&note.highlight, &note.text) else {
+                continue;
+            };
+            let target = BookTarget {
+                library: note.library.clone(),
+                book: note.book,
+            };
+            if self.state.highlight_target().as_ref() == Some(&target)
+                && let Some((editor, row)) = self.close_stored_editor(id, text, cx)
+                && editor.input.focus_handle(cx).is_focused(window)
+            {
+                window.focus(&row);
+            }
+            if let Some(reader) = &self.reader {
+                reader.update(cx, |reader, cx| reader.note_in_library(note, cx));
+            }
+            self.typed_note_stored(&target, cx);
         }
     }
 

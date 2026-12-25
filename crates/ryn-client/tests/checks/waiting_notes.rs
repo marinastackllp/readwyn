@@ -357,6 +357,18 @@ fn a_note_that_no_place_takes_comes_back() {
 }
 
 #[test]
+fn a_check_of_a_quit_that_asks_the_library_writes_nothing_to_the_disk() {
+    let home = Home::new();
+    let typed = [home.typed()];
+    home.without_the_library(|client| {
+        assert_eq!(client.store_notes_in_libraries(&typed), typed);
+    });
+    assert!(!home.file().exists());
+    assert_eq!(home.client().store_notes_in_libraries(&typed), []);
+    assert_eq!(home.note().as_deref(), Some(TYPED));
+}
+
+#[test]
 fn a_note_of_a_highlight_that_is_gone_goes_on_waiting() {
     let mut home = Home::new();
     let typed = [home.typed()];

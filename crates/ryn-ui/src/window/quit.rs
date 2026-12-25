@@ -1,7 +1,7 @@
 use ryn_api::WaitingNote;
 use ryn_text::text;
 use ryn_view::import::{QuitStep, quit};
-use ryn_view::reader::unsaved::{OldWrites, TypedTexts, store_reviews};
+use ryn_view::reader::unsaved::{Checked, TypedTexts, store_reviews};
 
 use crate::window::prelude::*;
 
@@ -23,7 +23,9 @@ pub(crate) fn close_front(window: &mut Window, cx: &mut App) {
 pub(crate) struct QuitCheck {
     /// The check of the typed texts that did not end in time. The quit waits for it.
     late: Option<Task<()>>,
-    tried: Option<OldWrites>,
+    answer: Option<Checked>,
+    /// The texts that the disk was asked to take. If it refuses, a change of a text asks again.
+    tried: Option<Vec<WaitingNote>>,
 }
 
 impl LibraryWindow {
@@ -124,23 +126,30 @@ impl LibraryWindow {
             return QuitStep::Wait;
         }
         self.quit_check.tried = None;
-        let typed = self.typed_texts(cx);
-        let checked = typed.waiting();
-        if checked.is_empty() {
+        let texts = self.typed_texts(cx);
+        let unsaved = crate::shared::unsaved_notes(cx);
+        let answer = self.quit_check.answer.take();
+        if let Some(lost) = answer.and_then(|answer| answer.lost(&unsaved.typed())) {
+            return self.lost_found(lost, window, cx);
+        }
+        if texts.is_empty() {
             return self.lost_found(Vec::new(), window, cx);
         }
-        let unsaved = crate::shared::unsaved_notes(cx);
         let check =
             background::wait_or_go_on(&self.backend, cx, quit::TEXTS_WAIT, move |backend| {
-                unsaved.lost_at_end(backend, typed)
+                unsaved.check_at_end(backend, texts)
             });
         match check {
-            Ok(lost) => self.lost_found(lost, window, cx),
+            Ok(checked) => {
+                self.show_stored(&checked.in_library, window, cx);
+                let lost = checked.lost(&checked.asked).unwrap_or_default();
+                self.lost_found(lost, window, cx)
+            }
             Err(late) => {
                 self.quit_check.late = Some(cx.spawn_in(window, async move |this, cx| {
-                    let lost = late.await;
+                    let checked = late.await;
                     let _ = this.update_in(cx, |view, window, cx| {
-                        view.late_check_ended(&checked, lost, window, cx);
+                        view.late_check_ended(checked, window, cx);
                     });
                 }));
                 QuitStep::Wait
@@ -148,24 +157,15 @@ impl LibraryWindow {
         }
     }
 
-    /// The user could type while the check ran.
-    fn late_check_ended(
-        &mut self,
-        checked: &[WaitingNote],
-        lost: Vec<WaitingNote>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// The user could act while the check ran, so the quit asks each question again.
+    fn late_check_ended(&mut self, checked: Checked, window: &mut Window, cx: &mut Context<Self>) {
         self.quit_check.late = None;
-        let typed = self.typed_texts(cx).waiting();
-        // Not `==`: a text also replaces the ones that the check gave to the library.
-        let mut texts = typed.iter().zip(checked);
-        let same = typed.len() == checked.len() && texts.all(|(now, then)| now.has_text_of(then));
-        let step = if same {
-            self.lost_found(lost, window, cx)
-        } else {
-            self.lost_step(window, cx)
-        };
+        self.show_stored(&checked.in_library, window, cx);
+        self.quit_check.answer = Some(checked);
+        self.state.quit.stopping = false;
+        let step = self.quit_step(self.state.quit.restart, window, cx);
+        self.quit_check.answer = None;
+        cx.notify();
         match step {
             QuitStep::Now => self.end_app(cx),
             QuitStep::Ask => {
@@ -186,22 +186,20 @@ impl LibraryWindow {
         })
     }
 
-    /// The app can go on after a check that let the quit pass: the system refuses a restart, or
-    /// another app stops the end of the session. Each frame calls it, because any change of a field
-    /// draws one.
-    pub(super) fn take_back_old_texts(&mut self, cx: &mut Context<Self>) {
+    /// The app can go on after a check that let the quit pass, for example after a refused restart. Each
+    /// frame calls it, because any change of a field draws one.
+    pub(super) fn keep_disk_as_typed(&mut self, cx: &mut Context<Self>) {
         let unsaved = crate::shared::unsaved_notes(cx);
-        if self.quit_check.late.is_some() || !unsaved.has_writes_of_check() {
+        let is_late = self.quit_check.late.is_some();
+        if !is_late && !unsaved.has_texts_on_disk() {
             return;
         }
-        let Some(old) = unsaved.old_writes(self.typed_texts(cx).waiting()) else {
-            return;
-        };
-        // A place that refuses is not asked again until a text changes.
-        if self.quit_check.tried.as_ref() != Some(&old) {
-            self.quit_check.tried = Some(old.clone());
+        self.typed_texts(cx);
+        let typed = Some(unsaved.typed());
+        if !is_late && self.quit_check.tried != typed {
+            self.quit_check.tried = typed;
             background::send(&self.backend, cx, move |backend| {
-                unsaved.take_back(backend, &old)
+                unsaved.keep_typed_on_disk(backend)
             });
         }
     }
@@ -362,21 +360,11 @@ impl LibraryWindow {
     }
 
     fn quit_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_quit_alert(window, cx);
+        self.cancel_quit(window, cx);
         self.end_app(cx);
     }
 
     fn cancel_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_quit_alert(window, cx);
-        let unsaved = crate::shared::unsaved_notes(cx);
-        if let Some(old) = unsaved.old_writes(Vec::new()) {
-            background::send(&self.backend, cx, move |backend| {
-                unsaved.take_back(backend, &old)
-            });
-        }
-    }
-
-    fn close_quit_alert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.cancel_quit();
         window.focus(&self.focus.main);
         cx.notify();

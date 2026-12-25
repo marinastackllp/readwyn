@@ -574,7 +574,7 @@ impl LibraryWindow {
 
 impl Render for LibraryWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.take_back_old_texts(cx);
+        self.keep_disk_as_typed(cx);
         let drawn = self.book.said_drawn.take();
         let frame = self.render_frame(window, cx);
         // A screen reader says a live node again each time it enters the tree.

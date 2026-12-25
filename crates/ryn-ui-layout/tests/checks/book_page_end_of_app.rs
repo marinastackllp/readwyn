@@ -26,7 +26,9 @@ pub struct Computer {
     waiting: Shared<WaitingNote>,
     pub review_fails: Arc<Mutex<bool>>,
     pub disk_is_full: Arc<Mutex<bool>>,
+    pub other_note: Arc<Mutex<Option<String>>>,
     pub jobs: Shared<Job>,
+    pub version: Arc<Mutex<u64>>,
 }
 
 pub type Window<'a> = (Entity<LibraryWindow>, &'a mut VisualTestContext);
@@ -43,7 +45,9 @@ impl Computer {
             waiting: Shared::default(),
             review_fails: Arc::default(),
             disk_is_full: Arc::default(),
+            other_note: Arc::default(),
             jobs: Shared::default(),
+            version: Arc::default(),
         }
     }
 
@@ -56,7 +60,9 @@ impl Computer {
         backend.review_fails = self.review_fails.clone();
         backend.waiting_notes = self.waiting.clone();
         backend.waiting_notes_fail = self.disk_is_full.clone();
+        backend.other_note = self.other_note.clone();
         backend.jobs = self.jobs.clone();
+        backend.version = self.version.clone();
         open(cx, backend, Appearance::default(), 1280., 800.)
     }
 

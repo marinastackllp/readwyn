@@ -4,8 +4,6 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use ryn_api::{ApiResult, Backend, BookId, LibraryId, WaitingNote};
 
-use quit_check::Writes;
-
 use super::highlights::store_highlight;
 use super::model::{ReaderMarks, ReaderModel};
 use crate::book::actions::flush_review;
@@ -13,7 +11,7 @@ use crate::book::{BookTarget, NoteEdit, ReviewSave};
 
 mod quit_check;
 
-pub use quit_check::{OldWrites, TypedTexts};
+pub use quit_check::{Checked, TypedTexts};
 
 /// In the order of the stores at the end of the app: a note of the reader joins a note of the book
 /// page.
@@ -59,7 +57,10 @@ struct Notes {
     kept: Vec<Kept>,
     /// The last text of each place that the library took: a page can still show the one before.
     stored: HashMap<Place, Option<String>>,
-    writes: Writes,
+    /// The texts of the user at the last look at the open fields.
+    typed: Vec<WaitingNote>,
+    /// The texts that a check of a quit wrote.
+    on_disk: Vec<WaitingNote>,
 }
 
 impl Notes {
@@ -92,6 +93,8 @@ pub struct UnsavedNotes {
     /// Held while a store runs: the end of the app waits for it, and no older text comes after a
     /// newer one. Take it before `notes`.
     turn: Arc<Mutex<()>>,
+    /// Held while the disk gets the typed texts. Take it before `notes`.
+    disk: Arc<Mutex<()>>,
     notes: Arc<Mutex<Notes>>,
 }
 
@@ -175,9 +178,6 @@ impl UnsavedNotes {
         let library = note.library.clone();
         let place = (self.page, library, note.book, note.highlight.clone());
         replaced.extend(notes.stored.get(&place).cloned());
-        let of_check = notes.writes.library_texts(&note);
-        let of_page = of_check.filter(|kept| kept.page == self.page);
-        replaced.extend(of_page.map(|kept| kept.note.text.clone()));
         for text in replaced {
             if !note.replaces.contains(&text) {
                 note.replaces.push(text);
@@ -277,7 +277,6 @@ impl UnsavedNotes {
         match &result {
             Ok(()) => {
                 let kept = notes.kept.remove(at);
-                notes.writes.forget_library(&kept.note);
                 notes.stored.insert(kept.place(), kept.note.text);
             }
             // A review that the user emptied stays: the page tries again.
@@ -374,6 +373,24 @@ impl ReaderModel {
         } else if let Some((target, id)) = self.taken_back(typed) {
             texts.forget(&target, &id);
         }
+    }
+
+    /// The check of a quit gave the note to its library. `false`: the reader has another book.
+    pub fn note_in_library(&mut self, note: &WaitingNote, typed: &str) -> bool {
+        let is_shown = self
+            .highlight_target()
+            .is_some_and(|shown| shown.library == note.library && shown.book == note.book);
+        if !is_shown || note.highlight.is_none() || self.edited_highlight() != note.highlight {
+            return is_shown;
+        }
+        self.marks.made_for_note = None;
+        let is_typed = |text: &Option<String>| text.as_deref() == Some(typed);
+        if is_typed(&note.text) || is_typed(&self.marks.both_texts) {
+            self.marks.popover = None;
+        } else if let Some(popover) = &mut self.marks.popover {
+            popover.note.clone_from(&note.text);
+        }
+        true
     }
 
     fn end_note(

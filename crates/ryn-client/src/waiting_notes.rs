@@ -18,7 +18,7 @@ use crate::client::Client;
 pub(crate) struct WaitingNotes {
     file: PathBuf,
     /// The libraries of which the UI has a page. Held while notes go to a library.
-    shown: Mutex<HashSet<LibraryId>>,
+    pub(crate) shown: Mutex<HashSet<LibraryId>>,
     pub(crate) come_first: AtomicBool,
 }
 
@@ -164,7 +164,10 @@ impl Client {
     }
 
     /// Gives the notes that still wait, and the stored ones.
-    fn store_in_libraries(&self, notes: &[WaitingNote]) -> (Vec<WaitingNote>, Vec<WaitingNote>) {
+    pub(crate) fn store_in_libraries(
+        &self,
+        notes: &[WaitingNote],
+    ) -> (Vec<WaitingNote>, Vec<WaitingNote>) {
         let mut notes = notes.to_vec();
         let mut is_stored = vec![false; notes.len()];
         let mut away = HashSet::new();

@@ -1,5 +1,5 @@
 use ryn_text::text;
-use ryn_view::book::{self as view, BookChange, ReviewLine, ReviewSave, ReviewSaved};
+use ryn_view::book::{self as view, BookChange, BookTarget, ReviewLine, ReviewSave, ReviewSaved};
 use ryn_view::reader::unsaved::UnsavedNotes;
 
 use super::screen::{REVIEW_DELAY, REVIEW_RETRY, big_star};
@@ -333,18 +333,22 @@ impl LibraryWindow {
                     view.retry_reviews_later(cx);
                     return;
                 }
-                let current = view.inputs.review.read(cx).text();
-                match view.state.book.apply_review_saved(&saved, &save, &current) {
-                    ReviewSaved::Edited => view.review_changed(cx),
-                    ReviewSaved::Next(next) => view.send_review(next, false, cx),
-                    ReviewSaved::Done if view.state.book.selected == Some(saved.book) => {
-                        view.say_on_page(text!("book-review-saved").to_owned());
-                    }
-                    ReviewSaved::Done => {}
-                }
-                cx.notify();
+                view.review_stored(&saved, &save, cx);
             },
         );
+    }
+
+    pub(crate) fn review_stored(&mut self, saved: &BookTarget, text: &str, cx: &mut Context<Self>) {
+        let current = self.inputs.review.read(cx).text();
+        match self.state.book.apply_review_saved(saved, text, &current) {
+            ReviewSaved::Edited => self.review_changed(cx),
+            ReviewSaved::Next(next) => self.send_review(next, false, cx),
+            ReviewSaved::Done if self.state.book.selected == Some(saved.book) => {
+                self.say_on_page(text!("book-review-saved").to_owned());
+            }
+            ReviewSaved::Done => {}
+        }
+        cx.notify();
     }
 
     pub(crate) fn end_reviews_at_end(&mut self, cx: &mut App) -> Vec<ReviewSave> {
