@@ -284,6 +284,9 @@ pub struct Fake {
     pub saves_fail: Arc<Mutex<bool>>,
     pub lists_fail: Arc<Mutex<bool>>,
     pub update_fails: Arc<Mutex<bool>>,
+    pub waiting_notes: Shared<WaitingNote>,
+    pub waiting_notes_fail: Arc<Mutex<bool>>,
+    pub waiting_notes_come_first: Arc<Mutex<bool>>,
     pub bookmarks_and_words_fail: Arc<Mutex<bool>>,
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
     pub page_calls: Arc<Mutex<HashMap<u32, u32>>>,
@@ -464,6 +467,9 @@ impl Fake {
             saves_fail: Arc::default(),
             lists_fail: Arc::default(),
             update_fails: Arc::default(),
+            waiting_notes: Shared::default(),
+            waiting_notes_fail: Arc::default(),
+            waiting_notes_come_first: Arc::default(),
             bookmarks_and_words_fail: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
@@ -1098,7 +1104,14 @@ impl ryn_api::PartialBackend for Fake {
     fn set_rating(&self, _: &LibraryId, _: BookId, _: Option<u8>) -> ApiResult<()> {
         Ok(())
     }
-    fn set_review(&self, _: &LibraryId, _: BookId, _: Option<String>) -> ApiResult<()> {
+    fn set_review(&self, _: &LibraryId, book: BookId, review: Option<String>) -> ApiResult<()> {
+        if *self.update_fails.lock().unwrap() {
+            return Err(ApiError::other("The other computer is offline."));
+        }
+        let mut details = self.details.lock().unwrap();
+        for detail in details.iter_mut().filter(|d| d.row.id == book) {
+            detail.review.clone_from(&review);
+        }
         Ok(())
     }
     fn record_progress(&self, _: &LibraryId, book: BookId, percent: f32) -> ApiResult<()> {
@@ -1494,6 +1507,29 @@ impl ryn_api::PartialBackend for Fake {
         }
         Ok(())
     }
+    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
+        if *self.waiting_notes_fail.lock().unwrap() {
+            return Err(ApiError::other("The disk is full."));
+        }
+        self.waiting_notes.lock().unwrap().extend_from_slice(notes);
+        Ok(())
+    }
+    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        let left = store_waiting(self, notes);
+        let mut waiting = self.waiting_notes.lock().unwrap();
+        waiting.retain(|note| !notes.contains(note) || left.contains(note));
+        left.into_iter().filter(|n| !waiting.contains(n)).collect()
+    }
+    fn waiting_notes_come_first(&self) -> ApiResult<()> {
+        *self.waiting_notes_come_first.lock().unwrap() = true;
+        Ok(())
+    }
+    fn store_notes_of_last_run(&self) -> ApiResult<()> {
+        assert!(*self.waiting_notes_come_first.lock().unwrap());
+        let waiting = self.waiting_notes.lock().unwrap().clone();
+        PartialBackend::store_waiting_notes(self, &waiting);
+        Ok(())
+    }
     fn delete_highlight(&self, _: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
         wait_for_others(&self.slow_delete);
         if *self.delete_fails.lock().unwrap() {
@@ -1771,6 +1807,34 @@ impl ryn_api::PartialBackend for Fake {
         self.taller_cover_asked.lock().unwrap().push(book);
         Ok(self.taller_cover.clone())
     }
+}
+
+/// Gives the notes that `backend` did not take.
+pub fn store_waiting(backend: &impl PartialBackend, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+    let mut left = notes.to_vec();
+    left.retain(|note| {
+        let (library, book) = (&note.library, note.book);
+        let Ok(detail) = PartialBackend::book(backend, library, book) else {
+            return true;
+        };
+        let Some(id) = &note.highlight else {
+            return match note.review_step(detail.review.as_deref()) {
+                ReviewStep::Done => false,
+                ReviewStep::KeepBoth => true,
+                ReviewStep::Store => {
+                    PartialBackend::set_review(backend, library, book, note.text.clone()).is_err()
+                }
+            };
+        };
+        let Some(highlight) = detail.annotations.iter().find(|a| a.id == *id) else {
+            return true;
+        };
+        note.change_of(highlight.note.as_deref())
+            .is_some_and(|change| {
+                PartialBackend::update_highlight(backend, library, book, id, &change).is_err()
+            })
+    });
+    left
 }
 
 pub fn open(

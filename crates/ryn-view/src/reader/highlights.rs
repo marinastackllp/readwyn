@@ -500,7 +500,6 @@ impl ReaderMarks {
     pub fn show_new_highlight(&mut self, made: Annotation, edit: bool) -> NewHighlightApplied {
         self.selection = None;
         self.both_texts = None;
-        self.kept_text = None;
         self.made_for_note = edit.then(|| made.id.clone());
         self.popover = Some(HighlightPopover {
             id: made.id,
@@ -539,11 +538,10 @@ impl ReaderMarks {
 
     pub fn take_typed_note(&mut self, typed: &str) -> Option<NoteEdit> {
         let popover = self.popover.as_ref()?;
-        let differs = |text: &Option<String>| text.as_ref().is_some_and(|text| text != typed);
         let changed = popover.editing
             && !typed.trim().is_empty()
             && self.both_texts.as_deref() != Some(typed)
-            && (popover.note.as_deref().unwrap_or_default() != typed || differs(&self.kept_text));
+            && popover.note.as_deref().unwrap_or_default() != typed;
         if !changed {
             return None;
         }

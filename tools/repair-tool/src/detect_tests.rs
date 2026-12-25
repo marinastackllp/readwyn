@@ -29,6 +29,19 @@ pub(crate) fn clone_and_store() -> (tempfile::TempDir, PathBuf, Store) {
     (dir, repo, store)
 }
 
+fn df_with(dir: &Path, free_gib: u64) -> String {
+    let fake = dir.join(format!("df-{free_gib}"));
+    ryn_test_rules::script::write(
+        &fake,
+        &format!(
+            "#!/bin/sh\necho 'Filesystem 1024-blocks Used Available Capacity Mounted on'\n\
+             echo 'disk 209715200 0 {} 0% /'\n",
+            free_gib * 1024 * 1024
+        ),
+    );
+    fake.to_string_lossy().into_owned()
+}
+
 fn closed_machine(dir: &Path) -> (Machine, PathBuf) {
     let calls = dir.join("calls");
     let fake = dir.join("dc-lease");
@@ -41,7 +54,10 @@ fn closed_machine(dir: &Path) -> (Machine, PathBuf) {
             calls.display()
         ),
     );
-    let machine = machine(fake.to_string_lossy().into_owned());
+    let machine = Machine {
+        df: df_with(dir, detectors::HOST_FREE_GIB),
+        ..machine(fake.to_string_lossy().into_owned())
+    };
     assert!(
         machine.macos_closed.is_some(),
         "{:?}",
@@ -185,19 +201,17 @@ fn a_second_run_in_the_same_tree_stops_also_with_another_state_folder() {
     assert!(error.contains("another tools/repair detect"), "{error}");
 }
 
-#[test]
-fn a_run_of_windows_clippy_runs_the_driver_in_the_tree_of_the_run_and_records_its_finding() {
-    let (dir, repo, store) = clone_and_store();
-    let ran_in = dir.path().join("windows-ran-in");
+fn windows_driver(dir: &Path, repo: &Path) -> PathBuf {
+    let ran_in = dir.join("windows-ran-in");
     let wrapper = repo.join("tools").join("readwyn-windows");
     std::fs::create_dir_all(wrapper.parent().expect("tools")).expect("tools");
     ryn_test_rules::script::write(
         &wrapper,
         &format!("#!/bin/sh\npwd -P > '{}'\nexit 1\n", ran_in.display()),
     );
-    git_in(&repo, &["add", "tools/readwyn-windows"]);
+    git_in(repo, &["add", "tools/readwyn-windows"]);
     git_in(
-        &repo,
+        repo,
         &[
             "-c",
             "user.name=t",
@@ -209,13 +223,23 @@ fn a_run_of_windows_clippy_runs_the_driver_in_the_tree_of_the_run_and_records_it
             "driver",
         ],
     );
-    git_in(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    let (machine, _calls) = closed_machine(dir.path());
-    let options = Options {
+    git_in(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    ran_in
+}
+
+fn only_windows_clippy() -> Options {
+    Options {
         only: Some(only("windows-clippy").expect("a detector")),
         ..Options::default()
-    };
-    run_detect(&repo, &store, &options, &machine).expect("detect");
+    }
+}
+
+#[test]
+fn a_run_of_windows_clippy_runs_the_driver_in_the_tree_of_the_run_and_records_its_finding() {
+    let (dir, repo, store) = clone_and_store();
+    let ran_in = windows_driver(dir.path(), &repo);
+    let (machine, _calls) = closed_machine(dir.path());
+    run_detect(&repo, &store, &only_windows_clippy(), &machine).expect("detect");
     let tree = tree_path(&repo, "daily-check")
         .expect("tree")
         .canonicalize()
@@ -229,6 +253,29 @@ fn a_run_of_windows_clippy_runs_the_driver_in_the_tree_of_the_run_and_records_it
             .join("windows-clippy-run-windows-not-run.json")
             .exists()
     );
+}
+
+#[test]
+fn a_run_on_a_host_with_a_full_disk_does_not_run_the_driver_of_windows_clippy() {
+    let (dir, repo, store) = clone_and_store();
+    let ran_in = windows_driver(dir.path(), &repo);
+    let (machine, _calls) = closed_machine(dir.path());
+    let machine = Machine {
+        df: df_with(dir.path(), detectors::HOST_FREE_GIB - 1),
+        ..machine
+    };
+    run_detect(&repo, &store, &only_windows_clippy(), &machine).expect("detect");
+    assert!(!ran_in.exists(), "the driver ran");
+    let finding = store
+        .dir
+        .join("open")
+        .join("windows-clippy-run-windows-not-run.json");
+    let finding = std::fs::read_to_string(finding).expect("the finding");
+    let why = format!(
+        "the disk of the host has {} GiB free",
+        detectors::HOST_FREE_GIB - 1
+    );
+    assert!(finding.contains(&why), "{finding}");
 }
 
 #[test]

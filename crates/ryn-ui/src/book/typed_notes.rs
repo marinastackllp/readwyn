@@ -1,11 +1,22 @@
 use ryn_view::book::{BookTarget, TypedNote};
+use ryn_view::reader::unsaved::NoteStore;
 
 use crate::window::prelude::*;
 
+pub(crate) struct LeftEditor {
+    target: BookTarget,
+    id: String,
+    /// `None`: the user emptied the field, or did not change the stored note.
+    typed: Option<TypedNote>,
+    opened: Option<Option<String>>,
+    has_unsaved: bool,
+}
+
 impl LibraryWindow {
     /// Read it before the state changes its book or its library.
-    pub(crate) fn typed_notes(&self, cx: &App) -> Vec<TypedNote> {
-        let Some(dialog) = &self.annotations else {
+    pub(crate) fn typed_notes(&self, cx: &App) -> Vec<LeftEditor> {
+        let (Some(dialog), Some(target)) = (&self.annotations, self.state.highlight_target())
+        else {
             return Vec::new();
         };
         dialog
@@ -15,41 +26,60 @@ impl LibraryWindow {
             .filter_map(|(index, item)| {
                 let editor = item.editing.as_ref()?;
                 let text = editor.input.read(cx).text();
-                self.state
-                    .typed_note(index, editor.opened.as_deref(), editor.saved, text)
+                let opened = editor.opened.as_ref();
+                Some(LeftEditor {
+                    target: target.clone(),
+                    id: self.state.book.dialog_annotation(index)?.id.clone(),
+                    typed: self.state.typed_note(
+                        index,
+                        opened.map(|o| o.text.as_str()),
+                        editor.saved,
+                        text,
+                    ),
+                    opened: opened.map(|o| o.note.clone()),
+                    has_unsaved: editor.has_unsaved(),
+                })
             })
             .collect()
     }
 
-    pub(crate) fn store_typed_notes(&mut self, notes: Vec<TypedNote>, cx: &mut Context<Self>) {
-        for note in notes {
-            let (target, edit) = (note.target.clone(), note.edit());
+    fn end_editors(&self, editors: Vec<LeftEditor>, cx: &mut App) -> Vec<NoteStore> {
+        let unsaved = crate::shared::unsaved_notes(cx).of_book_page();
+        editors
+            .into_iter()
+            .filter_map(|editor| {
+                if let Some(note) = editor.typed {
+                    let edit = note.edit();
+                    return Some(unsaved.book_page_note(note.target, edit, editor.opened));
+                }
+                if editor.has_unsaved {
+                    unsaved.forget(&editor.target, &editor.id);
+                }
+                None
+            })
+            .collect()
+    }
+
+    pub(crate) fn store_typed_notes(&mut self, editors: Vec<LeftEditor>, cx: &mut Context<Self>) {
+        for note in self.end_editors(editors, cx) {
+            let target = note.target.clone();
             self.call_result(
                 None,
                 cx,
-                move |backend| ryn_view::book::actions::save_annotation(backend, &target, edit),
+                move |backend| note.run(backend),
                 move |view, result, cx| match result {
-                    Ok(()) => {
-                        view.book.unstored_notes.take(&note.target, &note.id);
-                        view.typed_note_stored(&note.target, cx)
-                    }
-                    Err(error) => {
-                        view.state.notices.error(error.message);
-                        view.book.unstored_notes.keep(note);
-                    }
+                    Ok(()) => view.typed_note_stored(&target, cx),
+                    Err(error) => view.state.notices.error(error.message),
                 },
             );
         }
     }
 
-    pub(crate) fn store_typed_notes_at_end(&mut self, cx: &App) {
-        let notes = self.typed_notes(cx);
+    /// The store comes from `UnsavedNotes::store_at_end`.
+    pub(crate) fn end_typed_notes_at_end(&mut self, cx: &mut App) {
+        let editors = self.typed_notes(cx);
         self.annotations = None;
-        for note in notes {
-            let edit = note.edit();
-            let backend = self.backend.as_ref();
-            let _ = ryn_view::book::actions::save_annotation(backend, &note.target, edit);
-        }
+        self.end_editors(editors, cx);
     }
 
     /// A load of the book that was asked before can hold the old note, so each place that shows the
@@ -91,7 +121,8 @@ impl LibraryWindow {
     }
 
     pub(crate) fn open_unstored_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.book.unstored_notes.is_empty() {
+        let unsaved = crate::shared::unsaved_notes(cx).of_book_page();
+        if !unsaved.has_failed() {
             return;
         }
         let (Some(target), Some(dialog)) = (self.state.highlight_target(), &self.annotations)
@@ -106,7 +137,7 @@ impl LibraryWindow {
                 .state
                 .book
                 .dialog_annotation(index)
-                .and_then(|a| self.book.unstored_notes.take(&target, &a.id));
+                .and_then(|a| unsaved.failed_text(&target, &a.id));
             if let Some(text) = text {
                 self.open_note_editor(index, &text, window, cx);
             }

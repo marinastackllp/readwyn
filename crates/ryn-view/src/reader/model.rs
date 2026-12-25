@@ -148,9 +148,8 @@ pub struct ReaderMarks {
     pub made_for_note: Option<String>,
     pub unsaved: super::unsaved::UnsavedNotes,
     pub both_texts: Option<String>,
-    /// The kept text of the user that the editor opened with. `None`: it opened with the note of
-    /// the card.
-    pub kept_text: Option<String>,
+    /// `false`: the editor opened with a kept text of the user, not with the note of the card.
+    pub edits_stored_note: bool,
     pub lookup: Option<LookupPopover>,
     pub speeches_asked: Asks,
     pub bookmark_busy: bool,
@@ -295,7 +294,7 @@ impl ReaderModel {
                 made_for_note: None,
                 unsaved: super::unsaved::UnsavedNotes::default(),
                 both_texts: None,
-                kept_text: None,
+                edits_stored_note: false,
                 lookup: None,
                 speeches_asked: Asks::default(),
                 bookmark_busy: false,

@@ -196,7 +196,7 @@ ReadingCalls {
             book: copy BookId,
             rating: copy Option<u8>,
         ) -> ApiResult<()>;
-        Reading after_queue SetReview
+        Reading saves_review SetReview
         fn set_review(
             &self,
             library: by_ref LibraryId,
@@ -664,6 +664,16 @@ NotebookCalls {
         fn my_words(&self, book: Option<&WordBook>) -> ApiResult<MyWords> = Ok(MyWords::default());
         fn search_words(&self, book: Option<&WordBook>, query: &str) -> ApiResult<MyWords> =
             Ok(self.my_words(book)?.matching(query));
+        /// Writes the notes to the disk of this computer. Without `store_waiting_notes`, their
+        /// libraries get them after the next start.
+        fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> = Ok(());
+        /// Gives the notes that neither the library nor the disk of this computer took.
+        fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> = Vec::new();
+        /// From then on, a library gets its waiting notes before its first book. Only the app calls it:
+        /// `readwyn-cli` does not know the pages that the app shows.
+        fn waiting_notes_come_first(&self) -> ApiResult<()> = Ok(());
+        /// Does nothing for a library of which the app already shows a book.
+        fn store_notes_of_last_run(&self) -> ApiResult<()> = Ok(());
     }
 }
 

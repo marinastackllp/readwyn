@@ -1,32 +1,87 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_api::{ApiResult, Backend};
+use ryn_api::{ApiResult, Backend, BookId, LibraryId, WaitingNote};
 
 use super::highlights::store_highlight;
 use super::model::{ReaderMarks, ReaderModel};
-use crate::book::{BookTarget, NoteEdit};
+use crate::book::actions::flush_review;
+use crate::book::{BookTarget, NoteEdit, ReviewSave};
 
-#[derive(Debug)]
+/// In the order of the stores at the end of the app: a note of the reader joins a note of the book
+/// page.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum Page {
+    /// Also the Notebook.
+    Book,
+    #[default]
+    Reader,
+}
+
+/// The highlight, or `None` for the review of the book.
+type Place = (Page, LibraryId, BookId, Option<String>);
+
+#[derive(Debug, Clone)]
 struct Kept {
     number: u64,
-    target: BookTarget,
-    id: String,
-    text: String,
-    /// The stored notes that the text replaces: also an earlier text of the user whose store ended
-    /// later.
-    bases: Vec<Option<String>>,
+    page: Page,
+    /// It also replaces the earlier texts of the user: their stores can have run.
+    note: WaitingNote,
     failure: Option<String>,
+}
+
+impl Kept {
+    fn is_of(&self, page: Page, target: &BookTarget, id: &str) -> bool {
+        self.page == page && self.note.is_of(&target.library, target.book, Some(id))
+    }
+
+    fn is_review(&self) -> bool {
+        self.note.highlight.is_none()
+    }
+
+    fn place(&self) -> Place {
+        let note = &self.note;
+        let library = note.library.clone();
+        (self.page, library, note.book, note.highlight.clone())
+    }
 }
 
 #[derive(Debug, Default)]
 struct Notes {
     serial: u64,
     kept: Vec<Kept>,
+    /// The last text of each place that the library took: a page can still show the one before.
+    stored: HashMap<Place, Option<String>>,
+}
+
+impl Notes {
+    fn keep(&mut self, page: Page, note: WaitingNote, failure: Option<String>) -> u64 {
+        self.serial += 1;
+        self.kept.push(Kept {
+            number: self.serial,
+            page,
+            note,
+            failure,
+        });
+        self.serial
+    }
+
+    fn waiting(&self) -> Vec<WaitingNote> {
+        let mut kept: Vec<&Kept> = self.kept.iter().collect();
+        kept.sort_by_key(|kept| kept.page);
+        kept.into_iter().map(|kept| kept.note.clone()).collect()
+    }
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct UnsavedNotes(Arc<Mutex<Notes>>);
+pub struct UnsavedNotes {
+    page: Page,
+    /// Held while a store runs: the end of the app waits for it, and no older text comes after a
+    /// newer one. Take it before `notes`.
+    turn: Arc<Mutex<()>>,
+    notes: Arc<Mutex<Notes>>,
+}
 
 #[derive(Debug, Clone)]
 pub struct NoteStore {
@@ -37,7 +92,78 @@ pub struct NoteStore {
     notes: UnsavedNotes,
 }
 
+#[derive(Debug, Clone)]
+pub struct ReviewStore {
+    save: ReviewSave,
+    number: u64,
+    notes: UnsavedNotes,
+}
+
 impl UnsavedNotes {
+    /// The same list. The reader shows no text of the book page, and the book page none of the
+    /// reader.
+    pub fn of_book_page(&self) -> Self {
+        Self {
+            page: Page::Book,
+            ..self.clone()
+        }
+    }
+
+    /// `opened` is the note that the editor opened with. `None`: it opened with a text of this list.
+    pub fn book_page_note(
+        &self,
+        target: BookTarget,
+        edit: NoteEdit,
+        opened: Option<Option<String>>,
+    ) -> NoteStore {
+        self.of_book_page()
+            .begin_note(target, edit, opened.into_iter().collect(), false)
+    }
+
+    pub fn review(&self, save: ReviewSave) -> ReviewStore {
+        let of_page = self.of_book_page();
+        let number = of_page.begin_text(WaitingNote {
+            library: save.target.library.clone(),
+            book: save.target.book,
+            highlight: None,
+            text: save.review.clone(),
+            replaces: save.saved.clone().map(Some).into_iter().collect(),
+        });
+        ReviewStore {
+            save,
+            number,
+            notes: of_page,
+        }
+    }
+
+    fn begin_text(&self, mut note: WaitingNote) -> u64 {
+        let mut notes = self.notes.lock();
+        let is_of_note = |kept: &Kept| {
+            let highlight = note.highlight.as_deref();
+            kept.note.is_of(&note.library, note.book, highlight)
+        };
+        let mut replaced = Vec::new();
+        for older in notes
+            .kept
+            .extract_if(.., |kept| kept.page == self.page && is_of_note(kept))
+        {
+            replaced.extend(older.note.replaces);
+            replaced.push(older.note.text);
+        }
+        for other in notes.kept.iter_mut().filter(|kept| is_of_note(kept)) {
+            other.note.keep_later_save(note.text.as_deref());
+        }
+        let library = note.library.clone();
+        let place = (self.page, library, note.book, note.highlight.clone());
+        replaced.extend(notes.stored.get(&place).cloned());
+        for text in replaced {
+            if !note.replaces.contains(&text) {
+                note.replaces.push(text);
+            }
+        }
+        notes.keep(self.page, note, None)
+    }
+
     fn begin(
         &self,
         target: BookTarget,
@@ -45,22 +171,23 @@ impl UnsavedNotes {
         base: Option<String>,
         first: bool,
     ) -> NoteStore {
-        let mut notes = self.0.lock();
-        notes.serial += 1;
-        let number = notes.serial;
-        notes
-            .kept
-            .retain(|kept| kept.target != target || kept.id != edit.id);
-        if let Some(Some(text)) = &edit.change.note {
-            notes.kept.push(Kept {
-                number,
-                target: target.clone(),
-                id: edit.id.clone(),
-                text: text.clone(),
-                bases: vec![base],
-                failure: None,
-            });
-        }
+        self.begin_note(target, edit, vec![base], first)
+    }
+
+    fn begin_note(
+        &self,
+        target: BookTarget,
+        edit: NoteEdit,
+        replaces: Vec<Option<String>>,
+        first: bool,
+    ) -> NoteStore {
+        let number = self.begin_text(WaitingNote {
+            library: target.library.clone(),
+            book: target.book,
+            highlight: Some(edit.id.clone()),
+            text: edit.change.note.clone().flatten(),
+            replaces,
+        });
         NoteStore {
             target,
             edit,
@@ -70,48 +197,110 @@ impl UnsavedNotes {
         }
     }
 
-    fn text(&self, target: &BookTarget, id: &str) -> Option<(String, Vec<Option<String>>)> {
-        let notes = self.0.lock();
-        let kept = notes
-            .kept
-            .iter()
-            .find(|kept| kept.target == *target && kept.id == id)?;
-        Some((kept.text.clone(), kept.bases.clone()))
+    fn kept(&self, target: &BookTarget, id: &str) -> Option<Kept> {
+        let notes = self.notes.lock();
+        let mut kept = notes.kept.iter();
+        let kept = kept.find(|kept| kept.is_of(self.page, target, id))?;
+        kept.note.text.is_some().then(|| kept.clone())
+    }
+
+    pub fn has_failed(&self) -> bool {
+        let notes = self.notes.lock();
+        let mut of_page = notes.kept.iter().filter(|kept| kept.page == self.page);
+        of_page.any(|kept| kept.failure.is_some())
+    }
+
+    pub fn failed_text(&self, target: &BookTarget, id: &str) -> Option<String> {
+        let kept = self.kept(target, id)?;
+        kept.failure.and(kept.note.text)
     }
 
     /// A text whose store still runs stays: the user saved it.
-    fn forget(&self, target: &BookTarget, id: &str) {
-        self.0
+    pub fn forget(&self, target: &BookTarget, id: &str) {
+        self.notes
             .lock()
             .kept
-            .retain(|kept| kept.failure.is_none() || kept.target != *target || kept.id != id);
+            .retain(|kept| kept.failure.is_none() || !kept.is_of(self.page, target, id));
+    }
+
+    /// All texts go to the disk before the wait for a store: the system can end the app during a slow
+    /// one. No store of the session runs after this.
+    pub fn stop_at_end(&self, backend: &dyn Backend) -> Vec<WaitingNote> {
+        let waiting = self.notes.lock().waiting();
+        if waiting.is_empty() {
+            return waiting;
+        }
+        if let Err(error) = backend.keep_waiting_notes(&waiting) {
+            log::warn!("the typed notes are not on the disk: {}", error.message);
+        }
+        let _turn = self.turn.lock();
+        let mut notes = self.notes.lock();
+        notes.kept.clear();
+        notes.stored.clear();
+        waiting
+    }
+
+    /// `waiting` can have a note that the library got meanwhile: this call takes it off the disk.
+    pub fn store_at_end(&self, backend: &dyn Backend, waiting: &[WaitingNote]) {
+        if waiting.is_empty() {
+            return;
+        }
+        let nowhere = backend.store_waiting_notes(waiting);
+        let mut notes = self.notes.lock();
+        for note in nowhere {
+            // A quit ends the window two times, and the second end tries again.
+            let page = match note.highlight {
+                Some(_) => self.page,
+                None => Page::Book,
+            };
+            notes.keep(page, note, Some(String::new()));
+        }
+    }
+
+    fn run(&self, number: u64, store: impl FnOnce() -> ApiResult<()>) -> ApiResult<()> {
+        let _turn = self.turn.lock();
+        let is_this = |kept: &Kept| kept.number == number;
+        // A newer text or the end of the app has the note now.
+        if !self.notes.lock().kept.iter().any(is_this) {
+            return Ok(());
+        }
+        let result = store();
+        let mut notes = self.notes.lock();
+        let Some(at) = notes.kept.iter().position(is_this) else {
+            return result;
+        };
+        match &result {
+            Ok(()) => {
+                let kept = notes.kept.remove(at);
+                notes.stored.insert(kept.place(), kept.note.text);
+            }
+            // A review that the user emptied stays: the page tries again.
+            Err(_) if notes.kept[at].note.text.is_none() && !notes.kept[at].is_review() => {
+                notes.kept.remove(at);
+            }
+            Err(error) => notes.kept[at].failure = Some(error.message.clone()),
+        }
+        result
+    }
+}
+
+impl ReviewStore {
+    pub fn run(&self, backend: &dyn Backend) -> ApiResult<()> {
+        self.notes.run(self.number, || {
+            flush_review(backend, &self.save.target, self.save.review.clone())
+        })
     }
 }
 
 impl NoteStore {
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<()> {
-        let result = store_highlight(backend, &self.target, self.edit.clone());
-        let mut notes = self.notes.0.lock();
-        match &result {
-            Ok(()) => {
-                notes.kept.retain(|kept| kept.number != self.number);
-                for kept in &mut notes.kept {
-                    if kept.target == self.target && kept.id == self.edit.id {
-                        kept.bases.push(self.edit.change.note.clone().flatten());
-                    }
-                }
-            }
-            Err(error) => {
-                if let Some(kept) = notes.kept.iter_mut().find(|k| k.number == self.number) {
-                    kept.failure = Some(error.message.clone());
-                }
-            }
-        }
-        result
+        self.notes.run(self.number, || {
+            store_highlight(backend, &self.target, self.edit.clone())
+        })
     }
 
     pub fn failure(&self) -> Option<String> {
-        let notes = self.notes.0.lock();
+        let notes = self.notes.notes.lock();
         let kept = notes.kept.iter().find(|k| k.number == self.number)?;
         kept.failure.clone()
     }
@@ -128,11 +317,31 @@ impl ReaderModel {
     }
 
     pub fn take_typed_note(&mut self, typed: &str) -> Option<NoteStore> {
-        self.end_note(|marks| marks.take_typed_note(typed))
+        self.leave_note(typed, |marks| marks.take_typed_note(typed))
     }
 
     pub fn leave_popover(&mut self, typed: &str) -> Option<NoteStore> {
-        self.end_note(|marks| marks.leave_popover(typed))
+        self.leave_note(typed, |marks| marks.leave_popover(typed))
+    }
+
+    /// The user can put the stored note back or empty the field. A failed text that the editor
+    /// showed is then no text of the user any more.
+    fn leave_note(
+        &mut self,
+        typed: &str,
+        end: impl FnOnce(&mut ReaderMarks) -> Option<NoteEdit>,
+    ) -> Option<NoteStore> {
+        let edited = self.highlight_target().zip(self.edited_highlight());
+        let both = self.marks.both_texts.clone();
+        let note = self.end_note(end);
+        if note.is_none()
+            && let Some((target, id)) = edited
+            && let Some(kept) = self.marks.unsaved.kept(&target, &id)
+            && both.or(kept.note.text).as_deref() != Some(typed)
+        {
+            self.marks.unsaved.forget(&target, &id);
+        }
+        note
     }
 
     fn end_note(
@@ -150,15 +359,18 @@ impl ReaderModel {
     pub fn begin_note_edit(&mut self) -> Option<String> {
         let note = self.marks.begin_note_edit()?;
         self.marks.both_texts = None;
-        let popover = self.marks.popover.as_ref()?;
-        let kept = self
-            .highlight_target()
-            .and_then(|target| self.marks.unsaved.text(&target, &popover.id));
-        self.marks.kept_text = kept.as_ref().map(|(text, _)| text.clone());
-        let Some((text, bases)) = kept else {
+        let target = self.highlight_target();
+        let popover = self.marks.popover.as_mut()?;
+        let kept = target.and_then(|target| self.marks.unsaved.kept(&target, &popover.id));
+        self.marks.edits_stored_note = kept.is_none();
+        let Some((kept, text)) = kept.and_then(|kept| Some((kept.clone(), kept.note.text?))) else {
             return Some(note);
         };
-        if bases.contains(&popover.note) || note == text {
+        if kept.note.replaces.contains(&popover.note) || note == text {
+            if kept.failure.is_none() {
+                // The library gets this text: the note of the page is old.
+                popover.note = Some(text.clone());
+            }
             return Some(text);
         }
         let shown = if note.is_empty() {
@@ -176,7 +388,7 @@ impl ReaderModel {
         if marks.popover.is_some() || marks.selection.is_some() || marks.lookup.is_some() {
             return None;
         }
-        marks.unsaved.text(&store.target, id)?;
+        marks.unsaved.kept(&store.target, id)?;
         let chapter = self.chapter_of_highlight(id)?;
         let highlight = self.pages.placed_highlight(chapter, id)?.clone();
         if !self.open_highlight(&highlight) {
@@ -192,7 +404,7 @@ impl ReaderModel {
         let Some(card) = &self.marks.popover else {
             return false;
         };
-        self.marks.kept_text.is_none()
+        self.marks.edits_stored_note
             && card.note.as_deref().unwrap_or_default() == text
             && self
                 .chapter_of_highlight(&card.id)
@@ -202,7 +414,7 @@ impl ReaderModel {
 
     pub(super) fn keeps_text(&self, id: &str) -> bool {
         self.highlight_target()
-            .is_some_and(|target| self.marks.unsaved.text(&target, id).is_some())
+            .is_some_and(|target| self.marks.unsaved.kept(&target, id).is_some())
     }
 
     pub fn edited_highlight(&self) -> Option<String> {
@@ -217,6 +429,9 @@ impl ReaderModel {
     }
 }
 
+#[cfg(test)]
+#[path = "unsaved_end_of_app_tests.rs"]
+mod end_of_app_tests;
 #[cfg(test)]
 #[path = "unsaved_tests.rs"]
 mod tests;

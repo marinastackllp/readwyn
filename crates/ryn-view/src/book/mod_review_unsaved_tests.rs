@@ -198,6 +198,10 @@ fn a_text_taken_back_during_its_save_is_saved_again() {
     assert!(window.state.book.review.begin_save(&next));
 
     left.open(B);
+    let next = ReviewSave {
+        saved: Some("Bad".into()),
+        ..next
+    };
     assert_eq!(saved(&mut left), ReviewSaved::Next(next));
 }
 

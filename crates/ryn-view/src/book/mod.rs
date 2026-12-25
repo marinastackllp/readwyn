@@ -9,9 +9,7 @@ pub mod share;
 pub mod state;
 pub mod sync_first;
 
-pub use dialog::{
-    AnnotationsReloaded, AnnotationsRequest, HighlightsDialog, TypedNote, UnstoredNotes,
-};
+pub use dialog::{AnnotationsReloaded, AnnotationsRequest, HighlightsDialog, TypedNote};
 pub use highlights::{HighlightSections, PlacedHighlight, highlight_sections};
 pub use pending::{
     BookChange, BookField, FieldChangeApplied, FieldChangeRequest, UnconfirmedFields,
@@ -1222,7 +1220,7 @@ impl ReviewDraft {
                 library: library.clone(),
                 book: *book,
             };
-            ReviewSave::new(target, text.clone())
+            ReviewSave::new(target, None, text.clone())
         });
         left.chain(self.save_request(field)).collect()
     }
@@ -1286,7 +1284,8 @@ impl ReviewDraft {
             library: self.library.clone()?,
             book: self.book?,
         };
-        Some(ReviewSave::new(target, self.to_save(text)?))
+        let saved = Some(self.saved.clone());
+        Some(ReviewSave::new(target, saved, self.to_save(text)?))
     }
 
     pub fn saved(&mut self, target: &BookTarget, text: &str, current: &str) -> ReviewSaved {
@@ -1303,7 +1302,8 @@ impl ReviewDraft {
         }
         match self.unsaved.get(&key) {
             Some(newer) if newer != text => {
-                ReviewSaved::Next(ReviewSave::new(target.clone(), newer.clone()))
+                let saved = Some(text.to_owned());
+                ReviewSaved::Next(ReviewSave::new(target.clone(), saved, newer.clone()))
             }
             _ => {
                 self.unsaved.remove(&key);

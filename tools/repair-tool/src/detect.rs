@@ -125,13 +125,13 @@ pub fn stamp(at: time::OffsetDateTime) -> String {
         .unwrap_or_default()
 }
 
-fn host_full(tree: &Path, logs: &Path) -> Option<String> {
+fn host_full(df: &str, tree: &Path, logs: &Path) -> Option<String> {
     let path = tree.to_string_lossy().into_owned();
     let df = crate::run::run(
         tree,
         logs,
         "host-df",
-        &["df", "-Pk", &path],
+        &[df, "-Pk", &path],
         Duration::from_secs(60),
     );
     match ryn_land::macos::free_gib(&df.text) {
@@ -161,11 +161,13 @@ fn machine(dc_lease: String) -> Machine {
     Machine {
         macos_closed: macos::pool_closed(&dc_lease),
         dc_lease,
+        df: "df".to_owned(),
     }
 }
 
 struct Machine {
     dc_lease: String,
+    df: String,
     macos_closed: Option<String>,
 }
 
@@ -235,7 +237,7 @@ fn run_detect(
     };
     let full = if needs_tree {
         say(&format!("the detectors of {commit} in {}", tree.display()));
-        host_full(&tree, &context.logs)
+        host_full(&machine.df, &tree, &context.logs)
     } else {
         say(&format!("the detectors of {commit}: they need no tree"));
         None

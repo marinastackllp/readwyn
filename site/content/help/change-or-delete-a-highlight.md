@@ -28,5 +28,6 @@ Point at a highlight in the Notebook, or in the tab "Highlights" of the book's p
 ## What to know
 
 - A new colour keeps the note, and a new note keeps the colour.
+- If Readwyn cannot save a note, a message says why. If you quit Readwyn before the note is saved, it tries again when it quits and after each start. If the highlight then has another note, your text goes below it.
 - A change that you make in the reader shows in the Notebook when you close the book.
 - The right-click menu of a highlight also has "Add note" or "Edit note", "Copy", and "Delete highlight".

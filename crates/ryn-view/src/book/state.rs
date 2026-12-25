@@ -124,15 +124,18 @@ pub struct DeviceFilesRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewSave {
     pub target: BookTarget,
+    /// The text that the library had. `None`: only an earlier save of the book knows it.
+    pub saved: Option<String>,
     pub text: String,
     pub review: Option<String>,
 }
 
 impl ReviewSave {
-    pub(crate) fn new(target: BookTarget, text: String) -> Self {
+    pub(crate) fn new(target: BookTarget, saved: Option<String>, text: String) -> Self {
         let review = (!text.trim().is_empty()).then(|| text.clone());
         Self {
             target,
+            saved,
             text,
             review,
         }

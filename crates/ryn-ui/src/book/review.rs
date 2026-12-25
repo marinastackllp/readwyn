@@ -313,16 +313,16 @@ impl LibraryWindow {
         if !self.state.book.review.begin_save(&save) {
             return;
         }
+        let store = crate::shared::unsaved_notes(cx).review(save.clone());
         let ReviewSave {
-            target,
+            target: saved,
             text: save,
-            review,
+            ..
         } = save;
-        let saved = target.clone();
         self.call_result(
             None,
             cx,
-            move |backend| ryn_view::book::actions::flush_review(backend, &target, review),
+            move |backend| store.run(backend),
             move |view, result, cx| {
                 if let Err(error) = result {
                     view.state.book.review.save_failed(&saved);
@@ -346,14 +346,22 @@ impl LibraryWindow {
         );
     }
 
-    pub(crate) fn store_reviews_at_end(&mut self, cx: &App) {
+    pub(crate) fn end_reviews_at_end(&mut self, cx: &mut App) -> Vec<ReviewSave> {
         let field = self.inputs.review.read(cx).text();
-        for save in self.state.book.review.take_unsaved(&field) {
-            let _ = ryn_view::book::actions::flush_review(
-                self.backend.as_ref(),
-                &save.target,
-                save.review,
-            );
+        let saves = self.state.book.review.take_unsaved(&field);
+        let unsaved = crate::shared::unsaved_notes(cx);
+        for save in &saves {
+            unsaved.review(save.clone());
+        }
+        saves
+    }
+
+    /// Like each save of the page, it also replaces a review that came from another computer
+    /// meanwhile. `UnsavedNotes::store_at_end` keeps a review whose store fails.
+    pub(crate) fn store_reviews_at_end(&self, saves: Vec<ReviewSave>) {
+        for save in saves {
+            let backend = self.backend.as_ref();
+            let _ = ryn_view::book::actions::flush_review(backend, &save.target, save.review);
         }
     }
 
