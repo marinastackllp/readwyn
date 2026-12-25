@@ -539,16 +539,7 @@ pub fn delete_highlight_id(
     target: &BookTarget,
     id: &str,
 ) -> ApiResult<Option<UndoDelete>> {
-    let annotation = backend
-        .book(&target.library, target.book)?
-        .annotations
-        .into_iter()
-        .find(|annotation| annotation.id == id);
-    delete_annotation(backend, target, id)?;
-    Ok(annotation.map(|annotation| UndoDelete {
-        target: target.clone(),
-        annotation,
-    }))
+    delete_annotation(backend, target, id)
 }
 
 #[cfg(test)]

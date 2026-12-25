@@ -7,7 +7,9 @@ use ryn_api::{
 
 use super::dialog::AnnotationsRequest;
 use super::pending::{BookChange, FieldChangeRequest};
-use super::state::{BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit, VoiceNameRequest};
+use super::state::{
+    BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit, UndoDelete, VoiceNameRequest,
+};
 
 pub fn load_detail(
     backend: &dyn Backend,
@@ -154,8 +156,21 @@ pub fn save_annotation(
     backend.update_highlight(&target.library, target.book, &edit.id, &edit.change)
 }
 
-pub fn delete_annotation(backend: &dyn Backend, target: &BookTarget, id: &str) -> ApiResult<()> {
-    backend.delete_highlight(&target.library, target.book, id)
+pub fn delete_annotation(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    id: &str,
+) -> ApiResult<Option<UndoDelete>> {
+    let annotation = backend
+        .book(&target.library, target.book)?
+        .annotations
+        .into_iter()
+        .find(|annotation| annotation.id == id);
+    backend.delete_highlight(&target.library, target.book, id)?;
+    Ok(annotation.map(|annotation| UndoDelete {
+        target: target.clone(),
+        annotation,
+    }))
 }
 
 pub fn undo_delete(
