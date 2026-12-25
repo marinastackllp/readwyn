@@ -4629,6 +4629,26 @@
    "is_interactive": true,
    "page": "reader"
   },
+  "ReaderPicture.dc.html": {
+   "x": 9520,
+   "y": 12840,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a picture of the book, large",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderPictureZoom.dc.html": {
+   "x": 10880,
+   "y": 12840,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a picture of the book, zoomed",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
   "ComicReaderError.dc.html": {
    "x": 4080,
    "y": 3680,

@@ -410,7 +410,7 @@ impl Column<'_> {
     pub fn place_of(&self, chapter: u32, offset: u32) -> Option<Place> {
         let layout = self.layouts.get(&chapter)?;
         let mut images = layout.pages.iter().flat_map(|page| &page.images);
-        if images.any(|image| image.offset == offset) {
+        if images.any(|image| image.offset == offset && !image.in_line) {
             return self.page_place(chapter, offset);
         }
         self.line_at(chapter, offset)
@@ -486,7 +486,8 @@ fn line_starts(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {
 }
 
 pub fn items(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {
-    line_starts(page).chain(page.images.iter().map(|i| (i.offset, i.rect.y)))
+    let blocks = page.images.iter().filter(|image| !image.in_line);
+    line_starts(page).chain(blocks.map(|i| (i.offset, i.rect.y)))
 }
 
 pub fn first_at(page: &Page, y: f32) -> Option<u32> {

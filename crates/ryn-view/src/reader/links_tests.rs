@@ -215,3 +215,28 @@ fn a_picture_with_a_link_is_a_link_in_its_place_of_the_reading_order() {
     assert_eq!(link_reference_at(page, x, y), None);
     assert_eq!(note_places(&chapter), [900]);
 }
+
+#[test]
+fn a_picture_that_the_page_makes_smaller_is_a_stop_that_opens_it() {
+    let picture = |width: u32, alt: &str, offset: u32| {
+        RenderBlock::Image(ImageBlock {
+            width: Some(width),
+            height: Some(width / 2),
+            alt: Some(alt.to_owned()),
+            offset,
+            ..ImageBlock::default()
+        })
+    };
+    let chapter = RenderChapter {
+        length: 1000,
+        blocks: vec![picture(4000, "A map", 0), picture(20, "A leaf", 1)],
+        ..RenderChapter::default()
+    };
+    let layout = paginate(&chapter, &config(), &FakeMeasure);
+    let links: Vec<PageLink> = layout.pages.iter().flat_map(|p| page_links(p)).collect();
+    assert_eq!(links.len(), 1, "{links:?}");
+    let large = links[0].large.as_ref().expect("a picture that opens");
+    assert_eq!(links[0].text, "A map");
+    assert_eq!(large.size, (4000.0, 2000.0));
+    assert_eq!(links[0].picture, Some(0));
+}

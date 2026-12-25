@@ -610,6 +610,10 @@ fn link_a11y(link: &PageLink) -> gpui::A11y {
         None if link.picture.is_some() => picture_name(Some(&link.text)).to_string(),
         None => link.text.trim().to_owned(),
     };
+    if link.large.is_some() {
+        return gpui::A11y::labeled(gpui::Role::Button, name)
+            .description(text!("reader-picture-opens"));
+    }
     let a11y = gpui::A11y::labeled(gpui::Role::Link, name);
     match &link.target.web {
         Some(address) => a11y.description(address.clone()),

@@ -455,9 +455,18 @@ fn a_picture_in_a_link_keeps_the_target_and_the_note_of_the_link() {
     let links: Vec<Option<LinkTarget>> = built
         .blocks
         .iter()
-        .filter_map(|b| match b {
-            RenderBlock::Image(image) => Some(image.link.as_deref().cloned()),
-            _ => None,
+        .flat_map(|b| match b {
+            RenderBlock::Image(image) => vec![image.link.as_deref().cloned()],
+            RenderBlock::Text(text) => {
+                let runs = text.inlines.iter().filter_map(|inline| match inline {
+                    Inline::Text(run) if run.picture.is_some() => {
+                        Some(run.link.as_deref().cloned())
+                    }
+                    _ => None,
+                });
+                runs.collect()
+            }
+            _ => Vec::new(),
         })
         .collect();
     let note = LinkTarget {

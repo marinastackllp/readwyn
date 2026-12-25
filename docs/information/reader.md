@@ -29,7 +29,7 @@ For Quick Look, read `docs/information/mac-app.md`. For a new control, read `doc
   - There is no vertical text (`writing-mode`, for example `vertical-rl`).
   - Text does not wrap around a floating picture.
   - An inline float (a drop capital, a line number) stays in its line.
-  - A picture inside a line splits its paragraph into two blocks. A picture inside a table cell also differs.
+  - A picture stays in its line only if it comes after text of its paragraph and is at most 3 em high. Each other picture in a line splits its paragraph into two blocks. Each other picture in a table cell does not show.
   - The SVG text of a fixed-layout book differs.
   - A long `white-space: pre` line wraps, because the page would cut it.
 - The reader deliberately ignores vertical centring that a book makes with `display: flex` and a full-page height: a chapter in the view Scroll has no page height to centre in.

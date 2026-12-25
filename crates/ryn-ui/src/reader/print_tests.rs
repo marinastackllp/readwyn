@@ -47,6 +47,7 @@ fn art(text: &str) -> OwnedArt {
         math: None,
         generated: false,
         ruby: None,
+        picture: None,
     };
     OwnedArt {
         page: Some(Arc::new(Page {

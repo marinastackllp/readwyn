@@ -1,7 +1,7 @@
 use super::*;
 use crate::reader::layout::tests::{FakeMeasure, paragraph, run};
 use crate::reader::layout::{LayoutConfig, paginate};
-use ryn_api::{Formula, ImageBlock, ListPlace, StyledRun, TextAlignment};
+use ryn_api::{Formula, ImageBlock, InlinePicture, ListPlace, StyledRun, TextAlignment};
 
 fn config(height: f32) -> LayoutConfig {
     LayoutConfig {
@@ -570,4 +570,37 @@ fn the_block_around_an_offset_is_its_paragraph() {
     assert_eq!(block_around(&chapter, 17), Some(17..39));
     assert_eq!(block_around(&chapter, 38), Some(17..39));
     assert_eq!(block_around(&chapter, 500), None);
+}
+
+#[test]
+fn a_picture_in_a_line_is_read_after_its_line_inside_its_paragraph() {
+    let RenderBlock::Text(mut block) = item("his ", 0, 1, 1, false) else {
+        unreachable!("`item` makes a text block");
+    };
+    block.inlines.push(Inline::Text(StyledRun {
+        start: 4,
+        picture: Some(Box::new(InlinePicture {
+            path: "cross.png".into(),
+            width: 1.0,
+            height: 1.0,
+            alt: Some("a cross".to_owned()),
+            ..InlinePicture::default()
+        })),
+        ..StyledRun::default()
+    }));
+    block.inlines.push(run(" mark.", 4));
+    let plain = paragraph("his mark.", 20);
+    let chapter = chapter(vec![RenderBlock::Text(block), RenderBlock::Text(plain)]);
+    assert_eq!(
+        parts(&chapter, 200.0),
+        [[
+            "List { items: 1, ordered: false }",
+            "ListItem { item: 1, items: 1 }",
+            "his mark.",
+            "Image Some(\"a cross\")",
+            "Close",
+            "Close",
+            "his mark.",
+        ]]
+    );
 }

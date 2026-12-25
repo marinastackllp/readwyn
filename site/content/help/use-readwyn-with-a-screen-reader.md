@@ -22,7 +22,7 @@ The screen reader says each page turn with the place, for example "Page 12 of 30
 
 ## The structure of a page
 
-The screen reader gets the headings of a book with their level, the lists and their items, the tables with their rows and cells, and the images with their description. An image without a description is "Image without a description". A passage in another language carries its language, and a formula is read as words.
+The screen reader gets the headings of a book with their level, the lists and their items, the tables with their rows and cells, and the images with their description. An image without a description is "Image without a description". An image that opens in the whole window is a button. A passage in another language carries its language, and a formula is read as words.
 
 - VoiceOver: the rotor (VO-U) lists the headings, the links, and the tables of the chapter. Choosing one shows its page.
 - Orca: the keys H (headings) and K (links) do nothing in Readwyn. Use Tab and the flat review of Orca. Orca reads a passage in another language with its default voice.

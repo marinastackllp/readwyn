@@ -489,6 +489,14 @@ pub fn page_parts(
             }
         }
         parts.push(PagePart::Line(index));
+        while let Some((i, image)) = images.next_if(|(_, image)| {
+            image.in_line && (line.top..line.top + line.height).contains(&image.rect.y)
+        }) {
+            parts.push(PagePart::Image {
+                index: i,
+                label: image.alt.clone(),
+            });
+        }
     }
     close_to(&mut parts, &mut open, 0);
     for (i, image) in images {

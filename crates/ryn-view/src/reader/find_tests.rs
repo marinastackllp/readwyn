@@ -532,6 +532,8 @@ fn in_the_view_scroll_the_lines_in_the_view_hold_an_offset() {
         offset,
         alt: None,
         link: None,
+        in_line: false,
+        natural: None,
     };
     let page = |start: u32, end: u32| {
         Arc::new(Page {

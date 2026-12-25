@@ -122,6 +122,7 @@ mod whole_words {
             math: None,
             generated: false,
             ruby: None,
+            picture: None,
         }
     }
 

@@ -507,7 +507,8 @@ impl ReaderView {
                 .top(px(image.rect.y))
                 .w(px(image.rect.width))
                 .h(px(image.rect.height))
-                .object_fit(ObjectFit::Contain);
+                .object_fit(ObjectFit::Contain)
+                .when(image.large().is_some(), |picture| picture.cursor_pointer());
             text = text.child(picture);
         }
         text
