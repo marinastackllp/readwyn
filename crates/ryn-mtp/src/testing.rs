@@ -102,6 +102,7 @@ impl VirtualDevice {
 #[derive(Debug, Default)]
 struct Faults {
     held: bool,
+    no_storage: bool,
     unplug_at_write: bool,
     delete_fault: Option<MtpError>,
     busy_opens: usize,
@@ -140,6 +141,15 @@ impl VirtualBus {
 
     pub fn hold(&self, location: u64, held: bool) {
         self.shared.lock().faults.entry(location).or_default().held = held;
+    }
+
+    pub fn hide_storage(&self, location: u64, hidden: bool) {
+        self.shared
+            .lock()
+            .faults
+            .entry(location)
+            .or_default()
+            .no_storage = hidden;
     }
 
     pub fn busy_at_open(&self, location: u64, opens: usize) {
@@ -228,6 +238,13 @@ impl Bus for VirtualBus {
             let mut shared = self.shared.lock();
             if shared.faults.get(&plugged.location).is_some_and(|f| f.held) {
                 return Err(MtpError::HeldByAnotherProgram);
+            }
+            if shared
+                .faults
+                .get(&plugged.location)
+                .is_some_and(|f| f.no_storage)
+            {
+                crate::responder::user_storage(Vec::new())?;
             }
             if let Some(faults) = shared.faults.get_mut(&plugged.location)
                 && faults.busy_opens > 0

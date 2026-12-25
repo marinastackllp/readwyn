@@ -8,6 +8,8 @@ pub enum MtpError {
     HeldByAnotherProgram,
     #[error("no permission to open the device")]
     NoPermission,
+    #[error("the device shows no storage")]
+    NoStorage,
     #[error("the device left")]
     Gone,
     #[error("no file at {0}")]
@@ -50,7 +52,7 @@ impl MtpError {
     }
 
     pub fn ends_session(&self) -> bool {
-        matches!(self, MtpError::Busy | MtpError::Gone)
+        matches!(self, MtpError::Busy | MtpError::NoStorage | MtpError::Gone)
     }
 
     pub fn message(&self, device: &str) -> String {
@@ -58,6 +60,7 @@ impl MtpError {
             MtpError::Busy => text!("mtp-busy", device = device),
             MtpError::HeldByAnotherProgram => held(device),
             MtpError::NoPermission => text!("mtp-no-permission", device = device),
+            MtpError::NoStorage => text!("mtp-no-storage").to_owned(),
             MtpError::Gone => text!("fault-device-gone").to_owned(),
             MtpError::NotFound(file) => {
                 text!("mtp-gone-file", device = device, file = file.as_str())

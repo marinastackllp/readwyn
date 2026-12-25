@@ -161,8 +161,8 @@ fn list_bounded(
 }
 
 /// A device that shows no storage has its file transfer off: it is not a device without files.
-fn user_storage(storages: Vec<Storage>) -> Result<Storage, MtpError> {
-    storages.into_iter().next().ok_or(MtpError::Busy)
+pub(crate) fn user_storage(storages: Vec<Storage>) -> Result<Storage, MtpError> {
+    storages.into_iter().next().ok_or(MtpError::NoStorage)
 }
 
 /// Android gives its objects new handles after a media scan.

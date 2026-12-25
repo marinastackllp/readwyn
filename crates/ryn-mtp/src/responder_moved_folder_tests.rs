@@ -163,8 +163,8 @@ fn a_refresh_of_a_storage_that_left_stops() {
 }
 
 #[test]
-fn a_device_without_a_storage_is_busy() {
-    assert_eq!(user_storage(Vec::new()).err(), Some(MtpError::Busy));
+fn a_device_without_a_storage_is_not_busy() {
+    assert_eq!(user_storage(Vec::new()).err(), Some(MtpError::NoStorage));
 }
 
 #[test]

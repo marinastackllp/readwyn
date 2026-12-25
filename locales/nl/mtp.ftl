@@ -3,6 +3,7 @@ mtp-held-mac = Een ander programma gebruikt de { $device }: Digitale-fotolader, 
 mtp-held-linux = Een ander programma gebruikt de { $device }: de bestandsbeheerder van je bureaublad heeft hem geopend. Ontkoppel de { $device } in de bestandsbeheerder en probeer het opnieuw.
 mtp-held-windows = Een ander programma gebruikt de { $device }. Sluit de andere programma’s die de { $device } tonen en probeer het opnieuw.
 mtp-no-permission = Deze gebruiker kan de { $device } niet openen. Installeer het { -brand-name }-pakket, dat de regel toevoegt waarmee je hem kunt openen. Koppel de { $device } daarna los en sluit hem opnieuw aan.
+mtp-no-storage = Ontgrendel de e-⁠reader en sta de bestandsoverdracht toe op het scherm ervan.
 mtp-refused = De { $device } heeft de wijziging van { $file } geweigerd. Koppel de { $device } los, sluit hem opnieuw aan en probeer het opnieuw.
 mtp-full = De opslag van de { $device } is vol. Haal boeken weg van de { $device } en probeer het opnieuw.
 mtp-other = De { $device } reageerde niet zoals verwacht. Koppel de { $device } los, sluit hem opnieuw aan en probeer het opnieuw.

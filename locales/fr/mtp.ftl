@@ -3,6 +3,7 @@ mtp-held-mac = Un autre programme utilise votre { $device } : Transfert d’ima
 mtp-held-linux = Un autre programme utilise votre { $device } : le gestionnaire de fichiers de votre bureau l’a ouvert. Démontez votre { $device } dans le gestionnaire de fichiers, puis réessayez.
 mtp-held-windows = Un autre programme utilise votre { $device }. Fermez les autres programmes qui affichent votre { $device }, puis réessayez.
 mtp-no-permission = Cet utilisateur ne peut pas ouvrir votre { $device }. Installez le paquet { -brand-name }, qui ajoute la règle qui vous permet de l’ouvrir, puis débranchez votre { $device } et rebranchez-le.
+mtp-no-storage = Déverrouillez la liseuse et autorisez le transfert de fichiers sur son écran.
 mtp-refused = Votre { $device } a refusé la modification de { $file }. Débranchez votre { $device }, rebranchez-le, puis réessayez.
 mtp-full = Le stockage de votre { $device } est plein. Retirez des livres de votre { $device }, puis réessayez.
 mtp-other = Votre { $device } n’a pas répondu comme prévu. Débranchez votre { $device }, rebranchez-le, puis réessayez.

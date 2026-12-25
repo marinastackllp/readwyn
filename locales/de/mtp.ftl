@@ -3,6 +3,7 @@ mtp-held-mac = Ein anderes Programm verwendet den { $device }: Digitale Bilder, 
 mtp-held-linux = Ein anderes Programm verwendet das Gerät ({ $device }): Der Dateimanager deines Desktops hat es geöffnet. Hänge das Gerät ({ $device }) im Dateimanager aus und versuche es dann erneut.
 mtp-held-windows = Ein anderes Programm verwendet den { $device }. Schließe die anderen Programme, die den { $device } anzeigen, und versuche es dann erneut.
 mtp-no-permission = Dieser Benutzer kann den { $device } nicht öffnen. Installiere das { -brand-name }-Paket, das die Regel hinzufügt, mit der du ihn öffnen kannst. Trenne dann den { $device } und schließe ihn wieder an.
+mtp-no-storage = Entsperre den E-⁠Reader und erlaube die Dateiübertragung auf seinem Bildschirm.
 mtp-refused = Das Gerät ({ $device }) hat die Änderung an { $file } abgelehnt. Trenne das Gerät ({ $device }), schließe es wieder an und versuche es dann erneut.
 mtp-full = Der Speicher des Geräts ({ $device }) ist voll. Entferne Bücher vom Gerät ({ $device }) und versuche es dann erneut.
 mtp-other = Das Gerät ({ $device }) hat nicht wie erwartet geantwortet. Trenne das Gerät ({ $device }), schließe es wieder an und versuche es dann erneut.

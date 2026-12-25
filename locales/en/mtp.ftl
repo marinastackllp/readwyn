@@ -10,6 +10,9 @@ mtp-held-linux = Another program uses the { $device }: the file manager of your 
 mtp-held-windows = Another program uses the { $device }. Close the other programs that show the { $device }, then try again.
 # Linux without the udev rule of the Readwyn package.
 mtp-no-permission = This user cannot open the { $device }. Install the { -brand-name } package, which adds the rule that lets you open it, then unplug the { $device } and plug it in again.
+# The device answers but shows no storage: its screen is locked, or the user did not allow the
+# file transfer yet (SyncMtpNoStorage.dc.html).
+mtp-no-storage = Unlock the e-reader and allow file transfer on its screen.
 mtp-refused = The { $device } refused the change of { $file }. Unplug the { $device }, plug it in again, then try again.
 mtp-full = The storage of the { $device } is full. Remove books from the { $device }, then try again.
 # A fault of the device that no other message tells. Its words go to the log.

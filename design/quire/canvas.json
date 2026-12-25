@@ -1915,6 +1915,14 @@
    "title": "Sync · A Kindle that is busy",
    "page": "sync"
   },
+  "SyncMtpNoStorage.dc.html": {
+   "x": 10880,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "Sync · A Kindle that shows no storage",
+   "page": "sync"
+  },
   "SyncDisconnectService.dc.html": {
    "x": 8160,
    "y": 1460,
@@ -4872,6 +4880,7 @@
   "SyncKindleMtp.dc.html",
   "SyncMtpHeld.dc.html",
   "SyncMtpBusy.dc.html",
+  "SyncMtpNoStorage.dc.html",
   "SyncDisconnectService.dc.html",
   "HealthDuplicates.dc.html",
   "HealthMerge.dc.html",

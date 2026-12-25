@@ -3,6 +3,7 @@ mtp-held-mac = Another program uses the { $device }: Image Capture, Photos, or A
 mtp-held-linux = Another program uses the { $device }: the file manager of your desktop opened it. Unmount the { $device } in the file manager, then try again.
 mtp-held-windows = Another program uses the { $device }. Close the other programs that show the { $device }, then try again.
 mtp-no-permission = This user cannot open the { $device }. Install the { -brand-name } package, which adds the rule that lets you open it, then unplug the { $device } and plug it in again.
+mtp-no-storage = Unlock the e-reader and allow file transfer on its screen.
 mtp-refused = The { $device } refused the change of { $file }. Unplug the { $device }, plug it in again, then try again.
 mtp-full = The storage of the { $device } is full. Remove books from the { $device }, then try again.
 mtp-other = The { $device } did not answer as expected. Unplug the { $device }, plug it in again, then try again.

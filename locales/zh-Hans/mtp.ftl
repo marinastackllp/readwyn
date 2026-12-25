@@ -3,6 +3,7 @@ mtp-held-mac = 另一个程序正在使用 { $device }：图像捕捉、照片�
 mtp-held-linux = 另一个程序正在使用 { $device }：你桌面的文件管理器打开了它。请在文件管理器中卸载 { $device }，然后重试。
 mtp-held-windows = 另一个程序正在使用 { $device }。请关闭显示 { $device } 的其他程序，然后重试。
 mtp-no-permission = 此用户无法打开 { $device }。请安装 { -brand-name } 软件包，它会添加允许你打开设备的规则；然后拔下 { $device } 再重新插上。
+mtp-no-storage = 请解锁电子阅读器，并在其屏幕上允许文件传输。
 mtp-refused = { $device } 拒绝了对 { $file } 的更改。请拔下 { $device } 再重新插上，然后重试。
 mtp-full = { $device } 的存储空间已满。请从 { $device } 中移除图书，然后重试。
 mtp-other = { $device } 没有按预期响应。请拔下 { $device } 再重新插上，然后重试。

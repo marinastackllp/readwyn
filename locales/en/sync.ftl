@@ -106,7 +106,7 @@ sync-rules-needs-developer-key = Needs a developer key · Settings › Reading s
 sync-rules-connected-needs-access = Connected · needs access
 sync-rules-connected-up-to-date = Connected · up to date
 # The line of the device card of an MTP device that Readwyn cannot read now
-# (SyncMtpBusy.dc.html, SyncMtpHeld.dc.html).
+# (SyncMtpBusy.dc.html, SyncMtpHeld.dc.html, SyncMtpNoStorage.dc.html).
 sync-rules-connected-busy = Connected · busy
 sync-rules-connected-in-use = Connected · in use
 sync-rules-connected-no-permission = Connected · no permission
