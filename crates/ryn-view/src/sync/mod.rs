@@ -1165,9 +1165,8 @@ pub fn left_out(preview: &SyncPreview) -> Vec<(String, String)> {
         .collect()
 }
 
-/// A row without a book names what the sync never covers, but not if it is of a whole part of the
-/// device, or has a `device_path`: that file can be of a book of the library (its name is too long
-/// for a copy of the device).
+/// A row without a book names what no sync covers. But a file with a `device_path` can be of a book
+/// of the library.
 pub fn sides_agree(preview: &SyncPreview) -> bool {
     preview.rows.is_empty()
         && preview.placed_highlights == 0
