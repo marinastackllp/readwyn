@@ -68,13 +68,13 @@ pub struct AddedFont {
 }
 
 /// `font` has only the faces of the added file, `other_faces` the stored faces of its family, and
-/// `new_files` the face files that the app folder did not have before the add. `system_family` is
-/// the entry of `SYSTEM_FONT_FAMILIES` whose name the file has or imitates.
+/// `new_files` the face files that the app folder did not have before the add.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FontAdd {
     pub font: AddedFont,
     pub other_faces: Vec<Vec<u8>>,
     pub new_files: Vec<std::path::PathBuf>,
+    /// The entry of `SYSTEM_FONT_FAMILIES` whose name the file has or imitates.
     pub system_family: Option<&'static str>,
 }
 
