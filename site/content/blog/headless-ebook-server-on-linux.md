@@ -53,7 +53,7 @@ ryn-server code
 
 The code has six digits and works once, for 10 minutes. It gives the Read level unless you ask for another with `ryn-server code guest` or `ryn-server code admin`. In Readwyn, open Settings › Other devices › Another device, type the server's address and click Connect. Six boxes then appear for the code; enter it and click Pair, and the app shows the server's libraries.
 
-A device can also ask to pair without a code. `ryn-server devices` lists the paired devices and any requests waiting, and `ryn-server allow DEVICE` or `ryn-server deny DEVICE` answers one.
+A device can also ask to pair without a code. `ryn-server devices` lists the paired devices and any requests waiting. `ryn-server allow DEVICE NUMBER` allows one, with the pairing number that the device shows, and `ryn-server deny DEVICE` denies it.
 
 ## The other commands
 

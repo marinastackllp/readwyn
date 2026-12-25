@@ -1540,11 +1540,18 @@ pub static COMMANDS: &[Command] = &[
         path: &["computer", "allow"],
         args: "REQUEST",
         summary: "Allows a request of `computers`: a computer that asks to pair, or a paired computer that asks for another level.",
-        options: &[Opt::value(
-            "--level",
-            "LEVEL",
-            "guest, reading, or admin. By default, reading for a new computer and the asked level for a paired one.",
-        )],
+        options: &[
+            Opt::value(
+                "--number",
+                "NUMBER",
+                "For a new computer: the 6-digit number that the other computer shows.",
+            ),
+            Opt::value(
+                "--level",
+                "LEVEL",
+                "guest, reading, or admin. A new computer gets reading without it. For a paired computer, name the level that it asks for.",
+            ),
+        ],
         run: remote::computer_allow,
     },
     Command {

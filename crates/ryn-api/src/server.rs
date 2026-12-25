@@ -417,6 +417,10 @@ impl PairRequest {
         grouped(&self.number)
     }
 
+    pub fn has_number(&self, typed: &str) -> bool {
+        typed.split_whitespace().collect::<String>() == self.number
+    }
+
     pub fn same_number(&self) -> String {
         same_number(&self.name)
     }
