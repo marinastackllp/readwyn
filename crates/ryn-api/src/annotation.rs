@@ -188,7 +188,7 @@ pub struct WaitingNote {
     pub book: BookId,
     pub highlight: String,
     /// `None` removes the note.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     /// The notes that the user replaced. The user did not see any other note.
     pub replaces: Vec<Option<String>>,
