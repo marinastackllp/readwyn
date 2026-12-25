@@ -270,6 +270,8 @@ pub struct Fake {
     pub counted_highlights: bool,
     pub made_highlights: Shared<PlacedHighlight>,
     pub deleted_highlights: Shared<String>,
+    pub places_details: bool,
+    pub version: Arc<Mutex<u64>>,
     pub command_line_folders: Shared<PathBuf>,
     pub restore_fails: Arc<Mutex<bool>>,
     pub create_fails: Arc<Mutex<bool>>,
@@ -447,6 +449,8 @@ impl Fake {
             counted_highlights: false,
             made_highlights: Arc::default(),
             deleted_highlights: Arc::default(),
+            places_details: false,
+            version: Arc::default(),
             command_line_folders: Arc::default(),
             restore_fails: Arc::default(),
             create_fails: Arc::default(),
@@ -548,7 +552,36 @@ pub fn library(id: &str, name: &str) -> LibraryInfo {
     }
 }
 
+impl Fake {
+    pub fn placed_details(&self) -> Vec<PlacedHighlight> {
+        let details = self.details.lock().unwrap();
+        let annotations = details.iter().flat_map(|detail| &detail.annotations);
+        annotations
+            .filter_map(|a| {
+                let anchor = a.anchor.as_ref()?;
+                Some(PlacedHighlight {
+                    id: a.id.clone(),
+                    start: anchor.start,
+                    end: anchor.end,
+                    color: a.color,
+                    note: a.note.clone(),
+                })
+            })
+            .collect()
+    }
+
+    fn change_bookmarks(&self, book: BookId, change: impl FnOnce(&mut Vec<Bookmark>)) {
+        let mut details = self.details.lock().unwrap();
+        if let Some(detail) = details.iter_mut().find(|d| d.row.id == book) {
+            change(&mut detail.bookmarks);
+        }
+    }
+}
+
 impl ryn_api::PartialBackend for Fake {
+    fn version(&self, _: Option<&LibraryId>) -> ApiResult<u64> {
+        Ok(*self.version.lock().unwrap())
+    }
     fn remove_from_device(
         &self,
         _: &LibraryId,
@@ -1234,6 +1267,13 @@ impl ryn_api::PartialBackend for Fake {
             .as_ref()
             .ok_or_else(|| ApiError::other("no reader book"))?;
         let mut chapter = chapter.clone();
+        if self.places_details {
+            chapter.highlights = match index {
+                0 => self.placed_details(),
+                _ => Vec::new(),
+            };
+            return Ok(chapter);
+        }
         chapter
             .highlights
             .extend(self.made_highlights.lock().unwrap().iter().cloned());
@@ -1507,20 +1547,24 @@ impl ryn_api::PartialBackend for Fake {
     fn add_bookmark(
         &self,
         _: &LibraryId,
-        _: BookId,
+        book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<Bookmark> {
         self.stores_bookmark_or_word()?;
-        Ok(Bookmark {
+        let made = Bookmark {
             id: format!("{}:{}", position.chapter, position.offset),
             position: position.clone(),
             title: None,
             text: String::new(),
             created: Timestamp::now(),
-        })
+        };
+        self.change_bookmarks(book, |marks| marks.push(made.clone()));
+        Ok(made)
     }
-    fn remove_bookmark(&self, _: &LibraryId, _: BookId, _: &str) -> ApiResult<()> {
-        self.stores_bookmark_or_word()
+    fn remove_bookmark(&self, _: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
+        self.stores_bookmark_or_word()?;
+        self.change_bookmarks(book, |marks| marks.retain(|b| b.id != id));
+        Ok(())
     }
     fn remove_words(&self, terms: &[String]) -> ApiResult<()> {
         self.stores_bookmark_or_word()?;
@@ -1736,6 +1780,14 @@ pub fn open(
         ryn_ui::install(cx);
         ryn_ui::theme::apply(appearance, cx);
     });
+    let marks = match (&backend.reader, &backend.comic) {
+        (Some((book, _)), _) => Some((book.book, book.bookmarks.clone())),
+        (None, Some(comic)) => Some((comic.book, comic.bookmarks.clone())),
+        (None, None) => None,
+    };
+    if let Some((book, marks)) = marks {
+        backend.change_bookmarks(book, |kept| kept.extend(marks));
+    }
     let backend = Arc::new(backend);
     let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
     vcx.simulate_resize(size(px(width), px(height)));

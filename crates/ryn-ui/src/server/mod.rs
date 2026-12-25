@@ -194,6 +194,14 @@ impl LibraryWindow {
                     let open = view.reader.is_some() || view.comic.is_some() || view.edit.is_some();
                     let started = view.session.started;
                     let given = view.state.notices.given;
+                    if let Some(version) = &found.version {
+                        if let Some(reader) = &view.reader {
+                            reader.update(cx, |reader, cx| reader.follow(version, cx));
+                        }
+                        if let Some(comic) = &view.comic {
+                            comic.update(cx, |comic, cx| comic.follow(version, cx));
+                        }
+                    }
                     let follow_up = view.state.apply_poll(found, open, started);
                     if view.state.notices.given != given {
                         view.message_shown(cx);

@@ -6,6 +6,7 @@ pub mod curl;
 pub mod find;
 pub mod flow;
 pub mod folio;
+pub mod follow;
 pub mod footer;
 pub mod full_screen;
 pub mod geometry;

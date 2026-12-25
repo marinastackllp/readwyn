@@ -232,6 +232,36 @@ impl ReaderView {
         }
     }
 
+    pub fn follow(&mut self, seen: &ryn_view::server::SeenVersion, cx: &mut Context<Self>) {
+        if self.model.pages.closed {
+            return;
+        }
+        let Some(request) = self.model.begin_follow(seen) else {
+            return;
+        };
+        let asked = request.clone();
+        self.call_result(
+            cx,
+            move |backend| ryn_view::reader::follow::read_followed(backend, &request),
+            move |view, reply, cx| {
+                let Some(followed) = view.model.apply_follow(&asked, reply) else {
+                    return false;
+                };
+                for chapter in followed.chapters_behind {
+                    view.follow_chapter(chapter, cx);
+                }
+                let tab = &mut view.panels.highlights.tab;
+                if view.panels.panel == Some(ReaderPanel::Contents)
+                    && let Some(detail) = followed.detail
+                    && let Some(request) = tab.request(Some(asked.target))
+                {
+                    tab.apply(&request, Ok(detail));
+                }
+                true
+            },
+        );
+    }
+
     pub fn toggle_highlights(&mut self, cx: &mut Context<Self>) {
         if !self.model.has_highlights_tab() {
             return;

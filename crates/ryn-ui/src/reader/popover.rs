@@ -317,6 +317,9 @@ impl ReaderView {
         measure: &dyn Measure,
         cx: &mut Context<Self>,
     ) {
+        for chapter in self.model.take_closed_gone() {
+            self.follow_chapter(chapter, cx);
+        }
         let open = self.model.marks.popover.is_some() || self.popovers.selection_open;
         if !open || self.model.place.turn.is_some() || !self.model.shows_spread() {
             return;

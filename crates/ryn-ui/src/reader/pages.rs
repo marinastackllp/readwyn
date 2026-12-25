@@ -231,6 +231,24 @@ impl ReaderView {
         self.model.keep_chapter(index, read, chapter);
     }
 
+    pub(super) fn follow_chapter(&mut self, index: u32, cx: &mut Context<Self>) {
+        let request = self.model.chapter_request(index);
+        self.call_result(
+            cx,
+            move |backend| ryn_view::reader::pages::fetch_chapter(backend, &request),
+            move |view, reply, _| {
+                match reply {
+                    Ok((chapter, read)) if view.model.holds_chapter(index) => {
+                        view.model.keep_chapter(index, read, chapter);
+                    }
+                    Ok(_) => {}
+                    Err(_) => view.model.follow.ask_again(),
+                }
+                true
+            },
+        );
+    }
+
     pub(super) fn refresh_chapter(&mut self, index: u32, cx: &mut Context<Self>) {
         let request = self.model.chapter_request(index);
         self.call(

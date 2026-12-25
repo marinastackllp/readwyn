@@ -95,6 +95,29 @@ fn a_failed_store_keeps_the_text_also_for_the_next_reader() {
 }
 
 #[test]
+fn a_change_back_to_the_old_note_is_stored_after_the_store_before_it_ends() {
+    for back in ["stored", ""] {
+        let mut model = reader(&UnsavedNotes::default());
+        let mut old = highlight();
+        old.note = Some(back.into()).filter(|note: &String| !note.is_empty());
+        model.open_highlight(&old);
+        model.begin_note_edit().expect("the popover is open");
+        let first = model.save_note("typed".into()).expect("a store");
+        model.open_highlight(&old);
+        assert_eq!(model.begin_note_edit().as_deref(), Some("typed"));
+        first.run(&library(false)).unwrap();
+        let mut now = highlight();
+        now.note = Some("typed".into());
+        let chapter = RenderChapter {
+            highlights: vec![now],
+            ..RenderChapter::default()
+        };
+        model.keep_chapter(0, 1, chapter);
+        assert!(model.save_note(back.into()).is_some(), "{back:?}");
+    }
+}
+
+#[test]
 fn a_late_answer_does_not_touch_a_newer_text() {
     for late_fails in [false, true] {
         let mut model = reader(&UnsavedNotes::default());

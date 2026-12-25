@@ -132,6 +132,7 @@ impl ReaderView {
         if let Some(id) = self.model.marks.cancel_note() {
             self.delete_highlight_id(id, cx);
         }
+        self.model.show_stored_note();
         cx.notify();
     }
 
@@ -143,6 +144,7 @@ impl ReaderView {
             text!("reader-note-saved")
         };
         let Some(note) = self.model.save_note(text) else {
+            cx.notify();
             return;
         };
         let before = self.beside();
@@ -278,6 +280,10 @@ impl ReaderView {
     }
 
     pub(super) fn delete_highlight_id(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.model.drop_gone(&id) {
+            cx.notify();
+            return;
+        }
         let Some(target) = self.model.highlight_target() else {
             return;
         };

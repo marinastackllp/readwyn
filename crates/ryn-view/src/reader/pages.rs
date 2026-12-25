@@ -183,6 +183,10 @@ impl ReaderModel {
         Some(self.chapter_request(index))
     }
 
+    pub fn holds_chapter(&self, index: u32) -> bool {
+        self.pages.chapters.contains_key(&index) || self.pages.loading.contains(&index)
+    }
+
     pub fn chapter_request(&self, index: u32) -> ChapterRequest {
         ChapterRequest {
             source: self.doc.source.clone(),
@@ -643,6 +647,8 @@ impl ReaderModel {
             return;
         }
         self.pages.chapter_reads.insert(index, read);
+        let chapter = self.marks.with_pending(index, chapter);
+        let chapter = self.follow_cards(index, chapter);
         let ends = layout::note_ends(&chapter);
         let marks_moved = self
             .pages
@@ -660,7 +666,6 @@ impl ReaderModel {
             self.pages.paginators.remove(&index);
             self.pages.forget_count(index);
         }
-        let chapter = self.marks.with_pending(index, chapter);
         self.pages.chapters.insert(index, Arc::new(chapter));
         self.place_awaited_highlight(index);
     }

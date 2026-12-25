@@ -41,6 +41,23 @@ impl ComicView {
         self.state.shown_bookmarks()
     }
 
+    pub fn follow(&mut self, seen: &ryn_view::server::SeenVersion, cx: &mut Context<Self>) {
+        let Some(request) = self.state.begin_follow(seen) else {
+            return;
+        };
+        let asked = request.clone();
+        background::run(
+            &self.backend,
+            cx,
+            move |backend| ryn_view::reader::follow::read_followed(backend, &request),
+            move |view, reply, cx| {
+                view.state.apply_follow(&asked, reply);
+                cx.notify();
+            },
+        )
+        .detach();
+    }
+
     pub fn toggle_bookmark(&mut self, cx: &mut Context<Self>) {
         match self.state.begin_toggle_bookmark() {
             None => {}

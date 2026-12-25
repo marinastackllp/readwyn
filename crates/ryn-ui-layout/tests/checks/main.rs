@@ -69,6 +69,7 @@ mod reader_contents;
 mod reader_failed_chapters;
 mod reader_find;
 mod reader_find_failed;
+mod reader_follow;
 mod reader_full_screen;
 mod reader_highlight_bar;
 mod reader_highlight_undo;
