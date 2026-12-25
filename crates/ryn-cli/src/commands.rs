@@ -1569,6 +1569,21 @@ pub static COMMANDS: &[Command] = &[
         run: remote::computer_level,
     },
     Command {
+        path: &["guests"],
+        args: "",
+        summary: "What every computer with the level guest sees of your reading: the status, the progress with the date of the last read, and the rating. Without an option, it changes nothing.",
+        options: &[
+            Opt::value("--status", "on|off", "The status of each book."),
+            Opt::value(
+                "--progress",
+                "on|off",
+                "The progress and the date of the last read.",
+            ),
+            Opt::value("--rating", "on|off", "The rating of each book."),
+        ],
+        run: remote::guests,
+    },
+    Command {
         path: &["computer", "remove"],
         args: "COMPUTER",
         summary: "Removes a paired computer. It cannot connect until it pairs again.",

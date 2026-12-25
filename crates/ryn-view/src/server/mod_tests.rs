@@ -733,3 +733,40 @@ fn a_check_loads_the_libraries_again_if_another_device_deleted_the_shown_one() {
     backend.libraries.push("kids");
     assert_eq!(check_of_kids(&backend, false), VersionStep::Ignore);
 }
+
+fn guest(sees: ryn_api::GuestSees) -> Connection {
+    Connection {
+        level: Some(Level::Guest),
+        guest_sees: sees,
+        ..another_mac(LinkState::Connected)
+    }
+}
+
+#[test]
+fn a_guest_sorts_and_filters_only_by_the_values_that_the_host_shows() {
+    use ryn_api::{GuestSees, ReadingStatus, SortKey, StatusFilter};
+    let mut state = ViewState::default();
+    state.library.query.sort = SortKey::PercentRead;
+    state.library.query.filter.status = Some(StatusFilter::Is(ReadingStatus::Read));
+
+    let follow_up = state.apply_new_connection(guest(GuestSees::default()));
+    assert!(follow_up.unwrap().load_list);
+    assert_eq!(state.library.query.filter.status, None);
+    assert_eq!(state.list_query().sort, SortKey::DateAdded);
+    let keys: Vec<SortKey> = state.sort_keys().collect();
+    assert_eq!(keys.len(), 3, "{keys:?}");
+
+    let follow_up = state.apply_new_connection(guest(GuestSees::ALL));
+    assert!(follow_up.unwrap().load_list, "the list has the values now");
+    assert_eq!(state.list_query().sort, SortKey::PercentRead);
+    assert_eq!(state.sort_keys().count(), SortKey::ALL.len());
+}
+
+#[test]
+fn the_notebook_of_a_guest_shows_my_words() {
+    use crate::state::NotebookView;
+    let mut state = ViewState::default();
+    assert_eq!(state.notebook_view(), NotebookView::Highlights);
+    state.server.connection = guest(ryn_api::GuestSees::ALL);
+    assert_eq!(state.notebook_view(), NotebookView::Words);
+}

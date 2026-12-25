@@ -62,6 +62,10 @@ impl ServerCalls for Core {
         no_server()
     }
 
+    fn set_guest_sees(&self, _sees: ryn_api::GuestSees) -> ApiResult<()> {
+        no_server()
+    }
+
     fn set_mac_level(&self, _id: &str, _level: ryn_api::Level) -> ApiResult<()> {
         no_server()
     }

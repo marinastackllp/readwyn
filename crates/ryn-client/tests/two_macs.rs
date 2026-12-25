@@ -694,6 +694,13 @@ fn a_guest_mac_sees_the_bookmarks_of_a_comic_and_makes_none() {
     a.client.close_reader(&library, book).unwrap();
     b.pair_with(&a, Level::Guest);
     let seen = b.client.open_comic(&library, book).unwrap();
+    assert_eq!(seen.bookmarks, []);
+    let sees = ryn_api::GuestSees {
+        progress: true,
+        ..Default::default()
+    };
+    a.client.set_guest_sees(sees).unwrap();
+    let seen = b.client.open_comic(&library, book).unwrap();
     assert_eq!(seen.bookmarks, std::slice::from_ref(&made));
     assert!(
         b.client
@@ -979,6 +986,36 @@ fn a_guest_mac_gets_the_3d_library_without_reading_values() {
         reading(&read),
         (Some(ReadingStatus::CurrentlyReading), Some(45.0))
     );
+}
+
+#[test]
+fn a_guest_mac_sees_a_value_after_the_host_turns_it_on() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Guest);
+    let statuses = || {
+        let rows = b
+            .client
+            .list_books(&library, &BookQuery::default())
+            .unwrap();
+        rows.iter().filter(|row| row.status.is_some()).count()
+    };
+    assert_eq!(statuses(), 0);
+    assert!(!b.client.connection().unwrap().sees().status);
+    let sees = ryn_api::GuestSees {
+        status: true,
+        ..Default::default()
+    };
+    a.client.set_guest_sees(sees).unwrap();
+    assert_eq!(a.client.server_status().unwrap().guest_sees, sees);
+    b.client.check_connection().unwrap();
+    assert_eq!(b.client.connection().unwrap().sees(), sees);
+    assert!(statuses() > 0);
+    b.client.set_guest_sees(ryn_api::GuestSees::ALL).unwrap();
+    assert_eq!(a.client.server_status().unwrap().guest_sees, sees);
+    b.client.check_connection().unwrap();
+    assert_eq!(b.client.connection().unwrap().sees(), sees);
 }
 
 fn tom_sawyer() -> Option<PathBuf> {

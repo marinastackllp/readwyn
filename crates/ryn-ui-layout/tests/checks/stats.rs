@@ -239,6 +239,7 @@ fn a_guest_device_has_no_stats() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     assert!(view.update(vcx, |v, _| !v.state.shows_stats()));
@@ -260,6 +261,7 @@ fn another_mac(level: Level) -> Connection {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     }
 }
 

@@ -377,26 +377,6 @@ pub struct BookDetail {
 }
 
 impl BookDetail {
-    pub fn without_reading(mut self) -> BookDetail {
-        self.row.status = None;
-        self.row.percent_read = None;
-        self.row.last_read = None;
-        self.row.rating = None;
-        self.row.reviewed = false;
-        self.review = None;
-        self.review_spoilers = false;
-        self.service_reviews.clear();
-        self.service_progress.clear();
-        self.reads.clear();
-        self.time_spent_seconds = None;
-        self.rest_of_book_estimate_seconds = None;
-        self.time_left_seconds = None;
-        if let Some(comic) = self.comic.as_mut() {
-            comic.page = 1;
-        }
-        self
-    }
-
     pub fn into_highlight(self, id: &str) -> Option<Annotation> {
         self.annotations.into_iter().find(|a| a.id == id)
     }

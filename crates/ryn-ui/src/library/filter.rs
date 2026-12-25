@@ -193,6 +193,9 @@ impl LibraryWindow {
                 .debug_selector(|| "search-line".into())
                 .child(words);
         }
+        if !self.state.sees().status {
+            return self.filter_bar_with(t, div().into_any_element(), window, cx);
+        }
         let shown: Vec<_> = state::status_tabs()
             .into_iter()
             .enumerate()
@@ -278,7 +281,7 @@ impl LibraryWindow {
         let sort = ui::button("sort", Kind::Normal)
             .label(text!(
                 "library-sort-button",
-                key = self.state.library.query.sort.label()
+                key = self.state.shown_sort().label()
             ))
             .caret()
             .menu_open(menu == Some(Menu::Sort))
@@ -286,10 +289,7 @@ impl LibraryWindow {
             .a11y(
                 gpui::A11y::labeled(
                     gpui::Role::Button,
-                    text!(
-                        "library-sort-button",
-                        key = self.state.library.query.sort.label()
-                    ),
+                    text!("library-sort-button", key = self.state.shown_sort().label()),
                 )
                 .description(text!("library-sort-description"))
                 .expanded(menu == Some(Menu::Sort)),
@@ -1495,8 +1495,9 @@ impl LibraryWindow {
             .w(px(240.))
             .child(ui::menu_heading(t, text!("library-sort-by")));
         let query = &self.state.library.query;
-        for key in state::SORT_KEYS {
-            let on = query.sort == key;
+        let sort = self.state.shown_sort();
+        for key in self.state.sort_keys() {
+            let on = sort == key;
             menu = menu.child(
                 ui::menu_item(
                     t,
@@ -1509,7 +1510,7 @@ impl LibraryWindow {
             );
         }
         menu = menu.child(ui::menu_rule(t));
-        for (label, descending) in state::sort_order_rows(query.sort) {
+        for (label, descending) in state::sort_order_rows(sort) {
             let id = if descending {
                 "sort-descending"
             } else {

@@ -399,6 +399,8 @@ pub struct Standing {
     pub level: Level,
     pub asked_for: Option<Level>,
     pub denied: Option<Level>,
+    #[serde(default)]
+    pub guest_sees: GuestSees,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

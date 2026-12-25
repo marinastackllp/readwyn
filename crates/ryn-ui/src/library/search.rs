@@ -150,7 +150,7 @@ impl LibraryWindow {
                 d.child(
                     div().a11y(
                         gpui::A11y::new(gpui::Role::Status)
-                            .label(results.said(chosen))
+                            .label(results.said(chosen, self.state.sees()))
                             .live(gpui::Live::Polite),
                     ),
                 )

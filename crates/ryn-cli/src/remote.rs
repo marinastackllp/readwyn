@@ -1,7 +1,8 @@
-use ryn_api::{Connection, Level, LinkState, PairedMac, Target};
+use ryn_api::{Connection, GuestSees, Level, LinkState, PairedMac, Target};
 use serde_json::json;
 
 use crate::commands::Ctx;
+use crate::devices::switch;
 use crate::{CliError, CliResult, Output, PROGRAM, json};
 
 const ASK: &str = "ask";
@@ -210,6 +211,20 @@ pub(crate) fn computer_level(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(
         json!({ "computer": found.id, "name": found.name, "level": json::value(&level) }),
     ))
+}
+
+pub(crate) fn guests(ctx: &mut Ctx<'_>) -> CliResult<Output> {
+    let api = ctx.api()?;
+    let before = api.server_status()?.guest_sees;
+    let sees = GuestSees {
+        status: switch(ctx, "--status")?.unwrap_or(before.status),
+        progress: switch(ctx, "--progress")?.unwrap_or(before.progress),
+        rating: switch(ctx, "--rating")?.unwrap_or(before.rating),
+    };
+    if sees != before {
+        api.set_guest_sees(sees)?;
+    }
+    Ok(Output::Json(json!({ "guests_see": json::value(&sees) })))
 }
 
 pub(crate) fn computer_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {

@@ -23,6 +23,7 @@ fn the_settings_survive_a_restart() {
         opds_port: 7401,
         opds_names: vec!["mac.home".to_owned()],
         shared_networks: vec!["router 192.168.1.1 a4:2b:b0:11:22:33".to_owned()],
+        guest_sees: ryn_api::GuestSees::ALL,
     };
     config.save(dir.path()).unwrap();
     assert_eq!(ServerConfig::load(dir.path()), config);

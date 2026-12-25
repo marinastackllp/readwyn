@@ -120,50 +120,10 @@ impl Server {
             });
             return reply(libraries);
         }
-        if let Call::Library3dBooks { library } = &call
-            && level < Level::Reading
+        if level < Level::Reading
+            && let Some(answer) = self.answer_guest(&call)
         {
-            let books = self.core.library_3d_books(library).map(|books| {
-                books
-                    .into_iter()
-                    .map(ryn_api::Library3dBook::without_reading)
-                    .collect::<Vec<_>>()
-            });
-            return reply(books);
-        }
-        if let Call::SeriesPage { library, series } = &call
-            && level < Level::Reading
-        {
-            let page = self.core.series_page(library, series);
-            return reply(page.map(ryn_api::SeriesPage::without_reading));
-        }
-        if let Call::Book { library, book } = &call
-            && level < Level::Reading
-        {
-            return reply(
-                self.core
-                    .book(library, *book)
-                    .map(ryn_api::BookDetail::without_reading),
-            );
-        }
-        if let Call::ListBooks { library, query } = &call
-            && level < Level::Reading
-        {
-            let rows = self.core.list_books(library, query).map(|mut rows| {
-                for row in &mut rows {
-                    row.last_read = None;
-                    row.reviewed = false;
-                    if let Some(group) = row.series_group.as_mut() {
-                        group.read = None;
-                        for row in &mut group.rows {
-                            row.last_read = None;
-                            row.reviewed = false;
-                        }
-                    }
-                }
-                rows
-            });
-            return reply(rows);
+            return answer;
         }
         self.dispatch_with(call, body)
     }
@@ -392,7 +352,8 @@ impl Server {
                 private,
             } => {
                 let private = private || level.reads_privately();
-                reply(self.core.open_reader_for(&owner, &library, book, private))
+                let opened = self.core.open_reader_for(&owner, &library, book, private);
+                reply(opened.map(|book| self.sees_of(level).reader_book(book)))
             }
             Call::OpenComic {
                 library,
@@ -400,7 +361,8 @@ impl Server {
                 private,
             } => {
                 let private = private || level.reads_privately();
-                reply(self.core.open_comic_for(&owner, &library, book, private))
+                let opened = self.core.open_comic_for(&owner, &library, book, private);
+                reply(opened.map(|book| self.sees_of(level).comic_book(book)))
             }
             Call::CloseReader { library, book } => {
                 reply(self.core.close_reader_for(&owner, &library, book))
@@ -661,6 +623,7 @@ impl Server {
                 level: Level::Admin,
                 asked_for: None,
                 denied: None,
+                guest_sees: GuestSees::default(),
             }),
             Call::AskForLevel { .. } => {
                 reply::<()>(Err(ApiError::invalid(text!("server-app-has-every-level"))))

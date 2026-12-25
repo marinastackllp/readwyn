@@ -3,7 +3,7 @@ use crate::common;
 use std::collections::HashMap;
 
 use common::*;
-use gpui::accesskit::{Node, NodeId, Role};
+use gpui::accesskit::{Node, NodeId, Role, Toggled};
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::settings::SettingsMenu;
@@ -371,6 +371,7 @@ fn your_access_says_its_level() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
     let nodes = tree(vcx);
@@ -412,6 +413,7 @@ fn your_access_gives_its_words_as_the_value_of_its_label() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
     let nodes = tree(vcx);
@@ -496,7 +498,7 @@ fn names_in(nodes: &HashMap<NodeId, Node>, id: NodeId, role: Role) -> Vec<String
 }
 
 #[test]
-fn other_devices_has_four_groups_and_the_server_group_holds_the_network_and_the_icon() {
+fn other_devices_has_five_groups_and_the_server_group_holds_the_network_and_the_icon() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, on_a_network(), Tab::Devices);
     let nodes = tree(vcx);
@@ -509,6 +511,7 @@ fn other_devices_has_four_groups_and_the_server_group_holds_the_network_and_the_
     assert_eq!(
         groups,
         [
+            "Guests can see",
             "Paired devices",
             "Reader apps",
             "Readwyn server",
@@ -724,4 +727,24 @@ fn another_failure_to_listen_offers_no_reset() {
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
     let reset = vcx.debug_bounds("reset-damaged-file");
     assert!(reset.is_none(), "{reset:?}");
+}
+
+#[test]
+fn the_host_chooses_what_guests_can_see() {
+    let mut cx = TestAppContext::single();
+    let backend = with_request();
+    let chosen = backend.guests_see.clone();
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
+    let nodes = tree(vcx);
+    assert!(labeled(&nodes, Role::Group, "Guests can see").is_some());
+    for name in ["Status", "Progress and last read", "Rating"] {
+        let switch = labeled(&nodes, Role::Switch, name).expect(name);
+        assert_eq!(switch.toggled(), Some(Toggled::False), "{name}");
+    }
+    click_on(vcx, "guests-see-progress");
+    let progress = GuestSees {
+        progress: true,
+        ..GuestSees::default()
+    };
+    assert_eq!(*chosen.lock().unwrap(), [progress]);
 }

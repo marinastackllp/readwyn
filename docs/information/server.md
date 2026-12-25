@@ -22,7 +22,7 @@ For the check of each value that a caller sends, read also `docs/information/sec
 
 ## What a level can see and do
 
-- At the Guest level, a reply that gives one book, a series page, or the 3D library must hold no reading data of the owner. Each of these types has a `without_reading` that `crates/ryn-server/src/server/dispatch.rs` calls. If you add such a call, do the same there. The rows of `ListBooks` are the exception: they keep the status, the progress, and the rating, and the library board of a Guest shows the progress bars.
+- At the Guest level, no reply holds reading data of the owner that the owner did not turn on. `GuestSees` (`crates/ryn-api/src/guest.rs`) holds the three values that the owner can turn on (status, progress, rating) and removes the rest from each type, sort, and filter. `crates/ryn-server/src/server/guest.rs` applies it to each call. If you add a call or a field with reading data, add it to both files.
 - If the level of a device (Guest, Read, or Admin) does not allow an action on the libraries of another computer, the UI leaves the control out. It does not show the control as disabled. Apply this to each new screen and menu.
 
 ## A change of the protocol

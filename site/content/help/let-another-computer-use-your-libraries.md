@@ -22,7 +22,7 @@ Pair your other computers with the computer that keeps your books, for example t
 
 ## The levels
 
-- "Guest": reads books. Nothing is saved, and every book opens privately.
+- "Guest": reads books. Nothing is saved, and every book opens privately. It does not see your reading, unless you turn that on.
 - "Read", the level at first: also keeps progress, highlights, notes and My Words, keeps books offline, and syncs an e-reader.
 - "Admin": everything, also adding and removing books, editing details, libraries and these settings. Give it only to a computer that you own: it can delete books and libraries for every device.
 

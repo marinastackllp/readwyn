@@ -18,7 +18,7 @@ When you use the libraries of another computer, your level decides what you can 
 
 ## With the Guest level
 
-The card in the sidebar says "Private reading", "Connected to" and the name of the computer, and "Nothing is saved: no progress, highlights or ratings". It has "Ask for Read access…" too. Each book opens with "Read privately".
+The card in the sidebar says "Private reading", "Connected to" and the name of the computer, and "Nothing is saved: no progress, highlights or ratings". It has "Ask for Read access…" too. Each book opens with "Read privately". You see the status, the progress, and the rating of a book only if the owner lets guests see them.
 
 ## The answer
 

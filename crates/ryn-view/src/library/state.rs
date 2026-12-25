@@ -976,6 +976,7 @@ impl ViewState {
             };
         }
         self.server.connection_seen = true;
+        self.drop_hidden_status_filter();
         self.end_only_offline();
         loaded
     }
@@ -1012,7 +1013,7 @@ impl ViewState {
             notebook_books: true,
             convert: changed,
             health: self.screen == Screen::Health,
-            words: self.screen == Screen::Notebook && self.notebook.view == NotebookView::Words,
+            words: self.screen == Screen::Notebook && self.notebook_view() == NotebookView::Words,
             open_urls: true,
         }
     }

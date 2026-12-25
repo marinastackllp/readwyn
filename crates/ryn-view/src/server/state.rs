@@ -261,13 +261,17 @@ impl ServerState {
 
 impl ViewState {
     pub fn apply_new_connection(&mut self, connection: Connection) -> Option<ConnectionFollowUp> {
+        let saw = self.sees();
         let follow_up = self.server.apply_new_connection(connection)?;
+        let sees_other = self.sees() != saw;
+        let had_status = self.library.query.filter.status.is_some();
+        self.drop_hidden_status_filter();
         if follow_up.other_server {
             self.forget_jobs_of_server();
         }
         self.end_only_offline();
         Some(ConnectionFollowUp {
-            load_list: follow_up.load_list && self.library.query.filter.status.is_some(),
+            load_list: sees_other || (follow_up.load_list && had_status),
             ..follow_up
         })
     }
@@ -282,7 +286,7 @@ impl ViewState {
             away: connection.is_unreachable(),
             asks: self.server.has_waiting_requests(),
             words: self.screen == crate::state::Screen::Notebook
-                && self.notebook.view == crate::state::NotebookView::Words,
+                && self.notebook_view() == crate::state::NotebookView::Words,
             library: self.library.current.clone(),
         }
     }

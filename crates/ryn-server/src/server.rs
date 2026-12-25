@@ -12,8 +12,8 @@ use std::thread;
 use parking_lot::{Mutex, RwLock};
 use ryn_api::calls::*;
 use ryn_api::{
-    ApiError, ApiResult, Backend, ConnectedMacs, CoverSource, ErrorKind, Level, ListenAddress,
-    PairingCode, ServerStatus, SpineSource, SyncDirection, Timestamp,
+    ApiError, ApiResult, Backend, ConnectedMacs, CoverSource, ErrorKind, GuestSees, Level,
+    ListenAddress, PairingCode, ServerStatus, SpineSource, SyncDirection, Timestamp,
 };
 use ryn_core::Core;
 use ryn_protocol::cpace::Role;
@@ -630,6 +630,7 @@ ryn_api::backend_calls!(define_plain_route);
 mod dispatch;
 mod drain;
 mod files;
+mod guest;
 pub use drain::{Activity, DRAIN_LIMIT};
 mod handshake;
 mod listen;
@@ -1002,6 +1003,7 @@ impl Server {
             network_paused: self.network_paused(),
             damaged,
             devices_unread,
+            guest_sees: config.guest_sees,
         }
     }
 
@@ -1363,9 +1365,14 @@ impl Server {
     }
 
     pub fn standing(&self, id: &str) -> ApiResult<Standing> {
+        let guest_sees = self.config().guest_sees;
         self.macs
             .lock()
             .standing(id, self.clock.now())
+            .map(|standing| Standing {
+                guest_sees,
+                ..standing
+            })
             .ok_or_else(|| {
                 ApiError::new(
                     ErrorKind::NotConnected,

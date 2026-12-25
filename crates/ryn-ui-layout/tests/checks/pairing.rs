@@ -23,6 +23,7 @@ fn needs_pairing(state: LinkState, message: Option<&str>) -> Connection {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     }
 }
 

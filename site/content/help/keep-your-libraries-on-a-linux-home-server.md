@@ -35,6 +35,7 @@ Run them as the user of the server, on the server:
 - `ryn-server allow DEVICE LEVEL`: allow an access request. LEVEL is the level that the device asks for. To give another level, use `ryn-server level`.
 - `ryn-server deny DEVICE`: deny a request.
 - `ryn-server level DEVICE LEVEL`: change the level of a device.
+- `ryn-server guests`: what a device with the level Guest sees of your reading. At first it sees nothing. `ryn-server guests status on` shows it the status of each book: use `status`, `progress`, or `rating`, and `on` or `off`.
 - `ryn-server remove DEVICE`: remove a device.
 - `ryn-server listen all` or `ryn-server listen local`, with a port after it if you want: the networks where the server listens.
 

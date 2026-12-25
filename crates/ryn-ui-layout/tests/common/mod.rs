@@ -322,6 +322,7 @@ pub struct Fake {
     pub found_covers: Option<FoundCovers>,
     pub macs: Arc<Mutex<ryn_api::ConnectedMacs>>,
     pub levels_set: Shared<(String, Level)>,
+    pub guests_see: Shared<GuestSees>,
     pub requests_answered: Shared<(String, bool, Level)>,
     pub codes_made: Arc<Mutex<usize>>,
     pub forgotten: Arc<Mutex<Vec<String>>>,
@@ -499,6 +500,7 @@ impl Fake {
             undone_not_duplicates: Arc::default(),
             macs: Arc::default(),
             levels_set: Arc::default(),
+            guests_see: Arc::default(),
             requests_answered: Arc::default(),
             codes_made: Arc::default(),
             forgotten: Arc::default(),
@@ -687,6 +689,10 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn set_mac_level(&self, id: &str, level: Level) -> ApiResult<()> {
         self.levels_set.lock().unwrap().push((id.to_owned(), level));
+        Ok(())
+    }
+    fn set_guest_sees(&self, sees: GuestSees) -> ApiResult<()> {
+        self.guests_see.lock().unwrap().push(sees);
         Ok(())
     }
     fn answer_request(&self, id: &str, _: Timestamp, allow: bool, level: Level) -> ApiResult<()> {

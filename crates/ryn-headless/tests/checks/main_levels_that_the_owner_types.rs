@@ -162,3 +162,30 @@ fn level_without_a_level_changes_nothing_and_prints_the_usage() {
         assert_eq!(home.level(), level);
     }
 }
+
+#[test]
+fn guests_shows_and_changes_what_a_guest_sees() {
+    let home = Home::with_a_device(Level::Guest);
+    let printed = |args: &[&str]| {
+        let output = home.run(args);
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert_eq!(
+        printed(&["guests"]),
+        "status\toff\nprogress\toff\nrating\toff\n"
+    );
+    assert_eq!(
+        printed(&["guests", "progress", "on"]),
+        "status\toff\nprogress\ton\nrating\toff\n"
+    );
+    assert!(home.server.config().guest_sees.progress);
+    for wrong in [
+        &["guests", "highlights", "on"],
+        &["guests", "status", "yes"],
+    ] {
+        home.refused(wrong);
+    }
+    let sees = home.server.config().guest_sees;
+    assert!(!sees.status && sees.progress && !sees.rating);
+}

@@ -275,7 +275,7 @@ pub(crate) fn restore(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     })))
 }
 
-fn switch(ctx: &Ctx<'_>, name: &str) -> CliResult<Option<bool>> {
+pub(crate) fn switch(ctx: &Ctx<'_>, name: &str) -> CliResult<Option<bool>> {
     ctx.value(name)
         .map(|text| match text {
             "on" | "true" | "yes" => Ok(true),

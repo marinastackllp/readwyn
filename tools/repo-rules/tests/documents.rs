@@ -796,10 +796,9 @@ fn the_calls_of_this_computer_are_no_calls_of_the_protocol() {
     );
 }
 
-const OVERLAPPING_BOARDS: [(&str, &str); 9] = [
+const OVERLAPPING_BOARDS: [(&str, &str); 8] = [
     ("BookAccessibility", "BookMenuSendProgress"),
     ("NotebookExported", "NotebookWordsEmpty"),
-    ("SettingsLanguageRemove", "SettingsReadingLessMotion"),
     ("StatsBookMenu", "YearReviewSummaryLow"),
     ("SyncAdding", "SyncServiceReviewFrom"),
     ("SyncCounting", "SyncDeviceOnly"),

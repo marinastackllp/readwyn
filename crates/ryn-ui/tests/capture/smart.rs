@@ -76,6 +76,10 @@ pub fn shelves(screen: &str) -> Vec<SmartShelf> {
     if is_filter_screen(screen) {
         short.count = 7;
     }
+    if screen == "library-filter-smart-guest" {
+        short.name = "Short books".into();
+        short.rules = rules(vec![pages("300"), language()]);
+    }
     vec![long_weekend, short]
 }
 

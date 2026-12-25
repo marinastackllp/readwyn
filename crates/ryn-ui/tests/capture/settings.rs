@@ -453,6 +453,7 @@ pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
         network_paused: false,
         damaged: None,
         devices_unread: false,
+        guest_sees: ryn_api::GuestSees::default(),
     })
 }
 

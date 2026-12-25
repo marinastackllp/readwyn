@@ -1,4 +1,4 @@
-use crate::{BookId, SeriesRef, Timestamp};
+use crate::{BookId, GuestSees, SeriesRef, Timestamp};
 
 use super::*;
 
@@ -314,7 +314,7 @@ fn a_guest_gets_the_page_without_reading_values() {
         with_status(book(2, 2.0), ReadingStatus::CurrentlyReading),
     ];
     rows[0].reviewed = true;
-    let guest = page("Barsetshire", rows).without_reading();
+    let guest = GuestSees::default().series_page(page("Barsetshire", rows));
     assert_eq!(guest.read, None);
     let next = guest.next.as_ref().unwrap();
     assert_eq!((next.step, next.book), (SeriesStep::Start, BookId(1)));

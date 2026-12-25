@@ -17,8 +17,8 @@ use ryn_core::{Core, FileSecrets};
 use ryn_server::{LibraryLock, Server, ServerConfig};
 
 const USAGE: &str = "usage: ryn-server [run | code [guest|reading|admin] | status | devices | \
-allow DEVICE LEVEL | allow DEVICE NUMBER [LEVEL] | deny DEVICE | level DEVICE LEVEL | remove DEVICE | \
-listen all|local [PORT] | version]";
+allow DEVICE LEVEL | allow DEVICE NUMBER [LEVEL] | deny DEVICE | level DEVICE LEVEL | \
+guests [status|progress|rating on|off] | remove DEVICE | listen all|local [PORT] | version]";
 
 fn main() {
     ryn_formats::svg::process::start(&std::env::args_os().collect::<Vec<_>>());
@@ -294,6 +294,30 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
             }
         }
         "level" => server.set_mac_level(arg(0), level(arg(1)))?,
+        "guests" => {
+            let mut sees = server.server_status()?.guest_sees;
+            if let Some(value) = args.first() {
+                let on = match arg(1) {
+                    "on" => true,
+                    "off" => false,
+                    other => fail(&format!("guests {value} {other}: on or off")),
+                };
+                match value.as_str() {
+                    "status" => sees.status = on,
+                    "progress" => sees.progress = on,
+                    "rating" => sees.rating = on,
+                    other => fail(&format!("guests {other}: status, progress, or rating")),
+                }
+                server.set_guest_sees(sees)?;
+            }
+            for (value, on) in [
+                ("status", sees.status),
+                ("progress", sees.progress),
+                ("rating", sees.rating),
+            ] {
+                println!("{value}\t{}", if on { "on" } else { "off" });
+            }
+        }
         "remove" => server.remove_mac(arg(0))?,
         "listen" => {
             let address = match arg(0) {

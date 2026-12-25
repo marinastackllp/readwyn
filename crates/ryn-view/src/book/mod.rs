@@ -27,7 +27,8 @@ use std::path::PathBuf;
 
 use ryn_api::{
     BookDetail, BookId, BookOrigin, DeviceFile, DeviceInfo, DeviceKind, DeviceOptions, FileInfo,
-    Format, LibraryId, PageNumber, ReadOutcome, ReadRecord, ReadingStatus, ServiceInfo, Timestamp,
+    Format, GuestSees, LibraryId, PageNumber, ReadOutcome, ReadRecord, ReadingStatus, ServiceInfo,
+    Timestamp,
 };
 
 use crate::state::{
@@ -148,22 +149,7 @@ pub fn about(seconds: u64) -> String {
 
 pub fn stats(detail: &BookDetail) -> Vec<Stat> {
     let row = &detail.row;
-    let stat = |value: String, label: String| Stat {
-        value,
-        label,
-        tip: None,
-    };
-    let mut out = vec![stat(
-        whole_percent(row.percent_read),
-        text!("book-stat-read").into(),
-    )];
-    if let Some(page) = reading_page(detail) {
-        let of = detail.reading_pages().unwrap_or_default();
-        out.push(Stat {
-            tip: (!is_comic(detail)).then(|| text!("book-page-estimated-tip")),
-            ..stat(page, text!("book-stat-of", pages = grouped(u64::from(of))))
-        });
-    }
+    let mut out = progress_stats(detail);
     let read = detail
         .time_spent_seconds
         .filter(|s| *s >= 60)
@@ -178,6 +164,41 @@ pub fn stats(detail: &BookDetail) -> Vec<Stat> {
         left.map_or_else(|| "–".to_owned(), about),
         text!("book-stat-left").into(),
     ));
+    out
+}
+
+fn stat(value: String, label: String) -> Stat {
+    Stat {
+        value,
+        label,
+        tip: None,
+    }
+}
+
+fn progress_stats(detail: &BookDetail) -> Vec<Stat> {
+    let mut out = vec![stat(
+        whole_percent(detail.row.percent_read),
+        text!("book-stat-read").into(),
+    )];
+    if let Some(page) = reading_page(detail) {
+        let of = detail.reading_pages().unwrap_or_default();
+        out.push(Stat {
+            tip: (!is_comic(detail)).then(|| text!("book-page-estimated-tip")),
+            ..stat(page, text!("book-stat-of", pages = grouped(u64::from(of))))
+        });
+    }
+    out
+}
+
+pub fn guest_stats(detail: &BookDetail, sees: GuestSees) -> Vec<Stat> {
+    let status = detail.row.status.filter(|_| sees.status);
+    let mut out: Vec<Stat> = status
+        .map(|status| stat(status.label().to_owned(), text!("book-stat-status").into()))
+        .into_iter()
+        .collect();
+    if sees.progress {
+        out.extend(progress_stats(detail));
+    }
     out
 }
 

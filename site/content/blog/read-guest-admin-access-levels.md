@@ -33,7 +33,7 @@ Admin gets a second line as a warning: “Only for a device you own. It can dele
 
 ### Guest
 
-A [Guest Mac](/blog/guest-access-to-ebook-library/) can browse the lists, open any book or comic, look up words, and search inside a book. Every book opens in private reading, so nothing it does is saved. Its book screen offers “Read privately” and leaves out the controls that would change anything. There's no Stats and no year in review, and it can't keep books offline.
+A [Guest Mac](/blog/guest-access-to-ebook-library/) can browse the lists, open any book or comic, look up words, and search inside a book. Every book opens in private reading, so nothing it does is saved. Its book screen offers “Read privately” and leaves out the controls that would change anything. There's no Stats and no year in review, and it can't keep books offline. It sees no status, progress, or rating of your books unless you turn on the switches under “Guests can see”.
 
 ### Read
 

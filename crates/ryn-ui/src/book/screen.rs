@@ -36,13 +36,12 @@ pub struct BookLayout {
 const WELL_STAR: f32 = 18.;
 const WELL_GAP: f32 = 16.;
 
-fn well_fits(window: &Window, t: &Theme, detail: &BookDetail, width: f32, cx: &App) -> bool {
+fn well_fits(window: &Window, t: &Theme, stats: &[view::Stat], width: f32, cx: &App) -> bool {
     const PADDING: f32 = 2. * 20.;
     let larger = crate::a11y::larger_text(cx).is_on();
     let gap = if larger { 28. } else { WELL_GAP };
     let family = t.text.body.family;
     let main = book_layout(width, larger).columns.1;
-    let stats = view::stats(detail);
     let figures: f32 = stats
         .iter()
         .map(|stat| {
@@ -360,8 +359,9 @@ impl LibraryWindow {
                 let main = book_layout(width, crate::a11y::larger_text(cx).is_on())
                     .columns
                     .1;
+                let stats = self.well_stats(&detail);
                 let measured = Measured {
-                    rating_under: !well_fits(window, t, &detail, width, cx),
+                    rating_under: !well_fits(window, t, &stats, width, cx),
                     long_description: description_is_long(window, &detail, main),
                     device_action_under: device_action_under(
                         window,
@@ -459,7 +459,6 @@ impl LibraryWindow {
         let row = &detail.row;
         let layout = book_layout(width, crate::a11y::larger_text(cx).is_on());
         let cover_width = layout.columns.0;
-        let can_save = self.state.can_save();
         let on_device = view::on_device_line(self.state.book.device_files_of(row.id));
         let side = loading::cover_column(cover_width)
             .child(loading::book_cover(
@@ -502,10 +501,8 @@ impl LibraryWindow {
             .debug_selector(|| "book-main".into())
             .children(head_in_main)
             .child(self.render_book_actions(t, detail, cx));
-        if can_save {
-            main = main.child(self.render_well(t, detail, measured.rating_under, cx));
-        }
         main = main
+            .children(self.render_well(t, detail, measured.rating_under, cx))
             .child(self.render_book_tabs(t, detail, tab, cx))
             .child(match tab {
                 BookTab::Overview => self
@@ -1027,14 +1024,29 @@ impl LibraryWindow {
         );
     }
 
+    fn well_stats(&self, detail: &BookDetail) -> Vec<view::Stat> {
+        if self.state.can_save() {
+            view::stats(detail)
+        } else {
+            view::guest_stats(detail, self.state.sees())
+        }
+    }
+
+    /// A Guest changes nothing, so its figures are no buttons.
     fn render_well(
         &self,
         t: &Theme,
         detail: &BookDetail,
         rating_under: bool,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Option<Div> {
         let row = &detail.row;
+        let can_save = self.state.can_save();
+        let sees = self.state.sees();
+        let stats = self.well_stats(detail);
+        if stats.is_empty() && !sees.rating {
+            return None;
+        }
         let larger = crate::a11y::larger_text(cx).is_on();
         let mut figures = div()
             .debug_selector(|| "book-stats".into())
@@ -1043,7 +1055,7 @@ impl LibraryWindow {
             .when(larger, |d| d.gap_x(px(28.)).gap_y(px(16.)))
             .when(larger && rating_under, |d| d.flex_wrap())
             .when(!larger, |d| d.gap(px(WELL_GAP)));
-        for (index, stat) in view::stats(detail).into_iter().enumerate() {
+        for (index, stat) in stats.into_iter().enumerate() {
             let spoken = stat.spoken();
             let tip = stat.tip;
             let id: gpui::ElementId = if index == 0 {
@@ -1080,7 +1092,7 @@ impl LibraryWindow {
                         .a11y_hidden()
                         .child(stat.label),
                 );
-            figures = if index == 0 {
+            figures = if index == 0 && can_save {
                 figures.child(
                     figure
                         .a11y(
@@ -1097,30 +1109,38 @@ impl LibraryWindow {
                 figures.child(figure.a11y(gpui::A11y::labeled(gpui::Role::Label, spoken).plain()))
             };
         }
+        let label = if can_save {
+            text!("book-your-rating-small")
+        } else {
+            text!("book-stat-rating")
+        };
         let rating = div()
             .id("well-rating")
             .debug_selector(|| "book-rating".into())
-            .a11y(
-                gpui::A11y::labeled(
-                    gpui::Role::Button,
-                    text!(
-                        "book-well-rating-spoken",
-                        rating = ryn_view::format::rating_words(row.rating)
-                    ),
-                )
-                .description(text!("book-well-rating-description")),
-            )
             .flex()
             .flex_none()
             .flex_col()
             .items_end()
-            .cursor_pointer()
             .child(ui::stars_text(t, row.rating, WELL_STAR).h(px(26.)))
-            .child(ui::sm(t).child(text!("book-your-rating-small")))
-            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                this.set_book_tab(BookTab::Review, window, cx);
-                this.focus_rating_later(window, cx);
-            }));
+            .child(ui::sm(t).child(label))
+            .when(can_save, |d| {
+                d.a11y(
+                    gpui::A11y::labeled(
+                        gpui::Role::Button,
+                        text!(
+                            "book-well-rating-spoken",
+                            rating = ryn_view::format::rating_words(row.rating)
+                        ),
+                    )
+                    .description(text!("book-well-rating-description")),
+                )
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.set_book_tab(BookTab::Review, window, cx);
+                    this.focus_rating_later(window, cx);
+                }))
+            });
+        let rating = sees.rating.then_some(rating);
         let well = div()
             .debug_selector(|| "book-well".into())
             .mt(px(24.))
@@ -1131,11 +1151,13 @@ impl LibraryWindow {
             .flex()
             .flex_col()
             .gap(px(16.))
-            // Hidden: otherwise a new status Read makes Orca say a bare "100 percent".
-            .child(ui::meter_hidden(t, row.percent_read.unwrap_or(0.), 6.));
-        if rating_under {
+            .when(sees.progress, |d| {
+                // Hidden: otherwise a new status Read makes Orca say a bare "100 percent".
+                d.child(ui::meter_hidden(t, row.percent_read.unwrap_or(0.), 6.))
+            });
+        Some(if rating_under {
             well.child(figures)
-                .child(div().flex().justify_end().child(rating))
+                .children(rating.map(|rating| div().flex().justify_end().child(rating)))
         } else if larger {
             well.child(
                 div()
@@ -1143,11 +1165,11 @@ impl LibraryWindow {
                     .items_end()
                     .justify_between()
                     .child(figures)
-                    .child(rating),
+                    .children(rating),
             )
         } else {
-            well.child(figures.child(rating))
-        }
+            well.child(figures.children(rating))
+        })
     }
 
     pub(super) fn focus_progress_later(&mut self, window: &mut Window, cx: &mut Context<Self>) {

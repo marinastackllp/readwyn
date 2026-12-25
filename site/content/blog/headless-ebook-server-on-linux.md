@@ -60,6 +60,7 @@ A device can also ask to pair without a code. `ryn-server devices` lists the pai
 | Command | What it does |
 |---|---|
 | `ryn-server status` | Shows how many devices are connected and the addresses the server listens on |
+| `ryn-server guests status on` | Shows Guest devices the status of your books. `progress` and `rating` work the same way, and all three are off at first |
 | `ryn-server level DEVICE LEVEL` | Sets the level of a device: `guest`, `reading` (the Read level) or `admin` |
 | `ryn-server remove DEVICE` | Removes a paired device |
 | `ryn-server version` | Prints the version |

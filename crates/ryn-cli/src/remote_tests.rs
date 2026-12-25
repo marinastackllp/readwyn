@@ -2,7 +2,8 @@ use std::sync::Mutex;
 
 use ryn_api::calls::PartialBackend;
 use ryn_api::{
-    AccessRequest, ApiError, ApiResult, ConnectedMacs, Level, PairRequest, PairedMac, Timestamp,
+    AccessRequest, ApiError, ApiResult, ConnectedMacs, GuestSees, Level, PairRequest, PairedMac,
+    ServerStatus, Timestamp,
 };
 use serde_json::Value;
 
@@ -12,6 +13,7 @@ struct Server {
     requests: Vec<PairRequest>,
     access_requests: Vec<AccessRequest>,
     answers: Mutex<Vec<(String, Timestamp, bool, Level)>>,
+    guests_see: Mutex<GuestSees>,
 }
 
 impl Server {
@@ -117,6 +119,18 @@ impl PartialBackend for Server {
         macs.iter_mut()
             .filter(|m| m.id == id)
             .for_each(|m| m.level = level);
+        Ok(())
+    }
+
+    fn server_status(&self) -> ApiResult<ServerStatus> {
+        Ok(ServerStatus {
+            guest_sees: *self.guests_see.lock().unwrap(),
+            ..ServerStatus::default()
+        })
+    }
+
+    fn set_guest_sees(&self, sees: GuestSees) -> ApiResult<()> {
+        *self.guests_see.lock().unwrap() = sees;
         Ok(())
     }
 
@@ -235,4 +249,33 @@ fn allow_with_another_level_says_which_level_the_computer_asks_for() {
     let message = server.refused(&["computer", "allow", "desk", "--level", "reading"]);
     assert!(message.contains("asks for the level admin"), "{message}");
     assert!(message.contains("computer level desk reading"), "{message}");
+}
+
+#[test]
+fn guests_changes_only_the_values_that_the_options_name() {
+    let server = Server::new();
+    let none = GuestSees::default();
+    assert_eq!(server.run(&["guests"]).0, 0);
+    assert_eq!(*server.guests_see.lock().unwrap(), none);
+    for (args, expected) in [
+        (
+            &["guests", "--status", "on", "--rating", "on"][..],
+            GuestSees {
+                status: true,
+                rating: true,
+                ..none
+            },
+        ),
+        (
+            &["guests", "--status", "off"],
+            GuestSees {
+                rating: true,
+                ..none
+            },
+        ),
+    ] {
+        assert_eq!(server.run(args).0, 0, "{args:?}");
+        assert_eq!(*server.guests_see.lock().unwrap(), expected, "{args:?}");
+    }
+    assert_eq!(server.run(&["guests", "--status", "maybe"]).0, 2);
 }

@@ -1,5 +1,5 @@
 use super::*;
-use ryn_api::{BookId, Rgb, SeriesRef};
+use ryn_api::{BookId, GuestSees, Rgb, SeriesRef};
 use ryn_library3d::layout::BayName;
 use ryn_library3d::order::shelf_order;
 use ryn_library3d::search::SearchIndex;
@@ -156,7 +156,7 @@ fn the_panel_shows_the_reading_values_only_where_the_mac_saves_them() {
     assert_eq!(admin.progress, Some(0.34));
     assert_eq!(admin.primary, PrimaryAction::ContinueReading);
     assert_eq!(panel(&b, Genre::LiteraryFiction, Level::Reading), admin);
-    let guest_book = b.clone().without_reading();
+    let guest_book = GuestSees::default().library_3d_book(b.clone());
     let guest = panel(&guest_book, Genre::LiteraryFiction, Level::Guest);
     assert_eq!(guest.rows.len(), 3);
     assert_eq!(guest.progress, None);
@@ -231,7 +231,7 @@ fn the_progress_shows_under_the_status_row() {
     let admin = panel(&b, Genre::LiteraryFiction, Level::Admin);
     assert_eq!(admin.progress_row, Some(2));
     assert_eq!(admin.rows[2].0, "Status");
-    let guest_book = b.without_reading();
+    let guest_book = GuestSees::default().library_3d_book(b);
     let guest = panel(&guest_book, Genre::LiteraryFiction, Level::Guest);
     assert_eq!(guest.progress_row, None);
 }

@@ -181,6 +181,7 @@ fn guest(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestCont
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 1400.);
     vcx.update(|window, _| window.set_a11y_forced(true));

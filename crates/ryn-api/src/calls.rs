@@ -729,6 +729,8 @@ ServerCalls {
         fn new_pairing_code(&self, level: copy Level) -> ApiResult<PairingCode>;
         Admin host SetMacLevel
         fn set_mac_level(&self, id: text, level: copy Level) -> ApiResult<()>;
+        Admin host SetGuestSees
+        fn set_guest_sees(&self, sees: copy GuestSees) -> ApiResult<()>;
         Admin host RemoveMac
         fn remove_mac(&self, id: text) -> ApiResult<()>;
         Admin host SetReaderAppSharing

@@ -70,13 +70,20 @@ body{margin:0}
         <span class="fl">Paired devices</span>
         <div style="display: flex; flex-direction: column; gap: 10px;">
           <div><a class="btn btn-sm" href="PairCode.dc.html"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Pair a device…</a></div>
+          <div role="group" aria-label="Guests can see" style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;">
+            <b style="font-weight: 600;">Guests can see</b>
+            <div style="display: flex; align-items: center; gap: 12px;"><a class="sw off" role="switch" aria-checked="false" aria-label="Status"><span></span></a><span>Status</span></div>
+            <div style="display: flex; align-items: center; gap: 12px;"><a class="sw off" role="switch" aria-checked="false" aria-label="Progress and last read"><span></span></a><span>Progress and last read</span></div>
+            <div style="display: flex; align-items: center; gap: 12px;"><a class="sw off" role="switch" aria-checked="false" aria-label="Rating"><span></span></a><span>Rating</span></div>
+            <span class="sm muted">For every device with Guest access. Your reviews, highlights and reading time stay hidden.</span>
+          </div>
         </div>
       </div>
     </div>
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1050}}'>
 class Component extends DCLogic {
   renderVals() { return {}; }
 }

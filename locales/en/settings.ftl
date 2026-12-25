@@ -522,6 +522,14 @@ settings-devices-deny = Deny
 settings-devices-allow = Allow
 settings-devices-no-device-paired-yet = No device is paired yet.
 settings-devices-pair-a-device = Pair a device…
+# Under the paired devices while the server is on (SettingsMacs.dc.html): the heading of three
+# switches, each with one value of the reading of the owner. The heading is also the name of the
+# group for a screen reader.
+settings-devices-guests-can-see = Guests can see
+settings-devices-guests-status = Status
+settings-devices-guests-progress = Progress and last read
+settings-devices-guests-rating = Rating
+settings-devices-guests-note = For every device with Guest access. Your reviews, highlights and reading time stay hidden.
 settings-devices-remove = Remove…
 settings-devices-copy = Copy
 settings-devices-mac-listens-itself-only-choose = { $system ->

@@ -8,7 +8,7 @@ pub(crate) async fn open_book_screen(
     overlay: &mut Option<gpui::AnyWindowHandle>,
 ) {
     match screen {
-        "book" | "book-guest" => {
+        "book" | "book-guest" | "book-guest-reading" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
         }
         // The scroll waits for the book of the other Mac to load again.

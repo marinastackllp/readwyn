@@ -421,9 +421,8 @@ pub(crate) fn set_up_screen(
         }
         "status-stack" => view.state.library.extras.pending_peak = 5,
         "library-offline-refused" => {}
-        "book-guest" | "book-guest-details" | "book-menu-reading" | "reader-private" => {
-            view.select_book(BookId(1), cx)
-        }
+        "book-guest" | "book-guest-reading" | "book-guest-details" | "book-menu-reading"
+        | "reader-private" => view.select_book(BookId(1), cx),
         "find" | "find-closed" | "find-back" => view.select_book(BookId(1), cx),
         "drop" | "drop-skip" | "drop-refused" | "dropped" => {
             let names: &[&str] = match screen {

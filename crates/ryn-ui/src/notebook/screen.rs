@@ -67,7 +67,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.open_unstored_notes(window, cx);
-        let view = self.state.notebook.view;
+        let view = self.state.notebook_view();
         let books_width = self.notebook_books_width(t, window);
         let toolbar = self.render_notebook_toolbar(t, window, cx);
         let (count, section) = match view {
@@ -158,7 +158,7 @@ impl LibraryWindow {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let view = self.state.notebook.view;
+        let view = self.state.notebook_view();
         let counts = self.state.notebook.counts.unwrap_or_default();
         let input = match view {
             NotebookView::Highlights => self.notebook.search.clone(),
@@ -178,7 +178,10 @@ impl LibraryWindow {
                 if ui::choice_step(event).is_none() {
                     return;
                 }
-                let other = match this.state.notebook.view {
+                if !this.state.shows_highlights() {
+                    return;
+                }
+                let other = match this.state.notebook_view() {
                     NotebookView::Highlights => NotebookView::Words,
                     NotebookView::Words => NotebookView::Highlights,
                 };
@@ -186,20 +189,22 @@ impl LibraryWindow {
                 window.focus(&this.notebook.tabs);
                 cx.stop_propagation();
             }))
-            .child(ui::roving(
-                ui::tab(
-                    t,
-                    "notebook-highlights",
-                    ryn_text::text!("notebook-tab-highlights"),
-                    Some(counts.highlights),
+            .when(self.state.shows_highlights(), |seg| {
+                seg.child(ui::roving(
+                    ui::tab(
+                        t,
+                        "notebook-highlights",
+                        ryn_text::text!("notebook-tab-highlights"),
+                        Some(counts.highlights),
+                        highlights,
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.set_notebook_view(NotebookView::Highlights, cx)
+                    })),
                     highlights,
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.set_notebook_view(NotebookView::Highlights, cx)
-                })),
-                highlights,
-                &self.notebook.tabs,
-            ))
+                    &self.notebook.tabs,
+                ))
+            })
             .child(ui::roving(
                 ui::tab(
                     t,
@@ -249,7 +254,7 @@ impl LibraryWindow {
 
     pub(crate) fn notebook_books_width(&self, t: &Theme, window: &Window) -> f32 {
         let notebook = &self.state.notebook;
-        let lines: Vec<String> = match notebook.view {
+        let lines: Vec<String> = match self.state.notebook_view() {
             NotebookView::Highlights => (0..self.notebook_row_count())
                 .filter_map(|index| notebook.book_row(index).map(|row| row.line))
                 .collect(),

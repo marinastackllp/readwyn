@@ -31,6 +31,10 @@ impl ryn_api::PartialBackend for DesignBackend {
             | "book-guest-details"
             | "library-3d-book-guest"
             | "library-filter-smart-guest" => self.remote(LinkState::Connected, Some(Level::Guest)),
+            "book-guest-reading" => Connection {
+                guest_sees: GuestSees::ALL,
+                ..self.remote(LinkState::Connected, Some(Level::Guest))
+            },
             "offline" => self.remote(LinkState::Unreachable, Some(Level::Reading)),
             "switcher-remote" => self.remote(LinkState::Connected, Some(Level::Reading)),
             "status-stack" => self.remote(LinkState::Connected, Some(Level::Admin)),
@@ -103,6 +107,7 @@ impl ryn_api::PartialBackend for DesignBackend {
             network_paused: false,
             damaged: None,
             devices_unread: false,
+            guest_sees: GuestSees::default(),
         })
     }
 
@@ -297,6 +302,10 @@ impl ryn_api::PartialBackend for DesignBackend {
                     .position(|t| *t == title)
                     .unwrap_or(NOTEBOOK_ORDER.len())
             });
+        }
+        if self.screen == "library-filter-smart-guest" {
+            rows.iter_mut()
+                .for_each(|row| GuestSees::default().row(row));
         }
         Ok(rows
             .into_iter()
@@ -1480,7 +1489,13 @@ impl ryn_api::PartialBackend for DesignBackend {
         };
         Ok(design_books_3d(count)
             .into_iter()
-            .map(|b| if guest { b.without_reading() } else { b })
+            .map(|b| {
+                if guest {
+                    GuestSees::default().library_3d_book(b)
+                } else {
+                    b
+                }
+            })
             .collect())
     }
     fn language_setting(&self) -> ApiResult<LanguageSetting> {

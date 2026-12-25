@@ -49,4 +49,4 @@ The menus lose whatever would save something:
 
 ## On a Guest Mac
 
-A Mac that you pair at the [Guest level](/blog/guest-access-to-ebook-library/) reads every book this way. Its book screen offers “Read privately” as the main button and has no status, no “Edit details”, and no “…” menu, so nothing it reads touches your progress or your time read.
+A Mac that you pair at the [Guest level](/blog/guest-access-to-ebook-library/) reads every book this way. Its book screen offers “Read privately” as the main button and has no status menu, no “Edit details”, and no “…” menu, so nothing it reads touches your progress or your time read.

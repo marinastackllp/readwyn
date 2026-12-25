@@ -51,6 +51,7 @@ fn guest(cx: &mut TestAppContext) -> &mut VisualTestContext {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (_view, vcx) = open(cx, fake, Appearance::default(), 1280., 1400.);
     vcx.update(|window, _| window.set_a11y_forced(true));

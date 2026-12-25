@@ -338,9 +338,39 @@ impl ViewState {
         }
     }
 
+    /// The chosen order comes back when the window shows a library that has its values.
+    pub fn shown_sort(&self) -> SortKey {
+        self.sees().sort_of(self.library.query.sort)
+    }
+
+    pub fn sort_keys(&self) -> impl Iterator<Item = SortKey> {
+        let sees = self.sees();
+        crate::library::state::SORT_KEYS
+            .into_iter()
+            .filter(move |key| sees.sorts(*key))
+    }
+
+    pub fn choose_sort(&mut self, key: SortKey) {
+        self.library.query.sort = self.shown_sort();
+        self.library.choose_sort(key);
+    }
+
+    pub fn sort_by(&mut self, key: SortKey) {
+        self.library.query.sort = self.shown_sort();
+        self.library.sort_by(key);
+    }
+
+    /// The status tabs do not show then, so the user could not take the filter off.
+    pub(crate) fn drop_hidden_status_filter(&mut self) {
+        if !self.sees().status {
+            self.library.query.filter.status = None;
+        }
+    }
+
     /// The row filters apply to the rows in the window, not in the backend, so they need each book.
     pub fn list_query(&self) -> BookQuery {
         let mut query = BookQuery {
+            sort: self.shown_sort(),
             group_series: self.appearance.group_series && !self.row_filter_on(),
             ..self.library.query.clone()
         };
@@ -390,8 +420,24 @@ impl ViewState {
         self.level().can_save()
     }
 
+    pub fn sees(&self) -> ryn_api::GuestSees {
+        self.server.connection.sees()
+    }
+
     pub fn reads_privately(&self) -> bool {
         self.level().reads_privately()
+    }
+
+    pub fn shows_highlights(&self) -> bool {
+        self.can_save()
+    }
+
+    pub fn notebook_view(&self) -> NotebookView {
+        if self.shows_highlights() {
+            self.notebook.view
+        } else {
+            NotebookView::Words
+        }
     }
 
     pub fn shows_reading_history(&self) -> bool {

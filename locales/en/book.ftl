@@ -178,6 +178,10 @@ book-stat-read = read
 book-stat-of = of { $pages }
 book-stat-time-read = time read
 book-stat-left = left
+# Two more figures on the page of a Guest (BookGuestReading.dc.html): "Reading status", and the
+# words under the stars. The rating is the one of the owner of the library.
+book-stat-status = status
+book-stat-rating = rating
 # A figure of the well for a screen reader, its value and its label in one: "27 h 35 min
 # time read", "~p. 196 of 880".
 book-stat-spoken = { $value } { $label }

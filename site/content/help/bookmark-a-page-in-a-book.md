@@ -36,7 +36,7 @@ Readwyn asks no question, because you can set the bookmark again.
 
 ## What happens to your bookmarks
 
-- Bookmarks belong to the library of the book. If you read the library from another computer, that computer shows the same bookmarks.
+- Bookmarks belong to the library of the book. If you read the library from another computer, that computer shows the same bookmarks. A computer with the level "Guest" shows them only if you [let guests see your progress](@/help/change-what-a-paired-computer-can-do.md).
 - If you remove the book from the library, its bookmarks go too.
 - Private reading saves no bookmark: the button says "No bookmarks in private reading". The bookmarks that the book has still show, and you can go to them, but you cannot remove them.
 

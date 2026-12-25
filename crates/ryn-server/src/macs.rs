@@ -622,6 +622,7 @@ impl Macs {
             level,
             asked_for: self.access.iter().find(|r| r.id == id).map(|r| r.level),
             denied: self.access_denied.get(id).copied(),
+            guest_sees: Default::default(),
         })
     }
 

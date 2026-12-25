@@ -278,13 +278,13 @@ impl LibraryWindow {
     }
 
     pub fn choose_sort(&mut self, key: SortKey, cx: &mut Context<Self>) {
-        self.state.library.choose_sort(key);
+        self.state.choose_sort(key);
         self.refresh(cx);
     }
 
     pub fn sort_by(&mut self, key: SortKey, cx: &mut Context<Self>) {
         self.close_menu(cx);
-        self.state.library.sort_by(key);
+        self.state.sort_by(key);
         self.refresh(cx);
     }
 

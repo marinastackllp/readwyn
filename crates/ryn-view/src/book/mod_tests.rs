@@ -1221,3 +1221,25 @@ fn the_genres_row_names_the_genre_that_the_tags_give() {
     detail.genres = vec!["Science Fiction".into()];
     assert_eq!(genres_note(&detail), None);
 }
+
+#[test]
+fn a_guest_gets_a_figure_for_each_value_that_the_host_shows() {
+    let detail = middlemarch();
+    let labels = |sees: GuestSees| -> Vec<String> {
+        let figures = guest_stats(&detail, sees);
+        figures.into_iter().map(|figure| figure.label).collect()
+    };
+    let none = GuestSees::default();
+    assert!(labels(none).is_empty());
+    let status = GuestSees {
+        status: true,
+        ..none
+    };
+    assert_eq!(labels(status), ["status"]);
+    let progress = GuestSees {
+        progress: true,
+        ..none
+    };
+    assert_eq!(labels(progress), ["read", "of 880"]);
+    assert_eq!(labels(GuestSees::ALL), ["status", "read", "of 880"]);
+}

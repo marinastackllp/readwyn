@@ -357,6 +357,7 @@ impl Client {
             pairing_number: None,
             sent_nothing: false,
             refused_pin: None,
+            guest_sees: Default::default(),
         };
         Ok(())
     }
@@ -763,6 +764,7 @@ impl Client {
             pairing_number: None,
             sent_nothing: false,
             refused_pin: None,
+            guest_sees: Default::default(),
         }
     }
 
@@ -862,6 +864,7 @@ impl Client {
             let before = state.level;
             state.level = Some(standing.level);
             state.asked_for = standing.asked_for;
+            state.guest_sees = standing.guest_sees;
             if state.state == LinkState::Connected {
                 state.message = standing.denied.map(|level| {
                     text!(
