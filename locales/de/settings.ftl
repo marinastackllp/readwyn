@@ -456,6 +456,7 @@ settings-state-remove-all = Alle entfernen
 settings-state-remove-materials-3d-library = Materialien der 3D-Bibliothek entfernen?
 settings-state-delete-library = Bibliothek löschen
 settings-state-delete-empty-library = Sie enthält keine Bücher. Das kann nicht widerrufen werden.
+settings-state-delete-unread-library = { -brand-name } kann diese Bibliothek nicht lesen. Sie kann Bücher enthalten, die auf jedem Gerät endgültig gelöscht werden. Das kann nicht widerrufen werden.
 settings-state-delete-only-library = Die einzige Bibliothek kann nicht gelöscht werden. Erstelle zuerst eine andere Bibliothek.
 settings-state-delete-wait-for-job = Warte, bis der Vorgang dieser Bibliothek beendet ist.
 settings-state-this-mac = { $system ->

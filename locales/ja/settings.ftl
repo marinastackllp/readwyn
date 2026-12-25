@@ -455,6 +455,7 @@ settings-state-remove-all = すべて削除
 settings-state-remove-materials-3d-library = 3Dライブラリの素材を削除しますか？
 settings-state-delete-library = ライブラリを削除
 settings-state-delete-empty-library = 本はありません。この操作は元に戻せません。
+settings-state-delete-unread-library = { -brand-name }はこのライブラリを読み取れません。本が含まれている可能性があり、その本はすべてのデバイスから完全に削除されます。この操作は元に戻せません。
 settings-state-delete-only-library = ライブラリが1つしかないため、削除できません。先に別のライブラリを作成してください。
 settings-state-delete-wait-for-job = このライブラリのジョブが終わるまでお待ちください。
 settings-state-this-mac = { $system ->

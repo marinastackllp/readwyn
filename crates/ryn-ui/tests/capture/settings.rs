@@ -712,8 +712,11 @@ pub(crate) async fn open_settings(
                 Confirm::DeleteLibrary {
                     id: LibraryId("kids".into()),
                     name: "Kids".into(),
-                    books: 58,
-                    size: 1_200_000_000,
+                    stats: Some(LibraryStats {
+                        books: 58,
+                        size_bytes: 1_200_000_000,
+                        ..LibraryStats::default()
+                    }),
                 },
                 cx,
             ),

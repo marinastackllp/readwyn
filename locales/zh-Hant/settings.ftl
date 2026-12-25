@@ -455,6 +455,7 @@ settings-state-remove-all = 全部移除
 settings-state-remove-materials-3d-library = 要移除 3D 書庫的素材嗎？
 settings-state-delete-library = 刪除書庫
 settings-state-delete-empty-library = 它沒有任何書籍。此動作無法還原。
+settings-state-delete-unread-library = { -brand-name } 無法讀取這個書庫。其中可能有書籍，這些書籍會在每台裝置上永久刪除。此動作無法還原。
 settings-state-delete-only-library = 無法刪除唯一的書庫。請先建立另一個書庫。
 settings-state-delete-wait-for-job = 請等到此書庫的工作結束。
 settings-state-this-mac = { $system ->

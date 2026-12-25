@@ -456,6 +456,7 @@ settings-state-remove-all = Haal alles weg
 settings-state-remove-materials-3d-library = Materialen van de 3D-bibliotheek weghalen?
 settings-state-delete-library = Verwijder bibliotheek
 settings-state-delete-empty-library = De bibliotheek heeft geen boeken. Dit kan niet ongedaan worden gemaakt.
+settings-state-delete-unread-library = { -brand-name } kan deze bibliotheek niet lezen. Er kunnen boeken in staan, en die verdwijnen definitief op elk apparaat. Dit kan niet ongedaan worden gemaakt.
 settings-state-delete-only-library = De enige bibliotheek kan niet worden verwijderd. Maak eerst een andere bibliotheek aan.
 settings-state-delete-wait-for-job = Wacht tot de taak van deze bibliotheek klaar is.
 settings-state-this-mac = { $system ->

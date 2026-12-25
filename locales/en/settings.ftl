@@ -727,6 +727,9 @@ settings-state-remove-materials-3d-library = Remove the materials of the 3D libr
 settings-state-delete-library = Delete library
 # The text of the alert "Delete “Kids”?" for a library without books.
 settings-state-delete-empty-library = It has no books. You can’t undo this.
+# The text of the alert "Delete “Kids”?" for a library that the app cannot read
+# (SettingsLibrariesDeleteUnread.dc.html). "they" is the books.
+settings-state-delete-unread-library = { -brand-name } can’t read this library. It may hold books, and they go for good on every device. You can’t undo this.
 # The tooltip of the dimmed "Delete…" of the only library in Settings › Libraries.
 settings-state-delete-only-library = The only library can’t be deleted. Create another library first.
 # The tooltip of the dimmed "Delete…" of a library that runs an import, a compaction, or a

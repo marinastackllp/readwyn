@@ -455,6 +455,7 @@ settings-state-remove-all = 모두 제거
 settings-state-remove-materials-3d-library = 3D 서재의 재질을 제거하겠습니까?
 settings-state-delete-library = 서재 삭제
 settings-state-delete-empty-library = 책이 없습니다. 이 작업은 실행 취소할 수 없습니다.
+settings-state-delete-unread-library = { -brand-name }이 이 서재를 읽을 수 없습니다. 책이 있을 수 있으며, 그 책은 모든 기기에서 완전히 삭제됩니다. 이 작업은 실행 취소할 수 없습니다.
 settings-state-delete-only-library = 하나뿐인 서재는 삭제할 수 없습니다. 먼저 다른 서재를 생성하십시오.
 settings-state-delete-wait-for-job = 이 서재의 작업이 끝날 때까지 기다리십시오.
 settings-state-this-mac = { $system ->

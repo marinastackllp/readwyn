@@ -4688,6 +4688,16 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "library"
+  },
+  "SettingsLibrariesDeleteUnread.dc.html": {
+   "x": 6800,
+   "y": 13306,
+   "w": 1280,
+   "h": 940,
+   "title": "Settings · Libraries · delete a library that does not read",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
   }
  },
  "order": [
@@ -5055,7 +5065,8 @@
   "EditDetailsManyAuthorsRemove.dc.html",
   "HealthMissingSearchAgain.dc.html",
   "ImportDuplicatesOtherLibrary.dc.html",
-  "LibraryAddedList.dc.html"
+  "LibraryAddedList.dc.html",
+  "SettingsLibrariesDeleteUnread.dc.html"
  ],
  "notes": {
   "foundations": {

@@ -644,8 +644,8 @@ pub enum Confirm {
     DeleteLibrary {
         id: LibraryId,
         name: String,
-        books: u32,
-        size: u64,
+        /// None: the library did not answer, so it can hold books.
+        stats: Option<LibraryStats>,
     },
     RemoveScriptFont {
         script: ryn_api::Script,
@@ -726,19 +726,19 @@ pub fn confirm_text(
             ryn_text::text!("settings-state-materials-leave", size = size_label(*size)),
             ryn_text::text!("settings-state-remove"),
         ),
-        Confirm::DeleteLibrary {
-            name, books, size, ..
-        } => (
+        Confirm::DeleteLibrary { name, stats, .. } => (
             ryn_text::text!("settings-state-delete-library-title", name = name.as_str()),
-            if *books == 0 {
-                ryn_text::text!("settings-state-delete-empty-library").to_owned()
-            } else {
-                ryn_text::text!(
+            match stats {
+                None => ryn_text::text!("settings-state-delete-unread-library").to_owned(),
+                Some(stats) if stats.books == 0 => {
+                    ryn_text::text!("settings-state-delete-empty-library").to_owned()
+                }
+                Some(stats) => ryn_text::text!(
                     "settings-state-delete-library-books",
-                    count = u64::from(*books),
-                    books = books_text(u64::from(*books)),
-                    size = size_label(*size)
-                )
+                    count = u64::from(stats.books),
+                    books = books_text(u64::from(stats.books)),
+                    size = size_label(stats.size_bytes)
+                ),
             },
             ryn_text::text!("settings-state-delete-library"),
         ),
@@ -1337,12 +1337,10 @@ impl SettingsState {
             return None;
         }
         let info = self.libraries.iter().find(|l| &l.id == library)?;
-        let stats = self.stats.get(library).cloned().unwrap_or_default();
         Some(Confirm::DeleteLibrary {
             id: info.id.clone(),
             name: info.name.clone(),
-            books: stats.books,
-            size: stats.size_bytes,
+            stats: self.stats.get(library).cloned(),
         })
     }
 

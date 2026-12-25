@@ -456,6 +456,7 @@ settings-state-remove-all = அனைத்தையும் அகற்று
 settings-state-remove-materials-3d-library = 3D நூலகத்தின் மெட்டீரியல்களை அகற்றவா?
 settings-state-delete-library = நூலகத்தை நீக்கு
 settings-state-delete-empty-library = இதில் புத்தகங்கள் இல்லை. இதைச் செயல்தவிர்க்க முடியாது.
+settings-state-delete-unread-library = { -brand-name }-ஆல் இந்த நூலகத்தைப் படிக்க முடியவில்லை. இதில் புத்தகங்கள் இருக்கலாம்; அவை ஒவ்வொரு சாதனத்திலும் நிரந்தரமாக நீக்கப்படும். இதைச் செயல்தவிர்க்க முடியாது.
 settings-state-delete-only-library = ஒரே ஒரு நூலகம் மட்டும் இருப்பதால் அதை நீக்க முடியாது. முதலில் வேறொரு நூலகத்தை உருவாக்கவும்.
 settings-state-delete-wait-for-job = இந்த நூலகத்தின் பணி முடியும் வரை காத்திருக்கவும்.
 settings-state-this-mac = { $system ->
