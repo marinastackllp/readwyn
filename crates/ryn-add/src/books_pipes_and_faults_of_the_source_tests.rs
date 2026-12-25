@@ -4,6 +4,7 @@ use super::*;
 use crate::support::no_spine;
 use ryn_api::fault::Fault;
 
+#[cfg(unix)]
 fn zoo(folder: &Path, name: &str) -> PathBuf {
     let file = folder.join(name);
     let spec = ryn_fixtures::books::BookSpec::new("Zoo", "Ada Brook");

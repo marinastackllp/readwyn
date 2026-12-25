@@ -138,9 +138,14 @@ pub fn networks() -> Vec<Network> {
     }
     #[cfg(windows)]
     {
-        let (found, names, physical) = adapters();
-        let physical = |interface: &str| physical.contains(interface);
-        named_networks(found, &names, physical, default_route_ip())
+        let adapters = adapters();
+        let physical = |interface: &str| adapters.physical.contains(interface);
+        named_networks(
+            adapters.addresses,
+            &adapters.names,
+            physical,
+            default_route_ip(),
+        )
     }
 }
 
@@ -182,7 +187,7 @@ pub(crate) fn interfaces() -> Vec<(String, String)> {
     }
     #[cfg(windows)]
     {
-        adapters().0
+        adapters().addresses
     }
 }
 
@@ -306,12 +311,18 @@ fn windows_physical(if_type: u32, has_gateway: bool) -> bool {
     matches!(if_type, 6 | 71) && has_gateway
 }
 
+/// The name of an adapter is the key of `names` and of `physical`, and the first part of each
+/// entry of `addresses`.
 #[cfg(windows)]
-fn adapters() -> (
-    Vec<(String, String)>,
-    HashMap<String, String>,
-    HashSet<String>,
-) {
+#[derive(Default)]
+struct Adapters {
+    addresses: Vec<(String, String)>,
+    names: HashMap<String, String>,
+    physical: HashSet<String>,
+}
+
+#[cfg(windows)]
+fn adapters() -> Adapters {
     use windows::Win32::NetworkManagement::IpHelper::{
         GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER,
         GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH,
@@ -320,9 +331,7 @@ fn adapters() -> (
     use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
     const BUFFER_OVERFLOW: u32 = 111;
     const LOOPBACK: u32 = 24;
-    let mut found = Vec::new();
-    let mut names = HashMap::new();
-    let mut physical = HashSet::new();
+    let mut adapters = Adapters::default();
     let mut size: u32 = 16 * 1024;
     let mut buf: Vec<u64> = Vec::new();
     for _ in 0..4 {
@@ -343,7 +352,7 @@ fn adapters() -> (
         match rc {
             0 => break,
             BUFFER_OVERFLOW => continue,
-            _ => return (found, names, physical),
+            _ => return adapters,
         }
     }
     let mut cursor = buf.as_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
@@ -357,9 +366,11 @@ fn adapters() -> (
             }
             let key = adapter.AdapterName.to_string().unwrap_or_default();
             let friendly = adapter.FriendlyName.to_string().unwrap_or_default();
-            names.insert(key.clone(), windows_network_name(adapter.IfType, &friendly));
+            adapters
+                .names
+                .insert(key.clone(), windows_network_name(adapter.IfType, &friendly));
             if windows_physical(adapter.IfType, !adapter.FirstGatewayAddress.is_null()) {
-                physical.insert(key.clone());
+                adapters.physical.insert(key.clone());
             }
             let mut address = adapter.FirstUnicastAddress;
             while !address.is_null() {
@@ -374,11 +385,11 @@ fn adapters() -> (
                 if ip.is_link_local() || ip.is_loopback() {
                     continue;
                 }
-                found.push((key.clone(), ip.to_string()));
+                adapters.addresses.push((key.clone(), ip.to_string()));
             }
         }
     }
-    (found, names, physical)
+    adapters
 }
 
 pub fn catalogue_addresses(listen: &ListenAddress, port: u16, networks: &[Network]) -> Vec<String> {
