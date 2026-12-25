@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TableStyle, TextBlock};
+use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, StyledRun, TableStyle, TextBlock};
 use ryn_view::reader::layout::cell_columns;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,13 +14,7 @@ pub(crate) fn chapter(chapter: &RenderChapter, style: Style) -> String {
     for block in &chapter.blocks {
         let text = match block {
             RenderBlock::Text(text) => text_block(text, style),
-            RenderBlock::Image(image) => match (&image.alt, style) {
-                (Some(alt), _) if !alt.trim().is_empty() => match style {
-                    Style::Markdown => format!("![{}]()", alt.trim()),
-                    Style::Plain => format!("[{}]", alt.trim()),
-                },
-                _ => String::new(),
-            },
+            RenderBlock::Image(image) => picture(image.alt.as_deref(), style),
             RenderBlock::Rule { .. } => match style {
                 Style::Markdown => "---".to_owned(),
                 Style::Plain => String::new(),
@@ -36,6 +30,14 @@ pub(crate) fn chapter(chapter: &RenderChapter, style: Style) -> String {
         }
     }
     blocks.join("\n\n")
+}
+
+fn picture(alt: Option<&str>, style: Style) -> String {
+    match (alt.unwrap_or_default().trim(), style) {
+        ("", _) => String::new(),
+        (alt, Style::Markdown) => format!("![{alt}]()"),
+        (alt, Style::Plain) => format!("[{alt}]"),
+    }
 }
 
 fn text_block(block: &TextBlock, style: Style) -> String {
@@ -84,6 +86,16 @@ fn inlines(inlines: &[Inline], style: Style) -> String {
     for inline in inlines {
         match inline {
             Inline::LineBreak => out.push('\n'),
+            Inline::Text(StyledRun {
+                picture: Some(sign),
+                ..
+            }) => {
+                let words = picture(sign.alt.as_deref(), style);
+                out.push_str(&words);
+                if sign.space_after && !words.is_empty() {
+                    out.push(' ');
+                }
+            }
             Inline::Text(run) => {
                 let text = run.text.as_str();
                 if style == Style::Plain || text.trim().is_empty() {

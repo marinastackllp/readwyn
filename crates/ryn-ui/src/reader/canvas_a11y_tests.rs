@@ -17,6 +17,7 @@ fn fragment(text: &str, start: u32, x: f32) -> Fragment {
         math: None,
         generated: false,
         ruby: None,
+        picture: None,
     }
 }
 
@@ -411,6 +412,8 @@ fn a_page_of_pictures_says_them_in_its_line() {
             offset: 0,
             alt: None,
             link: None,
+            in_line: false,
+            natural: None,
         }],
         rules: Vec::new(),
         start: 0,
@@ -444,6 +447,7 @@ fn a_footnote_reference_says_note_and_its_number_apart_from_the_word_before() {
             range: 18..19,
             rects: Vec::new(),
             picture: None,
+            large: None,
         },
         focus: None,
     }];

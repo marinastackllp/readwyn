@@ -24,6 +24,7 @@ fn fragment(text: &str, start: u32) -> Fragment {
         math: None,
         generated: false,
         ruby: None,
+        picture: None,
     }
 }
 

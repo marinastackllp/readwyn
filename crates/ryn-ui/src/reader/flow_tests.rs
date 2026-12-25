@@ -26,6 +26,7 @@ fn page(start: u32, lines: u32) -> Arc<Page> {
             math: None,
             generated: false,
             ruby: None,
+            picture: None,
         }],
         marker: None,
         hyphen: None,

@@ -59,6 +59,7 @@ pub struct ReaderPopovers {
         gpui::Subscription,
     )>,
     pub(super) go_to_page: Option<Entity<TextInput>>,
+    pub picture: super::picture::PictureUi,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

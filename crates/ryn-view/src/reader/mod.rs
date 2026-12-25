@@ -19,6 +19,7 @@ pub mod model;
 pub mod note;
 pub mod open;
 pub mod pages;
+pub mod picture;
 pub mod place;
 pub mod selection;
 pub mod source;

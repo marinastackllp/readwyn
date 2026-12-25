@@ -27,6 +27,15 @@ pub enum Display {
     Shown,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LinePlace {
+    /// In ems above the baseline.
+    Raised(f32),
+    Top,
+    Middle,
+    Bottom,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WhiteSpace {
     #[default]
@@ -192,6 +201,7 @@ pub struct Declarations {
     pub font_root: Option<bool>,
     pub superscript: Option<bool>,
     pub cell_place: Option<CellPlace>,
+    pub line_place: Option<LinePlace>,
     pub subscript: Option<bool>,
     /// A `vertical-align` of `100%` or more starts a dropped line. A length (`1.5em`) only raises
     /// words in their line.
@@ -286,6 +296,7 @@ impl Declarations {
             font_root,
             superscript,
             cell_place,
+            line_place,
             subscript,
             drop,
             hidden,
@@ -458,6 +469,8 @@ pub struct Stylesheet {
 
 /// The column of the default settings: 560 px of text of 19 px.
 pub const COLUMN_EM: f32 = 29.5;
+/// The height of a line of `line-height: normal`.
+const LINE_EM: f32 = 1.2;
 
 /// A longer length of a book is cut to this.
 pub(crate) const MAX_EM: f32 = 16.0;
@@ -884,6 +897,7 @@ pub fn parse_declarations(body: &str) -> Declarations {
             "vertical-align" if matches!(value.as_str(), "top" | "text-top") => {
                 out.subscript = Some(false);
                 out.cell_place = Some(CellPlace::Top);
+                out.line_place = Some(LinePlace::Top);
                 out.drop = Some(false);
             }
             "vertical-align" => {
@@ -893,6 +907,17 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     "middle" => CellPlace::Middle,
                     "bottom" => CellPlace::Bottom,
                     _ => CellPlace::Top,
+                });
+                out.line_place = Some(match value.as_str() {
+                    "middle" => LinePlace::Middle,
+                    "bottom" | "text-bottom" => LinePlace::Bottom,
+                    "super" => LinePlace::Raised(0.4),
+                    "sub" => LinePlace::Raised(-0.2),
+                    _ => LinePlace::Raised(match length_of(&value) {
+                        Some(Length::Em(em)) => em,
+                        Some(Length::Percent(percent)) => percent / 100.0 * LINE_EM,
+                        None => 0.0,
+                    }),
                 });
                 out.drop = Some(matches!(
                     length_of(&value),

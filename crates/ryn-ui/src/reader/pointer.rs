@@ -205,6 +205,9 @@ impl ReaderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.drag_picture(position, cx) {
+            return;
+        }
         let Some(press) = self.pointer.press else {
             return;
         };
@@ -288,6 +291,10 @@ impl ReaderView {
                     page_point: (page_x, page_y),
                 })
             });
+        let picture = (!turning)
+            .then(|| self.page_point(position))
+            .flatten()
+            .and_then(|(shown, x, y)| layout::large_picture_at(&shown.page, x, y));
         let hits = ClickHits {
             note_mark: (!turning)
                 .then(|| self.note_mark_at(window, position))
@@ -295,6 +302,7 @@ impl ReaderView {
             character: press.character,
             offset: press.offset.filter(|_| press.in_line),
             link,
+            picture,
             at: (f32::from(position.x), f32::from(position.y)),
             area_width: f32::from(window.viewport_size().width),
             click_count,
@@ -307,6 +315,7 @@ impl ReaderView {
                 self.open_footnote(&link, label, Some(at), cx);
             }
             ClickTarget::Link(link) => self.follow_link(&link, cx),
+            ClickTarget::Picture(picture) => self.open_picture(picture, cx),
             ClickTarget::Turn(Direction::Backward) => self.previous_page(cx),
             ClickTarget::Turn(Direction::Forward) => self.next_page(cx),
             ClickTarget::Nothing => {}
@@ -314,7 +323,8 @@ impl ReaderView {
     }
 
     pub(super) fn hover(&mut self, position: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
-        let address = (self.model.place.turn.is_none())
+        let on_page = self.model.place.turn.is_none() && self.popovers.picture.open.is_none();
+        let address = on_page
             .then(|| self.page_point(position))
             .flatten()
             .and_then(|(shown, x, y)| layout::link_at(&shown.page, x, y)?.web.clone());

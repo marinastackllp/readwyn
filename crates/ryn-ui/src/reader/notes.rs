@@ -216,6 +216,7 @@ impl ReaderView {
             || self.popovers.listen_menu.is_some()
             || self.popovers.voice_picker.is_some()
             || self.popovers.go_to_page.is_some()
+            || self.popovers.picture.open.is_some()
     }
 
     fn shows_highlight(&self, id: &str) -> bool {

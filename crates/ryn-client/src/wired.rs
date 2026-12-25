@@ -1010,22 +1010,12 @@ impl ReaderCalls for Wired {
             ));
         }
         if let Some(cache) = &self.files {
-            let mut paths: Vec<Option<PathBuf>> = Vec::new();
-            for block in &chapter.blocks {
-                if let RenderBlock::Image(image) = block {
-                    paths.push(Some(image.path.clone()));
-                }
-            }
+            let pictures = chapter.picture_paths_mut();
+            let mut paths: Vec<Option<PathBuf>> =
+                pictures.iter().map(|path| Some((**path).clone())).collect();
             cache.localize(&self.pool, paths.iter_mut().collect());
-            let mut local = paths.into_iter();
-            for block in &mut chapter.blocks {
-                if let RenderBlock::Image(image) = block {
-                    let server = std::mem::take(&mut image.path);
-                    image.path = local
-                        .next()
-                        .flatten()
-                        .unwrap_or_else(|| cache.local(&server));
-                }
+            for (picture, local) in pictures.into_iter().zip(paths) {
+                *picture = local.unwrap_or_else(|| cache.local(picture));
             }
         }
         Ok(chapter)

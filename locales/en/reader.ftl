@@ -660,6 +660,21 @@ reader-selection-look-up = Look up · or hold a word
 reader-selection-listen = Listen from here
 # The button of the footnote popover that goes to the note in the book.
 reader-footnote-go-to-note = Go to the note
+# A picture of the book in the whole window (design/quire/ReaderPicture.dc.html). The name
+# of the view for a screen reader if the book gives no description of the picture.
+reader-picture-title = Picture
+# What a screen reader says after the name of a picture on the page that opens on a click
+# or on Return.
+reader-picture-opens = Opens the picture in the whole window
+# The button at the start of the top bar, and its tooltip.
+reader-picture-back = Back to the page
+reader-picture-back-tip = Back to the page · Esc
+# The tooltip of the button with the zoom, as "200%": it makes the picture as large as the
+# window again.
+reader-picture-fit = Back to fit · { $shortcut }
+# What a screen reader says after the name of the view. `$larger` is the key of the zoom
+# ("Ctrl++").
+reader-picture-keys = Escape goes back to the page. { $larger } makes the picture larger, and the arrow keys move it.
 # The heading over the notes that a chapter prints after its text, under a short rule
 # (design/quire/ReaderFootnoteEnd.dc.html).
 reader-notes-heading = Notes

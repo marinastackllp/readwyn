@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · a picture of the book, zoomed</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.pic{flex:1 1 auto;position:relative;min-height:0;overflow:hidden}
+.pic > svg{position:absolute;display:block;left:-315px;top:-342px;width:1909px;height:1432px}
+</style>
+</helmet>
+<!-- The picture of ReaderPicture.dc.html after a click: larger, around the point of the click. The wheel, a drag, and the
+ arrow keys move it. The button of the zoom, a second click, and ⌘0 fit it in the window again. -->
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Reader.dc.html" title="Back to the page · Esc">
+<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Back to the page</a>
+    <span class="grow"></span>
+    <button class="btn btn-sm tnum" title="Back to fit · ⌘0" aria-label="Zoom 200%. Back to fit">200%</button>
+  </div>
+  <div class="pic">
+    <svg viewBox="0 0 1200 900" role="img" aria-label="Plan of the house on the hill" xmlns="http://www.w3.org/2000/svg"><rect width="1200" height="900" fill="#fbf8ef"/><rect x="80" y="80" width="300" height="260" fill="#fbf8ef" stroke="#3a3025" stroke-width="7"/><text x="230.0" y="217.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="22" fill="#3a3025">Kitchen</text><rect x="380" y="80" width="440" height="260" fill="#fbf8ef" stroke="#3a3025" stroke-width="7"/><text x="600.0" y="217.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="28" fill="#3a3025">Great hall</text><rect x="820" y="80" width="300" height="260" fill="#fbf8ef" stroke="#3a3025" stroke-width="7"/><text x="970.0" y="217.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="22" fill="#3a3025">Library</text><rect x="80" y="340" width="300" height="240" fill="#fbf8ef" stroke="#3a3025" stroke-width="7"/><text x="230.0" y="467.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="22" fill="#3a3025">Store</text><rect x="820" y="340" width="300" height="240" fill="#fbf8ef" stroke="#3a3025" stroke-width="7"/><text x="970.0" y="467.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="22" fill="#3a3025">Study</text><rect x="80" y="580" width="300" height="240" fill="#fbf8ef" stroke="#3a3025" stroke-width="7"/><text x="230.0" y="707.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="22" fill="#3a3025">Stable</text><rect x="820" y="580" width="300" height="240" fill="#fbf8ef" stroke="#3a3025" stroke-width="7"/><text x="970.0" y="707.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="22" fill="#3a3025">Guest room</text><rect x="380" y="340" width="440" height="480" fill="#e6ecdc" stroke="#3a3025" stroke-width="7"/><circle cx="470" cy="440" r="34" fill="#93ad8f"/><circle cx="470" cy="440" r="7" fill="#5a4636"/><circle cx="730" cy="440" r="34" fill="#93ad8f"/><circle cx="730" cy="440" r="7" fill="#5a4636"/><circle cx="470" cy="720" r="34" fill="#93ad8f"/><circle cx="470" cy="720" r="7" fill="#5a4636"/><circle cx="730" cy="720" r="34" fill="#93ad8f"/><circle cx="730" cy="720" r="7" fill="#5a4636"/><circle cx="600" cy="560" r="52" fill="#b9cad6" stroke="#3a3025" stroke-width="5"/><text x="600" y="650" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="22" fill="#3a3025">Court and well</text><rect x="360" y="190" width="40" height="44" fill="#fbf8ef"/><rect x="800" y="190" width="40" height="44" fill="#fbf8ef"/><rect x="570" y="322" width="60" height="36" fill="#fbf8ef"/><rect x="360" y="440" width="40" height="44" fill="#fbf8ef"/><rect x="800" y="440" width="40" height="44" fill="#fbf8ef"/><rect x="360" y="680" width="40" height="44" fill="#fbf8ef"/><rect x="800" y="680" width="40" height="44" fill="#fbf8ef"/><rect x="560" y="802" width="80" height="36" fill="#fbf8ef"/><text x="600" y="872" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="22" fill="#3a3025">Gate</text></svg>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

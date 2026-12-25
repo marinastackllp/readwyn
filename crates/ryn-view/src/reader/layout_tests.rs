@@ -312,6 +312,7 @@ fn a_point_beside_the_lines_finds_the_nearest_line() {
             math: None,
             generated: false,
             ruby: None,
+            picture: None,
         }],
         marker: None,
         hyphen: None,

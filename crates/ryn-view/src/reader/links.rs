@@ -3,6 +3,7 @@ use std::ops::Range;
 use ryn_api::LinkTarget;
 
 use super::layout::{Page, PlacedImage, Rect};
+use super::picture::LargePicture;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageLink {
@@ -12,15 +13,24 @@ pub struct PageLink {
     pub rects: Vec<Rect>,
     /// The index in [`Page::images`]. The link of a picture has an empty `range`.
     pub picture: Option<usize>,
+    /// If set, `target` is empty.
+    pub large: Option<LargePicture>,
 }
 
 fn picture_link((index, image): (usize, &PlacedImage)) -> Option<PageLink> {
+    let large = image.large();
+    let target = match (&image.link, &large) {
+        (Some(link), _) => LinkTarget::clone(link),
+        (None, Some(_)) => LinkTarget::default(),
+        (None, None) => return None,
+    };
     Some(PageLink {
-        target: LinkTarget::clone(image.link.as_ref()?),
+        target,
         text: image.link_text(),
         range: image.offset..image.offset,
         rects: vec![image.rect],
         picture: Some(index),
+        large,
     })
 }
 
@@ -77,6 +87,7 @@ pub fn page_links(page: &Page) -> Vec<PageLink> {
                             range: fragment.start..fragment.end(),
                             rects: vec![rect],
                             picture: None,
+                            large: None,
                         },
                         index,
                     ));
