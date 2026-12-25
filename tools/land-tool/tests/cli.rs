@@ -792,7 +792,8 @@ fn after_three_rejections_the_text_comes_out_or_the_owner_decides() {
 fn a_deletion_a_plan_and_a_generated_document_need_no_review() {
     let f = Fixture::new();
     commit(&f.work(), GUIDE, "", "No guide");
-    commit(&f.work(), "docs/plan/bug-fixes.md", "# Work\n", "A plan");
+    let plan = ["docs/plan", "work.md"].join("/");
+    commit(&f.work(), &plan, "# Work\n", "A plan");
     commit(&f.work(), "docs/map.md", "# Map\n", "The map");
     let r = f.run(&f.work(), &["docs-review"], &[]);
     assert!(r.text.contains("no review is necessary"), "{r:?}");

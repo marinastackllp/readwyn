@@ -2,6 +2,9 @@
 
 #[cfg(target_os = "macos")]
 mod library;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "main_tests.rs"]
+mod tests;
 
 #[cfg(target_os = "macos")]
 fn main() {
@@ -226,6 +229,12 @@ mod demo {
         (end - start) * 1000.0
     }
 
+    pub(crate) fn ready_renderer(settings: Settings) -> Renderer {
+        let mut renderer = Renderer::with_default_device(&room(), settings).expect("renderer");
+        renderer.wait_for_light();
+        renderer
+    }
+
     fn bench(width: u32, height: u32) {
         for settings in [
             Settings::default(),
@@ -242,7 +251,7 @@ mod demo {
                 ..Settings::default()
             },
         ] {
-            let mut renderer = Renderer::with_default_device(&room(), settings).expect("renderer");
+            let mut renderer = ready_renderer(settings);
             let queue = renderer.device().new_command_queue();
             let mut ring = PixelBufferRing::new(width, height).expect("ring");
             let mut gpu = Vec::new();
