@@ -12,6 +12,7 @@ ryn-add.workspace = true
 ryn-api.workspace = true
 ryn-text.workspace = true
 ryn-core.workspace = true
+ryn-covers.workspace = true
 ryn-protocol.workspace = true
 ryn-server.workspace = true
 ryn-reader.workspace = true

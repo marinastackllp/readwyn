@@ -17,6 +17,9 @@ pub const MAX_BODY: u64 = 4 << 30;
 /// The most JSON values in the header of one frame. The decode takes about 32 bytes for each value,
 /// so 128 million zeros in [`MAX_HEADER`] would take 4 GiB.
 pub const MAX_VALUES: usize = 16 << 20;
+/// The most bytes of the pictures in one header: each byte is a JSON value. The rest of
+/// [`MAX_VALUES`] is for the other values of the message.
+pub const MAX_PICTURES: usize = MAX_VALUES - (64 << 10);
 /// The longest ID of a Mac or of a server, in bytes. A real ID has 32.
 pub const MAX_ID: usize = 128;
 

@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    Annotation, AudiobookState, BookId, BookQuery, Connection, ErrorKind, FacetKind, FileOpening,
-    Filter, HighlightChange, HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId,
-    LinkState, NewHighlight, PendingChanges, ReadingPosition, ReadingStatus, SortKey, StatusFilter,
-    Target, UpdateKind,
+    Annotation, AudiobookState, BookEdit, BookId, BookQuery, Connection, CoverSource, ErrorKind,
+    FacetKind, FileOpening, Filter, HighlightChange, HighlightColor, ImportInto, Job, JobId,
+    JobState, Level, LibraryId, LinkState, NewHighlight, PendingChanges, ReadingPosition,
+    ReadingStatus, SortKey, SpineSource, StatusFilter, Target, UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
@@ -5118,4 +5118,118 @@ fn a_book_whose_title_starts_with_dots_reaches_a_kindle_through_the_other_mac() 
         1,
         "through another Mac, \"Send to device\" puts \"{TITLE}\" on the Kindle"
     );
+}
+
+/// No PNG encoder makes random pixels smaller: the file has 3 bytes for each pixel.
+fn noise_png(side: u32) -> Vec<u8> {
+    let mut state = 0x2545_f491_u32;
+    let pixels: Vec<u8> = (0..side as usize * side as usize * 3)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as u8
+        })
+        .collect();
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, side, side);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::Fast);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&pixels).unwrap();
+    writer.finish().unwrap();
+    bytes
+}
+
+const SIXTEEN_MB: usize = 16 << 20;
+
+#[test]
+fn a_cover_file_over_16_mb_is_set_through_another_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Admin);
+    let large = noise_png(2600);
+    assert!(large.len() > SIXTEEN_MB, "{}", large.len());
+    let file = b.paths.mount_roots[0].join("scan.png");
+    std::fs::write(&file, &large).unwrap();
+
+    let cover = b
+        .client
+        .cover_image(&library, book, &CoverSource::File(file))
+        .unwrap();
+    assert_eq!(cover.width, cover.height, "the shape stays");
+    assert!((1300..2600).contains(&cover.width), "{}", cover.width);
+    let edit = BookEdit {
+        cover: Some(Some(cover.clone())),
+        ..BookEdit::default()
+    };
+    b.client.edit_details(&library, book, &edit).unwrap();
+    let stored = a.client.book(&library, book).unwrap().row.cover_path;
+    assert_eq!(std::fs::read(stored.unwrap()).unwrap(), cover.bytes);
+}
+
+#[test]
+fn a_pasted_spine_over_16_mb_shows_through_another_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Admin);
+    let shown = b
+        .client
+        .spine_image(&library, book, &SpineSource::Pasted(noise_png(2600)))
+        .unwrap();
+    assert_eq!(shown.width, shown.height);
+    assert!((1300..2600).contains(&shown.width), "{}", shown.width);
+}
+
+#[test]
+fn a_cover_and_a_spine_that_fit_only_alone_are_saved_together_through_another_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Admin);
+    let picture = noise_png(1900);
+    assert!((SIXTEEN_MB / 2..SIXTEEN_MB).contains(&picture.len()));
+
+    let cover = b
+        .client
+        .cover_image(&library, book, &CoverSource::Pasted(picture.clone()))
+        .unwrap();
+    assert_eq!(cover.bytes, picture, "a picture that fits stays unchanged");
+    let edit = BookEdit {
+        cover: Some(Some(cover)),
+        spine: Some(Some(SpineSource::Pasted(picture))),
+        ..BookEdit::default()
+    };
+    b.client.edit_details(&library, book, &edit).unwrap();
+    let detail = a.client.book(&library, book).unwrap();
+    assert!(detail.spine.unwrap().width > 900);
+    assert!(
+        std::fs::metadata(detail.row.cover_path.unwrap())
+            .unwrap()
+            .len()
+            > 1 << 20
+    );
+}
+
+#[test]
+fn a_cover_over_16_mb_in_the_file_of_a_book_comes_through_another_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Admin);
+    let mut spec = ryn_fixtures::books::BookSpec::new("Scanned", "Ann Author");
+    spec.chapters = vec![vec!["The first paragraph of the book.".into()]];
+    spec.cover = Some(noise_png(2600));
+    let file = a.paths.mount_roots[0].join("scanned.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+
+    let cover = b
+        .client
+        .cover_image(&library, book, &CoverSource::BookFile)
+        .unwrap();
+    assert!((1300..2600).contains(&cover.width), "{}", cover.width);
 }

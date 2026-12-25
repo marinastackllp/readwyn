@@ -21,8 +21,9 @@ use ryn_protocol::keys::{self, HybridKey, PublicKey};
 use ryn_protocol::local::{UnixListener, UnixStream};
 use ryn_protocol::tls::{self, Exporter};
 use ryn_protocol::wire::{
-    Admission, Call, CallHead, Greeting, Hello, MacStatus, Opening, PROTOCOL, PairStep, RawReply,
-    Reply, Standing, read_call_head, read_handshake_frame, write_frame, write_frame_from,
+    Admission, Call, CallHead, Greeting, Hello, MAX_PICTURES, MacStatus, Opening, PROTOCOL,
+    PairStep, RawReply, Reply, Standing, read_call_head, read_handshake_frame, write_frame,
+    write_frame_from,
 };
 use ryn_store::Clock;
 use serde::Serialize;

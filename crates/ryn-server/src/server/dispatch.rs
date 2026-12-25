@@ -1,5 +1,20 @@
 use super::*;
 
+fn spine_that_fits(spine: ryn_api::SpinePreview) -> ApiResult<ryn_api::SpinePreview> {
+    Ok(
+        match ryn_covers::picture_within(&spine.bytes, MAX_PICTURES)? {
+            Some(small) => ryn_api::SpinePreview {
+                bytes: small.bytes,
+                extension: small.extension,
+                width: small.width,
+                height: small.height,
+                origin: spine.origin,
+            },
+            None => spine,
+        },
+    )
+}
+
 impl Server {
     #[doc(hidden)]
     pub fn watch_calls(&self, watch: impl Fn(&Call) + Send + Sync + 'static) {
@@ -481,12 +496,18 @@ impl Server {
                 library,
                 book,
                 source,
-            } => reply(core.cover_image(&library, book, &source)),
+            } => reply(
+                core.cover_image(&library, book, &source)
+                    .and_then(|cover| ryn_covers::image_within(cover, MAX_PICTURES)),
+            ),
             Call::SpineImage {
                 library,
                 book,
                 source,
-            } => reply(core.spine_image(&library, book, &source)),
+            } => reply(
+                core.spine_image(&library, book, &source)
+                    .and_then(spine_that_fits),
+            ),
             Call::SetBooksStatus {
                 library,
                 books,
