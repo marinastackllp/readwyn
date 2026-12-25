@@ -369,7 +369,6 @@ fn plan_kobo(
             let recorded = store.cache().device_path(book, key).map_err(store_error)?;
             let usable = recorded.clone().filter(|p| {
                 DeviceKind::Kobo.send_replaces(Format::Cbz, convert, p)
-                    && ryn_device::files::is_device_path(p)
                     && device.checked_path(p).is_some()
             });
             let chosen = match usable {
@@ -404,7 +403,6 @@ fn plan_kobo(
         let recorded = store.cache().device_path(book, key).map_err(store_error)?;
         let usable = recorded.clone().filter(|p| {
             DeviceKind::Kobo.send_replaces(Format::Epub, convert, p)
-                && ryn_device::files::is_device_path(p)
                 && device.checked_path(p).is_some()
         });
         let chosen = match usable {
