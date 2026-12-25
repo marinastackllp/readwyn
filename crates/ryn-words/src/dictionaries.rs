@@ -47,7 +47,6 @@ impl Job {
         Arc::ptr_eq(&self.stop, &other.stop)
     }
 
-    /// Another process stops only the flag: the job stays in the list until its thread ends.
     fn is_stopped(&self) -> bool {
         self.stop.load(Ordering::SeqCst)
     }

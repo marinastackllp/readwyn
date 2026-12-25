@@ -45,11 +45,8 @@ pub(crate) fn sync_service_by_id(
         .ok_or_else(|| ApiError::not_found(format!("no reading service `{id}`")))
 }
 
-/// A saved key that does not read (a locked Keychain, a DPAPI file in use) is no missing key: no
-/// call uses the key of the configuration in its place. A key that can never be decrypted again is
-/// a missing key, but its service stays in `unread_keys`.
-/// The store is read without the lock of `unread_keys`: the keychain can show a prompt, and every
-/// call of a reading service takes the lock.
+/// A saved key that does not read now is no missing key: no call uses the key of the configuration
+/// in its place. The read holds no lock of `unread_keys`: the keychain can show a prompt.
 pub(crate) fn read_saved_key(
     host: &dyn SyncHost,
     service: &dyn ryn_sync::SyncService,

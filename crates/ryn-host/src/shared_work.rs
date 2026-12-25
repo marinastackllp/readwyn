@@ -1,6 +1,5 @@
-//! A long work of one process that the other processes of the app can see and stop: the app and
-//! each command of `readwyn-cli` can make an audiobook or download a dictionary. The process that
-//! works holds the lock file.
+//! A long work of one process (an audiobook, the download of a dictionary) that the app and each
+//! command of `readwyn-cli` can see and stop. The process that works holds the lock file.
 
 use std::fs::{self, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};

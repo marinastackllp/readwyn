@@ -158,11 +158,8 @@ impl ViewState {
         })
     }
 
-    /// `opened` is the text that the editor opened with, or `None` if that was a typed text that
-    /// was not stored. `saved` is true after a "Save note" of this editor: the stored note can then
-    /// be the text of that save, also if the shown note is older.
-    /// A reload can bring a newer note below the open editor, so an unchanged text gives `None`. An
-    /// empty text gives `None` too: only Return and "Save note" remove a note.
+    /// `opened` is `None` if the editor opened with a typed text that was not stored. After a "Save
+    /// note" of this editor (`saved`), the shown note can be older than the stored one.
     pub fn typed_note(
         &self,
         index: usize,

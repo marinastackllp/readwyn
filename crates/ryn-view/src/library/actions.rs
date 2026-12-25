@@ -16,8 +16,7 @@ pub struct LibrariesReply {
     pub device_options: ApiResult<DeviceOptions>,
 }
 
-/// The sync services read the keychain, and the device options read the settings file. If one
-/// cannot be read, the libraries still show, with the error.
+/// If the sync services or the device options do not read, the libraries still show, with the error.
 /// The inner error is the reason why the connection does not read.
 pub fn reload_libraries(backend: &dyn Backend) -> ApiResult<Result<LibrariesReply, String>> {
     let connection = match backend.connection() {

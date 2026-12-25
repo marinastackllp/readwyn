@@ -21,8 +21,8 @@ const LIST_MENU_LEFT: f32 = 236.0;
 pub(crate) const SEARCH_WIDTH: f32 = 300.0;
 pub(crate) const SEARCH_WIDTH_FOCUSED: f32 = 360.0;
 pub(crate) const OVERDRAW: f32 = 300.0;
-/// The room that Larger text needs before it drops a column. The
-/// drawn widths come from `measure_table`.
+/// The room that Larger text needs before it drops a column. The drawn widths come from
+/// `measure_table`.
 const COLUMNS: [(TableColumn, f32); 5] = [
     (TableColumn::Status, 140.),
     (TableColumn::Progress, 140.),
