@@ -3011,6 +3011,26 @@
    "expand": "fill",
    "is_interactive": true
   },
+  "ReaderVoicePickerOtherVoice.dc.html": {
+   "x": 5440,
+   "y": 11000,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · the voices of the language, while another voice reads the book",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderVoicePickerNarration.dc.html": {
+   "x": 6800,
+   "y": 11000,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · the voices of the language, while the book plays its narration",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
   "ReaderNarration.dc.html": {
    "x": 9520,
    "y": 8280,
@@ -4899,6 +4919,8 @@
   "ReaderListeningPreparing.dc.html",
   "ReaderVoicePicker.dc.html",
   "ReaderVoicePickerOwnVoice.dc.html",
+  "ReaderVoicePickerOtherVoice.dc.html",
+  "ReaderVoicePickerNarration.dc.html",
   "ReaderNarration.dc.html",
   "ReaderNarrationVoice.dc.html",
   "Notebook.dc.html",

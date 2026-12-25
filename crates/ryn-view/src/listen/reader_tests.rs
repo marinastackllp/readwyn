@@ -232,6 +232,10 @@ fn a_narration_starts_with_the_player_bar_and_no_voice() {
     assert!(listen.state.narration && listen.state.narrated);
     assert_eq!(listen.state.voice, None);
     assert_eq!(listen.state.status, ListenStatus::Preparing);
+    assert_eq!(
+        listen.picker_book("Piranesi").reads,
+        Some(BookReads::Narration)
+    );
 }
 
 #[test]

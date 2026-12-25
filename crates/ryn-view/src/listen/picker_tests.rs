@@ -222,34 +222,57 @@ fn the_description_names_the_voice_of_the_language_and_its_accent() {
 
 #[test]
 fn over_the_reader_the_note_says_whether_the_check_reads_the_open_book() {
+    let voices = |chosen: bool, cori: DictionaryState| {
+        let mut settings = speak(DictionaryState::Ready, cori);
+        let row = &mut settings.languages[0];
+        row.voice = Some(row.voices[0].clone());
+        row.chosen = chosen;
+        settings
+    };
+    let joe = voice("standard-joe", VoiceQuality::Standard, "standard-joe", true);
+    let cori = voice(
+        "standard-cori",
+        VoiceQuality::Standard,
+        "standard-cori",
+        true,
+    );
     let mut picker = VoicePicker::new("en");
-    picker.apply_speak(speak(DictionaryState::Ready, DictionaryState::Ready));
+    picker.apply_speak(voices(false, DictionaryState::Ready));
+    let plain = "English books use the voice with the check. A book can have its own voice in Edit details.";
+    let too = "English books use the voice with the check, “Middlemarch” too. A book can have its own voice in Edit details.";
+    assert_eq!(picker.note(), plain);
+    let note = |picker: &mut VoicePicker, own: Option<&str>, reads: Option<BookReads>| {
+        picker.set_book(PickerBook {
+            title: "Middlemarch".into(),
+            own_voice: own.map(str::to_owned),
+            reads,
+        });
+        picker.note()
+    };
+    let read_by = |voice: &VoiceOption| Some(BookReads::Voice(voice.clone()));
+    assert_eq!(note(&mut picker, None, read_by(&joe)), too);
     assert_eq!(
-        picker.note(),
-        "English books use the voice with the check. A book can have its own voice in Edit details."
+        note(&mut picker, None, read_by(&cori)),
+        format!("{plain} standard-cori reads “Middlemarch” now.")
     );
-    picker.set_book(PickerBook {
-        title: "Middlemarch".into(),
-        own_voice: None,
-    });
+    assert!(
+        picker
+            .spoken_note()
+            .contains(" standard-cori reads “Middlemarch” now.")
+    );
     assert_eq!(
-        picker.note(),
-        "English books use the voice with the check, “Middlemarch” too. A book can have its own voice in Edit details."
+        note(&mut picker, None, Some(BookReads::Narration)),
+        format!("{plain} “Middlemarch” plays its own narration.")
     );
-    picker.set_book(PickerBook {
-        title: "Middlemarch".into(),
-        own_voice: Some("standard-cori".into()),
-    });
     assert_eq!(
-        picker.note(),
-        "English books use the voice with the check. “Middlemarch” has its own voice, standard-cori: change it in the voice menu of the player."
+        note(&mut picker, None, None),
+        plain,
+        "Automatic can take another voice for this book"
     );
-    picker.apply_speak(speak(
-        DictionaryState::Ready,
-        DictionaryState::NotDownloaded,
-    ));
-    assert_eq!(
-        picker.note(),
-        "English books use the voice with the check, “Middlemarch” too. A book can have its own voice in Edit details."
-    );
+    let own = "English books use the voice with the check. “Middlemarch” has its own voice, standard-cori: change it in the voice menu of the player.";
+    for reads in [None, read_by(&cori)] {
+        assert_eq!(note(&mut picker, Some("standard-cori"), reads), own);
+    }
+    picker.apply_speak(voices(true, DictionaryState::NotDownloaded));
+    assert_eq!(note(&mut picker, Some("standard-cori"), None), too);
 }

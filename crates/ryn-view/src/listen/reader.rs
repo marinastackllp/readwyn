@@ -7,6 +7,7 @@ use ryn_api::{
     ReaderBook, ReadingPosition, VoiceOption, VoicePack,
 };
 
+use super::picker::{BookReads, PickerBook};
 use crate::asks::Asks;
 use crate::reader::source::Source;
 
@@ -199,6 +200,19 @@ impl ReaderListen {
         match &self.state.voice {
             Some(voice) => primary(&voice.tag),
             None => ryn_api::voice::language_tag(&primary(book)),
+        }
+    }
+
+    pub fn picker_book(&self, title: &str) -> PickerBook {
+        let reads = if self.state.narration {
+            Some(BookReads::Narration)
+        } else {
+            self.state.voice.clone().map(BookReads::Voice)
+        };
+        PickerBook {
+            title: title.to_owned(),
+            own_voice: self.book_voices.own.clone(),
+            reads,
         }
     }
 

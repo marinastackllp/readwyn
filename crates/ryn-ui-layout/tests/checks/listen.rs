@@ -94,7 +94,7 @@ fn picker(cx: &mut TestAppContext, over_reader: bool) -> &mut VisualTestContext 
         if over_reader {
             sheet.over_reader(ryn_view::listen::picker::PickerBook {
                 title: "Middlemarch".into(),
-                own_voice: None,
+                ..Default::default()
             })
         } else {
             sheet
