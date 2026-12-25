@@ -46,6 +46,7 @@ fn facts<'a>(maker: &'a str, lacks: &'a [DeviceFeature]) -> CardFacts<'a> {
         adding: false,
         shares_no_book: false,
         placed_highlights: 0,
+        count_failed: None,
     }
 }
 
@@ -1359,6 +1360,7 @@ fn the_cards_say_that_no_book_is_on_both_sides() {
     let none_shared = CardFacts {
         shares_no_book: true,
         placed_highlights: 0,
+        count_failed: None,
         ..facts("Kobo", &[])
     };
     let none = Some(counts((0, 0), (0, 0)));

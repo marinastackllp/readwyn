@@ -676,6 +676,16 @@
    "is_interactive": true,
    "page": "sync"
   },
+  "SyncCountFailed.dc.html": {
+   "x": 1360,
+   "y": 5800,
+   "w": 1280,
+   "h": 1300,
+   "title": "Sync · the count of the changes failed",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
   "SyncDone.dc.html": {
    "x": 0,
    "y": 1460,
@@ -4735,6 +4745,7 @@
   "SyncAdding.dc.html",
   "SyncReviewToast.dc.html",
   "SyncCounting.dc.html",
+  "SyncCountFailed.dc.html",
   "Settings.dc.html",
   "SettingsReading.dc.html",
   "SettingsLibraries.dc.html",

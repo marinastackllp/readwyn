@@ -164,6 +164,9 @@ sync-screen-open-library = Open library
 # A direction card of a device that takes nothing in that direction.
 sync-screen-no-changes = No changes
 sync-screen-counting-changes = Counting changes…
+# A direction card if the count of the changes failed (SyncCountFailed.dc.html). The card shows
+# the reason under it, in whole sentences (fault.ftl).
+sync-screen-count-failed = Could not count the changes
 sync-screen-hide = Hide
 sync-screen-show = Show
 # Under the line of the books that only the device has, beside sync-device-only-import.
@@ -458,6 +461,8 @@ sync-direction-spoken-none-shared = No book is on both sides yet. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
 sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = Counting changes. { $text }
+# The same card for a screen reader. $reason is the reason in whole sentences.
+sync-direction-spoken-count-failed = Could not count the changes. { $reason } { $text }
 # A direction that carries nothing to the device: "No changes", and why.
 sync-direction-spoken-nothing = No changes. { $text }
 # The name of a tab of the review for a screen reader: "Device → Readwyn, 245 changes".

@@ -266,7 +266,7 @@ fn the_counts_of_a_device_that_is_gone_stay_out_of_the_load() {
     sync.apply_load(
         &asked,
         SyncLoaded {
-            counts: Some((PathBuf::from("/Volumes/B"), counts())),
+            counts: Some((PathBuf::from("/Volumes/B"), Ok(counts()))),
             options: None,
             recent: Vec::new(),
             known: Vec::new(),
@@ -277,7 +277,7 @@ fn the_counts_of_a_device_that_is_gone_stay_out_of_the_load() {
     sync.apply_load(
         &asked,
         SyncLoaded {
-            counts: Some((PathBuf::from("/Volumes/A"), counts())),
+            counts: Some((PathBuf::from("/Volumes/A"), Ok(counts()))),
             options: None,
             recent: Vec::new(),
             known: Vec::new(),

@@ -42,12 +42,12 @@ pub fn load_sync(backend: &dyn Backend, request: &SyncLoadRequest) -> ApiResult<
 pub(crate) fn sync_counts_of(
     backend: &dyn Backend,
     request: &SyncLoadRequest,
-) -> Option<(PathBuf, SyncCounts)> {
+) -> Option<(PathBuf, Result<SyncCounts, String>)> {
     let (Some(library), Some(mount)) = (&request.library, &request.mount) else {
         return None;
     };
-    let counts = backend.sync_counts(library, mount).ok()?;
-    Some((mount.clone(), counts))
+    let counts = backend.sync_counts(library, mount);
+    Some((mount.clone(), counts.map_err(|e| e.message)))
 }
 
 pub(crate) fn recent_syncs_of(
