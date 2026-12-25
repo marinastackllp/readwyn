@@ -175,6 +175,11 @@ settings-libraries-not-connected = Not connected
 settings-libraries-connect = Connect…
 # A reading service that needs a developer key and has none (`SettingsLibrariesServiceKey.dc.html`).
 settings-libraries-needs-developer-key = Needs a developer key
+# A reading service whose stored sign-in or developer key Windows can no longer decrypt, for example
+# after a reset of the Windows password (SettingsReadingServicesUnreadable.dc.html). The button
+# "Connect…" or "Add key…" is beside the text. Settings and the Sync screen show it.
+settings-libraries-sign-in-unreadable = { -brand-name } can’t read the stored sign-in. Connect again.
+settings-libraries-key-unreadable = { -brand-name } can’t read the stored developer key. Add the key again.
 # The button that opens the sheet of the developer key of a service without a key.
 settings-libraries-add-key = Add key…
 # The button that opens the sheet of the developer key of a service that has a key.

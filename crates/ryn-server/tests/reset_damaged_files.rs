@@ -22,6 +22,7 @@ struct Secrets {
     values: Mutex<HashMap<String, String>>,
     fail_aside: AtomicBool,
     fail_key: AtomicBool,
+    lost_key: AtomicBool,
 }
 
 impl Secrets {
@@ -53,6 +54,9 @@ impl Secrets {
 
 impl SecretStore for Secrets {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
+        if key == SERVER_KEY_SECRET && self.lost_key.load(Ordering::SeqCst) {
+            return Err(ryn_text::text!("core-secret-not-decrypted").into());
+        }
         Ok(self.values.lock().get(key).cloned())
     }
 
@@ -65,6 +69,9 @@ impl SecretStore for Secrets {
         if fails {
             // Not UI text: the error of a test.
             return Err("the Keychain is locked".into());
+        }
+        if key == SERVER_KEY_SECRET {
+            self.lost_key.store(false, Ordering::SeqCst);
         }
         self.values.lock().insert(key.to_owned(), value.to_owned());
         Ok(())
@@ -236,6 +243,36 @@ fn a_reset_puts_a_stored_key_that_does_not_parse_aside_and_makes_a_new_key() {
     next.release();
     assert_eq!(secrets.stored(), Some(stored));
     assert_eq!(secrets.aside(), aside);
+}
+
+#[test]
+fn a_reset_makes_a_new_key_when_the_stored_key_can_never_be_decrypted_again() {
+    let (_dir, paths) = home();
+    let old = HybridKey::generate().secret();
+    let secrets = Secrets::with_key(&old);
+    secrets.lost_key.store(true, Ordering::SeqCst);
+    let server = server(&paths, secrets.clone());
+    server.save_enabled(true).unwrap();
+    server.restart_tcp();
+    assert_eq!(server.status().damaged, Some(DamagedFile::ServerKey));
+    let message = server.status().listen_error.expect("the server says why");
+    assert!(
+        message.contains(ryn_text::text!("core-secret-not-decrypted")),
+        "{message}"
+    );
+    assert_eq!(secrets.stored().as_deref(), Some(old.as_str()));
+
+    server.reset_damaged_file(DamagedFile::ServerKey).unwrap();
+
+    assert_eq!(server.status().damaged, None);
+    assert_eq!(server.status().listen_error, None);
+    let stored = secrets.stored().expect("a new key is stored");
+    assert_ne!(stored, old);
+    assert!(HybridKey::from_secret(&stored).is_some());
+    server
+        .new_pairing_code(Level::Reading)
+        .expect("a device can pair again");
+    server.release();
 }
 
 #[test]

@@ -104,6 +104,8 @@ settings-libraries-finish-connecting = 完成連結
 settings-libraries-not-connected = 未連結
 settings-libraries-connect = 連結⋯
 settings-libraries-needs-developer-key = 需要開發者金鑰
+settings-libraries-sign-in-unreadable = { -brand-name } 無法讀取已儲存的登入資訊。請重新連結。
+settings-libraries-key-unreadable = { -brand-name } 無法讀取已儲存的開發者金鑰。請重新加入金鑰。
 settings-libraries-add-key = 加入金鑰⋯
 settings-libraries-developer-key = 開發者金鑰⋯
 

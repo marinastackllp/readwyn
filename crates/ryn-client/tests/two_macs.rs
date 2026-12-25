@@ -1486,6 +1486,86 @@ fn mac_that_forgot(a: &Mac) -> Mac {
     b
 }
 
+/// As the store of Windows after a reset of the password: only a new value reads again.
+struct LostSecrets {
+    inner: Arc<MemorySecrets>,
+    lost: std::sync::Mutex<String>,
+}
+
+impl SecretStore for LostSecrets {
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        if *self.lost.lock().unwrap() == key {
+            return Err(ryn_text::text!("core-secret-not-decrypted").to_owned());
+        }
+        self.inner.get(key)
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), String> {
+        let mut lost = self.lost.lock().unwrap();
+        if *lost == key {
+            lost.clear();
+        }
+        self.inner.set(key, value)
+    }
+
+    fn delete(&self, key: &str) -> Result<(), String> {
+        self.inner.delete(key)
+    }
+}
+
+fn open_app_that_lost(mac: &mut Mac, key: String) {
+    let core = mac.server.core().clone();
+    mac.client = Client::new(
+        core.clone(),
+        Host::InProcess(mac.server.clone()),
+        Identity {
+            mac_id: core.device_id().to_owned(),
+            mac_name: mac.name.clone(),
+        },
+        Arc::new(LostSecrets {
+            inner: mac.secrets.clone(),
+            lost: std::sync::Mutex::new(key),
+        }),
+        Arc::new(NoAgent),
+    );
+}
+
+#[test]
+fn a_key_that_can_never_be_decrypted_again_lets_the_user_pair_again() {
+    let a = Mac::new("Mac A");
+    let mut b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Reading);
+    b.client.use_this_mac().unwrap();
+    open_app_that_lost(&mut b, format!("server-key:{}", a.server.id()));
+
+    let connection = b
+        .client
+        .connect_to(&a.address())
+        .expect("the app asks to pair");
+    assert_eq!(connection.state, LinkState::NeedsPairing, "{connection:?}");
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    let connection = b.client.pair_with_code(&code.code).unwrap();
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+}
+
+#[test]
+fn a_request_whose_key_can_never_be_decrypted_again_can_be_sent_again() {
+    let a = Mac::new("Mac A");
+    let mut b = Mac::new("Mac B");
+    b.client.connect_to(&a.address()).unwrap();
+    b.client.ask_to_pair().unwrap();
+    open_app_that_lost(&mut b, format!("pending-key:{}", a.address()));
+
+    let connection = b.client.connection().unwrap();
+    assert_eq!(connection.state, LinkState::NeedsPairing, "{connection:?}");
+    assert!(matches!(connection.target, Target::AnotherMac { .. }));
+    let connection = b.client.connect_to(&a.address()).unwrap();
+    assert_ne!(connection.state, LinkState::Connected, "{connection:?}");
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    let connection = b.client.pair_with_code(&code.code).unwrap();
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+}
+
 #[test]
 fn a_mac_that_the_other_mac_still_lists_waits_with_a_new_key_until_the_owner_allows_it() {
     for start in [mac_that_lost_its_key, mac_that_forgot] {

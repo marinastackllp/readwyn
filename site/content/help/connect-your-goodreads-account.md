@@ -40,4 +40,6 @@ Readwyn keeps the key and the sign-in of your account in the secret store of the
 
 If the secret store is locked, Readwyn says "Readwyn could not use the secret store of this computer. Unlock it, then try again." On a Mac, the message names the Keychain.
 
+If Windows can no longer decrypt the key or the sign-in, for example after a reset of your Windows password, the row "Goodreads" says "Readwyn can’t read the stored developer key. Add the key again." or "Readwyn can’t read the stored sign-in. Connect again." Click "Add key…" or "Connect…". Readwyn keeps the old file beside the new one, with ".damaged-" and the time at the end of its name.
+
 If Readwyn shows the libraries of another computer, the key goes to that computer, and the sheet names it.

@@ -11,6 +11,7 @@ use parking_lot::Mutex;
 /// it on.
 pub trait SecretStore: Send + Sync {
     fn get(&self, key: &str) -> Result<Option<String>, String>;
+    /// If the stored value never reads ([`never_reads`]), the store keeps it beside the new one.
     fn set(&self, key: &str, value: &str) -> Result<(), String>;
     /// Use this for a secret that the app makes itself: `None` of `get` is no proof that there is
     /// no secret (a locked collection on Linux), and `set` replaces it.
@@ -22,6 +23,12 @@ pub trait SecretStore: Send + Sync {
         Ok(value.to_owned())
     }
     fn delete(&self, key: &str) -> Result<(), String>;
+}
+
+/// True for the error of a stored value that this computer can never decrypt again: a later `get`
+/// gives the same error, and only `set` or `delete` ends it.
+pub fn never_reads(error: &str) -> bool {
+    error == ryn_text::text!("core-secret-not-decrypted")
 }
 
 pub fn system_secrets(paths: &ryn_host::config::Paths) -> Arc<dyn SecretStore> {
@@ -206,19 +213,31 @@ fn secret_file_name(key: &str) -> String {
     name
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
+type Cipher = fn(&[u8]) -> Result<Vec<u8>, String>;
+
+#[cfg(any(windows, test))]
 pub struct DpapiSecrets {
     folder: PathBuf,
     lock: Mutex<()>,
+    protect: Cipher,
+    unprotect: Cipher,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 impl DpapiSecrets {
+    #[cfg(windows)]
     pub fn new(folder: PathBuf) -> DpapiSecrets {
+        DpapiSecrets::with_ciphers(folder, crate::dpapi::protect, crate::dpapi::unprotect)
+    }
+
+    fn with_ciphers(folder: PathBuf, protect: Cipher, unprotect: Cipher) -> DpapiSecrets {
         ryn_api::fs_temp::sweep(&folder);
         DpapiSecrets {
             folder,
             lock: Mutex::new(()),
+            protect,
+            unprotect,
         }
     }
 
@@ -234,9 +253,23 @@ impl DpapiSecrets {
             && self.folder.parent().is_some_and(std::path::Path::exists);
         unmade || ryn_host::config::unread_fault(path, error).is_none()
     }
+
+    /// An old password of Windows can decrypt the old data again.
+    fn set_aside_if_lost(&self, path: &std::path::Path) -> Result<(), String> {
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(e) if self.holds_none(path, &e) => return Ok(()),
+            Err(e) => return Err(file_error(path, &e)),
+        };
+        if (self.unprotect)(&bytes).is_err() {
+            let now = ryn_api::Timestamp::now();
+            ryn_host::config::set_aside(path, &bytes, "damaged", now).map_err(|e| e.message)?;
+        }
+        Ok(())
+    }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 impl SecretStore for DpapiSecrets {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
         let _guard = self.lock.lock();
@@ -246,7 +279,7 @@ impl SecretStore for DpapiSecrets {
             Err(e) if self.holds_none(&path, &e) => return Ok(None),
             Err(e) => return Err(file_error(&path, &e)),
         };
-        let plain = crate::dpapi::unprotect(&bytes)?;
+        let plain = (self.unprotect)(&bytes)?;
         String::from_utf8(plain)
             .map(Some)
             // Not UI text: the same error.
@@ -256,7 +289,10 @@ impl SecretStore for DpapiSecrets {
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
         let _guard = self.lock.lock();
         ryn_host::config::make_folder(&self.folder).map_err(|e| e.message)?;
-        write_private(&self.path(key), &crate::dpapi::protect(value.as_bytes())?)
+        let path = self.path(key);
+        let sealed = (self.protect)(value.as_bytes())?;
+        self.set_aside_if_lost(&path)?;
+        write_private(&path, &sealed)
     }
 
     fn delete(&self, key: &str) -> Result<(), String> {

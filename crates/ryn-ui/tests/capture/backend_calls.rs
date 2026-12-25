@@ -1143,10 +1143,13 @@ impl ryn_api::PartialBackend for DesignBackend {
             self.screen.as_str(),
             "settings-libraries-no-key" | "settings-service-key" | "sync-no-key"
         );
+        let unreadable = self.screen == "settings-reading-services-unreadable";
         Ok(vec![ServiceInfo {
             id: "goodreads".into(),
             name: "Goodreads".into(),
+            unreadable,
             connected: !no_key
+                && !unreadable
                 && !matches!(
                     self.screen.as_str(),
                     "book-menu" | "book-audiobook" | "library-book-menu" | "library-book-menu-key"

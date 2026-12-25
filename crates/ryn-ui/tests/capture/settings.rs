@@ -559,6 +559,7 @@ pub(crate) fn settings_tab(screen: &str) -> Option<ryn_view::settings::state::Ta
         "settings-accessibility" => Tab::Accessibility,
         "settings-libraries" | "settings-libraries-delete" => Tab::Libraries,
         "settings-reading-services"
+        | "settings-reading-services-unreadable"
         | "settings-libraries-no-key"
         | "settings-service-key"
         | "settings-service-key-refused" => Tab::Services,

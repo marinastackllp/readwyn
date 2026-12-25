@@ -766,6 +766,16 @@
    "is_interactive": true,
    "page": "settings"
   },
+  "SettingsReadingServicesUnreadable.dc.html": {
+   "x": 5440,
+   "y": 14326,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Reading services · sign-in not readable",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
   "SettingsDevices.dc.html": {
    "x": 4080,
    "y": 0,
@@ -4895,6 +4905,7 @@
   "SettingsLibraries.dc.html",
   "SettingsLibrariesCreate.dc.html",
   "SettingsReadingServices.dc.html",
+  "SettingsReadingServicesUnreadable.dc.html",
   "SettingsLibrariesServiceKey.dc.html",
   "SettingsServiceKey.dc.html",
   "SettingsServiceKeyRefused.dc.html",

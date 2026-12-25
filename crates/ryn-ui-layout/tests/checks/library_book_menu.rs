@@ -1087,6 +1087,7 @@ fn goodreads() -> ServiceInfo {
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected: true,
+        unreadable: false,
         last_synced: None,
         developer_key: Default::default(),
     }

@@ -199,15 +199,16 @@ struct KeyFault {
 impl KeyFault {
     fn of_store(error: String) -> KeyFault {
         log::warn!("the key of the server cannot be read or stored: {error}");
+        let damaged = ryn_core::never_reads(&error);
         // The other errors of a store are for developers.
-        let reason = if ryn_api::fault::is_file_fault(&error) {
+        let reason = if damaged || ryn_api::fault::is_file_fault(&error) {
             error
         } else {
             text!("core-secret-store-failed").to_owned()
         };
         KeyFault {
             message: text!("server-key-not-stored", reason = reason),
-            damaged: false,
+            damaged,
         }
     }
 }
@@ -1097,12 +1098,16 @@ impl Server {
         let _making = self.making_identity.lock();
         let secrets = self.core.secrets();
         let text = match secrets.get(SERVER_KEY_SECRET) {
-            Ok(Some(text)) if HybridKey::from_secret(&text).is_none() => text,
+            Ok(Some(text)) if HybridKey::from_secret(&text).is_none() => Some(text),
+            // `set` keeps it beside the new key.
+            Err(error) if ryn_core::never_reads(&error) => None,
             Ok(_) => return Err(ApiError::invalid(text!("server-key-reset-reads"))),
             Err(error) => return Err(ApiError::other(error)),
         };
-        let aside = self.free_damaged_name(secrets.as_ref())?;
-        secrets.set(&aside, &text).map_err(ApiError::other)?;
+        if let Some(text) = text {
+            let aside = self.free_damaged_name(secrets.as_ref())?;
+            secrets.set(&aside, &text).map_err(ApiError::other)?;
+        }
         let key = HybridKey::generate();
         secrets
             .set(SERVER_KEY_SECRET, &key.secret())

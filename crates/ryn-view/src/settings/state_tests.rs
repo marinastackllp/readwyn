@@ -650,6 +650,7 @@ fn a_reading_service_is_connected_connecting_or_not_connected() {
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected: false,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::NotNeeded,
     };
@@ -811,6 +812,7 @@ fn a_reading_service_without_a_developer_key_needs_one() {
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected: false,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Missing,
     };
@@ -852,6 +854,7 @@ fn escape_closes_the_sheet_of_a_developer_key_after_the_items_over_it() {
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected: false,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Missing,
     });
@@ -868,6 +871,7 @@ fn a_connection_that_another_window_finished_does_not_come_back_after_a_disconne
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Configured,
     };

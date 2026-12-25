@@ -105,6 +105,57 @@ fn a_secret_that_dpapi_cannot_decrypt_gives_a_message_of_the_ui_and_stays() {
     assert_eq!(std::fs::read(&file).unwrap(), b"not from DPAPI");
 }
 
+fn sealed_by(password: u8, bytes: &[u8]) -> Result<Vec<u8>, String> {
+    Ok([&[password], bytes].concat())
+}
+
+fn opened_by(password: u8, bytes: &[u8]) -> Result<Vec<u8>, String> {
+    match bytes.split_first() {
+        Some((first, plain)) if *first == password => Ok(plain.to_vec()),
+        _ => Err(not_decrypted(&"another password")),
+    }
+}
+
+#[test]
+fn a_new_secret_keeps_the_file_that_never_decrypts_beside_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("secrets");
+    let names = || -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    let before = DpapiSecrets::with_ciphers(
+        folder.clone(),
+        |bytes| sealed_by(1, bytes),
+        |bytes| opened_by(1, bytes),
+    );
+    before.set("token", "one").unwrap();
+    before.set("token", "old").unwrap();
+    assert_eq!(names(), ["token.bin"], "a secret that reads is replaced");
+
+    let after = DpapiSecrets::with_ciphers(
+        folder.clone(),
+        |bytes| sealed_by(2, bytes),
+        |bytes| opened_by(2, bytes),
+    );
+    let error = after.get("token").unwrap_err();
+    assert!(never_reads(&error), "{error}");
+    assert!(after.set_if_none("token", "new").is_err());
+    assert_eq!(names(), ["token.bin"]);
+
+    after.set("token", "new").unwrap();
+    assert_eq!(after.get("token").unwrap().as_deref(), Some("new"));
+    let names = names();
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert!(names[1].starts_with("token.bin.damaged-"), "{names:?}");
+    let old = std::fs::read(folder.join(&names[1])).unwrap();
+    assert_eq!(opened_by(1, &old).unwrap(), b"old");
+}
+
 #[cfg(windows)]
 #[test]
 fn the_dpapi_secrets_of_a_new_home_are_empty_and_a_gone_app_folder_fails() {

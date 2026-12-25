@@ -452,6 +452,7 @@ fn the_review_notice_names_the_service_and_the_date_of_its_review() {
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected: true,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::NotNeeded,
     };
@@ -493,6 +494,7 @@ fn the_review_notice_promises_no_sync_that_sends_no_review() {
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::NotNeeded,
     };

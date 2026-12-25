@@ -137,7 +137,7 @@ use config::{Paths, Registry, folder_name};
 pub(crate) use ryn_host::store::{LibrarySlot, StoreLock, lock_store, open_error, store_error};
 pub use ryn_host::store::{call_not_run, libraries_closed};
 pub use ryn_reading::open_file::MAX_OPENED_FILE;
-pub use secrets::{FileSecrets, MemorySecrets, SecretStore, system_secrets};
+pub use secrets::{FileSecrets, MemorySecrets, SecretStore, never_reads, system_secrets};
 
 pub struct Services {
     pub clock: Arc<dyn Clock>,

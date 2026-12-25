@@ -431,6 +431,7 @@ fn the_services_load_without_the_libraries() {
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected: false,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Configured,
     };

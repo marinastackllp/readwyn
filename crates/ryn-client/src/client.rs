@@ -327,19 +327,7 @@ impl Client {
         let name = file.server_name.clone().unwrap_or_else(|| address.clone());
         self.secret_fault(&secret_name(server_id))?;
         let Some(key) = self.key_of(server_id) else {
-            *self.pending.lock() = Some(Pending {
-                address: address.clone(),
-                endpoint,
-                key: None,
-                asked: None,
-            });
-            self.set_state(self.remote_connection(
-                address,
-                LinkState::NeedsPairing,
-                &name,
-                None,
-                None,
-            ));
+            self.restore_unpaired(address, endpoint, &name);
             return Ok(());
         };
         let pool = Pool::new(endpoint, self.identity.clone(), Some(key));
@@ -364,10 +352,27 @@ impl Client {
         Ok(())
     }
 
+    fn restore_unpaired(&self, address: &str, endpoint: Endpoint, name: &str) {
+        *self.pending.lock() = Some(Pending {
+            address: address.to_owned(),
+            endpoint,
+            key: None,
+            asked: None,
+        });
+        self.set_state(self.remote_connection(address, LinkState::NeedsPairing, name, None, None));
+    }
+
     fn restore_waiting(&self, address: &str, file: &ConnectionFile) -> ApiResult<()> {
         self.secret_fault(&pending_secret_name(address))?;
-        let (Some((key, asked)), Ok(endpoint)) = (self.pending_of(address), Endpoint::tcp(address))
-        else {
+        let Ok(endpoint) = Endpoint::tcp(address) else {
+            return Ok(());
+        };
+        let name = file
+            .server_name
+            .clone()
+            .unwrap_or_else(|| address.to_owned());
+        let Some((key, asked)) = self.pending_of(address) else {
+            self.restore_unpaired(address, endpoint, &name);
             return Ok(());
         };
         let number = asked.as_ref().map(|a| a.number.clone());
@@ -377,10 +382,6 @@ impl Client {
             key: Some(key),
             asked,
         });
-        let name = file
-            .server_name
-            .clone()
-            .unwrap_or_else(|| address.to_owned());
         self.set_state(Connection {
             pairing_number: number,
             ..self.remote_connection(address, LinkState::Waiting, &name, None, None)
@@ -2836,11 +2837,12 @@ impl ServerCalls for Client {
             Ok(greeting) => greeting,
             Err(failure) => return Ok(self.failed(choice, &address, endpoint, failure)),
         };
-        // `key_of` gives no key also if the store does not read. That must stop here, not start a
-        // new pairing.
-        self.secrets
-            .get(&secret_name(&greeting.server_id))
-            .map_err(ApiError::other)?;
+        // `key_of` gives no key also if the store does not read now. That must stop here, not start
+        // a new pairing.
+        match self.secrets.get(&secret_name(&greeting.server_id)) {
+            Err(error) if !ryn_core::never_reads(&error) => return Err(ApiError::other(error)),
+            _ => {}
+        }
         let key = self.key_of(&greeting.server_id);
         let allowed = waiting
             .clone()

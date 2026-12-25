@@ -4,7 +4,7 @@ use std::sync::Arc;
 use ryn_api::{ApiError, ApiResult, ErrorKind, LibraryId, ServiceKey, Timestamp};
 use ryn_host::Host;
 use ryn_host::config::Settings;
-use ryn_secrets::SecretStore;
+use ryn_secrets::{SecretStore, never_reads};
 use ryn_text::text;
 
 use crate::SyncHost;
@@ -46,7 +46,8 @@ pub(crate) fn sync_service_by_id(
 }
 
 /// A saved key that does not read (a locked Keychain, a DPAPI file in use) is no missing key: no
-/// call uses the key of the configuration in its place.
+/// call uses the key of the configuration in its place. A key that can never be decrypted again is
+/// a missing key, but its service stays in `unread_keys`.
 /// The store is read without the lock of `unread_keys`: the keychain can show a prompt, and every
 /// call of a reading service takes the lock.
 pub(crate) fn read_saved_key(
@@ -56,12 +57,23 @@ pub(crate) fn read_saved_key(
     if !host.sync_fields().unread_keys.lock().contains(service.id()) {
         return Ok(());
     }
-    let saved = saved_developer_key(host.secrets(), service).map_err(ApiError::other)?;
+    let saved = match saved_developer_key(host.secrets(), service) {
+        Err(error) if never_reads(&error) => {
+            service.use_saved_key(None);
+            return Ok(());
+        }
+        saved => saved.map_err(ApiError::other)?,
+    };
     let mut unread = host.sync_fields().unread_keys.lock();
     if unread.remove(service.id()) {
         service.use_saved_key(saved);
     }
     Ok(())
+}
+
+/// Call it after a [`read_saved_key`] without an error.
+pub(crate) fn key_is_lost(host: &dyn SyncHost, service: &dyn ryn_sync::SyncService) -> bool {
+    host.sync_fields().unread_keys.lock().contains(service.id())
 }
 
 /// Another process can change the saved keys while it holds the libraries.
@@ -93,7 +105,7 @@ pub(crate) fn change_key(
     key: Option<ryn_sync::DeveloperKey>,
     store: impl FnOnce(&dyn SecretStore) -> Result<(), String>,
 ) -> ApiResult<()> {
-    let known = read_saved_key(host, service).is_ok();
+    let known = read_saved_key(host, service).is_ok() && !key_is_lost(host, service);
     if known && service.changes_key(key.as_ref()) {
         forget_account(host, service)?;
     }
@@ -114,15 +126,35 @@ pub(crate) fn forget_account(
     Ok(())
 }
 
+pub(crate) enum Account {
+    None,
+    Lost,
+    Connected(ryn_sync::Credentials),
+}
+
+pub(crate) fn account(
+    host: &dyn SyncHost,
+    service: &dyn ryn_sync::SyncService,
+) -> ApiResult<Account> {
+    let stored = match host.secrets().get(&sync::secret_key(service)) {
+        Err(error) if never_reads(&error) => return Ok(Account::Lost),
+        stored => stored.map_err(ApiError::other)?,
+    };
+    let credentials = stored.and_then(|json| serde_json::from_str(&json).ok());
+    Ok(credentials.map_or(Account::None, Account::Connected))
+}
+
 pub(crate) fn credentials(
     host: &dyn SyncHost,
     service: &dyn ryn_sync::SyncService,
-) -> ApiResult<Option<ryn_sync::Credentials>> {
-    let stored = host
-        .secrets()
-        .get(&sync::secret_key(service))
-        .map_err(ApiError::other)?;
-    Ok(stored.and_then(|json| serde_json::from_str(&json).ok()))
+) -> ApiResult<ryn_sync::Credentials> {
+    match account(host, service)? {
+        Account::Connected(credentials) => Ok(credentials),
+        Account::None | Account::Lost => Err(ApiError::new(
+            ErrorKind::NotConnected,
+            text!("core-connect-account-first", service = service.name()),
+        )),
+    }
 }
 
 #[allow(clippy::type_complexity)]
@@ -139,12 +171,7 @@ pub(crate) fn service_sync_inputs(
 )> {
     let service = sync_service_by_id(host, service)?;
     know_key(host, service.as_ref())?;
-    let credentials = credentials(host, service.as_ref())?.ok_or_else(|| {
-        ApiError::new(
-            ErrorKind::NotConnected,
-            text!("core-connect-account-first", service = service.name()),
-        )
-    })?;
+    let credentials = credentials(host, service.as_ref())?;
     let candidates = ryn_host::with_store(host, library, |store| {
         sync::candidates(store, service.as_ref())
     })?;

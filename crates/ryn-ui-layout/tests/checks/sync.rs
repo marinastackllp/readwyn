@@ -496,6 +496,7 @@ fn goodreads_sync_fake() -> Fake {
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected: false,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Configured,
     }];

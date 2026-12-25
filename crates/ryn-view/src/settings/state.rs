@@ -601,6 +601,16 @@ pub fn service_step(service: &ServiceInfo, connecting: Option<&str>) -> ServiceS
     }
 }
 
+pub fn unreadable_service_line(service: &ServiceInfo) -> Option<&'static str> {
+    if !service.unreadable {
+        None
+    } else if service.developer_key.is_missing() {
+        Some(ryn_text::text!("settings-libraries-key-unreadable"))
+    } else {
+        Some(ryn_text::text!("settings-libraries-sign-in-unreadable"))
+    }
+}
+
 pub use ryn_api::library_name_free;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

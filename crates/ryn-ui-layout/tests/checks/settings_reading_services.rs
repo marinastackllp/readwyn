@@ -15,6 +15,7 @@ fn goodreads(connected: bool) -> ServiceInfo {
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Configured,
     }
@@ -97,6 +98,22 @@ fn a_service_that_is_not_connected_offers_connect() {
     let connect = names.iter().any(|b| b == "Connect Goodreads…");
     assert!(connect, "{names:?}");
     assert!(!names.iter().any(|b| b.starts_with("Rename")), "{names:?}");
+}
+
+#[test]
+fn a_service_whose_sign_in_does_not_read_says_so_and_offers_connect() {
+    let mut cx = TestAppContext::single();
+    let mut backend = middlemarch();
+    backend.services = vec![ServiceInfo {
+        unreadable: true,
+        ..goodreads(false)
+    }];
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Services);
+    let line = bounds(vcx, "service-unreadable-0");
+    let key = bounds(vcx, "service-key-0");
+    assert!(line.right() <= key.left(), "{line:?} reaches {key:?}");
+    let names = buttons(vcx);
+    assert!(names.iter().any(|b| b == "Connect Goodreads…"), "{names:?}");
 }
 
 #[test]
