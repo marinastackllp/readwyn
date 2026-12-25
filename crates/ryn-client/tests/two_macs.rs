@@ -3013,6 +3013,49 @@ fn a_word_saved_while_the_other_mac_is_away_looks_up_as_saved() {
     assert!(!saved("the forlornness of it"));
 }
 
+#[test]
+fn a_delete_after_the_reconnect_gives_the_waiting_note_to_its_undo() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let new = NewHighlight {
+        chapter: 0,
+        start: 0,
+        end: 5,
+        color: HighlightColor::Yellow,
+        note: None,
+    };
+    let made = b.client.create_highlight(&library, book, &new).unwrap();
+    b.client.book(&library, book).unwrap();
+    let address = a.address();
+    a.server.release();
+    let note = Some("Typed while Mac A was away".to_owned());
+    b.client
+        .update_highlight(
+            &library,
+            book,
+            &made.id,
+            &HighlightChange::note(note.clone()),
+        )
+        .unwrap();
+
+    let again = restart(&a, &address);
+    let shown = b.client.book(&library, book).unwrap().annotations;
+    assert_eq!(
+        b.client.pending_changes().unwrap().highlights,
+        1,
+        "the note still waits"
+    );
+    let deleted = shown.into_iter().find(|h| h.id == made.id).unwrap();
+    b.client.delete_highlight(&library, book, &made.id).unwrap();
+    b.client
+        .restore_highlight(&library, book, &deleted)
+        .unwrap();
+    let stored = again.core().book(&library, book).unwrap().annotations;
+    assert_eq!(stored.iter().find(|h| h.id == made.id).unwrap().note, note);
+}
+
 fn restart(a: &Mac, address: &str) -> Arc<Server> {
     let lock = LibraryLock::try_take(&a.paths.app_support)
         .unwrap()
