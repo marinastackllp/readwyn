@@ -19,7 +19,7 @@ review_rounds = 5
 
 ## Which file Readwyn reads
 
-Readwyn looks for an entry called `ComicInfo.xml`, ignoring upper and lower case. If there's more than one, the one at the root of the archive wins, otherwise the one in the shallowest folder. Copies inside `__MACOSX` or a hidden folder don't count. If the file is malformed, Readwyn ignores it and imports the comic anyway.
+Readwyn looks for an entry called `ComicInfo.xml`, ignoring upper and lower case. If there's more than one, the one at the root of the archive wins, otherwise the one in the shallowest folder. Copies inside `__MACOSX` or another folder that a system adds, such as `.Trashes`, don't count. If the file is malformed, Readwyn ignores it and imports the comic anyway.
 
 ## The fields
 

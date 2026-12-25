@@ -149,7 +149,7 @@ fn a_zip_of_page_images_is_a_cbz() {
     assert_eq!(detect_format(&p2), Some(Format::Oeb));
     let (_d3, p3) = write_temp("archive.bin", &text);
     assert_eq!(detect_format(&p3), None);
-    let junk = zip_of(&[("__MACOSX/._p1.jpg", b"x"), (".hidden/p1.jpg", b"y")]);
+    let junk = zip_of(&[("__MACOSX/._p1.jpg", b"x"), (".thumbnails/p1.jpg", b"y")]);
     let (_d4, p4) = write_temp("archive.bin", &junk);
     assert_eq!(detect_format(&p4), None);
 }

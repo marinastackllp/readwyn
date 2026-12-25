@@ -63,7 +63,15 @@ fn a_shorter_name_comes_first() {
 
 #[test]
 fn page_names_are_images_outside_junk_folders() {
-    for name in ["p1.jpg", "P1.JPEG", "Issue 1/p2.png", "a.gif", "a.WebP"] {
+    for name in [
+        "p1.jpg",
+        "P1.JPEG",
+        "Issue 1/p2.png",
+        "a.gif",
+        "a.WebP",
+        ".hidden/p1.jpg",
+        "./...And Then/p1.jpg",
+    ] {
         assert!(is_page_name(name), "{name}");
     }
     for name in [
@@ -74,7 +82,10 @@ fn page_names_are_images_outside_junk_folders() {
         "._p1.jpg",
         "Issue 1/._p1.jpg",
         "__MACOSX/Issue 1/p1.jpg",
-        ".hidden/p1.jpg",
+        ".thumbnails/p1.jpg",
+        ".Trash-1000/files/p1.jpg",
+        ".DS_Store/p1.jpg",
+        "../p1.jpg",
         "p1.jpg.txt",
         "jpg",
     ] {

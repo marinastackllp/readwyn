@@ -447,3 +447,35 @@ fn a_copy_that_cannot_be_renamed_leaves_no_temporary_file_and_keeps_the_io_error
     names.sort();
     assert_eq!(names, ["in.cbz", "out.cbz"]);
 }
+
+#[test]
+fn the_pages_of_a_folder_whose_name_starts_with_a_dot_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let scanned = |name: &str, entries: &[&str]| {
+        let entries: Vec<(&str, Vec<u8>, bool)> = entries
+            .iter()
+            .map(|name| (*name, jpeg(10, 20, 0), false))
+            .collect();
+        let path = write(dir.path(), name, &zip_of(&entries));
+        scan(&path, Format::Cbz)
+            .map(|scan| scan.pages.into_iter().map(|p| p.name).collect::<Vec<_>>())
+            .map_err(|e| e.to_string())
+    };
+
+    let series = [".hack GU v01/001.jpg", ".hack GU v01/002.jpg"];
+    let junk = [
+        "__MACOSX/.hack GU v01/._001.jpg",
+        ".hack GU v01/._001.jpg",
+        ".Trashes/501/001.jpg",
+        ".thumbnails/001.jpg",
+    ];
+    assert_eq!(
+        scanned("series.cbz", &[&series[..], &junk[..]].concat()),
+        Ok(series.map(str::to_owned).to_vec())
+    );
+    let chapters = ["...And Then/001.jpg", "01 Start/001.jpg"];
+    assert_eq!(
+        scanned("chapters.cbz", &chapters),
+        Ok(chapters.map(str::to_owned).to_vec())
+    );
+}

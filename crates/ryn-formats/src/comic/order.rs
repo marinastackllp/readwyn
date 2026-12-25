@@ -2,14 +2,39 @@ use std::cmp::Ordering;
 
 const PAGE_EXTENSIONS: [&str; 5] = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
 
+/// Only names that a system or a file manager makes: a comic can have a title that starts with a dot,
+/// for example `.hack`.
+const JUNK_NAMES: [&str; 14] = [
+    "__MACOSX",
+    ".@__thumb",
+    ".AppleDB",
+    ".AppleDesktop",
+    ".AppleDouble",
+    ".DocumentRevisions-V100",
+    ".DS_Store",
+    ".fseventsd",
+    ".picasaoriginals",
+    ".Spotlight-V100",
+    ".TemporaryItems",
+    ".thumbnails",
+    ".Trash",
+    ".Trashes",
+];
+
 pub fn is_page_name(name: &str) -> bool {
     let lower = name.to_lowercase();
     PAGE_EXTENSIONS.iter().any(|ext| lower.ends_with(ext)) && !is_junk_path(name)
 }
 
 pub(crate) fn is_junk_path(name: &str) -> bool {
-    name.split(['/', '\\'])
-        .any(|part| part.starts_with('.') && part != "." || part == "__MACOSX")
+    name.split(['/', '\\']).any(|part| {
+        part == ".."
+            || part.starts_with("._")
+            || part.starts_with(".Trash-")
+            || JUNK_NAMES
+                .iter()
+                .any(|junk| part.eq_ignore_ascii_case(junk))
+    })
 }
 
 /// Drops a name with a `..` part, so that a copy never writes a path outside its folder.

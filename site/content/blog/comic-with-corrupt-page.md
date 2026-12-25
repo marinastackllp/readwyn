@@ -38,7 +38,7 @@ A small archive can declare entries that unpack to far more data, by accident or
 
 ## Files that aren't pages
 
-Files that aren't images never turn up as broken pages. `ComicInfo.xml`, text files, and `Thumbs.db` are skipped, and so is anything with a part of its path starting with a dot, such as `._page1.jpg`, or inside the `__MACOSX` folder.
+Files that aren't images never turn up as broken pages. `ComicInfo.xml`, text files, and `Thumbs.db` are skipped, and so are the leftovers of a system: names that start with `._`, such as `._page1.jpg`, and folders such as `__MACOSX` or `.thumbnails`.
 
 If that leaves an archive with no page images at all, it isn't added. The toast after “Add books” names the file and says “it has no page images.” The other books of the same import still arrive.
 
