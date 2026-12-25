@@ -340,11 +340,13 @@ fn a_forget_and_a_rename_change_no_library_while_the_folder_of_one_is_away() {
             env.core.device_options_for(&key).unwrap(),
         )
     };
+    let disk = away.data_folder.with_extension("another-disk");
+    if cfg!(windows) {
+        env.core.close_all();
+    }
+    std::fs::rename(&away.data_folder, &disk).unwrap();
     let before = state();
     assert_eq!(before.1.len(), 1);
-
-    let disk = away.data_folder.with_extension("another-disk");
-    std::fs::rename(&away.data_folder, &disk).unwrap();
     let renamed = env.core.rename_device(&key, Some("Bedside Kobo"));
     let forgotten = env.core.forget_device(&key);
     let after = state();
