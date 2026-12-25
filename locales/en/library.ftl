@@ -188,14 +188,6 @@ library-search-line = { $count ->
 } “{ $query }” in titles, authors and series
 # The second line of an author or a series: "4 books · show only these".
 library-search-name-line = { $books } · show only these
-# A search that matches no book, for a screen reader, while a status tab other than All is
-# chosen: the line, the tab, and the books that match in All. "No books match “Meditations”
-# in titles, authors and series, in the tab Did not finish. 1 book matches in All."
-library-search-none-tab = { $line }, in the tab { $tab }. { $all ->
-    [0] No books match in All either.
-    [one] 1 book matches in All.
-   *[other] { $shown } books match in All.
-}
 # What a screen reader says of a result: "Middlemarch, George Eliot, book, result 1 of 4".
 library-search-spoken = { $words }, result { $place } of { $count }
 # The first result, for a screen reader, with the keys that the foot of the results shows

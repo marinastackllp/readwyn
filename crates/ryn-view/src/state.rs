@@ -344,7 +344,7 @@ impl ViewState {
             group_series: self.appearance.group_series && !self.row_filter_on(),
             ..self.library.query.clone()
         };
-        if self.unreachable() {
+        if self.unreachable() || query.filter.text.is_some() {
             query.filter.status = None;
         }
         query

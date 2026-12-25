@@ -424,7 +424,8 @@ impl LibraryState {
     }
 
     pub fn chosen_status_tab(&self) -> Option<&'static str> {
-        let status = self.query.filter.status?;
+        let filter = &self.query.filter;
+        let status = filter.status.filter(|_| filter.text.is_none())?;
         status_tabs()
             .into_iter()
             .find(|(_, s)| *s == Some(status))

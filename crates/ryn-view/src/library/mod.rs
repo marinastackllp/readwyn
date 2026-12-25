@@ -343,19 +343,6 @@ pub fn showing_spoken_in_tab(line: &str, tab: Option<&str>, filters: &[String]) 
     showing_spoken(line, &all)
 }
 
-pub fn search_none_spoken(line: &str, tab: Option<&str>, all: u32) -> String {
-    match tab {
-        Some(tab) => text!(
-            "library-search-none-tab",
-            line = line,
-            tab = tab,
-            all = all,
-            shown = grouped(all.into())
-        ),
-        None => line.to_owned(),
-    }
-}
-
 pub fn book_name(title: &str, row: &BookRow) -> String {
     let book = crate::format::book_spoken(title, &row.authors, None, None);
     with_status(book, row.status, row.percent_read)

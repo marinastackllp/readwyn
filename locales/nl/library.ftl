@@ -101,11 +101,6 @@ library-search-line = { $count ->
    *[other] { $shown } boeken komen overeen
 } met ‘{ $query }’ in titels, auteurs en series
 library-search-name-line = { $books } · toon alleen deze
-library-search-none-tab = { $line }, op het tabblad ‘{ $tab }’. { $all ->
-    [0] Ook in ‘Alle’ komen geen boeken overeen.
-    [one] In ‘Alle’ komt 1 boek overeen.
-   *[other] In ‘Alle’ komen { $shown } boeken overeen.
-}
 library-search-spoken = { $words }, resultaat { $place } van { $count }
 library-search-spoken-keys-book = { $result }. Met de pijltoetsen omlaag en omhoog ga je door de resultaten, en de Return-toets opent het boekoverzicht
 library-search-spoken-keys-name = { $result }. Met de pijltoetsen omlaag en omhoog ga je door de resultaten, en de Return-toets toont alleen deze boeken

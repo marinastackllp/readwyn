@@ -98,10 +98,6 @@ library-search-line = タイトル、著者、シリーズで「{ $query }」に
    *[other] が{ $shown }冊あります
 }
 library-search-name-line = { $books } · これらのみ表示
-library-search-none-tab = { $line }（「{ $tab }」タブ）。{ $all ->
-    [0] 「すべて」タブにも一致する本はありません。
-   *[other] 「すべて」タブでは{ $shown }冊が一致します。
-}
 library-search-spoken = { $words }、結果{ $count }件中{ $place }件目
 library-search-spoken-keys-book = { $result }。上下の矢印キーで結果を移動し、Returnキーで本のページを開きます
 library-search-spoken-keys-name = { $result }。上下の矢印キーで結果を移動し、Returnキーでこれらの本のみを表示します

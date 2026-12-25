@@ -101,11 +101,6 @@ library-search-line = { $count ->
    *[other] { $shown } books match
 } “{ $query }” in titles, authors and series
 library-search-name-line = { $books } · show only these
-library-search-none-tab = { $line }, in the tab { $tab }. { $all ->
-    [0] No books match in All either.
-    [one] 1 book matches in All.
-   *[other] { $shown } books match in All.
-}
 library-search-spoken = { $words }, result { $place } of { $count }
 library-search-spoken-keys-book = { $result }. Down and Up move through the results, Return opens its page
 library-search-spoken-keys-name = { $result }. Down and Up move through the results, Return shows only these books

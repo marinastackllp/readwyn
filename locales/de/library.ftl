@@ -101,11 +101,6 @@ library-search-line = { $count ->
    *[other] { $shown } Bücher passen
 } zu „{ $query }“ in Titeln, Autoren und Reihen
 library-search-name-line = { $books } · nur diese anzeigen
-library-search-none-tab = { $line }, im Tab „{ $tab }“. { $all ->
-    [0] Auch in „Alle“ keine passenden Bücher.
-    [one] In „Alle“: 1 passendes Buch.
-   *[other] In „Alle“: { $shown } passende Bücher.
-}
 library-search-spoken = { $words }, Ergebnis { $place } von { $count }
 library-search-spoken-keys-book = { $result }. Die Pfeiltasten nach unten und oben führen durch die Ergebnisse, die Eingabetaste öffnet die Buchansicht
 library-search-spoken-keys-name = { $result }. Die Pfeiltasten nach unten und oben führen durch die Ergebnisse, die Eingabetaste zeigt nur diese Bücher

@@ -1047,22 +1047,6 @@ fn the_line_of_the_filters_names_the_chosen_status_tab() {
 }
 
 #[test]
-fn a_search_that_matches_nothing_names_the_hidden_status_tab() {
-    let line = search_line(0, "Meditations");
-    assert_eq!(search_none_spoken(&line, None, 1), line);
-    assert_eq!(
-        search_none_spoken(&line, Some("Did not finish"), 1),
-        "No books match “Meditations” in titles, authors and series, in the tab Did not \
-         finish. 1 book matches in All."
-    );
-    assert_eq!(
-        search_none_spoken(&line, Some("Did not finish"), 0),
-        "No books match “Meditations” in titles, authors and series, in the tab Did not \
-         finish. No books match in All either."
-    );
-}
-
-#[test]
 fn a_tile_names_every_author_of_the_book() {
     let mut comic = row(1, "The Lantern Keeper", "Mira Okafor", None);
     comic.authors.push("Tomas Lindqvist".into());

@@ -104,12 +104,6 @@ library-search-line = { $count ->
    *[other] { $shown } livros correspondem
 } a “{ $query }” em títulos, autores e séries
 library-search-name-line = { $books } · mostrar somente estes
-library-search-none-tab = { $line }, na aba { $tab }. { $all ->
-    [0] Na aba Todos, também nenhum livro corresponde.
-    [one] { $shown } livro corresponde na aba Todos.
-    [many] { $shown } de livros correspondem na aba Todos.
-   *[other] { $shown } livros correspondem na aba Todos.
-}
 library-search-spoken = { $words }, resultado { $place } de { $count }
 library-search-spoken-keys-book = { $result }. As teclas de seta para baixo e para cima percorrem os resultados, Return abre a ficha do livro
 library-search-spoken-keys-name = { $result }. As teclas de seta para baixo e para cima percorrem os resultados, Return mostra somente estes livros

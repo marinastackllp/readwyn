@@ -104,12 +104,6 @@ library-search-line = { $count ->
    *[other] { $shown } libros coinciden
 } con “{ $query }” en títulos, autores y series
 library-search-name-line = { $books } · mostrar solo estos
-library-search-none-tab = { $line }, en la pestaña { $tab }. { $all ->
-    [0] Tampoco coincide ningún libro en Todos.
-    [one] 1 libro coincide en Todos.
-    [many] { $shown } de libros coinciden en Todos.
-   *[other] { $shown } libros coinciden en Todos.
-}
 library-search-spoken = { $words }, resultado { $place } de { $count }
 library-search-spoken-keys-book = { $result }. Las teclas de flecha abajo y arriba recorren los resultados; Retorno abre su ficha
 library-search-spoken-keys-name = { $result }. Las teclas de flecha abajo y arriba recorren los resultados; Retorno muestra solo estos libros

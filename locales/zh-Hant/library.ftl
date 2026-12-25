@@ -98,10 +98,6 @@ library-search-line = 在書名、作者和系列中，{ $count ->
    *[other] 有 { $shown } 本書符合
 }「{ $query }」
 library-search-name-line = { $books } · 只顯示這些書籍
-library-search-none-tab = { $line }，在{ $tab }標籤頁中。{ $all ->
-    [0] 全部標籤頁中也沒有符合的書籍。
-   *[other] 全部標籤頁中有 { $shown } 本書符合。
-}
 library-search-spoken = { $words }，第 { $place } 項結果，共 { $count } 項
 library-search-spoken-keys-book = { $result }。上下方向鍵可在結果之間移動，按 Return 鍵會打開書籍頁面
 library-search-spoken-keys-name = { $result }。上下方向鍵可在結果之間移動，按 Return 鍵只會顯示這些書籍

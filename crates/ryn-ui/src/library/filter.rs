@@ -168,25 +168,18 @@ impl LibraryWindow {
         if let Some(query) = &self.state.library.query.filter.text {
             let books = self.state.visible_books() as u32;
             let line = ryn_view::library::search_line(books, query);
-            let in_all = self.state.status_tab_shown_count(None);
             let none = books == 0
-                && in_all.is_some()
                 && self.state.library.loaded
                 && self.state.library.rows_answer_search()
                 && self.desk.search_settled();
             let words = ui::sm(t).text_color(c(t.colors.ink_2));
             let words = if none {
-                let spoken = ryn_view::library::search_none_spoken(
-                    &line,
-                    self.state.library.chosen_status_tab(),
-                    in_all.unwrap_or(0),
-                );
                 words.child(
                     div()
-                        .id(("search-none", super::words_key(&spoken)))
+                        .id(("search-none", super::words_key(&line)))
                         .a11y(
                             gpui::A11y::new(gpui::Role::Status)
-                                .label(spoken)
+                                .label(line.clone())
                                 .live(gpui::Live::Polite),
                         )
                         .child(div().a11y_hidden().child(line)),

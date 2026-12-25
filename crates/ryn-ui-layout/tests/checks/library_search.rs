@@ -6,7 +6,7 @@ use common::*;
 use gpui::accesskit::Role;
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
-use ryn_view::state::{BookTab, Screen};
+use ryn_view::state::{BookTab, FacetKind, Screen};
 
 #[test]
 fn the_search_waits_for_the_books_of_its_letters() {
@@ -192,33 +192,28 @@ fn an_author_of_the_search_gives_the_focus_to_the_books() {
 }
 
 #[test]
-fn a_search_that_matches_nothing_names_the_hidden_status_tab() {
+fn a_search_under_a_status_tab_says_nothing_of_the_tab() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two());
     update(&view, vcx, |v, _, cx| {
-        let library = &mut v.state.library;
-        library.set_status_tab(Some(StatusFilter::Is(ReadingStatus::DidNotFinish)));
-        library.query.filter.text = Some("Meditations".into());
-        library.rows_text = library.query.filter.text.clone();
-        library.rows_filter = Some(library.query.filter.clone());
-        library.query_facets = Some(Facets {
-            total: 1,
-            ..Facets::default()
-        });
-        library.rows.clear();
-        library.rows_version += 1;
+        v.set_status_tab(Some(StatusFilter::Is(ReadingStatus::DidNotFinish)), cx);
+        v.toggle_facet(FacetKind::Shelf, "favorites", cx);
+        v.type_search("Meditations", cx);
+    });
+    settle(vcx);
+    let line = said(vcx)
+        .into_iter()
+        .find(|w| w.starts_with("Showing"))
+        .expect("the line of the filters");
+    assert!(line.ends_with(": Shelf: favorites"), "{line:?}");
+    update(&view, vcx, |v, _, cx| {
+        v.state.library.rows.clear();
+        v.state.library.rows_version += 1;
         cx.notify();
     });
     let heard = said(vcx);
-    let none = heard
-        .iter()
-        .find(|w| w.starts_with("No books match"))
-        .cloned()
-        .unwrap_or_default();
-    assert!(
-        none.contains("in the tab Did not finish") && none.ends_with("1 book matches in All."),
-        "{heard:?}"
-    );
+    let none = "No books match “Meditations” in titles, authors and series";
+    assert!(heard.iter().any(|w| w == none), "{heard:?}");
 }
 
 #[test]

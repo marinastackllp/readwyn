@@ -98,10 +98,6 @@ library-search-line = { $count ->
    *[other] 제목, 저자 및 시리즈에서 “{ $query }”에 일치하는 책 { $shown }권
 }
 library-search-name-line = { $books } · 해당 책만 보기
-library-search-none-tab = { $line }. 현재 탭: { $tab }. { $all ->
-    [0] 전체 탭에서도 일치하는 책이 없습니다.
-   *[other] 전체 탭에서는 책 { $shown }권이 일치합니다.
-}
 library-search-spoken = { $words }, 결과 { $count }개 중 { $place }번째
 library-search-spoken-keys-book = { $result }. 아래쪽 및 위쪽 화살표 키로 결과 사이를 이동하고, Return 키를 누르면 책 페이지가 열립니다
 library-search-spoken-keys-name = { $result }. 아래쪽 및 위쪽 화살표 키로 결과 사이를 이동하고, Return 키를 누르면 해당 책만 표시됩니다

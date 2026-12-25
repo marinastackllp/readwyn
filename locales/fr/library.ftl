@@ -104,12 +104,6 @@ library-search-line = { $count ->
    *[other] { $shown } livres correspondent
 } à « { $query } » dans les titres, les auteurs et les séries
 library-search-name-line = { $books } · n’afficher que ceux-ci
-library-search-none-tab = { $line }, dans l’onglet « { $tab } ». { $all ->
-    [0] Aucun livre ne correspond non plus dans « Tous ».
-    [one] { $all } livre correspond dans « Tous ».
-    [many] { $shown } livres correspondent dans « Tous ».
-   *[other] { $shown } livres correspondent dans « Tous ».
-}
 library-search-spoken = { $words }, résultat { $place } sur { $count }
 library-search-spoken-keys-book = { $result }. Flèche bas et Flèche haut parcourent les résultats, Retour ouvre sa page
 library-search-spoken-keys-name = { $result }. Flèche bas et Flèche haut parcourent les résultats, Retour n’affiche que ces livres

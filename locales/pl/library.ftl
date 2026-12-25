@@ -107,13 +107,6 @@ library-search-line = { $count ->
    *[other] { $shown } książki pasuje
 } do „{ $query }” w tytułach, nazwiskach autorów i nazwach serii
 library-search-name-line = { $books } · pokaż tylko te
-library-search-none-tab = { $line }, na karcie „{ $tab }”. { $all ->
-    [0] Na karcie „Wszystkie” też nie pasuje żadna książka.
-    [one] Na karcie „Wszystkie” pasuje 1 książka.
-    [few] Na karcie „Wszystkie” pasują { $shown } książki.
-    [many] Na karcie „Wszystkie” pasuje { $shown } książek.
-   *[other] Na karcie „Wszystkie” pasuje { $shown } książki.
-}
 library-search-spoken = { $words }, wynik { $place } z { $count }
 library-search-spoken-keys-book = { $result }. Klawisze strzałek w dół i w górę przechodzą po wynikach, klawisz Return otwiera kartę książki
 library-search-spoken-keys-name = { $result }. Klawisze strzałek w dół i w górę przechodzą po wynikach, klawisz Return pokazuje tylko te książki

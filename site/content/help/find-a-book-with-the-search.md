@@ -27,4 +27,4 @@ Capital letters and accents do not matter: "bronte" finds "Charlotte Brontë", a
 
 ## While a search is on
 
-The line "2 books match “ishi” in titles, authors and series" takes the place of the status tabs, Filter, Sort, and the view buttons. Clear the search to get them back.
+The line "2 books match “ishi” in titles, authors and series" takes the place of the status tabs, Filter, Sort, and the view buttons. The search looks at the books of every status, whatever status tab was open. A filter stays on: its chip shows above the books. Clear the search to get the status tabs and the buttons back, with the same tab open.

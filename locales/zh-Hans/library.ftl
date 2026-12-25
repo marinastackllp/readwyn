@@ -98,10 +98,6 @@ library-search-line = 在书名、作者和系列中，{ $count ->
    *[other] 有 { $shown } 本书匹配
 }“{ $query }”
 library-search-name-line = { $books } · 仅显示这些
-library-search-none-tab = { $line }，在{ $tab }标签页中。{ $all ->
-    [0] 在“全部”标签页中也没有匹配的图书。
-   *[other] 在“全部”标签页中有 { $shown } 本书匹配。
-}
 library-search-spoken = { $words }，第 { $place } 个结果，共 { $count } 个
 library-search-spoken-keys-book = { $result }。下方向键和上方向键可在结果之间移动，按 Return 键打开图书页面
 library-search-spoken-keys-name = { $result }。下方向键和上方向键可在结果之间移动，按 Return 键仅显示这些图书

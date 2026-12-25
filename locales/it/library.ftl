@@ -104,12 +104,6 @@ library-search-line = { $count ->
    *[other] { $shown } libri corrispondono
 } a “{ $query }” nei titoli, negli autori e nelle serie
 library-search-name-line = { $books } · mostra solo questi
-library-search-none-tab = { $line }, nella scheda { $tab }. { $all ->
-    [0] Nessun libro corrisponde nemmeno in Tutti.
-    [one] 1 libro corrisponde in Tutti.
-    [many] { $shown } di libri corrispondono in Tutti.
-   *[other] { $shown } libri corrispondono in Tutti.
-}
 library-search-spoken = { $words }, risultato { $place } di { $count }
 library-search-spoken-keys-book = { $result }. Freccia giù e freccia su passano da un risultato all’altro, A capo apre la sua pagina
 library-search-spoken-keys-name = { $result }. Freccia giù e freccia su passano da un risultato all’altro, A capo mostra solo questi libri
