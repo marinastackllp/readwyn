@@ -60,12 +60,14 @@ impl FoldMemo {
 }
 
 pub fn query_chars(query: &str) -> Vec<char> {
-    query
+    let mut chars: Vec<char> = query
         .chars()
         .filter(|&c| !is_invisible_in_word(c))
         .nfc()
-        .map(fold)
-        .collect()
+        .map(|c| if c.is_whitespace() { ' ' } else { fold(c) })
+        .collect();
+    chars.dedup_by(|next, last| *next == ' ' && *last == ' ');
+    chars
 }
 
 struct Composed {
@@ -145,15 +147,15 @@ pub fn find(chapters: &[&[char]], query: &[char]) -> Vec<Match> {
     let Some((&first, rest)) = query.split_first() else {
         return matches;
     };
-    let len = query.len();
     let mut memo = FoldMemo::new();
     for (chapter, text) in chapters.iter().enumerate() {
         let composed = Composed::of(text);
         let chars = composed.as_ref().map_or(*text, |c| &c.chars);
         let mut i = 0;
-        while i + len <= chars.len() {
-            let found = if memo.fold(chars[i]) == first {
-                match_rest(chars, i + 1, rest, &mut memo)
+        while i < chars.len() {
+            let after_first = match_one(chars, i, first, &mut memo);
+            let found = if let Some(from) = after_first {
+                match_rest(chars, from, rest, &mut memo)
                     .filter(|&end| !chars.get(end).copied().is_some_and(is_accent))
                     .and_then(|end| {
                         let range = match &composed {
@@ -174,6 +176,8 @@ pub fn find(chapters: &[&[char]], query: &[char]) -> Vec<Match> {
                     });
                     i = next;
                 }
+                // From inside a run of spaces, the scan of a long run is quadratic.
+                None if first == ' ' => i = after_first.unwrap_or(i + 1),
                 None => i += 1,
             }
         }
@@ -187,12 +191,29 @@ fn match_rest(text: &[char], from: usize, rest: &[char], memo: &mut FoldMemo) ->
         while is_invisible_in_word(*text.get(at)?) {
             at += 1;
         }
-        if memo.fold(*text.get(at)?) != q {
-            return None;
-        }
-        at += 1;
+        at = match_one(text, at, q, memo)?;
     }
     Some(at)
+}
+
+#[inline]
+fn match_one(text: &[char], at: usize, q: char, memo: &mut FoldMemo) -> Option<usize> {
+    let &c = text.get(at)?;
+    if q != ' ' {
+        return (memo.fold(c) == q).then_some(at + 1);
+    }
+    if !c.is_whitespace() {
+        return None;
+    }
+    let mut end = at + 1;
+    for (i, &c) in text.iter().enumerate().skip(end) {
+        if c.is_whitespace() {
+            end = i + 1;
+        } else if !is_invisible_in_word(c) {
+            break;
+        }
+    }
+    Some(end)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -271,3 +292,7 @@ mod tests;
 #[cfg(test)]
 #[path = "matcher_soft_hyphens_tests.rs"]
 mod soft_hyphens_tests;
+
+#[cfg(test)]
+#[path = "matcher_white_space_tests.rs"]
+mod white_space_tests;

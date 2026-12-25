@@ -38,7 +38,7 @@ On the page itself every match is tinted, and the current one is also underlined
 
 A query matches anywhere in the text, inside words too, and ignores case. “heart” finds “hearth” and “Sweetheart”, “Heart” finds “heart”, and “sss” finds “potsss”.
 
-Accents, spaces and punctuation have to match as you typed them. “ville” won’t find “villé”, and “gave up” won’t find “gave—up”.
+Accents and punctuation have to match as you typed them. “ville” won’t find “villé”, and “gave up” won’t find “gave—up”. Several spaces or line breaks in a row count as one space, so you can paste text that you copied from the book.
 
 Matches never overlap, so “ss” occurs twice in “ssss”, and none runs across a chapter break. If there’s nothing to find, the field says “No matches”.
 

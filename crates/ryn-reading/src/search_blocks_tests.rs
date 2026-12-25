@@ -19,6 +19,17 @@ fn context_in(paragraphs: &[&str], query: &str) -> MatchContext {
 }
 
 #[test]
+fn text_that_the_user_copied_from_two_paragraphs_is_found() {
+    let paragraphs = ["one two", "three&#160;four &#160; five"];
+    assert_eq!(context_in(&paragraphs, "two  three").text, "two three");
+    assert_eq!(context_in(&paragraphs, "two\n\nthree").text, "two three");
+    assert_eq!(
+        context_in(&paragraphs, "three\u{a0}four  five").text,
+        "three four five"
+    );
+}
+
+#[test]
 fn the_context_after_a_match_ends_with_its_paragraph_in_a_chapter_with_ruby() {
     let context = context_in(
         &[
