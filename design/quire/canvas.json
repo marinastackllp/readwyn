@@ -4614,6 +4614,16 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "book"
+  },
+  "EditDetailsFetchedIdentifier.dc.html": {
+   "x": 10880,
+   "y": 940,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · a fetched identifier",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
   }
  },
  "order": [
@@ -4975,7 +4985,8 @@
   "ImportDeviceStopped.dc.html",
   "WelcomeImportStopped.dc.html",
   "LibraryOfflineList.dc.html",
-  "EditDetailsNoCover.dc.html"
+  "EditDetailsNoCover.dc.html",
+  "EditDetailsFetchedIdentifier.dc.html"
  ],
  "notes": {
   "foundations": {

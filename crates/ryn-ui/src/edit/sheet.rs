@@ -1125,7 +1125,12 @@ impl LibraryWindow {
                         .on_mouse_down(MouseButton::Left, move |_, window, _| window.focus(&focus))
                         .child(input.clone())
                         .when(focused, |d| d.child(ui::focus_ring(t, 4.))),
-                );
+                )
+                .when_some_child(form.source(&field).map(|name| {
+                    // Not UI text: a selector of the tests.
+                    let selector = format!("edit-source {scheme}");
+                    ui::source_tag(t, name).debug_selector(move || selector.clone())
+                }));
             ids = ids.child(row);
             if changed && let Some((was, _)) = self.was(t, &field, cx) {
                 ids = ids.child(was.mt(px(2.)).mb(px(4.)));
