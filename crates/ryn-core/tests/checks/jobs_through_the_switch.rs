@@ -60,7 +60,9 @@ fn still_running_in_the_app(env: &Env, id: JobId) {
 }
 
 fn without_home(env: &Env, lib: &LibraryId, text: String) -> String {
-    text.replace(&env.dir.path().display().to_string(), "<test>")
+    // The text is a debug text, which has two backslashes for each one of a path of Windows.
+    let home = format!("{:?}", env.dir.path());
+    text.replace(home.trim_matches('"'), "<test>")
         .replace(&lib.to_string(), "<library>")
 }
 
