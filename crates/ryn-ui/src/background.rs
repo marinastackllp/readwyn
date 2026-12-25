@@ -7,6 +7,8 @@ use std::time::Duration;
 use gpui::{App, Context, Task, Window};
 use ryn_api::Backend;
 
+use crate::shared::{Change, publish};
+
 pub fn run<V: 'static, T: Send + 'static>(
     backend: &Arc<dyn Backend>,
     cx: &mut Context<V>,
@@ -21,6 +23,36 @@ pub fn run<V: 'static, T: Send + 'static>(
             .await;
         let _ = this.update(cx, |view, cx| done(view, result, cx));
     })
+}
+
+/// If the view is closed or gone when the reply comes, `closed` gives the change for the windows.
+pub fn run_past_close<V: 'static, T: Send + 'static>(
+    backend: &Arc<dyn Backend>,
+    cx: &mut Context<V>,
+    work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+    is_open: impl FnOnce(&V) -> bool + 'static,
+    done: impl FnOnce(&mut V, T, &mut Context<V>) + 'static,
+    closed: impl FnOnce(T) -> Option<Change> + 'static,
+) {
+    let backend = backend.clone();
+    cx.spawn(async move |this, cx| {
+        let reply = cx
+            .background_executor()
+            .spawn(async move { work(backend.as_ref()) })
+            .await;
+        let mut reply = Some(reply);
+        let _ = this.update(cx, |view, cx| {
+            if is_open(view)
+                && let Some(reply) = reply.take()
+            {
+                done(view, reply, cx);
+            }
+        });
+        if let Some(change) = reply.and_then(closed) {
+            let _ = cx.update(|cx| publish(change, cx));
+        }
+    })
+    .detach();
 }
 
 pub fn run_in<V: 'static, T: Send + 'static>(

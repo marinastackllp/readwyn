@@ -1,5 +1,5 @@
 use gpui::{AnyElement, Stateful};
-use ryn_api::Timestamp;
+use ryn_api::{ApiResult, Timestamp};
 use ryn_view::reader::bookmarks::{
     BookmarkRow, BookmarkToggle, RemoveBookmarks, column_ribbon_right,
 };
@@ -66,6 +66,10 @@ pub(crate) fn mark_button(
     }
 }
 
+pub(crate) fn not_stored<T>(result: ApiResult<T>) -> Option<Change> {
+    Some(Change::BookmarkNotStored(result.err()?.message))
+}
+
 pub(crate) fn no_bookmarks(t: &Theme, line: String) -> Div {
     super::contents::empty_tab(t, Icon::PageMarkThin, text!("reader-bookmarks-none"), line)
         .debug_selector(|| "bookmark-none".into())
@@ -85,10 +89,14 @@ impl ReaderView {
         match self.model.begin_toggle_bookmark() {
             None => {}
             Some(BookmarkToggle::Remove(request)) => self.remove_bookmarks(request, None, cx),
-            Some(BookmarkToggle::Add(request)) => self.call(
+            Some(BookmarkToggle::Add(request)) => self.call_past_close(
                 cx,
                 move |backend| ryn_view::reader::bookmarks::add_bookmark(backend, &request),
-                |view, made, _| view.model.apply_add_bookmark(made),
+                |view, made, cx| {
+                    view.model.apply_add_bookmark(made);
+                    cx.notify();
+                },
+                not_stored,
             ),
         }
     }
@@ -110,10 +118,10 @@ impl ReaderView {
         row: Option<usize>,
         cx: &mut Context<Self>,
     ) {
-        self.call(
+        self.call_past_close(
             cx,
             move |backend| ryn_view::reader::bookmarks::remove_bookmarks(backend, request),
-            move |view, removed, _| {
+            move |view, removed, cx| {
                 let gone = removed.gone.is_ok();
                 view.model.apply_remove_bookmarks(removed);
                 if gone && row.is_none() {
@@ -125,7 +133,9 @@ impl ReaderView {
                     view.panels.focus_bookmark = true;
                     view.panels.bookmark_removed = true;
                 }
+                cx.notify();
             },
+            |removed| not_stored(removed.gone),
         );
     }
 

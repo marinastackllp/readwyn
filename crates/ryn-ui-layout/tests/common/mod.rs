@@ -285,6 +285,7 @@ pub struct Fake {
     pub waiting_notes: Shared<WaitingNote>,
     pub waiting_notes_fail: Arc<Mutex<bool>>,
     pub waiting_notes_come_first: Arc<Mutex<bool>>,
+    pub bookmarks_and_words_fail: Arc<Mutex<bool>>,
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
     pub page_calls: Arc<Mutex<HashMap<u32, u32>>>,
     pub stats: Option<ReadingStats>,
@@ -464,6 +465,7 @@ impl Fake {
             waiting_notes: Shared::default(),
             waiting_notes_fail: Arc::default(),
             waiting_notes_come_first: Arc::default(),
+            bookmarks_and_words_fail: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
             stats_fail: Arc::new(Mutex::new(false)),
@@ -532,6 +534,13 @@ impl Fake {
     fn saves(&self) -> ApiResult<()> {
         if *self.saves_fail.lock().unwrap() {
             return Err(ApiError::other("The disk is full."));
+        }
+        Ok(())
+    }
+
+    fn stores_bookmark_or_word(&self) -> ApiResult<()> {
+        if *self.bookmarks_and_words_fail.lock().unwrap() {
+            return Err(ApiError::other("The other computer is offline."));
         }
         Ok(())
     }
@@ -1537,7 +1546,26 @@ impl ryn_api::PartialBackend for Fake {
         words.total = words.total.saturating_sub(gone);
         Ok(words)
     }
+    fn add_bookmark(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        position: &ReadingPosition,
+    ) -> ApiResult<Bookmark> {
+        self.stores_bookmark_or_word()?;
+        Ok(Bookmark {
+            id: format!("{}:{}", position.chapter, position.offset),
+            position: position.clone(),
+            title: None,
+            text: String::new(),
+            created: Timestamp::now(),
+        })
+    }
+    fn remove_bookmark(&self, _: &LibraryId, _: BookId, _: &str) -> ApiResult<()> {
+        self.stores_bookmark_or_word()
+    }
     fn remove_words(&self, terms: &[String]) -> ApiResult<()> {
+        self.stores_bookmark_or_word()?;
         self.removed_words
             .lock()
             .unwrap()
@@ -1545,7 +1573,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn save_word(&self, _: &str, _: &LibraryId, _: BookId) -> ApiResult<()> {
-        Ok(())
+        self.stores_bookmark_or_word()
     }
     fn book_voice(&self, _: &LibraryId, _: BookId) -> ApiResult<BookVoice> {
         let on_book_voice = self.on_book_voice.lock().unwrap().take();

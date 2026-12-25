@@ -8,7 +8,7 @@ use ryn_view::reader::bookmarks::RemoveBookmarks;
 use super::*;
 use crate::fit::fit_text;
 use crate::picture::{self, Fit, PictureFile};
-use crate::reader::bookmarks::{date_text, mark_button, no_bookmarks, page_ribbon};
+use crate::reader::bookmarks::{date_text, mark_button, no_bookmarks, not_stored, page_ribbon};
 use crate::reader::contents::side_panel;
 use crate::ui::{Kind, Size};
 
@@ -45,10 +45,16 @@ impl ComicView {
         match self.state.begin_toggle_bookmark() {
             None => {}
             Some(BookmarkToggle::Remove(request)) => self.remove_bookmarks(request, cx),
-            Some(BookmarkToggle::Add(request)) => self.call(
+            Some(BookmarkToggle::Add(request)) => background::run_past_close(
+                &self.backend,
                 cx,
                 move |backend| ryn_view::comic::actions::add_bookmark(backend, &request),
-                |view, made, _| view.state.apply_add_bookmark(made),
+                |_| true,
+                |view, made, cx| {
+                    view.state.apply_add_bookmark(made);
+                    cx.notify();
+                },
+                not_stored,
             ),
         }
     }
@@ -60,10 +66,16 @@ impl ComicView {
     }
 
     fn remove_bookmarks(&mut self, request: RemoveBookmarks, cx: &mut Context<Self>) {
-        self.call(
+        background::run_past_close(
+            &self.backend,
             cx,
             move |backend| ryn_view::comic::actions::remove_bookmarks(backend, request),
-            |view, removed, _| view.state.apply_remove_bookmarks(removed),
+            |_| true,
+            |view, removed, cx| {
+                view.state.apply_remove_bookmarks(removed);
+                cx.notify();
+            },
+            |removed| not_stored(removed.gone),
         );
     }
 
