@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::time::Duration;
 
 use ryn_api::{ApiResult, Backend, Job, JobId, JobKind, LibraryId, LibraryInfo, WaitingNote};
@@ -123,8 +124,13 @@ impl ViewState {
 }
 
 fn lost_alert(lost: &[WaitingNote]) -> (String, String) {
-    let reviews = lost.iter().filter(|text| text.highlight.is_none()).count();
-    let notes = lost.len() - reviews;
+    // The reader and the book page can each hold a text for one highlight.
+    let places: HashSet<_> = lost
+        .iter()
+        .map(|text| (&text.library, text.book, &text.highlight))
+        .collect();
+    let reviews = places.iter().filter(|place| place.2.is_none()).count();
+    let notes = places.len() - reviews;
     if reviews == 0 {
         (
             text!("window-quit-lost-notes-title", count = notes),

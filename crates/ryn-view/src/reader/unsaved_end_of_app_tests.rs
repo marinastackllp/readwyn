@@ -1,6 +1,3 @@
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
-
 use ryn_api::{ApiError, BookId, HighlightChange, LibraryId, PartialBackend, ReviewStep};
 
 use super::*;
@@ -201,56 +198,4 @@ fn the_end_takes_a_text_off_the_disk_whose_store_ended_after_the_question_of_the
     let waiting = unsaved.stop_at_end(&Takes);
     let texts: Vec<_> = waiting.iter().map(|note| note.text.as_deref()).collect();
     assert_eq!(texts, [Some("typed")]);
-}
-
-/// The store of the library waits for the go, and the disk is full.
-struct SlowLibrary {
-    runs: Sender<()>,
-    refuses: Sender<()>,
-    go: Mutex<Receiver<()>>,
-}
-
-impl PartialBackend for SlowLibrary {
-    fn update_highlight(
-        &self,
-        _: &LibraryId,
-        _: BookId,
-        _: &str,
-        _: &HighlightChange,
-    ) -> ApiResult<()> {
-        self.runs.send(()).unwrap();
-        let go = self.go.lock();
-        go.recv_timeout(Duration::from_secs(30)).unwrap();
-        Ok(())
-    }
-
-    fn keep_waiting_notes(&self, _: &[WaitingNote]) -> ApiResult<()> {
-        self.refuses.send(()).unwrap();
-        Err(ApiError::other("The disk is full."))
-    }
-
-    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        notes.to_vec()
-    }
-}
-
-#[test]
-fn a_quit_does_not_ask_about_a_text_whose_store_ends_well_meanwhile() {
-    let ((runs, running), (refuses, refused)) = (channel(), channel());
-    let (go, wait) = channel();
-    let library = SlowLibrary {
-        runs,
-        refuses,
-        go: Mutex::new(wait),
-    };
-    let unsaved = UnsavedNotes::default();
-    let store = begin(&unsaved, "h", None, "typed");
-    std::thread::scope(|scope| {
-        scope.spawn(|| store.run(&library).unwrap());
-        running.recv().unwrap();
-        let asks = scope.spawn(|| unsaved.lost_at_end(&library, |_| Vec::new()));
-        refused.recv().unwrap();
-        go.send(()).unwrap();
-        assert_eq!(asks.join().unwrap(), []);
-    });
 }

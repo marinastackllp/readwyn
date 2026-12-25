@@ -135,16 +135,16 @@ fn a_quit_asks_about_the_import_of_this_mac_while_another_mac_shows() {
     assert!(text.ends_with("stay in “Calibre Library”."), "{text}");
 }
 
-fn lost(notes: usize, reviews: usize) -> Vec<WaitingNote> {
-    let text = |highlight: Option<String>| WaitingNote {
+fn lost(notes: u64, reviews: u64) -> Vec<WaitingNote> {
+    let text = |book: u64, highlight: Option<String>| WaitingNote {
         library: LibraryId("home".into()),
-        book: BookId(1),
+        book: BookId(book),
         highlight,
         text: Some("typed".into()),
         replaces: Vec::new(),
     };
-    let notes = (0..notes).map(|n| text(Some(format!("h{n}"))));
-    notes.chain((0..reviews).map(|_| text(None))).collect()
+    let notes = (0..notes).map(|n| text(1, Some(format!("h{n}"))));
+    notes.chain((0..reviews).map(|n| text(n, None))).collect()
 }
 
 #[test]
@@ -171,6 +171,14 @@ fn the_alert_names_the_typed_texts_that_the_quit_loses() {
         state.cancel_quit();
         assert_eq!(state.quit_alert(), None);
     }
+}
+
+#[test]
+fn the_texts_of_the_reader_and_of_the_book_page_for_one_highlight_are_one_lost_note() {
+    let mut state = state_with(Vec::new());
+    state.ask_about_lost([lost(1, 0), lost(1, 0)].concat());
+    let (title, _) = state.quit_alert().expect("the alert shows");
+    assert_eq!(title, "Your note is not saved.");
 }
 
 struct AppJobs {
