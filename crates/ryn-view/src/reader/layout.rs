@@ -3413,23 +3413,6 @@ pub fn offset_near(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option
 }
 
 pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
-    joined_range(pages, range, |before, after| {
-        !matches!(
-            (before.text.chars().next_back(), after.text.chars().next()),
-            (Some(before), Some(after)) if ryn_text::line_break::breaks_beside_cjk(before, after)
-        )
-    })
-}
-
-pub fn unspaced_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
-    joined_range(pages, range, |_, _| true)
-}
-
-fn joined_range(
-    pages: &[&Page],
-    range: Range<u32>,
-    one_word: impl Fn(&Fragment, &Fragment) -> bool,
-) -> Range<u32> {
     let mut fragments: Vec<&Fragment> = pages
         .iter()
         .flat_map(|p| &p.lines)
@@ -3437,7 +3420,11 @@ fn joined_range(
         .collect();
     fragments.sort_by_key(|f| f.start);
     let joins = |before: &Fragment, after: &Fragment| {
-        before.end() == after.start && one_word(before, after)
+        before.end() == after.start
+            && !matches!(
+                (before.text.chars().next_back(), after.text.chars().next()),
+                (Some(before), Some(after)) if ryn_text::line_break::breaks_beside_cjk(before, after)
+            )
     };
     let holding = |offset: u32| {
         fragments
@@ -3463,8 +3450,7 @@ fn joined_range(
     start..end.max(start)
 }
 
-pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
-    use unicode_segmentation::UnicodeSegmentation;
+fn chars_in(pages: &[&Page], range: &Range<u32>) -> Vec<(u32, char)> {
     let mut chars: Vec<(u32, char)> = pages
         .iter()
         .flat_map(|p| &p.lines)
@@ -3473,6 +3459,26 @@ pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
         .filter(|(at, _)| range.contains(at))
         .collect();
     chars.sort_by_key(|(at, _)| *at);
+    chars
+}
+
+/// The letter with its marks at `offset`, if its script has no spaces between the words.
+pub fn unspaced_letter(pages: &[&Page], offset: u32) -> Option<Range<u32>> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let chars = chars_in(pages, &word_range(pages, offset..offset.saturating_add(1)));
+    let text: String = chars.iter().map(|(_, c)| c).collect();
+    let mut chars = chars.into_iter();
+    text.graphemes(true).find_map(|letter| {
+        let own: Vec<(u32, char)> = chars.by_ref().take(letter.chars().count()).collect();
+        let (&(start, first), &(end, _)) = (own.first()?, own.last()?);
+        ((start..=end).contains(&offset) && ryn_text::line_break::breaks_between_characters(first))
+            .then(|| start..end.saturating_add(1))
+    })
+}
+
+pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let chars = chars_in(pages, &range);
     let first = chars.iter().position(|(_, c)| c.is_alphanumeric());
     let last = chars.iter().rposition(|(_, c)| c.is_alphanumeric());
     let (Some(first), Some(last)) = (first, last) else {

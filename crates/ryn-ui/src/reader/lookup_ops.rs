@@ -13,13 +13,14 @@ impl ReaderView {
         let kept = self
             .model
             .kept_selection(offset, self.pointer.press.is_some());
+        let keeps = kept.is_some();
         self.close_popovers(cx);
         let chapter = self.text_chapter();
         let target = self
             .model
             .menu_target(chapter, offset, kept, |r| self.model.bare_word(chapter, r));
         self.model.marks.select_menu_target(&target);
-        self.open_menu(offset, at, target, cx);
+        self.open_menu(offset, at, target, keeps, cx);
     }
 
     fn open_menu(
@@ -27,6 +28,7 @@ impl ReaderView {
         offset: u32,
         at: (f32, f32),
         target: MenuTarget,
+        keeps: bool,
         cx: &mut Context<Self>,
     ) {
         let serial = self.pointer.press_serial;
@@ -44,8 +46,7 @@ impl ReaderView {
                 if view.pointer.press_serial != serial || view.pointer.press.is_some() {
                     return;
                 }
-                let menu =
-                    actions::WordMenu::from_reply(found, context, target, view.model.doc.private);
+                let menu = view.model.word_menu(found, context, target, keeps);
                 view.popovers.lookup_measure = Rc::default();
                 view.popovers.word_menu = Some(WordMenu::new(menu, at));
             },

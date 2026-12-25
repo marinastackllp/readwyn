@@ -135,6 +135,18 @@ impl WordMenu {
         marked_range(&self.target, &self.ranges)
     }
 
+    fn dictionary_word(&self) -> Option<Range<u32>> {
+        let at = self.context.position as usize;
+        let pointed = self.context.paragraph.chars().nth(at)?;
+        let offset = self.context.offsets.get(at)?;
+        let found = self.lookup.readings.last()?.entry.is_some();
+        self.ranges.last().cloned().filter(|word| {
+            found
+                && word.contains(offset)
+                && ryn_text::line_break::breaks_between_characters(pointed)
+        })
+    }
+
     /// `None` is a hairline.
     pub fn items(&self) -> Vec<Option<MenuItem>> {
         shown_menu_items(&self.target, self.lookup.readings.len(), self.private)
@@ -553,6 +565,26 @@ impl ReaderModel {
             },
             (None, None) => MenuTarget::Selection(word(offset..offset + 1)),
         }
+    }
+
+    /// Japanese and Chinese have no spaces between the words, so only the dictionary knows the word
+    /// under the pointer. `kept` is true if the menu acts on a selection of the user.
+    pub fn word_menu(
+        &mut self,
+        found: Option<Lookup>,
+        context: LookupContext,
+        target: MenuTarget,
+        kept: bool,
+    ) -> WordMenu {
+        let mut menu = WordMenu::from_reply(found, context, target, self.doc.private);
+        if !kept
+            && matches!(menu.target, MenuTarget::Selection(_))
+            && let Some(word) = menu.dictionary_word()
+        {
+            self.marks.selection = Some(word.clone());
+            menu.target = MenuTarget::Selection(word);
+        }
+        menu
     }
 
     pub fn saved_word_request(&self) -> Option<SavedWordRequest> {

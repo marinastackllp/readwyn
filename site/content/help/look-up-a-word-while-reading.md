@@ -16,7 +16,7 @@ Look up a word when you do not know it. The entry opens over the page. On Window
 ## Other ways to look up
 
 - Select one to four words of one paragraph with a drag. In the bar over the selection, click the "Look up" button ("Look up · or hold a word").
-- Right-click the word (on a Mac, also Control-click). The menu starts with one "Look up" item for each reading, the phrase first: "Look up “gave up”", then "Look up “gave”".
+- Right-click the word (on a Mac, also Control-click). The menu starts with one "Look up" item for each reading, the phrase first: "Look up “gave up”", then "Look up “gave”". In Japanese and Chinese, the menu takes the word that the dictionary finds there, or the one character if it finds none.
 - With the keyboard, select the word with Shift and the arrow keys. Then open the menu of the selection: ⌃Return or ⇧F10 on a Mac, Shift+F10 on Windows and Linux.
 
 If you move the mouse while you hold, Readwyn selects text instead, and the bar of the selection opens.
