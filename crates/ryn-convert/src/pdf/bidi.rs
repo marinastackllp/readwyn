@@ -343,9 +343,8 @@ fn opens(bracket: char) -> bool {
     matches!(bracket, '(' | '[' | '{' | '<' | '«' | '‹')
 }
 
-/// In right-to-left text, the glyph ")" opens a bracket. Most PDFs give the text of the glyph, and
-/// some give the bracket that it means. The space beside each bracket shows which: above 0, the
-/// text has more brackets that are correct.
+/// In right-to-left text, the glyph ")" opens a bracket. Most PDFs give the glyph, and some the
+/// bracket that it means: above 0, the spaces beside the brackets show the second kind.
 fn correct_brackets(glyphs: &[Glyph]) -> i64 {
     let is_space = |i: Option<usize>| i.and_then(|i| glyphs.get(i)).is_none_or(Glyph::is_space);
     let brackets = glyphs.iter().enumerate().filter(|(_, g)| !g.left_to_right);
@@ -462,9 +461,8 @@ fn reorder_cell(glyphs: &mut [Glyph], mirrored: bool) {
     }
 }
 
-/// `lines`: all lines of a page. Each piece gets the place that a piece of a left-to-right line
-/// has, for the steps that measure indents and gaps. `mirrored`: see
-/// [`ryn_formats::pdf::Frame::mirrored`].
+/// Each piece gets the place that a piece of a left-to-right line has, for the steps that measure
+/// indents and gaps.
 pub fn reorder(lines: &mut [Line], mirrored: bool) {
     let mut correct = 0;
     let mut right_to_left: Vec<Vec<usize>> = vec![Vec::new(); lines.len()];
