@@ -342,6 +342,81 @@ fn a_cmyk_jpeg_shows_full_ink_as_black() {
     assert_eq!(shown(paper), 255);
 }
 
+fn masked_jpeg(entries: &str, jpeg: &[u8], mask: &str) -> (PdfImage, u64) {
+    let hex: String = jpeg.iter().map(|b| format!("{b:02X}")).collect();
+    let source = format!(
+        "%PDF-1.4\n1 0 obj << /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 {entries} \
+         /Filter [/ASCIIHexDecode /DCTDecode] /Length {} >>\nstream\n{hex}\nendstream endobj\n\
+         2 0 obj << /Subtype /Image /Height 8 {mask} /Length 8 >>\nstream\n\
+         \u{f}\u{f}\u{f}\u{f}\u{f}\u{f}\u{f}\u{f}\nendstream endobj",
+        hex.len()
+    );
+    let doc = Document::load(source.as_bytes()).unwrap();
+    let Object::Stream(stream) = doc.object(1) else {
+        panic!("a stream");
+    };
+    let mut spent = 0;
+    (doc.image(stream, &mut spent).unwrap(), spent)
+}
+
+#[test]
+fn the_mask_of_a_jpeg_hides_its_pixels() {
+    let soft = "/Width 8 /BitsPerComponent 1 /ColorSpace /DeviceGray";
+    let stencil = "/Width 8 /ImageMask true";
+    let gray = "/ColorSpace /DeviceGray";
+    let ink = "/ColorSpace /DeviceCMYK /Decode [1 0 1 0 1 0 1 0]";
+    let pixels = |channels: u8, row: &[u8]| PdfImage::Pixels {
+        width: 8,
+        height: 8,
+        channels,
+        data: row.repeat(8),
+    };
+    let half = |colour: &[u8], left: u8| {
+        let pixel = |alpha: u8| [colour, &[alpha]].concat();
+        [pixel(left).repeat(4), pixel(255 - left).repeat(4)].concat()
+    };
+    let (one, four) = (jpeg_of_full_samples(1), jpeg_of_full_samples(4));
+    assert_eq!(
+        masked_jpeg(&format!("{gray} /SMask 2 0 R"), &one, soft).0,
+        pixels(2, &half(&[255], 0))
+    );
+    assert_eq!(
+        masked_jpeg(&format!("{gray} /Mask 2 0 R"), &one, stencil).0,
+        pixels(2, &half(&[255], 255))
+    );
+    assert_eq!(
+        masked_jpeg(&format!("{ink} /SMask 2 0 R"), &four, soft).0,
+        pixels(4, &half(&[255; 3], 0))
+    );
+    assert_eq!(
+        masked_jpeg(&format!("{gray} /Mask [250 255]"), &one, soft).0,
+        pixels(2, &[255, 0].repeat(8))
+    );
+}
+
+#[test]
+fn a_jpeg_with_a_mask_that_does_not_decode_stays_as_it_is() {
+    let jpeg = jpeg_of_full_samples(1);
+    let gray = "/ColorSpace /DeviceGray /SMask 2 0 R";
+    let broken = "/Width 8 /BitsPerComponent 1 /ColorSpace /DeviceGray /Filter /JBIG2Decode";
+    let cases = [
+        (jpeg.as_slice(), "/Width 4 /BitsPerComponent 1"),
+        (jpeg.as_slice(), broken),
+        (&jpeg[..20], "/Width 8 /BitsPerComponent 1"),
+    ];
+    for (jpeg, mask) in cases {
+        let (image, spent) = masked_jpeg(gray, jpeg, mask);
+        assert!(
+            matches!(&image, PdfImage::Jpeg { data, .. } if data == jpeg),
+            "{mask}: {image:?}"
+        );
+        if mask == broken {
+            let (_, without_mask) = masked_jpeg("/ColorSpace /DeviceGray", jpeg, mask);
+            assert_eq!(spent, without_mask);
+        }
+    }
+}
+
 #[test]
 fn a_fax_image_shows_the_colours_of_its_space() {
     let row = |entries: &str| {

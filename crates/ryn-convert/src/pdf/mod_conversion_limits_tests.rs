@@ -433,7 +433,14 @@ fn an_image_that_loses_its_mask_gets_a_note() {
     assert_eq!(notes(""), []);
     assert_eq!(notes("/Mask 6 0 R"), []);
     assert_eq!(notes("/Mask [0 1]"), []);
-    for mask in ["/Mask 7 0 R", "/Mask 8 0 R", "/SMask 7 0 R"] {
+    assert_eq!(notes("/Filter /DCTDecode"), []);
+    for mask in [
+        "/Mask 7 0 R",
+        "/Mask 8 0 R",
+        "/SMask 7 0 R",
+        "/Filter /DCTDecode /SMask 7 0 R",
+        "/Filter /DCTDecode /Mask 6 0 R",
+    ] {
         assert_eq!(
             notes(mask),
             [ConversionNote::ImageMaskLeftOut { page: 1 }],

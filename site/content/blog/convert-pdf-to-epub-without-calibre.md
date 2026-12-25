@@ -83,7 +83,7 @@ The converter:
 - keeps italic, bold, superscripts and subscripts;
 - finds headings from their size, their weight and the PDF's outline, and builds the table of contents from the outline, or from the headings if there's no outline;
 - turns rows of text set more than two ems apart into a table, but keeps a contents or index line that ends in a page number as a paragraph;
-- keeps every JPEG byte for byte and every other image with the same pixels, apart from JPEG 2000 and JBIG2 images, which are left out while the rest of the book converts.
+- keeps an ordinary JPEG byte for byte and every other image with the same pixels, apart from JPEG 2000 and JBIG2 images, which are left out while the rest of the book converts. A JPEG with a transparency mask, such as a cut-out photo, becomes a PNG so that its background stays transparent.
 
 A scan with no text layer doesn't convert, because there's no OCR. The book then keeps the PDF alone, and its book screen shows “Open” instead of “Read”, which hands the PDF to its default app.
 

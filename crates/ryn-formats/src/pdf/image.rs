@@ -486,6 +486,8 @@ impl Document {
         } else {
             color_space(self, key(self, dict, b"ColorSpace", b"CS"), 0, spent)
         };
+        let mut kept_jpeg = false;
+        let mut alpha = None;
         // Each limit applies while the filters run: a few bytes can inflate to hundreds of
         // megabytes.
         let filtered = match self.image_filter(&stream.dict)? {
@@ -501,19 +503,32 @@ impl Document {
                             data.len()
                         )));
                     }
-                    let copied = stencil
-                        || !space.is_valid()
-                        || jpeg_file_shows_its_colours(self, dict, &space);
-                    let decoded = if copied {
+                    let readable = !stencil && space.is_valid();
+                    kept_jpeg = !readable || jpeg_file_shows_its_colours(self, dict, &space);
+                    let size = (width, height);
+                    let mask = self
+                        .mask(dict, size)
+                        .filter(|_| kept_jpeg && readable && allow_mask);
+                    // The samples count in the budget of the images, so a mask that does not decode
+                    // must not cost them.
+                    let masked = mask.is_some_and(|mask| {
+                        alpha = self.mask_alpha(&mask, size, spent);
+                        alpha.is_some() || matches!(mask, Mask::ColorKey(_))
+                    });
+                    let decoded = if kept_jpeg && !masked {
                         None
                     } else {
                         *spent = spent.saturating_add(pixels * space.components() as u64);
-                        let decoded = jpeg_samples(&data, pixels + DATA_MARGIN)
-                            // Not UI text: an error of the reader of the file format, for developers.
-                            .ok_or_else(|| {
-                                FormatError::Malformed("a JPEG image does not decode".into())
-                            })?;
-                        Some(decoded).filter(|jpeg| jpeg.components == space.components())
+                        let decoded = jpeg_samples(&data, pixels + DATA_MARGIN);
+                        if decoded.is_none() && !kept_jpeg {
+                            return Err(FormatError::Malformed(
+                                // Not UI text: an error of the reader of the file format, for developers.
+                                "a JPEG image does not decode".into(),
+                            ));
+                        }
+                        decoded
+                            .filter(|jpeg| jpeg.components == space.components())
+                            .filter(|jpeg| !kept_jpeg || (jpeg.width, jpeg.height) == size)
                     };
                     let Some(jpeg) = decoded else {
                         let cmyk = matches!(space, ColorSpace::Cmyk);
@@ -633,12 +648,9 @@ impl Document {
                 data: out,
             });
         }
-        let mut alpha = match &mask {
-            Some(Mask::ColorKey(key)) => {
-                self.color_key_alpha(key, &samples.data, components, bits, raw)
-            }
-            _ => None,
-        };
+        if let Some(Mask::ColorKey(key)) = &mask {
+            alpha = self.color_key_alpha(key, &samples.data, components, bits, raw);
+        }
         if !raw {
             apply_decode(self, dict, &mut samples, components);
         }
@@ -677,9 +689,11 @@ impl Document {
             }
         };
         let mut channels: u8 = if gray { 1 } else { 3 };
-        if let Some(Mask::Soft(stream) | Mask::Stencil(stream)) = mask {
-            let soft = matches!(mask, Some(Mask::Soft(_)));
-            alpha = self.mask_alpha(stream, soft, (width, height), spent);
+        if alpha.is_none() {
+            alpha = mask.and_then(|mask| self.mask_alpha(&mask, (width, height), spent));
+        }
+        if alpha.is_none() && kept_jpeg {
+            return self.decode_image(dict, stream, false, spent);
         }
         if let Some(alpha) = alpha {
             let n = usize::from(channels);
@@ -721,11 +735,15 @@ impl Document {
 
     fn mask_alpha(
         &self,
-        mask: &Stream,
-        soft: bool,
+        mask: &Mask<'_>,
         size: (usize, usize),
         spent: &mut u64,
     ) -> Option<Vec<u8>> {
+        let (mask, soft) = match mask {
+            Mask::Soft(mask) => (mask, true),
+            Mask::Stencil(mask) => (mask, false),
+            Mask::ColorKey(_) => return None,
+        };
         match self.decode_image(&mask.dict, mask, false, spent).ok()? {
             PdfImage::Pixels {
                 width,
@@ -784,9 +802,8 @@ impl Document {
 
     pub(super) fn lost_mask(&self, dict: &Dict, image: &PdfImage) -> bool {
         let opaque = match image {
-            PdfImage::Jpeg { .. } => false,
             PdfImage::Pixels { channels, .. } => channels % 2 == 1,
-            PdfImage::Indexed { .. } => true,
+            PdfImage::Jpeg { .. } | PdfImage::Indexed { .. } => true,
         };
         opaque
             && (matches!(self.get(dict, b"SMask"), Some(Object::Stream(_)))
