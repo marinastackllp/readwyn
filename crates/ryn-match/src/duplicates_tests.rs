@@ -121,6 +121,18 @@ fn a_comic_matches_only_by_series_number_and_volume() {
 }
 
 #[test]
+fn a_book_with_a_comic_and_a_text_makes_no_group_with_a_text() {
+    let mut texts = [1, 2, 3].map(|id| row(id, "Persepolis", "Marjane Satrapi"));
+    for r in &mut texts {
+        r.identifiers.insert("isbn".into(), "9780375714573".into());
+    }
+    texts[2].formats = vec![Format::Epub, Format::Cbz];
+    let groups = groups(&texts, &NotDuplicateMarks::default());
+    let books: Vec<_> = groups.into_iter().map(|group| group.books).collect();
+    assert_eq!(books, [[BookId(1), BookId(2)]]);
+}
+
+#[test]
 fn two_books_with_a_placeholder_isbn_are_no_duplicates() {
     for isbn in ["0000000000", "0000000000000"] {
         let mut a = row(1, "Dune", "Frank Herbert");

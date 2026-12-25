@@ -167,15 +167,14 @@ impl EditForm {
 
     pub fn voice_menu(&self) -> VoiceMenu {
         let current = self.values.voice.as_deref();
-        let system = self
-            .values
-            .language
-            .as_deref()
-            .map(ryn_api::voice::language_tag)
-            .unwrap_or_else(|| ryn_api::voice::DEFAULT_LANGUAGE_TAG.to_owned());
-        let accent = match (&self.voice_auto, self.language_changed()) {
+        let system = match (&self.voice_auto, self.language_changed()) {
             (Some(tag), false) => tag.clone(),
-            _ => system.clone(),
+            _ => self
+                .values
+                .language
+                .as_deref()
+                .map(ryn_api::voice::language_tag)
+                .unwrap_or_else(|| ryn_api::voice::DEFAULT_LANGUAGE_TAG.to_owned()),
         };
         let automatic = self.automatic_voice();
         let language = self.language_label();
@@ -215,8 +214,8 @@ impl EditForm {
             automatic_chosen: current.is_none(),
             groups,
             system_chosen: current.is_some_and(|tag| !ryn_api::listen::is_voice_id(tag)),
+            system_line: ryn_text::text!("edit-voice-system-line", accent = voice_name(&system)),
             system,
-            system_line: ryn_text::text!("edit-voice-system-line", accent = voice_name(&accent)),
         }
     }
 }

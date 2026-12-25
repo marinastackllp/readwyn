@@ -18,7 +18,7 @@ My Words is your list of words to learn. Save a word when you look it up, and fi
 
 - Readwyn saves the word as the page has it ("forlornness", not "forlorn"), with its book and the date.
 - Readwyn keeps no meanings. It looks each word up again when it shows it, so a new dictionary gives new entries.
-- A word is saved once. Capital letters do not count, and the book does not count: in another book, the button of a saved word also says "In My Words".
+- A word is saved once. Capital letters do not count, and the book does not count: in another book, the button of a saved word also says "In My Words". If you use the libraries of another computer and that computer is offline, the button can say "Save to My Words" for a saved word, and a second save changes nothing.
 - If a phrase and its word both have an entry, each tab of the lookup has its own button.
 - On Windows and Linux, you can save a word before the download of Open English WordNet. Its entry shows in My Words when the dictionary is ready.
 - Private reading has no "Save to My Words".

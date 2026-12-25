@@ -15,6 +15,8 @@ listen-picker-title = Stimmen für { $language }
 listen-picker-note = Bücher auf { $language } verwenden die Stimme mit dem Häkchen. Ein Buch kann unter „Details bearbeiten“ eine eigene Stimme haben.
 listen-picker-note-book = Bücher auf { $language } verwenden die Stimme mit dem Häkchen, auch „{ $title }“. Ein Buch kann unter „Details bearbeiten“ eine eigene Stimme haben.
 listen-picker-note-own-voice = Bücher auf { $language } verwenden die Stimme mit dem Häkchen. „{ $title }“ hat eine eigene Stimme, { $voice }: Ändere sie im Stimmenmenü der Wiedergabeleiste.
+listen-picker-voice-reads = „{ $title }“ wird gerade von { $voice } vorgelesen.
+listen-picker-narration-plays = „{ $title }“ wird mit der eigenen Vertonung wiedergegeben.
 listen-natural-note = { $size } · fügt auch { $languages } hinzu
 listen-standard-note = { $sizes } pro Stimme
 listen-prepares-ahead = { $system ->
@@ -25,7 +27,7 @@ listen-speak-note = { $system ->
     [mac] Bücher werden auf diesem Mac vorgelesen, ohne Netzwerk.
    *[other] Bücher werden auf diesem Computer vorgelesen, ohne Netzwerk.
 }
-listen-words-note = Nachgeschlagene Wörter verwenden ebenfalls diese Stimmen. Ohne eine davon verwenden sie die Systemstimme.
+listen-words-note = Nachgeschlagene Wörter verwenden ebenfalls diese Stimmen. Ohne eine davon verwenden sie die Systemstimme. Ein deutsches Wort oder eine kurze Wendung verwendet immer die Systemstimme.
 
 listen-chapter-left-under-minute = Weniger als 1 Min. im Kapitel übrig
 listen-chapter-left-hours = { $hours } Std. { $minutes } Min. im Kapitel übrig

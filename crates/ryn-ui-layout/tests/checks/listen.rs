@@ -28,6 +28,7 @@ fn voice(id: &str, name: &str, accent: &str, quality: VoiceQuality, ready: bool)
         },
         ready,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 
@@ -93,7 +94,7 @@ fn picker(cx: &mut TestAppContext, over_reader: bool) -> &mut VisualTestContext 
         if over_reader {
             sheet.over_reader(ryn_view::listen::picker::PickerBook {
                 title: "Middlemarch".into(),
-                own_voice: None,
+                ..Default::default()
             })
         } else {
             sheet
@@ -286,6 +287,7 @@ fn british_voice(id: &str, name: &str, accent: &str) -> VoiceOption {
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 
@@ -456,6 +458,7 @@ fn british_voice_of(
         },
         ready,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 

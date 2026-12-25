@@ -15,6 +15,15 @@ impl LibraryWindow {
             cx,
             ryn_view::library::actions::reload_libraries,
             |view, reply, cx| {
+                let reply = match reply {
+                    Ok(reply) => reply,
+                    Err(why) => {
+                        view.state.apply_connection_unread(why);
+                        view.message_shown(cx);
+                        cx.notify();
+                        return;
+                    }
+                };
                 let connection = view.state.apply_connection(reply.connection);
                 if connection.changed {
                     crate::shared::publish(
@@ -49,6 +58,7 @@ impl LibraryWindow {
     }
 
     fn run_library_loads(&mut self, loads: state::LibraryLoads, cx: &mut Context<Self>) {
+        self.follow_search(cx);
         if loads.device_contents {
             self.load_device_contents(cx);
         }
@@ -216,7 +226,7 @@ impl LibraryWindow {
         if self.library3d.is_some() {
             self.leave_library_3d(cx);
         }
-        if open {
+        if open && self.state.health.review.is_none() {
             self.focus.focus_window = true;
         }
     }
@@ -268,13 +278,13 @@ impl LibraryWindow {
     }
 
     pub fn choose_sort(&mut self, key: SortKey, cx: &mut Context<Self>) {
-        self.state.library.choose_sort(key);
+        self.state.choose_sort(key);
         self.refresh(cx);
     }
 
     pub fn sort_by(&mut self, key: SortKey, cx: &mut Context<Self>) {
         self.close_menu(cx);
-        self.state.library.sort_by(key);
+        self.state.sort_by(key);
         self.refresh(cx);
     }
 

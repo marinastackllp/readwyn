@@ -20,8 +20,8 @@ fn the_list_has_each_command_of_the_menus_with_its_key() {
     assert_eq!(larger.label(), crate::keys::label("⌥⌘="));
     let smaller = find(&groups, "View", "Larger Text › Smaller").expect("Smaller");
     assert_eq!(smaller.label(), crate::keys::label("⌥⌘−"));
-    let bigger = find(&groups, "View", "Bigger Text in Books").expect("Bigger Text");
-    assert_eq!(bigger.label(), crate::keys::label("⌘="));
+    let zoom_in = find(&groups, "View", "Zoom In").expect("Zoom In");
+    assert_eq!(zoom_in.label(), crate::keys::label("⌘="));
     let settings = find(&groups, "Readwyn", "Settings…").expect("Settings");
     assert_eq!(settings.label(), crate::keys::label("⌘,"));
     let back = find(&groups, "Go", "Back").expect("Back");

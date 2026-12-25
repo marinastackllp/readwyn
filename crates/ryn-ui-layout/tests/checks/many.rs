@@ -172,6 +172,7 @@ fn a_reading_mac_sees_no_edit_and_no_remove_in_the_bar() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     }));
     assert!(reading + 100. < admin, "{reading} and {admin}");
     assert!(admin_opens);

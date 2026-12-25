@@ -3,6 +3,7 @@ use crate::common;
 use common::*;
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 use ryn_api::*;
+use ryn_view::state::Layout;
 
 fn hover(vcx: &mut VisualTestContext, name: &'static str) {
     let at = bounds(vcx, name).center();
@@ -58,4 +59,29 @@ fn the_cover_under_the_pointer_rises_3_px_with_a_ring() {
         "{risen:?} beside {other:?}"
     );
     assert_rings_round(vcx, "tile-cover 2");
+}
+
+#[test]
+fn a_new_book_in_the_list_has_the_accent_ring_round_its_cover() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(&mut cx, two_books(), Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.set_layout(Layout::List, cx));
+    settle(vcx);
+    assert!(vcx.debug_bounds("cover-ring").is_none());
+    update(&view, vcx, |v, _, cx| {
+        v.state
+            .show_added(vec![BookId(2)], "Added 1 book to Home library.".into());
+        v.refresh(cx);
+    });
+    settle(vcx);
+    let ring = bounds(vcx, "cover-ring");
+    let gap = bounds(vcx, "cover-ring-gap");
+    assert_eq!(f(ring.size.width), 30. + 2. * 4., "{ring:?}");
+    assert_eq!(f(gap.size.width), 30. + 2. * 2., "{gap:?}");
+    let title = bounds(vcx, "list-title 2");
+    assert!(
+        ring.top() < title.center().y && title.center().y < ring.bottom(),
+        "{ring:?} beside {title:?}"
+    );
+    assert!(ring.right() < title.left(), "{ring:?} beside {title:?}");
 }

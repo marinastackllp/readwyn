@@ -98,10 +98,6 @@ library-search-line = 在書名、作者和系列中，{ $count ->
    *[other] 有 { $shown } 本書符合
 }「{ $query }」
 library-search-name-line = { $books } · 只顯示這些書籍
-library-search-none-tab = { $line }，在{ $tab }標籤頁中。{ $all ->
-    [0] 全部標籤頁中也沒有符合的書籍。
-   *[other] 全部標籤頁中有 { $shown } 本書符合。
-}
 library-search-spoken = { $words }，第 { $place } 項結果，共 { $count } 項
 library-search-spoken-keys-book = { $result }。上下方向鍵可在結果之間移動，按 Return 鍵會打開書籍頁面
 library-search-spoken-keys-name = { $result }。上下方向鍵可在結果之間移動，按 Return 鍵只會顯示這些書籍
@@ -248,6 +244,15 @@ library-details-ended = 詳細資訊搜尋已結束。
 
 library-unreachable = 無法連線到 { $name }。
 library-unreachable-text = 可離線使用的書籍仍可打開。{ $name } 恢復連線後，你的進度和螢光標記會傳送到該裝置。{ -brand-name } 每 30 秒會重試一次。
+library-connection-unread = { -brand-name } 無法打開你的書庫
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } 在此之前不會更改任何內容。你也可以使用這台 Mac 上的書庫。
+   *[other] { -brand-name } 在此之前不會更改任何內容。你也可以使用這台電腦上的書庫。
+}
+library-connection-unread-here = { $system ->
+    [mac] 使用這台 Mac 上的書庫
+   *[other] 使用這台電腦上的書庫
+}
 library-sync-needs = 同步需要 { $name }
 library-sending-to = 正在傳送到 { $name }
 library-sending = 離線時的 { $count ->

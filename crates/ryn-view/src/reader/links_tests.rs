@@ -13,6 +13,7 @@ fn config() -> LayoutConfig {
         font_size: 10.0,
         line_spacing: 1.5,
         hyphenate: false,
+        scroll: false,
     }
 }
 
@@ -22,6 +23,7 @@ fn target(chapter: u32, offset: u32, footnote: Option<&str>) -> LinkTarget {
         offset,
         footnote: footnote.map(str::to_owned),
         web: None,
+        ..LinkTarget::default()
     }
 }
 

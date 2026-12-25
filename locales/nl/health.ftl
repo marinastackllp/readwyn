@@ -111,6 +111,22 @@ health-fetch-blocked-elsewhere = { $kind ->
     [covers] De bibliotheek ‘{ $library }’ zoekt betere omslagen. Er loopt één zoekopdracht tegelijk: wacht tot die klaar is.
    *[details] De bibliotheek ‘{ $library }’ haalt ontbrekende gegevens op. Er loopt één zoekopdracht tegelijk: wacht tot die klaar is.
 }
+health-fetch-replace-title = { $kind ->
+    [covers] Omslagen vervangen die je niet hebt gecontroleerd?
+   *[details] Gegevens vervangen die je niet hebt gecontroleerd?
+}
+health-fetch-replace-text = { $kind ->
+    [covers] { $count ->
+        [one] De laatste zoekopdracht vond 1 betere omslag die nog niet in de bibliotheek staat. Als je opnieuw zoekt, kun je hem niet meer controleren.
+       *[other] De laatste zoekopdracht vond { $shown } betere omslagen die nog niet in de bibliotheek staan. Als je opnieuw zoekt, kun je ze niet meer controleren.
+    }
+   *[details] { $count ->
+        [one] De laatste zoekopdracht vond 1 ontbrekend gegeven dat nog niet in de bibliotheek staat. Als je opnieuw zoekt, kun je het niet meer controleren.
+       *[other] De laatste zoekopdracht vond { $shown } ontbrekende gegevens die nog niet in de bibliotheek staan. Als je opnieuw zoekt, kun je ze niet meer controleren.
+    }
+}
+health-fetch-replace-search = Zoek opnieuw
+health-fetch-replace-cancel = Annuleer
 health-fetch-search-details-stopped-error = De zoekopdracht naar gegevens is gestopt voordat hij klaar was. Start de zoekopdracht opnieuw.
 health-fetch-starting-search-covers = Zoekopdracht naar omslagen wordt gestart
 health-fetch-starting-search-details = Zoekopdracht naar gegevens wordt gestart
@@ -221,6 +237,10 @@ health-rules-review-title = { $count ->
 health-rules-others-in = { $count ->
     [one] 1 ander boek is toegevoegd. { $each }
    *[other] { $count } andere boeken zijn toegevoegd. { $each }
+}
+health-rules-review-library = { $count ->
+    [one] Dit bestand is voor { $library }.
+   *[other] Deze bestanden zijn voor { $library }.
 }
 health-rules-review-summary = { $adds } toe te voegen · { $skips } over te slaan
 health-rules-add-files = { $count ->

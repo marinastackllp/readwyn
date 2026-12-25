@@ -88,6 +88,7 @@ fn option_kind(command: Option<&Command>, option: &Opt) -> Kind {
     let group = command.map_or("", |c| c.path[0]);
     match (option.name, option.value.unwrap_or_default()) {
         (_, "ID" | "KEEP") => Kind::Book,
+        (_, "on|off") => Kind::Static(&["on", "off"]),
         ("--library" | "--into", _) => Kind::Library,
         ("--shelf", _) => Kind::Shelf,
         ("--smart-shelf", _) => Kind::SmartShelf,
@@ -119,7 +120,6 @@ fn option_kind(command: Option<&Command>, option: &Opt) -> Kind {
             "genre",
             "pages",
         ]),
-        ("--skip-finished" | "--kepub" | "--merge", _) => Kind::Static(&["on", "off"]),
         _ => Kind::Nothing,
     }
 }

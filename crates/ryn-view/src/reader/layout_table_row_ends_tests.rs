@@ -21,6 +21,7 @@ fn a_table_row_with_a_line_at_an_infinite_top_ends() {
         font_size: 19.0,
         line_spacing: 1.5,
         hyphenate: false,
+        scroll: false,
     };
     let mut pager = Pager::new(config, &RenderChapter::default());
     let lines = vec![line(0.0, f32::INFINITY), line(f32::INFINITY, f32::INFINITY)];

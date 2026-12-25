@@ -106,7 +106,40 @@ fn a_formula_with_named_references_has_their_characters() {
 
 fn note_of(note: &str, steps: usize) -> Option<String> {
     let html = format!("<aside epub:type=\"footnote\" id=\"n\"><p>{note}</p></aside>");
-    ChapterText::parse_for_reading(&html).note_within("n", None, &mut { steps })
+    let note = ChapterText::parse_for_reading(&html).note_within("n", None, &mut { steps })?;
+    Some(note.text)
+}
+
+#[test]
+fn a_note_names_the_place_of_each_formula_in_its_words() {
+    let squared = "<math><msup><mi>x</mi><mn>2</mn></msup></math>";
+    let half = "<math display=\"block\"><mfrac><mn>1</mn><mn>2</mn></mfrac></math>";
+    let shown = |inside: &str| {
+        let html = format!("<aside id=\"n\"><p> {inside}</p></aside>");
+        let note = ChapterText::parse_for_reading(&html)
+            .note_within("n", None, &mut { NOTE_STEPS })
+            .unwrap();
+        let words: Vec<char> = note.text.chars().collect();
+        let formulas: Vec<(String, bool)> = note
+            .formulas
+            .iter()
+            .map(|f| {
+                assert!(ryn_api::math::parse(&f.mathml).is_ok());
+                let place = f.start as usize..f.end as usize;
+                (words[place].iter().collect(), f.block)
+            })
+            .collect();
+        (note.text, formulas)
+    };
+    let (text, formulas) = shown(&format!("É{squared}is {half}."));
+    assert_eq!(text, "É x squared is one half.");
+    let expected = [("x squared", false), ("one half", true)];
+    assert_eq!(formulas, expected.map(|(w, b)| (w.to_owned(), b)));
+
+    let long = "word ".repeat(MAX_NOTE / 5 - 1);
+    let (text, formulas) = shown(&format!("{squared} {long}{half}"));
+    assert!(text.ends_with('…'));
+    assert_eq!(formulas, [("x squared".to_owned(), false)]);
 }
 
 #[test]

@@ -131,6 +131,7 @@ fn the_title_of_a_month_writes_the_year_first_in_chinese() {
         average_rating: None,
         rated_books: 0,
         review_years: Vec::new(),
+        finished_libraries: Vec::new(),
     };
     assert_eq!(range_title(&stats), "2026\u{2060}年\u{2060}5\u{2060}月");
 }

@@ -104,6 +104,8 @@ settings-libraries-finish-connecting = Voltooi verbinding
 settings-libraries-not-connected = Niet verbonden
 settings-libraries-connect = Verbind…
 settings-libraries-needs-developer-key = Ontwikkelaarssleutel nodig
+settings-libraries-sign-in-unreadable = { -brand-name } kan de bewaarde aanmelding niet lezen. Verbind opnieuw.
+settings-libraries-key-unreadable = { -brand-name } kan de bewaarde ontwikkelaarssleutel niet lezen. Voeg de sleutel opnieuw toe.
 settings-libraries-add-key = Voeg sleutel toe…
 settings-libraries-developer-key = Ontwikkelaarssleutel…
 
@@ -303,6 +305,11 @@ settings-devices-deny = Weiger
 settings-devices-allow = Sta toe
 settings-devices-no-device-paired-yet = Er is nog geen apparaat gekoppeld.
 settings-devices-pair-a-device = Koppel apparaat…
+settings-devices-guests-can-see = Gasten kunnen zien
+settings-devices-guests-status = Status
+settings-devices-guests-progress = Voortgang en laatst gelezen
+settings-devices-guests-rating = Beoordeling
+settings-devices-guests-note = Voor elk apparaat met toegang ‘Gast’. Je recensies, markeringen en leestijd blijven verborgen.
 settings-devices-remove = Haal weg…
 settings-devices-copy = Kopieer
 settings-devices-mac-listens-itself-only-choose = { $system ->
@@ -456,6 +463,7 @@ settings-state-remove-all = Haal alles weg
 settings-state-remove-materials-3d-library = Materialen van de 3D-bibliotheek weghalen?
 settings-state-delete-library = Verwijder bibliotheek
 settings-state-delete-empty-library = De bibliotheek heeft geen boeken. Dit kan niet ongedaan worden gemaakt.
+settings-state-delete-unread-library = { -brand-name } kan deze bibliotheek niet lezen. Er kunnen boeken in staan, en die verdwijnen definitief op elk apparaat. Dit kan niet ongedaan worden gemaakt.
 settings-state-delete-only-library = De enige bibliotheek kan niet worden verwijderd. Maak eerst een andere bibliotheek aan.
 settings-state-delete-wait-for-job = Wacht tot de taak van deze bibliotheek klaar is.
 settings-state-this-mac = { $system ->
@@ -614,6 +622,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } maakt een nieuwe sleutel voor deze Mac. Elk gekoppeld apparaat weigert deze Mac dan: kies op elk apparaat ‘Vergeet’ en koppel opnieuw. De leesapps blijven. { -brand-name } bewaart de oude sleutel onder een nieuwe naam.
    *[other] { -brand-name } maakt een nieuwe sleutel voor deze computer. Elk gekoppeld apparaat weigert deze computer dan: kies op elk apparaat ‘Vergeet’ en koppel opnieuw. De leesapps blijven. { -brand-name } bewaart de oude sleutel onder een nieuwe naam.
 }
+settings-state-reset-paired-devices-title = De lijst met gekoppelde apparaten resetten?
+settings-state-reset-paired-devices = { -brand-name } vergeet de gekoppelde apparaten: koppel elk apparaat opnieuw. De instellingen van de server en de leesapps blijven. { -brand-name } bewaart het oude bestand onder een nieuwe naam in dezelfde map.
+settings-state-reset-reader-apps-title = De lijst met leesapps resetten?
+settings-state-reset-reader-apps = { -brand-name } vergeet de leesapps: voeg elke app opnieuw toe en gebruik in de app de nieuwe gebruikersnaam en het nieuwe wachtwoord. De gekoppelde apparaten blijven. { -brand-name } bewaart het oude bestand onder een nieuwe naam in dezelfde map.
 settings-state-reset-folder-access-title = De toegang tot je mappen resetten?
 settings-state-reset-folder-access = { -brand-name } vergeet de mappen, de calibre-bibliotheken en de e-⁠readers die je hebt toegestaan. Selecteer ze elk opnieuw als { -brand-name } erom vraagt. { -brand-name } bewaart het oude bestand onder een nieuwe naam in dezelfde map.
 settings-state-delete-library-title = ‘{ $name }’ verwijderen?

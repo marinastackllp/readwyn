@@ -424,7 +424,8 @@ impl LibraryState {
     }
 
     pub fn chosen_status_tab(&self) -> Option<&'static str> {
-        let status = self.query.filter.status?;
+        let filter = &self.query.filter;
+        let status = filter.status.filter(|_| filter.text.is_none())?;
         status_tabs()
             .into_iter()
             .find(|(_, s)| *s == Some(status))
@@ -948,8 +949,19 @@ impl ViewState {
         crate::library::empty_books_text(self.library.loaded, self.sync.only_on_device, search_line)
     }
 
+    pub fn apply_connection_unread(&mut self, why: String) {
+        if self.library.libraries.is_empty() {
+            self.server.connection_unread = Some(why);
+        } else {
+            self.notices.error(why);
+        }
+    }
+
     pub fn apply_connection(&mut self, connection: Connection) -> ConnectionLoaded {
-        let mut loaded = ConnectionLoaded::default();
+        let mut loaded = ConnectionLoaded {
+            changed: self.server.connection_unread.take().is_some(),
+            ..ConnectionLoaded::default()
+        };
         if connection != self.server.connection {
             self.stats.kept.clear();
             let before = std::mem::replace(&mut self.server.connection, connection);
@@ -964,6 +976,7 @@ impl ViewState {
             };
         }
         self.server.connection_seen = true;
+        self.drop_hidden_status_filter();
         self.end_only_offline();
         loaded
     }
@@ -1000,7 +1013,7 @@ impl ViewState {
             notebook_books: true,
             convert: changed,
             health: self.screen == Screen::Health,
-            words: self.screen == Screen::Notebook && self.notebook.view == NotebookView::Words,
+            words: self.screen == Screen::Notebook && self.notebook_view() == NotebookView::Words,
             open_urls: true,
         }
     }

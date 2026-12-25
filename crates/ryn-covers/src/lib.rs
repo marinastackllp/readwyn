@@ -6,7 +6,7 @@
 mod chosen;
 mod covers;
 
-pub use chosen::checked_image;
+pub use chosen::{checked_image, image_within, picture_within};
 
 pub use covers::{
     BOOK, GRID, KnownThumbs, MAX_COVER_FILE, ThumbBox, add_thumbnails, checked_thumbnail,

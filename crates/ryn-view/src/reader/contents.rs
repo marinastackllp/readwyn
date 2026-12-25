@@ -278,7 +278,7 @@ impl ReaderModel {
         self.doc.file.is_none() && self.highlight_target().is_some()
     }
 
-    fn highlight_place(&self, annotation: &Annotation) -> Option<(u32, u32)> {
+    pub(super) fn highlight_place(&self, annotation: &Annotation) -> Option<(u32, u32)> {
         if !annotation.shows_in_book() {
             return None;
         }

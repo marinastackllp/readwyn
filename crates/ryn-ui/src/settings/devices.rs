@@ -1,4 +1,4 @@
-use ryn_api::{LinkState, PairedMac};
+use ryn_api::{GuestSees, LinkState, PairedMac};
 use ryn_view::settings::devices as actions;
 use ryn_view::settings::devices::{AnswerFocus, Answered};
 
@@ -143,22 +143,7 @@ impl SettingsWindow {
             body = body.child(ui::sm(t).text_color(c(t.colors.negative)).child(error));
         }
         if let Some(file) = parts.reset {
-            body = body.child(
-                div().flex().child(
-                    small_button(
-                        "reset-damaged-file",
-                        Kind::Danger,
-                        ryn_text::text!("settings-reset"),
-                    )
-                    .build(t)
-                    .debug_selector(|| "reset-damaged-file".into())
-                    .on_click(cx.listener(
-                        move |this, _: &ClickEvent, _, cx| {
-                            this.ask(Confirm::ResetFile { file }, cx)
-                        },
-                    )),
-                ),
-            );
+            body = body.child(self.reset_file_button(t, "reset-damaged-file", file, cx));
         }
         if let Some(warning) = parts.warning {
             body = body.child(network_warning(t, warning));
@@ -204,6 +189,23 @@ impl SettingsWindow {
             );
         }
         body
+    }
+
+    pub(super) fn reset_file_button(
+        &self,
+        t: &Theme,
+        id: &'static str,
+        file: ryn_api::DamagedFile,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        div().flex().child(
+            small_button(id, Kind::Danger, ryn_text::text!("settings-reset"))
+                .build(t)
+                .debug_selector(move || id.into())
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.ask(Confirm::ResetFile { file }, cx)
+                })),
+        )
     }
 
     fn server_switch(
@@ -992,7 +994,7 @@ impl SettingsWindow {
             );
         }
         if rows.is_empty() {
-            if status.enabled {
+            if status.enabled && !status.devices_unread {
                 body = body.child(
                     ui::sm(t)
                         .pt(px(6.))
@@ -1019,8 +1021,64 @@ impl SettingsWindow {
                     })),
                 ),
             );
+            body = body.child(self.guests_can_see(t, status.guest_sees, cx));
         }
         body
+    }
+
+    fn guests_can_see(&self, t: &Theme, sees: GuestSees, cx: &mut Context<Self>) -> Stateful<Div> {
+        type Change = fn(&mut GuestSees, bool);
+        let switches: [(&str, &str, bool, Change); 3] = [
+            (
+                "guests-see-status",
+                ryn_text::text!("settings-devices-guests-status"),
+                sees.status,
+                |sees, on| sees.status = on,
+            ),
+            (
+                "guests-see-progress",
+                ryn_text::text!("settings-devices-guests-progress"),
+                sees.progress,
+                |sees, on| sees.progress = on,
+            ),
+            (
+                "guests-see-rating",
+                ryn_text::text!("settings-devices-guests-rating"),
+                sees.rating,
+                |sees, on| sees.rating = on,
+            ),
+        ];
+        let title = ryn_text::text!("settings-devices-guests-can-see");
+        div()
+            .id("guests-can-see")
+            .debug_selector(|| "guests-can-see".into())
+            .a11y(gpui::A11y::labeled(gpui::Role::Group, title))
+            .mt(px(8.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(div().font_weight(FontWeight(600.)).child(title))
+            .children(switches.map(|(id, name, on, change)| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(
+                        ui::switch(t, id, on)
+                            .a11y(gpui::A11y::labeled(gpui::Role::Switch, name).toggled(on))
+                            .debug_selector(move || id.into())
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.server_call(
+                                    move |backend| {
+                                        actions::set_guest_sees(backend, |sees| change(sees, !on))
+                                    },
+                                    cx,
+                                )
+                            })),
+                    )
+                    .child(name.to_owned())
+            }))
+            .child(ui::sm(t).child(ryn_text::text!("settings-devices-guests-note")))
     }
 
     fn pairing_request_row(

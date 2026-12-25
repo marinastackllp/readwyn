@@ -251,7 +251,7 @@ fn each_new_spine_sends_its_source_and_remove_spine_sends_none() {
         assert!(!form.changed(&Field::Spine));
         assert_eq!(form.edit().unwrap().spine, None);
     }
-    let mut detail = middlemarch();
+    let mut detail = with_a_cover();
     detail.spine = Some(ryn_api::SpineInfo {
         thumb_path: "/spines/1.jpg".into(),
         origin: SpineOrigin::BookFile,
@@ -273,7 +273,7 @@ fn each_new_spine_sends_its_source_and_remove_spine_sends_none() {
 
 #[test]
 fn without_a_stored_spine_remove_spine_undoes_a_new_spine() {
-    let mut form = form();
+    let mut form = EditForm::new(library(), &with_a_cover(), "", None);
     assert_eq!(form.spine_origin(), "Made from the cover");
     assert!(!form.has_spine());
     form.set_spine(Some(NewSpine {
@@ -285,6 +285,37 @@ fn without_a_stored_spine_remove_spine_undoes_a_new_spine() {
     form.set_spine(None);
     assert!(!form.changed(&Field::Spine));
     assert_eq!(form.edit().unwrap().spine, None);
+}
+
+fn with_a_cover() -> BookDetail {
+    let mut detail = middlemarch();
+    detail.row.thumb_path = Some("/thumbs/m.jpg".into());
+    detail
+}
+
+#[test]
+fn the_spine_is_made_from_the_cover_only_while_the_form_has_a_cover() {
+    let mut detail = middlemarch();
+    detail.row.cover_path = None;
+    let mut form = EditForm::new(library(), &detail, "", None);
+    assert_eq!(form.spine_origin(), "No spine image");
+    let cover = CoverImage {
+        bytes: vec![9],
+        extension: "jpg".into(),
+        width: 600,
+        height: 900,
+        origin: ryn_api::CoverOrigin::Chosen,
+        replaces: None,
+    };
+    form.set_cover(Some(cover), None);
+    assert_eq!(form.spine_origin(), "Made from the cover");
+
+    let mut form = EditForm::new(library(), &with_a_cover(), "", None);
+    assert_eq!(form.spine_origin(), "Made from the cover");
+    form.set_cover(None, None);
+    assert_eq!(form.spine_origin(), "No spine image");
+    form.undo(&Field::Cover);
+    assert_eq!(form.spine_origin(), "Made from the cover");
 }
 
 #[test]
@@ -664,6 +695,7 @@ fn speaker(id: &str, name: &str, tag: &str, accent: &str, quality: VoiceQuality)
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 
@@ -771,6 +803,10 @@ fn the_menu_lists_the_ready_voices_by_quality_then_the_system_voice() {
     assert_eq!(names, [("Heart", "American"), ("Fable", "British")]);
     assert_eq!(menu.groups[1].voices.len(), 1);
     assert_eq!(menu.system_line, "Only for looked-up words · English (UK)");
+    assert_eq!(
+        menu.system, "en-GB",
+        "the choice saves the accent of its line"
+    );
     assert!(!menu.system_chosen);
 }
 
@@ -1416,7 +1452,7 @@ fn the_voice_menu_marks_the_choice() {
             .flat_map(|g| &g.voices)
             .all(|v| !v.chosen)
     );
-    assert_eq!(menu.system, ryn_api::voice::language_tag("eng"));
+    assert_eq!(menu.system, "en-GB");
     assert!(!menu.system_chosen);
     form.set_voice(Some("natural-fable".into()));
     let menu = form.voice_menu();

@@ -21,10 +21,12 @@ impl LibraryWindow {
         let current = self.state.screen.sidebar_place();
         let counts = self.state.appearance.counts_in_sidebar;
         let books = counts.then(|| self.library_books()).flatten();
-        let highlights = counts.then(|| self.state.notebook.total()).flatten();
+        let highlights = (counts && self.state.shows_highlights())
+            .then(|| self.state.notebook.total())
+            .flatten();
         let words = counts.then(|| self.notebook_words()).flatten();
         let library_count = books.map(state::grouped);
-        let notebook_count = highlights.map(state::grouped);
+        let notebook_count = highlights.or(words).map(state::grouped);
         let mut nav = div()
             .mt(px(18.))
             .flex()
@@ -1219,14 +1221,14 @@ fn place_a11y(place: Place, count: Option<u64>, on: bool) -> gpui::A11y {
 
 fn notebook_a11y(highlights: Option<u64>, words: Option<u64>, on: bool) -> gpui::A11y {
     let a11y = place_a11y(Place::Notebook, highlights, on);
-    match (highlights, words) {
-        (Some(_), Some(n)) => a11y.label(text!(
+    match words {
+        Some(n) => a11y.label(text!(
             "window-place-notebook-words-spoken",
             notebook = place_spoken(Place::Notebook, highlights),
             count = n,
             shown = state::grouped(n)
         )),
-        _ => a11y,
+        None => a11y,
     }
 }
 
@@ -1305,7 +1307,9 @@ impl LibraryWindow {
             cx.notify();
         }));
         let books = counts.then(|| self.library_books()).flatten();
-        let highlights = counts.then(|| self.state.notebook.total()).flatten();
+        let highlights = (counts && self.state.shows_highlights())
+            .then(|| self.state.notebook.total())
+            .flatten();
         let words = counts.then(|| self.notebook_words()).flatten();
         let mut nav = div()
             .mt(px(6.))

@@ -21,7 +21,7 @@ use ryn_device::DeviceError;
 use ryn_device::database::{ReadConnection, ReadError, SUFFIXES};
 use ryn_parse::clean::{clean_text, clean_value};
 use ryn_parse::cut::{cut_bytes, cut_text};
-use ryn_store::{BlobStore, Event, Store, StoreError};
+use ryn_store::{BlobRef, BlobStore, Event, Store, StoreError};
 use unicode_normalization::UnicodeNormalization as _;
 
 pub const CALIBRE_UUID: &str = "calibre:uuid";
@@ -2019,6 +2019,86 @@ fn book_files(folder: &Path, files: &[(String, String)]) -> Vec<BookFile> {
         .collect()
 }
 
+/// An identifier of one edition, or of the entry of a reading service. Two books with it would share
+/// that entry.
+const TEXT_IDENTIFIERS: [&str; 4] = ["isbn", "goodreads", "openlibrary", "openlibrary_work"];
+
+fn event_of_comic(event: &Event, comic: BookId) -> Option<Event> {
+    let mut event = event.clone();
+    match &mut event {
+        Event::IdentifierSet { scheme, .. } if TEXT_IDENTIFIERS.contains(&scheme.as_str()) => {
+            return None;
+        }
+        Event::FormatAdded { format, .. } if !format.is_comic() => return None,
+        Event::BookAdded { book, .. }
+        | Event::SeriesSet { book, .. }
+        | Event::LanguagesSet { book, .. }
+        | Event::IdentifierSet { book, .. }
+        | Event::DescriptionSet { book, .. }
+        | Event::PublisherSet { book, .. }
+        | Event::PubdateSet { book, .. }
+        | Event::TagsSet { book, .. }
+        | Event::FormatAdded { book, .. }
+        | Event::CoverSet { book, .. }
+        | Event::ShelfAdded { book, .. }
+        | Event::ExtraSet { book, .. } => *book = comic,
+        _ => return None,
+    }
+    Some(event)
+}
+
+pub struct ImportedBook {
+    pub id: BookId,
+    pub originals: Vec<(Format, BlobRef)>,
+}
+
+/// The reading data stays with the text: with a copy, the stats would count each read twice.
+pub fn append_book(
+    store: &mut Store,
+    book: BookId,
+    mut events: Vec<Event>,
+) -> Result<Vec<ImportedBook>, StoreError> {
+    let is_file = |event: &Event, comic: bool| matches!(event, Event::FormatAdded { format, .. } if format.is_comic() == comic);
+    let has = |comic: bool| events.iter().any(|event| is_file(event, comic));
+    let mut ids = vec![book];
+    if has(true) && has(false) {
+        let comic = store.next_book_id()?;
+        let mut of_comic: Vec<Event> = events
+            .iter()
+            .filter_map(|event| event_of_comic(event, comic))
+            .collect();
+        let has_calibre_id =
+            |event: &Event| matches!(event, Event::ExtraSet { key, .. } if key == CALIBRE_ID);
+        if !of_comic.iter().any(has_calibre_id) {
+            of_comic.push(Event::ExtraSet {
+                book: comic,
+                key: CALIBRE_ID.to_owned(),
+                value: Some(book.0.to_string()),
+            });
+        }
+        events.retain(|event| !is_file(event, true));
+        events.extend(of_comic);
+        ids.push(comic);
+    }
+    let books = ids
+        .into_iter()
+        .map(|id| ImportedBook {
+            id,
+            originals: events
+                .iter()
+                .filter_map(|event| match event {
+                    Event::FormatAdded {
+                        book, format, blob, ..
+                    } if *book == id => Some((*format, blob.clone())),
+                    _ => None,
+                })
+                .collect(),
+        })
+        .collect();
+    store.append(events)?;
+    Ok(books)
+}
+
 pub fn import_library(source: &Path, store: &mut Store) -> Result<ImportSummary, ImportError> {
     let library = CalibreLibrary::open(source)?;
     let mut summary = ImportSummary {
@@ -2026,10 +2106,13 @@ pub fn import_library(source: &Path, store: &mut Store) -> Result<ImportSummary,
         warnings: library.warnings().to_vec(),
     };
     let import_time = store.now();
+    if let Some(highest) = library.books().iter().map(|book| book.id).max() {
+        store.reserve_book_ids(highest);
+    }
     for index in 0..library.books().len() {
         let events =
             library.book_events(index, store.blobs(), import_time, &mut summary.warnings)?;
-        store.append(events)?;
+        append_book(store, library.books()[index].id, events)?;
         summary.books += 1;
     }
     Ok(summary)

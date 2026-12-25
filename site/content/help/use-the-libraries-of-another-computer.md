@@ -34,8 +34,9 @@ On a Mac, macOS can ask whether Readwyn may use the local network: allow it.
 
 ## If something goes wrong
 
-Until the window shows the libraries of the other computer, it shows the libraries of this computer, and the tab "Other devices" keeps the server of this computer: "Readwyn server" above "Show libraries from", and "Network", "Paired devices", and "Reader apps" under it.
+Until the pairing works, the window shows the libraries of this computer, and the tab "Other devices" keeps the server of this computer: "Readwyn server" above "Show libraries from", and "Network", "Paired devices", and "Reader apps" under it.
 
+- "Readwyn can’t open your libraries" when Readwyn starts, with "Unlock it, then try again." ("Unlock the Keychain, then try again." on a Mac): the secret store of the system keeps the key of this connection, and it is locked. Unlock it and click "Try again". To read the books of this computer in the meantime, click "Use the libraries on this computer".
 - "Can’t reach" with the address: check that both computers are on the same network and that "Readwyn server" is on there, with your network in "Network".
 - "The code is not right. Check it on" the other computer: type the code again.
 - "… shows no pairing code. Choose Pair a device there first.": make a code on the other computer.

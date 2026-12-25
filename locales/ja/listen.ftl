@@ -15,6 +15,8 @@ listen-picker-title = { $language }の音声
 listen-picker-note = { $language }の本には、チェックの付いた音声が使われます。本ごとの音声は「詳細を編集」で設定できます。
 listen-picker-note-book = { $language }の本には、チェックの付いた音声が使われます。「{ $title }」も同じです。本ごとの音声は「詳細を編集」で設定できます。
 listen-picker-note-own-voice = { $language }の本には、チェックの付いた音声が使われます。「{ $title }」には本ごとの音声{ $voice }が設定されています：プレーヤーの音声メニューで変更してください。
+listen-picker-voice-reads = 現在、「{ $title }」は{ $voice }が読み上げています。
+listen-picker-narration-plays = 「{ $title }」では、本に付属のナレーションが再生されます。
 listen-natural-note = { $size } · { $languages }も追加されます
 listen-standard-note = 音声ごとに{ $sizes }
 listen-prepares-ahead = { $system ->
@@ -25,7 +27,7 @@ listen-speak-note = { $system ->
     [mac] 本はこのMacで読み上げられます。ネットワークは使用しません。
    *[other] 本はこのコンピューターで読み上げられます。ネットワークは使用しません。
 }
-listen-words-note = 調べた単語にもこれらの音声が使われます。音声がない場合は、システムの音声が使われます。
+listen-words-note = 調べた単語にもこれらの音声が使われます。音声がない場合は、システムの音声が使われます。ドイツ語の単語や短い語句には、常にシステムの音声が使われます。
 
 listen-chapter-left-under-minute = 章の残り1分未満
 listen-chapter-left-hours = 章の残り{ $hours }時間{ $minutes }分

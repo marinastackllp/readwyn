@@ -60,6 +60,48 @@ fn an_added_font_shows_as_a_tile_and_a_failed_file_gives_a_message() {
 }
 
 #[test]
+fn the_file_of_a_font_that_the_computer_lacks_fills_the_tile_of_that_font() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut cx = TestAppContext::single();
+    let chapter = chapter(PROSE, 40, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
+    update_reader(&view, vcx, |r, _, cx| {
+        r.toggle_panel(ReaderPanel::Settings, cx)
+    });
+    click(vcx, "reader-customize".into());
+    let georgia = ReaderFont::ALL
+        .iter()
+        .position(|font| *font == ReaderFont::Georgia)
+        .unwrap();
+    let missing = |vcx: &mut VisualTestContext| {
+        let tiles = names_of_role(vcx, Role::RadioButton);
+        let of_georgia = tiles.iter().filter(|name| *name == "Georgia").count();
+        assert_eq!(of_georgia, 1, "one tile: {tiles:?}");
+        description_of(&tree(vcx), Role::RadioButton, "Georgia").contains("Not on this computer")
+    };
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    assert!(missing(vcx));
+
+    update_reader(&view, vcx, |r, _, cx| {
+        r.add_font_files(vec!["/tmp/georgia.ttf".into()], cx)
+    });
+    let state = read_reader(&view, vcx, |r| {
+        let doc = &r.model.doc;
+        (doc.font_error.clone(), doc.settings.font, r.family())
+    });
+    assert_eq!(state, (None, ReaderFont::Georgia, "Georgia"));
+    assert!(!missing(vcx));
+
+    click(vcx, format!("reader-font-remove {georgia}"));
+    assert!(missing(vcx));
+    let font = read_reader(&view, vcx, |r| r.model.doc.settings.font);
+    assert_eq!(font, ReaderFont::Literata, "the font of the style");
+}
+
+#[test]
 fn a_double_click_on_the_remove_of_a_font_removes_only_that_font() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let mut cx = TestAppContext::single();

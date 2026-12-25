@@ -101,11 +101,6 @@ library-search-line = தலைப்புகள், ஆசிரியர்�
    *[other] { $shown } புத்தகங்கள் பொருந்துகின்றன
 }
 library-search-name-line = { $books } · இவற்றை மட்டும் காட்டு
-library-search-none-tab = { $line }, { $tab } தாவலில். { $all ->
-    [0] “அனைத்தும்” தாவலிலும் எந்தப் புத்தகமும் பொருந்தவில்லை.
-    [one] “அனைத்தும்” தாவலில் 1 புத்தகம் பொருந்துகிறது.
-   *[other] “அனைத்தும்” தாவலில் { $shown } புத்தகங்கள் பொருந்துகின்றன.
-}
 library-search-spoken = { $words }, முடிவு { $count }-இல் { $place }
 library-search-spoken-keys-book = { $result }. கீழ், மேல் அம்புக்குறி விசைகள் முடிவுகளுக்கு இடையே நகரும், Return புத்தகப் பக்கத்தைத் திறக்கும்
 library-search-spoken-keys-name = { $result }. கீழ், மேல் அம்புக்குறி விசைகள் முடிவுகளுக்கு இடையே நகரும், Return இந்தப் புத்தகங்களை மட்டும் காட்டும்
@@ -261,6 +256,15 @@ library-details-ended = விவரங்களுக்கான தேடல�
 
 library-unreachable = { $name }-ஐத் தொடர்புகொள்ள முடியவில்லை.
 library-unreachable-text = ஆஃப்லைனில் கிடைக்கும் புத்தகங்கள் இப்போதும் திறக்கும். { $name } மீண்டும் கிடைக்கும்போது உங்கள் முன்னேற்றமும் ஹைலைட்டுகளும் அதற்குச் செல்லும். { -brand-name } ஒவ்வொரு 30 வினாடிக்கும் மீண்டும் முயலும்.
+library-connection-unread = { -brand-name }-ஆல் உங்கள் நூலகங்களைத் திறக்க முடியவில்லை
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } அதுவரை எதையும் மாற்றாது. இந்த Mac-இல் உள்ள நூலகங்களையும் நீங்கள் பயன்படுத்தலாம்.
+   *[other] { -brand-name } அதுவரை எதையும் மாற்றாது. இந்தக் கணினியில் உள்ள நூலகங்களையும் நீங்கள் பயன்படுத்தலாம்.
+}
+library-connection-unread-here = { $system ->
+    [mac] இந்த Mac-இல் உள்ள நூலகங்களைப் பயன்படுத்து
+   *[other] இந்தக் கணினியில் உள்ள நூலகங்களைப் பயன்படுத்து
+}
 library-sync-needs = ஒத்திசைவுக்கு { $name } தேவை
 library-sending-to = { $name }-க்கு அனுப்புகிறது
 library-sending = ஆஃப்லைனில் செய்த { $count ->

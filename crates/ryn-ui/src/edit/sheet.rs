@@ -6,8 +6,8 @@ use ryn_api::{CoverImage, CoverSource, SpineSource};
 use ryn_text::text;
 use ryn_view::edit::actions;
 use ryn_view::edit::{
-    AuthorChoice, AuthorPicked, EditBook, EditForm, Field, NewSpine, SectionItem, identifier_label,
-    identifier_spoken, language_choices,
+    AuthorChoice, AuthorField, AuthorPicked, EditBook, EditForm, Field, NewSpine, SectionItem,
+    identifier_label, identifier_spoken, language_choices,
 };
 
 use super::menus::{named_menu, voice_menu_width};
@@ -27,6 +27,7 @@ mod save;
 mod spine;
 #[path = "sheet_voice.rs"]
 mod voice;
+pub(crate) use names::AuthorMenu;
 use names::{Leaving, Names};
 
 actions!(readwyn_edit, [EditDetails, ChooseCover, PasteCover]);
@@ -1125,7 +1126,12 @@ impl LibraryWindow {
                         .on_mouse_down(MouseButton::Left, move |_, window, _| window.focus(&focus))
                         .child(input.clone())
                         .when(focused, |d| d.child(ui::focus_ring(t, 4.))),
-                );
+                )
+                .when_some_child(form.source(&field).map(|name| {
+                    // Not UI text: a selector of the tests.
+                    let selector = format!("edit-source {scheme}");
+                    ui::source_tag(t, name).debug_selector(move || selector.clone())
+                }));
             ids = ids.child(row);
             if changed && let Some((was, _)) = self.was(t, &field, cx) {
                 ids = ids.child(was.mt(px(2.)).mb(px(4.)));

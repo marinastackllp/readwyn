@@ -1,8 +1,11 @@
-use ryn_api::{AccessRequest, Connection, Level, PairRequest, PairedMac};
+use ryn_api::{Connection, GuestSees, Level, LinkState, PairedMac, Target};
 use serde_json::json;
 
 use crate::commands::Ctx;
+use crate::devices::switch;
 use crate::{CliError, CliResult, Output, PROGRAM, json};
+
+const ASK: &str = "ask";
 
 fn level(text: &str) -> CliResult<Level> {
     text.parse()
@@ -10,7 +13,27 @@ fn level(text: &str) -> CliResult<Level> {
 }
 
 fn connection(connection: &Connection) -> Output {
-    Output::Json(json::value(connection))
+    let mut answer = json::value(connection);
+    let next = next_commands(connection);
+    if !next.is_empty() {
+        answer["next"] = json!(next);
+    }
+    Output::Json(answer)
+}
+
+fn next_commands(connection: &Connection) -> Vec<String> {
+    let Target::AnotherMac { address } = &connection.target else {
+        return Vec::new();
+    };
+    if let Some(server) = &connection.refused_pin {
+        return vec![format!("{PROGRAM} server forget {address} {server} --yes")];
+    }
+    if connection.must_pair() || connection.state == LinkState::Waiting {
+        return ["CODE", ASK]
+            .map(|how| format!("{PROGRAM} pair {address} {how}"))
+            .to_vec();
+    }
+    Vec::new()
 }
 
 pub(crate) fn connect(ctx: &mut Ctx<'_>) -> CliResult<Output> {
@@ -27,17 +50,29 @@ pub(crate) fn connect(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     }
 }
 
+/// The client keeps the server to pair with, and the server whose key it refused, only in its
+/// memory: a command connects again before it answers one of them.
 pub(crate) fn pair(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
-    match ctx.arg(0) {
-        "ask" => Ok(connection(&api.ask_to_pair()?)),
+    let found = api.connect_to(ctx.arg(0))?;
+    let settled = matches!(found.state, LinkState::Connected | LinkState::NoAnswer);
+    if settled || found.refused_pin.is_some() {
+        return Ok(connection(&found));
+    }
+    match ctx.arg(1) {
+        ASK => Ok(connection(&api.ask_to_pair()?)),
         code => Ok(connection(&api.pair_with_code(code)?)),
     }
 }
 
 pub(crate) fn server_forget(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ctx.require_yes("forgetting of the server")?;
-    Ok(connection(&ctx.api()?.forget_server(ctx.arg(0))?))
+    let api = ctx.api()?;
+    let found = api.connect_to(ctx.arg(0))?;
+    if found.refused_pin.is_none() {
+        return Ok(connection(&found));
+    }
+    Ok(connection(&api.forget_server(ctx.arg(1))?))
 }
 
 pub(crate) fn computers(ctx: &mut Ctx<'_>) -> CliResult<Output> {
@@ -48,56 +83,85 @@ pub(crate) fn computers(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
-enum Request {
-    Pair(PairRequest),
-    Access(AccessRequest),
-}
-
-fn request(ctx: &Ctx<'_>, id: &str) -> CliResult<Request> {
-    let macs = ctx.api()?.connected_macs()?;
-    if let Some(found) = macs.requests.into_iter().find(|r| r.id == id) {
-        return Ok(Request::Pair(found));
-    }
-    macs.access_requests
-        .into_iter()
-        .find(|r| r.id == id)
-        .map(Request::Access)
-        .ok_or_else(|| {
-            CliError::not_found(format!(
-                "no request {id}. `{PROGRAM} computers` lists the requests."
-            ))
-        })
-}
-
-fn answer(ctx: &Ctx<'_>, allow: bool) -> CliResult<Output> {
-    let api = ctx.api()?;
-    let wanted = ctx.value("--level").map(level).transpose()?;
-    let id = ctx.arg(0);
-    let level = match request(ctx, id)? {
-        Request::Pair(found) => {
-            let level = wanted.unwrap_or(Level::Reading);
-            api.answer_request(&found.id, found.at, allow, level)?;
-            level
-        }
-        Request::Access(found) => {
-            let level = wanted.unwrap_or(found.level);
-            api.answer_access_request(&found.id, allow, level, found.at)?;
-            level
-        }
-    };
-    let mut answer = json!({ "request": id, "allowed": allow });
-    if allow {
-        answer["level"] = json::value(&level);
-    }
-    Ok(Output::Json(answer))
+fn no_request(id: &str) -> CliError {
+    CliError::not_found(format!(
+        "no request {id}. `{PROGRAM} computers` lists the requests."
+    ))
 }
 
 pub(crate) fn computer_allow(ctx: &mut Ctx<'_>) -> CliResult<Output> {
-    answer(ctx, true)
+    let api = ctx.api()?;
+    let wanted = ctx.value("--level").map(level).transpose()?;
+    let number = ctx.value("--number");
+    let id = ctx.arg(0);
+    let macs = api.connected_macs()?;
+    let pair = macs.requests.iter().find(|r| r.id == id);
+    let access = macs.access_requests.iter().find(|r| r.id == id);
+    // One computer can have a request of each kind.
+    let level = match (pair, access) {
+        (_, Some(found)) if number.is_none() => {
+            let asked = found.level.as_str();
+            let Some(level) = wanted else {
+                return Err(CliError::usage(format!(
+                    "the computer is paired and asks for the level {asked}. To allow it, add \
+                     --level {asked}"
+                )));
+            };
+            if level != found.level {
+                return Err(CliError::usage(format!(
+                    "the computer asks for the level {asked}. To give it another level, run: \
+                     {PROGRAM} computer level {id} {}",
+                    level.as_str()
+                )));
+            }
+            api.answer_access_request(&found.id, true, level, found.at)?;
+            level
+        }
+        (Some(found), _) => {
+            let Some(number) = number else {
+                return Err(CliError::usage(
+                    "the computer is new. Add --number NUMBER, with the 6-digit number that the \
+                     other computer shows",
+                ));
+            };
+            if !found.has_number(number) {
+                return Err(CliError::usage(
+                    "the request has another number. Allow it only if both computers show the \
+                     same number",
+                ));
+            }
+            let level = wanted.unwrap_or(Level::Reading);
+            api.answer_request(&found.id, found.at, true, level)?;
+            level
+        }
+        (None, Some(found)) => {
+            return Err(CliError::usage(format!(
+                "the computer is paired, so its request has no number. To allow it, give only \
+                 --level {}",
+                found.level.as_str()
+            )));
+        }
+        (None, None) => return Err(no_request(id)),
+    };
+    Ok(Output::Json(json!({
+        "request": id,
+        "allowed": true,
+        "level": json::value(&level),
+    })))
 }
 
 pub(crate) fn computer_deny(ctx: &mut Ctx<'_>) -> CliResult<Output> {
-    answer(ctx, false)
+    let api = ctx.api()?;
+    let id = ctx.arg(0);
+    let macs = api.connected_macs()?;
+    if let Some(found) = macs.requests.iter().find(|r| r.id == id) {
+        api.answer_request(&found.id, found.at, false, Level::Reading)?;
+    } else if let Some(found) = macs.access_requests.iter().find(|r| r.id == id) {
+        api.answer_access_request(&found.id, false, found.level, found.at)?;
+    } else {
+        return Err(no_request(id));
+    }
+    Ok(Output::Json(json!({ "request": id, "allowed": false })))
 }
 
 fn paired(ctx: &Ctx<'_>, wanted: &str) -> CliResult<PairedMac> {
@@ -147,6 +211,20 @@ pub(crate) fn computer_level(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(
         json!({ "computer": found.id, "name": found.name, "level": json::value(&level) }),
     ))
+}
+
+pub(crate) fn guests(ctx: &mut Ctx<'_>) -> CliResult<Output> {
+    let api = ctx.api()?;
+    let before = api.server_status()?.guest_sees;
+    let sees = GuestSees {
+        status: switch(ctx, "--status")?.unwrap_or(before.status),
+        progress: switch(ctx, "--progress")?.unwrap_or(before.progress),
+        rating: switch(ctx, "--rating")?.unwrap_or(before.rating),
+    };
+    if sees != before {
+        api.set_guest_sees(sees)?;
+    }
+    Ok(Output::Json(json!({ "guests_see": json::value(&sees) })))
 }
 
 pub(crate) fn computer_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {

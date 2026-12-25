@@ -194,6 +194,9 @@ reader-highlights-none = 还没有高亮
 reader-highlights-empty-line = 请在页面上选择文字，然后选择颜色。
 reader-highlights-empty-private = 私密阅读不创建高亮。
 reader-highlights-none-spoken = 还没有高亮。{ $line }
+reader-highlights-not-in-copy = { $count ->
+   *[other] 此副本中没有你的 { $count } 条高亮
+}
 reader-highlights-not-loaded = 无法加载高亮
 reader-highlights-not-loaded-spoken = 无法加载高亮。{ $reason }
 reader-highlights-try-again = 重试

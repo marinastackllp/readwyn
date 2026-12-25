@@ -9,6 +9,7 @@ fn goodreads(developer_key: DeveloperKeyState, connected: bool) -> ServiceInfo {
         id: "goodreads".to_owned(),
         name: "Goodreads".to_owned(),
         connected,
+        unreadable: false,
         last_synced: None,
         developer_key,
     }

@@ -22,7 +22,7 @@ When Readwyn starts, it opens the first library of the list. To open another lib
 
 ## What a switch closes
 
-A switch closes each sheet and alert of the library before, for example "Edit details" or the review of a sync. If "Edit details" has changes that you did not save, Readwyn asks "Discard 2 changes?" first, and the library stays. Click "Discard changes", then switch again. Readwyn asks the same before you connect to another computer, or disconnect from it, in Settings › Other devices. The Sync screen and the device card then count the changes for the library that is open.
+A switch closes each sheet and alert of the library before, for example "Edit details" or the review of a sync. The [review of "Add books"](@/help/add-a-book-that-you-already-have.md) stays open: it names its library, and its books go there. If "Edit details" has changes that you did not save, Readwyn asks "Discard 2 changes?" first, and the library stays. Click "Discard changes", then switch again. Readwyn asks the same before you connect to another computer, or disconnect from it, in Settings › Other devices. A switch also empties the search field of the library. The Sync screen and the device card then count the changes for the library that is open.
 
 ## A library without books
 

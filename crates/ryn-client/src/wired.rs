@@ -1,11 +1,12 @@
 use ryn_text::text;
 use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use ryn_api::calls::*;
 use ryn_api::*;
-use ryn_protocol::wire::{Call, Standing};
+use ryn_protocol::wire::{Call, MAX_PICTURES, Standing};
 
 use crate::conn::Pool;
 use crate::files::{self, FileCache};
@@ -118,6 +119,56 @@ macro_rules! wired_calls {
             $self_.call(Call::$variant $({ $($arg: ryn_api::call_arg!(send $mode $arg)),+ })?)
         }
     )*};
+}
+
+/// `None`: the picture fits, or the file does not read: the upload gives the error.
+fn smaller_file(path: &Path) -> Option<Vec<u8>> {
+    let file = ryn_api::fs_open::read_no_wait(path).ok()?;
+    let is_picture = |m: fs::Metadata| m.is_file() && m.len() <= ryn_covers::MAX_COVER_FILE;
+    if !file.metadata().is_ok_and(is_picture) {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(ryn_covers::MAX_COVER_FILE)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let small = ryn_covers::picture_within(&bytes, MAX_PICTURES).ok()?;
+    small.map(|image| image.bytes)
+}
+
+fn smaller_pasted(bytes: &[u8], max: usize) -> ApiResult<Vec<u8>> {
+    let small = ryn_covers::picture_within(bytes, max)?;
+    Ok(small.map_or_else(|| bytes.to_vec(), |image| image.bytes))
+}
+
+fn smaller_spine(bytes: &[u8], max: usize) -> ApiResult<Vec<u8>> {
+    smaller_pasted(bytes, max).map_err(|_| ApiError::invalid(text!("core-spine-not-image")))
+}
+
+/// The cover and a pasted spine go in one message.
+fn fit_pictures(edit: &mut BookEdit) -> ApiResult<()> {
+    let cover = edit.cover.as_mut().and_then(Option::as_mut);
+    let spine = match &mut edit.spine {
+        Some(Some(SpineSource::Pasted(bytes))) => Some(bytes),
+        _ => None,
+    };
+    let max = match (&cover, &spine) {
+        (Some(cover), Some(spine)) if cover.bytes.len() + spine.len() > MAX_PICTURES => {
+            MAX_PICTURES / 2
+        }
+        _ => MAX_PICTURES,
+    };
+    if let Some(cover) = cover
+        && cover.bytes.len() > max
+    {
+        *cover = ryn_covers::image_within(cover.clone(), max)?;
+    }
+    if let Some(spine) = spine
+        && spine.len() > max
+    {
+        *spine = smaller_spine(spine, max)?;
+    }
+    Ok(())
 }
 
 impl Wired {
@@ -635,9 +686,10 @@ impl DetailCalls for Wired {
         edit: &BookEdit,
     ) -> ApiResult<EditReport> {
         let mut edit = edit.clone();
-        if let Some(Some(ryn_api::SpineSource::File(path))) = &edit.spine {
-            edit.spine = Some(Some(ryn_api::SpineSource::File(self.upload(path)?)));
+        if let Some(Some(SpineSource::File(path))) = &edit.spine {
+            edit.spine = Some(Some(SpineSource::File(self.upload(path)?)));
         }
+        fit_pictures(&mut edit)?;
         self.call(Call::EditDetails {
             library: library.clone(),
             book,
@@ -652,7 +704,11 @@ impl DetailCalls for Wired {
         source: &CoverSource,
     ) -> ApiResult<CoverImage> {
         let source = match source {
-            CoverSource::File(path) => CoverSource::File(self.upload(path)?),
+            CoverSource::File(path) => match smaller_file(path) {
+                Some(small) => CoverSource::Pasted(small),
+                None => CoverSource::File(self.upload(path)?),
+            },
+            CoverSource::Pasted(bytes) => CoverSource::Pasted(smaller_pasted(bytes, MAX_PICTURES)?),
             other => other.clone(),
         };
         self.call(Call::CoverImage {
@@ -666,10 +722,14 @@ impl DetailCalls for Wired {
         &self,
         library: &LibraryId,
         book: BookId,
-        source: &ryn_api::SpineSource,
+        source: &SpineSource,
     ) -> ApiResult<ryn_api::SpinePreview> {
         let source = match source {
-            ryn_api::SpineSource::File(path) => ryn_api::SpineSource::File(self.upload(path)?),
+            SpineSource::File(path) => match smaller_file(path) {
+                Some(small) => SpineSource::Pasted(small),
+                None => SpineSource::File(self.upload(path)?),
+            },
+            SpineSource::Pasted(bytes) => SpineSource::Pasted(smaller_spine(bytes, MAX_PICTURES)?),
             other => other.clone(),
         };
         self.call(Call::SpineImage {

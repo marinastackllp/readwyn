@@ -322,6 +322,11 @@ impl NoteStore {
 
 impl ReaderModel {
     pub fn save_note(&mut self, text: String) -> Option<NoteStore> {
+        if self.only_restores_an_older_note(&text) {
+            self.marks.made_for_note = None;
+            self.marks.popover = None;
+            return None;
+        }
         self.end_note(|marks| marks.save_note(text))
     }
 
@@ -389,6 +394,7 @@ impl ReaderModel {
         let target = self.highlight_target();
         let popover = self.marks.popover.as_mut()?;
         let kept = target.and_then(|target| self.marks.unsaved.kept(&target, &popover.id));
+        self.marks.kept_text = kept.as_ref().and_then(|kept| kept.note.text.clone());
         let Some((kept, text)) = kept.and_then(|kept| Some((kept.clone(), kept.note.text?))) else {
             return Some(note);
         };
@@ -424,6 +430,23 @@ impl ReaderModel {
             self.marks.made_for_note = Some(id.clone());
         }
         self.begin_note_edit()
+    }
+
+    fn only_restores_an_older_note(&self, text: &str) -> bool {
+        let Some(card) = &self.marks.popover else {
+            return false;
+        };
+        self.marks.kept_text.is_none()
+            && card.note.as_deref().unwrap_or_default() == text
+            && self
+                .chapter_of_highlight(&card.id)
+                .and_then(|chapter| self.pages.placed_highlight(chapter, &card.id))
+                .is_some_and(|placed| placed.note != card.note)
+    }
+
+    pub(super) fn keeps_text(&self, id: &str) -> bool {
+        self.highlight_target()
+            .is_some_and(|target| self.marks.unsaved.kept(&target, id).is_some())
     }
 
     pub fn edited_highlight(&self) -> Option<String> {

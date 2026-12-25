@@ -194,6 +194,7 @@ s.old{color:var(--ink-2);text-decoration-color:var(--ink-2)}
    translation keeps the count of the read books ("6-இல் 5 · படித்தவை: 2"). */
 .tile.stack span.au{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .tile.new .cover{box-shadow:0 0 0 2px var(--win),0 0 0 4px var(--accent),var(--sh-cover)}
+.th.new{box-shadow:0 0 0 2px var(--win),0 0 0 4px var(--accent),var(--sh-cover)}
 .tile.away{opacity:.4}
 .tile .ofl,.tbl .ofl{display:inline-flex;vertical-align:-2px;margin-right:4px;color:var(--accent-ink)}
 /* A book on the connected e-reader: a disc at the bottom right of the cover. A book that is

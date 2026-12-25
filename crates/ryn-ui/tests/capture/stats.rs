@@ -88,6 +88,7 @@ fn base(range: StatsRange, first: Day, last: Day) -> ReadingStats {
         average_rating: None,
         rated_books: 0,
         review_years: vec![2025, 2024, 2023],
+        finished_libraries: Vec::new(),
     }
 }
 

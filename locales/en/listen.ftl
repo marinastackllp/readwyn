@@ -40,11 +40,17 @@ listen-credit-end = .
 listen-picker-title = { $language } voices
 listen-picker-note = { $language } books use the voice with the check. A book can have its own voice in Edit details.
 # The note of the voice picker over the reader ("Voices…"), for a book without a voice of
-# its own: the voice with the check reads it too (design/quire/ReaderVoicePicker.dc.html).
+# its own: the voice with the check reads it too.
 listen-picker-note-book = { $language } books use the voice with the check, “{ $title }” too. A book can have its own voice in Edit details.
 # The note of the voice picker over the reader, for a book with a voice of its own: the
 # check does not change the voice of this book. The voice menu of the player bar does.
 listen-picker-note-own-voice = { $language } books use the voice with the check. “{ $title }” has its own voice, { $voice }: change it in the voice menu of the player.
+# A sentence after listen-picker-note, over the reader: another voice than the voice with
+# the check reads the open book now (design/quire/ReaderVoicePickerOtherVoice.dc.html).
+listen-picker-voice-reads = { $voice } reads “{ $title }” now.
+# A sentence after listen-picker-note, over the reader: the open book plays its recorded
+# narration, not a voice (design/quire/ReaderVoicePickerNarration.dc.html).
+listen-picker-narration-plays = “{ $title }” plays its own narration.
 # The note of the group Natural of the picker: its size, and the other languages that its
 # download adds.
 listen-natural-note = { $size } · also adds { $languages }
@@ -62,7 +68,7 @@ listen-speak-note = { $system ->
    *[other] Books are read aloud on this computer, with no network.
 }
 # The note on looked-up words under the list.
-listen-words-note = Looked-up words use these voices too. Without one, they use the system voice.
+listen-words-note = Looked-up words use these voices too. Without one, they use the system voice. A German word or short phrase always uses the system voice.
 
 ## The player bar and the offer of the reader (design/quire/ReaderListening.dc.html,
 ## design/quire/ReaderListenOffer.dc.html).

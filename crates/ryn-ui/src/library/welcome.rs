@@ -26,34 +26,7 @@ impl LibraryWindow {
             .library
             .spoken_place()
             .unwrap_or_else(|| ryn_view::format::books_line(Some(0), false));
-        let tile = div()
-            .size(px(52.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(13.))
-            .bg(c(colors.accent))
-            // The mark is 53 of its 64 units high: 34 px draws it 28 px high.
-            .child(icon(Icon::Mark, 34., c(colors.on_accent)));
-        let head = div()
-            .flex()
-            .flex_col()
-            .gap(px(14.))
-            .child(tile)
-            .child(
-                div()
-                    .face(crate::theme::TITLE_FACE, 30., 600.)
-                    .line_height(px(36.))
-                    .child(text!("library-welcome")),
-            )
-            .child(
-                div()
-                    .text_size(px(15.))
-                    .line_height(px(23.))
-                    .text_color(c(colors.ink_2))
-                    .child(text!("library-welcome-lead")),
-            );
+        let head = head(t, text!("library-welcome"), text!("library-welcome-lead"));
         let mut ways = div().flex().flex_col().gap(px(10.));
         if admin {
             ways = ways
@@ -148,6 +121,54 @@ impl LibraryWindow {
                     .child(text!("library-welcome-drop")),
             );
         }
+        self.welcome_page(t, column)
+    }
+
+    pub(crate) fn render_connection_unread(
+        &self,
+        t: &Theme,
+        why: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let title = text!("library-connection-unread");
+        let try_again = ui::button("connection-try-again", Kind::Primary)
+            .label(text!("library-try-again"))
+            .build(t)
+            .debug_selector(|| "connection-try-again".into())
+            .track_focus(&self.focus.welcome)
+            .a11y(
+                gpui::A11y::labeled(gpui::Role::Button, text!("library-try-again"))
+                    .description(why.to_owned()),
+            )
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.try_again(cx)));
+        let here = ui::button("connection-use-here", Kind::Normal)
+            .label(text!("library-connection-unread-here"))
+            .build(t)
+            .debug_selector(|| "connection-use-here".into())
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.use_this_mac(cx)));
+        let column = div()
+            .debug_selector(|| "connection-unread".into())
+            .a11y(gpui::A11y::labeled(gpui::Role::Group, title))
+            .w(px(COLUMN))
+            .max_w_full()
+            .flex()
+            .flex_col()
+            .gap(px(28.))
+            .child(
+                head(t, title, why).child(ui::sm(t).child(text!("library-connection-unread-text"))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(10.))
+                    .child(try_again)
+                    .child(here),
+            );
+        self.welcome_page(t, column)
+    }
+
+    fn welcome_page(&self, t: &Theme, column: Div) -> AnyElement {
         self.page(t)
             .child(self.empty_toolbar(t))
             .child(
@@ -187,6 +208,38 @@ impl LibraryWindow {
         let sources = self.state.import_sources();
         sources.into_iter().enumerate().map(way_of).collect()
     }
+}
+
+fn head(t: &Theme, title: &str, lead: &str) -> Div {
+    let colors = &t.colors;
+    let tile = div()
+        .size(px(52.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(13.))
+        .bg(c(colors.accent))
+        // The mark is 53 of its 64 units high: 34 px draws it 28 px high.
+        .child(icon(Icon::Mark, 34., c(colors.on_accent)));
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(tile)
+        .child(
+            div()
+                .face(crate::theme::TITLE_FACE, 30., 600.)
+                .line_height(px(36.))
+                .child(title.to_owned()),
+        )
+        .child(
+            div()
+                .text_size(px(15.))
+                .line_height(px(23.))
+                .text_color(c(colors.ink_2))
+                .child(lead.to_owned()),
+        )
 }
 
 fn way(

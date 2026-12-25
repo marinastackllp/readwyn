@@ -205,6 +205,23 @@ fn the_card_of_each_library_counts_only_its_own_books() {
 }
 
 #[test]
+fn the_stats_name_each_library_with_a_finished_book() {
+    let (env, _clock, home) = env("2026-10-22T09:00:00Z");
+    let copy = env.core.import_calibre(None).unwrap().library.id;
+    for (library, book) in [(&home, PIRANESI), (&copy, PIRANESI), (&copy, BookId(4))] {
+        env.core
+            .set_status(library, book, Some(ReadingStatus::Read))
+            .unwrap();
+    }
+    let libraries = |scope: StatsScope| {
+        let query = query(scope, StatsRange::Month);
+        env.core.reading_stats(&query).unwrap().finished_libraries
+    };
+    assert_eq!(libraries(StatsScope::All), [copy, home.clone()]);
+    assert_eq!(libraries(StatsScope::Library(home.clone())), [home]);
+}
+
+#[test]
 fn all_libraries_list_the_years_of_one_library() {
     let (env, clock, home) = env("2025-06-01T12:00:00Z");
     let other = env.core.import_calibre(None).unwrap().library.id;

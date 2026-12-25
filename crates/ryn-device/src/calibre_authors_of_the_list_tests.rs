@@ -7,6 +7,7 @@ fn library(id: u64, author: &str) -> LibraryBook {
         authors: vec![author.into()],
         device_path: None,
         calibre_uuid: None,
+        comic: false,
     }
 }
 

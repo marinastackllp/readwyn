@@ -104,6 +104,8 @@ settings-libraries-finish-connecting = Finish connecting
 settings-libraries-not-connected = Not connected
 settings-libraries-connect = Connect…
 settings-libraries-needs-developer-key = Needs a developer key
+settings-libraries-sign-in-unreadable = { -brand-name } can’t read the stored sign-in. Connect again.
+settings-libraries-key-unreadable = { -brand-name } can’t read the stored developer key. Add the key again.
 settings-libraries-add-key = Add key…
 settings-libraries-developer-key = Developer key…
 
@@ -303,6 +305,11 @@ settings-devices-deny = Deny
 settings-devices-allow = Allow
 settings-devices-no-device-paired-yet = No device is paired yet.
 settings-devices-pair-a-device = Pair a device…
+settings-devices-guests-can-see = Guests can see
+settings-devices-guests-status = Status
+settings-devices-guests-progress = Progress and last read
+settings-devices-guests-rating = Rating
+settings-devices-guests-note = For every device with Guest access. Your reviews, highlights and reading time stay hidden.
 settings-devices-remove = Remove…
 settings-devices-copy = Copy
 settings-devices-mac-listens-itself-only-choose = { $system ->
@@ -456,6 +463,7 @@ settings-state-remove-all = Remove all
 settings-state-remove-materials-3d-library = Remove the materials of the 3D library?
 settings-state-delete-library = Delete library
 settings-state-delete-empty-library = It has no books. You can’t undo this.
+settings-state-delete-unread-library = { -brand-name } can’t read this library. It may hold books, and they go for good on every device. You can’t undo this.
 settings-state-delete-only-library = The only library can’t be deleted. Create another library first.
 settings-state-delete-wait-for-job = Wait until the job of this library ends.
 settings-state-this-mac = { $system ->
@@ -614,6 +622,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } makes a new key for this Mac. Each paired device then refuses this Mac: on each one, choose Forget and pair again. The reader apps stay. { -brand-name } keeps the old key under a new name.
    *[other] { -brand-name } makes a new key for this computer. Each paired device then refuses this computer: on each one, choose Forget and pair again. The reader apps stay. { -brand-name } keeps the old key under a new name.
 }
+settings-state-reset-paired-devices-title = Reset the list of the paired devices?
+settings-state-reset-paired-devices = { -brand-name } forgets the paired devices: pair each one again. The settings of the server and the reader apps stay. { -brand-name } keeps the old file under a new name in the same folder.
+settings-state-reset-reader-apps-title = Reset the list of the reader apps?
+settings-state-reset-reader-apps = { -brand-name } forgets the reader apps: add each one again, and use its new user name and password in the app. The paired devices stay. { -brand-name } keeps the old file under a new name in the same folder.
 settings-state-reset-folder-access-title = Reset the access to your folders?
 settings-state-reset-folder-access = { -brand-name } forgets the folders, the calibre libraries, and the e-readers that you allowed. Select each one again when { -brand-name } asks for it. { -brand-name } keeps the old file under a new name in the same folder.
 settings-state-delete-library-title = Delete “{ $name }”?

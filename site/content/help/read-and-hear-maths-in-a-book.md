@@ -18,7 +18,7 @@ Readwyn draws the formulas of a book in the page: fractions, roots, sums and int
 ## How a formula behaves
 
 - A formula in a line sits on the line, and the line grows to hold it. A formula on its own lines is centred.
-- A formula that is wider than the page gets smaller, so that it fits.
+- A formula that is wider than the page gets smaller, so that it fits. In the view Pages, a formula that is taller than the page does the same.
 - A formula that Readwyn cannot read shows as plain text.
 - If the publisher gave a description of a formula, Listen and the screen reader speak that description.
 - A formula counts as one piece of text. A selection, a highlight, or a match of Find that touches a formula takes all of it.

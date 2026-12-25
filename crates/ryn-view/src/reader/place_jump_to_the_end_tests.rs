@@ -326,6 +326,7 @@ fn key(font_size: f32) -> LayoutKey {
             word: 0.0,
         },
         fonts: 0,
+        scroll: false,
     }
 }
 

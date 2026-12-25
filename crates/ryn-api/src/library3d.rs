@@ -288,14 +288,6 @@ pub struct Library3dBook {
     pub spine_ratio: Option<f32>,
 }
 
-impl Library3dBook {
-    pub fn without_reading(mut self) -> Library3dBook {
-        self.status = None;
-        self.percent_read = None;
-        self
-    }
-}
-
 pub const SPINE_IMAGE_WIDTH: u32 = 64;
 pub const SPINE_IMAGE_HEIGHT: u32 = 512;
 

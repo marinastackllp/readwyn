@@ -74,7 +74,7 @@ impl Library3dView {
         self.materials_step(step, cx);
     }
 
-    fn decline_materials(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn decline_materials(&mut self, cx: &mut Context<Self>) {
         self.screen.decline_materials();
         self.say_waiting_card();
         cx.notify();

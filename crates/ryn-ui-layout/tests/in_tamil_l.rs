@@ -118,6 +118,7 @@ fn the_libraries_menu_holds_its_action_at_its_drawn_size() {
             pairing_number: None,
             sent_nothing: false,
             refused_pin: None,
+            guest_sees: Default::default(),
         };
         v.toggle_menu(Menu::Libraries, cx);
     });
@@ -147,6 +148,7 @@ fn guest(cx: &mut TestAppContext) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut 
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 1400.);
     settle(vcx);

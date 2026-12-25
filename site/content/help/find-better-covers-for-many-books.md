@@ -21,6 +21,8 @@ If some covers are small or blurry, Readwyn can look for a taller cover for each
 
 Open Library asks for one request a second, so Readwyn asks about one book at a time. No cover changes until you review the covers. A stopped run keeps what it found, and you can still review it.
 
+Each library keeps the covers that its last run found until you save them or close the notice, also while you use another library or start a run there. If you start a second run in the same library before that, Readwyn asks "Replace the covers that you did not review?" Click "Search again" to start the new run, or "Cancel" to keep the found covers.
+
 ## Books that keep their cover
 
 The review lists them under "Left as they are", with the reason:

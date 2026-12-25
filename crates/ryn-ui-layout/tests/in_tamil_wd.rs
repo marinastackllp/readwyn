@@ -44,6 +44,7 @@ fn audiobook_voice_sheet(cx: &mut TestAppContext, width: f32) -> &mut VisualTest
         pack: "natural-en".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     };
     let heart = voice("natural-heart", "Heart", VoiceQuality::Natural);
     let voices = vec![

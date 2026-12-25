@@ -15,6 +15,7 @@ fn speaker(id: &str, name: &str, tag: &str) -> VoiceOption {
         pack: id.into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 

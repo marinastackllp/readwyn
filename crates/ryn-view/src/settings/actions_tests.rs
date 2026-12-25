@@ -85,6 +85,7 @@ fn reading_services_loads_only_the_services() {
         id: "goodreads".to_owned(),
         name: "Goodreads".to_owned(),
         connected: true,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Configured,
     };

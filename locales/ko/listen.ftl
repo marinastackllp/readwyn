@@ -15,6 +15,8 @@ listen-picker-title = { $language } 음성
 listen-picker-note = { $language } 책은 체크 표시된 음성을 사용합니다. 책마다 세부 정보 편집에서 고유한 음성을 지정할 수 있습니다.
 listen-picker-note-book = { $language } 책은 체크 표시된 음성을 사용하며, “{ $title }”도 마찬가지입니다. 책마다 세부 정보 편집에서 고유한 음성을 지정할 수 있습니다.
 listen-picker-note-own-voice = { $language } 책은 체크 표시된 음성을 사용합니다. “{ $title }”에는 고유한 음성 { $voice }이(가) 있으며, 재생 막대의 음성 메뉴에서 변경할 수 있습니다.
+listen-picker-voice-reads = 지금은 { $voice } 음성이 “{ $title }”을(를) 읽습니다.
+listen-picker-narration-plays = “{ $title }”은(는) 책에 포함된 내레이션을 재생합니다.
 listen-natural-note = { $size } · { $languages }도 추가됨
 listen-standard-note = 음성당 { $sizes }
 listen-prepares-ahead = { $system ->
@@ -25,7 +27,7 @@ listen-speak-note = { $system ->
     [mac] 네트워크 연결 없이 이 Mac에서 책을 읽어 줍니다.
    *[other] 네트워크 연결 없이 이 컴퓨터에서 책을 읽어 줍니다.
 }
-listen-words-note = 찾아본 단어에도 이 음성을 사용합니다. 음성이 없으면 시스템 음성을 사용합니다.
+listen-words-note = 찾아본 단어에도 이 음성을 사용합니다. 음성이 없으면 시스템 음성을 사용합니다. 독일어 단어나 짧은 구에는 항상 시스템 음성을 사용합니다.
 
 listen-chapter-left-under-minute = 챕터 1분 미만 남음
 listen-chapter-left-hours = 챕터 { $hours }시간 { $minutes }분 남음

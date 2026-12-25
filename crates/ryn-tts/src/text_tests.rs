@@ -386,6 +386,7 @@ fn a_footnote_mark_and_text_without_letters_are_not_read() {
         offset: 0,
         footnote: Some("A note.".to_owned()),
         web: None,
+        ..LinkTarget::default()
     }));
     let ch = chapter(vec![
         block(
@@ -405,6 +406,7 @@ fn a_short_link_to_a_footnote_is_a_mark_without_superscript() {
             offset: 0,
             footnote: Some("A note.".to_owned()),
             web: None,
+            ..LinkTarget::default()
         }))
     };
     let mark = StyledRun {

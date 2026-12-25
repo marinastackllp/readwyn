@@ -56,6 +56,12 @@ impl BookKind {
             BookKind::Ebook
         }
     }
+
+    pub fn mix(one: &[Format], other: &[Format]) -> bool {
+        let comic = |formats: &[Format]| formats.iter().any(|f| f.is_comic());
+        let text = |formats: &[Format]| formats.iter().any(|f| !f.is_comic());
+        comic(one) && text(other) || text(one) && comic(other)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

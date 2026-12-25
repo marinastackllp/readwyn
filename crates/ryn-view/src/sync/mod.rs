@@ -685,8 +685,11 @@ pub fn service_row(
     offset_at: fn(i64) -> i64,
 ) -> ServiceRow {
     let needs_key = !service.connected && service.developer_key.is_missing();
+    let unreadable = crate::settings::state::unreadable_service_line(service);
     let line = if service.connected {
         service_line(service.last_synced, now, offset_at)
+    } else if let Some(line) = unreadable.filter(|_| needs_key || !connecting) {
+        line.to_owned()
     } else if needs_key {
         ryn_text::text!("sync-rules-needs-developer-key").to_owned()
     } else if connecting {

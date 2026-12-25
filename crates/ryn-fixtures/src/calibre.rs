@@ -10,6 +10,7 @@ pub enum FileFormat {
     Epub,
     Mobi,
     Pdf,
+    Cbz,
 }
 
 impl FileFormat {
@@ -18,6 +19,7 @@ impl FileFormat {
             FileFormat::Epub => "EPUB",
             FileFormat::Mobi => "MOBI",
             FileFormat::Pdf => "PDF",
+            FileFormat::Cbz => "CBZ",
         }
     }
 
@@ -44,6 +46,7 @@ impl FileFormat {
                     .collect();
                 books::pdf(&ascii)
             }
+            FileFormat::Cbz => books::cbz(&spec.title, &spec.authors.join(", "), 12),
         }
     }
 }

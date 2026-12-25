@@ -294,14 +294,7 @@ pub struct ToastUndo {
     on_hover: OnHover,
 }
 
-/// Without an Undo, it stays until a click, so that the user has the time to read it. With an Undo,
-/// only its buttons take a click: a click beside Undo must not lose the Undo.
-pub fn toast(
-    t: &Theme,
-    notice: &Notice,
-    undo: Option<ToastUndo>,
-    on_dismiss: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
-) -> AnyElement {
+pub fn toast(toast_box: Stateful<Div>) -> AnyElement {
     div()
         .absolute()
         .left_0()
@@ -309,10 +302,12 @@ pub fn toast(
         .bottom(px(76.))
         .flex()
         .justify_center()
-        .child(toast_box(t, notice, undo, on_dismiss))
+        .child(toast_box)
         .into_any_element()
 }
 
+/// Without an Undo, it stays until a click, so that the user has the time to read it. With an Undo,
+/// only its buttons take a click: a click beside Undo must not lose the Undo.
 pub(crate) fn toast_box(
     t: &Theme,
     notice: &Notice,
@@ -512,9 +507,13 @@ impl super::ReaderView {
                 view.toast.hovered = *hovered;
             })),
         });
-        Some(toast(self.theme, notice, undo, move |_, cx| {
+        let toast_box = toast_box(self.theme, notice, undo, move |_, cx| {
             let _ = weak.update(cx, |view, cx| view.end_notice(cx));
-        }))
+        });
+        Some(toast(toast_box.on_mouse_down(
+            gpui::MouseButton::Left,
+            cx.listener(|view, _, _, cx| view.leave_cards(cx)),
+        )))
     }
 
     pub(super) fn hide_notice_later(&mut self, cx: &mut gpui::Context<Self>) {

@@ -208,9 +208,17 @@ impl<'a> Ctx<'a> {
     pub fn wait_for<T>(
         &self,
         again: &str,
+        step: impl FnMut() -> CliResult<Waited<T>>,
+    ) -> CliResult<T> {
+        self.wait_until(self.deadline()?, again, step)
+    }
+
+    pub fn wait_until<T>(
+        &self,
+        deadline: Option<Instant>,
+        again: &str,
         mut step: impl FnMut() -> CliResult<Waited<T>>,
     ) -> CliResult<T> {
-        let deadline = self.deadline()?;
         let mut shown = false;
         loop {
             let line = match step() {
@@ -1128,14 +1136,14 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["jobs"],
         args: "",
-        summary: "The jobs: imports, compactions, and fetches, with their progress.",
+        summary: "The jobs: imports, compactions, and fetches, with their progress. A job stays in the list for 12 hours after its end.",
         options: &[FIELDS, JSONL],
         run: other::jobs,
     },
     Command {
         path: &["job", "wait"],
         args: "JOB",
-        summary: "Waits for the end of a job and prints it.",
+        summary: "Waits for the end of a job and prints it, also up to 12 hours after its end.",
         options: &[TIMEOUT],
         run: other::job_wait,
     },
@@ -1441,7 +1449,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["details", "found"],
         args: "JOB",
-        summary: "The values that a job of `details fetch` found for the missing details, and the books that it kept.",
+        summary: "The values that a job of `details fetch` found for the missing details, and the books that it kept. They stay for 12 hours after the end of the job.",
         options: &[FIELDS, JSONL],
         run: details::found,
     },
@@ -1469,7 +1477,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["covers", "found"],
         args: "JOB",
-        summary: "The covers that a job of `covers find` found, each with its image file and its size.",
+        summary: "The covers that a job of `covers find` found, each with its image file and its size. They stay for 12 hours after the end of the job.",
         options: &[FIELDS, JSONL],
         run: details::covers_found,
     },
@@ -1496,15 +1504,15 @@ pub static COMMANDS: &[Command] = &[
     },
     Command {
         path: &["server", "forget"],
-        args: "SERVER",
-        summary: "Forgets a server whose key changed, by its ID: the next connection pairs again and keeps its new key.",
+        args: "ADDRESS SERVER",
+        summary: "Connects to the server at ADDRESS (host:port) and, if its key changed, forgets it by its ID: `pair` then pairs again and keeps its new key.",
         options: &[YES],
         run: remote::server_forget,
     },
     Command {
         path: &["connect"],
         args: "[ADDRESS]",
-        summary: "Shows the libraries of the server of another computer at ADDRESS (host:port), in the commands and in the app. --this-computer shows the libraries of this computer again.",
+        summary: "Shows the libraries of the server of another computer at ADDRESS (host:port), in the commands and in the app. --this-computer shows the libraries of this computer again. `pair ADDRESS CODE` pairs with a server that this computer is not paired with.",
         options: &[
             Opt::flag(
                 "--this-computer",
@@ -1516,8 +1524,8 @@ pub static COMMANDS: &[Command] = &[
     },
     Command {
         path: &["pair"],
-        args: "CODE",
-        summary: "Pairs with the server of the connection with the code that it shows. `pair ask` asks the server to allow this computer instead.",
+        args: "ADDRESS CODE",
+        summary: "Pairs with the server at ADDRESS (host:port) with the code that it shows, and shows its libraries as `connect` does. `pair ADDRESS ask` asks the server to allow this computer instead: run it again after the server allowed it.",
         options: &[],
         run: remote::pair,
     },
@@ -1532,11 +1540,18 @@ pub static COMMANDS: &[Command] = &[
         path: &["computer", "allow"],
         args: "REQUEST",
         summary: "Allows a request of `computers`: a computer that asks to pair, or a paired computer that asks for another level.",
-        options: &[Opt::value(
-            "--level",
-            "LEVEL",
-            "guest, reading, or admin. By default, reading for a new computer and the asked level for a paired one.",
-        )],
+        options: &[
+            Opt::value(
+                "--number",
+                "NUMBER",
+                "For a new computer: the 6-digit number that the other computer shows.",
+            ),
+            Opt::value(
+                "--level",
+                "LEVEL",
+                "guest, reading, or admin. A new computer gets reading without it. For a paired computer, name the level that it asks for.",
+            ),
+        ],
         run: remote::computer_allow,
     },
     Command {
@@ -1552,6 +1567,21 @@ pub static COMMANDS: &[Command] = &[
         summary: "Changes the level of a paired computer: guest, reading, or admin.",
         options: &[],
         run: remote::computer_level,
+    },
+    Command {
+        path: &["guests"],
+        args: "",
+        summary: "What every computer with the level guest sees of your reading: the status, the progress with the date of the last read, and the rating. Without an option, it changes nothing.",
+        options: &[
+            Opt::value("--status", "on|off", "The status of each book."),
+            Opt::value(
+                "--progress",
+                "on|off",
+                "The progress and the date of the last read.",
+            ),
+            Opt::value("--rating", "on|off", "The rating of each book."),
+        ],
+        run: remote::guests,
     },
     Command {
         path: &["computer", "remove"],

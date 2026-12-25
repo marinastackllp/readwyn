@@ -34,4 +34,4 @@ Readwyn chooses the voice when listening starts. The voice never changes by itse
 
 ## Looked-up words
 
-Under the rows of the languages in Settings › Reading › Listen, a note says "Looked-up words use these voices too. Without one, they use the system voice." On a Mac, "Open Spoken Content settings" follows the note: the system voice is the voice of Spoken Content in the settings of macOS. Windows and Linux do not show this button.
+Under the rows of the languages in Settings › Reading › Listen, a note says "Looked-up words use these voices too. Without one, they use the system voice. A German word or short phrase always uses the system voice." The German voices cannot say a text of fewer than 5 words reliably. On a Mac, "Open Spoken Content settings" follows the note: the system voice is the voice of Spoken Content in the settings of macOS. Windows and Linux do not show this button.

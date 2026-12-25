@@ -1,6 +1,7 @@
 use ryn_api::{FoundCovers, Job};
 use ryn_view::covers::CoversJobEnd;
 use ryn_view::covers::{self as view, FindCovers};
+use ryn_view::health::fetch::BulkStart;
 
 use crate::window::prelude::*;
 
@@ -13,31 +14,19 @@ const THUMB: f32 = 44.0;
 const KEPT_COLUMN: f32 = 166.0;
 
 impl LibraryWindow {
-    pub(crate) fn start_find_covers(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn start_find_covers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.state.find_covers_target() else {
             return;
         };
         self.desk.menu = None;
-        self.call(
-            Some(ryn_text::text!("covers-starting")),
-            cx,
-            move |backend| ryn_view::covers::actions::start_find_covers(backend, &target),
-            |view, job: Job, cx| {
-                view.state
-                    .find_covers
-                    .apply_started(job, &mut view.state.library.extras.jobs);
-                view.watches._jobs_watch = view.watch_jobs(cx);
-            },
-        );
+        self.start_bulk(BulkStart::Covers(target), window, cx);
     }
 
     pub(crate) fn covers_jobs_finished(&mut self, finished: Vec<Job>, cx: &mut Context<Self>) {
         for job in finished {
-            let id = match self
-                .state
-                .find_covers
-                .apply_finished_job(job, &mut self.state.notices)
-            {
+            let library = job.library.clone();
+            let run = self.state.find_covers.entry(library.clone()).or_default();
+            let id = match run.apply_finished_job(job, &mut self.state.notices) {
                 CoversJobEnd::Other => continue,
                 CoversJobEnd::Failed(id) => {
                     self.message_shown(cx);
@@ -46,7 +35,10 @@ impl LibraryWindow {
                         cx,
                         move |backend| ryn_view::covers::actions::covers_jobs_finished(backend, id),
                         move |view, reply, cx| {
-                            let then = view.state.find_covers.apply_found_of_failed(id, reply);
+                            let then = view
+                                .state
+                                .covers_of(&library)
+                                .apply_found_of_failed(id, reply);
                             if then.load_health {
                                 view.load_health(cx);
                             }
@@ -61,7 +53,7 @@ impl LibraryWindow {
                 cx,
                 move |backend| ryn_view::covers::actions::covers_jobs_finished(backend, id),
                 move |view, found: FoundCovers, cx| {
-                    let then = view.state.find_covers.apply_found(id, found);
+                    let then = view.state.covers_of(&library).apply_found(id, found);
                     if then.load_health {
                         view.load_health(cx);
                     }
@@ -75,17 +67,14 @@ impl LibraryWindow {
 
     pub(crate) fn render_covers_notice(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let current = self.state.library.current.as_ref();
-        if let Some(job) = self
-            .state
-            .find_covers
-            .running_in(&self.state.library.extras.jobs, current)
-        {
+        let run = self.state.covers_here()?;
+        if let Some(job) = run.running_in(&self.state.library.extras.jobs, current) {
             return Some(self.covers_running_notice(t, job, cx));
         }
-        if !self.state.find_covers.shows_found(current) {
+        if !run.shows_found(current) {
             return None;
         }
-        let found = self.state.find_covers.found.as_ref()?;
+        let found = run.found.as_ref()?;
         Some(
             job_notice::found(
                 t,
@@ -98,7 +87,9 @@ impl LibraryWindow {
                 },
                 cx.listener(|this, _: &ClickEvent, window, cx| this.open_covers_review(window, cx)),
                 cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.state.find_covers = FindCovers::default();
+                    if let Some(run) = this.state.covers_here_mut() {
+                        *run = FindCovers::default();
+                    }
                     cx.notify();
                 }),
             )
@@ -131,8 +122,11 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(library) = run.library.clone() else {
+            return;
+        };
         let reviewing = run.reviewing;
-        self.state.find_covers = run;
+        self.state.find_covers.insert(library, run);
         if reviewing {
             window.focus(&self.focus.find_covers_focus);
         }
@@ -140,19 +134,26 @@ impl LibraryWindow {
     }
 
     fn open_covers_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.find_covers.reviewing = true;
+        if let Some(run) = self.state.covers_here_mut() {
+            run.reviewing = true;
+        }
         window.focus(&self.focus.find_covers_focus);
         cx.notify();
     }
 
     fn close_covers_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.find_covers.reviewing = false;
+        if let Some(run) = self.state.covers_here_mut() {
+            run.reviewing = false;
+        }
         window.focus(&self.focus.main);
         cx.notify();
     }
 
     fn apply_covers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(request) = self.state.find_covers.begin_replace() else {
+        let Some(library) = self.library() else {
+            return;
+        };
+        let Some(request) = self.state.covers_of(&library).begin_replace() else {
             return;
         };
         let job = request.job;
@@ -162,7 +163,11 @@ impl LibraryWindow {
             Some(ryn_text::text!("covers-replacing")),
             cx,
             move |backend| ryn_view::covers::actions::apply_covers(backend, &request),
-            move |view, reply, cx| match view.state.find_covers.apply_replaced(job, reply, ticked) {
+            move |view, reply, cx| match view
+                .state
+                .covers_of(&library)
+                .apply_replaced(job, reply, ticked)
+            {
                 Ok(then) => view.review_saved(then, cx),
                 Err(error) => view.state.notices.error(error.message),
             },
@@ -175,10 +180,8 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !self.state.find_covers.reviewing {
-            return None;
-        }
-        let found = self.state.find_covers.found.as_ref()?;
+        let run = self.state.covers_here().filter(|run| run.reviewing)?;
+        let found = run.found.as_ref()?;
         let head = sheet::head(
             t,
             ryn_text::text!("covers-review-title"),
@@ -186,7 +189,8 @@ impl LibraryWindow {
         );
         let mut body = sheet::review_body("covers-body");
         for (index, change) in found.changes.iter().enumerate() {
-            body = body.child(self.cover_change_row(t, index, change, cx));
+            body =
+                body.child(self.cover_change_row(t, index, change, run.is_ticked(change.book), cx));
         }
         if !found.kept.is_empty() {
             let rows = found
@@ -195,7 +199,7 @@ impl LibraryWindow {
                 .map(|item| (item.title.clone(), view::kept_reason(&item.reason)));
             body = body.child(sheet::kept_group(t, KEPT_COLUMN, rows));
         }
-        let ticked = self.state.find_covers.ticked().len();
+        let ticked = run.ticked().len();
         let foot = sheet::tick_foot(
             t,
             sheet::TickFoot {
@@ -239,11 +243,12 @@ impl LibraryWindow {
         t: &Theme,
         index: usize,
         change: &ryn_api::CoverChange,
+        ticked: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let colors = &t.colors;
         let book = change.book;
-        let check = if self.state.find_covers.is_ticked(book) {
+        let check = if ticked {
             ui::Check::On
         } else {
             ui::Check::Off
@@ -264,7 +269,9 @@ impl LibraryWindow {
             .when(index > 0, |d| d.border_t_1().border_color(c(colors.line)))
             .cursor_pointer()
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.state.find_covers.toggle(book);
+                if let Some(run) = this.state.covers_here_mut() {
+                    run.toggle(book);
+                }
                 cx.notify();
             }))
             .child(ui::check(t, check))

@@ -141,7 +141,7 @@ fn each_speech_asks_again_which_voice_speaks() {
             SpeechStart::Speak(SpeechRequest { turn: t, .. }) if t == turn
         ));
         assert_eq!(model.doc.voice, None, "the line keeps no earlier name");
-        assert!(model.doc.voice_request().is_some());
+        assert!(model.doc.voice_request("wadd").is_some());
         model.apply_voice(turn, Some(name.into()));
         model.apply_voice(turn - 1, Some("Bella".into()));
         assert_eq!(model.doc.voice.as_deref(), Some(name));

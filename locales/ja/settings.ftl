@@ -104,6 +104,8 @@ settings-libraries-finish-connecting = 接続を完了
 settings-libraries-not-connected = 未接続
 settings-libraries-connect = 接続…
 settings-libraries-needs-developer-key = 開発者キーが必要
+settings-libraries-sign-in-unreadable = { -brand-name }は、保存されているサインイン情報を読み取れません。もう一度接続してください。
+settings-libraries-key-unreadable = { -brand-name }は、保存されている開発者キーを読み取れません。キーをもう一度追加してください。
 settings-libraries-add-key = キーを追加…
 settings-libraries-developer-key = 開発者キー…
 
@@ -302,6 +304,11 @@ settings-devices-deny = 拒否
 settings-devices-allow = 許可
 settings-devices-no-device-paired-yet = ペアリング済みのデバイスはまだありません。
 settings-devices-pair-a-device = デバイスをペアリング…
+settings-devices-guests-can-see = ゲストに表示する項目
+settings-devices-guests-status = ステータス
+settings-devices-guests-progress = 進捗と最後に読んだ日
+settings-devices-guests-rating = 評価
+settings-devices-guests-note = ゲストアクセスのすべてのデバイスに適用されます。レビュー、ハイライト、読書時間は表示されません。
 settings-devices-remove = 取り除く…
 settings-devices-copy = コピー
 settings-devices-mac-listens-itself-only-choose = { $system ->
@@ -455,6 +462,7 @@ settings-state-remove-all = すべて削除
 settings-state-remove-materials-3d-library = 3Dライブラリの素材を削除しますか？
 settings-state-delete-library = ライブラリを削除
 settings-state-delete-empty-library = 本はありません。この操作は元に戻せません。
+settings-state-delete-unread-library = { -brand-name }はこのライブラリを読み取れません。本が含まれている可能性があり、その本はすべてのデバイスから完全に削除されます。この操作は元に戻せません。
 settings-state-delete-only-library = ライブラリが1つしかないため、削除できません。先に別のライブラリを作成してください。
 settings-state-delete-wait-for-job = このライブラリのジョブが終わるまでお待ちください。
 settings-state-this-mac = { $system ->
@@ -612,6 +620,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name }はこのMacの新しいキーを作成します。その後、ペアリング済みの各デバイスはこのMacを拒否します。各デバイスで「登録を解除」を選んで、もう一度ペアリングしてください。リーダーアプリはそのまま残ります。{ -brand-name }は古いキーを新しい名前で残します。
    *[other] { -brand-name }はこのコンピューターの新しいキーを作成します。その後、ペアリング済みの各デバイスはこのコンピューターを拒否します。各デバイスで「登録を解除」を選んで、もう一度ペアリングしてください。リーダーアプリはそのまま残ります。{ -brand-name }は古いキーを新しい名前で残します。
 }
+settings-state-reset-paired-devices-title = ペアリング済みのデバイスのリストをリセットしますか？
+settings-state-reset-paired-devices = { -brand-name }はペアリング済みのデバイスの登録をすべて解除します。各デバイスをもう一度ペアリングしてください。サーバーの設定とリーダーアプリはそのまま残ります。{ -brand-name }は古いファイルを新しい名前で同じフォルダーに残します。
+settings-state-reset-reader-apps-title = リーダーアプリのリストをリセットしますか？
+settings-state-reset-reader-apps = { -brand-name }はリーダーアプリの登録をすべて解除します。各アプリをもう一度追加し、新しいユーザー名とパスワードをアプリで使用してください。ペアリング済みのデバイスはそのまま残ります。{ -brand-name }は古いファイルを新しい名前で同じフォルダーに残します。
 settings-state-reset-folder-access-title = フォルダーへのアクセスをリセットしますか？
 settings-state-reset-folder-access = { -brand-name }は、許可したフォルダー、calibreライブラリ、電子書籍リーダーへのアクセスをすべて解除します。{ -brand-name }が求めたときに、それぞれをもう一度選択してください。{ -brand-name }は古いファイルを新しい名前で同じフォルダーに残します。
 settings-state-delete-library-title = 「{ $name }」を削除しますか？

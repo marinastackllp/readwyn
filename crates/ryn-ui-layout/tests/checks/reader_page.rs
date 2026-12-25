@@ -468,6 +468,7 @@ fn a_followed_link_puts_the_caret_of_the_screen_reader_on_its_target() {
                 offset: target,
                 footnote: None,
                 web: None,
+                ..LinkTarget::default()
             },
             cx,
         )

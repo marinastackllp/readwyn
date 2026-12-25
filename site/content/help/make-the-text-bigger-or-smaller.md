@@ -11,8 +11,8 @@ Change the size of the text when the words of a book are too small or too big fo
 
 1. In the reader, click "Text" (the button with "Aa") in the top bar. The Text panel opens.
 2. Click the large "A" to make the text bigger, or the small "A" to make it smaller. The size shows between them, for example "19 pt".
-3. Or use the keys: ⌘+ and ⌘− on a Mac, Ctrl+= and Ctrl+− on Windows and Linux.
-4. To go back to the default size, press ⌘0 on a Mac, Ctrl+0 on Windows and Linux.
+3. Or use the keys: ⌘+ and ⌘− on a Mac, Ctrl+= and Ctrl+− on Windows and Linux. On a Mac, they are View › Zoom In and View › Zoom Out in the menu bar.
+4. To go back to the default size, press ⌘0 on a Mac (View › Default Size), Ctrl+0 on Windows and Linux.
 5. Press Esc to close the panel.
 
 ## What the size changes

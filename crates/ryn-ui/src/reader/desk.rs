@@ -24,6 +24,14 @@ pub struct ReaderPointer {
     pub(super) scrub: Option<f32>,
     pub(super) track_bounds: TrackBounds,
     pub(super) hover_address: Option<String>,
+    /// The press is on the control of this card: if the card is open, the click closes it.
+    pub(super) own_card: Option<OwnCard>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum OwnCard {
+    Text,
+    GoToPage,
 }
 
 pub struct ReaderNote {

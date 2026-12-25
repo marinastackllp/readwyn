@@ -656,11 +656,16 @@ fn a_guest_sees_the_words_and_no_remove() {
         };
         let removed = fake.removed_words.clone();
         let (view, vcx) = open_with(&mut cx, fake);
-        update(&view, vcx, |v, _, cx| {
-            v.go(Screen::Notebook, cx);
-            v.set_notebook_view(NotebookView::Words, cx);
-        });
+        update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
         settle(vcx);
+        let tabs = with_role(&tree(vcx), Role::Tab).len();
+        assert_eq!(tabs, if level.can_save() { 2 } else { 1 });
+        if level.can_save() {
+            update(&view, vcx, |v, _, cx| {
+                v.set_notebook_view(NotebookView::Words, cx)
+            });
+            settle(vcx);
+        }
         assert!(key_to(vcx, "tab", "forlorn", 60), "Tab reaches forlorn");
         let said = focused_node(vcx).and_then(|n| n.description().map(str::to_owned));
         let nodes = tree(vcx);

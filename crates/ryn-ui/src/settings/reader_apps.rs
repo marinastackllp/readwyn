@@ -245,13 +245,18 @@ impl SettingsWindow {
                         .child(field(t, &self.opds.port_input, window, cx)),
                 );
             body = body.child(line);
-            if let Some(error) = &apps.listen_error {
-                body = body.child(
-                    ui::sm(t)
-                        .text_color(c(colors.negative))
-                        .child(error.clone()),
-                );
-            }
+        }
+        if let Some(error) = &apps.listen_error {
+            body = body.child(
+                ui::sm(t)
+                    .text_color(c(colors.negative))
+                    .child(error.clone()),
+            );
+        }
+        if let Some(file) = apps.damaged {
+            body = body.child(self.reset_file_button(t, "reset-reader-apps", file, cx));
+        }
+        if shown.on {
             body = body
                 .child(
                     div()
@@ -305,7 +310,7 @@ impl SettingsWindow {
         }
         let now = ryn_api::Timestamp::now();
         if apps.apps.is_empty() {
-            if shown.on {
+            if shown.on && !apps.unread {
                 body = body.child(ui::sm(t).child(ryn_text::text!(
                     "settings-reader-apps-no-reader-apps-yet-add"
                 )));

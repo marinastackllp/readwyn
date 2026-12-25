@@ -596,7 +596,13 @@ impl ReaderView {
             .bg(color(t.colors.panel))
             .shadow(theme::shadows(t.shadow.pop))
             .text_color(color(t.colors.ink))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, _, _, cx| {
+                    cx.stop_propagation();
+                    view.leave_other_cards(cx);
+                }),
+            );
         let panel = match &self.model.listen.offer {
             Some(offer) => self.render_offer(panel, offer, window, cx),
             None => {
@@ -1180,10 +1186,7 @@ impl ReaderView {
         let language = self.model.listen.picker_language(&book_language);
         let backend = self.backend.clone();
         let theme = self.theme;
-        let book = PickerBook {
-            title: self.model.doc.book.title.clone(),
-            own_voice: self.model.listen.book_voices.own.clone(),
-        };
+        let book = self.picker_book();
         let sheet =
             cx.new(|cx| VoicePickerSheet::new(backend, theme, &language, cx).over_reader(book));
         let subscription = cx.subscribe(&sheet, |view, sheet, event: &PickerEvent, cx| {
@@ -1205,10 +1208,18 @@ impl ReaderView {
         cx.notify();
     }
 
+    fn picker_book(&self) -> PickerBook {
+        self.model.listen.picker_book(&self.model.doc.book.title)
+    }
+
     pub(super) fn render_voice_picker(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (sheet, _) = self.popovers.voice_picker.as_ref()?;
         let theme = self.theme;
-        sheet.update(cx, |sheet, _| sheet.theme = theme);
+        let book = self.picker_book();
+        sheet.update(cx, |sheet, _| {
+            sheet.theme = theme;
+            sheet.set_book(book);
+        });
         Some(sheet.clone().into_any_element())
     }
 }

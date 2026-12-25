@@ -30,9 +30,12 @@ impl LibraryWindow {
                 Some(LeftEditor {
                     target: target.clone(),
                     id: self.state.book.dialog_annotation(index)?.id.clone(),
-                    typed: self
-                        .state
-                        .typed_note(index, opened.map(|o| o.text.as_str()), text),
+                    typed: self.state.typed_note(
+                        index,
+                        opened.map(|o| o.text.as_str()),
+                        editor.saved,
+                        text,
+                    ),
                     opened: opened.map(|o| o.note.clone()),
                     has_unsaved: editor.has_unsaved(),
                 })

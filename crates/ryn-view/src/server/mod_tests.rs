@@ -461,6 +461,23 @@ fn poll(version: Option<SeenVersion>) -> ServerPoll {
 }
 
 #[test]
+fn a_connection_that_reads_again_loads_the_libraries() {
+    let mut state = ViewState::default();
+    let started = Timestamp(0);
+    state.apply_connection_unread("The store is locked.".into());
+
+    let locked = state.apply_poll(poll(None), false, started);
+    assert_eq!(locked.version, VersionStep::Ignore);
+
+    let reads = ServerPoll {
+        connection: Some(state.server.connection.clone()),
+        ..poll(None)
+    };
+    let open = state.apply_poll(reads, false, started);
+    assert_eq!(open.version, VersionStep::Reload { load_detail: None });
+}
+
+#[test]
 fn a_check_keeps_the_version_and_reloads_only_if_nothing_waits() {
     let mut state = ViewState::default();
     let main = LibraryId("main".into());
@@ -715,4 +732,41 @@ fn a_check_loads_the_libraries_again_if_another_device_deleted_the_shown_one() {
     );
     backend.libraries.push("kids");
     assert_eq!(check_of_kids(&backend, false), VersionStep::Ignore);
+}
+
+fn guest(sees: ryn_api::GuestSees) -> Connection {
+    Connection {
+        level: Some(Level::Guest),
+        guest_sees: sees,
+        ..another_mac(LinkState::Connected)
+    }
+}
+
+#[test]
+fn a_guest_sorts_and_filters_only_by_the_values_that_the_host_shows() {
+    use ryn_api::{GuestSees, ReadingStatus, SortKey, StatusFilter};
+    let mut state = ViewState::default();
+    state.library.query.sort = SortKey::PercentRead;
+    state.library.query.filter.status = Some(StatusFilter::Is(ReadingStatus::Read));
+
+    let follow_up = state.apply_new_connection(guest(GuestSees::default()));
+    assert!(follow_up.unwrap().load_list);
+    assert_eq!(state.library.query.filter.status, None);
+    assert_eq!(state.list_query().sort, SortKey::DateAdded);
+    let keys: Vec<SortKey> = state.sort_keys().collect();
+    assert_eq!(keys.len(), 3, "{keys:?}");
+
+    let follow_up = state.apply_new_connection(guest(GuestSees::ALL));
+    assert!(follow_up.unwrap().load_list, "the list has the values now");
+    assert_eq!(state.list_query().sort, SortKey::PercentRead);
+    assert_eq!(state.sort_keys().count(), SortKey::ALL.len());
+}
+
+#[test]
+fn the_notebook_of_a_guest_shows_my_words() {
+    use crate::state::NotebookView;
+    let mut state = ViewState::default();
+    assert_eq!(state.notebook_view(), NotebookView::Highlights);
+    state.server.connection = guest(ryn_api::GuestSees::ALL);
+    assert_eq!(state.notebook_view(), NotebookView::Words);
 }

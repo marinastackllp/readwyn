@@ -7,7 +7,7 @@ use std::net::{Ipv4Addr, UdpSocket};
 use std::path::{Path, PathBuf};
 
 use ryn_api::server::DEFAULT_PORT;
-use ryn_api::{ApiError, ApiResult, ListenAddress, Network};
+use ryn_api::{ApiError, ApiResult, GuestSees, ListenAddress, Network};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +28,8 @@ pub struct ServerConfig {
     pub opds_names: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shared_networks: Vec<String>,
+    #[serde(default)]
+    pub guest_sees: GuestSees,
 }
 
 fn default_opds_port() -> u16 {
@@ -53,6 +55,7 @@ impl Default for ServerConfig {
             opds_port: default_opds_port(),
             opds_names: Vec::new(),
             shared_networks: Vec::new(),
+            guest_sees: GuestSees::default(),
         }
     }
 }

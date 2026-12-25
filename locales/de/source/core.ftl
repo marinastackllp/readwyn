@@ -203,6 +203,7 @@ core-health-same-volume = Same series, number, and volume
 core-health-same-work = Open Library work { $id }
 core-health-same-title = Same title and author
 core-health-same-file = Same file
+core-health-merge-comic-and-text = A comic and a book with text can’t be combined: each one stays a book of its own. Combine only comics, or only books with text.
 core-health-series-book = { $series }, book { $number }
 core-health-changed-since-preview = “{ $title }” changed since the preview. Open the check again.
 core-health-title-needed = a book needs a title
@@ -215,6 +216,8 @@ core-file-unreadable = { -brand-name } can’t read { $what ->
     [access] the list of the folders that readwyn-cli can use
     [tasks] the list of the tasks that { -brand-name } continues
     [connection] the file of the connection to the other device
+    [devices] the list of the paired devices
+    [apps] the list of the reader apps
    *[other] a file of its settings
 }. A newer version of { -brand-name } may have written it, or it is damaged. { -brand-name } keeps it as it is.
 core-reset-file-reads = { -brand-name } can read { $what ->
@@ -222,6 +225,8 @@ core-reset-file-reads = { -brand-name } can read { $what ->
     [access] the list of the folders that readwyn-cli can use
     [tasks] the list of the tasks that { -brand-name } continues
     [connection] the file of the connection to the other device
+    [devices] the list of the paired devices
+    [apps] the list of the reader apps
    *[other] this file
 } now, so it doesn’t reset it.
 core-library-last = The only library can’t be deleted. Create another library first.
@@ -277,6 +282,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } could not use the Keychain of this Mac. Unlock the Keychain, then try again.
    *[other] { -brand-name } could not use the secret store of this computer. Unlock it, then try again.
 }
+core-secret-refused = macOS did not let { -brand-name } read a key or a sign-in in the Keychain. Allow the access, then try again.
 core-secret-not-decrypted = { -brand-name } could not decrypt a key or a sign-in that it stored on this computer. { -brand-name } keeps the stored data as it is.
 core-this-mac = { $system ->
     [mac] This Mac

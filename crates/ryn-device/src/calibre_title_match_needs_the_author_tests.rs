@@ -7,6 +7,7 @@ fn library(title: &str, authors: &[&str]) -> Vec<LibraryBook> {
         authors: authors.iter().map(|a| (*a).to_owned()).collect(),
         device_path: None,
         calibre_uuid: None,
+        comic: false,
     }]
 }
 

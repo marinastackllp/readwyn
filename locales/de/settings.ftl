@@ -104,6 +104,8 @@ settings-libraries-finish-connecting = Verbindung abschließen
 settings-libraries-not-connected = Nicht verbunden
 settings-libraries-connect = Verbinden …
 settings-libraries-needs-developer-key = Braucht einen Entwicklerschlüssel
+settings-libraries-sign-in-unreadable = { -brand-name } kann die gespeicherte Anmeldung nicht lesen. Verbinde den Dienst erneut.
+settings-libraries-key-unreadable = { -brand-name } kann den gespeicherten Entwicklerschlüssel nicht lesen. Füge den Schlüssel erneut hinzu.
 settings-libraries-add-key = Schlüssel hinzufügen …
 settings-libraries-developer-key = Entwicklerschlüssel …
 
@@ -303,6 +305,11 @@ settings-devices-deny = Ablehnen
 settings-devices-allow = Erlauben
 settings-devices-no-device-paired-yet = Noch ist kein Gerät gekoppelt.
 settings-devices-pair-a-device = Gerät koppeln …
+settings-devices-guests-can-see = Gäste sehen
+settings-devices-guests-status = Status
+settings-devices-guests-progress = Fortschritt und „Zuletzt gelesen“
+settings-devices-guests-rating = Bewertung
+settings-devices-guests-note = Für jedes Gerät mit Zugriff „Gast“. Deine Rezensionen, Markierungen und deine Lesezeit bleiben verborgen.
 settings-devices-remove = Entfernen …
 settings-devices-copy = Kopieren
 settings-devices-mac-listens-itself-only-choose = { $system ->
@@ -456,6 +463,7 @@ settings-state-remove-all = Alle entfernen
 settings-state-remove-materials-3d-library = Materialien der 3D-Bibliothek entfernen?
 settings-state-delete-library = Bibliothek löschen
 settings-state-delete-empty-library = Sie enthält keine Bücher. Das kann nicht widerrufen werden.
+settings-state-delete-unread-library = { -brand-name } kann diese Bibliothek nicht lesen. Sie kann Bücher enthalten, die auf jedem Gerät endgültig gelöscht werden. Das kann nicht widerrufen werden.
 settings-state-delete-only-library = Die einzige Bibliothek kann nicht gelöscht werden. Erstelle zuerst eine andere Bibliothek.
 settings-state-delete-wait-for-job = Warte, bis der Vorgang dieser Bibliothek beendet ist.
 settings-state-this-mac = { $system ->
@@ -614,6 +622,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } erstellt einen neuen Schlüssel für diesen Mac. Danach lehnt jedes gekoppelte Gerät diesen Mac ab: Wähle auf jedem Gerät „Vergessen“ und kopple es erneut. Die Lese-Apps bleiben. { -brand-name } behält den alten Schlüssel unter einem neuen Namen.
    *[other] { -brand-name } erstellt einen neuen Schlüssel für diesen Computer. Danach lehnt jedes gekoppelte Gerät diesen Computer ab: Wähle auf jedem Gerät „Vergessen“ und kopple es erneut. Die Lese-Apps bleiben. { -brand-name } behält den alten Schlüssel unter einem neuen Namen.
 }
+settings-state-reset-paired-devices-title = Liste der gekoppelten Geräte zurücksetzen?
+settings-state-reset-paired-devices = { -brand-name } vergisst die gekoppelten Geräte: Kopple jedes davon erneut. Die Einstellungen des Servers und die Lese-Apps bleiben. { -brand-name } behält die alte Datei unter einem neuen Namen im selben Ordner.
+settings-state-reset-reader-apps-title = Liste der Lese-Apps zurücksetzen?
+settings-state-reset-reader-apps = { -brand-name } vergisst die Lese-Apps: Füge jede davon erneut hinzu und verwende in der App ihren neuen Benutzernamen und ihr neues Passwort. Die gekoppelten Geräte bleiben. { -brand-name } behält die alte Datei unter einem neuen Namen im selben Ordner.
 settings-state-reset-folder-access-title = Zugriff auf deine Ordner zurücksetzen?
 settings-state-reset-folder-access = { -brand-name } vergisst die Ordner, die calibre-Bibliotheken und die E-⁠Reader, die du erlaubt hast. Wähle jedes davon erneut aus, wenn { -brand-name } danach fragt. { -brand-name } behält die alte Datei unter einem neuen Namen im selben Ordner.
 settings-state-delete-library-title = „{ $name }“ löschen?

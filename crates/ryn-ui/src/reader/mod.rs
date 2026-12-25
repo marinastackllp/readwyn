@@ -72,7 +72,7 @@ use crate::theme::{self, Theme};
 use crate::ui::{self, Kind, Size, TextStyled};
 use canvas::{GpuiMeasure, PageCanvas, PageColors};
 use curl::CurlStyle;
-use desk::{ReaderPaint, ReaderTasks, ReaderToast};
+use desk::{OwnCard, ReaderPaint, ReaderTasks, ReaderToast};
 use layout::{ChapterLayout, Measure, Need, Rect, Spaced, Spacing};
 pub use lookup::{EntryDrawer, LookupContext, LookupPopover, POS_STYLE, WordMenu};
 use ryn_view::reader::keyselect::KeyStep;
@@ -306,6 +306,7 @@ struct FootnoteRef {
     chapter: u32,
     offset: u32,
     at: Option<Rect>,
+    formulas: Vec<ryn_api::Formula>,
 }
 
 pub(super) struct ShownPage {
@@ -457,6 +458,7 @@ impl ReaderView {
                 scrub: None,
                 track_bounds: Rc::default(),
                 hover_address: None,
+                own_card: None,
             },
             popovers: ReaderPopovers {
                 selection_open: false,
@@ -829,7 +831,7 @@ impl Render for ReaderView {
             .children(self.render_script_offer(cx))
             .children(self.render_panel(window, cx))
             .children(find_results)
-            .children(self.render_footnote(viewport, cx))
+            .children(self.render_footnote(viewport, window, cx))
             .children(popover)
             .children(lookup)
             .children(word_menu)
@@ -1129,14 +1131,14 @@ impl ReaderView {
             .on_action(cx.listener(|view, _: &PreviousPageByArrow, _, cx| {
                 view.arrow_turn(Direction::Backward, cx)
             }))
-            .on_action(cx.listener(|view, _: &crate::menus::TextBigger, _, cx| {
-                view.step_text_size(false, cx)
-            }))
-            .on_action(cx.listener(|view, _: &crate::menus::TextSmaller, _, cx| {
-                view.step_text_size(true, cx)
-            }))
             .on_action(
-                cx.listener(|view, _: &crate::menus::TextDefaultSize, _, cx| {
+                cx.listener(|view, _: &crate::menus::ZoomIn, _, cx| view.step_text_size(false, cx)),
+            )
+            .on_action(
+                cx.listener(|view, _: &crate::menus::ZoomOut, _, cx| view.step_text_size(true, cx)),
+            )
+            .on_action(
+                cx.listener(|view, _: &crate::menus::DefaultSize, _, cx| {
                     view.default_text_size(cx)
                 }),
             )

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use ryn_api::{AddedFont, ApiResult, Backend, FontAdd, ReaderFont, ReaderSettings};
 
 use super::model::ReaderDoc;
+use crate::settings::fonts::has_family;
 
 pub fn stepped_size(size: f32, smaller: bool) -> f32 {
     let next = if smaller {
@@ -87,6 +88,7 @@ impl ReaderDoc {
     pub fn apply_add_font_files(
         &mut self,
         added: Vec<AddedFontFile>,
+        families: &[String],
         mut load: impl FnMut(AddedFont) -> Result<(), String>,
     ) -> FontsAdded {
         let mut applied = FontsAdded::default();
@@ -96,6 +98,7 @@ impl ReaderDoc {
                     font,
                     other_faces,
                     new_files,
+                    system_family,
                 }) => {
                     let id = font.id;
                     let others = AddedFont {
@@ -103,7 +106,12 @@ impl ReaderDoc {
                         family: font.family.clone(),
                         faces: other_faces,
                     };
-                    match load(font) {
+                    let present = system_family.filter(|family| has_family(families, family));
+                    let loaded = match present {
+                        Some(family) => Err(ryn_text::text!("core-font-exists", family = family)),
+                        None => load(font),
+                    };
+                    match loaded {
                         Ok(()) => {
                             if !others.faces.is_empty() {
                                 let _ = load(others);
@@ -126,8 +134,11 @@ impl ReaderDoc {
         applied
     }
 
-    pub fn font_after_removal(&self, id: u64) -> Option<ReaderFont> {
-        (self.settings.font == ReaderFont::Added(id)).then(|| self.settings.style.look().font)
+    /// `place` is the font that showed the added font `id` before its removal.
+    pub fn font_after_removal(&self, id: u64, place: ReaderFont) -> Option<ReaderFont> {
+        [ReaderFont::Added(id), place]
+            .contains(&self.settings.font)
+            .then(|| self.settings.style.look().font)
     }
 }
 

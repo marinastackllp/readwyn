@@ -65,6 +65,16 @@ fn each_alert_of_a_reset_says_what_goes() {
     assert!(message.contains("pair again"), "{message}");
     assert!(message.contains("keeps the old key"), "{message}");
 
+    let (title, message, _) = text(DamagedFile::PairedDevices);
+    assert_eq!(title, "Reset the list of the paired devices?");
+    assert!(message.contains("pair each one again"), "{message}");
+    assert!(message.contains("keeps the old file"), "{message}");
+
+    let (title, message, _) = text(DamagedFile::ReaderApps);
+    assert_eq!(title, "Reset the list of the reader apps?");
+    assert!(message.contains("add each one again"), "{message}");
+    assert!(message.contains("keeps the old file"), "{message}");
+
     let (title, message, _) = text(DamagedFile::FolderAccess);
     assert_eq!(title, "Reset the access to your folders?");
     assert!(message.contains("forgets the folders"), "{message}");
@@ -92,6 +102,14 @@ fn a_confirmed_reset_calls_the_backend_and_loads_its_list_again() {
     assert_eq!(
         Confirmed::FileReset(DamagedFile::ServerKey).reload(),
         Reload::shared(SettingsList::Devices, SharedChange::Server)
+    );
+    assert_eq!(
+        Confirmed::FileReset(DamagedFile::PairedDevices).reload(),
+        Reload::shared(SettingsList::Devices, SharedChange::Server)
+    );
+    assert_eq!(
+        Confirmed::FileReset(DamagedFile::ReaderApps).reload(),
+        Reload::only(SettingsList::ReaderApps)
     );
     assert_eq!(
         Confirmed::FileReset(DamagedFile::FolderAccess).reload(),

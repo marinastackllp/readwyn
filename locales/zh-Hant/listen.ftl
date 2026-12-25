@@ -15,6 +15,8 @@ listen-picker-title = { $language }語音
 listen-picker-note = { $language }書籍使用勾選的語音。每本書也可以在編輯詳細資訊中設定自己的語音。
 listen-picker-note-book = { $language }書籍使用勾選的語音，《{ $title }》也是。每本書也可以在編輯詳細資訊中設定自己的語音。
 listen-picker-note-own-voice = { $language }書籍使用勾選的語音。《{ $title }》有自己的語音 { $voice }：請在播放器的語音選單中變更。
+listen-picker-voice-reads = 《{ $title }》目前由 { $voice } 朗讀。
+listen-picker-narration-plays = 《{ $title }》播放書中內附的朗讀。
 listen-natural-note = { $size } · 也會加入{ $languages }
 listen-standard-note = 每個語音 { $sizes }
 listen-prepares-ahead = { $system ->
@@ -25,7 +27,7 @@ listen-speak-note = { $system ->
     [mac] 書籍在這台 Mac 上朗讀，不需要網路。
    *[other] 書籍在這台電腦上朗讀，不需要網路。
 }
-listen-words-note = 查詢過的字詞也使用這些語音。如果沒有語音，則使用系統語音。
+listen-words-note = 查詢過的字詞也使用這些語音。如果沒有語音，則使用系統語音。德語單字或短片語一律使用系統語音。
 
 listen-chapter-left-under-minute = 本章剩不到 1 分鐘
 listen-chapter-left-hours = 本章還剩 { $hours } 小時 { $minutes } 分鐘

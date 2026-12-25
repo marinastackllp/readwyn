@@ -37,7 +37,7 @@ fn the_owner_finds_each_request_to_pair() {
     let devices = "4f1a\tRead\tSid's laptop\n\
                    9c2e\tasks to connect\treadwyn-vm\tpairing number 123 456\n\
                    77aa\tasks for Admin access\tSid's laptop\n";
-    assert_eq!(requests(devices), vec!["9c2e"]);
+    assert_eq!(requests(devices), vec![("9c2e", "123 456")]);
     assert!(requests("").is_empty());
 }
 

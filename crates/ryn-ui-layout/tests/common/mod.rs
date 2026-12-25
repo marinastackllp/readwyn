@@ -270,6 +270,8 @@ pub struct Fake {
     pub counted_highlights: bool,
     pub made_highlights: Shared<PlacedHighlight>,
     pub deleted_highlights: Shared<String>,
+    pub places_details: bool,
+    pub version: Arc<Mutex<u64>>,
     pub command_line_folders: Shared<PathBuf>,
     pub restore_fails: Arc<Mutex<bool>>,
     pub create_fails: Arc<Mutex<bool>>,
@@ -324,6 +326,7 @@ pub struct Fake {
     pub found_covers: Option<FoundCovers>,
     pub macs: Arc<Mutex<ryn_api::ConnectedMacs>>,
     pub levels_set: Shared<(String, Level)>,
+    pub guests_see: Shared<GuestSees>,
     pub requests_answered: Shared<(String, bool, Level)>,
     pub codes_made: Arc<Mutex<usize>>,
     pub forgotten: Arc<Mutex<Vec<String>>>,
@@ -451,6 +454,8 @@ impl Fake {
             counted_highlights: false,
             made_highlights: Arc::default(),
             deleted_highlights: Arc::default(),
+            places_details: false,
+            version: Arc::default(),
             command_line_folders: Arc::default(),
             restore_fails: Arc::default(),
             create_fails: Arc::default(),
@@ -503,6 +508,7 @@ impl Fake {
             undone_not_duplicates: Arc::default(),
             macs: Arc::default(),
             levels_set: Arc::default(),
+            guests_see: Arc::default(),
             requests_answered: Arc::default(),
             codes_made: Arc::default(),
             forgotten: Arc::default(),
@@ -556,7 +562,36 @@ pub fn library(id: &str, name: &str) -> LibraryInfo {
     }
 }
 
+impl Fake {
+    pub fn placed_details(&self) -> Vec<PlacedHighlight> {
+        let details = self.details.lock().unwrap();
+        let annotations = details.iter().flat_map(|detail| &detail.annotations);
+        annotations
+            .filter_map(|a| {
+                let anchor = a.anchor.as_ref()?;
+                Some(PlacedHighlight {
+                    id: a.id.clone(),
+                    start: anchor.start,
+                    end: anchor.end,
+                    color: a.color,
+                    note: a.note.clone(),
+                })
+            })
+            .collect()
+    }
+
+    fn change_bookmarks(&self, book: BookId, change: impl FnOnce(&mut Vec<Bookmark>)) {
+        let mut details = self.details.lock().unwrap();
+        if let Some(detail) = details.iter_mut().find(|d| d.row.id == book) {
+            change(&mut detail.bookmarks);
+        }
+    }
+}
+
 impl ryn_api::PartialBackend for Fake {
+    fn version(&self, _: Option<&LibraryId>) -> ApiResult<u64> {
+        Ok(*self.version.lock().unwrap())
+    }
     fn remove_from_device(
         &self,
         _: &LibraryId,
@@ -662,6 +697,10 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn set_mac_level(&self, id: &str, level: Level) -> ApiResult<()> {
         self.levels_set.lock().unwrap().push((id.to_owned(), level));
+        Ok(())
+    }
+    fn set_guest_sees(&self, sees: GuestSees) -> ApiResult<()> {
+        self.guests_see.lock().unwrap().push(sees);
         Ok(())
     }
     fn answer_request(&self, id: &str, _: Timestamp, allow: bool, level: Level) -> ApiResult<()> {
@@ -1249,6 +1288,13 @@ impl ryn_api::PartialBackend for Fake {
             .as_ref()
             .ok_or_else(|| ApiError::other("no reader book"))?;
         let mut chapter = chapter.clone();
+        if self.places_details {
+            chapter.highlights = match index {
+                0 => self.placed_details(),
+                _ => Vec::new(),
+            };
+            return Ok(chapter);
+        }
         chapter
             .highlights
             .extend(self.made_highlights.lock().unwrap().iter().cloned());
@@ -1387,16 +1433,22 @@ impl ryn_api::PartialBackend for Fake {
         Ok(TimeLeft::default())
     }
     fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<FontAdd> {
-        if file.ends_with("booker.ttf") {
-            return Ok(FontAdd {
-                font: AddedFont {
-                    id: 77,
-                    family: "Booker".into(),
-                    faces: vec![vec![0]],
-                },
-                other_faces: vec![],
-                new_files: vec![],
-            });
+        for (name, id, family, system_family) in [
+            ("booker.ttf", 77, "Booker", None),
+            ("georgia.ttf", 78, "Georgia", Some("Georgia")),
+        ] {
+            if file.ends_with(name) {
+                return Ok(FontAdd {
+                    font: AddedFont {
+                        id,
+                        family: family.into(),
+                        faces: vec![vec![0]],
+                    },
+                    other_faces: vec![],
+                    new_files: vec![],
+                    system_family,
+                });
+            }
         }
         Err(ApiError::invalid("This file is not a font."))
     }
@@ -1548,20 +1600,24 @@ impl ryn_api::PartialBackend for Fake {
     fn add_bookmark(
         &self,
         _: &LibraryId,
-        _: BookId,
+        book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<Bookmark> {
         self.stores_bookmark_or_word()?;
-        Ok(Bookmark {
+        let made = Bookmark {
             id: format!("{}:{}", position.chapter, position.offset),
             position: position.clone(),
             title: None,
             text: String::new(),
             created: Timestamp::now(),
-        })
+        };
+        self.change_bookmarks(book, |marks| marks.push(made.clone()));
+        Ok(made)
     }
-    fn remove_bookmark(&self, _: &LibraryId, _: BookId, _: &str) -> ApiResult<()> {
-        self.stores_bookmark_or_word()
+    fn remove_bookmark(&self, _: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
+        self.stores_bookmark_or_word()?;
+        self.change_bookmarks(book, |marks| marks.retain(|b| b.id != id));
+        Ok(())
     }
     fn remove_words(&self, terms: &[String]) -> ApiResult<()> {
         self.stores_bookmark_or_word()?;
@@ -1805,6 +1861,14 @@ pub fn open(
         ryn_ui::install(cx);
         ryn_ui::theme::apply(appearance, cx);
     });
+    let marks = match (&backend.reader, &backend.comic) {
+        (Some((book, _)), _) => Some((book.book, book.bookmarks.clone())),
+        (None, Some(comic)) => Some((comic.book, comic.bookmarks.clone())),
+        (None, None) => None,
+    };
+    if let Some((book, marks)) = marks {
+        backend.change_bookmarks(book, |kept| kept.extend(marks));
+    }
     let backend = Arc::new(backend);
     let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
     vcx.simulate_resize(size(px(width), px(height)));

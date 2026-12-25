@@ -90,6 +90,19 @@ fn a_fault_of_dpapi_gives_a_message_of_the_ui() {
     assert_eq!(not_encrypted(&raw), text!("core-secret-store-failed"));
 }
 
+#[test]
+fn only_the_refusal_of_one_item_differs_from_a_locked_keychain() {
+    let refused = read_message(Some(-25293), || true);
+    assert!(refused_item(&refused), "{refused}");
+    let every_item = read_message(Some(-25293), || false);
+    assert_eq!(every_item, text!("core-secret-store-failed"));
+    // The user cancelled the unlock, no dialog is possible, and no keychain.
+    for code in [Some(-128), Some(-25308), Some(-25291), None] {
+        let message = read_message(code, || panic!("no other code needs the check"));
+        assert_eq!(message, text!("core-secret-store-failed"));
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn a_secret_that_dpapi_cannot_decrypt_gives_a_message_of_the_ui_and_stays() {
@@ -103,6 +116,57 @@ fn a_secret_that_dpapi_cannot_decrypt_gives_a_message_of_the_ui_and_stays() {
         Err(text!("core-secret-not-decrypted").to_owned())
     );
     assert_eq!(std::fs::read(&file).unwrap(), b"not from DPAPI");
+}
+
+fn sealed_by(password: u8, bytes: &[u8]) -> Result<Vec<u8>, String> {
+    Ok([&[password], bytes].concat())
+}
+
+fn opened_by(password: u8, bytes: &[u8]) -> Result<Vec<u8>, String> {
+    match bytes.split_first() {
+        Some((first, plain)) if *first == password => Ok(plain.to_vec()),
+        _ => Err(not_decrypted(&"another password")),
+    }
+}
+
+#[test]
+fn a_new_secret_keeps_the_file_that_never_decrypts_beside_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("secrets");
+    let names = || -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    let before = DpapiSecrets::with_ciphers(
+        folder.clone(),
+        |bytes| sealed_by(1, bytes),
+        |bytes| opened_by(1, bytes),
+    );
+    before.set("token", "one").unwrap();
+    before.set("token", "old").unwrap();
+    assert_eq!(names(), ["token.bin"], "a secret that reads is replaced");
+
+    let after = DpapiSecrets::with_ciphers(
+        folder.clone(),
+        |bytes| sealed_by(2, bytes),
+        |bytes| opened_by(2, bytes),
+    );
+    let error = after.get("token").unwrap_err();
+    assert!(never_reads(&error), "{error}");
+    assert!(after.set_if_none("token", "new").is_err());
+    assert_eq!(names(), ["token.bin"]);
+
+    after.set("token", "new").unwrap();
+    assert_eq!(after.get("token").unwrap().as_deref(), Some("new"));
+    let names = names();
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert!(names[1].starts_with("token.bin.damaged-"), "{names:?}");
+    let old = std::fs::read(folder.join(&names[1])).unwrap();
+    assert_eq!(opened_by(1, &old).unwrap(), b"old");
 }
 
 #[cfg(windows)]

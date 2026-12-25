@@ -104,6 +104,8 @@ settings-libraries-finish-connecting = 完成連結
 settings-libraries-not-connected = 未連結
 settings-libraries-connect = 連結⋯
 settings-libraries-needs-developer-key = 需要開發者金鑰
+settings-libraries-sign-in-unreadable = { -brand-name } 無法讀取已儲存的登入資訊。請重新連結。
+settings-libraries-key-unreadable = { -brand-name } 無法讀取已儲存的開發者金鑰。請重新加入金鑰。
 settings-libraries-add-key = 加入金鑰⋯
 settings-libraries-developer-key = 開發者金鑰⋯
 
@@ -302,6 +304,11 @@ settings-devices-deny = 拒絕
 settings-devices-allow = 允許
 settings-devices-no-device-paired-yet = 尚未配對任何裝置。
 settings-devices-pair-a-device = 配對裝置⋯
+settings-devices-guests-can-see = 訪客可以看到
+settings-devices-guests-status = 狀態
+settings-devices-guests-progress = 進度和上次閱讀
+settings-devices-guests-rating = 評分
+settings-devices-guests-note = 適用於每部具有訪客存取權的裝置。你的書評、螢光標記和閱讀時間會保持隱藏。
 settings-devices-remove = 移除⋯
 settings-devices-copy = 拷貝
 settings-devices-mac-listens-itself-only-choose = { $system ->
@@ -455,6 +462,7 @@ settings-state-remove-all = 全部移除
 settings-state-remove-materials-3d-library = 要移除 3D 書庫的素材嗎？
 settings-state-delete-library = 刪除書庫
 settings-state-delete-empty-library = 它沒有任何書籍。此動作無法還原。
+settings-state-delete-unread-library = { -brand-name } 無法讀取這個書庫。其中可能有書籍，這些書籍會在每台裝置上永久刪除。此動作無法還原。
 settings-state-delete-only-library = 無法刪除唯一的書庫。請先建立另一個書庫。
 settings-state-delete-wait-for-job = 請等到此書庫的工作結束。
 settings-state-this-mac = { $system ->
@@ -612,6 +620,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } 會為這台 Mac 建立新金鑰。之後，每台已配對的裝置都會拒絕這台 Mac：請在每台裝置上選擇「忘記」，然後重新配對。閱讀器應用程式會保留。{ -brand-name } 會以新名稱保留舊金鑰。
    *[other] { -brand-name } 會為這台電腦建立新金鑰。之後，每台已配對的裝置都會拒絕這台電腦：請在每台裝置上選擇「忘記」，然後重新配對。閱讀器應用程式會保留。{ -brand-name } 會以新名稱保留舊金鑰。
 }
+settings-state-reset-paired-devices-title = 要重設已配對的裝置清單嗎？
+settings-state-reset-paired-devices = { -brand-name } 會忘記已配對的裝置：請重新配對每台裝置。伺服器的設定和閱讀器應用程式會保留。{ -brand-name } 會以新名稱將舊檔案保留在同一個資料夾中。
+settings-state-reset-reader-apps-title = 要重設閱讀器應用程式清單嗎？
+settings-state-reset-reader-apps = { -brand-name } 會忘記閱讀器應用程式：請重新加入每個應用程式，並在應用程式中使用新的使用者名稱和密碼。已配對的裝置會保留。{ -brand-name } 會以新名稱將舊檔案保留在同一個資料夾中。
 settings-state-reset-folder-access-title = 要重設資料夾的存取權嗎？
 settings-state-reset-folder-access = { -brand-name } 會忘記你允許的資料夾、calibre 書庫和電子書閱讀器。{ -brand-name } 要求時，請重新選擇每一項。{ -brand-name } 會以新名稱將舊檔案保留在同一個資料夾中。
 settings-state-delete-library-title = 要刪除「{ $name }」嗎？

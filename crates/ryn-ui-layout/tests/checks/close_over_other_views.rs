@@ -48,6 +48,17 @@ fn close_over_the_question_of_a_quit_keeps_the_book_and_the_question() {
 }
 
 #[test]
+fn close_over_the_slides_of_the_introduction_keeps_the_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = in_a_book(&mut cx);
+    vcx.cx.update(ryn_ui::intro::show_in_library_window);
+    settle(vcx);
+    close(vcx);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_some()), "the book");
+    assert!(view.read_with(vcx, |v, _| v.intro.is_some()), "the slides");
+}
+
+#[test]
 fn close_asks_over_the_3d_library_while_an_import_runs() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = in_the_3d_library(&mut cx);

@@ -15,6 +15,8 @@ listen-picker-title = { $language } voices
 listen-picker-note = { $language } books use the voice with the check. A book can have its own voice in Edit details.
 listen-picker-note-book = { $language } books use the voice with the check, “{ $title }” too. A book can have its own voice in Edit details.
 listen-picker-note-own-voice = { $language } books use the voice with the check. “{ $title }” has its own voice, { $voice }: change it in the voice menu of the player.
+listen-picker-voice-reads = { $voice } reads “{ $title }” now.
+listen-picker-narration-plays = “{ $title }” plays its own narration.
 listen-natural-note = { $size } · also adds { $languages }
 listen-standard-note = { $sizes } for each voice
 listen-prepares-ahead = { $system ->
@@ -25,7 +27,7 @@ listen-speak-note = { $system ->
     [mac] Books are read aloud on this Mac, with no network.
    *[other] Books are read aloud on this computer, with no network.
 }
-listen-words-note = Looked-up words use these voices too. Without one, they use the system voice.
+listen-words-note = Looked-up words use these voices too. Without one, they use the system voice. A German word or short phrase always uses the system voice.
 
 listen-chapter-left-under-minute = Under 1 min left in chapter
 listen-chapter-left-hours = { $hours } h { $minutes } min left in chapter

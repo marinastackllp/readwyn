@@ -24,7 +24,7 @@ Tell your agent that it can run `readwyn-cli`, and that `readwyn-cli help` lists
 
 If Readwyn is open, the commands go through it, and the window shows each change at once. If Readwyn is closed, the first command starts a small helper without a window that keeps your libraries open for the next commands. The helper stops by itself 2 minutes after the last command, and at once when you open Readwyn. Your agent can run many commands at the same time either way.
 
-A long task, such as an import, goes on after its command ends if you add `--no-wait`. `readwyn-cli jobs` shows it, and `readwyn-cli job wait` waits for it. Add `--timeout` and a number of seconds to stop waiting earlier; the task goes on.
+A long task, such as an import, goes on after its command ends if you add `--no-wait`. `readwyn-cli jobs` shows it, and `readwyn-cli job wait` waits for it. The result of a task stays for 12 hours after its end, also if the helper stops or you open Readwyn. Add `--timeout` and a number of seconds to stop waiting earlier; the task goes on. The creation of an audiobook and the download of a dictionary go on in the same way: `readwyn-cli audiobook 42` and `readwyn-cli dictionaries` show how far they are.
 
 To save room in the answers, add `--fields` with the parts that you need to a list, for example `readwyn-cli books --fields id,title,status`, or `--jsonl` to get one line for each item.
 
@@ -70,7 +70,7 @@ When a command fails, it prints the reason as JSON and ends with a number that t
 - `book status`, `book rate`, `book review`, `book progress`: your reading status, your rating in stars, your review, and how far you have read. `book review --spoilers` marks a review that tells the story. `book progress 42 --chapter 3` puts your place at the start of chapter 3, and `book show` then tells the reading time left.
 - `book file` and `book cover`: where the book file and the cover are on your computer. `book cover 42 --taller` gets a taller cover from the internet if there is one.
 - `book fetch-details` and `book count-words`: fetch the details from the internet, and count the words. `book lookup` shows what the internet has about a book, without a change.
-- `details fetch`, `details found`, `details apply`: fetch the missing details of many books, look at what was found, and keep it. `covers find`, `covers found`, `covers apply` do the same for better covers.
+- `details fetch`, `details found`, `details apply`: fetch the missing details of many books, look at what was found, and keep it. `covers find`, `covers found`, `covers apply` do the same for better covers. What was found stays for 12 hours.
 - `book open`: open the book in the reader of Readwyn.
 - `book split`: the parts of a book, and with `--part` and `--apply`, new books from them. `library convert` converts the books in older formats to EPUB.
 - `shelves`, `shelf add`, `shelf remove`, `shelf rename`, `shelf delete`: your shelves.
@@ -85,8 +85,8 @@ When a command fails, it prints the reason as JSON and ends with a number that t
 - `bookmarks`, `bookmark add`, `bookmark remove`: your bookmarks.
 - `comic pages` lists the pages of a comic, and `comic page 42 3 --out page.jpg` saves page 3 as an image, which an agent that sees images can read.
 - `words`, `word save`, `word remove`: My Words. `define`: look a word up in your downloaded dictionaries.
-- `dictionaries`, `dictionary download`, `dictionary stop`, `dictionary remove`, `dictionary order`: your dictionaries.
-- `audiobook`, `audiobook create`, `audiobook stop`, `audiobook remove`: the audiobook of a book on your computer.
+- `dictionaries`, `dictionary download`, `dictionary stop`, `dictionary remove`, `dictionary order`: your dictionaries. `dictionary stop` also stops a download that you started in Readwyn or with another command.
+- `audiobook`, `audiobook create`, `audiobook stop`, `audiobook remove`: the audiobook of a book on your computer. `audiobook stop` also stops an audiobook that you started in Readwyn or with another command.
 
 **Your reading, imports, and devices**
 
@@ -98,6 +98,7 @@ When a command fails, it prints the reason as JSON and ends with a number that t
 - `health`: what Library health found. `health findings` lists the books of one check, `health fix` shows a fix and makes it with `--apply`, and `health ignore` hides a finding.
 - `duplicates`: the books that look like duplicates. `duplicates merge` and `book merge` merge them with `--apply`, `duplicates ignore` tells Readwyn that books are not duplicates, and `duplicates unignore` takes that back.
 - `server status` and `server code`: Readwyn server, and a pairing code for another computer.
-- `computers` lists the computers that connect to yours. `computer allow`, `computer deny`, `computer level`, and `computer remove` answer their requests and change their access.
-- `connect` shows the libraries of another computer (add `--yes`), and `connect --this-computer` shows yours again. `pair` pairs with the code that the other computer shows, and `server forget` forgets a server whose key changed. Readwyn shows the change in the window when it starts again.
+- `computers` lists the computers that connect to yours. `computer allow`, `computer deny`, `computer level`, and `computer remove` answer their requests and change their access. To allow a new computer, add `--number` with the 6-digit number that both computers show. To allow a paired computer that asks for another level, add `--level` with that level.
+- `guests` shows what a computer with the level Guest sees of your reading. `--status`, `--progress`, and `--rating`, each with `on` or `off`, change it.
+- `connect` shows the libraries of another computer (add `--yes`), and `connect --this-computer` shows yours again. Both computers must be paired first: `pair ADDRESS CODE` pairs with the code that the other computer shows and connects to it, for example `readwyn-cli pair 192.168.1.20:7313 123456`. `pair ADDRESS ask` asks the other computer to allow yours instead: run it again after you allowed it there. `server forget ADDRESS SERVER` connects to a server and, if its key changed, forgets it, so that you can pair again. Readwyn shows the change in the window when it starts again.
 - `offline`, `offline add`, `offline remove`, `offline clear`: the books that your computer keeps while it shows the libraries of another computer.

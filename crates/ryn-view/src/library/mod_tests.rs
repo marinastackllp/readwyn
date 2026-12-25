@@ -1,7 +1,7 @@
 #![allow(clippy::single_range_in_vec_init)]
 
 use super::*;
-use ryn_api::{FacetValue, Format, Level, SeriesRef, Timestamp};
+use ryn_api::{FacetValue, Format, GuestSees, Level, SeriesRef, Timestamp};
 use std::path::Path;
 
 fn group(books: u64, size: Option<u32>, read: Option<u32>) -> SeriesGroup {
@@ -589,14 +589,14 @@ fn a_screen_reader_hears_the_chosen_search_result_and_its_place() {
     };
     let results = search_results(&rows, &facets, "ishi");
     assert_eq!(
-        results.spoken(0),
+        results.spoken(0, GuestSees::ALL),
         "Klara and the Sun, Kazuo Ishiguro, book, no reading status, result 1 of 3"
     );
     assert_eq!(
-        results.spoken(2),
+        results.spoken(2, GuestSees::ALL),
         "Kazuo Ishiguro, author, 2 books, result 3 of 3"
     );
-    assert_eq!(results.spoken(9), "");
+    assert_eq!(results.spoken(9, GuestSees::ALL), "");
 }
 
 #[test]
@@ -611,12 +611,15 @@ fn the_first_search_result_says_the_keys_of_the_results() {
     };
     let results = search_results(&rows, &facets, "ishi");
     assert_eq!(
-        results.said(0),
+        results.said(0, GuestSees::ALL),
         "Klara and the Sun, Kazuo Ishiguro, book, no reading status, result 1 of 3. \
          Down and Up move through the results, Return opens its page"
     );
-    assert_eq!(results.said(1), results.spoken(1));
-    assert_eq!(results.said(9), "");
+    assert_eq!(
+        results.said(1, GuestSees::ALL),
+        results.spoken(1, GuestSees::ALL)
+    );
+    assert_eq!(results.said(9, GuestSees::ALL), "");
 }
 
 #[test]
@@ -628,13 +631,15 @@ fn the_first_search_result_says_what_return_does() {
     };
     let books = search_results(&rows, &facets, "klara");
     assert!(
-        books.said(0).ends_with("Return opens its page"),
+        books
+            .said(0, GuestSees::ALL)
+            .ends_with("Return opens its page"),
         "{}",
-        books.said(0)
+        books.said(0, GuestSees::ALL)
     );
     let authors = search_results(&[], &facets, "ishi");
     assert_eq!(
-        authors.said(0),
+        authors.said(0, GuestSees::ALL),
         "Kazuo Ishiguro, author, 2 books, result 1 of 1. \
          Down and Up move through the results, Return shows only these books"
     );
@@ -647,7 +652,7 @@ fn a_book_of_the_search_says_its_status_and_its_progress() {
     pride.percent_read = Some(28.0);
     let results = search_results(&[pride], &Facets::default(), "pride");
     assert_eq!(
-        results.spoken(0),
+        results.spoken(0, GuestSees::ALL),
         format!(
             "Pride and Prejudice, Jane Austen, book, status {}, 28 %, result 1 of 1",
             ReadingStatus::CurrentlyReading.label()
@@ -672,7 +677,7 @@ fn a_series_says_that_it_is_a_series_and_its_place_counts_items() {
         selected: false,
         series: true,
         list_at: None,
-        guest: false,
+        reading_hidden: false,
         kept: false,
         only_on: None,
         audiobook: None,
@@ -724,19 +729,19 @@ fn a_book_says_its_status_in_its_name_and_its_language_as_a_fact() {
     let mut emma = row(1, "Emma", "Jane Austen", None);
     emma.languages = vec!["eng".into(), "en".into()];
     assert_eq!(
-        book_name("Emma", &emma),
+        book_name("Emma", &emma, GuestSees::ALL),
         "Emma, by Jane Austen, no reading status"
     );
     assert_eq!(book_description(&emma), "in English");
     emma.percent_read = Some(28.0);
     assert_eq!(
-        book_name("Emma", &emma),
+        book_name("Emma", &emma, GuestSees::ALL),
         "Emma, by Jane Austen, no reading status, 28 %"
     );
     emma.status = Some(ryn_api::ReadingStatus::ToRead);
     emma.rating = Some(16);
     assert_eq!(
-        book_name("Emma", &emma),
+        book_name("Emma", &emma, GuestSees::ALL),
         "Emma, by Jane Austen, status To read, 28 %"
     );
     assert_eq!(book_description(&emma), "4 of 5 stars, in English");
@@ -747,9 +752,20 @@ fn the_status_in_the_name_of_a_book_says_that_it_is_a_status() {
     let mut walden = row(1, "Walden", "Thoreau, Henry David", None);
     walden.status = Some(ryn_api::ReadingStatus::NextUp);
     assert_eq!(
-        book_name("Walden", &walden),
+        book_name("Walden", &walden, GuestSees::ALL),
         "Walden, by Thoreau, Henry David, status Next up"
     );
+}
+
+#[test]
+fn a_guest_hears_nothing_of_a_status_that_the_host_does_not_show() {
+    let mut emma = row(1, "Emma", "Jane Austen", None);
+    emma.percent_read = Some(28.0);
+    let sees = GuestSees {
+        progress: true,
+        ..GuestSees::default()
+    };
+    assert_eq!(book_name("Emma", &emma, sees), "Emma, by Jane Austen, 28 %");
 }
 
 #[test]
@@ -761,7 +777,7 @@ fn a_book_says_its_place_and_whether_it_is_selected() {
         selected: false,
         series: false,
         list_at: None,
-        guest: false,
+        reading_hidden: false,
         kept: false,
         only_on: None,
         audiobook: None,
@@ -808,7 +824,7 @@ fn the_number_in_the_series_and_the_place_say_different_words() {
         selected: true,
         series: false,
         list_at: None,
-        guest: false,
+        reading_hidden: false,
         kept: false,
         only_on: None,
         audiobook: None,
@@ -831,7 +847,7 @@ fn a_book_says_that_it_is_kept_and_its_audiobook() {
         selected: false,
         series: false,
         list_at: None,
-        guest: false,
+        reading_hidden: false,
         kept: true,
         only_on: None,
         audiobook: None,
@@ -889,7 +905,7 @@ fn a_row_of_the_list_says_its_dates() {
         selected: false,
         series: false,
         list_at: Some(now),
-        guest: false,
+        reading_hidden: false,
         kept: false,
         only_on: None,
         audiobook: None,
@@ -904,7 +920,7 @@ fn a_row_of_the_list_says_its_dates() {
         "Not read yet, Added Yesterday, position 3 of 21, Return opens its page"
     );
     let on_a_guest = BookItem {
-        guest: true,
+        reading_hidden: true,
         ..item
     };
     assert_eq!(
@@ -929,7 +945,7 @@ fn a_row_of_the_list_says_not_read_yet_only_for_a_book_that_nobody_started() {
         selected: false,
         series: false,
         list_at: Some(now),
-        guest: false,
+        reading_hidden: false,
         kept: false,
         only_on: None,
         audiobook: None,
@@ -1021,7 +1037,7 @@ fn a_book_that_only_another_computer_has_says_so() {
         selected: false,
         series: false,
         list_at: None,
-        guest: false,
+        reading_hidden: false,
         kept: false,
         only_on: Some("readwyn-robots"),
         audiobook: None,
@@ -1043,22 +1059,6 @@ fn the_line_of_the_filters_names_the_chosen_status_tab() {
     assert_eq!(
         showing_spoken_in_tab(line, None, &shelf),
         "Showing 0 of 21 books: Shelf: favorites"
-    );
-}
-
-#[test]
-fn a_search_that_matches_nothing_names_the_hidden_status_tab() {
-    let line = search_line(0, "Meditations");
-    assert_eq!(search_none_spoken(&line, None, 1), line);
-    assert_eq!(
-        search_none_spoken(&line, Some("Did not finish"), 1),
-        "No books match “Meditations” in titles, authors and series, in the tab Did not \
-         finish. 1 book matches in All."
-    );
-    assert_eq!(
-        search_none_spoken(&line, Some("Did not finish"), 0),
-        "No books match “Meditations” in titles, authors and series, in the tab Did not \
-         finish. No books match in All either."
     );
 }
 

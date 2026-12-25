@@ -10,6 +10,7 @@ use parking_lot::Mutex;
 use ryn_api::fault::Fault;
 use ryn_api::{ApiError, ApiResult, DictionaryInfo, DictionaryState, ErrorKind};
 use ryn_dict::{Dictionary, Offline};
+use ryn_host::shared_work::{Elsewhere, SharedWork};
 use ryn_http::{HttpClient, Request};
 use ryn_text::text;
 
@@ -44,6 +45,10 @@ struct Job {
 impl Job {
     fn is(&self, other: &Job) -> bool {
         Arc::ptr_eq(&self.stop, &other.stop)
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
     }
 }
 
@@ -105,8 +110,12 @@ fn lock_file(partial: &Path) -> PathBuf {
     }
 }
 
-fn hold(partial: &Path, job: &Job) -> Result<Option<crate::downloads::Hold>, String> {
-    crate::downloads::hold(&lock_file(partial), &job.stop)
+fn shared_work(offline: &dyn Offline) -> SharedWork {
+    SharedWork::new(lock_file(&offline.partial_path()))
+}
+
+fn download_elsewhere(dictionary: &dyn Dictionary) -> Option<Elsewhere<DictionaryState>> {
+    shared_work(dictionary.offline()?).elsewhere()
 }
 
 pub(crate) use ryn_host::timestamp;
@@ -177,12 +186,27 @@ fn run(http: &dyn HttpClient, offline: &dyn Offline, job: &Job) -> Result<End, S
     if let Some(dictionaries) = folder.and_then(Path::parent) {
         crate::config::make_folders(dictionaries, 1).map_err(|e| e.message)?;
     }
-    let Some(_hold) = hold(&partial, job)? else {
+    let work = shared_work(offline);
+    let Some(_hold) = crate::downloads::hold(work.lock(), &job.stop)? else {
         return Ok(End::Stopped);
     };
     if job.stop.load(Ordering::SeqCst) {
         return Ok(End::Stopped);
     }
+    let (progress, stop) = (job.progress.clone(), job.stop.clone());
+    let sharing = work.share(move || progress.lock().state(), stop);
+    let result = download_and_install(http, offline, job);
+    sharing.end(result.as_ref().err().map(String::as_str));
+    result
+}
+
+fn download_and_install(
+    http: &dyn HttpClient,
+    offline: &dyn Offline,
+    job: &Job,
+) -> Result<End, String> {
+    let partial = offline.partial_path();
+    let folder = partial.parent().filter(|p| !p.as_os_str().is_empty());
     if let Some(folder) = folder {
         crate::config::make_folders(folder, 2).map_err(|e| e.message)?;
     }
@@ -376,19 +400,32 @@ impl dyn WordsHost + '_ {
     }
 
     pub fn dictionary_list(&self) -> ApiResult<Vec<DictionaryInfo>> {
-        let jobs = self.words_fields().downloads.0.lock();
+        let mut jobs = self.words_fields().downloads.0.lock();
         let mut list = Vec::new();
         for dictionary in self.ordered_dictionaries().all() {
             let offline = dictionary.offline();
             if offline.is_none() && !dictionary.available() {
                 continue;
             }
-            let of_job = jobs
-                .get(dictionary.name())
-                .map(|job| job.progress.lock().state())
-                .filter(|state| {
-                    !matches!(state, DictionaryState::Failed { .. }) || !dictionary.available()
-                });
+            let name = dictionary.name();
+            let here = jobs
+                .get(name)
+                .filter(|job| !job.is_stopped())
+                .map(|job| job.progress.lock().state());
+            let of_job = match here {
+                Some(state) if !matches!(state, DictionaryState::Failed { .. }) => Some(state),
+                here => match download_elsewhere(dictionary.as_ref()) {
+                    Some(Elsewhere::Runs(state)) => {
+                        jobs.remove(name);
+                        Some(state)
+                    }
+                    Some(Elsewhere::Failed(message)) => Some(DictionaryState::Failed { message }),
+                    None => here,
+                },
+            };
+            let of_job = of_job.filter(|state| {
+                !matches!(state, DictionaryState::Failed { .. }) || !dictionary.available()
+            });
             let state = match of_job {
                 Some(state) => state,
                 None if dictionary.available() => DictionaryState::Ready,
@@ -429,8 +466,12 @@ impl dyn WordsHost + '_ {
         }
         let mut jobs = self.words_fields().downloads.0.lock();
         if let Some(job) = jobs.get(name)
+            && !job.is_stopped()
             && !matches!(job.progress.lock().phase, Phase::Failed(_))
         {
+            return Ok(());
+        }
+        if let Some(Elsewhere::Runs(_)) = download_elsewhere(dictionary.as_ref()) {
             return Ok(());
         }
         let job = Job {
@@ -485,6 +526,11 @@ impl dyn WordsHost + '_ {
     pub fn stop_dictionary(&self, name: &str) -> ApiResult<()> {
         if let Some(job) = self.words_fields().downloads.0.lock().remove(name) {
             job.stop.store(true, Ordering::SeqCst);
+        }
+        if let Some(dictionary) = self.dictionaries().get(name)
+            && let Some(offline) = dictionary.offline()
+        {
+            shared_work(offline).stop();
         }
         Ok(())
     }

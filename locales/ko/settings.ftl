@@ -104,6 +104,8 @@ settings-libraries-finish-connecting = 연결 마치기
 settings-libraries-not-connected = 연결 안 됨
 settings-libraries-connect = 연결…
 settings-libraries-needs-developer-key = 개발자 키 필요
+settings-libraries-sign-in-unreadable = { -brand-name }이 저장된 로그인 정보를 읽을 수 없습니다. 다시 연결하십시오.
+settings-libraries-key-unreadable = { -brand-name }이 저장된 개발자 키를 읽을 수 없습니다. 키를 다시 추가하십시오.
 settings-libraries-add-key = 키 추가…
 settings-libraries-developer-key = 개발자 키…
 
@@ -302,6 +304,11 @@ settings-devices-deny = 거부
 settings-devices-allow = 허용
 settings-devices-no-device-paired-yet = 아직 페어링된 기기가 없습니다.
 settings-devices-pair-a-device = 기기 페어링…
+settings-devices-guests-can-see = 게스트에게 표시할 항목
+settings-devices-guests-status = 상태
+settings-devices-guests-progress = 진행률 및 최근 읽음
+settings-devices-guests-rating = 평점
+settings-devices-guests-note = 게스트 접근 권한이 있는 모든 기기에 적용됩니다. 내 리뷰, 하이라이트, 읽은 시간은 계속 숨겨집니다.
 settings-devices-remove = 제거…
 settings-devices-copy = 복사
 settings-devices-mac-listens-itself-only-choose = { $system ->
@@ -455,6 +462,7 @@ settings-state-remove-all = 모두 제거
 settings-state-remove-materials-3d-library = 3D 서재의 재질을 제거하겠습니까?
 settings-state-delete-library = 서재 삭제
 settings-state-delete-empty-library = 책이 없습니다. 이 작업은 실행 취소할 수 없습니다.
+settings-state-delete-unread-library = { -brand-name }이 이 서재를 읽을 수 없습니다. 책이 있을 수 있으며, 그 책은 모든 기기에서 완전히 삭제됩니다. 이 작업은 실행 취소할 수 없습니다.
 settings-state-delete-only-library = 하나뿐인 서재는 삭제할 수 없습니다. 먼저 다른 서재를 생성하십시오.
 settings-state-delete-wait-for-job = 이 서재의 작업이 끝날 때까지 기다리십시오.
 settings-state-this-mac = { $system ->
@@ -612,6 +620,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name }이 이 Mac의 새 키를 만듭니다. 그러면 페어링된 각 기기가 이 Mac을 거부합니다. 각 기기에서 “지우기”를 선택한 다음 다시 페어링하십시오. 리더 앱은 그대로 남습니다. { -brand-name }은 이전 키를 새 이름으로 보관합니다.
    *[other] { -brand-name }이 이 컴퓨터의 새 키를 만듭니다. 그러면 페어링된 각 기기가 이 컴퓨터를 거부합니다. 각 기기에서 “지우기”를 선택한 다음 다시 페어링하십시오. 리더 앱은 그대로 남습니다. { -brand-name }은 이전 키를 새 이름으로 보관합니다.
 }
+settings-state-reset-paired-devices-title = 페어링된 기기 목록을 재설정하겠습니까?
+settings-state-reset-paired-devices = { -brand-name }이 페어링된 기기를 모두 지웁니다. 각 기기를 다시 페어링하십시오. 서버 설정과 리더 앱은 그대로 남습니다. { -brand-name }은 이전 파일을 같은 폴더에 새 이름으로 보관합니다.
+settings-state-reset-reader-apps-title = 리더 앱 목록을 재설정하겠습니까?
+settings-state-reset-reader-apps = { -brand-name }이 리더 앱을 모두 지웁니다. 각 앱을 다시 추가하고 앱에서 새 사용자 이름과 암호를 사용하십시오. 페어링된 기기는 그대로 남습니다. { -brand-name }은 이전 파일을 같은 폴더에 새 이름으로 보관합니다.
 settings-state-reset-folder-access-title = 폴더 접근 권한을 재설정하겠습니까?
 settings-state-reset-folder-access = 허용한 폴더, calibre 서재, 전자책 리더기의 접근 권한을 { -brand-name }이 모두 지웁니다. { -brand-name }이 요청하면 각 항목을 다시 선택하십시오. { -brand-name }은 이전 파일을 같은 폴더에 새 이름으로 보관합니다.
 settings-state-delete-library-title = “{ $name }”을(를) 삭제하겠습니까?

@@ -31,7 +31,7 @@ If you change the language of the book, its voice goes back to "Automatic".
 
 ## System voice
 
-"System voice" speaks only looked-up words. It does not read the book: listening then uses the voice of the language in Settings, or "Automatic".
+"System voice" speaks only looked-up words, in the accent that its line names, for example "English (UK)". It does not read the book: listening then uses the voice of the language in Settings, or "Automatic".
 
 ## The voice of a book and an audiobook
 

@@ -221,6 +221,7 @@ fn a_guest_mac_has_no_sync_and_shows_its_access() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     assert_eq!(sync_place(&state), SyncPlace::Hidden);
     assert!(!state.shows_reading_history());
@@ -277,6 +278,19 @@ fn row(id: u64) -> BookRow {
         reviewed: false,
         series_group: None,
     }
+}
+
+#[test]
+fn a_search_typed_before_the_first_library_applies_to_it() {
+    let mut state = ViewState::default();
+    state.type_search("dune");
+    state.set_libraries(vec![library("a"), library("b")]);
+    let text = |state: &ViewState| state.library.query.filter.text.clone();
+    assert_eq!(text(&state).as_deref(), Some("dune"));
+    state.set_libraries(vec![]);
+    assert_eq!(text(&state), None);
+    state.set_libraries(vec![library("b")]);
+    assert_eq!(text(&state), None);
 }
 
 #[test]
@@ -1946,6 +1960,7 @@ fn remote(state: ryn_api::LinkState, level: Level) -> ryn_api::Connection {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     }
 }
 
@@ -2244,15 +2259,16 @@ fn a_started_fetch_run_starts_its_kind_and_joins_the_jobs() {
     covers.kind = ryn_api::JobKind::FindCovers;
     state.library.extras.jobs = vec![covers.clone()];
     state.apply_fetch_started(covers.clone());
-    assert_eq!(state.find_covers.job, Some(covers.id));
-    assert_eq!(state.fetch_details.job, None);
+    let home = LibraryId("home".into());
+    assert_eq!(state.covers_of(&home).job, Some(covers.id));
+    assert_eq!(state.details_of(&home).job, None);
     assert_eq!(state.library.extras.jobs, vec![covers.clone()]);
     let mut details = import_job("home");
     details.id = ryn_api::JobId(8);
     details.kind = ryn_api::JobKind::FetchDetails;
     state.apply_fetch_started(details.clone());
-    assert_eq!(state.fetch_details.job, Some(details.id));
-    assert_eq!(state.fetch_details.library, Some(LibraryId("home".into())));
-    assert_eq!(state.find_covers.job, Some(covers.id));
+    assert_eq!(state.details_of(&home).job, Some(details.id));
+    assert_eq!(state.details_of(&home).library, Some(home.clone()));
+    assert_eq!(state.covers_of(&home).job, Some(covers.id));
     assert_eq!(state.library.extras.jobs, vec![covers, details]);
 }

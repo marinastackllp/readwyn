@@ -17,8 +17,8 @@ use ryn_core::{Core, FileSecrets};
 use ryn_server::{LibraryLock, Server, ServerConfig};
 
 const USAGE: &str = "usage: ryn-server [run | code [guest|reading|admin] | status | devices | \
-allow DEVICE [LEVEL] | deny DEVICE | level DEVICE LEVEL | remove DEVICE | \
-listen all|local [PORT] | version]";
+allow DEVICE LEVEL | allow DEVICE NUMBER [LEVEL] | deny DEVICE | level DEVICE LEVEL | \
+guests [status|progress|rating on|off] | remove DEVICE | listen all|local [PORT] | version]";
 
 fn main() {
     ryn_formats::svg::process::start(&std::env::args_os().collect::<Vec<_>>());
@@ -231,13 +231,24 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
                 );
             }
         }
-        "allow" | "deny" => {
-            let allow = command == "allow";
+        "allow" => {
             let device = arg(0);
+            // `devices` prints the number in two groups of digits.
+            let digits = |text: &&String| text.chars().all(|c| c.is_ascii_digit() || c == ' ');
+            let groups = args[1..].iter().take_while(digits).count();
+            let number: String = args[1..=groups].concat();
+            let typed = args.get(1 + groups).map(|text| level(text));
             let macs = server.connected_macs()?;
-            if let Some(request) = macs.access_requests.iter().find(|r| r.id == device) {
+            let access = macs.access_requests.iter().find(|r| r.id == device);
+            if let Some(request) = access.filter(|_| number.is_empty()) {
                 let asked = request.level;
-                let typed = if allow { level_or(1, asked) } else { asked };
+                let Some(typed) = typed else {
+                    fail(&format!(
+                        "the device asks for the level {}. To allow it, name the level: \
+                         ryn-server allow {device} LEVEL",
+                        asked.as_str()
+                    ));
+                };
                 if typed != asked {
                     fail(&format!(
                         "the device asks for the level {}. To give it another level, run: \
@@ -246,14 +257,67 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
                         typed.as_str()
                     ));
                 }
-                server.answer_access_request(device, allow, asked, request.at)?;
+                server.answer_access_request(device, true, asked, request.at)?;
             } else if let Some(request) = macs.requests.iter().find(|r| r.id == device) {
-                server.answer_request(device, request.at, allow, level_or(1, Level::Reading))?;
+                if number.is_empty() {
+                    fail(&format!(
+                        "the device is new. Give the pairing number that the device shows: \
+                         ryn-server allow {device} NUMBER"
+                    ));
+                }
+                if !request.has_number(&number) {
+                    fail(
+                        "the request has another pairing number. Allow it only if the device \
+                         shows the same number as ryn-server devices",
+                    );
+                }
+                let level = typed.unwrap_or(Level::Reading);
+                server.answer_request(device, request.at, true, level)?;
+            } else if access.is_some() {
+                fail(&format!(
+                    "the device is paired, so its request has no number. To allow it, name only \
+                     the level: ryn-server allow {device} LEVEL"
+                ));
+            } else {
+                return Err(ApiError::not_found("The request is no longer open."));
+            }
+        }
+        "deny" => {
+            let device = arg(0);
+            let macs = server.connected_macs()?;
+            if let Some(request) = macs.access_requests.iter().find(|r| r.id == device) {
+                server.answer_access_request(device, false, request.level, request.at)?;
+            } else if let Some(request) = macs.requests.iter().find(|r| r.id == device) {
+                server.answer_request(device, request.at, false, Level::Reading)?;
             } else {
                 return Err(ApiError::not_found("The request is no longer open."));
             }
         }
         "level" => server.set_mac_level(arg(0), level(arg(1)))?,
+        "guests" => {
+            let mut sees = server.server_status()?.guest_sees;
+            if let Some(value) = args.first() {
+                let on = match arg(1) {
+                    "on" => true,
+                    "off" => false,
+                    other => fail(&format!("guests {value} {other}: on or off")),
+                };
+                match value.as_str() {
+                    "status" => sees.status = on,
+                    "progress" => sees.progress = on,
+                    "rating" => sees.rating = on,
+                    other => fail(&format!("guests {other}: status, progress, or rating")),
+                }
+                server.set_guest_sees(sees)?;
+            }
+            for (value, on) in [
+                ("status", sees.status),
+                ("progress", sees.progress),
+                ("rating", sees.rating),
+            ] {
+                println!("{value}\t{}", if on { "on" } else { "off" });
+            }
+        }
         "remove" => server.remove_mac(arg(0))?,
         "listen" => {
             let address = match arg(0) {

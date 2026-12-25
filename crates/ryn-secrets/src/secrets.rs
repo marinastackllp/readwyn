@@ -11,6 +11,12 @@ use parking_lot::Mutex;
 /// it on.
 pub trait SecretStore: Send + Sync {
     fn get(&self, key: &str) -> Result<Option<String>, String>;
+    /// Use this for a secret that the app knows it stored: `get` finds none if a locked collection on
+    /// Linux hides it, and this one unlocks the collection.
+    fn get_kept(&self, key: &str) -> Result<Option<String>, String> {
+        self.get(key)
+    }
+    /// The store keeps an old value that this computer cannot decrypt beside the new one.
     fn set(&self, key: &str, value: &str) -> Result<(), String>;
     /// Use this for a secret that the app makes itself: `None` of `get` is no proof that there is
     /// no secret (a locked collection on Linux), and `set` replaces it.
@@ -22,6 +28,18 @@ pub trait SecretStore: Send + Sync {
         Ok(value.to_owned())
     }
     fn delete(&self, key: &str) -> Result<(), String>;
+}
+
+/// True for the error of a stored value that this computer cannot decrypt: `get` gives it again
+/// until `set` or `delete`.
+pub fn never_reads(error: &str) -> bool {
+    error == ryn_text::text!("core-secret-not-decrypted")
+}
+
+/// True for the error of an item that macOS keeps from this app: another signature of the app
+/// stored it.
+pub fn refused_item(error: &str) -> bool {
+    error == ryn_text::text!("core-secret-refused")
 }
 
 pub fn system_secrets(paths: &ryn_host::config::Paths) -> Arc<dyn SecretStore> {
@@ -58,11 +76,49 @@ impl KeychainSecrets {
     fn entry(&self, key: &str) -> Result<keyring::Entry, String> {
         keyring::Entry::new(&self.service, key).map_err(keychain_error)
     }
+
+    fn read_error(&self, error: &keyring::Error) -> String {
+        let code = match error {
+            keyring::Error::PlatformFailure(cause) => cause
+                .downcast_ref::<security_framework::base::Error>()
+                .map(|cause| cause.code()),
+            _ => None,
+        };
+        read_message(code, || self.reads_own_item())
+    }
+
+    fn reads_own_item(&self) -> bool {
+        use security_framework::os::macos::keychain::SecKeychain;
+        use security_framework::passwords::delete_generic_password;
+
+        let Ok(_no_dialog) = SecKeychain::disable_user_interaction() else {
+            return false;
+        };
+        let key = format!("probe-{}", std::process::id());
+        let reads = self.entry(&key).is_ok_and(|entry| {
+            entry.set_password(&key).is_ok() && entry.get_password().is_ok_and(|value| value == key)
+        });
+        // `delete_credential` of `keyring` reads the item first.
+        let _ = delete_generic_password(&self.service, &key);
+        reads
+    }
 }
 
 #[cfg(target_os = "macos")]
 fn keychain_error(_: keyring::Error) -> String {
     ryn_text::text!("core-secret-store-failed").to_owned()
+}
+
+/// macOS can give `errSecAuthFailed` for every item until the keychain is locked and unlocked again.
+/// Only if the app can read an item that it makes now is the refusal about the signature.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+fn read_message(code: Option<i32>, reads_own_item: impl FnOnce() -> bool) -> String {
+    const AUTH_FAILED: i32 = -25293;
+    if code == Some(AUTH_FAILED) && reads_own_item() {
+        ryn_text::text!("core-secret-refused").to_owned()
+    } else {
+        ryn_text::text!("core-secret-store-failed").to_owned()
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -71,7 +127,7 @@ impl SecretStore for KeychainSecrets {
         match self.entry(key)?.get_password() {
             Ok(value) => Ok(Some(value)),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(keychain_error(e)),
+            Err(e) => Err(self.read_error(&e)),
         }
     }
 
@@ -206,19 +262,31 @@ fn secret_file_name(key: &str) -> String {
     name
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
+type Cipher = fn(&[u8]) -> Result<Vec<u8>, String>;
+
+#[cfg(any(windows, test))]
 pub struct DpapiSecrets {
     folder: PathBuf,
     lock: Mutex<()>,
+    protect: Cipher,
+    unprotect: Cipher,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 impl DpapiSecrets {
+    #[cfg(windows)]
     pub fn new(folder: PathBuf) -> DpapiSecrets {
+        DpapiSecrets::with_ciphers(folder, crate::dpapi::protect, crate::dpapi::unprotect)
+    }
+
+    fn with_ciphers(folder: PathBuf, protect: Cipher, unprotect: Cipher) -> DpapiSecrets {
         ryn_api::fs_temp::sweep(&folder);
         DpapiSecrets {
             folder,
             lock: Mutex::new(()),
+            protect,
+            unprotect,
         }
     }
 
@@ -234,9 +302,23 @@ impl DpapiSecrets {
             && self.folder.parent().is_some_and(std::path::Path::exists);
         unmade || ryn_host::config::unread_fault(path, error).is_none()
     }
+
+    /// An old password of Windows can decrypt the old data again.
+    fn set_aside_if_lost(&self, path: &std::path::Path) -> Result<(), String> {
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(e) if self.holds_none(path, &e) => return Ok(()),
+            Err(e) => return Err(file_error(path, &e)),
+        };
+        if (self.unprotect)(&bytes).is_err() {
+            let now = ryn_api::Timestamp::now();
+            ryn_host::config::set_aside(path, &bytes, "damaged", now).map_err(|e| e.message)?;
+        }
+        Ok(())
+    }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 impl SecretStore for DpapiSecrets {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
         let _guard = self.lock.lock();
@@ -246,7 +328,7 @@ impl SecretStore for DpapiSecrets {
             Err(e) if self.holds_none(&path, &e) => return Ok(None),
             Err(e) => return Err(file_error(&path, &e)),
         };
-        let plain = crate::dpapi::unprotect(&bytes)?;
+        let plain = (self.unprotect)(&bytes)?;
         String::from_utf8(plain)
             .map(Some)
             // Not UI text: the same error.
@@ -256,7 +338,10 @@ impl SecretStore for DpapiSecrets {
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
         let _guard = self.lock.lock();
         ryn_host::config::make_folder(&self.folder).map_err(|e| e.message)?;
-        write_private(&self.path(key), &crate::dpapi::protect(value.as_bytes())?)
+        let path = self.path(key);
+        let sealed = (self.protect)(value.as_bytes())?;
+        self.set_aside_if_lost(&path)?;
+        write_private(&path, &sealed)
     }
 
     fn delete(&self, key: &str) -> Result<(), String> {

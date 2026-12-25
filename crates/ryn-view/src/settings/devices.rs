@@ -1,6 +1,6 @@
 use ryn_api::{
-    AccessRequest, ApiResult, Backend, ConnectedMacs, Connection, Level, LinkState, ListenAddress,
-    PairRequest, PairingCode, ServerStatus, Target, Timestamp,
+    AccessRequest, ApiResult, Backend, ConnectedMacs, Connection, GuestSees, Level, LinkState,
+    ListenAddress, PairRequest, PairingCode, ServerStatus, Target, Timestamp,
 };
 
 use super::state::{CONNECTION_LOAD, Confirm, SettingsState};
@@ -41,6 +41,13 @@ pub fn set_listen(backend: &dyn Backend, request: ListenRequest) -> ApiResult<()
 
 pub fn set_mac_level(backend: &dyn Backend, id: &str, level: Level) -> ApiResult<()> {
     backend.set_mac_level(id, level)
+}
+
+/// It reads the other two values again: another change can come before this window shows it.
+pub fn set_guest_sees(backend: &dyn Backend, change: impl FnOnce(&mut GuestSees)) -> ApiResult<()> {
+    let mut sees = backend.server_status()?.guest_sees;
+    change(&mut sees);
+    backend.set_guest_sees(sees)
 }
 
 pub fn answer_request(backend: &dyn Backend, answer: &RequestAnswer) -> ApiResult<()> {

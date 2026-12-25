@@ -15,6 +15,8 @@ listen-picker-title = Vozes em { $language }
 listen-picker-note = Os livros em { $language } usam a voz marcada. Um livro pode ter sua própria voz em Editar detalhes.
 listen-picker-note-book = Os livros em { $language } usam a voz marcada, inclusive “{ $title }”. Um livro pode ter sua própria voz em Editar detalhes.
 listen-picker-note-own-voice = Os livros em { $language } usam a voz marcada. “{ $title }” tem sua própria voz, { $voice }: altere-⁠a no menu de voz da barra de reprodução.
+listen-picker-voice-reads = { $voice } lê “{ $title }” agora.
+listen-picker-narration-plays = “{ $title }” usa sua própria narração.
 listen-natural-note = { $size } · também adiciona { $languages }
 listen-standard-note = { $sizes } por voz
 listen-prepares-ahead = { $system ->
@@ -25,7 +27,7 @@ listen-speak-note = { $system ->
     [mac] Os livros são lidos em voz alta neste Mac, sem rede.
    *[other] Os livros são lidos em voz alta neste computador, sem rede.
 }
-listen-words-note = As palavras consultadas também usam estas vozes. Sem uma delas, usam a voz do sistema.
+listen-words-note = As palavras consultadas também usam estas vozes. Sem uma delas, usam a voz do sistema. Uma palavra ou expressão curta em alemão sempre usa a voz do sistema.
 
 listen-chapter-left-under-minute = Menos de 1 min até o fim do capítulo
 listen-chapter-left-hours = { $hours } h { $minutes } min até o fim do capítulo

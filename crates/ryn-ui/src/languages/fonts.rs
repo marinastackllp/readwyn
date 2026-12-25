@@ -192,7 +192,7 @@ pub fn add_reader_fonts(cx: &mut App) {
 fn family_fallbacks(sans: &[String], serif: &[String]) -> Vec<(SharedString, FontFallbacks)> {
     let sans = FontFallbacks::from_fonts(sans.to_vec());
     let serif = FontFallbacks::from_fonts(serif.to_vec());
-    let of_the_reader = ReaderFont::ALL.map(ReaderFont::family);
+    let of_the_reader = ReaderFont::ALL.map(crate::fonts::family_of);
     let known = crate::fonts::FAMILIES.into_iter().chain(of_the_reader);
     let known = known.map(|family| {
         let list = if SERIF.contains(&family) {

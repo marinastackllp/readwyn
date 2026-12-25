@@ -8,7 +8,7 @@ fn no_link(_: &str) -> Option<LinkTarget> {
     None
 }
 
-fn no_footnote(_: &str, _: Option<&str>) -> Option<String> {
+fn no_footnote(_: &str, _: Option<&str>) -> Option<ryn_formats::NoteText> {
     None
 }
 

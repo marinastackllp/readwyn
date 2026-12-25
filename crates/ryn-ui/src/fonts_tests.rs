@@ -46,10 +46,12 @@ fn every_family_of_the_app_is_reserved() {
     }
     for font in ReaderFont::ALL {
         let family = font.family();
-        assert!(
+        assert_ne!(
             ryn_api::RESERVED_FONT_FAMILIES.contains(&family),
+            font.of_the_system(),
             "{family}"
         );
+        assert_eq!(FAMILIES.contains(&family), !font.of_the_system());
     }
 }
 

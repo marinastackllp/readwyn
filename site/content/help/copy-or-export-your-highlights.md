@@ -20,7 +20,7 @@ Take your highlights and notes out of Readwyn when you need them somewhere else:
 ## What the file holds
 
 - The file holds the title and the authors of the book, each chapter title, and each highlight with its page and its note.
-- In the file and in "Copy all", the highlights that the copy of the book does not have come last, under "Not found in this copy".
+- In the file and in "Copy all", the highlights whose chapter is not known come after the last chapter, under "Chapter not known". The highlights that the copy of the book does not have come last, under "Not found in this copy".
 
 ## Copy less
 

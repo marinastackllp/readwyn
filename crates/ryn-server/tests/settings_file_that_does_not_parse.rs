@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use ryn_api::ListenAddress;
+use ryn_api::calls::LibraryCalls;
+use ryn_api::{Level, ListenAddress};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
 use ryn_server::{LibraryLock, Server, ServerConfig};
@@ -64,4 +65,63 @@ fn a_settings_file_that_does_not_parse_stays() {
     server.release();
     assert_eq!(std::fs::read(&file).unwrap(), damaged);
     assert!(!ServerConfig::load(&paths.app_support).enabled);
+}
+
+fn home_that_shares() -> (tempfile::TempDir, Paths) {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::for_home(&dir.path().join("home"));
+    ServerConfig {
+        enabled: true,
+        port: 0,
+        opds: true,
+        opds_port: 0,
+        ..ServerConfig::default()
+    }
+    .save(&paths.app_support)
+    .unwrap();
+    (dir, paths)
+}
+
+#[test]
+fn a_list_of_paired_devices_that_does_not_parse_keeps_the_server_closed_and_the_libraries_open() {
+    let (_dir, paths) = home_that_shares();
+    let file = paths.app_support.join("macs.json");
+    std::fs::write(&file, b"{").unwrap();
+
+    let server = server(&paths);
+    server.start().unwrap();
+
+    assert_eq!(server.core().libraries().unwrap().len(), 1);
+    let message = server.status().listen_error.expect("Settings says why");
+    assert!(message.contains("paired devices"), "{message}");
+    assert_eq!(server.status().addresses, Vec::<String>::new());
+    assert_eq!(server.tcp_address(), None);
+    assert!(server.opds_address().is_some());
+    let refused = server.new_pairing_code(Level::Reading).unwrap_err();
+    assert_eq!(refused.message, message);
+    server.release();
+    assert_eq!(std::fs::read(&file).unwrap(), b"{");
+}
+
+#[test]
+fn a_list_of_reader_apps_that_does_not_parse_keeps_the_catalogue_closed_and_the_libraries_open() {
+    let (_dir, paths) = home_that_shares();
+    let file = paths.app_support.join("reader-apps.json");
+    std::fs::write(&file, b"{").unwrap();
+
+    let server = server(&paths);
+    server.start().unwrap();
+
+    assert_eq!(server.core().libraries().unwrap().len(), 1);
+    let message = server
+        .reader_apps()
+        .listen_error
+        .expect("Settings says why");
+    assert!(message.contains("reader apps"), "{message}");
+    assert_eq!(server.opds_address(), None);
+    assert!(server.tcp_address().is_some());
+    let refused = server.add_reader_app("KOReader", false).unwrap_err();
+    assert_eq!(refused.message, message);
+    server.release();
+    assert_eq!(std::fs::read(&file).unwrap(), b"{");
 }

@@ -12,8 +12,8 @@ use std::thread;
 use parking_lot::{Mutex, RwLock};
 use ryn_api::calls::*;
 use ryn_api::{
-    ApiError, ApiResult, Backend, ConnectedMacs, CoverSource, ErrorKind, Level, ListenAddress,
-    PairingCode, ServerStatus, SpineSource, SyncDirection, Timestamp,
+    ApiError, ApiResult, Backend, ConnectedMacs, CoverSource, ErrorKind, GuestSees, Level,
+    ListenAddress, PairingCode, ServerStatus, SpineSource, SyncDirection, Timestamp,
 };
 use ryn_core::Core;
 use ryn_protocol::cpace::Role;
@@ -21,8 +21,9 @@ use ryn_protocol::keys::{self, HybridKey, PublicKey};
 use ryn_protocol::local::{UnixListener, UnixStream};
 use ryn_protocol::tls::{self, Exporter};
 use ryn_protocol::wire::{
-    Admission, Call, CallHead, Greeting, Hello, MacStatus, Opening, PROTOCOL, PairStep, RawReply,
-    Reply, Standing, read_call_head, read_handshake_frame, write_frame, write_frame_from,
+    Admission, Call, CallHead, Greeting, Hello, MAX_PICTURES, MacStatus, Opening, PROTOCOL,
+    PairStep, RawReply, Reply, Standing, read_call_head, read_handshake_frame, write_frame,
+    write_frame_from,
 };
 use ryn_store::Clock;
 use serde::Serialize;
@@ -198,15 +199,16 @@ struct KeyFault {
 impl KeyFault {
     fn of_store(error: String) -> KeyFault {
         log::warn!("the key of the server cannot be read or stored: {error}");
+        let damaged = ryn_core::never_reads(&error);
         // The other errors of a store are for developers.
-        let reason = if ryn_api::fault::is_file_fault(&error) {
+        let reason = if damaged || ryn_api::fault::is_file_fault(&error) {
             error
         } else {
             text!("core-secret-store-failed").to_owned()
         };
         KeyFault {
             message: text!("server-key-not-stored", reason = reason),
-            damaged: false,
+            damaged,
         }
     }
 }
@@ -628,6 +630,7 @@ ryn_api::backend_calls!(define_plain_route);
 mod dispatch;
 mod drain;
 mod files;
+mod guest;
 pub use drain::{Activity, DRAIN_LIMIT};
 mod handshake;
 mod listen;
@@ -636,6 +639,13 @@ mod reader_apps;
 mod session;
 mod uploads;
 mod wire_names;
+
+fn damaged_if_unparsed(
+    error: &ApiError,
+    file: ryn_api::DamagedFile,
+) -> Option<ryn_api::DamagedFile> {
+    (error.mark == Some(ryn_api::ErrorMark::FileDoesNotParse)).then_some(file)
+}
 
 fn forbidden(message: impl Into<String>) -> ApiError {
     ApiError::new(ErrorKind::Forbidden, message)
@@ -752,8 +762,8 @@ impl Server {
             Err(_) => Vec::new(),
         };
         let kept: Vec<PathBuf> = handed.iter().map(|(_, folder)| folder.clone()).collect();
-        let macs = Macs::load(&app_support.join("macs.json"))?;
-        let reader_apps = ReaderAppStore::load(&app_support.join("reader-apps.json"))?;
+        let macs = Macs::open(&app_support.join("macs.json"));
+        let reader_apps = ReaderAppStore::open(&app_support.join("reader-apps.json"));
         core.ensure_a_library()?;
         core.continue_handed_jobs();
         let (config, config_error) = match ServerConfig::read(&app_support) {
@@ -967,11 +977,13 @@ impl Server {
         let mut shows = self.shows.lock().clone();
         let show = shows.pop_back();
         let mut macs = self.macs.lock();
+        let devices_unread = macs.unread().is_some();
         ServerStatus {
             enabled: config.enabled,
             running: true,
             name: self.name.clone(),
-            addresses: if self.shares_network(&config) && !self.network_paused() {
+            addresses: if self.shares_network(&config) && !self.network_paused() && !devices_unread
+            {
                 config::addresses(&config.listen, config.port, &networks)
             } else {
                 Vec::new()
@@ -990,6 +1002,8 @@ impl Server {
             command_host: self.command_host.then(std::process::id),
             network_paused: self.network_paused(),
             damaged,
+            devices_unread,
+            guest_sees: config.guest_sees,
         }
     }
 
@@ -998,9 +1012,14 @@ impl Server {
             return (Some(error), None);
         }
         if let Some(error) = self.config_error.lock().clone() {
-            let damaged = (error.mark == Some(ryn_api::ErrorMark::FileDoesNotParse))
-                .then_some(ryn_api::DamagedFile::ServerSettings);
+            let damaged = damaged_if_unparsed(&error, ryn_api::DamagedFile::ServerSettings);
             return (Some(error.message), damaged);
+        }
+        if let Some(error) = self.macs.lock().unread() {
+            return (
+                Some(error.message.clone()),
+                damaged_if_unparsed(error, ryn_api::DamagedFile::PairedDevices),
+            );
         }
         match self.key_fault() {
             Some((message, damaged)) => (
@@ -1032,11 +1051,23 @@ impl Server {
         }
     }
 
-    pub fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {
+    pub fn reset_damaged_file(self: &Arc<Self>, file: ryn_api::DamagedFile) -> ApiResult<()> {
         match file {
             ryn_api::DamagedFile::ServerSettings => self.reset_settings(),
             ryn_api::DamagedFile::ServerKey => self.reset_key(),
             ryn_api::DamagedFile::FolderAccess => self.core.reset_damaged_file(file),
+            ryn_api::DamagedFile::PairedDevices => {
+                let done = self.macs.lock().reset(self.clock.now());
+                self.restart_protocol();
+                self.changed();
+                done
+            }
+            ryn_api::DamagedFile::ReaderApps => {
+                let done = self.reader_apps.lock().reset(self.clock.now());
+                self.restart_opds();
+                self.changed();
+                done
+            }
         }
     }
 
@@ -1069,12 +1100,16 @@ impl Server {
         let _making = self.making_identity.lock();
         let secrets = self.core.secrets();
         let text = match secrets.get(SERVER_KEY_SECRET) {
-            Ok(Some(text)) if HybridKey::from_secret(&text).is_none() => text,
+            Ok(Some(text)) if HybridKey::from_secret(&text).is_none() => Some(text),
+            // `set` keeps it beside the new key.
+            Err(error) if ryn_core::never_reads(&error) => None,
             Ok(_) => return Err(ApiError::invalid(text!("server-key-reset-reads"))),
             Err(error) => return Err(ApiError::other(error)),
         };
-        let aside = self.free_damaged_name(secrets.as_ref())?;
-        secrets.set(&aside, &text).map_err(ApiError::other)?;
+        if let Some(text) = text {
+            let aside = self.free_damaged_name(secrets.as_ref())?;
+            secrets.set(&aside, &text).map_err(ApiError::other)?;
+        }
         let key = HybridKey::generate();
         secrets
             .set(SERVER_KEY_SECRET, &key.secret())
@@ -1239,6 +1274,9 @@ impl Server {
         if self.network_paused() {
             return Err(ApiError::invalid(text!("server-sharing-paused")));
         }
+        if let Some(error) = self.macs.lock().unread() {
+            return Err(error.clone());
+        }
         if let Some(fault) = &self.identity_to_pair().fault {
             return Err(ApiError::other(fault.message.clone()));
         }
@@ -1327,9 +1365,14 @@ impl Server {
     }
 
     pub fn standing(&self, id: &str) -> ApiResult<Standing> {
+        let guest_sees = self.config().guest_sees;
         self.macs
             .lock()
             .standing(id, self.clock.now())
+            .map(|standing| Standing {
+                guest_sees,
+                ..standing
+            })
             .ok_or_else(|| {
                 ApiError::new(
                     ErrorKind::NotConnected,

@@ -160,14 +160,17 @@ impl ReaderView {
             cx,
             move |backend| ryn_view::reader::text::add_font_files(backend, files),
             |view, added, cx| {
+                let families = crate::fonts::system_families(cx);
                 let applied = view
                     .model
                     .doc
-                    .apply_add_font_files(added, |font| crate::fonts::load_added(vec![font], cx));
+                    .apply_add_font_files(added, families, |font| {
+                        crate::fonts::load_added(vec![font], cx)
+                    });
                 for (id, new_files) in applied.forget {
                     view.forget_font(id, new_files, cx);
                 }
-                if let Some(font) = applied.chosen {
+                if let Some(font) = applied.chosen.map(crate::fonts::place_of) {
                     view.change_settings(|s| s.font = font, cx);
                 }
             },
@@ -188,8 +191,9 @@ impl ReaderView {
             cx,
             move |backend| ryn_view::reader::text::remove_font(backend, id),
             move |view, (), cx| {
+                let place = crate::fonts::place_of(ReaderFont::Added(id));
                 crate::fonts::hide_added(id);
-                if let Some(font) = view.model.doc.font_after_removal(id) {
+                if let Some(font) = view.model.doc.font_after_removal(id, place) {
                     view.change_settings(|s| s.font = font, cx);
                 }
             },
@@ -358,45 +362,41 @@ impl ReaderView {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let t = self.theme;
-        let on = self.model.doc.settings.font == font;
-        let chosen = fonts
-            .iter()
-            .position(|f| *f == self.model.doc.settings.font);
+        let now = crate::fonts::place_of(self.model.doc.settings.font);
+        let on = now == font;
+        let chosen = fonts.iter().position(|f| *f == now);
         let holder = on || (chosen.is_none() && index == 0);
         let count = fonts.len();
         let order = fonts.to_vec();
-        let remove = match font {
-            ReaderFont::Added(id) => Some(
-                div()
-                    .id(("font-remove", index))
-                    .debug_selector(move || format!("reader-font-remove {index}"))
-                    .absolute()
-                    .top(px(3.))
-                    .right(px(3.))
-                    .size(px(16.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(5.))
-                    .cursor_pointer()
-                    .hover({
-                        let hover = t.colors.hover;
-                        move |s| s.bg(color(hover))
-                    })
-                    .child(icon(Icon::Close, 10., color(t.colors.icon)))
-                    .tooltip(|_, cx| {
-                        cx.new(|_| ui::Tooltip(text!("reader-text-remove-font").into()))
-                            .into()
-                    })
-                    .on_click(cx.listener(move |view, event, _, cx| {
-                        cx.stop_propagation();
-                        if !ui::repeats(event) {
-                            view.remove_font(id, cx)
-                        }
-                    })),
-            ),
-            _ => None,
-        };
+        let remove = crate::fonts::added_id(font).map(|id| {
+            div()
+                .id(("font-remove", index))
+                .debug_selector(move || format!("reader-font-remove {index}"))
+                .absolute()
+                .top(px(3.))
+                .right(px(3.))
+                .size(px(16.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(5.))
+                .cursor_pointer()
+                .hover({
+                    let hover = t.colors.hover;
+                    move |s| s.bg(color(hover))
+                })
+                .child(icon(Icon::Close, 10., color(t.colors.icon)))
+                .tooltip(|_, cx| {
+                    cx.new(|_| ui::Tooltip(text!("reader-text-remove-font").into()))
+                        .into()
+                })
+                .on_click(cx.listener(move |view, event, _, cx| {
+                    cx.stop_propagation();
+                    if !ui::repeats(event) {
+                        view.remove_font(id, cx)
+                    }
+                }))
+        });
         let present = crate::fonts::on_this_computer(font, cx);
         let missing = (!present).then(|| {
             div()
@@ -719,7 +719,7 @@ impl ReaderView {
         let tile = self
             .aa_tile(
                 ("style", n).into(),
-                Some(style.look().font.family()),
+                Some(crate::fonts::family_of(style.look().font)),
                 58.,
                 24.,
                 on,

@@ -4,7 +4,7 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use crate::movement::{EYE, Vec3};
-use crate::order::{has_surname, sort_name};
+use crate::order::has_surname;
 use crate::signs::{self, run_labels, sign_lines};
 
 use super::bay::{BAY_DEPTH, BAY_HEIGHT, BAY_SHELVES, BAY_WIDTH, Bay, BayRole};
@@ -603,14 +603,13 @@ pub(crate) fn fill_place_runs(d: &mut Draft) {
         if let Some(p) = place {
             let book = |pos: usize| &d.books[d.order[pos].book];
             // The books without an author stand after all authors of the genre.
-            let last = (start..end)
-                .rev()
-                .find(|&pos| has_surname(book(pos)))
-                .unwrap_or(end - 1);
+            let last = (start..end).rev().find(|&pos| has_surname(book(pos)));
             let run = signs::Run {
                 genre,
-                first: sort_name(book(start)).to_owned(),
-                last: sort_name(book(last)).to_owned(),
+                surnames: last.map(|last| {
+                    let surname = |pos| book(pos).surname.clone();
+                    (surname(start), surname(last))
+                }),
             };
             d.places[p].runs.push(run);
         }

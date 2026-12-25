@@ -178,6 +178,7 @@ fn link_inlines(text: &str, offset: u32, link: &str, web: Option<&str>) -> Vec<I
         offset: 0,
         footnote: None,
         web: web.map(str::to_owned),
+        ..LinkTarget::default()
     };
     vec![
         run(&text[..at], offset, None),
@@ -319,6 +320,7 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
                     offset: 0,
                     footnote: Some(READER_FOOTNOTE.into()),
                     web: None,
+                    ..LinkTarget::default()
                 })),
                 ..Default::default()
             }));

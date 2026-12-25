@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    Annotation, AudiobookState, BookId, BookQuery, Connection, ErrorKind, FacetKind, FileOpening,
-    Filter, HighlightChange, HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId,
-    LinkState, NewHighlight, PendingChanges, ReadingPosition, ReadingStatus, SortKey, StatusFilter,
-    Target, UpdateKind,
+    Annotation, AudiobookState, BookEdit, BookId, BookQuery, Connection, CoverSource, ErrorKind,
+    FacetKind, FileOpening, Filter, HighlightChange, HighlightColor, ImportInto, Job, JobId,
+    JobState, Level, LibraryId, LinkState, NewHighlight, PendingChanges, ReadingPosition,
+    ReadingStatus, SortKey, SpineSource, StatusFilter, Target, UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
@@ -694,6 +694,13 @@ fn a_guest_mac_sees_the_bookmarks_of_a_comic_and_makes_none() {
     a.client.close_reader(&library, book).unwrap();
     b.pair_with(&a, Level::Guest);
     let seen = b.client.open_comic(&library, book).unwrap();
+    assert_eq!(seen.bookmarks, []);
+    let sees = ryn_api::GuestSees {
+        progress: true,
+        ..Default::default()
+    };
+    a.client.set_guest_sees(sees).unwrap();
+    let seen = b.client.open_comic(&library, book).unwrap();
     assert_eq!(seen.bookmarks, std::slice::from_ref(&made));
     assert!(
         b.client
@@ -979,6 +986,36 @@ fn a_guest_mac_gets_the_3d_library_without_reading_values() {
         reading(&read),
         (Some(ReadingStatus::CurrentlyReading), Some(45.0))
     );
+}
+
+#[test]
+fn a_guest_mac_sees_a_value_after_the_host_turns_it_on() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Guest);
+    let statuses = || {
+        let rows = b
+            .client
+            .list_books(&library, &BookQuery::default())
+            .unwrap();
+        rows.iter().filter(|row| row.status.is_some()).count()
+    };
+    assert_eq!(statuses(), 0);
+    assert!(!b.client.connection().unwrap().sees().status);
+    let sees = ryn_api::GuestSees {
+        status: true,
+        ..Default::default()
+    };
+    a.client.set_guest_sees(sees).unwrap();
+    assert_eq!(a.client.server_status().unwrap().guest_sees, sees);
+    b.client.check_connection().unwrap();
+    assert_eq!(b.client.connection().unwrap().sees(), sees);
+    assert!(statuses() > 0);
+    b.client.set_guest_sees(ryn_api::GuestSees::ALL).unwrap();
+    assert_eq!(a.client.server_status().unwrap().guest_sees, sees);
+    b.client.check_connection().unwrap();
+    assert_eq!(b.client.connection().unwrap().sees(), sees);
 }
 
 fn tom_sawyer() -> Option<PathBuf> {
@@ -1484,6 +1521,86 @@ fn mac_that_forgot(a: &Mac) -> Mac {
     let connection = b.client.forget_server(a.server.id()).unwrap();
     assert_eq!(connection.state, LinkState::NeedsPairing, "{connection:?}");
     b
+}
+
+/// As the store of Windows after a reset of the password: only a new value reads again.
+struct LostSecrets {
+    inner: Arc<MemorySecrets>,
+    lost: std::sync::Mutex<String>,
+}
+
+impl SecretStore for LostSecrets {
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        if *self.lost.lock().unwrap() == key {
+            return Err(ryn_text::text!("core-secret-not-decrypted").to_owned());
+        }
+        self.inner.get(key)
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), String> {
+        let mut lost = self.lost.lock().unwrap();
+        if *lost == key {
+            lost.clear();
+        }
+        self.inner.set(key, value)
+    }
+
+    fn delete(&self, key: &str) -> Result<(), String> {
+        self.inner.delete(key)
+    }
+}
+
+fn open_app_that_lost(mac: &mut Mac, key: String) {
+    let core = mac.server.core().clone();
+    mac.client = Client::new(
+        core.clone(),
+        Host::InProcess(mac.server.clone()),
+        Identity {
+            mac_id: core.device_id().to_owned(),
+            mac_name: mac.name.clone(),
+        },
+        Arc::new(LostSecrets {
+            inner: mac.secrets.clone(),
+            lost: std::sync::Mutex::new(key),
+        }),
+        Arc::new(NoAgent),
+    );
+}
+
+#[test]
+fn a_key_that_can_never_be_decrypted_again_lets_the_user_pair_again() {
+    let a = Mac::new("Mac A");
+    let mut b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Reading);
+    b.client.use_this_mac().unwrap();
+    open_app_that_lost(&mut b, format!("server-key:{}", a.server.id()));
+
+    let connection = b
+        .client
+        .connect_to(&a.address())
+        .expect("the app asks to pair");
+    assert_eq!(connection.state, LinkState::NeedsPairing, "{connection:?}");
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    let connection = b.client.pair_with_code(&code.code).unwrap();
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+}
+
+#[test]
+fn a_request_whose_key_can_never_be_decrypted_again_can_be_sent_again() {
+    let a = Mac::new("Mac A");
+    let mut b = Mac::new("Mac B");
+    b.client.connect_to(&a.address()).unwrap();
+    b.client.ask_to_pair().unwrap();
+    open_app_that_lost(&mut b, format!("pending-key:{}", a.address()));
+
+    let connection = b.client.connection().unwrap();
+    assert_eq!(connection.state, LinkState::NeedsPairing, "{connection:?}");
+    assert!(matches!(connection.target, Target::AnotherMac { .. }));
+    let connection = b.client.connect_to(&a.address()).unwrap();
+    assert_ne!(connection.state, LinkState::Connected, "{connection:?}");
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    let connection = b.client.pair_with_code(&code.code).unwrap();
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
 }
 
 #[test]
@@ -3790,7 +3907,9 @@ fn a_book_keeps_its_language_and_its_chosen_voice_while_the_other_mac_is_away() 
         library: library.clone(),
         book,
     };
-    b.client.speak("Buch", Some(&words)).unwrap();
+    b.client
+        .speak("in einem Buch aus Berlin", Some(&words))
+        .unwrap();
     let spoken = used.lock().unwrap().clone();
 
     let reader = b.client.open_reader(&library, book).unwrap();
@@ -3852,7 +3971,9 @@ fn a_looked_up_term_keeps_the_language_of_a_book_that_only_the_list_showed() {
     assert!(b.client.book(&library, book).is_err());
 
     let words = ryn_api::WordBook { library, book };
-    b.client.speak("Buch", Some(&words)).unwrap();
+    b.client
+        .speak("in einem Buch aus Berlin", Some(&words))
+        .unwrap();
     assert_eq!(*used.lock().unwrap(), ["natural-anna-de"]);
 }
 
@@ -5118,4 +5239,118 @@ fn a_book_whose_title_starts_with_dots_reaches_a_kindle_through_the_other_mac() 
         1,
         "through another Mac, \"Send to device\" puts \"{TITLE}\" on the Kindle"
     );
+}
+
+/// No PNG encoder makes random pixels smaller: the file has 3 bytes for each pixel.
+fn noise_png(side: u32) -> Vec<u8> {
+    let mut state = 0x2545_f491_u32;
+    let pixels: Vec<u8> = (0..side as usize * side as usize * 3)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as u8
+        })
+        .collect();
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, side, side);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::Fast);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&pixels).unwrap();
+    writer.finish().unwrap();
+    bytes
+}
+
+const SIXTEEN_MB: usize = 16 << 20;
+
+#[test]
+fn a_cover_file_over_16_mb_is_set_through_another_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Admin);
+    let large = noise_png(2600);
+    assert!(large.len() > SIXTEEN_MB, "{}", large.len());
+    let file = b.paths.mount_roots[0].join("scan.png");
+    std::fs::write(&file, &large).unwrap();
+
+    let cover = b
+        .client
+        .cover_image(&library, book, &CoverSource::File(file))
+        .unwrap();
+    assert_eq!(cover.width, cover.height, "the shape stays");
+    assert!((1300..2600).contains(&cover.width), "{}", cover.width);
+    let edit = BookEdit {
+        cover: Some(Some(cover.clone())),
+        ..BookEdit::default()
+    };
+    b.client.edit_details(&library, book, &edit).unwrap();
+    let stored = a.client.book(&library, book).unwrap().row.cover_path;
+    assert_eq!(std::fs::read(stored.unwrap()).unwrap(), cover.bytes);
+}
+
+#[test]
+fn a_pasted_spine_over_16_mb_shows_through_another_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Admin);
+    let shown = b
+        .client
+        .spine_image(&library, book, &SpineSource::Pasted(noise_png(2600)))
+        .unwrap();
+    assert_eq!(shown.width, shown.height);
+    assert!((1300..2600).contains(&shown.width), "{}", shown.width);
+}
+
+#[test]
+fn a_cover_and_a_spine_that_fit_only_alone_are_saved_together_through_another_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Admin);
+    let picture = noise_png(1900);
+    assert!((SIXTEEN_MB / 2..SIXTEEN_MB).contains(&picture.len()));
+
+    let cover = b
+        .client
+        .cover_image(&library, book, &CoverSource::Pasted(picture.clone()))
+        .unwrap();
+    assert_eq!(cover.bytes, picture, "a picture that fits stays unchanged");
+    let edit = BookEdit {
+        cover: Some(Some(cover)),
+        spine: Some(Some(SpineSource::Pasted(picture))),
+        ..BookEdit::default()
+    };
+    b.client.edit_details(&library, book, &edit).unwrap();
+    let detail = a.client.book(&library, book).unwrap();
+    assert!(detail.spine.unwrap().width > 900);
+    assert!(
+        std::fs::metadata(detail.row.cover_path.unwrap())
+            .unwrap()
+            .len()
+            > 1 << 20
+    );
+}
+
+#[test]
+fn a_cover_over_16_mb_in_the_file_of_a_book_comes_through_another_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Admin);
+    let mut spec = ryn_fixtures::books::BookSpec::new("Scanned", "Ann Author");
+    spec.chapters = vec![vec!["The first paragraph of the book.".into()]];
+    spec.cover = Some(noise_png(2600));
+    let file = a.paths.mount_roots[0].join("scanned.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+
+    let cover = b
+        .client
+        .cover_image(&library, book, &CoverSource::BookFile)
+        .unwrap();
+    assert!((1300..2600).contains(&cover.width), "{}", cover.width);
 }

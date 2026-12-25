@@ -111,6 +111,24 @@ health-fetch-blocked-elsewhere = { $kind ->
     [covers] “{ $library }” está buscando capas melhores. Só uma pesquisa é feita por vez: aguarde até que ela termine.
    *[details] “{ $library }” está obtendo detalhes ausentes. Só uma pesquisa é feita por vez: aguarde até que ela termine.
 }
+health-fetch-replace-title = { $kind ->
+    [covers] Substituir as capas que você não revisou?
+   *[details] Substituir os detalhes que você não revisou?
+}
+health-fetch-replace-text = { $kind ->
+    [covers] { $count ->
+        [one] A última pesquisa encontrou { $shown } capa melhor que ainda não está na biblioteca. Se você pesquisar novamente, não poderá mais revisá-⁠la.
+        [many] A última pesquisa encontrou { $shown } de capas melhores que ainda não estão na biblioteca. Se você pesquisar novamente, não poderá mais revisá-⁠las.
+       *[other] A última pesquisa encontrou { $shown } capas melhores que ainda não estão na biblioteca. Se você pesquisar novamente, não poderá mais revisá-⁠las.
+    }
+   *[details] { $count ->
+        [one] A última pesquisa encontrou { $shown } detalhe ausente que ainda não está na biblioteca. Se você pesquisar novamente, não poderá mais revisá-⁠lo.
+        [many] A última pesquisa encontrou { $shown } de detalhes ausentes que ainda não estão na biblioteca. Se você pesquisar novamente, não poderá mais revisá-⁠los.
+       *[other] A última pesquisa encontrou { $shown } detalhes ausentes que ainda não estão na biblioteca. Se você pesquisar novamente, não poderá mais revisá-⁠los.
+    }
+}
+health-fetch-replace-search = Pesquisar novamente
+health-fetch-replace-cancel = Cancelar
 health-fetch-search-details-stopped-error = A pesquisa de detalhes parou antes do fim. Inicie-a novamente.
 health-fetch-starting-search-covers = Iniciando a pesquisa de capas
 health-fetch-starting-search-details = Iniciando a pesquisa de detalhes
@@ -236,6 +254,11 @@ health-rules-others-in = { $count ->
     [one] { $count } outro livro já foi adicionado. { $each }
     [many] { $count } de outros livros já foram adicionados. { $each }
    *[other] { $count } outros livros já foram adicionados. { $each }
+}
+health-rules-review-library = { $count ->
+    [one] Este arquivo é para { $library }.
+    [many] Estes arquivos são para { $library }.
+   *[other] Estes arquivos são para { $library }.
 }
 health-rules-review-summary = { $adds } para adicionar · { $skips } para pular
 health-rules-add-files = { $count ->

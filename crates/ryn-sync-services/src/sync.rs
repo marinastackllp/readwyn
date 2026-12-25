@@ -64,7 +64,7 @@ pub(crate) fn finish_connect(
     let _turn = pending_auth.lock();
     let key = secret_key(service);
     let Some(pending) = started(secrets, service, now)? else {
-        return match secrets.get(&key).map_err(ApiError::other)? {
+        return match unless_lost(secrets.get(&key))? {
             Some(_) => Ok(()),
             None => Err(ApiError::invalid(text!(
                 "core-connect-account-first",
@@ -103,13 +103,20 @@ pub(crate) fn keep_started(
         .map_err(ApiError::other)
 }
 
+fn unless_lost(stored: Result<Option<String>, String>) -> ApiResult<Option<String>> {
+    match stored {
+        Err(error) if ryn_secrets::never_reads(&error) => Ok(None),
+        stored => stored.map_err(ApiError::other),
+    }
+}
+
 fn started(
     secrets: &dyn SecretStore,
     service: &dyn SyncService,
     now: Timestamp,
 ) -> ApiResult<Option<PendingAuth>> {
     let key = started_key(service);
-    let stored = secrets.get(&key).map_err(ApiError::other)?;
+    let stored = unless_lost(secrets.get(&key))?;
     let kept = stored.and_then(|json| serde_json::from_str::<(Timestamp, PendingAuth)>(&json).ok());
     match kept {
         Some((at, _)) if now.0.saturating_sub(at.0) > STARTED_LIFETIME => {

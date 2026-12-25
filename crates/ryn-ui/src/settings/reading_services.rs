@@ -26,6 +26,14 @@ impl SettingsWindow {
                 .map(|c| c.to_lowercase().to_string())
                 .unwrap_or_default();
             let mut text = row_text().child(service.name.clone());
+            let unreadable = state::unreadable_service_line(&service);
+            let status = |line| {
+                ui::sm(t)
+                    .when(unreadable.is_some(), |d| {
+                        d.debug_selector(move || format!("service-unreadable-{index}"))
+                    })
+                    .child(unreadable.unwrap_or(line))
+            };
             let id = |what: &str| SharedString::from(format!("service-{what}-{index}"));
             let step = state::service_step(&service, self.state.connecting.as_deref());
             let key_button = (service.developer_key.takes_a_key()
@@ -47,9 +55,9 @@ impl SettingsWindow {
                 });
             let action = match step {
                 state::ServiceStep::NeedsKey => {
-                    text = text.child(
-                        ui::sm(t).child(ryn_text::text!("settings-libraries-needs-developer-key")),
-                    );
+                    text = text.child(status(ryn_text::text!(
+                        "settings-libraries-needs-developer-key"
+                    )));
                     let opened = service.clone();
                     small_button(
                         id("add-key"),
@@ -129,9 +137,7 @@ impl SettingsWindow {
                     ))
                 }
                 state::ServiceStep::NotConnected => {
-                    text = text.child(
-                        ui::sm(t).child(ryn_text::text!("settings-libraries-not-connected")),
-                    );
+                    text = text.child(status(ryn_text::text!("settings-libraries-not-connected")));
                     let sid = service.id.clone();
                     spoken_button(
                         small_button(

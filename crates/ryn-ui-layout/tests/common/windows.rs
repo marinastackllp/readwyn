@@ -310,23 +310,7 @@ pub fn open_highlighted(
     cx: &mut TestAppContext,
     backend: Fake,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let placed = backend
-        .details
-        .lock()
-        .unwrap()
-        .iter()
-        .flat_map(|detail| &detail.annotations)
-        .filter_map(|a| {
-            let anchor = a.anchor.as_ref()?;
-            Some(PlacedHighlight {
-                id: a.id.clone(),
-                start: anchor.start,
-                end: anchor.end,
-                color: a.color,
-                note: a.note.clone(),
-            })
-        })
-        .collect();
+    let placed = backend.placed_details();
     open_with_highlights(cx, backend, placed)
 }
 

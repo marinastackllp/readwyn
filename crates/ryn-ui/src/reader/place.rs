@@ -153,6 +153,25 @@ impl ReaderView {
         footnote || panel || popovers || selection
     }
 
+    pub(super) fn leave_cards(&mut self, cx: &mut Context<Self>) {
+        self.popovers.listen_menu = None;
+        self.leave_other_cards(cx);
+    }
+
+    /// The player keeps its own menu open.
+    pub(super) fn leave_other_cards(&mut self, cx: &mut Context<Self>) {
+        self.leave_popovers(cx);
+        self.close_footnote();
+        let own = self.pointer.own_card.take();
+        if own != Some(OwnCard::Text) {
+            self.close_text_panel();
+        }
+        if own != Some(OwnCard::GoToPage) {
+            self.close_go_to_page();
+        }
+        cx.notify();
+    }
+
     fn close_menus(&mut self) -> bool {
         let listen = self.popovers.listen_menu.take().is_some();
         let turn = std::mem::take(&mut self.panels.turn_menu);

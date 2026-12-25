@@ -11,8 +11,8 @@ fn the_reference_window_has_six_columns() {
 
 #[test]
 fn with_larger_text_the_list_drops_its_last_columns_for_the_title() {
-    assert_eq!(shown_columns(300., &COLUMNS, false), 5);
-    assert_eq!(shown_columns(732., &COLUMNS, true), 4);
-    assert_eq!(shown_columns(561., &COLUMNS, true), 3);
-    assert_eq!(shown_columns(528., &COLUMNS, true), 2);
+    assert_eq!(shown_columns(300., COLUMNS.into_iter(), false), 5);
+    assert_eq!(shown_columns(732., COLUMNS.into_iter(), true), 4);
+    assert_eq!(shown_columns(561., COLUMNS.into_iter(), true), 3);
+    assert_eq!(shown_columns(528., COLUMNS.into_iter(), true), 2);
 }

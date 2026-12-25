@@ -1,5 +1,5 @@
 use gpui::list;
-use ryn_api::{BookRow, CoverStrip, StripFill};
+use ryn_api::{BookRow, CoverStrip, GuestSees, StripFill};
 use ryn_text::text;
 use ryn_view::library::ProgressCell;
 use ryn_view::library::device::DeviceMarks;
@@ -21,15 +21,27 @@ const LIST_MENU_LEFT: f32 = 236.0;
 pub(crate) const SEARCH_WIDTH: f32 = 300.0;
 pub(crate) const SEARCH_WIDTH_FOCUSED: f32 = 360.0;
 pub(crate) const OVERDRAW: f32 = 300.0;
-/// The room that Larger text needs before it drops a column, in the order of [`table_columns`]. The
-/// drawn widths come from `measure_table`.
-const COLUMNS: [f32; 5] = [140., 140., 96., 110., 110.];
+/// The room that Larger text needs before it drops a column. The drawn widths come from
+/// `measure_table`.
+const COLUMNS: [(TableColumn, f32); 5] = [
+    (TableColumn::Status, 140.),
+    (TableColumn::Progress, 140.),
+    (TableColumn::Rating, 96.),
+    (TableColumn::LastRead, 110.),
+    (TableColumn::Added, 110.),
+];
 const DEVICE_COLUMN: f32 = 96.;
 const SEND_IN_ROW_CHROME: f32 = 2. * 10. + 13. + 7. + 2.;
 const MENU_AT_TILE: f32 = 12.;
 pub(super) const MENU_AT_ROW: f32 = 52.;
 const SEND_CHROME: f32 = 2. * 8. + 2. * 10. + 13. + 7. + 2.;
-const AUTHOR_COLUMNS: [f32; 5] = [180., 112., 144., 104., 92.];
+const AUTHOR_COLUMNS: [(TableColumn, f32); 5] = [
+    (TableColumn::Author, 180.),
+    (TableColumn::Status, 112.),
+    (TableColumn::Progress, 144.),
+    (TableColumn::Rating, 104.),
+    (TableColumn::LastRead, 92.),
+];
 const TITLE_MIN: f32 = 160.0;
 pub(super) const CELL_PAD_X: f32 = 10.;
 pub(super) const CELL_SIZE: f32 = 13.;
@@ -77,12 +89,14 @@ struct TableKey {
     shown: usize,
     shapes: bool,
     kept: bool,
+    sees: GuestSees,
 }
 
-fn head_text(query: &ryn_api::BookQuery, label: &str, key: Option<SortKey>) -> (String, bool) {
-    let on = key == Some(query.sort);
+/// `sort`: the order, and true for descending.
+fn head_text(sort: (SortKey, bool), label: &str, key: Option<SortKey>) -> (String, bool) {
+    let on = key == Some(sort.0);
     if on {
-        let arrow = if query.descending { "↓" } else { "↑" };
+        let arrow = if sort.1 { "↓" } else { "↑" };
         (format!("{label}\u{a0}{arrow}"), true)
     } else {
         (label.to_owned(), false)
@@ -143,25 +157,39 @@ impl TableColumn {
             ),
         }
     }
-}
 
-pub(super) fn table_columns(by_author: bool) -> [TableColumn; 5] {
-    use TableColumn::*;
-    if by_author {
-        [Author, Status, Progress, Rating, LastRead]
-    } else {
-        [Status, Progress, Rating, LastRead, Added]
+    fn shows(self, sees: GuestSees) -> bool {
+        match self {
+            TableColumn::Status => sees.status,
+            TableColumn::Progress | TableColumn::LastRead => sees.progress,
+            TableColumn::Rating => sees.rating,
+            TableColumn::Author | TableColumn::Added => true,
+        }
     }
 }
 
-pub(crate) fn shown_columns(width: f32, columns: &[f32; 5], larger: bool) -> usize {
+pub(super) fn table_columns(
+    by_author: bool,
+    sees: GuestSees,
+) -> impl Iterator<Item = (TableColumn, f32)> {
+    let columns = if by_author { AUTHOR_COLUMNS } else { COLUMNS };
+    columns
+        .into_iter()
+        .filter(move |(column, _)| column.shows(sees))
+}
+
+fn shown_columns(
+    width: f32,
+    columns: impl Iterator<Item = (TableColumn, f32)>,
+    larger: bool,
+) -> usize {
     if !larger {
-        return columns.len();
+        return columns.count();
     }
     let mut room = width - TITLE_MIN;
     let mut shown = 0;
-    for column in columns {
-        if room < *column {
+    for (_, column) in columns {
+        if room < column {
             break;
         }
         room -= column;
@@ -507,7 +535,10 @@ impl LibraryWindow {
             self.book.focus_books = asked;
             return;
         }
-        if library.query.filter.text.is_some() || self.state.unreachable() {
+        if library.query.filter.text.is_some()
+            || self.state.unreachable()
+            || !self.state.sees().status
+        {
             self.focus_search(window, cx);
         } else {
             window.focus(&self.focus.status_tabs);
@@ -789,7 +820,7 @@ impl LibraryWindow {
         let strip = self.state.appearance.progress_under_covers;
         let cursor = self.desk.cursor_shown == Some(id);
         let cursor_ring = cursor && window.focus_visible() && self.focus.books.is_focused(window);
-        let spoken = ryn_view::library::book_name(&row.title, row);
+        let spoken = ryn_view::library::book_name(&row.title, row, self.state.sees());
         let picked = self.state.selection.contains(id);
         let on_device = marks.is_some() && self.state.sync.on_device(id);
         let send = marks
@@ -924,9 +955,12 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let colors = &t.colors;
-        let query = &self.state.library.query;
+        let sees = self.state.sees();
+        let sort = self.state.shown_sort();
+        let descending = self.state.library.query.descending;
         let cell = |id: &'static str, label: &str, key: Option<SortKey>, width: Option<f32>| {
-            let (text, on) = head_text(query, label, key);
+            let key = key.filter(|key| sees.sorts(*key));
+            let (text, on) = head_text((sort, descending), label, key);
             let mut d = div()
                 .id(id)
                 .debug_selector(move || id.to_owned())
@@ -944,12 +978,8 @@ impl LibraryWindow {
             if let Some(key) = key {
                 let a11y = gpui::A11y::labeled(gpui::Role::Button, label.to_owned());
                 let a11y = if on {
-                    let (descending, ascending) = state::sort_directions(key);
-                    let order = if query.descending {
-                        descending
-                    } else {
-                        ascending
-                    };
+                    let (down, up) = state::sort_directions(key);
+                    let order = if descending { down } else { up };
                     a11y.description(text!("library-column-sorted", order = order))
                 } else {
                     a11y
@@ -980,12 +1010,11 @@ impl LibraryWindow {
                 ))
             });
         let rest = self.table_rest(marks.is_some());
-        let by_author = query.sort == SortKey::Author;
+        let by_author = sort == SortKey::Author;
         head.children(
-            table_columns(by_author)
-                .into_iter()
+            table_columns(by_author, sees)
                 .zip(rest.iter().copied())
-                .map(|(column, width)| {
+                .map(|((column, _), width)| {
                     let (id, label, key) = column.head();
                     cell(id, label, key, Some(width))
                 }),
@@ -1024,24 +1053,22 @@ impl LibraryWindow {
         let larger = crate::a11y::larger_text(cx).is_on();
         let shapes = crate::a11y::shapes(cx);
         let device = self.state.sync.device_marks().is_some();
-        let query = &self.state.library.query;
-        let by_author = query.sort == SortKey::Author;
+        let sees = self.state.sees();
+        let sort = self.state.shown_sort();
         let device_width = self.device_column_width(t, window);
         let after_device = width - if device { device_width } else { 0. };
-        let shown = if by_author {
-            shown_columns(after_device, &AUTHOR_COLUMNS, larger)
-        } else {
-            shown_columns(after_device, &COLUMNS, larger)
-        };
+        let columns = table_columns(sort == SortKey::Author, sees);
+        let shown = shown_columns(after_device, columns, larger);
         let key = TableKey {
             list: self.lists.books_list_key,
-            sort: query.sort,
-            descending: query.descending,
+            sort,
+            descending: self.state.library.query.descending,
             device,
             shown,
             shapes,
             kept: self.state.server.connection.shows_another_mac()
                 && !self.state.library.offline.is_empty(),
+            sees,
         };
         let naturals = match self.desk.table.take() {
             Some(table) if table.key == key => table.naturals,
@@ -1057,16 +1084,18 @@ impl LibraryWindow {
 
     fn table_naturals(&self, t: &Theme, key: TableKey, window: &Window) -> TableNaturals {
         let TableKey {
+            sort,
+            descending,
             device,
             shown,
             shapes,
             kept,
+            sees,
             ..
         } = key;
         let family = t.text.body.family;
         let body = CELL_SIZE;
-        let query = &self.state.library.query;
-        let by_author = query.sort == SortKey::Author;
+        let by_author = sort == SortKey::Author;
         let now = ryn_api::Timestamp::now();
         let rows: Vec<&BookRow> = match self.state.visible_row_indices() {
             Some(v) => v
@@ -1102,7 +1131,7 @@ impl LibraryWindow {
                 }
                 None => (text!("library-column-title"), Some(SortKey::Title)),
             };
-            let (text, on) = head_text(query, label, key);
+            let (text, on) = head_text((sort, descending), label, key);
             let weight = if on { 600. } else { 500. };
             let width = |part: &str| ui::text_width(window, part, family, 12., weight);
             (width(&text), widest_head_part(&text, width))
@@ -1142,7 +1171,7 @@ impl LibraryWindow {
             whole.push(column);
             wrapped.push(column);
         }
-        for column in table_columns(by_author).into_iter().take(shown) {
+        for (column, _) in table_columns(by_author, sees).take(shown) {
             let mut least = None;
             let cells = match column {
                 TableColumn::Author => widest(texts(&|row| row.authors.first().cloned())),
@@ -1230,7 +1259,7 @@ fn book_a11y(
     let series = row.series_group.as_ref();
     let spoken = match series {
         Some(group) => ryn_view::library::series_name(&group.name, row),
-        None => ryn_view::library::book_name(&row.title, row),
+        None => ryn_view::library::book_name(&row.title, row, state.sees()),
     };
     let selected = state.row_selected(row);
     let described = match said {
@@ -1244,7 +1273,7 @@ fn book_a11y(
         selected: described,
         series: series.is_some(),
         list_at: list.then(ryn_api::Timestamp::now),
-        guest: !state.can_save(),
+        reading_hidden: !(state.sees().status && state.sees().progress),
         kept: book.is_some_and(|id| state.book_kept(id)),
         only_on: book.and_then(|id| state.book_only_on(id)),
         audiobook: book

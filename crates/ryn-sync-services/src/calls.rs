@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use ryn_api::{
-    ApiError, ApiResult, AuthStart, BookId, DeveloperKeyState, ErrorKind, GoodreadsImportPreview,
-    LibraryId, ServiceChange, ServiceChangeLeftOut, ServiceDirection, ServiceInfo, ServiceKey,
+    ApiError, ApiResult, AuthStart, BookId, DeveloperKeyState, GoodreadsImportPreview, LibraryId,
+    ServiceChange, ServiceChangeLeftOut, ServiceDirection, ServiceInfo, ServiceKey,
     ServiceLeftReason, ServiceProgressSent, ServiceSyncPreview, ServiceSyncReport,
 };
 use ryn_host::store::{append, store_error};
@@ -11,8 +11,9 @@ use ryn_store::{Event, ServiceBase};
 use ryn_text::text;
 
 use crate::services::{
-    change_key, config_fault, credentials, forget_account, know_key, note_service_sync,
-    read_saved_key, service_last_synced, service_sync_inputs, sync_service_by_id,
+    Account, account, change_key, config_fault, credentials, forget_account, key_is_lost, know_key,
+    note_service_sync, read_saved_key, service_last_synced, service_sync_inputs,
+    sync_service_by_id,
 };
 use crate::{SyncHost, goodreads_import, sync};
 
@@ -21,10 +22,12 @@ pub fn services(host: &dyn SyncHost) -> ApiResult<Vec<ServiceInfo>> {
         .iter()
         .map(|service| {
             read_saved_key(host, service.as_ref())?;
+            let account = account(host, service.as_ref())?;
             Ok(ServiceInfo {
                 id: service.id().to_owned(),
                 name: service.name().to_owned(),
-                connected: credentials(host, service.as_ref())?.is_some(),
+                connected: matches!(account, Account::Connected(_)),
+                unreadable: matches!(account, Account::Lost) || key_is_lost(host, service.as_ref()),
                 last_synced: service_last_synced(host, service.id()),
                 developer_key: match config_fault(host, service.as_ref()) {
                     Some(_) => DeveloperKeyState::Configured,
@@ -343,12 +346,7 @@ pub fn send_service_progress(
 ) -> ApiResult<ServiceProgressSent> {
     let service = sync_service_by_id(host, service)?;
     know_key(host, service.as_ref())?;
-    let credentials = credentials(host, service.as_ref())?.ok_or_else(|| {
-        ApiError::new(
-            ErrorKind::NotConnected,
-            text!("core-connect-account-first", service = service.name()),
-        )
-    })?;
+    let credentials = credentials(host, service.as_ref())?;
     let (base, remote_id, percent) = with_store(host, library, |store| {
         sync::progress_to_send(store, service.as_ref(), book)
     })?;

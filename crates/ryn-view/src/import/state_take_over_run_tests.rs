@@ -6,9 +6,13 @@ use super::*;
 use crate::covers::{CoversJobEnd, FindCovers};
 use crate::health::fetch::{DetailsJob, FetchDetails};
 
+fn calibre() -> LibraryId {
+    LibraryId("calibre".into())
+}
+
 fn window() -> ViewState {
     let mut state = ViewState::default();
-    state.library.current = Some(LibraryId("calibre".into()));
+    state.library.current = Some(calibre());
     state
 }
 
@@ -21,8 +25,8 @@ fn a_new_window_shows_a_running_search_for_covers_and_waits_for_its_end() {
     let here = state.library.current.as_ref();
     assert_eq!(
         state
-            .find_covers
-            .running_in(&state.library.extras.jobs, here),
+            .covers_here()
+            .and_then(|run| run.running_in(&state.library.extras.jobs, here)),
         Some(&running)
     );
 
@@ -32,8 +36,9 @@ fn a_new_window_shows_a_running_search_for_covers_and_waits_for_its_end() {
     assert_eq!(
         state
             .find_covers
-            .apply_finished_job(done, &mut state.notices),
-        CoversJobEnd::Ended(JobId(4))
+            .get_mut(&calibre())
+            .map(|run| run.apply_finished_job(done, &mut state.notices)),
+        Some(CoversJobEnd::Ended(JobId(4)))
     );
 }
 
@@ -46,15 +51,18 @@ fn a_new_window_shows_a_running_fetch_of_details_and_waits_for_its_end() {
     let here = state.library.current.as_ref();
     assert_eq!(
         state
-            .fetch_details
-            .running_in(&state.library.extras.jobs, here),
+            .details_here()
+            .and_then(|run| run.running_in(&state.library.extras.jobs, here)),
         Some(&running)
     );
 
     let done = job(4, JobKind::FetchDetails, JobState::Done, 10);
     let applied = state.apply_jobs_found(found_jobs(vec![done.clone()]), false);
     assert_eq!(applied.details_finished, std::slice::from_ref(&done));
-    assert_eq!(state.fetch_details.job_finished(done), DetailsJob::Finished);
+    assert_eq!(
+        state.details_of(&calibre()).job_finished(done),
+        DetailsJob::Finished
+    );
 }
 
 #[test]
@@ -70,8 +78,8 @@ fn a_review_that_waits_stays_when_another_run_shows_up() {
         found: Some(FoundDetails::default()),
         ..FetchDetails::default()
     };
-    state.find_covers = covers.clone();
-    state.fetch_details = details.clone();
+    *state.covers_of(&calibre()) = covers.clone();
+    *state.details_of(&calibre()) = details.clone();
     state.apply_jobs_found(
         found_jobs(vec![
             job(4, JobKind::FindCovers, JobState::Running, 0),
@@ -79,8 +87,8 @@ fn a_review_that_waits_stays_when_another_run_shows_up() {
         ]),
         false,
     );
-    assert_eq!(state.find_covers, covers);
-    assert_eq!(state.fetch_details, details);
+    assert_eq!(state.covers_here(), Some(&covers));
+    assert_eq!(state.details_here(), Some(&details));
 }
 
 fn on_another_computer(state: &mut ViewState, level: Level) {
@@ -101,11 +109,27 @@ fn a_run_shows_only_to_a_user_who_may_review_it() {
     let mut state = window();
     on_another_computer(&mut state, Level::Reading);
     state.apply_jobs_found(found_jobs(running.to_vec()), false);
-    assert_eq!(state.find_covers, FindCovers::default());
-    assert_eq!(state.fetch_details, FetchDetails::default());
+    assert_eq!(state.covers_here(), None);
+    assert_eq!(state.details_here(), None);
 
     on_another_computer(&mut state, Level::Admin);
     state.apply_jobs_found(found_jobs(running.to_vec()), false);
-    assert_eq!(state.find_covers.job, Some(JobId(4)));
-    assert_eq!(state.fetch_details.job, Some(JobId(5)));
+    assert_eq!(state.covers_of(&calibre()).job, Some(JobId(4)));
+    assert_eq!(state.details_of(&calibre()).job, Some(JobId(5)));
+}
+
+#[test]
+fn a_run_of_another_library_shows_although_this_library_waits_for_its_review() {
+    let mut state = window();
+    let waits = FetchDetails {
+        job: Some(JobId(2)),
+        found: Some(FoundDetails::default()),
+        ..FetchDetails::default()
+    };
+    *state.details_of(&calibre()) = waits.clone();
+    let mut running = job(5, JobKind::FetchDetails, JobState::Running, 0);
+    running.library = LibraryId("kids".into());
+    state.apply_jobs_found(found_jobs(vec![running.clone()]), false);
+    assert_eq!(state.details_here(), Some(&waits));
+    assert_eq!(state.details_of(&running.library).job, Some(JobId(5)));
 }

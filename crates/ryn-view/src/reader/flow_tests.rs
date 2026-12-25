@@ -238,6 +238,7 @@ fn the_view_keeps_the_end_of_a_chapter_that_loses_its_last_page_with_a_note() {
             word: 0.0,
         },
         fonts: 0,
+        scroll: false,
     });
     model.keep_chapter(0, 1, four_lines(0, true));
     model.keep_chapter(1, 1, four_lines(1, false));

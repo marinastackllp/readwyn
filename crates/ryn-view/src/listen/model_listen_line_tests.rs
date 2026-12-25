@@ -12,6 +12,7 @@ fn heart() -> VoiceOption {
         pack: "natural-en".to_owned(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 

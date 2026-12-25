@@ -175,6 +175,11 @@ settings-libraries-not-connected = Not connected
 settings-libraries-connect = Connect…
 # A reading service that needs a developer key and has none (`SettingsLibrariesServiceKey.dc.html`).
 settings-libraries-needs-developer-key = Needs a developer key
+# A reading service whose stored sign-in or developer key Windows can no longer decrypt, for example
+# after a reset of the Windows password (SettingsReadingServicesUnreadable.dc.html). The button
+# "Connect…" or "Add key…" is beside the text. Settings and the Sync screen show it.
+settings-libraries-sign-in-unreadable = { -brand-name } can’t read the stored sign-in. Connect again.
+settings-libraries-key-unreadable = { -brand-name } can’t read the stored developer key. Add the key again.
 # The button that opens the sheet of the developer key of a service without a key.
 settings-libraries-add-key = Add key…
 # The button that opens the sheet of the developer key of a service that has a key.
@@ -517,6 +522,14 @@ settings-devices-deny = Deny
 settings-devices-allow = Allow
 settings-devices-no-device-paired-yet = No device is paired yet.
 settings-devices-pair-a-device = Pair a device…
+# Under the paired devices while the server is on (SettingsMacs.dc.html): the heading of three
+# switches, each with one value of the reading of the owner. The heading is also the name of the
+# group for a screen reader.
+settings-devices-guests-can-see = Guests can see
+settings-devices-guests-status = Status
+settings-devices-guests-progress = Progress and last read
+settings-devices-guests-rating = Rating
+settings-devices-guests-note = For every device with Guest access. Your reviews, highlights and reading time stay hidden.
 settings-devices-remove = Remove…
 settings-devices-copy = Copy
 settings-devices-mac-listens-itself-only-choose = { $system ->
@@ -727,6 +740,9 @@ settings-state-remove-materials-3d-library = Remove the materials of the 3D libr
 settings-state-delete-library = Delete library
 # The text of the alert "Delete “Kids”?" for a library without books.
 settings-state-delete-empty-library = It has no books. You can’t undo this.
+# The text of the alert "Delete “Kids”?" for a library that the app cannot read
+# (SettingsLibrariesDeleteUnread.dc.html). "they" is the books.
+settings-state-delete-unread-library = { -brand-name } can’t read this library. It may hold books, and they go for good on every device. You can’t undo this.
 # The tooltip of the dimmed "Delete…" of the only library in Settings › Libraries.
 settings-state-delete-only-library = The only library can’t be deleted. Create another library first.
 # The tooltip of the dimmed "Delete…" of a library that runs an import, a compaction, or a
@@ -977,8 +993,10 @@ settings-state-materials-leave = { $system ->
    *[other] Their { $size } leave this computer. The 3D library asks again when it needs them.
 }
 # The button beside the message of a file of the app that does not parse: the settings or
-# the stored key of the server under the line "Network" (SettingsMacsDamaged.dc.html,
-# SettingsMacsKeyDamaged.dc.html), or access.json in the group "Command line"
+# the stored key of the server or the list of the paired devices under the line "Network"
+# (SettingsMacsDamaged.dc.html, SettingsMacsKeyDamaged.dc.html,
+# SettingsMacsDevicesDamaged.dc.html), the list of the reader apps in its group
+# (SettingsReaderAppsDamaged.dc.html), or access.json in the group "Command line"
 # (SettingsLibrariesCommandLineDamaged.dc.html). It opens an alert that says what goes.
 settings-reset = Reset…
 # The button of the alerts of "Reset…". The file goes aside, and the app starts again with a
@@ -996,6 +1014,13 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } makes a new key for this Mac. Each paired device then refuses this Mac: on each one, choose Forget and pair again. The reader apps stay. { -brand-name } keeps the old key under a new name.
    *[other] { -brand-name } makes a new key for this computer. Each paired device then refuses this computer: on each one, choose Forget and pair again. The reader apps stay. { -brand-name } keeps the old key under a new name.
 }
+# The alert of "Reset…" of the list of the paired devices (SettingsMacsResetDevices.dc.html).
+settings-state-reset-paired-devices-title = Reset the list of the paired devices?
+settings-state-reset-paired-devices = { -brand-name } forgets the paired devices: pair each one again. The settings of the server and the reader apps stay. { -brand-name } keeps the old file under a new name in the same folder.
+# The alert of "Reset…" of the list of the reader apps (SettingsReaderAppsReset.dc.html). Each
+# reader app gets a new user name and password when the user adds it again.
+settings-state-reset-reader-apps-title = Reset the list of the reader apps?
+settings-state-reset-reader-apps = { -brand-name } forgets the reader apps: add each one again, and use its new user name and password in the app. The paired devices stay. { -brand-name } keeps the old file under a new name in the same folder.
 # The alert of "Reset…" of access.json (SettingsLibrariesCommandLineReset.dc.html). The file
 # keeps the access to the folders and the e-readers that the user selected in the App Sandbox.
 settings-state-reset-folder-access-title = Reset the access to your folders?

@@ -4,8 +4,7 @@ use Genre::*;
 fn run(genre: Genre, first: &str, last: &str) -> Run {
     Run {
         genre,
-        first: first.into(),
-        last: last.into(),
+        surnames: Some((first.into(), last.into())),
     }
 }
 
@@ -269,7 +268,7 @@ fn a_large_genre_has_its_own_line_and_a_small_one_joins_it() {
         lines,
         [("1–6", "Fantasy"), ("6–7", "Horror"), ("8", "Young adult")]
     );
-    places[5].runs[1].last = "Z".into();
+    places[5].runs[1].surnames.as_mut().unwrap().1 = "Z".into();
     places[6].runs = vec![run(YoungAdult, "A", "B")];
     let dir = directory(&places, 10_000);
     let lines: Vec<(&str, &str)> = dir.floors[0]

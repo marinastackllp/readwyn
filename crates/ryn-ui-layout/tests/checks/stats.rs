@@ -86,6 +86,7 @@ fn stats() -> ReadingStats {
         average_rating: Some(4.5),
         rated_books: 1,
         review_years: vec![2025],
+        finished_libraries: Vec::new(),
     }
 }
 
@@ -239,6 +240,7 @@ fn a_guest_device_has_no_stats() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     assert!(view.update(vcx, |v, _| !v.state.shows_stats()));
@@ -260,6 +262,7 @@ fn another_mac(level: Level) -> Connection {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     }
 }
 
@@ -1959,6 +1962,7 @@ fn year_2025() -> ReadingStats {
         average_rating: None,
         rated_books: 0,
         review_years: vec![],
+        finished_libraries: Vec::new(),
     }
 }
 
@@ -2071,6 +2075,7 @@ fn october_with_top_lists() -> ReadingStats {
         average_rating: None,
         rated_books: 0,
         review_years: vec![2025],
+        finished_libraries: Vec::new(),
     }
 }
 
@@ -2676,6 +2681,38 @@ fn a_top_author_of_another_library_opens_the_library_that_holds_it() {
         shown_after_a_click(&["kids", "home"]),
         "home",
         "the library that shows holds the author too"
+    );
+}
+
+#[test]
+fn all_finished_books_opens_a_library_that_has_one() {
+    let shown_after_a_click = |libraries: &[&str]| {
+        let mut cx = TestAppContext::single();
+        let mut fake = fake();
+        let stats = fake.stats.as_mut().unwrap();
+        stats.finished_count = 30;
+        stats.finished_libraries = libraries.iter().map(|l| LibraryId((*l).into())).collect();
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+        update(&view, vcx, |v, _, cx| v.set_stats_scope(true, cx));
+        settle(vcx);
+        press_button(vcx, "All finished books");
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.state.screen, Screen::Library);
+            assert_eq!(
+                v.state.library.query.filter.status,
+                Some(StatusFilter::Is(ReadingStatus::Read))
+            );
+            v.state.library.current.clone().unwrap().0
+        })
+    };
+    assert_eq!(shown_after_a_click(&["kids"]), "kids");
+    assert_eq!(
+        shown_after_a_click(&["kids", "home"]),
+        "home",
+        "the open library has a finished book too"
     );
 }
 

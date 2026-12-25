@@ -34,6 +34,7 @@ fn lines_and_letters(word: &str, hyphenate: bool) -> (Vec<Line>, usize) {
         font_size: 10.0,
         line_spacing: 1.5,
         hyphenate,
+        scroll: false,
     };
     let measure = CountsLetters(Default::default());
     let lines = layout_block(&paragraph(word, 7), 0.0, 95.0, &config, &measure);
@@ -89,6 +90,7 @@ fn a_note_after_a_broken_word_changes_nothing_on_the_line_of_its_first_part() {
         font_size: 10.0,
         line_spacing: 1.5,
         hyphenate: true,
+        scroll: false,
     };
     let first_line = |note: Option<String>| {
         let chapter = RenderChapter {

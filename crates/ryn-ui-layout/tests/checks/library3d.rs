@@ -1620,6 +1620,53 @@ fn escape_under_the_question_of_the_materials_keeps_the_card_for_the_next_visit(
 }
 
 #[test]
+fn escape_answers_the_question_of_the_materials_with_not_now_and_stays() {
+    for on_a_button in [false, true] {
+        let (view, l3d, vcx) = enter(fake_without_materials());
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        settle(vcx);
+        if on_a_button {
+            assert!(key_to(vcx, "tab", "Download", 20), "{:?}", focused(vcx));
+        }
+        press(vcx, "escape");
+        assert!(
+            !l3d.read_with(vcx, |l, _| l.screen.asks_for_materials()),
+            "the question closes"
+        );
+        assert!(
+            view.read_with(vcx, |v, _| v.library3d.is_some()),
+            "the user stays in the 3D library"
+        );
+        bounds(vcx, "library3d-controls");
+        press(vcx, "escape");
+        assert!(l3d.read_with(vcx, |l, _| l.card().is_none()));
+        assert!(view.read_with(vcx, |v, _| v.library3d.is_some()));
+        press(vcx, "escape");
+        assert!(view.read_with(vcx, |v, _| v.library3d.is_none()));
+    }
+}
+
+#[test]
+fn escape_puts_the_book_back_and_frees_the_pointer_before_the_question_of_the_materials() {
+    let (view, l3d, vcx) = book_out(fake_without_materials(), None);
+    let asks =
+        |vcx: &mut VisualTestContext| l3d.read_with(vcx, |l, _| l.screen.asks_for_materials());
+    assert!(l3d.read_with(vcx, |l, _| l.book_out()));
+    press(vcx, "escape");
+    assert!(l3d.read_with(vcx, |l, _| l.panel().is_none()), "the book");
+    assert!(asks(vcx), "the question waits");
+
+    l3d.update(vcx, |l, cx| l.lock_pointer(cx));
+    press(vcx, "escape");
+    assert!(!l3d.read_with(vcx, |l, _| l.pointer_locked()));
+    assert!(asks(vcx), "the question waits");
+
+    press(vcx, "escape");
+    assert!(!asks(vcx), "the question closes");
+    assert!(view.read_with(vcx, |v, _| v.library3d.is_some()));
+}
+
+#[test]
 fn return_on_a_button_of_the_question_of_the_materials_presses_only_the_button() {
     let fake = fake_without_materials();
     let stored = fake.settings_3d.clone();

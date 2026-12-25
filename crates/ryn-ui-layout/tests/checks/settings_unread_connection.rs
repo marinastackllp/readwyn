@@ -1,7 +1,7 @@
 use crate::common;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use common::*;
 use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -15,11 +15,13 @@ const UNREAD: &str = "Readwyn can’t read the file of the connection.";
 #[derive(Default)]
 struct UnreadConnection {
     this_mac_chosen: AtomicBool,
+    unlocked: AtomicBool,
+    tries: AtomicUsize,
 }
 
 impl UnreadConnection {
     fn restored(&self) -> ApiResult<()> {
-        if self.this_mac_chosen.load(Ordering::SeqCst) {
+        if self.this_mac_chosen.load(Ordering::SeqCst) || self.unlocked.load(Ordering::SeqCst) {
             Ok(())
         } else {
             Err(ApiError::other(UNREAD))
@@ -31,6 +33,10 @@ impl PartialBackend for UnreadConnection {
     fn connection(&self) -> ApiResult<Connection> {
         self.restored()?;
         Ok(Connection::this_mac("Sid’s iMac"))
+    }
+    fn check_connection(&self) -> ApiResult<Connection> {
+        self.tries.fetch_add(1, Ordering::SeqCst);
+        self.connection()
     }
     fn use_this_mac(&self) -> ApiResult<Connection> {
         self.this_mac_chosen.store(true, Ordering::SeqCst);
@@ -97,6 +103,52 @@ fn this_mac_opens_its_libraries_again_if_the_connection_does_not_read() {
         assert_eq!(times_said(&tree(&mut svcx), UNREAD), 0);
         assert_ne!(times_said(&tree(&mut lvcx), "Middlemarch"), 0);
     }
+}
+
+fn library_window(
+    cx: &mut TestAppContext,
+    backend: Arc<UnreadConnection>,
+) -> &mut VisualTestContext {
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let (_, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
+    vcx.simulate_resize(size(px(1280.), px(800.)));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    vcx
+}
+
+#[test]
+fn the_window_says_why_no_library_shows_until_a_try_reads_the_connection() {
+    let mut cx = TestAppContext::single();
+    let backend = Arc::new(UnreadConnection::default());
+    let vcx = library_window(&mut cx, backend.clone());
+    bounds(vcx, "connection-unread");
+    assert_ne!(times_said(&tree(vcx), UNREAD), 0);
+    assert!(vcx.debug_bounds("welcome-add").is_none());
+
+    click_on(vcx, "connection-try-again");
+    assert_eq!(backend.tries.load(Ordering::SeqCst), 1);
+    bounds(vcx, "connection-unread");
+
+    backend.unlocked.store(true, Ordering::SeqCst);
+    click_on(vcx, "connection-try-again");
+    assert_eq!(backend.tries.load(Ordering::SeqCst), 2);
+    assert_eq!(times_said(&tree(vcx), UNREAD), 0);
+    assert_ne!(times_said(&tree(vcx), "Middlemarch"), 0);
+}
+
+#[test]
+fn the_window_offers_the_libraries_here_if_the_connection_does_not_read() {
+    let mut cx = TestAppContext::single();
+    let backend = Arc::new(UnreadConnection::default());
+    let vcx = library_window(&mut cx, backend.clone());
+    click_on(vcx, "connection-use-here");
+    assert!(backend.this_mac_chosen.load(Ordering::SeqCst));
+    assert_eq!(times_said(&tree(vcx), UNREAD), 0);
+    assert_ne!(times_said(&tree(vcx), "Middlemarch"), 0);
 }
 
 #[test]

@@ -7,7 +7,7 @@ use common::{Home, moby, path, run_on};
 use ryn_api::calls::*;
 use ryn_api::{BookId, Level, LibraryId, PageStarts, ReadingPosition};
 use ryn_client::{Client, Host, Identity, NoAgent};
-use ryn_core::MemorySecrets;
+use ryn_core::{MemorySecrets, SecretStore};
 use ryn_fixtures::books::BookSpec;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use serde_json::json;
@@ -712,4 +712,168 @@ fn offline_clear_fails_and_keeps_the_copies_while_this_computer_shows_its_own_li
     );
     assert_eq!(paired.run(&clear)["all_libraries"]["books"], 0);
     assert_eq!(paired.run(&["offline"])["books"], json!([]));
+}
+
+struct Commands {
+    here: Home,
+    own: Arc<Server>,
+    secrets: Arc<MemorySecrets>,
+}
+
+impl Commands {
+    fn new() -> Commands {
+        let here = Home::new();
+        Commands {
+            own: serve(&here, 0),
+            here,
+            secrets: Arc::new(MemorySecrets::default()),
+        }
+    }
+
+    /// With a new client, as each command of the program has.
+    fn run(&self, args: &[&str]) -> common::Run {
+        let client = client(&self.here, &self.own, &self.secrets);
+        run_on(&client, &ryn_cli::Env::default(), args)
+    }
+
+    fn pair_with(&self, there: &Other) -> serde_json::Value {
+        self.run(&["pair", &there.address, &there.code()]).json()
+    }
+}
+
+struct Other {
+    home: Home,
+    server: Arc<Server>,
+    secrets: Arc<MemorySecrets>,
+    address: String,
+}
+
+impl Other {
+    fn new() -> Other {
+        let home = Home::new();
+        let server = serve(&home, 0);
+        let address = server.tcp_address().unwrap().to_string();
+        Other {
+            home,
+            server,
+            secrets: Arc::new(MemorySecrets::default()),
+            address,
+        }
+    }
+
+    fn app(&self) -> Client {
+        client(&self.home, &self.server, &self.secrets)
+    }
+
+    fn code(&self) -> String {
+        self.app().new_pairing_code(Level::Reading).unwrap().code
+    }
+}
+
+#[test]
+fn the_pair_command_that_connect_names_pairs_with_the_code() {
+    let (there, here) = (Other::new(), Commands::new());
+    let address = &there.address;
+    let found = here.run(&["connect", address, "--yes"]).json();
+    assert_eq!(found["state"], "needs-pairing", "{found}");
+    assert_eq!(
+        found["next"],
+        json!([
+            format!("readwyn-cli pair {address} CODE"),
+            format!("readwyn-cli pair {address} ask"),
+        ])
+    );
+    let paired = here.pair_with(&there);
+    assert_eq!(paired["state"], "connected", "{paired}");
+    assert_eq!(paired["target"]["address"], *address);
+    assert_eq!(paired.get("next"), None);
+    let status = here.run(&["status"]).json();
+    assert_eq!(status["connection"]["state"], "connected", "{status}");
+    assert_eq!(status["connection"]["target"]["address"], *address);
+}
+
+#[test]
+fn a_wrong_code_pairs_nothing() {
+    let (there, here) = (Other::new(), Commands::new());
+    let code = there.code();
+    let wrong = if code == "000000" { "000001" } else { "000000" };
+    let refused = here.run(&["pair", &there.address, wrong]).json();
+    assert_eq!(refused["state"], "needs-pairing", "{refused}");
+    assert!(there.app().connected_macs().unwrap().macs.is_empty());
+    let status = here.run(&["status"]).json();
+    assert_eq!(status["connection"]["target"]["kind"], "this-mac");
+}
+
+#[test]
+fn pair_ask_connects_after_the_other_computer_allows_it() {
+    let (there, here) = (Other::new(), Commands::new());
+    let ask = ["pair", &there.address, "ask"];
+    let asked = here.run(&ask).json();
+    assert_eq!(asked["state"], "waiting", "{asked}");
+    assert_eq!(here.run(&ask).json()["state"], "waiting");
+    let app = there.app();
+    let requests = app.connected_macs().unwrap().requests;
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    let request = &requests[0];
+    app.answer_request(&request.id, request.at, true, Level::Reading)
+        .unwrap();
+    assert_eq!(here.run(&ask).json()["state"], "connected");
+}
+
+#[test]
+fn a_server_with_another_key_pairs_only_after_server_forget() {
+    let (there, other, here) = (Other::new(), Other::new(), Commands::new());
+    here.pair_with(&other);
+    here.pair_with(&there);
+    let id = there.server.id().to_owned();
+    let name = |id: &str| format!("server-key:{id}");
+    let item = |id: &str| -> serde_json::Value {
+        serde_json::from_str(&here.secrets.get(&name(id)).unwrap().unwrap()).unwrap()
+    };
+    let mut changed = item(&id);
+    changed["server"] = item(other.server.id())["server"].clone();
+    here.secrets.set(&name(&id), &changed.to_string()).unwrap();
+
+    let refused = here.pair_with(&there);
+    assert_eq!(refused["state"], "denied", "{refused}");
+    assert_eq!(refused["refused_pin"], id);
+    let forget = format!("readwyn-cli server forget {} {id} --yes", there.address);
+    assert_eq!(refused["next"], json!([forget]));
+
+    here.pair_with(&other);
+    let ask = here.run(&["pair", &there.address, "ask"]).json();
+    assert_eq!(ask["next"], json!([forget]));
+    let status = here.run(&["status"]).json();
+    assert_eq!(status["connection"]["target"]["address"], other.address);
+
+    here.run(&["connect", "--this-computer"]).json();
+    let wrong = [
+        "server",
+        "forget",
+        &there.address,
+        other.server.id(),
+        "--yes",
+    ];
+    assert_eq!(here.run(&wrong).code, 1);
+    let status = here.run(&["status"]).json();
+    assert_eq!(status["connection"]["target"]["kind"], "this-mac");
+    let forgotten = here.run(&["server", "forget", &there.address, &id, "--yes"]);
+    assert_eq!(forgotten.json()["state"], "needs-pairing");
+    assert_eq!(here.pair_with(&there)["state"], "connected");
+}
+
+#[test]
+fn server_forget_connects_if_there_is_nothing_to_forget() {
+    let (there, here) = (Other::new(), Commands::new());
+    here.pair_with(&there);
+    let id = there.server.id();
+    let kept = here.run(&["server", "forget", &there.address, id, "--yes"]);
+    assert_eq!(kept.json()["state"], "connected");
+
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = closed.local_addr().unwrap().to_string();
+    drop(closed);
+    let off = here.run(&["server", "forget", &address, id, "--yes"]);
+    assert_eq!(off.json()["state"], "no-answer");
+    assert_eq!(here.pair_with(&there)["state"], "connected");
 }

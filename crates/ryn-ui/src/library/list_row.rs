@@ -31,7 +31,7 @@ impl LibraryWindow {
         let cells = ryn_view::library::list_cells(row);
         let progress = list_progress(t, cells.progress);
         let rating = list_rating(t, id, cells.rating);
-        let by_author = self.state.library.query.sort == SortKey::Author;
+        let by_author = self.state.shown_sort() == SortKey::Author;
         let first_author = row.authors.first().cloned().unwrap_or_default();
         let series = row.series_group.as_deref();
         let title = series.map_or(row.title.clone(), |g| g.name.clone());
@@ -42,7 +42,7 @@ impl LibraryWindow {
         let clicked = series.is_some().then(|| row.clone());
         let of_one_book = series.is_none();
         let cursor = self.desk.cursor_shown == Some(id);
-        let spoken = ryn_view::library::book_name(&title, row);
+        let spoken = ryn_view::library::book_name(&title, row, self.state.sees());
         let line = div()
             .id(("row", id.0 as usize))
             .a11y(gpui::A11y::labeled(gpui::Role::Button, spoken).selected(picked))
@@ -104,10 +104,9 @@ impl LibraryWindow {
         let mut progress = Some(progress);
         let mut rating = Some(rating);
         line.children(
-            table_columns(by_author)
-                .into_iter()
+            table_columns(by_author, self.state.sees())
                 .zip(rest.iter().copied())
-                .map(|(column, width)| match column {
+                .map(|((column, _), width)| match column {
                     TableColumn::Author => list_cell(width)
                         .overflow_hidden()
                         .child(crate::fit::fit_text(first_author.clone(), 1)),
@@ -166,6 +165,9 @@ impl LibraryWindow {
                             d.child(ui::blank_cover_words(t, 30., &row.title, ""))
                         }),
                 }
+                .when(self.state.row_is_new(row), |d| {
+                    d.children(ui::cover_rings(t, colors.accent))
+                })
                 .children(self.tile_rings(t, row)),
             )
             .child(

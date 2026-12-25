@@ -2,9 +2,9 @@ menus-larger-text = Grotere tekst
 menus-larger-text-up = Groter
 menus-larger-text-down = Kleiner
 
-menus-bigger-text-in-books = Grotere tekst in boeken
-menus-smaller-text-in-books = Kleinere tekst in boeken
-menus-default-text-size-in-books = Standaardtekstgrootte in boeken
+menus-zoom-in = Inzoomen
+menus-zoom-out = Uitzoomen
+menus-default-size = Standaardgrootte
 menus-full-screen = Volledig scherm
 menus-enter-the-library = Betreed de 3D-bibliotheek
 menus-about-app = Over { -brand-name }

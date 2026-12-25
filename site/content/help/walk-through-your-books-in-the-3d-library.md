@@ -10,7 +10,7 @@ area = "finding"
 The 3D library puts the books of your library on shelves in a room that you walk through. You take a book out as you would in a real library, and read it or open its page.
 
 1. In the library, click the third view button, "Enter the 3D library" (an arch), or press ⇧⌘L on a Mac, Ctrl+Shift+L on Windows and Linux. On a Mac, View › Enter the 3D Library does the same.
-2. Until you click "Download", Readwyn asks at each visit to download the wood, the plaster, and the furniture, with their size (for example "Home library · 84 MB"). Click "Download", or "Not now" to walk among plain surfaces this time.
+2. Until you click "Download", Readwyn asks at each visit to download the wood, the plaster, and the furniture, with their size (for example "Home library · 84 MB"). Click "Download", or "Not now" (or press Esc) to walk among plain surfaces this time.
 3. Click the room, then walk with W, A, S, and D, and look around with the mouse. Press ? to see all the keys.
 4. Point the cross in the middle at a book and click. The book comes out, with its details and the buttons "Read" (or "Continue reading", or "Read again" for a finished book) and "Details".
 5. To find a book, press / and type a part of its title, its author, or its series. Return (Enter on Windows and Linux) takes you to the book and takes it out.

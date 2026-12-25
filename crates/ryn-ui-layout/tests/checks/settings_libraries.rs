@@ -50,6 +50,7 @@ fn libraries_shows_no_space_and_no_reading_service() {
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected: true,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Configured,
     }];

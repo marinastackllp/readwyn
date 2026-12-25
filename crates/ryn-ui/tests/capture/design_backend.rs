@@ -488,6 +488,7 @@ impl DesignBackend {
             pairing_number: None,
             sent_nothing: false,
             refused_pin: None,
+            guest_sees: Default::default(),
         }
     }
 }

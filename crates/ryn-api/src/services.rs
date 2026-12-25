@@ -10,6 +10,9 @@ pub struct ServiceInfo {
     pub id: String,
     pub name: String,
     pub connected: bool,
+    /// This computer cannot decrypt the stored account or developer key: a new one replaces it.
+    #[serde(default)]
+    pub unreadable: bool,
     #[serde(default)]
     pub last_synced: Option<Timestamp>,
     #[serde(default)]

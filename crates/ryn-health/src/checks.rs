@@ -2,7 +2,7 @@ use ryn_text::text;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use ryn_api::health::{Check, DetailField};
-use ryn_api::{BookId, SeriesRef};
+use ryn_api::{BookId, BookKind, SeriesRef};
 use ryn_store::HealthRow;
 
 use super::names::{OneCase, author_key, file_name_like, fold, isbn13, one_case, series_in_title};
@@ -217,6 +217,7 @@ fn series_checks(
             let index = of(book).index;
             if let Some(first) = books[..i].iter().find(|b| {
                 of(b).index == index
+                    && !BookKind::mix(&b.formats, &book.formats)
                     && !duplicate_pairs.contains(&(b.id.0.min(book.id.0), b.id.0.max(book.id.0)))
             }) {
                 push(

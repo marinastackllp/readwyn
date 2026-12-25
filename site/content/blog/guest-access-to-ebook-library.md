@@ -35,7 +35,10 @@ Under “Your access” in Settings › Other devices, the Guest Mac says “Rea
 - The reader's top bar shows the pill “Private reading · nothing is saved”.
 - Selecting text offers no highlight colours; the popover says “No highlights in private reading”.
 - There's no Stats in the sidebar.
-- The 3D library shows the shelves without the status and progress of each book.
+- The Notebook has My Words and no highlights.
+- The library shows no status, progress, or rating, and neither do the 3D library and the page of a series.
+
+You can share those last three. On your Mac, “Guests can see” under “Pair a device…” has the switches “Status”, “Progress and last read”, and “Rating”. They count for every Guest Mac, and all three are off at first. Your reviews, highlights, and reading time stay hidden either way.
 
 {{<plate screen="reader-private" alt="A two-page spread in the reader with the pill Private reading, nothing is saved, in the top bar, and a selection popover that says No highlights in private reading" caption="Each book on a Guest Mac opens in private reading" />}}
 

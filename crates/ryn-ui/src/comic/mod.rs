@@ -36,9 +36,6 @@ actions!(
         TurnLeft,
         TurnRight,
         CloseComic,
-        ZoomIn,
-        ZoomOut,
-        ZoomToFit,
         ScrollUp,
         ScrollDown,
         LeaveFullScreen
@@ -68,10 +65,6 @@ pub fn bindings() -> Vec<KeyBinding> {
         crate::keys::binding("up", ScrollUp, pages),
         crate::keys::binding("escape", CloseComic, c),
         crate::keys::binding("escape", LeaveFullScreen, Some("Comic && full_screen")),
-        crate::keys::binding("cmd-=", ZoomIn, c),
-        crate::keys::binding("cmd-+", ZoomIn, c),
-        crate::keys::binding("cmd--", ZoomOut, c),
-        crate::keys::binding("cmd-0", ZoomToFit, c),
         crate::keys::binding("cmd-d", ToggleBookmark, c),
     ]
     .into_iter()
@@ -1112,12 +1105,12 @@ impl ComicView {
     fn render_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let weak = cx.entity().downgrade();
         self.state.notice.as_ref().map(|notice| {
-            source::toast(self.theme, notice, None, move |_, cx| {
+            source::toast(source::toast_box(self.theme, notice, None, move |_, cx| {
                 let _ = weak.update(cx, |view, cx| {
                     view.state.notice = None;
                     cx.notify();
                 });
-            })
+            }))
         })
     }
 }
@@ -1361,15 +1354,15 @@ impl ComicView {
             }),
         )
         .on_action(cx.listener(|view, _: &ToggleBookmark, _, cx| view.toggle_bookmark(cx)))
-        .on_action(cx.listener(|view, _: &ZoomIn, _, cx| {
+        .on_action(cx.listener(|view, _: &crate::menus::ZoomIn, _, cx| {
             let zoom = layout::step_zoom(view.state.zoom, true);
             view.set_zoom(zoom, cx)
         }))
-        .on_action(cx.listener(|view, _: &ZoomOut, _, cx| {
+        .on_action(cx.listener(|view, _: &crate::menus::ZoomOut, _, cx| {
             let zoom = layout::step_zoom(view.state.zoom, false);
             view.set_zoom(zoom, cx)
         }))
-        .on_action(cx.listener(|view, _: &ZoomToFit, _, cx| view.set_zoom(1.0, cx)))
+        .on_action(cx.listener(|view, _: &crate::menus::DefaultSize, _, cx| view.set_zoom(1.0, cx)))
         .on_action(cx.listener(|view, _: &ScrollDown, _, cx| view.scroll_by(ARROW_SCROLL, cx)))
         .on_action(cx.listener(|view, _: &ScrollUp, _, cx| view.scroll_by(-ARROW_SCROLL, cx)))
         .on_mouse_move(cx.listener(|view, event: &gpui::MouseMoveEvent, _, cx| {

@@ -305,6 +305,14 @@ pub fn picker_book_note(language: &str, title: &str, own: Option<&str>) -> Strin
     }
 }
 
+pub fn picker_voice_reads(title: &str, voice: &str) -> String {
+    text!("listen-picker-voice-reads", voice = voice, title = title)
+}
+
+pub fn picker_narration_plays(title: &str) -> String {
+    text!("listen-picker-narration-plays", title = title)
+}
+
 pub fn audiobook_voice_note(voice: &str) -> String {
     text!("listen-audiobook-voice-note", voice = voice)
 }

@@ -132,6 +132,10 @@ impl Paths {
         self.app_support.join("jobs-to-continue.json")
     }
 
+    pub fn ended_jobs_file(&self) -> PathBuf {
+        self.app_support.join("ended-jobs.json")
+    }
+
     pub fn last_job_file(&self) -> PathBuf {
         self.app_support.join("last-job.json")
     }
@@ -222,6 +226,13 @@ impl Paths {
         self.cache_root.join("Listening")
     }
 
+    /// Not in the folder of the audiobook: on Windows, a folder with an open file does not rename,
+    /// and a removal renames it.
+    pub fn audiobook_work_folder(&self) -> PathBuf {
+        // Not UI text: the name of a folder.
+        self.cache_root.join("Audiobook work")
+    }
+
     pub fn words_cache(&self) -> PathBuf {
         // Not UI text: the name of a folder.
         self.cache_root.join("My Words").join("index.db")
@@ -309,6 +320,8 @@ fn app_file(path: &Path) -> &'static str {
         Some("access.json") => "access",
         Some("jobs-to-continue.json") => "tasks",
         Some("connection.json") => "connection",
+        Some("macs.json") => "devices",
+        Some("reader-apps.json") => "apps",
         _ => "other",
     }
 }

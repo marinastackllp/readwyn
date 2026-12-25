@@ -787,6 +787,7 @@ fn shift_down_in_a_table_over_two_pages_stops_at_the_end_of_the_line_of_the_cell
         font_size: 10.0,
         line_spacing: 1.5,
         hyphenate: true,
+        scroll: false,
     };
     let row = chapter(vec![table(&[&left, &right])]);
     let layout = crate::reader::layout::paginate(&row, &config, &FakeMeasure);

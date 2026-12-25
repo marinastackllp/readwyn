@@ -3,7 +3,7 @@ use crate::common;
 use std::collections::HashMap;
 
 use common::*;
-use gpui::accesskit::{Node, NodeId, Role};
+use gpui::accesskit::{Node, NodeId, Role, Toggled};
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::settings::SettingsMenu;
@@ -371,6 +371,7 @@ fn your_access_says_its_level() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
     let nodes = tree(vcx);
@@ -412,6 +413,7 @@ fn your_access_gives_its_words_as_the_value_of_its_label() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
     let nodes = tree(vcx);
@@ -496,7 +498,7 @@ fn names_in(nodes: &HashMap<NodeId, Node>, id: NodeId, role: Role) -> Vec<String
 }
 
 #[test]
-fn other_devices_has_four_groups_and_the_server_group_holds_the_network_and_the_icon() {
+fn other_devices_has_five_groups_and_the_server_group_holds_the_network_and_the_icon() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, on_a_network(), Tab::Devices);
     let nodes = tree(vcx);
@@ -509,6 +511,7 @@ fn other_devices_has_four_groups_and_the_server_group_holds_the_network_and_the_
     assert_eq!(
         groups,
         [
+            "Guests can see",
             "Paired devices",
             "Reader apps",
             "Readwyn server",
@@ -625,11 +628,12 @@ fn sharing_paused_says_the_note_and_its_button_comes_after_the_port() {
 
 fn with_damaged(file: DamagedFile) -> (Fake, String) {
     let mut backend = match file {
-        DamagedFile::ServerKey => on_a_network(),
+        DamagedFile::ServerKey | DamagedFile::PairedDevices => on_a_network(),
         _ => middlemarch(),
     };
     let message = match file {
         DamagedFile::ServerKey => ryn_text::text!("server-key-unreadable").to_owned(),
+        DamagedFile::PairedDevices => ryn_text::text!("core-file-unreadable", what = "devices"),
         _ => ryn_text::text!("core-file-unreadable", what = "server"),
     };
     let status = backend.server.get_or_insert_with(|| ServerStatus {
@@ -639,6 +643,7 @@ fn with_damaged(file: DamagedFile) -> (Fake, String) {
     });
     status.listen_error = Some(message.clone());
     status.damaged = Some(file);
+    status.devices_unread = file == DamagedFile::PairedDevices;
     (backend, message)
 }
 
@@ -695,6 +700,24 @@ fn reset_of_the_key_asks_first_and_the_alert_says_what_goes() {
 }
 
 #[test]
+fn paired_devices_that_do_not_read_say_the_message_and_not_that_no_device_is_paired() {
+    let (backend, message) = with_damaged(DamagedFile::PairedDevices);
+    let none = ryn_text::text!("settings-devices-no-device-paired-yet");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
+    let nodes = tree(vcx);
+    assert_eq!(times_said(&nodes, &message), 1);
+    assert_eq!(times_said(&nodes, none), 0);
+    click_on(vcx, "reset-damaged-file");
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.confirm.clone()),
+        Some(Confirm::ResetFile {
+            file: DamagedFile::PairedDevices
+        })
+    );
+}
+
+#[test]
 fn another_failure_to_listen_offers_no_reset() {
     let (mut backend, _) = with_damaged(DamagedFile::ServerSettings);
     if let Some(status) = backend.server.as_mut() {
@@ -704,4 +727,24 @@ fn another_failure_to_listen_offers_no_reset() {
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
     let reset = vcx.debug_bounds("reset-damaged-file");
     assert!(reset.is_none(), "{reset:?}");
+}
+
+#[test]
+fn the_host_chooses_what_guests_can_see() {
+    let mut cx = TestAppContext::single();
+    let backend = with_request();
+    let chosen = backend.guests_see.clone();
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
+    let nodes = tree(vcx);
+    assert!(labeled(&nodes, Role::Group, "Guests can see").is_some());
+    for name in ["Status", "Progress and last read", "Rating"] {
+        let switch = labeled(&nodes, Role::Switch, name).expect(name);
+        assert_eq!(switch.toggled(), Some(Toggled::False), "{name}");
+    }
+    click_on(vcx, "guests-see-progress");
+    let progress = GuestSees {
+        progress: true,
+        ..GuestSees::default()
+    };
+    assert_eq!(*chosen.lock().unwrap(), [progress]);
 }

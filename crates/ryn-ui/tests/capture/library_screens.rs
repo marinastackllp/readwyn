@@ -88,7 +88,7 @@ pub(crate) fn select_screen(
                     Shared::Same(None)
                 },
             };
-            let order = ryn_view::library::state::order_words(&view.state.library.query);
+            let order = ryn_view::library::state::order_words(&view.state.list_query());
             let mut form = ManyForm::new(
                 view.state
                     .library

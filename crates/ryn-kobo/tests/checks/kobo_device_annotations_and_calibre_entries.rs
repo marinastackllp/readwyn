@@ -43,6 +43,7 @@ fn library_book(id: u64, title: &str, author: &str, uuid: Option<&str>) -> Libra
         authors: vec![author.into()],
         device_path: None,
         calibre_uuid: uuid.map(str::to_owned),
+        comic: false,
     }
 }
 

@@ -150,7 +150,7 @@ impl LibraryWindow {
                 d.child(
                     div().a11y(
                         gpui::A11y::new(gpui::Role::Status)
-                            .label(results.said(chosen))
+                            .label(results.said(chosen, self.state.sees()))
                             .live(gpui::Live::Polite),
                     ),
                 )
@@ -343,6 +343,15 @@ impl LibraryWindow {
         self.inputs
             .search
             .update(cx, |input, cx| input.set_text("", cx));
+    }
+
+    pub(crate) fn follow_search(&mut self, cx: &mut Context<Self>) {
+        let applied = self.state.library.query.filter.text.as_deref();
+        let field = self.inputs.search.read(cx).text();
+        if field.trim() != applied.unwrap_or_default() {
+            self.empty_search_field(cx);
+            self.state.library.clear_search();
+        }
     }
 
     fn clear_search(&mut self, cx: &mut Context<Self>) {

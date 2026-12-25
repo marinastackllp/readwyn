@@ -111,6 +111,20 @@ health-fetch-blocked-elsewhere = { $kind ->
     [covers] 「{ $library }」でより良い表紙を検索中です。検索は一度に1つしか実行できません。終わるまでお待ちください。
    *[details] 「{ $library }」で不足している詳細を取得中です。検索は一度に1つしか実行できません。終わるまでお待ちください。
 }
+health-fetch-replace-title = { $kind ->
+    [covers] 確認していない表紙を置き換えますか？
+   *[details] 確認していない詳細を置き換えますか？
+}
+health-fetch-replace-text = { $kind ->
+    [covers] { $count ->
+       *[other] 前回の検索で見つかったより良い表紙{ $shown }枚は、まだライブラリに保存されていません。もう一度検索すると、確認できなくなります。
+    }
+   *[details] { $count ->
+       *[other] 前回の検索で見つかった、不足している詳細{ $shown }件は、まだライブラリに保存されていません。もう一度検索すると、確認できなくなります。
+    }
+}
+health-fetch-replace-search = もう一度検索
+health-fetch-replace-cancel = キャンセル
 health-fetch-search-details-stopped-error = 詳細の検索が途中で停止しました。もう一度開始してください。
 health-fetch-starting-search-covers = 表紙の検索を開始中
 health-fetch-starting-search-details = 詳細の検索を開始中
@@ -207,6 +221,9 @@ health-rules-review-title = { $count ->
 }
 health-rules-others-in = { $count ->
    *[other] ほかの{ $count }冊は追加しました。{ $each }
+}
+health-rules-review-library = { $count ->
+   *[other] 追加先は{ $library }です。
 }
 health-rules-review-summary = { $adds }個を追加 · { $skips }個をスキップ
 health-rules-add-files = { $count ->

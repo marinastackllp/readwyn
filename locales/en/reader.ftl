@@ -388,6 +388,13 @@ reader-highlights-empty-line = Select words on the page, then choose a colour.
 reader-highlights-empty-private = Private reading makes no highlight.
 # What a screen reader hears when the tab Highlights shows a list without a highlight.
 reader-highlights-none-spoken = No highlights yet. { $line }
+# The tab Highlights when this copy of the book has none of the highlights
+# (design/quire/ReaderHighlightsNotInCopy.dc.html). `$count` is at least 1. A screen reader hears
+# the same words.
+reader-highlights-not-in-copy = { $count ->
+    [one] This copy does not have your highlight
+   *[other] This copy does not have your { $count } highlights
+}
 # The tab Highlights when its highlights did not load
 # (design/quire/ReaderHighlightsFailed.dc.html). The reason is under the title.
 reader-highlights-not-loaded = The highlights did not load

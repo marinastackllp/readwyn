@@ -7,7 +7,7 @@ use ryn_text::text;
 use std::collections::HashSet;
 use std::fmt;
 
-use ryn_api::RESERVED_FONT_FAMILIES;
+use ryn_api::{RESERVED_FONT_FAMILIES, SYSTEM_FONT_FAMILIES};
 use ryn_parse::bytes::{be_u16, be_u32};
 use ryn_parse::clean::{clean_text, clean_value};
 use skrifa::MetadataProvider;
@@ -547,9 +547,17 @@ fn skeleton(name: &str) -> String {
 /// Such a font would replace a face of the app in the text system, or show as one in the Text
 /// panel.
 pub fn reserved_family(face: &FontFace) -> Option<&'static str> {
+    family_of_list(face, &RESERVED_FONT_FAMILIES)
+}
+
+pub fn system_family(face: &FontFace) -> Option<&'static str> {
+    family_of_list(face, &SYSTEM_FONT_FAMILIES)
+}
+
+fn family_of_list(face: &FontFace, families: &[&'static str]) -> Option<&'static str> {
     face.names.iter().chain([&face.family]).find_map(|name| {
         let name = skeleton(name);
-        RESERVED_FONT_FAMILIES
+        families
             .iter()
             .copied()
             .find(|reserved| skeleton(reserved) == name)

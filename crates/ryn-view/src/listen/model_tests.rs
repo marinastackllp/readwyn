@@ -22,6 +22,7 @@ fn voice(
         pack: pack.to_owned(),
         ready,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 
@@ -248,6 +249,7 @@ fn the_picker_groups_natural_then_standard_with_their_states() {
     let mut row = english(true);
     row.voices[3] = VoiceOption {
         prepares_ahead: false,
+        min_words: 0,
         ..row.voices[3].clone()
     };
     row.voices[1].prepares_ahead = true;

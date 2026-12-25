@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
 
-use ryn_api::BookId;
+use ryn_api::{BookId, Format};
 use serde::Deserializer;
 use serde::de::{self, DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use unicode_normalization::UnicodeNormalization;
@@ -392,6 +392,7 @@ pub struct LibraryBook {
     /// The device key ([`DeviceBook::key`]).
     pub device_path: Option<String>,
     pub calibre_uuid: Option<String>,
+    pub comic: bool,
 }
 
 pub struct CalibreIndex<'a> {
@@ -423,6 +424,18 @@ impl<'a> CalibreIndex<'a> {
     }
 }
 
+fn is_comic(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|extension| Format::from_extension(extension.to_str()?))
+        .is_some_and(|format| format.is_comic())
+}
+
+fn of_kind<'a>(books: &[&'a LibraryBook], comic: bool) -> Vec<&'a LibraryBook> {
+    let of: Vec<&LibraryBook> = books.iter().copied().filter(|b| b.comic == comic).collect();
+    if of.is_empty() { books.to_vec() } else { of }
+}
+
 /// A calibre book ID counts only with the same title, because each calibre library numbers its
 /// books from 1.
 pub fn match_books<'a>(
@@ -432,7 +445,7 @@ pub fn match_books<'a>(
 ) -> Vec<(BookId, &'a DeviceBook)> {
     let calibre = CalibreIndex::new(calibre);
     let mut by_key: HashMap<String, &LibraryBook> = HashMap::new();
-    let mut by_uuid: HashMap<&str, &LibraryBook> = HashMap::new();
+    let mut by_uuid: HashMap<&str, Vec<&LibraryBook>> = HashMap::new();
     let mut by_id: HashMap<u64, Vec<&LibraryBook>> = HashMap::new();
     let mut by_title: HashMap<String, Vec<&LibraryBook>> = HashMap::new();
     for book in library {
@@ -440,7 +453,7 @@ pub fn match_books<'a>(
             by_key.entry(nfc(path)).or_insert(book);
         }
         if let Some(uuid) = &book.calibre_uuid {
-            by_uuid.entry(uuid.as_str()).or_insert(book);
+            by_uuid.entry(uuid.as_str()).or_default().push(book);
         }
         by_id.entry(book.id.0).or_default().push(book);
         by_title
@@ -450,10 +463,11 @@ pub fn match_books<'a>(
     }
     let mut matches = Vec::new();
     for book in device {
+        let comic = is_comic(&book.path);
         let by_calibre = || {
             let entry = calibre.get(book.on_card, &book.path)?;
             if let Some(found) = entry.uuid.as_deref().and_then(|u| by_uuid.get(u)) {
-                return Some(*found);
+                return of_kind(found, comic).first().copied();
             }
             let id = entry.application_id?;
             let title = title_key(&entry.title);
@@ -477,8 +491,9 @@ pub fn match_books<'a>(
                 });
             let candidates = by_title
                 .get(&title_key(&book.title))
-                .map_or(&[][..], Vec::as_slice);
-            match candidates {
+                .map(|books| of_kind(books, comic))
+                .unwrap_or_default();
+            match candidates.as_slice() {
                 [only] => authors_agree(attribution, &only.authors).then_some(*only),
                 many => {
                     let attribution = attribution?;
@@ -524,3 +539,7 @@ mod calibre_stream_and_maps_tests;
 #[cfg(test)]
 #[path = "calibre_lone_surrogates_tests.rs"]
 mod calibre_lone_surrogates_tests;
+
+#[cfg(test)]
+#[path = "calibre_comic_and_text_tests.rs"]
+mod calibre_comic_and_text_tests;

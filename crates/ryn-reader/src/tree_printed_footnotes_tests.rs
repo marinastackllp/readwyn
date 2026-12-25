@@ -13,7 +13,7 @@ fn any_link(_: &str) -> Option<LinkTarget> {
     Some(LinkTarget::default())
 }
 
-fn no_footnote(_: &str, _: Option<&str>) -> Option<String> {
+fn no_footnote(_: &str, _: Option<&str>) -> Option<ryn_formats::NoteText> {
     None
 }
 

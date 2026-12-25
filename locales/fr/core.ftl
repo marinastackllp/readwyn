@@ -208,6 +208,7 @@ core-health-same-volume = Même série, même numéro et même volume
 core-health-same-work = Œuvre Open Library { $id }
 core-health-same-title = Même titre et même auteur
 core-health-same-file = Même fichier
+core-health-merge-comic-and-text = Une bande dessinée et un livre avec du texte ne peuvent pas être réunis : chacun reste un livre à part. Réunissez seulement des bandes dessinées, ou seulement des livres avec du texte.
 core-health-series-book = { $series }, tome { $number }
 core-health-changed-since-preview = « { $title } » a changé depuis l’aperçu. Ouvrez de nouveau la vérification.
 core-health-title-needed = un livre doit avoir un titre
@@ -220,6 +221,8 @@ core-file-unreadable = { -brand-name } ne peut pas lire { $what ->
     [access] la liste des dossiers que readwyn-cli peut utiliser
     [tasks] la liste des tâches que { -brand-name } poursuit
     [connection] le fichier de la connexion à l’autre appareil
+    [devices] la liste des appareils associés
+    [apps] la liste des apps de lecture
    *[other] un fichier de ses réglages
 }. Ces données viennent peut-être d’une version plus récente de { -brand-name }, ou elles sont endommagées. { -brand-name } les laisse telles quelles.
 core-reset-file-reads = { -brand-name } peut maintenant lire { $what ->
@@ -227,6 +230,8 @@ core-reset-file-reads = { -brand-name } peut maintenant lire { $what ->
     [access] la liste des dossiers que readwyn-cli peut utiliser
     [tasks] la liste des tâches que { -brand-name } poursuit
     [connection] le fichier de la connexion à l’autre appareil
+    [devices] la liste des appareils associés
+    [apps] la liste des apps de lecture
    *[other] ce fichier
 } : il ne réinitialise donc rien.
 core-library-last = Impossible de supprimer la seule bibliothèque. Créez d’abord une autre bibliothèque.
@@ -283,6 +288,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } n’a pas pu utiliser le trousseau de ce Mac. Déverrouillez le trousseau, puis réessayez.
    *[other] { -brand-name } n’a pas pu utiliser le stockage sécurisé de cet ordinateur. Déverrouillez-le, puis réessayez.
 }
+core-secret-refused = macOS n’a pas laissé { -brand-name } lire une clé ou une connexion du trousseau. Autorisez l’accès, puis réessayez.
 core-secret-not-decrypted = { -brand-name } n’a pas pu déchiffrer une clé ou une connexion enregistrée sur cet ordinateur. { -brand-name } laisse les données enregistrées telles quelles.
 core-this-mac = { $system ->
     [mac] Ce Mac

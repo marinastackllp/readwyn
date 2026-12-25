@@ -16,6 +16,7 @@ fn voice(id: &str, name: &str) -> VoiceOption {
         pack: "natural".to_owned(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 
@@ -73,8 +74,8 @@ fn every_sheet_open() -> ViewState {
     state.book.confirm_audiobook_removal = true;
     state.book.ask_removal();
     state.sync.dialog = Some(SyncDialog::new(preview()));
-    state.find_covers.reviewing = true;
-    state.fetch_details.reviewing = true;
+    state.covers_of(&novels()).reviewing = true;
+    state.details_of(&novels()).reviewing = true;
     assert!(state.shows_library_sheet(), "precondition");
     state
 }
@@ -94,11 +95,11 @@ fn assert_closed(state: &ViewState) {
     );
     assert!(state.sync.dialog.is_none(), "the review of a device sync");
     assert!(
-        !state.find_covers.reviewing,
+        state.find_covers.values().all(|run| !run.reviewing),
         "the review of \"Find better covers\""
     );
     assert!(
-        !state.fetch_details.reviewing,
+        state.fetch_details.values().all(|run| !run.reviewing),
         "the review of \"Fetch missing details\""
     );
     assert!(!state.shows_library_sheet());
@@ -187,7 +188,7 @@ fn a_choice_of_the_library_that_shows_keeps_its_sheets() {
     let _ = state.choose_library(novels());
     assert!(state.book.audiobook_voice.is_some());
     assert!(state.sync.dialog.is_some());
-    assert!(state.find_covers.reviewing);
+    assert!(state.covers_of(&novels()).reviewing);
 }
 
 #[test]

@@ -19,6 +19,7 @@ fn a_disconnect_of_a_service_on_the_sync_screen_asks_as_settings_does() {
         id: "goodreads".to_owned(),
         name: "Goodreads".to_owned(),
         connected: true,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Configured,
     };
@@ -546,6 +547,7 @@ fn the_button_of_a_service_follows_its_connection() {
             id: "readwise".to_owned(),
             name: "Readwise".to_owned(),
             connected: true,
+            unreadable: false,
             last_synced: None,
             developer_key: ryn_api::DeveloperKeyState::NotNeeded,
         }],
@@ -780,6 +782,7 @@ fn a_service_row_is_connecting_only_for_its_own_service() {
         id: "readwise".to_owned(),
         name: "Readwise".to_owned(),
         connected: false,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::NotNeeded,
     };
@@ -1006,6 +1009,7 @@ fn the_button_of_a_service_without_a_developer_key_opens_settings() {
             id: "goodreads".to_owned(),
             name: "Goodreads".to_owned(),
             connected: false,
+            unreadable: false,
             last_synced: None,
             developer_key: ryn_api::DeveloperKeyState::Missing,
         }],
@@ -1030,6 +1034,7 @@ fn a_service_that_refused_the_access_offers_connect_again() {
         id: "goodreads".to_owned(),
         name: "Goodreads".to_owned(),
         connected: false,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Saved,
     };

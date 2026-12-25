@@ -845,6 +845,21 @@ fn the_chosen_status_tab_has_its_label() {
 }
 
 #[test]
+fn a_search_looks_in_every_status_tab_and_leaves_the_chosen_tab() {
+    let reading = Some(StatusFilter::Is(ReadingStatus::CurrentlyReading));
+    let mut state = ViewState::default();
+    state.library.set_status_tab(reading);
+    state.library.toggle_facet(FacetKind::Shelf, "favorites");
+    state.type_search("Meditations");
+    let searched = state.list_query().filter;
+    assert_eq!(searched.status, None);
+    assert_eq!(searched.chosen_shelves(), ["favorites"]);
+    state.type_search("");
+    assert_eq!(state.list_query().filter.status, reading);
+    assert!(state.library.status_tab_on(reading));
+}
+
+#[test]
 fn a_book_that_is_not_kept_is_only_on_the_other_device() {
     let mut state = ViewState::default();
     assert_eq!(state.book_only_on(BookId(1)), None);

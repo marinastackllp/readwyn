@@ -137,7 +137,9 @@ use config::{Paths, Registry, folder_name};
 pub(crate) use ryn_host::store::{LibrarySlot, StoreLock, lock_store, open_error, store_error};
 pub use ryn_host::store::{call_not_run, libraries_closed};
 pub use ryn_reading::open_file::MAX_OPENED_FILE;
-pub use secrets::{FileSecrets, MemorySecrets, SecretStore, system_secrets};
+pub use secrets::{
+    FileSecrets, MemorySecrets, SecretStore, never_reads, refused_item, system_secrets,
+};
 
 pub struct Services {
     pub clock: Arc<dyn Clock>,
@@ -382,6 +384,10 @@ impl Core {
             queue_marks: queued::QueueMarks::default(),
         };
         core.jobs.ids = ryn_host::jobs::JobIds::new(core.paths.last_job_file());
+        core.jobs.ended = Arc::new(ryn_host::ended_jobs::EndedJobs::new(
+            core.paths.ended_jobs_file(),
+            core.services.clock.clone(),
+        ));
         Ok(core)
     }
 

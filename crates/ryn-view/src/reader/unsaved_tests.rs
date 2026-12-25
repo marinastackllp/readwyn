@@ -95,6 +95,65 @@ fn a_failed_store_keeps_the_text_also_for_the_next_reader() {
 }
 
 #[test]
+fn a_change_back_to_the_old_note_is_stored_after_the_store_before_it_ends() {
+    for back in ["stored", ""] {
+        let mut model = reader(&UnsavedNotes::default());
+        let mut old = highlight();
+        old.note = Some(back.into()).filter(|note: &String| !note.is_empty());
+        model.open_highlight(&old);
+        model.begin_note_edit().expect("the popover is open");
+        let first = model.save_note("typed".into()).expect("a store");
+        model.open_highlight(&old);
+        assert_eq!(model.begin_note_edit().as_deref(), Some("typed"));
+        first.run(&library(false)).unwrap();
+        let mut now = highlight();
+        now.note = Some("typed".into());
+        let chapter = RenderChapter {
+            highlights: vec![now],
+            ..RenderChapter::default()
+        };
+        model.keep_chapter(0, 1, chapter);
+        assert!(model.save_note(back.into()).is_some(), "{back:?}");
+    }
+}
+
+#[test]
+fn a_change_back_to_the_old_note_is_stored_also_if_the_card_closes_without_save() {
+    type Close = fn(&mut ReaderModel, &str) -> Option<NoteStore>;
+    let closes: [Close; 2] = [ReaderModel::take_typed_note, ReaderModel::leave_popover];
+    for close in closes {
+        for ends_before_the_close in [false, true] {
+            let mut model = reader(&UnsavedNotes::default());
+            let first = save(&mut model, "typed");
+            assert_eq!(next_editor(&mut model).as_deref(), Some("typed"));
+            if ends_before_the_close {
+                first.run(&library(false)).unwrap();
+            }
+            let back = close(&mut model, "stored").expect("the user changed the note");
+            assert_eq!(back.edit.change.note, Some(Some("stored".into())));
+        }
+    }
+}
+
+#[test]
+fn the_old_note_typed_over_a_kept_text_is_stored() {
+    let mut model = reader(&UnsavedNotes::default());
+    let _older = save(&mut model, "first");
+    let second = save(&mut model, "second");
+    assert!(second.run(&library(true)).is_err());
+    assert_eq!(model.reopen_note(&second).as_deref(), Some("second"));
+    let back = model.take_typed_note("stored").expect("the text changed");
+    assert_eq!(back.edit.change.note, Some(Some("stored".into())));
+
+    let mut model = reader(&UnsavedNotes::default());
+    let _on_its_way = save(&mut model, "typed");
+    let shown = editor_over(&mut model, Some("newer"));
+    assert_eq!(shown.as_deref(), Some("newer\n\ntyped"));
+    let back = model.take_typed_note("newer").expect("the text changed");
+    assert_eq!(back.edit.change.note, Some(Some("newer".into())));
+}
+
+#[test]
 fn a_late_answer_does_not_touch_a_newer_text() {
     for late_fails in [false, true] {
         let mut model = reader(&UnsavedNotes::default());

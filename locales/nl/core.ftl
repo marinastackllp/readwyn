@@ -203,6 +203,7 @@ core-health-same-volume = Dezelfde serie, hetzelfde nummer en hetzelfde deel
 core-health-same-work = Werk { $id } op Open Library
 core-health-same-title = Dezelfde titel en auteur
 core-health-same-file = Hetzelfde bestand
+core-health-merge-comic-and-text = Een strip en een boek met tekst kunnen niet worden samengevoegd: het blijven twee aparte boeken. Voeg alleen strips samen, of alleen boeken met tekst.
 core-health-series-book = { $series }, deel { $number }
 core-health-changed-since-preview = ‘{ $title }’ is gewijzigd sinds de voorvertoning. Open de controle opnieuw.
 core-health-title-needed = een boek heeft een titel nodig
@@ -215,6 +216,8 @@ core-file-unreadable = { -brand-name } kan { $what ->
     [access] de lijst met mappen die readwyn-cli mag gebruiken
     [tasks] de lijst met taken die { -brand-name } voortzet
     [connection] het bestand van de verbinding met het andere apparaat
+    [devices] de lijst met gekoppelde apparaten
+    [apps] de lijst met leesapps
    *[other] een bestand met zijn instellingen
 } niet lezen. Misschien heeft een nieuwere versie van { -brand-name } het geschreven, of het is beschadigd. { -brand-name } laat het zoals het is.
 core-reset-file-reads = { -brand-name } kan { $what ->
@@ -222,6 +225,8 @@ core-reset-file-reads = { -brand-name } kan { $what ->
     [access] de lijst met mappen die readwyn-cli mag gebruiken
     [tasks] de lijst met taken die { -brand-name } voortzet
     [connection] het bestand van de verbinding met het andere apparaat
+    [devices] de lijst met gekoppelde apparaten
+    [apps] de lijst met leesapps
    *[other] dit bestand
 } nu lezen en reset het daarom niet.
 core-library-last = De enige bibliotheek kan niet worden verwijderd. Maak eerst een andere bibliotheek aan.
@@ -277,6 +282,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } kon de sleutelhanger van deze Mac niet gebruiken. Ontgrendel de sleutelhanger en probeer het opnieuw.
    *[other] { -brand-name } kon de sleutelopslag van deze computer niet gebruiken. Ontgrendel de sleutelopslag en probeer het opnieuw.
 }
+core-secret-refused = macOS liet { -brand-name } geen sleutel of aanmelding in de sleutelhanger lezen. Sta de toegang toe en probeer het opnieuw.
 core-secret-not-decrypted = { -brand-name } kon een sleutel of aanmelding die op deze computer is bewaard, niet ontsleutelen. { -brand-name } laat de bewaarde gegevens zoals ze zijn.
 core-this-mac = { $system ->
     [mac] Deze Mac

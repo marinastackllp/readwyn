@@ -233,6 +233,7 @@ fn open_remote(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTe
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
@@ -571,6 +572,7 @@ fn the_switcher_of_another_computer_says_what_its_access_allows() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (_view, vcx) = open(&mut cx, books, Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));

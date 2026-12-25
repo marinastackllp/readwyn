@@ -101,11 +101,6 @@ library-search-line = { $count ->
    *[other] { $shown } books match
 } “{ $query }” in titles, authors and series
 library-search-name-line = { $books } · show only these
-library-search-none-tab = { $line }, in the tab { $tab }. { $all ->
-    [0] No books match in All either.
-    [one] 1 book matches in All.
-   *[other] { $shown } books match in All.
-}
 library-search-spoken = { $words }, result { $place } of { $count }
 library-search-spoken-keys-book = { $result }. Down and Up move through the results, Return opens its page
 library-search-spoken-keys-name = { $result }. Down and Up move through the results, Return shows only these books
@@ -261,6 +256,15 @@ library-details-ended = The search for details ended.
 
 library-unreachable = Can’t reach { $name }.
 library-unreachable-text = The books available offline still open. Your progress and highlights go to { $name } when it is back. { -brand-name } tries again every 30 seconds.
+library-connection-unread = { -brand-name } can’t open your libraries
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } changes nothing until then. You can also use the libraries on this Mac.
+   *[other] { -brand-name } changes nothing until then. You can also use the libraries on this computer.
+}
+library-connection-unread-here = { $system ->
+    [mac] Use the libraries on this Mac
+   *[other] Use the libraries on this computer
+}
 library-sync-needs = Sync needs { $name }
 library-sending-to = Sending to { $name }
 library-sending = { $sent } of { $count ->

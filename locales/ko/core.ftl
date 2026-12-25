@@ -198,6 +198,7 @@ core-health-same-volume = 같은 시리즈, 번호 및 권
 core-health-same-work = Open Library 작품 { $id }
 core-health-same-title = 같은 제목과 저자
 core-health-same-file = 같은 파일
+core-health-merge-comic-and-text = 만화와 텍스트가 있는 책은 합칠 수 없습니다. 각각 별개의 책으로 유지됩니다. 만화끼리만 또는 텍스트가 있는 책끼리만 합치십시오.
 core-health-series-book = { $series }, { $number }번 책
 core-health-changed-since-preview = 미리 보기 이후 “{ $title }”이(가) 변경되었습니다. 점검을 다시 여십시오.
 core-health-title-needed = 책에는 제목이 필요합니다
@@ -210,6 +211,8 @@ core-file-unreadable = { -brand-name }이 { $what ->
     [access] readwyn-cli가 사용할 수 있는 폴더 목록을
     [tasks] { -brand-name }이 이어서 하는 작업 목록을
     [connection] 상대 기기와의 연결 파일을
+    [devices] 페어링된 기기 목록을
+    [apps] 리더 앱 목록을
    *[other] 설정 파일을
 } 읽을 수 없습니다. 더 새로운 버전의 { -brand-name }이 기록했거나 손상되었을 수 있습니다. { -brand-name }은 이 파일을 그대로 둡니다.
 core-reset-file-reads = { -brand-name }이 이제 { $what ->
@@ -217,6 +220,8 @@ core-reset-file-reads = { -brand-name }이 이제 { $what ->
     [access] readwyn-cli가 사용할 수 있는 폴더 목록을
     [tasks] { -brand-name }이 이어서 하는 작업 목록을
     [connection] 상대 기기와의 연결 파일을
+    [devices] 페어링된 기기 목록을
+    [apps] 리더 앱 목록을
    *[other] 이 파일을
 } 읽을 수 있으므로 재설정하지 않습니다.
 core-library-last = 하나뿐인 서재는 삭제할 수 없습니다. 먼저 다른 서재를 생성하십시오.
@@ -271,6 +276,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name }이 이 Mac의 키체인을 사용할 수 없습니다. 키체인의 잠금을 해제한 다음 다시 시도하십시오.
    *[other] { -brand-name }이 이 컴퓨터의 비밀 저장소를 사용할 수 없습니다. 비밀 저장소의 잠금을 해제한 다음 다시 시도하십시오.
 }
+core-secret-refused = macOS가 { -brand-name }이 키체인의 키 또는 로그인 정보를 읽도록 허용하지 않았습니다. 접근을 허용한 다음 다시 시도하십시오.
 core-secret-not-decrypted = { -brand-name }이 이 컴퓨터에 저장한 키 또는 로그인 정보를 해독할 수 없습니다. 저장된 데이터는 그대로 유지됩니다.
 core-this-mac = { $system ->
     [mac] 이 Mac
