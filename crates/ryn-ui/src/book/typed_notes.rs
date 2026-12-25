@@ -15,7 +15,8 @@ impl LibraryWindow {
             .filter_map(|(index, item)| {
                 let editor = item.editing.as_ref()?;
                 let text = editor.input.read(cx).text();
-                self.state.typed_note(index, editor.opened.as_deref(), text)
+                self.state
+                    .typed_note(index, editor.opened.as_deref(), editor.saved, text)
             })
             .collect()
     }

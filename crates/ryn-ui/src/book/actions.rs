@@ -24,6 +24,7 @@ pub(crate) struct NoteEditor {
     /// The stored note can change below an open editor, so this text says if the user changed
     /// something. `None`: the editor opened with a typed text that was not stored.
     pub(crate) opened: Option<String>,
+    pub(crate) saved: bool,
 }
 
 pub(crate) struct ContextView {
@@ -309,6 +310,7 @@ impl LibraryWindow {
         Some(item.editing.insert(NoteEditor {
             input,
             opened: None,
+            saved: false,
         }))
     }
 
@@ -338,17 +340,21 @@ impl LibraryWindow {
         let Some(target) = self.state.highlight_target() else {
             return;
         };
-        let Some(item) = self.annotations.as_ref().and_then(|d| d.items.get(index)) else {
-            return;
-        };
-        let Some(editor) = &item.editing else { return };
-        let Some(edit) = self
-            .state
-            .book
-            .note_edit(index, editor.input.read(cx).text())
+        let Some(item) = self
+            .annotations
+            .as_mut()
+            .and_then(|d| d.items.get_mut(index))
         else {
             return;
         };
+        let Some(editor) = &mut item.editing else {
+            return;
+        };
+        let text = editor.input.read(cx).text();
+        let Some(edit) = self.state.book.note_edit(index, text.clone()) else {
+            return;
+        };
+        editor.saved = true;
         let id = edit.id.clone();
         let saved = target.clone();
         let said = if matches!(edit.change.note, Some(Some(_))) {
@@ -368,6 +374,8 @@ impl LibraryWindow {
                     .book
                     .dialog_index_of(&id)
                     .and_then(|index| view.annotations.as_mut()?.items.get_mut(index))
+                    && let Some(editor) = &item.editing
+                    && editor.input.read(cx).text() == text
                 {
                     item.editing = None;
                     window.focus(&item.row);

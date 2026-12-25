@@ -118,6 +118,24 @@ fn a_change_back_to_the_old_note_is_stored_after_the_store_before_it_ends() {
 }
 
 #[test]
+fn a_change_back_to_the_old_note_is_stored_also_if_the_card_closes_without_save() {
+    type Close = fn(&mut ReaderModel, &str) -> Option<NoteStore>;
+    let closes: [Close; 2] = [ReaderModel::take_typed_note, ReaderModel::leave_popover];
+    for close in closes {
+        for ends_before_the_close in [false, true] {
+            let mut model = reader(&UnsavedNotes::default());
+            let first = save(&mut model, "typed");
+            assert_eq!(next_editor(&mut model).as_deref(), Some("typed"));
+            if ends_before_the_close {
+                first.run(&library(false)).unwrap();
+            }
+            let back = close(&mut model, "stored").expect("the user changed the note");
+            assert_eq!(back.edit.change.note, Some(Some("stored".into())));
+        }
+    }
+}
+
+#[test]
 fn a_late_answer_does_not_touch_a_newer_text() {
     for late_fails in [false, true] {
         let mut model = reader(&UnsavedNotes::default());

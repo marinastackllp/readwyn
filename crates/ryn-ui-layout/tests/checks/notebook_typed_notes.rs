@@ -286,6 +286,31 @@ fn a_typed_note_that_is_not_stored_shows_again_in_its_editor() {
 }
 
 #[test]
+fn a_change_back_to_the_old_note_is_stored_while_the_save_before_it_runs() {
+    let mut cx = TestAppContext::single();
+    let notes = Notes::default();
+    let (view, vcx) = open_notes(&mut cx, &notes);
+    in_the_notebook(&view, vcx);
+    type_note(&view, vcx, NOTE);
+    update(&view, vcx, |v, window, cx| v.save_annotation(0, window, cx));
+    notes.has_the_note();
+
+    update(&view, vcx, |v, window, cx| {
+        v.edit_annotation(0, window, cx);
+        let input = v.annotation_editor(0).expect("the editor is open");
+        input.update(cx, |input, cx| input.set_text("Dorothea waits.", cx));
+        v.save_annotation(0, window, cx);
+        input.update(cx, |input, cx| input.set_text(NOTE, cx));
+        v.select_notebook_book(BookId(2), cx);
+    });
+    let texts: Vec<_> = notes.stored().into_iter().map(|stored| stored.3).collect();
+    assert_eq!(
+        texts,
+        [NOTE, "Dorothea waits.", NOTE].map(|text| Some(text.to_owned()))
+    );
+}
+
+#[test]
 fn a_cancelled_an_empty_or_an_unchanged_note_stores_nothing() {
     let mut cx = TestAppContext::single();
     let notes = Notes::default();
