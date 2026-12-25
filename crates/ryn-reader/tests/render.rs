@@ -189,6 +189,58 @@ fn a_short_link_to_no_note_goes_to_its_place() {
 }
 
 #[test]
+fn a_short_number_opens_a_note_in_body_text_only_if_the_note_links_back() {
+    let (_dir, doc) = zip_book(
+        "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
+         <p>Verses <a href=\"#v1\">1</a> <a href=\"#v2\">2</a> <a href=\"#v3\">3</a></p>\
+         <p>In the beginning <span id=\"v1\"></span>the text goes on.</p>\
+         <p><span id=\"v2\">2</span> See <a href=\"#end\">the end</a>.</p>\
+         <p><span id=\"v3\">3</span> Go to <a href=\"#v4\">4</a>, <span id=\"v4\">4</span> here.</p>\
+         <p>Harbour<a id=\"back5\"></a><a href=\"#fn5\">[5]</a> and<a href=\"#fn6\">6</a> \
+         and<a epub:type=\"noteref\" href=\"#fn7\">7</a>.</p>\
+         <p id=\"p11\">Sail <a href=\"#v8\">8</a> <a href=\"#fn9\">9</a> <a href=\"#fn10\">10</a> \
+         <a href=\"#fn11\">11</a></p>\
+         <p><a id=\"fn5\"></a><a href=\"#back5\">[5]</a> The fifth note.</p>\
+         <aside epub:type=\"footnote\"><p><a id=\"fn6\"></a>The sixth note.</p></aside>\
+         <p><a id=\"fn7\"></a>The seventh note.</p>\
+         <p id=\"v8\">The paragraph of a verse.</p>\
+         <section epub:type=\"endnotes\"><ol><li id=\"fn9\">The ninth note.</li></ol></section>\
+         <div role=\"doc-endnotes\"><p id=\"fn10\">The tenth note.</p></div>\
+         <ol><li id=\"fn11\"><p>The eleventh note. <a href=\"#p11\">Back</a></p></li></ol>\
+         <p id=\"end\">The end.</p></body></html>",
+    );
+    let chapter = doc.chapter(0).unwrap();
+    let length = chapter.length;
+    let links: Vec<(String, Option<String>)> = text_blocks(&chapter.blocks)
+        .into_iter()
+        .flat_map(runs)
+        .filter_map(|r| {
+            let link = r.link.as_ref()?;
+            assert!(link.offset > 0 && link.offset < length, "{}", r.text);
+            Some((r.text.clone(), link.footnote.clone()))
+        })
+        .collect();
+    let note = |words: &str| Some(words.to_owned());
+    let expected = [
+        ("1", None),
+        ("2", None),
+        ("3", None),
+        ("the end", None),
+        ("4", None),
+        ("[5]", note("[5] The fifth note.")),
+        ("6", note("The sixth note.")),
+        ("7", note("The seventh note.")),
+        ("8", None),
+        ("9", note("The ninth note.")),
+        ("10", note("The tenth note.")),
+        ("11", note("The eleventh note. Back")),
+        ("[5]", None),
+        ("Back", None),
+    ];
+    assert_eq!(links, expected.map(|(text, note)| (text.to_owned(), note)));
+}
+
+#[test]
 fn footnote_references_carry_their_note_and_the_notes_chapter_prints_its_notes() {
     let (_dir, doc) = showcase();
     let chapter = doc.chapter(0).unwrap();

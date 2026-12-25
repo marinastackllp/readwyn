@@ -118,6 +118,7 @@ struct Extent {
     raw_end: usize,
     block: bool,
     heading_or_page_break: bool,
+    in_note: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -190,6 +191,7 @@ struct Open {
     /// The outer `None`: no page break marker. The inner `None`: its attributes give no label.
     page_break: Option<Option<String>>,
     in_heading: bool,
+    in_note: bool,
     hides: bool,
     formula: bool,
 }
@@ -248,6 +250,25 @@ pub fn footnote_aside(name: &str, attrs: &[(&str, String)]) -> bool {
         })
 }
 
+fn names_note(attrs: &[(&str, String)]) -> bool {
+    let has = |key: &str, names: &[&str]| {
+        attribute(attrs, key)
+            .is_some_and(|value| value.split_whitespace().any(|word| names.contains(&word)))
+    };
+    has(
+        "epub:type",
+        &[
+            "footnote",
+            "footnotes",
+            "rearnote",
+            "rearnotes",
+            "endnote",
+            "endnotes",
+            "note",
+        ],
+    ) || has("role", &["doc-footnote", "doc-endnote", "doc-endnotes"])
+}
+
 fn joined(sorted: &[Range<usize>]) -> Vec<Range<usize>> {
     let mut out: Vec<Range<usize>> = Vec::with_capacity(sorted.len());
     for range in sorted {
@@ -303,6 +324,7 @@ impl Builder<'_> {
                     link: None,
                     page_break: None,
                     in_heading: false,
+                    in_note: false,
                     hides: false,
                     formula: false,
                 });
@@ -344,6 +366,7 @@ impl Builder<'_> {
             || HEADINGS
                 .iter()
                 .any(|h| self.open_names.get(*h).is_some_and(|&count| count > 0));
+        let in_note = names_note(attrs) || self.stack.last().is_some_and(|open| open.in_note);
         let in_math = self.open_names.get("math").is_some_and(|&count| count > 0);
         let hides = hidden_by_markup(&name, attrs, in_math);
         let formula = name == "math" && self.math.is_none() && self.skip == 0;
@@ -384,6 +407,7 @@ impl Builder<'_> {
             link,
             page_break,
             in_heading,
+            in_note,
             hides,
             formula,
         };
@@ -459,6 +483,7 @@ impl Builder<'_> {
             raw_end: self.out.raw.len(),
             block: open.block,
             heading_or_page_break: open.in_heading || open.page_break.is_some(),
+            in_note: open.in_note,
         };
         if let Some(name) = open.anchor_name {
             self.anchor_names
@@ -836,6 +861,22 @@ impl ChapterText {
         self.elements
             .get(id)
             .is_some_and(|extent| extent.heading_or_page_break)
+    }
+
+    pub fn is_in_body_text(&self, id: &str) -> bool {
+        self.elements.get(id).is_some_and(|extent| !extent.in_note)
+    }
+
+    pub fn paragraphs_of(&self, id: &str) -> Option<Range<usize>> {
+        let extent = self.elements.get(id)?;
+        Some(self.paragraph_start(extent.start)..self.paragraph_end(extent.end))
+    }
+
+    pub fn links_from(&self, range: Range<usize>) -> &[Link] {
+        let place = |at: usize| self.links.partition_point(|link| link.range.start < at);
+        self.links
+            .get(place(range.start)..place(range.end))
+            .unwrap_or_default()
     }
 
     pub fn link_inside_paragraph(&self, id: &str) -> Option<&Link> {

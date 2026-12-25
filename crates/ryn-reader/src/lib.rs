@@ -263,7 +263,9 @@ impl ReaderDoc {
         let chapter = self.text.chapter(&path)?;
         if !noteref
             && (chapter.is_heading_or_page_break(&fragment)
-                || self.is_reference(from, index, &path, &fragment))
+                || self.is_reference(from, index, &path, &fragment)
+                || chapter.is_in_body_text(&fragment)
+                    && !self.links_back(from, href, (&path, &fragment), steps))
         {
             return None;
         }
@@ -294,6 +296,54 @@ impl ReaderDoc {
             .chapter(&to_path)
             .and_then(|chapter| chapter.element(&to_id));
         to_path == notes && place.is_some_and(|place| (to, place.start) > (index, link.range.start))
+    }
+
+    /// A verse of a Bible and a note of an old book have the same anchor. Only the note has a link
+    /// to the paragraph of its reference.
+    fn links_back(
+        &self,
+        from: &str,
+        href: &str,
+        (path, id): (&str, &str),
+        steps: &Cell<usize>,
+    ) -> bool {
+        let charge = |cost: usize| {
+            let left = steps.get().checked_sub(cost);
+            steps.set(left.unwrap_or(0));
+            left.is_some()
+        };
+        let (Some(source), Some(chapter)) = (self.text.chapter(from), self.text.chapter(path))
+        else {
+            return false;
+        };
+        let Some(note) = chapter.paragraphs_of(id) else {
+            return false;
+        };
+        for back in chapter.links_from(note.clone()) {
+            if !charge(back.href.len() + 1) {
+                return false;
+            }
+            if back.backlink {
+                return true;
+            }
+            let Some((_, to, Some(place))) = self.target(path, &back.href) else {
+                continue;
+            };
+            let Some(place) = source.paragraphs_of(&place).filter(|_| to == from) else {
+                continue;
+            };
+            if path == from && place.start < note.end && note.start < place.end {
+                continue;
+            }
+            let references = source.links_from(place);
+            if !charge(references.len()) {
+                return false;
+            }
+            if references.iter().any(|link| link.href == href) {
+                return true;
+            }
+        }
+        false
     }
 
     fn read_charged(
