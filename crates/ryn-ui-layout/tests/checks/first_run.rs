@@ -707,6 +707,32 @@ fn the_slides_show_over_an_open_book() {
 }
 
 #[test]
+fn a_book_that_opens_under_the_slides_leaves_them_the_keys() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = crate::quit_over_other_views::in_a_book(&mut cx);
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+    vcx.cx.update(ryn_ui::intro::show_in_library_window);
+    settle(vcx);
+    assert!(slides_show(vcx));
+
+    update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_some()));
+    assert!(slides_show(vcx));
+    assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
+    press(vcx, "escape");
+    assert!(!slides_show(vcx), "Escape closes the slides");
+    assert!(
+        update_reader(&view, vcx, |r, window, cx| r
+            .focus_handle(cx)
+            .is_focused(window)),
+        "the pages have the keys"
+    );
+}
+
+#[test]
 fn a_note_that_the_user_writes_has_the_keys_again_after_the_slides() {
     let mut cx = TestAppContext::single();
     let highlights = vec![anchored("left", 5, 19, HighlightColor::Yellow)];

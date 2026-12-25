@@ -208,7 +208,11 @@ impl LibraryWindow {
     ) -> Option<AnyElement> {
         let sheet = self.intro.as_mut().filter(|s| s.asked)?;
         if sheet.focus_below.is_none() {
-            sheet.focus_below = window.focused(cx);
+            let own = [&sheet.next, &sheet.start, &sheet.skip, &sheet.back];
+            let focused = window.focused(cx).filter(|focused| !own.contains(&focused));
+            // A book that opens under the slides takes the focus.
+            sheet.focus_next |= focused.is_some();
+            sheet.focus_below = focused;
         }
         self.render_intro(t, window, cx)
     }
