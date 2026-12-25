@@ -24,6 +24,7 @@ struct Computer {
     details: Arc<Mutex<Vec<BookDetail>>>,
     fails: Arc<Mutex<bool>>,
     waiting: Shared<WaitingNote>,
+    disk_is_full: Arc<Mutex<bool>>,
 }
 
 type Window<'a> = (Entity<LibraryWindow>, &'a mut VisualTestContext);
@@ -38,6 +39,7 @@ impl Computer {
             details: Arc::new(Mutex::new(vec![book, other])),
             fails: Arc::default(),
             waiting: Shared::default(),
+            disk_is_full: Arc::default(),
         }
     }
 
@@ -48,6 +50,7 @@ impl Computer {
         backend.details = self.details.clone();
         backend.update_fails = self.fails.clone();
         backend.waiting_notes = self.waiting.clone();
+        backend.waiting_notes_fail = self.disk_is_full.clone();
         open(cx, backend, Appearance::default(), 1280., 800.)
     }
 
@@ -325,6 +328,55 @@ fn the_end_of_the_app_replaces_the_review_of_the_library_with_the_typed_one() {
     end(true, view, vcx);
     assert_eq!(computer.review().as_deref(), Some(TYPED));
     assert_eq!(computer.waiting(), []);
+}
+
+/// The store of the first text waits for its thread while the user types on.
+#[test]
+fn a_store_that_waits_does_not_go_over_the_newer_text_of_the_end() {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    let type_on = |vcx: &mut VisualTestContext| {
+        let key = gpui::Keystroke::parse("x").expect("a key");
+        vcx.update(|window, cx| window.dispatch_keystroke(key, cx));
+    };
+    type_review(&view, vcx, "one");
+    view.update_in(vcx, |v, _, cx| v.save_review(cx));
+    type_on(vcx);
+    assert_eq!(computer.review(), None, "the store must not have run yet");
+    end(false, view, vcx);
+    assert_eq!(computer.review().as_deref(), Some("onex"));
+
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_highlights_tab(&view, vcx);
+    type_note(&view, vcx, "one");
+    save_note_at_once(&view, vcx, false);
+    type_on(vcx);
+    assert_eq!(computer.note(), None, "the store must not have run yet");
+    end(false, view, vcx);
+    assert_eq!(computer.note().as_deref(), Some("onex"));
+    assert_eq!(computer.waiting(), []);
+}
+
+#[test]
+fn a_text_that_no_place_took_stays_in_the_list_of_the_app() {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    computer.fail(true);
+    *computer.disk_is_full.lock().unwrap() = true;
+    type_review(&view, vcx, "A calm book.");
+    show_highlights_tab(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    let app = vcx.cx.clone();
+    end(false, view, vcx);
+    let unsaved = app.update(ryn_ui::shared::unsaved_notes);
+    let backend = Fake::new(Vec::new());
+    let mut texts = unsaved.stop_at_end(&backend);
+    texts.sort_by_key(|note| note.highlight.is_none());
+    let texts: Vec<_> = texts.iter().map(|note| note.text.as_deref()).collect();
+    assert_eq!(texts, [Some(TYPED), Some("A calm book.")]);
 }
 
 /// The library takes a review only after the go.

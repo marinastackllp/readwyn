@@ -432,13 +432,13 @@ fn a_waiting_review_and_a_waiting_note_of_one_book_are_both_stored() {
 #[test]
 fn a_waiting_review_replaces_no_review_that_the_user_did_not_replace_and_stays_in_the_file() {
     let mut home = Home::new();
-    let typed = home.typed_review(Some(TYPED), &[None]);
+    let typed = [home.typed_review(Some(TYPED), &[None])];
     home.set_review(Some("From another computer"));
-    home.client().keep_waiting_notes(&[typed.clone()]).unwrap();
+    home.client().keep_waiting_notes(&typed).unwrap();
     for _ in 0..2 {
         home.start_again();
         assert_eq!(home.review().as_deref(), Some("From another computer"));
-        assert_eq!(home.in_the_file(), [typed.clone()]);
+        assert_eq!(home.in_the_file(), typed);
     }
 }
 
@@ -448,10 +448,10 @@ fn an_older_waiting_review_does_not_undo_a_review_that_the_user_saved_after_it()
         let mut home = Home::new();
         home.start_process();
         home.set_review(Some("Old"));
-        let typed = home.typed_review(Some(TYPED), &[Some("Old")]);
+        let typed = [home.typed_review(Some(TYPED), &[Some("Old")])];
         // The next start gives the page, but the library takes nothing.
         home.without_the_library(|client| {
-            client.keep_waiting_notes(&[typed.clone()]).unwrap();
+            client.keep_waiting_notes(&typed).unwrap();
             client.store_notes_of_last_run().unwrap();
             client.book(&home.library, home.book).unwrap();
         });
