@@ -31,28 +31,6 @@ impl TypedNote {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct UnstoredNotes(Vec<TypedNote>);
-
-impl UnstoredNotes {
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn keep(&mut self, note: TypedNote) {
-        self.take(&note.target, &note.id);
-        self.0.push(note);
-    }
-
-    pub fn take(&mut self, target: &BookTarget, id: &str) -> Option<String> {
-        let at = self
-            .0
-            .iter()
-            .position(|note| note.target == *target && note.id == id)?;
-        Some(self.0.remove(at).text)
-    }
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AnnotationsReloaded {
     pub rebuild: bool,

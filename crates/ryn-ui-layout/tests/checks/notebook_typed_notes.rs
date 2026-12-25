@@ -96,6 +96,9 @@ impl PartialBackend for Notes {
         self.stored.lock().unwrap().push(stored);
         Ok(())
     }
+    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        store_waiting(self, notes)
+    }
 }
 
 impl Notes {

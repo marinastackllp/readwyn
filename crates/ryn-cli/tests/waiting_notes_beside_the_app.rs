@@ -91,7 +91,7 @@ fn a_command_stores_no_waiting_note_below_a_page_of_the_app() {
         let waiting = [WaitingNote {
             library: mac.library.clone(),
             book: mac.book,
-            highlight: mac.highlight.clone(),
+            highlight: Some(mac.highlight.clone()),
             text: Some("Read this again".into()),
             replaces: vec![None],
         }];

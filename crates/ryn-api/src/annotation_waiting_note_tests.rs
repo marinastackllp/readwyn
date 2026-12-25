@@ -4,7 +4,7 @@ fn note(text: Option<&str>, replaces: &[Option<&str>]) -> WaitingNote {
     WaitingNote {
         library: LibraryId("lib".into()),
         book: BookId(7),
-        highlight: "h".into(),
+        highlight: Some("h".into()),
         text: text.map(str::to_owned),
         replaces: replaces
             .iter()
@@ -71,4 +71,29 @@ fn a_waiting_removal_removes_only_a_note_that_the_user_saw() {
     assert_eq!(removal.change_of(Some("old")), removed);
     assert_eq!(removal.change_of(Some("newer")), None);
     assert_eq!(removal.change_of(None), None);
+}
+
+#[test]
+fn a_waiting_review_replaces_only_a_review_that_the_user_replaced() {
+    let review = |text| WaitingNote {
+        highlight: None,
+        ..note(text, &[None, Some(" old ")])
+    };
+    let cases = [
+        (None, ReviewStep::Store),
+        (Some("old"), ReviewStep::Store),
+        (Some("typed"), ReviewStep::Done),
+        (Some("newer"), ReviewStep::KeepBoth),
+    ];
+    for (stored, wanted) in cases {
+        let typed = review(Some("typed \n"));
+        assert_eq!(typed.review_step(stored), wanted, "{stored:?}");
+    }
+    assert_eq!(review(None).review_step(Some("old")), ReviewStep::Store);
+    assert_eq!(review(None).review_step(Some("newer")), ReviewStep::Done);
+    let mut typed = review(Some("typed"));
+    typed.keep_later_save(Some("old\n"));
+    assert_eq!(typed.review_step(Some("old")), ReviewStep::KeepBoth);
+    typed.keep_later_save(Some("  "));
+    assert_eq!(typed.review_step(None), ReviewStep::KeepBoth);
 }

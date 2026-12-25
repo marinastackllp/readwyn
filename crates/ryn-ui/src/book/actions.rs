@@ -23,7 +23,21 @@ pub(crate) struct NoteEditor {
     pub(crate) input: Entity<TextInput>,
     /// The stored note can change below an open editor, so this text says if the user changed
     /// something. `None`: the editor opened with a typed text that was not stored.
-    pub(crate) opened: Option<String>,
+    pub(crate) opened: Option<OpenedNote>,
+    saved: bool,
+}
+
+pub(crate) struct OpenedNote {
+    /// The text of the field: it can have other line ends than the note.
+    pub(crate) text: String,
+    pub(crate) note: Option<String>,
+}
+
+impl NoteEditor {
+    /// The text of the editor is the one that `UnsavedNotes` has.
+    pub(crate) fn has_unsaved(&self) -> bool {
+        self.saved || self.opened.is_none()
+    }
 }
 
 pub(crate) struct ContextView {
@@ -260,10 +274,11 @@ impl LibraryWindow {
         let Some(annotation) = self.state.book.dialog_annotation(index) else {
             return;
         };
-        let text = annotation.note.clone().unwrap_or_default();
+        let note = annotation.note.clone();
+        let text = note.clone().unwrap_or_default();
         if let Some(editor) = self.open_note_editor(index, &text, window, cx) {
-            // The text of the field: it can have other line ends than the note.
-            editor.opened = Some(editor.input.read(cx).text());
+            let text = editor.input.read(cx).text();
+            editor.opened = Some(OpenedNote { text, note });
             window.focus(&editor.input.focus_handle(cx));
             cx.notify();
         }
@@ -309,6 +324,7 @@ impl LibraryWindow {
         Some(item.editing.insert(NoteEditor {
             input,
             opened: None,
+            saved: false,
         }))
     }
 
@@ -318,12 +334,19 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let edited = self.state.highlight_target();
+        let edited = edited.zip(self.state.book.dialog_annotation(index));
+        let edited = edited.map(|(target, annotation)| (target, annotation.id.clone()));
         if let Some(item) = self
             .annotations
             .as_mut()
             .and_then(|d| d.items.get_mut(index))
         {
-            item.editing = None;
+            let editor = item.editing.take();
+            if let Some((target, id)) = edited.filter(|_| editor.is_some_and(|e| e.has_unsaved())) {
+                let unsaved = crate::shared::unsaved_notes(cx).of_book_page();
+                unsaved.forget(&target, &id);
+            }
             window.focus(&item.row);
             cx.notify();
         }
@@ -338,10 +361,13 @@ impl LibraryWindow {
         let Some(target) = self.state.highlight_target() else {
             return;
         };
-        let Some(item) = self.annotations.as_ref().and_then(|d| d.items.get(index)) else {
+        let items = self.annotations.as_mut().map(|dialog| &mut dialog.items);
+        let Some(item) = items.and_then(|items| items.get_mut(index)) else {
             return;
         };
-        let Some(editor) = &item.editing else { return };
+        let Some(editor) = &mut item.editing else {
+            return;
+        };
         let Some(edit) = self
             .state
             .book
@@ -349,20 +375,21 @@ impl LibraryWindow {
         else {
             return;
         };
+        editor.saved = true;
+        let opened = editor.opened.as_ref().map(|opened| opened.note.clone());
         let id = edit.id.clone();
-        let saved = target.clone();
         let said = if matches!(edit.change.note, Some(Some(_))) {
             ryn_text::text!("book-note-saved")
         } else {
             ryn_text::text!("book-note-removed")
         };
+        let store = crate::shared::unsaved_notes(cx).book_page_note(target, edit, opened);
         self.call_in(
             Some(ryn_text::text!("book-saving-note")),
             window,
             cx,
-            move |backend| ryn_view::book::actions::save_annotation(backend, &target, edit),
+            move |backend| store.run(backend),
             move |view, (), window, cx| {
-                view.book.unstored_notes.take(&saved, &id);
                 if let Some(item) = view
                     .state
                     .book

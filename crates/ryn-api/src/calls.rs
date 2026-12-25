@@ -196,7 +196,7 @@ ReadingCalls {
             book: copy BookId,
             rating: copy Option<u8>,
         ) -> ApiResult<()>;
-        Reading after_queue SetReview
+        Reading saves_review SetReview
         fn set_review(
             &self,
             library: by_ref LibraryId,

@@ -1,0 +1,386 @@
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use crate::common;
+
+use common::Shared;
+use common::*;
+use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
+use ryn_api::*;
+use ryn_ui::LibraryWindow;
+use ryn_view::book::ReviewDraft;
+use ryn_view::reader::unsaved::UnsavedNotes;
+use ryn_view::state::{BookTab, Screen};
+
+const TYPED: &str = "Read this again";
+const WAIT: Duration = Duration::from_secs(30);
+const BOOK: BookId = BookId(1);
+const OTHER: BookId = BookId(2);
+
+/// The library and the disk of the app, which stay from one start to the next.
+#[derive(Clone)]
+struct Computer {
+    details: Arc<Mutex<Vec<BookDetail>>>,
+    fails: Arc<Mutex<bool>>,
+    waiting: Shared<WaitingNote>,
+}
+
+type Window<'a> = (Entity<LibraryWindow>, &'a mut VisualTestContext);
+
+impl Computer {
+    fn new() -> Computer {
+        let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
+        book.row.highlights = 1;
+        book.annotations = vec![highlight("mark", "One")];
+        let other = detail(row(2, "Walden", &["Henry David Thoreau"]));
+        Computer {
+            details: Arc::new(Mutex::new(vec![book, other])),
+            fails: Arc::default(),
+            waiting: Shared::default(),
+        }
+    }
+
+    fn start<'a>(&self, cx: &'a mut TestAppContext) -> Window<'a> {
+        let details = self.details.lock().unwrap().clone();
+        let mut backend = Fake::new(details);
+        backend.stored_highlights = true;
+        backend.details = self.details.clone();
+        backend.update_fails = self.fails.clone();
+        backend.waiting_notes = self.waiting.clone();
+        open(cx, backend, Appearance::default(), 1280., 800.)
+    }
+
+    fn fail(&self, fails: bool) {
+        *self.fails.lock().unwrap() = fails;
+    }
+
+    fn note(&self) -> Option<String> {
+        self.details.lock().unwrap()[0].annotations[0].note.clone()
+    }
+
+    fn set_note(&self, note: &str) {
+        self.details.lock().unwrap()[0].annotations[0].note = Some(note.to_owned());
+    }
+
+    fn set_review(&self, review: &str) {
+        self.details.lock().unwrap()[0].review = Some(review.to_owned());
+    }
+
+    fn review(&self) -> Option<String> {
+        self.details.lock().unwrap()[0].review.clone()
+    }
+
+    fn waiting(&self) -> Vec<Option<String>> {
+        let waiting = self.waiting.lock().unwrap();
+        waiting.iter().map(|note| note.text.clone()).collect()
+    }
+
+    /// The library takes changes again.
+    fn start_again(&self) {
+        self.fail(false);
+        let mut cx = TestAppContext::single();
+        let _window = self.start(&mut cx);
+        assert_eq!(self.waiting(), [], "nothing waits after the start");
+    }
+}
+
+fn end(quit: bool, view: Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    drop(view);
+    if quit {
+        // A clone: the quit frees `vcx`.
+        let app = vcx.cx.clone();
+        app.quit();
+    } else {
+        vcx.update(|window, _| window.remove_window());
+        vcx.run_until_parked();
+    }
+}
+
+fn show_notebook(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+}
+
+fn show_highlights_tab(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| v.select_book(BOOK, cx));
+    update(view, vcx, |v, window, cx| {
+        v.set_book_tab(BookTab::Highlights, window, cx)
+    });
+}
+
+fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
+    update(view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
+    vcx.simulate_input(text);
+    let typed = update(view, vcx, |v, _, cx| {
+        let editor = v.annotation_editor(0).expect("the editor is open");
+        editor.read(cx).text()
+    });
+    assert!(typed.ends_with(text), "{typed:?}");
+}
+
+fn type_review(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
+    update(view, vcx, |v, _, cx| v.select_book(BOOK, cx));
+    update(view, vcx, |v, window, cx| v.focus_review(window, cx));
+    vcx.simulate_input(text);
+}
+
+type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+
+#[test]
+fn a_note_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start() {
+    let pages: [(&str, Way); 2] = [
+        ("Notebook", show_notebook),
+        ("Highlights tab", show_highlights_tab),
+    ];
+    let ways: [(&str, Way); 3] = [
+        ("open editor", |_, _| {}),
+        ("Save note", |view, vcx| {
+            update(view, vcx, |v, window, cx| v.save_annotation(0, window, cx));
+        }),
+        ("the highlights closed", |view, vcx| {
+            update(view, vcx, |v, window, cx| v.close_annotations(window, cx));
+        }),
+    ];
+    for (page, show) in pages {
+        for (way, leave) in ways {
+            for quit in [true, false] {
+                let way = format!("{page}, {way}, quit: {quit}");
+                let computer = Computer::new();
+                let mut cx = TestAppContext::single();
+                let (view, vcx) = computer.start(&mut cx);
+                show(&view, vcx);
+                type_note(&view, vcx, TYPED);
+                computer.fail(true);
+                leave(&view, vcx);
+                end(quit, view, vcx);
+                assert_eq!(computer.note(), None, "{way}");
+                computer.start_again();
+                assert_eq!(computer.note().as_deref(), Some(TYPED), "{way}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_review_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start() {
+    let ways: [(&str, Way); 3] = [
+        ("typed", |_, _| {}),
+        ("the save failed", |_, vcx| {
+            vcx.executor().advance_clock(Duration::from_secs(5));
+            vcx.run_until_parked();
+        }),
+        ("another book", |view, vcx| {
+            update(view, vcx, |v, _, cx| v.select_book(OTHER, cx));
+        }),
+    ];
+    for (way, leave) in ways {
+        for quit in [true, false] {
+            let way = format!("{way}, quit: {quit}");
+            let computer = Computer::new();
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = computer.start(&mut cx);
+            computer.fail(true);
+            type_review(&view, vcx, TYPED);
+            leave(&view, vcx);
+            end(quit, view, vcx);
+            assert_eq!(computer.review(), None, "{way}");
+            computer.start_again();
+            assert_eq!(computer.review().as_deref(), Some(TYPED), "{way}");
+        }
+    }
+}
+
+/// In these tests, no store runs before the end.
+fn save_note_at_once(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, leaves: bool) {
+    view.update_in(vcx, |v, window, cx| {
+        v.save_annotation(0, window, cx);
+        if leaves {
+            v.close_annotations(window, cx);
+        }
+    });
+}
+
+#[test]
+fn a_note_whose_store_did_not_end_is_stored_before_the_app_ends() {
+    for (text, stored) in [(TYPED, Some(TYPED)), ("", None)] {
+        for leaves in [false, true] {
+            for quit in [true, false] {
+                let computer = Computer::new();
+                if text.is_empty() {
+                    computer.set_note("Old");
+                }
+                let before = computer.note();
+                let mut cx = TestAppContext::single();
+                let (view, vcx) = computer.start(&mut cx);
+                show_highlights_tab(&view, vcx);
+                update(&view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
+                if text.is_empty() {
+                    press(vcx, "secondary-a");
+                    press(vcx, "backspace");
+                } else {
+                    vcx.simulate_input(text);
+                }
+                save_note_at_once(&view, vcx, leaves);
+                assert_eq!(computer.note(), before, "the store must not have run yet");
+                end(quit, view, vcx);
+                let way = format!("{text:?}, leaves: {leaves}, quit: {quit}");
+                assert_eq!(computer.note().as_deref(), stored, "{way}");
+                assert_eq!(computer.waiting(), [], "{way}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_end_of_the_app_puts_a_typed_text_below_a_note_that_the_user_did_not_see() {
+    for leaves in [false, true] {
+        for at_the_next_start in [false, true] {
+            let computer = Computer::new();
+            computer.set_note("Old");
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = computer.start(&mut cx);
+            show_notebook(&view, vcx);
+            type_note(&view, vcx, " and new");
+            computer.fail(true);
+            if leaves {
+                update(&view, vcx, |v, window, cx| v.close_annotations(window, cx));
+            }
+            computer.set_note("Newer");
+            computer.fail(at_the_next_start);
+            end(true, view, vcx);
+            computer.start_again();
+            let both = "Newer\n\nOld and new";
+            assert_eq!(computer.note().as_deref(), Some(both), "leaves: {leaves}");
+        }
+    }
+}
+
+#[test]
+fn a_text_that_the_user_took_back_is_not_stored_at_the_end() {
+    let ways: [(&str, Way); 2] = [
+        ("cancel", |view, vcx| {
+            update(view, vcx, |v, window, cx| {
+                v.cancel_annotation_edit(0, window, cx)
+            });
+        }),
+        ("empty field", |_, vcx| {
+            press(vcx, "secondary-a");
+            press(vcx, "backspace");
+        }),
+    ];
+    for (way, take_back) in ways {
+        for reopened in [false, true] {
+            let computer = Computer::new();
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = computer.start(&mut cx);
+            show_highlights_tab(&view, vcx);
+            type_note(&view, vcx, TYPED);
+            computer.fail(true);
+            if reopened {
+                update(&view, vcx, |v, window, cx| v.close_annotations(window, cx));
+                show_highlights_tab(&view, vcx);
+                let text = update(&view, vcx, |v, window, cx| {
+                    let editor = v.annotation_editor(0).expect("the editor opens again");
+                    window.focus(&editor.read(cx).focus_handle(cx));
+                    editor.read(cx).text()
+                });
+                assert_eq!(text, TYPED);
+            } else {
+                update(&view, vcx, |v, window, cx| v.save_annotation(0, window, cx));
+            }
+            take_back(&view, vcx);
+            computer.fail(false);
+            end(true, view, vcx);
+            computer.start_again();
+            assert_eq!(computer.note(), None, "{way}, reopened: {reopened}");
+        }
+    }
+}
+
+#[test]
+fn an_untouched_editor_keeps_an_earlier_text_whose_store_fails_while_it_is_open() {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_highlights_tab(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    computer.fail(true);
+    view.update_in(vcx, |v, window, cx| {
+        v.save_annotation(0, window, cx);
+        v.edit_annotation(0, window, cx);
+    });
+    settle(vcx);
+    end(true, view, vcx);
+    computer.start_again();
+    assert_eq!(computer.note().as_deref(), Some(TYPED));
+}
+
+#[test]
+fn the_end_of_the_app_replaces_the_review_of_the_library_with_the_typed_one() {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    type_review(&view, vcx, TYPED);
+    computer.set_review("From another computer");
+    end(true, view, vcx);
+    assert_eq!(computer.review().as_deref(), Some(TYPED));
+    assert_eq!(computer.waiting(), []);
+}
+
+/// The library takes a review only after the go.
+struct SlowLibrary {
+    runs: Sender<()>,
+    go: Mutex<Receiver<()>>,
+    reviews: Mutex<Vec<Option<String>>>,
+    disk: Mutex<Vec<WaitingNote>>,
+}
+
+impl PartialBackend for SlowLibrary {
+    fn set_review(&self, _: &LibraryId, _: BookId, review: Option<String>) -> ApiResult<()> {
+        self.runs.send(()).unwrap();
+        self.go.lock().unwrap().recv_timeout(WAIT).unwrap();
+        self.reviews.lock().unwrap().push(review);
+        Ok(())
+    }
+
+    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
+        self.disk.lock().unwrap().extend_from_slice(notes);
+        Ok(())
+    }
+}
+
+#[test]
+fn the_end_waits_for_the_store_of_a_review_that_runs() {
+    let (runs, running) = channel();
+    let (go, wait) = channel();
+    let library = SlowLibrary {
+        runs,
+        go: Mutex::new(wait),
+        reviews: Mutex::default(),
+        disk: Mutex::default(),
+    };
+    let mut draft = ReviewDraft::default();
+    draft.load(Some(LibraryId("home".into())), BOOK, "");
+    let unsaved = UnsavedNotes::default();
+    let one = unsaved.review(draft.save_request("one").expect("a changed review"));
+    std::thread::scope(|scope| {
+        scope.spawn(|| one.run(&library));
+        running.recv_timeout(WAIT).unwrap();
+        // The user typed more, and the app quits.
+        let two = unsaved.review(draft.save_request("one, two").expect("a changed review"));
+        let end = scope.spawn(|| unsaved.stop_at_end(&library));
+        while library.disk.lock().unwrap().is_empty() {
+            assert!(!end.is_finished(), "the end does not keep the text first");
+            std::thread::yield_now();
+        }
+        assert!(!end.is_finished(), "the end does not wait for the store");
+        go.send(()).unwrap();
+        let waiting = end.join().unwrap();
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].text.as_deref(), Some("one, two"));
+        assert_eq!(waiting[0].review_step(Some("one")), ReviewStep::Store);
+        // The library would wait for a go that does not come.
+        two.run(&library).unwrap();
+    });
+    assert_eq!(*library.reviews.lock().unwrap(), [Some("one".to_owned())]);
+}

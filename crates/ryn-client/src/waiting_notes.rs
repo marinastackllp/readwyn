@@ -1,4 +1,4 @@
-//! The typed notes that the app could not store before its end. Their library gets them before
+//! The typed notes and reviews that the app could not store before its end. Their library gets them before
 //! the app shows a page of it: a save on an older page would replace them.
 
 use std::collections::HashSet;
@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use parking_lot::Mutex;
 use ryn_api::calls::*;
 use ryn_api::fault::io_error;
-use ryn_api::{ApiError, ApiResult, BookId, ErrorKind, LibraryId, Timestamp, WaitingNote};
+use ryn_api::{
+    ApiError, ApiResult, BookId, ErrorKind, LibraryId, ReviewStep, Timestamp, WaitingNote,
+};
 use ryn_core::config::{set_aside, write_if_changed};
 
 use crate::client::Client;
@@ -79,14 +81,14 @@ impl WaitingNotes {
         self.update(|notes| {
             // Not `==`: `keep_later_save` can change the note in the file while its store runs.
             let is_same = |note: &WaitingNote, stored: &WaitingNote| {
-                note.is_of(&stored.library, stored.book, &stored.highlight)
+                note.is_of(&stored.library, stored.book, stored.highlight.as_deref())
                     && note.text == stored.text
             };
             notes.retain(|note| !remove.iter().any(|stored| is_same(note, stored)));
             for note in add {
-                if !notes.contains(note) {
-                    notes.push(note.clone());
-                }
+                // The newest one is last: `store_in_libraries` asks for that order.
+                notes.retain(|kept| kept != note);
+                notes.push(note.clone());
             }
         })
     }
@@ -96,7 +98,7 @@ impl WaitingNotes {
         &self,
         library: &LibraryId,
         book: BookId,
-        highlight: &str,
+        highlight: Option<&str>,
         text: Option<&str>,
     ) -> ApiResult<()> {
         let is_of = |note: &WaitingNote| note.is_of(library, book, highlight);
@@ -176,7 +178,11 @@ impl Client {
     fn store_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         let mut away = HashSet::new();
         let mut left = Vec::new();
-        for note in notes {
+        // The newest review of a book first: an older one then finds a review that it did not
+        // replace.
+        let reviews = notes.iter().rev().filter(|note| note.highlight.is_none());
+        let highlights = notes.iter().filter(|note| note.highlight.is_some());
+        for note in highlights.chain(reviews) {
             // Each call to a computer that is away waits some seconds.
             if !away.contains(&note.library) {
                 let Err(error) = self.store_waiting_note(note) else {
@@ -187,9 +193,10 @@ impl Client {
                     away.insert(note.library.clone());
                 }
             }
-            left.push(note.clone());
+            left.push(note);
         }
-        left
+        let still = notes.iter().filter(|note| left.contains(note));
+        still.cloned().collect()
     }
 
     fn store_waiting_note(&self, note: &WaitingNote) -> ApiResult<()> {
@@ -199,17 +206,33 @@ impl Client {
             Ok(()) => self.read_book(library, book)?,
             Err(error) => self.offline.detail_with_queue(library, book).ok_or(error)?,
         };
+        let Some(id) = note.highlight.as_deref() else {
+            return self.store_waiting_review(note, detail.review.as_deref());
+        };
         let mut highlights = detail.annotations.into_iter();
-        let Some(highlight) = highlights.find(|a| a.id == note.highlight) else {
+        let Some(highlight) = highlights.find(|a| a.id == id) else {
             // Not UI text: only the log shows it.
             return Err(ApiError::not_found("the highlight is gone"));
         };
         // Also if the library has the text: an older waiting note can replace it later.
         self.waiting_notes
-            .keep_later_save(library, book, &note.highlight, note.text.as_deref())?;
+            .keep_later_save(library, book, Some(id), note.text.as_deref())?;
         match note.change_of(highlight.note.as_deref()) {
-            Some(change) => self.update_highlight(library, book, &note.highlight, &change),
+            Some(change) => self.update_highlight(library, book, id, &change),
             None => Ok(()),
+        }
+    }
+
+    fn store_waiting_review(&self, note: &WaitingNote, stored: Option<&str>) -> ApiResult<()> {
+        let (library, book, text) = (&note.library, note.book, &note.text);
+        match note.review_step(stored) {
+            ReviewStep::Done => {
+                self.waiting_notes
+                    .keep_later_save(library, book, None, text.as_deref())
+            }
+            ReviewStep::Store => self.set_review(library, book, text.clone()),
+            // Not UI text: only the log shows it.
+            ReviewStep::KeepBoth => Err(ApiError::other("the library has another review")),
         }
     }
 }
