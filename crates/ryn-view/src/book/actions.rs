@@ -156,11 +156,14 @@ pub fn save_annotation(
     backend.update_highlight(&target.library, target.book, &edit.id, &edit.change)
 }
 
-pub fn delete_annotation(backend: &dyn Backend, shown: UndoDelete) -> ApiResult<UndoDelete> {
+pub fn delete_annotation(backend: &dyn Backend, target: &BookTarget, id: &str) -> ApiResult<()> {
+    backend.delete_highlight(&target.library, target.book, id)
+}
+
+pub fn delete_shown_highlight(backend: &dyn Backend, shown: UndoDelete) -> ApiResult<UndoDelete> {
     let UndoDelete { target, annotation } = shown;
-    let (library, book, id) = (&target.library, target.book, &annotation.id);
-    let stored = backend.highlight_to_delete(library, book, id, Some(&annotation))?;
-    backend.delete_highlight(library, book, id)?;
+    let stored = backend.highlight_to_delete(&target.library, target.book, &annotation)?;
+    delete_annotation(backend, &target, &annotation.id)?;
     Ok(UndoDelete {
         annotation: stored.unwrap_or(annotation),
         target,

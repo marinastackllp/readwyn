@@ -645,9 +645,8 @@ NotebookCalls {
             &self,
             library: &LibraryId,
             book: BookId,
-            id: &str,
-            shown: Option<&Annotation>,
-        ) -> ApiResult<Option<Annotation>> = Ok(self.book(library, book)?.into_highlight(id));
+            shown: &Annotation,
+        ) -> ApiResult<Option<Annotation>> = Ok(self.book(library, book)?.into_highlight(&shown.id));
         fn delete_highlight(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()>;
         fn restore_highlight(
             &self,

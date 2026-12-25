@@ -1118,10 +1118,9 @@ impl NotebookCalls for Wired {
         &self,
         library: &LibraryId,
         book: BookId,
-        id: &str,
-        _: Option<&Annotation>,
+        shown: &Annotation,
     ) -> ApiResult<Option<Annotation>> {
-        Ok(self.book(library, book)?.into_highlight(id))
+        Ok(self.book(library, book)?.into_highlight(&shown.id))
     }
 
     fn delete_highlight(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {

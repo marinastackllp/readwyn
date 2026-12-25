@@ -2428,14 +2428,9 @@ impl NotebookCalls for Client {
         &self,
         library: &LibraryId,
         book: BookId,
-        id: &str,
-        shown: Option<&Annotation>,
+        shown: &Annotation,
     ) -> ApiResult<Option<Annotation>> {
-        let sent = self.after_queue();
-        let Some(shown) = shown else {
-            return Ok(self.book(library, book)?.into_highlight(id));
-        };
-        let waiting = match sent {
+        let waiting = match self.after_queue() {
             Ok(()) => Vec::new(),
             Err(error) if error.kind == ErrorKind::Network => return Ok(Some(shown.clone())),
             Err(_) => match self.offline.read_waiting() {
@@ -2445,7 +2440,7 @@ impl NotebookCalls for Client {
         };
         let mut stored = match self.lib(|b| b.book(library, book)) {
             Err(error) if error.kind == ErrorKind::Network => return Ok(Some(shown.clone())),
-            detail => detail?.into_highlight(id),
+            detail => detail?.into_highlight(&shown.id),
         };
         if let Some(stored) = &mut stored {
             for change in waiting.iter().filter(|c| c.book() == (library, book)) {

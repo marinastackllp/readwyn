@@ -385,7 +385,7 @@ impl LibraryWindow {
         self.call(
             Some(ryn_text::text!("book-deleting-highlight")),
             cx,
-            move |backend| ryn_view::book::actions::delete_annotation(backend, shown),
+            move |backend| ryn_view::book::actions::delete_shown_highlight(backend, shown),
             move |view, undo, cx| {
                 view.annotation_deleted(undo.target, undo.annotation, cx);
                 view.reload_annotations(cx)
@@ -408,7 +408,7 @@ impl LibraryWindow {
             Some(ryn_text::text!("book-deleting-highlight")),
             window,
             cx,
-            move |backend| ryn_view::book::actions::delete_annotation(backend, shown),
+            move |backend| ryn_view::book::actions::delete_shown_highlight(backend, shown),
             move |view, undo, window, cx| {
                 view.annotation_deleted(undo.target, undo.annotation, cx);
                 if refocus {

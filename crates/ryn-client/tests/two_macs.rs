@@ -188,6 +188,7 @@ struct Relay {
     to: String,
     road: Arc<std::sync::Mutex<Road>>,
     held: Arc<std::sync::Mutex<Vec<TcpStream>>>,
+    passed: Arc<std::sync::Mutex<Vec<TcpStream>>>,
 }
 
 impl Relay {
@@ -198,13 +199,18 @@ impl Relay {
             to: mac.address(),
             road: Arc::new(std::sync::Mutex::new(Road::Open)),
             held: Arc::default(),
+            passed: Arc::default(),
         };
         let (to, road, held) = (relay.to.clone(), relay.road.clone(), relay.held.clone());
         let passes = road.clone();
+        let passed = relay.passed.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().map_while(Result::ok) {
                 match &*road.lock().unwrap() {
-                    Road::Open | Road::AnswersLost => forward(stream, &to, &passes),
+                    Road::Open | Road::AnswersLost => {
+                        passed.lock().unwrap().push(stream.try_clone().unwrap());
+                        forward(stream, &to, &passes)
+                    }
                     Road::Cut => drop(stream),
                     Road::Held(came) => {
                         held.lock().unwrap().push(stream);
@@ -229,6 +235,13 @@ impl Relay {
     fn cut(&self) {
         *self.road.lock().unwrap() = Road::Cut;
         self.held.lock().unwrap().clear();
+    }
+
+    fn cut_open_connections(&self) {
+        self.cut();
+        for stream in self.passed.lock().unwrap().drain(..) {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
     }
 
     fn open(&self) {
@@ -3039,9 +3052,7 @@ fn page_of(mac: &Mac, library: &LibraryId, book: BookId, id: &str) -> Annotation
 }
 
 fn read_for_undo(mac: &Mac, library: &LibraryId, book: BookId, shown: &Annotation) -> Annotation {
-    let read = mac
-        .client
-        .highlight_to_delete(library, book, &shown.id, Some(shown));
+    let read = mac.client.highlight_to_delete(library, book, shown);
     read.unwrap().unwrap_or_else(|| shown.clone())
 }
 
@@ -3115,6 +3126,39 @@ fn a_waiting_note_that_the_other_mac_has_never_hides_a_newer_note_from_an_undo()
     assert_eq!(on_a().as_deref(), Some(NEWER));
 }
 
+fn newer_after_a_lost_answer(
+    a: &Mac,
+    b: &Mac,
+    relay: &Relay,
+    library: &LibraryId,
+    book: BookId,
+    id: &str,
+) -> Annotation {
+    relay.lose_answers();
+    noted(b, library, book, id, OLDER);
+    relay.cut();
+    noted(a, library, book, id, NEWER);
+    relay.open();
+    let shown = page_of(b, library, book, id);
+    assert_eq!(shown.note.as_deref(), Some(NEWER));
+    assert_eq!(b.client.pending_changes().unwrap().highlights, 1);
+    shown
+}
+
+#[test]
+fn a_delete_in_the_reader_that_loses_the_connection_after_its_first_call_keeps_the_newer_note() {
+    let (a, b, relay, library, book, id) = behind_a_relay();
+    newer_after_a_lost_answer(&a, &b, &relay, &library, book, &id);
+    let deleted = page_of(&b, &library, book, &id);
+    relay.cut_open_connections();
+    delete(&b, &library, book, &id);
+    assert_eq!(b.client.pending_changes().unwrap().highlights, 1);
+    relay.open();
+    undo(&b, &library, book, &deleted);
+    let stored = page_of(&a, &library, book, &id).note;
+    assert_eq!(stored.as_deref(), Some(NEWER));
+}
+
 #[test]
 fn a_fault_during_the_delete_keeps_the_newer_note_that_the_page_shows() {
     for fault in [
@@ -3124,20 +3168,12 @@ fn a_fault_during_the_delete_keeps_the_newer_note_that_the_page_shows() {
         "the read after the queue",
     ] {
         let (a, b, relay, library, book, id) = behind_a_relay();
-        relay.lose_answers();
-        noted(&b, &library, book, &id, OLDER);
-        relay.cut();
-        noted(&a, &library, book, &id, NEWER);
-        relay.open();
-        let shown = page_of(&b, &library, book, &id);
-        assert_eq!(shown.note.as_deref(), Some(NEWER));
-        assert_eq!(b.client.pending_changes().unwrap().highlights, 1);
-
+        let shown = newer_after_a_lost_answer(&a, &b, &relay, &library, book, &id);
         let marks = a.paths.queue_marks_folder();
         let away = marks.with_extension("away");
         match fault {
             "the read" => relay.lose_answers(),
-            "the delete" => relay.cut(),
+            "the delete" => relay.cut_open_connections(),
             "the marks" => {
                 std::fs::rename(&marks, &away).unwrap();
                 for file in std::fs::read_dir(&away).unwrap().flatten() {
@@ -3147,7 +3183,7 @@ fn a_fault_during_the_delete_keeps_the_newer_note_that_the_page_shows() {
             _ => {
                 b.client.check_connection().unwrap();
                 assert_eq!(b.client.pending_changes().unwrap().highlights, 0);
-                relay.cut();
+                relay.cut_open_connections();
             }
         }
         let deleted = read_for_undo(&b, &library, book, &shown);
@@ -3155,6 +3191,12 @@ fn a_fault_during_the_delete_keeps_the_newer_note_that_the_page_shows() {
             relay.open();
         }
         delete(&b, &library, book, &id);
+        let on_a = a.client.book(&library, book).unwrap().into_highlight(&id);
+        assert_eq!(
+            on_a.is_none(),
+            fault == "the read",
+            "Mac A has the delete after a fault of {fault}"
+        );
         relay.open();
         if away.exists() {
             std::fs::remove_dir_all(&marks).unwrap();
