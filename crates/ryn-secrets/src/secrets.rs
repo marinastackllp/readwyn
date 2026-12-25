@@ -16,7 +16,7 @@ pub trait SecretStore: Send + Sync {
     fn get_kept(&self, key: &str) -> Result<Option<String>, String> {
         self.get(key)
     }
-    /// If the stored value never reads ([`never_reads`]), the store keeps it beside the new one.
+    /// The store keeps an old value that this computer cannot decrypt beside the new one.
     fn set(&self, key: &str, value: &str) -> Result<(), String>;
     /// Use this for a secret that the app makes itself: `None` of `get` is no proof that there is
     /// no secret (a locked collection on Linux), and `set` replaces it.

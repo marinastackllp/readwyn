@@ -426,7 +426,7 @@ impl Client {
         result
     }
 
-    /// A key that never reads again, or that macOS refuses, is no key: the user pairs again.
+    /// A key that this computer cannot decrypt, or that macOS refuses, is no key: the user pairs again.
     fn kept_secret(&self, name: &str) -> ApiResult<Option<String>> {
         match self.secrets.get_kept(name) {
             Err(message) if ryn_core::never_reads(&message) || ryn_core::refused_item(&message) => {
