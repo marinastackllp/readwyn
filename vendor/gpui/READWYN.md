@@ -705,3 +705,9 @@ The changed files: `src/app.rs`, `src/platform.rs`, `src/platform/linux/wayland/
 GPUI 0.2.2 on Windows calls the callback of `PlatformWindow::on_appearance_changed` only if the system changes between light and dark. A contrast theme can keep that value. The window now also calls the callback at a `WM_SETTINGCHANGE` of `SPI_SETHIGHCONTRAST`, so that Readwyn applies the contrast of the system.
 
 The changed file: `src/platform/windows/events.rs`.
+
+## The change: macOS knows the menus Window and Help in each language
+
+GPUI 0.2.2 gives macOS the menu Window only if its name is the English "Window". In the other languages, the menu had no list of the windows and no items to move and tile a window. In Tamil, it also had no Enter Full Screen. `Menu::role` now names the menu. macOS finds the menu Help by its title, but it has no Tamil, so that menu had no search field: the role also gives macOS the menu Help.
+
+The changed files: `src/platform/app_menu.rs` and `src/platform/mac/platform.rs`.

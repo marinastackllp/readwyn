@@ -35,7 +35,7 @@ impl LibraryWindow {
     }
 
     pub(crate) fn set_connection(&mut self, connection: Connection, cx: &mut Context<Self>) {
-        if self.state.server.connection_unread.is_some() {
+        if self.state.connection_reads_again() {
             self.reload_libraries(cx);
         } else if let Some(follow_up) = self.state.apply_new_connection(connection) {
             self.after_connection(follow_up, cx);

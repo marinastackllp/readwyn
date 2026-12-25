@@ -291,7 +291,7 @@ core-goodreads-export-not-csv = Ten plik nie jest eksportem biblioteki Goodreads
 core-goodreads-export-too-large = Ten plik jest za duży do importu: { -brand-name } odczytuje najwyżej { $size } MB i 100 000 książek. Niczego nie zaimportowano. Podziel plik, a potem zaimportuj każdą część.
 core-service-progress-not-reading = Podczas ostatniej synchronizacji ta książka nie była na półce „currently-reading” w usłudze { $service }. Najpierw zsynchronizuj jej status z usługą { $service }.
 core-secret-store-failed = { $system ->
-    [mac] { -brand-name } nie może użyć pęku kluczy tego Maca. Odblokuj pęk kluczy, a potem spróbuj ponownie.
+    [mac] { -brand-name } nie może użyć pęku kluczy tego Maca. Odblokuj pęk kluczy lub zezwól na dostęp, a potem spróbuj ponownie.
    *[other] { -brand-name } nie może użyć magazynu haseł tego komputera. Odblokuj go, a potem spróbuj ponownie.
 }
 core-secret-refused = macOS nie pozwolił aplikacji { -brand-name } odczytać klucza lub danych logowania w pęku kluczy. Zezwól na dostęp, a potem spróbuj ponownie.

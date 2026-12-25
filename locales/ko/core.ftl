@@ -273,7 +273,7 @@ core-goodreads-export-not-csv = 이 파일은 Goodreads 서재 내보내기 파�
 core-goodreads-export-too-large = 이 파일은 가져오기에 너무 큽니다: { -brand-name }은 최대 { $size } MB, 책 100,000권까지 읽습니다. 아무것도 가져오지 않았습니다. 파일을 나눈 다음 각 부분을 가져오십시오.
 core-service-progress-not-reading = 마지막 동기화 때 이 책은 { $service }의 “currently-reading” 책장에 없었습니다. 먼저 { $service }과(와) 이 책의 상태를 동기화하십시오.
 core-secret-store-failed = { $system ->
-    [mac] { -brand-name }이 이 Mac의 키체인을 사용할 수 없습니다. 키체인의 잠금을 해제한 다음 다시 시도하십시오.
+    [mac] { -brand-name }이 이 Mac의 키체인을 사용할 수 없습니다. 키체인의 잠금을 해제하거나 접근을 허용한 다음 다시 시도하십시오.
    *[other] { -brand-name }이 이 컴퓨터의 비밀 저장소를 사용할 수 없습니다. 비밀 저장소의 잠금을 해제한 다음 다시 시도하십시오.
 }
 core-secret-refused = macOS가 { -brand-name }이 키체인의 키 또는 로그인 정보를 읽도록 허용하지 않았습니다. 접근을 허용한 다음 다시 시도하십시오.

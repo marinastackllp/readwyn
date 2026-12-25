@@ -279,7 +279,7 @@ core-goodreads-export-not-csv = Dit bestand is geen bibliotheekexport van Goodre
 core-goodreads-export-too-large = Dit bestand is te groot voor een import: { -brand-name } leest tot { $size } MB en 100.000 boeken. Er is niets geïmporteerd. Splits het bestand en importeer elk deel.
 core-service-progress-not-reading = Dit boek stond bij de laatste synchronisatie niet op de plank ‘currently-reading’ van { $service }. Synchroniseer eerst de status van dit boek met { $service }.
 core-secret-store-failed = { $system ->
-    [mac] { -brand-name } kon de sleutelhanger van deze Mac niet gebruiken. Ontgrendel de sleutelhanger en probeer het opnieuw.
+    [mac] { -brand-name } kon de sleutelhanger van deze Mac niet gebruiken. Ontgrendel de sleutelhanger of sta de toegang toe en probeer het opnieuw.
    *[other] { -brand-name } kon de sleutelopslag van deze computer niet gebruiken. Ontgrendel de sleutelopslag en probeer het opnieuw.
 }
 core-secret-refused = macOS liet { -brand-name } geen sleutel of aanmelding in de sleutelhanger lezen. Sta de toegang toe en probeer het opnieuw.

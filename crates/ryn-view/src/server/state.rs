@@ -344,7 +344,7 @@ impl ViewState {
             }
             None => VersionStep::Ignore,
         };
-        let reads_again = self.server.connection_unread.is_some() && connection.is_some();
+        let reads_again = connection.is_some() && self.connection_reads_again();
         let connection = connection.and_then(|c| self.apply_new_connection(c));
         let version = match (version, self.apply_refused_books(&refused)) {
             (VersionStep::Ignore, None) if reads_again => VersionStep::Reload { load_detail: None },
