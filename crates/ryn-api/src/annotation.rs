@@ -255,3 +255,6 @@ pub struct Annotation {
 #[cfg(test)]
 #[path = "annotation_change_tests.rs"]
 mod change_tests;
+#[cfg(test)]
+#[path = "annotation_waiting_note_tests.rs"]
+mod waiting_note_tests;

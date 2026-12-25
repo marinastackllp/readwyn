@@ -271,3 +271,6 @@ impl ReaderModel {
 #[cfg(test)]
 #[path = "unsaved_end_of_app_tests.rs"]
 mod end_of_app_tests;
+#[cfg(test)]
+#[path = "unsaved_tests.rs"]
+mod tests;
