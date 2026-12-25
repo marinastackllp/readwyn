@@ -148,7 +148,7 @@ fn a_refused_face_leaves_the_stored_face_that_did_not_read_at_the_add() {
     let added = add_font_files(&env.core, vec![second]).unwrap();
     mode(0o600);
     let refused = |_| Err("The system could not load this font.".to_owned());
-    for (font, new_files) in doc().apply_add_font_files(added, refused).forget {
+    for (font, new_files) in doc().apply_add_font_files(added, &[], refused).forget {
         forget_font(&env.core, font, &new_files).unwrap();
     }
     assert!(
@@ -167,7 +167,7 @@ fn a_refused_face_leaves_the_good_face_of_the_same_add() {
     let regular = write(&env, "Booker-Regular.ttf", &regular);
     let refused = Env::new().core.add_reader_font(&bold).unwrap().font.faces;
     let added = add_font_files(&env.core, vec![bold, regular]).unwrap();
-    let applied = doc().apply_add_font_files(added, |font| {
+    let applied = doc().apply_add_font_files(added, &[], |font| {
         if font.faces.contains(&refused[0]) {
             return Err("The system could not load this font.".to_owned());
         }
@@ -227,6 +227,15 @@ fn a_font_with_the_name_of_a_face_of_the_app_is_refused() {
         "the case does not matter"
     );
     assert!(env.core.reader_fonts().unwrap().fonts.is_empty());
+}
+
+#[test]
+fn a_font_with_the_name_of_a_font_of_the_system_is_kept() {
+    let env = Env::new();
+    let file = write(&env, "Avenir.ttf", &renamed("Avenir"));
+    let added = env.core.add_reader_font(&file).unwrap().font;
+    assert_eq!(added.family, "Avenir");
+    assert_eq!(env.core.reader_fonts().unwrap().fonts, vec![added]);
 }
 
 #[test]

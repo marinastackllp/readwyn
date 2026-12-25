@@ -1431,16 +1431,22 @@ impl ryn_api::PartialBackend for Fake {
         Ok(TimeLeft::default())
     }
     fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<FontAdd> {
-        if file.ends_with("booker.ttf") {
-            return Ok(FontAdd {
-                font: AddedFont {
-                    id: 77,
-                    family: "Booker".into(),
-                    faces: vec![vec![0]],
-                },
-                other_faces: vec![],
-                new_files: vec![],
-            });
+        for (name, id, family, system_family) in [
+            ("booker.ttf", 77, "Booker", None),
+            ("georgia.ttf", 78, "Georgia", Some("Georgia")),
+        ] {
+            if file.ends_with(name) {
+                return Ok(FontAdd {
+                    font: AddedFont {
+                        id,
+                        family: family.into(),
+                        faces: vec![vec![0]],
+                    },
+                    other_faces: vec![],
+                    new_files: vec![],
+                    system_family,
+                });
+            }
         }
         Err(ApiError::invalid("This file is not a font."))
     }

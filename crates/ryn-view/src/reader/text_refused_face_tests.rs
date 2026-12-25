@@ -33,6 +33,7 @@ fn booker(face: u8, other_faces: &[u8], new_file: &str) -> FontAdd {
         },
         other_faces: other_faces.iter().map(face_data).collect(),
         new_files: vec![new_file.into()],
+        system_family: None,
     }
 }
 
@@ -51,6 +52,7 @@ fn a_refused_bold_face_does_not_forget_the_regular_face_that_loaded() {
                 Ok(booker(1, &[0], "/fonts/bold.font")),
             ),
         ],
+        &[],
         |_| {
             calls += 1;
             if calls == 1 {
@@ -76,6 +78,7 @@ fn a_refused_bold_face_does_not_forget_the_regular_face_of_an_earlier_add() {
             PathBuf::from("/a/Booker-Bold.ttf"),
             Ok(booker(1, &[0], "/fonts/bold.font")),
         )],
+        &[],
         |_| Err("The system could not load this font.".to_owned()),
     );
     assert_eq!(applied.chosen, None);
@@ -98,6 +101,7 @@ fn a_good_face_brings_the_other_stored_faces_of_its_family() {
             PathBuf::from("/a/Booker-Bold.ttf"),
             Ok(booker(1, &[0], "/fonts/bold.font")),
         )],
+        &[],
         |font| {
             loaded.push(font.faces[0][0]);
             if font.faces[0][0] == 0 {

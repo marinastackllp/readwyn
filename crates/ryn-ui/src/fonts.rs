@@ -110,8 +110,10 @@ pub fn load_from(backend: Arc<dyn ryn_api::Backend>, cx: &mut Context<LibraryWin
 }
 
 pub fn load_added(fonts: Vec<AddedFont>, cx: &mut App) -> Result<(), String> {
+    // Before the first added face: afterwards the text system also names the added families.
+    let families = system_families(cx);
     let mut new_face = false;
-    let result = load_faces(&mut ADDED.lock(), fonts, |face| {
+    let result = load_faces(&mut ADDED.lock(), fonts, families, |face| {
         let loaded = cx
             .text_system()
             .add_fonts(vec![Cow::Owned(face.to_vec())])
@@ -133,6 +135,7 @@ pub fn load_added(fonts: Vec<AddedFont>, cx: &mut App) -> Result<(), String> {
 fn load_faces(
     added: &mut Added,
     fonts: Vec<AddedFont>,
+    families: &[String],
     mut load: impl FnMut(&Arc<Vec<u8>>) -> bool,
 ) -> Result<(), String> {
     let mut result = Ok(());
@@ -155,7 +158,8 @@ fn load_faces(
             None => added.faces.push((font.id, new)),
         }
         let family = font.family;
-        added.list.show(font.id, move || -> &'static str {
+        let fills = ryn_view::settings::fonts::filled_by(&family, families);
+        added.list.show(font.id, fills, move || -> &'static str {
             Box::leak(family.into_boxed_str())
         });
     }
@@ -192,6 +196,14 @@ pub(crate) fn added_faces() -> Vec<Arc<Vec<u8>>> {
         .collect()
 }
 
+pub fn place_of(font: ReaderFont) -> ReaderFont {
+    ADDED.lock().list.place_of(font)
+}
+
+pub fn added_id(font: ReaderFont) -> Option<u64> {
+    ADDED.lock().list.added_id(font)
+}
+
 pub fn family_of(font: ReaderFont) -> &'static str {
     ADDED.lock().list.family_of(font)
 }
@@ -202,13 +214,17 @@ pub fn label_of(font: ReaderFont) -> &'static str {
 
 static SYSTEM_FAMILIES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
 
-pub fn on_this_computer(font: ReaderFont, cx: &App) -> bool {
-    let families = SYSTEM_FAMILIES.get_or_init(|| {
+pub fn system_families(cx: &App) -> &'static [String] {
+    SYSTEM_FAMILIES.get_or_init(|| {
         let mut families = cx.text_system().all_font_names();
         families.extend(FAMILIES.map(str::to_owned));
         families
-    });
-    ryn_view::settings::fonts::on_this_computer(font, families)
+    })
+}
+
+pub fn on_this_computer(font: ReaderFont, cx: &App) -> bool {
+    added_id(font).is_some()
+        || ryn_view::settings::fonts::on_this_computer(font, system_families(cx))
 }
 
 pub fn italic_14(family: &'static str) -> &'static str {

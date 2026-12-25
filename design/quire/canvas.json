@@ -1833,6 +1833,14 @@
    "page": "linux",
    "title": "Linux · reader, fonts that the computer lacks"
   },
+  "LinuxReaderFontFilled.dc.html": {
+   "x": 6800,
+   "y": 3926,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Linux · reader, an added font in the tile of the font that the computer lacks"
+  },
   "LinuxLookupNoEntry.dc.html": {
    "x": 4080,
    "y": 1440,
@@ -5044,6 +5052,7 @@
   "PairHeadless.dc.html",
   "LinuxLookupDownload.dc.html",
   "LinuxReaderFonts.dc.html",
+  "LinuxReaderFontFilled.dc.html",
   "LinuxLookupNoEntry.dc.html",
   "LinuxNotebookWords.dc.html",
   "LinuxNotebookWordsOpen.dc.html",

@@ -20,7 +20,7 @@ fn none_added() -> Added {
 }
 
 fn load(added: &mut Added, fonts: Vec<AddedFont>) -> Result<(), String> {
-    load_faces(added, fonts, |face| face[1] != REFUSED)
+    load_faces(added, fonts, &[], |face| face[1] != REFUSED)
 }
 
 fn faces(added: &Added, id: u64) -> usize {

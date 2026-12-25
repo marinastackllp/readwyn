@@ -42,6 +42,10 @@ impl ReaderFont {
         }
     }
 
+    pub fn of_the_system(self) -> bool {
+        SYSTEM_FONT_FAMILIES.contains(&self.family())
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             ReaderFont::Literata | ReaderFont::Added(_) => "Literata", // Not UI text: a font name.
@@ -64,12 +68,14 @@ pub struct AddedFont {
 }
 
 /// `font` has only the faces of the added file, `other_faces` the stored faces of its family, and
-/// `new_files` the face files that the app folder did not have before the add.
+/// `new_files` the face files that the app folder did not have before the add. `system_family` is
+/// the entry of `SYSTEM_FONT_FAMILIES` whose name the file has or imitates.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FontAdd {
     pub font: AddedFont,
     pub other_faces: Vec<Vec<u8>>,
     pub new_files: Vec<std::path::PathBuf>,
+    pub system_family: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -80,7 +86,7 @@ pub struct StoredFonts {
 
 /// An added font with one of these names would replace a face of the app. The case of the name does
 /// not matter.
-pub const RESERVED_FONT_FAMILIES: [&str; 17] = [
+pub const RESERVED_FONT_FAMILIES: [&str; 11] = [
     "Geist",                 // Not UI text: a font name.
     "Geist Oblique",         // Not UI text: a font name.
     "Geist Display",         // Not UI text: a font name.
@@ -90,14 +96,18 @@ pub const RESERVED_FONT_FAMILIES: [&str; 17] = [
     "Literata 14",           // Not UI text: a font name.
     "Literata Display",      // Not UI text: a font name.
     "Manrope",               // Not UI text: a font name.
-    "Georgia",               // Not UI text: a font name.
-    "Palatino",              // Not UI text: a font name.
-    "Charter",               // Not UI text: a font name.
-    "Avenir",                // Not UI text: a font name.
-    "Avenir Next",           // Not UI text: a font name.
-    "Helvetica Neue",        // Not UI text: a font name.
     "Atkinson Hyperlegible", // Not UI text: a font name.
     "Lexend",                // Not UI text: a font name.
+];
+
+/// An added font can have one of these names only if the computer lacks that family.
+pub const SYSTEM_FONT_FAMILIES: [&str; 6] = [
+    "Georgia",        // Not UI text: a font name.
+    "Palatino",       // Not UI text: a font name.
+    "Charter",        // Not UI text: a font name.
+    "Avenir",         // Not UI text: a font name.
+    "Avenir Next",    // Not UI text: a font name.
+    "Helvetica Neue", // Not UI text: a font name.
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

@@ -96,6 +96,7 @@ fn font(id: u64) -> FontAdd {
         },
         other_faces: vec![],
         new_files: vec![stored(id)],
+        system_family: None,
     }
 }
 
@@ -116,6 +117,7 @@ fn the_last_font_that_loads_becomes_the_font_of_the_page() {
             file("/a/one.ttf", Ok(font(1))),
             file("/a/two.ttf", Ok(font(2))),
         ],
+        &[],
         |font| {
             loaded.push(font.id);
             Ok(())
@@ -135,7 +137,7 @@ fn the_last_font_that_loads_becomes_the_font_of_the_page() {
 #[test]
 fn a_font_that_does_not_load_is_forgotten_and_leaves_its_message() {
     let mut doc = doc();
-    let applied = doc.apply_add_font_files(vec![file("/a/one.ttf", Ok(font(1)))], |_| {
+    let applied = doc.apply_add_font_files(vec![file("/a/one.ttf", Ok(font(1)))], &[], |_| {
         Err("The system could not load this font.".to_owned())
     });
     assert_eq!(
@@ -162,6 +164,7 @@ fn a_file_that_the_backend_refuses_leaves_its_message_and_is_not_forgotten() {
                 Err(ApiError::invalid("This file is not a font.")),
             ),
         ],
+        &[],
         |_| Ok(()),
     );
     assert_eq!(
@@ -183,9 +186,49 @@ fn a_file_that_the_backend_refuses_leaves_its_message_and_is_not_forgotten() {
 fn only_the_removal_of_the_font_of_the_page_changes_the_page() {
     let mut doc = doc();
     doc.settings.font = ReaderFont::Added(7);
-    assert_eq!(doc.font_after_removal(8), None);
+    assert_eq!(doc.font_after_removal(8, ReaderFont::Added(8)), None);
     assert_eq!(
-        doc.font_after_removal(7),
+        doc.font_after_removal(7, ReaderFont::Added(7)),
+        Some(doc.settings.style.look().font)
+    );
+}
+
+#[test]
+fn a_font_of_the_system_is_refused_only_if_the_computer_has_it() {
+    let georgia = || FontAdd {
+        system_family: Some("Georgia"),
+        ..font(1)
+    };
+    let mut doc = doc();
+    let families = ["georgia".to_owned()];
+    let added = vec![file("/a/georgia.ttf", Ok(georgia()))];
+    let applied = doc.apply_add_font_files(added, &families, |_| Ok(()));
+    assert_eq!(
+        applied,
+        FontsAdded {
+            forget: vec![(1, vec![stored(1)])],
+            chosen: None,
+        }
+    );
+    assert_eq!(
+        doc.font_error.as_deref(),
+        Some("Could not add “georgia.ttf”. Readwyn already has a font named “Georgia”.")
+    );
+    doc.clear_font_error();
+    let families = ["Charter".to_owned()];
+    let added = vec![file("/a/georgia.ttf", Ok(georgia()))];
+    let applied = doc.apply_add_font_files(added, &families, |_| Ok(()));
+    assert_eq!(applied.chosen, Some(ReaderFont::Added(1)));
+    assert_eq!(doc.font_error, None);
+}
+
+#[test]
+fn the_removal_of_a_font_that_fills_the_font_of_the_page_changes_the_page() {
+    let mut doc = doc();
+    doc.settings.font = ReaderFont::Georgia;
+    assert_eq!(doc.font_after_removal(7, ReaderFont::Charter), None);
+    assert_eq!(
+        doc.font_after_removal(7, ReaderFont::Georgia),
         Some(doc.settings.style.look().font)
     );
 }
