@@ -15,7 +15,9 @@ pub(crate) mod truetype;
 use std::collections::HashSet;
 use std::path::Path;
 
-pub use content::{Frame, ImageSource, PageContent, PlacedImage, Rule, TextSpan, WORD_GAP};
+pub use content::{
+    Frame, ImageSource, PageContent, PlacedImage, Rule, TextSpan, VERTICAL_BASELINE, WORD_GAP,
+};
 use document::Document;
 use encoding::decode_text_string;
 pub use font::FontFace;

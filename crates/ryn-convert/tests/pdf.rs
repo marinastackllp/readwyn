@@ -709,3 +709,87 @@ fn a_hebrew_table_keeps_its_rows_and_starts_at_the_right() {
         .collect();
     assert_eq!(cells, rows.concat());
 }
+
+fn vertical_font() -> Vec<(u32, String)> {
+    let map = "1 begincodespacerange <0000> <FFFF> endcodespacerange \
+               3 beginbfrange <3000> <30FF> <3000> <4E00> <9FFF> <4E00> <FE30> <FE4F> <FE30> \
+               endbfrange";
+    vec![
+        (
+            40,
+            "<< /Type /Font /Subtype /Type0 /BaseFont /Mincho /Encoding /Identity-V \
+             /DescendantFonts [41 0 R] /ToUnicode 42 0 R >>"
+                .to_owned(),
+        ),
+        (
+            41,
+            "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Mincho /DW 1000 >>".to_owned(),
+        ),
+        (
+            42,
+            format!("<< /Length {} >>\nstream\n{map}\nendstream", map.len()),
+        ),
+    ]
+}
+
+/// `x` is the middle of the column, and `y` is its top.
+fn column(x: f64, y: f64, text: &str) -> String {
+    let codes: String = text
+        .chars()
+        .map(|c| format!("{:04X}", u32::from(c)))
+        .collect();
+    format!("BT /F3 10 Tf {x} {y} Td <{codes}> Tj ET\n")
+}
+
+#[test]
+fn the_columns_of_a_vertical_page_read_from_right_to_left() {
+    let page = column(300.0, 500.0, "吾輩は猫である名前はまだ無い。どこで")
+        + &column(280.0, 500.0, "生れたか頓と見当がつかぬ。何でも薄暗")
+        + &column(260.0, 500.0, "いじめじめした所で泣いていた。")
+        + &column(240.0, 490.0, "吾輩はここで始めて人間というもの")
+        + &column(220.0, 500.0, "を見た。");
+    let conversion = convert(&pdf_with(&[page], &[], None, &vertical_font())).unwrap();
+    assert_eq!(
+        paragraphs(&conversion.epub),
+        [
+            "吾輩は猫である名前はまだ無い。どこで生れたか頓と見当がつかぬ。何でも薄暗いじめじめした所で泣いていた。",
+            "吾輩はここで始めて人間というものを見た。"
+        ]
+    );
+}
+
+#[test]
+fn the_horizontal_text_of_a_vertical_page_stays() {
+    let page = column(300.0, 480.0, "時は平成")
+        + &line("F1", 10.0, 295.0, 431.2, "20")
+        + &column(300.0, 430.0, "年四月の朝である。︵春の雨が静かに降る︶")
+        + &column(280.0, 480.0, "町の人はまだ眠っていて通りには誰もいない。")
+        + &line("F1", 14.0, 100.0, 560.0, "A Morning in Spring")
+        + &line("F1", 10.0, 100.0, 60.0, "Printed in Tokyo by the author.");
+    let conversion = convert(&pdf_with(&[page], &[], None, &vertical_font())).unwrap();
+    let structure = inspect::epub_structure(&conversion.epub).unwrap();
+    let text = structure.inspection.text;
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(
+        text,
+        "A Morning in Spring \
+         時は平成20年四月の朝である。（春の雨が静かに降る）町の人はまだ眠っていて通りには誰もいない。 \
+         Printed in Tokyo by the author."
+    );
+}
+
+#[test]
+fn a_vertical_column_on_a_horizontal_page_stays() {
+    let lines = [
+        "The poem on the right is by a student,",
+        "and the page shows it as she wrote it.",
+    ];
+    let page = body(&lines, 500.0) + &column(340.0, 500.0, "春の雨が静かに降る");
+    let conversion = convert(&pdf_with(&[page], &[], None, &vertical_font())).unwrap();
+    let structure = inspect::epub_structure(&conversion.epub).unwrap();
+    let text = structure.inspection.text;
+    assert_eq!(
+        text.split_whitespace().collect::<Vec<_>>().join(" "),
+        lines.join(" ") + " 春の雨が静かに降る"
+    );
+}
