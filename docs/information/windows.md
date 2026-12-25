@@ -63,8 +63,3 @@ The owner decides when a change is checked on Windows (`docs/information/process
 - A Windows VM needs the USB/IP client usbip-win2 to use the MTP gadget of the Linux desktop VM. No script installs it. Get `USBip-0.9.8.1-x64.exe` (release `v.0.9.8.1` of https://github.com/vadimgrn/usbip-win2), run it with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`, and restart the VM. Microsoft signed its drivers, so leave Secure Boot on and test signing off. Install it again after each `tools/readwyn-windows fresh`.
 - To plug the exported gadget (`tools/mtp-gadget/vm up kindle DIR --export`) into a Windows VM, run there `"C:\Program Files\USBip\usbip.exe" attach -r ADDRESS -b usbip-vudc.0`. ADDRESS is the address of the Linux desktop VM, from `incus info`. `Get-PnpDevice` then shows `Kindle` with the class `WPD` and the status `OK`. To unplug it, run `usbip.exe detach --all`.
 - usbip-win2 can attach the gadget again by itself when the Linux desktop VM exports it again. If `usbip.exe attach` then fails with "Device busy (already exported)", the device is probably already in the Windows VM: look with `Get-PnpDevice` before you repair anything.
-
-## Tests that already fail on Windows
-
-- One test failed in the last Windows run, so do not blame a new change for it. It stays an open fault until a Windows run passes it:
-  - `an_import_whose_calibre_folder_goes_away_stops_with_its_message` fails.
