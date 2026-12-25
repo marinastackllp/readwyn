@@ -761,6 +761,14 @@ pub fn confirm_text(
                     ryn_text::text!("settings-state-reset-folder-access-title"),
                     ryn_text::text!("settings-state-reset-folder-access"),
                 ),
+                ryn_api::DamagedFile::PairedDevices => (
+                    ryn_text::text!("settings-state-reset-paired-devices-title"),
+                    ryn_text::text!("settings-state-reset-paired-devices"),
+                ),
+                ryn_api::DamagedFile::ReaderApps => (
+                    ryn_text::text!("settings-state-reset-reader-apps-title"),
+                    ryn_text::text!("settings-state-reset-reader-apps"),
+                ),
             };
             (
                 title.to_owned(),
@@ -958,8 +966,13 @@ impl Confirmed {
                 Reload::shared(SettingsList::Libraries, SharedChange::Libraries)
             }
             Confirmed::FileReset(
-                ryn_api::DamagedFile::ServerSettings | ryn_api::DamagedFile::ServerKey,
+                ryn_api::DamagedFile::ServerSettings
+                | ryn_api::DamagedFile::ServerKey
+                | ryn_api::DamagedFile::PairedDevices,
             ) => Reload::shared(SettingsList::Devices, SharedChange::Server),
+            Confirmed::FileReset(ryn_api::DamagedFile::ReaderApps) => {
+                Reload::only(SettingsList::ReaderApps)
+            }
             Confirmed::FileReset(ryn_api::DamagedFile::FolderAccess) => {
                 Reload::only(SettingsList::Libraries)
             }

@@ -320,6 +320,8 @@ fn app_file(path: &Path) -> &'static str {
         Some("access.json") => "access",
         Some("jobs-to-continue.json") => "tasks",
         Some("connection.json") => "connection",
+        Some("macs.json") => "devices",
+        Some("reader-apps.json") => "apps",
         _ => "other",
     }
 }

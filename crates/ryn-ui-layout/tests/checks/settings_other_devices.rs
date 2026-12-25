@@ -625,11 +625,12 @@ fn sharing_paused_says_the_note_and_its_button_comes_after_the_port() {
 
 fn with_damaged(file: DamagedFile) -> (Fake, String) {
     let mut backend = match file {
-        DamagedFile::ServerKey => on_a_network(),
+        DamagedFile::ServerKey | DamagedFile::PairedDevices => on_a_network(),
         _ => middlemarch(),
     };
     let message = match file {
         DamagedFile::ServerKey => ryn_text::text!("server-key-unreadable").to_owned(),
+        DamagedFile::PairedDevices => ryn_text::text!("core-file-unreadable", what = "devices"),
         _ => ryn_text::text!("core-file-unreadable", what = "server"),
     };
     let status = backend.server.get_or_insert_with(|| ServerStatus {
@@ -639,6 +640,7 @@ fn with_damaged(file: DamagedFile) -> (Fake, String) {
     });
     status.listen_error = Some(message.clone());
     status.damaged = Some(file);
+    status.devices_unread = file == DamagedFile::PairedDevices;
     (backend, message)
 }
 
@@ -692,6 +694,24 @@ fn reset_of_the_key_asks_first_and_the_alert_says_what_goes() {
     let text = ryn_text::text!("settings-state-reset-server-key");
     assert!(times_said(&nodes, text) > 0, "the alert says what goes");
     bounds(vcx, "confirm-go");
+}
+
+#[test]
+fn paired_devices_that_do_not_read_say_the_message_and_not_that_no_device_is_paired() {
+    let (backend, message) = with_damaged(DamagedFile::PairedDevices);
+    let none = ryn_text::text!("settings-devices-no-device-paired-yet");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
+    let nodes = tree(vcx);
+    assert_eq!(times_said(&nodes, &message), 1);
+    assert_eq!(times_said(&nodes, none), 0);
+    click_on(vcx, "reset-damaged-file");
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.confirm.clone()),
+        Some(Confirm::ResetFile {
+            file: DamagedFile::PairedDevices
+        })
+    );
 }
 
 #[test]

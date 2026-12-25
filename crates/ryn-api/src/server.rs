@@ -243,6 +243,8 @@ pub struct ServerStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::newer::known_or_none")]
     pub damaged: Option<DamagedFile>,
+    #[serde(default)]
+    pub devices_unread: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -251,6 +253,8 @@ pub enum DamagedFile {
     ServerSettings,
     ServerKey,
     FolderAccess,
+    PairedDevices,
+    ReaderApps,
 }
 
 impl ServerStatus {

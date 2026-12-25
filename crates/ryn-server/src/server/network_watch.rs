@@ -46,6 +46,7 @@ impl Server {
     }
 
     pub fn check_networks(self: &Arc<Self>) {
+        self.read_held_lists();
         let config = self.config();
         if !self.shares_network(&config) || !self.holds_libraries() {
             return;
@@ -91,6 +92,23 @@ impl Server {
             if self.opds_error.lock().is_none() {
                 self.changed();
             }
+        }
+    }
+
+    /// A file that does not parse stays so, and each read of it writes a line to the log.
+    fn read_held_lists(self: &Arc<Self>) {
+        let held = |error: &ApiError| error.mark != Some(ryn_api::ErrorMark::FileDoesNotParse);
+        let devices = {
+            let mut macs = self.macs.lock();
+            macs.unread().is_some_and(held) && macs.read_again()
+        };
+        let apps = {
+            let mut apps = self.reader_apps.lock();
+            apps.unread().is_some_and(held) && apps.read_again()
+        };
+        if devices || apps {
+            self.restart_tcp();
+            self.changed();
         }
     }
 

@@ -210,6 +210,8 @@ core-file-unreadable = { $what ->
     [access] readwyn-cli 可以使用的文件夹列表
     [tasks] { -brand-name } 会继续执行的任务列表
     [connection] 与另一台设备的连接文件
+    [devices] 已配对的设备列表
+    [apps] 阅读器应用列表
    *[other] { -brand-name } 的一个设置文件
 }无法读取。该文件可能由更新版本的 { -brand-name } 写入，也可能已损坏。{ -brand-name } 会原样保留该文件。
 core-reset-file-reads = { $what ->
@@ -217,6 +219,8 @@ core-reset-file-reads = { $what ->
     [access] readwyn-cli 可以使用的文件夹列表
     [tasks] { -brand-name } 会继续执行的任务列表
     [connection] 与另一台设备的连接文件
+    [devices] 已配对的设备列表
+    [apps] 阅读器应用列表
    *[other] 此文件
 }现在可以读取，因此 { -brand-name } 不会重置它。
 core-library-last = 无法删除唯一的书库。请先创建另一个书库。

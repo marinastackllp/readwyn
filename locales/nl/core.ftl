@@ -215,6 +215,8 @@ core-file-unreadable = { -brand-name } kan { $what ->
     [access] de lijst met mappen die readwyn-cli mag gebruiken
     [tasks] de lijst met taken die { -brand-name } voortzet
     [connection] het bestand van de verbinding met het andere apparaat
+    [devices] de lijst met gekoppelde apparaten
+    [apps] de lijst met leesapps
    *[other] een bestand met zijn instellingen
 } niet lezen. Misschien heeft een nieuwere versie van { -brand-name } het geschreven, of het is beschadigd. { -brand-name } laat het zoals het is.
 core-reset-file-reads = { -brand-name } kan { $what ->
@@ -222,6 +224,8 @@ core-reset-file-reads = { -brand-name } kan { $what ->
     [access] de lijst met mappen die readwyn-cli mag gebruiken
     [tasks] de lijst met taken die { -brand-name } voortzet
     [connection] het bestand van de verbinding met het andere apparaat
+    [devices] de lijst met gekoppelde apparaten
+    [apps] de lijst met leesapps
    *[other] dit bestand
 } nu lezen en reset het daarom niet.
 core-library-last = De enige bibliotheek kan niet worden verwijderd. Maak eerst een andere bibliotheek aan.

@@ -615,6 +615,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } erstellt einen neuen Schlüssel für diesen Mac. Danach lehnt jedes gekoppelte Gerät diesen Mac ab: Wähle auf jedem Gerät „Vergessen“ und kopple es erneut. Die Lese-Apps bleiben. { -brand-name } behält den alten Schlüssel unter einem neuen Namen.
    *[other] { -brand-name } erstellt einen neuen Schlüssel für diesen Computer. Danach lehnt jedes gekoppelte Gerät diesen Computer ab: Wähle auf jedem Gerät „Vergessen“ und kopple es erneut. Die Lese-Apps bleiben. { -brand-name } behält den alten Schlüssel unter einem neuen Namen.
 }
+settings-state-reset-paired-devices-title = Liste der gekoppelten Geräte zurücksetzen?
+settings-state-reset-paired-devices = { -brand-name } vergisst die gekoppelten Geräte: Kopple jedes davon erneut. Die Einstellungen des Servers und die Lese-Apps bleiben. { -brand-name } behält die alte Datei unter einem neuen Namen im selben Ordner.
+settings-state-reset-reader-apps-title = Liste der Lese-Apps zurücksetzen?
+settings-state-reset-reader-apps = { -brand-name } vergisst die Lese-Apps: Füge jede davon erneut hinzu und verwende in der App ihren neuen Benutzernamen und ihr neues Passwort. Die gekoppelten Geräte bleiben. { -brand-name } behält die alte Datei unter einem neuen Namen im selben Ordner.
 settings-state-reset-folder-access-title = Zugriff auf deine Ordner zurücksetzen?
 settings-state-reset-folder-access = { -brand-name } vergisst die Ordner, die calibre-Bibliotheken und die E-⁠Reader, die du erlaubt hast. Wähle jedes davon erneut aus, wenn { -brand-name } danach fragt. { -brand-name } behält die alte Datei unter einem neuen Namen im selben Ordner.
 settings-state-delete-library-title = „{ $name }“ löschen?

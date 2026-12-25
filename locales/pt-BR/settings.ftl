@@ -617,6 +617,10 @@ settings-state-reset-server-key = { $system ->
     [mac] O { -brand-name } cria uma chave nova para este Mac. Depois, cada dispositivo pareado recusa este Mac: em cada um, escolha Esquecer e pareie novamente. Os apps de leitura continuam. O { -brand-name } mantém a chave antiga com um novo nome.
    *[other] O { -brand-name } cria uma chave nova para este computador. Depois, cada dispositivo pareado recusa este computador: em cada um, escolha Esquecer e pareie novamente. Os apps de leitura continuam. O { -brand-name } mantém a chave antiga com um novo nome.
 }
+settings-state-reset-paired-devices-title = Redefinir a lista dos dispositivos pareados?
+settings-state-reset-paired-devices = O { -brand-name } esquece os dispositivos pareados: pareie cada um novamente. Os ajustes do servidor e os apps de leitura continuam. O { -brand-name } mantém o arquivo antigo com um novo nome na mesma pasta.
+settings-state-reset-reader-apps-title = Redefinir a lista dos apps de leitura?
+settings-state-reset-reader-apps = O { -brand-name } esquece os apps de leitura: adicione cada um novamente e use no app o novo nome de usuário e a nova senha dele. Os dispositivos pareados continuam. O { -brand-name } mantém o arquivo antigo com um novo nome na mesma pasta.
 settings-state-reset-folder-access-title = Redefinir o acesso às suas pastas?
 settings-state-reset-folder-access = O { -brand-name } esquece as pastas, as bibliotecas do calibre e os e-⁠readers que você permitiu. Selecione cada um novamente quando o { -brand-name } pedir. O { -brand-name } mantém o arquivo antigo com um novo nome na mesma pasta.
 settings-state-delete-library-title = Excluir “{ $name }”?

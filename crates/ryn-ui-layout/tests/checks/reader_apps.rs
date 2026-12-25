@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use common::*;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
-use ryn_api::{Appearance, ListenAddress, Network, ReaderApp, ReaderApps, ServerStatus, Timestamp};
+use ryn_api::{
+    Appearance, DamagedFile, ListenAddress, Network, ReaderApp, ReaderApps, ServerStatus, Timestamp,
+};
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::reader_apps::ReaderAppSheet;
 use ryn_view::settings::state::{Confirm, Tab};
@@ -36,7 +38,7 @@ fn apps(list: Vec<ReaderApp>) -> ReaderApps {
         listen_error: None,
         apps: list,
         names: Vec::new(),
-        network_paused: false,
+        ..ReaderApps::default()
     }
 }
 
@@ -274,4 +276,39 @@ fn a_new_reader_app_says_that_the_catalogue_is_off_only_if_it_is_off() {
     );
     assert!(shows_words(vcx, "boox"), "the sheet shows the user name");
     assert!(!shows_words(vcx, "The catalogue is off"));
+}
+
+#[test]
+fn reader_apps_that_do_not_read_say_the_message_with_a_reset_also_while_the_share_is_off() {
+    for sharing in [true, false] {
+        let mut cx = TestAppContext::single();
+        let unread = ReaderApps {
+            sharing,
+            addresses: Vec::new(),
+            listen_error: Some(ryn_text::text!("core-file-unreadable", what = "apps")),
+            unread: true,
+            damaged: Some(DamagedFile::ReaderApps),
+            ..apps(vec![])
+        };
+        let (view, vcx, _) = settings(&mut cx, unread);
+        vcx.update(|window, _| {
+            window.set_a11y_forced(true);
+            window.refresh();
+        });
+        settle(vcx);
+        let nodes = tree(vcx);
+        let message = ryn_text::text!("core-file-unreadable", what = "apps");
+        assert_eq!(times_said(&nodes, &message), 1);
+        let none = ryn_text::text!("settings-reader-apps-no-reader-apps-yet-add");
+        assert_eq!(times_said(&nodes, none), 0);
+        let reset = bounds(vcx, "reset-reader-apps");
+        vcx.simulate_click(reset.center(), Modifiers::none());
+        settle(vcx);
+        assert_eq!(
+            view.read_with(vcx, |v, _| v.state.confirm.clone()),
+            Some(Confirm::ResetFile {
+                file: DamagedFile::ReaderApps
+            })
+        );
+    }
 }

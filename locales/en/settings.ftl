@@ -980,8 +980,10 @@ settings-state-materials-leave = { $system ->
    *[other] Their { $size } leave this computer. The 3D library asks again when it needs them.
 }
 # The button beside the message of a file of the app that does not parse: the settings or
-# the stored key of the server under the line "Network" (SettingsMacsDamaged.dc.html,
-# SettingsMacsKeyDamaged.dc.html), or access.json in the group "Command line"
+# the stored key of the server or the list of the paired devices under the line "Network"
+# (SettingsMacsDamaged.dc.html, SettingsMacsKeyDamaged.dc.html,
+# SettingsMacsDevicesDamaged.dc.html), the list of the reader apps in its group
+# (SettingsReaderAppsDamaged.dc.html), or access.json in the group "Command line"
 # (SettingsLibrariesCommandLineDamaged.dc.html). It opens an alert that says what goes.
 settings-reset = Reset…
 # The button of the alerts of "Reset…". The file goes aside, and the app starts again with a
@@ -999,6 +1001,13 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } makes a new key for this Mac. Each paired device then refuses this Mac: on each one, choose Forget and pair again. The reader apps stay. { -brand-name } keeps the old key under a new name.
    *[other] { -brand-name } makes a new key for this computer. Each paired device then refuses this computer: on each one, choose Forget and pair again. The reader apps stay. { -brand-name } keeps the old key under a new name.
 }
+# The alert of "Reset…" of the list of the paired devices (SettingsMacsResetDevices.dc.html).
+settings-state-reset-paired-devices-title = Reset the list of the paired devices?
+settings-state-reset-paired-devices = { -brand-name } forgets the paired devices: pair each one again. The settings of the server and the reader apps stay. { -brand-name } keeps the old file under a new name in the same folder.
+# The alert of "Reset…" of the list of the reader apps (SettingsReaderAppsReset.dc.html). Each
+# reader app gets a new user name and password when the user adds it again.
+settings-state-reset-reader-apps-title = Reset the list of the reader apps?
+settings-state-reset-reader-apps = { -brand-name } forgets the reader apps: add each one again, and use its new user name and password in the app. The paired devices stay. { -brand-name } keeps the old file under a new name in the same folder.
 # The alert of "Reset…" of access.json (SettingsLibrariesCommandLineReset.dc.html). The file
 # keeps the access to the folders and the e-readers that the user selected in the App Sandbox.
 settings-state-reset-folder-access-title = Reset the access to your folders?

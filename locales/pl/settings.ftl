@@ -619,6 +619,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } utworzy nowy klucz dla tego Maca. Każde sparowane urządzenie odrzuci wtedy tego Maca: na każdym z nich wybierz „Zapomnij” i sparuj je ponownie. Aplikacje do czytania pozostaną. { -brand-name } zachowa stary klucz pod nową nazwą.
    *[other] { -brand-name } utworzy nowy klucz dla tego komputera. Każde sparowane urządzenie odrzuci wtedy ten komputer: na każdym z nich wybierz „Zapomnij” i sparuj je ponownie. Aplikacje do czytania pozostaną. { -brand-name } zachowa stary klucz pod nową nazwą.
 }
+settings-state-reset-paired-devices-title = Zresetować listę sparowanych urządzeń?
+settings-state-reset-paired-devices = { -brand-name } zapomni sparowane urządzenia: sparuj każde z nich ponownie. Ustawienia serwera i aplikacje do czytania pozostaną. { -brand-name } zachowa stary plik pod nową nazwą w tym samym folderze.
+settings-state-reset-reader-apps-title = Zresetować listę aplikacji do czytania?
+settings-state-reset-reader-apps = { -brand-name } zapomni aplikacje do czytania: dodaj każdą z nich ponownie i użyj w niej nowej nazwy użytkownika i nowego hasła. Sparowane urządzenia pozostaną. { -brand-name } zachowa stary plik pod nową nazwą w tym samym folderze.
 settings-state-reset-folder-access-title = Zresetować dostęp do folderów?
 settings-state-reset-folder-access = { -brand-name } zapomni dozwolone foldery, biblioteki calibre i czytniki. Wybierz każdy z nich ponownie, gdy { -brand-name } o to poprosi. { -brand-name } zachowa stary plik pod nową nazwą w tym samym folderze.
 settings-state-delete-library-title = Usunąć bibliotekę „{ $name }”?

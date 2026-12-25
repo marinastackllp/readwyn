@@ -613,6 +613,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } 會為這台 Mac 建立新金鑰。之後，每台已配對的裝置都會拒絕這台 Mac：請在每台裝置上選擇「忘記」，然後重新配對。閱讀器應用程式會保留。{ -brand-name } 會以新名稱保留舊金鑰。
    *[other] { -brand-name } 會為這台電腦建立新金鑰。之後，每台已配對的裝置都會拒絕這台電腦：請在每台裝置上選擇「忘記」，然後重新配對。閱讀器應用程式會保留。{ -brand-name } 會以新名稱保留舊金鑰。
 }
+settings-state-reset-paired-devices-title = 要重設已配對的裝置清單嗎？
+settings-state-reset-paired-devices = { -brand-name } 會忘記已配對的裝置：請重新配對每台裝置。伺服器的設定和閱讀器應用程式會保留。{ -brand-name } 會以新名稱將舊檔案保留在同一個資料夾中。
+settings-state-reset-reader-apps-title = 要重設閱讀器應用程式清單嗎？
+settings-state-reset-reader-apps = { -brand-name } 會忘記閱讀器應用程式：請重新加入每個應用程式，並在應用程式中使用新的使用者名稱和密碼。已配對的裝置會保留。{ -brand-name } 會以新名稱將舊檔案保留在同一個資料夾中。
 settings-state-reset-folder-access-title = 要重設資料夾的存取權嗎？
 settings-state-reset-folder-access = { -brand-name } 會忘記你允許的資料夾、calibre 書庫和電子書閱讀器。{ -brand-name } 要求時，請重新選擇每一項。{ -brand-name } 會以新名稱將舊檔案保留在同一個資料夾中。
 settings-state-delete-library-title = 要刪除「{ $name }」嗎？

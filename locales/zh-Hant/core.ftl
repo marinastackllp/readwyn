@@ -210,6 +210,8 @@ core-file-unreadable = { -brand-name } 無法讀取{ $what ->
     [access] { " " }readwyn-cli 可使用的資料夾清單
     [tasks] { " " }{ -brand-name } 會繼續執行的工作清單
     [connection] 與另一台裝置連線的檔案
+    [devices] 已配對的裝置清單
+    [apps] 閱讀器應用程式清單
    *[other] 它的一個設定檔
 }。它可能是由較新版本的 { -brand-name } 寫入，也可能已損毀。{ -brand-name } 會保留它的原樣。
 core-reset-file-reads = { -brand-name } 現在可以讀取{ $what ->
@@ -217,6 +219,8 @@ core-reset-file-reads = { -brand-name } 現在可以讀取{ $what ->
     [access] { " " }readwyn-cli 可使用的資料夾清單
     [tasks] { " " }{ -brand-name } 會繼續執行的工作清單
     [connection] 與另一台裝置連線的檔案
+    [devices] 已配對的裝置清單
+    [apps] 閱讀器應用程式清單
    *[other] 這個檔案
 }，因此不會重設它。
 core-library-last = 無法刪除唯一的書庫。請先建立另一個書庫。

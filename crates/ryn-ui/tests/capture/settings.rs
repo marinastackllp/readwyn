@@ -301,7 +301,8 @@ pub(crate) fn settings_reader_apps(screen: &str) -> ReaderApps {
     );
     let sharing = screen != "reader-apps-off";
     let network_paused = screen == "settings-devices-paused";
-    let listening = sharing && !server_off && !network_paused;
+    let reader_apps_unread = matches!(screen, "reader-apps-damaged" | "reader-apps-reset");
+    let listening = sharing && !server_off && !network_paused && !reader_apps_unread;
     ReaderApps {
         sharing,
         server_enabled: !server_off,
@@ -321,8 +322,9 @@ pub(crate) fn settings_reader_apps(screen: &str) -> ReaderApps {
         } else {
             vec!["mac.home".into()]
         },
-        listen_error: None,
-        apps: if this_mac {
+        listen_error: reader_apps_unread
+            .then(|| ryn_text::text!("core-file-unreadable", what = "apps")),
+        apps: if this_mac || reader_apps_unread {
             Vec::new()
         } else {
             vec![
@@ -344,6 +346,8 @@ pub(crate) fn settings_reader_apps(screen: &str) -> ReaderApps {
             ]
         },
         network_paused,
+        unread: reader_apps_unread,
+        damaged: reader_apps_unread.then_some(DamagedFile::ReaderApps),
     }
 }
 
@@ -375,6 +379,16 @@ pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
         let mut status = settings_server("settings-devices")?;
         status.listen_error = Some(ryn_text::text!("server-key-unreadable").to_owned());
         status.damaged = Some(DamagedFile::ServerKey);
+        status.connected_macs = 0;
+        status.requests = 0;
+        return Some(status);
+    }
+    if devices_unread(screen) {
+        let mut status = settings_server("settings-devices")?;
+        status.listen_error = Some(ryn_text::text!("core-file-unreadable", what = "devices"));
+        status.damaged = Some(DamagedFile::PairedDevices);
+        status.devices_unread = true;
+        status.addresses.clear();
         status.connected_macs = 0;
         status.requests = 0;
         return Some(status);
@@ -438,10 +452,21 @@ pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
         command_host: None,
         network_paused: false,
         damaged: None,
+        devices_unread: false,
     })
 }
 
+fn devices_unread(screen: &str) -> bool {
+    matches!(
+        screen,
+        "settings-devices-unread" | "settings-devices-reset-devices"
+    )
+}
+
 pub(crate) fn settings_macs(screen: &str) -> Option<ConnectedMacs> {
+    if devices_unread(screen) {
+        return Some(ConnectedMacs::default());
+    }
     if matches!(
         screen,
         "settings-devices-damaged" | "settings-devices-reset"
@@ -558,6 +583,8 @@ pub(crate) fn settings_tab(screen: &str) -> Option<ryn_view::settings::state::Ta
         | "settings-devices-reset"
         | "settings-devices-key-damaged"
         | "settings-devices-reset-key"
+        | "settings-devices-unread"
+        | "settings-devices-reset-devices"
         | "settings-remote-read"
         | "settings-remote-guest"
         | "settings-remote-admin"
@@ -699,6 +726,18 @@ pub(crate) async fn open_settings(
             "settings-devices-reset-key" => view.ask(
                 Confirm::ResetFile {
                     file: DamagedFile::ServerKey,
+                },
+                cx,
+            ),
+            "settings-devices-reset-devices" => view.ask(
+                Confirm::ResetFile {
+                    file: DamagedFile::PairedDevices,
+                },
+                cx,
+            ),
+            "reader-apps-reset" => view.ask(
+                Confirm::ResetFile {
+                    file: DamagedFile::ReaderApps,
                 },
                 cx,
             ),

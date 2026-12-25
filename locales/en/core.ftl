@@ -321,6 +321,8 @@ core-file-unreadable = { -brand-name } can’t read { $what ->
     [access] the list of the folders that readwyn-cli can use
     [tasks] the list of the tasks that { -brand-name } continues
     [connection] the file of the connection to the other device
+    [devices] the list of the paired devices
+    [apps] the list of the reader apps
    *[other] a file of its settings
 }. A newer version of { -brand-name } may have written it, or it is damaged. { -brand-name } keeps it as it is.
 # The error of "Reset" of a file that the app can read again (another process changed it, or
@@ -330,6 +332,8 @@ core-reset-file-reads = { -brand-name } can read { $what ->
     [access] the list of the folders that readwyn-cli can use
     [tasks] the list of the tasks that { -brand-name } continues
     [connection] the file of the connection to the other device
+    [devices] the list of the paired devices
+    [apps] the list of the reader apps
    *[other] this file
 } now, so it doesn’t reset it.
 # The error of "Delete library" for the only library of the server. Settings › Libraries

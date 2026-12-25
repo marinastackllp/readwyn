@@ -42,5 +42,6 @@ The warning under the address names your network: anything on it can reach the c
 
 - The catalogue answers only under the address or the ".local" name of this computer. If the app reaches this computer by another name, for example one from your router, type it in "Other names" and press Return (Enter on Windows and Linux). Separate names with commas.
 - If Readwyn says "Only apps on this computer can reach the catalogue." ("this Mac" on a Mac), choose your network in "Network".
+- "Readwyn can’t read the list of the reader apps …" with **Reset…** under it: a newer version of Readwyn wrote the list, or the file is damaged. Install the newer version again, or click **Reset…** and add each reader app again. Your paired devices stay. Readwyn keeps the old file beside the new one, with ".damaged-" and the time at the end of its name.
 - Each row says when its app last connected, for example "Last connected today", or "Never connected".
 - A Linux home server without a screen cannot share with reader apps yet.

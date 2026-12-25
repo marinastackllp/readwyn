@@ -4195,6 +4195,46 @@
    "is_interactive": true,
    "page": "settings"
   },
+  "SettingsMacsDevicesDamaged.dc.html": {
+   "x": 0,
+   "y": 14326,
+   "w": 1280,
+   "h": 900,
+   "title": "Other devices · a list of the paired devices that does not parse",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsMacsResetDevices.dc.html": {
+   "x": 1360,
+   "y": 14326,
+   "w": 1280,
+   "h": 900,
+   "title": "Other devices · reset the list of the paired devices",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsReaderAppsDamaged.dc.html": {
+   "x": 2720,
+   "y": 14326,
+   "w": 1280,
+   "h": 1420,
+   "title": "Other devices · a list of the reader apps that does not parse",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsReaderAppsReset.dc.html": {
+   "x": 4080,
+   "y": 14326,
+   "w": 1280,
+   "h": 1420,
+   "title": "Other devices · reset the list of the reader apps",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
   "SettingsDevicesBackups.dc.html": {
    "x": 0,
    "y": 11866,

@@ -617,6 +617,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } crée une nouvelle clé pour ce Mac. Chaque appareil associé refuse alors ce Mac : sur chacun, choisissez « Oublier », puis associez-le de nouveau. Les apps de lecture restent. { -brand-name } garde l’ancienne clé sous un nouveau nom.
    *[other] { -brand-name } crée une nouvelle clé pour cet ordinateur. Chaque appareil associé refuse alors cet ordinateur : sur chacun, choisissez « Oublier », puis associez-le de nouveau. Les apps de lecture restent. { -brand-name } garde l’ancienne clé sous un nouveau nom.
 }
+settings-state-reset-paired-devices-title = Réinitialiser la liste des appareils associés ?
+settings-state-reset-paired-devices = { -brand-name } oublie les appareils associés : associez de nouveau chacun d’eux. Les réglages du serveur et les apps de lecture restent. { -brand-name } garde l’ancien fichier sous un nouveau nom dans le même dossier.
+settings-state-reset-reader-apps-title = Réinitialiser la liste des apps de lecture ?
+settings-state-reset-reader-apps = { -brand-name } oublie les apps de lecture : ajoutez de nouveau chacune d’elles et utilisez dans l’app son nouveau nom d’utilisateur et son nouveau mot de passe. Les appareils associés restent. { -brand-name } garde l’ancien fichier sous un nouveau nom dans le même dossier.
 settings-state-reset-folder-access-title = Réinitialiser l’accès à vos dossiers ?
 settings-state-reset-folder-access = { -brand-name } oublie les dossiers, les bibliothèques calibre et les liseuses que vous avez autorisés. Sélectionnez chacun d’eux de nouveau quand { -brand-name } le demande. { -brand-name } garde l’ancien fichier sous un nouveau nom dans le même dossier.
 settings-state-delete-library-title = Supprimer « { $name } » ?

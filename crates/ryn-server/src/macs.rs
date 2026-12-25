@@ -113,17 +113,27 @@ pub struct Macs {
     asks: u32,
     first_ask: Option<Timestamp>,
     closed: bool,
+    unread: Option<ApiError>,
 }
 
 impl Macs {
     pub fn load(path: &Path) -> ApiResult<Macs> {
         let file: MacsFile = match fs::read(path) {
             Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|e| ApiError::other(format!("{}: {e}", path.display())))?,
+                .map_err(|_| ryn_core::config::unreadable_file_error(path))?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => MacsFile::default(),
             Err(e) => return Err(ryn_api::fault::io_error(path, &e)),
         };
-        Ok(Macs {
+        Ok(Macs::of(path, file, None))
+    }
+
+    /// If the file does not read, the list is empty and refuses each change: see [`Macs::unread`].
+    pub fn open(path: &Path) -> Macs {
+        Macs::load(path).unwrap_or_else(|error| Macs::of(path, MacsFile::default(), Some(error)))
+    }
+
+    fn of(path: &Path, file: MacsFile, unread: Option<ApiError>) -> Macs {
+        Macs {
             path: path.to_owned(),
             file,
             code: None,
@@ -142,7 +152,33 @@ impl Macs {
             asks: 0,
             first_ask: None,
             closed: false,
-        })
+            unread,
+        }
+    }
+
+    pub fn unread(&self) -> Option<&ApiError> {
+        self.unread.as_ref()
+    }
+
+    pub fn read_again(&mut self) -> bool {
+        if self.unread.is_some() && !self.closed {
+            *self = Macs::open(&self.path.clone());
+        }
+        self.unread.is_none()
+    }
+
+    pub fn reset(&mut self, at: Timestamp) -> ApiResult<()> {
+        if self.closed {
+            return Err(ryn_core::libraries_closed());
+        }
+        let done = ryn_core::config::reset_unparsed_file(
+            &self.path,
+            |bytes| serde_json::from_slice::<MacsFile>(bytes).is_ok(),
+            b"{}",
+            at,
+        );
+        self.read_again();
+        done.map(|_| ())
     }
 
     /// The process that takes the libraries reads the file as it is now: a later write of this
@@ -155,7 +191,7 @@ impl Macs {
         if self.closed {
             return Err(ryn_core::libraries_closed());
         }
-        Ok(())
+        self.unread.clone().map_or(Ok(()), Err)
     }
 
     fn save(&self) -> ApiResult<()> {

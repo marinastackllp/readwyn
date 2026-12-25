@@ -143,22 +143,7 @@ impl SettingsWindow {
             body = body.child(ui::sm(t).text_color(c(t.colors.negative)).child(error));
         }
         if let Some(file) = parts.reset {
-            body = body.child(
-                div().flex().child(
-                    small_button(
-                        "reset-damaged-file",
-                        Kind::Danger,
-                        ryn_text::text!("settings-reset"),
-                    )
-                    .build(t)
-                    .debug_selector(|| "reset-damaged-file".into())
-                    .on_click(cx.listener(
-                        move |this, _: &ClickEvent, _, cx| {
-                            this.ask(Confirm::ResetFile { file }, cx)
-                        },
-                    )),
-                ),
-            );
+            body = body.child(self.reset_file_button(t, "reset-damaged-file", file, cx));
         }
         if let Some(warning) = parts.warning {
             body = body.child(network_warning(t, warning));
@@ -204,6 +189,23 @@ impl SettingsWindow {
             );
         }
         body
+    }
+
+    pub(super) fn reset_file_button(
+        &self,
+        t: &Theme,
+        id: &'static str,
+        file: ryn_api::DamagedFile,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        div().flex().child(
+            small_button(id, Kind::Danger, ryn_text::text!("settings-reset"))
+                .build(t)
+                .debug_selector(move || id.into())
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.ask(Confirm::ResetFile { file }, cx)
+                })),
+        )
     }
 
     fn server_switch(
@@ -992,7 +994,7 @@ impl SettingsWindow {
             );
         }
         if rows.is_empty() {
-            if status.enabled {
+            if status.enabled && !status.devices_unread {
                 body = body.child(
                     ui::sm(t)
                         .pt(px(6.))

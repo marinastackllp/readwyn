@@ -210,6 +210,8 @@ core-file-unreadable = { -brand-name }は{ $what ->
     [access] readwyn-cliが使用できるフォルダーのリスト
     [tasks] { -brand-name }が続行するタスクのリスト
     [connection] 相手のデバイスとの接続のファイル
+    [devices] ペアリング済みのデバイスのリスト
+    [apps] リーダーアプリのリスト
    *[other] 設定ファイルの1つ
 }を読み取れません。新しいバージョンの{ -brand-name }が書き込んだか、破損している可能性があります。{ -brand-name }はそのまま残します。
 core-reset-file-reads = { -brand-name }は{ $what ->
@@ -217,6 +219,8 @@ core-reset-file-reads = { -brand-name }は{ $what ->
     [access] readwyn-cliが使用できるフォルダーのリスト
     [tasks] { -brand-name }が続行するタスクのリスト
     [connection] 相手のデバイスとの接続のファイル
+    [devices] ペアリング済みのデバイスのリスト
+    [apps] リーダーアプリのリスト
    *[other] このファイル
 }を読み取れるようになったため、リセットしません。
 core-library-last = ライブラリが1つしかないため、削除できません。先に別のライブラリを作成してください。

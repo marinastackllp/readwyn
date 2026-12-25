@@ -617,6 +617,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } crea una nuova chiave per questo Mac. Poi ogni dispositivo abbinato rifiuta questo Mac: su ognuno, scegli Dimentica e abbinalo di nuovo. Le app di lettura restano. { -brand-name } conserva la vecchia chiave con un nuovo nome.
    *[other] { -brand-name } crea una nuova chiave per questo computer. Poi ogni dispositivo abbinato rifiuta questo computer: su ognuno, scegli Dimentica e abbinalo di nuovo. Le app di lettura restano. { -brand-name } conserva la vecchia chiave con un nuovo nome.
 }
+settings-state-reset-paired-devices-title = Vuoi reimpostare l’elenco dei dispositivi abbinati?
+settings-state-reset-paired-devices = { -brand-name } dimentica i dispositivi abbinati: abbinali di nuovo uno per uno. Le impostazioni del server e le app di lettura restano. { -brand-name } conserva il vecchio file con un nuovo nome nella stessa cartella.
+settings-state-reset-reader-apps-title = Vuoi reimpostare l’elenco delle app di lettura?
+settings-state-reset-reader-apps = { -brand-name } dimentica le app di lettura: aggiungile di nuovo una per una e usa in ogni app il nuovo nome utente e la nuova password. I dispositivi abbinati restano. { -brand-name } conserva il vecchio file con un nuovo nome nella stessa cartella.
 settings-state-reset-folder-access-title = Vuoi reimpostare l’accesso alle tue cartelle?
 settings-state-reset-folder-access = { -brand-name } dimentica le cartelle, le biblioteche di calibre e gli e-⁠reader che hai consentito. Selezionali di nuovo uno per uno quando { -brand-name } li chiede. { -brand-name } conserva il vecchio file con un nuovo nome nella stessa cartella.
 settings-state-delete-library-title = Vuoi eliminare “{ $name }”?

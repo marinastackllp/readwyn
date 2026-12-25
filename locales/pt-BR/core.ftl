@@ -220,6 +220,8 @@ core-file-unreadable = O { -brand-name } não consegue ler { $what ->
     [access] a lista das pastas que o readwyn-cli pode usar
     [tasks] a lista das tarefas que o { -brand-name } continua
     [connection] o arquivo da conexão com o outro dispositivo
+    [devices] a lista dos dispositivos pareados
+    [apps] a lista dos apps de leitura
    *[other] um arquivo dos ajustes do app
 }. Uma versão mais recente do { -brand-name } pode ter gravado esses dados, ou eles estão danificados. O { -brand-name } os mantém como estão.
 core-reset-file-reads = O { -brand-name } já consegue ler { $what ->
@@ -227,6 +229,8 @@ core-reset-file-reads = O { -brand-name } já consegue ler { $what ->
     [access] a lista das pastas que o readwyn-cli pode usar
     [tasks] a lista das tarefas que o { -brand-name } continua
     [connection] o arquivo da conexão com o outro dispositivo
+    [devices] a lista dos dispositivos pareados
+    [apps] a lista dos apps de leitura
    *[other] este arquivo
 }, por isso não faz a redefinição.
 core-library-last = Não é possível excluir a única biblioteca. Crie outra biblioteca primeiro.

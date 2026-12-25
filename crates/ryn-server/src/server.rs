@@ -638,6 +638,13 @@ mod session;
 mod uploads;
 mod wire_names;
 
+fn damaged_if_unparsed(
+    error: &ApiError,
+    file: ryn_api::DamagedFile,
+) -> Option<ryn_api::DamagedFile> {
+    (error.mark == Some(ryn_api::ErrorMark::FileDoesNotParse)).then_some(file)
+}
+
 fn forbidden(message: impl Into<String>) -> ApiError {
     ApiError::new(ErrorKind::Forbidden, message)
 }
@@ -753,8 +760,8 @@ impl Server {
             Err(_) => Vec::new(),
         };
         let kept: Vec<PathBuf> = handed.iter().map(|(_, folder)| folder.clone()).collect();
-        let macs = Macs::load(&app_support.join("macs.json"))?;
-        let reader_apps = ReaderAppStore::load(&app_support.join("reader-apps.json"))?;
+        let macs = Macs::open(&app_support.join("macs.json"));
+        let reader_apps = ReaderAppStore::open(&app_support.join("reader-apps.json"));
         core.ensure_a_library()?;
         core.continue_handed_jobs();
         let (config, config_error) = match ServerConfig::read(&app_support) {
@@ -968,11 +975,13 @@ impl Server {
         let mut shows = self.shows.lock().clone();
         let show = shows.pop_back();
         let mut macs = self.macs.lock();
+        let devices_unread = macs.unread().is_some();
         ServerStatus {
             enabled: config.enabled,
             running: true,
             name: self.name.clone(),
-            addresses: if self.shares_network(&config) && !self.network_paused() {
+            addresses: if self.shares_network(&config) && !self.network_paused() && !devices_unread
+            {
                 config::addresses(&config.listen, config.port, &networks)
             } else {
                 Vec::new()
@@ -991,6 +1000,7 @@ impl Server {
             command_host: self.command_host.then(std::process::id),
             network_paused: self.network_paused(),
             damaged,
+            devices_unread,
         }
     }
 
@@ -999,9 +1009,14 @@ impl Server {
             return (Some(error), None);
         }
         if let Some(error) = self.config_error.lock().clone() {
-            let damaged = (error.mark == Some(ryn_api::ErrorMark::FileDoesNotParse))
-                .then_some(ryn_api::DamagedFile::ServerSettings);
+            let damaged = damaged_if_unparsed(&error, ryn_api::DamagedFile::ServerSettings);
             return (Some(error.message), damaged);
+        }
+        if let Some(error) = self.macs.lock().unread() {
+            return (
+                Some(error.message.clone()),
+                damaged_if_unparsed(error, ryn_api::DamagedFile::PairedDevices),
+            );
         }
         match self.key_fault() {
             Some((message, damaged)) => (
@@ -1033,11 +1048,23 @@ impl Server {
         }
     }
 
-    pub fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {
+    pub fn reset_damaged_file(self: &Arc<Self>, file: ryn_api::DamagedFile) -> ApiResult<()> {
         match file {
             ryn_api::DamagedFile::ServerSettings => self.reset_settings(),
             ryn_api::DamagedFile::ServerKey => self.reset_key(),
             ryn_api::DamagedFile::FolderAccess => self.core.reset_damaged_file(file),
+            ryn_api::DamagedFile::PairedDevices => {
+                let done = self.macs.lock().reset(self.clock.now());
+                self.restart_protocol();
+                self.changed();
+                done
+            }
+            ryn_api::DamagedFile::ReaderApps => {
+                let done = self.reader_apps.lock().reset(self.clock.now());
+                self.restart_opds();
+                self.changed();
+                done
+            }
         }
     }
 
@@ -1239,6 +1266,9 @@ impl Server {
         }
         if self.network_paused() {
             return Err(ApiError::invalid(text!("server-sharing-paused")));
+        }
+        if let Some(error) = self.macs.lock().unread() {
+            return Err(error.clone());
         }
         if let Some(fault) = &self.identity_to_pair().fault {
             return Err(ApiError::other(fault.message.clone()));

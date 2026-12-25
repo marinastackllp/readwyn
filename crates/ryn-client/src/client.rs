@@ -2777,11 +2777,10 @@ impl ServerCalls for Client {
     fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {
         match file {
             ryn_api::DamagedFile::FolderAccess => self.local.reset_damaged_file(file),
-            ryn_api::DamagedFile::ServerSettings | ryn_api::DamagedFile::ServerKey => self
-                .server_call(|host| match host {
-                    Host::InProcess(server) => server.reset_damaged_file(file),
-                    Host::Socket(wired) => wired.reset_damaged_file(file),
-                }),
+            _ => self.server_call(|host| match host {
+                Host::InProcess(server) => server.reset_damaged_file(file),
+                Host::Socket(wired) => wired.reset_damaged_file(file),
+            }),
         }
     }
 

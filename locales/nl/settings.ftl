@@ -615,6 +615,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } maakt een nieuwe sleutel voor deze Mac. Elk gekoppeld apparaat weigert deze Mac dan: kies op elk apparaat ‘Vergeet’ en koppel opnieuw. De leesapps blijven. { -brand-name } bewaart de oude sleutel onder een nieuwe naam.
    *[other] { -brand-name } maakt een nieuwe sleutel voor deze computer. Elk gekoppeld apparaat weigert deze computer dan: kies op elk apparaat ‘Vergeet’ en koppel opnieuw. De leesapps blijven. { -brand-name } bewaart de oude sleutel onder een nieuwe naam.
 }
+settings-state-reset-paired-devices-title = De lijst met gekoppelde apparaten resetten?
+settings-state-reset-paired-devices = { -brand-name } vergeet de gekoppelde apparaten: koppel elk apparaat opnieuw. De instellingen van de server en de leesapps blijven. { -brand-name } bewaart het oude bestand onder een nieuwe naam in dezelfde map.
+settings-state-reset-reader-apps-title = De lijst met leesapps resetten?
+settings-state-reset-reader-apps = { -brand-name } vergeet de leesapps: voeg elke app opnieuw toe en gebruik in de app de nieuwe gebruikersnaam en het nieuwe wachtwoord. De gekoppelde apparaten blijven. { -brand-name } bewaart het oude bestand onder een nieuwe naam in dezelfde map.
 settings-state-reset-folder-access-title = De toegang tot je mappen resetten?
 settings-state-reset-folder-access = { -brand-name } vergeet de mappen, de calibre-bibliotheken en de e-⁠readers die je hebt toegestaan. Selecteer ze elk opnieuw als { -brand-name } erom vraagt. { -brand-name } bewaart het oude bestand onder een nieuwe naam in dezelfde map.
 settings-state-delete-library-title = ‘{ $name }’ verwijderen?

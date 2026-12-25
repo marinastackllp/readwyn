@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{ListenAddress, Network, Timestamp};
+use crate::{DamagedFile, ListenAddress, Network, Timestamp};
 
 pub const DEFAULT_OPDS_PORT: u16 = 7314;
 
@@ -30,6 +30,11 @@ pub struct ReaderApps {
     pub names: Vec<String>,
     #[serde(default)]
     pub network_paused: bool,
+    #[serde(default)]
+    pub unread: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::newer::known_or_none")]
+    pub damaged: Option<DamagedFile>,
 }
 
 impl ReaderApps {

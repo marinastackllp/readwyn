@@ -613,6 +613,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name }이 이 Mac의 새 키를 만듭니다. 그러면 페어링된 각 기기가 이 Mac을 거부합니다. 각 기기에서 “지우기”를 선택한 다음 다시 페어링하십시오. 리더 앱은 그대로 남습니다. { -brand-name }은 이전 키를 새 이름으로 보관합니다.
    *[other] { -brand-name }이 이 컴퓨터의 새 키를 만듭니다. 그러면 페어링된 각 기기가 이 컴퓨터를 거부합니다. 각 기기에서 “지우기”를 선택한 다음 다시 페어링하십시오. 리더 앱은 그대로 남습니다. { -brand-name }은 이전 키를 새 이름으로 보관합니다.
 }
+settings-state-reset-paired-devices-title = 페어링된 기기 목록을 재설정하겠습니까?
+settings-state-reset-paired-devices = { -brand-name }이 페어링된 기기를 모두 지웁니다. 각 기기를 다시 페어링하십시오. 서버 설정과 리더 앱은 그대로 남습니다. { -brand-name }은 이전 파일을 같은 폴더에 새 이름으로 보관합니다.
+settings-state-reset-reader-apps-title = 리더 앱 목록을 재설정하겠습니까?
+settings-state-reset-reader-apps = { -brand-name }이 리더 앱을 모두 지웁니다. 각 앱을 다시 추가하고 앱에서 새 사용자 이름과 암호를 사용하십시오. 페어링된 기기는 그대로 남습니다. { -brand-name }은 이전 파일을 같은 폴더에 새 이름으로 보관합니다.
 settings-state-reset-folder-access-title = 폴더 접근 권한을 재설정하겠습니까?
 settings-state-reset-folder-access = 허용한 폴더, calibre 서재, 전자책 리더기의 접근 권한을 { -brand-name }이 모두 지웁니다. { -brand-name }이 요청하면 각 항목을 다시 선택하십시오. { -brand-name }은 이전 파일을 같은 폴더에 새 이름으로 보관합니다.
 settings-state-delete-library-title = “{ $name }”을(를) 삭제하겠습니까?

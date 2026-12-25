@@ -220,6 +220,8 @@ core-file-unreadable = { -brand-name } non riesce a leggere { $what ->
     [access] l’elenco delle cartelle che readwyn-cli può usare
     [tasks] l’elenco delle attività che { -brand-name } riprende
     [connection] il file della connessione all’altro dispositivo
+    [devices] l’elenco dei dispositivi abbinati
+    [apps] l’elenco delle app di lettura
    *[other] un file delle sue impostazioni
 }. Il file potrebbe essere stato scritto da una versione più recente di { -brand-name }, oppure è danneggiato. { -brand-name } conserva il file così com’è.
 core-reset-file-reads = Ora { -brand-name } riesce a leggere { $what ->
@@ -227,6 +229,8 @@ core-reset-file-reads = Ora { -brand-name } riesce a leggere { $what ->
     [access] l’elenco delle cartelle che readwyn-cli può usare
     [tasks] l’elenco delle attività che { -brand-name } riprende
     [connection] il file della connessione all’altro dispositivo
+    [devices] l’elenco dei dispositivi abbinati
+    [apps] l’elenco delle app di lettura
    *[other] questo file
 }, quindi non c’è niente da reimpostare.
 core-library-last = Impossibile eliminare l’unica biblioteca. Prima crea un’altra biblioteca.

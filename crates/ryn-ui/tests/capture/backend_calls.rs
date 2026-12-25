@@ -99,6 +99,7 @@ impl ryn_api::PartialBackend for DesignBackend {
             command_host: None,
             network_paused: false,
             damaged: None,
+            devices_unread: false,
         })
     }
 

@@ -613,6 +613,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name }はこのMacの新しいキーを作成します。その後、ペアリング済みの各デバイスはこのMacを拒否します。各デバイスで「登録を解除」を選んで、もう一度ペアリングしてください。リーダーアプリはそのまま残ります。{ -brand-name }は古いキーを新しい名前で残します。
    *[other] { -brand-name }はこのコンピューターの新しいキーを作成します。その後、ペアリング済みの各デバイスはこのコンピューターを拒否します。各デバイスで「登録を解除」を選んで、もう一度ペアリングしてください。リーダーアプリはそのまま残ります。{ -brand-name }は古いキーを新しい名前で残します。
 }
+settings-state-reset-paired-devices-title = ペアリング済みのデバイスのリストをリセットしますか？
+settings-state-reset-paired-devices = { -brand-name }はペアリング済みのデバイスの登録をすべて解除します。各デバイスをもう一度ペアリングしてください。サーバーの設定とリーダーアプリはそのまま残ります。{ -brand-name }は古いファイルを新しい名前で同じフォルダーに残します。
+settings-state-reset-reader-apps-title = リーダーアプリのリストをリセットしますか？
+settings-state-reset-reader-apps = { -brand-name }はリーダーアプリの登録をすべて解除します。各アプリをもう一度追加し、新しいユーザー名とパスワードをアプリで使用してください。ペアリング済みのデバイスはそのまま残ります。{ -brand-name }は古いファイルを新しい名前で同じフォルダーに残します。
 settings-state-reset-folder-access-title = フォルダーへのアクセスをリセットしますか？
 settings-state-reset-folder-access = { -brand-name }は、許可したフォルダー、calibreライブラリ、電子書籍リーダーへのアクセスをすべて解除します。{ -brand-name }が求めたときに、それぞれをもう一度選択してください。{ -brand-name }は古いファイルを新しい名前で同じフォルダーに残します。
 settings-state-delete-library-title = 「{ $name }」を削除しますか？

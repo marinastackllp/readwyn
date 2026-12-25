@@ -210,6 +210,8 @@ core-file-unreadable = { -brand-name }이 { $what ->
     [access] readwyn-cli가 사용할 수 있는 폴더 목록을
     [tasks] { -brand-name }이 이어서 하는 작업 목록을
     [connection] 상대 기기와의 연결 파일을
+    [devices] 페어링된 기기 목록을
+    [apps] 리더 앱 목록을
    *[other] 설정 파일을
 } 읽을 수 없습니다. 더 새로운 버전의 { -brand-name }이 기록했거나 손상되었을 수 있습니다. { -brand-name }은 이 파일을 그대로 둡니다.
 core-reset-file-reads = { -brand-name }이 이제 { $what ->
@@ -217,6 +219,8 @@ core-reset-file-reads = { -brand-name }이 이제 { $what ->
     [access] readwyn-cli가 사용할 수 있는 폴더 목록을
     [tasks] { -brand-name }이 이어서 하는 작업 목록을
     [connection] 상대 기기와의 연결 파일을
+    [devices] 페어링된 기기 목록을
+    [apps] 리더 앱 목록을
    *[other] 이 파일을
 } 읽을 수 있으므로 재설정하지 않습니다.
 core-library-last = 하나뿐인 서재는 삭제할 수 없습니다. 먼저 다른 서재를 생성하십시오.

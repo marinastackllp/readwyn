@@ -615,6 +615,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } makes a new key for this Mac. Each paired device then refuses this Mac: on each one, choose Forget and pair again. The reader apps stay. { -brand-name } keeps the old key under a new name.
    *[other] { -brand-name } makes a new key for this computer. Each paired device then refuses this computer: on each one, choose Forget and pair again. The reader apps stay. { -brand-name } keeps the old key under a new name.
 }
+settings-state-reset-paired-devices-title = Reset the list of the paired devices?
+settings-state-reset-paired-devices = { -brand-name } forgets the paired devices: pair each one again. The settings of the server and the reader apps stay. { -brand-name } keeps the old file under a new name in the same folder.
+settings-state-reset-reader-apps-title = Reset the list of the reader apps?
+settings-state-reset-reader-apps = { -brand-name } forgets the reader apps: add each one again, and use its new user name and password in the app. The paired devices stay. { -brand-name } keeps the old file under a new name in the same folder.
 settings-state-reset-folder-access-title = Reset the access to your folders?
 settings-state-reset-folder-access = { -brand-name } forgets the folders, the calibre libraries, and the e-readers that you allowed. Select each one again when { -brand-name } asks for it. { -brand-name } keeps the old file under a new name in the same folder.
 settings-state-delete-library-title = Delete “{ $name }”?

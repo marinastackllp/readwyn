@@ -11,6 +11,7 @@ impl Server {
             || !config.opds
             || !self.holds_libraries()
             || self.network_paused()
+            || self.reader_apps.lock().unread().is_some()
         {
             *self.opds_error.lock() = None;
             return;
@@ -128,6 +129,8 @@ impl Server {
         } else {
             Vec::new()
         };
+        let store = self.reader_apps.lock();
+        let unread = store.unread();
         ryn_api::ReaderApps {
             sharing: config.opds,
             server_enabled: config.enabled,
@@ -138,10 +141,15 @@ impl Server {
             },
             listen: config.listen,
             port: config.opds_port,
-            listen_error: self.opds_error.lock().clone(),
-            apps: self.reader_apps.lock().list(),
+            listen_error: unread
+                .map(|error| error.message.clone())
+                .or_else(|| self.opds_error.lock().clone()),
+            apps: store.list(),
             names: config.opds_names,
             network_paused: self.network_paused(),
+            unread: unread.is_some(),
+            damaged: unread
+                .and_then(|error| damaged_if_unparsed(error, ryn_api::DamagedFile::ReaderApps)),
         }
     }
 
