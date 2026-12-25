@@ -1150,22 +1150,35 @@ pub fn left_out(preview: &SyncPreview) -> Vec<(String, String)> {
                     "sync-left-out-shelf",
                     shelf = row.text.as_deref().unwrap_or_default()
                 ),
+                LeftOutKind::AllHighlights => {
+                    ryn_text::text!("sync-left-out-all-highlights").to_owned()
+                }
+                LeftOutKind::AllRatings => ryn_text::text!("sync-left-out-all-ratings").to_owned(),
+                LeftOutKind::AllReading => ryn_text::text!("sync-left-out-all-reading").to_owned(),
+                LeftOutKind::AllCollections => {
+                    ryn_text::text!("sync-left-out-all-collections").to_owned()
+                }
+                LeftOutKind::AllWords => ryn_text::text!("sync-left-out-all-words").to_owned(),
             };
             (label, row.reason.clone())
         })
         .collect()
 }
 
-/// A row without a book names what the sync never covers, but not if it has a `device_path`: that
-/// file can be of a book of the library (its name is too long for a copy of the device).
+/// A row without a book names what the sync never covers, but not if it is of a whole part of the
+/// device, or has a `device_path`: that file can be of a book of the library (its name is too long
+/// for a copy of the device).
 pub fn sides_agree(preview: &SyncPreview) -> bool {
     preview.rows.is_empty()
         && preview.placed_highlights == 0
         && preview.notes.is_empty()
-        && preview
-            .left_out_rows
-            .iter()
-            .all(|row| row.book.is_none() && row.device_path.is_none())
+        && preview.left_out_rows.iter().all(|row| {
+            let of_one = matches!(
+                row.kind,
+                LeftOutKind::Word | LeftOutKind::Book | LeftOutKind::Highlight | LeftOutKind::Shelf
+            );
+            of_one && row.book.is_none() && row.device_path.is_none()
+        })
 }
 
 pub fn applied_message(

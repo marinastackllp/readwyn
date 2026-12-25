@@ -789,7 +789,7 @@ fn a_book_of_the_review_counts_its_changes() {
 }
 
 #[test]
-fn left_out_names_the_word_the_book_or_the_highlight() {
+fn left_out_names_the_word_the_book_the_highlight_or_the_part() {
     let preview = SyncPreview {
         id: 1,
         direction: SyncDirection::ToDevice,
@@ -822,6 +822,14 @@ fn left_out_names_the_word_the_book_or_the_highlight() {
                 text: Some("perfunctory".into()),
                 reason: "Its book, “Klara and the Sun”, is not on the device.".into(),
             },
+            LeftOutRow {
+                kind: LeftOutKind::AllReading,
+                device_path: None,
+                book: None,
+                book_title: String::new(),
+                text: None,
+                reason: "The reading progress on the device cannot be changed safely.".into(),
+            },
         ],
         unread_highlights: Vec::new(),
         placed_highlights: 0,
@@ -833,7 +841,8 @@ fn left_out_names_the_word_the_book_or_the_highlight() {
         [
             "Silas Marner",
             "Highlight · Piranesi",
-            "Word · “perfunctory”"
+            "Word · “perfunctory”",
+            "Reading progress"
         ]
     );
 }

@@ -419,6 +419,14 @@ sync-ticked-of = { $on } of { $all ->
 sync-left-out-word = Word · “{ $word }”
 sync-left-out-highlight = Highlight · { $title }
 sync-left-out-shelf = Shelf · “{ $shelf }”
+# The same group: the sync leaves out this whole part of the device
+# (SyncReviewNoneLeftOut.dc.html). The reason beside it is core-sync-highlights-left-out,
+# core-sync-highlights-not-written, or the one of another part.
+sync-left-out-all-highlights = Highlights
+sync-left-out-all-ratings = Ratings
+sync-left-out-all-reading = Reading progress
+sync-left-out-all-collections = Collections
+sync-left-out-all-words = My Words
 # The toast after a sync: "Applied 7 changes to Kobo Clara 2E. The device database is
 # backed up."
 sync-applied-from = Applied { $changes } from { $device }.

@@ -272,6 +272,11 @@ pub enum LeftOutKind {
     Book,
     Highlight,
     Shelf,
+    AllHighlights,
+    AllRatings,
+    AllReading,
+    AllCollections,
+    AllWords,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
