@@ -485,8 +485,8 @@ fn an_answer_landed_of_another_detector_needs_no_test() {
 #[test]
 fn an_answer_landed_with_a_commit_that_the_run_of_the_last_find_held_is_refused() {
     let (_dir, store) = store();
-    let id = "owner-toast-covers-add-to-shelf-any";
-    escalated(&store, id, "owner", "");
+    let id = "journeys-linux-read-continue";
+    escalated(&store, id, "journeys", "");
     let held = Stub {
         held: true,
         test: true,
@@ -502,6 +502,24 @@ fn an_answer_landed_with_a_commit_that_the_run_of_the_last_find_held_is_refused(
         "{refused}"
     );
     assert_eq!(store.need(id).expect("get").state, State::Escalated);
+}
+
+#[test]
+fn an_answer_landed_of_a_finding_of_the_owner_takes_a_fix_older_than_the_find() {
+    let (_dir, store) = store();
+    let id = "owner-toast-covers-add-to-shelf-any";
+    escalated(&store, id, "owner", "");
+    let held = |test| Stub { held: true, test };
+    let landed = Decision::Landed("cc9637a70".into());
+    let refused = store
+        .answer(id, &landed, "x", NOW, &held(false))
+        .expect_err("no test");
+    assert!(refused.contains("needs a test"), "{refused}");
+    let finding = store
+        .answer(id, &landed, "x", NOW, &held(true))
+        .expect("the fix of an older build");
+    assert_eq!(finding.state, State::Landed);
+    assert_eq!(finding.landing.as_deref(), Some(FULL));
 }
 
 fn noisy(step: &str, seconds: u32, tmp: &str) -> Vec<String> {

@@ -688,7 +688,8 @@ pub fn holds_landing(repo: &Path, landing: &str, main: &str) -> bool {
 fn fix_of(finding: &Finding, commit: &str, repo: &dyn Repo) -> Result<String, String> {
     let id = &finding.id;
     let full = repo.on_main(commit)?;
-    if repo.holds(&finding.main, &full) {
+    let looked_for = !NO_RERUN.contains(&finding.detector.as_str());
+    if looked_for && repo.holds(&finding.main, &full) {
         return Err(format!(
             "{commit} cannot be the fix of {id}: the run of its last find on {} held {commit} \
              already, and found the fault",
