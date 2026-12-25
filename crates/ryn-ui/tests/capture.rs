@@ -239,7 +239,7 @@ impl Request {
             _ => (screen, false),
         };
         let (screen, quit) = match screen.strip_suffix("-quit") {
-            Some("import-progress") => ("import-progress".to_owned(), true),
+            Some(base @ ("import-progress" | "book-highlights")) => (base.to_owned(), true),
             _ => (screen, false),
         };
         let mut larger = ryn_api::LargerText::Off;
@@ -1058,6 +1058,11 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
             .update(cx, |view, window, cx| {
                 if let Some(status) = view.state.server.status.as_mut() {
                     status.background = false;
+                }
+                if screen == "book-highlights" {
+                    view.edit_annotation(1, window, cx);
+                    let editor = view.annotation_editor(1).unwrap();
+                    editor.update(cx, |input, cx| input.set_text("Start here.", cx));
                 }
                 assert!(!view.close_may_go_on(window, cx), "the quit did not ask");
             })
