@@ -118,11 +118,6 @@ impl Notes {
         taken: &[Kept],
         mut before: HashMap<Field, Option<String>>,
     ) {
-        for text in &texts.notes.kept {
-            if let Some(joined) = self.joined.get_mut(&text.place().1) {
-                joined.see(text.page, &text.seen);
-            }
-        }
         for text in taken {
             let place = text.place();
             let is_newer = |number| number > texts.listed;
@@ -143,14 +138,21 @@ impl Notes {
 
 impl UnsavedNotes {
     /// `add_open` gives the texts of the open fields to a copy of the list. A check can change the list
-    /// meanwhile, so nothing else of the copy goes back.
+    /// meanwhile, so no old state of the copy goes back.
     pub fn typed_texts(&self, add_open: impl FnOnce(&Self) -> Vec<ReviewSave>) -> TypedTexts {
         let list = self.notes.lock().clone();
         let listed = list.serial;
         let copy = self.with_list(list);
         let reviews = add_open(&copy);
         let notes = copy.notes.lock().clone();
-        self.notes.lock().typed = notes.waiting();
+        let mut list = self.notes.lock();
+        list.typed = notes.waiting();
+        // The user of an open field can have seen the whole note that the list has now.
+        for text in notes.kept.iter().filter(|text| text.number > listed) {
+            if let Some(joined) = list.joined.get_mut(&text.place().1) {
+                joined.see(text.page, &text.seen);
+            }
+        }
         TypedTexts {
             notes,
             reviews,

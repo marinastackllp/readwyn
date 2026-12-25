@@ -851,6 +851,28 @@ fn a_look_at_the_fields_keeps_what_a_check_recorded_meanwhile() {
     }
 }
 
+#[test]
+fn a_look_does_not_say_that_the_user_saw_a_text_that_a_check_stored_meanwhile() {
+    for (page, other) in PAGES {
+        let library = OneNote::new("newer");
+        let unsaved = UnsavedNotes::default();
+        library.check(&unsaved, &[(other, "typed")]);
+        let open = |texts: &UnsavedNotes, page, text| {
+            let _ = save_over(texts, page, "newer\n\ntyped", text);
+            Vec::new()
+        };
+        let checked = unsaved.typed_texts(|texts| open(texts, other, "later"));
+        unsaved.typed_texts(|texts| {
+            unsaved.check_at_end(&library, checked);
+            open(texts, page, "more")
+        });
+        assert_eq!(library.note().as_deref(), Some("later"));
+        let store = save_over(&unsaved, page, "newer\n\ntyped", "more");
+        store.run(&library).unwrap();
+        assert_eq!(library.note().as_deref(), Some("later\n\nmore"), "{page:?}");
+    }
+}
+
 /// The library `away` answers no call, and the one of `target` refuses each read.
 #[derive(Default)]
 struct Away {
@@ -961,4 +983,29 @@ fn the_second_end_of_a_quit_keeps_a_text_on_the_disk_whose_write_was_slow() {
     });
     assert_eq!(unsaved.stop_at_end(&library), []);
     assert!(texts(&library.disk.notes.lock()).contains(&Some("two")));
+}
+
+/// The page typed "second" over "first", and the library refused it. The other page then put "first"
+/// back. A quit that no place helps, and "Cancel", come between.
+#[test]
+fn a_refused_quit_does_not_undo_a_later_save_of_the_other_page() {
+    for (page, other) in PAGES {
+        let library = OneNote::new("old");
+        let unsaved = UnsavedNotes::default();
+        library.check(&unsaved, &[(other, "first")]);
+        let refused = save_over(&unsaved, page, "first", "second");
+        let _ = refused.run(&Away::default());
+        for (opened, text) in [("first", "x"), ("x", "first")] {
+            save_over(&unsaved, other, opened, text)
+                .run(&library)
+                .unwrap();
+        }
+        let typed = unsaved.typed_texts(|_| Vec::new());
+        let checked = unsaved.check_at_end(&Away::default(), typed);
+        assert_eq!(checked.lost(&checked.asked).unwrap().len(), 1);
+        library.check(&unsaved, &[]);
+        let note = library.note().unwrap();
+        let has_both = note.contains("first") && note.contains("second");
+        assert!(has_both, "{page:?}: {note:?}");
+    }
 }
