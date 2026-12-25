@@ -1114,6 +1114,15 @@ impl NotebookCalls for Wired {
         })
     }
 
+    fn highlight_to_delete(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        shown: &Annotation,
+    ) -> ApiResult<Option<Annotation>> {
+        Ok(self.book(library, book)?.into_highlight(&shown.id))
+    }
+
     fn delete_highlight(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
         self.call(Call::DeleteHighlight {
             library: library.clone(),

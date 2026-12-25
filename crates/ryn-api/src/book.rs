@@ -397,6 +397,10 @@ impl BookDetail {
         self
     }
 
+    pub fn into_highlight(self, id: &str) -> Option<Annotation> {
+        self.annotations.into_iter().find(|a| a.id == id)
+    }
+
     pub fn is_comic(&self) -> bool {
         comic_direction(self).is_some()
     }

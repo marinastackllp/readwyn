@@ -1,6 +1,6 @@
 use ryn_view::book::dialog::moved_index;
 use ryn_view::book::{
-    BookChange, BookTarget, DetailLoaded, FieldChangeApplied, FieldChangeRequest,
+    BookChange, BookTarget, DetailLoaded, FieldChangeApplied, FieldChangeRequest, UndoDelete,
 };
 
 use crate::window::prelude::*;
@@ -379,17 +379,15 @@ impl LibraryWindow {
     }
 
     pub fn delete_annotation(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some((target, annotation)) = self.begin_delete_annotation(index) else {
+        let Some(shown) = self.shown_highlight(index) else {
             return;
         };
-        let id = annotation.id.clone();
-        let restore = target.clone();
         self.call(
             Some(ryn_text::text!("book-deleting-highlight")),
             cx,
-            move |backend| ryn_view::book::actions::delete_annotation(backend, &target, &id),
-            move |view, (), cx| {
-                view.annotation_deleted(restore, annotation, cx);
+            move |backend| ryn_view::book::actions::delete_shown_highlight(backend, shown),
+            move |view, undo, cx| {
+                view.annotation_deleted(undo.target, undo.annotation, cx);
                 view.reload_annotations(cx)
             },
         );
@@ -403,18 +401,16 @@ impl LibraryWindow {
     ) {
         let refocus = self.desk.focused_highlight == Some(index);
         let next = self.highlight_beside(index);
-        let Some((target, annotation)) = self.begin_delete_annotation(index) else {
+        let Some(shown) = self.shown_highlight(index) else {
             return;
         };
-        let id = annotation.id.clone();
-        let restore = target.clone();
         self.call_in(
             Some(ryn_text::text!("book-deleting-highlight")),
             window,
             cx,
-            move |backend| ryn_view::book::actions::delete_annotation(backend, &target, &id),
-            move |view, (), window, cx| {
-                view.annotation_deleted(restore, annotation, cx);
+            move |backend| ryn_view::book::actions::delete_shown_highlight(backend, shown),
+            move |view, undo, window, cx| {
+                view.annotation_deleted(undo.target, undo.annotation, cx);
                 if refocus {
                     view.reload_annotations_then_focus(next, window, cx);
                 } else {
@@ -424,10 +420,11 @@ impl LibraryWindow {
         );
     }
 
-    fn begin_delete_annotation(&self, index: usize) -> Option<(BookTarget, Annotation)> {
-        let target = self.state.highlight_target()?;
-        let annotation = self.state.book.dialog_annotation(index).cloned()?;
-        Some((target, annotation))
+    fn shown_highlight(&self, index: usize) -> Option<UndoDelete> {
+        Some(UndoDelete {
+            target: self.state.highlight_target()?,
+            annotation: self.state.book.dialog_annotation(index).cloned()?,
+        })
     }
 
     pub(crate) fn annotation_deleted(

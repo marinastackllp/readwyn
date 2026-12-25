@@ -690,6 +690,66 @@ fn the_undo_of_a_delete_shows_while_add_books_runs() {
     assert!(toast(vcx).starts_with("No books added."), "{}", toast(vcx));
 }
 
+fn deleted_on_an_old_page(
+    screen: Screen,
+    change: fn(&mut BookDetail),
+) -> (String, Vec<Annotation>) {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(vec![anchored("tea", 5, 19, HighlightColor::Pink)]);
+    let details = backend.details.clone();
+    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    go_to_highlights(&view, vcx, screen);
+    change(&mut details.lock().unwrap()[0]);
+    update(&view, vcx, |v, window, cx| {
+        v.delete_annotation_in(0, window, cx)
+    });
+    assert!(details.lock().unwrap()[0].annotations.is_empty());
+    let said = view.read_with(vcx, |v, _| v.state.notices.message.clone());
+    click_on(vcx, "undo-delete");
+    let stored = details.lock().unwrap()[0].annotations.clone();
+    (said.unwrap_or_default(), stored)
+}
+
+#[test]
+fn the_undo_of_a_delete_brings_back_the_note_of_another_computer() {
+    for screen in [Screen::Notebook, Screen::Book] {
+        let (said, stored) = deleted_on_an_old_page(screen, |detail| {
+            detail.annotations[0].note = Some("Written on the iMac".into());
+            detail.annotations[0].color = HighlightColor::Green;
+        });
+        let mut newer = anchored("tea", 5, 19, HighlightColor::Green);
+        newer.note = Some("Written on the iMac".into());
+        assert_eq!(stored, vec![newer], "{screen:?}");
+        assert_eq!(said, "Highlight and its note deleted.", "{screen:?}");
+    }
+}
+
+#[test]
+fn a_highlight_that_another_computer_deleted_first_keeps_its_undo() {
+    for screen in [Screen::Notebook, Screen::Book] {
+        let (said, stored) = deleted_on_an_old_page(screen, |detail| detail.annotations.clear());
+        assert_eq!(said, "Highlight deleted.", "{screen:?}");
+        let shown = anchored("tea", 5, 19, HighlightColor::Pink);
+        assert_eq!(stored, vec![shown], "{screen:?}");
+    }
+}
+
+#[test]
+fn a_book_that_does_not_read_loses_no_highlight() {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two_highlights());
+    let (details, fails) = (backend.details.clone(), backend.book_fails.clone());
+    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+    go_to_highlights(&view, vcx, Screen::Book);
+    *fails.lock().unwrap() = true;
+    update(&view, vcx, |v, window, cx| {
+        v.delete_annotation_in(0, window, cx)
+    });
+    assert_eq!(details.lock().unwrap()[0].annotations, two_highlights());
+    view.read_with(vcx, |v, _| assert!(v.state.notices.is_error));
+}
+
 #[test]
 fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
     for screen in [Screen::Notebook, Screen::Book] {
