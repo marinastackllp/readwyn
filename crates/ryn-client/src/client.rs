@@ -229,6 +229,18 @@ fn save_error(path: &Path, error: &std::io::Error) -> ApiError {
     ryn_api::fault::io_error(path, error)
 }
 
+fn keep_shown_fields(stored: &mut Annotation, shown: &Annotation, waiting: &Queued) {
+    if let Queued::Update { id, change, .. } = waiting
+        && *id == stored.id
+    {
+        let fields = HighlightChange {
+            note: change.note.as_ref().map(|_| shown.note.clone()),
+            color: change.color.map(|_| shown.color),
+        };
+        ryn_api::queue::apply_change(stored, &fields);
+    }
+}
+
 fn row_reading_changed(kept: &BookRow, row: &BookRow) -> bool {
     kept.percent_read != row.percent_read
         || kept.last_read != row.last_read
@@ -2410,6 +2422,32 @@ impl NotebookCalls for Client {
             |b| b.update_highlight(library, book, id, change),
             || self.offline.queue_update(library, book, id, change),
         )
+    }
+
+    fn highlight_to_delete(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        shown: &Annotation,
+    ) -> ApiResult<Option<Annotation>> {
+        let waiting = match self.after_queue() {
+            Ok(()) => Vec::new(),
+            Err(error) if error.kind == ErrorKind::Network => return Ok(Some(shown.clone())),
+            Err(_) => match self.offline.read_waiting() {
+                Ok(waiting) => waiting,
+                Err(_) => return Ok(Some(shown.clone())),
+            },
+        };
+        let mut stored = match self.lib(|b| b.book(library, book)) {
+            Err(error) if error.kind == ErrorKind::Network => return Ok(Some(shown.clone())),
+            detail => detail?.into_highlight(&shown.id),
+        };
+        if let Some(stored) = &mut stored {
+            for change in waiting.iter().filter(|c| c.book() == (library, book)) {
+                keep_shown_fields(stored, shown, change);
+            }
+        }
+        Ok(stored)
     }
 
     fn delete_highlight(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {

@@ -763,7 +763,7 @@ impl Offline {
     }
 
     /// Without the sent changes that a flush did not remove from the queue yet.
-    fn read_waiting(&self) -> ApiResult<Vec<Queued>> {
+    pub fn read_waiting(&self) -> ApiResult<Vec<Queued>> {
         let (Some(file), Some(sent_file)) = (self.queue_file(), self.sent_file()) else {
             return Ok(Vec::new());
         };
