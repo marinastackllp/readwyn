@@ -327,6 +327,7 @@ book-no-highlights = Noch keine Markierungen. Markiere Text in der Leseansicht o
 book-copy-all = Alle kopieren
 book-open-in-notebook = Im Notizbuch öffnen
 book-highlight-one-keys = { $highlight }. Die Eingabetaste führt zu ihren Aktionen.
+book-no-chapter = Kapitel unbekannt
 book-not-in-copy = In dieser Kopie nicht gefunden
 book-unplaced-from = Von { $source }
 book-editing-note = Notiz wird bearbeitet

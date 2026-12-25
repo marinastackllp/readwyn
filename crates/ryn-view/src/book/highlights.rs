@@ -16,7 +16,7 @@ use crate::state::ViewState;
 pub struct PlacedHighlight {
     /// The index in the list that the front end gave.
     pub index: usize,
-    /// Only the first highlight of each chapter has it.
+    /// Only the first highlight of each group has it.
     pub chapter: Option<String>,
 }
 
@@ -128,12 +128,17 @@ pub fn highlight_sections<'a>(
         ..HighlightSections::default()
     };
     let mut last_chapter: Option<String> = None;
+    let mut no_chapter = Vec::new();
     for (index, annotation) in searched {
         if sections.color.is_some() && !notebook.notebook_shows(annotation) {
             continue;
         }
         if annotation.is_unplaced() {
             sections.unplaced.push(index);
+            continue;
+        }
+        if annotation.has_no_known_chapter() {
+            no_chapter.push(index);
             continue;
         }
         let chapter =
@@ -145,6 +150,13 @@ pub fn highlight_sections<'a>(
             };
         sections.placed.push(PlacedHighlight { index, chapter });
     }
+    let group = no_chapter.into_iter().enumerate();
+    sections
+        .placed
+        .extend(group.map(|(at, index)| PlacedHighlight {
+            index,
+            chapter: (at == 0).then(|| ryn_text::text!("book-no-chapter").to_owned()),
+        }));
     sections
 }
 

@@ -331,6 +331,7 @@ book-no-highlights = Ancora nessuna evidenziazione. Evidenzia nel lettore o sinc
 book-copy-all = Copia tutto
 book-open-in-notebook = Apri nel Quaderno
 book-highlight-one-keys = { $highlight }. A capo porta alle sue azioni.
+book-no-chapter = Capitolo sconosciuto
 book-not-in-copy = Non trovate in questa copia
 book-unplaced-from = Da { $source }
 book-editing-note = Modifica della nota

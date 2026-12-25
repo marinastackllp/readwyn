@@ -33,6 +33,7 @@ The tab "Highlights" of the book's page shows the highlights of that book, with 
 ## Highlights from a Kobo or a Kindle
 
 - After a sync, the highlights and notes of your Kobo or your Kindle show in the Notebook with the others. A highlight from a Kindle comes in yellow.
+- A highlight whose chapter Readwyn does not know shows after the last chapter, under "Chapter not known".
 - A highlight that the copy in your library does not have (another edition) shows last, under "Not found in this copy", with the device that it came from. It has no page, no context, and no "Show in book". It stays in the Notebook and on the device.
 
 ## What to know

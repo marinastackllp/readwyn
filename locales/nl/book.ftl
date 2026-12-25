@@ -327,6 +327,7 @@ book-no-highlights = Nog geen markeringen. Markeer in de leesweergave of synchro
 book-copy-all = Kopieer alles
 book-open-in-notebook = Open in Notitieboek
 book-highlight-one-keys = { $highlight }. Met de Return-toets ga je naar de acties ervan.
+book-no-chapter = Hoofdstuk onbekend
 book-not-in-copy = Niet gevonden in deze kopie
 book-unplaced-from = Van { $source }
 book-editing-note = Notitie wijzigen

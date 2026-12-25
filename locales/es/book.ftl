@@ -331,6 +331,7 @@ book-no-highlights = Aún no hay resaltados. Resalta en el lector o sincroniza u
 book-copy-all = Copiar todo
 book-open-in-notebook = Abrir en Cuaderno
 book-highlight-one-keys = { $highlight }. Retorno va a sus acciones.
+book-no-chapter = Capítulo desconocido
 book-not-in-copy = No están en esta copia
 book-unplaced-from = De { $source }
 book-editing-note = Editando la nota

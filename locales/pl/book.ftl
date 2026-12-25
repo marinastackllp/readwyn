@@ -335,6 +335,7 @@ book-no-highlights = Nie ma jeszcze zakreśleń. Zakreślaj w widoku czytania l
 book-copy-all = Kopiuj wszystko
 book-open-in-notebook = Otwórz w Notatniku
 book-highlight-one-keys = { $highlight }. Klawisz Return przechodzi do jego czynności.
+book-no-chapter = Rozdział nieznany
 book-not-in-copy = Nie znaleziono w tej kopii
 book-unplaced-from = Źródło: { $source }
 book-editing-note = Edytowanie notatki

@@ -327,6 +327,7 @@ book-no-highlights = இன்னும் ஹைலைட்டுகள் இ
 book-copy-all = அனைத்தையும் நகலெடு
 book-open-in-notebook = குறிப்பேட்டில் திற
 book-highlight-one-keys = { $highlight }. Return அதன் செயல்களுக்குச் செல்லும்.
+book-no-chapter = அத்தியாயம் தெரியவில்லை
 book-not-in-copy = இந்த நகலில் கிடைக்கவில்லை
 book-unplaced-from = { $source }-இலிருந்து
 book-editing-note = குறிப்பைத் திருத்துகிறது

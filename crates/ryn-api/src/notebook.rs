@@ -38,6 +38,10 @@ impl Annotation {
         self.anchor.is_none() && self.page.is_none() && self.context.is_none()
     }
 
+    pub fn has_no_known_chapter(&self) -> bool {
+        self.chapter_title.is_none() && self.chapter_index.is_none() && !self.is_unplaced()
+    }
+
     pub fn shows_in_book(&self) -> bool {
         (self.anchor.is_some() || self.chapter_index.is_some()) && !self.is_unplaced()
     }
@@ -84,7 +88,8 @@ pub fn annotations_copy_text(
 fn with_headings(annotations: &[Annotation]) -> Vec<(Option<&str>, &Annotation)> {
     let mut out = Vec::with_capacity(annotations.len());
     let mut last: Option<&str> = None;
-    for annotation in annotations.iter().filter(|a| !a.is_unplaced()) {
+    let in_a_chapter = |a: &&Annotation| !a.is_unplaced() && !a.has_no_known_chapter();
+    for annotation in annotations.iter().filter(in_a_chapter) {
         let chapter = annotation.chapter_title.as_deref();
         let heading = if chapter.is_some() && chapter != last {
             last = chapter;
@@ -94,11 +99,15 @@ fn with_headings(annotations: &[Annotation]) -> Vec<(Option<&str>, &Annotation)>
         };
         out.push((heading, annotation));
     }
-    let mut unplaced = annotations.iter().filter(|a| a.is_unplaced());
-    if let Some(first) = unplaced.next() {
-        out.push((Some(ryn_text::text!("book-not-in-copy")), first));
-        out.extend(unplaced.map(|a| (None, a)));
-    }
+    let mut push_group = |heading, in_group: fn(&Annotation) -> bool| {
+        let group = annotations.iter().filter(|a| in_group(a)).enumerate();
+        out.extend(group.map(|(at, a)| ((at == 0).then_some(heading), a)));
+    };
+    push_group(
+        ryn_text::text!("book-no-chapter"),
+        Annotation::has_no_known_chapter,
+    );
+    push_group(ryn_text::text!("book-not-in-copy"), Annotation::is_unplaced);
     out
 }
 

@@ -323,6 +323,7 @@ book-no-highlights = ハイライトはまだありません。リーダーで�
 book-copy-all = すべてコピー
 book-open-in-notebook = ノートで開く
 book-highlight-one-keys = { $highlight }。Returnキーでその操作に移動します。
+book-no-chapter = 章が不明
 book-not-in-copy = このコピーにはありません
 book-unplaced-from = { $source }から
 book-editing-note = メモを編集中

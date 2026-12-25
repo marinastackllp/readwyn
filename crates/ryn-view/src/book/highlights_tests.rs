@@ -59,8 +59,8 @@ fn each_chapter_title_shows_once_and_the_unplaced_highlights_come_last() {
         vec![
             placed(0, Some("One")),
             placed(2, None),
-            placed(3, None),
             placed(4, Some("Two")),
+            placed(3, Some("Chapter not known")),
         ]
     );
     assert_eq!(sections.unplaced, vec![1]);

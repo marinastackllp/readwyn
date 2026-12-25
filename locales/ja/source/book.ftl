@@ -327,6 +327,7 @@ book-no-highlights = No highlights yet. Highlight in the reader, or sync a devic
 book-copy-all = Copy all
 book-open-in-notebook = Open in Notebook
 book-highlight-one-keys = { $highlight }. Return goes to its actions.
+book-no-chapter = Chapter not known
 book-not-in-copy = Not found in this copy
 book-unplaced-from = From { $source }
 book-editing-note = Editing the note

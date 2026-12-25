@@ -75,7 +75,42 @@ fn all_annotations_copy_with_the_book_and_chapter_headings() {
     ];
     assert_eq!(
         annotations_copy_text("Dune", &["Frank Herbert".to_owned()], &all),
-        "Dune — Frank Herbert\n\n## Book One\n\n“One.”\n\nA note.\n\n“Two.”\n\n## Book Two\n\n“Three.”\n\n“Four.”\n"
+        "Dune — Frank Herbert\n\n## Book One\n\n“One.”\n\nA note.\n\n“Two.”\n\n## Book Two\n\n“Three.”\n\n## Chapter not known\n\n“Four.”\n"
+    );
+}
+
+#[test]
+fn the_highlights_without_a_known_chapter_have_their_own_heading_after_the_chapters() {
+    let mut book = middlemarch();
+    let mut no_title = in_copy("The chapter has no title.", None, None);
+    no_title.chapter_index = Some(0);
+    book.annotations = vec![
+        no_title,
+        in_copy("First without a chapter.", None, None),
+        in_copy("One.", None, Some("Chapter 40")),
+        annotation(
+            "Second without a chapter.",
+            None,
+            None,
+            PageNumber::Estimated { page: 12, of: 400 },
+        ),
+        plain("Elsewhere.", None, None),
+    ];
+    let export = export_highlights(&book, ExportFormat::Markdown);
+    assert_eq!(
+        export.text,
+        "# Middlemarch: A Study\n\nGeorge Eliot\n\n> The chapter has no title.\n\n\
+         ## Chapter 40\n\n> One.\n\n\
+         ## Chapter not known\n\n> First without a chapter.\n\n\
+         > Second without a chapter.\n>\n> — ~p. 12\n\n\
+         ## Not found in this copy\n\n> Elsewhere.\n"
+    );
+    assert_eq!(
+        annotations_copy_text("Dune", &[], &book.annotations),
+        "Dune\n\n“The chapter has no title.”\n\n## Chapter 40\n\n“One.”\n\n\
+         ## Chapter not known\n\n“First without a chapter.”\n\n\
+         “Second without a chapter.” (~p. 12)\n\n\
+         ## Not found in this copy\n\n“Elsewhere.”\n"
     );
 }
 

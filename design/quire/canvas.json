@@ -3793,6 +3793,14 @@
    "title": "Book · Highlights, Export",
    "page": "book"
   },
+  "BookHighlightsNoChapter.dc.html": {
+   "x": 8160,
+   "y": 10500,
+   "w": 1280,
+   "h": 1260,
+   "title": "Book · Highlights without a chapter",
+   "page": "book"
+  },
   "IntroductionStartReading.dc.html": {
    "x": 0,
    "y": 13380,

@@ -518,6 +518,8 @@ book-open-in-notebook = Open in Notebook
 # What a screen reader says of the row of the only highlight of a list. "highlight" is the
 # colour and the page: "Yellow highlight, page 3. Return goes to its actions."
 book-highlight-one-keys = { $highlight }. Return goes to its actions.
+# The heading over the highlights of this copy whose chapter is not known, after the chapters.
+book-no-chapter = Chapter not known
 # The chapter of the highlights that this copy of the book does not have.
 book-not-in-copy = Not found in this copy
 # The label of such a highlight: "From Kobo".

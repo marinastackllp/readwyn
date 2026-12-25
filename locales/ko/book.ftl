@@ -323,6 +323,7 @@ book-no-highlights = 아직 하이라이트가 없습니다. 리더에서 하이
 book-copy-all = 모두 복사
 book-open-in-notebook = 노트에서 열기
 book-highlight-one-keys = { $highlight }. Return 키를 누르면 동작으로 이동합니다.
+book-no-chapter = 챕터를 알 수 없음
 book-not-in-copy = 이 사본에서 찾을 수 없음
 book-unplaced-from = { $source }에서
 book-editing-note = 메모 편집 중

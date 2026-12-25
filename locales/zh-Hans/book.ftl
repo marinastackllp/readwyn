@@ -324,6 +324,7 @@ book-no-highlights = 还没有高亮。请在阅读器中高亮，或同步设�
 book-copy-all = 全部复制
 book-open-in-notebook = 在笔记本中打开
 book-highlight-one-keys = { $highlight }。按 Return 键可转到它的操作。
+book-no-chapter = 章节未知
 book-not-in-copy = 此副本中未找到
 book-unplaced-from = 来自 { $source }
 book-editing-note = 正在编辑笔记

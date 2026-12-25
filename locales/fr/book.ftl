@@ -331,6 +331,7 @@ book-no-highlights = Aucun surlignage pour l’instant. Surlignez dans le lecteu
 book-copy-all = Tout copier
 book-open-in-notebook = Ouvrir dans le Carnet
 book-highlight-one-keys = { $highlight }. Retour mène à ses actions.
+book-no-chapter = Chapitre inconnu
 book-not-in-copy = Introuvable dans cette copie
 book-unplaced-from = Depuis { $source }
 book-editing-note = Modification de la note

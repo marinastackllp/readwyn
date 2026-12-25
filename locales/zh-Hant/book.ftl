@@ -324,6 +324,7 @@ book-no-highlights = 還沒有螢光標記。請在閱讀器中標記文字，�
 book-copy-all = 全部拷貝
 book-open-in-notebook = 在筆記本中打開
 book-highlight-one-keys = { $highlight }。Return 可前往它的動作。
+book-no-chapter = 章節不明
 book-not-in-copy = 在此副本中找不到
 book-unplaced-from = 來自 { $source }
 book-editing-note = 正在編輯筆記
