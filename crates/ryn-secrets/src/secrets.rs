@@ -30,8 +30,8 @@ pub trait SecretStore: Send + Sync {
     fn delete(&self, key: &str) -> Result<(), String>;
 }
 
-/// True for the error of a stored value that this computer can never decrypt again: a later `get`
-/// gives the same error, and only `set` or `delete` ends it.
+/// True for the error of a stored value that this computer cannot decrypt: `get` gives it again
+/// until `set` or `delete`.
 pub fn never_reads(error: &str) -> bool {
     error == ryn_text::text!("core-secret-not-decrypted")
 }

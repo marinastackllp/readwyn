@@ -66,8 +66,7 @@ impl ReaderAppStore {
         Ok(ReaderAppStore::of(path, file, None))
     }
 
-    /// If the file does not read, the list is empty and refuses each change: see
-    /// [`ReaderAppStore::unread`].
+    /// If the file does not read, the list is empty and refuses each change.
     pub fn open(path: &Path) -> ReaderAppStore {
         ReaderAppStore::load(path)
             .unwrap_or_else(|error| ReaderAppStore::of(path, AppsFile::default(), Some(error)))

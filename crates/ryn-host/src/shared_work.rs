@@ -16,7 +16,6 @@ const STEP: Duration = Duration::from_millis(500);
 
 const HELD_PAUSE: Duration = Duration::from_millis(50);
 
-/// The owner chose this time for the end state of each long work.
 pub const END_STAYS: Duration = Duration::from_secs(12 * 60 * 60);
 
 #[derive(Serialize, Deserialize)]
@@ -96,7 +95,6 @@ impl SharedWork {
             .map(Elsewhere::Failed)
     }
 
-    /// Asks the process that works to stop, and forgets the failure of a work that ended.
     pub fn stop(&self) {
         let Some(shared) = self.read::<serde::de::IgnoredAny>() else {
             return;

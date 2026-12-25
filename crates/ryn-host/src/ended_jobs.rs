@@ -67,7 +67,7 @@ impl EndedJobs {
         }
     }
 
-    /// Call it when this process holds the libraries. Each later end goes into the file at once.
+    /// Call it when this process holds the libraries.
     pub fn take_over<W: DeserializeOwned>(&self) -> Vec<Ended<W>> {
         let mut waiting = self.waiting.lock();
         waiting.holds = true;

@@ -1,6 +1,3 @@
-//! What a device with the level Guest gets of the reading data of the owner. The server removes the
-//! rest from each answer, and the window of the Guest leaves its controls out.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{

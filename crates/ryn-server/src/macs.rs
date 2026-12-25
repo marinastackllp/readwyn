@@ -127,7 +127,7 @@ impl Macs {
         Ok(Macs::of(path, file, None))
     }
 
-    /// If the file does not read, the list is empty and refuses each change: see [`Macs::unread`].
+    /// If the file does not read, the list is empty and refuses each change.
     pub fn open(path: &Path) -> Macs {
         Macs::load(path).unwrap_or_else(|error| Macs::of(path, MacsFile::default(), Some(error)))
     }

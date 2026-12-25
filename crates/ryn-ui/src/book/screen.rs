@@ -1030,7 +1030,6 @@ impl LibraryWindow {
         }
     }
 
-    /// A Guest changes nothing, so its figures are no buttons.
     fn render_well(
         &self,
         t: &Theme,

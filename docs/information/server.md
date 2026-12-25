@@ -22,7 +22,7 @@ For the check of each value that a caller sends, read also `docs/information/sec
 
 ## What a level can see and do
 
-- At the Guest level, no reply holds reading data of the owner that the owner did not turn on. `GuestSees` (`crates/ryn-api/src/guest.rs`) holds the three values that the owner can turn on (status, progress, rating) and removes the rest from each type, sort, and filter. `crates/ryn-server/src/server/guest.rs` applies it to each call. If you add a call or a field with reading data, add it to both files.
+- At the Guest level, a reply holds only My Words, the reading speed (`ReadingTimeLeft`), and the reading data that the owner turned on. If you add a field, a sort, or a filter with reading data, handle it in `GuestSees` (`crates/ryn-api/src/guest.rs`). If you add a call whose reply holds reading data, handle it in `answer_guest` (`crates/ryn-server/src/server/guest.rs`).
 - If the level of a device (Guest, Read, or Admin) does not allow an action on the libraries of another computer, the UI leaves the control out. It does not show the control as disabled. Apply this to each new screen and menu.
 
 ## A change of the protocol

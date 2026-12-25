@@ -16,8 +16,7 @@ impl Server {
         }
     }
 
-    /// `None`: the answer holds no reading data of the owner. A call of the level Guest whose
-    /// answer holds some needs its arm here.
+    /// `None`: the answer needs no change.
     pub(super) fn answer_guest(&self, call: &Call) -> Option<Answer> {
         let sees = self.config().guest_sees;
         let core = &self.core;
