@@ -256,6 +256,15 @@ library-details-ended = விவரங்களுக்கான தேடல�
 
 library-unreachable = { $name }-ஐத் தொடர்புகொள்ள முடியவில்லை.
 library-unreachable-text = ஆஃப்லைனில் கிடைக்கும் புத்தகங்கள் இப்போதும் திறக்கும். { $name } மீண்டும் கிடைக்கும்போது உங்கள் முன்னேற்றமும் ஹைலைட்டுகளும் அதற்குச் செல்லும். { -brand-name } ஒவ்வொரு 30 வினாடிக்கும் மீண்டும் முயலும்.
+library-connection-unread = { -brand-name }-ஆல் உங்கள் நூலகங்களைத் திறக்க முடியவில்லை
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } அதுவரை எதையும் மாற்றாது. இந்த Mac-இல் உள்ள நூலகங்களையும் நீங்கள் பயன்படுத்தலாம்.
+   *[other] { -brand-name } அதுவரை எதையும் மாற்றாது. இந்தக் கணினியில் உள்ள நூலகங்களையும் நீங்கள் பயன்படுத்தலாம்.
+}
+library-connection-unread-here = { $system ->
+    [mac] இந்த Mac-இல் உள்ள நூலகங்களைப் பயன்படுத்து
+   *[other] இந்தக் கணினியில் உள்ள நூலகங்களைப் பயன்படுத்து
+}
 library-sync-needs = ஒத்திசைவுக்கு { $name } தேவை
 library-sending-to = { $name }-க்கு அனுப்புகிறது
 library-sending = ஆஃப்லைனில் செய்த { $count ->

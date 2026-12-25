@@ -18,6 +18,9 @@ impl ryn_api::PartialBackend for DesignBackend {
     }
 
     fn connection(&self) -> ApiResult<Connection> {
+        if self.screen == "connection-unread" {
+            return Err(ApiError::other(ryn_text::text!("core-secret-store-failed")));
+        }
         Ok(match self.screen.as_str() {
             "server-code" => self.remote(LinkState::NeedsPairing, None),
             "server-waiting" => self.remote(LinkState::Waiting, None),

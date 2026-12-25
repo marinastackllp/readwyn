@@ -268,6 +268,15 @@ library-details-ended = La búsqueda de detalles terminó.
 
 library-unreachable = No se puede contactar con { $name }.
 library-unreachable-text = Los libros disponibles sin conexión se siguen abriendo. Tu progreso y tus resaltados se envían a { $name } cuando vuelva a estar disponible. { -brand-name } lo vuelve a intentar cada 30 segundos.
+library-connection-unread = { -brand-name } no puede abrir tus bibliotecas
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } no cambia nada hasta entonces. También puedes usar las bibliotecas de esta Mac.
+   *[other] { -brand-name } no cambia nada hasta entonces. También puedes usar las bibliotecas de este equipo.
+}
+library-connection-unread-here = { $system ->
+    [mac] Usar las bibliotecas de esta Mac
+   *[other] Usar las bibliotecas de este equipo
+}
 library-sync-needs = La sincronización necesita { $name }
 library-sending-to = Enviando a { $name }
 library-sending = { $sent } de { $count ->

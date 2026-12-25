@@ -68,22 +68,46 @@ enum Place {
 }
 
 impl KeychainSecrets {
+    async fn found(&self, key: &str) -> Result<Option<Item<'static>>, String> {
+        match items(&self.service, key).await?.into_iter().next() {
+            Some(item) => unlocked_item(item).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
     /// Some services (KeePassXC) hide the items of a locked collection from the search, so search
     /// again after the unlock.
     /// Unlock only the default collection: each unlock can ask for a password that no item needs.
     async fn place(&self, key: &str) -> Result<Place, String> {
-        if let Some(item) = items(&self.service, key).await?.into_iter().next() {
-            return Ok(Place::Item(unlocked_item(item).await?));
+        if let Some(item) = self.found(key).await? {
+            return Ok(Place::Item(item));
         }
         let secrets = connect().await?;
         let collection = secrets.default_collection().await.map_err(keychain_error)?;
         if collection.is_locked().await.map_err(keychain_error)? {
             collection.unlock(None).await.map_err(keychain_error)?;
-            if let Some(item) = items(&self.service, key).await?.into_iter().next() {
-                return Ok(Place::Item(unlocked_item(item).await?));
+            if let Some(item) = self.found(key).await? {
+                return Ok(Place::Item(item));
             }
         }
         Ok(Place::New(collection))
+    }
+
+    /// As [`KeychainSecrets::place`], but it makes no collection.
+    async fn kept(&self, key: &str) -> Result<Option<Item<'static>>, String> {
+        if let Some(item) = self.found(key).await? {
+            return Ok(Some(item));
+        }
+        let secrets = connect().await?;
+        let default = secrets.with_alias(Service::DEFAULT_COLLECTION).await;
+        let Some(collection) = default.map_err(keychain_error)? else {
+            return Ok(None);
+        };
+        if !collection.is_locked().await.map_err(keychain_error)? {
+            return Ok(None);
+        }
+        collection.unlock(None).await.map_err(keychain_error)?;
+        self.found(key).await
     }
 
     async fn create(
@@ -114,10 +138,19 @@ async fn text_of(item: &Item<'static>) -> Result<String, String> {
 impl super::SecretStore for KeychainSecrets {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
         run(async {
-            let Some(item) = items(&self.service, key).await?.into_iter().next() else {
-                return Ok(None);
-            };
-            text_of(&unlocked_item(item).await?).await.map(Some)
+            match self.found(key).await? {
+                Some(item) => text_of(&item).await.map(Some),
+                None => Ok(None),
+            }
+        })
+    }
+
+    fn get_kept(&self, key: &str) -> Result<Option<String>, String> {
+        run(async {
+            match self.kept(key).await? {
+                Some(item) => text_of(&item).await.map(Some),
+                None => Ok(None),
+            }
         })
     }
 

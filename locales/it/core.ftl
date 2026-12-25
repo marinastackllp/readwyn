@@ -287,6 +287,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } non riesce a usare il Portachiavi di questo Mac. Sblocca il Portachiavi, poi riprova.
    *[other] { -brand-name } non riesce a usare l’archivio delle credenziali di questo computer. Sbloccalo, poi riprova.
 }
+core-secret-refused = macOS non ha permesso a { -brand-name } di leggere una chiave o un accesso nel Portachiavi. Consenti l’accesso, poi riprova.
 core-secret-not-decrypted = { -brand-name } non è riuscito a decifrare una chiave o un accesso che aveva salvato su questo computer. { -brand-name } lascia i dati salvati così come sono.
 core-this-mac = { $system ->
     [mac] Questo Mac

@@ -461,6 +461,23 @@ fn poll(version: Option<SeenVersion>) -> ServerPoll {
 }
 
 #[test]
+fn a_connection_that_reads_again_loads_the_libraries() {
+    let mut state = ViewState::default();
+    let started = Timestamp(0);
+    state.apply_connection_unread("The store is locked.".into());
+
+    let locked = state.apply_poll(poll(None), false, started);
+    assert_eq!(locked.version, VersionStep::Ignore);
+
+    let reads = ServerPoll {
+        connection: Some(state.server.connection.clone()),
+        ..poll(None)
+    };
+    let open = state.apply_poll(reads, false, started);
+    assert_eq!(open.version, VersionStep::Reload { load_detail: None });
+}
+
+#[test]
 fn a_check_keeps_the_version_and_reloads_only_if_nothing_waits() {
     let mut state = ViewState::default();
     let main = LibraryId("main".into());

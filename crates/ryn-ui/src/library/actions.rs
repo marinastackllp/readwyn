@@ -15,6 +15,15 @@ impl LibraryWindow {
             cx,
             ryn_view::library::actions::reload_libraries,
             |view, reply, cx| {
+                let reply = match reply {
+                    Ok(reply) => reply,
+                    Err(why) => {
+                        view.state.apply_connection_unread(why);
+                        view.message_shown(cx);
+                        cx.notify();
+                        return;
+                    }
+                };
                 let connection = view.state.apply_connection(reply.connection);
                 if connection.changed {
                     crate::shared::publish(

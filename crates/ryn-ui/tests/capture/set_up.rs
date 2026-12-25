@@ -382,6 +382,7 @@ pub(crate) fn set_up_screen(
             view.load_server(cx);
             view.open_intro(intro, cx);
         }
+        "connection-unread" => {}
         "welcome"
         | "welcome-device"
         | "import-progress"

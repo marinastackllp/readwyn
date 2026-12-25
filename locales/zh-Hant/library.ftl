@@ -244,6 +244,15 @@ library-details-ended = 詳細資訊搜尋已結束。
 
 library-unreachable = 無法連線到 { $name }。
 library-unreachable-text = 可離線使用的書籍仍可打開。{ $name } 恢復連線後，你的進度和螢光標記會傳送到該裝置。{ -brand-name } 每 30 秒會重試一次。
+library-connection-unread = { -brand-name } 無法打開你的書庫
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } 在此之前不會更改任何內容。你也可以使用這台 Mac 上的書庫。
+   *[other] { -brand-name } 在此之前不會更改任何內容。你也可以使用這台電腦上的書庫。
+}
+library-connection-unread-here = { $system ->
+    [mac] 使用這台 Mac 上的書庫
+   *[other] 使用這台電腦上的書庫
+}
 library-sync-needs = 同步需要 { $name }
 library-sending-to = 正在傳送到 { $name }
 library-sending = 離線時的 { $count ->

@@ -90,6 +90,19 @@ fn a_fault_of_dpapi_gives_a_message_of_the_ui() {
     assert_eq!(not_encrypted(&raw), text!("core-secret-store-failed"));
 }
 
+#[test]
+fn only_the_refusal_of_one_item_differs_from_a_locked_keychain() {
+    let refused = read_message(Some(-25293), || true);
+    assert!(refused_item(&refused), "{refused}");
+    let every_item = read_message(Some(-25293), || false);
+    assert_eq!(every_item, text!("core-secret-store-failed"));
+    // The user cancelled the unlock, no dialog is possible, and no keychain.
+    for code in [Some(-128), Some(-25308), Some(-25291), None] {
+        let message = read_message(code, || panic!("no other code needs the check"));
+        assert_eq!(message, text!("core-secret-store-failed"));
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn a_secret_that_dpapi_cannot_decrypt_gives_a_message_of_the_ui_and_stays() {

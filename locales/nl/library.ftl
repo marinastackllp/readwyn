@@ -256,6 +256,15 @@ library-details-ended = De zoekopdracht naar gegevens is voltooid.
 
 library-unreachable = Kan { $name } niet bereiken.
 library-unreachable-text = De boeken die offline beschikbaar zijn, openen nog steeds. Je voortgang en markeringen gaan naar { $name } zodra het apparaat weer bereikbaar is. { -brand-name } probeert het elke 30 seconden opnieuw.
+library-connection-unread = { -brand-name } kan je bibliotheken niet openen
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } verandert tot dan niets. Je kunt ook de bibliotheken op deze Mac gebruiken.
+   *[other] { -brand-name } verandert tot dan niets. Je kunt ook de bibliotheken op deze computer gebruiken.
+}
+library-connection-unread-here = { $system ->
+    [mac] Gebruik de bibliotheken op deze Mac
+   *[other] Gebruik de bibliotheken op deze computer
+}
 library-sync-needs = Synchronisatie heeft { $name } nodig
 library-sending-to = Sturen naar { $name }
 library-sending = { $sent } van { $count ->

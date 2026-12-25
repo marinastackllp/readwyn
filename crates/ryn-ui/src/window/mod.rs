@@ -893,6 +893,9 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if let Some(why) = self.state.server.connection_unread.clone() {
+            return self.render_connection_unread(t, &why, cx);
+        }
         if self.state.shows_welcome() {
             return self.render_welcome(t, cx);
         }

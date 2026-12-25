@@ -949,8 +949,19 @@ impl ViewState {
         crate::library::empty_books_text(self.library.loaded, self.sync.only_on_device, search_line)
     }
 
+    pub fn apply_connection_unread(&mut self, why: String) {
+        if self.library.libraries.is_empty() {
+            self.server.connection_unread = Some(why);
+        } else {
+            self.notices.error(why);
+        }
+    }
+
     pub fn apply_connection(&mut self, connection: Connection) -> ConnectionLoaded {
-        let mut loaded = ConnectionLoaded::default();
+        let mut loaded = ConnectionLoaded {
+            changed: self.server.connection_unread.take().is_some(),
+            ..ConnectionLoaded::default()
+        };
         if connection != self.server.connection {
             self.stats.kept.clear();
             let before = std::mem::replace(&mut self.server.connection, connection);

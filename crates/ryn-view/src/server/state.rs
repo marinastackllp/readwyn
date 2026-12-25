@@ -19,6 +19,7 @@ pub enum QueuedFiles {
 #[derive(Debug, Clone)]
 pub struct ServerState {
     pub connection: Connection,
+    pub connection_unread: Option<String>,
     pub status: Option<ServerStatus>,
     pub macs: ConnectedMacs,
     pub request_levels: Vec<(String, Level)>,
@@ -31,6 +32,7 @@ impl Default for ServerState {
     fn default() -> ServerState {
         ServerState {
             connection: Connection::this_mac(ryn_text::text!("server-this-mac").to_owned()),
+            connection_unread: None,
             status: None,
             macs: ConnectedMacs::default(),
             request_levels: Vec::new(),
@@ -338,8 +340,10 @@ impl ViewState {
             }
             None => VersionStep::Ignore,
         };
+        let reads_again = self.server.connection_unread.is_some() && connection.is_some();
         let connection = connection.and_then(|c| self.apply_new_connection(c));
         let version = match (version, self.apply_refused_books(&refused)) {
+            (VersionStep::Ignore, None) if reads_again => VersionStep::Reload { load_detail: None },
             (VersionStep::Reload { load_detail }, Some(refused)) => VersionStep::Reload {
                 load_detail: load_detail.or(refused),
             },

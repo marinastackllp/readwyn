@@ -1,6 +1,6 @@
 use super::*;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use ryn_api::fault::Fault;
 use ryn_core::config::Paths;
@@ -42,6 +42,9 @@ fn test_core(paths: &Paths) -> Arc<Core> {
 #[derive(Default)]
 struct HeldSecrets {
     held: AtomicBool,
+    locked: AtomicBool,
+    refused: AtomicBool,
+    prompts: AtomicUsize,
     inner: MemorySecrets,
 }
 
@@ -49,6 +52,13 @@ impl SecretStore for HeldSecrets {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
         if self.held.load(Ordering::SeqCst) {
             return Err(Fault::FileInUse.message());
+        }
+        if self.locked.load(Ordering::SeqCst) {
+            self.prompts.fetch_add(1, Ordering::SeqCst);
+            return Err(text!("core-secret-store-failed").to_owned());
+        }
+        if self.refused.load(Ordering::SeqCst) {
+            return Err(text!("core-secret-refused").to_owned());
         }
         self.inner.get(key)
     }
@@ -273,6 +283,93 @@ fn a_key_that_does_not_read_stops_each_call_until_it_reads() {
     let connection = client.connection().unwrap();
     assert_eq!(connection.target, the_other_mac());
     assert_eq!(connection.state, LinkState::Connected);
+}
+
+#[test]
+fn a_locked_store_of_secrets_stops_each_call_until_the_user_tries_again() {
+    let mac = Mac::new();
+    let secrets = Arc::new(HeldSecrets::default());
+    mac.choose_the_other_mac(secrets.as_ref());
+    let file = fs::read(mac.file()).unwrap();
+    secrets.locked.store(true, Ordering::SeqCst);
+    let before = mac.libraries();
+    let client = mac.start(secrets.clone());
+
+    let message = text!("core-secret-store-failed");
+    for _ in 0..3 {
+        assert_eq!(client.connection().unwrap_err().message, message);
+        assert_eq!(client.libraries().unwrap_err().message, message);
+    }
+    assert_eq!(
+        client.create_library("Not here").unwrap_err().message,
+        message
+    );
+    assert_eq!(mac.libraries(), before, "a library changed");
+    assert_eq!(
+        secrets.prompts.load(Ordering::SeqCst),
+        1,
+        "only a try of the user asks for the password again"
+    );
+    assert_eq!(client.check_connection().unwrap_err().message, message);
+    assert_eq!(secrets.prompts.load(Ordering::SeqCst), 2);
+    assert_eq!(fs::read(mac.file()).unwrap(), file);
+
+    secrets.locked.store(false, Ordering::SeqCst);
+    assert_eq!(client.check_connection().unwrap().target, the_other_mac());
+    assert!(client.remote_wired().is_some());
+    assert_eq!(client.connection().unwrap().target, the_other_mac());
+    assert_eq!(mac.libraries(), before);
+}
+
+#[test]
+fn a_locked_store_of_secrets_lets_the_user_choose_this_mac_and_keeps_the_key() {
+    let mac = Mac::new();
+    let secrets = Arc::new(HeldSecrets::default());
+    mac.choose_the_other_mac(secrets.as_ref());
+    secrets.locked.store(true, Ordering::SeqCst);
+    let client = mac.start(secrets.clone());
+    assert!(client.libraries().is_err());
+
+    assert_eq!(client.use_this_mac().unwrap().target, Target::ThisMac);
+    assert_eq!(client.libraries().unwrap().len(), mac.libraries().len());
+    secrets.locked.store(false, Ordering::SeqCst);
+    assert!(secrets.get(&secret_name(SERVER)).unwrap().is_some());
+}
+
+#[test]
+fn a_request_that_waits_shows_again_after_the_store_of_secrets_opens() {
+    let mac = Mac::new();
+    let secrets = Arc::new(HeldSecrets::default());
+    let waiting = ConnectionFile {
+        target: Target::ThisMac,
+        server_id: None,
+        server_name: Some("Other Mac".into()),
+        level: None,
+        waiting: Some(ADDRESS.into()),
+    };
+    fs::write(mac.file(), serde_json::to_vec(&waiting).unwrap()).unwrap();
+    let item = PendingItem::text(&HybridKey::generate(), None);
+    secrets.set(&pending_secret_name(ADDRESS), &item).unwrap();
+    secrets.locked.store(true, Ordering::SeqCst);
+    let client = mac.start(secrets.clone());
+    let message = text!("core-secret-store-failed");
+    assert_eq!(client.connection().unwrap_err().message, message);
+
+    secrets.locked.store(false, Ordering::SeqCst);
+    let _ = client.check_connection().unwrap();
+    assert_eq!(client.connection().unwrap().target, the_other_mac());
+}
+
+#[test]
+fn a_key_that_macos_refuses_after_a_new_signature_asks_to_pair_again() {
+    let mac = Mac::new();
+    let secrets = Arc::new(HeldSecrets::default());
+    mac.choose_the_other_mac(secrets.as_ref());
+    secrets.refused.store(true, Ordering::SeqCst);
+    let client = mac.start(secrets);
+    let connection = client.connection().unwrap();
+    assert_eq!(connection.target, the_other_mac());
+    assert_eq!(connection.state, LinkState::NeedsPairing);
 }
 
 #[test]

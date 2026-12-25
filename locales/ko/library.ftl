@@ -244,6 +244,15 @@ library-details-ended = 세부 정보 검색이 끝났습니다.
 
 library-unreachable = { $name }에 접속할 수 없습니다.
 library-unreachable-text = 오프라인으로 사용 가능한 책은 계속 열 수 있습니다. 진행률과 하이라이트는 다시 접속되는 대로 { $name }에 전송됩니다. { -brand-name }은 30초마다 다시 시도합니다.
+library-connection-unread = { -brand-name }이 서재를 열 수 없습니다
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name }은 그때까지 아무것도 변경하지 않습니다. 이 Mac의 서재를 사용할 수도 있습니다.
+   *[other] { -brand-name }은 그때까지 아무것도 변경하지 않습니다. 이 컴퓨터의 서재를 사용할 수도 있습니다.
+}
+library-connection-unread-here = { $system ->
+    [mac] 이 Mac의 서재 사용
+   *[other] 이 컴퓨터의 서재 사용
+}
 library-sync-needs = 동기화에 { $name } 필요
 library-sending-to = { $name }(으)로 보내는 중
 library-sending = 오프라인 변경 사항 { $count ->

@@ -8293,6 +8293,7 @@ dependencies = [
  "ryn-host",
  "ryn-test-rules",
  "ryn-text",
+ "security-framework 3.7.0",
  "serde_json",
  "tempfile",
  "windows 0.61.3",

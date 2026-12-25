@@ -2343,6 +2343,16 @@
    "is_interactive": true,
    "page": "library"
   },
+  "LibraryConnectionUnread.dc.html": {
+   "x": 1360,
+   "y": 14260,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the connection to another computer does not read",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
   "StartFailed.dc.html": {
    "x": 0,
    "y": 15140,
@@ -4802,6 +4812,7 @@
   "ImportGoodreadsDone.dc.html",
   "LibraryRemoteNoSpace.dc.html",
   "LibraryOfflineRefused.dc.html",
+  "LibraryConnectionUnread.dc.html",
   "StartFailed.dc.html",
   "Book.dc.html",
   "BookLoading.dc.html",

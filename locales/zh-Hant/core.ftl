@@ -275,6 +275,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } 無法使用這台 Mac 的鑰匙圈。請解鎖鑰匙圈，然後再試一次。
    *[other] { -brand-name } 無法使用這台電腦的安全儲存區。請將它解鎖，然後再試一次。
 }
+core-secret-refused = macOS 未允許 { -brand-name } 讀取鑰匙圈中的金鑰或登入資訊。請允許取用，然後再試一次。
 core-secret-not-decrypted = { -brand-name } 無法解密其儲存在這台電腦上的金鑰或登入資訊。{ -brand-name } 會原樣保留已儲存的資料。
 core-this-mac = { $system ->
     [mac] 這台 Mac

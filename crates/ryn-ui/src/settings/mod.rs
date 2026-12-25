@@ -452,6 +452,7 @@ impl SettingsWindow {
     }
 
     fn set_connection(&mut self, connection: Connection, cx: &mut Context<Self>) {
+        self.state.set_load_error(state::CONNECTION_LOAD, None);
         let Some(applied) = self.state.apply_connection(connection) else {
             return;
         };

@@ -275,6 +275,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name }이 이 Mac의 키체인을 사용할 수 없습니다. 키체인의 잠금을 해제한 다음 다시 시도하십시오.
    *[other] { -brand-name }이 이 컴퓨터의 비밀 저장소를 사용할 수 없습니다. 비밀 저장소의 잠금을 해제한 다음 다시 시도하십시오.
 }
+core-secret-refused = macOS가 { -brand-name }이 키체인의 키 또는 로그인 정보를 읽도록 허용하지 않았습니다. 접근을 허용한 다음 다시 시도하십시오.
 core-secret-not-decrypted = { -brand-name }이 이 컴퓨터에 저장한 키 또는 로그인 정보를 해독할 수 없습니다. 저장된 데이터는 그대로 유지됩니다.
 core-this-mac = { $system ->
     [mac] 이 Mac

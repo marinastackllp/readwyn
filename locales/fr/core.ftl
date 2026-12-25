@@ -287,6 +287,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } n’a pas pu utiliser le trousseau de ce Mac. Déverrouillez le trousseau, puis réessayez.
    *[other] { -brand-name } n’a pas pu utiliser le stockage sécurisé de cet ordinateur. Déverrouillez-le, puis réessayez.
 }
+core-secret-refused = macOS n’a pas laissé { -brand-name } lire une clé ou une connexion du trousseau. Autorisez l’accès, puis réessayez.
 core-secret-not-decrypted = { -brand-name } n’a pas pu déchiffrer une clé ou une connexion enregistrée sur cet ordinateur. { -brand-name } laisse les données enregistrées telles quelles.
 core-this-mac = { $system ->
     [mac] Ce Mac

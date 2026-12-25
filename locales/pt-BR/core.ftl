@@ -287,6 +287,7 @@ core-secret-store-failed = { $system ->
     [mac] O { -brand-name } não conseguiu usar o chaveiro deste Mac. Desbloqueie o chaveiro e tente novamente.
    *[other] O { -brand-name } não conseguiu usar o armazenamento de segredos deste computador. Desbloqueie-⁠o e tente novamente.
 }
+core-secret-refused = O macOS não deixou o { -brand-name } ler uma chave ou um login no chaveiro. Permita o acesso e tente novamente.
 core-secret-not-decrypted = O { -brand-name } não conseguiu descriptografar uma chave ou um login que salvou neste computador. O { -brand-name } mantém os dados salvos como estão.
 core-this-mac = { $system ->
     [mac] Este Mac

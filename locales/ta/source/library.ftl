@@ -256,6 +256,15 @@ library-details-ended = The search for details ended.
 
 library-unreachable = Can’t reach { $name }.
 library-unreachable-text = The books available offline still open. Your progress and highlights go to { $name } when it is back. { -brand-name } tries again every 30 seconds.
+library-connection-unread = { -brand-name } can’t open your libraries
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } changes nothing until then. You can also use the libraries on this Mac.
+   *[other] { -brand-name } changes nothing until then. You can also use the libraries on this computer.
+}
+library-connection-unread-here = { $system ->
+    [mac] Use the libraries on this Mac
+   *[other] Use the libraries on this computer
+}
 library-sync-needs = Sync needs { $name }
 library-sending-to = Sending to { $name }
 library-sending = { $sent } of { $count ->

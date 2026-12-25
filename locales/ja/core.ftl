@@ -275,6 +275,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name }はこのMacのキーチェーンを使用できませんでした。キーチェーンのロックを解除してから、もう一度お試しください。
    *[other] { -brand-name }はこのコンピューターのシークレットストアを使用できませんでした。ロックを解除してから、もう一度お試しください。
 }
+core-secret-refused = macOSは、{ -brand-name }がキーチェーンのキーまたはサインイン情報を読み取ることを許可しませんでした。アクセスを許可してから、もう一度お試しください。
 core-secret-not-decrypted = { -brand-name }は、このコンピューターに保存したキーまたはサインイン情報を復号できませんでした。保存されているデータは、そのまま残ります。
 core-this-mac = { $system ->
     [mac] このMac
