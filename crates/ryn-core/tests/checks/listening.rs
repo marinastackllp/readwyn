@@ -747,6 +747,48 @@ fn an_audiobook_that_is_removed_while_it_is_made_does_not_come_back() {
 }
 
 #[test]
+fn another_process_shows_an_audiobook_that_is_made_and_its_stop_ends_it() {
+    let env = Env::new();
+    let lib = env.imported();
+    let other = Env::core_with(&env.paths, &env.http, &env.secrets);
+    let run = HeldRun::start(&env, &lib, PIRANESI);
+    let creating = |core: &Core| {
+        let state = core.audiobook(&lib, PIRANESI).unwrap();
+        matches!(state, AudiobookState::Creating { .. })
+    };
+    wait("the audiobook in the other process", || {
+        creating(&other).then_some(())
+    });
+    other.create_audiobook(&lib, PIRANESI).unwrap();
+
+    other.stop_audiobook(&lib, PIRANESI).unwrap();
+    assert!(!creating(&other));
+    wait("the stop", || (!creating(&env.core)).then_some(()));
+    assert_eq!(run.end(), 2, "the run went on");
+    let state = other.audiobook(&lib, PIRANESI).unwrap();
+    assert!(matches!(state, AudiobookState::None { .. }), "{state:?}");
+}
+
+#[test]
+fn an_audiobook_that_another_process_removes_while_it_is_made_does_not_come_back() {
+    let env = Env::new();
+    let lib = env.imported();
+    let other = Env::core_with(&env.paths, &env.http, &env.secrets);
+    let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
+    let run = HeldRun::start(&env, &lib, PIRANESI);
+    std::thread::scope(|scope| {
+        let removal = scope.spawn(|| other.remove_audiobook(&lib, PIRANESI));
+        wait("the stop", || {
+            let state = env.core.audiobook(&lib, PIRANESI).unwrap();
+            (!matches!(state, AudiobookState::Creating { .. })).then_some(())
+        });
+        assert_eq!(run.end(), 2, "the run went on");
+        removal.join().unwrap().unwrap();
+    });
+    assert!(!folder.exists(), "{:?}", walk(&folder));
+}
+
+#[test]
 fn free_space_deletes_the_audiobooks_of_the_removed_books() {
     let env = Env::new();
     let lib = env.imported();

@@ -222,6 +222,13 @@ impl Paths {
         self.cache_root.join("Listening")
     }
 
+    /// Not in the folder of the audiobook: on Windows, a folder with an open file does not rename,
+    /// and a removal renames it.
+    pub fn audiobook_work_folder(&self) -> PathBuf {
+        // Not UI text: the name of a folder.
+        self.cache_root.join("Audiobook work")
+    }
+
     pub fn words_cache(&self) -> PathBuf {
         // Not UI text: the name of a folder.
         self.cache_root.join("My Words").join("index.db")

@@ -20,6 +20,7 @@ struct Home {
     program: PathBuf,
     idle: &'static str,
     hold_jobs: bool,
+    proxy: Option<String>,
 }
 
 impl Home {
@@ -33,6 +34,7 @@ impl Home {
             program: PathBuf::from(env!("CARGO_BIN_EXE_readwyn")),
             idle,
             hold_jobs: false,
+            proxy: None,
         }
     }
 
@@ -42,6 +44,7 @@ impl Home {
             program: PathBuf::from(env!("CARGO_BIN_EXE_readwyn")),
             idle: "20",
             hold_jobs: true,
+            proxy: None,
         }
     }
 
@@ -65,6 +68,9 @@ impl Home {
         let mut command = Command::new(&self.program);
         if self.hold_jobs {
             command.env(ryn_knobs::HOST_HOLD_JOBS.name(), "1");
+        }
+        if let Some(proxy) = &self.proxy {
+            command.env("HTTPS_PROXY", proxy);
         }
         let mut child = command
             .arg("--cli")
@@ -596,4 +602,68 @@ fn the_background_server_starts_the_app_with_the_book() {
         "{arguments}"
     );
     assert!(arguments.ends_with(&format!("/{book}")), "{arguments}");
+}
+
+const WORDNET: &str = "Open English WordNet";
+
+fn silent_proxy() -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let connections: Vec<_> = listener.incoming().collect();
+        drop(connections);
+    });
+    format!("http://{address}")
+}
+
+fn downloads_of(home: &Home) -> Vec<u32> {
+    let home = format!("HOME={}\0", home.path().display());
+    std::fs::read_dir("/proc")
+        .unwrap()
+        .flatten()
+        .filter_map(|process| {
+            let pid: u32 = process.file_name().to_str()?.parse().ok()?;
+            let words = std::fs::read_to_string(process.path().join("cmdline")).ok()?;
+            let variables = std::fs::read(process.path().join("environ")).ok()?;
+            let of_home = String::from_utf8_lossy(&variables).contains(&home);
+            (of_home && words.contains("dictionary\0download\0")).then_some(pid)
+        })
+        .collect()
+}
+
+fn state_of_wordnet(home: &Home) -> Value {
+    let all = home.json(&["dictionaries"]);
+    let all = all.as_array().unwrap();
+    all.iter().find(|d| d["name"] == WORDNET).unwrap()["state"].clone()
+}
+
+#[test]
+fn a_download_goes_on_after_its_command_until_dictionary_stop() {
+    for (option, code) in [(&["--no-wait"][..], 0), (&["--timeout", "2"], 6)] {
+        let mut home = Home::new();
+        home.proxy = Some(silent_proxy());
+        let mut args = vec!["dictionary", "download", WORDNET];
+        args.extend(option);
+        let output = home.cli(&args);
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        let state = state_of_wordnet(&home);
+        assert!(state["downloading"].is_object(), "{option:?}: {state}");
+        let running = downloads_of(&home);
+        assert_eq!(running.len(), 1, "{running:?}");
+
+        home.json(&["dictionary", "stop", WORDNET]);
+        assert_eq!(state_of_wordnet(&home), "not-downloaded");
+        assert!(ends_within(running[0], Duration::from_secs(10)));
+    }
+}
+
+#[test]
+fn a_command_that_leaves_its_work_gives_the_error_of_the_start() {
+    let home = Home::new();
+    let book = add_emma(&home);
+    let output = home.cli(&["audiobook", "create", &book, "--no-wait"]);
+    let waited = home.cli(&["audiobook", "create", &book]);
+    assert_eq!(output.status.code(), waited.status.code());
+    assert_ne!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(output.stderr, waited.stderr);
 }

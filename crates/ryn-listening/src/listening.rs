@@ -1,9 +1,10 @@
 use ryn_text::text;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use ryn_api::{
@@ -20,9 +21,11 @@ use ryn_tts::engine::Synth;
 use ryn_tts::narrator::{self, Book, Narrator, Setup, Status};
 use ryn_tts::output::{KeptOutput, Output, OutputState};
 use ryn_tts::text::{Sentence, chapter_sentences_for, join_for_voices};
+use serde::{Deserialize, Serialize};
 
 use crate::narration::{BookNarration, KnownNarrations, LastNarration};
 use ryn_host::downloads::{self, End, Job as PackJob, file_len, part_of};
+use ryn_host::shared_work::{Elsewhere, SharedWork};
 use ryn_host::{Host, config};
 
 pub type Fetch = Arc<dyn Fn(u32) -> ApiResult<Option<RenderChapter>> + Send + Sync>;
@@ -112,6 +115,49 @@ struct BookJob {
     progress: Arc<Progress>,
     failed: Arc<Mutex<Option<String>>>,
 }
+
+impl BookJob {
+    /// Another process stops only the flag: the job stays in the list until its thread ends.
+    fn runs(&self) -> bool {
+        !self.stop.load(Ordering::SeqCst) && self.failed.lock().is_none()
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Making {
+    percent: u32,
+    seconds_left: Option<u64>,
+}
+
+impl Making {
+    fn of(progress: &Progress) -> Making {
+        Making {
+            percent: progress.percent(),
+            seconds_left: progress.seconds_left(),
+        }
+    }
+}
+
+fn shared_work(host: &dyn Host, library: &LibraryId, book: BookId) -> SharedWork {
+    let library = ryn_api::id_folder_name(&library.0);
+    let folder = host.paths().audiobook_work_folder();
+    SharedWork::new(folder.join(format!("{library}.{}.lock", book.0)))
+}
+
+/// Without the lock, only the other processes do not see the work.
+fn hold(work: &SharedWork, stop: &AtomicBool) -> Option<downloads::Hold> {
+    let folder = work.lock().parent().unwrap_or(work.lock());
+    fs::create_dir_all(folder)
+        .map_err(|e| e.to_string())
+        .and_then(|()| downloads::hold(work.lock(), stop))
+        .unwrap_or_else(|error| {
+            log::warn!("the lock of an audiobook: {error}");
+            None
+        })
+}
+
+/// A process sees the stop within half a second, and then ends the sentence that it speaks.
+const STOP_WAIT: Duration = Duration::from_secs(10);
 
 struct FetchBook {
     fetch: Fetch,
@@ -1159,11 +1205,25 @@ impl Listening {
             .as_ref()
             .is_some_and(|v| ryn_api::voice::picked_automatically(book_voice, &v.id));
         let job = self.book_job(library, book);
-        let failed = job.as_ref().and_then(|job| job.failed.lock().clone());
-        if let Some(job) = job.filter(|_| failed.is_none()) {
+        let mut failed = job.as_ref().and_then(|job| job.failed.lock().clone());
+        let making = match job.filter(BookJob::runs) {
+            Some(job) => Some(Making::of(&job.progress)),
+            None => match shared_work(host, library, book).elsewhere() {
+                Some(Elsewhere::Runs(making)) => {
+                    self.audiobooks.lock().remove(&(library.clone(), book));
+                    Some(making)
+                }
+                Some(Elsewhere::Failed(message)) => {
+                    failed = Some(message);
+                    None
+                }
+                None => None,
+            },
+        };
+        if let Some(making) = making {
             return AudiobookState::Creating {
-                percent: job.progress.percent(),
-                seconds_left: job.progress.seconds_left(),
+                percent: making.percent,
+                seconds_left: making.seconds_left,
                 voice,
                 automatic,
             };
@@ -1225,10 +1285,11 @@ impl Listening {
             .ok_or_else(|| ApiError::invalid(text!("core-voice-none-for-book")))?;
         let pack = catalog::pack(spec.pack).ok_or_else(|| not_found(spec.pack))?;
         let key = (library.clone(), book);
+        let work = shared_work(host, library, book);
         let job = {
             let mut jobs = self.audiobooks.lock();
-            if let Some(job) = jobs.get(&key)
-                && job.failed.lock().is_none()
+            if jobs.get(&key).is_some_and(BookJob::runs)
+                || matches!(work.elsewhere::<Making>(), Some(Elsewhere::Runs(_)))
             {
                 return Ok(());
             }
@@ -1272,6 +1333,12 @@ impl Listening {
                     voice: spec.id.to_owned(),
                     model: pack.model.to_owned(),
                 };
+                let held = hold(&work, &job.stop);
+                let shares = held.is_some() && !job.stop.load(Ordering::SeqCst);
+                let sharing = shares.then(|| {
+                    let progress = job.progress.clone();
+                    work.share(move || Making::of(&progress), job.stop.clone())
+                });
                 let result = audiobook::create(Job {
                     book: &book_text,
                     folder: &folder,
@@ -1285,6 +1352,9 @@ impl Listening {
                     progress: &job.progress,
                 });
                 let result = at_its_place(result, &folder);
+                if let Some(sharing) = sharing {
+                    sharing.end(result.as_ref().err().map(String::as_str));
+                }
                 let mut jobs = jobs.lock();
                 if !jobs
                     .get(&key)
@@ -1323,9 +1393,19 @@ impl Listening {
         Ok(())
     }
 
-    pub fn stop_audiobook_of(&self, library: &LibraryId, book: BookId) {
+    pub fn stop_audiobook_of(&self, host: &dyn Host, library: &LibraryId, book: BookId) {
         if let Some(job) = self.audiobooks.lock().remove(&(library.clone(), book)) {
             job.stop.store(true, Ordering::SeqCst);
+        }
+        shared_work(host, library, book).stop();
+    }
+
+    /// Waits only for another process: its next sentence can make the folder again.
+    fn end_audiobook_of(&self, host: &dyn Host, library: &LibraryId, book: BookId) {
+        let own = self.book_job(library, book).is_some_and(|job| job.runs());
+        self.stop_audiobook_of(host, library, book);
+        if !own {
+            shared_work(host, library, book).stop_and_wait(STOP_WAIT);
         }
     }
 
@@ -1335,7 +1415,7 @@ impl Listening {
         library: &LibraryId,
         book: BookId,
     ) -> ApiResult<()> {
-        self.stop_audiobook_of(library, book);
+        self.end_audiobook_of(host, library, book);
         let folder = self.audiobook_folder(host, library, book);
         if let Some(parent) = folder.parent() {
             sweep_removed_in(parent);
@@ -1348,13 +1428,13 @@ impl Listening {
         host: &dyn Host,
         library: &LibraryId,
     ) -> ApiResult<()> {
-        self.audiobooks.lock().retain(|(of, _), job| {
-            if of == library {
-                job.stop.store(true, Ordering::SeqCst);
-            }
-            of != library
-        });
         let folder = library_folder(host, library);
+        let own = self.audiobooks.lock().keys().cloned().collect::<Vec<_>>();
+        let own = own.into_iter().filter(|(of, _)| of == library);
+        let books: BTreeSet<BookId> = own.map(|(_, book)| book).chain(books_in(&folder)).collect();
+        for book in books {
+            self.end_audiobook_of(host, library, book);
+        }
         match ryn_api::fs_temp::remove_folder(&folder) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                 let shown = folder.display().to_string();
@@ -1374,9 +1454,10 @@ impl Listening {
         server: &dyn Backend,
         library: &LibraryId,
     ) {
-        let Ok(books) = fs::read_dir(library_folder(host, library)) else {
+        let folder = library_folder(host, library);
+        if !folder.is_dir() {
             return;
-        };
+        }
         let Ok(libraries) = server.libraries() else {
             return;
         };
@@ -1384,11 +1465,7 @@ impl Listening {
             let _ = self.remove_audiobooks_of_library(host, library);
             return;
         }
-        for book in books.flatten() {
-            let Some(book) = book.file_name().to_str().and_then(|n| n.parse().ok()) else {
-                continue;
-            };
-            let book = BookId(book);
+        for book in books_in(&folder) {
             if matches!(server.books_details(library, &[book]), Err(e) if e.kind == ErrorKind::NotFound)
                 && let Err(e) = self.remove_audiobook_of(host, library, book)
             {
@@ -1396,6 +1473,13 @@ impl Listening {
             }
         }
     }
+}
+
+fn books_in(folder: &Path) -> Vec<BookId> {
+    let books = fs::read_dir(folder).into_iter().flatten().flatten();
+    books
+        .filter_map(|book| book.file_name().to_str()?.parse().ok().map(BookId))
+        .collect()
 }
 
 fn library_folder(host: &dyn Host, library: &LibraryId) -> PathBuf {

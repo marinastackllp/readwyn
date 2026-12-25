@@ -24,7 +24,7 @@ Tell your agent that it can run `readwyn-cli`, and that `readwyn-cli help` lists
 
 If Readwyn is open, the commands go through it, and the window shows each change at once. If Readwyn is closed, the first command starts a small helper without a window that keeps your libraries open for the next commands. The helper stops by itself 2 minutes after the last command, and at once when you open Readwyn. Your agent can run many commands at the same time either way.
 
-A long task, such as an import, goes on after its command ends if you add `--no-wait`. `readwyn-cli jobs` shows it, and `readwyn-cli job wait` waits for it. Add `--timeout` and a number of seconds to stop waiting earlier; the task goes on.
+A long task, such as an import, goes on after its command ends if you add `--no-wait`. `readwyn-cli jobs` shows it, and `readwyn-cli job wait` waits for it. Add `--timeout` and a number of seconds to stop waiting earlier; the task goes on. The creation of an audiobook and the download of a dictionary go on in the same way: `readwyn-cli audiobook 42` and `readwyn-cli dictionaries` show how far they are.
 
 To save room in the answers, add `--fields` with the parts that you need to a list, for example `readwyn-cli books --fields id,title,status`, or `--jsonl` to get one line for each item.
 
@@ -85,8 +85,8 @@ When a command fails, it prints the reason as JSON and ends with a number that t
 - `bookmarks`, `bookmark add`, `bookmark remove`: your bookmarks.
 - `comic pages` lists the pages of a comic, and `comic page 42 3 --out page.jpg` saves page 3 as an image, which an agent that sees images can read.
 - `words`, `word save`, `word remove`: My Words. `define`: look a word up in your downloaded dictionaries.
-- `dictionaries`, `dictionary download`, `dictionary stop`, `dictionary remove`, `dictionary order`: your dictionaries.
-- `audiobook`, `audiobook create`, `audiobook stop`, `audiobook remove`: the audiobook of a book on your computer.
+- `dictionaries`, `dictionary download`, `dictionary stop`, `dictionary remove`, `dictionary order`: your dictionaries. `dictionary stop` also stops a download that you started in Readwyn or with another command.
+- `audiobook`, `audiobook create`, `audiobook stop`, `audiobook remove`: the audiobook of a book on your computer. `audiobook stop` also stops an audiobook that you started in Readwyn or with another command.
 
 **Your reading, imports, and devices**
 

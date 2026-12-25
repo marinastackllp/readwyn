@@ -7873,6 +7873,7 @@ dependencies = [
  "ryn-speech",
  "ryn-text",
  "ryn-tts",
+ "serde",
  "serde_json",
  "tempfile",
  "zip 8.6.0",

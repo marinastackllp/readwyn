@@ -25,6 +25,7 @@ pub mod library_volume;
 pub mod network;
 pub mod reading;
 pub mod settings_upgrade;
+pub mod shared_work;
 pub mod store;
 #[cfg(any(test, feature = "test-support"))]
 mod test_host;

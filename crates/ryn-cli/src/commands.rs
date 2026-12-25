@@ -208,9 +208,17 @@ impl<'a> Ctx<'a> {
     pub fn wait_for<T>(
         &self,
         again: &str,
+        step: impl FnMut() -> CliResult<Waited<T>>,
+    ) -> CliResult<T> {
+        self.wait_until(self.deadline()?, again, step)
+    }
+
+    pub fn wait_until<T>(
+        &self,
+        deadline: Option<Instant>,
+        again: &str,
         mut step: impl FnMut() -> CliResult<Waited<T>>,
     ) -> CliResult<T> {
-        let deadline = self.deadline()?;
         let mut shown = false;
         loop {
             let line = match step() {
