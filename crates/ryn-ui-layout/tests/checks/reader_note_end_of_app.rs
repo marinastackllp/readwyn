@@ -1,4 +1,6 @@
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use crate::common;
 
@@ -6,9 +8,11 @@ use common::*;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_view::reader::unsaved::NoteStore;
 use ryn_view::state::BookTab;
 
 const TYPED: &str = "Read this again";
+const WAIT: Duration = Duration::from_secs(30);
 
 struct Computer {
     details: Arc<Mutex<Vec<BookDetail>>>,
@@ -230,4 +234,98 @@ fn a_second_end_of_the_window_tries_again_if_no_place_took_the_note() {
     computer.fail(false);
     end(true, view, vcx);
     assert_eq!(computer.note().as_deref(), Some(TYPED));
+}
+
+/// Each store waits for the go.
+struct SlowLibrary {
+    runs: Sender<()>,
+    go: Mutex<Receiver<()>>,
+    fails: bool,
+    stores: Mutex<Vec<String>>,
+    disk: Mutex<Vec<WaitingNote>>,
+}
+
+impl PartialBackend for SlowLibrary {
+    fn update_highlight(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: &str,
+        change: &HighlightChange,
+    ) -> ApiResult<()> {
+        self.runs.send(()).unwrap();
+        self.go.lock().unwrap().recv_timeout(WAIT).unwrap();
+        if self.fails {
+            return Err(ApiError::other("The disk is full."));
+        }
+        let note = change.note.clone().flatten().unwrap_or_default();
+        self.stores.lock().unwrap().push(note);
+        Ok(())
+    }
+
+    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
+        self.disk.lock().unwrap().extend_from_slice(notes);
+        Ok(())
+    }
+}
+
+/// The store does not run: the caller runs it.
+fn note_store(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    highlight: usize,
+    text: &str,
+) -> NoteStore {
+    let highlight = read_reader(view, vcx, |r| {
+        r.model.pages.chapters[&0].highlights[highlight].clone()
+    });
+    update_reader(view, vcx, |r, _, cx| r.open_highlight(&highlight, cx));
+    update_reader(view, vcx, |r, window, cx| r.edit_note(window, cx));
+    let store = update_reader(view, vcx, |r, _, _| r.model.save_note(text.into()));
+    store.expect("a changed note")
+}
+
+fn texts(notes: &[WaitingNote]) -> Vec<&str> {
+    let texts = notes.iter().map(|note| note.text.as_deref());
+    texts.map(Option::unwrap_or_default).collect()
+}
+
+#[test]
+fn the_end_waits_for_the_store_that_runs_and_no_other_store_runs_after_it() {
+    for fails in [false, true] {
+        let mut cx = TestAppContext::single();
+        let left = anchored("left", 5, 19, HighlightColor::Yellow);
+        let right = anchored("right", 25, 40, HighlightColor::Yellow);
+        let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(vec![left, right]));
+        let one = note_store(&view, vcx, 0, "one");
+        let two = note_store(&view, vcx, 1, "two");
+        let unsaved = vcx.update(|_, cx| ryn_ui::shared::unsaved_notes(cx));
+        let (runs, running) = channel();
+        let (go, wait) = channel();
+        let library = SlowLibrary {
+            runs,
+            go: Mutex::new(wait),
+            fails,
+            stores: Mutex::default(),
+            disk: Mutex::default(),
+        };
+        let waiting = std::thread::scope(|scope| {
+            scope.spawn(|| one.run(&library));
+            running.recv_timeout(WAIT).unwrap();
+            let end = scope.spawn(|| unsaved.stop_at_end(&library));
+            while library.disk.lock().unwrap().is_empty() {
+                assert!(!end.is_finished(), "the end does not keep the texts first");
+                std::thread::yield_now();
+            }
+            assert_eq!(texts(&library.disk.lock().unwrap()), ["one", "two"]);
+            assert!(!end.is_finished(), "the end does not wait for the store");
+            go.send(()).unwrap();
+            end.join().unwrap()
+        });
+        assert_eq!(texts(&waiting), ["one", "two"], "fails: {fails}");
+        // The library would wait for a go that does not come.
+        two.run(&library).unwrap();
+        let stored: &[&str] = if fails { &[] } else { &["one"] };
+        assert_eq!(*library.stores.lock().unwrap(), stored);
+    }
 }
