@@ -193,6 +193,27 @@ fn a_review_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start(
     }
 }
 
+#[test]
+fn a_changed_note_replaces_the_note_that_its_editor_opened_with() {
+    for saves in [false, true] {
+        let computer = Computer::new();
+        // The field has other line ends than the note.
+        computer.set_note("Old\r\nline");
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show_highlights_tab(&view, vcx);
+        type_note(&view, vcx, " and new");
+        computer.fail(true);
+        if saves {
+            update(&view, vcx, |v, window, cx| v.save_annotation(0, window, cx));
+        }
+        end(true, view, vcx);
+        computer.start_again();
+        let note = computer.note().unwrap_or_default();
+        assert_eq!(note, "Old\nline and new", "saves: {saves}");
+    }
+}
+
 /// In these tests, no store runs before the end.
 fn save_note_at_once(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, leaves: bool) {
     view.update_in(vcx, |v, window, cx| {
