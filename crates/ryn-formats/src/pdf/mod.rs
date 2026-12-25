@@ -1,6 +1,7 @@
 pub(crate) mod ccitt;
 pub(crate) mod cmap;
 mod content;
+mod decrypt;
 pub(crate) mod document;
 pub(crate) mod encoding;
 pub(crate) mod font;
@@ -25,7 +26,7 @@ use ryn_parse::names::{
 };
 
 use crate::epub::MAX_METADATA_LIST;
-use crate::{EmbeddedMetadata, FormatError};
+use crate::{EmbeddedMetadata, FormatError, Protection};
 
 /// A PDF may have some bytes before its header.
 pub const HEADER_WINDOW: usize = 1024;
@@ -58,13 +59,12 @@ pub fn read_metadata(path: &Path) -> Result<EmbeddedMetadata, FormatError> {
     read_metadata_bytes(&std::fs::read(path)?)
 }
 
-pub(crate) fn is_encrypted(path: &Path) -> Result<bool, FormatError> {
+pub(crate) fn protection(path: &Path) -> Result<Option<Protection>, FormatError> {
     let mut data = Vec::new();
     std::io::Read::read_to_end(&mut crate::open_no_wait(path)?, &mut data)?;
     match Document::load(&data) {
-        Ok(_) => Ok(false),
-        Err(e) if document::is_encrypted_error(&e) => Ok(true),
-        Err(e) => Err(e),
+        Ok(_) => Ok(None),
+        Err(e) => decrypt::protection_of(&e).map(Some).ok_or(e),
     }
 }
 

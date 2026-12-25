@@ -21,6 +21,9 @@ serde_json = { version = "1", features = ["raw_value"] }
 thiserror = "2"
 rusqlite = { version = "0.40", features = ["bundled", "functions"] }
 sha2 = "0.10"
+md-5 = "0.10"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
 crc32fast = "1"
 tempfile = "3"
 accesskit = "0.25.2"

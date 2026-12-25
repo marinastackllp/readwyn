@@ -13,6 +13,7 @@ use ryn_api::{
     ApiError, ApiResult, Backend, BookId, BookMatch, BookSearch, ComicBook, ErrorKind, FileContent,
     FileId, FileOpening, Format, LibraryId, MatchContext, OpenFile, ReaderBook, RenderChapter,
 };
+use ryn_formats::Protection;
 use ryn_formats::comic::ZipPages;
 use ryn_host::config::io_error;
 use ryn_host::convert::Outcome;
@@ -304,12 +305,19 @@ fn epub_to_read(
         }
         _ if format == Format::Epub => Ok(copy.to_owned()),
         Ok(Outcome::Failed(reason) | Outcome::Damaged(reason)) => {
-            let protected = reason == ConversionFailure::Drm
-                || contained(|| ryn_formats::is_protected(copy, format).ok()) == Some(true);
-            Err(if protected {
-                ApiError::invalid(text!("core-open-protected", name = name))
+            let protection = if reason == ConversionFailure::Drm {
+                Some(Protection::Drm)
             } else {
-                unreadable(name)
+                contained(|| ryn_formats::protection(copy, format).ok()).flatten()
+            };
+            Err(match protection {
+                Some(Protection::Drm) => {
+                    ApiError::invalid(text!("core-open-protected", name = name))
+                }
+                Some(Protection::Password) => {
+                    ApiError::invalid(text!("core-open-needs-password", name = name))
+                }
+                None => unreadable(name),
             })
         }
         Err(fault) => Err(fault),

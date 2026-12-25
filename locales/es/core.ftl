@@ -56,6 +56,7 @@ core-audiobook-not-removed = No se quitó el audiolibro. Vuelve a intentarlo.
 core-not-a-book-file = no es un archivo EPUB, MOBI, PDF, OEB ni de cómic
 core-file-does-not-read = el archivo está dañado o no es un libro completo
 core-file-protected = el archivo tiene protección contra copia, y { -brand-name } no lo abre
+core-file-needs-password = el archivo necesita una contraseña, y { -brand-name } no lo abre
 core-file-changed-while-added = el archivo cambió mientras se agregaba; vuelve a agregarlo
 core-reader-failed = no se puede leer el archivo: falló la lectura de este archivo
 core-format-already = El libro ya tiene un archivo { $format }.
@@ -290,6 +291,7 @@ core-this-mac = { $system ->
 
 core-open-unreadable = { -brand-name } no puede abrir “{ $name }”. El archivo está dañado o no es un libro. Abre otra copia del libro.
 core-open-protected = { -brand-name } no puede abrir “{ $name }”. El archivo tiene protección contra copia. Ábrelo en una app compatible con esa protección, por ejemplo, la app de la tienda que lo vendió.
+core-open-needs-password = { -brand-name } no puede abrir “{ $name }”. El archivo necesita una contraseña. Ábrelo en una app que pida la contraseña, por ejemplo, un visor de PDF.
 core-open-gone = “{ $name }” ya no está ahí. Busca el archivo y vuelve a abrirlo.
 core-open-no-access = { -brand-name } no tiene acceso a “{ $name }”. Vuelve a elegir el archivo para dar acceso a { -brand-name }.
 core-open-cannot-read = { -brand-name } no puede leer “{ $name }”. Vuelve a copiar el archivo y abre la copia.

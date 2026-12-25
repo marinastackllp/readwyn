@@ -117,6 +117,7 @@ import-device-all = すべての本
 import-device-chosen = { $total }冊中{ $chosen }冊を選択
 import-device-cannot = インポートできない本 · { $count }
 import-device-protected = コピープロテクトがあります
+import-device-needs-password = パスワードが必要です
 import-device-cloud = クラウドにのみあり、電子書籍リーダーにはありません
 import-device-format = { -brand-name }は{ $format }ファイルを読み込めません
 import-device-gone = ファイルが電子書籍リーダーにありません
@@ -139,6 +140,7 @@ import-device-left-out = { $count ->
    *[other] { $count }冊の本はインポートされませんでした。
 }
 import-device-why-protected = { $title }：コピープロテクトがあります
+import-device-why-needs-password = { $title }：パスワードが必要です
 import-device-why-cloud = { $title }：クラウドにのみあり、電子書籍リーダーにはありません
 import-device-why-format = { $title }：{ -brand-name }は{ $format }ファイルを読み込めません
 import-device-why-gone = { $title }：ファイルが電子書籍リーダーにありません

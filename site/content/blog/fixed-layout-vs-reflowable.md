@@ -33,7 +33,7 @@ The cost falls hardest on readers who need larger or spaced text. The same W3C n
 
 The [Kobo Clara BW](https://ereader.kobo.com/en-us/products/kobo-clara-bw) has a 6-inch screen of 1448 by 1072 pixels, which works out to about 300 pixels per inch and an image area of roughly 9 by 12 cm. A fixed page has to shrink to fit that, whatever size it was designed at. If the book asks for two-page spreads in both orientations (`rendition:spread` set to `both`) and the reader honours that request, each page of the pair gets about 536 pixels of width in portrait, roughly 4.5 cm. With the screen turned sideways, each page of a spread gets up to 724 pixels, and Kobo lets you rotate a PDF by 90 degrees from its reading menu.
 
-A PDF imported into Readwyn gets a reflowable EPUB 3 copy, with the running headers and page numbers removed, so it can be [read at any font size](/blog/convert-pdf-to-epub-without-calibre/). That needs a text layer and no encryption: a scanned or encrypted PDF stays as it is.
+A PDF imported into Readwyn gets a reflowable EPUB 3 copy, with the running headers and page numbers removed, so it can be [read at any font size](/blog/convert-pdf-to-epub-without-calibre/). That needs a text layer: a scanned PDF stays as it is.
 
 ## How to check an EPUB yourself
 

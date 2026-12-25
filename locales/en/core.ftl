@@ -80,6 +80,7 @@ core-not-a-book-file = not an EPUB, MOBI, PDF, OEB, or comic file
 core-file-does-not-read = the file is damaged, or it is not a whole book
 # The reason of a book file that "Add books" refused, after its name.
 core-file-protected = the file has copy protection, and { -brand-name } does not open it
+core-file-needs-password = the file needs a password, and { -brand-name } does not open it
 core-file-changed-while-added = the file changed while it was added; add the file again
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = the file does not read: the reader failed on this file
@@ -445,6 +446,7 @@ core-this-mac = { $system ->
 
 core-open-unreadable = { -brand-name } can’t open “{ $name }”. The file is damaged, or it isn’t a book. Open another copy of the book.
 core-open-protected = { -brand-name } can’t open “{ $name }”. The file has copy protection. Open it in an app that supports this protection, for example the app of the store that sold it.
+core-open-needs-password = { -brand-name } can’t open “{ $name }”. The file needs a password. Open it in an app that asks for the password, for example a PDF viewer.
 core-open-gone = “{ $name }” is no longer there. Find the file, then open it again.
 core-open-no-access = { -brand-name } has no access to “{ $name }”. Choose the file again to give { -brand-name } access.
 core-open-cannot-read = { -brand-name } can’t read “{ $name }”. Copy the file again, then open the copy.

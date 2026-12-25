@@ -29,7 +29,11 @@ The PDF file stays as it was. The pages of the reader are not the pages of the P
 
 ## A PDF with "Open" in place of "Read"
 
-Readwyn cannot make a copy of a PDF without text, such as a scan, or of an encrypted PDF. Such a book has "Open" in place of "Read". "Open" opens the PDF in the default app of your computer.
+Readwyn cannot make a copy of a PDF without text, such as a scan, or of a PDF that needs a password and came in with the [import from calibre](@/help/import-your-calibre-library.md). Such a book has "Open" in place of "Read". "Open" opens the PDF in the default app of your computer.
+
+## A PDF that is protected
+
+A PDF that opens without a password but forbids printing or copying comes in and converts like any other PDF. "Add books" does not add a PDF that needs a password to open, or a PDF with the copy protection of a shop: its message names the file and the reason.
 
 ## A PDF in your file manager
 

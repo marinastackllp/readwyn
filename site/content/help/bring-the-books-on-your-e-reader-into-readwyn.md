@@ -25,6 +25,7 @@ If you kept these books in calibre, [import your calibre library](@/help/import-
 The end of the list names them, each with its reason:
 
 - "Has copy protection": the shop locked the file to its own devices and apps, for example most books of the Kobo or Kindle shop. Readwyn does not open such a file.
+- "Needs a password": the file is a PDF that opens only with a password.
 - "Only in the cloud, not on the e-reader": a book of your shop account that you did not download to the e-reader.
 - A format that Readwyn does not read, for example KFX or TXT.
 - "Its file is gone from the e-reader" or "Its file is damaged".

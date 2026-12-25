@@ -352,6 +352,7 @@ fn facts_of(book: &DeviceImportBook) -> Vec<String> {
 fn cannot_text(cannot: &CannotImport) -> String {
     match cannot {
         CannotImport::Protected => text!("import-device-protected").to_owned(),
+        CannotImport::NeedsPassword => text!("import-device-needs-password").to_owned(),
         CannotImport::Cloud => text!("import-device-cloud").to_owned(),
         CannotImport::Gone => text!("import-device-gone").to_owned(),
         CannotImport::Format(format) if !format.is_empty() => {
@@ -366,6 +367,7 @@ fn cannot_text(cannot: &CannotImport) -> String {
 fn why_line(title: &str, cannot: &CannotImport) -> String {
     match cannot {
         CannotImport::Protected => text!("import-device-why-protected", title = title),
+        CannotImport::NeedsPassword => text!("import-device-why-needs-password", title = title),
         CannotImport::Cloud => text!("import-device-why-cloud", title = title),
         CannotImport::Gone => text!("import-device-why-gone", title = title),
         CannotImport::Format(format) if !format.is_empty() => text!(

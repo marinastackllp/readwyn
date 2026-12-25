@@ -117,6 +117,7 @@ import-device-all = 모든 책
 import-device-chosen = { $total }권 중 { $chosen }권 선택
 import-device-cannot = 가져올 수 없는 책 · { $count }
 import-device-protected = 복사 방지가 있음
+import-device-needs-password = 암호가 필요함
 import-device-cloud = 클라우드에만 있고 전자책 리더기에는 없음
 import-device-format = { -brand-name }은 { $format } 파일을 읽지 못함
 import-device-gone = 파일이 전자책 리더기에 없음
@@ -139,6 +140,7 @@ import-device-left-out = { $count ->
    *[other] 책 { $count }권을 가져오지 못했습니다.
 }
 import-device-why-protected = { $title }: 복사 방지가 있음
+import-device-why-needs-password = { $title }: 암호가 필요함
 import-device-why-cloud = { $title }: 클라우드에만 있고 전자책 리더기에는 없음
 import-device-why-format = { $title }: { -brand-name }은 { $format } 파일을 읽지 못함
 import-device-why-gone = { $title }: 파일이 전자책 리더기에 없음

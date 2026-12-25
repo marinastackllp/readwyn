@@ -16,6 +16,7 @@ use ryn_api::{
 use ryn_device::calibre::{CalibreEntry, CalibreIndex, match_books};
 use ryn_device::files::{FileFinder, open_device_file, sanitize_component, storage_path};
 use ryn_device::{DeviceBook, MAX_BOOK_SIZE};
+use ryn_formats::Protection;
 use ryn_host::jobs::{OnCaller, run_on_caller};
 use ryn_kobo::store_books::StoreFile;
 use ryn_parse::clean::clean_value;
@@ -108,9 +109,10 @@ fn check(file: &Path, name: &str) -> Result<Format, CannotImport> {
             return Err(unread_format(name).unwrap_or(CannotImport::Damaged));
         }
         let format = ryn_formats::detect_format(file).ok_or(CannotImport::Damaged)?;
-        match ryn_formats::is_protected(file, format) {
-            Ok(false) => Ok(format),
-            Ok(true) => Err(CannotImport::Protected),
+        match ryn_formats::protection(file, format) {
+            Ok(None) => Ok(format),
+            Ok(Some(Protection::Drm)) => Err(CannotImport::Protected),
+            Ok(Some(Protection::Password)) => Err(CannotImport::NeedsPassword),
             Err(_) => Err(CannotImport::Damaged),
         }
     })

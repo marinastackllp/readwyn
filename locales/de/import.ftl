@@ -128,6 +128,7 @@ import-device-all = Alle Bücher
 import-device-chosen = { $chosen } von { $total } ausgewählt
 import-device-cannot = Diese Bücher können nicht importiert werden · { $count }
 import-device-protected = Hat einen Kopierschutz
+import-device-needs-password = Braucht ein Passwort
 import-device-cloud = Nur in der Cloud, nicht auf dem E-⁠Reader
 import-device-format = { -brand-name } liest keine { $format }-Dateien
 import-device-gone = Die Datei fehlt auf dem E-⁠Reader
@@ -151,6 +152,7 @@ import-device-left-out = { $count ->
    *[other] { $count } Bücher wurden nicht importiert.
 }
 import-device-why-protected = { $title }: hat einen Kopierschutz
+import-device-why-needs-password = { $title }: braucht ein Passwort
 import-device-why-cloud = { $title }: nur in der Cloud, nicht auf dem E-⁠Reader
 import-device-why-format = { $title }: { -brand-name } liest keine { $format }-Dateien
 import-device-why-gone = { $title }: die Datei fehlt auf dem E-⁠Reader
