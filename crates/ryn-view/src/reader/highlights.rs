@@ -12,7 +12,7 @@ use super::layout::Page;
 use super::model::{
     HighlightPopover, PendingHighlight, ReaderMarks, ReaderModel, ReaderPages, read_chapter,
 };
-use crate::book::actions::{delete_annotation, save_annotation};
+use crate::book::actions::save_annotation;
 use crate::book::{BookTarget, NoteEdit, UndoDelete};
 
 const SPOKEN_QUOTE: usize = 60;
@@ -539,7 +539,12 @@ pub fn delete_highlight_id(
     target: &BookTarget,
     id: &str,
 ) -> ApiResult<Option<UndoDelete>> {
-    delete_annotation(backend, target, id)
+    let annotation = backend.highlight_to_delete(&target.library, target.book, id, None)?;
+    backend.delete_highlight(&target.library, target.book, id)?;
+    Ok(annotation.map(|annotation| UndoDelete {
+        target: target.clone(),
+        annotation,
+    }))
 }
 
 #[cfg(test)]

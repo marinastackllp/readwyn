@@ -379,16 +379,14 @@ impl LibraryWindow {
     }
 
     pub fn delete_annotation(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(shown) = self.shown_as_undo(index) else {
+        let Some(shown) = self.shown_highlight(index) else {
             return;
         };
-        let (target, id) = (shown.target.clone(), shown.annotation.id.clone());
         self.call(
             Some(ryn_text::text!("book-deleting-highlight")),
             cx,
-            move |backend| ryn_view::book::actions::delete_annotation(backend, &target, &id),
-            move |view, stored, cx| {
-                let undo = stored.unwrap_or(shown);
+            move |backend| ryn_view::book::actions::delete_annotation(backend, shown),
+            move |view, undo, cx| {
                 view.annotation_deleted(undo.target, undo.annotation, cx);
                 view.reload_annotations(cx)
             },
@@ -403,17 +401,15 @@ impl LibraryWindow {
     ) {
         let refocus = self.desk.focused_highlight == Some(index);
         let next = self.highlight_beside(index);
-        let Some(shown) = self.shown_as_undo(index) else {
+        let Some(shown) = self.shown_highlight(index) else {
             return;
         };
-        let (target, id) = (shown.target.clone(), shown.annotation.id.clone());
         self.call_in(
             Some(ryn_text::text!("book-deleting-highlight")),
             window,
             cx,
-            move |backend| ryn_view::book::actions::delete_annotation(backend, &target, &id),
-            move |view, stored, window, cx| {
-                let undo = stored.unwrap_or(shown);
+            move |backend| ryn_view::book::actions::delete_annotation(backend, shown),
+            move |view, undo, window, cx| {
                 view.annotation_deleted(undo.target, undo.annotation, cx);
                 if refocus {
                     view.reload_annotations_then_focus(next, window, cx);
@@ -424,7 +420,7 @@ impl LibraryWindow {
         );
     }
 
-    fn shown_as_undo(&self, index: usize) -> Option<UndoDelete> {
+    fn shown_highlight(&self, index: usize) -> Option<UndoDelete> {
         Some(UndoDelete {
             target: self.state.highlight_target()?,
             annotation: self.state.book.dialog_annotation(index).cloned()?,

@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    Annotation, AudiobookState, BookDetail, BookId, BookQuery, Connection, ErrorKind, FacetKind,
-    FileOpening, Filter, HighlightChange, HighlightColor, ImportInto, Job, JobId, JobState, Level,
-    LibraryId, LinkState, NewHighlight, PendingChanges, ReadingPosition, ReadingStatus, SortKey,
-    StatusFilter, Target, UpdateKind,
+    Annotation, AudiobookState, BookId, BookQuery, Connection, ErrorKind, FacetKind, FileOpening,
+    Filter, HighlightChange, HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId,
+    LinkState, NewHighlight, PendingChanges, ReadingPosition, ReadingStatus, SortKey, StatusFilter,
+    Target, UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
@@ -3033,19 +3033,42 @@ fn noted(mac: &Mac, library: &LibraryId, book: BookId, id: &str, note: &str) {
         .unwrap();
 }
 
-fn note_of(detail: BookDetail, id: &str) -> Option<String> {
-    let mut all = detail.annotations.into_iter();
-    all.find(|h| h.id == id).expect("the highlight").note
+fn page_of(mac: &Mac, library: &LibraryId, book: BookId, id: &str) -> Annotation {
+    let detail = mac.client.book(library, book).unwrap();
+    detail.into_highlight(id).expect("the highlight")
 }
 
-fn delete_and_undo_as_the_app(mac: &Mac, library: &LibraryId, book: BookId, id: &str) {
-    let detail = mac.client.book_after_queue(library, book).unwrap();
-    let deleted = detail.annotations.into_iter().find(|h| h.id == id).unwrap();
+fn read_for_undo(mac: &Mac, library: &LibraryId, book: BookId, shown: &Annotation) -> Annotation {
+    let read = mac
+        .client
+        .highlight_to_delete(library, book, &shown.id, Some(shown));
+    read.unwrap().unwrap_or_else(|| shown.clone())
+}
+
+fn delete(mac: &Mac, library: &LibraryId, book: BookId, id: &str) {
     mac.client.delete_highlight(library, book, id).unwrap();
+}
+
+fn undo(mac: &Mac, library: &LibraryId, book: BookId, deleted: &Annotation) {
     mac.client
-        .restore_highlight(library, book, &deleted)
+        .restore_highlight(library, book, deleted)
         .unwrap();
 }
+
+fn behind_a_relay() -> (Mac, Mac, Relay, LibraryId, BookId, String) {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    let relay = Relay::before(&a);
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    b.client.connect_to(&relay.address).unwrap();
+    b.client.pair_with_code(&code.code).unwrap();
+    let id = highlighted(&b, &library, book).id;
+    (a, b, relay, library, book, id)
+}
+
+const OLDER: &str = "Written on the train.";
+const NEWER: &str = "Finished on the iMac.";
 
 #[test]
 fn a_delete_after_the_reconnect_gives_the_waiting_note_to_its_undo() {
@@ -3058,36 +3081,89 @@ fn a_delete_after_the_reconnect_gives_the_waiting_note_to_its_undo() {
     let address = a.address();
     a.server.release();
     noted(&b, &library, book, &id, TYPED);
+    let shown = page_of(&b, &library, book, &id);
 
     let again = restart(&a, &address);
-    assert_eq!(b.client.pending_changes().unwrap().highlights, 1);
-    delete_and_undo_as_the_app(&b, &library, book, &id);
+    let waiting = || b.client.pending_changes().unwrap().highlights;
+    assert_eq!(waiting(), 1);
+    let deleted = read_for_undo(&b, &library, book, &shown);
+    assert_eq!(waiting(), 0, "the read sends the queue");
+    delete(&b, &library, book, &id);
+    undo(&b, &library, book, &deleted);
     let stored = again.core().book(&library, book).unwrap();
-    assert_eq!(note_of(stored, &id).as_deref(), Some(TYPED));
+    let stored = stored.into_highlight(&id).unwrap();
+    assert_eq!(stored.note.as_deref(), Some(TYPED));
 }
 
 #[test]
 fn a_waiting_note_that_the_other_mac_has_never_hides_a_newer_note_from_an_undo() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
-    let relay = Relay::before(&a);
-    let code = a.client.new_pairing_code(Level::Reading).unwrap();
-    b.client.connect_to(&relay.address).unwrap();
-    b.client.pair_with_code(&code.code).unwrap();
-    let id = highlighted(&b, &library, book).id;
-    let on_a = || note_of(a.client.book(&library, book).unwrap(), &id);
-
+    let (a, b, relay, library, book, id) = behind_a_relay();
     relay.lose_answers();
-    noted(&b, &library, book, &id, "Written on the train.");
-    assert_eq!(on_a().as_deref(), Some("Written on the train."));
+    noted(&b, &library, book, &id, OLDER);
+    let on_a = || page_of(&a, &library, book, &id).note;
+    assert_eq!(on_a().as_deref(), Some(OLDER));
     relay.cut();
-    noted(&a, &library, book, &id, "Finished on the iMac.");
+    noted(&a, &library, book, &id, NEWER);
+    let shown = page_of(&b, &library, book, &id);
+    assert_eq!(shown.note.as_deref(), Some(OLDER));
 
     relay.open();
     assert_eq!(b.client.pending_changes().unwrap().highlights, 1);
-    delete_and_undo_as_the_app(&b, &library, book, &id);
-    assert_eq!(on_a().as_deref(), Some("Finished on the iMac."));
+    let deleted = read_for_undo(&b, &library, book, &shown);
+    delete(&b, &library, book, &id);
+    undo(&b, &library, book, &deleted);
+    assert_eq!(on_a().as_deref(), Some(NEWER));
+}
+
+#[test]
+fn a_fault_during_the_delete_keeps_the_newer_note_that_the_page_shows() {
+    for fault in [
+        "the read",
+        "the delete",
+        "the marks",
+        "the read after the queue",
+    ] {
+        let (a, b, relay, library, book, id) = behind_a_relay();
+        relay.lose_answers();
+        noted(&b, &library, book, &id, OLDER);
+        relay.cut();
+        noted(&a, &library, book, &id, NEWER);
+        relay.open();
+        let shown = page_of(&b, &library, book, &id);
+        assert_eq!(shown.note.as_deref(), Some(NEWER));
+        assert_eq!(b.client.pending_changes().unwrap().highlights, 1);
+
+        let marks = a.paths.queue_marks_folder();
+        let away = marks.with_extension("away");
+        match fault {
+            "the read" => relay.lose_answers(),
+            "the delete" => relay.cut(),
+            "the marks" => {
+                std::fs::rename(&marks, &away).unwrap();
+                for file in std::fs::read_dir(&away).unwrap().flatten() {
+                    std::fs::create_dir_all(marks.join(file.file_name())).unwrap();
+                }
+            }
+            _ => {
+                b.client.check_connection().unwrap();
+                assert_eq!(b.client.pending_changes().unwrap().highlights, 0);
+                relay.cut();
+            }
+        }
+        let deleted = read_for_undo(&b, &library, book, &shown);
+        if fault == "the read" {
+            relay.open();
+        }
+        delete(&b, &library, book, &id);
+        relay.open();
+        if away.exists() {
+            std::fs::remove_dir_all(&marks).unwrap();
+            std::fs::rename(&away, &marks).unwrap();
+        }
+        undo(&b, &library, book, &deleted);
+        let stored = page_of(&a, &library, book, &id).note;
+        assert_eq!(stored.as_deref(), Some(NEWER), "a fault of {fault}");
+    }
 }
 
 #[test]
@@ -3100,6 +3176,7 @@ fn a_queue_that_cannot_go_still_gives_its_note_to_an_undo() {
     let address = a.address();
     a.server.release();
     noted(&b, &library, book, &id, "Typed on the train");
+    let shown = page_of(&b, &library, book, &id);
     let queue = offline_server(&b).join("queue.jsonl");
     let waiting = std::fs::read_to_string(&queue).unwrap();
     std::fs::write(
@@ -3117,10 +3194,9 @@ fn a_queue_that_cannot_go_still_gives_its_note_to_an_undo() {
         .core()
         .update_highlight(&library, book, &id, &other)
         .unwrap();
-    let detail = b.client.book_after_queue(&library, book).unwrap();
-    let shown = detail.annotations.iter().find(|h| h.id == id).unwrap();
-    assert_eq!(shown.color, HighlightColor::Green, "the answer of Mac A");
-    assert_eq!(note_of(detail, &id).as_deref(), Some("Typed on the train"));
+    let deleted = read_for_undo(&b, &library, book, &shown);
+    assert_eq!(deleted.color, HighlightColor::Green, "the answer of Mac A");
+    assert_eq!(deleted.note.as_deref(), Some("Typed on the train"));
 }
 
 fn restart(a: &Mac, address: &str) -> Arc<Server> {

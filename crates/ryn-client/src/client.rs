@@ -229,6 +229,18 @@ fn save_error(path: &Path, error: &std::io::Error) -> ApiError {
     ryn_api::fault::io_error(path, error)
 }
 
+fn keep_shown_fields(stored: &mut Annotation, shown: &Annotation, waiting: &Queued) {
+    if let Queued::Update { id, change, .. } = waiting
+        && *id == stored.id
+    {
+        let fields = HighlightChange {
+            note: change.note.as_ref().map(|_| shown.note.clone()),
+            color: change.color.map(|_| shown.color),
+        };
+        ryn_api::queue::apply_change(stored, &fields);
+    }
+}
+
 fn row_reading_changed(kept: &BookRow, row: &BookRow) -> bool {
     kept.percent_read != row.percent_read
         || kept.last_read != row.last_read
@@ -1608,16 +1620,6 @@ impl BookCalls for Client {
         }
     }
 
-    fn book_after_queue(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
-        let Err(error) = self.after_queue() else {
-            return self.book(library, book);
-        };
-        if error.kind != ErrorKind::Network {
-            self.book(library, book)?;
-        }
-        self.offline.detail_with_queue(library, book).ok_or(error)
-    }
-
     fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {
         self.lib(|b| b.add_books(library, files))
     }
@@ -2420,6 +2422,37 @@ impl NotebookCalls for Client {
             |b| b.update_highlight(library, book, id, change),
             || self.offline.queue_update(library, book, id, change),
         )
+    }
+
+    fn highlight_to_delete(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        id: &str,
+        shown: Option<&Annotation>,
+    ) -> ApiResult<Option<Annotation>> {
+        let sent = self.after_queue();
+        let Some(shown) = shown else {
+            return Ok(self.book(library, book)?.into_highlight(id));
+        };
+        let waiting = match sent {
+            Ok(()) => Vec::new(),
+            Err(error) if error.kind == ErrorKind::Network => return Ok(Some(shown.clone())),
+            Err(_) => match self.offline.read_waiting() {
+                Ok(waiting) => waiting,
+                Err(_) => return Ok(Some(shown.clone())),
+            },
+        };
+        let mut stored = match self.lib(|b| b.book(library, book)) {
+            Err(error) if error.kind == ErrorKind::Network => return Ok(Some(shown.clone())),
+            detail => detail?.into_highlight(id),
+        };
+        if let Some(stored) = &mut stored {
+            for change in waiting.iter().filter(|c| c.book() == (library, book)) {
+                keep_shown_fields(stored, shown, change);
+            }
+        }
+        Ok(stored)
     }
 
     fn delete_highlight(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {

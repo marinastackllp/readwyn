@@ -513,10 +513,6 @@ impl BookCalls for Wired {
         Ok(page)
     }
 
-    fn book_after_queue(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
-        self.book(library, book)
-    }
-
     fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
         let mut detail: BookDetail = self.call(Call::Book {
             library: library.clone(),
@@ -1116,6 +1112,16 @@ impl NotebookCalls for Wired {
             id: id.into(),
             change: change.clone(),
         })
+    }
+
+    fn highlight_to_delete(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        id: &str,
+        _: Option<&Annotation>,
+    ) -> ApiResult<Option<Annotation>> {
+        Ok(self.book(library, book)?.into_highlight(id))
     }
 
     fn delete_highlight(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
