@@ -228,7 +228,8 @@ fn full_screen_keeps_the_bar_only_with_its_highlight() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_spread(&mut cx);
     open_bar(&view, vcx, "right");
-    click_on(vcx, "reader-full-screen");
+    vcx.update(|window, _| window.toggle_fullscreen());
+    settle(vcx);
     lay_out(&view, vcx);
     let open = bar(&view, vcx).is_some();
     let shown = read_reader(&view, vcx, |r| {
@@ -510,4 +511,162 @@ fn a_press_beside_the_controls_of_the_bars_and_the_contents_ends_the_selection()
             assert_eq!(panel, Some(ReaderPanel::Contents), "{way}: {place}");
         }
     }
+}
+
+#[test]
+fn a_click_on_a_control_beside_the_pages_closes_the_card_and_does_its_action() {
+    type Open = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+    type Done = fn(&ReaderView) -> bool;
+    let cards: [(&str, Open); 4] = [
+        ("selection", |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.select(5..19, cx))
+        }),
+        ("highlight", |view, vcx| open_bar(view, vcx, "left")),
+        ("footnote", |view, vcx| {
+            let link = LinkTarget {
+                offset: 40,
+                footnote: Some("The note.".into()),
+                ..LinkTarget::default()
+            };
+            update_reader(view, vcx, |r, _, cx| r.follow_link(&link, cx));
+        }),
+        ("Go to page", |view, vcx| {
+            press(vcx, &shortcut("alt-cmd-g"));
+            assert!(read_reader(view, vcx, |r| r.go_to_page_open()));
+        }),
+    ];
+    let controls: [(&str, bool, Done); 5] = [
+        ("reader-bookmark", false, |r| {
+            r.model.doc.book.bookmarks.len() == 1
+        }),
+        ("reader-track", false, |r| r.model.place.spread.page > 0),
+        ("reader-next", false, |r| {
+            r.model.place.turn.is_some() || r.model.place.spread.page > 0
+        }),
+        ("reader-listen", false, |r| r.model.listen.open),
+        ("contents-row 2", true, |r| {
+            r.panels.panel.is_none() && r.model.place.spread.page > 0
+        }),
+    ];
+    let mut faults = Vec::new();
+    for (card, open) in cards {
+        for (control, contents, done) in controls {
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = open_spread(&mut cx);
+            update_reader(&view, vcx, |r, _, cx| {
+                r.model.doc.book.toc[2].offset = 9000;
+                if contents {
+                    r.toggle_contents(cx);
+                }
+            });
+            lay_out(&view, vcx);
+            open(&view, vcx);
+            settle(vcx);
+            click_on(vcx, control);
+            let (closed, acted) = read_reader(&view, vcx, |r| {
+                let marks = &r.model.marks;
+                let open = marks.selection.is_some()
+                    || marks.popover.is_some()
+                    || r.popovers.selection_open
+                    || r.popovers.footnote.is_some()
+                    || r.go_to_page_open();
+                (!open, done(r))
+            });
+            if !(closed && acted) {
+                faults.push(format!(
+                    "{control} over {card}: closed {closed}, acted {acted}"
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn a_click_on_the_control_of_an_open_card_only_closes_that_card() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_spread(&mut cx);
+    click_on(vcx, "reader-go-to-page");
+    assert!(read_reader(&view, vcx, |r| r.go_to_page_open()));
+    click_on(vcx, "reader-go-to-page");
+    assert!(!read_reader(&view, vcx, |r| r.go_to_page_open()));
+    click_on(vcx, "reader-settings");
+    let panel = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext| {
+        read_reader(view, vcx, |r| r.panels.panel)
+    };
+    assert_eq!(panel(&view, vcx), Some(ReaderPanel::Settings));
+    click_on(vcx, "reader-settings");
+    assert_eq!(panel(&view, vcx), None);
+    click_on(vcx, "reader-settings");
+    click_on(vcx, "reader-bookmark");
+    assert_eq!(panel(&view, vcx), None);
+    assert_eq!(
+        read_reader(&view, vcx, |r| r.model.doc.book.bookmarks.len()),
+        1
+    );
+}
+
+#[test]
+fn a_click_on_the_control_of_a_card_closes_the_other_card() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_spread(&mut cx);
+    let open = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext| {
+        read_reader(view, vcx, |r| (r.panels.panel, r.go_to_page_open()))
+    };
+    click_on(vcx, "reader-go-to-page");
+    click_on(vcx, "reader-settings");
+    assert_eq!(open(&view, vcx), (Some(ReaderPanel::Settings), false));
+    click_on(vcx, "reader-go-to-page");
+    assert_eq!(open(&view, vcx), (None, true));
+}
+
+#[test]
+fn a_click_on_a_button_of_a_message_closes_the_card_and_does_its_action() {
+    for button in ["reader-toast-dismiss", "undo-delete"] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_spread(&mut cx);
+        open_bar(&view, vcx, "left");
+        click_on(vcx, "delete-highlight");
+        update_reader(&view, vcx, |r, _, cx| r.select(25..40, cx));
+        settle(vcx);
+        assert!(selection_bar(&view, vcx));
+        click_on(vcx, button);
+        assert!(!selection_bar(&view, vcx), "{button}");
+        let (message, left) = read_reader(&view, vcx, |r| {
+            (
+                r.model.doc.notices.shown().is_some(),
+                r.model.pages.placed_highlight(0, "left").is_some(),
+            )
+        });
+        assert_eq!((message, left), (false, button == "undo-delete"));
+    }
+}
+
+#[test]
+fn a_click_on_a_row_of_find_closes_the_card_and_goes_to_the_match() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_spread(&mut cx);
+    update_reader(&view, vcx, |r, w, cx| r.open_find(w, cx));
+    update_reader(&view, vcx, |r, _, cx| {
+        let find = r.model.find.as_mut().expect("the find bar is open");
+        find.query = "heart".into();
+        find.matches = vec![BookMatch {
+            chapter: 0,
+            start: 9000,
+            end: 9005,
+        }];
+        find.asked.insert(0);
+        find.current = Some(0);
+        find.list_open = true;
+        cx.notify();
+    });
+    settle(vcx);
+    click_on(vcx, "reader-go-to-page");
+    assert!(read_reader(&view, vcx, |r| r.go_to_page_open()));
+    assert_eq!(read_reader(&view, vcx, |r| r.model.place.spread.page), 0);
+    click_on(vcx, "find-row 0");
+    let (card, page) = read_reader(&view, vcx, |r| {
+        (r.go_to_page_open(), r.model.place.spread.page)
+    });
+    assert!(!card && page > 0, "card {card}, page {page}");
 }

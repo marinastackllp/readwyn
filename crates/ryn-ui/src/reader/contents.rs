@@ -561,7 +561,7 @@ impl ReaderView {
             head,
             list,
         );
-        Some(Self::dismissed_beside_controls(panel, cx).into_any_element())
+        Some(Self::closes_cards(panel, cx).into_any_element())
     }
 
     /// `highlights` is `None` without the tab Highlights, else the count once the highlights

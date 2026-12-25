@@ -72,7 +72,7 @@ use crate::theme::{self, Theme};
 use crate::ui::{self, Kind, Size, TextStyled};
 use canvas::{GpuiMeasure, PageCanvas, PageColors};
 use curl::CurlStyle;
-use desk::{ReaderPaint, ReaderTasks, ReaderToast};
+use desk::{OwnCard, ReaderPaint, ReaderTasks, ReaderToast};
 use layout::{ChapterLayout, Measure, Need, Rect, Spaced, Spacing};
 pub use lookup::{EntryDrawer, LookupContext, LookupPopover, POS_STYLE, WordMenu};
 use ryn_view::reader::keyselect::KeyStep;
@@ -457,6 +457,7 @@ impl ReaderView {
                 scrub: None,
                 track_bounds: Rc::default(),
                 hover_address: None,
+                own_card: None,
             },
             popovers: ReaderPopovers {
                 selection_open: false,

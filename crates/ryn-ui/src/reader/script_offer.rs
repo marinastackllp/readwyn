@@ -88,7 +88,13 @@ impl ReaderView {
             .text_color(color(t.colors.ink))
             .text_size(px(13.5))
             .line_height(px(20.))
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|view, _, _, cx| {
+                    cx.stop_propagation();
+                    view.leave_cards(cx);
+                }),
+            )
             .child(lead)
             .child(text);
         if offer.progress.is_none() {

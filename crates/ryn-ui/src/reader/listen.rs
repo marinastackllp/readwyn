@@ -596,7 +596,13 @@ impl ReaderView {
             .bg(color(t.colors.panel))
             .shadow(theme::shadows(t.shadow.pop))
             .text_color(color(t.colors.ink))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, _, _, cx| {
+                    cx.stop_propagation();
+                    view.leave_other_cards(cx);
+                }),
+            );
         let panel = match &self.model.listen.offer {
             Some(offer) => self.render_offer(panel, offer, window, cx),
             None => {

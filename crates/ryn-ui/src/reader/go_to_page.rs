@@ -1,12 +1,14 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     A11y, AnyElement, AppContext, Context, Div, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Role, Stateful, StatefulInteractiveElement, Styled, Window, div, px,
+    MouseButton, ParentElement, Role, Stateful, StatefulInteractiveElement, Styled, Window, div,
+    px,
 };
 use ryn_text::text;
 use ryn_view::reader::folio;
 
 use super::ReaderView;
+use super::desk::OwnCard;
 use crate::input::{InputEvent, TextInput};
 use crate::theme::{Theme, shadows};
 use crate::ui::{self, Kind, Size, TextStyled, c};
@@ -94,6 +96,10 @@ impl ReaderView {
             .text_color(c(t.colors.ink_2))
             .font_weight(gpui::FontWeight::NORMAL)
             .when(open, |b| b.bg(c(t.colors.hover)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, _, _, _| view.pointer.own_card = Some(OwnCard::GoToPage)),
+            )
             .on_click(cx.listener(|view, _, window, cx| view.toggle_go_to_page(window, cx)));
         // The margin is on the box, not on the button: there, taffy gives the box no width, and the
         // percent of the footer moves 50 px to the left.

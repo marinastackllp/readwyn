@@ -1112,12 +1112,12 @@ impl ComicView {
     fn render_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let weak = cx.entity().downgrade();
         self.state.notice.as_ref().map(|notice| {
-            source::toast(self.theme, notice, None, move |_, cx| {
+            source::toast(source::toast_box(self.theme, notice, None, move |_, cx| {
                 let _ = weak.update(cx, |view, cx| {
                     view.state.notice = None;
                     cx.notify();
                 });
-            })
+            }))
         })
     }
 }

@@ -323,6 +323,10 @@ impl ReaderView {
             text!("reader-text-holds"),
             open(ReaderPanel::Settings),
         ))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|view, _, _, _| view.pointer.own_card = Some(OwnCard::Text)),
+        )
         .on_click(cx.listener(|view, _, _, cx| view.toggle_panel(ReaderPanel::Settings, cx)));
         let right = if self.model.doc.file.is_some() {
             bar::bar_right_of_file().when_some(file_room.right, |d, right| d.min_w(px(right)))
@@ -365,18 +369,18 @@ impl ReaderView {
                 crate::chrome::Set::All,
                 bar::TOP_BAR_RIGHT,
             ));
-        Self::dismissed_beside_controls(bar::top_bar(t, left, center, right), cx)
-            .key_context(BAR_CONTEXT)
+        Self::closes_cards(bar::top_bar(t, left, center, right), cx).key_context(BAR_CONTEXT)
     }
 
-    pub(super) fn dismissed_beside_controls<E: gpui::InteractiveElement>(
-        area: E,
-        cx: &mut Context<Self>,
-    ) -> E {
-        crate::chrome::on_unclaimed_press(
+    pub(super) fn closes_cards<E: gpui::InteractiveElement>(area: E, cx: &mut Context<Self>) -> E {
+        crate::chrome::on_press_in(
             area,
-            cx.listener(|view, _, _, cx| {
-                view.dismiss(cx);
+            cx.listener(|view, on_control: &bool, _, cx| {
+                if *on_control {
+                    view.leave_cards(cx);
+                } else {
+                    view.dismiss(cx);
+                }
             }),
         )
     }
@@ -498,7 +502,7 @@ impl ReaderView {
             &self.model.doc.book.chapter_lengths,
         );
         let track = self.render_track(share, &ticks, back.map(|back| back.share), cx);
-        Self::dismissed_beside_controls(bar::footer(t, FOOTER_HEIGHT, track, line), cx)
+        Self::closes_cards(bar::footer(t, FOOTER_HEIGHT, track, line), cx)
             .key_context(BAR_CONTEXT)
             .when(self.scrolls(), |d| {
                 d.on_scroll_wheel(
@@ -556,6 +560,7 @@ impl ReaderView {
             },
             cx.listener(|view, event: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();
+                view.leave_cards(cx);
                 view.scrub_to(event.position, cx);
             }),
         )
@@ -599,9 +604,8 @@ impl ReaderView {
                         MouseButton::Left,
                         cx.listener(|view, _, _, cx| {
                             cx.stop_propagation();
-                            if !view.dismiss(cx) {
-                                view.previous_page(cx);
-                            }
+                            view.leave_cards(cx);
+                            view.previous_page(cx);
                         }),
                     )
                     .into_any_element(),
@@ -615,9 +619,8 @@ impl ReaderView {
                         MouseButton::Left,
                         cx.listener(|view, _, _, cx| {
                             cx.stop_propagation();
-                            if !view.dismiss(cx) {
-                                view.next_page(cx);
-                            }
+                            view.leave_cards(cx);
+                            view.next_page(cx);
                         }),
                     )
                     .into_any_element(),
