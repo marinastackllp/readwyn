@@ -37,10 +37,10 @@ server-your-access-admin = Everything, also adding and removing books, editing d
 # The stored key of the server does not parse: a newer version stored it, or it is damaged.
 # The server keeps the key and does not make another, so other devices cannot connect.
 server-key-unreadable = { -brand-name } can’t read the stored key of this server, so other devices can’t connect. A newer version of { -brand-name } may have stored it, or the key is damaged. { -brand-name } keeps the key as it is.
-# The secret store of the system (a locked Keychain, no Secret Service on Linux) did not give or
-# keep the key of the server, so other devices cannot connect. $reason is one or more whole
-# sentences: core-secret-store-failed, core-secret-not-decrypted (with the button "Reset…"), or the
-# message of a fault of the disk.
+# The secret store of the system (a locked Keychain or a click on Deny on macOS, no Secret Service
+# on Linux) did not give or keep the key of the server, so other devices cannot connect. $reason is
+# one or more whole sentences: core-secret-store-failed, core-secret-not-decrypted (with the button
+# "Reset…"), or the message of a fault of the disk.
 server-key-not-stored = { -brand-name } can’t read or store the key of this server, so other devices can’t connect. { $reason }
 # The error of "Reset" of the stored key of the server when the key reads now (another
 # process stored a good key since the user saw the message). The reset changes nothing.

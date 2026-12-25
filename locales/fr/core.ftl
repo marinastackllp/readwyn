@@ -285,7 +285,7 @@ core-goodreads-export-not-csv = Ce fichier n’est pas un export de bibliothèqu
 core-goodreads-export-too-large = Ce fichier est trop volumineux pour une importation : { -brand-name } lit jusqu’à { $size } Mo et 100 000 livres. Rien n’a été importé. Divisez le fichier, puis importez chaque partie.
 core-service-progress-not-reading = Lors de la dernière synchronisation avec { $service }, ce livre n’était pas sur l’étagère « currently-reading ». Synchronisez d’abord son statut avec { $service }.
 core-secret-store-failed = { $system ->
-    [mac] { -brand-name } n’a pas pu utiliser le trousseau de ce Mac. Déverrouillez le trousseau, puis réessayez.
+    [mac] { -brand-name } n’a pas pu utiliser le trousseau de ce Mac. Déverrouillez le trousseau ou autorisez l’accès, puis réessayez.
    *[other] { -brand-name } n’a pas pu utiliser le stockage sécurisé de cet ordinateur. Déverrouillez-le, puis réessayez.
 }
 core-secret-refused = macOS n’a pas laissé { -brand-name } lire une clé ou une connexion du trousseau. Autorisez l’accès, puis réessayez.

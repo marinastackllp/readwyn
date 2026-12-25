@@ -8,6 +8,18 @@ pub struct Menu {
 
     /// The items in the menu
     pub items: Vec<MenuItem>,
+
+    /// The menu of the menu bar that macOS adds its own items to
+    pub role: Option<MenuRole>,
+}
+
+/// A menu of the menu bar that macOS adds its own items to
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum MenuRole {
+    /// The list of the windows, and the items that move and tile a window
+    Window,
+    /// The search field
+    Help,
 }
 
 impl Menu {

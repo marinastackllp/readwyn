@@ -279,7 +279,7 @@ core-goodreads-export-not-csv = Diese Datei ist kein Goodreads-Bibliotheksexport
 core-goodreads-export-too-large = Diese Datei ist zu groß für einen Import: { -brand-name } liest bis zu { $size } MB und 100.000 Bücher. Es wurde nichts importiert. Teile die Datei und importiere dann jeden Teil.
 core-service-progress-not-reading = Dieses Buch war bei der letzten Synchronisierung auf { $service } nicht im Regal „currently-reading“. Synchronisiere zuerst seinen Status mit { $service }.
 core-secret-store-failed = { $system ->
-    [mac] { -brand-name } konnte den Schlüsselbund dieses Macs nicht verwenden. Entsperre den Schlüsselbund und versuche es dann erneut.
+    [mac] { -brand-name } konnte den Schlüsselbund dieses Macs nicht verwenden. Entsperre den Schlüsselbund oder erlaube den Zugriff und versuche es dann erneut.
    *[other] { -brand-name } konnte den Passwortspeicher dieses Computers nicht verwenden. Entsperre ihn und versuche es dann erneut.
 }
 core-secret-refused = macOS hat { -brand-name } nicht erlaubt, einen Schlüssel oder eine Anmeldung im Schlüsselbund zu lesen. Erlaube den Zugriff und versuche es dann erneut.

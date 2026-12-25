@@ -52,9 +52,15 @@ impl PartialBackend for UnreadConnection {
         self.restored()?;
         Ok(vec![library("home", "Home library")])
     }
+    fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
+        Ok(Vec::new())
+    }
     fn list_books(&self, _: &LibraryId, _: &BookQuery) -> ApiResult<Vec<BookRow>> {
         self.restored()?;
         Ok(vec![row(1, "Middlemarch", &["George Eliot"])])
+    }
+    fn book(&self, _: &LibraryId, _: BookId) -> ApiResult<BookDetail> {
+        Ok(detail(row(1, "Middlemarch", &["George Eliot"])))
     }
     fn facets(&self, _: &LibraryId) -> ApiResult<Facets> {
         self.restored()?;
@@ -126,12 +132,14 @@ fn the_window_says_why_no_library_shows_until_a_try_reads_the_connection() {
     let backend = Arc::new(UnreadConnection::default());
     let vcx = library_window(&mut cx, backend.clone());
     bounds(vcx, "connection-unread");
-    assert_ne!(times_said(&tree(vcx), UNREAD), 0);
+    let on_the_page = times_said(&tree(vcx), UNREAD);
+    assert_ne!(on_the_page, 0);
     assert!(vcx.debug_bounds("welcome-add").is_none());
 
     click_on(vcx, "connection-try-again");
     assert_eq!(backend.tries.load(Ordering::SeqCst), 1);
     bounds(vcx, "connection-unread");
+    assert!(times_said(&tree(vcx), UNREAD) > on_the_page, "the notice");
 
     backend.unlocked.store(true, Ordering::SeqCst);
     click_on(vcx, "connection-try-again");

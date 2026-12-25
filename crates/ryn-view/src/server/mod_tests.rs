@@ -478,6 +478,29 @@ fn a_connection_that_reads_again_loads_the_libraries() {
 }
 
 #[test]
+fn a_connection_that_reads_again_ends_the_error_of_the_failed_tries() {
+    let why = "The store is locked.";
+    let mut state = ViewState::default();
+    state.apply_connection_unread(why.into());
+    let connection = state.server.connection.clone();
+
+    state.finish_call::<()>(None, Err(ryn_api::ApiError::other(why)));
+    assert_eq!(state.notices.message.as_deref(), Some(why));
+    assert!(state.connection_reads_again());
+    assert_eq!(state.notices.message, None, "before the libraries load");
+    state.apply_connection(connection.clone());
+    assert!(!state.connection_reads_again());
+
+    state.apply_connection_unread(why.into());
+    state.notices.error("The device is full.");
+    state.apply_connection(connection);
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("The device is full.")
+    );
+}
+
+#[test]
 fn a_check_keeps_the_version_and_reloads_only_if_nothing_waits() {
     let mut state = ViewState::default();
     let main = LibraryId("main".into());

@@ -273,7 +273,7 @@ core-goodreads-export-not-csv = 這個檔案不是 Goodreads 書庫匯出檔：�
 core-goodreads-export-too-large = 這個檔案太大，無法匯入：{ -brand-name } 最多可讀取 { $size } MB 和 100,000 本書。沒有匯入任何內容。請分割檔案，然後分別匯入每個部分。
 core-service-progress-not-reading = 上次同步時，這本書不在 { $service } 的「currently-reading」書架上。請先與 { $service } 同步它的狀態。
 core-secret-store-failed = { $system ->
-    [mac] { -brand-name } 無法使用這台 Mac 的鑰匙圈。請解鎖鑰匙圈，然後再試一次。
+    [mac] { -brand-name } 無法使用這台 Mac 的鑰匙圈。請解鎖鑰匙圈或允許取用，然後再試一次。
    *[other] { -brand-name } 無法使用這台電腦的安全儲存區。請將它解鎖，然後再試一次。
 }
 core-secret-refused = macOS 未允許 { -brand-name } 讀取鑰匙圈中的金鑰或登入資訊。請允許取用，然後再試一次。

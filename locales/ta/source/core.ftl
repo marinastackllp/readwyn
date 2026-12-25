@@ -279,7 +279,7 @@ core-goodreads-export-not-csv = This file is not a Goodreads library export: it 
 core-goodreads-export-too-large = This file is too large for an import: { -brand-name } reads up to { $size } MB and 100,000 books. Nothing was imported. Split the file, then import each part.
 core-service-progress-not-reading = This book was not on currently-reading on { $service } at the last sync. Sync its status with { $service } first.
 core-secret-store-failed = { $system ->
-    [mac] { -brand-name } could not use the Keychain of this Mac. Unlock the Keychain, then try again.
+    [mac] { -brand-name } could not use the Keychain of this Mac. Unlock the Keychain or allow the access, then try again.
    *[other] { -brand-name } could not use the secret store of this computer. Unlock it, then try again.
 }
 core-secret-refused = macOS did not let { -brand-name } read a key or a sign-in in the Keychain. Allow the access, then try again.

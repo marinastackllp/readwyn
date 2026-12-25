@@ -285,7 +285,7 @@ core-goodreads-export-not-csv = Este archivo no es una exportación de la biblio
 core-goodreads-export-too-large = Este archivo es demasiado grande para una importación: { -brand-name } lee hasta { $size } MB y 100.000 libros. No se importó nada. Divide el archivo e importa cada parte.
 core-service-progress-not-reading = En la última sincronización, este libro no estaba en el estante “currently-reading” de { $service }. Primero sincroniza su estado con { $service }.
 core-secret-store-failed = { $system ->
-    [mac] { -brand-name } no pudo usar el llavero de esta Mac. Desbloquea el llavero y vuelve a intentarlo.
+    [mac] { -brand-name } no pudo usar el llavero de esta Mac. Desbloquea el llavero o permite el acceso y vuelve a intentarlo.
    *[other] { -brand-name } no pudo usar el almacén de secretos de este equipo. Desbloquéalo y vuelve a intentarlo.
 }
 core-secret-refused = macOS no permitió que { -brand-name } leyera una clave o un inicio de sesión del llavero. Permite el acceso y vuelve a intentarlo.
