@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ryn_api::{Backend, WaitingNote};
+use ryn_api::{Backend, ErrorKind, WaitingNote};
 
 use super::{Field, Kept, Notes, Page, UnsavedNotes, store_reviews};
 use crate::book::ReviewSave;
@@ -72,11 +72,21 @@ impl Notes {
         let books: HashSet<_> = notes
             .map(|kept| (&kept.note.library, kept.note.book))
             .collect();
-        let mut found = HashMap::new();
+        let (mut found, mut away) = (HashMap::new(), HashSet::new());
         for (library, book) in books {
-            let shown = backend.book(library, book).map(|detail| detail.annotations);
-            for shown in shown.unwrap_or_default() {
-                found.insert((library.clone(), book, Some(shown.id)), shown.note);
+            // Each call to a computer that is away waits some seconds.
+            if away.contains(library) {
+                continue;
+            }
+            match backend.book(library, book) {
+                Ok(detail) => found.extend(detail.annotations.into_iter().map(|shown| {
+                    let field = (library.clone(), book, Some(shown.id));
+                    (field, shown.note)
+                })),
+                Err(error) if error.kind == ErrorKind::Network => {
+                    away.insert(library);
+                }
+                Err(_) => {}
             }
         }
         found
@@ -108,6 +118,11 @@ impl Notes {
         taken: &[Kept],
         mut before: HashMap<Field, Option<String>>,
     ) {
+        for text in &texts.notes.kept {
+            if let Some(joined) = self.joined.get_mut(&text.place().1) {
+                joined.see(text.page, &text.seen);
+            }
+        }
         for text in taken {
             let place = text.place();
             let is_newer = |number| number > texts.listed;
@@ -127,17 +142,15 @@ impl Notes {
 }
 
 impl UnsavedNotes {
-    /// `add_open` gives the texts of the open fields to a copy of the list.
+    /// `add_open` gives the texts of the open fields to a copy of the list. A check can change the list
+    /// meanwhile, so nothing else of the copy goes back.
     pub fn typed_texts(&self, add_open: impl FnOnce(&Self) -> Vec<ReviewSave>) -> TypedTexts {
         let list = self.notes.lock().clone();
         let listed = list.serial;
         let copy = self.with_list(list);
         let reviews = add_open(&copy);
         let notes = copy.notes.lock().clone();
-        let mut list = self.notes.lock();
-        list.typed = notes.waiting();
-        // An open field can know that the user saw the whole note.
-        list.joined.clone_from(&notes.joined);
+        self.notes.lock().typed = notes.waiting();
         TypedTexts {
             notes,
             reviews,
@@ -234,6 +247,8 @@ impl UnsavedNotes {
         };
         let is_written = self.keep_typed_on_disk(backend).is_some();
         let _turn = self.turn.lock();
+        // A write that still runs changes `on_disk` at its end.
+        let _disk = self.disk.lock();
         let mut notes = self.notes.lock();
         // The texts that wait belong to the next start. A quit ends the window two times, and the
         // second end tries again to remove an old text.

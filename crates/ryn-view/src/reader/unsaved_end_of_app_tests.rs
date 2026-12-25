@@ -1,6 +1,8 @@
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use ryn_api::{
-    ApiError, BookDetail, BookId, HighlightChange, HighlightColor, LibraryId, PartialBackend,
-    ReviewStep,
+    ApiError, BookDetail, BookId, ErrorKind, HighlightChange, HighlightColor, LibraryId,
+    PartialBackend, ReviewStep,
 };
 
 use super::*;
@@ -824,4 +826,139 @@ fn a_text_that_waits_after_an_ordinary_save_takes_nothing_out_of_a_later_save() 
             }
         }
     }
+}
+
+#[test]
+fn a_look_at_the_fields_keeps_what_a_check_recorded_meanwhile() {
+    for (page, other) in PAGES {
+        let library = OneNote::new("newer");
+        let unsaved = UnsavedNotes::default();
+        let add_open = |texts: &UnsavedNotes| {
+            let _ = save_on(texts, page, "typed");
+            let _ = save_on(texts, other, "other");
+            Vec::new()
+        };
+        let checked = unsaved.typed_texts(add_open);
+        unsaved.typed_texts(|texts| {
+            unsaved.check_at_end(&library, checked);
+            add_open(texts)
+        });
+        save_on(&unsaved, page, "last").run(&library).unwrap();
+        let mut wanted = [(page, "last"), (other, "other")];
+        wanted.sort();
+        let wanted = wanted.map(|(_, text)| text).join("\n\n");
+        assert_eq!(library.note(), Some(format!("newer\n\n{wanted}")));
+    }
+}
+
+/// The library `away` answers no call, and the one of `target` refuses each read.
+#[derive(Default)]
+struct Away {
+    asked: Mutex<Vec<LibraryId>>,
+}
+
+fn away() -> LibraryId {
+    LibraryId("away".into())
+}
+
+impl PartialBackend for Away {
+    fn book(&self, library: &LibraryId, _: BookId) -> ApiResult<BookDetail> {
+        self.asked.lock().push(library.clone());
+        if *library == away() {
+            return Err(ApiError::new(ErrorKind::Network, "no answer"));
+        }
+        Err(ApiError::other("The file cannot be read."))
+    }
+
+    fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
+        Err(ApiError::other("The disk is full."))
+    }
+
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        notes.to_vec()
+    }
+}
+
+#[test]
+fn a_check_asks_a_library_that_is_away_only_one_time() {
+    let library = Away::default();
+    let unsaved = UnsavedNotes::default();
+    let typed = unsaved.typed_texts(|texts| {
+        for id in [away(), target().library] {
+            for book in 1..=3 {
+                let target = BookTarget {
+                    library: id.clone(),
+                    book: BookId(book),
+                };
+                let edit = NoteEdit::note("h".into(), "typed".into());
+                let _ = texts.book_page_note(target, edit, Some(None));
+            }
+        }
+        Vec::new()
+    });
+    let checked = unsaved.check_at_end(&library, typed);
+    let asked = library.asked.lock();
+    let times = |id| asked.iter().filter(|asked| **asked == id).count();
+    assert_eq!((times(away()), times(target().library)), (1, 3));
+    let lost = checked.lost(&checked.asked).unwrap();
+    assert_eq!(lost.len(), 6, "a read that fails gives no text a place");
+}
+
+/// A store runs while `step` is 0, and the second disk write runs until `step` is 2.
+#[derive(Default)]
+struct InSteps {
+    disk: Disk,
+    step: AtomicU32,
+}
+
+fn wait_until(is_so: impl Fn() -> bool) {
+    while !is_so() {
+        std::thread::yield_now();
+    }
+}
+
+impl PartialBackend for InSteps {
+    fn update_highlight(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: &str,
+        _: &HighlightChange,
+    ) -> ApiResult<()> {
+        wait_until(|| self.step.load(Ordering::SeqCst) > 0);
+        Ok(())
+    }
+
+    fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
+        self.disk.keep_waiting_notes(notes, old)?;
+        let is_second = *self.disk.writes.lock() == 2;
+        wait_until(|| !is_second || self.step.load(Ordering::SeqCst) > 1);
+        Ok(())
+    }
+}
+
+#[test]
+fn the_second_end_of_a_quit_keeps_a_text_on_the_disk_whose_write_was_slow() {
+    let library = InSteps::default();
+    let unsaved = UnsavedNotes::default();
+    let running = begin(&unsaved, "a", None, "one");
+    let _ = begin(&unsaved, "b", None, "two");
+    std::thread::scope(|scope| {
+        let store = scope.spawn(|| running.run(&library));
+        wait_until(|| unsaved.turn.is_locked());
+        let end = scope.spawn(|| unsaved.stop_at_end(&library));
+        wait_until(|| unsaved.has_texts_on_disk());
+        scope.spawn(|| unsaved.keep_typed_on_disk(&library));
+        wait_until(|| *library.disk.writes.lock() == 2);
+        library.step.store(1, Ordering::SeqCst);
+        store.join().unwrap().unwrap();
+        // The end waits for the write. Without that, it is over after a few turns of its thread.
+        wait_until(|| end.is_finished() || unsaved.turn.is_locked());
+        for _ in 0..10_000 {
+            std::thread::yield_now();
+        }
+        library.step.store(2, Ordering::SeqCst);
+    });
+    assert_eq!(unsaved.stop_at_end(&library), []);
+    assert!(texts(&library.disk.notes.lock()).contains(&Some("two")));
 }

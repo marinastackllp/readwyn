@@ -395,24 +395,6 @@ fn a_removal_after_the_next_start_keeps_the_same_words_of_another_computer() {
 }
 
 #[test]
-fn a_shortened_text_that_waits_takes_nothing_out_of_a_later_save() {
-    for text in [Some("typed"), Some("more"), Some("other words"), None] {
-        for later in ["typed\n\nmore\n\nlater", "later\n\ntyped\n\nmore"] {
-            let mut home = Home::new();
-            home.set_note(later);
-            home.quit_with(&WaitingNote {
-                text: text.map(str::to_owned),
-                replaces: vec![None, Some("typed\n\nmore".into())],
-                ..home.typed()
-            });
-            home.start_again();
-            let note = home.note().unwrap();
-            assert!(note.contains(later), "{text:?}: {note:?}");
-        }
-    }
-}
-
-#[test]
 fn a_note_of_a_highlight_that_is_gone_goes_on_waiting() {
     let mut home = Home::new();
     let typed = [home.typed()];

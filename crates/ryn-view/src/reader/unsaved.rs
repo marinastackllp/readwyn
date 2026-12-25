@@ -33,6 +33,8 @@ struct Kept {
     page: Page,
     /// It also replaces the earlier texts of the user: their stores can have run.
     note: WaitingNote,
+    /// The note that the editor opened with.
+    seen: Vec<Option<String>>,
     failure: Option<String>,
 }
 
@@ -115,12 +117,19 @@ struct Notes {
 }
 
 impl Notes {
-    fn keep(&mut self, page: Page, note: WaitingNote, failure: Option<String>) -> u64 {
+    fn keep(
+        &mut self,
+        page: Page,
+        note: WaitingNote,
+        seen: Vec<Option<String>>,
+        failure: Option<String>,
+    ) -> u64 {
         self.serial += 1;
         self.kept.push(Kept {
             number: self.serial,
             page,
             note,
+            seen,
             failure,
         });
         self.serial
@@ -250,13 +259,14 @@ impl UnsavedNotes {
         if let Some(joined) = notes.joined.get_mut(&field) {
             joined.see(self.page, &note.replaces);
         }
+        let seen = note.replaces.clone();
         replaced.extend(notes.stored.get(&(self.page, field)).cloned());
         for text in replaced {
             if !note.replaces.contains(&text) {
                 note.replaces.push(text);
             }
         }
-        notes.keep(self.page, note, None)
+        notes.keep(self.page, note, seen, None)
     }
 
     fn begin(
@@ -340,7 +350,7 @@ impl UnsavedNotes {
                 Some(_) => self.page,
                 None => Page::Book,
             };
-            notes.keep(page, note, Some(String::new()));
+            notes.keep(page, note, Vec::new(), Some(String::new()));
         }
     }
 
