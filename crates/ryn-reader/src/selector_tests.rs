@@ -58,7 +58,7 @@ fn attributes_ids_and_pseudo_classes_test_the_element() {
 #[test]
 fn a_selector_that_looks_ahead_or_at_a_pseudo_element_is_skipped() {
     for text in [
-        "p:last-child",
+        "p:empty",
         "p::first-letter",
         "p:before",
         "p:hover",

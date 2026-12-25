@@ -1,6 +1,8 @@
 use super::tests::{FakeMeasure, paragraph};
 use super::*;
-use ryn_api::{BlockPlace, ImageBlock, Length, RunStyle, StyledRun, TextAlignment, TextTransform};
+use ryn_api::{
+    BlockPlace, CellPlace, ImageBlock, Length, RunStyle, StyledRun, TextAlignment, TextTransform,
+};
 
 fn config() -> LayoutConfig {
     LayoutConfig {
@@ -844,7 +846,7 @@ fn a_middle_cell_is_centred_in_its_row() {
         ],
     ]];
     let style = ryn_api::TableStyle {
-        middles: vec![vec![true, false]],
+        cell_places: vec![vec![CellPlace::Middle, CellPlace::Top]],
         rules: Some(false),
         ..Default::default()
     };
@@ -1806,4 +1808,153 @@ fn a_hyphen_of_an_address_that_does_not_fit_goes_to_the_next_line() {
             assert!(f.x + f.width <= 100.0 + 0.01, "{} at {}", f.text, f.x);
         }
     }
+}
+
+#[test]
+fn a_cell_at_the_bottom_stands_on_the_last_line_of_its_row() {
+    let rows = vec![vec![
+        cell("Sum", 0),
+        vec![paragraph("One", 4), paragraph("Two", 8)],
+    ]];
+    let style = ryn_api::TableStyle {
+        cell_places: vec![vec![CellPlace::Bottom, CellPlace::Bottom]],
+        rules: Some(false),
+        ..Default::default()
+    };
+    let layout = paginate(
+        &chapter(vec![RenderBlock::Table {
+            rows,
+            headers: Vec::new(),
+            style,
+        }]),
+        &config(),
+        &FakeMeasure,
+    );
+    assert_eq!(top_of(&layout, "Sum"), top_of(&layout, "Two"));
+}
+
+#[test]
+fn a_picture_takes_its_space_after() {
+    let gap = |space_after| {
+        let picture = ImageBlock {
+            path: "a.png".into(),
+            width: Some(40),
+            height: Some(20),
+            space_after,
+            ..ImageBlock::default()
+        };
+        let layout = paginate(
+            &chapter(vec![
+                RenderBlock::Image(picture),
+                RenderBlock::Text(paragraph("Below", 0)),
+            ]),
+            &config(),
+            &FakeMeasure,
+        );
+        let page = &layout.pages[0];
+        page.lines[0].top - (page.images[0].rect.y + page.images[0].rect.height)
+    };
+    assert_eq!(gap(None), 6.0);
+    assert_eq!(gap(Some(1.5)), 15.0);
+}
+
+#[test]
+fn a_negative_space_above_takes_from_the_space_and_never_covers_a_line() {
+    let gap = |after: f32, before: f32| {
+        let above = TextBlock {
+            space_after: after,
+            ..paragraph("Above", 0)
+        };
+        let below = TextBlock {
+            space_before: before,
+            ..paragraph("Below", 6)
+        };
+        let layout = paginate(
+            &chapter(vec![RenderBlock::Text(above), RenderBlock::Text(below)]),
+            &config(),
+            &FakeMeasure,
+        );
+        let lines = &layout.pages[0].lines;
+        lines[1].top - (lines[0].top + lines[0].height)
+    };
+    assert_eq!(gap(1.0, -0.5), 5.0);
+    assert_eq!(gap(1.0, -3.0), 0.0);
+    assert_eq!(gap(1.0, 0.5), 10.0);
+}
+
+#[test]
+fn a_narrow_cell_keeps_its_padding() {
+    let padded = |text: &str, start: u32| {
+        vec![TextBlock {
+            margin_left: 1.2,
+            ..paragraph(text, start)
+        }]
+    };
+    let rows = vec![vec![padded("1,500", 0), padded("li", 6)]];
+    let style = ryn_api::TableStyle {
+        rules: Some(false),
+        padded: true,
+        ..Default::default()
+    };
+    let layout = paginate(
+        &chapter(vec![RenderBlock::Table {
+            rows,
+            headers: Vec::new(),
+            style,
+        }]),
+        &config(),
+        &FakeMeasure,
+    );
+    let lines = &layout.pages[0].lines;
+    assert_eq!(lines.len(), 2);
+    let places: Vec<(f32, f32)> = lines
+        .iter()
+        .map(|l| (l.fragments[0].x, l.fragments[0].width))
+        .collect();
+    assert_eq!(places, vec![(12.0, 25.0), (49.0, 10.0)]);
+}
+
+#[test]
+fn the_first_column_has_room_for_the_later_lines_of_a_hanging_indent() {
+    let hanging = TextBlock {
+        margin_left: 1.2,
+        text_indent: -1.2,
+        ..paragraph("a stockings", 0)
+    };
+    assert_eq!(
+        cell_text_widths(&[hanging], &config(), &FakeMeasure),
+        (57.0, 57.0)
+    );
+    let one_word = TextBlock {
+        margin_left: 1.2,
+        text_indent: -1.2,
+        ..paragraph("stockings", 0)
+    };
+    assert_eq!(
+        cell_text_widths(&[one_word], &config(), &FakeMeasure),
+        (45.0, 45.0)
+    );
+}
+
+#[test]
+fn a_short_line_of_verse_starts_where_a_long_one_starts() {
+    let starts = |text: &str| {
+        let line = TextBlock {
+            margin_left: 3.5,
+            text_indent: -1.5,
+            shrink: Some(1),
+            ..paragraph(text, 0)
+        };
+        let layout = paginate(
+            &chapter(vec![RenderBlock::Text(line)]),
+            &config(),
+            &FakeMeasure,
+        );
+        let page = &layout.pages[0];
+        assert_eq!(page.lines.len(), 1, "{text}");
+        page.lines[0].fragments[0].x
+    };
+    assert_eq!(starts("Go!"), 20.0);
+    assert_eq!(starts("I"), 20.0);
+    assert_eq!(starts("A longer one"), 20.0);
 }

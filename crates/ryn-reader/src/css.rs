@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-use ryn_api::{BlockPlace, Length, TextAlignment, TextTransform};
+use ryn_api::{BlockPlace, CellPlace, Length, TextAlignment, TextTransform};
 use ryn_formats::safe_markup::{css_marks, replace_comments, split_css};
 
 use crate::selector::{self, Ancestry, PseudoElement, Selector};
@@ -191,7 +191,7 @@ pub struct Declarations {
     pub font_scale: Option<f32>,
     pub font_root: Option<bool>,
     pub superscript: Option<bool>,
-    pub middle: Option<bool>,
+    pub cell_place: Option<CellPlace>,
     pub subscript: Option<bool>,
     /// A `vertical-align` of `100%` or more starts a dropped line. A length (`1.5em`) only raises
     /// words in their line.
@@ -285,7 +285,7 @@ impl Declarations {
             font_scale,
             font_root,
             superscript,
-            middle,
+            cell_place,
             subscript,
             drop,
             hidden,
@@ -446,6 +446,7 @@ pub struct Stylesheet {
     attribute_names: HashSet<String>,
     siblings: usize,
     types: bool,
+    last_child: bool,
     candidates: RefCell<Vec<usize>>,
     matched: RefCell<Vec<usize>>,
     ancestor_keys: Vec<u32>,
@@ -882,13 +883,17 @@ pub fn parse_declarations(body: &str) -> Declarations {
             // `superscript` stays as it is: a `sup` with `top` or `text-top` is still raised.
             "vertical-align" if matches!(value.as_str(), "top" | "text-top") => {
                 out.subscript = Some(false);
-                out.middle = Some(false);
+                out.cell_place = Some(CellPlace::Top);
                 out.drop = Some(false);
             }
             "vertical-align" => {
                 out.superscript = Some(value == "super");
                 out.subscript = Some(value == "sub");
-                out.middle = Some(value == "middle");
+                out.cell_place = Some(match value.as_str() {
+                    "middle" => CellPlace::Middle,
+                    "bottom" => CellPlace::Bottom,
+                    _ => CellPlace::Top,
+                });
                 out.drop = Some(matches!(
                     length_of(&value),
                     Some(Length::Percent(percent)) if percent >= 100.0
@@ -1264,6 +1269,7 @@ impl Stylesheet {
         self.attribute_names.extend(selector.attribute_names());
         self.siblings = self.siblings.max(selector.siblings());
         self.types |= selector.tests_types();
+        self.last_child |= selector.tests_last_child();
         self.rules.push(Rule {
             rank: (
                 selector.specificity() + if important { IMPORTANT } else { 0 },
@@ -1285,6 +1291,10 @@ impl Stylesheet {
 
     pub fn types(&self) -> bool {
         self.types
+    }
+
+    pub fn tests_last_child(&self) -> bool {
+        self.last_child
     }
 
     pub fn declarations(&self, tag: &str, classes: &[&str]) -> Declarations {

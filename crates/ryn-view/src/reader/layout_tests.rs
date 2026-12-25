@@ -1098,6 +1098,104 @@ fn a_selection_widens_to_whole_words() {
 }
 
 #[test]
+fn a_line_breaks_after_an_em_dash() {
+    let texts = |text: &str| -> Vec<String> {
+        layout_block(&paragraph(text, 0), 0.0, 100.0, &config(), &FakeMeasure)
+            .iter()
+            .map(line_texts)
+            .collect()
+    };
+    assert_eq!(
+        texts("for three reasons,—first"),
+        ["for|three|reasons,—", "first"]
+    );
+    assert_eq!(texts("he looked at him—”"), ["he|looked|at|him—”"]);
+    assert_eq!(texts("then he said to “—Go”"), ["then|he|said|to", "“—Go”"]);
+}
+
+#[test]
+fn a_note_mark_after_an_em_dash_stays_on_its_line() {
+    let mut block = paragraph("so he told them—", 0);
+    block.inlines.push(Inline::Text(StyledRun {
+        text: "22222".into(),
+        start: 16,
+        style: RunStyle {
+            scale: 1.0,
+            superscript: true,
+            ..RunStyle::default()
+        },
+        ..StyledRun::default()
+    }));
+    let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
+    let texts: Vec<String> = lines.iter().map(line_texts).collect();
+    assert_eq!(texts, ["so|he|told", "them—|22222"]);
+}
+
+#[test]
+fn the_hyphen_of_a_divided_link_is_part_of_the_link() {
+    let mut block = paragraph("See the ", 0);
+    block.inlines.push(Inline::Text(StyledRun {
+        text: "unaccountableness".into(),
+        start: 8,
+        style: RunStyle {
+            scale: 1.0,
+            ..RunStyle::default()
+        },
+        link: Some(Arc::new(LinkTarget::default())),
+        ..StyledRun::default()
+    }));
+    let hyphenated = LayoutConfig {
+        hyphenate: true,
+        ..config()
+    };
+    let lines = layout_block(&block, 0.0, 100.0, &hyphenated, &FakeMeasure);
+    let hyphen = lines[0].hyphen.as_ref().expect("a divided word");
+    assert_eq!(hyphen.link, lines[1].fragments[0].link);
+    assert!(hyphen.link.is_some());
+}
+
+#[test]
+fn a_click_beside_a_small_note_mark_opens_the_note() {
+    let link = |start: u32, text: &str, footnote: Option<&str>| {
+        Inline::Text(StyledRun {
+            text: text.into(),
+            start,
+            style: RunStyle {
+                scale: 1.0,
+                ..RunStyle::default()
+            },
+            link: Some(Arc::new(LinkTarget {
+                offset: start,
+                footnote: footnote.map(str::to_owned),
+                ..LinkTarget::default()
+            })),
+            ..StyledRun::default()
+        })
+    };
+    let mut block = paragraph("Words", 0);
+    block.inlines.push(link(5, "1", Some("A note.")));
+    block.inlines.push(run(" more ", 6));
+    block.inlines.push(link(12, "a", None));
+    block.inlines.push(run(" b", 13));
+    let layout = paginate(
+        &chapter(vec![RenderBlock::Text(block)]),
+        &config(),
+        &FakeMeasure,
+    );
+    let page = &layout.pages[0];
+    let at = |x: f32| link_at(page, x, 5.0).map(|l| l.offset);
+    assert_eq!(at(27.0), Some(5));
+    assert_eq!(at(18.0), Some(5));
+    assert_eq!(at(37.0), Some(5));
+    assert_eq!(at(15.0), None);
+    assert_eq!(at(40.0), None);
+    let (text, rect) = link_reference_at(page, 18.0, 5.0).expect("the mark");
+    assert_eq!((text.as_str(), rect.x, rect.width), ("1", 25.0, 5.0));
+    assert_eq!(at(62.0), Some(12));
+    assert_eq!(at(67.0), None, "a link that is no note keeps its size");
+}
+
+#[test]
 fn links_are_found_under_the_pointer() {
     let mut block = paragraph("See ", 0);
     block.inlines.push(Inline::Text(StyledRun {

@@ -347,6 +347,9 @@ pub struct ImageBlock {
     /// In ems of the body text. `None`: the space of the reader.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space_before: Option<f32>,
+    /// In ems of the body text. `None`: the space of the reader.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space_after: Option<f32>,
     /// Left and right, in ems.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub margins: Option<[f32; 2]>,
@@ -376,6 +379,15 @@ pub enum RenderBlock {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CellPlace {
+    #[default]
+    Top,
+    Middle,
+    Bottom,
+}
+
 /// An empty list means that each cell takes one column and one row, is at the top of its row, and
 /// has no line.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -387,7 +399,7 @@ pub struct TableStyle {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub row_spans: Vec<Vec<u32>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub middles: Vec<Vec<bool>>,
+    pub cell_places: Vec<Vec<CellPlace>>,
     /// `None` draws the lines of the reader, `false` draws none. If true, `edges` and `frame` give
     /// the lines; without either, each row has a line above and below.
     #[serde(default, skip_serializing_if = "Option::is_none")]
