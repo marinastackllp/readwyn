@@ -4670,6 +4670,14 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "librarytools"
+  },
+  "ImportDuplicatesOtherLibrary.dc.html": {
+   "x": 10880,
+   "y": 6140,
+   "w": 1280,
+   "h": 800,
+   "title": "Add books · duplicates review for another library",
+   "page": "librarytools"
   }
  },
  "order": [
@@ -5035,7 +5043,8 @@
   "EditDetailsFetchedIdentifier.dc.html",
   "EditDetailsManyAuthors.dc.html",
   "EditDetailsManyAuthorsRemove.dc.html",
-  "HealthMissingSearchAgain.dc.html"
+  "HealthMissingSearchAgain.dc.html",
+  "ImportDuplicatesOtherLibrary.dc.html"
  ],
  "notes": {
   "foundations": {

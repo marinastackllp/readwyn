@@ -222,6 +222,9 @@ health-rules-review-title = { $count ->
 health-rules-others-in = { $count ->
    *[other] ほかの{ $count }冊は追加しました。{ $each }
 }
+health-rules-review-library = { $count ->
+   *[other] 追加先は{ $library }です。
+}
 health-rules-review-summary = { $adds }個を追加 · { $skips }個をスキップ
 health-rules-add-files = { $count ->
    *[other] { $count }個のファイルを追加

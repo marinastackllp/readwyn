@@ -137,6 +137,54 @@ fn the_review_of_add_books_shows_each_file_with_its_choices() {
     view.read_with(vcx, |v, _| assert!(v.state.health.review.is_none()));
 }
 
+#[test]
+fn the_review_of_add_books_stays_at_a_switch_and_names_its_library() {
+    let mut cx = TestAppContext::single();
+    let mut fake = panel();
+    fake.libraries.push(library("work", "Work library"));
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    let report = AddReport {
+        review: vec![AddMatch {
+            path: "/in/Middlemarch.epub".into(),
+            title: "Middlemarch".into(),
+            authors: vec!["George Eliot".into()],
+            format: Format::Epub,
+            book: row(1, "Middlemarch", &["George Eliot"]),
+            strength: MatchStrength::SameEdition,
+            can_add_to: true,
+        }],
+        ..AddReport::default()
+    };
+    let main = focused(vcx);
+    update(&view, vcx, |v, _, cx| v.open_add_review(&report, cx));
+    settle(vcx);
+    let names = |vcx: &mut gpui::VisualTestContext| {
+        shows_words(
+            vcx,
+            "This file is for Home library. Choose what to do with this file.",
+        )
+    };
+    assert!(!names(vcx), "the library is on the screen");
+    let before = focused(vcx);
+    assert_ne!(before, main);
+    press(vcx, &shortcut("cmd-2"));
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.library.current, Some(LibraryId("work".into())));
+        assert!(v.state.health.review.is_some(), "the review stays");
+    });
+    assert!(names(vcx));
+    assert_eq!(focused(vcx), before, "the focus stays in the review");
+    update(&view, vcx, |v, _, cx| {
+        v.state.health.review.as_mut().unwrap().library = LibraryId("gone".into());
+        v.reload_libraries(cx)
+    });
+    settle(vcx);
+    view.read_with(vcx, |v, _| assert!(v.state.health.review.is_none()));
+    assert_eq!(focused(vcx), main, "the focus goes back to the window");
+}
+
 pub fn small_cover() -> Fake {
     let mut fake = panel();
     fake.findings = vec![Findings {

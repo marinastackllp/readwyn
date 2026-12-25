@@ -7,6 +7,7 @@ pub use fields::{FieldsSaved, SaveFieldsRequest};
 pub use panel::{AddReviewStep, fix_label, spelling_count};
 
 use std::collections::BTreeSet;
+use std::mem::take;
 
 use ryn_api::health::{
     AddAction, AddChoice, AddMatch, BookMerge, Check, CheckFix, CheckGroup, DetailField,
@@ -197,7 +198,10 @@ impl HealthState {
         asked.end_all();
         findings_asked.end_all();
         let fields_save = self.fields_save.take();
+        let (review, waiting_reviews) = (self.review.take(), take(&mut self.waiting_reviews));
         *self = HealthState::default();
+        self.review = review;
+        self.waiting_reviews = waiting_reviews;
         self.tab = tab;
         self.fields_save = fields_save;
         self.asked = asked;
@@ -322,6 +326,13 @@ impl HealthState {
     pub fn end_file_reviews(&mut self) {
         self.waiting_reviews.retain(|r| !r.file);
         if self.review.as_ref().is_some_and(|r| r.file) {
+            self.end_review();
+        }
+    }
+
+    pub(crate) fn end_reviews_of(&mut self, gone: impl Fn(&LibraryId) -> bool) {
+        self.waiting_reviews.retain(|r| !gone(&r.library));
+        if self.review.as_ref().is_some_and(|r| gone(&r.library)) {
             self.end_review();
         }
     }
@@ -614,6 +625,19 @@ impl ViewState {
             fix_all,
             bulk: actions,
         }
+    }
+
+    pub fn add_review_line(&self, review: &AddReview) -> String {
+        let other = Some(&review.library).filter(|library| self.is_other_library(library));
+        let name = other.and_then(|library| self.name_of_library(library));
+        let library = name.map(|name| {
+            ryn_text::text!(
+                "health-rules-review-library",
+                count = review.matches.len(),
+                library = name
+            )
+        });
+        ryn_text::join_sentences(library.into_iter().chain([review.line()]))
     }
 
     pub fn apply_add_review(

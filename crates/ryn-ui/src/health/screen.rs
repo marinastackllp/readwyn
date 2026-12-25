@@ -1348,7 +1348,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let review = self.state.health.review.clone()?;
-        let head = sheet::head(t, review.title(), review.line());
+        let head = sheet::head(t, review.title(), self.state.add_review_line(&review));
         let mut body = div().flex().flex_col().pt(px(4.)).px(px(24.)).pb(px(8.));
         for (index, found) in review.matches.iter().enumerate() {
             let chosen = review.actions[index];

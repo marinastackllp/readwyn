@@ -255,6 +255,11 @@ health-rules-others-in = { $count ->
     [many] Altri { $count } di libri sono stati aggiunti alla biblioteca. { $each }
    *[other] Altri { $count } libri sono stati aggiunti alla biblioteca. { $each }
 }
+health-rules-review-library = { $count ->
+    [one] Questo file è per la biblioteca { $library }.
+    [many] Questi file sono per la biblioteca { $library }.
+   *[other] Questi file sono per la biblioteca { $library }.
+}
 health-rules-review-summary = { $adds } da aggiungere · { $skips } da saltare
 health-rules-add-files = { $count ->
     [one] Aggiungi 1 file

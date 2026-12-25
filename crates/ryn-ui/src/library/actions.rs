@@ -217,7 +217,7 @@ impl LibraryWindow {
         if self.library3d.is_some() {
             self.leave_library_3d(cx);
         }
-        if open {
+        if open && self.state.health.review.is_none() {
             self.focus.focus_window = true;
         }
     }

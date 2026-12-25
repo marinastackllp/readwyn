@@ -600,6 +600,8 @@ impl ViewState {
             .current
             .as_ref()
             .is_some_and(|id| libraries.iter().any(|l| &l.id == id));
+        self.health
+            .end_reviews_of(|id| !libraries.iter().any(|l| &l.id == id));
         self.library.libraries = libraries;
         if keep {
             return;

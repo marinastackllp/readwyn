@@ -315,6 +315,12 @@ health-rules-others-in = { $count ->
     [one] 1 other book is in. { $each }
    *[other] { $count } other books are in. { $each }
 }
+# Stands before the line of the review of "Add books" if the window shows another library than
+# the library of the add (ImportDuplicatesOtherLibrary.dc.html). $library is its name.
+health-rules-review-library = { $count ->
+    [one] This file is for { $library }.
+   *[other] These files are for { $library }.
+}
 health-rules-review-summary = { $adds } to add · { $skips } to skip
 health-rules-add-files = { $count ->
     [one] Add 1 file

@@ -221,6 +221,9 @@ health-rules-review-title = { $count ->
 health-rules-others-in = { $count ->
    *[other] 다른 책 { $count }권은 추가되었습니다. { $each }
 }
+health-rules-review-library = { $count ->
+   *[other] 추가할 서재는 { $library }입니다.
+}
 health-rules-review-summary = 추가 { $adds }개 · 건너뛰기 { $skips }개
 health-rules-add-files = { $count ->
    *[other] 파일 { $count }개 추가

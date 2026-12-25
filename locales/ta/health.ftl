@@ -238,6 +238,10 @@ health-rules-others-in = { $count ->
     [one] வேறு 1 புத்தகம் சேர்க்கப்பட்டது. { $each }
    *[other] வேறு { $count } புத்தகங்கள் சேர்க்கப்பட்டன. { $each }
 }
+health-rules-review-library = { $count ->
+    [one] இந்தக் கோப்பு { $library }-க்கானது.
+   *[other] இந்தக் கோப்புகள் { $library }-க்கானவை.
+}
 health-rules-review-summary = சேர்க்க { $adds } · தவிர்க்க { $skips }
 health-rules-add-files = { $count ->
     [one] 1 கோப்பைச் சேர்

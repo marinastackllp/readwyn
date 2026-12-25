@@ -222,6 +222,9 @@ health-rules-review-title = { $count ->
 health-rules-others-in = { $count ->
    *[other] 另外 { $count } 本書已加入書庫。{ $each }
 }
+health-rules-review-library = { $count ->
+   *[other] 檔案的目標書庫是 { $library }。
+}
 health-rules-review-summary = 加入 { $adds } 個 · 略過 { $skips } 個
 health-rules-add-files = { $count ->
    *[other] 加入 { $count } 個檔案
