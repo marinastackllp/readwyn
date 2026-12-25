@@ -166,8 +166,9 @@ library3d-entered = 3D library, { $tier }, { $books }. The arrow keys go from bo
 # The same when a card shows over the 3D library as it opens.
 library3d-entered-card = 3D library, { $tier }, { $books }. A card shows over the library: Return or Escape closes it. Then the arrow keys go from book to book and from shelf to shelf, and Escape goes back to the library.
 # The same when a question shows instead. "question" is library3d-materials-ask: whole
-# sentences. The answers are the buttons library3d-materials-not-now and -download.
-library3d-entered-question = 3D library, { $tier }, { $books }. A question shows over the library. { $question } Tab goes to its answers.
+# sentences. The answers are the buttons library3d-materials-not-now and -download, and "answer"
+# is the first of them in quotes: Escape does the same.
+library3d-entered-question = 3D library, { $tier }, { $books }. A question shows over the library. { $question } Tab goes to its answers. Escape means { $answer }.
 # What a screen reader says when a card of the 3D library closes.
 library3d-card-closed = The card is closed. Escape goes back to the library.
 # The same when another card shows after it.

@@ -391,6 +391,11 @@ fn the_caption_shows_the_keys_of_the_board() {
         entered(Tier::Hall, 10_000),
         "3D library, Grand hall, 10,000 books. The arrow keys go from book to book and from shelf to shelf. L says where you are. Escape goes back to the library."
     );
+    let question = entered_with_question(Tier::Hall, 10_000);
+    assert!(
+        question.ends_with("Tab goes to its answers. Escape means “Not now”."),
+        "{question}"
+    );
 }
 
 #[test]
