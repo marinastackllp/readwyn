@@ -1301,6 +1301,11 @@ impl Render for SettingsWindow {
             sheet.update(cx, |sheet, _| sheet.theme = t);
             sheet.clone()
         });
+        // The hold of the end would undo this scroll in each frame, and the control that Tab or a
+        // screen reader reached would stay out of sight.
+        if window.revealing() {
+            self.scroll_to_end = false;
+        }
         // The rows of Speak load after the first frame: hold the end until they are drawn.
         if self.scroll_to_end && self.drawn() {
             self.scroll.scroll_to_bottom();
