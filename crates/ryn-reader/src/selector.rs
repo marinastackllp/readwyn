@@ -1,5 +1,5 @@
-//! The reader reads a chapter from its start to its end, so a selector that looks ahead
-//! (`:last-child`, `:only-child`, `:empty`) is skipped.
+//! For `:last-child` and `:only-child`, the reader reads the chapter a second time, with the last
+//! children that the first time found. Each other selector that looks ahead (`:empty`) is skipped.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -44,6 +44,7 @@ pub struct Element {
     /// From 1.
     pub index: u32,
     pub type_index: u32,
+    pub last: bool,
 }
 
 impl Element {
@@ -73,6 +74,7 @@ struct Node {
     count: u32,
     tags: HashMap<String, u32>,
     keys_at: usize,
+    last_child: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -82,6 +84,9 @@ pub struct Ancestry {
     types: bool,
     keys: Vec<u32>,
     spare: Vec<Node>,
+    opened: u32,
+    ended_last_children: Vec<u32>,
+    known_last_children: Vec<u32>,
     /// A counting filter. A counter that reaches 255 stays at 255, so the filter never misses a
     /// key.
     filter: Vec<u8>,
@@ -95,12 +100,29 @@ impl Default for Ancestry {
             types: true,
             keys: Vec::new(),
             spare: Vec::new(),
+            opened: 0,
+            ended_last_children: Vec::new(),
+            known_last_children: Vec::new(),
             filter: vec![0; FILTER_SIZE],
         }
     }
 }
 
 impl Ancestry {
+    pub fn with_last_children(known: Vec<u32>) -> Ancestry {
+        Ancestry {
+            known_last_children: known,
+            ..Ancestry::default()
+        }
+    }
+
+    pub fn last_children(self) -> Vec<u32> {
+        let mut last = self.ended_last_children;
+        last.extend(self.nodes.iter().filter_map(|node| node.last_child));
+        last.sort_unstable();
+        last
+    }
+
     pub fn keep_siblings(&mut self, count: usize) {
         self.siblings = count.min(MAX_SIBLINGS);
     }
@@ -126,14 +148,19 @@ impl Ancestry {
             1
         };
         let index = parent.count;
+        let number = self.opened;
+        self.opened = self.opened.saturating_add(1);
+        parent.last_child = Some(number);
         let keys_at = self.keys.len();
         let mut node = self.spare.pop().unwrap_or_default();
         node.keys_at = keys_at;
+        node.last_child = None;
         let element = &mut node.element;
         copy_into(&mut element.tag, tag);
         element.id = None;
         element.index = index;
         element.type_index = type_index;
+        element.last = self.known_last_children.binary_search(&number).is_ok();
         let mut classes = 0;
         let mut kept = 0;
         for (name, value) in attrs {
@@ -197,6 +224,7 @@ impl Ancestry {
             }
         }
         self.keys.truncate(node.keys_at);
+        self.ended_last_children.extend(node.last_child);
         let parent = self.nodes.last_mut().expect("the document node stays");
         if self.siblings > 0 {
             let mut gone = None;
@@ -321,6 +349,7 @@ impl Attr {
 enum Pseudo {
     Nth(i32, i32),
     NthOfType(i32, i32),
+    Last,
     Root,
     Not(Box<Compound>),
 }
@@ -367,6 +396,7 @@ impl Compound {
             && self.pseudos.iter().all(|p| match p {
                 Pseudo::Nth(a, b) => nth(*a, *b, element.index),
                 Pseudo::NthOfType(a, b) => nth(*a, *b, element.type_index),
+                Pseudo::Last => element.last,
                 Pseudo::Root => root,
                 Pseudo::Not(inner) => !inner.matches(element, root),
             })
@@ -441,14 +471,21 @@ impl Selector {
     }
 
     pub fn tests_types(&self) -> bool {
-        fn of(compound: &Compound) -> bool {
+        self.has_pseudo(|pseudo| matches!(pseudo, Pseudo::NthOfType(..)))
+    }
+
+    pub fn tests_last_child(&self) -> bool {
+        self.has_pseudo(|pseudo| *pseudo == Pseudo::Last)
+    }
+
+    fn has_pseudo(&self, wanted: fn(&Pseudo) -> bool) -> bool {
+        fn of(compound: &Compound, wanted: fn(&Pseudo) -> bool) -> bool {
             compound.pseudos.iter().any(|pseudo| match pseudo {
-                Pseudo::NthOfType(..) => true,
-                Pseudo::Not(inner) => of(inner),
-                _ => false,
+                Pseudo::Not(inner) => of(inner, wanted),
+                pseudo => wanted(pseudo),
             })
         }
-        of(&self.last) || self.rest.iter().any(|(_, compound)| of(compound))
+        of(&self.last, wanted) || self.rest.iter().any(|(_, compound)| of(compound, wanted))
     }
 
     pub fn siblings(&self) -> usize {
@@ -781,6 +818,11 @@ impl Reader<'_> {
                     let pseudo = match name.as_str() {
                         "first-child" => Pseudo::Nth(0, 1),
                         "first-of-type" => Pseudo::NthOfType(0, 1),
+                        "last-child" => Pseudo::Last,
+                        "only-child" => {
+                            out.pseudos.push(Pseudo::Nth(0, 1));
+                            Pseudo::Last
+                        }
                         "root" => Pseudo::Root,
                         "link" | "any-link" => {
                             out.attrs.push(Attr {

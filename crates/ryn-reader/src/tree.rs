@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ryn_api::{
-    BlockBorder, BlockPlace, BlockRole, Formula, ImageBlock, Inline, Length, LinkTarget, ListPlace,
-    MAX_LETTER_SPACE, MAX_RUBY_CHARS, PictureEnd, RenderBlock, RunStyle, StyledRun, TableStyle,
-    TextAlignment, TextBlock, font_scale,
+    BlockBorder, BlockPlace, BlockRole, CellPlace, Formula, ImageBlock, Inline, Length, LinkTarget,
+    ListPlace, MAX_LETTER_SPACE, MAX_RUBY_CHARS, PictureEnd, RenderBlock, RunStyle, StyledRun,
+    TableStyle, TextAlignment, TextBlock, font_scale,
 };
 use ryn_formats::{NoteText, WalkEvent, walk};
 use ryn_parse::escape;
@@ -251,11 +251,11 @@ struct TableBuild {
     downs: Vec<Vec<u32>>,
     row_downs: Vec<u32>,
     cell_down: u32,
-    middles: Vec<Vec<bool>>,
-    row_middles: Vec<bool>,
-    cell_middle: bool,
-    row_middle: Option<bool>,
-    group_middle: Option<bool>,
+    cell_places: Vec<Vec<CellPlace>>,
+    row_places: Vec<CellPlace>,
+    cell_place: CellPlace,
+    row_place: Option<CellPlace>,
+    group_place: Option<CellPlace>,
     edges: Vec<Vec<u8>>,
     row_edges: Vec<u8>,
     cell_edge: u8,
@@ -319,8 +319,13 @@ impl TableBuild {
         } else {
             Vec::new()
         };
-        let middles = if self.middles.iter().flatten().any(|m| *m) {
-            self.middles.clone()
+        let cell_places = if self
+            .cell_places
+            .iter()
+            .flatten()
+            .any(|p| *p != CellPlace::Top)
+        {
+            self.cell_places.clone()
         } else {
             Vec::new()
         };
@@ -333,7 +338,7 @@ impl TableBuild {
             widths,
             spans,
             row_spans,
-            middles,
+            cell_places,
             rules: Some(self.frame != 0 || !edges.is_empty()),
             edges,
             padded: self.padded,
@@ -365,7 +370,7 @@ impl TableBuild {
                 }
             }
         }
-        self.group_middle = None;
+        self.group_place = None;
     }
 
     fn end_row(&mut self) {
@@ -375,13 +380,13 @@ impl TableBuild {
             self.widths.push(std::mem::take(&mut self.row_widths));
             self.spans.push(std::mem::take(&mut self.row_spans));
             self.downs.push(std::mem::take(&mut self.row_downs));
-            self.middles.push(std::mem::take(&mut self.row_middles));
+            self.cell_places.push(std::mem::take(&mut self.row_places));
             self.edges.push(std::mem::take(&mut self.row_edges));
         }
-        self.row_middles.clear();
+        self.row_places.clear();
         self.row_edges.clear();
         self.row_edge = 0;
-        self.row_middle = None;
+        self.row_place = None;
         self.row_headers.clear();
         self.row_widths.clear();
         self.row_spans.clear();
@@ -652,6 +657,9 @@ impl<'a> Builder<'a> {
                 space: Some(space), ..
             }) => {
                 self.pending_before = std::mem::take(&mut space[1]);
+            }
+            Some(Out::Image(image, _)) => {
+                self.pending_before = image.space_after.take().unwrap_or(0.0);
             }
             _ => {}
         }
@@ -1055,7 +1063,10 @@ impl<'a> Builder<'a> {
                     };
                     before.max(prior) + declarations.margin_top.unwrap_or(0.0).max(0.0)
                 } else {
-                    before.max(declarations.margin_top.unwrap_or(0.0))
+                    match declarations.margin_top.unwrap_or(0.0) {
+                        up if up < 0.0 => before + up,
+                        margin => before.max(margin),
+                    }
                 };
                 let outside = self.pending_fixed + margin;
                 let side = |s: Option<bool>| s == Some(true);
@@ -1486,14 +1497,14 @@ impl<'a> Builder<'a> {
             }
             "tr" => {
                 table.row_edge = across;
-                table.row_middle = style.middle;
+                table.row_place = style.cell_place;
             }
             "thead" | "tbody" | "tfoot" => {
                 table.end_group();
                 table.group = Some((table.rows.len(), across));
                 // The style of a browser centres the rows of a row group (`tbody { vertical-align:
                 // middle }`).
-                table.group_middle = Some(style.middle.unwrap_or(true));
+                table.group_place = Some(style.cell_place.unwrap_or(CellPlace::Middle));
             }
             "td" | "th" => {
                 table.cell_edge = sides | table.cell_sides | table.row_edge;
@@ -1508,11 +1519,11 @@ impl<'a> Builder<'a> {
                 table.cell_width = width;
                 table.cell_span = span("colspan");
                 table.cell_down = span("rowspan");
-                table.cell_middle = style
-                    .middle
-                    .or(table.row_middle)
-                    .or(table.group_middle)
-                    .unwrap_or(false);
+                table.cell_place = style
+                    .cell_place
+                    .or(table.row_place)
+                    .or(table.group_place)
+                    .unwrap_or_default();
             }
             "col" => {
                 let count = span("span") as usize;
@@ -1629,6 +1640,11 @@ impl<'a> Builder<'a> {
                         offset: position as u32,
                         after_text,
                         space_before: Some(before).filter(|b| *b > 0.0),
+                        space_after: Some(
+                            style.margin_bottom.unwrap_or(0.0).max(0.0)
+                                + style.padding_bottom.unwrap_or(0.0).max(0.0),
+                        )
+                        .filter(|a| *a > 0.0),
                         margins,
                         ..sized
                     };
@@ -1875,6 +1891,19 @@ impl<'a> Builder<'a> {
                 let [top, bottom] = space.unwrap_or([0.8, 0.8]);
                 *space = Some([top, bottom.max(frame.margin_bottom)]);
             }
+            if self.table.is_none()
+                && !only_lines
+                && frame.out_at < self.out.len()
+                && let Some(Out::Image(image, _)) = self.out.last_mut()
+            {
+                let inside = image.space_after.unwrap_or(0.0);
+                let after = if frame.padding_bottom > 0.0 {
+                    inside + frame.padding_bottom + frame.margin_bottom
+                } else {
+                    inside.max(frame.margin_bottom)
+                };
+                image.space_after = Some(after).filter(|a| *a > 0.0);
+            }
         }
         if let Some(marker) = &frame.marker
             && frame.out_at == self.out.len()
@@ -1927,9 +1956,7 @@ impl<'a> Builder<'a> {
                     table
                         .row_downs
                         .push(std::mem::replace(&mut table.cell_down, 1).max(1));
-                    table
-                        .row_middles
-                        .push(std::mem::take(&mut table.cell_middle));
+                    table.row_places.push(std::mem::take(&mut table.cell_place));
                     table.row_edges.push(std::mem::take(&mut table.cell_edge));
                 }
             }
@@ -2545,28 +2572,45 @@ pub fn build_chapter(html: &str, resolver: &Resolver) -> Built {
 
 pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&ParsedSheets>) -> Built {
     let builder = walk_chapter(html, resolver, parsed, None);
-    if !builder.counts_items {
+    if !builder.counts_items && !builder.sheet.tests_last_child() {
         return builder.finish();
     }
-    // A reversed list starts at the count of its items, which is known only at its end.
+    // A reversed list starts at the count of its items, and an element is the last child of its
+    // parent. Both are known only at the end of the parent.
     let Builder {
-        list_items, sheets, ..
+        list_items,
+        ancestry,
+        sheets,
+        ..
     } = builder;
+    let ahead = Ahead {
+        list_counts: list_items,
+        last_children: ancestry.last_children(),
+    };
     // The resolver gives a style sheet only once.
     let style_sheet = |href: &str| sheets.get(href).cloned().flatten();
     let resolver = Resolver {
         style_sheet: &style_sheet,
         ..*resolver
     };
-    walk_chapter(html, &resolver, parsed, Some(list_items)).finish()
+    walk_chapter(html, &resolver, parsed, Some(ahead)).finish()
+}
+
+struct Ahead {
+    list_counts: Vec<u32>,
+    last_children: Vec<u32>,
 }
 
 fn walk_chapter<'a>(
     html: &str,
     resolver: &'a Resolver<'a>,
     parsed: Option<&'a ParsedSheets>,
-    list_counts: Option<Vec<u32>>,
+    ahead: Option<Ahead>,
 ) -> Builder<'a> {
+    let (list_counts, last_children) = match ahead {
+        Some(ahead) => (Some(ahead.list_counts), ahead.last_children),
+        None => (None, Vec::new()),
+    };
     let root = Frame {
         name: Arc::from(""),
         block: true,
@@ -2622,7 +2666,7 @@ fn walk_chapter<'a>(
         pending_css: Some(Vec::new()),
         parsed,
         stack: vec![root],
-        ancestry: Ancestry::default(),
+        ancestry: Ancestry::with_last_children(last_children),
         out: Vec::new(),
         current: None,
         pending_space: None,
