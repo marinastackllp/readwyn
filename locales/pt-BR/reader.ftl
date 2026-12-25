@@ -209,6 +209,11 @@ reader-highlights-none = Nenhum destaque ainda
 reader-highlights-empty-line = Selecione palavras na página e escolha uma cor.
 reader-highlights-empty-private = A leitura privada não cria destaques.
 reader-highlights-none-spoken = Nenhum destaque ainda. { $line }
+reader-highlights-not-in-copy = { $count ->
+    [one] Esta cópia não tem o seu destaque
+    [many] Esta cópia não tem os seus { $count } de destaques
+   *[other] Esta cópia não tem os seus { $count } destaques
+}
 reader-highlights-not-loaded = Não foi possível carregar os destaques
 reader-highlights-not-loaded-spoken = Não foi possível carregar os destaques. { $reason }
 reader-highlights-try-again = Tentar novamente

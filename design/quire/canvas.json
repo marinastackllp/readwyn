@@ -3873,6 +3873,14 @@
    "title": "Reader · no highlights yet",
    "page": "reader"
   },
+  "ReaderHighlightsNotInCopy.dc.html": {
+   "x": 6420,
+   "y": 11960,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · highlights not in this copy",
+   "page": "reader"
+  },
   "ReaderHighlightsFailed.dc.html": {
    "x": 3700,
    "y": 11960,

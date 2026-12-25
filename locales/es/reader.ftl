@@ -209,6 +209,11 @@ reader-highlights-none = Aún no hay resaltados
 reader-highlights-empty-line = Selecciona palabras en la página y luego elige un color.
 reader-highlights-empty-private = La lectura privada no crea resaltados.
 reader-highlights-none-spoken = Aún no hay resaltados. { $line }
+reader-highlights-not-in-copy = { $count ->
+    [one] Esta copia no tiene tu resaltado
+    [many] Esta copia no tiene tus { $count } de resaltados
+   *[other] Esta copia no tiene tus { $count } resaltados
+}
 reader-highlights-not-loaded = No se pudieron cargar los resaltados
 reader-highlights-not-loaded-spoken = No se pudieron cargar los resaltados. { $reason }
 reader-highlights-try-again = Reintentar

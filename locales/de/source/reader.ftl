@@ -201,6 +201,10 @@ reader-highlights-none = No highlights yet
 reader-highlights-empty-line = Select words on the page, then choose a colour.
 reader-highlights-empty-private = Private reading makes no highlight.
 reader-highlights-none-spoken = No highlights yet. { $line }
+reader-highlights-not-in-copy = { $count ->
+    [one] This copy does not have your highlight
+   *[other] This copy does not have your { $count } highlights
+}
 reader-highlights-not-loaded = The highlights did not load
 reader-highlights-not-loaded-spoken = The highlights did not load. { $reason }
 reader-highlights-try-again = Try again

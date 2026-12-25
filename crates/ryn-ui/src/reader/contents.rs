@@ -65,6 +65,10 @@ fn tabs_fit(t: &Theme, window: &Window, tabs: &[(ContentsTab, &str, Option<u32>)
 const HINT_LINES: usize = 6;
 
 pub(super) fn empty_tab(t: &Theme, glyph: Icon, title: &'static str, line: String) -> Div {
+    empty_tab_title(t, glyph, title).child(fit_text(line, HINT_LINES).centres_lines())
+}
+
+fn empty_tab_title(t: &Theme, glyph: Icon, title: impl Into<SharedString>) -> Div {
     div()
         .flex()
         .flex_col()
@@ -87,9 +91,8 @@ pub(super) fn empty_tab(t: &Theme, glyph: Icon, title: &'static str, line: Strin
                 .line_height(px(20.))
                 .font_weight(gpui::FontWeight(600.))
                 .text_color(color(t.colors.ink))
-                .child(title),
+                .child(fit_text(title, HINT_LINES).centres_lines()),
         )
-        .child(fit_text(line, HINT_LINES).centres_lines())
 }
 
 fn no_highlights(t: &Theme, line: &str) -> Div {
@@ -101,6 +104,16 @@ fn no_highlights(t: &Theme, line: &str) -> Div {
     )
     .debug_selector(|| "highlight-none".into())
     .a11y_hidden()
+}
+
+fn highlights_not_in_copy(t: &Theme, count: usize) -> Div {
+    empty_tab_title(t, Icon::Highlight, not_in_copy(count))
+        .debug_selector(|| "highlights-not-in-copy".into())
+        .a11y_hidden()
+}
+
+fn not_in_copy(count: usize) -> String {
+    text!("reader-highlights-not-in-copy", count = count)
 }
 
 fn highlights_not_loaded(t: &Theme, reason: &str) -> Div {
@@ -585,10 +598,15 @@ impl ReaderView {
                     .empty_bookmarks_line(&crate::keys::label("⌘D"))
                     .as_str()
             )),
-            ContentsTab::Highlights if highlights == Some(Some(0)) => Some(text!(
-                "reader-highlights-none-spoken",
-                line = self.model.empty_highlights_line()
-            )),
+            ContentsTab::Highlights if highlights == Some(Some(0)) => {
+                Some(match self.panels.highlights.tab.annotations().len() {
+                    0 => text!(
+                        "reader-highlights-none-spoken",
+                        line = self.model.empty_highlights_line()
+                    ),
+                    all => not_in_copy(all),
+                })
+            }
             ContentsTab::Highlights => self
                 .panels
                 .highlights
@@ -662,6 +680,23 @@ impl ReaderView {
                 )
                 .into_any_element();
         }
+        // Export writes also the highlights that have no row.
+        let all = self.panels.highlights.tab.annotations().len();
+        if rows.is_empty() && all > 0 {
+            return div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .child(highlights_not_in_copy(t, all)),
+                )
+                .child(self.render_highlights_foot(all, cx))
+                .into_any_element();
+        }
         if rows.is_empty() {
             return div()
                 .flex_1()
@@ -693,8 +728,7 @@ impl ReaderView {
             .flex()
             .flex_col()
             .child(list)
-            // Export writes also the highlights that have no row.
-            .child(self.render_highlights_foot(self.panels.highlights.tab.annotations().len(), cx))
+            .child(self.render_highlights_foot(all, cx))
             .into_any_element()
     }
 

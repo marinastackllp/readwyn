@@ -201,6 +201,10 @@ reader-highlights-none = இன்னும் ஹைலைட்டுகள்
 reader-highlights-empty-line = பக்கத்தில் சொற்களைத் தேர்ந்தெடுக்கவும், பின்னர் ஒரு நிறத்தைத் தேர்வுசெய்யவும்.
 reader-highlights-empty-private = தனிப்பட்ட வாசிப்பு எந்த ஹைலைட்டையும் உருவாக்காது.
 reader-highlights-none-spoken = இன்னும் ஹைலைட்டுகள் இல்லை. { $line }
+reader-highlights-not-in-copy = { $count ->
+    [one] இந்த நகலில் உங்கள் ஹைலைட் இல்லை
+   *[other] இந்த நகலில் உங்கள் { $count } ஹைலைட்டுகள் இல்லை
+}
 reader-highlights-not-loaded = ஹைலைட்டுகளை ஏற்ற முடியவில்லை
 reader-highlights-not-loaded-spoken = ஹைலைட்டுகளை ஏற்ற முடியவில்லை. { $reason }
 reader-highlights-try-again = மீண்டும் முயல்
