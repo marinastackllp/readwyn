@@ -1175,6 +1175,22 @@ impl NotebookCalls for Wired {
     fn search_words(&self, book: Option<&WordBook>, query: &str) -> ApiResult<MyWords> {
         Ok(self.my_words(book)?.matching(query))
     }
+
+    fn keep_waiting_notes(&self, _notes: &[ryn_api::WaitingNote]) -> ApiResult<()> {
+        not_here()
+    }
+
+    fn store_waiting_notes(&self, notes: &[ryn_api::WaitingNote]) -> Vec<ryn_api::WaitingNote> {
+        notes.to_vec()
+    }
+
+    fn waiting_notes_come_first(&self) -> ApiResult<()> {
+        Ok(())
+    }
+
+    fn store_notes_of_last_run(&self) -> ApiResult<()> {
+        Ok(())
+    }
 }
 
 impl DictionaryCalls for Wired {

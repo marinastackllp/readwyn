@@ -79,6 +79,7 @@ mod reader_listen_pictures;
 mod reader_listen_start;
 mod reader_listen_stop;
 mod reader_look_up;
+mod reader_note_end_of_app;
 mod reader_note_unsaved;
 mod reader_notes;
 mod reader_opened_file;

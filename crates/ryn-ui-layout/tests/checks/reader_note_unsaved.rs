@@ -282,7 +282,7 @@ fn a_kept_text_never_replaces_a_newer_note_of_the_notebook() {
 }
 
 #[test]
-fn the_end_of_the_app_stores_both_texts_only_after_a_change() {
+fn the_end_of_the_app_stores_both_texts_or_the_changed_text() {
     for quit in [true, false] {
         for typed in [None, Some("Newer, again")] {
             let mut cx = TestAppContext::single();
@@ -300,7 +300,7 @@ fn the_end_of_the_app_stores_both_texts_only_after_a_change() {
                 vcx.update(|window, _| window.remove_window());
                 vcx.run_until_parked();
             }
-            let stored = typed.unwrap_or("Newer");
+            let stored = typed.unwrap_or(BOTH);
             assert_eq!(offline.note().as_deref(), Some(stored), "quit: {quit}");
         }
     }

@@ -8,6 +8,7 @@ pub mod device;
 pub mod files;
 pub mod offline;
 pub mod start;
+mod waiting_notes;
 pub mod wired;
 
 pub use client::{Agent, Client, Host, HostFinder, NoAgent};
