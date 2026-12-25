@@ -596,7 +596,7 @@ impl LibraryWindow {
         self.follow_frame(window, cx);
         if let Some(comic) = self.comic.clone() {
             if std::mem::take(&mut self.focus.focus_reader) {
-                window.focus(&comic.focus_handle(cx));
+                self.focus_book(&comic.focus_handle(cx), window);
             }
             let focus = comic.read(cx).root_focus();
             let root = div().relative().size_full().child(comic);
@@ -604,7 +604,7 @@ impl LibraryWindow {
         }
         if let Some(reader) = self.reader.clone() {
             if std::mem::take(&mut self.focus.focus_reader) {
-                window.focus(&reader.focus_handle(cx));
+                self.focus_book(&reader.focus_handle(cx), window);
             }
             let focus = reader.focus_handle(cx);
             let root = div()

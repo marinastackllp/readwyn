@@ -717,11 +717,13 @@ fn a_book_that_opens_under_the_slides_leaves_them_the_keys() {
     settle(vcx);
     assert!(slides_show(vcx));
 
-    update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
-    settle(vcx);
-    assert!(view.read_with(vcx, |v, _| v.reader.is_some()));
-    assert!(slides_show(vcx));
-    assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
+    for _ in ["the first book", "another book"] {
+        update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+        settle(vcx);
+        assert!(view.read_with(vcx, |v, _| v.reader.is_some()));
+        assert!(slides_show(vcx));
+        assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
+    }
     press(vcx, "escape");
     assert!(!slides_show(vcx), "Escape closes the slides");
     assert!(
@@ -730,6 +732,26 @@ fn a_book_that_opens_under_the_slides_leaves_them_the_keys() {
             .is_focused(window)),
         "the pages have the keys"
     );
+}
+
+#[test]
+fn a_book_that_opens_under_the_choices_leaves_them_the_keys() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = crate::quit_over_other_views::in_a_book(&mut cx);
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
+    settle(vcx);
+    vcx.cx.update(ryn_ui::intro::show_in_library_window);
+    settle(vcx);
+    assert!(dialog_open(vcx));
+    let first = focused(vcx);
+
+    update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_some()));
+    assert_eq!(focused(vcx), first);
+    press(vcx, "enter");
+    assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
 }
 
 #[test]

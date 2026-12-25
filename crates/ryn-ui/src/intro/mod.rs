@@ -200,6 +200,13 @@ impl LibraryWindow {
         self.intro.as_ref().is_some_and(|s| s.asked)
     }
 
+    pub(crate) fn focus_book(&mut self, book: &FocusHandle, window: &mut Window) {
+        window.focus(book);
+        if let Some(sheet) = &mut self.intro {
+            sheet.focus_below = None;
+        }
+    }
+
     pub(crate) fn render_intro_over(
         &mut self,
         t: &Theme,
@@ -234,13 +241,17 @@ impl LibraryWindow {
         let lost = (!has_skip && sheet.skip.is_focused(window))
             || (!sheet.intro.can_go_back() && sheet.back.is_focused(window));
         let focus_next = std::mem::take(&mut sheet.focus_next) || other.is_focused(window) || lost;
+        let target = match sheet.intro.step {
+            IntroStep::Choices => &sheet.larger_text_focus,
+            IntroStep::Slide(_) => &next,
+        };
         if focus_next {
-            window.focus(&next);
+            window.focus(target);
         }
         // An open book takes the focus back as it renders, and a prepaint runs after that.
         let after_the_book = focus_next.then(|| {
-            let next = next.clone();
-            canvas(move |_, window, _| window.focus(&next), |_, _, _, _| {})
+            let target = target.clone();
+            canvas(move |_, window, _| window.focus(&target), |_, _, _, _| {})
         });
         let intro = sheet.intro;
         let opened_on = sheet.opened_on;
