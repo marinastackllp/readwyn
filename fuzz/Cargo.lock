@@ -3174,6 +3174,8 @@ dependencies = [
  "sha1",
  "sha2",
  "thiserror 2.0.21",
+ "unicode-bidi",
+ "unicode-normalization",
  "zip",
 ]
 
@@ -3297,11 +3299,14 @@ dependencies = [
 name = "ryn-formats"
 version = "0.1.0"
 dependencies = [
+ "aes",
+ "cbc",
  "encoding_rs",
  "flate2",
  "gif",
  "image",
  "jpeg-decoder",
+ "md-5",
  "parking_lot",
  "png 0.18.1",
  "quick-xml",
@@ -3311,6 +3316,7 @@ dependencies = [
  "ryn-parse",
  "ryn-text",
  "sevenz-rust2",
+ "sha2",
  "skrifa",
  "symphonia",
  "tar",
@@ -4500,6 +4506,12 @@ checksum = "dce1bf08044d4b7a94028c93786f8566047edc11110595914de93362559bc658"
 dependencies = [
  "tinystr",
 ]
+
+[[package]]
+name = "unicode-bidi"
+version = "0.3.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5"
 
 [[package]]
 name = "unicode-ident"

@@ -56,6 +56,7 @@ core-audiobook-not-removed = 오디오북을 제거하지 못했습니다. 다�
 core-not-a-book-file = EPUB, MOBI, PDF, OEB 또는 만화 파일이 아닙니다
 core-file-does-not-read = 파일이 손상되었거나 완전한 책이 아닙니다
 core-file-protected = 파일에 복사 방지가 있어 { -brand-name }에서 열지 않습니다
+core-file-needs-password = 파일에 암호가 필요하여 { -brand-name }에서 열지 않습니다
 core-file-changed-while-added = 추가하는 동안 파일이 변경되었습니다. 파일을 다시 추가하십시오
 core-reader-failed = 파일을 읽을 수 없습니다: 파일 읽기 기능이 이 파일을 처리하지 못했습니다
 core-format-already = 이 책에는 이미 { $format } 파일이 있습니다.
@@ -278,6 +279,7 @@ core-this-mac = { $system ->
 
 core-open-unreadable = { -brand-name }에서 “{ $name }”을(를) 열 수 없습니다. 파일이 손상되었거나 책이 아닙니다. 이 책의 다른 사본을 여십시오.
 core-open-protected = { -brand-name }에서 “{ $name }”을(를) 열 수 없습니다. 파일에 복사 방지가 있습니다. 파일을 판매한 스토어의 앱처럼 이 복사 방지를 지원하는 앱에서 여십시오.
+core-open-needs-password = { -brand-name }에서 “{ $name }”을(를) 열 수 없습니다. 파일에 암호가 필요합니다. PDF 뷰어처럼 암호를 묻는 앱에서 여십시오.
 core-open-gone = “{ $name }”이(가) 더 이상 없습니다. 파일을 찾은 다음 다시 여십시오.
 core-open-no-access = { -brand-name }에 “{ $name }”에 대한 접근 권한이 없습니다. { -brand-name }에 접근 권한을 주려면 파일을 다시 선택하십시오.
 core-open-cannot-read = { -brand-name }에서 “{ $name }”을(를) 읽을 수 없습니다. 파일을 다시 복사한 다음 사본을 여십시오.

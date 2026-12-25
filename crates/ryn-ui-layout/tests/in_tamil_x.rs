@@ -90,7 +90,7 @@ fn the_last_books_scroll_clear_of_a_bar_on_two_rows() {
 }
 
 /// 860 px here leave the room of 960 px in the VM: this window draws no window controls, and its
-/// letters in "Add books" are narrower than Noto Sans Tamil.
+/// letters in "Add books" are narrower than Noto Sans Tamil. On Windows, it draws the controls.
 #[test]
 fn the_search_field_of_a_narrow_window_holds_its_placeholder() {
     let mut cx = TestAppContext::single();
@@ -99,7 +99,7 @@ fn the_search_field_of_a_narrow_window_holds_its_placeholder() {
         &mut cx,
         Fake::new(numbered_books(4)),
         Appearance::default(),
-        860.,
+        if cfg!(windows) { 960. } else { 860. },
         640.,
     );
     vcx.update(|window, _| window.set_a11y_forced(true));

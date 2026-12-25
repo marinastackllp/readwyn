@@ -38,7 +38,7 @@ The DRM that a Kobo does handle is of two kinds, in the words of Kobo's [format 
 
 A PDF opens, but Kobo's page on [reading PDFs](https://help.kobo.com/hc/en-us/articles/360017513414-Turn-pages-magnify-and-rotate-PDFs-using-your-Kobo-eReader) lists four things you can't do in one: select text, add highlights, look up words in the dictionary, and change the text size or style. What you get instead is zoom (a slider under the Navigation icon, or a pinch) and a Rotate icon in the same menu that turns the page 90°, which Kobo says regular ebooks can't do: they read in portrait only.
 
-If you'd rather read the text at your own size, the book has to become reflowable first. Readwyn, the library app that this blog belongs to, converts a PDF to an EPUB 3 when you add it, and keeps the PDF unchanged next to it. A scanned PDF without a text layer, or an encrypted one, doesn't convert. The [post on PDF to EPUB](/blog/convert-pdf-to-epub-without-calibre/) shows what the conversion keeps.
+If you'd rather read the text at your own size, the book has to become reflowable first. Readwyn, the library app that this blog belongs to, converts a PDF to an EPUB 3 when you add it, and keeps the PDF unchanged next to it. A scanned PDF without a text layer doesn't convert. The [post on PDF to EPUB](/blog/convert-pdf-to-epub-without-calibre/) shows what the conversion keeps.
 
 ## KEPUB, the format that isn't on the list
 

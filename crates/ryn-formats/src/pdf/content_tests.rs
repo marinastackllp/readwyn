@@ -457,3 +457,53 @@ fn a_mark_of_a_letter_that_is_drawn_twice_comes_out_once() {
         );
     }
 }
+
+fn vertical_page(encoding: &str, metrics: &str, content: &str) -> PageContent {
+    let writes_down = "/WMode 1 def 1 begincodespacerange <0000> <FFFF> endcodespacerange";
+    let map = "1 beginbfrange <4E00> <4EFF> <4E00> endbfrange";
+    let source = DOC.replace("/F2 10 0 R", "/F2 10 0 R /F3 12 0 R")
+        + &format!(
+            "12 0 obj << /Type /Font /Subtype /Type0 /BaseFont /Mincho /Encoding {encoding} \
+             /DescendantFonts [13 0 R] /ToUnicode 14 0 R >> endobj\n\
+             13 0 obj << /Type /Font /Subtype /CIDFontType0 /DW 1000 {metrics} >> endobj\n\
+             14 0 obj << /Length {} >>\nstream\n{map}\nendstream endobj\n\
+             15 0 obj << /Length {} >>\nstream\n{writes_down}\nendstream endobj\n",
+            map.len(),
+            writes_down.len()
+        );
+    run(&source, content)
+}
+
+#[test]
+fn text_of_a_vertical_font_goes_down_the_page() {
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-3;
+    for encoding in ["/Identity-V", "/UniJIS-UTF16-V", "15 0 R"] {
+        let page = vertical_page(
+            encoding,
+            "",
+            "BT /F3 10 Tf 300 700 Td [<4E004E01> 500 <4E02>] TJ -20 0 Td <4E03> Tj ET",
+        );
+        let columns: Vec<(&str, u16)> = page
+            .spans
+            .iter()
+            .map(|s| (s.text.as_str(), s.rotation))
+            .collect();
+        assert_eq!(columns, [("一丁 丂", 90), ("七", 90)], "{encoding}");
+        let (first, second) = (&page.spans[0], &page.spans[1]);
+        assert!(near(first.x0, 100.0) && near(first.x1, 135.0), "{first:?}");
+        assert!(near(second.x0, 100.0), "{second:?}");
+        assert!(near(second.baseline - first.baseline, 20.0));
+    }
+}
+
+#[test]
+fn a_vertical_font_can_give_the_height_of_each_glyph() {
+    let page = vertical_page(
+        "/Identity-V",
+        "/DW2 [880 -900] /W2 [19969 [-500 500 880] 19970 19971 -700 500 880]",
+        "BT /F3 10 Tf 300 700 Td <4E004E014E024E03> Tj ET",
+    );
+    let span = &page.spans[0];
+    assert_eq!(span.starts, [100.0, 109.0, 114.0, 121.0]);
+    assert!((span.x1 - 128.0).abs() < 1e-3);
+}

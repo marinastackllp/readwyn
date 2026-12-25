@@ -65,7 +65,7 @@ pub use palm::split_unique;
 pub use point::{
     point_for, points_for, position_for_point, positions_for_points, split_container_path,
 };
-pub use protection::is_protected;
+pub use protection::{Protection, is_protected, protection};
 pub use words::{WORDS_PER_PAGE, count_words, estimate_pages};
 
 /// The largest cover of `corpus/` has 6 megapixels; a cover for print is rarely above 30.

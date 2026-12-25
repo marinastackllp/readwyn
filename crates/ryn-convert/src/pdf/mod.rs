@@ -1,3 +1,4 @@
+mod bidi;
 pub(crate) mod flow;
 pub(crate) mod layout;
 pub(crate) mod png;
@@ -612,6 +613,9 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], frame: &Frame, first: usi
             continue;
         }
         let mut chars = piece.text.char_indices().zip(&letters).peekable();
+        let end_of_piece = letters
+            .get(piece.text.chars().count())
+            .map_or(piece.x1, |&x| f64::from(x));
         while let Some(((start, c), &x0)) = chars.next() {
             if c.is_whitespace() {
                 continue;
@@ -624,7 +628,7 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], frame: &Frame, first: usi
             {
                 end = at + c.len_utf8();
             }
-            let x1 = chars.peek().map_or(piece.x1, |(_, x)| f64::from(**x));
+            let x1 = chars.peek().map_or(end_of_piece, |(_, x)| f64::from(**x));
             let cx = (f64::from(x0) + x1) / 2.0;
             // A rectangle often has a border of 1 point: with the margin, it would reach the middle
             // of a comma beside it.
@@ -696,8 +700,13 @@ fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) ->
             data,
         }) => (
             Ok((png::encode(width, height, channels, &data), "png")),
-            // An alpha channel came from a mask, which the decoder made too.
-            u64::from(width) * u64::from(height) * if channels % 2 == 0 { 2 } else { 1 },
+            // An alpha channel came from a mask, which the decoder made too. The mask can be larger
+            // than the image.
+            if channels % 2 == 0 {
+                (u64::from(width) * u64::from(height) * 2).max(document.image_pixels(page, source))
+            } else {
+                u64::from(width) * u64::from(height)
+            },
         ),
         Ok(PdfImage::Indexed {
             width,

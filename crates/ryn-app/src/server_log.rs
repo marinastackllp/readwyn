@@ -43,6 +43,15 @@ pub fn redirect_stderr(app_support: &Path) {
             libc::dup2(log.as_raw_fd(), libc::STDERR_FILENO);
         }
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::IntoRawHandle;
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::Console::{STD_ERROR_HANDLE, SetStdHandle};
+        // SAFETY: the handle is open, and `into_raw_handle` keeps it open for the life of the
+        // process.
+        let _ = unsafe { SetStdHandle(STD_ERROR_HANDLE, HANDLE(log.into_raw_handle())) };
+    }
 }
 
 #[cfg(test)]

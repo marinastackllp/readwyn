@@ -385,6 +385,54 @@ fn sec_the_data_that_images_inflate_past_their_pixels_has_a_budget() {
     assert!(real.iter().all(|&over| !over), "{real:?}");
 }
 
+fn small_photos_with_large_masks(
+    side: usize,
+    data: usize,
+    pixel_budget: u64,
+    byte_budget: u64,
+) -> Vec<bool> {
+    let ids = 10..50;
+    let mut objects = vec![
+        (1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned()),
+        (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned()),
+        (
+            3,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>".to_owned(),
+        ),
+        (
+            4,
+            stream(
+                &format!("/Subtype /Image /Width {side} /Height {side} /ImageMask true"),
+                &"@".repeat(data),
+            ),
+        ),
+    ];
+    for id in ids.clone() {
+        let photo = "/Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray \
+                     /BitsPerComponent 8 /Mask 4 0 R";
+        objects.push((id, stream(photo, "x")));
+    }
+    let document = PdfDocument::load(&pdf(&objects, None)).unwrap();
+    let pages = document.pages(1);
+    let keys: Vec<(usize, ImageSource)> = ids
+        .map(|id| (0, ImageSource::XObject(u32::try_from(id).unwrap())))
+        .collect();
+    decode_images_within(&document, &pages, &keys, pixel_budget, byte_budget)
+        .iter()
+        .map(|image| image.as_ref().is_err_and(|e| e == OVER_LIMIT))
+        .collect()
+}
+
+#[test]
+fn sec_the_masks_of_small_photos_count_in_the_budget_of_the_images() {
+    let data = 1024 * 1024 / 8;
+    let over = small_photos_with_large_masks(1024, data, 4 << 20, MIN_IMAGE_BYTES);
+    assert!(!over[0]);
+    assert!(over[IMAGE_RUN..].iter().all(|&over| over), "{over:?}");
+    let real = small_photos_with_large_masks(1024, data, MIN_IMAGE_PIXELS, 1 << 20);
+    assert!(real.iter().all(|&over| !over), "{real:?}");
+}
+
 #[test]
 fn an_image_that_loses_its_mask_gets_a_note() {
     use ryn_api::conversion::ConversionNote;
@@ -421,6 +469,13 @@ fn an_image_that_loses_its_mask_gets_a_note() {
                 stream("/Subtype /Image /Width 8 /Height 1 /ImageMask true", "@"),
             ),
             (
+                9,
+                stream(
+                    "/Subtype /Image /Width 8192 /Height 8192 /ImageMask true",
+                    "@",
+                ),
+            ),
+            (
                 8,
                 stream(
                     "/Subtype /Image /Width 2 /Height 1 /ImageMask true /Filter /JBIG2Decode",
@@ -432,8 +487,16 @@ fn an_image_that_loses_its_mask_gets_a_note() {
     };
     assert_eq!(notes(""), []);
     assert_eq!(notes("/Mask 6 0 R"), []);
+    assert_eq!(notes("/Mask 7 0 R"), []);
     assert_eq!(notes("/Mask [0 1]"), []);
-    for mask in ["/Mask 7 0 R", "/Mask 8 0 R", "/SMask 7 0 R"] {
+    assert_eq!(notes("/Filter /DCTDecode"), []);
+    for mask in [
+        "/Mask 8 0 R",
+        "/Mask 9 0 R",
+        "/SMask 7 0 R",
+        "/Filter /DCTDecode /SMask 7 0 R",
+        "/Filter /DCTDecode /Mask 6 0 R",
+    ] {
         assert_eq!(
             notes(mask),
             [ConversionNote::ImageMaskLeftOut { page: 1 }],

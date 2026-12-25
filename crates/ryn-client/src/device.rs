@@ -579,7 +579,7 @@ impl DeviceCopy {
         let on_server = |copy: &DeviceCopy| {
             copy.root
                 .file_name()
-                .map(|name| server.join(name))
+                .map(|name| crate::files::path_on_server(server, name))
                 .unwrap_or_else(|| server.to_owned())
         };
         self.server = Some(on_server(&self));

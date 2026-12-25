@@ -134,7 +134,7 @@ impl Render for AboutWindow {
             .line_height(px(20.))
             .text_center()
             .child(
-                crate::chrome::drag_area(div())
+                crate::chrome::drag_area_of_a_fixed_window(div())
                     .w_full()
                     .h(px(40.))
                     .flex_none()

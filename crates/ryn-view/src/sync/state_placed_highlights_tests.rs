@@ -44,6 +44,7 @@ fn card(state: &ViewState) -> (DirectionCard, Option<SyncDirection>) {
         adding: false,
         shares_no_book: false,
         placed_highlights: state.sync.placed_highlights_of(&mount()),
+        count_failed: None,
     };
     let cards = direction_cards(
         state.sync.counts_of(&mount()),

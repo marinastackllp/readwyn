@@ -16,6 +16,7 @@ pub struct CMap {
     cid_chars: HashMap<Vec<u8>, u32>,
     cid_ranges: Vec<(Vec<u8>, Vec<u8>, u32)>,
     pub uses_identity: bool,
+    pub vertical: bool,
     range_index: RangeIndex,
     cid_index: RangeIndex,
     range_texts: Option<HashMap<Vec<u8>, Option<String>>>,
@@ -124,6 +125,11 @@ fn code_value(code: &[u8]) -> Option<u32> {
     (code.len() <= 4).then(|| code.iter().fold(0u32, |acc, &b| acc << 8 | u32::from(b)))
 }
 
+/// The predefined CMaps for vertical writing: `V`, `Identity-V`, `UniJIS-UTF16-V`.
+pub(super) fn names_vertical(name: &[u8]) -> bool {
+    name == b"V" || name.ends_with(b"-V")
+}
+
 impl CMap {
     pub fn parse(data: &[u8]) -> CMap {
         let mut cmap = CMap::default();
@@ -207,10 +213,16 @@ impl CMap {
                     }
                 }
                 b"usecmap" => {
-                    if let Some(Object::Name(name)) = operands.last()
-                        && name.starts_with(b"Identity")
+                    if let Some(Object::Name(name)) = operands.last() {
+                        cmap.uses_identity |= name.starts_with(b"Identity");
+                        cmap.vertical |= names_vertical(name);
+                    }
+                }
+                b"def" => {
+                    if let [.., Object::Name(name), Object::Int(mode)] = operands.as_slice()
+                        && name == b"WMode"
                     {
-                        cmap.uses_identity = true;
+                        cmap.vertical = *mode == 1;
                     }
                 }
                 _ => {}

@@ -1,6 +1,11 @@
-use ryn_formats::pdf::{FontFace, Frame, PageContent, TextSpan};
+use ryn_formats::pdf::{FontFace, Frame, PageContent, TextSpan, VERTICAL_BASELINE};
+use ryn_text::line_break::breaks_between_characters;
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::Arc;
+use unicode_normalization::UnicodeNormalization;
+
+use super::bidi;
 
 const FRAGMENT_GAP: f64 = 0.8;
 const SCRIPT_SIZE: f64 = 0.88;
@@ -12,6 +17,13 @@ const MAX_PAIR_CHECKS: usize = 20_000_000;
 /// ISO 32000 limits a page to 14,400 units, so each real page has bins of one point. A wider page
 /// gets wider bins, not more memory.
 const MAX_GUTTER_BINS: usize = 16_384;
+
+/// The [`Line::column`] of the horizontal text of a page of vertical text, and of the vertical text
+/// of a page of horizontal text.
+pub const OTHER_DIRECTION: usize = 2;
+/// The most characters of horizontal text that stand in one place of a vertical column, such as the
+/// two digits of a year.
+const MAX_UPRIGHT_CHARS: usize = 4;
 
 fn spend(checks: &mut usize, cost: usize) -> bool {
     *checks = checks.saturating_add(cost);
@@ -35,7 +47,8 @@ pub struct Piece {
     pub face: Arc<FontFace>,
     pub script: Script,
     pub space_before: bool,
-    /// The start of each character of `text`, until `link_pieces` takes them.
+    /// The start of each character of `text`, until `link_pieces` takes them. One more is the end
+    /// of the last character, if that is not at `x1`.
     pub starts: Vec<f32>,
     /// In order: a range of bytes of `text`, and an index in the link list of the document.
     pub links: Vec<(Range<usize>, usize)>,
@@ -49,8 +62,8 @@ pub struct Line {
     pub baseline: f64,
     pub size: f64,
     pub pieces: Vec<Piece>,
-    /// 0 for a line across a gutter or on a page without columns, else 1: `column_x0` tells the
-    /// columns apart.
+    /// 0 for a line across a gutter or on a page without columns, [`OTHER_DIRECTION`], else 1:
+    /// `column_x0` tells the columns apart.
     pub column: usize,
     pub column_x0: f64,
     pub column_x1: f64,
@@ -115,7 +128,12 @@ fn main_rotation(spans: &[TextSpan]) -> u16 {
             270 => 3,
             _ => continue,
         };
-        counts[i] += span.text.chars().count();
+        // An ideograph is about as wide as two Latin letters.
+        let widths = span
+            .text
+            .chars()
+            .map(|c| 1 + usize::from(breaks_between_characters(c)));
+        counts[i] += widths.sum::<usize>();
     }
     let best = (0..4)
         .max_by_key(|&i| (counts[i], usize::from(i == 0)))
@@ -124,15 +142,39 @@ fn main_rotation(spans: &[TextSpan]) -> u16 {
 }
 
 pub fn frame(content: &PageContent) -> Frame {
+    let rotation = main_rotation(&content.spans);
+    let spans = content.spans.iter().filter(|s| s.rotation == rotation);
     Frame {
-        rotation: main_rotation(&content.spans),
+        rotation,
         width: content.width,
         height: content.height,
+        mirrored: bidi::reads_from_the_right(spans.map(|s| s.text.as_str())),
+    }
+}
+
+fn horizontal_form(c: char) -> Option<char> {
+    match c {
+        '\u{FE19}' => Some('…'),
+        '\u{FE30}' => Some('‥'),
+        '\u{FE10}'..='\u{FE18}' | '\u{FE31}'..='\u{FE44}' | '\u{FE47}'..='\u{FE48}' => {
+            let plain = std::iter::once(c).nfkc().next()?;
+            // Chinese and Japanese text has the wide form of an ASCII sign.
+            let wide = u32::from(plain) + 0xFEE0;
+            if plain.is_ascii_graphic() {
+                char::from_u32(wide)
+            } else {
+                Some(plain)
+            }
+        }
+        _ => None,
     }
 }
 
 pub fn expand_ligatures(text: &str) -> String {
-    if !text.chars().any(|c| ('\u{FB00}'..='\u{FB06}').contains(&c)) {
+    if !text
+        .chars()
+        .any(|c| matches!(c, '\u{FB00}'..='\u{FB06}' | '\u{FB1D}'..='\u{FDF2}' | '\u{FE10}'..='\u{FE48}' | '\u{FE70}'..='\u{FEFC}'))
+    {
         return text.to_owned();
     }
     let mut out = String::with_capacity(text.len() + 4);
@@ -144,7 +186,11 @@ pub fn expand_ligatures(text: &str) -> String {
             '\u{FB03}' => out.push_str("ffi"),
             '\u{FB04}' => out.push_str("ffl"),
             '\u{FB05}' | '\u{FB06}' => out.push_str("st"),
-            c => out.push(c),
+            // Unicode puts a space before a vowel sign that has a form of its own.
+            '\u{FB1D}'..='\u{FDF2}' | '\u{FE70}'..='\u{FEFC}' => {
+                out.extend(std::iter::once(c).nfkc().filter(|c| *c != ' '))
+            }
+            c => out.push(horizontal_form(c).unwrap_or(c)),
         }
     }
     out
@@ -645,28 +691,168 @@ fn order(
     }
 }
 
-pub fn page_lines(content: &PageContent, page: usize) -> Vec<Line> {
-    let rotation = main_rotation(&content.spans);
-    let (width, height) = if rotation == 90 || rotation == 270 {
-        (content.height, content.width)
-    } else {
-        (content.width, content.height)
-    };
-    let spans: Vec<&TextSpan> = content
-        .spans
+fn mirrored(span: &TextSpan, width: f64) -> TextSpan {
+    TextSpan {
+        x0: width - span.x1,
+        x1: width - span.x0,
+        starts: span
+            .starts
+            .iter()
+            .map(|&x| (width - f64::from(x)) as f32)
+            .collect(),
+        ..span.clone()
+    }
+}
+
+fn is_on_page(span: &TextSpan, width: f64, height: f64) -> bool {
+    // Text that overflows the bottom of the page (for example a long table that the page cuts off)
+    // is still text of the document.
+    span.x1 > 0.0
+        && span.x0 < width
+        && span.baseline > 0.0
+        && span.baseline - span.size < 4.0 * height
+}
+
+/// `width`: of the page as the horizontal text sees it.
+fn take_upright_parts<'a>(
+    columns: &mut Vec<Cow<'a, TextSpan>>,
+    others: &mut Vec<Cow<'a, TextSpan>>,
+    width: f64,
+    checks: &mut usize,
+) {
+    let mut places: Vec<(f64, f64, f64, f64)> = columns
         .iter()
-        .filter(|s| s.rotation == rotation)
-        // Text that overflows the bottom of the page (for example a long table that the page cuts
-        // off) is still text of the document.
-        .filter(|s| {
-            s.x1 > 0.0 && s.x0 < width && s.baseline > 0.0 && s.baseline - s.size < 4.0 * height
-        })
+        .map(|s| (s.baseline, s.x0, s.x1, s.size))
+        .collect();
+    places.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let largest = places.iter().map(|p| p.3).fold(0.0, f64::max);
+    others.retain(|span| {
+        if span.text.chars().count() > MAX_UPRIGHT_CHARS {
+            return true;
+        }
+        let (top, bottom) = (
+            span.baseline - 0.88 * span.size,
+            span.baseline + 0.12 * span.size,
+        );
+        let middle = width - (span.x0 + span.x1) / 2.0;
+        let start = places.partition_point(|p| p.0 < middle);
+        let end = places
+            .partition_point(|p| p.0 <= middle + 0.7 * largest)
+            .max(start);
+        if !spend(checks, end - start) {
+            return true;
+        }
+        let column = places[start..end].iter().find(|(baseline, x0, x1, size)| {
+            (baseline - middle - VERTICAL_BASELINE * size).abs() <= 0.3 * size
+                && span.x1 - span.x0 <= 1.5 * size
+                && top <= x1 + size
+                && bottom >= x0 - size
+        });
+        if let Some(&(baseline, ..)) = column {
+            columns.push(Cow::Owned(TextSpan {
+                x0: top,
+                x1: bottom,
+                baseline,
+                starts: vec![top as f32; span.starts.len()],
+                ..span.as_ref().clone()
+            }));
+        }
+        column.is_none()
+    });
+}
+
+/// `depth`: of the page along the main lines, `height`: across them.
+fn add_other_direction(
+    out: &mut Vec<Line>,
+    others: Vec<Line>,
+    text_top: Option<f64>,
+    depth: f64,
+    height: f64,
+) {
+    let (mut before, mut after): (Vec<Line>, Vec<Line>) = others
+        .into_iter()
+        .partition(|line| text_top.is_some_and(|top| line.baseline <= top));
+    let shifted = |lines: &mut Vec<Line>, by: f64| {
+        for line in lines {
+            line.column = OTHER_DIRECTION;
+            line.baseline += by;
+            for piece in &mut line.pieces {
+                piece.baseline += by;
+            }
+        }
+    };
+    shifted(&mut before, -depth);
+    shifted(&mut after, height);
+    before.append(out);
+    before.append(&mut after);
+    *out = before;
+}
+
+pub fn page_lines(content: &PageContent, page: usize) -> Vec<Line> {
+    let frame = frame(content);
+    let size = |rotation: u16| {
+        if rotation == 90 || rotation == 270 {
+            (content.height, content.width)
+        } else {
+            (content.width, content.height)
+        }
+    };
+    let spans_of = |rotation: u16| {
+        let (width, height) = size(rotation);
+        content
+            .spans
+            .iter()
+            .filter(move |s| s.rotation == rotation && is_on_page(s, width, height))
+    };
+    let (width, height) = size(frame.rotation);
+    let is_vertical = content.vertical == Some(frame.rotation);
+    let other_rotation = content.vertical.map(|vertical| {
+        if is_vertical {
+            (vertical + 270) % 360
+        } else {
+            vertical
+        }
+    });
+    let mut spans: Vec<Cow<'_, TextSpan>> = spans_of(frame.rotation).map(Cow::Borrowed).collect();
+    let mut others: Vec<Cow<'_, TextSpan>> = other_rotation
+        .into_iter()
+        .flat_map(spans_of)
+        .map(Cow::Borrowed)
         .collect();
     let mut checks = 0usize;
-    let fragments = attach_scripts(fragments(&spans), &mut checks);
-    let fragments = merge_drop_caps(fragments, &mut checks);
+    // The lines of the two directions cross, so the height of one is the width of the other.
+    if is_vertical {
+        take_upright_parts(&mut spans, &mut others, height, &mut checks);
+    } else if !others.is_empty() {
+        take_upright_parts(&mut others, &mut spans, width, &mut checks);
+    }
+    if frame.mirrored {
+        for span in &mut spans {
+            *span = Cow::Owned(mirrored(span, width));
+        }
+    }
+    let text_top = is_vertical.then(|| spans.iter().map(|s| s.x0).fold(f64::MAX, f64::min));
+    let mut out = lines_of(&spans, page, width, frame.mirrored, &mut checks);
+    if !others.is_empty() {
+        let others = lines_of(&others, page, height, false, &mut checks);
+        add_other_direction(&mut out, others, text_top, width, height);
+    }
+    out
+}
+
+fn lines_of(
+    spans: &[Cow<'_, TextSpan>],
+    page: usize,
+    width: f64,
+    mirrored: bool,
+    checks: &mut usize,
+) -> Vec<Line> {
+    let spans: Vec<&TextSpan> = spans.iter().map(Cow::as_ref).collect();
+    let fragments = attach_scripts(fragments(&spans), checks);
+    let fragments = merge_drop_caps(fragments, checks);
     let mut out = Vec::new();
-    order(fragments, page, width, 0.0, width, 0, &mut checks, &mut out);
+    order(fragments, page, width, 0.0, width, 0, checks, &mut out);
+    bidi::reorder(&mut out, mirrored);
     out
 }
 

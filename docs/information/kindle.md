@@ -27,7 +27,7 @@ For safe reads of the files of a device, read `docs/information/security.md`. Fo
 No real device has confirmed the behavior in these items. If a user reports the fault, check the item first.
 
 - An MTP Kindle counts as a new device at each connection: check whether the Kindle removed `.readwyn/device-id`. Readwyn makes the folder `.readwyn/` at the root of the storage and has no other identity for the Kindle. It is not confirmed that an MTP Kindle keeps this folder, or that it lists a book at once after a transfer over MTP.
-- A connected MTP Kindle stays busy ("Wait a moment, then try again."): it is unknown whether the Kindle shows its storage only after the user permits file transfer on its screen. For an empty storage list, `user_storage` in `crates/ryn-mtp/src/responder.rs` gives `MtpError::Busy`, and no message asks the user to look at the Kindle.
+- A connected MTP Kindle asks for an unlock ("Unlock the e-reader and allow file transfer on its screen."), but the Kindle is unlocked and has nothing to allow: for an empty storage list, `user_storage` in `crates/ryn-mtp/src/responder.rs` gives this message, and it is unknown when a Kindle shows no storage.
 - An MTP Kindle of firmware 5.20.1 or later gives no progress: it possibly keeps its reading state in `system/.book_state/`, which it hides, and not in the `.sdr` folders. The sync then needs another source. The test device of `Band::Kindle5_20` cannot show the fault, because it has the state in `.sdr`.
 - The path items of a real `system/collections.json` match no book: check the letter case. The lowercase SHA-1 in `path_item` (`crates/ryn-kindle/src/collections.rs`) is an assumption that no real classic Kindle confirmed.
 

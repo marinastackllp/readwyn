@@ -10,11 +10,7 @@ fn lexend() -> Arc<usvg::fontdb::Database> {
 }
 
 fn check(svg: &str) -> Result<(u32, u32), SvgRefusal> {
-    let fonts = Fonts {
-        load: lexend,
-        any_face: false,
-    };
-    check_svg_with(svg.as_bytes(), crate::MAX_COVER_PIXELS, fonts)
+    size_in_window(svg.as_bytes(), crate::MAX_COVER_PIXELS, lexend)
 }
 
 const NOISE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"400\">\
@@ -24,6 +20,11 @@ const NOISE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" hei
 #[test]
 fn sec_svg_text_with_a_costly_filter_is_too_complex() {
     assert_eq!(check(NOISE), Err(SvgRefusal::TooComplex));
+    let no_fonts = || Arc::new(usvg::fontdb::Database::new());
+    assert_eq!(
+        size_in_window(NOISE.as_bytes(), crate::MAX_COVER_PIXELS, no_fonts),
+        Err(SvgRefusal::TooComplex)
+    );
     let inner: String = NOISE.bytes().map(|b| format!("%{b:02X}")).collect();
     let outer = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"400\">\
@@ -48,8 +49,8 @@ const COVER: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"600\" h
     <rect width=\"600\" height=\"900\" fill=\"#fff\"/>\
     <text x=\"50\" y=\"200\" font-size=\"60\">My Title</text></svg>";
 
-fn dark_pixels(cover: &SvgPicture) -> usize {
-    let decoded = image::load_from_memory(&cover.png).unwrap().into_luma8();
+fn dark_pixels(png: &[u8]) -> usize {
+    let decoded = image::load_from_memory(png).unwrap().into_luma8();
     decoded.pixels().filter(|pixel| pixel.0[0] < 64).count()
 }
 
@@ -61,7 +62,7 @@ fn an_svg_cover_keeps_its_text() {
         Arc::new(fonts)
     };
     for fonts in [lexend, default_not_installed] {
-        let cover = svg_to_png_with(COVER, fonts).unwrap();
+        let (cover, _) = cover_png(COVER, crate::MAX_COVER_PIXELS, fonts).unwrap();
         assert!(dark_pixels(&cover) > 1_000, "{}", dark_pixels(&cover));
     }
 }
@@ -69,9 +70,9 @@ fn an_svg_cover_keeps_its_text() {
 #[test]
 fn an_svg_cover_is_refused_if_no_font_can_draw_its_text() {
     let no_fonts = || Arc::new(usvg::fontdb::Database::new());
-    let cover = svg_to_png_with(COVER, no_fonts).map(|cover| (cover.width, cover.height));
+    let cover = cover_png(COVER, crate::MAX_COVER_PIXELS, no_fonts);
     assert_eq!(cover, Err(SvgRefusal::NoFont));
     let drawing = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"6\" height=\"9\">\
         <rect width=\"6\" height=\"9\"/></svg>";
-    assert!(svg_to_png_with(drawing, no_fonts).is_ok());
+    assert!(cover_png(drawing, crate::MAX_COVER_PIXELS, no_fonts).is_ok());
 }

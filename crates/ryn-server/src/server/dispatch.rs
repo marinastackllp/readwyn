@@ -620,7 +620,6 @@ impl Server {
                 book,
                 matches,
             } => reply(core.match_contexts(&library, book, &matches)),
-            Call::SpeechTag { book } => ok(self.core.book_speech_tag(&book)),
             Call::WordsSaved { terms } => reply(self.core.words_saved(&terms)),
             Call::DeviceChanges { device } => reply(self.device_changes(&device)),
             Call::ServerStatus => ok(self.status()),

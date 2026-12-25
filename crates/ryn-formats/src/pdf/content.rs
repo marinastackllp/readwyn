@@ -31,6 +31,9 @@ const MAX_IMAGES: usize = 10_000;
 const MAX_INLINE_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 /// The most text spans of one page. A dense real page has some thousand.
 const MAX_SPANS: usize = 100_000;
+/// A vertical font puts the middle of each glyph on the line of the text. This share of the size to
+/// the left of the middle is the baseline of Latin text that is turned to run in the same column.
+pub const VERTICAL_BASELINE: f64 = 0.38;
 /// The bytes of text of one page. A dense real page has some ten kilobytes.
 pub(super) const MAX_PAGE_TEXT: usize = 16 * 1024 * 1024;
 /// The points of the unpainted paths that one page holds at one time, over all form levels.
@@ -114,16 +117,20 @@ pub struct Frame {
     /// Of the page before the turn.
     pub width: f64,
     pub height: f64,
+    /// For a page of right-to-left text: x then grows from the right, so the start of each line has
+    /// the smaller x, as in left-to-right text.
+    pub mirrored: bool,
 }
 
 impl Frame {
     pub fn upright(&self, x: f64, y: f64) -> (f64, f64) {
-        match self.rotation {
-            90 => (y, self.width - x),
-            180 => (self.width - x, self.height - y),
-            270 => (self.height - y, x),
-            _ => (x, y),
-        }
+        let (x, y, width) = match self.rotation {
+            90 => (y, self.width - x, self.height),
+            180 => (self.width - x, self.height - y, self.width),
+            270 => (self.height - y, x, self.height),
+            _ => (x, y, self.width),
+        };
+        (if self.mirrored { width - x } else { x }, y)
     }
 
     pub fn upright_area(&self, area: Area) -> Area {
@@ -186,6 +193,8 @@ pub struct PageContent {
     pub images: Vec<PlacedImage>,
     pub inline_images: Vec<(Dict, Vec<u8>)>,
     pub rules: Vec<Rule>,
+    /// The [`TextSpan::rotation`] of the text in a vertical font, if the page has such text.
+    pub vertical: Option<u16>,
 }
 
 /// One cache serves one document, which does not change while the cache lives: `direct` has the
@@ -268,6 +277,17 @@ struct GraphicsState {
     leading: f64,
     rise: f64,
     render_mode: i64,
+}
+
+impl GraphicsState {
+    /// Horizontal scaling does not apply to vertical text.
+    fn advance(&self, by: f64) -> Matrix {
+        if self.font.vertical {
+            Matrix([1.0, 0.0, 0.0, 1.0, 0.0, by])
+        } else {
+            Matrix([1.0, 0.0, 0.0, 1.0, by * self.horizontal_scaling, 0.0])
+        }
+    }
 }
 
 struct Interpreter<'d> {
@@ -605,6 +625,7 @@ impl<'d> Interpreter<'d> {
             rotation,
             width: self.width,
             height: self.height,
+            mirrored: false,
         }
         .upright(x, y)
     }
@@ -635,10 +656,14 @@ impl<'d> Interpreter<'d> {
         };
         let quantized = (angle / 90.0).round() * 90.0;
         let rotation = if (angle - quantized).abs() < 3.0 {
-            quantized.rem_euclid(360.0) as u16
+            let turn = if state.font.vertical { 90.0 } else { 0.0 };
+            (quantized + turn).rem_euclid(360.0) as u16
         } else {
             1
         };
+        if state.font.vertical && rotation != 1 {
+            self.out.vertical = Some(rotation);
+        }
         let (x0, y0) = self.frame(rotation, start.0, start.1);
         let (x1, _) = self.frame(rotation, end.0, end.1);
         let invisible = state.render_mode == 3 || state.render_mode == 7;
@@ -833,17 +858,22 @@ impl<'d> Interpreter<'d> {
             ])
             .then(tm)
             .then(&state.ctm);
-            let start = trm.apply(0.0, 0.0);
+            let left = if state.font.vertical {
+                -VERTICAL_BASELINE
+            } else {
+                0.0
+            };
+            let start = trm.apply(left, 0.0);
             let mut advance = ch.width * state.font_size + state.char_spacing;
             if ch.word_space {
                 advance += state.word_spacing;
             }
-            advance *= state.horizontal_scaling;
-            *tm = Matrix([1.0, 0.0, 0.0, 1.0, advance, 0.0]).then(tm);
+            *tm = state.advance(advance).then(tm);
             let end_matrix = Matrix([1.0, 0.0, 0.0, 1.0, 0.0, state.rise])
                 .then(tm)
                 .then(&state.ctm);
-            let end = end_matrix.apply(0.0, 0.0);
+            let left = left * state.font_size * state.horizontal_scaling;
+            let end = end_matrix.apply(left, 0.0);
             let text: std::borrow::Cow<'_, str> = if ch
                 .text
                 .chars()
@@ -866,8 +896,8 @@ impl<'d> Interpreter<'d> {
     }
 
     fn adjust(&mut self, state: &GraphicsState, tm: &mut Matrix, amount: f64) {
-        let tx = -amount / 1000.0 * state.font_size * state.horizontal_scaling;
-        *tm = Matrix([1.0, 0.0, 0.0, 1.0, tx, 0.0]).then(tm);
+        let advance = -amount / 1000.0 * state.font_size;
+        *tm = state.advance(advance).then(tm);
     }
 
     fn rule(&mut self, points: &[(f64, f64)]) {

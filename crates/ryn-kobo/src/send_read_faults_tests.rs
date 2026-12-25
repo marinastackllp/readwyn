@@ -14,8 +14,9 @@ impl Read for FailingStart {
         if self.bytes.position() < self.from {
             #[cfg(unix)]
             return Err(std::io::Error::from_raw_os_error(libc::EIO));
-            #[cfg(not(unix))]
-            return Err(std::io::Error::other("disk error"));
+            // ERROR_IO_DEVICE.
+            #[cfg(windows)]
+            return Err(std::io::Error::from_raw_os_error(1117));
         }
         self.bytes.read(buf)
     }

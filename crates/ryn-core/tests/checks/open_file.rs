@@ -8,6 +8,7 @@ use ryn_api::{
     BookId, ErrorKind, FileContent, FileId, FileOpening, Format, LibraryId, OpenFile,
     ReadingPosition,
 };
+use ryn_fixtures::locked_pdf::{self, Cipher, Lock};
 use ryn_fixtures::{BookSpec, MobiCompression, books};
 use support::{Env, record_count};
 
@@ -524,17 +525,37 @@ fn a_palm_database_of_another_reader_is_no_book_file() {
 }
 
 #[test]
+fn a_pdf_opens_unless_it_needs_a_password() {
+    let env = Env::new();
+    let lock = Lock::new(Cipher::Aes256Revision6);
+    let open = locked_pdf::pdf("The tide came in at noon.", &lock);
+    let open = env.file("open.pdf", &open);
+    let file = outside(env.core.open_file(&open, None).unwrap());
+    let FileContent::Book(book) = &file.content else {
+        panic!("a PDF opens as a book");
+    };
+    assert_eq!(book.title, "Locked Notes");
+    let lock = Lock {
+        user_password: "sesame",
+        ..lock
+    };
+    let locked = locked_pdf::pdf("The tide came in at noon.", &lock);
+    let locked = env.file("locked.pdf", &locked);
+    let error = env.core.open_file(&locked, None).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Invalid);
+    assert_eq!(
+        error.message,
+        ryn_text::text!("core-open-needs-password", name = "locked.pdf")
+    );
+}
+
+#[test]
 fn a_file_with_copy_protection_says_so_and_leaves_nothing() {
     let env = Env::new();
     let mobi = books::mobi(&spec("Persuasion"), MobiCompression::None);
     let mobi = env.file("bought.mobi", &ryn_fixtures::protection::mobi(mobi));
-    let pdf = String::from_utf8(books::pdf(&spec("Persuasion")))
-        .unwrap()
-        .replace(
-            "trailer\n<<",
-            "trailer\n<< /Encrypt << /Filter /Standard >>",
-        );
-    let pdf = env.file("bought.pdf", pdf.as_bytes());
+    let pdf = ryn_fixtures::protection::pdf(books::pdf(&spec("Persuasion")));
+    let pdf = env.file("bought.pdf", &pdf);
     for (path, name) in [(mobi, "bought.mobi"), (pdf, "bought.pdf")] {
         let error = env.core.open_file(&path, None).unwrap_err();
         assert_eq!(error.kind, ErrorKind::Invalid, "{name}");

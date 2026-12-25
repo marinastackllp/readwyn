@@ -2,9 +2,9 @@ use std::path::Path;
 
 use parking_lot::Mutex;
 use ryn_api::{
-    ApiError, BookDetail, BookId, DeviceContents, DeviceFileFormat, DeviceInfo, DeviceOptions,
-    ErrorKind, HighlightColor, HighlightVersion, LibraryId, PartialBackend, SyncChoices,
-    SyncDirection, SyncField, SyncItem, SyncPreview, SyncRow,
+    ApiError, BookDetail, BookId, DeviceContents, DeviceFileFormat, DeviceInfo, DeviceKind,
+    DeviceOptions, ErrorKind, HighlightColor, HighlightVersion, LibraryId, PartialBackend,
+    SyncChoices, SyncDirection, SyncField, SyncItem, SyncPreview, SyncRow,
 };
 
 use super::super::tests::middlemarch;
@@ -66,6 +66,7 @@ fn copy() -> DeviceCopy {
         mount: MOUNT.into(),
         key: Some("kobo:1".into()),
         other_program: false,
+        stays: false,
     }
 }
 
@@ -106,6 +107,76 @@ fn the_alert_of_a_send_over_a_book_of_another_program_says_that_its_highlights_g
     let kobo = Kobo::new(preview);
     assert_eq!(send_again(&kobo, &request), Ok(SendReport::default()));
     assert_eq!(kobo.calls(), ["send [BookId(1)] over another"]);
+}
+
+fn text_of_send_over(device: DeviceInfo, path: &str, options: Option<DeviceOptions>) -> String {
+    let mut state = shows_middlemarch();
+    state.sync.devices = vec![device];
+    if let Some(options) = options {
+        assert!(state.sync.apply_options_of(Some("kobo:1"), options));
+    }
+    let file = DeviceFile {
+        path: path.into(),
+        ..kobo_copy()
+    };
+    state.book.device_files = (Some(BookId(1)), vec![file]);
+    assert!(state.ask_send_again());
+    state.book_send_again_alert().expect("the alert").1
+}
+
+#[test]
+fn the_alert_of_a_send_beside_a_kindle_book_says_that_the_book_stays() {
+    let kindle = DeviceInfo {
+        name: "Kindle".into(),
+        model: Some("Kindle Paperwhite".into()),
+        kind: DeviceKind::Kindle,
+        ..clara()
+    };
+    for path in ["Dune.kfx", "Dune.azw3", "Dune.pdf"] {
+        assert_eq!(
+            text_of_send_over(kindle.clone(), &format!("documents/{path}"), None),
+            "The book on Kindle Paperwhite stays there with its highlights, notes, and reading \
+             progress. The send puts a second copy beside it, and later syncs read only that \
+             copy. To bring what Readwyn does not have yet into your library, sync Device → \
+             Readwyn first.",
+            "{path}"
+        );
+    }
+    let replaced = text_of_send_over(kindle, "documents/Dune.mobi", None);
+    assert!(replaced.starts_with("The new copy replaces"), "{replaced}");
+}
+
+#[test]
+fn the_alert_of_a_send_to_a_kobo_follows_the_kepub_option() {
+    let text = |path: &str, convert_to_kepub: Option<bool>| {
+        let options = convert_to_kepub.map(|convert_to_kepub| DeviceOptions {
+            convert_to_kepub,
+            ..DeviceOptions::default()
+        });
+        text_of_send_over(clara(), path, options)
+    };
+    for (path, convert) in [
+        ("Books/Dune.epub", true),
+        ("Books/Dune.kepub.epub", false),
+        ("Books/Dune.pdf", true),
+    ] {
+        let stays = text(path, Some(convert));
+        assert!(
+            stays.starts_with("The book on Kobo Clara 2E stays there"),
+            "{path}: {stays}"
+        );
+    }
+    for (path, convert) in [
+        ("Books/Dune.epub", Some(false)),
+        ("Books/Dune.kepub.epub", Some(true)),
+        ("Books/Dune.epub", None),
+    ] {
+        let replaced = text(path, convert);
+        assert!(
+            replaced.starts_with("The new copy replaces"),
+            "{path}: {replaced}"
+        );
+    }
 }
 
 #[test]

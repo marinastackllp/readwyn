@@ -1,6 +1,6 @@
 use crate::common;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1198,6 +1198,10 @@ fn the_lines_of_a_kept_review_follow_its_tab_after_a_pause() {
 }
 
 fn texts_of_the_review(change: impl FnOnce(&mut SyncPreview)) -> String {
+    read_texts(&tree_of_the_review(change), "").join("\n")
+}
+
+fn tree_of_the_review(change: impl FnOnce(&mut SyncPreview)) -> HashMap<NodeId, Node> {
     let mut cx = TestAppContext::single();
     let mut fake = two_changes_fake();
     change(fake.sync.as_mut().unwrap());
@@ -1207,19 +1211,47 @@ fn texts_of_the_review(change: impl FnOnce(&mut SyncPreview)) -> String {
     update(&view, vcx, |v, window, cx| {
         v.preview_sync(PathBuf::from(MOUNT), SyncDirection::FromDevice, window, cx)
     });
-    read_texts(&tree(vcx), "").join("\n")
+    tree(vcx)
 }
 
 #[test]
 fn a_review_shows_each_note_of_the_sync() {
-    let unread = ryn_text::text!("core-sync-highlights-left-out");
+    let too_long = ryn_text::text!("core-sync-highlight-too-long");
     let no_book = ryn_text::text!("core-sync-tolino-no-book", count = 3);
     let texts = texts_of_the_review(|preview| {
         preview.rows.clear();
-        preview.notes = vec![unread.into(), no_book.clone()];
+        preview.notes = vec![too_long.into(), no_book.clone()];
     });
-    assert!(texts.contains(unread), "{texts}");
+    assert!(texts.contains(too_long), "{texts}");
     assert!(texts.contains(&no_book), "{texts}");
+}
+
+#[test]
+fn a_review_names_a_part_that_the_sync_leaves_out_in_the_group_left_out() {
+    let reason = ryn_text::text!("core-sync-highlights-not-written");
+    let nodes = tree_of_the_review(|preview| {
+        preview.left_out_rows = vec![LeftOutRow {
+            kind: LeftOutKind::AllHighlights,
+            device_path: None,
+            book: None,
+            book_title: String::new(),
+            text: None,
+            reason: reason.into(),
+        }];
+    });
+    let title = ryn_text::text!("sync-review-left-out");
+    let group = nodes
+        .values()
+        .map(|parent| {
+            let children = parent.children().iter().filter_map(|id| nodes.get(id));
+            let texts = children.filter_map(|n| n.value().or(n.label()));
+            let group = texts.skip_while(|text| *text != title);
+            group.take(4).collect::<Vec<_>>()
+        })
+        .find(|group| !group.is_empty())
+        .expect("the group");
+    let after = ryn_text::text!("sync-review-dont-sync");
+    assert_eq!(group, [title, after, "Highlights", reason]);
 }
 
 #[test]
@@ -1270,24 +1302,32 @@ fn a_review_that_only_finds_places_says_so_and_can_be_applied() {
 #[test]
 fn a_review_with_a_part_left_out_does_not_say_that_both_sides_agree() {
     let agree = ryn_text::text!("sync-review-nothing-change-device-app-agree");
-    let says_agree = |notes: Vec<String>, book: Option<BookId>, device_path: Option<&str>| {
-        texts_of_the_review(|preview| {
-            preview.rows.clear();
-            preview.notes = notes;
-            preview.left_out_rows = vec![LeftOutRow {
-                kind: LeftOutKind::Book,
-                device_path: device_path.map(str::to_owned),
-                book,
-                book_title: "Middlemarch".into(),
-                text: None,
-                reason: "The reason.".into(),
-            }];
-        })
-        .contains(agree)
-    };
-    let unread = ryn_text::text!("core-sync-highlights-left-out");
-    assert!(!says_agree(vec![unread.into()], None, None));
-    assert!(!says_agree(vec![], Some(BookId(1)), None));
-    assert!(!says_agree(vec![], None, Some("Books/Middlemarch.epub")));
-    assert!(says_agree(vec![], None, None));
+    let says_agree =
+        |notes: Vec<String>, kind: LeftOutKind, book: Option<BookId>, device_path: Option<&str>| {
+            texts_of_the_review(|preview| {
+                preview.rows.clear();
+                preview.notes = notes;
+                preview.left_out_rows = vec![LeftOutRow {
+                    kind,
+                    device_path: device_path.map(str::to_owned),
+                    book,
+                    book_title: "Middlemarch".into(),
+                    text: None,
+                    reason: "The reason.".into(),
+                }];
+            })
+            .contains(agree)
+        };
+    let too_long = ryn_text::text!("core-sync-highlight-too-long");
+    let book = LeftOutKind::Book;
+    assert!(!says_agree(vec![too_long.into()], book, None, None));
+    assert!(!says_agree(vec![], LeftOutKind::AllHighlights, None, None));
+    assert!(!says_agree(vec![], book, Some(BookId(1)), None));
+    assert!(!says_agree(
+        vec![],
+        book,
+        None,
+        Some("Books/Middlemarch.epub")
+    ));
+    assert!(says_agree(vec![], book, None, None));
 }

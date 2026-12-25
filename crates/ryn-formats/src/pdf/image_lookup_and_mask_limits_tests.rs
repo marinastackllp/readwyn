@@ -69,7 +69,7 @@ fn sec_indexed_lookup_stream_larger_than_a_table_gives_no_table() {
 }
 
 #[test]
-fn sec_soft_mask_of_another_size_does_not_decode_for_each_image() {
+fn sec_soft_mask_over_the_limit_does_not_decode_for_each_image() {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         let mask = zlib(&vec![0; 8192 * 8192]);
@@ -101,7 +101,7 @@ fn sec_soft_mask_of_another_size_does_not_decode_for_each_image() {
     });
     let image = receiver.recv_timeout(Duration::from_secs(10)).expect(
         "100 decodes of an image of one pixel did not finish in 10 s: each decodes a soft \
-         mask of 64 Mi pixels that it cannot use",
+         mask of 64 Mi pixels that is over the limit",
     );
     assert_eq!(
         image,
@@ -115,7 +115,7 @@ fn sec_soft_mask_of_another_size_does_not_decode_for_each_image() {
 }
 
 #[test]
-fn declared_pixels_count_a_soft_mask_of_the_same_size() {
+fn declared_pixels_count_a_soft_mask() {
     let file = pdf(&[
         (
             1,
@@ -151,7 +151,7 @@ fn declared_pixels_count_a_soft_mask_of_the_same_size() {
     let doc = Document::load(&file).unwrap();
     let pixels = |id| doc.declared_pixels(&stream_of(&doc, id).dict);
     assert_eq!(pixels(1), 10_000);
-    assert_eq!(pixels(2), 5_000);
+    assert_eq!(pixels(2), 5_064);
     assert_eq!(pixels(5), MAX_PIXELS);
     assert_eq!(pixels(6), 0);
 }
@@ -243,7 +243,7 @@ fn a_soft_mask_stands_in_for_a_mask() {
 }
 
 #[test]
-fn declared_pixels_count_a_mask_of_the_same_size() {
+fn declared_pixels_count_a_mask() {
     let mask = |entries: &str| {
         let image = format!("<< /Subtype /Image /Width 100 /Height 50 {entries} /Length 0 >>");
         let stencil = "<< /Subtype /Image /Width 100 /Height 50 /ImageMask true /Length 0 >>";

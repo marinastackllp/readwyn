@@ -76,6 +76,7 @@ fn sec_a_cut_or_changed_book_never_panics() {
 }
 
 #[test]
+#[cfg(unix)]
 fn sec_a_folder_is_no_book() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.epub");

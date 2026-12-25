@@ -412,7 +412,7 @@
             "changes": {
               "id": "sync-changes",
               "args": {
-                "count": "3"
+                "count": "2"
               }
             }
           }
@@ -441,7 +441,7 @@
             "changes": {
               "id": "sync-changes",
               "args": {
-                "count": "3"
+                "count": "2"
               }
             }
           }
@@ -475,7 +475,7 @@
         "name": {
           "id": "sync-state-apply-changes",
           "args": {
-            "count": "2"
+            "count": "1"
           }
         }
       }
@@ -490,7 +490,7 @@
             "changes": {
               "id": "sync-changes",
               "args": {
-                "count": "2"
+                "count": "1"
               }
             },
             "device": "Kobo Libra Colour"
@@ -764,6 +764,16 @@
             "expect": [
               [
                 100
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT CAST(TimeSpentReading AS INTEGER) FROM content WHERE ContentType = 6 AND ContentID LIKE '%White Nights%'",
+            "expect": [
+              [
+                19260
               ]
             ]
           }
@@ -1732,6 +1742,16 @@
         },
         {
           "device_sql": {
+            "sql": "SELECT CAST(TimeSpentReading AS INTEGER) FROM content WHERE ContentType = 6 AND ContentID LIKE '%White Nights%'",
+            "expect": [
+              [
+                19260
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
             "sql": "SELECT path FROM files WHERE path NOT LIKE '.Spotlight-V100/%' AND path NOT LIKE '.fseventsd/%' ORDER BY path",
             "expect": [
               [
@@ -2492,7 +2512,7 @@
                 "changes": {
                   "id": "sync-changes",
                   "args": {
-                    "count": "3"
+                    "count": "2"
                   }
                 }
               }
@@ -2535,7 +2555,7 @@
             "name": {
               "id": "sync-state-apply-changes",
               "args": {
-                "count": "2"
+                "count": "1"
               }
             }
           }
@@ -2550,7 +2570,7 @@
                 "changes": {
                   "id": "sync-changes",
                   "args": {
-                    "count": "2"
+                    "count": "1"
                   }
                 },
                 "device": "Kobo Libra Colour"
@@ -2680,6 +2700,16 @@
             "expect": [
               [
                 100
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT CAST(TimeSpentReading AS INTEGER) FROM content WHERE ContentType = 6 AND ContentID LIKE '%White Nights%'",
+            "expect": [
+              [
+                19260
               ]
             ]
           }

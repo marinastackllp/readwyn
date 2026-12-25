@@ -37,7 +37,8 @@ Nothing in your file. The original stays unchanged, and the book keeps both file
 ## A file that does not convert
 
 - A file with DRM does not convert.
-- A PDF without a text layer, for example a scan, and an encrypted PDF do not convert.
+- A PDF without a text layer, for example a scan, does not convert.
+- "Add books" does not add a PDF that needs a password to open, or a PDF with the copy protection of a shop.
 - A book whose file did not convert keeps only its original. Clean up lists it under "Did not convert" ([Find the books whose file did not convert](@/help/find-the-books-whose-file-did-not-convert.md)), and a later version of Readwyn tries the file again.
 
 ## Details from the file

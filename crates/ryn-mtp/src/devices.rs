@@ -15,6 +15,7 @@ pub enum State {
     Busy,
     HeldByAnotherProgram,
     NoPermission,
+    NoStorage,
     Failed(MtpError),
 }
 
@@ -66,6 +67,7 @@ fn state_of(error: &MtpError) -> State {
         MtpError::Busy => State::Busy,
         MtpError::HeldByAnotherProgram => State::HeldByAnotherProgram,
         MtpError::NoPermission => State::NoPermission,
+        MtpError::NoStorage => State::NoStorage,
         other => State::Failed(other.clone()),
     }
 }
@@ -164,7 +166,10 @@ impl Devices {
                 ended.then(|| inner.mirror.stale())
             };
             let retry = new.iter().any(|n| Arc::ptr_eq(n, &slot))
-                || matches!(state, State::HeldByAnotherProgram | State::NoPermission)
+                || matches!(
+                    state,
+                    State::HeldByAnotherProgram | State::NoPermission | State::NoStorage
+                )
                 || (failed && no_session);
             if retry {
                 let _ = self.refresh_slot(&slot, bus.as_ref());
@@ -300,7 +305,10 @@ impl Devices {
                 // Not for `Busy`: a late call keeps its thread, and the next call waits for it.
                 if matches!(
                     error,
-                    MtpError::Gone | MtpError::HeldByAnotherProgram | MtpError::NoPermission
+                    MtpError::Gone
+                        | MtpError::HeldByAnotherProgram
+                        | MtpError::NoPermission
+                        | MtpError::NoStorage
                 ) {
                     inner.responder = None;
                 }

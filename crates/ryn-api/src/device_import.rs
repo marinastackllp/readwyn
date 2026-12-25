@@ -8,6 +8,7 @@ use crate::AddReport;
 #[serde(rename_all = "kebab-case")]
 pub enum CannotImport {
     Protected,
+    NeedsPassword,
     Format(String),
     Cloud,
     Gone,

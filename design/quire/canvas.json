@@ -676,6 +676,16 @@
    "is_interactive": true,
    "page": "sync"
   },
+  "SyncCountFailed.dc.html": {
+   "x": 1360,
+   "y": 5800,
+   "w": 1280,
+   "h": 1300,
+   "title": "Sync · the count of the changes failed",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
   "SyncDone.dc.html": {
    "x": 0,
    "y": 1460,
@@ -1913,6 +1923,14 @@
    "w": 1280,
    "h": 800,
    "title": "Sync · A Kindle that is busy",
+   "page": "sync"
+  },
+  "SyncMtpNoStorage.dc.html": {
+   "x": 10880,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "Sync · A Kindle that shows no storage",
    "page": "sync"
   },
   "SyncDisconnectService.dc.html": {
@@ -3995,7 +4013,7 @@
    "x": 1360,
    "y": 2920,
    "w": 1280,
-   "h": 1040,
+   "h": 1180,
    "title": "Review · Goodreads → Readwyn",
    "expand": "fill",
    "is_interactive": true,
@@ -4245,6 +4263,15 @@
    "w": 1280,
    "h": 800,
    "title": "Book · Send to device again, a book of another program",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookSendAgainBeside.dc.html": {
+   "x": 11860,
+   "y": 6800,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Send to device again, a book that stays",
    "is_interactive": true,
    "page": "book"
   },
@@ -4663,6 +4690,7 @@
   "BookRemoveFromDevice.dc.html",
   "BookSendAgain.dc.html",
   "BookSendAgainOther.dc.html",
+  "BookSendAgainBeside.dc.html",
   "Alerts.dc.html",
   "Reader.dc.html",
   "ReaderSelect.dc.html",
@@ -4717,6 +4745,7 @@
   "SyncAdding.dc.html",
   "SyncReviewToast.dc.html",
   "SyncCounting.dc.html",
+  "SyncCountFailed.dc.html",
   "Settings.dc.html",
   "SettingsReading.dc.html",
   "SettingsLibraries.dc.html",
@@ -4862,6 +4891,7 @@
   "SyncKindleMtp.dc.html",
   "SyncMtpHeld.dc.html",
   "SyncMtpBusy.dc.html",
+  "SyncMtpNoStorage.dc.html",
   "SyncDisconnectService.dc.html",
   "HealthDuplicates.dc.html",
   "HealthMerge.dc.html",
