@@ -296,6 +296,14 @@ impl Tally {
     }
 }
 
+pub(crate) fn finished_libraries(facts: &Facts, finished: &[Finish]) -> Vec<LibraryId> {
+    let mut tally = Tally::default();
+    for fin in finished {
+        tally.add(&facts.books[fin.book].library, 0, 1);
+    }
+    tally.libraries()
+}
+
 #[derive(Default)]
 struct Tallies {
     authors: HashMap<String, Tally>,

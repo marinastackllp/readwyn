@@ -451,6 +451,7 @@ fn october_two_finished() -> ReadingStats {
         average_rating: None,
         rated_books: 0,
         review_years: vec![],
+        finished_libraries: Vec::new(),
     }
 }
 
@@ -1171,6 +1172,7 @@ fn october_with(finished: Vec<FinishedBook>) -> ReadingStats {
         average_rating: None,
         rated_books: 0,
         review_years: vec![],
+        finished_libraries: Vec::new(),
     }
 }
 
@@ -1667,6 +1669,7 @@ fn october_rated() -> ReadingStats {
         average_rating: Some(4.0),
         rated_books: 2,
         review_years: vec![],
+        finished_libraries: Vec::new(),
     }
 }
 

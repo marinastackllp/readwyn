@@ -184,6 +184,9 @@ pub struct ReadingStats {
     pub bars: Vec<StatsBar>,
     pub finished: Vec<FinishedBook>,
     pub finished_count: u32,
+    /// The library with the most finished books of the range is first.
+    #[serde(default)]
+    pub finished_libraries: Vec<LibraryId>,
     pub finished_before: Option<u32>,
     pub pages: u64,
     pub paged_books: u32,

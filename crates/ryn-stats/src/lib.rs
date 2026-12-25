@@ -519,6 +519,7 @@ fn stats_of(f: Figures, facts: &Facts, rows: &HashMap<usize, ryn_api::BookRow>) 
         bars: f.bars,
         finished,
         finished_count: f.finished.len() as u32,
+        finished_libraries: figures::finished_libraries(facts, &f.finished),
         finished_before: f.finished_before,
         pages: f.pages,
         paged_books: f.paged_books,

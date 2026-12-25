@@ -488,6 +488,7 @@ pub fn october() -> ReadingStats {
         average_rating: Some(4.5),
         rated_books: 1,
         review_years: vec![2025],
+        finished_libraries: Vec::new(),
     }
 }
 
