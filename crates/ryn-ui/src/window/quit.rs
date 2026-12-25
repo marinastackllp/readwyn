@@ -33,12 +33,12 @@ impl LibraryWindow {
         if let Some(reader) = &self.reader {
             reader.update(cx, |reader, cx| reader.end_note_at_end(cx));
         }
+        self.end_typed_notes_at_end(cx);
+        let reviews = self.end_reviews_at_end(cx);
         let unsaved = crate::shared::unsaved_notes(cx);
         let waiting = unsaved.stop_at_end(self.backend.as_ref());
-        self.store_reviews_at_end(cx);
+        self.store_reviews_at_end(reviews);
         self.store_field_changes_at_end();
-        self.store_typed_notes_at_end(cx);
-        // Last: a note of the reader joins a note of the book page, which replaces the stored one.
         unsaved.store_at_end(self.backend.as_ref(), &waiting);
         self.run_held_now();
     }

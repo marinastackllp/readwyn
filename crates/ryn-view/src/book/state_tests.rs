@@ -676,6 +676,7 @@ fn a_loaded_book_first_saves_the_waiting_review_of_another_book() {
                 library: library(),
                 book: BookId(1),
             },
+            saved: Some("Old.".into()),
             text: "New.".into(),
             review: Some("New.".into()),
         })

@@ -1440,6 +1440,12 @@ macro_rules! client_path {
     (after_queue $client:ident $method:ident ($($arg:expr),*)) => {
         $client.change_after_queue(|b| b.$method($($arg),*))
     };
+    (saves_review $client:ident $method:ident ($library:expr, $book:expr, $review:expr)) => {{
+        $client
+            .waiting_notes
+            .keep_later_save($library, $book, None, $review.as_deref())?;
+        $client.change_after_queue(|b| b.$method($library, $book, $review))
+    }};
     (or_default $client:ident $method:ident ($($arg:expr),*)) => {
         match $client.lib(|b| b.$method($($arg),*)) {
             Err(error) if error.kind == ErrorKind::Network => Ok(Default::default()),
@@ -2421,7 +2427,7 @@ impl NotebookCalls for Client {
     ) -> ApiResult<()> {
         if let Some(text) = &change.note {
             self.waiting_notes
-                .keep_later_save(library, book, id, text.as_deref())?;
+                .keep_later_save(library, book, Some(id), text.as_deref())?;
         }
         if self.offline.is_open(library, book) {
             return self.offline.queue_update(library, book, id, change);

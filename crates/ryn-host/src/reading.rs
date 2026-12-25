@@ -381,9 +381,7 @@ pub fn review_events(
     review: Option<String>,
     at: Timestamp,
 ) -> Vec<Event> {
-    let review = review
-        .map(|r| r.trim().to_owned())
-        .filter(|r| !r.is_empty());
+    let review = ryn_api::review_text(review.as_deref()).map(str::to_owned);
     if state.review == review {
         return Vec::new();
     }

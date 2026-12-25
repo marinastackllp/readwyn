@@ -181,22 +181,57 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
-/// A typed note that its library does not have yet.
+/// A typed note of a highlight, or a typed review of a book, that its library does not have yet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitingNote {
     pub library: LibraryId,
     pub book: BookId,
-    pub highlight: String,
-    /// `None` removes the note.
+    /// `None`: the text is the review of the book.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<String>,
+    /// `None` removes the note or the review.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     /// The notes that the user replaced. The user did not see any other note.
     pub replaces: Vec<Option<String>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewStep {
+    Done,
+    Store,
+    /// The library has a review that the user did not replace. Neither text may go.
+    KeepBoth,
+}
+
+/// The library stores a review without the spaces at its ends, and no empty review.
+pub fn review_text(review: Option<&str>) -> Option<&str> {
+    review.map(str::trim).filter(|review| !review.is_empty())
+}
+
 impl WaitingNote {
-    pub fn is_of(&self, library: &LibraryId, book: BookId, highlight: &str) -> bool {
-        self.library == *library && self.book == book && self.highlight == highlight
+    pub fn is_of(&self, library: &LibraryId, book: BookId, highlight: Option<&str>) -> bool {
+        self.library == *library && self.book == book && self.highlight.as_deref() == highlight
+    }
+
+    fn is_same(&self, one: Option<&str>, other: Option<&str>) -> bool {
+        match self.highlight {
+            Some(_) => one == other,
+            None => review_text(one) == review_text(other),
+        }
+    }
+
+    pub fn review_step(&self, stored: Option<&str>) -> ReviewStep {
+        let mut replaced = self.replaces.iter();
+        if self.is_same(self.text.as_deref(), stored) {
+            ReviewStep::Done
+        } else if replaced.any(|review| self.is_same(review.as_deref(), stored)) {
+            ReviewStep::Store
+        } else if self.text.is_none() {
+            ReviewStep::Done
+        } else {
+            ReviewStep::KeepBoth
+        }
     }
 
     /// The change that gives the library the text one time, and keeps a note that the user did not
@@ -220,8 +255,10 @@ impl WaitingNote {
 
     /// The user saves `text` after this note: this note must not replace it.
     pub fn keep_later_save(&mut self, text: Option<&str>) {
-        if self.text.as_deref() != text {
-            self.replaces.retain(|note| note.as_deref() != text);
+        if !self.is_same(self.text.as_deref(), text) {
+            let mut replaces = std::mem::take(&mut self.replaces);
+            replaces.retain(|note| !self.is_same(note.as_deref(), text));
+            self.replaces = replaces;
         }
     }
 }
