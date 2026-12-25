@@ -128,6 +128,7 @@ import-device-all = All books
 import-device-chosen = { $chosen } of { $total } chosen
 import-device-cannot = These books cannot come in · { $count }
 import-device-protected = Has copy protection
+import-device-needs-password = Needs a password
 import-device-cloud = Only in the cloud, not on the e-reader
 import-device-format = { -brand-name } does not read { $format } files
 import-device-gone = Its file is gone from the e-reader
@@ -151,6 +152,7 @@ import-device-left-out = { $count ->
    *[other] { $count } books did not come in.
 }
 import-device-why-protected = { $title }: has copy protection
+import-device-why-needs-password = { $title }: needs a password
 import-device-why-cloud = { $title }: only in the cloud, not on the e-reader
 import-device-why-format = { $title }: { -brand-name } does not read { $format } files
 import-device-why-gone = { $title }: its file is gone from the e-reader

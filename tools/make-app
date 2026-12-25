@@ -78,7 +78,7 @@ if [[ "$profile" != debug ]]; then
     export ORT_LIB_LOCATION
 fi
 # The cache wrapper kache makes an empty dSYM for a program that it caches.
-(cd "$REPO" && KACHE_CACHE_EXECUTABLES=0 cargo build -p ryn-app -p ryn-quicklook ${cargo_args[@]+"${cargo_args[@]}"} >&2)
+(cd "$REPO" && KACHE_CACHE_EXECUTABLES=0 cargo build -p ryn-app -p ryn-formats -p ryn-quicklook ${cargo_args[@]+"${cargo_args[@]}"} >&2)
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$REPO/Cargo.toml" | head -1)
 [[ -n "$version" ]] || { echo "no workspace version in Cargo.toml" >&2; exit 1; }
 # One call of date: the parts come from the same minute.
@@ -178,6 +178,7 @@ done
 espeak="$REPO/.tools/espeak/out"
 (cd "$REPO" && cargo run --release -p espeak-build -- "$REPO/.tools" >&2)
 cp "$espeak/espeak-ng" "$helpers/espeak-ng"
+cp "$REPO/target/$profile/readwyn-images" "$helpers/readwyn-images"
 
 # A link, so that it runs with the signature of the app. `readwyn` runs the command line when its
 # name is readwyn-cli.
@@ -213,6 +214,8 @@ codesign --force --sign "$identity" --identifier com.readwyn.Readwyn.icon \
     ${helper_entitlements[@]+"${helper_entitlements[@]}"} "$helpers/readwyn-icon" >&2
 codesign --force --sign "$identity" --identifier com.readwyn.Readwyn.espeak-ng \
     ${helper_entitlements[@]+"${helper_entitlements[@]}"} "$helpers/espeak-ng" >&2
+codesign --force --sign "$identity" --identifier com.readwyn.Readwyn.images \
+    ${helper_entitlements[@]+"${helper_entitlements[@]}"} "$helpers/readwyn-images" >&2
 if [[ -d "$plugin" ]]; then
     codesign --force --sign "$identity" "$plugin" >&2
 fi

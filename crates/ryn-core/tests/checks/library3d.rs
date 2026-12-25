@@ -223,7 +223,7 @@ fn a_cover_that_was_away_gives_its_spine_colour_when_it_is_back() {
     env.core.add_books(&lib, &[file]).unwrap();
     let colour = || env.core.library_3d_books(&lib).unwrap()[0].cover_color;
 
-    let folder = data_folder(&env, &lib);
+    let folder = data_folder(&env, &lib).join("blobs");
     let away = folder.with_extension("away");
     std::fs::rename(&folder, &away).unwrap();
     assert_eq!(colour(), None);

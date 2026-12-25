@@ -21,6 +21,7 @@ allow DEVICE [LEVEL] | deny DEVICE | level DEVICE LEVEL | remove DEVICE | \
 listen all|local [PORT] | version]";
 
 fn main() {
+    ryn_formats::svg::process::start(&std::env::args_os().collect::<Vec<_>>());
     let Some(home) = std::env::home_dir() else {
         fail("no home folder");
     };

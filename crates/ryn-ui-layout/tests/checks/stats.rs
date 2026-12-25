@@ -1208,7 +1208,8 @@ fn a_long_library_name_keeps_the_scope_in_the_toolbar() {
     let scope = bounds(vcx, "stats-scope");
     assert!(scope.right() <= header.right(), "{scope:?} in {header:?}");
     assert!(f(scope.size.height) <= 32., "one row: {scope:?}");
-    assert!(f(scope.size.width) <= 220. + 120., "{scope:?}");
+    let name = bounds(vcx, "stats-this");
+    assert!(f(name.size.width) <= 220., "{name:?}");
 }
 
 #[test]

@@ -34,13 +34,10 @@ fn a_mobi_with_an_encryption_in_record_0_is_protected() {
 }
 
 #[test]
-fn a_pdf_with_an_encrypt_entry_is_protected() {
+fn a_pdf_with_the_handler_of_a_shop_is_protected() {
     let plain = books::pdf(&spec());
     assert!(!protected(&plain, Format::Pdf).unwrap());
-    let text = String::from_utf8_lossy(&plain).into_owned();
-    let encrypted = text.replacen("/Root", "/Encrypt 1 0 R /Root", 1);
-    assert_ne!(text, encrypted);
-    assert!(protected(encrypted.as_bytes(), Format::Pdf).unwrap());
+    assert!(protected(&protection::pdf(plain), Format::Pdf).unwrap());
 }
 
 #[test]

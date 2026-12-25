@@ -56,6 +56,7 @@ core-audiobook-not-removed = オーディオブックは取り除かれません
 core-not-a-book-file = EPUB、MOBI、PDF、OEB、コミックのいずれのファイルでもありません
 core-file-does-not-read = ファイルが破損しているか、本の全体ではありません
 core-file-protected = ファイルにコピープロテクトがあるため、{ -brand-name }では開けません
+core-file-needs-password = ファイルを開くにはパスワードが必要なため、{ -brand-name }では開けません
 core-file-changed-while-added = 追加中にファイルが変更されました。ファイルをもう一度追加してください
 core-reader-failed = ファイルを読み込めません：このファイルの読み込み処理が失敗しました
 core-format-already = この本にはすでに{ $format }ファイルがあります。
@@ -278,6 +279,7 @@ core-this-mac = { $system ->
 
 core-open-unreadable = { -brand-name }は「{ $name }」を開けません。ファイルが破損しているか、本ではありません。この本の別のコピーを開いてください。
 core-open-protected = { -brand-name }は「{ $name }」を開けません。ファイルにコピープロテクトがあります。販売元のストアのアプリなど、このコピープロテクトに対応するアプリで開いてください。
+core-open-needs-password = { -brand-name }は「{ $name }」を開けません。ファイルを開くにはパスワードが必要です。PDFビューアなど、パスワードを入力できるアプリで開いてください。
 core-open-gone = 「{ $name }」はもうありません。ファイルを見つけてから、もう一度開いてください。
 core-open-no-access = { -brand-name }には「{ $name }」へのアクセス権がありません。ファイルをもう一度選択して、{ -brand-name }にアクセスを許可してください。
 core-open-cannot-read = { -brand-name }は「{ $name }」を読み込めません。ファイルをもう一度コピーしてから、そのコピーを開いてください。

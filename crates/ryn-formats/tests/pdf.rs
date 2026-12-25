@@ -1,10 +1,13 @@
 mod common;
 
-use common::builders::{build_pdf, handmade_pdf};
+use common::builders::handmade_pdf;
 use common::{full_spec, long_spec, write_temp};
 use ryn_api::Format;
 use ryn_fixtures::books::{BookSpec, pdf};
-use ryn_formats::{FormatError, extract_text, read_metadata, word_count};
+use ryn_fixtures::locked_pdf::{self, Cipher, Lock};
+use ryn_fixtures::protection::pdf_with_encryption;
+use ryn_formats::pdf::read_metadata_bytes;
+use ryn_formats::{FormatError, Protection, extract_text, protection, read_metadata, word_count};
 
 #[test]
 fn reads_pdf_info_metadata() {
@@ -92,23 +95,142 @@ fn extracts_handmade_pdf_text() {
     );
 }
 
+fn locks() -> Vec<Lock<'static>> {
+    let mut locks = Vec::new();
+    for cipher in Cipher::ALL {
+        for (plain_metadata, plain_content, object_stream) in [
+            (false, false, false),
+            (true, false, false),
+            (false, true, false),
+            (true, true, true),
+        ] {
+            let has_filters = !matches!(cipher, Cipher::Rc4Revision2 | Cipher::Rc4Revision3);
+            if has_filters || !(plain_metadata || plain_content) {
+                locks.push(Lock {
+                    plain_metadata,
+                    plain_content,
+                    object_stream,
+                    ..Lock::new(cipher)
+                });
+            }
+        }
+    }
+    locks
+}
+
 #[test]
-fn an_encrypted_pdf_is_unsupported() {
-    let objects = vec![
-        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
-        b"<< /Type /Pages /Kids [] /Count 0 >>".to_vec(),
-        b"<< /Filter /Standard /V 1 /R 2 /O (x) /U (y) /P -4 >>".to_vec(),
-    ];
-    let bytes = build_pdf(&objects, "<< /Size 4 /Root 1 0 R /Encrypt 3 0 R >>");
-    let (_dir, path) = write_temp("book.pdf", &bytes);
-    assert!(matches!(
-        read_metadata(&path, Format::Pdf),
-        Err(FormatError::Unsupported(_))
-    ));
-    assert!(matches!(
-        extract_text(&path, Format::Pdf),
-        Err(FormatError::Unsupported(_))
-    ));
+fn a_pdf_that_only_forbids_printing_and_copying_reads_as_any_other() {
+    for lock in locks() {
+        let bytes = locked_pdf::pdf("The tide came in at noon.", &lock);
+        let (_dir, path) = write_temp("book.pdf", &bytes);
+        let meta = read_metadata(&path, Format::Pdf).unwrap_or_else(|e| panic!("{lock:?}: {e}"));
+        assert_eq!(meta.title.as_deref(), Some("Locked Notes"), "{lock:?}");
+        assert_eq!(meta.authors, ["A. Writer"], "{lock:?}");
+        assert_eq!(meta.languages, ["en"], "{lock:?}");
+        assert_eq!(
+            extract_text(&path, Format::Pdf).unwrap(),
+            "The tide came in at noon.",
+            "{lock:?}"
+        );
+    }
+}
+
+#[test]
+fn a_pdf_of_version_4_without_a_key_length_reads() {
+    let lock = Lock::new(Cipher::Aes128);
+    let bytes = locked_pdf::pdf("The tide came in at noon.", &lock);
+    let bytes = replaced(&bytes, b" /Length 128", b"");
+    let meta = read_metadata_bytes(&bytes).unwrap();
+    assert_eq!(meta.title.as_deref(), Some("Locked Notes"));
+}
+
+#[test]
+fn a_pdf_that_needs_a_password_says_so() {
+    for cipher in Cipher::ALL {
+        let lock = Lock {
+            user_password: "sesame",
+            ..Lock::new(cipher)
+        };
+        let bytes = locked_pdf::pdf("The tide came in at noon.", &lock);
+        let (_dir, path) = write_temp("book.pdf", &bytes);
+        let protection = protection(&path, Format::Pdf).unwrap();
+        assert_eq!(protection, Some(Protection::Password), "{cipher:?}");
+        assert!(matches!(
+            read_metadata(&path, Format::Pdf),
+            Err(FormatError::Unsupported(_))
+        ));
+    }
+}
+
+#[test]
+fn a_pdf_whose_check_value_does_not_fit_the_empty_password_does_not_open() {
+    for cipher in Cipher::ALL {
+        let mut bytes = locked_pdf::pdf("The tide came in at noon.", &Lock::new(cipher));
+        let at = bytes.windows(4).position(|w| w == b"/U <").unwrap() + 4;
+        bytes[at] = if bytes[at] == b'0' { b'1' } else { b'0' };
+        let (_dir, path) = write_temp("book.pdf", &bytes);
+        let protection = protection(&path, Format::Pdf).unwrap();
+        assert_eq!(protection, Some(Protection::Password), "{cipher:?}");
+    }
+}
+
+#[test]
+fn a_pdf_with_a_handler_or_a_method_that_is_not_of_the_specification_has_copy_protection() {
+    let plain = pdf(&BookSpec::new("Notes", "A. Writer"));
+    let shop = ryn_fixtures::protection::pdf(plain.clone());
+    let version = pdf_with_encryption(plain, "<< /Filter /Standard /V 9 /R 9 >>");
+    let locked = locked_pdf::pdf("The tide.", &Lock::new(Cipher::Aes256Revision6));
+    let method = replaced(&locked, b"/CFM /AESV3", b"/CFM /AESV9");
+    for bytes in [shop, version, method] {
+        let (_dir, path) = write_temp("book.pdf", &bytes);
+        let protection = protection(&path, Format::Pdf).unwrap();
+        assert_eq!(protection, Some(Protection::Drm));
+    }
+}
+
+#[test]
+fn sec_a_damaged_encrypt_dictionary_is_an_error_and_no_panic() {
+    let plain = pdf(&BookSpec::new("Notes", "A. Writer"));
+    for dictionary in [
+        "99 0 R",
+        "[]",
+        "<< >>",
+        "<< /Filter /Standard >>",
+        "<< /Filter /Standard /V 1 /R 2 /O (x) /U (y) /P -4 >>",
+        "<< /Filter /Standard /V 5 /R 6 /U () /UE () >>",
+        "<< /Filter /Standard /V 2 /R 3 /Length -9223372036854775808 /O 1 0 R /U 1 0 R /P 1e99 >>",
+    ] {
+        let bytes = pdf_with_encryption(plain.clone(), dictionary);
+        assert!(
+            matches!(read_metadata_bytes(&bytes), Err(FormatError::Malformed(_))),
+            "{dictionary}"
+        );
+    }
+    for cipher in Cipher::ALL {
+        let lock = Lock {
+            object_stream: true,
+            ..Lock::new(cipher)
+        };
+        let bytes = locked_pdf::pdf("The tide came in at noon.", &lock);
+        let start = bytes.windows(7).position(|w| w == b"8 0 obj").unwrap();
+        let end = start
+            + bytes[start..]
+                .windows(6)
+                .position(|w| w == b"endobj")
+                .unwrap();
+        for at in (start..end).step_by(7) {
+            for byte in [b'9', b'>', 0xFF] {
+                let mut bytes = bytes.clone();
+                bytes[at] = byte;
+                let _ = read_metadata_bytes(&bytes);
+            }
+        }
+    }
+}
+
+fn replaced(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let at = bytes.windows(from.len()).position(|w| w == from).unwrap();
+    [&bytes[..at], to, &bytes[at + from.len()..]].concat()
 }
 
 #[test]

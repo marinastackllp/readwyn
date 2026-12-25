@@ -112,7 +112,6 @@ Guest false {"call":"send_queued","mark":"m","change":{"kind":"close","library":
 Guest false {"call":"search_book","library":"l","book":1,"query":"s"}
 Guest false {"call":"match_contexts","library":"l","book":1,"matches":[{"chapter":1,"start":2,"end":3}]}
 Guest false {"call":"book_voice","library":"l","book":1}
-Guest false {"call":"speech_tag","book":{"library":"l","book":1}}
 Guest false {"call":"words_saved","terms":["s"]}
 Reading false {"call":"device_changes","device":"/p"}
 Admin false {"call":"server_status"}

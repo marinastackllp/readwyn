@@ -279,7 +279,13 @@ fn a_removal_with_settings_that_do_not_read_changes_nothing() {
     std::fs::remove_file(&file).expect("remove");
     std::fs::create_dir(&file).expect("a folder in its place");
     let error = env.core.remove_library_3d_materials().unwrap_err();
-    assert_eq!(error.message, ryn_api::fault::Fault::DiskError.message());
+    // Windows refuses a folder that a program opens as a file with "Access is denied".
+    let fault = if cfg!(windows) {
+        ryn_api::fault::Fault::NoAccess
+    } else {
+        ryn_api::fault::Fault::DiskError
+    };
+    assert_eq!(error.message, fault.message());
     assert!(std::path::Path::new(&folder).exists());
     std::fs::remove_dir(&file).expect("the folder goes");
     std::fs::write(&file, kept).expect("settings back");

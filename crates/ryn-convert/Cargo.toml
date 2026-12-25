@@ -17,11 +17,12 @@ image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "tiff", "we
 sha1.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
+unicode-bidi.workspace = true
+unicode-normalization.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
 ryn-hash.workspace = true
-unicode-normalization.workspace = true
 ryn-fixtures.workspace = true
 ryn-kobo.workspace = true
 ryn-reader.workspace = true

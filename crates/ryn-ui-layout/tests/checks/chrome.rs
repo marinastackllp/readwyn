@@ -103,6 +103,22 @@ fn the_settings_window_has_the_controls_at_the_right_of_its_title_row() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
+fn a_double_click_on_the_title_bar_maximizes_only_a_window_with_that_button() {
+    let mut cx = TestAppContext::single();
+    simulate(&mut cx);
+    let (_view, vcx) = open(&mut cx, middlemarch(), Appearance::default(), 1280., 800.);
+    let title_bar = gpui::point(px(400.), px(14.));
+    double_click_at(vcx, title_bar);
+    assert_eq!(vcx.zoom_count(), 1);
+    let about = vcx.update(|_, cx| ryn_ui::about::open(cx)).unwrap();
+    let mut about = VisualTestContext::from_window(about.into(), &vcx.cx);
+    settle(&mut about);
+    double_click_at(&mut about, gpui::point(px(40.), px(20.)));
+    assert_eq!(about.zoom_count(), 0);
+}
+
+#[test]
 fn close_closes_the_settings_window() {
     let mut cx = TestAppContext::single();
     simulate(&mut cx);

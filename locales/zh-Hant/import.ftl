@@ -117,6 +117,7 @@ import-device-all = 所有書籍
 import-device-chosen = 已選擇 { $chosen } 本，共 { $total } 本
 import-device-cannot = 這些書籍無法匯入 · { $count }
 import-device-protected = 有防拷保護
+import-device-needs-password = 需要密碼
 import-device-cloud = 只在雲端，不在電子書閱讀器上
 import-device-format = { -brand-name } 無法讀取 { $format } 檔案
 import-device-gone = 它的檔案已不在電子書閱讀器上
@@ -139,6 +140,7 @@ import-device-left-out = { $count ->
    *[other] 有 { $count } 本書未能匯入。
 }
 import-device-why-protected = { $title }：有防拷保護
+import-device-why-needs-password = { $title }：需要密碼
 import-device-why-cloud = { $title }：只在雲端，不在電子書閱讀器上
 import-device-why-format = { $title }：{ -brand-name } 無法讀取 { $format } 檔案
 import-device-why-gone = { $title }：它的檔案已不在電子書閱讀器上

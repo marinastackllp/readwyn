@@ -34,7 +34,8 @@ A document of an EPUB 2 file that is very long (more than 32 MB, or more than 20
 ## What does not convert
 
 - A file with DRM.
-- A PDF without a text layer, for example a scan, and an encrypted PDF.
+- A PDF without a text layer, for example a scan.
+- A PDF that needs a password to open, or that has the copy protection of a shop. "Add books" does not add such a PDF, but the import from calibre keeps it.
 - Comics do not convert: Readwyn reads the comic archive itself.
 
 ## A book without an EPUB

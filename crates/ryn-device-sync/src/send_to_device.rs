@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use ryn_api::{
-    ApiError, ApiResult, BookId, DeviceBookInfo, DeviceContents, DeviceOptions, ErrorKind,
-    LibraryId, SendReport,
+    ApiError, ApiResult, BookId, DeviceBookInfo, DeviceContents, DeviceKind, DeviceOptions,
+    ErrorKind, Format, LibraryId, SendReport,
 };
 use ryn_store::{Event, Store};
 
@@ -368,8 +368,7 @@ fn plan_kobo(
             }
             let recorded = store.cache().device_path(book, key).map_err(store_error)?;
             let usable = recorded.clone().filter(|p| {
-                ereader::has_form(p, ".cbz")
-                    && ryn_device::files::is_device_path(p)
+                DeviceKind::Kobo.send_replaces(Format::Cbz, convert, p)
                     && device.checked_path(p).is_some()
             });
             let chosen = match usable {
@@ -403,9 +402,7 @@ fn plan_kobo(
         }
         let recorded = store.cache().device_path(book, key).map_err(store_error)?;
         let usable = recorded.clone().filter(|p| {
-            ereader::has_form(p, ".kepub.epub") == convert
-                && ereader::has_form(p, ".epub")
-                && ryn_device::files::is_device_path(p)
+            DeviceKind::Kobo.send_replaces(Format::Epub, convert, p)
                 && device.checked_path(p).is_some()
         });
         let chosen = match usable {

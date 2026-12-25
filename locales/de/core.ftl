@@ -56,6 +56,7 @@ core-audiobook-not-removed = Das Hörbuch wurde nicht entfernt. Versuche es erne
 core-not-a-book-file = keine EPUB-, MOBI-, PDF-, OEB- oder Comic-Datei
 core-file-does-not-read = die Datei ist beschädigt oder kein vollständiges Buch
 core-file-protected = die Datei hat einen Kopierschutz, und { -brand-name } öffnet sie nicht
+core-file-needs-password = die Datei braucht ein Passwort, und { -brand-name } öffnet sie nicht
 core-file-changed-while-added = die Datei hat sich beim Hinzufügen geändert; füge die Datei erneut hinzu
 core-reader-failed = die Datei lässt sich nicht lesen: Das Einlesen ist bei dieser Datei fehlgeschlagen
 core-format-already = Das Buch hat bereits eine Datei im Format { $format }.
@@ -284,6 +285,7 @@ core-this-mac = { $system ->
 
 core-open-unreadable = { -brand-name } kann „{ $name }“ nicht öffnen. Die Datei ist beschädigt oder sie ist kein Buch. Öffne eine andere Kopie des Buchs.
 core-open-protected = { -brand-name } kann „{ $name }“ nicht öffnen. Die Datei hat einen Kopierschutz. Öffne sie in einer App, die diesen Schutz unterstützt, zum Beispiel in der App des Shops, der sie verkauft hat.
+core-open-needs-password = { -brand-name } kann „{ $name }“ nicht öffnen. Die Datei braucht ein Passwort. Öffne sie in einer App, die nach dem Passwort fragt, zum Beispiel in einem PDF-Betrachter.
 core-open-gone = „{ $name }“ ist nicht mehr vorhanden. Suche die Datei und öffne sie dann erneut.
 core-open-no-access = { -brand-name } hat keinen Zugriff auf „{ $name }“. Wähle die Datei erneut, um { -brand-name } Zugriff zu geben.
 core-open-cannot-read = { -brand-name } kann „{ $name }“ nicht lesen. Kopiere die Datei erneut und öffne dann die Kopie.

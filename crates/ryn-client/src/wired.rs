@@ -345,7 +345,7 @@ impl Wired {
             if !wanted(&relative) || !seen.insert(relative.clone()) {
                 continue;
             }
-            let server = device.join(&relative);
+            let server = files::path_on_server(device, &relative);
             let bytes = match self
                 .pool
                 .call_raw_within(&Call::GetFile { path: server }, &[], left)
@@ -1112,6 +1112,15 @@ impl NotebookCalls for Wired {
             id: id.into(),
             change: change.clone(),
         })
+    }
+
+    fn highlight_to_delete(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        shown: &Annotation,
+    ) -> ApiResult<Option<Annotation>> {
+        Ok(self.book(library, book)?.into_highlight(&shown.id))
     }
 
     fn delete_highlight(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {

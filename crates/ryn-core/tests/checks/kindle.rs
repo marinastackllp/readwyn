@@ -11,6 +11,8 @@ use ryn_api::{
 };
 use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
 use ryn_store::StepClock;
+use ryn_view::book::state::BookTarget;
+use ryn_view::book::sync_first::{DeviceCopy, DeviceCopyRequest, send_again};
 use support::{Env, START};
 
 const DUNE: BookId = BookId(1);
@@ -370,6 +372,45 @@ fn a_send_beside_a_kfx_book_warns_of_no_lost_highlights_and_keeps_them() {
         .unwrap();
     assert_eq!(report.copied, [book], "{report:?}");
     assert!(mount.join(KFX).is_file() && state.is_file());
+}
+
+#[test]
+fn sync_first_then_send_beside_a_kfx_book_takes_its_new_highlight_into_the_library() {
+    const KFX: &str = "documents/Red Rising_ABCDEF0123456789.kfx";
+    let env = Env::new();
+    let lib = env.imported();
+    let book = red_rising(&env, &lib);
+    let mount = kindle(&env);
+    fs::create_dir_all(mount.join("documents")).unwrap();
+    fs::create_dir_all(mount.join("system")).unwrap();
+    fs::write(mount.join("system/version.txt"), "Kindle 5.17.1").unwrap();
+    fs::write(mount.join(KFX), b"\xe0\x01\x00\xea not a MOBI book").unwrap();
+    let clippings = mount.join("documents/My Clippings.txt");
+    let first = red_rising_clipping("Highlight", "10-10", 1, "I live for the dream");
+    fs::write(&clippings, &first).unwrap();
+    env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+    let second = red_rising_clipping("Highlight", "12-12", 2, "Break the chains.");
+    fs::write(&clippings, first + &second).unwrap();
+
+    let request = DeviceCopyRequest {
+        copy: DeviceCopy {
+            target: BookTarget {
+                library: lib.clone(),
+                book,
+            },
+            device_name: "Kindle".into(),
+            mount: mount.clone(),
+            key: None,
+            other_program: false,
+            stays: true,
+        },
+        sync_first: true,
+    };
+    let report = send_again(&env.core, &request).unwrap();
+    assert_eq!(report.copied, [book], "{report:?}");
+    assert!(mount.join(KFX).is_file());
+    let highlights = env.core.book(&lib, book).unwrap().annotations;
+    assert_eq!(highlights.len(), 2, "{highlights:?}");
 }
 
 #[test]
@@ -1050,12 +1091,20 @@ fn a_damaged_collections_file_leaves_the_collections_out_of_the_sync() {
     fs::write(&file, "[]").unwrap();
     only_shelf(&env, &lib, "Favourites");
     env.core.record_progress(&lib, DUNE, 80.0).unwrap();
-    let preview = env
-        .core
-        .preview_device_sync(&lib, &kindle(&env), SyncDirection::ToDevice)
-        .unwrap();
-    assert!(shelf_rows(&preview).is_empty(), "{:?}", preview.rows);
-    assert!(!preview.rows.is_empty(), "the progress row");
+    for direction in [SyncDirection::FromDevice, SyncDirection::ToDevice] {
+        let preview = env
+            .core
+            .preview_device_sync(&lib, &kindle(&env), direction)
+            .unwrap();
+        assert!(shelf_rows(&preview).is_empty(), "{:?}", preview.rows);
+        assert!(!preview.rows.is_empty(), "the progress row");
+        let mut parts = preview.left_out_rows.iter().map(|r| (r.kind, &*r.reason));
+        let collections = (
+            ryn_api::LeftOutKind::AllCollections,
+            ryn_text::text!("core-sync-collections-left-out"),
+        );
+        assert!(parts.any(|part| part == collections), "{direction:?}");
+    }
     env.sync_at(&lib, &kindle(&env), SyncDirection::ToDevice);
     assert_eq!(fs::read_to_string(&file).unwrap(), "[]");
 }
@@ -1367,9 +1416,17 @@ fn a_vocabulary_that_does_not_read_leaves_out_the_words_and_syncs_the_rest() {
         .core
         .preview_device_sync(&lib, &kindle(&env), SyncDirection::FromDevice)
         .unwrap();
+    let left_out: Vec<_> = preview
+        .left_out_rows
+        .iter()
+        .map(|row| (row.kind, row.reason.as_str()))
+        .collect();
     assert_eq!(
-        preview.notes,
-        [ryn_text::text!("core-sync-words-left-out").to_owned()]
+        left_out,
+        [(
+            ryn_api::LeftOutKind::AllWords,
+            ryn_text::text!("core-sync-words-left-out")
+        )]
     );
     assert!(
         preview

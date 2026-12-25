@@ -10,13 +10,16 @@ ryn-hash.workspace = true
 ryn-text.workspace = true
 ryn-api.workspace = true
 ryn-parse.workspace = true
+aes.workspace = true
+cbc.workspace = true
 encoding_rs.workspace = true
 flate2.workspace = true
+log.workspace = true
+md-5.workspace = true
 parking_lot.workspace = true
 quick-xml.workspace = true
 sevenz-rust2.workspace = true
-simplecss.workspace = true
-svgtypes.workspace = true
+sha2.workspace = true
 tar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
@@ -30,6 +33,17 @@ gif.workspace = true
 jpeg-decoder.workspace = true
 skrifa = { workspace = true, features = ["agl"] }
 symphonia.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+] }
 
 [dev-dependencies]
 ryn-test-rules.workspace = true

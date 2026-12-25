@@ -15,3 +15,29 @@ fn the_log_appends_and_moves_a_full_log_aside() {
     let old = dir.path().join("server.log.1");
     assert_eq!(fs::metadata(old).unwrap().len(), LIMIT + 1);
 }
+
+const FOLDER: &str = "RYN_SERVER_LOG_TEST_FOLDER";
+
+#[test]
+fn child() {
+    let Some(folder) = std::env::var_os(FOLDER) else {
+        return;
+    };
+    redirect_stderr(Path::new(&folder));
+    eprintln!("the reason of a failed start");
+}
+
+#[test]
+fn an_error_of_the_background_server_goes_into_the_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "server_log::tests::child", "--nocapture"])
+        .env(FOLDER, dir.path())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success(), "{status}");
+    let log = fs::read_to_string(file(dir.path())).unwrap();
+    assert!(log.contains("readwyn --server: start at"), "{log}");
+    assert!(log.contains("the reason of a failed start"), "{log}");
+}

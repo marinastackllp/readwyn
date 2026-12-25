@@ -490,12 +490,21 @@ pub(crate) const KINDLE_MTP_MOUNT: &str =
     "/home/reader/.local/share/readwyn/MTP devices/0000000000000001/Kindle";
 
 pub(crate) fn mtp_blocked_screen(screen: &str) -> bool {
-    matches!(screen, "sync-mtp-busy" | "sync-mtp-held")
+    matches!(
+        screen,
+        "sync-mtp-busy" | "sync-mtp-held" | "sync-mtp-no-storage"
+    )
 }
 
 pub(crate) fn mtp_blocked_info(screen: &str) -> DeviceInfo {
     use ryn_api::{DeviceBlockReason, DeviceBlocked};
-    let (reason, message) = if screen == "sync-mtp-busy" {
+    let no_storage = screen == "sync-mtp-no-storage";
+    let (reason, message) = if no_storage {
+        (
+            DeviceBlockReason::NoPermission,
+            ryn_text::text!("mtp-no-storage").to_owned(),
+        )
+    } else if screen == "sync-mtp-busy" {
         (
             DeviceBlockReason::Busy,
             ryn_text::text!("mtp-busy", device = "Kindle"),
@@ -512,8 +521,8 @@ pub(crate) fn mtp_blocked_info(screen: &str) -> DeviceInfo {
         model: Some("Kindle".into()),
         art: Some("kindle".into()),
         connection: DeviceConnection::Mtp,
-        free_bytes: Some(12_400_000_000),
-        capacity_bytes: Some(16_000_000_000),
+        free_bytes: (!no_storage).then_some(12_400_000_000),
+        capacity_bytes: (!no_storage).then_some(16_000_000_000),
         kind: ryn_api::DeviceKind::Kindle,
         blocked: Some(DeviceBlocked { reason, message }),
         ..DeviceInfo::default()

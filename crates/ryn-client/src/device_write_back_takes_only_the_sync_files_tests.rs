@@ -224,9 +224,8 @@ fn serve_changes(
 #[test]
 fn the_write_back_downloads_only_the_changes_that_it_takes() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = copy_with(base.path(), false, &[], &[]);
-    let server = PathBuf::from("/server/uploads/KOBOeReader");
-    copy.server = Some(server.clone());
+    let mut copy =
+        copy_with(base.path(), false, &[], &[]).uploaded_to(Path::new("/server/uploads"));
     let changed: Vec<String> = [
         ".kobo/KoboRoot.tgz",
         ".kobo/Kobo/Kobo eReader.conf",
@@ -263,7 +262,8 @@ fn the_write_back_downloads_only_the_changes_that_it_takes() {
     copy.write_back(&wired).unwrap();
 
     let asked: Vec<PathBuf> = asked_rx.try_iter().collect();
-    assert_eq!(asked, vec![server.join("Books/New.epub")]);
+    let asked: Vec<_> = asked.iter().filter_map(|path| path.to_str()).collect();
+    assert_eq!(asked, ["/server/uploads/device/Books/New.epub"]);
     assert_eq!(
         fs::read(copy.mount.join("Books/New.epub")).unwrap(),
         b"a book"

@@ -131,16 +131,22 @@ pub fn install(cx: &mut App) {
         in_active_window(cx, |window, _| window.minimize_window())
     });
     cx.on_action(|_: &Zoom, cx: &mut App| {
-        in_active_window(cx, |window, _| crate::chrome::zoom(window))
+        if can_resize(cx) {
+            in_active_window(cx, |window, _| crate::chrome::zoom(window));
+        }
     });
+    cx.set_action_condition::<Zoom>(can_resize);
     cx.on_action(|_: &ToggleFullScreen, cx: &mut App| {
-        in_active_window(cx, |window, _| {
-            // The other windows have a fixed size.
-            if window.root::<crate::LibraryWindow>().flatten().is_some() {
-                window.toggle_fullscreen();
-            }
-        })
+        if can_resize(cx) {
+            in_active_window(cx, |window, _| window.toggle_fullscreen());
+        }
     });
+}
+
+/// The other windows have a fixed size.
+fn can_resize(cx: &App) -> bool {
+    cx.active_window()
+        .is_some_and(|window| window.downcast::<crate::LibraryWindow>().is_some())
 }
 
 /// An action runs inside the update of its window, and GPUI refuses a second update of that window

@@ -61,6 +61,20 @@ pub fn activated(cx: &mut App) {
     cx.default_global::<Presence>().active = Some(end);
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    Occlusion { visible: bool },
+    Active,
+    Request,
+}
+
+pub fn changed(change: Change, cx: &mut App) {
+    match change {
+        Change::Occlusion { visible } => set_shown(visible, cx),
+        Change::Active | Change::Request => activated(cx),
+    }
+}
+
 pub async fn shown(cx: &mut AsyncApp) {
     let wait = cx
         .update(|cx| cx.default_global::<Presence>().wait())
@@ -69,6 +83,13 @@ pub async fn shown(cx: &mut AsyncApp) {
     if let Some(wait) = wait {
         let _ = wait.await;
     }
+}
+
+/// The server calls it after a request to show a page: macOS sends no activation to an app that is
+/// active already.
+pub fn wake_app() {
+    #[cfg(target_os = "macos")]
+    mac::wake_app();
 }
 
 pub fn watch(cx: &mut App) {
@@ -83,10 +104,13 @@ mod mac {
     use block::ConcreteBlock;
     use futures::StreamExt;
     use gpui::App;
-    use objc::runtime::Object;
+    use objc::runtime::{Object, YES};
     use objc::{class, msg_send, sel, sel_impl};
 
+    use super::Change;
+
     type Id = *mut Object;
+    type Observer = (Id, Id, fn() -> Change);
 
     #[link(name = "AppKit", kind = "framework")]
     unsafe extern "C" {
@@ -95,12 +119,6 @@ mod mac {
     }
 
     const VISIBLE: usize = 1 << 1;
-
-    #[derive(Clone, Copy)]
-    enum Change {
-        Occlusion,
-        Active,
-    }
 
     fn visible() -> bool {
         // SAFETY: NSApplication calls on the main thread, with the shared application.
@@ -111,26 +129,54 @@ mod mac {
         }
     }
 
+    fn wake_name() -> Id {
+        // SAFETY: NSString copies the C string.
+        unsafe {
+            msg_send![class!(NSString), stringWithUTF8String: c"com.readwyn.Readwyn.wake".as_ptr()]
+        }
+    }
+
+    fn between_apps() -> Id {
+        // SAFETY: the class is a part of Foundation.
+        unsafe { msg_send![class!(NSDistributedNotificationCenter), defaultCenter] }
+    }
+
+    pub fn wake_app() {
+        let nil: Id = std::ptr::null_mut();
+        // SAFETY: Foundation calls with valid objects.
+        unsafe {
+            let _: () = msg_send![between_apps(),
+                postNotificationName: wake_name()
+                object: nil
+                userInfo: nil
+                deliverImmediately: YES];
+        }
+    }
+
     pub fn watch(cx: &mut App) {
         let (changes, mut states) = futures::channel::mpsc::unbounded::<Change>();
-        // SAFETY: AppKit sets both names before `main`.
-        let names = unsafe {
-            [
-                (
-                    NSApplicationDidChangeOcclusionStateNotification,
-                    Change::Occlusion,
-                ),
-                (NSApplicationDidBecomeActiveNotification, Change::Active),
-            ]
+        // SAFETY: the class is a part of Foundation, and AppKit sets both names before `main`.
+        let (center, occlusion, active): (Id, Id, Id) = unsafe {
+            (
+                msg_send![class!(NSNotificationCenter), defaultCenter],
+                NSApplicationDidChangeOcclusionStateNotification,
+                NSApplicationDidBecomeActiveNotification,
+            )
         };
-        for (name, change) in names {
+        let observers: [Observer; 3] = [
+            (center, occlusion, || Change::Occlusion {
+                visible: visible(),
+            }),
+            (center, active, || Change::Active),
+            (between_apps(), wake_name(), || Change::Request),
+        ];
+        for (center, name, change) in observers {
             let changes = changes.clone();
             // SAFETY: the notification center copies the block and keeps the observer for the
-            // life of the process. AppKit posts the notification on the main thread.
+            // life of the process. Both centers post on the main thread.
             unsafe {
-                let center: Id = msg_send![class!(NSNotificationCenter), defaultCenter];
                 let block = ConcreteBlock::new(move |_note: Id| {
-                    let _ = changes.unbounded_send(change);
+                    let _ = changes.unbounded_send(change());
                 })
                 .copy();
                 let nil: Id = std::ptr::null_mut();
@@ -143,14 +189,7 @@ mod mac {
         }
         cx.spawn(async move |cx| {
             while let Some(change) = states.next().await {
-                let done = match change {
-                    Change::Occlusion => {
-                        let shown = visible();
-                        cx.update(|cx| super::set_shown(shown, cx))
-                    }
-                    Change::Active => cx.update(super::activated),
-                };
-                if done.is_err() {
+                if cx.update(|cx| super::changed(change, cx)).is_err() {
                     break;
                 }
             }

@@ -6,6 +6,7 @@ use std::time::Duration;
 use common::*;
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
+use ryn_ui::presence::{Change, changed};
 
 const TIMERS: [&str; 3] = ["detect_devices", "server_status", "jobs"];
 
@@ -54,9 +55,7 @@ fn the_timers_of_the_window_wait_while_the_app_is_hidden() {
     }
 }
 
-#[test]
-fn a_request_of_the_menu_bar_icon_opens_settings_while_the_window_is_minimized() {
-    let mut cx = TestAppContext::single();
+fn asked_to_pair() -> Fake {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.server = Some(ServerStatus {
         enabled: true,
@@ -69,15 +68,33 @@ fn a_request_of_the_menu_bar_icon_opens_settings_while_the_window_is_minimized()
         }),
         ..ServerStatus::default()
     });
-    let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    let settings_open =
-        |vcx: &mut VisualTestContext| vcx.update(|_, cx| ryn_ui::settings::window(cx).is_some());
+    fake
+}
+
+fn settings_open(vcx: &mut VisualTestContext) -> bool {
+    vcx.update(|_, cx| ryn_ui::settings::window(cx).is_some())
+}
+
+#[test]
+fn a_request_of_the_menu_bar_icon_opens_settings_while_the_window_is_minimized() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open(&mut cx, asked_to_pair(), Appearance::default(), 1280., 800.);
     set_shown(vcx, false);
     wait_seconds(vcx, 3);
     assert!(!settings_open(vcx), "no request is read while hidden");
     vcx.update(|_, cx| ryn_ui::presence::activated(cx));
     wait_seconds(vcx, 3);
     assert!(settings_open(vcx), "Settings opens");
+}
+
+#[test]
+fn a_request_opens_settings_while_the_active_app_has_only_a_minimized_window() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open(&mut cx, asked_to_pair(), Appearance::default(), 1280., 800.);
+    set_shown(vcx, false);
+    vcx.update(|_, cx| changed(Change::Request, cx));
+    wait_seconds(vcx, 3);
+    assert!(settings_open(vcx), "Settings opens without an activation");
 }
 
 #[test]

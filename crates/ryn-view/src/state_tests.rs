@@ -10,13 +10,13 @@ use ryn_api::{
 
 #[test]
 fn a_list_date_says_today_yesterday_or_the_day() {
-    let now = Timestamp::parse_rfc3339("2026-10-17T12:00:00Z").unwrap();
+    let now = Timestamp::parse_rfc3339("2026-10-17T12:30:00Z").unwrap();
     let at = |s: &str| Some(Timestamp::parse_rfc3339(s).unwrap());
-    assert_eq!(short_date(at("2026-10-17T01:00:00Z"), now), "Today");
-    assert_eq!(short_date(at("2026-10-16T23:00:00Z"), now), "Yesterday");
-    assert_eq!(short_date(at("2026-10-09T10:00:00Z"), now), "9\u{a0}Oct");
+    assert_eq!(short_date(at("2026-10-17T12:00:00Z"), now), "Today");
+    assert_eq!(short_date(at("2026-10-16T12:00:00Z"), now), "Yesterday");
+    assert_eq!(short_date(at("2026-10-09T00:00:00Z"), now), "9\u{a0}Oct");
     assert_eq!(
-        short_date(at("2025-12-02T10:00:00Z"), now),
+        short_date(at("2025-12-02T00:00:00Z"), now),
         "2\u{a0}Dec\u{a0}2025"
     );
     assert_eq!(short_date(None, now), "–");

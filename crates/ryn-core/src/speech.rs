@@ -55,13 +55,6 @@ impl Core {
         self.speech.stop(|| self.listening.end_term_clip());
     }
 
-    /// Only an app of an earlier build with the same `PROTOCOL` asks for it.
-    pub fn book_speech_tag(&self, book: &WordBook) -> Option<String> {
-        let (language, voice) = self.book_language_and_voice(&book.library, book.book);
-        let language = language.ok().flatten().map(|l| language_code(&l));
-        speech_tag(voice.ok()?.effective(), language.as_deref())
-    }
-
     pub(crate) fn ensure_voice(
         &self,
         library: &LibraryId,

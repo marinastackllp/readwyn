@@ -542,6 +542,7 @@ impl LibraryWindow {
             adding: self.state.sync.device_adding_books(),
             shares_no_book: self.state.sync.shares_no_book(),
             placed_highlights: self.state.sync.placed_highlights_of(mount),
+            count_failed: self.state.sync.count_failed_of(mount),
         };
         let cards = view::direction_cards(
             self.state.sync.counts_of(mount),
@@ -653,6 +654,21 @@ impl LibraryWindow {
             }
         };
         let count = match (card.done, card.count) {
+            _ if card.count_failed.is_some() => div()
+                .flex_1()
+                .min_w(px(180.))
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .debug_selector(move || format!("{id}-count-failed"))
+                .child(
+                    ui::sm(t)
+                        .a11y_hidden()
+                        .text_color(c(colors.negative))
+                        .child(ryn_text::text!("sync-screen-count-failed")),
+                )
+                .child(ui::sm(t).a11y_hidden().children(card.count_failed.clone()))
+                .into_any_element(),
             _ if card.carries_nothing => ui::sm(t)
                 .a11y_hidden()
                 .child(ryn_text::text!("sync-screen-no-changes"))
@@ -767,7 +783,7 @@ impl LibraryWindow {
                     .items_center()
                     .gap(px(10.))
                     .child(count)
-                    .child(div().flex_1())
+                    .when(card.count_failed.is_none(), |d| d.child(div().flex_1()))
                     .child(button),
             )
     }

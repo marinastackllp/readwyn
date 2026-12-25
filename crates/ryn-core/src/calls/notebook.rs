@@ -21,6 +21,15 @@ impl NotebookCalls for Core {
             .change_highlight(library, book, id, change)
     }
 
+    fn highlight_to_delete(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        shown: &Annotation,
+    ) -> ApiResult<Option<Annotation>> {
+        Ok(self.book(library, book)?.into_highlight(&shown.id))
+    }
+
     fn delete_highlight(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
         self.as_reading().remove_highlight(library, book, id)
     }

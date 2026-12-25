@@ -56,6 +56,7 @@ core-audiobook-not-removed = 有聲書未移除。請再試一次。
 core-not-a-book-file = 不是 EPUB、MOBI、PDF、OEB 或漫畫檔案
 core-file-does-not-read = 檔案已損毀，或不是完整的書籍
 core-file-protected = 檔案有防拷保護，{ -brand-name } 不會開啟它
+core-file-needs-password = 檔案需要密碼，{ -brand-name } 不會開啟它
 core-file-changed-while-added = 檔案在加入時已變更；請重新加入檔案
 core-reader-failed = 無法讀取檔案：讀取程式無法處理這個檔案
 core-format-already = 這本書已有 { $format } 檔案。
@@ -278,6 +279,7 @@ core-this-mac = { $system ->
 
 core-open-unreadable = { -brand-name } 無法打開「{ $name }」。檔案已損毀，或不是書籍。請打開這本書的另一個副本。
 core-open-protected = { -brand-name } 無法打開「{ $name }」。該檔案有防拷保護。請在支援此保護的應用程式中打開，例如出售該檔案的商店的應用程式。
+core-open-needs-password = { -brand-name } 無法打開「{ $name }」。該檔案需要密碼。請在會要求輸入密碼的應用程式中打開，例如 PDF 閱讀器。
 core-open-gone = 「{ $name }」已不在原處。請找到該檔案，然後再次打開。
 core-open-no-access = { -brand-name } 沒有「{ $name }」的存取權。請再次選擇該檔案，以授予 { -brand-name } 存取權。
 core-open-cannot-read = { -brand-name } 無法讀取「{ $name }」。請重新複製該檔案，然後打開新的副本。

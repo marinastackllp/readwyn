@@ -8,9 +8,13 @@ license.workspace = true
 [dependencies]
 ryn-knobs.workspace = true
 ryn-parse.workspace = true
+aes.workspace = true
+cbc.workspace = true
 flate2.workspace = true
 jpeg-encoder.workspace = true
+md-5.workspace = true
 rusqlite.workspace = true
+sha2.workspace = true
 zip.workspace = true
 tempfile.workspace = true
 

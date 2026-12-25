@@ -8,6 +8,7 @@ use std::sync::{Arc, OnceLock};
 use flate2::{Decompress, FlushDecompress, Status};
 use parking_lot::Mutex;
 
+use super::decrypt::Decryption;
 use super::object::{Dict, Lexer, Object, ParseError, Stream, Token, is_regular, is_whitespace};
 use crate::FormatError;
 
@@ -91,13 +92,6 @@ const TOO_LARGE: &str = "PDF stream larger than";
 fn too_large() -> FormatError {
     // Not UI text: an error of the reader of the file format, for developers.
     FormatError::Unsupported(format!("{TOO_LARGE} {MAX_STREAM_SIZE} bytes"))
-}
-
-// Not UI text: an error of the reader of the file format, for developers.
-const ENCRYPTED: &str = "encrypted PDF";
-
-pub(super) fn is_encrypted_error(error: &FormatError) -> bool {
-    matches!(error, FormatError::Unsupported(message) if message == ENCRYPTED)
 }
 
 fn is_too_large(error: &FormatError) -> bool {
@@ -200,6 +194,28 @@ fn object_number_before(data: &[u8], at: usize) -> Option<u32> {
         return None;
     }
     std::str::from_utf8(&data[i..id_end]).ok()?.parse().ok()
+}
+
+/// `at` is the start of the keyword `obj` of an object that [`object_number_before`] accepts.
+fn generation_before(data: &[u8], at: usize) -> u16 {
+    let before = &data[..at];
+    let end = before.iter().rposition(|&b| !is_whitespace(b));
+    let before = &before[..end.map_or(0, |p| p + 1)];
+    let start = before.iter().rposition(|b| !b.is_ascii_digit());
+    std::str::from_utf8(&before[start.map_or(0, |p| p + 1)..])
+        .ok()
+        .and_then(|digits| digits.parse().ok())
+        .unwrap_or(0)
+}
+
+fn without_end_of_line(data: &[u8], begin: usize, mut end: usize) -> usize {
+    if end > begin && data[end - 1] == b'\n' {
+        end -= 1;
+    }
+    if end > begin && data[end - 1] == b'\r' {
+        end -= 1;
+    }
+    end
 }
 
 struct Boundaries<'a> {
@@ -414,7 +430,7 @@ impl Document {
         }
 
         let mut trailer = Dict::default();
-        for key in [&b"Root"[..], b"Info", b"Encrypt"] {
+        for key in [&b"Root"[..], b"Info", b"Encrypt", b"ID"] {
             let value = trailers
                 .iter_mut()
                 .rev()
@@ -426,6 +442,7 @@ impl Document {
             }
         }
         let mut document = Document::new(objects, trailer);
+        document.decrypt(data, &positions)?;
 
         // Of two definitions of a number, the one later in the file wins, as in an incremental
         // update: an object has the position of its object stream. Inside one object stream, the
@@ -468,11 +485,39 @@ impl Document {
                 document.objects.insert(id, object);
             }
         }
-
-        if document.trailer.get(b"Encrypt").is_some() {
-            return Err(FormatError::Unsupported(ENCRYPTED.into()));
-        }
         Ok(document)
+    }
+
+    /// Before the read of the object streams: a string in an object stream is not encrypted a second
+    /// time.
+    fn decrypt(&mut self, file: &[u8], positions: &HashMap<u32, usize>) -> Result<(), FormatError> {
+        let Some(encrypt) = self.trailer.get(b"Encrypt") else {
+            return Ok(());
+        };
+        let encrypt_id = match encrypt {
+            Object::Ref(id, _) => Some(*id),
+            _ => None,
+        };
+        // Not UI text: an error of the reader of the file format, for developers.
+        let missing = || malformed("the PDF encryption has no dictionary");
+        let encrypt = self.resolve(encrypt).as_dict().ok_or_else(missing)?;
+        let file_id = self
+            .get(&self.trailer, b"ID")
+            .and_then(Object::as_array)
+            .and_then(|ids| self.resolve(ids.first()?).as_bytes())
+            .unwrap_or_default();
+        let decryption = Decryption::new(self, encrypt, file_id)?;
+        for (id, object) in &mut self.objects {
+            if Some(*id) == encrypt_id {
+                continue;
+            }
+            let at = positions.get(id).copied().unwrap_or(0);
+            decryption.object(*id, generation_before(file, at), object, || {
+                let end = find(file, b"endstream", at).unwrap_or(file.len());
+                &file[without_end_of_line(file, at, end)..end]
+            });
+        }
+        Ok(())
     }
 
     fn read_object_stream(
@@ -854,6 +899,8 @@ impl Document {
                 b"ASCIIHexDecode" | b"AHx" => Ok(ascii_hex_decode(&data)),
                 b"ASCII85Decode" | b"A85" => ascii85_decode(&data, room),
                 b"RunLengthDecode" | b"RL" => run_length_decode(&data, room),
+                // The load of the document decrypted the data.
+                b"Crypt" => Ok(std::mem::take(&mut data)),
                 other => {
                     if let Some(name) = image_filter_name(other) {
                         return Ok(Decoded {
@@ -1186,16 +1233,7 @@ fn parse_indirect_object(
     let (end, next) = match declared_end {
         Some(end) => (end, end),
         None => match find(data, b"endstream", begin) {
-            Some(e) => {
-                let mut end = e;
-                if end > begin && data[end - 1] == b'\n' {
-                    end -= 1;
-                }
-                if end > begin && data[end - 1] == b'\r' {
-                    end -= 1;
-                }
-                (end, e + 9)
-            }
+            Some(e) => (without_end_of_line(data, begin, e), e + 9),
             None => (data.len(), data.len()),
         },
     };

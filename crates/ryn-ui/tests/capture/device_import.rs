@@ -12,7 +12,7 @@ fn sample() -> Vec<DeviceImportBook> {
         percent_read: read,
         cannot,
     };
-    use CannotImport::{Cloud, Format, Gone, Protected};
+    use CannotImport::{Cloud, Format, Gone, NeedsPassword, Protected};
     let text = Some(Format("TXT".into()));
     vec![
         book(
@@ -33,6 +33,7 @@ fn sample() -> Vec<DeviceImportBook> {
         book("Emma", "Jane Austen", 1_100_000, Some(62.), None),
         book("Daniel Deronda", "George Eliot", 0, None, Some(Protected)),
         book("Field notes", "", 0, None, text),
+        book("Lecture notes", "", 0, None, Some(NeedsPassword)),
         book(
             "The Farthest Shore",
             "Ursula K. Le Guin",

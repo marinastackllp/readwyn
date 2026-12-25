@@ -95,6 +95,38 @@ fn a_library_that_cannot_be_read_deletes_nothing() {
     assert_eq!(backend.detail.lock().annotations.len(), 1);
 }
 
+#[derive(Default)]
+struct Calls(Mutex<Vec<&'static str>>);
+
+impl PartialBackend for Calls {
+    fn book(&self, _: &LibraryId, _: BookId) -> ApiResult<BookDetail> {
+        self.0.lock().push("book");
+        Ok(crate::book::tests::middlemarch())
+    }
+
+    fn highlight_to_delete(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: &Annotation,
+    ) -> ApiResult<Option<Annotation>> {
+        self.0.lock().push("highlight_to_delete");
+        Ok(None)
+    }
+
+    fn delete_highlight(&self, _: &LibraryId, _: BookId, _: &str) -> ApiResult<()> {
+        self.0.lock().push("delete_highlight");
+        Ok(())
+    }
+}
+
+#[test]
+fn a_delete_in_the_reader_reads_the_book_before_a_call_that_sends_the_queue() {
+    let calls = Calls::default();
+    delete_highlight_id(&calls, &target(), "h").expect("the delete");
+    assert_eq!(*calls.0.lock(), ["book", "delete_highlight"]);
+}
+
 #[test]
 fn a_highlight_that_the_library_does_not_list_has_no_undo() {
     let backend = library(vec![], false);

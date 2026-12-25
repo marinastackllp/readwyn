@@ -190,6 +190,7 @@ pub struct DirectionCard {
     pub title: &'static str,
     pub text: String,
     pub count: Option<ChangeCount>,
+    pub count_failed: Option<String>,
     pub done: bool,
     pub next: bool,
     pub carries_nothing: bool,
@@ -209,6 +210,7 @@ pub struct CardFacts<'a> {
     pub adding: bool,
     pub shares_no_book: bool,
     pub placed_highlights: u32,
+    pub count_failed: Option<&'a str>,
 }
 
 pub fn direction_cards(
@@ -230,7 +232,9 @@ pub fn direction_cards(
         let carries_nothing = applied.is_none()
             && ryn_api::devices::direction_carries(direction, facts.lacks).is_empty();
         let none_shared = facts.shares_no_book && !carries_nothing && applied.is_none() && empty;
-        let done = !carries_nothing && !none_shared && (applied.is_some() || empty);
+        let failed = facts.count_failed.filter(|_| !carries_nothing);
+        let done =
+            !carries_nothing && !none_shared && failed.is_none() && (applied.is_some() || empty);
         let next = !done
             && !carries_nothing
             && !none_shared
@@ -244,7 +248,7 @@ pub fn direction_cards(
             Some(applied) => applied_text(applied, now),
             None if carries_nothing => description(direction, facts),
             None if blocked => ryn_text::text!("sync-device-adding", maker = facts.maker),
-            None if next => counted_again(last.map_or(&[][..], |l| &l.forward)),
+            None if next && failed.is_none() => counted_again(last.map_or(&[][..], |l| &l.forward)),
             None => description(direction, facts),
         };
         let button = match (applied, count) {
@@ -259,6 +263,7 @@ pub fn direction_cards(
             title: direction_title(direction),
             text,
             count,
+            count_failed: failed.map(str::to_owned),
             done,
             next: next && !blocked,
             carries_nothing,
@@ -1145,22 +1150,34 @@ pub fn left_out(preview: &SyncPreview) -> Vec<(String, String)> {
                     "sync-left-out-shelf",
                     shelf = row.text.as_deref().unwrap_or_default()
                 ),
+                LeftOutKind::AllHighlights => {
+                    ryn_text::text!("sync-left-out-all-highlights").to_owned()
+                }
+                LeftOutKind::AllRatings => ryn_text::text!("sync-left-out-all-ratings").to_owned(),
+                LeftOutKind::AllReading => ryn_text::text!("sync-left-out-all-reading").to_owned(),
+                LeftOutKind::AllCollections => {
+                    ryn_text::text!("sync-left-out-all-collections").to_owned()
+                }
+                LeftOutKind::AllWords => ryn_text::text!("sync-left-out-all-words").to_owned(),
             };
             (label, row.reason.clone())
         })
         .collect()
 }
 
-/// A row without a book names what the sync never covers, but not if it has a `device_path`: that
-/// file can be of a book of the library (its name is too long for a copy of the device).
+/// A row without a book names what no sync covers. But a file with a `device_path` can be of a book
+/// of the library.
 pub fn sides_agree(preview: &SyncPreview) -> bool {
     preview.rows.is_empty()
         && preview.placed_highlights == 0
         && preview.notes.is_empty()
-        && preview
-            .left_out_rows
-            .iter()
-            .all(|row| row.book.is_none() && row.device_path.is_none())
+        && preview.left_out_rows.iter().all(|row| {
+            let of_one = matches!(
+                row.kind,
+                LeftOutKind::Word | LeftOutKind::Book | LeftOutKind::Highlight | LeftOutKind::Shelf
+            );
+            of_one && row.book.is_none() && row.device_path.is_none()
+        })
 }
 
 pub fn applied_message(
@@ -1354,6 +1371,13 @@ pub fn direction_spoken(card: &DirectionCard) -> String {
         return ryn_text::text!(
             "sync-direction-spoken-places",
             places = places.as_str(),
+            text = card.text.as_str()
+        );
+    }
+    if let Some(reason) = &card.count_failed {
+        return ryn_text::text!(
+            "sync-direction-spoken-count-failed",
+            reason = reason.as_str(),
             text = card.text.as_str()
         );
     }

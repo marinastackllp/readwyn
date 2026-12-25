@@ -379,6 +379,7 @@ fn a_book_file_that_was_away_still_offers_its_spine_when_it_is_back() {
     let env = Env::new();
     let (lib, book, folder) = library_with_a_spine_in_the_book_file(&env);
     let offered = || env.core.book(&lib, book).unwrap().file_spine;
+    let folder = folder.join("blobs");
     let away = folder.with_extension("away");
     std::fs::rename(&folder, &away).unwrap();
     assert!(!offered());
@@ -394,7 +395,7 @@ fn a_book_file_that_does_not_read_gives_the_fault_and_not_a_missing_spine() {
     assert_eq!(spine().unwrap().origin, SpineOrigin::BookFile);
 
     let away = folder.with_extension("away");
-    std::fs::rename(&folder, &away).unwrap();
+    env.move_folder(&folder, &away);
     assert_eq!(spine().unwrap_err().message, Fault::FolderGone.message());
     std::fs::rename(&away, &folder).unwrap();
 

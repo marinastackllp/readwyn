@@ -10,6 +10,8 @@ struct Received {
     connections: AtomicUsize,
     running: AtomicUsize,
     most: AtomicUsize,
+    folder: Mutex<String>,
+    on_windows: bool,
 }
 
 fn serve(stream: std::net::TcpStream, received: Arc<Received>) -> std::io::Result<()> {
@@ -38,7 +40,14 @@ fn serve(stream: std::net::TcpStream, received: Arc<Received>) -> std::io::Resul
         let now = received.running.fetch_add(1, Ordering::SeqCst) + 1;
         received.most.fetch_max(now, Ordering::SeqCst);
         thread::sleep(std::time::Duration::from_millis(2));
-        let stored = format!("/server/uploads/{}/{name}", dir.unwrap_or_default());
+        let dir = dir.unwrap_or_default();
+        let (folder, separator) = if received.on_windows {
+            (format!(r"uploads\{dir}"), r"\")
+        } else {
+            (format!("/server/uploads/{dir}"), "/")
+        };
+        let stored = format!("{folder}{separator}{}", name.replace('/', separator));
+        *received.folder.lock() = folder;
         received.files.lock().insert(name, body);
         received.running.fetch_sub(1, Ordering::SeqCst);
         write_frame(&mut write, &Reply::Ok(serde_json::json!(stored)), &[])?;
@@ -119,4 +128,26 @@ fn sec_the_empty_files_of_a_list_go_as_files_of_the_folder() {
         .collect();
     expected.insert("system/version.txt".to_owned(), b"5.16".to_vec());
     assert_eq!(*received.files.lock(), expected);
+}
+
+#[core::prelude::v1::test]
+fn a_folder_sent_to_a_server_of_any_system_gets_the_name_that_the_server_reads() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join("Calibre Library");
+    fs::create_dir_all(root.join("Author/Book")).unwrap();
+    fs::write(root.join("Author/Book/a.epub"), b"a book").unwrap();
+
+    for on_windows in [false, true] {
+        let received = Arc::new(Received {
+            on_windows,
+            ..Received::default()
+        });
+        let pool = pool_of(&received);
+        let stored = upload_folder_with_empty(&pool, &root, &[]).unwrap();
+        assert_eq!(
+            stored.to_str(),
+            Some(received.folder.lock().as_str()),
+            "on_windows: {on_windows}"
+        );
+    }
 }

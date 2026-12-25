@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use ryn_parse::roman::roman;
 use ryn_text::line_break::breaks_between_characters;
 
-use super::layout::{Line, Piece, Script};
+use super::layout::{Line, OTHER_DIRECTION, Piece, Script};
 
 #[derive(Debug, Clone)]
 pub struct Block {
@@ -1135,6 +1135,9 @@ fn breaks_between(
         return true;
     }
     if has_cell_gap(prev) || has_cell_gap(line) || is_leader_line(prev_text) {
+        return true;
+    }
+    if (prev.column == OTHER_DIRECTION) != (line.column == OTHER_DIRECTION) {
         return true;
     }
     let same_flow = prev.page == line.page

@@ -128,6 +128,21 @@ fn a_look_turns_a_row_off_in_its_place() {
 }
 
 #[test]
+fn a_book_that_needs_a_password_says_so_in_its_row_and_at_the_end() {
+    let mut form = form();
+    let keys = form.looks_request(0..6);
+    form.apply_looks(&keys, Ok(vec![look(Some(CannotImport::NeedsPassword))]));
+    assert_eq!(rows(&form)[0].1, "Needs a password");
+
+    let mut state = state();
+    let mut done = report(&[7], 2);
+    done.not_imported = vec![("Emma".into(), CannotImport::NeedsPassword)];
+    state.apply_device_import(&request(), &done);
+    let notice = state.import_done().cloned().unwrap();
+    assert_eq!(notice.warnings, ["Emma: needs a password"]);
+}
+
+#[test]
 fn only_the_shown_books_are_looked_at() {
     let mut form = empty_form();
     let books = (0..4000).map(|n| book(&format!("{n:04}"), None, None));

@@ -49,12 +49,6 @@ pub(crate) fn device_error(error: impl DeviceFault) -> ApiError {
     }
 }
 
-/// A sync records the path of every book that it matches, also a PDF or an AZW3, and a send writes
-/// over the file at the path.
-pub(crate) fn has_form(path: &str, ending: &str) -> bool {
-    path.to_ascii_lowercase().ends_with(ending)
-}
-
 /// A device database or the log gives the path: a path that leaves the device must never reach a
 /// write or a delete.
 pub(crate) fn is_device_key(relative: &str) -> bool {
