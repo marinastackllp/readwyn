@@ -27,6 +27,7 @@ fn footnote_mark(text: &str, start: u32) -> Inline {
             offset: 0,
             footnote: Some("The armistice of 11 November.".to_owned()),
             web: None,
+            ..LinkTarget::default()
         })),
         ..Default::default()
     })

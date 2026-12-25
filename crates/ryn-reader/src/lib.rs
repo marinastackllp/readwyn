@@ -14,7 +14,7 @@ use ryn_api::{
     toc::bounded_depth,
 };
 use ryn_formats::{
-    BookText, ChapterText, Epub, FormatError, ReadBudget, Token, Tokenizer, local_name,
+    BookText, ChapterText, Epub, FormatError, NoteText, ReadBudget, Token, Tokenizer, local_name,
     unless_damaged,
 };
 
@@ -242,8 +242,7 @@ impl ReaderDoc {
         Some(LinkTarget {
             chapter: index as u32,
             offset,
-            footnote: None,
-            web: None,
+            ..LinkTarget::default()
         })
     }
 
@@ -254,7 +253,7 @@ impl ReaderDoc {
         id: Option<&str>,
         noteref: bool,
         steps: &Cell<usize>,
-    ) -> Option<String> {
+    ) -> Option<NoteText> {
         if steps.get() == 0 {
             return None;
         }

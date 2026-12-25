@@ -1112,6 +1112,7 @@ fn links_are_found_under_the_pointer() {
             offset: 7,
             footnote: Some("The note.".into()),
             web: None,
+            ..LinkTarget::default()
         })),
         ..Default::default()
     }));

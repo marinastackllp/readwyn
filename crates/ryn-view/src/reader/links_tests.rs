@@ -23,6 +23,7 @@ fn target(chapter: u32, offset: u32, footnote: Option<&str>) -> LinkTarget {
         offset,
         footnote: footnote.map(str::to_owned),
         web: None,
+        ..LinkTarget::default()
     }
 }
 

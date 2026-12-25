@@ -105,6 +105,7 @@ fn the_link_of_a_footnote_stays_at_the_left_of_the_popover() {
                 offset: 0,
                 footnote: Some("The Via Sistina runs from the top of the Spanish Steps.".into()),
                 web: None,
+                ..LinkTarget::default()
             })),
             ..Default::default()
         }));
@@ -1693,6 +1694,7 @@ fn a_link_inside_the_book_keeps_the_place_to_go_back_to() {
         offset: end,
         footnote: None,
         web: None,
+        ..LinkTarget::default()
     };
     update_reader(&view, vcx, move |r, _, cx| r.follow_link(&link, cx));
     assert!(

@@ -233,6 +233,7 @@ fn a_footnote_reference_opens_the_footnote_and_another_link_goes_to_its_target()
         offset: 40,
         footnote: Some("A note.".into()),
         web: None,
+        ..LinkTarget::default()
     };
     assert_eq!(LinkAction::of(&link), LinkAction::Footnote);
     link.footnote = None;
@@ -252,6 +253,7 @@ fn a_web_link_opens_its_address_and_a_bad_address_does_nothing() {
         offset: 40,
         footnote: None,
         web: Some("https://example.com/tides".into()),
+        ..LinkTarget::default()
     };
     assert_eq!(
         LinkAction::of(&link),

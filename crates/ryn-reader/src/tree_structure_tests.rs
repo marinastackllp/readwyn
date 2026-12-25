@@ -9,7 +9,7 @@ fn no_link(_: &str) -> Option<ryn_api::LinkTarget> {
     None
 }
 
-fn no_footnote(_: &str, _: Option<&str>) -> Option<String> {
+fn no_footnote(_: &str, _: Option<&str>) -> Option<ryn_formats::NoteText> {
     None
 }
 
@@ -437,7 +437,12 @@ fn a_picture_in_a_link_keeps_the_target_and_the_note_of_the_link() {
     let resolver = Resolver {
         style_sheet: &no_style_sheet,
         link: &|_| Some(target.clone()),
-        footnote: &|href, _| Some(format!("The note {href}.")),
+        footnote: &|href, _| {
+            Some(ryn_formats::NoteText {
+                text: format!("The note {href}."),
+                ..Default::default()
+            })
+        },
         image: &an_image,
     };
     let built = build_chapter(

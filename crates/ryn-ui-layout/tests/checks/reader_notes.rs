@@ -32,6 +32,7 @@ fn go_to_the_note_puts_the_caret_on_the_first_character_of_the_printed_note() {
         offset: aside,
         footnote: Some(note.into()),
         web: None,
+        ..LinkTarget::default()
     };
     if let RenderBlock::Text(block) = &mut chapter.blocks[0] {
         block.inlines.push(run("1", prose, Some(link)));
@@ -118,6 +119,7 @@ fn open_with_note(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut Visua
         offset: aside,
         footnote: Some(NOTE.into()),
         web: None,
+        ..LinkTarget::default()
     };
     if let RenderBlock::Text(block) = &mut chapter.blocks[0] {
         block.inlines.push(run("1", prose, Some(link)));
@@ -313,4 +315,48 @@ fn a_picture_with_a_link_is_clicked_focused_and_read_as_a_link() {
     press(vcx, "escape");
     settle(vcx);
     assert!(tab_to_node(vcx, (Role::Link, unnamed), 80));
+}
+
+#[test]
+fn the_footnote_card_draws_the_formulas_of_the_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sums.epub");
+    let sum = "<mfrac><mi>x</mi><mn>2</mn></mfrac><mo>+</mo>".repeat(40);
+    let mut spec = ryn_fixtures::books::BookSpec::new("Sums", "A. Keeper");
+    spec.blocks = vec![
+        (
+            0,
+            0,
+            "<p>See<a epub:type=\"noteref\" href=\"#n1\">1</a>.</p>".into(),
+        ),
+        (
+            0,
+            1,
+            format!(
+                "<aside epub:type=\"footnote\" id=\"n1\"><p>Because \
+                 <math><msup><mi>x</mi><mn>2</mn></msup></math> is \
+                 <math alttext=\"a long sum\">{sum}<mn>1</mn></math>.</p></aside>"
+            ),
+        ),
+    ];
+    std::fs::write(&path, ryn_fixtures::books::epub(&spec)).unwrap();
+    let doc = ryn_reader::ReaderDoc::open(&path, &dir.path().join("images")).unwrap();
+    let chapter = doc.chapter(0).unwrap();
+    let mut cx = TestAppContext::single();
+    let book = reader_book("Sums", &chapter, 1);
+    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    lay_out_or_stop(&view, vcx);
+    update_reader(&view, vcx, |r, _, cx| assert!(r.open_first_footnote(cx)));
+    settle(vcx);
+    let words = "Because x squared is a long sum.";
+    assert_eq!(focused(vcx), Some((Role::Paragraph, words.to_owned())));
+    let drawn = vcx
+        .debug_bounds("footnote-formulas")
+        .expect("the card draws the formulas");
+    let card = bounds(vcx, "footnote-card");
+    assert!(drawn.left() >= card.left() && drawn.right() <= card.right());
+    assert!(f(drawn.size.height) > 23., "{drawn:?}");
+    let go = bounds(vcx, "footnote-go");
+    assert!(drawn.bottom() <= go.top() && go.bottom() <= card.bottom());
 }

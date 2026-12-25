@@ -3193,6 +3193,16 @@
    "is_interactive": true,
    "page": "reader"
   },
+  "ReaderMathsFootnote.dc.html": {
+   "x": 6800,
+   "y": 9180,
+   "w": 900,
+   "h": 800,
+   "title": "Reader · a footnote with formulas",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
   "Library3dKeyboard.dc.html": {
    "x": 0,
    "y": 3660,

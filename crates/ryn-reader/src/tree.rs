@@ -1,6 +1,7 @@
 //! Every character of a run comes from a `WalkEvent::Char`, so its offset is its position in the
 //! canonical text of the chapter.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use ryn_api::{
     MAX_LETTER_SPACE, MAX_RUBY_CHARS, PictureEnd, RenderBlock, RunStyle, StyledRun, TableStyle,
     TextAlignment, TextBlock, font_scale,
 };
-use ryn_formats::{WalkEvent, walk};
+use ryn_formats::{NoteText, WalkEvent, walk};
 use ryn_parse::escape;
 
 use crate::css::{
@@ -29,7 +30,7 @@ pub struct ImageInfo {
 pub struct Resolver<'a> {
     pub style_sheet: &'a dyn Fn(&str) -> Option<String>,
     pub link: &'a dyn Fn(&str) -> Option<LinkTarget>,
-    pub footnote: &'a dyn Fn(&str, Option<&str>) -> Option<String>,
+    pub footnote: &'a dyn Fn(&str, Option<&str>) -> Option<NoteText>,
     pub image: &'a dyn Fn(&str) -> Option<ImageInfo>,
 }
 
@@ -82,6 +83,10 @@ const NOTE_LABEL_ROOM: f32 = 1.4;
 
 /// A longer text of a reference ("see the note") gives the number of the note as the label.
 const MAX_NOTE_LABEL_CHARS: usize = 4;
+
+/// Each run of a link has its own copy of the note in the reply, and one link can have thousands of
+/// runs. After this sum for a chapter, a note has only the words of its formulas.
+const MAX_NOTE_MATHML_BYTES: usize = 4 * 1024 * 1024;
 
 /// A deeper element takes the style of the element at this depth. The deepest real chapter of
 /// `corpus/` nests 17 elements.
@@ -173,6 +178,12 @@ struct LinkBuild {
     noteref: bool,
     backlink: bool,
     text: String,
+}
+
+struct NoteLink {
+    drawn: Arc<LinkTarget>,
+    words: Arc<LinkTarget>,
+    mathml: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -2400,7 +2411,7 @@ impl<'a> Builder<'a> {
 
     fn finish(mut self) -> Built {
         self.flush();
-        let footnotes: Vec<Option<String>> = self
+        let footnotes: Vec<Option<NoteText>> = self
             .links
             .iter()
             .map(|link| {
@@ -2417,17 +2428,43 @@ impl<'a> Builder<'a> {
                 }
             })
             .collect();
-        let targets: Vec<Arc<LinkTarget>> = self
+        let targets: Vec<NoteLink> = self
             .links
             .iter()
             .zip(footnotes)
             .map(|(link, footnote)| {
-                Arc::new(LinkTarget {
+                let (footnote, note_formulas) =
+                    footnote.map(|note| (note.text, note.formulas)).unzip();
+                let note_formulas: Vec<Formula> = note_formulas.unwrap_or_default();
+                let mathml = note_formulas.iter().map(|f| f.mathml.len()).sum();
+                let words = Arc::new(LinkTarget {
                     footnote,
                     ..link.target.clone()
-                })
+                });
+                let drawn = if note_formulas.is_empty() {
+                    words.clone()
+                } else {
+                    Arc::new(LinkTarget {
+                        note_formulas,
+                        ..(*words).clone()
+                    })
+                };
+                NoteLink {
+                    drawn,
+                    words,
+                    mathml,
+                }
             })
             .collect();
+        let room = Cell::new(MAX_NOTE_MATHML_BYTES);
+        let link_of = |index: Option<usize>| {
+            let link = targets.get(index?)?;
+            let Some(left) = room.get().checked_sub(link.mathml) else {
+                return Some(link.words.clone());
+            };
+            room.set(left);
+            Some(link.drawn.clone())
+        };
         let finish_block = |build: BlockBuild| -> TextBlock {
             let mut block = build.block;
             block.inlines = build
@@ -2439,7 +2476,7 @@ impl<'a> Builder<'a> {
                         text: run.text,
                         start: run.start as u32,
                         style: run.ink.style,
-                        link: run.ink.link.and_then(|i| targets.get(i)).cloned(),
+                        link: link_of(run.ink.link),
                         lang: run.ink.lang.map(|lang| lang.to_string()),
                         formula: run.ink.formula,
                         before: run.before,
@@ -2466,7 +2503,7 @@ impl<'a> Builder<'a> {
             .map(|out| match out {
                 Out::Text(build) => RenderBlock::Text(finish_block(build)),
                 Out::Image(image, link) => RenderBlock::Image(ImageBlock {
-                    link: link.and_then(|i| targets.get(i)).cloned(),
+                    link: link_of(link),
                     ..image
                 }),
                 Out::Rule {

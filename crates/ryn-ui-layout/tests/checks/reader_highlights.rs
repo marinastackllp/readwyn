@@ -586,6 +586,7 @@ fn the_popover_of_a_new_highlight_stays_closed_over_what_opened_before_its_store
                 offset: 0,
                 footnote: Some("The note.".into()),
                 web: None,
+                ..LinkTarget::default()
             };
             r.follow_link(&link, cx)
         }),

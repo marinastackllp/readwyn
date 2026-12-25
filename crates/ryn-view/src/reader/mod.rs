@@ -16,6 +16,7 @@ pub mod layout;
 pub mod links;
 pub mod lookup;
 pub mod model;
+pub mod note;
 pub mod open;
 pub mod pages;
 pub mod place;

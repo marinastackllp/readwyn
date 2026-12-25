@@ -306,6 +306,7 @@ struct FootnoteRef {
     chapter: u32,
     offset: u32,
     at: Option<Rect>,
+    formulas: Vec<ryn_api::Formula>,
 }
 
 pub(super) struct ShownPage {
@@ -830,7 +831,7 @@ impl Render for ReaderView {
             .children(self.render_script_offer(cx))
             .children(self.render_panel(window, cx))
             .children(find_results)
-            .children(self.render_footnote(viewport, cx))
+            .children(self.render_footnote(viewport, window, cx))
             .children(popover)
             .children(lookup)
             .children(word_menu)

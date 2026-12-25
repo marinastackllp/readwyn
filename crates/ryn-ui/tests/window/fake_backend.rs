@@ -86,6 +86,7 @@ fn fake_chapter_with(index: u32, paragraphs: usize) -> RenderChapter {
                     offset: 0,
                     footnote: Some(FOOTNOTE.into()),
                     web: None,
+                    ..LinkTarget::default()
                 }),
             ));
             end += 1;

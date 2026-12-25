@@ -151,8 +151,40 @@ fn the_note_of_a_reference_has_the_words_of_its_formulas() {
     let note = text_blocks(&chapter.blocks)
         .into_iter()
         .flat_map(runs)
-        .find_map(|r| r.link.as_ref()?.footnote.clone());
-    assert_eq!(note.as_deref(), Some("Because x squared is one half."));
+        .find_map(|r| r.link.clone())
+        .unwrap();
+    let words = "Because x squared is one half.";
+    assert_eq!(note.footnote.as_deref(), Some(words));
+    let drawn: Vec<&str> = note
+        .note_formulas
+        .iter()
+        .map(|f| &words[f.start as usize..f.end as usize])
+        .collect();
+    assert_eq!(drawn, ["x squared", "one half"]);
+}
+
+#[test]
+fn a_link_of_many_runs_sends_the_formulas_of_its_note_a_limited_number_of_times() {
+    let link = "<b>a</b><i>b</i>".repeat(1_000);
+    let sum = "<mi>x</mi><mo>+</mo>".repeat(130);
+    let (_dir, doc) = zip_book(&format!(
+        "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
+         <p>See <a epub:type=\"noteref\" href=\"#n1\">{link}</a>.</p>\
+         <aside epub:type=\"footnote\" id=\"n1\"><p>Because \
+         <math>{sum}<mn>1</mn></math>.</p></aside></body></html>"
+    ));
+    let chapter = doc.chapter(0).unwrap();
+    let links: Vec<_> = text_blocks(&chapter.blocks)
+        .into_iter()
+        .flat_map(runs)
+        .filter_map(|r| r.link.clone())
+        .collect();
+    assert_eq!(links.len(), 2_000);
+    assert_eq!(links[0].note_formulas.len(), 1);
+    assert!(links.iter().all(|l| l.footnote == links[0].footnote));
+    let sent = links.iter().flat_map(|l| &l.note_formulas);
+    let sent: usize = sent.map(|f| f.mathml.len()).sum();
+    assert!(sent <= 4 * 1024 * 1024, "{sent} bytes of MathML");
 }
 
 #[test]
