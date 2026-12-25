@@ -5,7 +5,10 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use ryn_api::calls::*;
-use ryn_api::{ApiError, BookId, ImageBlock, Level, LibraryId, RenderBlock, RenderChapter};
+use ryn_api::{
+    ApiError, BookId, ImageBlock, Inline, InlinePicture, Level, LibraryId, RenderBlock,
+    RenderChapter, StyledRun, TextBlock,
+};
 use ryn_client::Wired;
 use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
@@ -43,6 +46,18 @@ fn s40_0_serve(stream: TcpStream, images: Vec<PathBuf>) -> std::io::Result<()> {
                             ..ImageBlock::default()
                         })
                     })
+                    .chain(images.iter().map(|path| {
+                        RenderBlock::Text(TextBlock {
+                            inlines: vec![Inline::Text(StyledRun {
+                                picture: Some(Box::new(InlinePicture {
+                                    path: path.clone(),
+                                    ..InlinePicture::default()
+                                })),
+                                ..StyledRun::default()
+                            })],
+                            ..TextBlock::default()
+                        })
+                    }))
                     .collect();
                 let chapter = RenderChapter {
                     index,
@@ -106,18 +121,14 @@ fn sec_remote_chapter_image_never_keeps_a_local_path_of_the_server_choice() {
     let chapter = rx
         .recv_timeout(Duration::from_secs(10))
         .expect("reader_chapter returns within 10 s");
-    let Ok(chapter) = chapter else {
+    let Ok(mut chapter) = chapter else {
         return;
     };
     let outside: Vec<PathBuf> = chapter
-        .blocks
-        .iter()
-        .filter_map(|block| match block {
-            RenderBlock::Image(image) if !image.path.starts_with(&cache) => {
-                Some(image.path.clone())
-            }
-            _ => None,
-        })
+        .picture_paths_mut()
+        .into_iter()
+        .filter(|path| !path.starts_with(&cache))
+        .map(|path| path.clone())
         .collect();
     assert!(
         outside.is_empty(),

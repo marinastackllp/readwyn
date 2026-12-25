@@ -624,6 +624,7 @@ impl Element for PageCanvas {
                     math: None,
                     generated: false,
                     ruby: None,
+                    picture: None,
                 };
                 let _ = self.paint_fragment(
                     &marker_fragment,

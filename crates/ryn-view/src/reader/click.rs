@@ -2,6 +2,7 @@ use ryn_api::{LinkTarget, PlacedHighlight};
 
 use super::layout::Rect;
 use super::model::ReaderModel;
+use super::picture::LargePicture;
 use super::turn::Direction;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -12,6 +13,7 @@ pub struct ClickHits {
     /// `None` if the press is beside the text of its line.
     pub offset: Option<u32>,
     pub link: Option<LinkHit>,
+    pub picture: Option<LargePicture>,
     pub at: (f32, f32),
     pub area_width: f32,
     pub click_count: usize,
@@ -35,6 +37,7 @@ pub enum ClickTarget {
         at: Rect,
     },
     Link(LinkTarget),
+    Picture(LargePicture),
     Turn(Direction),
     Nothing,
 }
@@ -42,6 +45,9 @@ pub enum ClickTarget {
 impl ClickTarget {
     /// `origin` is the place of the text column of its page in the window.
     pub fn of_link(link: &super::links::PageLink, origin: (f32, f32)) -> ClickTarget {
+        if let Some(picture) = &link.large {
+            return ClickTarget::Picture(picture.clone());
+        }
         match (&link.target.footnote, link.rects.first()) {
             (Some(_), Some(rect)) => ClickTarget::Footnote {
                 link: link.target.clone(),
@@ -90,6 +96,11 @@ impl ReaderModel {
         }
         if hits.click_count > 1 {
             return ClickTarget::Nothing;
+        }
+        if self.place.turn.is_none()
+            && let Some(picture) = hits.picture
+        {
+            return ClickTarget::Picture(picture);
         }
         match self.side_click(x, hits.area_width) {
             Some(direction) => ClickTarget::Turn(direction),

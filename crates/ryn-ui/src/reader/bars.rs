@@ -396,7 +396,8 @@ impl ReaderView {
             && self.model.marks.popover.is_none()
             && self.popovers.footnote.is_none()
             && self.popovers.word_menu.is_none()
-            && self.popovers.voice_picker.is_none();
+            && self.popovers.voice_picker.is_none()
+            && self.popovers.picture.open.is_none();
         let add_menu = self.model.doc.file.as_ref().is_some_and(|f| f.menu);
         let top = keyboard || self.panels.panel.is_some() || self.model.find.is_some() || add_menu;
         let bottom = keyboard || self.popovers.go_to_page.is_some() || self.pointer.scrub.is_some();

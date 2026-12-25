@@ -208,6 +208,24 @@ pub struct StyledRun {
     /// styles, `2H<sub>2</sub>`). The reading is not in the canonical text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ruby: Option<String>,
+    /// A run with a picture has no text. Its `start` is the offset of the text after the picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Box<InlinePicture>>,
+}
+
+/// The sizes are in ems of the text of the run.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct InlinePicture {
+    pub path: PathBuf,
+    pub width: f32,
+    pub height: f32,
+    /// From the baseline up to the lower edge of the picture.
+    pub raise: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alt: Option<String>,
+    /// The book has a space on each side of the picture, but the canonical text has only the first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub space_after: bool,
 }
 
 /// A longer reading of a ruby base is cut.
@@ -477,6 +495,29 @@ pub struct RenderChapter {
     pub lang: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub formulas: Vec<Formula>,
+}
+
+impl RenderChapter {
+    pub fn picture_paths_mut(&mut self) -> Vec<&mut PathBuf> {
+        fn in_lines(block: &mut TextBlock) -> impl Iterator<Item = &mut PathBuf> {
+            block.inlines.iter_mut().filter_map(|inline| match inline {
+                Inline::Text(run) => Some(&mut run.picture.as_mut()?.path),
+                Inline::LineBreak => None,
+            })
+        }
+        let mut paths = Vec::new();
+        for block in &mut self.blocks {
+            match block {
+                RenderBlock::Text(text) => paths.extend(in_lines(text)),
+                RenderBlock::Image(image) => paths.push(&mut image.path),
+                RenderBlock::Table { rows, .. } => {
+                    paths.extend(rows.iter_mut().flatten().flatten().flat_map(in_lines));
+                }
+                RenderBlock::Rule { .. } => {}
+            }
+        }
+        paths
+    }
 }
 
 #[cfg(test)]

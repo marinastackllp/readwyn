@@ -78,6 +78,7 @@ fn nothing() -> ClickHits {
         character: None,
         offset: None,
         link: None,
+        picture: None,
         at: (500.0, 300.0),
         area_width: 1000.0,
         click_count: 1,
@@ -237,6 +238,7 @@ fn while_the_page_turns_only_a_side_click_counts() {
         note_mark: Some(placed("mark", 60, 70)),
         character: Some(15),
         link: link_hit(Some("The note."), Some(reference())),
+        picture: None,
         at: (900.0, 300.0),
         area_width: 1000.0,
         offset: None,
@@ -291,4 +293,33 @@ fn the_second_click_of_a_double_click_still_opens_a_highlight() {
         model.click_target(hits),
         ClickTarget::Highlight(placed("under", 10, 20))
     );
+}
+
+#[test]
+fn a_click_on_a_picture_that_opens_wins_over_a_turn_but_not_over_a_link() {
+    let mut model = model();
+    let picture = LargePicture {
+        path: "map.png".into(),
+        alt: None,
+        size: (1200.0, 900.0),
+    };
+    let hits = ClickHits {
+        picture: Some(picture.clone()),
+        at: (900.0, 300.0),
+        ..nothing()
+    };
+    let opens = ClickTarget::Picture(picture);
+    assert_eq!(model.click_target(hits.clone()), opens);
+    let linked = ClickHits {
+        link: link_hit(None, None),
+        ..hits.clone()
+    };
+    assert!(matches!(model.click_target(linked), ClickTarget::Link(_)));
+    let second = ClickHits {
+        click_count: 2,
+        ..hits.clone()
+    };
+    assert_eq!(model.click_target(second), ClickTarget::Nothing);
+    turning(&mut model);
+    assert_ne!(model.click_target(hits), opens);
 }

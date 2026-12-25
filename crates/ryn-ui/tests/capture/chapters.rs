@@ -229,6 +229,23 @@ fn japanese_chapter() -> RenderChapter {
     }
 }
 
+fn plan_of_the_board() -> RenderBlock {
+    let board = include_str!("../../../../design/quire/ReaderPicture.dc.html");
+    let start = board
+        .find("<svg viewBox=\"0 0 1200 900\"")
+        .expect("the plan");
+    let end = board[start..].find("</svg>").expect("its end") + start + "</svg>".len();
+    let path = std::env::temp_dir().join(format!("ryn-capture-plan-{}.svg", std::process::id()));
+    std::fs::write(&path, &board[start..end]).expect("the file of the plan");
+    RenderBlock::Image(ImageBlock {
+        path,
+        width: Some(1200),
+        height: Some(900),
+        alt: Some("Plan of the house on the hill".into()),
+        ..ImageBlock::default()
+    })
+}
+
 pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
     match screen {
         "reader-table" => return table_chapter(),
@@ -238,6 +255,9 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
         _ => {}
     }
     let mut blocks = Vec::new();
+    if screen.starts_with("reader-picture") {
+        blocks.push(plan_of_the_board());
+    }
     let mut offset = 0u32;
     let mut highlights = Vec::new();
     let mut paragraphs: Vec<String> = PARAGRAPHS.iter().map(|p| p.to_string()).collect();

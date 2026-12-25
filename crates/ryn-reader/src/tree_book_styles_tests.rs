@@ -1,4 +1,4 @@
-use ryn_api::{BlockPlace, CellPlace, Length, TextAlignment, TextTransform};
+use ryn_api::{BlockPlace, CellPlace, InlinePicture, Length, TextAlignment, TextTransform};
 
 use super::*;
 
@@ -547,7 +547,7 @@ fn borders_and_floats_reach_the_blocks() {
 fn the_text_after_a_picture_in_its_paragraph_goes_on_without_an_indent() {
     let blocks = blocks(
         "p { text-indent: 1.5em }",
-        "<p>where <img src=\"r.svg\" style=\"width: 1.7ex\"/> is a constant.</p><p>Next.</p>",
+        "<p>where <img src=\"r.svg\" style=\"width: 8em\"/> is a constant.</p><p>Next.</p>",
     );
     let texts = texts(&blocks);
     assert_eq!(texts.len(), 3);
@@ -2596,4 +2596,97 @@ fn small_capitals_inside_italics_stay_italic() {
         .map(|run| (run.style.italic, run.style.small_caps))
         .collect();
     assert_eq!(styles, vec![(true, false), (true, true)]);
+}
+
+fn marks(block: &TextBlock) -> Vec<(u32, InlinePicture)> {
+    let runs = runs(block).into_iter();
+    runs.filter_map(|run| Some((run.start, run.picture.as_deref()?.clone())))
+        .collect()
+}
+
+#[test]
+fn a_small_picture_in_a_sentence_stays_in_its_line() {
+    let css = "img.mark { height: 1.5em; vertical-align: -0.1em }";
+    let picture = |space_after: bool| InlinePicture {
+        path: PathBuf::from("cross.png"),
+        width: 2.0,
+        height: 1.5,
+        raise: -0.1,
+        alt: Some("a cross".to_owned()),
+        space_after,
+    };
+    let img = "<img class=\"mark\" src=\"cross.png\" alt=\"a cross\"/>";
+    let one = |body: String| {
+        let blocks = blocks(css, &body);
+        assert_eq!(blocks.len(), 1, "{blocks:?}");
+        let shown = texts(&blocks);
+        (text(shown[0]), marks(shown[0]))
+    };
+    assert_eq!(
+        one(format!("<p>his {img} mark.</p>")),
+        ("his mark.".to_owned(), vec![(4, picture(true))])
+    );
+    assert_eq!(
+        one(format!("<p>his{img} mark.</p>")),
+        ("his mark.".to_owned(), vec![(3, picture(false))])
+    );
+    assert_eq!(
+        one(format!("<p>his ({img}).</p>")),
+        ("his ().".to_owned(), vec![(5, picture(false))])
+    );
+}
+
+#[test]
+fn a_picture_that_is_tall_or_floats_or_is_a_block_or_has_no_text_before_it_is_a_block() {
+    let count = |img: &str| {
+        let body = format!("<p>One {img} two.</p>");
+        let blocks = blocks("", &body);
+        let pictures = blocks.iter().filter(|b| matches!(b, RenderBlock::Image(_)));
+        pictures.count()
+    };
+    assert_eq!(count("<img src=\"a.png\" style=\"height: 3em\"/>"), 0);
+    assert_eq!(count("<img src=\"a.png\" height=\"16\"/>"), 0);
+    assert_eq!(count("<img src=\"a.png\" style=\"height: 3.1em\"/>"), 1);
+    assert_eq!(count("<img src=\"a.png\"/>"), 1);
+    assert_eq!(count("<img src=\"a.png\" style=\"width: 5%\"/>"), 1);
+    assert_eq!(
+        count("<img src=\"a.png\" style=\"height: 1em; float: left\"/>"),
+        1
+    );
+    assert_eq!(
+        count("<img src=\"a.png\" style=\"height: 1em; display: block\"/>"),
+        1
+    );
+    let alone = blocks("", "<p><img src=\"a.png\" height=\"16\"/></p>");
+    assert!(matches!(alone[..], [RenderBlock::Image(_)]), "{alone:?}");
+}
+
+#[test]
+fn a_picture_in_a_line_has_the_place_that_the_book_gives_it() {
+    let raise = |align: &str| {
+        let blocks = blocks(
+            "",
+            &format!(
+                "<p>One <img src=\"a.png\" style=\"height: 1em; vertical-align: {align}\"/></p>"
+            ),
+        );
+        marks(texts(&blocks)[0])[0].1.raise
+    };
+    assert_eq!(raise("baseline"), 0.0);
+    assert_eq!(raise("4px"), 0.25);
+    assert_eq!(raise("middle"), -0.25);
+    assert!(raise("super") > 0.0);
+    assert!(raise("text-bottom") < 0.0);
+}
+
+#[test]
+fn a_small_picture_in_a_table_cell_shows_in_its_line() {
+    let blocks = blocks(
+        "",
+        "<table><tr><td>Sun <img src=\"sun.png\" height=\"16\"/></td></tr></table>",
+    );
+    let [RenderBlock::Table { rows, .. }] = &blocks[..] else {
+        panic!("a table: {blocks:?}");
+    };
+    assert_eq!(marks(&rows[0][0][0]).len(), 1);
 }

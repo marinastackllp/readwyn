@@ -989,6 +989,8 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
         | "reader-web-link"
         | "reader-footnote-focus"
         | "reader-footnote-end"
+        | "reader-picture"
+        | "reader-picture-zoom"
         | "reader-select"
         | "reader-highlight-deleted"
         | "reader-back-after-jump"
@@ -1127,7 +1129,8 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 r.toggle_contents(cx);
                             }
                             "reader-light" | "reader-link-focus" | "reader-web-link"
-                            | "reader-footnote-focus" | "reader-footnote-end" => r.set_settings(
+                            | "reader-footnote-focus" | "reader-footnote-end"
+                            | "reader-picture" => r.set_settings(
                                 ReaderSettings {
                                     page_theme: Some(PageTheme::Light),
                                     always_one_page: true,
@@ -1306,7 +1309,11 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
             }
             if matches!(
                 screen,
-                "reader-link-focus" | "reader-web-link" | "reader-footnote-focus"
+                "reader-link-focus"
+                    | "reader-web-link"
+                    | "reader-footnote-focus"
+                    | "reader-picture"
+                    | "reader-picture-zoom"
             ) {
                 let mut focused = false;
                 for _ in 0..100 {
@@ -1323,13 +1330,21 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                     }
                 }
                 assert!(focused, "the link is on the page");
-                if screen == "reader-footnote-focus" {
+                if screen == "reader-footnote-focus" || screen.starts_with("reader-picture") {
                     cx.background_executor()
                         .timer(Duration::from_millis(200))
                         .await;
                     window
                         .update(cx, |_, window, cx| {
-                            reader.update(cx, |r, cx| r.press_link(window, cx))
+                            reader.update(cx, |r, cx| {
+                                r.press_link(window, cx);
+                                if screen == "reader-picture-zoom" {
+                                    let picture = r.popovers.picture.open.as_mut();
+                                    let picture = picture.expect("the picture is open");
+                                    picture.set_area((1280., 748.));
+                                    picture.click((640., 374.));
+                                }
+                            })
                         })
                         .unwrap();
                 }

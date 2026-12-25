@@ -6,10 +6,12 @@ use std::sync::Arc;
 
 use ryn_api::math::layout::{GlyphStyle, MathBox, MathMeasure};
 use ryn_api::{
-    BlockBorder, BlockPlace, BlockRole, CellPlace, ImageBlock, Inline, Length, LinkTarget,
-    RenderBlock, RenderChapter, RunStyle, StyledRun, TableStyle, TextAlignment, TextBlock,
-    TextTransform, font_scale,
+    BlockBorder, BlockPlace, BlockRole, CellPlace, ImageBlock, Inline, InlinePicture, Length,
+    LinkTarget, RenderBlock, RenderChapter, RunStyle, StyledRun, TableStyle, TextAlignment,
+    TextBlock, TextTransform, font_scale,
 };
+
+use super::picture::LargePicture;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct FragmentFont {
@@ -334,6 +336,27 @@ pub struct Fragment {
     /// No character of the canonical text. Only [`Line::generated`] holds such fragments.
     pub generated: bool,
     pub ruby: Option<Arc<str>>,
+    /// Only between `tokens` and [`Page::add_line`], which puts it with the pictures of the page.
+    pub picture: Option<Arc<LinePicture>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinePicture {
+    path: PathBuf,
+    alt: Option<String>,
+    offset: u32,
+    height: f32,
+    raise: f32,
+}
+
+impl LinePicture {
+    fn scaled(&self, scale: f32) -> LinePicture {
+        LinePicture {
+            height: self.height * scale,
+            raise: self.raise * scale,
+            ..self.clone()
+        }
+    }
 }
 
 impl Fragment {
@@ -474,11 +497,18 @@ pub struct PlacedImage {
     pub offset: u32,
     pub alt: Option<String>,
     pub link: Option<Arc<LinkTarget>>,
+    pub in_line: bool,
+    /// In pixels of the file.
+    pub natural: Option<(u32, u32)>,
 }
 
 impl PlacedImage {
     pub fn is_decoration(&self) -> bool {
-        self.link.is_none() && self.alt.as_deref().is_some_and(|alt| alt.trim().is_empty())
+        self.link.is_none() && self.has_empty_alt() && self.large().is_none()
+    }
+
+    pub(super) fn has_empty_alt(&self) -> bool {
+        self.alt.as_deref().is_some_and(|alt| alt.trim().is_empty())
     }
 
     pub fn link_text(&self) -> String {
@@ -499,6 +529,29 @@ pub struct Page {
 }
 
 impl Page {
+    fn add_line(&mut self, mut line: Line) {
+        for fragment in line.generated.extract_if(.., |f| f.picture.is_some()) {
+            let Some(picture) = fragment.picture else {
+                continue;
+            };
+            self.images.push(PlacedImage {
+                path: picture.path.clone(),
+                rect: Rect {
+                    x: fragment.x,
+                    y: line.top + line.baseline - picture.raise - picture.height,
+                    width: fragment.width,
+                    height: picture.height,
+                },
+                offset: picture.offset,
+                alt: picture.alt.clone(),
+                link: fragment.link,
+                in_line: true,
+                natural: None,
+            });
+        }
+        self.lines.push(line);
+    }
+
     fn shows_text(&self, offset: u32) -> bool {
         let mut fragments = self.lines.iter().flat_map(|l| &l.fragments);
         (self.start..self.end).contains(&offset)
@@ -717,6 +770,7 @@ pub fn ruby_readings(
             math: None,
             generated: true,
             ruby: None,
+            picture: None,
         });
     }
     out
@@ -838,6 +892,36 @@ fn text_fragment(
         math: None,
         generated,
         ruby: None,
+        picture: None,
+    }
+}
+
+/// The chapter can come from another computer, so each size can be any number.
+fn picture_fragment(run: &StyledRun, picture: &InlinePicture, base: f32) -> Fragment {
+    let size = base * font_scale(run.style.scale);
+    let ems = |value: f32, most: f32| if value.is_finite() { value.clamp(-most, most) } else { 0.0 } * size;
+    Fragment {
+        text: String::new(),
+        start: run.start,
+        x: 0.0,
+        width: ems(picture.width, 1000.0).max(1.0),
+        size: base,
+        font: FragmentFont::default(),
+        shift: 0.0,
+        underline: false,
+        strikethrough: false,
+        overline: false,
+        link: run.link.clone(),
+        math: None,
+        generated: true,
+        ruby: None,
+        picture: Some(Arc::new(LinePicture {
+            path: picture.path.clone(),
+            alt: picture.alt.clone(),
+            offset: run.start,
+            height: ems(picture.height, 8.0).max(1.0),
+            raise: ems(picture.raise, 8.0),
+        })),
     }
 }
 
@@ -904,6 +988,7 @@ fn tokens(
                     math: Some(Arc::new(drawing)),
                     generated: false,
                     ruby: None,
+                    picture: None,
                 });
                 if notes.binary_search(&end).is_ok() {
                     word.push(Fragment {
@@ -921,6 +1006,7 @@ fn tokens(
                         math: None,
                         generated: false,
                         ruby: None,
+                        picture: None,
                     });
                 }
                 if let Some(text) = last.after.as_deref().filter(|t| !t.is_empty()) {
@@ -929,6 +1015,20 @@ fn tokens(
                 before = None;
                 continue;
             }
+        }
+        if let Inline::Text(run) = inline
+            && let Some(picture) = &run.picture
+        {
+            let generated = |text: &str| text_fragment(run, text, run.start, base, true, measure);
+            word.extend(run.before.as_deref().map(generated));
+            word.push(picture_fragment(run, picture, base));
+            word.extend(run.after.as_deref().map(generated));
+            if picture.space_after {
+                tokens.push(Token::Word(std::mem::take(&mut word)));
+                tokens.push(Token::Space(generated(" ").width));
+            }
+            before = None;
+            continue;
         }
         let run = match inline {
             Inline::LineBreak => {
@@ -1063,6 +1163,7 @@ fn tokens(
                     math: None,
                     generated: false,
                     ruby: None,
+                    picture: None,
                 });
             }
             piece.clear();
@@ -1111,6 +1212,7 @@ fn tokens(
                         math: None,
                         generated: false,
                         ruby: None,
+                        picture: None,
                     });
                 }
             }
@@ -1513,7 +1615,7 @@ fn layout_lines(
                 while let Some(mut fragment) = fragments.pop_front() {
                     let mut split_hyphen = None;
                     let mut split = false;
-                    if fragment.math.is_some()
+                    if (fragment.math.is_some() || fragment.picture.is_some())
                         && line.x + fragment.width > fits
                         && !line.fragments.is_empty()
                     {
@@ -1526,6 +1628,14 @@ fn layout_lines(
                     {
                         fragment.width = scaled.width;
                         fragment.math = Some(Arc::new(scaled));
+                    }
+                    let room = available - line.x;
+                    if let Some(picture) = &fragment.picture
+                        && fragment.width > room
+                        && room > 0.0
+                    {
+                        fragment.picture = Some(Arc::new(picture.scaled(room / fragment.width)));
+                        fragment.width = room;
                     }
                     let single = fragment.chars() == 1 && !line.fragments.is_empty();
                     if line.x + fragment.width > fits
@@ -1645,14 +1755,15 @@ fn layout_lines(
         if !config.scroll {
             build.scale_formulas_to(config.height, (baseline, height - baseline), gap);
         }
-        let (math_ascent, math_descent) = build.formula_extent();
-        if math_ascent > 0.0 && math_ascent + gap > baseline {
-            let grow = math_ascent + gap - baseline;
-            baseline += grow;
-            height += grow;
-        }
-        if math_descent > 0.0 && math_descent + gap > height - baseline {
-            height = baseline + math_descent + gap;
+        for (ascent, descent) in [build.formula_extent(), build.picture_extent()] {
+            if ascent > 0.0 && ascent + gap > baseline {
+                let grow = ascent + gap - baseline;
+                baseline += grow;
+                height += grow;
+            }
+            if descent > 0.0 && descent + gap > height - baseline {
+                height = baseline + descent + gap;
+            }
         }
         let used = build.x;
         let extra = (available - used).max(0.0);
@@ -1678,7 +1789,7 @@ fn layout_lines(
                 fragment
             })
             .collect();
-        fragments.retain(|f| !f.text.is_empty());
+        fragments.retain(|f| !f.text.is_empty() || f.picture.is_some());
         let hyphen = build.hyphen.map(|mut hyphen| {
             hyphen.x = fragments.last().map_or(hyphen.x, |f| f.x + f.width);
             hyphen
@@ -1736,6 +1847,15 @@ impl LineBuild {
             .filter_map(|(f, _)| f.math.as_ref())
             .fold((0.0f32, 0.0f32), |(a, d), m| {
                 (a.max(m.ascent), d.max(m.descent))
+            })
+    }
+
+    fn picture_extent(&self) -> (f32, f32) {
+        self.fragments
+            .iter()
+            .filter_map(|(f, _)| f.picture.as_ref())
+            .fold((0.0f32, 0.0f32), |(a, d), p| {
+                (a.max(p.raise + p.height), d.max(-p.raise))
             })
     }
 
@@ -1938,7 +2058,7 @@ impl Pager {
             self.room(line.height);
             line.top = self.y + dy;
             self.y += line.height;
-            self.page().lines.push(line);
+            self.page().add_line(line);
         }
     }
 }
@@ -2442,6 +2562,8 @@ fn place_block_with(
                 offset,
                 alt: image.alt.clone(),
                 link: image.link.clone(),
+                in_line: false,
+                natural: image.width.zip(image.height),
             });
             pager.y += height;
             pager.after = em * image.space_after.map_or(0.6, |s| s.clamp(0.0, 16.0));
@@ -2876,6 +2998,20 @@ fn cell_text_widths(
             let font = FragmentFont::of(&run.style);
             let size = base * font_scale(run.style.scale);
             let space = measure.width(" ", font, size);
+            if let Some(picture) = &run.picture {
+                let width = picture_fragment(run, picture, base).width;
+                let least = width.min(config.font_size * 4.0);
+                line += width;
+                part += least;
+                scaled_part += least;
+                narrowest = narrowest.max(least_indent + part);
+                scaled = scaled.max(least_indent + scaled_part);
+                if picture.space_after {
+                    line += space;
+                    part = 0.0;
+                    scaled_part = 0.0;
+                }
+            }
             let text = match (&run.before, &run.after) {
                 (None, None) => laid_text(run),
                 (before, after) => Cow::Owned(format!(
@@ -3279,7 +3415,7 @@ fn place_row(
         for mut line in here {
             bottom = bottom.max(line.top - from + line.height);
             line.top = top + pad + line.top - from;
-            pager.page().lines.push(line);
+            pager.page().add_line(line);
         }
         if rest.is_empty() {
             let end = top + (height - from).max(bottom + 2.0 * pad);
@@ -3583,6 +3719,11 @@ pub fn link_at(page: &Page, x: f32, y: f32) -> Option<&LinkTarget> {
     linked_fragment_at(page, x, y)
         .and_then(|(_, f)| f.link.as_deref())
         .or_else(|| linked_image_at(page, x, y)?.link.as_deref())
+}
+
+pub fn large_picture_at(page: &Page, x: f32, y: f32) -> Option<LargePicture> {
+    let mut images = page.images.iter().filter(|i| i.rect.contains(x, y));
+    images.find_map(PlacedImage::large)
 }
 
 fn linked_image_at(page: &Page, x: f32, y: f32) -> Option<&PlacedImage> {

@@ -1,5 +1,5 @@
 use super::*;
-use ryn_api::{ImageBlock, RunStyle, StyledRun};
+use ryn_api::{ImageBlock, InlinePicture, RunStyle};
 
 fn run(text: &str, bold: bool, italic: bool) -> Inline {
     Inline::Text(StyledRun {
@@ -10,12 +10,7 @@ fn run(text: &str, bold: bool, italic: bool) -> Inline {
             italic,
             ..RunStyle::default()
         },
-        link: None,
-        lang: None,
-        formula: None,
-        before: None,
-        after: None,
-        ruby: None,
+        ..StyledRun::default()
     })
 }
 
@@ -102,6 +97,36 @@ fn an_empty_block_and_an_image_without_text_leave_nothing() {
         block(BlockRole::Paragraph, vec![run("Text", false, false)]),
     ]);
     assert_eq!(chapter_text(&chapter, Style::Markdown), "Text");
+}
+
+#[test]
+fn a_picture_in_a_line_gives_its_text_in_the_line() {
+    let sign = |alt: &str| {
+        Inline::Text(StyledRun {
+            picture: Some(Box::new(InlinePicture {
+                alt: Some(alt.to_owned()),
+                space_after: true,
+                ..InlinePicture::default()
+            })),
+            ..StyledRun::default()
+        })
+    };
+    let line = vec![
+        run("Queequeg. his ", false, false),
+        sign("cross"),
+        run("mark", false, false),
+        sign(""),
+        run(".", false, false),
+    ];
+    let chapter = of(vec![block(BlockRole::Paragraph, line)]);
+    assert_eq!(
+        chapter_text(&chapter, Style::Markdown),
+        "Queequeg. his ![cross]() mark."
+    );
+    assert_eq!(
+        chapter_text(&chapter, Style::Plain),
+        "Queequeg. his [cross] mark."
+    );
 }
 
 #[test]

@@ -44,6 +44,7 @@ fn line(start: u32, top: f32, height: f32) -> Line {
             math: None,
             generated: false,
             ruby: None,
+            picture: None,
         }],
         marker: None,
         hyphen: None,

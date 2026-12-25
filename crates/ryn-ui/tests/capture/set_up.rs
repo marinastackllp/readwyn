@@ -333,6 +333,8 @@ pub(crate) fn set_up_screen(
         | "reader-web-link"
         | "reader-footnote-focus"
         | "reader-footnote-end"
+        | "reader-picture"
+        | "reader-picture-zoom"
         | "reader-select"
         | "reader-highlight-deleted"
         | "reader-back-after-jump"

@@ -355,7 +355,11 @@ impl ReaderView {
             return true;
         }
         // Without `focus_pages`: the window gives the focus back to the control that opened them.
-        if self.close_footnote() || self.close_menus() || self.close_go_to_page() {
+        if self.close_picture()
+            || self.close_footnote()
+            || self.close_menus()
+            || self.close_go_to_page()
+        {
             cx.notify();
             return true;
         }
@@ -391,6 +395,7 @@ impl ReaderView {
         }
         self.popovers.footnote = None;
         self.popovers.voice_picker = None;
+        self.close_picture();
         self.panels.panel = None;
         self.take_lookup(cx);
         self.popovers.word_menu = None;

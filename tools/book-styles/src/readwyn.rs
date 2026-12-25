@@ -373,16 +373,13 @@ pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
 
 /// The window draws an SVG picture with GPUI, but the painter of the snapshot does not.
 fn svg_pictures_as_png(chapter: &mut RenderChapter) {
-    for block in &mut chapter.blocks {
-        let RenderBlock::Image(image) = block else {
-            continue;
-        };
-        if image.path.extension().is_none_or(|e| e != "svg") {
+    for path in chapter.picture_paths_mut() {
+        if path.extension().is_none_or(|e| e != "svg") {
             continue;
         }
-        let png = image.path.with_extension("svg.png");
+        let png = path.with_extension("svg.png");
         if !png.is_file() {
-            let Ok(bytes) = fs::read(&image.path) else {
+            let Ok(bytes) = fs::read(&*path) else {
                 continue;
             };
             let Ok(picture) = ryn_formats::svg::svg_to_png(&bytes) else {
@@ -392,7 +389,7 @@ fn svg_pictures_as_png(chapter: &mut RenderChapter) {
                 continue;
             }
         }
-        image.path = png;
+        *path = png;
     }
 }
 

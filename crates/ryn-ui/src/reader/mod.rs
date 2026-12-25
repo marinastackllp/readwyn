@@ -36,6 +36,7 @@ pub(crate) mod open;
 mod pages;
 mod paint;
 mod pause;
+pub mod picture;
 mod place;
 mod pointer;
 pub mod popover;
@@ -204,6 +205,7 @@ pub fn bindings() -> Vec<KeyBinding> {
     ]
     .into_iter()
     .flatten()
+    .chain(picture::bindings())
     .collect::<Vec<_>>()
 }
 
@@ -471,6 +473,7 @@ impl ReaderView {
                 listen_menu: None,
                 voice_picker: None,
                 go_to_page: None,
+                picture: picture::PictureUi::default(),
             },
             note: ReaderNote {
                 focus_note: false,
@@ -836,6 +839,7 @@ impl Render for ReaderView {
             .children(lookup)
             .children(word_menu)
             .children(self.render_voice_picker(cx))
+            .children(self.render_picture(window, cx))
             .children(self.render_notice(window, cx))
             .children(
                 self.full_screen

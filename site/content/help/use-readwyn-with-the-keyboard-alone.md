@@ -43,6 +43,7 @@ You can do everything in Readwyn without a mouse. Tab reaches every control at a
 
 - The links of the page are Tab stops after the buttons of the top bar. Return follows a link.
 - A footnote opens in a box under its mark, with the focus on the note. Esc takes the focus back to its link.
+- A picture that the page shows smaller than it is is a Tab stop too. Return opens it in the whole window, the arrow keys move it, and Esc goes back to the page.
 - The page number at the foot of the page, for example "p. 196 of 880", is a Tab stop: Return on it opens "Go to page".
 - After you highlight a passage, the arrow keys choose the colour of the highlight.
 

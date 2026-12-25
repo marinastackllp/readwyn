@@ -130,6 +130,7 @@ impl ReaderView {
             ClickTarget::Footnote { link, label, at } => {
                 self.open_footnote(&link, label, Some(at), cx);
             }
+            ClickTarget::Picture(picture) => self.open_picture(picture, cx),
             ClickTarget::Link(link) => {
                 self.note.focus_pages = link.web.is_none();
                 self.follow_link(&link, cx);

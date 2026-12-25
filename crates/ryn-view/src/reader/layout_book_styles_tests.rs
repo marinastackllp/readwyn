@@ -1,7 +1,8 @@
 use super::tests::{FakeMeasure, paragraph};
 use super::*;
 use ryn_api::{
-    BlockPlace, CellPlace, ImageBlock, Length, RunStyle, StyledRun, TextAlignment, TextTransform,
+    BlockPlace, CellPlace, ImageBlock, InlinePicture, Length, RunStyle, StyledRun, TextAlignment,
+    TextTransform,
 };
 
 fn config() -> LayoutConfig {
@@ -1957,4 +1958,144 @@ fn a_short_line_of_verse_starts_where_a_long_one_starts() {
     assert_eq!(starts("Go!"), 20.0);
     assert_eq!(starts("I"), 20.0);
     assert_eq!(starts("A longer one"), 20.0);
+}
+
+fn mark(start: u32, width: f32, height: f32) -> Inline {
+    Inline::Text(StyledRun {
+        start,
+        style: plain(),
+        picture: Some(Box::new(InlinePicture {
+            path: "mark.png".into(),
+            width,
+            height,
+            space_after: true,
+            ..InlinePicture::default()
+        })),
+        ..StyledRun::default()
+    })
+}
+
+fn signed(before: &str, picture: Inline, after: &str) -> TextBlock {
+    let mut block = paragraph(before, 0);
+    let start = before.chars().count() as u32;
+    block.inlines.push(picture);
+    block.inlines.push(styled(after, start, plain()));
+    block
+}
+
+fn rects(page: &Page) -> Vec<(f32, f32, f32, f32)> {
+    let images = page.images.iter();
+    images
+        .map(|i| (i.rect.x, i.rect.y, i.rect.width, i.rect.height))
+        .collect()
+}
+
+#[test]
+fn a_picture_in_a_sentence_stands_between_its_words() {
+    let block = signed("his ", mark(4, 2.0, 1.0), "mark.");
+    let layout = paginate(
+        &chapter(vec![RenderBlock::Text(block)]),
+        &config(),
+        &FakeMeasure,
+    );
+    let page = &layout.pages[0];
+    assert_eq!(page.lines.len(), 1);
+    let line = &page.lines[0];
+    let words: Vec<(&str, f32)> = line
+        .fragments
+        .iter()
+        .map(|f| (f.text.as_str(), f.x))
+        .collect();
+    assert_eq!(words, vec![("his", 0.0), ("mark.", 45.0)]);
+    assert_eq!(
+        rects(page),
+        vec![(20.0, line.top + line.baseline - 10.0, 20.0, 10.0)]
+    );
+    assert!(page.images[0].in_line);
+}
+
+#[test]
+fn a_tall_picture_makes_its_line_higher_and_covers_no_other_line() {
+    let block = signed("aaaa aaaa ", mark(10, 2.0, 3.0), "bbbb bbbb bbbb bbbb");
+    let layout = paginate(
+        &chapter(vec![RenderBlock::Text(block)]),
+        &config(),
+        &FakeMeasure,
+    );
+    let page = &layout.pages[0];
+    let (_, y, _, height) = rects(page)[0];
+    assert_eq!(height, 30.0);
+    assert!(y > page.lines[0].top);
+    assert!(y + height <= page.lines[1].top);
+}
+
+#[test]
+fn a_picture_with_no_room_goes_to_the_next_line_and_a_wide_one_gets_smaller() {
+    let at = |width: f32| {
+        let block = signed("aaaa aaaa aaaa ", mark(15, width, 1.0), "b");
+        let layout = paginate(
+            &chapter(vec![RenderBlock::Text(block)]),
+            &config(),
+            &FakeMeasure,
+        );
+        let (x, y, width, height) = rects(&layout.pages[0])[0];
+        assert!(y > layout.pages[0].lines[1].top);
+        (x, width, height)
+    };
+    assert_eq!(at(4.0), (0.0, 40.0, 10.0));
+    assert_eq!(at(20.0), (0.0, 100.0, 5.0));
+}
+
+#[test]
+fn a_picture_goes_to_the_page_of_its_line() {
+    let small = LayoutConfig {
+        height: 16.0,
+        ..config()
+    };
+    let block = signed("aaaaaaaaaaaaaaa ", mark(16, 6.0, 1.0), "b");
+    let layout = paginate(
+        &chapter(vec![RenderBlock::Text(block)]),
+        &small,
+        &FakeMeasure,
+    );
+    let images: Vec<usize> = layout.pages.iter().map(|p| p.images.len()).collect();
+    assert_eq!(images, vec![0, 1]);
+}
+
+#[test]
+fn a_picture_in_a_table_cell_takes_room_in_its_column() {
+    let block = signed("Sun ", mark(4, 2.0, 1.0), "x");
+    assert_eq!(
+        cell_text_widths(std::slice::from_ref(&block), &config(), &FakeMeasure),
+        (20.0, 50.0)
+    );
+    let layout = paginate(
+        &chapter(vec![RenderBlock::Table {
+            rows: vec![vec![vec![paragraph("Day", 10)], vec![block]]],
+            headers: Vec::new(),
+            style: ryn_api::TableStyle::default(),
+        }]),
+        &config(),
+        &FakeMeasure,
+    );
+    let page = &layout.pages[0];
+    let sun = page.lines.iter().find(|l| l.fragments[0].text == "Sun");
+    let sun = &sun.expect("the line of the picture").fragments[0];
+    assert_eq!(rects(page)[0].0, sun.x + sun.width + 5.0);
+}
+
+#[test]
+fn a_picture_from_another_mac_with_no_real_size_stays_on_the_page() {
+    for size in [f32::INFINITY, f32::NAN, -1.0, f32::MAX] {
+        let block = signed("his ", mark(4, size, size), "mark.");
+        let layout = paginate(
+            &chapter(vec![RenderBlock::Text(block)]),
+            &config(),
+            &FakeMeasure,
+        );
+        for (x, y, width, height) in layout.pages.iter().flat_map(|p| rects(p)) {
+            assert!(x >= 0.0 && x + width <= 100.5, "{size}: {x} {width}");
+            assert!(y >= 0.0 && height.is_finite(), "{size}: {y} {height}");
+        }
+    }
 }

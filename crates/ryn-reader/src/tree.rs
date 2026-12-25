@@ -7,16 +7,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ryn_api::{
-    BlockBorder, BlockPlace, BlockRole, CellPlace, Formula, ImageBlock, Inline, Length, LinkTarget,
-    ListPlace, MAX_LETTER_SPACE, MAX_RUBY_CHARS, PictureEnd, RenderBlock, RunStyle, StyledRun,
-    TableStyle, TextAlignment, TextBlock, font_scale,
+    BlockBorder, BlockPlace, BlockRole, CellPlace, Formula, ImageBlock, Inline, InlinePicture,
+    Length, LinkTarget, ListPlace, MAX_LETTER_SPACE, MAX_RUBY_CHARS, PictureEnd, RenderBlock,
+    RunStyle, StyledRun, TableStyle, TextAlignment, TextBlock, font_scale,
 };
 use ryn_formats::{NoteText, WalkEvent, walk};
 use ryn_parse::escape;
 
 use crate::css::{
-    Declarations, Display, ListStyle, ParsedSheets, Styles, Stylesheet, WhiteSpace, media_holds,
-    parse_declarations,
+    Declarations, Display, LinePlace, ListStyle, ParsedSheets, Styles, Stylesheet, WhiteSpace,
+    media_holds, parse_declarations,
 };
 use crate::selector::Ancestry;
 
@@ -95,6 +95,9 @@ const MAX_DEPTH: usize = 1_000;
 /// A block in deeper lists keeps the outer ones, so that it stays in the item that a screen reader
 /// has open. Each block holds its places: without a limit, their sum grows with blocks × depth.
 const MAX_LIST_PLACES: usize = 16;
+
+/// In ems. A taller picture after the text of a paragraph is a plate and not a sign.
+const MAX_INLINE_PICTURE: f32 = 3.0;
 
 #[derive(Debug, Clone)]
 struct List {
@@ -196,6 +199,7 @@ struct RunBuild {
     before: Option<String>,
     after: Option<String>,
     ruby: Option<String>,
+    picture: Option<Box<InlinePicture>>,
 }
 
 #[derive(Default)]
@@ -477,6 +481,12 @@ fn attribute<'a>(attrs: &'a [(&str, String)], name: &str) -> Option<&'a str> {
         .filter(|v| !v.is_empty())
 }
 
+/// An empty `alt` stays: it marks a decoration.
+fn alt_of(attrs: &[(&str, String)]) -> Option<String> {
+    let alt = attrs.iter().find(|(n, _)| n.eq_ignore_ascii_case("alt"));
+    alt.map(|(_, v)| v.trim().to_owned())
+}
+
 fn write_start(source: &mut String, name: &str, attrs: &[(&str, String)]) {
     source.push('<');
     source.push_str(name);
@@ -586,6 +596,7 @@ impl<'a> Builder<'a> {
                 before: None,
                 after: None,
                 ruby: None,
+                picture: None,
             }));
             self.flush();
         }
@@ -1382,6 +1393,7 @@ impl<'a> Builder<'a> {
             before: Some(text),
             after: None,
             ruby: None,
+            picture: None,
         }));
     }
 
@@ -1592,6 +1604,94 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// `None`: the picture is a block of its own.
+    fn inline_picture(
+        &self,
+        info: &ImageInfo,
+        attrs: &[(&str, String)],
+        style: &Declarations,
+    ) -> Option<InlinePicture> {
+        let after_text = self.current.as_ref().is_some_and(|block| {
+            let mut runs = block.runs.iter().flatten();
+            runs.any(|run| run.chars > 0)
+        });
+        let in_line = after_text
+            && style.float.flatten().is_none()
+            && !matches!(style.display, Some(Display::Block | Display::None));
+        if !in_line {
+            return None;
+        }
+        let top = self.top();
+        let block = self.stack.get(top.block_at).unwrap_or(top);
+        let px = 1.0 / (16.0 * block.scale * font_scale(top.run.scale));
+        let size = |length: Option<Length>, name: &str| match length {
+            Some(Length::Em(em)) => Some(em),
+            Some(Length::Percent(_)) => None,
+            None => attribute(attrs, name)
+                .and_then(|v| v.trim_end_matches("px").parse::<f32>().ok())
+                .map(|v| v * px),
+        };
+        let own = match (info.width, info.height) {
+            (Some(w), Some(h)) if w > 0 && h > 0 => Some((w as f32, h as f32)),
+            _ => None,
+        };
+        let (mut width, mut height) =
+            match (size(style.width, "width"), size(style.height, "height")) {
+                (Some(width), Some(height)) => (width, height),
+                (Some(width), None) => own.map(|(w, h)| (width, width * h / w))?,
+                (None, Some(height)) => own.map(|(w, h)| (height * w / h, height))?,
+                (None, None) if matches!(style.width, Some(Length::Percent(_))) => return None,
+                (None, None) => own.map(|(w, h)| (w * px, h * px))?,
+            };
+        if let Some(Length::Em(most)) = style.max_width
+            && width > most
+        {
+            height *= most / width;
+            width = most;
+        }
+        if !(width > 0.0 && width.is_finite() && height > 0.0 && height <= MAX_INLINE_PICTURE) {
+            return None;
+        }
+        let raise = match style.line_place {
+            Some(LinePlace::Raised(em)) => em,
+            Some(LinePlace::Top) => 0.8 - height,
+            Some(LinePlace::Middle) => 0.25 - height / 2.0,
+            Some(LinePlace::Bottom) => -0.2,
+            None => match (top.run.superscript, top.run.subscript) {
+                (true, _) => 0.4,
+                (_, true) => -0.2,
+                _ => 0.0,
+            },
+        };
+        Some(InlinePicture {
+            path: info.path.clone(),
+            width,
+            height,
+            raise: raise.clamp(-MAX_INLINE_PICTURE, MAX_INLINE_PICTURE),
+            alt: alt_of(attrs),
+            space_after: false,
+        })
+    }
+
+    fn push_picture(&mut self, picture: InlinePicture, position: usize) {
+        if let Some((space, ink)) = self.pending_space.take() {
+            self.push_char(' ', space, ink, None);
+        }
+        let ink = self.ink();
+        let start = self.text_end().map_or(position, |end| end.max(position));
+        self.start_line().runs.push(Some(RunBuild {
+            text: String::new(),
+            start,
+            chars: 0,
+            ink,
+            frame: UNKNOWN_FRAME,
+            before: None,
+            after: None,
+            ruby: None,
+            picture: Some(Box::new(picture)),
+        }));
+    }
+
     fn open_special(
         &mut self,
         name: &str,
@@ -1605,6 +1705,13 @@ impl<'a> Builder<'a> {
                     .or_else(|| attribute(attrs, "xlink:href"))
                     .or_else(|| attribute(attrs, "href"));
                 if let Some(info) = src.and_then(|s| (self.resolver.image)(s)) {
+                    if name == "img"
+                        && let Some(picture) = self.inline_picture(&info, attrs, style)
+                    {
+                        self.show_generated(position);
+                        self.push_picture(picture, position);
+                        return;
+                    }
                     let sized = self.image_style(attrs, style);
                     self.show_generated(position);
                     if self
@@ -1632,11 +1739,7 @@ impl<'a> Builder<'a> {
                         path: info.path,
                         width: info.width,
                         height: info.height,
-                        // An empty `alt` stays: it marks a decoration.
-                        alt: attrs
-                            .iter()
-                            .find(|(n, _)| n.eq_ignore_ascii_case("alt"))
-                            .map(|(_, v)| v.trim().to_owned()),
+                        alt: alt_of(attrs),
                         offset: position as u32,
                         after_text,
                         space_before: Some(before).filter(|b| *b > 0.0),
@@ -1932,6 +2035,7 @@ impl<'a> Builder<'a> {
                     before: None,
                     after: None,
                     ruby: None,
+                    picture: None,
                 }));
                 self.flush();
             }
@@ -2150,6 +2254,7 @@ impl<'a> Builder<'a> {
             && run.ink == ink
             && run.after.is_none()
             && run.ruby.is_none()
+            && run.picture.is_none()
             && run.start + run.chars == position
         {
             run.text.push(c);
@@ -2165,6 +2270,7 @@ impl<'a> Builder<'a> {
             before,
             after: None,
             ruby: None,
+            picture: None,
         }));
     }
 
@@ -2269,6 +2375,11 @@ impl<'a> Builder<'a> {
                     let before = self.pending_generated.take().map(|g| g.text);
                     self.push_char(c, position, ink, before);
                 }
+            } else if let Some(Some(run)) = self.current.as_mut().and_then(|b| b.runs.last_mut())
+                && let Some(picture) = &mut run.picture
+                && position < run.start
+            {
+                picture.space_after = true;
             } else if has_text && self.pending_space.is_none() {
                 self.pending_space = Some((position, self.ink()));
             }
@@ -2386,6 +2497,7 @@ impl<'a> Builder<'a> {
                 before: None,
                 after: run.after.take(),
                 ruby: None,
+                picture: None,
             };
             run.text.truncate(split);
             run.chars = head;
@@ -2413,7 +2525,11 @@ impl<'a> Builder<'a> {
         let Some(Some(run)) = block.runs.last_mut() else {
             return false;
         };
-        if run.after.is_some() || run.ruby.is_some() || run.start + run.chars != position {
+        if run.after.is_some()
+            || run.ruby.is_some()
+            || run.picture.is_some()
+            || run.start + run.chars != position
+        {
             return false;
         }
         if run.frame != top.ink_id {
@@ -2509,6 +2625,7 @@ impl<'a> Builder<'a> {
                         before: run.before,
                         after: run.after,
                         ruby: run.ruby,
+                        picture: run.picture,
                     }),
                 })
                 .collect();
