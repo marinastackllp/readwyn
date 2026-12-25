@@ -1131,14 +1131,14 @@ impl ReaderView {
             .on_action(cx.listener(|view, _: &PreviousPageByArrow, _, cx| {
                 view.arrow_turn(Direction::Backward, cx)
             }))
-            .on_action(cx.listener(|view, _: &crate::menus::TextBigger, _, cx| {
-                view.step_text_size(false, cx)
-            }))
-            .on_action(cx.listener(|view, _: &crate::menus::TextSmaller, _, cx| {
-                view.step_text_size(true, cx)
-            }))
             .on_action(
-                cx.listener(|view, _: &crate::menus::TextDefaultSize, _, cx| {
+                cx.listener(|view, _: &crate::menus::ZoomIn, _, cx| view.step_text_size(false, cx)),
+            )
+            .on_action(
+                cx.listener(|view, _: &crate::menus::ZoomOut, _, cx| view.step_text_size(true, cx)),
+            )
+            .on_action(
+                cx.listener(|view, _: &crate::menus::DefaultSize, _, cx| {
                     view.default_text_size(cx)
                 }),
             )

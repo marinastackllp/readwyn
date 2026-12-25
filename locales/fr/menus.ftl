@@ -2,9 +2,9 @@ menus-larger-text = Texte plus grand
 menus-larger-text-up = Plus grand
 menus-larger-text-down = Plus petit
 
-menus-bigger-text-in-books = Texte des livres plus grand
-menus-smaller-text-in-books = Texte des livres plus petit
-menus-default-text-size-in-books = Taille par défaut du texte des livres
+menus-zoom-in = Zoom avant
+menus-zoom-out = Zoom arrière
+menus-default-size = Taille par défaut
 menus-full-screen = Plein écran
 menus-enter-the-library = Entrer dans la bibliothèque 3D
 menus-about-app = À propos de { -brand-name }

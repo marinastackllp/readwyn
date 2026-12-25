@@ -2,9 +2,9 @@ menus-larger-text = பெரிய உரை
 menus-larger-text-up = பெரியது
 menus-larger-text-down = சிறியது
 
-menus-bigger-text-in-books = புத்தகங்களில் உரையைப் பெரிதாக்கு
-menus-smaller-text-in-books = புத்தகங்களில் உரையைச் சிறிதாக்கு
-menus-default-text-size-in-books = புத்தகங்களில் இயல்புநிலை உரை அளவு
+menus-zoom-in = பெரிதாக்கு
+menus-zoom-out = சிறிதாக்கு
+menus-default-size = இயல்புநிலை அளவு
 menus-full-screen = முழுத்திரை
 menus-enter-the-library = 3D நூலகத்துக்குள் நுழை
 menus-about-app = { -brand-name } பற்றி

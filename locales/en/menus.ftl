@@ -10,9 +10,12 @@ menus-larger-text-down = Smaller
 
 # The menus of the menu bar: "menus-menu-*" names a menu, the other messages name its items,
 # in the order of the menu bar.
-menus-bigger-text-in-books = Bigger Text in Books
-menus-smaller-text-in-books = Smaller Text in Books
-menus-default-text-size-in-books = Default Text Size in Books
+
+# View › Zoom In, Zoom Out, and Default Size (⌘+, ⌘−, ⌘0): the size of the text in a book, and
+# the zoom of the page in a comic. "Zoom" of the menu Window is another command.
+menus-zoom-in = Zoom In
+menus-zoom-out = Zoom Out
+menus-default-size = Default Size
 # View › Full Screen on Linux and Windows (F11): the window fills the screen, and a book hides
 # its bars. macOS has the command of the system.
 menus-full-screen = Full Screen
