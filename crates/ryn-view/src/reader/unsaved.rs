@@ -249,7 +249,11 @@ impl UnsavedNotes {
         let mut notes = self.notes.lock();
         for note in nowhere {
             // A quit ends the window two times, and the second end tries again.
-            notes.keep(self.page, note, Some(String::new()));
+            let page = match note.highlight {
+                Some(_) => self.page,
+                None => Page::Book,
+            };
+            notes.keep(page, note, Some(String::new()));
         }
     }
 

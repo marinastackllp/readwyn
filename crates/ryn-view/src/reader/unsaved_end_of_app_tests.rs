@@ -1,4 +1,4 @@
-use ryn_api::{BookId, HighlightChange, LibraryId, PartialBackend};
+use ryn_api::{BookId, HighlightChange, LibraryId, PartialBackend, ReviewStep};
 
 use super::*;
 use crate::book::ReviewDraft;
@@ -127,5 +127,27 @@ fn a_text_after_a_save_whose_reply_did_not_come_yet_replaces_that_save() {
         assert_eq!(waiting[0].text.as_deref(), Some("one and two"));
         let step = waiting[0].review_step(Some("one"));
         assert_eq!(step, ryn_api::ReviewStep::Store, "leaves: {leaves}");
+    }
+}
+
+#[test]
+fn a_review_typed_after_a_quit_that_stored_nothing_replaces_the_one_before() {
+    struct Nowhere;
+    impl PartialBackend for Nowhere {
+        fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+            notes.to_vec()
+        }
+    }
+    let unsaved = UnsavedNotes::default();
+    let review = |text: &str| ReviewSave::new(target(), Some("Old".into()), text.into());
+    unsaved.review(review("older"));
+    let waiting = unsaved.stop_at_end(&Takes);
+    unsaved.store_at_end(&Nowhere, &waiting);
+    unsaved.review(review("newer"));
+    let waiting = unsaved.stop_at_end(&Takes);
+    let texts: Vec<_> = waiting.iter().map(|note| note.text.as_deref()).collect();
+    assert_eq!(texts, [Some("newer")]);
+    for stored in ["Old", "older"] {
+        assert_eq!(waiting[0].review_step(Some(stored)), ReviewStep::Store);
     }
 }
