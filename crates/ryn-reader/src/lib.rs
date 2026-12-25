@@ -36,6 +36,9 @@ const BOOKMARK_TEXT: usize = 200;
 /// largest real book of `corpus/` are about 17 MB.
 const MAX_CHAPTER_IMAGE_BYTES: u64 = 1024 * 1024 * 1024;
 
+/// The conversion of the SVG images of a chapter takes 30 seconds at most, and one image more.
+const IMAGE_BYTES_FOR_A_MILLISECOND: u64 = MAX_CHAPTER_IMAGE_BYTES / 30_000;
+
 /// After this many decompressed bytes, the further sheets of the chapter are not read. The largest
 /// real sheet of `corpus/` is about 16 KB.
 const MAX_CHAPTER_CSS_BYTES: u64 = 512 * 1024 * 1024;
@@ -362,6 +365,7 @@ impl ReaderDoc {
             self.images.borrow_mut().insert(path, None);
             return None;
         };
+        let start = std::time::Instant::now();
         // The window decodes each file of the image folder, so an image that it must not decode
         // does not go there.
         let drawable = (bytes.len() <= MAX_IMAGE_SIZE
@@ -370,6 +374,11 @@ impl ReaderDoc {
             && ryn_formats::raster::book_image_shows(&path, &bytes))
         .then(|| image::drawable(&path, &bytes))
         .flatten();
+        if ryn_formats::raster::format_of(&bytes).is_none() {
+            let milliseconds = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let cost = milliseconds.saturating_mul(IMAGE_BYTES_FOR_A_MILLISECOND);
+            budget.set(budget.get().saturating_sub(cost));
+        }
         let drawn = match drawable {
             None => None,
             // The window inflates the colour profile of a PNG and keeps each of its text chunks.

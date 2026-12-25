@@ -15,6 +15,7 @@ use ryn_device::plan::{self, Change, Progress, ReadState, Reading, Side};
 use ryn_device::{DeviceAnnotation, DeviceBook};
 use ryn_formats::BookText;
 use ryn_kobo::KoboDevice;
+use ryn_kobo::schema::Part;
 use ryn_kobo::write::{BookChange, BookmarkChange, DeviceWrite, NewBookmark, NoteChange};
 use ryn_parse::clean::{clean_lines, clean_text, clean_value};
 use ryn_store::{AnnotationCapture, DeviceTime, Event, Store};
@@ -580,7 +581,8 @@ struct DeviceState {
     collections_new: bool,
     fixed_collections: HashSet<String>,
     notes: Vec<String>,
-    write_notes: Vec<String>,
+    unread_parts: Vec<Part>,
+    unwritten_parts: Vec<Part>,
     unread_highlights: bool,
     unread_books: HashSet<String>,
     /// The plan deletes none of the highlights of these books: one of them can be of another book.
@@ -609,30 +611,18 @@ impl DeviceState {
             }
             by_book
         });
-        let mut notes: Vec<String> = left_out
-            .unread
-            .iter()
-            .map(|part| left_out_note(*part, true).to_owned())
-            .collect();
-        let write_notes = left_out
-            .unwritten
-            .iter()
-            .map(|part| left_out_note(*part, false).to_owned())
-            .collect();
+        let unread_highlights = left_out.unread.contains(&Part::Highlights);
+        let mut unread_parts = left_out.unread;
         let words = match device.read_words() {
             Ok(words) => words,
             Err(e) if e.fault().is_some() => return Err(device_error(e)),
             Err(_) => {
-                let note = text!("core-sync-words-left-out");
-                if !notes.iter().any(|n| n == note) {
-                    notes.push(note.to_owned());
+                if !unread_parts.contains(&Part::Words) {
+                    unread_parts.push(Part::Words);
                 }
                 None
             }
         };
-        let unread_highlights = left_out
-            .unread
-            .contains(&ryn_kobo::schema::Part::Highlights);
         let books = device.read_books().map_err(device_error)?;
         let over_limit: HashMap<String, String> = device
             .highlights_over_limit()
@@ -654,8 +644,9 @@ impl DeviceState {
             collections,
             collections_new: false,
             fixed_collections: HashSet::new(),
-            notes,
-            write_notes,
+            notes: Vec::new(),
+            unread_parts,
+            unwritten_parts: left_out.unwritten,
             unread_highlights,
             unread_books: HashSet::new(),
             unsure_books: HashSet::new(),
@@ -669,8 +660,12 @@ impl DeviceState {
         let found = device.read_collections_checked().map_err(device_error)?;
         // Only a missing file is a new one: a damaged file stays as it is, and the sync leaves the
         // collections out.
-        let collections_new = device.generation == ryn_kindle::Generation::Classic
-            && fs_entry_missing(&device.mount.join(ryn_kindle::collections::FILE));
+        let no_file = fs_entry_missing(&device.mount.join(ryn_kindle::collections::FILE));
+        let collections_new = device.generation == ryn_kindle::Generation::Classic && no_file;
+        let mut unread_parts = Vec::new();
+        if found.is_none() && !no_file && device.generation != ryn_kindle::Generation::Modern {
+            unread_parts.push(Part::Collections);
+        }
         let collections = found.map(|all| {
             let mut by_book: HashMap<String, BTreeSet<String>> = HashMap::new();
             for member in all {
@@ -681,12 +676,11 @@ impl DeviceState {
             }
             by_book
         });
-        let mut notes = Vec::new();
         let words = match device.read_words() {
             Ok(words) => words,
             Err(e) if e.fault().is_some() => return Err(device_error(e)),
             Err(_) => {
-                notes.push(text!("core-sync-words-left-out").to_owned());
+                unread_parts.push(Part::Words);
                 None
             }
         };
@@ -700,8 +694,9 @@ impl DeviceState {
             collections,
             collections_new,
             fixed_collections: device.fixed_collections(),
-            notes,
-            write_notes: Vec::new(),
+            notes: Vec::new(),
+            unread_parts,
+            unwritten_parts: Vec::new(),
             unread_highlights: false,
             unread_books: annotations.unread,
             unsure_books: annotations.unsure,
@@ -732,7 +727,8 @@ impl DeviceState {
             collections_new: false,
             fixed_collections: HashSet::new(),
             notes,
-            write_notes: Vec::new(),
+            unread_parts: Vec::new(),
+            unwritten_parts: Vec::new(),
             unread_highlights: false,
             unread_books: HashSet::new(),
             unsure_books: state.shared,
@@ -771,9 +767,15 @@ fn clean_texts(mut state: DeviceState) -> DeviceState {
     state
 }
 
-fn left_out_note(part: ryn_kobo::schema::Part, unread: bool) -> &'static str {
-    use ryn_kobo::schema::Part;
-    match (part, unread) {
+fn left_out_part(part: Part, unread: bool) -> LeftOutRow {
+    let kind = match part {
+        Part::Highlights => LeftOutKind::AllHighlights,
+        Part::Ratings => LeftOutKind::AllRatings,
+        Part::ReadingValues => LeftOutKind::AllReading,
+        Part::Collections => LeftOutKind::AllCollections,
+        Part::Words => LeftOutKind::AllWords,
+    };
+    let reason = match (part, unread) {
         (Part::Highlights, true) => text!("core-sync-highlights-left-out"),
         (Part::Ratings, true) => text!("core-sync-ratings-left-out"),
         (Part::Collections, true) => text!("core-sync-collections-left-out"),
@@ -783,6 +785,14 @@ fn left_out_note(part: ryn_kobo::schema::Part, unread: bool) -> &'static str {
         (Part::ReadingValues, _) => text!("core-sync-reading-not-written"),
         (Part::Collections, false) => text!("core-sync-collections-not-written"),
         (Part::Words, false) => text!("core-sync-words-not-written"),
+    };
+    LeftOutRow {
+        kind,
+        book: None,
+        book_title: String::new(),
+        text: None,
+        reason: reason.to_owned(),
+        device_path: None,
     }
 }
 
@@ -852,6 +862,7 @@ struct BookPlanner<'a> {
     fixed_collections: &'a HashSet<String>,
     fixed_shelves: HashSet<String>,
     lacks: HashSet<DeviceFeature>,
+    parts_left_out: Vec<Part>,
     unread_highlights: bool,
     unread_books: &'a HashSet<String>,
     unsure_books: &'a HashSet<String>,
@@ -946,11 +957,24 @@ impl BookPlanner<'_> {
         };
         let to_device = self.direction == SyncDirection::ToDevice;
         let lacks = |feature| self.lacks.contains(&feature);
+        let leaves_out = |part| self.parts_left_out.contains(&part);
         let takes_reading = !(to_device && lacks(DeviceFeature::ReadingToDevice));
         // `notes.txt` of an Android Tolino only grows, and the entry of a deleted highlight stays
         // in it: only new highlights come to the library.
         let adds_only = !to_device && lacks(DeviceFeature::HighlightDeletions);
         changes.retain(|c| match c {
+            Change::Status { .. } | Change::Progress { .. } if leaves_out(Part::ReadingValues) => {
+                false
+            }
+            Change::Rating { .. } if leaves_out(Part::Ratings) => false,
+            Change::Add { .. }
+            | Change::Update { .. }
+            | Change::Date { .. }
+            | Change::OnlyOnTarget { .. }
+                if leaves_out(Part::Highlights) =>
+            {
+                false
+            }
             Change::Add { id } | Change::OnlyOnTarget { id } if self.too_long.contains(id) => false,
             Change::OnlyOnTarget { id } if !to_device && self.on_any_copy.contains(id.as_str()) => {
                 false
@@ -1524,6 +1548,7 @@ impl BookPlanner<'_> {
         };
         if self.direction == SyncDirection::ToDevice
             && self.lacks.contains(&DeviceFeature::CollectionsToDevice)
+            || self.parts_left_out.contains(&Part::Collections)
         {
             return;
         }
@@ -2726,6 +2751,10 @@ fn build(
         unsure_books.extend(crate::tolino::leave_out_of_two_books(matches, &mut by_book));
     }
 
+    let unwritten_parts = match direction {
+        SyncDirection::ToDevice => state.unwritten_parts.as_slice(),
+        SyncDirection::FromDevice => &[],
+    };
     let no_collections = HashMap::new();
     let collections = state
         .collections
@@ -2745,11 +2774,7 @@ fn build(
         housekeeping: Vec::new(),
         rows: Vec::new(),
         captures: Vec::new(),
-        notes: if direction == SyncDirection::ToDevice {
-            [state.notes.as_slice(), state.write_notes.as_slice()].concat()
-        } else {
-            state.notes.clone()
-        },
+        notes: state.notes.clone(),
         left_out: Vec::new(),
         unplaced: 0,
         collections,
@@ -2766,6 +2791,7 @@ fn build(
             .filter_map(|name| shelf_of_name(name))
             .collect(),
         lacks: lacks.clone(),
+        parts_left_out: [state.unread_parts.as_slice(), unwritten_parts].concat(),
         unread_highlights: state.unread_highlights,
         unread_books: &state.unread_books,
         unsure_books: &unsure_books,
@@ -2856,8 +2882,9 @@ fn build(
         }
     }
     let mut left_out = Vec::new();
-    let words_go =
-        direction == SyncDirection::FromDevice || !lacks.contains(&DeviceFeature::MyWordsToDevice);
+    let words_go = !planner.parts_left_out.contains(&Part::Words)
+        && (direction == SyncDirection::FromDevice
+            || !lacks.contains(&DeviceFeature::MyWordsToDevice));
     if let Some(device_words) = state.words.as_ref().filter(|_| words_go) {
         let titles: HashMap<BookId, String> =
             library.iter().map(|b| (b.id, b.title.clone())).collect();
@@ -2906,17 +2933,17 @@ fn build(
         ..
     } = planner;
     housekeeping.extend(from_books);
-    let mut left_out_rows: Vec<LeftOutRow> = left_out
-        .iter()
-        .map(|w: &ryn_api::LeftOutWord| LeftOutRow {
-            kind: LeftOutKind::Word,
-            book: None,
-            book_title: String::new(),
-            text: Some(w.word.clone()),
-            reason: w.reason.clone(),
-            device_path: None,
-        })
-        .collect();
+    let unread = state.unread_parts.iter().map(|p| left_out_part(*p, true));
+    let unwritten = unwritten_parts.iter().map(|p| left_out_part(*p, false));
+    let mut left_out_rows: Vec<LeftOutRow> = unread.chain(unwritten).collect();
+    left_out_rows.extend(left_out.iter().map(|w: &ryn_api::LeftOutWord| LeftOutRow {
+        kind: LeftOutKind::Word,
+        book: None,
+        book_title: String::new(),
+        text: Some(w.word.clone()),
+        reason: w.reason.clone(),
+        device_path: None,
+    }));
     left_out_rows.extend(left_out_books);
     left_out_rows.extend(left_out_highlights);
     rows.sort_by(|(a, _), (b, _)| a.book_title.cmp(&b.book_title).then(a.id.cmp(&b.id)));

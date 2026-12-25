@@ -13,7 +13,7 @@ use super::fonts;
 const DOWNLOADED: &str = "Downloaded Japanese";
 const OF_THE_SYSTEM: &str = "Japanese of the system";
 
-static FONTS_OF_THE_PROCESS: Mutex<()> = Mutex::new(());
+pub(crate) static FONTS_OF_THE_PROCESS: Mutex<()> = Mutex::new(());
 
 struct Downloads;
 

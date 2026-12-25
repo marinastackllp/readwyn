@@ -29,6 +29,7 @@ fn kobo_facts(library: &str) -> CardFacts<'_> {
         adding: false,
         shares_no_book: false,
         placed_highlights: 0,
+        count_failed: None,
     }
 }
 
@@ -213,7 +214,7 @@ fn a_late_load_of_the_library_before_changes_nothing_after_a_switch() {
     state.sync.apply_load(
         &load,
         SyncLoaded {
-            counts: Some((kobo.clone(), work_counts())),
+            counts: Some((kobo.clone(), Ok(work_counts()))),
             options: None,
             recent: vec![record("Kobo Clara 2E")],
             known: Vec::new(),

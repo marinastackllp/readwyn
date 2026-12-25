@@ -564,6 +564,8 @@ pub struct App {
     pub(crate) keymap: Rc<RefCell<Keymap>>,
     pub(crate) keyboard_layout: Box<dyn PlatformKeyboardLayout>,
     pub(crate) keyboard_mapper: Rc<dyn PlatformKeyboardMapper>,
+    // Readwyn: see `set_action_condition`.
+    action_conditions: FxHashMap<TypeId, fn(&App) -> bool>,
     pub(crate) global_action_listeners:
         FxHashMap<TypeId, Vec<Rc<dyn Fn(&dyn Any, DispatchPhase, &mut Self)>>>,
     pending_effects: VecDeque<Effect>,
@@ -640,6 +642,7 @@ impl App {
                 keymap: Rc::new(RefCell::new(Keymap::default())),
                 keyboard_layout,
                 keyboard_mapper,
+                action_conditions: FxHashMap::default(),
                 global_action_listeners: FxHashMap::default(),
                 pending_effects: VecDeque::new(),
                 pending_notifications: FxHashSet::default(),
@@ -1710,6 +1713,12 @@ impl App {
             }));
     }
 
+    /// Readwyn: while the condition is false, `is_action_available` is false for the action, so
+    /// its entry in the menu bar is off, also if the action has a global handler.
+    pub fn set_action_condition<A: Action>(&mut self, condition: fn(&App) -> bool) {
+        self.action_conditions.insert(TypeId::of::<A>(), condition);
+    }
+
     /// Event handlers propagate events by default. Call this method to stop dispatching to
     /// event handlers with a lower z-index (mouse) or higher in the tree (keyboard). This is
     /// the opposite of [`Self::propagate`]. It's also possible to cancel a call to [`Self::propagate`] by
@@ -1838,6 +1847,12 @@ impl App {
     /// Checks if the given action is bound in the current context, as defined by the app's current focus,
     /// the bindings in the element tree, and any global action listeners.
     pub fn is_action_available(&mut self, action: &dyn Action) -> bool {
+        if let Some(condition) = self.action_conditions.get(&action.as_any().type_id())
+            && !condition(self)
+        {
+            return false;
+        }
+
         let mut action_available = false;
         if let Some(window) = self.active_window()
             && let Ok(window_action_available) =

@@ -23,9 +23,10 @@ use ryn_client::{Client, Identity};
 use ryn_core::{Core, system_secrets};
 
 fn main() {
+    let args: Vec<OsString> = std::env::args_os().collect();
+    ryn_formats::svg::process::start(&args);
     // The command-line program comes first: it writes no log of the app and no crash report for the
     // card of the app.
-    let args: Vec<OsString> = std::env::args_os().collect();
     #[cfg(target_os = "linux")]
     start_failure::show_if_wanted(&args);
     // Before the check of the name: on macOS a command started through the link `readwyn-cli`

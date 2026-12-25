@@ -132,11 +132,11 @@ fn fix_a_word_list_over_the_limit_leaves_out_only_the_words() {
     let preview = env.preview(&lib);
     assert!(
         preview
-            .notes
+            .left_out_rows
             .iter()
-            .any(|n| n == ryn_text::text!("core-sync-words-left-out")),
+            .any(|r| r.reason == ryn_text::text!("core-sync-words-left-out")),
         "{:?}",
-        preview.notes
+        preview.left_out_rows
     );
     assert_eq!(added(&preview), ["Fear is the mind-killer."]);
 }

@@ -37,7 +37,9 @@ fn app_processes(proc: &Path, exe: &Path, uid: u32, me: u32) -> Vec<u32> {
             }
             let cmdline = std::fs::read(dir.join("cmdline")).ok()?;
             let windowless = cmdline.split(|&b| b == 0).any(|arg| {
-                matches!(arg, b"--server" | b"--cli" | b"--cli-host") || arg == ALERT_ARG.as_bytes()
+                matches!(arg, b"--server" | b"--cli" | b"--cli-host")
+                    || arg == ALERT_ARG.as_bytes()
+                    || arg == ryn_formats::svg::process::ARG.as_bytes()
             });
             (!windowless).then_some(pid)
         })

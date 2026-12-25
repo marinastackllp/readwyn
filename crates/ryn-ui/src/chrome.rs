@@ -380,20 +380,29 @@ thread_local! {
 }
 
 pub fn drag_area<E: InteractiveElement>(bar: E) -> E {
+    drag(bar, true)
+}
+
+pub fn drag_area_of_a_fixed_window<E: InteractiveElement>(bar: E) -> E {
+    drag(bar, false)
+}
+
+fn drag<E: InteractiveElement>(bar: E, zooms: bool) -> E {
     #[cfg(target_os = "linux")]
     {
         use gpui::MouseMoveEvent;
         // The capture phase runs before the items of the bar see the press, and the bubble phase
         // after them.
         bar.capture_any_mouse_down(|_, _, _| CLAIMED.set(false))
-            .on_any_mouse_down(|event: &MouseDownEvent, window, cx| {
+            .on_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
                 let taken = CLAIMED.get() || window.default_prevented();
                 let chrome = Chrome::of(window, cx);
                 ARMED.set(None);
                 match press(chrome, event.button, event.click_count, taken) {
                     Press::Nothing => {}
                     Press::Arm => ARMED.set(Some(event.position)),
-                    Press::Zoom => zoom(window),
+                    Press::Zoom if zooms => zoom(window),
+                    Press::Zoom => {}
                     Press::Menu => window.show_window_menu(event.position),
                 }
             })
@@ -412,10 +421,14 @@ pub fn drag_area<E: InteractiveElement>(bar: E) -> E {
     }
     #[cfg(windows)]
     {
+        let _ = zooms;
         bar.window_control_area(gpui::WindowControlArea::Drag)
     }
     #[cfg(not(any(target_os = "linux", windows)))]
-    bar
+    {
+        let _ = zooms;
+        bar
+    }
 }
 
 pub fn moved_enough(start: gpui::Point<Pixels>, now: gpui::Point<Pixels>) -> bool {

@@ -17,6 +17,7 @@ use ryn_fixtures::kobo::{
     CalibreDeviceEntry, KoboBook, KoboHighlight, KoboStoreBook, add_store_books,
     write_calibre_device_files, write_device,
 };
+use ryn_fixtures::locked_pdf::{self, Cipher, Lock};
 use ryn_fixtures::{BookSpec, books, protection};
 use support::Env;
 
@@ -292,6 +293,21 @@ fn a_book_that_readwyn_sent_is_the_book_of_the_library() {
         assert_eq!(found.in_library, 1, "{}", mount.display());
         assert!(found.books.iter().all(|book| book.title != "Dune"));
     }
+}
+
+#[test]
+fn a_pdf_that_needs_a_password_stays_on_the_e_reader_with_its_reason() {
+    let env = Env::new();
+    let lib = library(&env);
+    let lock = Lock {
+        user_password: "sesame",
+        ..Lock::new(Cipher::Aes256Revision6)
+    };
+    let locked = locked_pdf::pdf("The tide.", &lock);
+    write_device(&env.kobo(), &[on_kobo("a.pdf", "Notes", "Someone", locked)]);
+    let keys = keys(&env, &lib, &env.kobo());
+    let looks = env.core.device_import_looks(&env.kobo(), &keys).unwrap();
+    assert_eq!(looks[0].cannot, Some(CannotImport::NeedsPassword));
 }
 
 #[test]

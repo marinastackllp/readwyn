@@ -187,7 +187,8 @@ pub(crate) fn set_up_screen(
         | "sync-android-tolino"
         | "sync-kindle-mtp"
         | "sync-mtp-busy"
-        | "sync-mtp-held" => view.go(Screen::Sync, cx),
+        | "sync-mtp-held"
+        | "sync-mtp-no-storage" => view.go(Screen::Sync, cx),
         "service-review"
         | "service-review-from"
         | "service-review-none"

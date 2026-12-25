@@ -161,8 +161,8 @@ fn list_bounded(
 }
 
 /// A device that shows no storage has its file transfer off: it is not a device without files.
-fn user_storage(storages: Vec<Storage>) -> Result<Storage, MtpError> {
-    storages.into_iter().next().ok_or(MtpError::Busy)
+pub(crate) fn user_storage(storages: Vec<Storage>) -> Result<Storage, MtpError> {
+    storages.into_iter().next().ok_or(MtpError::NoStorage)
 }
 
 /// Android gives its objects new handles after a media scan.
@@ -208,14 +208,14 @@ impl Session {
         deadline: Option<Instant>,
         job: impl FnOnce(&mut Session) -> Result<T, MtpError>,
     ) -> Result<T, MtpError> {
-        self.settle()?;
+        self.settle().map_err(MtpError::of_read)?;
         self.bound = Bound {
             deadline,
             call: self.call,
         };
         let result = job(self);
         self.bound = self.writing();
-        result
+        result.map_err(MtpError::of_read)
     }
 
     fn writing(&self) -> Bound {
@@ -543,7 +543,7 @@ impl Responder for MtpResponder {
             // The recovery writes, so it runs after `reading`, without a deadline.
             let found = session.reading(deadline, |session| Files::list(session, &folder))?;
             let _write = writes.begin();
-            replace::recover(session, &folder, found)
+            replace::recover(session, &folder, found).map_err(MtpError::of_read)
         })
     }
 

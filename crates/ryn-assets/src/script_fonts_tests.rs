@@ -3,9 +3,16 @@ use super::*;
 use std::io;
 use std::time::{Duration, Instant};
 
+use ryn_api::fault::Fault;
 use ryn_http::{Download, HttpError, Request, Response};
 
 const FACE: &[u8] = b"the bytes of the face of a font, a little longer than a line";
+
+const A_FOLDER_IN_PLACE_OF_THE_SETTINGS: Fault = if cfg!(windows) {
+    Fault::NoAccess
+} else {
+    Fault::DiskError
+};
 
 fn sha(bytes: &[u8]) -> &'static str {
     Box::leak(ryn_hash::sha256_hex(bytes).into_boxed_str())
@@ -248,7 +255,7 @@ fn remove_with_settings_that_do_not_read_keeps_the_font() {
     std::fs::remove_file(&file).unwrap();
     std::fs::create_dir(&file).unwrap();
     let error = downloads.remove(&paths, Script::Tamil).unwrap_err();
-    assert_eq!(error.message, ryn_api::fault::Fault::DiskError.message());
+    assert_eq!(error.message, A_FOLDER_IN_PLACE_OF_THE_SETTINGS.message());
     assert!(folder_of(&paths, Script::Tamil).exists());
     std::fs::remove_dir(&file).unwrap();
     std::fs::write(&file, kept).unwrap();
@@ -309,7 +316,7 @@ fn a_choice_that_is_not_saved_fails_the_download() {
     assert_eq!(
         state.download,
         DictionaryState::Failed {
-            message: ryn_api::fault::Fault::DiskError.message()
+            message: A_FOLDER_IN_PLACE_OF_THE_SETTINGS.message()
         }
     );
 }

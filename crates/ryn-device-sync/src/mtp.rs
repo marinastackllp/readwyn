@@ -29,7 +29,10 @@ fn device_name(maker: Maker) -> &'static str {
 fn mtp_error(error: MtpError, maker: Maker) -> ApiError {
     match error {
         MtpError::Gone => ryn_api::fault::Fault::DeviceGone.error(),
-        MtpError::Busy | MtpError::HeldByAnotherProgram | MtpError::NoPermission => {
+        MtpError::Busy
+        | MtpError::HeldByAnotherProgram
+        | MtpError::NoPermission
+        | MtpError::NoStorage => {
             ApiError::new(ErrorKind::NotConnected, error.message(device_name(maker)))
         }
         other => ApiError::other(other.message(device_name(maker))),
@@ -45,6 +48,7 @@ fn block(connected: &Connected) -> Option<(DeviceBlockReason, MtpError)> {
             MtpError::HeldByAnotherProgram,
         )),
         State::NoPermission => Some((DeviceBlockReason::NoPermission, MtpError::NoPermission)),
+        State::NoStorage => Some((DeviceBlockReason::NoPermission, MtpError::NoStorage)),
         State::Failed(fault) => Some((DeviceBlockReason::Failed, fault.clone())),
     }
 }

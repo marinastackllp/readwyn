@@ -106,7 +106,7 @@ sync-rules-needs-developer-key = Needs a developer key · Settings › Reading s
 sync-rules-connected-needs-access = Connected · needs access
 sync-rules-connected-up-to-date = Connected · up to date
 # The line of the device card of an MTP device that Readwyn cannot read now
-# (SyncMtpBusy.dc.html, SyncMtpHeld.dc.html).
+# (SyncMtpBusy.dc.html, SyncMtpHeld.dc.html, SyncMtpNoStorage.dc.html).
 sync-rules-connected-busy = Connected · busy
 sync-rules-connected-in-use = Connected · in use
 sync-rules-connected-no-permission = Connected · no permission
@@ -164,6 +164,9 @@ sync-screen-open-library = Open library
 # A direction card of a device that takes nothing in that direction.
 sync-screen-no-changes = No changes
 sync-screen-counting-changes = Counting changes…
+# A direction card if the count of the changes failed (SyncCountFailed.dc.html). The card shows
+# the reason under it, in whole sentences (fault.ftl).
+sync-screen-count-failed = Could not count the changes
 sync-screen-hide = Hide
 sync-screen-show = Show
 # Under the line of the books that only the device has, beside sync-device-only-import.
@@ -416,6 +419,14 @@ sync-ticked-of = { $on } of { $all ->
 sync-left-out-word = Word · “{ $word }”
 sync-left-out-highlight = Highlight · { $title }
 sync-left-out-shelf = Shelf · “{ $shelf }”
+# The same group: the sync leaves out this whole part of the device
+# (SyncReviewNoneLeftOut.dc.html). The reason beside it is core-sync-highlights-left-out,
+# core-sync-highlights-not-written, or the one of another part.
+sync-left-out-all-highlights = Highlights
+sync-left-out-all-ratings = Ratings
+sync-left-out-all-reading = Reading progress
+sync-left-out-all-collections = Collections
+sync-left-out-all-words = My Words
 # The toast after a sync: "Applied 7 changes to Kobo Clara 2E. The device database is
 # backed up."
 sync-applied-from = Applied { $changes } from { $device }.
@@ -458,6 +469,8 @@ sync-direction-spoken-none-shared = No book is on both sides yet. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
 sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = Counting changes. { $text }
+# The same card for a screen reader. $reason is the reason in whole sentences.
+sync-direction-spoken-count-failed = Could not count the changes. { $reason } { $text }
 # A direction that carries nothing to the device: "No changes", and why.
 sync-direction-spoken-nothing = No changes. { $text }
 # The name of a tab of the review for a screen reader: "Device → Readwyn, 245 changes".

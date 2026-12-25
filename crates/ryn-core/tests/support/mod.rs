@@ -23,6 +23,14 @@ pub struct Env {
 pub const START: i64 = 1_800_000_000_000;
 
 impl Env {
+    /// Windows renames no folder with an open file in it.
+    pub fn move_folder(&self, from: &Path, to: &Path) {
+        if cfg!(windows) {
+            self.core.close_all();
+        }
+        std::fs::rename(from, to).unwrap();
+    }
+
     pub fn new() -> Env {
         Env::with_dictionaries(ryn_dict::Dictionaries::default())
     }

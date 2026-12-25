@@ -3,17 +3,18 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
-use super::cmap::CMap;
+use super::cmap::{CMap, names_vertical};
 use super::document::Document;
 use super::encoding::{glyph_text, macroman_char, standard_text, winansi_char};
 use super::object::{Dict, Lexer, Object, Stream, Token};
 use super::symbol::own_encoding;
 
-/// The largest CID that the PDF reference allows. The `W` array gives no width for a larger one.
+/// The largest CID that the PDF reference allows. The `W` and `W2` arrays give no width for a
+/// larger one.
 const MAX_CID: i64 = 65_535;
 
-/// The CIDs that the `W` array of one CIDFont can name, counted with repeats: 16 times the 65,536
-/// of a real font.
+/// The CIDs that the `W` or `W2` array of one CIDFont can name, counted with repeats: 16 times the
+/// 65,536 of a real font.
 const MAX_CID_WIDTH_ASSIGNMENTS: usize = 16 * 65_536;
 
 /// The most bytes of a `BaseFont` name: ISO 32000 allows 127. Each glyph compares the names of two
@@ -39,7 +40,7 @@ pub struct FontFace {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CodeChar<'a> {
     pub text: std::borrow::Cow<'a, str>,
-    /// In text space, for a font size of 1.
+    /// In text space, for a font size of 1. In a vertical font: along y, so it is negative.
     pub width: f64,
     /// A one-byte code 32: word spacing (`Tw`) applies to it.
     pub word_space: bool,
@@ -60,6 +61,7 @@ enum Kind {
 
 pub struct Font {
     pub face: FontFace,
+    pub vertical: bool,
     kind: Kind,
     to_unicode: Option<Arc<CMap>>,
     /// Glyph space to text space: 1/1000, or the `FontMatrix` of a Type3 font.
@@ -71,6 +73,7 @@ impl Default for Font {
     fn default() -> Font {
         Font {
             face: FontFace::default(),
+            vertical: false,
             kind: Kind::Simple {
                 text: (0..=255u8).map(|b| simple(winansi_char(b))).collect(),
                 widths: vec![500.0; 256],
@@ -317,6 +320,63 @@ pub(super) fn apply_differences(
     }
 }
 
+/// `values`: the numbers that the array gives for each CID. The first of them is the advance.
+fn cid_widths(doc: &Document, cid_font: &Dict, key: &[u8], values: usize) -> HashMap<u32, f64> {
+    let mut widths = HashMap::new();
+    let items = doc
+        .get(cid_font, key)
+        .and_then(Object::as_array)
+        .unwrap_or_default();
+    let mut budget = MAX_CID_WIDTH_ASSIGNMENTS;
+    let mut i = 0;
+    while i < items.len() && budget > 0 {
+        let Some(first) = doc.resolve(&items[i]).as_int() else {
+            break;
+        };
+        match items.get(i + 1).map(|o| doc.resolve(o)) {
+            Some(Object::Array(list)) => {
+                for (k, w) in list.iter().step_by(values).enumerate() {
+                    let Some(cid) = i64::try_from(k)
+                        .ok()
+                        .and_then(|k| first.checked_add(k))
+                        .filter(|&cid| cid <= MAX_CID)
+                    else {
+                        break;
+                    };
+                    if budget == 0 {
+                        break;
+                    }
+                    budget -= 1;
+                    if cid >= 0
+                        && let Some(w) = doc.resolve(w).as_f64()
+                    {
+                        widths.insert(cid as u32, w);
+                    }
+                }
+                i += 2;
+            }
+            Some(last) => {
+                let (Some(last), Some(w)) = (
+                    last.as_int(),
+                    items.get(i + 2).and_then(|o| doc.resolve(o).as_f64()),
+                ) else {
+                    break;
+                };
+                for cid in first.max(0)..=last.min(MAX_CID) {
+                    if budget == 0 {
+                        break;
+                    }
+                    budget -= 1;
+                    widths.insert(cid as u32, w);
+                }
+                i += 2 + values;
+            }
+            None => break,
+        }
+    }
+    widths
+}
+
 type BuiltinEncoding = Vec<Option<Vec<u8>>>;
 
 type CodeTexts = Vec<Option<String>>;
@@ -425,64 +485,30 @@ impl Font {
                 Some(Object::Stream(stream)) => streams.cmap(doc, stream),
                 _ => None,
             };
-            let default_width = doc
-                .get(cid_font, b"DW")
-                .and_then(Object::as_f64)
-                .unwrap_or(1000.0);
-            let mut widths = HashMap::new();
-            let items = doc
-                .get(cid_font, b"W")
-                .and_then(Object::as_array)
-                .unwrap_or_default();
-            let mut budget = MAX_CID_WIDTH_ASSIGNMENTS;
-            let mut i = 0;
-            while i < items.len() && budget > 0 {
-                let Some(first) = doc.resolve(&items[i]).as_int() else {
-                    break;
-                };
-                match items.get(i + 1).map(|o| doc.resolve(o)) {
-                    Some(Object::Array(list)) => {
-                        for (k, w) in list.iter().enumerate() {
-                            let Some(cid) = i64::try_from(k)
-                                .ok()
-                                .and_then(|k| first.checked_add(k))
-                                .filter(|&cid| cid <= MAX_CID)
-                            else {
-                                break;
-                            };
-                            if budget == 0 {
-                                break;
-                            }
-                            budget -= 1;
-                            if cid >= 0
-                                && let Some(w) = doc.resolve(w).as_f64()
-                            {
-                                widths.insert(cid as u32, w);
-                            }
-                        }
-                        i += 2;
-                    }
-                    Some(last) => {
-                        let (Some(last), Some(w)) = (
-                            last.as_int(),
-                            items.get(i + 2).and_then(|o| doc.resolve(o).as_f64()),
-                        ) else {
-                            break;
-                        };
-                        for cid in first.max(0)..=last.min(MAX_CID) {
-                            if budget == 0 {
-                                break;
-                            }
-                            budget -= 1;
-                            widths.insert(cid as u32, w);
-                        }
-                        i += 3;
-                    }
-                    None => break,
+            let vertical = match doc.get(dict, b"Encoding") {
+                Some(Object::Name(name)) => names_vertical(name),
+                Some(Object::Stream(stream)) => {
+                    let mode = doc.get(&stream.dict, b"WMode").and_then(Object::as_int);
+                    mode.map_or_else(
+                        || encoding.as_ref().is_some_and(|map| map.vertical),
+                        |mode| mode == 1,
+                    )
                 }
-            }
+                _ => false,
+            };
+            let (widths, default_width) = if vertical {
+                let default = numbers::<2>(doc, cid_font, b"DW2").map_or(-1000.0, |[_, y]| y);
+                (cid_widths(doc, cid_font, b"W2", 3), default)
+            } else {
+                let default = doc.get(cid_font, b"DW").and_then(Object::as_f64);
+                (
+                    cid_widths(doc, cid_font, b"W", 1),
+                    default.unwrap_or(1000.0),
+                )
+            };
             return Font {
                 face,
+                vertical,
                 kind: Kind::Composite {
                     identity: has_identity_encoding(doc, dict),
                     encoding,
@@ -611,6 +637,7 @@ impl Font {
         }
         Font {
             face,
+            vertical: false,
             kind: Kind::Simple { text, widths },
             to_unicode,
             width_scale,

@@ -39,7 +39,7 @@ pub struct DeviceContentsRequest {
 
 #[derive(Debug, Clone)]
 pub struct SyncLoaded {
-    pub counts: Option<(PathBuf, SyncCounts)>,
+    pub counts: Option<(PathBuf, Result<SyncCounts, String>)>,
     pub options: Option<DeviceOptions>,
     pub recent: Vec<SyncRecord>,
     pub known: Vec<KnownDevice>,
@@ -56,7 +56,7 @@ pub struct EreadersChanged {
 pub struct EreadersReloaded {
     pub known: Option<Vec<KnownDevice>>,
     pub contents: Option<DeviceContents>,
-    pub counts: Option<(PathBuf, SyncCounts)>,
+    pub counts: Option<(PathBuf, Result<SyncCounts, String>)>,
     pub options: Option<DeviceOptions>,
     pub recent: Option<Vec<SyncRecord>>,
 }
@@ -186,6 +186,7 @@ pub struct SyncState {
     pub(crate) device_filter_ended: bool,
     pub connecting: Option<String>,
     pub counts: Option<(PathBuf, SyncCounts)>,
+    pub(crate) count_failed: Option<(PathBuf, String)>,
     /// The counts skip the highlights whose place a sync finds, so these are from the last review.
     pub(crate) placed_highlights: Option<(PathBuf, u32)>,
     pub last: Option<AppliedSync>,
@@ -212,6 +213,13 @@ impl SyncState {
             .as_ref()
             .filter(|(m, _)| m == mount)
             .map(|(_, counts)| *counts)
+    }
+
+    pub fn count_failed_of(&self, mount: &Path) -> Option<&str> {
+        self.count_failed
+            .as_ref()
+            .filter(|(m, _)| m == mount)
+            .map(|(_, reason)| reason.as_str())
     }
 
     pub fn placed_highlights_of(&self, mount: &Path) -> u32 {
@@ -241,6 +249,7 @@ impl SyncState {
     /// `last` stays: it names its library, and shows again when its library does.
     pub(crate) fn clear_library(&mut self) {
         self.counts = None;
+        self.count_failed = None;
         self.placed_highlights = None;
         self.recent.clear();
         self.device_contents = None;
@@ -492,6 +501,7 @@ impl SyncState {
         if !same {
             self.device_seq += 1;
             self.counts = None;
+            self.count_failed = None;
             self.placed_highlights = None;
             self.last = None;
             self.dialog = None;
@@ -655,6 +665,7 @@ impl SyncState {
     }
 
     pub fn load_request(&mut self, library: Option<LibraryId>) -> SyncLoadRequest {
+        self.count_failed = None;
         SyncLoadRequest {
             library,
             mount: self
@@ -698,7 +709,13 @@ impl SyncState {
         if let Some((mount, counts)) = loaded.counts
             && self.device().is_some_and(|d| d.mount_point == mount)
         {
-            self.counts = Some((mount, counts));
+            match counts {
+                Ok(counts) => self.counts = Some((mount, counts)),
+                Err(reason) => {
+                    self.counts = None;
+                    self.count_failed = Some((mount, reason));
+                }
+            }
         }
         if let Some(options) = loaded.options {
             self.apply_options_of(asked.key.as_deref(), options);
@@ -1663,6 +1680,9 @@ mod apply_during_read_tests;
 #[cfg(test)]
 #[path = "state_card_hints_tests.rs"]
 mod card_hints_tests;
+#[cfg(test)]
+#[path = "state_count_failed_tests.rs"]
+mod count_failed_tests;
 #[cfg(test)]
 #[path = "state_equal_rows_tests.rs"]
 mod equal_rows_tests;

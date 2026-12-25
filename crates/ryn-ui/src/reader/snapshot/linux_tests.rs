@@ -1,4 +1,5 @@
 use super::*;
+use crate::languages::fonts_tests::FONTS_OF_THE_PROCESS;
 use ryn_api::{LanguageSetting, Script, ScriptFont, ScriptFontUse};
 use ryn_view::languages::LanguagesState;
 use swash::scale::StrikeWith;
@@ -135,9 +136,10 @@ fn a_colour_glyph_keeps_its_own_colours() {
 }
 
 const JAPANESE: &str = "Readwyn Pages Japanese";
+const KOREAN: &str = "Readwyn Pages Korean";
 
-fn japanese_face() -> Vec<u8> {
-    let mut data = crate::fonts::SCRIPT_NAMES[1].to_vec();
+fn pages_face(script: usize) -> Vec<u8> {
+    let mut data = crate::fonts::SCRIPT_NAMES[script].to_vec();
     let utf16 =
         |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_be_bytes).collect() };
     for (old, new) in [
@@ -157,7 +159,7 @@ struct Downloads;
 
 impl ryn_api::PartialBackend for Downloads {
     fn script_font_faces(&self, _: Script) -> ryn_api::ApiResult<Vec<Vec<u8>>> {
-        Ok(vec![japanese_face()])
+        Ok(vec![pages_face(4)])
     }
 }
 
@@ -196,26 +198,28 @@ fn styles() -> [FragmentFont; 3] {
     ]
 }
 
+/// Korean: a process loads the font of a script once, and another test loads the Japanese one.
 #[gpui::test]
 fn the_painter_draws_with_a_font_that_the_reader_downloads(cx: &mut gpui::TestAppContext) {
+    let _alone = FONTS_OF_THE_PROCESS.lock();
     let mut fonts = Fonts::new(fontdb::Database::new());
-    families_of_glyphs(&mut fonts, "日本語", FragmentFont::default());
+    families_of_glyphs(&mut fonts, "한국어", FragmentFont::default());
     let mut state = LanguagesState::default();
     let counter = state.load();
-    let japanese = ScriptFont {
-        script: Script::Japanese,
+    let korean = ScriptFont {
+        script: Script::Korean,
         size: 0,
         ready: true,
         download: ryn_api::DictionaryState::NotDownloaded,
         used: Some(ScriptFontUse::Readwyn),
-        families: vec![JAPANESE.to_owned()],
+        families: vec![KOREAN.to_owned()],
         serif_families: Vec::new(),
     };
-    state.apply_load(counter, (LanguageSetting::default(), vec![japanese]));
+    state.apply_load(counter, (LanguageSetting::default(), vec![korean]));
     apply(&state, cx);
     for font in styles() {
-        let families = families_of_glyphs(&mut fonts, "日本語", font);
-        assert_eq!(families, [JAPANESE; 3], "{font:?}");
+        let families = families_of_glyphs(&mut fonts, "한국어", font);
+        assert_eq!(families, [KOREAN; 3], "{font:?}");
     }
 }
 
@@ -223,9 +227,10 @@ fn the_painter_draws_with_a_font_that_the_reader_downloads(cx: &mut gpui::TestAp
 fn each_style_takes_the_letters_of_a_language_from_the_font_of_the_screen(
     cx: &mut gpui::TestAppContext,
 ) {
+    let _alone = FONTS_OF_THE_PROCESS.lock();
     let mut db = fontdb::Database::new();
     db.load_font_data(crate::fonts::SCRIPT_NAMES[1].to_vec());
-    db.load_font_data(japanese_face());
+    db.load_font_data(pages_face(1));
     let mut fonts = Fonts::new(db);
     for font in styles() {
         let families = families_of_glyphs(&mut fonts, "日本語", font);

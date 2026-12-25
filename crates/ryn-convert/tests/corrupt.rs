@@ -188,15 +188,7 @@ fn corrupt_pdf_files_give_an_error_or_a_book_and_never_crash() {
     let whole = convert(&pdf).unwrap();
     assert_eq!(whole.kind, SourceKind::Pdf);
     assert_no_crash("PDF", &pdf, 19);
-    let mut encrypted = pdf.clone();
-    let at = encrypted.windows(7).rposition(|w| w == b"trailer").unwrap() + 7;
-    let rest = String::from_utf8_lossy(&encrypted[at..]).replacen(
-        "<<",
-        "<< /Encrypt << /Filter /Standard >>",
-        1,
-    );
-    encrypted.truncate(at);
-    encrypted.extend_from_slice(rest.as_bytes());
+    let encrypted = ryn_fixtures::protection::pdf(pdf);
     assert!(matches!(
         convert(&encrypted),
         Err(ConvertError::Unsupported(_))

@@ -75,6 +75,7 @@ fn request(lib: &LibraryId, book: BookId, mount: &Path, sync_first: bool) -> Dev
             mount: mount.to_owned(),
             key: None,
             other_program: false,
+            stays: false,
         },
         sync_first,
     }

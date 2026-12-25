@@ -7,8 +7,8 @@ use ryn_api::{
     AddProgress, AddReport, AddStep, ApiError, ApiResult, BookDetail, BookId, Format, LibraryId,
     WordCountReport,
 };
-use ryn_formats::EmbeddedMetadata;
 use ryn_formats::comic::ComicScan;
+use ryn_formats::{EmbeddedMetadata, Protection};
 use ryn_parse::clean::clean_value;
 use ryn_store::{BlobRef, BlobStore, Event, Store, UncheckedFile};
 
@@ -277,10 +277,11 @@ fn read_error(
     {
         return fault.error();
     }
-    if matches!(ryn_formats::is_protected(path, format), Ok(true)) {
-        return ApiError::invalid(text!("core-file-protected"));
+    match ryn_formats::protection(path, format) {
+        Ok(Some(Protection::Drm)) => ApiError::invalid(text!("core-file-protected")),
+        Ok(Some(Protection::Password)) => ApiError::invalid(text!("core-file-needs-password")),
+        _ => ApiError::invalid(reason(error)),
     }
-    ApiError::invalid(reason(error))
 }
 
 fn converting<T>(

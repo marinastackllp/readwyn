@@ -56,6 +56,7 @@ core-audiobook-not-removed = Het luisterboek is niet weggehaald. Probeer het opn
 core-not-a-book-file = geen EPUB-, MOBI-, PDF-, OEB- of stripbestand
 core-file-does-not-read = het bestand is beschadigd, of het is geen volledig boek
 core-file-protected = het bestand heeft een kopieerbeveiliging, en { -brand-name } opent het niet
+core-file-needs-password = het bestand heeft een wachtwoord nodig, en { -brand-name } opent het niet
 core-file-changed-while-added = het bestand is gewijzigd tijdens het toevoegen; voeg het bestand opnieuw toe
 core-reader-failed = het bestand kan niet worden gelezen: het inlezen van dit bestand is mislukt
 core-format-already = Het boek heeft al een { $format }-bestand.
@@ -284,6 +285,7 @@ core-this-mac = { $system ->
 
 core-open-unreadable = { -brand-name } kan ‘{ $name }’ niet openen. Het bestand is beschadigd of het is geen boek. Open een andere kopie van het boek.
 core-open-protected = { -brand-name } kan ‘{ $name }’ niet openen. Het bestand heeft een kopieerbeveiliging. Open het in een app die deze beveiliging ondersteunt, bijvoorbeeld de app van de winkel die het heeft verkocht.
+core-open-needs-password = { -brand-name } kan ‘{ $name }’ niet openen. Het bestand heeft een wachtwoord nodig. Open het in een app die om het wachtwoord vraagt, bijvoorbeeld een PDF-lezer.
 core-open-gone = ‘{ $name }’ is er niet meer. Zoek het bestand en open het opnieuw.
 core-open-no-access = { -brand-name } heeft geen toegang tot ‘{ $name }’. Kies het bestand opnieuw om { -brand-name } toegang te geven.
 core-open-cannot-read = { -brand-name } kan ‘{ $name }’ niet lezen. Kopieer het bestand opnieuw en open de kopie.

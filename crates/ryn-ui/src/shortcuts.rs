@@ -305,7 +305,7 @@ impl Render for ShortcutsWindow {
             .text_size(px(13.5))
             .line_height(px(20.))
             .child(
-                crate::chrome::drag_area(div())
+                crate::chrome::drag_area_of_a_fixed_window(div())
                     .w_full()
                     .h(px(40.))
                     .flex_none()

@@ -8,6 +8,7 @@ pub mod huff;
 pub mod kindle;
 pub mod kobo;
 pub mod kobo_layouts;
+pub mod locked_pdf;
 pub mod mtp;
 pub mod narration;
 pub mod protection;

@@ -2184,7 +2184,8 @@ const OVER_THE_LIMIT_OF_THE_WIRE: u64 = (4 << 30) + 1;
 fn lengthen(file: &Path, length: u64) {
     let file = std::fs::OpenOptions::new()
         .create(true)
-        .append(true)
+        .write(true)
+        .truncate(false)
         .open(file)
         .unwrap();
     file.set_len(length).unwrap();
