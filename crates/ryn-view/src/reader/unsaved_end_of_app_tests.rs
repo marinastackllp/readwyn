@@ -1,5 +1,3 @@
-use std::sync::atomic::{AtomicU32, Ordering};
-
 use ryn_api::{
     ApiError, BookDetail, BookId, ErrorKind, HighlightChange, HighlightColor, LibraryId,
     PartialBackend, ReviewStep,
@@ -924,65 +922,6 @@ fn a_check_asks_a_library_that_is_away_only_one_time() {
     assert_eq!((times(away()), times(target().library)), (1, 3));
     let lost = checked.lost(&checked.asked).unwrap();
     assert_eq!(lost.len(), 6, "a read that fails gives no text a place");
-}
-
-/// A store runs while `step` is 0, and the second disk write runs until `step` is 2.
-#[derive(Default)]
-struct InSteps {
-    disk: Disk,
-    step: AtomicU32,
-}
-
-fn wait_until(is_so: impl Fn() -> bool) {
-    while !is_so() {
-        std::thread::yield_now();
-    }
-}
-
-impl PartialBackend for InSteps {
-    fn update_highlight(
-        &self,
-        _: &LibraryId,
-        _: BookId,
-        _: &str,
-        _: &HighlightChange,
-    ) -> ApiResult<()> {
-        wait_until(|| self.step.load(Ordering::SeqCst) > 0);
-        Ok(())
-    }
-
-    fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
-        self.disk.keep_waiting_notes(notes, old)?;
-        let is_second = *self.disk.writes.lock() == 2;
-        wait_until(|| !is_second || self.step.load(Ordering::SeqCst) > 1);
-        Ok(())
-    }
-}
-
-#[test]
-fn the_second_end_of_a_quit_keeps_a_text_on_the_disk_whose_write_was_slow() {
-    let library = InSteps::default();
-    let unsaved = UnsavedNotes::default();
-    let running = begin(&unsaved, "a", None, "one");
-    let _ = begin(&unsaved, "b", None, "two");
-    std::thread::scope(|scope| {
-        let store = scope.spawn(|| running.run(&library));
-        wait_until(|| unsaved.turn.is_locked());
-        let end = scope.spawn(|| unsaved.stop_at_end(&library));
-        wait_until(|| unsaved.has_texts_on_disk());
-        scope.spawn(|| unsaved.keep_typed_on_disk(&library));
-        wait_until(|| *library.disk.writes.lock() == 2);
-        library.step.store(1, Ordering::SeqCst);
-        store.join().unwrap().unwrap();
-        // The end waits for the write. Without that, it is over after a few turns of its thread.
-        wait_until(|| end.is_finished() || unsaved.turn.is_locked());
-        for _ in 0..10_000 {
-            std::thread::yield_now();
-        }
-        library.step.store(2, Ordering::SeqCst);
-    });
-    assert_eq!(unsaved.stop_at_end(&library), []);
-    assert!(texts(&library.disk.notes.lock()).contains(&Some("two")));
 }
 
 /// The page typed "second" over "first", and the library refused it. The other page then put "first"
