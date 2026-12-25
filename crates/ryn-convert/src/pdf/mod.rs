@@ -700,8 +700,13 @@ fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) ->
             data,
         }) => (
             Ok((png::encode(width, height, channels, &data), "png")),
-            // An alpha channel came from a mask, which the decoder made too.
-            u64::from(width) * u64::from(height) * if channels % 2 == 0 { 2 } else { 1 },
+            // An alpha channel came from a mask, which the decoder made too. The mask can be larger
+            // than the image.
+            if channels % 2 == 0 {
+                (u64::from(width) * u64::from(height) * 2).max(document.image_pixels(page, source))
+            } else {
+                u64::from(width) * u64::from(height)
+            },
         ),
         Ok(PdfImage::Indexed {
             width,

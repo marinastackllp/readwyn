@@ -265,7 +265,7 @@ fn paper_of_a_separation_over_lab_is_white() {
     assert!(ink.iter().all(|v| *v <= 5), "the ink: {ink:?}");
 }
 
-fn jpeg_of_full_samples(count: u8) -> Vec<u8> {
+pub(super) fn jpeg_of_full_samples(count: u8) -> Vec<u8> {
     let mut out = vec![0xFF, 0xD8, 0xFF, 0xDB, 0, 0x43, 0];
     out.extend_from_slice(&[1; 64]);
     out.extend_from_slice(&[0xFF, 0xC0, 0, 8 + 3 * count, 8, 0, 8, 0, 8, count]);
@@ -400,7 +400,7 @@ fn a_jpeg_with_a_mask_that_does_not_decode_stays_as_it_is() {
     let gray = "/ColorSpace /DeviceGray /SMask 2 0 R";
     let broken = "/Width 8 /BitsPerComponent 1 /ColorSpace /DeviceGray /Filter /JBIG2Decode";
     let cases = [
-        (jpeg.as_slice(), "/Width 4 /BitsPerComponent 1"),
+        (jpeg.as_slice(), "/Width 100000000 /BitsPerComponent 1"),
         (jpeg.as_slice(), broken),
         (&jpeg[..20], "/Width 8 /BitsPerComponent 1"),
     ];

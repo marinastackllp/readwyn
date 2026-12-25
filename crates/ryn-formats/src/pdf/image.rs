@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use super::document::{Decoded, Document};
 use super::object::{Dict, Object, Stream};
 use crate::FormatError;
@@ -26,6 +28,10 @@ const MAX_PADDED_IMAGE: u64 = 64 * 1024;
 const MAX_LOOKUP_BYTES: u64 = 64 * 1024;
 
 const DATA_MARGIN: u64 = 1 << 20;
+
+/// The largest mask of another size than its image. A stencil of an A4 page at 600 dpi has 35 million
+/// pixels.
+const MAX_SCALED_MASK_PIXELS: u64 = 40 * 1024 * 1024;
 
 const MIN_JPEG_LIMIT: u64 = 8 << 20;
 const JPEG_BYTES_PER_PIXEL: u64 = 8;
@@ -399,6 +405,55 @@ enum Mask<'d> {
     ColorKey(&'d [Object]),
 }
 
+struct Alpha {
+    width: usize,
+    height: usize,
+    data: Vec<u8>,
+}
+
+impl Alpha {
+    /// A PDF stretches the mask over the whole image, also if their proportions differ.
+    fn scaled(self, width: usize, height: usize) -> Vec<u8> {
+        if (self.width, self.height) == (width, height) {
+            return self.data;
+        }
+        let mut out = Vec::with_capacity(width * height);
+        let mut last_rows = 0..0;
+        for y in 0..height {
+            let rows = source_span(y, height, self.height);
+            // A hostile image can be as wide as its mask is tall: each block of the mask adds up
+            // only once.
+            if rows == last_rows {
+                out.extend_from_within(out.len() - width..);
+                continue;
+            }
+            let mut last_columns = 0..0;
+            let mut average = 0;
+            for x in 0..width {
+                let columns = source_span(x, width, self.width);
+                if columns != last_columns {
+                    let sum: u64 = rows
+                        .clone()
+                        .flat_map(|row| &self.data[row * self.width..][columns.clone()])
+                        .map(|&v| u64::from(v))
+                        .sum();
+                    let count = (rows.len() * columns.len()) as u64;
+                    average = ((sum + count / 2) / count) as u8;
+                    last_columns = columns;
+                }
+                out.push(average);
+            }
+            last_rows = rows;
+        }
+        out
+    }
+}
+
+fn source_span(at: usize, length: usize, source: usize) -> Range<usize> {
+    let start = at * source / length;
+    start..((at + 1) * source / length).max(start + 1)
+}
+
 fn apply_decode(doc: &Document, dict: &Dict, samples: &mut Samples, components: usize) {
     for c in 0..components {
         if is_inverted(doc, dict, c) {
@@ -505,14 +560,13 @@ impl Document {
                     }
                     let readable = !stencil && space.is_valid();
                     kept_jpeg = !readable || jpeg_file_shows_its_colours(self, dict, &space);
-                    let size = (width, height);
                     let mask = self
-                        .mask(dict, size)
+                        .mask(dict, (width, height))
                         .filter(|_| kept_jpeg && readable && allow_mask);
                     // The samples count in the budget of the images, so a mask that does not decode
                     // must not cost them.
                     let masked = mask.is_some_and(|mask| {
-                        alpha = self.mask_alpha(&mask, size, spent);
+                        alpha = self.mask_alpha(&mask, spent);
                         alpha.is_some() || matches!(mask, Mask::ColorKey(_))
                     });
                     let decoded = if kept_jpeg && !masked {
@@ -526,9 +580,7 @@ impl Document {
                                 "a JPEG image does not decode".into(),
                             ));
                         }
-                        decoded
-                            .filter(|jpeg| jpeg.components == space.components())
-                            .filter(|jpeg| !kept_jpeg || (jpeg.width, jpeg.height) == size)
+                        decoded.filter(|jpeg| jpeg.components == space.components())
                     };
                     let Some(jpeg) = decoded else {
                         let cmyk = matches!(space, ColorSpace::Cmyk);
@@ -649,7 +701,13 @@ impl Document {
             });
         }
         if let Some(Mask::ColorKey(key)) = &mask {
-            alpha = self.color_key_alpha(key, &samples.data, components, bits, raw);
+            alpha = self
+                .color_key_alpha(key, &samples.data, components, bits, raw)
+                .map(|data| Alpha {
+                    width,
+                    height,
+                    data,
+                });
         }
         if !raw {
             apply_decode(self, dict, &mut samples, components);
@@ -690,12 +748,13 @@ impl Document {
         };
         let mut channels: u8 = if gray { 1 } else { 3 };
         if alpha.is_none() {
-            alpha = mask.and_then(|mask| self.mask_alpha(&mask, (width, height), spent));
+            alpha = mask.and_then(|mask| self.mask_alpha(&mask, spent));
         }
         if alpha.is_none() && kept_jpeg {
             return self.decode_image(dict, stream, false, spent);
         }
         if let Some(alpha) = alpha {
+            let alpha = alpha.scaled(width, height);
             let n = usize::from(channels);
             let mut with_alpha = Vec::with_capacity(width * height * (n + 1));
             for (pixel, a) in pixels.chunks(n).zip(alpha) {
@@ -716,7 +775,13 @@ impl Document {
     }
 
     fn mask<'d>(&'d self, image: &'d Dict, size: (usize, usize)) -> Option<Mask<'d>> {
-        let fits = |mask: &Stream| self.declared_size(&mask.dict) == Some(size);
+        let fits = |mask: &Stream| {
+            self.declared_size(&mask.dict)
+                .is_some_and(|(width, height)| {
+                    (width, height) == size
+                        || (width as u64).saturating_mul(height as u64) <= MAX_SCALED_MASK_PIXELS
+                })
+        };
         if let Some(Object::Stream(mask)) = self.get(image, b"SMask") {
             return fits(mask).then_some(Mask::Soft(mask));
         }
@@ -733,35 +798,38 @@ impl Document {
         }
     }
 
-    fn mask_alpha(
-        &self,
-        mask: &Mask<'_>,
-        size: (usize, usize),
-        spent: &mut u64,
-    ) -> Option<Vec<u8>> {
+    fn mask_alpha(&self, mask: &Mask<'_>, spent: &mut u64) -> Option<Alpha> {
         let (mask, soft) = match mask {
             Mask::Soft(mask) => (mask, true),
             Mask::Stencil(mask) => (mask, false),
             Mask::ColorKey(_) => return None,
         };
-        match self.decode_image(&mask.dict, mask, false, spent).ok()? {
-            PdfImage::Pixels {
-                width,
-                height,
-                channels,
-                data,
-            } if (width as usize, height as usize) == size => match (soft, channels) {
+        let image = self.decode_image(&mask.dict, mask, false, spent).ok()?;
+        let (PdfImage::Jpeg { width, height, .. }
+        | PdfImage::Pixels { width, height, .. }
+        | PdfImage::Indexed { width, height, .. }) = image;
+        let pixels = u64::from(width) * u64::from(height);
+        *spent = spent.saturating_add(pixels);
+        let (width, height) = (width as usize, height as usize);
+        match image {
+            PdfImage::Pixels { channels, data, .. } => match (soft, channels) {
                 (true, 1) => Some(data),
                 (false, 2) => Some(data.chunks_exact(2).map(|pixel| pixel[1]).collect()),
                 _ => None,
-            },
-            PdfImage::Jpeg { data, .. } if soft => {
-                let pixels = size.0 as u64 * size.1 as u64;
-                *spent = spent.saturating_add(pixels);
-                jpeg_samples(&data, pixels)
-                    .filter(|jpeg| jpeg.components == 1 && (jpeg.width, jpeg.height) == size)
-                    .map(|jpeg| jpeg.data)
             }
+            .map(|data| Alpha {
+                width,
+                height,
+                data,
+            }),
+            PdfImage::Jpeg { data, .. } if soft => jpeg_samples(&data, pixels)
+                .filter(|jpeg| jpeg.components == 1 && !jpeg.data.is_empty())
+                .filter(|jpeg| jpeg.data.len() == jpeg.width * jpeg.height)
+                .map(|jpeg| Alpha {
+                    width: jpeg.width,
+                    height: jpeg.height,
+                    data: jpeg.data,
+                }),
             _ => None,
         }
     }
@@ -827,9 +895,16 @@ impl Document {
         let Some((width, height)) = self.declared_size(dict) else {
             return 0;
         };
-        let pixels = (width as u64).saturating_mul(height as u64).min(MAX_PIXELS);
-        let masked = self.mask(dict, (width, height)).is_some();
-        if masked { pixels * 2 } else { pixels }
+        let pixels = |(width, height): (usize, usize)| {
+            (width as u64).saturating_mul(height as u64).min(MAX_PIXELS)
+        };
+        let size = (width, height);
+        let mask = match self.mask(dict, size) {
+            Some(Mask::Soft(mask) | Mask::Stencil(mask)) => self.declared_size(&mask.dict),
+            Some(Mask::ColorKey(_)) => Some(size),
+            None => None,
+        };
+        pixels(size) + mask.map_or(0, pixels)
     }
 }
 
@@ -848,3 +923,7 @@ mod image_devicen_colorant_limit_tests;
 #[cfg(test)]
 #[path = "image_lookup_and_mask_limits_tests.rs"]
 mod image_lookup_and_mask_limits_tests;
+
+#[cfg(test)]
+#[path = "image_mask_of_another_size_tests.rs"]
+mod image_mask_of_another_size_tests;
