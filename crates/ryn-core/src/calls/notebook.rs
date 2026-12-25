@@ -96,4 +96,21 @@ impl NotebookCalls for Core {
     ) -> ApiResult<ryn_api::MyWords> {
         Ok(self.my_words(book)?.matching(query))
     }
+
+    fn keep_waiting_notes(&self, _notes: &[ryn_api::WaitingNote]) -> ApiResult<()> {
+        // Not UI text: an error for developers: the app does not make this call on the core.
+        Err(ApiError::other("waiting notes are not supported"))
+    }
+
+    fn store_waiting_notes(&self, notes: &[ryn_api::WaitingNote]) -> Vec<ryn_api::WaitingNote> {
+        notes.to_vec()
+    }
+
+    fn waiting_notes_come_first(&self) -> ApiResult<()> {
+        Ok(())
+    }
+
+    fn store_notes_of_last_run(&self) -> ApiResult<()> {
+        Ok(())
+    }
 }

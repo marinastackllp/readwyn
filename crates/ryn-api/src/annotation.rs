@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::Timestamp;
+use crate::{BookId, LibraryId, Timestamp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -181,6 +181,55 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
+/// A typed note that its library does not have yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitingNote {
+    pub library: LibraryId,
+    pub book: BookId,
+    pub highlight: String,
+    /// `None` removes the note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// The notes that the user replaced. The user did not see any other note.
+    pub replaces: Vec<Option<String>>,
+}
+
+impl WaitingNote {
+    pub fn is_of(&self, library: &LibraryId, book: BookId, highlight: &str) -> bool {
+        self.library == *library && self.book == book && self.highlight == highlight
+    }
+
+    /// The change that gives the library the text one time, and keeps a note that the user did not
+    /// see above it. `None`: the library needs no change.
+    pub fn change_of(&self, stored: Option<&str>) -> Option<HighlightChange> {
+        if self.text.as_deref() == stored {
+            return None;
+        }
+        let replaced = self.replaces.iter().any(|note| note.as_deref() == stored);
+        let note = match (&self.text, stored) {
+            (text, _) if replaced => text.clone(),
+            (None, _) => return None,
+            (Some(text), Some(stored)) if has_paragraphs(stored, text) => return None,
+            (Some(text), Some(stored)) if !has_paragraphs(text, stored) => {
+                Some(format!("{stored}\n\n{text}"))
+            }
+            (Some(text), _) => Some(text.clone()),
+        };
+        Some(HighlightChange::note(note))
+    }
+
+    /// The user saves `text` after this note: this note must not replace it.
+    pub fn keep_later_save(&mut self, text: Option<&str>) {
+        if self.text.as_deref() != text {
+            self.replaces.retain(|note| note.as_deref() != text);
+        }
+    }
+}
+
+fn has_paragraphs(note: &str, part: &str) -> bool {
+    format!("\n\n{note}\n\n").contains(&format!("\n\n{part}\n\n"))
+}
+
 pub const SOURCE_MAC: &str = "mac";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -206,3 +255,6 @@ pub struct Annotation {
 #[cfg(test)]
 #[path = "annotation_change_tests.rs"]
 mod change_tests;
+#[cfg(test)]
+#[path = "annotation_waiting_note_tests.rs"]
+mod waiting_note_tests;

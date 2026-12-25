@@ -20,6 +20,7 @@ use crate::conn::{
 };
 use crate::device::{BookFiles, DeviceCopy};
 use crate::offline::{Offline, OpenReading, Queued, highlight_change};
+use crate::waiting_notes::WaitingNotes;
 use crate::wired::Wired;
 
 pub trait Agent: Send + Sync {
@@ -101,12 +102,13 @@ pub struct Client {
     choice: Mutex<u64>,
     /// Take it before `choice`.
     asking: Mutex<()>,
-    offline: Arc<Offline>,
+    pub(crate) offline: Arc<Offline>,
     device_copies: Mutex<Vec<PreviewCopy>>,
     preview_mount: Mutex<Option<PathBuf>>,
     unrestored: Mutex<Option<ApiError>>,
     copy_name_limit: std::sync::atomic::AtomicUsize,
     host_finder: Mutex<Option<HostFinder>>,
+    pub(crate) waiting_notes: WaitingNotes,
 }
 
 pub type HostFinder = Box<dyn Fn() -> ApiResult<Arc<Wired>> + Send + Sync>;
@@ -263,6 +265,7 @@ impl Client {
         // Not UI text: the name of a folder.
         let offline = Arc::new(Offline::new(local.paths().app_support.join("Offline")));
         offline.sweep_all();
+        let waiting_notes = WaitingNotes::new(&local.paths().app_support);
         // Not UI text: the name of a folder.
         crate::files::sweep_caches(&local.paths().cache_root.join("Remote"));
         let client = Client {
@@ -283,6 +286,7 @@ impl Client {
             unrestored: Mutex::new(None),
             copy_name_limit: std::sync::atomic::AtomicUsize::new(ryn_device::files::MAX_NAME_BYTES),
             host_finder: Mutex::new(None),
+            waiting_notes,
         };
         if let Err(error) = client.restore() {
             *client.unrestored.lock() = Some(error);
@@ -960,7 +964,7 @@ impl Client {
         }
     }
 
-    fn queue_sent(&self) -> ApiResult<()> {
+    pub(crate) fn queue_sent(&self) -> ApiResult<()> {
         if self.offline.has_queued() || self.offline.wants_reopen() {
             self.flush_offline()
         } else {
@@ -999,6 +1003,28 @@ impl Client {
             |b| self.sent(b.send_queued(&mark, &change), |()| change.clone()),
             || self.offline.queue_lost(&change, &mark, queue),
         )
+    }
+
+    pub(crate) fn read_book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        match self.lib(|b| b.book(library, book)) {
+            Ok(detail) => {
+                if let Some(wired) = self.remote_wired() {
+                    let changed = self
+                        .offline
+                        .copy_detail(library, book)
+                        .is_some_and(|kept| reading_changed(&kept, &detail));
+                    self.offline.remember_detail(library, &detail);
+                    if changed {
+                        self.follow_reading(&wired, library, &detail);
+                    }
+                }
+                Ok(detail)
+            }
+            Err(error) if error.kind == ErrorKind::Network => {
+                self.offline.detail_with_queue(library, book).ok_or(error)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     fn follow_reading(&self, wired: &Wired, library: &LibraryId, detail: &BookDetail) {
@@ -1599,25 +1625,7 @@ impl BookCalls for Client {
     }
 
     fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
-        match self.lib(|b| b.book(library, book)) {
-            Ok(detail) => {
-                if let Some(wired) = self.remote_wired() {
-                    let changed = self
-                        .offline
-                        .copy_detail(library, book)
-                        .is_some_and(|kept| reading_changed(&kept, &detail));
-                    self.offline.remember_detail(library, &detail);
-                    if changed {
-                        self.follow_reading(&wired, library, &detail);
-                    }
-                }
-                Ok(detail)
-            }
-            Err(error) if error.kind == ErrorKind::Network => {
-                self.offline.detail_with_queue(library, book).ok_or(error)
-            }
-            Err(error) => Err(error),
-        }
+        self.after_waiting_notes(library, || self.read_book(library, book))
     }
 
     fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {
@@ -2209,16 +2217,18 @@ impl ReaderCalls for Client {
         book: BookId,
         index: u32,
     ) -> ApiResult<RenderChapter> {
-        if self.offline.is_open(library, book) {
-            return self.offline.reader_chapter(library, book, index);
-        }
-        match self.lib(|b| b.reader_chapter(library, book, index)) {
-            Err(error) if error.kind == ErrorKind::Network => {
-                self.offline.open_reader(library, book).map_err(|_| error)?;
-                self.offline.reader_chapter(library, book, index)
+        self.after_waiting_notes(library, || {
+            if self.offline.is_open(library, book) {
+                return self.offline.reader_chapter(library, book, index);
             }
-            other => other,
-        }
+            match self.lib(|b| b.reader_chapter(library, book, index)) {
+                Err(error) if error.kind == ErrorKind::Network => {
+                    self.offline.open_reader(library, book).map_err(|_| error)?;
+                    self.offline.reader_chapter(library, book, index)
+                }
+                other => other,
+            }
+        })
     }
 
     fn open_comic(&self, library: &LibraryId, book: BookId) -> ApiResult<ryn_api::ComicBook> {
@@ -2409,6 +2419,10 @@ impl NotebookCalls for Client {
         id: &str,
         change: &HighlightChange,
     ) -> ApiResult<()> {
+        if let Some(text) = &change.note {
+            self.waiting_notes
+                .keep_later_save(library, book, id, text.as_deref())?;
+        }
         if self.offline.is_open(library, book) {
             return self.offline.queue_update(library, book, id, change);
         }
@@ -2517,6 +2531,26 @@ impl NotebookCalls for Client {
 
     fn search_words(&self, book: Option<&WordBook>, query: &str) -> ApiResult<MyWords> {
         Ok(self.my_words(book)?.matching(query))
+    }
+
+    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
+        self.waiting_notes.change(notes, &[])
+    }
+
+    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        self.end_waiting_notes(notes)
+    }
+
+    fn waiting_notes_come_first(&self) -> ApiResult<()> {
+        self.waiting_notes
+            .come_first
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn store_notes_of_last_run(&self) -> ApiResult<()> {
+        self.store_all_waiting_notes();
+        Ok(())
     }
 }
 

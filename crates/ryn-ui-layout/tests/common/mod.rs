@@ -282,6 +282,9 @@ pub struct Fake {
     pub saves_fail: Arc<Mutex<bool>>,
     pub lists_fail: Arc<Mutex<bool>>,
     pub update_fails: Arc<Mutex<bool>>,
+    pub waiting_notes: Shared<WaitingNote>,
+    pub waiting_notes_fail: Arc<Mutex<bool>>,
+    pub waiting_notes_come_first: Arc<Mutex<bool>>,
     pub bookmarks_and_words_fail: Arc<Mutex<bool>>,
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
     pub page_calls: Arc<Mutex<HashMap<u32, u32>>>,
@@ -459,6 +462,9 @@ impl Fake {
             saves_fail: Arc::default(),
             lists_fail: Arc::default(),
             update_fails: Arc::default(),
+            waiting_notes: Shared::default(),
+            waiting_notes_fail: Arc::default(),
+            waiting_notes_come_first: Arc::default(),
             bookmarks_and_words_fail: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
@@ -1446,6 +1452,42 @@ impl ryn_api::PartialBackend for Fake {
                 }
             }
         }
+        Ok(())
+    }
+    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
+        if *self.waiting_notes_fail.lock().unwrap() {
+            return Err(ApiError::other("The disk is full."));
+        }
+        self.waiting_notes.lock().unwrap().extend_from_slice(notes);
+        Ok(())
+    }
+    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        let mut left = notes.to_vec();
+        left.retain(|note| {
+            let detail = PartialBackend::book(self, &note.library, note.book);
+            let highlights = detail.map(|detail| detail.annotations).unwrap_or_default();
+            let Some(highlight) = highlights.iter().find(|a| a.id == note.highlight) else {
+                return true;
+            };
+            note.change_of(highlight.note.as_deref())
+                .is_some_and(|change| {
+                    let (library, id) = (&note.library, &note.highlight);
+                    PartialBackend::update_highlight(self, library, note.book, id, &change).is_err()
+                })
+        });
+        let mut waiting = self.waiting_notes.lock().unwrap();
+        waiting.retain(|note| !notes.contains(note) || left.contains(note));
+        left.retain(|note| !waiting.contains(note));
+        left
+    }
+    fn waiting_notes_come_first(&self) -> ApiResult<()> {
+        *self.waiting_notes_come_first.lock().unwrap() = true;
+        Ok(())
+    }
+    fn store_notes_of_last_run(&self) -> ApiResult<()> {
+        assert!(*self.waiting_notes_come_first.lock().unwrap());
+        let waiting = self.waiting_notes.lock().unwrap().clone();
+        PartialBackend::store_waiting_notes(self, &waiting);
         Ok(())
     }
     fn delete_highlight(&self, _: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
