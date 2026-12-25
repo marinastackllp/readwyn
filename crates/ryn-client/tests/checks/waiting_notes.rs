@@ -500,3 +500,45 @@ fn a_review_that_the_library_got_at_the_quit_leaves_the_file() {
     assert_eq!(home.in_the_file(), []);
     assert_eq!(home.review().as_deref(), Some("A calm book."));
 }
+
+#[test]
+fn a_kill_in_the_quit_loses_no_newest_review_beside_an_older_one() {
+    for library_has in ["Old", "New"] {
+        let mut home = Home::new();
+        home.start_process();
+        home.set_review(Some("Old"));
+        home.quit_with(&home.typed_review(Some(TYPED), &[Some("Old")]));
+        // The library is still away at the next start, and comes back.
+        home.start_process();
+        home.without_the_library(|client| {
+            client.store_notes_of_last_run().unwrap();
+        });
+        assert_eq!(home.in_the_file().len(), 1);
+        home.set_review(Some("New"));
+        // The process ends between the write of the file and the store, or after the store.
+        let last = home.typed_review(Some("Old"), &[Some("New")]);
+        home.client().keep_waiting_notes(&[last]).unwrap();
+        if library_has == "Old" {
+            home.set_review(Some("Old"));
+        }
+        for _ in 0..2 {
+            home.start_again();
+            assert_eq!(home.review().as_deref(), Some("Old"), "{library_has}");
+            let texts: Vec<_> = home.in_the_file().into_iter().map(|n| n.text).collect();
+            assert_eq!(texts, [Some(TYPED.to_owned())], "{library_has}");
+        }
+    }
+}
+
+#[test]
+fn an_older_waiting_review_does_not_go_before_a_newer_one_that_stays() {
+    let mut home = Home::new();
+    home.set_review(Some("Old"));
+    let older = home.typed_review(Some("one"), &[Some("Old")]);
+    let newest = home.typed_review(Some("two"), &[Some("New")]);
+    let waiting = [older, newest];
+    home.client().keep_waiting_notes(&waiting).unwrap();
+    home.start_again();
+    assert_eq!(home.review().as_deref(), Some("Old"));
+    assert_eq!(home.in_the_file(), waiting);
+}

@@ -41,7 +41,6 @@ fn a_newer_text_replaces_the_texts_before_it_and_their_notes() {
     first.run(&NoStore).unwrap();
 }
 
-/// Takes each change.
 struct Takes;
 
 impl PartialBackend for Takes {

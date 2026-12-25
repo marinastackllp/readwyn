@@ -1440,7 +1440,6 @@ macro_rules! client_path {
     (after_queue $client:ident $method:ident ($($arg:expr),*)) => {
         $client.change_after_queue(|b| b.$method($($arg),*))
     };
-    // Before the call: the process can end between the two.
     (saves_review $client:ident $method:ident ($library:expr, $book:expr, $review:expr)) => {{
         $client
             .waiting_notes

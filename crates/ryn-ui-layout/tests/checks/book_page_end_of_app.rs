@@ -194,6 +194,34 @@ fn a_review_whose_store_fails_at_the_end_of_the_app_is_stored_at_the_next_start(
 }
 
 #[test]
+fn a_review_that_the_user_emptied_stays_empty_after_a_failed_quit() {
+    for leaves in [false, true] {
+        for saves in [false, true] {
+            let way = format!("leaves: {leaves}, saves: {saves}");
+            let computer = Computer::new();
+            computer.set_review("Old");
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = computer.start(&mut cx);
+            computer.fail(true);
+            type_review(&view, vcx, "");
+            press(vcx, "secondary-a");
+            press(vcx, "backspace");
+            if saves {
+                vcx.executor().advance_clock(Duration::from_secs(5));
+                vcx.run_until_parked();
+            }
+            if leaves {
+                update(&view, vcx, |v, _, cx| v.select_book(OTHER, cx));
+            }
+            end(true, view, vcx);
+            assert_eq!(computer.review().as_deref(), Some("Old"), "{way}");
+            computer.start_again();
+            assert_eq!(computer.review(), None, "{way}");
+        }
+    }
+}
+
+#[test]
 fn a_changed_note_replaces_the_note_that_its_editor_opened_with() {
     for saves in [false, true] {
         let computer = Computer::new();

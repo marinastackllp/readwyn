@@ -150,9 +150,8 @@ impl Client {
         if notes.is_empty() {
             return false;
         }
-        let left = self.store_in_libraries(&notes);
-        notes.retain(|note| !left.contains(note));
-        if let Err(error) = self.waiting_notes.change(&[], &notes) {
+        let (_, stored) = self.store_in_libraries(&notes);
+        if let Err(error) = self.waiting_notes.change(&[], &stored) {
             log::warn!("stored notes still wait in the file: {}", error.message);
         }
         true
@@ -160,12 +159,7 @@ impl Client {
 
     pub(crate) fn end_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         let _shown = self.waiting_notes.shown.lock();
-        let mut left = self.store_in_libraries(notes);
-        let stored: Vec<_> = notes
-            .iter()
-            .filter(|n| !left.contains(n))
-            .cloned()
-            .collect();
+        let (mut left, stored) = self.store_in_libraries(notes);
         if let Err(error) = self.waiting_notes.change(&left, &stored) {
             log::warn!("the notes that wait are not in the file: {}", error.message);
         }
@@ -174,29 +168,56 @@ impl Client {
         left
     }
 
-    /// Gives the notes that still wait.
-    fn store_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+    /// Gives the notes that still wait, and the stored ones.
+    fn store_in_libraries(&self, notes: &[WaitingNote]) -> (Vec<WaitingNote>, Vec<WaitingNote>) {
+        let mut notes = notes.to_vec();
+        let mut is_stored = vec![false; notes.len()];
         let mut away = HashSet::new();
-        let mut left = Vec::new();
-        // The newest review of a book first: an older one then finds a review that it did not
-        // replace.
-        let reviews = notes.iter().rev().filter(|note| note.highlight.is_none());
-        let highlights = notes.iter().filter(|note| note.highlight.is_some());
-        for note in highlights.chain(reviews) {
+        // The newest review of a book first: an older one must not replace it, and must not go
+        // into the library while the newest one waits.
+        let (highlights, mut order): (Vec<_>, Vec<_>) =
+            (0..notes.len()).partition(|at| notes[*at].highlight.is_some());
+        order.reverse();
+        order.splice(0..0, highlights);
+        let mut newer_waits = HashSet::new();
+        for at in order {
+            let note = notes[at].clone();
+            let of_book = (note.library.clone(), note.book);
             // Each call to a computer that is away waits some seconds.
-            if !away.contains(&note.library) {
-                let Err(error) = self.store_waiting_note(note) else {
-                    continue;
-                };
-                log::warn!("a typed note waits: {}", error.message);
-                if error.kind == ErrorKind::Network {
-                    away.insert(note.library.clone());
+            if away.contains(&note.library) || newer_waits.contains(&of_book) {
+                continue;
+            }
+            match self.store_waiting_note(&note) {
+                Ok(()) => {
+                    is_stored[at] = true;
+                    if note.highlight.is_none() {
+                        for older in &mut notes[..at] {
+                            if older.is_of(&note.library, note.book, None) {
+                                older.keep_later_save(note.text.as_deref());
+                            }
+                        }
+                    }
+                }
+                Err(error) => {
+                    log::warn!("a typed note waits: {}", error.message);
+                    if error.kind == ErrorKind::Network {
+                        away.insert(note.library.clone());
+                    }
+                    if note.highlight.is_none() {
+                        newer_waits.insert(of_book);
+                    }
                 }
             }
-            left.push(note);
         }
-        let still = notes.iter().filter(|note| left.contains(note));
-        still.cloned().collect()
+        let (mut left, mut stored) = (Vec::new(), Vec::new());
+        for (note, is_stored) in notes.into_iter().zip(is_stored) {
+            if is_stored {
+                stored.push(note);
+            } else {
+                left.push(note);
+            }
+        }
+        (left, stored)
     }
 
     fn store_waiting_note(&self, note: &WaitingNote) -> ApiResult<()> {

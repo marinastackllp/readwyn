@@ -36,6 +36,10 @@ impl Kept {
         self.page == page && self.note.is_of(&target.library, target.book, Some(id))
     }
 
+    fn is_review(&self) -> bool {
+        self.note.highlight.is_none()
+    }
+
     fn place(&self) -> Place {
         let note = &self.note;
         let library = note.library.clone();
@@ -266,7 +270,8 @@ impl UnsavedNotes {
                 let kept = notes.kept.remove(at);
                 notes.stored.insert(kept.place(), kept.note.text);
             }
-            Err(_) if notes.kept[at].note.text.is_none() => {
+            // A review that the user emptied stays: the page tries again.
+            Err(_) if notes.kept[at].note.text.is_none() && !notes.kept[at].is_review() => {
                 notes.kept.remove(at);
             }
             Err(error) => notes.kept[at].failure = Some(error.message.clone()),
