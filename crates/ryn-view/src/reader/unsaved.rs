@@ -362,7 +362,7 @@ impl ReaderModel {
         let target = self.highlight_target();
         let popover = self.marks.popover.as_mut()?;
         let kept = target.and_then(|target| self.marks.unsaved.kept(&target, &popover.id));
-        self.marks.edits_stored_note = kept.is_none();
+        self.marks.kept_text = kept.as_ref().and_then(|kept| kept.note.text.clone());
         let Some((kept, text)) = kept.and_then(|kept| Some((kept.clone(), kept.note.text?))) else {
             return Some(note);
         };
@@ -404,7 +404,7 @@ impl ReaderModel {
         let Some(card) = &self.marks.popover else {
             return false;
         };
-        self.marks.edits_stored_note
+        self.marks.kept_text.is_none()
             && card.note.as_deref().unwrap_or_default() == text
             && self
                 .chapter_of_highlight(&card.id)

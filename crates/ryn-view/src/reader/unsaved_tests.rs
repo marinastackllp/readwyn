@@ -136,6 +136,24 @@ fn a_change_back_to_the_old_note_is_stored_also_if_the_card_closes_without_save(
 }
 
 #[test]
+fn the_old_note_typed_over_a_kept_text_is_stored() {
+    let mut model = reader(&UnsavedNotes::default());
+    let _older = save(&mut model, "first");
+    let second = save(&mut model, "second");
+    assert!(second.run(&library(true)).is_err());
+    assert_eq!(model.reopen_note(&second).as_deref(), Some("second"));
+    let back = model.take_typed_note("stored").expect("the text changed");
+    assert_eq!(back.edit.change.note, Some(Some("stored".into())));
+
+    let mut model = reader(&UnsavedNotes::default());
+    let _on_its_way = save(&mut model, "typed");
+    let shown = editor_over(&mut model, Some("newer"));
+    assert_eq!(shown.as_deref(), Some("newer\n\ntyped"));
+    let back = model.take_typed_note("newer").expect("the text changed");
+    assert_eq!(back.edit.change.note, Some(Some("newer".into())));
+}
+
+#[test]
 fn a_late_answer_does_not_touch_a_newer_text() {
     for late_fails in [false, true] {
         let mut model = reader(&UnsavedNotes::default());
