@@ -95,6 +95,7 @@ fn a_command_stores_no_waiting_note_below_a_page_of_the_app() {
             text: Some("Read this again".into()),
             replaces: vec![None],
             drafts: Vec::new(),
+            others: Vec::new(),
         }];
         let app = mac.client();
         app.waiting_notes_come_first().unwrap();

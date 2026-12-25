@@ -92,10 +92,12 @@ impl Notes {
             for newer in self.kept.iter_mut().filter(|kept| kept.place() == place) {
                 newer.note.replaces.push(text.note.text.clone());
                 newer.note.drafts.extend(text.note.text.clone());
+                let others = text.note.others.iter();
+                newer.note.add_others(others.map(String::as_str));
             }
             let (_, library, book, highlight) = text.place();
             self.joined.insert((library, book, highlight));
-            self.stored.insert(place, text.note.text.clone());
+            self.library_has(place, text.note.clone());
         }
     }
 }
@@ -169,10 +171,18 @@ impl UnsavedNotes {
         texts.drop_old(&self.notes.lock());
         let asked = texts.notes.waiting();
         store_reviews(backend, texts.reviews.clone());
-        let mut left = backend.store_notes_in_libraries(&asked);
-        let kept = texts.notes.in_order().into_iter();
-        let taken = kept.filter(|kept| !has_text(&left, &kept.note));
-        let in_library: Vec<Kept> = taken.cloned().collect();
+        let (mut left, mut stored) = backend.store_notes_in_libraries(&asked);
+        let mut in_library = Vec::new();
+        for kept in texts.notes.in_order() {
+            // Two pages can have the same text, each with its own `others`.
+            if let Some(at) = stored.iter().position(|note| note.has_text_of(&kept.note)) {
+                let note = stored.remove(at);
+                in_library.push(Kept {
+                    note,
+                    ..kept.clone()
+                });
+            }
+        }
         self.notes.lock().library_took(&texts, &in_library);
         self.drop_replaced_on_disk(backend, &in_library, &left);
         let mut reviews_in_library = std::mem::take(&mut texts.reviews);

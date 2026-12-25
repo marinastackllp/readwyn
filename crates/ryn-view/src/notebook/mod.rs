@@ -192,4 +192,4 @@ pub fn highlight_action_name(action: &str, text: &str) -> String {
 
 #[cfg(test)]
 #[path = "mod_tests.rs"]
-mod tests;
+pub(crate) mod tests;

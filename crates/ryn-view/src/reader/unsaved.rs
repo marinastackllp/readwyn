@@ -56,7 +56,7 @@ struct Notes {
     serial: u64,
     kept: Vec<Kept>,
     /// The last text of each place that the library took: a page can still show the one before.
-    stored: HashMap<Place, Option<String>>,
+    stored: HashMap<Place, WaitingNote>,
     /// The highlights of which a check of a quit gave a text to the library. It can have joined two
     /// texts there, so a later save must not replace the note without a look at it.
     joined: HashSet<(LibraryId, BookId, Option<String>)>,
@@ -76,6 +76,22 @@ impl Notes {
             failure,
         });
         self.serial
+    }
+
+    fn library_has(&mut self, place: Place, note: WaitingNote) {
+        let (page, highlight) = (place.0, note.highlight.as_deref());
+        let is_of_note = |other: &WaitingNote| other.is_of(&note.library, note.book, highlight);
+        let stored = self
+            .stored
+            .iter_mut()
+            .map(|(place, other)| (place.0, other));
+        let kept = (self.kept.iter_mut()).map(|kept| (kept.page, &mut kept.note));
+        for (other_page, other) in stored.chain(kept) {
+            if other_page != page && is_of_note(other) {
+                other.add_others(note.text.as_deref());
+            }
+        }
+        self.stored.insert(place, note);
     }
 
     fn in_order(&self) -> Vec<&Kept> {
@@ -154,6 +170,7 @@ impl UnsavedNotes {
             text: save.review.clone(),
             replaces: save.saved.clone().map(Some).into_iter().collect(),
             drafts: Vec::new(),
+            others: Vec::new(),
         });
         ReviewStore {
             save,
@@ -168,7 +185,7 @@ impl UnsavedNotes {
             let highlight = note.highlight.as_deref();
             kept.note.is_of(&note.library, note.book, highlight)
         };
-        let mut replaced = Vec::new();
+        let (mut replaced, mut others) = (Vec::new(), Vec::new());
         for older in notes
             .kept
             .extract_if(.., |kept| kept.page == self.page && is_of_note(kept))
@@ -176,6 +193,7 @@ impl UnsavedNotes {
             replaced.extend(older.note.replaces);
             replaced.push(older.note.text);
             note.drafts.extend(older.note.drafts);
+            others.extend(older.note.others);
         }
         for other in notes.kept.iter_mut().filter(|kept| is_of_note(kept)) {
             other.note.keep_later_save(note.text.as_deref());
@@ -183,9 +201,11 @@ impl UnsavedNotes {
         let library = note.library.clone();
         let place = (self.page, library, note.book, note.highlight.clone());
         if let Some(stored) = notes.stored.get(&place) {
-            replaced.push(stored.clone());
-            note.drafts.extend(stored.clone());
+            replaced.push(stored.text.clone());
+            note.drafts.extend(stored.text.clone());
+            others.extend(stored.others.clone());
         }
+        note.add_others(others.iter().map(String::as_str));
         for text in replaced {
             if !note.replaces.contains(&text) {
                 note.replaces.push(text);
@@ -218,6 +238,7 @@ impl UnsavedNotes {
             text: edit.change.note.clone().flatten(),
             replaces,
             drafts: Vec::new(),
+            others: Vec::new(),
         });
         NoteStore {
             target,
@@ -241,6 +262,13 @@ impl UnsavedNotes {
         let (_, library, book, highlight) = kept.place();
         let is_joined = notes.joined.contains(&(library, book, highlight));
         is_joined.then(|| kept.note.clone())
+    }
+
+    fn keep_others(&self, number: u64, stored: Option<&str>) {
+        let mut notes = self.notes.lock();
+        for kept in notes.kept.iter_mut().filter(|kept| kept.number == number) {
+            kept.note.keep_others(stored);
+        }
     }
 
     pub fn has_failed(&self) -> bool {
@@ -295,7 +323,7 @@ impl UnsavedNotes {
         match &result {
             Ok(()) => {
                 let kept = notes.kept.remove(at);
-                notes.stored.insert(kept.place(), kept.note.text);
+                notes.library_has(kept.place(), kept.note);
             }
             // A review that the user emptied stays: the page tries again.
             Err(_) if notes.kept[at].note.text.is_none() && !notes.kept[at].is_review() => {
@@ -315,20 +343,6 @@ pub fn store_reviews(backend: &dyn Backend, saves: Vec<ReviewSave>) {
     }
 }
 
-fn join_note(backend: &dyn Backend, target: &BookTarget, note: WaitingNote) -> ApiResult<()> {
-    let id = note.highlight.clone().unwrap_or_default();
-    let detail = backend.book(&target.library, target.book)?;
-    let shown = detail.annotations.iter().find(|a| a.id == id);
-    // If the highlight is gone, the store gives the error.
-    let change = match shown {
-        Some(shown) => note.change_of(shown.note.as_deref()),
-        None => Some(HighlightChange::note(note.text)),
-    };
-    change.map_or(Ok(()), |change| {
-        store_highlight(backend, target, NoteEdit { id, change })
-    })
-}
-
 impl ReviewStore {
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<()> {
         self.notes.run(self.number, || {
@@ -338,10 +352,27 @@ impl ReviewStore {
 }
 
 impl NoteStore {
+    fn join(&self, backend: &dyn Backend, note: WaitingNote) -> ApiResult<()> {
+        let id = self.edit.id.clone();
+        let detail = backend.book(&self.target.library, self.target.book)?;
+        let shown = detail.annotations.iter().find(|a| a.id == id);
+        // If the highlight is gone, the store gives the error.
+        let change = match shown.map(|shown| shown.note.as_deref()) {
+            Some(stored) => {
+                self.notes.keep_others(self.number, stored);
+                note.change_of(stored)
+            }
+            None => Some(HighlightChange::note(note.text)),
+        };
+        change.map_or(Ok(()), |change| {
+            store_highlight(backend, &self.target, NoteEdit { id, change })
+        })
+    }
+
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<()> {
         self.notes
             .run(self.number, || match self.notes.joined(self.number) {
-                Some(note) => join_note(backend, &self.target, note),
+                Some(note) => self.join(backend, note),
                 None => store_highlight(backend, &self.target, self.edit.clone()),
             })
     }

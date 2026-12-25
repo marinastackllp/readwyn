@@ -356,3 +356,54 @@ fn a_question_about_typed_details_ends_the_quit_that_waits_for_a_late_check() {
     settle(vcx);
     assert_eq!(vcx.cx.quits(), 0);
 }
+
+#[test]
+fn a_text_that_the_user_shortens_or_removes_during_a_late_check_of_two_pages_does_not_come_back() {
+    for (text, wanted) in [("In the reader", Some("In the reader")), ("", None)] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx, computer) = note_on_both_pages(&mut cx, Some("In the reader\n\nMore"));
+        quit_until(&view, vcx, || {
+            computer.note().is_some_and(|note| note.contains("More"))
+        });
+        let text = if text.is_empty() {
+            String::new()
+        } else {
+            format!("{OLD}{text}")
+        };
+        let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
+        vcx.update(|_, cx| {
+            reader.update(cx, |r, cx| {
+                r.set_note_text(&text, cx);
+                r.save_note(cx);
+            });
+        });
+        drop(reader);
+        settle(vcx);
+        end(true, view, vcx);
+        let mut both = format!("{OLD}{TYPED}");
+        if let Some(wanted) = wanted {
+            both.push_str(&format!("\n\n{OLD}{wanted}"));
+        }
+        assert_eq!(computer.note(), Some(both), "the user left {text:?}");
+    }
+}
+
+#[test]
+fn a_text_that_the_user_removes_in_the_reader_stays_if_the_book_page_has_the_same_words() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, computer) = note_on_both_pages(&mut cx, Some(TYPED));
+    computer.set_note("Newer");
+    let both = Some(format!("Newer\n\n{OLD}{TYPED}"));
+    quit_until(&view, vcx, || computer.note() == both);
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
+    vcx.update(|_, cx| {
+        reader.update(cx, |r, cx| {
+            r.set_note_text("", cx);
+            r.save_note(cx);
+        });
+    });
+    drop(reader);
+    settle(vcx);
+    end(true, view, vcx);
+    assert_eq!(computer.note(), both);
+}

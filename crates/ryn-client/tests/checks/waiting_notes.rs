@@ -122,6 +122,7 @@ impl Home {
             text: Some(TYPED.into()),
             replaces: vec![None],
             drafts: Vec::new(),
+            others: Vec::new(),
         }
     }
 
@@ -368,11 +369,30 @@ fn a_check_of_a_quit_that_asks_the_library_writes_nothing_to_the_disk() {
     let home = Home::new();
     let typed = [home.typed()];
     home.without_the_library(|client| {
-        assert_eq!(client.store_notes_in_libraries(&typed), typed);
+        assert_eq!(client.store_notes_in_libraries(&typed).0, typed);
     });
     assert!(!home.file().exists());
-    assert_eq!(home.client().store_notes_in_libraries(&typed), []);
+    assert_eq!(home.client().store_notes_in_libraries(&typed).0, []);
     assert_eq!(home.note().as_deref(), Some(TYPED));
+}
+
+#[test]
+fn a_removal_after_the_next_start_keeps_the_same_words_of_another_computer() {
+    let both = format!("Newer\n\n{TYPED}");
+    for (before, wanted) in [("Newer", "Newer"), (&both, &both)] {
+        let mut home = Home::new();
+        home.set_note(before);
+        let (_, stored) = home.client().store_notes_in_libraries(&[home.typed()]);
+        assert_eq!(home.note().as_deref(), Some(both.as_str()));
+        let removal = WaitingNote {
+            text: None,
+            drafts: vec![TYPED.into()],
+            ..stored[0].clone()
+        };
+        home.quit_with(&removal);
+        home.start_again();
+        assert_eq!(home.note().as_deref(), Some(wanted), "{before:?}");
+    }
 }
 
 #[test]

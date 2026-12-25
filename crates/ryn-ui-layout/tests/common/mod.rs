@@ -1540,17 +1540,20 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        let left = PartialBackend::store_notes_in_libraries(self, notes);
+        let (left, _) = PartialBackend::store_notes_in_libraries(self, notes);
         let mut waiting = self.waiting_notes.lock().unwrap();
         waiting.retain(|note| !notes.contains(note) || left.contains(note));
         left.into_iter().filter(|n| !waiting.contains(n)).collect()
     }
-    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        let left = store_waiting(self, notes);
+    fn store_notes_in_libraries(
+        &self,
+        notes: &[WaitingNote],
+    ) -> (Vec<WaitingNote>, Vec<WaitingNote>) {
+        let answer = store_waiting(self, notes);
         if let Some(note) = self.other_note.lock().unwrap().take() {
             self.details.lock().unwrap()[0].annotations[0].note = Some(note);
         }
-        left
+        answer
     }
     fn waiting_notes_come_first(&self) -> ApiResult<()> {
         *self.waiting_notes_come_first.lock().unwrap() = true;
@@ -1841,32 +1844,45 @@ impl ryn_api::PartialBackend for Fake {
     }
 }
 
-/// Gives the notes that `backend` did not take.
-pub fn store_waiting(backend: &impl PartialBackend, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-    let mut left = notes.to_vec();
-    left.retain(|note| {
-        let (library, book) = (&note.library, note.book);
-        let Ok(detail) = PartialBackend::book(backend, library, book) else {
-            return true;
+/// Gives the notes that `backend` did not take, and the ones that it took.
+pub fn store_waiting(
+    backend: &impl PartialBackend,
+    notes: &[WaitingNote],
+) -> (Vec<WaitingNote>, Vec<WaitingNote>) {
+    let (mut left, mut stored) = (Vec::new(), Vec::new());
+    for note in notes {
+        let mut note = note.clone();
+        if takes(backend, &mut note) {
+            stored.push(note);
+        } else {
+            left.push(note);
+        }
+    }
+    (left, stored)
+}
+
+fn takes(backend: &impl PartialBackend, note: &mut WaitingNote) -> bool {
+    let (library, book) = (note.library.clone(), note.book);
+    let Ok(detail) = PartialBackend::book(backend, &library, book) else {
+        return false;
+    };
+    let Some(id) = note.highlight.clone() else {
+        return match note.review_step(detail.review.as_deref()) {
+            ReviewStep::Done => true,
+            ReviewStep::KeepBoth => false,
+            ReviewStep::Store => {
+                PartialBackend::set_review(backend, &library, book, note.text.clone()).is_ok()
+            }
         };
-        let Some(id) = &note.highlight else {
-            return match note.review_step(detail.review.as_deref()) {
-                ReviewStep::Done => false,
-                ReviewStep::KeepBoth => true,
-                ReviewStep::Store => {
-                    PartialBackend::set_review(backend, library, book, note.text.clone()).is_err()
-                }
-            };
-        };
-        let Some(highlight) = detail.annotations.iter().find(|a| a.id == *id) else {
-            return true;
-        };
-        note.change_of(highlight.note.as_deref())
-            .is_some_and(|change| {
-                PartialBackend::update_highlight(backend, library, book, id, &change).is_err()
-            })
-    });
-    left
+    };
+    let Some(highlight) = detail.annotations.iter().find(|a| a.id == id) else {
+        return false;
+    };
+    note.keep_others(highlight.note.as_deref());
+    note.change_of(highlight.note.as_deref())
+        .is_none_or(|change| {
+            PartialBackend::update_highlight(backend, &library, book, &id, &change).is_ok()
+        })
 }
 
 pub fn open(
