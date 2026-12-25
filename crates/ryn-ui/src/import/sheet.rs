@@ -322,6 +322,7 @@ impl LibraryWindow {
                 }
                 let mut switched = None;
                 view.nav(cx, |s| switched = s.apply_import_started(job));
+                view.follow_search(cx);
                 if let Some(words) = switched {
                     view.say_import_library(words, cx);
                 }

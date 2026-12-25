@@ -606,11 +606,15 @@ impl ViewState {
         }
         match self.library.libraries.first().map(|l| l.id.clone()) {
             Some(id) => {
-                self.library.current = None;
+                let first = self.library.current.take().is_none();
+                let typed = self.library.query.filter.text.take().filter(|_| first);
                 self.select_library(id);
+                self.library.query.filter.text = typed;
             }
             None => {
-                self.library.current = None;
+                if self.library.current.take().is_some() {
+                    self.library.query.filter.text = None;
+                }
                 self.sync.clear_library();
                 self.stats.card = None;
             }

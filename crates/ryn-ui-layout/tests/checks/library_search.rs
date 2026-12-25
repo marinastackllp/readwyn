@@ -398,3 +398,49 @@ fn a_new_order_keeps_the_book_with_the_focus_in_view() {
     assert_eq!(view.read_with(vcx, |v, _| v.desk.cursor_shown), Some(book));
     assert!(view.read_with(vcx, |v, _| v.book_in_view(book)));
 }
+
+#[test]
+fn each_switch_of_the_library_empties_the_search_field() {
+    type Switch = fn(
+        &gpui::Entity<ryn_ui::LibraryWindow>,
+        &mut VisualTestContext,
+        &common::Shared<LibraryId>,
+    );
+    let switches: [(&str, Switch); 3] = [
+        ("the user chooses it", |view, vcx, _| {
+            update(view, vcx, |v, _, cx| {
+                v.select_library(LibraryId("work".into()), cx)
+            })
+        }),
+        ("the library is deleted", |_, vcx, deleted| {
+            deleted.lock().unwrap().push(LibraryId("home".into()));
+            vcx.update(|_, cx| ryn_ui::shared::publish(ryn_ui::shared::Change::Libraries, cx));
+        }),
+        ("an import shows its library", |view, vcx, _| {
+            crate::import_over_a_sheet::import_into(view, vcx, 1)
+        }),
+    ];
+    for (name, switch) in switches {
+        let mut cx = TestAppContext::single();
+        let fake = crate::import_over_a_sheet::two_libraries();
+        let deleted = fake.deleted_libraries.clone();
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1200.);
+        update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+        vcx.simulate_input("dune");
+        settle(vcx);
+        assert_eq!(view.read_with(vcx, |v, cx| v.search_text(cx)), "dune");
+        switch(&view, vcx, &deleted);
+        settle(vcx);
+        view.read_with(vcx, |v, cx| {
+            let library = &v.state.library;
+            assert_eq!(library.current, Some(LibraryId("work".into())), "{name}");
+            assert_eq!(library.query.filter.text, None, "{name}");
+            assert_eq!(v.search_text(cx), "", "{name}");
+        });
+        update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+        press(vcx, "enter");
+        settle(vcx);
+        let opened = view.read_with(vcx, |v, _| v.state.book.selected);
+        assert_eq!(opened, None, "{name}: Return in the empty field");
+    }
+}

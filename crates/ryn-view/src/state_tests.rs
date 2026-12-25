@@ -280,6 +280,19 @@ fn row(id: u64) -> BookRow {
 }
 
 #[test]
+fn a_search_typed_before_the_first_library_applies_to_it() {
+    let mut state = ViewState::default();
+    state.type_search("dune");
+    state.set_libraries(vec![library("a"), library("b")]);
+    let text = |state: &ViewState| state.library.query.filter.text.clone();
+    assert_eq!(text(&state).as_deref(), Some("dune"));
+    state.set_libraries(vec![]);
+    assert_eq!(text(&state), None);
+    state.set_libraries(vec![library("b")]);
+    assert_eq!(text(&state), None);
+}
+
+#[test]
 fn the_first_library_is_selected_and_kept() {
     let mut state = ViewState::default();
     state.set_libraries(vec![library("a"), library("b")]);

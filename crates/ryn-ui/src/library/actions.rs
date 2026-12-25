@@ -49,6 +49,7 @@ impl LibraryWindow {
     }
 
     fn run_library_loads(&mut self, loads: state::LibraryLoads, cx: &mut Context<Self>) {
+        self.follow_search(cx);
         if loads.device_contents {
             self.load_device_contents(cx);
         }
