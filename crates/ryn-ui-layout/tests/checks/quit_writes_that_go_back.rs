@@ -17,7 +17,6 @@ const PAGES: [(&str, Way); 2] = [
     ("Highlights tab", show_highlights_tab),
 ];
 
-/// The disk takes the text of the check, or only the library does.
 const DISK_IS_FULL: [bool; 2] = [false, true];
 
 fn check_passes(view: &View, vcx: &mut VisualTestContext) {

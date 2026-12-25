@@ -1,11 +1,12 @@
 //! The check of a quit: which typed texts does the end of the app lose? Only a write tells whether a
-//! place takes a text, and the app can go on after the check: the user cancels, or the system ends
-//! nothing. So each write of the check can go back.
+//! place takes a text, and the app can go on after the check: the user cancels, or the system does
+//! not end the session. So each write of the check can go back.
 
 use std::collections::HashMap;
 
-use ryn_api::{ApiError, ApiResult, Backend, BookDetail, BookId, HighlightChange, LibraryId};
-use ryn_api::{ErrorKind, WaitingNote};
+use ryn_api::{
+    ApiResult, Backend, BookDetail, BookId, ErrorKind, HighlightChange, LibraryId, WaitingNote,
+};
 
 use super::{Kept, Notes, UnsavedNotes, store_reviews};
 use crate::book::ReviewSave;
@@ -17,7 +18,6 @@ pub(super) struct Writes {
     in_library: Vec<InLibrary>,
 }
 
-/// A note or a review that the check changed in its library.
 #[derive(Debug, Clone)]
 struct InLibrary {
     /// The typed texts of this one place, in the order of their stores.
@@ -26,7 +26,6 @@ struct InLibrary {
     after: Option<String>,
 }
 
-/// The list of the unsaved texts together with the texts of the open fields.
 #[derive(Debug, Clone)]
 pub struct TypedTexts {
     notes: Notes,
@@ -35,7 +34,6 @@ pub struct TypedTexts {
     listed: u64,
 }
 
-/// The user discarded or changed a text that a check wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OldWrites {
     check: u64,
@@ -49,7 +47,6 @@ fn read_books(backend: &dyn Backend, notes: &[WaitingNote]) -> Books {
     let mut away = Vec::new();
     for note in notes {
         let key = (note.library.clone(), note.book);
-        // Each call to a computer that is away waits some seconds.
         if books.contains_key(&key) || away.contains(&note.library) {
             continue;
         }
@@ -256,7 +253,6 @@ impl UnsavedNotes {
         !self.notes.lock().writes.is_empty()
     }
 
-    /// The disk and the libraries are then as they were before the check.
     pub fn take_back(&self, backend: &dyn Backend, old: &OldWrites) {
         let _turn = self.turn.lock();
         let on_disk = {
@@ -285,9 +281,7 @@ impl UnsavedNotes {
         for text in texts.iter().filter(|text| !text.is_typed(typed)) {
             match text.put_back(backend) {
                 Ok(()) => self.notes.lock().writes.forget_library(text.place()),
-                Err(ApiError { message, .. }) => {
-                    log::warn!("an old text stays in the library: {message}")
-                }
+                Err(error) => log::warn!("an old text stays in the library: {}", error.message),
             }
         }
     }
