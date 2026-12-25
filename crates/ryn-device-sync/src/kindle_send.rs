@@ -1,7 +1,9 @@
 use ryn_text::text;
 use std::path::{Path, PathBuf};
 
-use ryn_api::{ApiResult, BookId, DeviceOptions, KindleContentType, LibraryId, SendReport};
+use ryn_api::{
+    ApiResult, BookId, DeviceKind, DeviceOptions, Format, KindleContentType, LibraryId, SendReport,
+};
 use ryn_kindle::KindleDevice;
 use ryn_store::Event;
 
@@ -27,7 +29,7 @@ pub(crate) fn mobi_uid(book: BookId) -> u32 {
 }
 
 pub(crate) fn is_replaced_by_a_send(device: &Ereader, path: &str) -> bool {
-    device.is_safe_key(path) && crate::ereader::has_form(path, ".mobi")
+    device.is_safe_key(path) && DeviceKind::Kindle.send_replaces(Format::Epub, false, path)
 }
 
 fn mobi_of(

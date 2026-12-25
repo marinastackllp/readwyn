@@ -284,6 +284,37 @@ fn a_kindle_whose_open_fails_as_busy_works_after_try_again() {
 }
 
 #[test]
+fn an_e_reader_that_shows_no_storage_asks_for_the_unlock_and_works_after_it() {
+    use ryn_mtp::MtpError;
+    const UNLOCK: &str = "Unlock the e-reader and allow file transfer on its screen.";
+    let message = |env: &Env| found(env).blocked.map(|b| b.message);
+    for band in [Band::TolinoA4, Band::Kindle5_17_1] {
+        let name = band.name();
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug(&env, band);
+        plugged.bus.hide_storage(PLACE, true);
+        for check in 1..=2 {
+            assert_eq!(message(&env).as_deref(), Some(UNLOCK), "{name}: {check}");
+        }
+        plugged.bus.hide_storage(PLACE, false);
+        assert_eq!(message(&env), None, "{name}");
+        env.core.device_books(&lib).unwrap();
+
+        plugged.bus.fail_lists(PLACE, 1, MtpError::Gone);
+        env.core.device_books(&lib).unwrap_err();
+        plugged.bus.hide_storage(PLACE, true);
+        let error = env.core.device_books(&lib).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::NotConnected, "{name}: {error:?}");
+        assert_eq!(error.message, UNLOCK, "{name}");
+        assert_eq!(message(&env).as_deref(), Some(UNLOCK), "{name}");
+        plugged.bus.hide_storage(PLACE, false);
+        assert_eq!(message(&env), None, "{name}");
+        env.core.device_books(&lib).unwrap();
+    }
+}
+
+#[test]
 fn a_kindle_whose_first_refreshes_fail_stays_blocked_with_the_reason_until_one_works() {
     use ryn_mtp::MtpError;
     for fault in [MtpError::Busy, MtpError::Other("a general error".into())] {
@@ -380,6 +411,7 @@ fn an_alert_action_on_a_blocked_kindle_gives_the_reason_of_the_block() {
             mount: mount.clone(),
             key: key.clone(),
             other_program: false,
+            stays: false,
         },
         sync_first,
     };

@@ -3,7 +3,7 @@
 use ryn_text::text;
 use std::path::PathBuf;
 
-use ryn_api::{ApiResult, BookId, Format, LibraryId, SendReport};
+use ryn_api::{ApiResult, BookId, DeviceKind, Format, LibraryId, SendReport};
 use ryn_device::android_tolino::{self, AndroidTolino};
 use ryn_store::Event;
 
@@ -20,11 +20,10 @@ enum Source {
 }
 
 impl Source {
-    fn extension(&self) -> &'static str {
-        // Not UI text: the extensions of the files of the device.
+    fn format(&self) -> Format {
         match self {
-            Source::Epub { .. } => "epub",
-            Source::Pdf(_) => "pdf",
+            Source::Epub { .. } => Format::Epub,
+            Source::Pdf(_) => Format::Pdf,
         }
     }
 
@@ -99,12 +98,10 @@ impl DeviceSync<'_> {
                         }
                     },
                 };
-                let extension = format!(".{}", source.extension());
                 let recorded = store.cache().device_path(book, &key).map_err(store_error)?;
                 let usable = recorded.clone().filter(|p| {
                     device.is_safe_key(p)
-                        && crate::ereader::has_form(p, &extension)
-                        && android_tolino::is_books_path(p)
+                        && DeviceKind::AndroidTolino.send_replaces(source.format(), false, p)
                 });
                 let path = match usable {
                     Some(recorded) => {
@@ -119,7 +116,7 @@ impl DeviceSync<'_> {
                         let default = android_tolino::device_path(
                             &detail.row.title,
                             &detail.row.authors,
-                            source.extension(),
+                            source.format().extension(),
                             shelf.as_deref(),
                         );
                         paths.free(book, default)?

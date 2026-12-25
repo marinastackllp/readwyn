@@ -52,6 +52,7 @@ fn cards(state: &ViewState) -> [DirectionCard; 2] {
         adding: false,
         shares_no_book: false,
         placed_highlights: 0,
+        count_failed: None,
     };
     direction_cards(
         state.sync.counts_of(&mount()),

@@ -60,7 +60,9 @@ fn still_running_in_the_app(env: &Env, id: JobId) {
 }
 
 fn without_home(env: &Env, lib: &LibraryId, text: String) -> String {
-    text.replace(&env.dir.path().display().to_string(), "<test>")
+    // The text is a debug text, which has two backslashes for each one of a path of Windows.
+    let home = format!("{:?}", env.dir.path());
+    text.replace(home.trim_matches('"'), "<test>")
         .replace(&lib.to_string(), "<library>")
 }
 
@@ -512,7 +514,14 @@ fn import_mark(folder: &std::path::Path) -> Option<u64> {
 }
 
 fn ended_process() -> u32 {
-    let mut child = std::process::Command::new("true").spawn().unwrap();
+    let mut child = if cfg!(windows) {
+        std::process::Command::new("cmd")
+            .args(["/C", "exit"])
+            .spawn()
+            .unwrap()
+    } else {
+        std::process::Command::new("true").spawn().unwrap()
+    };
     let pid = child.id();
     child.wait().unwrap();
     pid

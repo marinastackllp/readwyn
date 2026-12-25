@@ -488,7 +488,7 @@ impl Window {
 
     /// Readwyn: each scroll container that holds the focused element, or the control that a
     /// screen reader clicked, scrolls it into sight (`reveal_focus`, `reveal_click`).
-    pub(crate) fn revealing(&self) -> bool {
+    pub fn revealing(&self) -> bool {
         self.reveal_focus || self.revealing_click
     }
 

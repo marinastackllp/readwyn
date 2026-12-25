@@ -383,6 +383,8 @@ fn mut_an_old_cache_that_cannot_be_removed_is_an_io_error() {
         Cache::open(&path).is_err(),
         "a cache with a folder in the way of its WAL file does not open"
     );
-    assert!(path.is_file(), "the cache file stays");
+    // On Windows, SQLite does not count a folder as a WAL file, so the open takes the empty file for
+    // an old cache and removes it.
+    assert!(path.is_file() || cfg!(windows), "the cache file stays");
     assert!(wal.is_dir(), "the folder stays");
 }

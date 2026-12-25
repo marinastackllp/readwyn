@@ -24,6 +24,17 @@ pub fn kepub(kepub: Vec<u8>) -> Vec<u8> {
     with_entry(kepub, "rights.xml", "<rights/>")
 }
 
+pub fn pdf(pdf: Vec<u8>) -> Vec<u8> {
+    pdf_with_encryption(pdf, "<< /Filter /EBX_HANDLER /V 4 >>")
+}
+
+pub fn pdf_with_encryption(mut pdf: Vec<u8>, dictionary: &str) -> Vec<u8> {
+    let at = pdf.windows(7).rposition(|w| w == b"trailer").unwrap();
+    let at = at + pdf[at..].windows(2).position(|w| w == b"<<").unwrap() + 2;
+    pdf.splice(at..at, format!(" /Encrypt {dictionary}").into_bytes());
+    pdf
+}
+
 pub fn mobi(mut mobi: Vec<u8>) -> Vec<u8> {
     let start = u32::from_be_bytes(mobi[78..82].try_into().unwrap()) as usize;
     mobi[start + 12..start + 14].copy_from_slice(&2u16.to_be_bytes());

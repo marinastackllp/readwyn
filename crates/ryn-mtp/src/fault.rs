@@ -1,5 +1,7 @@
 use ryn_text::text;
 
+use crate::responder::split;
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MtpError {
     #[error("the device does not answer")]
@@ -8,12 +10,16 @@ pub enum MtpError {
     HeldByAnotherProgram,
     #[error("no permission to open the device")]
     NoPermission,
+    #[error("the device shows no storage")]
+    NoStorage,
     #[error("the device left")]
     Gone,
     #[error("no file at {0}")]
     NotFound(String),
     #[error("the device refused {0}")]
     Refused(String),
+    #[error("the device refused the read of {0}")]
+    ReadRefused(String),
     #[error("the storage of the device is full")]
     Full,
     #[error("{0}")]
@@ -49,8 +55,19 @@ impl MtpError {
         }
     }
 
+    /// The path is empty for the root folder and for the storage: a message cannot name them.
+    pub(crate) fn of_read(self) -> MtpError {
+        match self {
+            MtpError::Refused(path) if path.is_empty() => {
+                MtpError::Other(MtpError::ReadRefused(path).to_string())
+            }
+            MtpError::Refused(path) => MtpError::ReadRefused(path),
+            fault => fault,
+        }
+    }
+
     pub fn ends_session(&self) -> bool {
-        matches!(self, MtpError::Busy | MtpError::Gone)
+        matches!(self, MtpError::Busy | MtpError::NoStorage | MtpError::Gone)
     }
 
     pub fn message(&self, device: &str) -> String {
@@ -58,6 +75,7 @@ impl MtpError {
             MtpError::Busy => text!("mtp-busy", device = device),
             MtpError::HeldByAnotherProgram => held(device),
             MtpError::NoPermission => text!("mtp-no-permission", device = device),
+            MtpError::NoStorage => text!("mtp-no-storage").to_owned(),
             MtpError::Gone => text!("fault-device-gone").to_owned(),
             MtpError::NotFound(file) => {
                 text!("mtp-gone-file", device = device, file = file.as_str())
@@ -65,6 +83,7 @@ impl MtpError {
             MtpError::Refused(file) => {
                 text!("mtp-refused", device = device, file = file.as_str())
             }
+            MtpError::ReadRefused(path) => text!("mtp-read-refused", file = split(path).1),
             MtpError::Full => text!("mtp-full", device = device),
             MtpError::Local(message) => message.clone(),
             MtpError::Other(detail) => {

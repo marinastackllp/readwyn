@@ -345,7 +345,7 @@ impl Wired {
             if !wanted(&relative) || !seen.insert(relative.clone()) {
                 continue;
             }
-            let server = device.join(&relative);
+            let server = files::path_on_server(device, &relative);
             let bytes = match self
                 .pool
                 .call_raw_within(&Call::GetFile { path: server }, &[], left)

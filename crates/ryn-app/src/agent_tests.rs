@@ -233,11 +233,16 @@ fn a_request_posts_the_notification_of_the_design() {
 #[cfg(unix)]
 fn an_app_that_ended_starts_again_at_the_next_open() {
     assert!(starts_app(false));
-    app_ended(Duration::from_secs(60));
+    app_ended(Some(Duration::from_secs(60)));
     assert!(!starts_app(false), "one open started the app twice");
     let app = std::process::Command::new("true").spawn();
     wait_for_the_end(app).unwrap().join().unwrap();
     assert!(starts_app(false), "the app ended, and nothing opened");
+    app_ended(None);
+    assert!(
+        starts_app(false),
+        "the app without a start time ended, and nothing opened"
+    );
     assert!(!starts_app(true));
     let missing = std::process::Command::new("/nonexistent/readwyn").spawn();
     assert!(wait_for_the_end(missing).is_none());

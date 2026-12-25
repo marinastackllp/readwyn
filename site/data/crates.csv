@@ -4,7 +4,7 @@ accesskit_consumer,0.39.2,MIT OR Apache-2.0,https://github.com/AccessKit/accessk
 accesskit_unix,0.24.1,MIT OR Apache-2.0,https://github.com/AccessKit/accesskit,,app,
 accesskit_windows,0.35.2,MIT OR Apache-2.0,https://github.com/AccessKit/accesskit,,,app
 adler2,2.0.1,0BSD OR MIT OR Apache-2.0,https://github.com/oyvindln/adler2,app,app,app
-aes,0.8.4,MIT OR Apache-2.0,https://github.com/RustCrypto/block-ciphers,,app,
+aes,0.8.4,MIT OR Apache-2.0,https://github.com/RustCrypto/block-ciphers,app,app,app
 ahash,0.8.12,MIT OR Apache-2.0,https://github.com/tkaitchuck/ahash,,app,
 aho-corasick,1.1.5,Unlicense OR MIT,https://github.com/BurntSushi/aho-corasick,app,app,app
 allocator-api2,0.2.21,MIT OR Apache-2.0,https://github.com/zakarumych/allocator-api2,app,app,app
@@ -63,7 +63,7 @@ blade-util,0.3.0,MIT,https://github.com/kvark/blade,app,app,app
 block,0.1.6,MIT,http://github.com/SSheldon/rust-block,app,,
 block-buffer,0.10.4,MIT OR Apache-2.0,https://github.com/RustCrypto/utils,app,app,app
 block-buffer,0.12.1,MIT OR Apache-2.0,https://github.com/RustCrypto/utils,app,app,app
-block-padding,0.3.3,MIT OR Apache-2.0,https://github.com/RustCrypto/utils,,app,
+block-padding,0.3.3,MIT OR Apache-2.0,https://github.com/RustCrypto/utils,app,app,app
 block2,0.6.2,MIT,https://github.com/madsmtm/objc2,app,,
 blocking,1.7.0,Apache-2.0 OR MIT,https://github.com/smol-rs/blocking,app,app,app
 bstr,1.13.1,MIT OR Apache-2.0,https://github.com/BurntSushi/bstr,app,app,app
@@ -74,14 +74,14 @@ byteorder-lite,0.1.0,Unlicense OR MIT,https://github.com/image-rs/byteorder-lite
 bytes,1.12.1,MIT,https://github.com/tokio-rs/bytes,app,app,app
 calloop,0.13.0,MIT,https://github.com/Smithay/calloop,,app,
 calloop-wayland-source,0.3.0,MIT,https://github.com/smithay/calloop-wayland-source,,app,
-cbc,0.1.2,MIT OR Apache-2.0,https://github.com/RustCrypto/block-modes,,app,
+cbc,0.1.2,MIT OR Apache-2.0,https://github.com/RustCrypto/block-modes,app,app,app
 cbindgen,0.28.0,MPL-2.0,https://github.com/mozilla/cbindgen,build,build,
 cc,1.6.0,MIT OR Apache-2.0,https://github.com/rust-lang/cc-rs,build,build,build
 cexpr,0.6.0,Apache-2.0 OR MIT,https://github.com/jethrogb/rust-cexpr,build,build,
 cfg-if,1.0.5,MIT OR Apache-2.0,https://github.com/rust-lang/cfg-if,app,app,app
 cfg_aliases,0.2.2,MIT,https://github.com/katharostech/cfg_aliases,build,build,build
 cgl,0.3.2,MIT OR Apache-2.0,https://github.com/servo/cgl-rs,app,,
-cipher,0.4.4,MIT OR Apache-2.0,https://github.com/RustCrypto/traits,,app,
+cipher,0.4.4,MIT OR Apache-2.0,https://github.com/RustCrypto/traits,app,app,app
 clang-sys,1.9.1,Apache-2.0,https://github.com/KyleMayes/clang-sys,build,build,
 cmake,0.1.58,MIT OR Apache-2.0,https://github.com/rust-lang/cmake-rs,build,build,build
 cocoa,0.26.0,MIT OR Apache-2.0,https://github.com/servo/core-foundation-rs,app,,
@@ -274,7 +274,7 @@ image,0.25.10,MIT OR Apache-2.0,https://github.com/image-rs/image,app,app,app
 image-webp,0.2.4,MIT OR Apache-2.0,https://github.com/image-rs/image-webp,app,app,app
 imagesize,0.13.0,MIT,https://github.com/Roughsketch/imagesize,app,app,app
 indexmap,2.14.2,Apache-2.0 OR MIT,https://github.com/indexmap-rs/indexmap,app,app,app
-inout,0.1.4,MIT OR Apache-2.0,https://github.com/RustCrypto/utils,,app,
+inout,0.1.4,MIT OR Apache-2.0,https://github.com/RustCrypto/utils,app,app,app
 intl-memoizer,0.5.3,Apache-2.0 OR MIT,https://github.com/projectfluent/fluent-rs,app,app,app
 intl_pluralrules,7.0.2,Apache-2.0 OR MIT,https://github.com/zbraniecki/pluralrules,app,app,app
 inventory,0.3.24,MIT OR Apache-2.0,https://github.com/dtolnay/inventory,app,app,app
@@ -328,7 +328,7 @@ mach2,0.5.0,BSD-2-Clause OR MIT OR Apache-2.0,https://github.com/JohnTitor/mach2
 mach2,0.6.0,BSD-2-Clause OR MIT OR Apache-2.0,https://github.com/JohnTitor/mach2,app,,
 malloc_buf,0.0.6,MIT,https://github.com/SSheldon/malloc_buf,app,,
 matrixmultiply,0.3.11,MIT OR Apache-2.0,https://github.com/bluss/matrixmultiply/,app,app,app
-md-5,0.10.6,MIT OR Apache-2.0,https://github.com/RustCrypto/hashes,,app,
+md-5,0.10.6,MIT OR Apache-2.0,https://github.com/RustCrypto/hashes,app,app,app
 memchr,2.8.3,Unlicense OR MIT,https://github.com/BurntSushi/memchr,app,app,app
 memmap2,0.9.11,MIT OR Apache-2.0,https://github.com/RazrFalcon/memmap2-rs,app,app,app
 memoffset,0.9.1,MIT,https://github.com/Gilnaa/memoffset,,,app

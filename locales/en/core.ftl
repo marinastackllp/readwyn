@@ -80,6 +80,7 @@ core-not-a-book-file = not an EPUB, MOBI, PDF, OEB, or comic file
 core-file-does-not-read = the file is damaged, or it is not a whole book
 # The reason of a book file that "Add books" refused, after its name.
 core-file-protected = the file has copy protection, and { -brand-name } does not open it
+core-file-needs-password = the file needs a password, and { -brand-name } does not open it
 core-file-changed-while-added = the file changed while it was added; add the file again
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = the file does not read: the reader failed on this file
@@ -159,9 +160,9 @@ core-sync-kobo-adding-files = { $count ->
 # book, and the row of the preview shows its title.
 core-sync-send-first = Not on the device. Send it from its book page first.
 core-sync-not-in-library = Not in this library.
-# A note of the review of a sync: the file of My Words on the device does not read.
+# A row "Left out" of the review of a sync: the file of My Words on the device does not read.
 core-sync-words-left-out = The words of My Words on the device cannot be read, so this sync leaves them out. The rest of the sync goes on.
-# A note of the review of a sync: a table of the device database does not read (a view, a
+# A row "Left out" of the review of a sync: a table of the device database does not read (a view, a
 # table that computes its values or lacks columns).
 core-sync-highlights-left-out = The highlights on the device cannot be read, so this sync leaves them out. The rest of the sync goes on.
 core-sync-ratings-left-out = The ratings on the device cannot be read, so this sync leaves them out. The rest of the sync goes on.
@@ -169,7 +170,7 @@ core-sync-collections-left-out = The collections on the device cannot be read, s
 # A row "Left out" of the review for one book: the file of the highlights names a book only by
 # its title and its author.
 core-sync-highlights-of-another-book = Some highlights on the device can be of this book or of another one, so this sync leaves them out. The rest of the sync goes on.
-# A note of the review of a sync to the device: a table of the device database reads, but
+# A row "Left out" of the review of a sync to the device: a table of the device database reads, but
 # a write into it is not safe (it runs code of the database, or it lacks columns).
 core-sync-highlights-not-written = The highlights on the device cannot be changed safely, so this sync leaves out their changes. The rest of the sync goes on.
 core-sync-ratings-not-written = The ratings on the device cannot be changed safely, so this sync leaves out their changes. The rest of the sync goes on.
@@ -445,6 +446,7 @@ core-this-mac = { $system ->
 
 core-open-unreadable = { -brand-name } can’t open “{ $name }”. The file is damaged, or it isn’t a book. Open another copy of the book.
 core-open-protected = { -brand-name } can’t open “{ $name }”. The file has copy protection. Open it in an app that supports this protection, for example the app of the store that sold it.
+core-open-needs-password = { -brand-name } can’t open “{ $name }”. The file needs a password. Open it in an app that asks for the password, for example a PDF viewer.
 core-open-gone = “{ $name }” is no longer there. Find the file, then open it again.
 core-open-no-access = { -brand-name } has no access to “{ $name }”. Choose the file again to give { -brand-name } access.
 core-open-cannot-read = { -brand-name } can’t read “{ $name }”. Copy the file again, then open the copy.

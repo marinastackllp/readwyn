@@ -2,7 +2,19 @@ use super::*;
 
 use ryn_reading::reading_time::doors;
 use ryn_store::StepClock;
+use std::path::Path;
 use std::sync::Arc;
+
+/// Windows does not move the folder of a library while its reader holds the file of a book open.
+fn take_the_log_away(folder: &Path, away: &Path) {
+    std::fs::rename(folder.join("log"), away).unwrap();
+    std::fs::write(folder.join("log"), "").unwrap();
+}
+
+fn put_the_log_back(folder: &Path, away: &Path) {
+    std::fs::remove_file(folder.join("log")).unwrap();
+    std::fs::rename(away, folder.join("log")).unwrap();
+}
 
 #[test]
 fn a_failed_write_at_the_close_keeps_the_time_for_the_next_write_of_the_book() {
@@ -50,9 +62,9 @@ fn a_failed_write_at_the_close_keeps_the_time_for_the_next_write_of_the_book() {
     let folder = core.library(&library).unwrap().data_folder;
     let away = dir.path().join("away");
     core.stores.lock().remove(&library);
-    std::fs::rename(&folder, &away).unwrap();
+    take_the_log_away(&folder, &away);
     assert!(core.close_reader_for(&owner, &library, book).is_err());
-    std::fs::rename(&away, &folder).unwrap();
+    put_the_log_back(&folder, &away);
     assert_eq!(time_read(), before);
 
     core.open_reader_for(&owner, &library, book, false).unwrap();
@@ -115,9 +127,9 @@ fn a_failed_write_at_the_close_is_saved_by_the_next_close() {
     let folder = core.library(&library).unwrap().data_folder;
     let away = dir.path().join("away");
     core.stores.lock().remove(&library);
-    std::fs::rename(&folder, &away).unwrap();
+    take_the_log_away(&folder, &away);
     assert!(core.close_reader_for(&owner, &library, book).is_err());
-    std::fs::rename(&away, &folder).unwrap();
+    put_the_log_back(&folder, &away);
 
     core.open_reader_for(&owner, &library, book, false).unwrap();
     core.close_reader_for(&owner, &library, book).unwrap();
@@ -188,12 +200,12 @@ fn a_close_overtakes_a_page_turn_whose_write_fails(
             core.close_reader_for(&owner, &library, book).unwrap();
             then(&core, &library, book);
             core.stores.lock().remove(&library);
-            std::fs::rename(&folder, &away).unwrap();
+            take_the_log_away(&folder, &away);
         }
     }));
     assert!(turn().is_err(), "the write of the page turn fails");
     *pauses.page_turn_writes.lock() = None;
-    std::fs::rename(&away, &folder).unwrap();
+    put_the_log_back(&folder, &away);
     assert_eq!(time_read(), before);
 
     at_the_end(&core, &library, book);

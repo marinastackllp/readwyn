@@ -136,6 +136,32 @@ fn a_sync_record_names_its_direction_or_its_service() {
 }
 
 #[test]
+fn a_send_replaces_only_a_file_of_the_form_that_it_writes() {
+    use DeviceKind::{AndroidTolino, Kindle, Kobo};
+    for (kind, sent, kepub, path, replaces) in [
+        (Kindle, Format::Epub, true, "documents/A.MOBI", true),
+        (Kindle, Format::Epub, true, "documents/A.kfx", false),
+        (Kindle, Format::Epub, true, "documents/A.azw3", false),
+        (Kobo, Format::Epub, true, "Books/A.kepub.epub", true),
+        (Kobo, Format::Epub, true, "Books/A.epub", false),
+        (Kobo, Format::Epub, false, "Books/A.epub", true),
+        (Kobo, Format::Epub, false, "Books/A.kepub.epub", false),
+        (Kobo, Format::Epub, false, "Books/A.pdf", false),
+        (Kobo, Format::Cbz, true, "card:A.cbz", true),
+        (AndroidTolino, Format::Epub, true, "Books/A.epub", true),
+        (AndroidTolino, Format::Epub, true, "Books/A.pdf", false),
+        (AndroidTolino, Format::Pdf, true, "Books/A.pdf", true),
+        (AndroidTolino, Format::Epub, true, "Download/A.epub", false),
+    ] {
+        assert_eq!(
+            kind.send_replaces(sent, kepub, path),
+            replaces,
+            "{kind:?} {sent:?} {kepub} {path}"
+        );
+    }
+}
+
+#[test]
 fn the_format_of_a_device_file_comes_from_its_name() {
     assert_eq!(
         DeviceFileFormat::of_path("Books/A - B.kepub.epub"),

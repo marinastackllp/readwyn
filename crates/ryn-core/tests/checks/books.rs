@@ -6,6 +6,7 @@ use std::fs;
 use ryn_api::calls::*;
 use ryn_api::{BookId, Format};
 use ryn_fixtures::books::{self, BookSpec, MobiCompression};
+use ryn_fixtures::locked_pdf::{self, Cipher, Lock};
 use support::Env;
 
 fn tamil_spec() -> BookSpec {
@@ -442,23 +443,43 @@ fn a_file_named_pdf_without_the_pdf_header_is_no_book_file() {
 }
 
 #[test]
-fn an_encrypted_pdf_is_refused_with_the_message_of_a_protected_file() {
+fn a_pdf_that_only_forbids_printing_and_copying_comes_in_and_converts() {
     let env = Env::new();
     let lib = env.core.create_library("Main").unwrap().id;
-    let whole = books::pdf(&BookSpec::new("Notes", "A. Writer"));
-    let whole = String::from_utf8(whole).unwrap();
-    let encrypted = whole.replace(
-        "trailer\n<<",
-        "trailer\n<< /Encrypt << /Filter /Standard >>",
-    );
-    assert_ne!(encrypted, whole);
-    let file = env.file("notes.pdf", encrypted.as_bytes());
+    let bytes = locked_pdf::pdf("The tide came in at noon.", &Lock::new(Cipher::Aes128));
+    let file = env.file("notes.pdf", &bytes);
+    let report = env.core.add_books(&lib, &[file]).unwrap();
+    assert_eq!(report.failed, []);
+    let book = env.core.book(&lib, report.added[0]).unwrap();
+    assert_eq!(book.row.title, "Locked Notes");
+    assert_eq!(book.word_count, Some(6));
+    assert!(book.reading_epub().unwrap().converted_from.is_some());
+}
+
+#[test]
+fn a_pdf_that_does_not_open_without_a_password_is_refused_with_its_reason() {
+    let env = Env::new();
+    let lib = env.core.create_library("Main").unwrap().id;
+    let lock = Lock {
+        user_password: "sesame",
+        ..Lock::new(Cipher::Aes128)
+    };
+    let locked = env.file("locked.pdf", &locked_pdf::pdf("The tide.", &lock));
+    let plain = books::pdf(&BookSpec::new("Notes", "A. Writer"));
+    let bought = env.file("bought.pdf", &ryn_fixtures::protection::pdf(plain));
     let report = env
         .core
-        .add_books(&lib, std::slice::from_ref(&file))
+        .add_books(&lib, &[locked.clone(), bought.clone()])
         .unwrap();
+    assert_eq!(report.added, []);
     assert_eq!(
         report.failed,
-        [(file, ryn_text::text!("core-file-protected").to_owned())]
+        [
+            (
+                locked,
+                ryn_text::text!("core-file-needs-password").to_owned()
+            ),
+            (bought, ryn_text::text!("core-file-protected").to_owned()),
+        ]
     );
 }

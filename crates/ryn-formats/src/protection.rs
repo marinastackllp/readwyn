@@ -16,13 +16,24 @@ const PROTECTION_FILES: [&str; 2] = ["rights.xml", "meta-inf/license.lcpl"];
 
 const ENCRYPTION: &str = "meta-inf/encryption.xml";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protection {
+    Drm,
+    Password,
+}
+
+pub fn protection(path: &Path, format: Format) -> Result<Option<Protection>, FormatError> {
+    let has_drm = match format {
+        Format::Epub | Format::Oeb => epub(path)?,
+        Format::Mobi => mobi(path)?,
+        Format::Pdf => return pdf::protection(path),
+        Format::Cbz | Format::Cb7 | Format::Cbt => false,
+    };
+    Ok(has_drm.then_some(Protection::Drm))
+}
+
 pub fn is_protected(path: &Path, format: Format) -> Result<bool, FormatError> {
-    match format {
-        Format::Epub | Format::Oeb => epub(path),
-        Format::Mobi => mobi(path),
-        Format::Pdf => pdf::is_encrypted(path),
-        Format::Cbz | Format::Cb7 | Format::Cbt => Ok(false),
-    }
+    Ok(protection(path, format)?.is_some())
 }
 
 fn epub(path: &Path) -> Result<bool, FormatError> {

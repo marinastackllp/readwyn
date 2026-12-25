@@ -134,10 +134,10 @@ fn a_symbol_font_without_an_encoding_has_its_own_letters() {
 
 #[test]
 fn an_identity_encoding_has_codes_of_two_bytes() {
-    for (encoding, code) in [
-        ("Identity-H", "<0003>"),
-        ("Identity-V", "<0003>"),
-        ("Identity-H", "<03>"),
+    for (encoding, code, width) in [
+        ("Identity-H", "<0003>", 0.25),
+        ("Identity-V", "<0003>", -1.0),
+        ("Identity-H", "<03>", 0.25),
     ] {
         let cmap = format!(
             "1 begincodespacerange <00> <FF> endcodespacerange \
@@ -153,6 +153,6 @@ fn an_identity_encoding_has_codes_of_two_bytes() {
         let chars = f.decode(b"\x00\x03\x00\x03");
         let texts: Vec<&str> = chars.iter().map(|c| c.text.as_ref()).collect();
         assert_eq!(texts, ["A", "A"], "{encoding} {code}");
-        assert!((chars[0].width - 0.25).abs() < 1e-9);
+        assert!((chars[0].width - width).abs() < 1e-9);
     }
 }

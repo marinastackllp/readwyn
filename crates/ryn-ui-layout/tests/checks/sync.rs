@@ -1064,6 +1064,36 @@ fn a_direction_card_says_its_text_and_its_count_once_with_its_button() {
 }
 
 #[test]
+fn a_failed_count_of_the_changes_says_so_with_its_reason_and_the_review_still_opens() {
+    let mut cx = TestAppContext::single();
+    let mut fake = sync_fake();
+    fake.counts = None;
+    let (view, vcx) = open_sync(&mut cx, fake);
+    let nodes = tree(vcx);
+    let said: Vec<&str> = with_role(&nodes, Role::Button)
+        .into_iter()
+        .filter(|(_, name)| name == "Review")
+        .filter_map(|(node, _)| node.description())
+        .collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    for said in said {
+        let start = "Could not count the changes. no counts ";
+        assert!(said.starts_with(start), "the button says {said:?}");
+    }
+    let card = bounds(vcx, "sync-from-device-card");
+    let failed = bounds(vcx, "sync-from-device-count-failed");
+    assert!(
+        failed.left() >= card.left() && failed.right() <= card.right(),
+        "{failed:?} in {card:?}"
+    );
+    let (review, _) = find_with_id(&nodes, Role::Button, "Review").expect("the button Review");
+    a11y_press(vcx, review);
+    update(&view, vcx, |v, _, _| {
+        assert!(v.state.sync.dialog.is_some(), "the review is open");
+    });
+}
+
+#[test]
 fn after_an_eject_the_box_without_a_device_says_its_text_once() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sync(&mut cx, sync_fake());

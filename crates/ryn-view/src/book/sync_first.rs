@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-use ryn_api::{ApiError, ApiResult, Backend, DeviceFile, SendReport, SyncReport};
+use ryn_api::{
+    ApiError, ApiResult, Backend, DeviceFile, DeviceKind, Format, SendReport, SyncReport,
+};
 
 use super::state::BookTarget;
 use crate::state::ViewState;
@@ -14,6 +16,7 @@ pub struct DeviceCopy {
     /// [`DeviceFile::other_program`] at the time of the question, so that a send deletes only what
     /// its alert named.
     pub other_program: bool,
+    pub stays: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,19 +38,36 @@ impl ViewState {
         let Some(device_name) = self.sync.first_device_name() else {
             return false;
         };
-        let other_program = self
-            .book
-            .device_files_of(target.book)
-            .iter()
-            .any(|file| file.mount == mount && file.other_program);
+        let file = self.book_device_file(target.book);
+        let other_program = file.is_some_and(|file| file.other_program);
+        let stays = file.is_some_and(|file| self.stays_after_a_send(file, device.kind));
         self.book.confirm_send_again = Some(DeviceCopy {
             target,
             device_name,
             mount,
             key,
             other_program,
+            stays,
         });
         true
+    }
+
+    fn stays_after_a_send(&self, file: &DeviceFile, kind: DeviceKind) -> bool {
+        let Some(detail) = self.book.detail.as_ref() else {
+            return false;
+        };
+        let sent = if detail.comic_file().is_some() {
+            Format::Cbz
+        } else if detail.reading_epub().is_some() {
+            Format::Epub
+        } else {
+            Format::Pdf
+        };
+        let convert = self.sync.shown_options().map(|o| o.convert_to_kepub);
+        [true, false]
+            .into_iter()
+            .filter(|kepub| convert.is_none_or(|convert| convert == *kepub))
+            .all(|kepub| !kind.send_replaces(sent, kepub, &file.path))
     }
 
     pub fn book_send_again_alert(&self) -> Option<(String, String)> {
@@ -59,7 +79,9 @@ impl ViewState {
             title = detail.row.title.as_str(),
             device = device
         );
-        let text = if copy.other_program {
+        let text = if copy.stays {
+            ryn_text::text!("book-send-again-beside-text", device = device)
+        } else if copy.other_program {
             ryn_text::text!("book-send-again-other-text", device = device)
         } else {
             ryn_text::text!("book-send-again-text", device = device)
@@ -106,6 +128,7 @@ impl ViewState {
                 mount: file.mount.clone(),
                 key: Some(file.key.clone()).filter(|k| !k.is_empty()),
                 other_program: file.other_program,
+                stays: false,
             },
             sync_first,
         })

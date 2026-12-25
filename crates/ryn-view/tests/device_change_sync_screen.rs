@@ -132,6 +132,7 @@ fn the_sync_of_my_kindle_does_not_show_as_the_sync_of_another_kindle() {
         adding: state.sync.device_adding_books(),
         shares_no_book: state.sync.shares_no_book(),
         placed_highlights: 0,
+        count_failed: None,
     };
     let [from_device, to_device] = direction_cards(
         state.sync.counts_of(&device.mount_point),
@@ -239,7 +240,7 @@ fn a_late_reply_for_the_kindle_before_changes_nothing_for_the_kindle_after() {
     state.sync.apply_load(
         &load,
         SyncLoaded {
-            counts: Some((mount(), counts())),
+            counts: Some((mount(), Ok(counts()))),
             options: None,
             recent: Vec::new(),
             known: Vec::new(),

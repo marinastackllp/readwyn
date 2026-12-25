@@ -1374,6 +1374,8 @@ fn the_offer_of_a_voice_leaves_the_text_of_the_page_clear() {
     }
 }
 
+/// On Windows, the find bar moves aside for the caption buttons.
+#[cfg(not(windows))]
 #[test]
 fn the_find_bar_is_in_the_middle_of_the_window() {
     let mut cx = TestAppContext::single();

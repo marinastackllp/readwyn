@@ -128,6 +128,7 @@ import-device-all = எல்லாப் புத்தகங்களும�
 import-device-chosen = { $total }-இல் { $chosen } தேர்ந்தெடுக்கப்பட்டன
 import-device-cannot = இந்தப் புத்தகங்களை இறக்குமதிசெய்ய முடியாது · { $count }
 import-device-protected = நகல் பாதுகாப்பு உள்ளது
+import-device-needs-password = கடவுச்சொல் தேவை
 import-device-cloud = கிளவுடில் மட்டுமே உள்ளது, இ-ரீடரில் இல்லை
 import-device-format = { -brand-name } { $format } கோப்புகளைப் படிக்காது
 import-device-gone = இதன் கோப்பு இ-ரீடரில் இல்லை
@@ -151,6 +152,7 @@ import-device-left-out = { $count ->
    *[other] { $count } புத்தகங்கள் இறக்குமதிசெய்யப்படவில்லை.
 }
 import-device-why-protected = { $title }: நகல் பாதுகாப்பு உள்ளது
+import-device-why-needs-password = { $title }: கடவுச்சொல் தேவை
 import-device-why-cloud = { $title }: கிளவுடில் மட்டுமே உள்ளது, இ-ரீடரில் இல்லை
 import-device-why-format = { $title }: { -brand-name } { $format } கோப்புகளைப் படிக்காது
 import-device-why-gone = { $title }: இதன் கோப்பு இ-ரீடரில் இல்லை

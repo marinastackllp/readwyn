@@ -189,6 +189,7 @@ fn sync_first_failed() -> String {
             mount: PathBuf::from(MOUNT),
             key: Some(format!("kobo:{CLARA_ID}")),
             other_program: false,
+            stays: false,
         },
         sync_first: true,
     };

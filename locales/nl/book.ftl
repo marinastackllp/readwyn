@@ -281,6 +281,7 @@ book-remove-device-now = Haal weg zonder te synchroniseren
 book-send-again-title = ‘{ $title }’ opnieuw naar { $device } sturen?
 book-send-again-text = De nieuwe kopie vervangt het boek op { $device }. Het apparaat kan de markeringen, notities en leesvoortgang van dit boek verliezen die { -brand-name } nog niet heeft. Synchroniseer eerst ‘Apparaat → { -brand-name }’ om ze te behouden.
 book-send-again-other-text = Dit boek op { $device } komt van een ander programma. De nieuwe kopie vervangt het, en de oude markeringen, notities en leesvoortgang van dit boek op het apparaat worden verwijderd. Wat { -brand-name } al heeft, blijft in je bibliotheek. Synchroniseer eerst ‘Apparaat → { -brand-name }’ om de rest te behouden.
+book-send-again-beside-text = Het boek blijft op { $device } staan, met de markeringen, notities en leesvoortgang. Er komt een tweede kopie naast te staan, en latere synchronisaties lezen alleen die kopie. Synchroniseer eerst ‘Apparaat → { -brand-name }’ om in je bibliotheek te zetten wat { -brand-name } nog niet heeft.
 book-send-again-sync-first = Synchroniseer eerst, stuur dan
 book-send-again-now = Stuur zonder te synchroniseren
 book-syncing-from-device = Synchroniseren vanaf het apparaat

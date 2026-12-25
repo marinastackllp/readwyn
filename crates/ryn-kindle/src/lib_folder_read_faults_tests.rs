@@ -81,7 +81,12 @@ fn a_send_stops_when_the_folder_of_the_book_does_not_read() {
             assert!(error.fault().is_some(), "{error}");
         }
     }
-    assert_eq!(names_in(&documents), before);
+    // On Windows, a file that replaces another file brings the letter case of its own name.
+    let compared = |names: Vec<String>| match cfg!(windows) {
+        true => names.iter().map(|name| name.to_lowercase()).collect(),
+        false => names,
+    };
+    assert_eq!(compared(names_in(&documents)), compared(before));
 }
 
 /// The memory file of this process opens, and its read fails with a disk error.

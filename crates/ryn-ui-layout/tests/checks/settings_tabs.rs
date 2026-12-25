@@ -521,3 +521,26 @@ fn settings_that_wait_for_the_voices_let_the_user_leave_speak() {
     press(vcx, "home");
     assert!(top(vcx) > 0., "Home goes to the start: {}", top(vcx));
 }
+
+#[test]
+fn settings_that_wait_for_the_voices_show_the_control_that_tab_reaches() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_at_speak(&mut cx, NoLanguages(None));
+    let top = |vcx: &mut VisualTestContext| f(bounds(vcx, "reader-preview").top());
+    view.update(vcx, |v, _| {
+        v.state.begin_load("speak", false);
+    });
+    TestAppContext::update(vcx, ryn_ui::settings::open_speak);
+    settle(vcx);
+    vcx.simulate_resize(gpui::size(px(880.), px(500.)));
+    settle(vcx);
+    let end = top(vcx);
+    assert!(end < 0., "Settings shows Speak: {end}");
+    for _ in 0..14 {
+        press(vcx, "tab");
+        if top(vcx) != end {
+            return;
+        }
+    }
+    panic!("Tab reaches no control that is out of sight");
+}

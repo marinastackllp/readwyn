@@ -48,6 +48,7 @@ fn open_app_at(urls: &[String], starts_at: bool) {
         if let Some(state) = STATE.get() {
             state.server.request_show_all(urls);
         }
+        ryn_ui::presence::wake_app();
         return;
     }
     let urls = if starts_at { urls } else { &[] };
@@ -71,7 +72,7 @@ fn wait_for_the_end(
         Ok(app) => app,
         Err(error) => {
             eprintln!("Readwyn could not start: {error}");
-            app_ended(Duration::ZERO);
+            app_ended(None);
             return None;
         }
     };
@@ -80,7 +81,7 @@ fn wait_for_the_end(
         .name("readwyn-app-end".into())
         .spawn(move || {
             let _ = app.wait();
-            app_ended(start.elapsed());
+            app_ended(Some(start.elapsed()));
         })
         .ok()
 }
@@ -120,8 +121,10 @@ fn starts_app(runs: bool) -> bool {
 }
 
 /// The end of an app from before the last start leaves that start as it is.
-fn app_ended(ran: Duration) {
-    LAUNCHED.lock().take_if(|at| at.elapsed() >= ran);
+fn app_ended(ran: Option<Duration>) {
+    LAUNCHED
+        .lock()
+        .take_if(|at| ran.is_none_or(|ran| at.elapsed() >= ran));
 }
 
 fn turn_off() {
@@ -751,15 +754,20 @@ mod platform {
 
     extern "C" fn other_app_ended(_: &Object, _: Sel, notification: Id) {
         // SAFETY: a notification of NSWorkspace, whose `userInfo` has the NSRunningApplication.
-        let (id, start): (String, f64) = unsafe {
+        unsafe {
             let info: Id = msg_send![notification, userInfo];
             let app: Id = msg_send![info, objectForKey: NSWorkspaceApplicationKey];
             let id: Id = msg_send![app, bundleIdentifier];
+            if rust_string(id) != rust_string(app_id()) {
+                return;
+            }
+            // nil for an app that Launch Services did not start.
             let date: Id = msg_send![app, launchDate];
-            (rust_string(id), msg_send![date, timeIntervalSinceNow])
-        };
-        if id == rust_string(app_id()) {
-            super::app_ended(Duration::try_from_secs_f64(-start).unwrap_or_default());
+            let ran = (!date.is_null()).then(|| {
+                let start: f64 = msg_send![date, timeIntervalSinceNow];
+                Duration::try_from_secs_f64(-start).unwrap_or_default()
+            });
+            super::app_ended(ran);
         }
     }
 

@@ -56,6 +56,7 @@ core-audiobook-not-removed = Audiobook nie został usunięty. Spróbuj ponownie.
 core-not-a-book-file = to nie jest plik EPUB, MOBI, PDF, OEB ani plik komiksu
 core-file-does-not-read = plik jest uszkodzony albo nie zawiera całej książki
 core-file-protected = plik ma zabezpieczenie przed kopiowaniem, a aplikacja { -brand-name } go nie otwiera
+core-file-needs-password = plik wymaga hasła, a aplikacja { -brand-name } go nie otwiera
 core-file-changed-while-added = plik zmienił się podczas dodawania; dodaj go ponownie
 core-reader-failed = nie można odczytać pliku: moduł odczytu nie obsłużył tego pliku
 core-format-already = Książka ma już plik { $format }.
@@ -296,6 +297,7 @@ core-this-mac = { $system ->
 
 core-open-unreadable = { -brand-name } nie może otworzyć pliku „{ $name }”. Plik jest uszkodzony lub nie jest książką. Otwórz inną kopię tej książki.
 core-open-protected = { -brand-name } nie może otworzyć pliku „{ $name }”. Plik ma zabezpieczenie przed kopiowaniem. Otwórz go w aplikacji, która obsługuje to zabezpieczenie, na przykład w aplikacji sklepu, który go sprzedał.
+core-open-needs-password = { -brand-name } nie może otworzyć pliku „{ $name }”. Plik wymaga hasła. Otwórz go w aplikacji, która pyta o hasło, na przykład w przeglądarce plików PDF.
 core-open-gone = Pliku „{ $name }” już tam nie ma. Znajdź ten plik, a potem otwórz go ponownie.
 core-open-no-access = { -brand-name } nie ma dostępu do pliku „{ $name }”. Wybierz ten plik ponownie, aby przyznać aplikacji { -brand-name } dostęp.
 core-open-cannot-read = { -brand-name } nie może odczytać pliku „{ $name }”. Skopiuj ten plik ponownie, a potem otwórz kopię.

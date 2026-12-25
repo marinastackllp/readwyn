@@ -165,6 +165,14 @@ fn espeak_ng_ships_as_a_separate_program_with_its_licence() {
 }
 
 #[test]
+fn the_app_for_macos_carries_the_program_for_svg_images() {
+    let make_app = repo_file("tools/make-app");
+    assert!(make_app.contains("$profile/readwyn-images\" \"$helpers/readwyn-images\""));
+    let signed = "\"${helper_entitlements[@]}\"} \"$helpers/readwyn-images\"";
+    assert!(make_app.contains(signed), "tools/make-app");
+}
+
+#[test]
 fn the_packages_carry_no_voice_and_no_model() {
     let make_app = repo_file("tools/make-app");
     let cargo = repo_file("crates/ryn-app/Cargo.toml");

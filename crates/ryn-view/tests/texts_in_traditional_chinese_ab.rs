@@ -36,6 +36,7 @@ fn a_device_without_a_model_name_is_this_device() {
         adding: false,
         shares_no_book: false,
         placed_highlights: 0,
+        count_failed: None,
     };
     let [_, to] = sync::direction_cards(None, None, &facts, ryn_api::Timestamp(0));
     assert_eq!(

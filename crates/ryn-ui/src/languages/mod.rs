@@ -4,7 +4,7 @@ mod window;
 
 #[cfg(test)]
 #[path = "fonts_tests.rs"]
-mod fonts_tests;
+pub(crate) mod fonts_tests;
 
 #[cfg(test)]
 #[path = "names_font_tests.rs"]

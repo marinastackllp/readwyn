@@ -33,7 +33,7 @@ You can keep more than one library. Each has its own data folder, and the librar
 
 Readwyn accepts EPUB, MOBI (with AZW3, combo files and PalmDOC), PDF, OEB 1.x packages, and the comic archives CBZ, CB7 and CBT. A book in an older format gets an EPUB 3 copy when it comes in. The original file stays untouched beside it, and the book’s Details tab lists both. Comics aren’t converted: they open in a page reader of their own.
 
-A PDF is reflowed into paragraphs, headings and images, without the running headers, footers and page numbers. The conversion was tested on 50 Project Gutenberg PDFs, each checked against Gutenberg’s own EPUB 3 of the same book. Readwyn’s word error rate came to 8.68 %, against 10.37 % for calibre’s `ebook-convert --enable-heuristics`. (One dictionary is left out of that comparison, because calibre didn’t finish it within five minutes.) Readwyn was also faster on all 50 ([the full table](/blog/convert-pdf-to-epub-without-calibre/)). A scan with no text layer won’t convert, and nor will an encrypted PDF.
+A PDF is reflowed into paragraphs, headings and images, without the running headers, footers and page numbers. The conversion was tested on 50 Project Gutenberg PDFs, each checked against Gutenberg’s own EPUB 3 of the same book. Readwyn’s word error rate came to 8.68 %, against 10.37 % for calibre’s `ebook-convert --enable-heuristics`. (One dictionary is left out of that comparison, because calibre didn’t finish it within five minutes.) Readwyn was also faster on all 50 ([the full table](/blog/convert-pdf-to-epub-without-calibre/)). A scan with no text layer won’t convert, and nor will a PDF that needs a password.
 
 ## A reader of its own
 

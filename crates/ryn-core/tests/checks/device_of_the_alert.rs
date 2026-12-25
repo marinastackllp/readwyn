@@ -64,6 +64,7 @@ impl TwoKobos {
                 mount: device.mount_point,
                 key: device.key,
                 other_program: false,
+                stays: false,
             },
             sync_first,
         }

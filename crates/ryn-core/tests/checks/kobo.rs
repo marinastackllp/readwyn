@@ -5,7 +5,8 @@ use std::fs;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    BookId, HighlightVersion, ReadOutcome, ReadingStatus, SyncDirection, SyncItem, Timestamp,
+    BookId, HighlightVersion, ReadOutcome, ReadingStatus, SyncDirection, SyncItem, SyncPreview,
+    Timestamp,
 };
 use ryn_fixtures::kobo::{KoboBook, write_device};
 use support::Env;
@@ -1536,6 +1537,127 @@ fn a_shelf_with_the_name_of_a_kobo_system_collection_stays_in_readwyn() {
         .unwrap();
     assert!(names.contains(&"Classics".to_owned()), "{names:?}");
     assert!(!names.iter().any(|n| n == "ReadingList"), "{names:?}");
+}
+
+fn part_of(item: &SyncItem) -> &'static str {
+    use ryn_api::SyncField;
+    match item {
+        SyncItem::AddHighlight { .. }
+        | SyncItem::UpdateHighlight { .. }
+        | SyncItem::UpdateHighlightDate { .. }
+        | SyncItem::TargetOnlyHighlight { .. } => "highlights",
+        SyncItem::AddWord { .. }
+        | SyncItem::UpdateWord { .. }
+        | SyncItem::TargetOnlyWord { .. } => "words",
+        SyncItem::AddShelf { .. } | SyncItem::TargetOnlyShelf { .. } => "collections",
+        SyncItem::Field { field, .. } => match field {
+            SyncField::Rating => "ratings",
+            SyncField::Status | SyncField::Progress | SyncField::TimeSpent => "reading",
+        },
+    }
+}
+
+fn parts_of(preview: &SyncPreview) -> std::collections::BTreeSet<&'static str> {
+    preview.rows.iter().map(|r| part_of(&r.item)).collect()
+}
+
+#[test]
+fn a_part_that_a_sync_to_the_kobo_cannot_write_is_left_out_and_is_no_change() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mut dune = dune_in_colours();
+    dune.rating = Some((1, "2024-07-01T09:31:00Z".into()));
+    kobo_with(&env, dune);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let blue = ryn_api::HighlightChange::both(None, ryn_api::HighlightColor::Blue);
+    env.core
+        .update_highlight(&lib, BookId(1), "c1", &blue)
+        .unwrap();
+    env.core.record_progress(&lib, BookId(1), 80.0).unwrap();
+    env.core
+        .set_shelf(&lib, BookId(1), "Classics", true)
+        .unwrap();
+    env.core.save_word("ephemeral", &lib, BookId(1)).unwrap();
+    env.core.set_rating(&lib, BookId(1), Some(20)).unwrap();
+    let all = ["collections", "highlights", "ratings", "reading", "words"];
+    let whole = env.preview(&lib, SyncDirection::ToDevice);
+    assert_eq!(parts_of(&whole), all.into());
+    let left_out_before = whole.left_out_rows.len();
+
+    for (table, part, reason) in [
+        (
+            "Bookmark",
+            "highlights",
+            ryn_text::text!("core-sync-highlights-not-written"),
+        ),
+        (
+            "ratings",
+            "ratings",
+            ryn_text::text!("core-sync-ratings-not-written"),
+        ),
+        (
+            "content",
+            "reading",
+            ryn_text::text!("core-sync-reading-not-written"),
+        ),
+        (
+            "ShelfContent",
+            "collections",
+            ryn_text::text!("core-sync-collections-not-written"),
+        ),
+        (
+            "WordList",
+            "words",
+            ryn_text::text!("core-sync-words-not-written"),
+        ),
+    ] {
+        kobo_db(&env)
+            .execute_batch(&format!(
+                "CREATE TRIGGER mod AFTER UPDATE ON {table} BEGIN SELECT 1; END;"
+            ))
+            .unwrap();
+        let preview = env.preview(&lib, SyncDirection::ToDevice);
+        let mut others = std::collections::BTreeSet::from(all);
+        others.remove(part);
+        assert_eq!(parts_of(&preview), others, "a trigger on {table}");
+        let named = preview.left_out_rows.iter().filter(|r| r.reason == reason);
+        assert_eq!(named.count(), 1, "{:?}", preview.left_out_rows);
+        assert_eq!(preview.left_out_rows.len(), left_out_before + 1);
+        assert_eq!(preview.notes, [""; 0]);
+        let counts = env.core.sync_counts(&lib, &env.kobo()).unwrap();
+        let changes = preview.rows.iter();
+        let changes = changes.filter(|r| r.action(true) != ryn_api::SyncAction::Keep);
+        assert_eq!(counts.to_device.changes as usize, changes.count());
+        let back = env.preview(&lib, SyncDirection::FromDevice);
+        assert!(back.left_out_rows.iter().all(|r| r.reason != reason));
+        kobo_db(&env).execute_batch("DROP TRIGGER mod;").unwrap();
+    }
+}
+
+#[test]
+fn ratings_of_the_kobo_that_do_not_read_are_left_out_in_both_directions() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, dune_with_highlights());
+    env.core.set_rating(&lib, BookId(1), Some(20)).unwrap();
+    let to_device = || env.preview(&lib, SyncDirection::ToDevice);
+    assert!(parts_of(&to_device()).contains("ratings"));
+    kobo_db(&env)
+        .execute_batch(
+            "DROP TABLE ratings;
+             CREATE VIEW ratings AS SELECT ContentID, 5 AS Rating, '' AS DateModified FROM content;",
+        )
+        .unwrap();
+    for preview in [to_device(), env.preview(&lib, SyncDirection::FromDevice)] {
+        assert!(
+            !parts_of(&preview).contains("ratings"),
+            "{:?}",
+            preview.rows
+        );
+        let reason = ryn_text::text!("core-sync-ratings-left-out");
+        let named = preview.left_out_rows.iter().filter(|r| r.reason == reason);
+        assert_eq!(named.count(), 1, "{:?}", preview.left_out_rows);
+    }
 }
 
 #[test]
