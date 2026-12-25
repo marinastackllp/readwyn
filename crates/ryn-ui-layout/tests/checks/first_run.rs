@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use common::*;
 use gpui::accesskit::{Live, Node, NodeId, Role};
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::intro::Intro;
@@ -651,4 +651,141 @@ fn settings_that_do_not_read_stay_while_another_app_of_the_process_stores_its_ow
     let mut expected = of_the_user;
     expected.accessibility.shapes = Some(true);
     assert_eq!(*backend.stored.lock().unwrap(), expected);
+}
+
+fn slides_show(vcx: &mut VisualTestContext) -> bool {
+    let nodes = tree(vcx);
+    with_role(&nodes, Role::Button)
+        .iter()
+        .any(|(_, name)| name == "Skip the introduction")
+}
+
+fn slides_show_and_escape_goes_back(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    let before = focused(vcx);
+    for by_menu in [false, true] {
+        if by_menu {
+            vcx.dispatch_action(ryn_ui::menus::ShowIntroduction);
+        } else {
+            vcx.cx.update(ryn_ui::intro::show_in_library_window);
+        }
+        for _ in 0..3 {
+            settle(vcx);
+            assert!(slides_show(vcx), "by the menu: {by_menu}");
+            assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
+        }
+        press(vcx, "right");
+        press(vcx, "enter");
+        let step = update(view, vcx, |v, _, _| v.intro.as_ref().map(|s| s.intro.step));
+        assert_eq!(step, Some(ryn_view::intro::IntroStep::Slide(2)));
+        press(vcx, "escape");
+        assert!(!slides_show(vcx), "Escape closes the slides");
+        assert_eq!(focused(vcx), before, "the focus goes back");
+        assert!(update(view, vcx, |v, _, _| v.intro.is_none()));
+    }
+}
+
+#[test]
+fn the_slides_show_over_an_open_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = crate::quit_over_other_views::in_a_book(&mut cx);
+    slides_show_and_escape_goes_back(&view, vcx);
+    vcx.cx.update(ryn_ui::intro::show_in_library_window);
+    settle(vcx);
+    for _ in 1..ryn_view::intro::SLIDES.len() {
+        press(vcx, "right");
+    }
+    let last = Some((Role::Button, "Start reading".to_owned()));
+    assert_eq!(focused(vcx), last);
+    press(vcx, "enter");
+    assert!(update(&view, vcx, |v, _, _| v.intro.is_none()));
+    let reader = view.read_with(vcx, |v, _| v.reader.clone());
+    let reader = reader.expect("the book stays open");
+    assert!(
+        reader.update_in(vcx, |r, window, cx| r.focus_handle(cx).is_focused(window)),
+        "the pages have the keys again"
+    );
+}
+
+#[test]
+fn a_note_that_the_user_writes_has_the_keys_again_after_the_slides() {
+    let mut cx = TestAppContext::single();
+    let highlights = vec![anchored("left", 5, 19, HighlightColor::Yellow)];
+    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(highlights));
+    let highlight = read_reader(&view, vcx, |r| {
+        r.model.pages.chapters[&0].highlights[0].clone()
+    });
+    update_reader(&view, vcx, |r, _, cx| r.open_highlight(&highlight, cx));
+    update_reader(&view, vcx, |r, window, cx| r.edit_note(window, cx));
+    let note = |vcx: &mut VisualTestContext| {
+        update_reader(&view, vcx, |r, _, cx| r.note_text(cx).to_string())
+    };
+    press(vcx, "a");
+    assert_eq!(note(vcx), "a");
+    slides_show_and_escape_goes_back(&view, vcx);
+    press(vcx, "b");
+    assert_eq!(note(vcx), "ab");
+}
+
+#[test]
+fn the_first_run_waits_under_a_book_until_the_user_asks_for_it() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = crate::quit_over_other_views::in_a_book(&mut cx);
+    update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
+    settle(vcx);
+    assert!(!dialog_open(vcx), "the book stays readable");
+    vcx.cx.update(ryn_ui::intro::show_in_library_window);
+    settle(vcx);
+    assert!(dialog_open(vcx), "the choices show over the book");
+    press(vcx, "enter");
+    assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
+    press(vcx, "escape");
+    assert!(!dialog_open(vcx), "the slides closed");
+    assert!(introduced(&view, vcx));
+    assert!(view.read_with(vcx, |v, _| v.reader.is_some()), "the book");
+}
+
+#[test]
+fn the_slides_show_over_an_open_comic() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = crate::quit_over_other_views::in_a_comic(&mut cx);
+    let place = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, cx| {
+            v.comic.as_ref().map(|c| c.read(cx).spread_place())
+        })
+    };
+    let page = place(vcx);
+    assert!(page.is_some());
+    slides_show_and_escape_goes_back(&view, vcx);
+    assert_eq!(place(vcx), page, "the keys of the slides turn no page");
+    press(vcx, "right");
+    assert_ne!(place(vcx), page, "the pages have the keys again");
+}
+
+#[test]
+fn the_slides_show_over_the_3d_library_and_free_the_pointer() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = crate::quit_over_other_views::in_the_3d_library(&mut cx);
+    let l3d = view.read_with(vcx, |v, _| v.library3d.clone());
+    let l3d = l3d.expect("the 3D library");
+    l3d.update(vcx, |l, cx| l.lock_pointer(cx));
+    slides_show_and_escape_goes_back(&view, vcx);
+    assert!(
+        !l3d.read_with(vcx, |l, _| l.pointer_locked()),
+        "no pointer for the buttons of the slides"
+    );
+    assert!(
+        view.read_with(vcx, |v, _| v.library3d.is_some()),
+        "the 3D library stays open"
+    );
+}
+
+#[test]
+fn the_slides_show_over_the_story() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = crate::quit_over_other_views::in_the_story(&mut cx);
+    slides_show_and_escape_goes_back(&view, vcx);
+    assert!(
+        view.read_with(vcx, |v, _| v.state.stats.story.is_some()),
+        "the story stays open"
+    );
 }

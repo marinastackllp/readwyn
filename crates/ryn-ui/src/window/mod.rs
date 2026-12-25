@@ -628,8 +628,9 @@ impl LibraryWindow {
         {
             self.library3d_host.encoder = true;
             let toast = self.render_toast(t, window, cx);
+            let intro = self.render_intro_over(t, window, cx);
             let quit_alert = self.render_quit_alert(t, cx);
-            return div()
+            return with_introduction(div(), cx)
                 .relative()
                 .size_full()
                 .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
@@ -638,17 +639,20 @@ impl LibraryWindow {
                     }
                 })
                 .child(view)
+                .children(intro)
                 .children(quit_alert)
                 .children(toast)
                 .children(top.edges(t))
                 .into_any_element();
         }
         if self.state.stats.story.is_some() {
-            // The alert is beside the story, not in it: the keys of the story turn its cards.
-            return div()
+            // The slides and the alert are beside the story, not in it: the keys of the story turn
+            // its cards.
+            return with_introduction(div(), cx)
                 .relative()
                 .size_full()
                 .child(self.render_story(t, window, cx))
+                .children(self.render_intro_over(t, window, cx))
                 .children(self.render_quit_alert(t, cx))
                 .children(top.edges(t))
                 .into_any_element();
@@ -736,8 +740,8 @@ impl LibraryWindow {
         self.step_prepared(window, cx);
     }
 
-    /// In each frame the book takes the focus back from an element outside `focus`, so the alert
-    /// counts as a part of it.
+    /// In each frame the book takes the focus back from an element outside `focus`, so the slides
+    /// and the alert count as a part of it.
     fn over_book(
         &mut self,
         root: Div,
@@ -748,21 +752,24 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let review = self.render_add_review(t, window, cx);
-        let quit_alert = self.render_quit_alert(t, cx).map(|alert| {
+        let part_of_book = |layer: AnyElement| {
             div()
                 .absolute()
                 .top_0()
                 .left_0()
                 .size_full()
                 .track_focus(focus)
-                .child(alert)
-        });
+                .child(layer)
+        };
+        let intro = self.render_intro_over(t, window, cx).map(part_of_book);
+        let quit_alert = self.render_quit_alert(t, cx).map(part_of_book);
         let toast = (self.state.quit.stopping)
             .then(|| self.render_toast(t, window, cx))
             .flatten();
         let edges = top.edges(t);
-        self.on_file_drag(root, cx)
+        with_introduction(self.on_file_drag(root, cx), cx)
             .children(review)
+            .children(intro)
             .children(quit_alert)
             .children(toast)
             .child(top.drop_listeners)
@@ -841,7 +848,7 @@ impl LibraryWindow {
         let root = root
             .track_focus(&self.focus.main)
             .key_context(crate::many::sheet::WINDOW_CONTEXT);
-        let root = self.with_window_actions(root, reads, cx);
+        let root = with_introduction(self.with_window_actions(root, reads, cx), cx);
         let edges = top.edges(t);
         with_go_actions(root, cx)
             .relative()
@@ -967,11 +974,6 @@ impl LibraryWindow {
             }
             cx.notify();
         }))
-        .on_action(
-            cx.listener(|this, _: &crate::menus::ShowIntroduction, _, cx| {
-                crate::intro::show_again(this, cx)
-            }),
-        )
         // An item of the menu bar without its action is off.
         .when(self.state.server.connection.can_add_books(), |d| {
             d.on_action(cx.listener(|this, _: &crate::menus::AddBooks, _, cx| this.add_books(cx)))
@@ -982,6 +984,14 @@ impl LibraryWindow {
             }))
         })
     }
+}
+
+fn with_introduction(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
+    root.on_action(
+        cx.listener(|this, _: &crate::menus::ShowIntroduction, _, cx| {
+            crate::intro::show_again(this, cx)
+        }),
+    )
 }
 
 fn with_go_actions(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
@@ -1044,7 +1054,10 @@ impl LibraryWindow {
 
     fn close_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let in_book = self.reader.is_some() || self.comic.is_some();
-        if in_book && (self.state.quit_alert().is_some() || self.state.health.review.is_some()) {
+        let covered = self.state.quit_alert().is_some()
+            || self.state.health.review.is_some()
+            || self.intro_asked();
+        if in_book && covered {
             return;
         }
         if let Some(reader) = self.reader.clone() {

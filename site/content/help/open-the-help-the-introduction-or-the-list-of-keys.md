@@ -22,4 +22,4 @@ The window "Keyboard shortcuts" has a group for each menu of the Mac (Readwyn, F
 
 ## The introduction a second time
 
-It has the same six slides and the same buttons as the first time. "Skip" or Esc closes it at any slide, and the last button of the last slide closes it too. On Windows and Linux, the slides show in the library window.
+It has the same six slides and the same buttons as the first time. "Skip" or Esc closes it at any slide, and the last button of the last slide closes it too. On Windows and Linux, the slides show in the library window. If a book is open, the slides show over it, and you are back in the book when they close.

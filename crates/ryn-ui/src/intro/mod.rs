@@ -4,7 +4,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     A11y, AnyElement, App, ClickEvent, Context, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, Live, ParentElement, Role, ScrollHandle, StatefulInteractiveElement, Styled,
-    Window, div, linear_color_stop, linear_gradient, px,
+    Window, canvas, div, linear_color_stop, linear_gradient, px,
 };
 use ryn_api::ReaderSettings;
 use ryn_text::text;
@@ -38,6 +38,9 @@ pub struct IntroSheet {
     reader: Option<ReaderSettings>,
     picture_scroll: ScrollHandle,
     choices_scroll: ScrollHandle,
+    /// The first run waits under a book that the user opens. What the user asks for shows over it.
+    asked: bool,
+    focus_below: Option<FocusHandle>,
 }
 
 struct Foot {
@@ -96,6 +99,8 @@ impl LibraryWindow {
             reader: None,
             picture_scroll: ScrollHandle::new(),
             choices_scroll: ScrollHandle::new(),
+            asked: !intro.ends_first_run(),
+            focus_below: None,
         });
         self.load_intro_reader(cx);
         cx.notify();
@@ -138,6 +143,9 @@ impl LibraryWindow {
         if sheet.intro.ends_first_run() {
             crate::a11y::change(cx, |a| *a = sheet.intro.ended(*a));
             self.focus_search(window, cx);
+        }
+        if let Some(below) = sheet.focus_below {
+            window.focus(&below);
         }
         cx.notify();
     }
@@ -188,6 +196,23 @@ impl LibraryWindow {
         cx.notify();
     }
 
+    pub(crate) fn intro_asked(&self) -> bool {
+        self.intro.as_ref().is_some_and(|s| s.asked)
+    }
+
+    pub(crate) fn render_intro_over(
+        &mut self,
+        t: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let sheet = self.intro.as_mut().filter(|s| s.asked)?;
+        if sheet.focus_below.is_none() {
+            sheet.focus_below = window.focused(cx);
+        }
+        self.render_intro(t, window, cx)
+    }
+
     pub(crate) fn render_intro(
         &mut self,
         t: &Theme,
@@ -204,9 +229,15 @@ impl LibraryWindow {
         let has_skip = sheet.intro.can_skip() || sheet.intro.can_skip_choices();
         let lost = (!has_skip && sheet.skip.is_focused(window))
             || (!sheet.intro.can_go_back() && sheet.back.is_focused(window));
-        if std::mem::take(&mut sheet.focus_next) || other.is_focused(window) || lost {
+        let focus_next = std::mem::take(&mut sheet.focus_next) || other.is_focused(window) || lost;
+        if focus_next {
             window.focus(&next);
         }
+        // An open book takes the focus back as it renders, and a prepaint runs after that.
+        let after_the_book = focus_next.then(|| {
+            let next = next.clone();
+            canvas(move |_, window, _| window.focus(&next), |_, _, _, _| {})
+        });
         let intro = sheet.intro;
         let opened_on = sheet.opened_on;
         let handles = Foot {
@@ -222,7 +253,9 @@ impl LibraryWindow {
         .max_h(px(most));
         Some(
             ui::scrim(t, "intro-scrim")
+                .type_style(&t.text.body)
                 .items_center()
+                .children(after_the_book)
                 .child(panel)
                 .into_any_element(),
         )
@@ -416,7 +449,8 @@ impl LibraryWindow {
             IntroStep::Choices => 0,
         };
         let last = intro.on_last_slide();
-        let empty_library = self.state.shows_welcome();
+        let in_book = self.reader.is_some() || self.comic.is_some();
+        let empty_library = self.state.shows_welcome() && !in_book;
         let next_label = intro.next_label(empty_library);
         let next_id = if last { "intro-start" } else { "intro-next" };
         let place = intro.place().unwrap_or_default();
@@ -562,13 +596,14 @@ fn lower_fade(ground: crate::theme::Rgba, scroll: &ScrollHandle) -> Option<gpui:
 }
 
 pub fn show_again(view: &mut LibraryWindow, cx: &mut Context<LibraryWindow>) {
-    let first_run = view
-        .intro
-        .as_ref()
-        .is_some_and(|s| s.intro.ends_first_run());
-    if !first_run {
-        view.open_intro(Intro::again(), cx);
+    match view.intro.as_mut().filter(|s| s.intro.ends_first_run()) {
+        Some(first_run) => first_run.asked = true,
+        None => view.open_intro(Intro::again(), cx),
     }
+    if let Some(library3d) = &view.library3d {
+        library3d.update(cx, |library3d, cx| library3d.release_input(cx));
+    }
+    cx.notify();
 }
 
 pub fn show_in_library_window(cx: &mut App) {
