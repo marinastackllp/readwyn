@@ -174,11 +174,11 @@ pub use reader_settings::{
 };
 pub use reading_time::TimeLeft;
 pub use render::{
-    BlockBorder, BlockPlace, BlockRole, Formula, ImageBlock, Inline, Length, LinkTarget, ListPlace,
-    MAX_FONT_SCALE, MAX_LETTER_SPACE, MAX_RUBY_CHARS, MAX_WEB_LINK_BYTES, MIN_FONT_SCALE,
-    NewHighlight, PictureEnd, PlacedHighlight, RenderBlock, RenderChapter, RunStyle, StyledRun,
-    TableStyle, TextAlignment, TextBlock, TextTransform, encoded_web_address, font_scale,
-    web_link_address,
+    BlockBorder, BlockPlace, BlockRole, CellPlace, Formula, ImageBlock, Inline, Length, LinkTarget,
+    ListPlace, MAX_FONT_SCALE, MAX_LETTER_SPACE, MAX_RUBY_CHARS, MAX_WEB_LINK_BYTES,
+    MIN_FONT_SCALE, NewHighlight, PictureEnd, PlacedHighlight, RenderBlock, RenderChapter,
+    RunStyle, StyledRun, TableStyle, TextAlignment, TextBlock, TextTransform, encoded_web_address,
+    font_scale, web_link_address,
 };
 pub use ryn_math as math;
 pub use series::{STACK, SeriesGroup, SeriesNext, SeriesPage, SeriesPlace, SeriesRef, SeriesStep};

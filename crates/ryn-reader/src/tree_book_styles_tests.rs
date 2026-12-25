@@ -1,4 +1,4 @@
-use ryn_api::{BlockPlace, Length, TextAlignment, TextTransform};
+use ryn_api::{BlockPlace, CellPlace, Length, TextAlignment, TextTransform};
 
 use super::*;
 
@@ -755,8 +755,12 @@ fn a_cell_keeps_its_vertical_align() {
         panic!("a table: {blocks:?}");
     };
     assert_eq!(
-        style.middles,
-        vec![vec![true, true], vec![true, false], vec![false]]
+        style.cell_places,
+        vec![
+            vec![CellPlace::Middle, CellPlace::Middle],
+            vec![CellPlace::Middle, CellPlace::Top],
+            vec![CellPlace::Top]
+        ]
     );
 }
 
@@ -922,7 +926,13 @@ fn a_cell_of_a_row_group_is_in_the_middle_of_its_row() {
     let RenderBlock::Table { style, .. } = &blocks[0] else {
         panic!("a table: {blocks:?}");
     };
-    assert_eq!(style.middles, vec![vec![true, false], vec![false]]);
+    assert_eq!(
+        style.cell_places,
+        vec![
+            vec![CellPlace::Middle, CellPlace::Top],
+            vec![CellPlace::Top]
+        ]
+    );
 }
 
 #[test]
@@ -2497,4 +2507,93 @@ fn a_rule_that_tests_an_attribute_of_html_or_body_styles_the_text() {
     .blocks;
     let shown: Vec<String> = texts(&blocks).into_iter().map(text).collect();
     assert_eq!(shown, ["Hello"], "a style sheet in the body");
+}
+
+#[test]
+fn a_cell_at_the_bottom_of_its_row_keeps_its_place() {
+    let blocks = blocks(
+        "td { vertical-align: bottom } td.top { vertical-align: top }",
+        "<table><tbody><tr><td>A</td><td class=\"top\">B</td></tr></tbody></table>",
+    );
+    let RenderBlock::Table { style, .. } = &blocks[0] else {
+        panic!("a table: {blocks:?}");
+    };
+    assert_eq!(
+        style.cell_places,
+        vec![vec![CellPlace::Bottom, CellPlace::Top]]
+    );
+}
+
+#[test]
+fn the_margin_below_a_picture_is_its_space_after() {
+    let after = |css: &str, body: &str| -> Option<f32> {
+        blocks(css, body).iter().find_map(|b| match b {
+            RenderBlock::Image(image) => Some(image.space_after),
+            _ => None,
+        })?
+    };
+    let plate = "<figure><img src=\"a.png\"/></figure><p>Text</p>";
+    assert_eq!(after("figure { margin: 1.5em 0 }", plate), Some(1.5));
+    assert_eq!(after("figure { margin: 1.5em 0 0 }", plate), None);
+    assert_eq!(
+        after("figure { margin: 1em 0; padding-bottom: 1em }", plate),
+        Some(2.0)
+    );
+    let caption = "<figure><img src=\"a.png\"/><figcaption>One</figcaption></figure>";
+    assert_eq!(after("figure { margin: 1.5em 0 }", caption), None);
+    let nested = "<div><p><img src=\"a.png\"/></p></div><p>Text</p>";
+    assert_eq!(
+        after("p { margin: 0 } div { margin-bottom: 2em }", nested),
+        Some(2.0)
+    );
+}
+
+#[test]
+fn the_last_child_of_an_element_takes_its_own_style() {
+    let css = "p { margin: 0 0 .8em } div p:last-child { margin-bottom: 0 } \
+               p:only-child { font-style: italic } p:not(:last-child) { text-indent: 1em }";
+    let blocks = blocks(
+        css,
+        "<div><p>One</p><p>Two <b>words</b></p></div><div><p>Three</p></div><p>Four</p>",
+    );
+    let texts = texts(&blocks);
+    let found: Vec<(String, f32, bool, f32)> = texts
+        .iter()
+        .map(|b| {
+            let italic = runs(b).iter().all(|run| run.style.italic);
+            (text(b), b.space_after, italic, b.text_indent)
+        })
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            ("One".to_owned(), 0.8, false, 1.0),
+            ("Two words".to_owned(), 0.0, false, 0.0),
+            ("Three".to_owned(), 0.0, true, 0.0),
+            ("Four".to_owned(), 0.8, false, 0.0),
+        ]
+    );
+}
+
+#[test]
+fn a_negative_margin_above_takes_from_the_space() {
+    let blocks = blocks(
+        "p { margin: 0 0 1em } p.up { margin-top: -.75em } div { margin-top: 1em }",
+        "<p>One</p><p class=\"up\">Two</p><div><p class=\"up\">Three</p></div>",
+    );
+    let befores: Vec<f32> = texts(&blocks).iter().map(|b| b.space_before).collect();
+    assert_eq!(befores, vec![0.0, -0.75, 0.25]);
+}
+
+#[test]
+fn small_capitals_inside_italics_stay_italic() {
+    let blocks = blocks(
+        ".sc { font-variant: small-caps }",
+        "<p><i>By <span class=\"sc\">Name</span></i></p>",
+    );
+    let styles: Vec<(bool, bool)> = runs(texts(&blocks)[0])
+        .iter()
+        .map(|run| (run.style.italic, run.style.small_caps))
+        .collect();
+    assert_eq!(styles, vec![(true, false), (true, true)]);
 }

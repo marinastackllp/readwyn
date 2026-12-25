@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use ryn_api::math::layout::{GlyphStyle, MathBox, MathMeasure};
 use ryn_api::{
-    BlockBorder, BlockPlace, BlockRole, ImageBlock, Inline, Length, LinkTarget, RenderBlock,
-    RenderChapter, RunStyle, StyledRun, TableStyle, TextAlignment, TextBlock, TextTransform,
-    font_scale,
+    BlockBorder, BlockPlace, BlockRole, CellPlace, ImageBlock, Inline, Length, LinkTarget,
+    RenderBlock, RenderChapter, RunStyle, StyledRun, TableStyle, TextAlignment, TextBlock,
+    TextTransform, font_scale,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -1170,6 +1170,7 @@ fn word_breaks(word: &[char], hyphenate: bool) -> Vec<(usize, bool)> {
         .enumerate()
         .filter(|&(_, three)| {
             ryn_text::line_break::breaks_after_hyphen(three[0], three[1], three[2])
+                || ryn_text::line_break::breaks_after_dash(three[0], three[1], three[2])
         })
         .map(|(i, _)| (i + 2, false))
         .collect();
@@ -1286,7 +1287,6 @@ fn hyphenate_word(
                 text: "-".into(),
                 start: last.end(),
                 width,
-                link: None,
                 math: None,
                 ..last.clone()
             }
@@ -1316,8 +1316,8 @@ pub fn layout_block(
 ) -> Vec<Line> {
     layout_lines(
         block,
-        left,
-        width,
+        (left, width),
+        false,
         config,
         measure,
         &[],
@@ -1348,10 +1348,11 @@ fn indent_and_least_line(block: &TextBlock, width: f32, font_size: f32) -> (f32,
     ((block.margin_left * font_size).min(width - least), least)
 }
 
+/// `keeps_indent`: true only if each word fits in the column beside its whole indent.
 fn layout_lines(
     block: &TextBlock,
-    left: f32,
-    width: f32,
+    (left, width): (f32, f32),
+    keeps_indent: bool,
     config: &LayoutConfig,
     measure: &dyn Measure,
     notes: &[u32],
@@ -1377,11 +1378,20 @@ fn layout_lines(
             _ => None,
         })
         .collect();
-    let (indent, least) = indent_and_least_line(block, width, config.font_size);
+    let (indent, least) = if keeps_indent {
+        (block.margin_left * config.font_size, 0.0)
+    } else {
+        indent_and_least_line(block, width, config.font_size)
+    };
     let indent_left = left + indent;
     let available = width - indent;
     let fits = available + FIT_SLACK;
-    let first_indent = (text_indent * em).max(-indent).min(available - least);
+    let first_indent = (text_indent * em).max(-indent);
+    let first_indent = if keeps_indent {
+        first_indent
+    } else {
+        first_indent.min(available - least)
+    };
     let regular = FragmentFont::default();
     let mut lines: Vec<(LineBuild, bool)> = Vec::new();
     let mut line = LineBuild {
@@ -1437,7 +1447,16 @@ fn layout_lines(
                         return Vec::new();
                     }
                     let word: Vec<char> = fragments.iter().flat_map(|f| f.text.chars()).collect();
-                    word_breaks(&word, hyphenate)
+                    let mut breaks = word_breaks(&word, hyphenate);
+                    // The mark of a note stays on the line of its text ("them—²").
+                    let mut at = 0;
+                    for fragment in fragments {
+                        if fragment.shift < 0.0 {
+                            breaks.retain(|(place, _)| *place != at);
+                        }
+                        at += fragment.chars() as usize;
+                    }
+                    breaks
                 };
                 if !line.fragments.is_empty() && line.x + pending_space + word_width > fits {
                     let room = available - line.x - pending_space;
@@ -1569,7 +1588,6 @@ fn layout_lines(
                                     text: "-".into(),
                                     start: head.end(),
                                     width,
-                                    link: None,
                                     math: None,
                                     ..head.clone()
                                 });
@@ -1897,9 +1915,14 @@ impl Pager {
         }
     }
 
+    /// Unlike in CSS, a negative space never covers the last line of the block above.
     fn space(&mut self, before: f32) {
         if !self.page().is_empty() {
-            self.y += self.after.max(before);
+            self.y += if before < 0.0 {
+                (self.after + before).max(0.0)
+            } else {
+                self.after.max(before)
+            };
         }
         self.after = 0.0;
     }
@@ -2220,10 +2243,11 @@ fn place_block_with(
             // A floating text block after a picture is its caption: it goes under the picture, and
             // the next block goes under both.
             let floats = text.float.filter(|_| !after_picture);
-            let (mut left, mut width) = match text
+            let widest = text
                 .shrink
-                .and_then(|group| pager.shrink_width(group, measure))
-            {
+                .and_then(|group| pager.shrink_width(group, measure));
+            let keeps_indent = |width: f32| widest.is_some_and(|widest| widest <= width);
+            let (mut left, mut width) = match widest {
                 Some(widest) => fit_column(text, 0.0, config.width, em, widest),
                 None => block_column(text, 0.0, config.width, em),
             };
@@ -2268,7 +2292,15 @@ fn place_block_with(
             if pager.note.is_some() {
                 line_config.line_spacing *= NOTE_LEADING;
             }
-            let mut lines = layout_lines(text, left, width, &line_config, measure, notes, formulas);
+            let mut lines = layout_lines(
+                text,
+                (left, width),
+                keeps_indent(width),
+                &line_config,
+                measure,
+                notes,
+                formulas,
+            );
             // A block keeps its width below the floats, so a long text would stay a narrow strip
             // between a left and a right float.
             if let Some(floats) = beside
@@ -2283,7 +2315,15 @@ fn place_block_with(
                 pager.y = floats.bottom();
                 beside = None;
                 (left, width) = column;
-                lines = layout_lines(text, left, width, &line_config, measure, notes, formulas);
+                lines = layout_lines(
+                    text,
+                    column,
+                    keeps_indent(width),
+                    &line_config,
+                    measure,
+                    notes,
+                    formulas,
+                );
             }
             let blank = |pager: &mut Pager| {
                 if text.lines_before > 0 && !pager.page().is_empty() {
@@ -2308,7 +2348,11 @@ fn place_block_with(
                 0.0
             };
             let joined = (pager.pages.len(), pager.y);
-            pager.space((text.space_before * em).max(half_line));
+            pager.space(if half_line > 0.0 {
+                (text.space_before * em).max(half_line)
+            } else {
+                text.space_before * em
+            });
             blank(pager);
             if text.border.top {
                 let line = lines.first().map_or(0.0, |line| line.height);
@@ -2400,7 +2444,7 @@ fn place_block_with(
                 link: image.link.clone(),
             });
             pager.y += height;
-            pager.after = em * 0.6;
+            pager.after = em * image.space_after.map_or(0.6, |s| s.clamp(0.0, 16.0));
         }
         RenderBlock::Rule {
             offset,
@@ -2476,12 +2520,25 @@ fn place_block_with(
                                 };
                                 y += (space * em).clamp(0.0, em * 10.0);
                                 after = Some(block.space_after);
-                                let (left, width) =
-                                    block_column(block, x + pad, (width - 2.0 * pad).max(0.0), em);
+                                let room = (width - 2.0 * pad).max(0.0);
+                                let keeps_indent = block.width.is_none()
+                                    && cell_text_widths(
+                                        std::slice::from_ref(block),
+                                        config,
+                                        measure,
+                                        formulas,
+                                    )
+                                    .narrowest
+                                        <= room + FIT_SLACK;
+                                let column = if keeps_indent {
+                                    (x + pad, room - (block.margin_right * em).max(0.0))
+                                } else {
+                                    block_column(block, x + pad, room, em)
+                                };
                                 for mut line in layout_lines(
                                     block,
-                                    left,
-                                    width,
+                                    column,
+                                    keeps_indent,
                                     &cell_config,
                                     measure,
                                     notes,
@@ -2565,12 +2622,14 @@ fn place_block_with(
                     {
                         let rows_of = (k - r)..(k - r + down(k, c));
                         let span: f32 = heights[rows_of].iter().sum();
-                        let middle = style.middles.get(k).and_then(|m| m.get(c)) == Some(&true);
+                        let places = style.cell_places.get(k);
+                        let place = places.and_then(|places| places.get(c)).copied();
+                        let free = (span - 2.0 * pad - cell_end).max(0.0);
                         let shift = tops[k - r]
-                            + if middle {
-                                ((span - 2.0 * pad - cell_end) / 2.0).max(0.0)
-                            } else {
-                                0.0
+                            + match place.unwrap_or_default() {
+                                CellPlace::Top => 0.0,
+                                CellPlace::Middle => free / 2.0,
+                                CellPlace::Bottom => free,
                             };
                         lines.extend(cell_lines.into_iter().map(|mut line| {
                             line.top += shift;
@@ -2770,7 +2829,8 @@ fn cell_text_widths(
         let left = block.margin_left.max(0.0) * config.font_size;
         let first = (left + block.text_indent * base).max(0.0);
         let mut indent = first + right;
-        let least_indent = left.min(first) + right;
+        // Only the first word needs the first indent: each later word can go to the next line.
+        let mut least_indent = first + right;
         let mut line = 0.0f32;
         // A word goes on in the next run if no space is between them
         // (`<abbr>Mrs.</abbr>&#160;Elvsted`).
@@ -2784,6 +2844,7 @@ fn cell_text_widths(
             let Inline::Text(run) = inline else {
                 widest = widest.max(indent + line);
                 indent = left + right;
+                least_indent = indent;
                 line = 0.0;
                 part = 0.0;
                 scaled_part = 0.0;
@@ -2826,13 +2887,16 @@ fn cell_text_widths(
             };
             for (i, word) in text.split(' ').enumerate() {
                 if i > 0 {
+                    if line > 0.0 {
+                        least_indent = left + right;
+                    }
                     line += space;
                     part = 0.0;
                     scaled_part = 0.0;
                 }
                 for hyphened in word.split_inclusive(['-', '\u{2010}']) {
                     let mut start = 0;
-                    let points = ryn_text::line_break::break_points(hyphened);
+                    let points = ryn_text::line_break::book_break_points(hyphened);
                     for end in points.into_iter().chain([hyphened.len()]) {
                         let piece = &hyphened[start..end];
                         let width = shown_width(piece, &run.style, font, size, measure);
@@ -2842,6 +2906,7 @@ fn cell_text_widths(
                         scaled = scaled.max(least_indent + scaled_part);
                         line += width;
                         if end < hyphened.len() || piece.ends_with(['-', '\u{2010}']) {
+                            least_indent = left + right;
                             part = 0.0;
                             scaled_part = 0.0;
                         }
@@ -3492,13 +3557,31 @@ pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
     chars[first].0..chars[last + letter - 1].0 + 1
 }
 
+/// The mark of a note is often one small raised digit, about 6 px wide.
+const NOTE_LINK_WIDTH: f32 = 24.0;
+
+fn linked_fragment_at(page: &Page, x: f32, y: f32) -> Option<(&Line, &Fragment)> {
+    let linked = || {
+        page.lines
+            .iter()
+            .filter(|l| y >= l.top && y < l.top + l.height)
+            .flat_map(|l| l.fragments.iter().map(move |f| (l, f)))
+            .filter(|(_, f)| f.link.is_some())
+    };
+    let gap = |f: &Fragment| (f.x - x).max(x - f.x - f.width);
+    linked()
+        .find(|(_, f)| x >= f.x && x < f.x + f.width)
+        .or_else(|| {
+            linked()
+                .filter(|(_, f)| f.link.as_ref().is_some_and(|l| l.footnote.is_some()))
+                .filter(|(_, f)| gap(f) <= (NOTE_LINK_WIDTH - f.width) / 2.0)
+                .min_by(|(_, a), (_, b)| gap(a).total_cmp(&gap(b)))
+        })
+}
+
 pub fn link_at(page: &Page, x: f32, y: f32) -> Option<&LinkTarget> {
-    page.lines
-        .iter()
-        .filter(|l| y >= l.top && y < l.top + l.height)
-        .flat_map(|l| &l.fragments)
-        .find(|f| x >= f.x && x < f.x + f.width)
-        .and_then(|f| f.link.as_deref())
+    linked_fragment_at(page, x, y)
+        .and_then(|(_, f)| f.link.as_deref())
         .or_else(|| linked_image_at(page, x, y)?.link.as_deref())
 }
 
@@ -3509,15 +3592,9 @@ fn linked_image_at(page: &Page, x: f32, y: f32) -> Option<&PlacedImage> {
 }
 
 pub fn link_reference_at(page: &Page, x: f32, y: f32) -> Option<(String, Rect)> {
-    page.lines
-        .iter()
-        .filter(|l| y >= l.top && y < l.top + l.height)
-        .find_map(|l| {
-            let f = l
-                .fragments
-                .iter()
-                .find(|f| x >= f.x && x < f.x + f.width && f.link.is_some())?;
-            Some((
+    linked_fragment_at(page, x, y)
+        .map(|(l, f)| {
+            (
                 f.text.trim().to_owned(),
                 Rect {
                     x: f.x,
@@ -3525,7 +3602,7 @@ pub fn link_reference_at(page: &Page, x: f32, y: f32) -> Option<(String, Rect)> 
                     width: f.width,
                     height: l.height,
                 },
-            ))
+            )
         })
         .or_else(|| linked_image_at(page, x, y).map(|image| (image.link_text(), image.rect)))
 }

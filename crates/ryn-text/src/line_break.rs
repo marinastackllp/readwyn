@@ -104,20 +104,43 @@ pub fn breaks_after_hyphen(previous: char, hyphen: char, after: char) -> bool {
         && is_latin_text(previous) == is_latin_text(after)
 }
 
+/// Only for the pages of a book: the texts of the app keep the rule of the vendored GPUI. A browser
+/// also breaks before the dash, but a printed book keeps the dash at the end of the line.
+pub fn breaks_after_dash(previous: char, dash: char, after: char) -> bool {
+    dash == '—'
+        && after != '—'
+        && !after.is_whitespace()
+        && !matches!(after, '"' | '\'')
+        && !may_not_start_line(after)
+        && !previous.is_whitespace()
+        && !may_not_end_line(previous)
+}
+
 pub fn is_latin_text(c: char) -> bool {
     matches!(c, '\0'..='\u{024F}' | '\u{1E00}'..='\u{1EFF}' | '\u{2000}'..='\u{206F}')
 }
 
 pub fn breaks_after_in_long_word(c: char) -> bool {
-    matches!(c, '/' | '.' | '-' | '?' | '&')
+    matches!(c, '/' | '.' | '-' | '?' | '&' | '—')
 }
 
 pub fn break_points(text: &str) -> Vec<usize> {
+    points_of(text, breaks_between)
+}
+
+pub fn book_break_points(text: &str) -> Vec<usize> {
+    points_of(text, |previous, before, after| {
+        breaks_between(previous, before, after)
+            || previous.is_some_and(|previous| breaks_after_dash(previous, before, after))
+    })
+}
+
+fn points_of(text: &str, breaks: impl Fn(Option<char>, char, char) -> bool) -> Vec<usize> {
     let mut points = Vec::new();
     let mut previous: Option<char> = None;
     let mut before: Option<char> = None;
     for (at, c) in text.char_indices() {
-        if before.is_some_and(|b| breaks_between(previous, b, c)) {
+        if before.is_some_and(|b| breaks(previous, b, c)) {
             points.push(at);
         }
         previous = before;

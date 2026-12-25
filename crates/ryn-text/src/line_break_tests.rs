@@ -214,10 +214,36 @@ fn a_separator_dot_never_starts_a_line() {
 
 #[test]
 fn a_long_word_breaks_after_the_separators_of_an_address() {
-    for c in ['/', '.', '-', '?', '&'] {
+    for c in ['/', '.', '-', '?', '&', '—'] {
         assert!(breaks_after_in_long_word(c), "{c}");
     }
     for c in ['a', 'Z', '1', ' '] {
         assert!(!breaks_after_in_long_word(c), "{c}");
     }
+}
+
+#[test]
+fn a_page_of_a_book_breaks_after_an_em_dash() {
+    assert!(breaks_after_dash(',', '—', 'f'));
+    assert!(breaks_after_dash('n', '—', '1'));
+    assert!(breaks_after_dash('n', '—', '“'));
+    assert!(breaks_after_dash('—', '—', 'w'));
+    assert!(!breaks_after_dash('n', '—', '”'), "before a closing mark");
+    assert!(!breaks_after_dash('n', '—', '"'), "before a straight mark");
+    assert!(!breaks_after_dash('n', '—', ','));
+    assert!(!breaks_after_dash('—', '—', '—'), "inside a long dash");
+    assert!(!breaks_after_dash('B', '—', '—'));
+    assert!(!breaks_after_dash('“', '—', 'F'), "after an opening mark");
+    assert!(!breaks_after_dash('4', '–', '5'), "an en dash of a range");
+    let parts = |text: &str| -> Vec<String> {
+        let points = book_break_points(text);
+        points.iter().map(|&at| text[at..].to_owned()).collect()
+    };
+    assert_eq!(parts("reasons,—first"), ["first"]);
+    assert_eq!(parts("him—”"), Vec::<String>::new());
+    assert_eq!(parts("well-known—yes"), ["known—yes", "yes"]);
+    assert!(
+        break_points("reasons,—first").is_empty(),
+        "a text of the app"
+    );
 }
