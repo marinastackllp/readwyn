@@ -16,7 +16,8 @@ use super::{Converted, MAX_SVG_BYTES, SvgRefusal};
 
 pub const ARG: &str = "--svg-images";
 
-/// On macOS, a program with the App Sandbox cannot start itself: the bundle has this helper.
+/// The bundle of macOS has this helper: a child of an app with the App Sandbox must have the
+/// entitlement `inherit`, which the app itself does not have.
 #[cfg(any(target_os = "macos", test))]
 const HELPER: &str = "readwyn-images";
 
