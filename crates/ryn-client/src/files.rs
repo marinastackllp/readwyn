@@ -1,4 +1,5 @@
 use ryn_text::text;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -394,16 +395,24 @@ fn send_folder(pool: &Pool, root: &Path, files: Vec<Upload>) -> ApiResult<PathBu
     let first = first.ok_or_else(|| {
         ApiError::invalid(text!("client-folder-empty", folder = shown_name(root)))
     })?;
-    let mut folder = first;
-    while folder
-        .file_name()
-        .is_some_and(|n| n.to_string_lossy() != dir)
-    {
-        if !folder.pop() {
-            break;
-        }
-    }
-    Ok(folder)
+    folder_on_server(&first, &dir)
+        .ok_or_else(|| pool.bad_answer(&"the path of an upload does not name its folder"))
+}
+
+/// The server can run on another system, so `Path` does not find the parts of its paths.
+fn folder_on_server(stored: &Path, dir: &str) -> Option<PathBuf> {
+    let stored = stored.to_str()?;
+    let end = stored.find(dir)? + dir.len();
+    Some(PathBuf::from(&stored[..end]))
+}
+
+/// Each system reads `/`. `Path::join` on Windows writes `\`, which a server on Linux or macOS
+/// reads as a part of a name.
+pub(crate) fn path_on_server(folder: &Path, relative: impl AsRef<OsStr>) -> PathBuf {
+    let mut path = folder.as_os_str().to_owned();
+    path.push("/");
+    path.push(relative);
+    path.into()
 }
 
 fn upload_in_parallel<F, S>(files: &[F], send: &S) -> ApiResult<Option<PathBuf>>
