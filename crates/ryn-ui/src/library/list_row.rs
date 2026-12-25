@@ -166,6 +166,9 @@ impl LibraryWindow {
                             d.child(ui::blank_cover_words(t, 30., &row.title, ""))
                         }),
                 }
+                .when(self.state.row_is_new(row), |d| {
+                    d.children(ui::cover_rings(t, colors.accent))
+                })
                 .children(self.tile_rings(t, row)),
             )
             .child(

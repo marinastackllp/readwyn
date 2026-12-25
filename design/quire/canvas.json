@@ -4678,6 +4678,16 @@
    "h": 800,
    "title": "Add books · duplicates review for another library",
    "page": "librarytools"
+  },
+  "LibraryAddedList.dc.html": {
+   "x": 10880,
+   "y": 17320,
+   "w": 1280,
+   "h": 800,
+   "title": "Books added · list",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
   }
  },
  "order": [
@@ -5044,7 +5054,8 @@
   "EditDetailsManyAuthors.dc.html",
   "EditDetailsManyAuthorsRemove.dc.html",
   "HealthMissingSearchAgain.dc.html",
-  "ImportDuplicatesOtherLibrary.dc.html"
+  "ImportDuplicatesOtherLibrary.dc.html",
+  "LibraryAddedList.dc.html"
  ],
  "notes": {
   "foundations": {
