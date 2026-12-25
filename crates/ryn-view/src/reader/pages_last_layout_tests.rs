@@ -43,6 +43,7 @@ fn key(width: f32) -> LayoutKey {
             word: 0.0,
         },
         fonts: 0,
+        scroll: false,
     }
 }
 

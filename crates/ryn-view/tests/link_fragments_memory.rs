@@ -99,6 +99,7 @@ fn sec_the_fragments_of_a_link_share_its_target() {
         font_size: 19.0,
         line_spacing: 1.5,
         hyphenate: false,
+        scroll: false,
     };
 
     let before = HELD.load(Ordering::SeqCst);

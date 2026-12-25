@@ -46,6 +46,7 @@ fn config() -> LayoutConfig {
         font_size: 10.0,
         line_spacing: 1.5,
         hyphenate: false,
+        scroll: false,
     }
 }
 
@@ -1178,6 +1179,7 @@ fn printed_notes_start_with_a_short_rule_at_the_left_and_the_heading_notes() {
         font_size: 19.0,
         line_spacing: 1.5,
         hyphenate: false,
+        scroll: false,
     };
     let layout = paginate(&chapter, &config, &FakeMeasure);
     let page = &layout.pages[0];

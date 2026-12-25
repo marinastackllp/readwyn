@@ -44,6 +44,7 @@ fn key() -> LayoutKey {
             word: 0.0,
         },
         fonts: 0,
+        scroll: false,
     }
 }
 
@@ -54,6 +55,7 @@ fn config() -> LayoutConfig {
         font_size: 10.0,
         line_spacing: 1.5,
         hyphenate: false,
+        scroll: false,
     }
 }
 

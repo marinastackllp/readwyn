@@ -1199,6 +1199,7 @@ fn full_count(
             font_size: r.font_size(),
             line_spacing: r.line_spacing(),
             hyphenate: false,
+            scroll: geometry.scroll,
         };
         let measure = GpuiMeasure::new(window, r.family());
         (

@@ -305,6 +305,7 @@ fn remember_reader_layout() {
             hyphenate: false,
             fonts: 0,
             private: false,
+            scroll: false,
         },
         &counted,
     );

@@ -67,6 +67,7 @@ fn a_table_cell_inside_100_nested_spans_of_font_size_250_percent_is_laid_out() {
         font_size: 19.0,
         line_spacing: 1.5,
         hyphenate: false,
+        scroll: false,
     };
 
     let (tx, rx) = mpsc::channel();

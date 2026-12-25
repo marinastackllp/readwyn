@@ -440,6 +440,7 @@ impl ReaderModel {
                     font_size: key.font_size,
                     line_spacing: key.line_spacing,
                     hyphenate,
+                    scroll: key.scroll,
                 },
             )
         });
@@ -498,6 +499,7 @@ impl ReaderModel {
             hyphenate: layout::hyphenates(self.doc.book.language.as_deref()),
             fonts: key.fonts,
             private: self.doc.private,
+            scroll: key.scroll,
         }
     }
 

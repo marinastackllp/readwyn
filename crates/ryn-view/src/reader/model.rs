@@ -371,6 +371,7 @@ pub mod remembered {
         pub hyphenate: bool,
         pub fonts: u64,
         pub private: bool,
+        pub scroll: bool,
     }
 
     const KEEP: usize = 8;
@@ -437,6 +438,7 @@ pub struct LayoutKey {
     pub line_spacing: f32,
     pub spacing: Spacing,
     pub fonts: u64,
+    pub scroll: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]

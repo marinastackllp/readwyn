@@ -85,6 +85,7 @@ impl ReaderView {
             line_spacing: self.line_spacing(),
             spacing: self.spacing(),
             fonts: crate::languages::fonts::generation(),
+            scroll: geometry.scroll,
         });
         self.layout_measure(window)
     }

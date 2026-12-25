@@ -57,6 +57,7 @@ fn key() -> LayoutKey {
         line_spacing: 1.5,
         spacing: Spacing::NONE,
         fonts: 0,
+        scroll: false,
     }
 }
 

@@ -8,6 +8,7 @@ fn config() -> LayoutConfig {
         font_size: 10.0,
         line_spacing: 1.5,
         hyphenate: false,
+        scroll: false,
     }
 }
 
