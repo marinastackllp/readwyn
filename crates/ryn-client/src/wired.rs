@@ -513,6 +513,10 @@ impl BookCalls for Wired {
         Ok(page)
     }
 
+    fn book_after_queue(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        self.book(library, book)
+    }
+
     fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
         let mut detail: BookDetail = self.call(Call::Book {
             library: library.clone(),

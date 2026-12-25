@@ -19,7 +19,7 @@ use crate::conn::{
     Asked, Endpoint, Failure, Identity, KeyCheck, Link, PairedKey, Pinned, Pool, only, pin_check,
 };
 use crate::device::{BookFiles, DeviceCopy};
-use crate::offline::{Offline, OpenReading, Queued, apply_marks, highlight_change};
+use crate::offline::{Offline, OpenReading, Queued, highlight_change};
 use crate::wired::Wired;
 
 pub trait Agent: Send + Sync {
@@ -1587,9 +1587,8 @@ impl BookCalls for Client {
     }
 
     fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
-        let waiting = self.offline.waiting();
         match self.lib(|b| b.book(library, book)) {
-            Ok(mut detail) => {
+            Ok(detail) => {
                 if let Some(wired) = self.remote_wired() {
                     let changed = self
                         .offline
@@ -1599,7 +1598,6 @@ impl BookCalls for Client {
                     if changed {
                         self.follow_reading(&wired, library, &detail);
                     }
-                    apply_marks(&waiting, library, &mut detail);
                 }
                 Ok(detail)
             }
@@ -1608,6 +1606,16 @@ impl BookCalls for Client {
             }
             Err(error) => Err(error),
         }
+    }
+
+    fn book_after_queue(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        let Err(error) = self.after_queue() else {
+            return self.book(library, book);
+        };
+        if error.kind != ErrorKind::Network {
+            self.book(library, book)?;
+        }
+        self.offline.detail_with_queue(library, book).ok_or(error)
     }
 
     fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {

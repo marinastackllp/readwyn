@@ -391,7 +391,10 @@ impl Offline {
 
     pub fn detail_with_queue(&self, library: &LibraryId, book: BookId) -> Option<BookDetail> {
         let mut detail = self.detail(library, book)?;
-        apply_marks(&self.queued(), library, &mut detail);
+        detail.annotations =
+            self.with_queued(library, book, std::mem::take(&mut detail.annotations));
+        detail.bookmarks =
+            self.bookmarks_with_queued(library, book, std::mem::take(&mut detail.bookmarks));
         Some(detail)
     }
 
@@ -767,10 +770,6 @@ impl Offline {
         let _guard = self.hold_queue(&file);
         let lines = Self::lines(&file, !self.app_folder_gone())?;
         Ok(changes_of(&lines[first_unsent(&lines, &sent_file)..]))
-    }
-
-    pub fn waiting(&self) -> Vec<Queued> {
-        self.read_waiting().unwrap_or_default()
     }
 
     pub fn pending(&self) -> PendingChanges {
@@ -1461,15 +1460,6 @@ impl Offline {
         let sent: HashSet<&String> = sent.iter().collect();
         lines.retain(|line| !sent.contains(line));
         self.write_lines(file, &lines)
-    }
-}
-
-pub fn apply_marks(changes: &[Queued], library: &LibraryId, detail: &mut BookDetail) {
-    for change in changes {
-        if change.book() == (library, detail.row.id) {
-            change.apply_to_highlights(&mut detail.annotations);
-            change.apply_to_bookmarks(&mut detail.bookmarks);
-        }
     }
 }
 

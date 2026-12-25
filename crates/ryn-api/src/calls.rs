@@ -166,6 +166,8 @@ BookCalls {
             rules: &SmartRules,
         ) -> ApiResult<SmartPreview> = Ok(SmartPreview::default());
         fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail>;
+        fn book_after_queue(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> =
+            self.book(library, book);
         fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport>;
         fn add_progress(&self, library: &LibraryId) -> ApiResult<Option<AddProgress>> = Ok(None);
         fn add_reviewed(

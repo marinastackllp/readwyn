@@ -109,6 +109,10 @@ impl BookCalls for Core {
         Ok(facets)
     }
 
+    fn book_after_queue(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        self.book(library, book)
+    }
+
     fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
         let mut detail = self.with_store(library, |store| Core::detail(store, book))?;
         self.complete_detail(library, &mut detail)?;

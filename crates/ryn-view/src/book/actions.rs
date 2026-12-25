@@ -162,7 +162,7 @@ pub fn delete_annotation(
     id: &str,
 ) -> ApiResult<Option<UndoDelete>> {
     let annotation = backend
-        .book(&target.library, target.book)?
+        .book_after_queue(&target.library, target.book)?
         .annotations
         .into_iter()
         .find(|annotation| annotation.id == id);
