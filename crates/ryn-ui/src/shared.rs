@@ -32,6 +32,8 @@ pub enum Change {
     Library3d(ryn_api::Library3dSettings),
     NoteNotStored(String),
     HighlightNotStored(String),
+    BookmarkNotStored(String),
+    WordNotStored(String),
     Languages,
 }
 
