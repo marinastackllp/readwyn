@@ -12,7 +12,7 @@ fn sec_duplicate_stylesheet_links_are_read_and_added_once() {
         Some(sheet.clone())
     };
     let link = |_: &str| -> Option<LinkTarget> { None };
-    let footnote = |_: &str, _: Option<&str>| -> Option<String> { None };
+    let footnote = |_: &str, _: Option<&str>| -> Option<ryn_formats::NoteText> { None };
     let image = |_: &str| -> Option<ImageInfo> { None };
     let resolver = Resolver {
         style_sheet: &style_sheet,

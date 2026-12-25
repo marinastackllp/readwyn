@@ -155,6 +155,7 @@ fn an_away_device_shows_all_or_the_books_offline() {
             pairing_number: None,
             sent_nothing: false,
             refused_pin: None,
+            guest_sees: Default::default(),
         };
         v.state.library.extras.pending = PendingChanges {
             books: 1,
@@ -283,6 +284,7 @@ fn try_again_stands_at_the_top_of_the_notice_of_an_away_library() {
             pairing_number: None,
             sent_nothing: false,
             refused_pin: None,
+            guest_sees: Default::default(),
         };
         cx.notify();
     });
@@ -313,6 +315,7 @@ fn a_kept_book_opens_offline_without_an_error() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     assert!(view.read_with(vcx, |v, _| v.state.unreachable()));

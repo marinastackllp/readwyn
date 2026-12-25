@@ -286,6 +286,30 @@ fn a_chosen_voice_speaks_until_the_book_returns_to_automatic() {
 }
 
 #[test]
+fn the_system_voice_of_edit_details_speaks_in_the_accent_that_its_line_names() {
+    let env = Env::new();
+    let speaker = englishes();
+    let core = core(&env, &speaker);
+    let (library, book) = add(&env, &core, spec("Mythos", BRITISH, ""));
+    let pack = env.paths.voices_folder().join("natural");
+    std::fs::create_dir_all(&pack).unwrap();
+    let stamp = ryn_tts::catalog::pack("natural").unwrap().stamp();
+    std::fs::write(pack.join("ready"), stamp).unwrap();
+    let detail = core.book(&library, book).unwrap();
+    let mut form = ryn_view::edit::EditForm::new(library.clone(), &detail, "", None);
+    let menu = form.voice_menu();
+    assert_eq!(menu.system_line, "Only for looked-up words · English (UK)");
+    form.set_voice(Some(menu.system));
+    let edit = form.edit().unwrap();
+    core.edit_details(&library, book, &edit).unwrap();
+    let words = WordBook { library, book };
+    assert_eq!(
+        spoken(&core, &speaker, "colour", Some(words)).as_deref(),
+        Some("en-GB.Daniel")
+    );
+}
+
+#[test]
 fn without_the_chosen_downloaded_voice_the_system_speaks_in_the_accent_of_the_book() {
     let env = Env::new();
     let speaker = englishes();

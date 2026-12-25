@@ -27,7 +27,7 @@ You can do everything in Readwyn without a mouse. Tab reaches every control at a
 | Add Books… | ⌘O | Ctrl+O |
 | Back | ⌘[ | Alt+← |
 | Larger Text › Larger and Larger Text › Smaller | ⌥⌘= and ⌥⌘− | Ctrl+Alt+= and Ctrl+Alt+− |
-| Bigger Text in Books and Smaller Text in Books | ⌘+ and ⌘− | Ctrl+= and Ctrl+− |
+| Zoom In and Zoom Out (the text of a book, or the page of a comic) | ⌘+ and ⌘− | Ctrl+= and Ctrl+− |
 | Go to Page… | ⌥⌘G | Ctrl+Alt+G |
 | Enter the 3D Library | ⇧⌘L | Ctrl+Shift+L |
 | Close (the book, else the window) | ⌘W | Ctrl+W |

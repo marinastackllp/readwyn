@@ -9,6 +9,7 @@ use ryn_api::health::{DetailField, FoundDetails};
 use ryn_api::{
     ApiError, ApiResult, BookId, FoundCovers, Job, JobId, JobKind, JobState, LibraryId, Timestamp,
 };
+use ryn_host::ended_jobs::{Ended, EndedJobs};
 use ryn_host::jobs::{JobIds, listed_jobs, strict_job};
 use serde::{Deserialize, Serialize};
 
@@ -72,12 +73,8 @@ pub(crate) enum Work {
 }
 
 impl Work {
-    fn found_something(&self) -> bool {
-        match self {
-            Work::FindCovers { found, .. } => !found.changes.is_empty(),
-            Work::FetchDetails { found, .. } => !found.changes.is_empty(),
-            Work::Import { .. } | Work::Compact => false,
-        }
+    fn has_results(&self) -> bool {
+        matches!(self, Work::FindCovers { .. } | Work::FetchDetails { .. })
     }
 }
 
@@ -101,6 +98,7 @@ pub(crate) struct Slot {
     on_caller: Mutex<bool>,
     caller_ended: Condvar,
     last_write: Mutex<Option<LastWrite>>,
+    ended: Arc<EndedJobs>,
 }
 
 type WorkOf = Box<dyn Fn() -> Work + Send + Sync>;
@@ -161,20 +159,23 @@ impl Slot {
             Some(Err(error)) => (JobState::Failed, Some(error.message)),
             _ => (state, message),
         };
-        self.update(|job| {
-            let more = self.more_warnings.swap(0, Ordering::SeqCst);
-            if more > 0 {
-                job.warnings
-                    .push(text!("core-job-more-warnings", count = more));
-            }
-            job.end(state, message);
-        });
+        let mut job = self.snapshot();
+        let more = self.more_warnings.swap(0, Ordering::SeqCst);
+        if more > 0 {
+            job.warnings
+                .push(text!("core-job-more-warnings", count = more));
+        }
+        job.end(state, message);
+        let work = self.work.lock().as_ref().map(|work| work());
+        self.ended.add(&job, work.filter(Work::has_results));
+        self.update(|shown| *shown = job);
     }
 }
 
 #[derive(Default)]
 pub(crate) struct Jobs {
     pub(crate) ids: JobIds,
+    pub(crate) ended: Arc<EndedJobs>,
     list: Mutex<Vec<Arc<Slot>>>,
     hold: Arc<Hold>,
 }
@@ -233,13 +234,15 @@ impl Jobs {
             on_caller: Mutex::new(false),
             caller_ended: Condvar::new(),
             last_write: Mutex::new(None),
+            ended: self.ended.clone(),
         })
     }
 
+    /// The next start gives the same fault again, so this end does not go into the file.
     fn add_failed(&self, kind: JobKind, library: &LibraryId, message: String) {
         let id = self.ids.next();
         let slot = self.slot(Job::running(id, kind, library, 0));
-        slot.finish(JobState::Failed, Some(message));
+        slot.update(|job| job.end(JobState::Failed, Some(message)));
         self.list.lock().push(slot);
     }
 
@@ -307,28 +310,6 @@ impl Jobs {
             }
         }
         handed
-    }
-
-    /// The last run of each kind in each library, as the review of a window shows only that one.
-    fn ended_runs(&self) -> Vec<Handed> {
-        let slots = self.list.lock().clone();
-        let mut runs: Vec<Handed> = Vec::new();
-        for slot in slots {
-            let job = slot.snapshot();
-            if job.state == JobState::Running {
-                continue;
-            }
-            let work = slot.work.lock().as_ref().map(|work| work());
-            if let Some(work) = work.filter(Work::found_something) {
-                runs.retain(|r| (r.job.kind, &r.job.library) != (job.kind, &job.library));
-                runs.push(Handed {
-                    job,
-                    work,
-                    more_warnings: 0,
-                });
-            }
-        }
-        runs
     }
 
     fn all(&self) -> Vec<Job> {
@@ -434,9 +415,42 @@ impl Core {
         hold.changed.notify_all();
     }
 
-    /// The list goes before a job starts, so a job never starts twice.
     pub fn continue_handed_jobs(&self) {
         self.jobs.forget_handed();
+        for Ended { job, work, .. } in self.jobs.ended.take_over::<Work>() {
+            if work.is_some() && self.library(&job.library).is_err() {
+                continue;
+            }
+            let slot = self.jobs.take(job, 0);
+            if let Some(Err(error)) = work.map(|work| self.go_on_with(slot, work)) {
+                log::warn!("the results of a job do not read: {}", error.message);
+            }
+        }
+        self.continue_running_jobs();
+        self.as_details().sweep_found_covers();
+    }
+
+    fn go_on_with(&self, slot: Arc<Slot>, work: Work) -> ApiResult<()> {
+        match work {
+            Work::Import { source, at, plan } => {
+                self.as_add().continue_import(slot, source, at, plan)
+            }
+            Work::Compact => self.spawn_compact(slot).map(|_| ()),
+            Work::FindCovers {
+                books,
+                found,
+                files,
+            } => self
+                .as_details()
+                .continue_find_covers(slot, books, found, files),
+            Work::FetchDetails { books, found } => {
+                self.as_details().continue_fetch_details(slot, books, found)
+            }
+        }
+    }
+
+    /// The list goes before a job starts, so a job never starts twice.
+    fn continue_running_jobs(&self) {
         let file = self.paths.jobs_to_continue_file();
         let bytes = match std::fs::read(&file) {
             Ok(bytes) => bytes,
@@ -478,27 +492,11 @@ impl Core {
         } in handed
         {
             let slot = self.jobs.take(job, more_warnings);
-            let Job { library, state, .. } = slot.snapshot();
+            let library = slot.snapshot().library;
             let import = matches!(work, Work::Import { .. });
             let started = match &removed {
-                Err(error) if state == JobState::Running => Err(error.clone()),
-                _ => match work {
-                    Work::Import { source, at, plan } => {
-                        self.as_add()
-                            .continue_import(slot.clone(), source, at, plan)
-                    }
-                    Work::Compact => self.spawn_compact(slot.clone()).map(|_| ()),
-                    Work::FindCovers {
-                        books,
-                        found,
-                        files,
-                    } => self
-                        .as_details()
-                        .continue_find_covers(slot.clone(), books, found, files),
-                    Work::FetchDetails { books, found } => self
-                        .as_details()
-                        .continue_fetch_details(slot.clone(), books, found),
-                },
+                Err(error) => Err(error.clone()),
+                Ok(()) => self.go_on_with(slot.clone(), work),
             };
             if let Err(e) = started {
                 slot.finish(JobState::Failed, Some(e.message));
@@ -557,18 +555,11 @@ impl Core {
 
     fn hand_over_jobs(&self) {
         let handed = self.jobs.hand_over_all();
-        // After the release, the list belongs to the next holder of the libraries.
-        let mut ended = match self.refuse_if_released() {
-            Ok(()) => self.jobs.ended_runs(),
-            Err(_) => Vec::new(),
-        };
-        ended.retain(|run| self.library(&run.job.library).is_ok());
-        if handed.is_empty() && ended.is_empty() {
+        if handed.is_empty() {
             return;
         }
         let file = self.paths.jobs_to_continue_file();
         let written = self.read_handed().and_then(|mut all| {
-            all.extend(ended);
             all.extend(handed.iter().map(|(_, job)| job.clone()));
             let json =
                 serde_json::to_vec_pretty(&all).map_err(|e| ApiError::other(e.to_string()))?;
@@ -637,6 +628,10 @@ impl Core {
 
     pub(crate) fn stop_all_jobs_and_wait(&self) {
         self.hand_over_jobs();
+        // After the release, the file belongs to the next holder of the libraries.
+        if self.refuse_if_released().is_ok() {
+            self.jobs.ended.hand_over();
+        }
     }
 
     /// The mark of an import goes at once: the process can end before the current book does

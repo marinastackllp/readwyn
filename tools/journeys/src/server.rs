@@ -326,19 +326,22 @@ pub fn check_answer(answer: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn requests(devices: &str) -> Vec<&str> {
+pub fn requests(devices: &str) -> Vec<(&str, &str)> {
     devices
         .lines()
         .filter(|line| line.contains("\tasks to connect\t"))
-        .filter_map(|line| line.split('\t').next())
+        .filter_map(|line| {
+            let (rest, number) = line.rsplit_once("\tpairing number ")?;
+            Some((rest.split('\t').next()?, number))
+        })
         .collect()
 }
 
 fn owner(programs: &Programs, home: &Path, level: &str) {
     loop {
         if let Ok(devices) = programs.call(&programs.server, home, &["devices"]) {
-            for device in requests(&devices) {
-                let _ = programs.call(&programs.server, home, &["allow", device, level]);
+            for (device, number) in requests(&devices) {
+                let _ = programs.call(&programs.server, home, &["allow", device, number, level]);
             }
         }
         std::thread::sleep(OWNER_POLL);

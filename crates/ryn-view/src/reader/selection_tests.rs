@@ -246,6 +246,33 @@ mod whole_words {
     }
 
     #[test]
+    fn a_right_click_in_japanese_takes_one_character_and_a_latin_word_whole() {
+        let mut model = model();
+        show_pages(&mut model, 1);
+        let mut bare_word = |words: &[(&str, u32)], at: u32| {
+            model.pages.layouts.insert(
+                0,
+                Arc::new(ChapterLayout {
+                    pages: vec![page(words, 0, 9)],
+                    complete: true,
+                }),
+            );
+            model.bare_word(0, at..at + 1)
+        };
+        let weather = [("今", 0), ("日", 1), ("は", 2), ("天", 3), ("気。", 4)];
+        assert_eq!(bare_word(&weather, 3), 3..4);
+        assert_eq!(bare_word(&weather, 4), 4..5);
+        assert_eq!(bare_word(&weather, 5), 5..6);
+        let coffee = [("コー", 0), ("ヒー", 2)];
+        assert_eq!(bare_word(&coffee, 0), 0..1);
+        assert_eq!(bare_word(&coffee, 3), 3..4);
+        let marked = [("か\u{3099}", 0), ("く", 2)];
+        assert_eq!(bare_word(&marked, 0), 0..2);
+        let mixed = [("私", 0), ("は", 1), ("Readwyn", 2), ("を", 9)];
+        assert_eq!(bare_word(&mixed, 4), 2..9);
+    }
+
+    #[test]
     fn the_view_scroll_widens_with_the_pages_at_the_ends_of_the_range() {
         let mut model = model();
         model.doc.settings.view = ReadingView::Scroll;

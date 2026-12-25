@@ -227,7 +227,7 @@ impl ViewState {
             .filter(|r| self.sync.on_device(r.id) && !r.formats.iter().any(|f| f.is_comic()))
             .count();
         let device = (on_device > 0).then(|| device_label(self.sync.device()));
-        let order = order_words(&self.library.query);
+        let order = order_words(&self.list_query());
         let grouped = self.library.rows.iter().any(|r| r.series_group.is_some());
         let ungrouped = grouped.then(|| BookQuery {
             group_series: false,

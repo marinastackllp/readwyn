@@ -208,6 +208,7 @@ core-health-same-volume = Misma serie, número y volumen
 core-health-same-work = Obra { $id } de Open Library
 core-health-same-title = Mismo título y autor
 core-health-same-file = Mismo archivo
+core-health-merge-comic-and-text = Un cómic y un libro con texto no se pueden combinar: cada uno sigue siendo un libro aparte. Combina solo cómics o solo libros con texto.
 core-health-series-book = { $series }, libro { $number }
 core-health-changed-since-preview = “{ $title }” cambió desde la vista previa. Vuelve a abrir la comprobación.
 core-health-title-needed = un libro necesita un título
@@ -220,6 +221,8 @@ core-file-unreadable = { -brand-name } no puede leer { $what ->
     [access] la lista de las carpetas que readwyn-cli puede usar
     [tasks] la lista de las tareas que { -brand-name } continúa
     [connection] el archivo de la conexión con el otro dispositivo
+    [devices] la lista de los dispositivos vinculados
+    [apps] la lista de las apps de lectura
    *[other] un archivo de sus ajustes
 }. Puede que una versión más reciente de { -brand-name } haya escrito este archivo, o que el archivo esté dañado. { -brand-name } deja el archivo como está.
 core-reset-file-reads = { -brand-name } ya puede leer { $what ->
@@ -227,6 +230,8 @@ core-reset-file-reads = { -brand-name } ya puede leer { $what ->
     [access] la lista de las carpetas que readwyn-cli puede usar
     [tasks] la lista de las tareas que { -brand-name } continúa
     [connection] el archivo de la conexión con el otro dispositivo
+    [devices] la lista de los dispositivos vinculados
+    [apps] la lista de las apps de lectura
    *[other] este archivo
 }, así que no hay nada que restablecer.
 core-library-last = No se puede eliminar la única biblioteca. Primero crea otra biblioteca.
@@ -283,6 +288,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } no pudo usar el llavero de esta Mac. Desbloquea el llavero y vuelve a intentarlo.
    *[other] { -brand-name } no pudo usar el almacén de secretos de este equipo. Desbloquéalo y vuelve a intentarlo.
 }
+core-secret-refused = macOS no permitió que { -brand-name } leyera una clave o un inicio de sesión del llavero. Permite el acceso y vuelve a intentarlo.
 core-secret-not-decrypted = { -brand-name } no pudo descifrar una clave o un inicio de sesión que guardó en este equipo. { -brand-name } deja los datos guardados como están.
 core-this-mac = { $system ->
     [mac] Esta Mac

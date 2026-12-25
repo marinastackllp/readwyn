@@ -111,6 +111,22 @@ health-fetch-blocked-elsewhere = { $kind ->
     [covers] Für „{ $library }“ werden bessere Cover gesucht. Es läuft immer nur eine Suche: Warte, bis sie endet.
    *[details] Für „{ $library }“ werden fehlende Details abgerufen. Es läuft immer nur eine Suche: Warte, bis sie endet.
 }
+health-fetch-replace-title = { $kind ->
+    [covers] Nicht geprüfte Cover ersetzen?
+   *[details] Nicht geprüfte Details ersetzen?
+}
+health-fetch-replace-text = { $kind ->
+    [covers] { $count ->
+        [one] Die letzte Suche hat 1 besseres Cover gefunden, das noch nicht in der Bibliothek ist. Wenn du erneut suchst, kannst du es nicht mehr prüfen.
+       *[other] Die letzte Suche hat { $shown } bessere Cover gefunden, die noch nicht in der Bibliothek sind. Wenn du erneut suchst, kannst du sie nicht mehr prüfen.
+    }
+   *[details] { $count ->
+        [one] Die letzte Suche hat 1 fehlendes Detail gefunden, das noch nicht in der Bibliothek ist. Wenn du erneut suchst, kannst du es nicht mehr prüfen.
+       *[other] Die letzte Suche hat { $shown } fehlende Details gefunden, die noch nicht in der Bibliothek sind. Wenn du erneut suchst, kannst du sie nicht mehr prüfen.
+    }
+}
+health-fetch-replace-search = Erneut suchen
+health-fetch-replace-cancel = Abbrechen
 health-fetch-search-details-stopped-error = Die Suche nach Details ist vorzeitig abgebrochen. Starte sie erneut.
 health-fetch-starting-search-covers = Suche nach Covern wird gestartet
 health-fetch-starting-search-details = Suche nach Details wird gestartet
@@ -221,6 +237,10 @@ health-rules-review-title = { $count ->
 health-rules-others-in = { $count ->
     [one] 1 anderes Buch wurde hinzugefügt. { $each }
    *[other] { $count } andere Bücher wurden hinzugefügt. { $each }
+}
+health-rules-review-library = { $count ->
+    [one] Diese Datei ist für die Bibliothek „{ $library }“.
+   *[other] Diese Dateien sind für die Bibliothek „{ $library }“.
 }
 health-rules-review-summary = { $adds } zum Hinzufügen · { $skips } zum Überspringen
 health-rules-add-files = { $count ->

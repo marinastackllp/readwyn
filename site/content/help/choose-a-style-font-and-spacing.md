@@ -25,7 +25,7 @@ A style sets the font, the spacing, and the margins of the page together. Choose
 | Easy | Atkinson Hyperlegible | Loose lines, wide letters and words | Wide |
 | Compact | Charter | Tight lines | Narrow |
 
-Georgia, Palatino, Charter, Avenir, and Helvetica are fonts of your computer, not of Readwyn. Linux and Windows often lack some of them. The tile of a font that your computer lacks says "Not on this computer" in place of "Aa": if you choose it, the book shows in another font. The styles "Modern" and "Compact" use Avenir and Charter, so on such a computer they show in another font too.
+Georgia, Palatino, Charter, Avenir, and Helvetica are fonts of your computer, not of Readwyn. Linux and Windows often lack some of them. The tile of a font that your computer lacks says "Not on this computer" in place of "Aa": if you choose it, the book shows in another font. If you have the file of such a font, add it with "Add font…" (below): it takes that tile. The styles "Modern" and "Compact" use Avenir and Charter, so on such a computer they show in another font too.
 
 "Easy" uses Atkinson Hyperlegible, a font made for low vision. The font Lexend is made for easier reading. The switch "Easy-to-read books" in Settings › Accessibility chooses the style "Easy" too: see [Open your books in an easy-to-read font](@/help/open-your-books-in-an-easy-to-read-font.md).
 
@@ -33,7 +33,7 @@ If you change a value in "Customize", no style stays selected. "Reset to Classic
 
 ## Add a font of your own
 
-In "Customize", open "Font" and click "Add font…". Choose a TrueType or OpenType font file, or a font collection. The font shows as a new tile, and the page uses it. To get bold and italic text in that font, add those files of the font too. To remove the font, click × on its tile. A font that you add belongs to this computer only. If a file is not a font that Readwyn can use, the panel says "Could not add" with the name of the file and the reason, and nothing changes.
+In "Customize", open "Font" and click "Add font…". Choose a TrueType or OpenType font file, or a font collection. The font shows as a new tile, and the page uses it. If it is a font whose tile says "Not on this computer", such as Georgia, it fills that tile instead, and every place that uses the font shows it. To get bold and italic text in that font, add those files of the font too. To remove the font, click × on its tile. A font that you add belongs to this computer only. If a file is not a font that Readwyn can use, the panel says "Could not add" with the name of the file and the reason, and nothing changes. The same happens for a font of this list that Readwyn or your computer already has.
 
 ## What a style does not change
 

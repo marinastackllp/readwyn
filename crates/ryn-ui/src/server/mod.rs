@@ -35,7 +35,9 @@ impl LibraryWindow {
     }
 
     pub(crate) fn set_connection(&mut self, connection: Connection, cx: &mut Context<Self>) {
-        if let Some(follow_up) = self.state.apply_new_connection(connection) {
+        if self.state.server.connection_unread.is_some() {
+            self.reload_libraries(cx);
+        } else if let Some(follow_up) = self.state.apply_new_connection(connection) {
             self.after_connection(follow_up, cx);
         }
     }
@@ -194,6 +196,14 @@ impl LibraryWindow {
                     let open = view.reader.is_some() || view.comic.is_some() || view.edit.is_some();
                     let started = view.session.started;
                     let given = view.state.notices.given;
+                    if let Some(version) = &found.version {
+                        if let Some(reader) = &view.reader {
+                            reader.update(cx, |reader, cx| reader.follow(version, cx));
+                        }
+                        if let Some(comic) = &view.comic {
+                            comic.update(cx, |comic, cx| comic.follow(version, cx));
+                        }
+                    }
                     let follow_up = view.state.apply_poll(found, open, started);
                     if view.state.notices.given != given {
                         view.message_shown(cx);

@@ -9,6 +9,7 @@ fn config() -> LayoutConfig {
         font_size: 10.0,
         line_spacing: 1.5,
         hyphenate: true,
+        scroll: false,
     }
 }
 
@@ -377,4 +378,137 @@ fn a_formula_wider_than_the_page_leaves_the_words_beside_it_whole() {
         assert!(shown[0].width > 60.0, "{}", shown[0].width);
         assert!(shown[0].x + shown[0].width <= shown[1].x);
     }
+}
+
+fn derivation(rows: usize) -> (String, String) {
+    let row = "<mtr><mtd><mi>x</mi></mtd><mtd><mo>=</mo><mi>y</mi></mtd></mtr>";
+    let mathml = format!(
+        "<math display=\"block\"><mtable>{}</mtable></math>",
+        row.repeat(rows)
+    );
+    ("x=y".repeat(rows), mathml)
+}
+
+fn derivation_with_text_around_it(place: impl Fn(TextBlock) -> RenderBlock) -> RenderChapter {
+    let (chars, mathml) = derivation(30);
+    let end = 6 + chars.chars().count() as u32;
+    let block = |inline: Inline| TextBlock {
+        scale: 1.0,
+        space_before: 1.0,
+        space_after: 1.0,
+        inlines: vec![inline],
+        ..TextBlock::default()
+    };
+    RenderChapter {
+        blocks: vec![
+            RenderBlock::Text(block(text("Before", 0, None))),
+            place(block(text(&chars, 6, Some(0)))),
+            RenderBlock::Text(block(text("after", end, None))),
+        ],
+        formulas: vec![formula(6, &chars, &mathml, true)],
+        length: end + 5,
+        ..RenderChapter::default()
+    }
+}
+
+#[test]
+fn a_formula_taller_than_the_page_scales_down_until_all_of_it_shows() {
+    let in_cell = |style: ryn_api::TableStyle| {
+        move |block: TextBlock| RenderBlock::Table {
+            rows: vec![vec![vec![block]]],
+            headers: Vec::new(),
+            style: style.clone(),
+        }
+    };
+    let styled = ryn_api::TableStyle {
+        rules: Some(false),
+        place: BlockPlace::Center,
+        ..Default::default()
+    };
+    let chapters = [
+        ("text", derivation_with_text_around_it(RenderBlock::Text)),
+        (
+            "bordered text",
+            derivation_with_text_around_it(|block| {
+                RenderBlock::Text(TextBlock {
+                    border: BlockBorder {
+                        top: true,
+                        pad_top: 1.0,
+                        ..BlockBorder::default()
+                    },
+                    ..block
+                })
+            }),
+        ),
+        (
+            "plain table",
+            derivation_with_text_around_it(in_cell(Default::default())),
+        ),
+        (
+            "styled table",
+            derivation_with_text_around_it(in_cell(styled)),
+        ),
+    ];
+    for (name, chapter) in chapters {
+        let layout = paginate(&chapter, &config(), &FakeMeasure);
+        let mut shown = Vec::new();
+        for line in layout.pages.iter().flat_map(|page| &page.lines) {
+            let end = line.top + line.height;
+            assert!(end <= config().height + 0.5, "{name}: a line ends at {end}");
+            for f in &line.fragments {
+                if let Some(math) = &f.math {
+                    assert_eq!(f.width, math.width, "{name}");
+                    assert!(math.ascent + math.descent > 150.0, "{name}: {math:?}");
+                    let middle = f.x + f.width / 2.0;
+                    assert!((middle - 50.0).abs() < 0.01, "{name}: {middle}");
+                }
+                shown.push(f.start);
+            }
+        }
+        assert_eq!(shown, [0, 6, 96], "{name}");
+    }
+}
+
+#[test]
+fn the_view_scroll_shows_a_formula_taller_than_a_page_in_its_own_size() {
+    let chapter = derivation_with_text_around_it(RenderBlock::Text);
+    let drawing = |scroll: bool| {
+        let layout = paginate(&chapter, &LayoutConfig { scroll, ..config() }, &FakeMeasure);
+        let formula = layout
+            .pages
+            .iter()
+            .flat_map(|page| fragments(page))
+            .find_map(|f| f.math.clone());
+        formula.expect("a drawing")
+    };
+    assert!(drawing(true).ascent > drawing(false).ascent);
+    assert!(drawing(true).ascent + drawing(true).descent > config().height);
+}
+
+#[test]
+fn the_words_after_a_formula_that_scales_to_the_page_follow_it() {
+    let (chars, mathml) = derivation(30);
+    let chapter = RenderChapter {
+        blocks: vec![RenderBlock::Text(TextBlock {
+            scale: 1.0,
+            inlines: vec![
+                text("So ", 0, None),
+                text(&chars, 3, Some(0)),
+                text(" ok.", 93, None),
+            ],
+            ..TextBlock::default()
+        })],
+        formulas: vec![formula(3, &chars, &mathml, false)],
+        length: 97,
+        ..RenderChapter::default()
+    };
+    let layout = paginate(&chapter, &config(), &FakeMeasure);
+    let line = &layout.pages[0].lines[0];
+    assert!(line.height <= config().height + 0.5, "{}", line.height);
+    let [_, math, word] = line.fragments.as_slice() else {
+        panic!("one line of three fragments: {:?}", line.fragments);
+    };
+    assert_eq!(word.text, "ok.");
+    let space = word.x - (math.x + math.width);
+    assert!((space - 5.0).abs() < 0.01, "{space}");
 }

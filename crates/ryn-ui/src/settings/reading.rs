@@ -257,7 +257,7 @@ impl SettingsWindow {
                 ryn_text::text!("settings-reading-font"),
             ));
             for (index, font) in crate::fonts::choices().into_iter().enumerate() {
-                let chosen = font == settings.font;
+                let chosen = font == crate::fonts::place_of(settings.font);
                 m = m.child(
                     menu_choice(
                         ui::menu_item(t, ("font", index), crate::fonts::label_of(font), chosen),

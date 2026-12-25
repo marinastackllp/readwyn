@@ -705,13 +705,17 @@ impl LibraryWindow {
         }
         head = head.child(div().flex_1());
         if let Some(label) = more {
+            let libraries = stats.finished_libraries.clone();
             head = head.child(
                 ui::button("stats-all-finished", Kind::Normal)
                     .size(Size::Small)
                     .label(label)
                     .build(t)
                     .on_focus_within(self.reveal(place, cx))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        if let Some(library) = this.state.stats_entry_library(&libraries) {
+                            this.select_library(library, cx);
+                        }
                         let read = StatusFilter::Is(ReadingStatus::Read);
                         this.open_stats_filter(|s| s.library_with_status(read), cx)
                     })),

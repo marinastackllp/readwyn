@@ -121,6 +121,7 @@ Admin false {"call":"connected_macs"}
 Admin false {"call":"new_pairing_code","level":"reading"}
 Admin false {"call":"answer_request","id":"s","at":11,"allow":true,"level":"reading"}
 Admin false {"call":"set_mac_level","id":"s","level":"reading"}
+Admin false {"call":"set_guest_sees","sees":{"status":true,"progress":true,"rating":true}}
 Admin false {"call":"remove_mac","id":"s"}
 Guest false {"call":"standing"}
 Guest false {"call":"ask_for_level","level":"reading"}

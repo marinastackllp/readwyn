@@ -402,6 +402,7 @@ fn a_paired_mac_asks_for_a_higher_level_and_the_owner_allows_it() {
             level: Level::Guest,
             asked_for: Some(Level::Reading),
             denied: None,
+            guest_sees: Default::default(),
         })
     );
     macs.answer_access("b", true, at(4)).unwrap();
@@ -412,6 +413,7 @@ fn a_paired_mac_asks_for_a_higher_level_and_the_owner_allows_it() {
             level: Level::Reading,
             asked_for: None,
             denied: None,
+            guest_sees: Default::default(),
         })
     );
     assert_eq!(

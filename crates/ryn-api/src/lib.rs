@@ -31,6 +31,7 @@ pub mod fs_open;
 pub mod fs_read_ahead;
 pub mod fs_retry;
 pub mod fs_temp;
+mod guest;
 pub mod health;
 pub mod home;
 mod jobs;
@@ -129,6 +130,7 @@ pub use error::{ApiError, ApiResult, ErrorKind, ErrorMark};
 pub use facts::{BookOrigin, FetchReport, MetadataFetch, ServiceReview, identifier_link};
 pub use file_url::{file_url, file_url_path};
 pub use fs_open::FolderUse;
+pub use guest::GuestSees;
 pub use jobs::{ImportStep, Job, JobDevice, JobId, JobKind, JobState, UnseenImports};
 pub use labels::{group_digits, language_name};
 pub use languages::{LanguageSetting, Script, ScriptFont, ScriptFontUse};
@@ -167,7 +169,8 @@ pub use reader::{
 };
 pub use reader_settings::{
     AddedFont, FontAdd, LineSpacing, PageTheme, PageTurn, RESERVED_FONT_FAMILIES, ReaderFont,
-    ReaderMargins, ReaderSettings, ReaderStyle, ReadingView, StoredFonts, TextLook, TextSpacing,
+    ReaderMargins, ReaderSettings, ReaderStyle, ReadingView, SYSTEM_FONT_FAMILIES, StoredFonts,
+    TextLook, TextSpacing,
 };
 pub use reading_time::TimeLeft;
 pub use render::{

@@ -56,6 +56,7 @@ fn link(footnote: Option<&str>) -> LinkTarget {
         offset: 40,
         footnote: footnote.map(str::to_owned),
         web: None,
+        ..LinkTarget::default()
     }
 }
 

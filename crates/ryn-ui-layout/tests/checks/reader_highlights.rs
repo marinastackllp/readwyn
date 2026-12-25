@@ -104,6 +104,39 @@ fn the_empty_tab_says_how_to_make_a_highlight() {
 }
 
 #[test]
+fn a_tab_whose_highlights_are_not_in_this_copy_says_so_and_keeps_its_buttons() {
+    for (annotations, says, export) in [
+        (
+            vec![
+                highlight("kobo", "Chapter 1"),
+                highlight("kindle", "Chapter 1"),
+            ],
+            "This copy does not have your 2 highlights",
+            "Export 2 highlights",
+        ),
+        (
+            vec![highlight("kobo", "Chapter 1")],
+            "This copy does not have your highlight",
+            "Export 1 highlight",
+        ),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(annotations));
+        update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
+        settle(vcx);
+        let tab = focused_node(vcx).expect("the focus");
+        assert_eq!(tab.role(), Role::Tab);
+        assert_eq!(tab.description(), Some(says));
+        assert!(vcx.debug_bounds("highlight-none").is_none());
+        assert!(vcx.debug_bounds("highlights-not-in-copy").is_some());
+        assert!(find_node(vcx, Role::Button, export).is_some());
+        click_on(vcx, "reader-highlights-open-in-notebook");
+        let screen = view.read_with(vcx, |v, _| v.state.screen);
+        assert_eq!(screen, Screen::Notebook);
+    }
+}
+
+#[test]
 fn a_tab_whose_highlights_did_not_load_says_so_and_tries_again() {
     let mut cx = TestAppContext::single();
     let backend = annotated_middlemarch(two_highlights());
@@ -553,6 +586,7 @@ fn the_popover_of_a_new_highlight_stays_closed_over_what_opened_before_its_store
                 offset: 0,
                 footnote: Some("The note.".into()),
                 web: None,
+                ..LinkTarget::default()
             };
             r.follow_link(&link, cx)
         }),

@@ -38,10 +38,20 @@ fn mac(http: Arc<dyn HttpClient>) -> Mac {
 }
 
 fn mac_in(dir: tempfile::TempDir, http: Arc<dyn HttpClient>) -> Mac {
+    let core = core_in(&dir, http);
+    let folder = core.paths().dictionaries_folder();
+    Mac {
+        _dir: dir,
+        folder,
+        core,
+    }
+}
+
+fn core_in(dir: &tempfile::TempDir, http: Arc<dyn HttpClient>) -> Core {
     let paths = ryn_core::config::Paths::for_home(&dir.path().join("home"));
     let folder = paths.dictionaries_folder();
     let dictionaries = Dictionaries::new(vec![Arc::new(WordNet::new(&folder))]);
-    let core = Core::new(
+    Core::new(
         paths,
         Services {
             clock: StepClock::at(START, 1000),
@@ -53,12 +63,7 @@ fn mac_in(dir: tempfile::TempDir, http: Arc<dyn HttpClient>) -> Mac {
             speaker: Arc::new(ryn_speech::Silent),
         },
     )
-    .unwrap();
-    Mac {
-        _dir: dir,
-        folder,
-        core,
-    }
+    .unwrap()
 }
 
 fn wordnet(core: &Core) -> DictionaryInfo {
@@ -495,4 +500,56 @@ fn the_dictionaries_of_this_mac_are_in_the_app_folder() {
         paths.dictionaries_folder(),
         paths.app_support.join("Dictionaries")
     );
+}
+
+fn held_download() -> (Arc<Slow>, Arc<AtomicBool>) {
+    let go_on = Arc::new(AtomicBool::new(false));
+    let http = Slow {
+        data: file(),
+        first: 1000,
+        go_on: go_on.clone(),
+    };
+    (Arc::new(http), go_on)
+}
+
+fn downloads(info: &DictionaryInfo) -> bool {
+    matches!(info.state, DictionaryState::Downloading { done: 1000, .. })
+}
+
+#[test]
+fn another_process_shows_a_download_and_its_stop_ends_it() {
+    let (http, go_on) = held_download();
+    let mac = mac(http);
+    let other = core_in(&mac._dir, Arc::new(FakeHttp::new()));
+    mac.core.download_dictionary(NAME).unwrap();
+    wait(&mac.core, downloads);
+    wait(&other, downloads);
+    other.download_dictionary(NAME).unwrap();
+    assert!(downloads(&wordnet(&other)), "a second download started");
+
+    other.stop_dictionary_download(NAME).unwrap();
+    assert_eq!(wordnet(&other).state, DictionaryState::NotDownloaded);
+    let stopped = wait(&mac.core, settled);
+    assert_eq!(stopped.state, DictionaryState::NotDownloaded);
+    go_on.store(true, Ordering::SeqCst);
+    mac.core.download_dictionary(NAME).unwrap();
+    assert_eq!(wait(&mac.core, settled).state, DictionaryState::Ready);
+    assert_eq!(wait(&other, settled).state, DictionaryState::Ready);
+}
+
+#[test]
+fn another_process_shows_the_failure_of_a_download_until_a_stop() {
+    let mac = mac(Arc::new(FakeHttp::new()));
+    mac.core.download_dictionary(NAME).unwrap();
+    let failed = wait(&mac.core, settled).state;
+    assert!(
+        matches!(failed, DictionaryState::Failed { .. }),
+        "{failed:?}"
+    );
+    let folder = mac._dir;
+    drop(mac.core);
+    let other = core_in(&folder, Arc::new(FakeHttp::new()));
+    assert_eq!(wordnet(&other).state, failed);
+    other.stop_dictionary_download(NAME).unwrap();
+    assert_eq!(wordnet(&other).state, DictionaryState::NotDownloaded);
 }

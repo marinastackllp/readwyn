@@ -17,6 +17,7 @@ fn another(address: &str) -> Connection {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     }
 }
 
@@ -431,6 +432,7 @@ fn the_services_load_without_the_libraries() {
         id: "goodreads".into(),
         name: "Goodreads".into(),
         connected: false,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Configured,
     };

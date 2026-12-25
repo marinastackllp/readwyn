@@ -3,7 +3,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ApiError, Timestamp};
+use crate::{ApiError, GuestSees, Timestamp};
 
 pub const DEFAULT_PORT: u16 = 7313;
 
@@ -243,6 +243,10 @@ pub struct ServerStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::newer::known_or_none")]
     pub damaged: Option<DamagedFile>,
+    #[serde(default)]
+    pub devices_unread: bool,
+    #[serde(default)]
+    pub guest_sees: GuestSees,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -251,6 +255,8 @@ pub enum DamagedFile {
     ServerSettings,
     ServerKey,
     FolderAccess,
+    PairedDevices,
+    ReaderApps,
 }
 
 impl ServerStatus {
@@ -413,6 +419,10 @@ impl PairRequest {
         grouped(&self.number)
     }
 
+    pub fn has_number(&self, typed: &str) -> bool {
+        typed.split_whitespace().collect::<String>() == self.number
+    }
+
     pub fn same_number(&self) -> String {
         same_number(&self.name)
     }
@@ -487,6 +497,8 @@ pub struct Connection {
     pub pairing_number: Option<String>,
     pub sent_nothing: bool,
     pub refused_pin: Option<String>,
+    #[serde(default)]
+    pub guest_sees: GuestSees,
 }
 
 impl Connection {
@@ -502,6 +514,7 @@ impl Connection {
             pairing_number: None,
             sent_nothing: false,
             refused_pin: None,
+            guest_sees: GuestSees::default(),
         }
     }
 
@@ -546,6 +559,14 @@ impl Connection {
 
     pub fn shows_another_mac(&self) -> bool {
         self.is_remote() && matches!(self.state, LinkState::Connected | LinkState::Unreachable)
+    }
+
+    pub fn sees(&self) -> GuestSees {
+        if self.effective_level().can_save() {
+            GuestSees::ALL
+        } else {
+            self.guest_sees
+        }
     }
 
     pub fn effective_level(&self) -> Level {

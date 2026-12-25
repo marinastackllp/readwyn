@@ -1,4 +1,4 @@
-use ryn_api::BookRow;
+use ryn_api::{BookRow, GuestSees};
 use ryn_text::text;
 
 use super::screen::{BookLayout, book_layout};
@@ -72,11 +72,11 @@ impl LibraryWindow {
         } else {
             (None, Some(head))
         };
-        let can_save = self.state.can_save();
+        let well = self.state.can_save() || self.state.sees() != GuestSees::default();
         let main = main_column(layout)
             .children(head_in_main)
             .when(skeleton_shows, |d| {
-                d.child(detail_skeleton(t, book, main_width, can_save))
+                d.child(detail_skeleton(t, book, main_width, well))
             });
         book_page(layout, side, head_beside, main)
             .debug_selector(|| "book-loading".into())
@@ -228,15 +228,14 @@ fn head_skeleton(t: &Theme) -> Div {
         .child(skeleton(t, Some(authors_width), authors_height).mt(px(authors_top)))
 }
 
-fn detail_skeleton(t: &Theme, book: BookId, width: f32, can_save: bool) -> Div {
+fn detail_skeleton(t: &Theme, book: BookId, width: f32, well: bool) -> Div {
     let actions = div()
         .mt(px(ACTIONS_TOP))
         .flex()
         .items_center()
         .gap(px(8.))
         .children(ACTIONS.map(|w| skeleton_rounded(t, Some(w), ACTION_HEIGHT, ACTION_RADIUS)));
-    let well =
-        can_save.then(|| skeleton_rounded(t, None, WELL_HEIGHT, t.shape.card).mt(px(WELL_TOP)));
+    let well = well.then(|| skeleton_rounded(t, None, WELL_HEIGHT, t.shape.card).mt(px(WELL_TOP)));
     let tabs = div()
         .mt(px(TABS_TOP))
         .flex()

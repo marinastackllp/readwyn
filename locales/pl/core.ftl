@@ -213,6 +213,7 @@ core-health-same-volume = Ta sama seria, ten sam numer i tom
 core-health-same-work = Dzieło { $id } w Open Library
 core-health-same-title = Ten sam tytuł i autor
 core-health-same-file = Ten sam plik
+core-health-merge-comic-and-text = Komiksu i książki z tekstem nie można scalić: każde z nich pozostaje osobną książką. Scalaj tylko komiksy albo tylko książki z tekstem.
 core-health-series-book = { $series }, tom { $number }
 core-health-changed-since-preview = Książka „{ $title }” zmieniła się od czasu podglądu. Otwórz sprawdzenie ponownie.
 core-health-title-needed = książka musi mieć tytuł
@@ -225,6 +226,8 @@ core-file-unreadable = { -brand-name } nie może odczytać { $what ->
     [access] listy folderów, z których może korzystać readwyn-cli
     [tasks] listy zadań, które { -brand-name } kontynuuje
     [connection] pliku połączenia z drugim urządzeniem
+    [devices] listy sparowanych urządzeń
+    [apps] listy aplikacji do czytania
    *[other] pliku swoich ustawień
 }. Te dane mogła zapisać nowsza wersja aplikacji { -brand-name } albo są uszkodzone. { -brand-name } zachowuje je bez zmian.
 core-reset-file-reads = { -brand-name } może już odczytać { $what ->
@@ -232,6 +235,8 @@ core-reset-file-reads = { -brand-name } może już odczytać { $what ->
     [access] listę folderów, z których może korzystać readwyn-cli
     [tasks] listę zadań, które { -brand-name } kontynuuje
     [connection] plik połączenia z drugim urządzeniem
+    [devices] listę sparowanych urządzeń
+    [apps] listę aplikacji do czytania
    *[other] ten plik
 }, więc niczego nie resetuje.
 core-library-last = Nie można usunąć jedynej biblioteki. Najpierw utwórz inną bibliotekę.
@@ -289,6 +294,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } nie może użyć pęku kluczy tego Maca. Odblokuj pęk kluczy, a potem spróbuj ponownie.
    *[other] { -brand-name } nie może użyć magazynu haseł tego komputera. Odblokuj go, a potem spróbuj ponownie.
 }
+core-secret-refused = macOS nie pozwolił aplikacji { -brand-name } odczytać klucza lub danych logowania w pęku kluczy. Zezwól na dostęp, a potem spróbuj ponownie.
 core-secret-not-decrypted = { -brand-name } nie może odszyfrować klucza lub danych logowania zapisanych na tym komputerze. { -brand-name } pozostawia zapisane dane bez zmian.
 core-this-mac = { $system ->
     [mac] Ten Mac

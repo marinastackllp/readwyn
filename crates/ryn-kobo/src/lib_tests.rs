@@ -167,6 +167,7 @@ fn matches_by_recorded_path_then_by_title_and_author() {
             authors: vec!["Frank Herbert".into()],
             device_path: Some("Books/custom-name.epub".into()),
             calibre_uuid: None,
+            comic: false,
         },
         LibraryBook {
             id: BookId(2),
@@ -174,6 +175,7 @@ fn matches_by_recorded_path_then_by_title_and_author() {
             authors: vec!["Jane Austen".into()],
             device_path: None,
             calibre_uuid: None,
+            comic: false,
         },
         LibraryBook {
             id: BookId(3),
@@ -181,6 +183,7 @@ fn matches_by_recorded_path_then_by_title_and_author() {
             authors: vec!["Someone Else".into()],
             device_path: None,
             calibre_uuid: None,
+            comic: false,
         },
     ];
     let device = vec![
@@ -267,6 +270,7 @@ fn matches_by_calibre_uuid_before_title() {
             authors: vec!["Frank Herbert".into()],
             device_path: None,
             calibre_uuid: Some("uuid-dune".into()),
+            comic: false,
         },
         LibraryBook {
             id: BookId(9),
@@ -274,6 +278,7 @@ fn matches_by_calibre_uuid_before_title() {
             authors: vec!["ஜெயமோகன்".into()],
             device_path: None,
             calibre_uuid: Some("uuid-aram".into()),
+            comic: false,
         },
     ];
     let mut renamed = device_book(
@@ -319,6 +324,7 @@ fn a_calibre_id_from_another_library_does_not_match() {
         authors: vec!["Jane Austen".into()],
         device_path: None,
         calibre_uuid: Some("uuid-emma".into()),
+        comic: false,
     }];
     let device = vec![device_book("Tamil/aram.epub", "அறம்", "ஜெயமோகன்")];
     let calibre = vec![CalibreEntry {
@@ -412,6 +418,7 @@ fn decomposed_unicode_file_names_match_their_database_rows() {
         authors: vec!["ஜெயமோகன்".nfd().collect()],
         device_path: None,
         calibre_uuid: None,
+        comic: false,
     }];
     let matched = match_books(&books, &library, &[]);
     assert_eq!(matched.len(), 1);

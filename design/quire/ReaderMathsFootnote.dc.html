@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · A footnote with formulas</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+/* The maths of the reader. The reader font draws every formula. Each measure is in em of the text
+   around the formula. */
+.ma{--rule:max(1px,.055em);font-style:normal;white-space:nowrap}
+/* A letter (an identifier of one letter) is italic. A number, a function name, and an
+   operator are upright. */
+.ma i{font-style:italic;padding-right:.04em}
+/* A binary operator has a medium space (4/18 em) at each side; a relation a thick
+   space (5/18 em). A function name has a thin space (3/18 em) before its argument. */
+.ma .ma-op{margin:0 .22em}
+.ma .ma-rel{margin:0 .28em}
+.ma .ma-fn{margin-right:.17em}
+/* Scripts: 71 % of the size of the base. A superscript is raised 0.36 em of the base,
+   a subscript lowered 0.2 em of the base. A script takes no line height. */
+.ma sup,.ma sub{font-size:.71em;line-height:0;position:relative;vertical-align:baseline}
+.ma sup{top:-.5em}
+.ma sub{top:.3em}
+.ma sup.ma-tight,.ma sub.ma-tight{margin-left:.03em}
+/* A fraction: the bar is the rule thickness (at least 1 px) and as wide as the wider
+   part plus .12 em at each side. A gap of .12 em of the parts is above and below the
+   bar. The bar is on the maths axis, at the height of a minus sign. In a line of text,
+   the numerator and the denominator are 80 % of the text: larger than a script, for
+   reading on a screen. */
+.ma-fr{display:inline-flex;flex-direction:column;align-items:stretch;vertical-align:.62em;text-align:center;margin:0 .08em;line-height:1.05}
+.ma-fr > span{display:block;padding:0 .12em}
+.ma-fr > .ma-num{border-bottom:var(--rule) solid currentColor;padding-bottom:.1em}
+.ma-fr > .ma-den{padding-top:.1em}
+.ma-fr.ma-in{font-size:.8em;vertical-align:.6em;--rule:max(1px,.07em)}
+/* A display formula: a block of its own, centred in the text column, with .5 line
+   above and below it. It does not take the indent of a paragraph. A formula wider than the
+   column, or taller than the page in the view Pages, scales down until all of it fits. */
+.ma-mb{display:block;text-align:center;margin:15px 0;text-indent:0;line-height:1.2}
+/* A large operator in a display formula: 2 times the text, with its limits centred
+   below and above it at 71 %. The gap over the sign and the gap under it are equal:
+   .2 em of the text, from ink to ink. */
+.ma-lo{display:inline-flex;flex-direction:column;align-items:center;vertical-align:1.3em;margin:0 .14em 0 0;line-height:1}
+.ma-lo .ma-big{font-size:2em;line-height:.9;margin:-.165em 0 .215em}
+.ma-lo small{font-size:.71em;line-height:1.15}
+/* In the card, a formula keeps the size of the text of the note, 14.5 px, with .5 line above and below a
+   display formula. A formula wider than the card scales down until all of it fits. */
+.pop .ma-mb{margin:11.5px 0}
+</style>
+</helmet>
+<!-- The card draws the formulas of the note as the page does (ReaderMaths.dc.html). A screen reader says the note with
+ the words of each formula. -->
+<div class="rd-win light">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>A Short Course in Calculus</a>
+    <div class="ttl"><span class="sm muted">Chapter 3 · Areas and Sums</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain btn-ic" href="ReaderContents.dc.html" aria-label="Contents" title="Contents"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg></a>
+    <a class="btn btn-plain btn-ic" href="ReaderFind.dc.html" aria-label="Find" title="Find in this book ⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg></a>
+    <a class="btn btn-plain btn-ic" href="ReaderTextSimple.dc.html" aria-label="Text and layout" title="Text and layout"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span></a>
+    <a class="btn btn-plain btn-ic" href="ReaderListening.dc.html" aria-label="Listen" title="Listen · select a word to start there"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="2" y="9.5" width="3" height="4.5" rx="1"/><rect x="11" y="9.5" width="3" height="4.5" rx="1"/></svg></a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+
+  <div class="spread one" style="margin: 0 64px 4px; padding: 40px 72px 20px;">
+    <button class="turn" style="left: -52px;" aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+    <button class="turn" style="right: -52px;" aria-label="Next page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+    <section class="page" style="max-width: 560px;" aria-label="Page 40">
+      <div class="run">&#160;</div>
+      <div class="prose">
+        <h2>Areas and Sums</h2>
+        <p class="carry" style="position: relative;">The sum of the first squares grows fast. Add them one by one, and the total for ten numbers is 385. A closed formula gives the same total in one step, so nobody has to add a thousand terms by hand.<span class="fn" role="link" aria-label="Note 1">1</span>
+          <span class="pop" style="position: absolute; right: 0; top: 100%; margin-top: 8px; width: 340px; padding: 14px 16px; z-index: 4; text-indent: 0; text-align: left; font-family: Literata, Georgia, serif; font-size: 14.5px; line-height: 23px; color: var(--ink); display: flex; flex-direction: column; gap: 8px; hyphens: none;" role="dialog" aria-modal="true" aria-label="Note 1">
+            <span style="font-family: Geist, sans-serif; font-size: 12px; font-weight: 600; color: var(--ink-2);">Note 1</span>
+            <span>Add <span class="ma" role="math" aria-label="n squared"><i>n</i><sup>2</sup></span> to the sum before it:
+              <span class="ma-mb ma" role="math" aria-label="sum from i equals 1 to n of i squared equals the fraction n open paren n plus 1 close paren open paren 2 n plus 1 close paren, over 6, end fraction">
+                <span class="ma-lo"><small><i>n</i></small><span class="ma-big">∑</span><small><i>i</i>=1</small></span>
+                <i>i</i><sup>2</sup><span class="ma-rel">=</span>
+                <span class="ma-fr"><span class="ma-num"><i>n</i>(<i>n</i><span class="ma-op">+</span>1)(2<i>n</i><span class="ma-op">+</span>1)</span><span class="ma-den">6</span></span>
+              </span>
+              The proof is in Chapter 5.</span>
+            <a class="btn btn-sm btn-link" href="ReaderFootnoteEnd.dc.html" style="align-self: flex-start; font-family: Geist, sans-serif; margin-left: -6px;">Go to the note</a>
+          </span>
+        </p>
+        <p>The next section draws the same sum as thin strips under a curve.</p>
+      </div>
+      <div class="folio">40</div>
+    </section>
+  </div>
+
+  <div class="rfoot">
+    <div class="track"><i style="width: 29%;"></i><span class="thumb" style="left: 29%;"></span></div>
+    <div class="ln"><button class="btn btn-sm btn-plain" style="margin-left: -10px; color: var(--ink-2); font-weight: 400;" aria-haspopup="dialog" title="Go to page… ⌥⌘G · Pages at this text size">p. 40 of 136<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">29%</span><span class="grow"></span><span>8 pages left in chapter</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":900,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -85,3 +85,25 @@ fn a_chosen_png_cut_in_its_image_data_is_refused() {
     assert!(checked_image(&png).is_ok());
     assert!(checked_image(&png[..png.len() - 1000]).is_err());
 }
+
+#[test]
+fn a_picture_over_the_byte_limit_gets_smaller_and_keeps_its_format() {
+    let noise = image::RgbImage::from_fn(300, 200, |x, y| {
+        let value = x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca6b);
+        image::Rgb([value as u8, (value >> 11) as u8, (value >> 23) as u8])
+    });
+    let noise = image::DynamicImage::ImageRgb8(noise);
+    for (format, extension) in [
+        (image::ImageFormat::Png, "png"),
+        (image::ImageFormat::Jpeg, "jpg"),
+    ] {
+        let picture = encoded(&noise, format);
+        assert_eq!(picture_within(&picture, picture.len()).unwrap(), None);
+        let max = picture.len() / 3;
+        let small = picture_within(&picture, max).unwrap().unwrap();
+        assert!(small.bytes.len() <= max, "{}", small.bytes.len());
+        assert_eq!(small.extension, extension);
+        assert!((60..300).contains(&small.width), "{}", small.width);
+        assert_eq!(checked_image(&small.bytes).unwrap(), small);
+    }
+}

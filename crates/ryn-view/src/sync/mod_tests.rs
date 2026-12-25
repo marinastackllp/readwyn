@@ -1043,6 +1043,7 @@ fn a_service_row_follows_its_three_states() {
         id: "readwise".to_owned(),
         name: "Readwise".to_owned(),
         connected: true,
+        unreadable: false,
         last_synced: Some(at("2026-10-16T10:00:00Z")),
         developer_key: ryn_api::DeveloperKeyState::NotNeeded,
     };
@@ -1073,6 +1074,29 @@ fn a_service_row_follows_its_three_states() {
             label: "Connect Readwise".to_owned(),
         }
     );
+
+    service.unreadable = true;
+    assert_eq!(
+        service_row(&service, false, now, |_| 0),
+        ServiceRow {
+            line: "Readwyn can’t read the stored sign-in. Connect again.".to_owned(),
+            label: "Connect Readwise".to_owned(),
+        }
+    );
+    assert_eq!(
+        service_row(&service, true, now, |_| 0).line,
+        "Allow access in the browser, then finish connecting."
+    );
+    service.developer_key = ryn_api::DeveloperKeyState::Missing;
+    assert_eq!(
+        service_row(&service, false, now, |_| 0),
+        ServiceRow {
+            line: "Readwyn can’t read the stored developer key. Add the key again.".to_owned(),
+            label: "Add key…".to_owned(),
+        }
+    );
+    service.unreadable = false;
+    service.developer_key = ryn_api::DeveloperKeyState::NotNeeded;
 }
 
 #[test]
@@ -1351,6 +1375,7 @@ fn a_service_without_a_developer_key_asks_for_one() {
         id: "goodreads".to_owned(),
         name: "Goodreads".to_owned(),
         connected: false,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Missing,
     };

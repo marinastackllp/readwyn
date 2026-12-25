@@ -1,5 +1,5 @@
 use ryn_text::text;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -28,6 +28,21 @@ type BooksToLookAt = Arc<Vec<(BookId, Vec<DetailField>)>>;
 
 #[derive(Default)]
 pub(crate) struct Runs(Mutex<HashMap<JobId, Arc<Mutex<Run>>>>);
+
+impl Runs {
+    pub(crate) fn cover_files(&self) -> HashSet<PathBuf> {
+        let mut files = HashSet::new();
+        for run in self.0.lock().values() {
+            let run = run.lock();
+            let fields = run.found.changes.iter().flat_map(|change| &change.fields);
+            files.extend(fields.filter_map(|found| match &found.value {
+                FoundValue::Cover { file, .. } => Some(file.clone()),
+                _ => None,
+            }));
+        }
+        files
+    }
+}
 
 struct Context {
     store: Arc<StoreLock>,

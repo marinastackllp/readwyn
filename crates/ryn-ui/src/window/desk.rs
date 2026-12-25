@@ -202,6 +202,7 @@ pub(crate) struct WindowFocus {
     pub(crate) smart_focus_back: bool,
     pub(crate) find_covers_focus: FocusHandle,
     pub(crate) fetch_details_focus: FocusHandle,
+    pub(crate) replace_found: FocusHandle,
     pub(crate) toast: FocusHandle,
     pub(crate) books: FocusHandle,
     pub(crate) welcome: FocusHandle,

@@ -104,6 +104,8 @@ settings-libraries-finish-connecting = இணைப்பை முடி
 settings-libraries-not-connected = இணைக்கப்படவில்லை
 settings-libraries-connect = இணை…
 settings-libraries-needs-developer-key = டெவலப்பர் விசை தேவை
+settings-libraries-sign-in-unreadable = சேமித்த உள்நுழைவை { -brand-name }-ஆல் படிக்க முடியவில்லை. மீண்டும் இணைக்கவும்.
+settings-libraries-key-unreadable = சேமித்த டெவலப்பர் விசையை { -brand-name }-ஆல் படிக்க முடியவில்லை. விசையை மீண்டும் சேர்க்கவும்.
 settings-libraries-add-key = விசையைச் சேர்…
 settings-libraries-developer-key = டெவலப்பர் விசை…
 
@@ -303,6 +305,11 @@ settings-devices-deny = மறு
 settings-devices-allow = அனுமதி
 settings-devices-no-device-paired-yet = இன்னும் எந்தச் சாதனமும் ஜோடிசேர்க்கப்படவில்லை.
 settings-devices-pair-a-device = சாதனத்தை ஜோடிசேர்…
+settings-devices-guests-can-see = விருந்தினர்கள் பார்க்கக்கூடியவை
+settings-devices-guests-status = நிலை
+settings-devices-guests-progress = முன்னேற்றமும் கடைசியாகப் படித்த தேதியும்
+settings-devices-guests-rating = மதிப்பீடு
+settings-devices-guests-note = விருந்தினர் அணுகல் உள்ள ஒவ்வொரு சாதனத்திற்கும் பொருந்தும். உங்கள் மதிப்புரைகள், ஹைலைட்டுகள், படித்த நேரம் ஆகியவை மறைந்தே இருக்கும்.
 settings-devices-remove = அகற்று…
 settings-devices-copy = நகலெடு
 settings-devices-mac-listens-itself-only-choose = { $system ->
@@ -456,6 +463,7 @@ settings-state-remove-all = அனைத்தையும் அகற்று
 settings-state-remove-materials-3d-library = 3D நூலகத்தின் மெட்டீரியல்களை அகற்றவா?
 settings-state-delete-library = நூலகத்தை நீக்கு
 settings-state-delete-empty-library = இதில் புத்தகங்கள் இல்லை. இதைச் செயல்தவிர்க்க முடியாது.
+settings-state-delete-unread-library = { -brand-name }-ஆல் இந்த நூலகத்தைப் படிக்க முடியவில்லை. இதில் புத்தகங்கள் இருக்கலாம்; அவை ஒவ்வொரு சாதனத்திலும் நிரந்தரமாக நீக்கப்படும். இதைச் செயல்தவிர்க்க முடியாது.
 settings-state-delete-only-library = ஒரே ஒரு நூலகம் மட்டும் இருப்பதால் அதை நீக்க முடியாது. முதலில் வேறொரு நூலகத்தை உருவாக்கவும்.
 settings-state-delete-wait-for-job = இந்த நூலகத்தின் பணி முடியும் வரை காத்திருக்கவும்.
 settings-state-this-mac = { $system ->
@@ -614,6 +622,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } இந்த Mac-க்குப் புதிய விசையை உருவாக்கும். அதன் பிறகு ஜோடிசேர்க்கப்பட்ட ஒவ்வொரு சாதனமும் இந்த Mac-ஐ மறுக்கும்: ஒவ்வொன்றிலும் மறந்துவிடு என்பதைத் தேர்வுசெய்து, மீண்டும் ஜோடிசேர்க்கவும். ரீடர் ஆப்ஸ் அப்படியே இருக்கும். { -brand-name } பழைய விசையைப் புதிய பெயரில் வைத்திருக்கும்.
    *[other] { -brand-name } இந்தக் கணினிக்குப் புதிய விசையை உருவாக்கும். அதன் பிறகு ஜோடிசேர்க்கப்பட்ட ஒவ்வொரு சாதனமும் இந்தக் கணினியை மறுக்கும்: ஒவ்வொன்றிலும் மறந்துவிடு என்பதைத் தேர்வுசெய்து, மீண்டும் ஜோடிசேர்க்கவும். ரீடர் ஆப்ஸ் அப்படியே இருக்கும். { -brand-name } பழைய விசையைப் புதிய பெயரில் வைத்திருக்கும்.
 }
+settings-state-reset-paired-devices-title = ஜோடிசேர்க்கப்பட்ட சாதனங்களின் பட்டியலை மீட்டமைக்கவா?
+settings-state-reset-paired-devices = ஜோடிசேர்க்கப்பட்ட சாதனங்களை { -brand-name } மறந்துவிடும்: ஒவ்வொன்றையும் மீண்டும் ஜோடிசேர்க்கவும். சர்வரின் அமைப்புகளும் ரீடர் ஆப்ஸும் அப்படியே இருக்கும். { -brand-name } பழைய கோப்பை அதே கோப்புறையில் புதிய பெயரில் வைத்திருக்கும்.
+settings-state-reset-reader-apps-title = ரீடர் ஆப்ஸின் பட்டியலை மீட்டமைக்கவா?
+settings-state-reset-reader-apps = ரீடர் ஆப்ஸை { -brand-name } மறந்துவிடும்: ஒவ்வொன்றையும் மீண்டும் சேர்த்து, அதன் புதிய பயனர்பெயரையும் கடவுச்சொல்லையும் ஆப்பில் பயன்படுத்தவும். ஜோடிசேர்க்கப்பட்ட சாதனங்கள் அப்படியே இருக்கும். { -brand-name } பழைய கோப்பை அதே கோப்புறையில் புதிய பெயரில் வைத்திருக்கும்.
 settings-state-reset-folder-access-title = உங்கள் கோப்புறைகளுக்கான அணுகலை மீட்டமைக்கவா?
 settings-state-reset-folder-access = நீங்கள் அனுமதித்த கோப்புறைகள், calibre நூலகங்கள், இ-ரீடர்கள் ஆகியவற்றை { -brand-name } மறந்துவிடும். { -brand-name } கேட்கும்போது ஒவ்வொன்றையும் மீண்டும் தேர்ந்தெடுக்கவும். { -brand-name } பழைய கோப்பை அதே கோப்புறையில் புதிய பெயரில் வைத்திருக்கும்.
 settings-state-delete-library-title = “{ $name }”-ஐ நீக்கவா?

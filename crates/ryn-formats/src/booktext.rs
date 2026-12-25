@@ -118,6 +118,7 @@ struct Extent {
     raw_end: usize,
     block: bool,
     heading_or_page_break: bool,
+    in_note: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -154,6 +155,14 @@ pub struct ChapterFormula {
     /// words.
     pub mathml: String,
     pub description: Option<String>,
+    pub block: bool,
+}
+
+/// The formulas show in words in `text`. Their places count its characters.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NoteText {
+    pub text: String,
+    pub formulas: Vec<ryn_api::Formula>,
 }
 
 struct OpenFormula {
@@ -190,6 +199,7 @@ struct Open {
     /// The outer `None`: no page break marker. The inner `None`: its attributes give no label.
     page_break: Option<Option<String>>,
     in_heading: bool,
+    in_note: bool,
     hides: bool,
     formula: bool,
 }
@@ -248,6 +258,25 @@ pub fn footnote_aside(name: &str, attrs: &[(&str, String)]) -> bool {
         })
 }
 
+fn names_note(attrs: &[(&str, String)]) -> bool {
+    let has = |key: &str, names: &[&str]| {
+        attribute(attrs, key)
+            .is_some_and(|value| value.split_whitespace().any(|word| names.contains(&word)))
+    };
+    has(
+        "epub:type",
+        &[
+            "footnote",
+            "footnotes",
+            "rearnote",
+            "rearnotes",
+            "endnote",
+            "endnotes",
+            "note",
+        ],
+    ) || has("role", &["doc-footnote", "doc-endnote", "doc-endnotes"])
+}
+
 fn joined(sorted: &[Range<usize>]) -> Vec<Range<usize>> {
     let mut out: Vec<Range<usize>> = Vec::with_capacity(sorted.len());
     for range in sorted {
@@ -303,6 +332,7 @@ impl Builder<'_> {
                     link: None,
                     page_break: None,
                     in_heading: false,
+                    in_note: false,
                     hides: false,
                     formula: false,
                 });
@@ -344,6 +374,7 @@ impl Builder<'_> {
             || HEADINGS
                 .iter()
                 .any(|h| self.open_names.get(*h).is_some_and(|&count| count > 0));
+        let in_note = names_note(attrs) || self.stack.last().is_some_and(|open| open.in_note);
         let in_math = self.open_names.get("math").is_some_and(|&count| count > 0);
         let hides = hidden_by_markup(&name, attrs, in_math);
         let formula = name == "math" && self.math.is_none() && self.skip == 0;
@@ -356,6 +387,7 @@ impl Builder<'_> {
                 range: start..start,
                 mathml: String::new(),
                 description,
+                block: attribute(attrs, "display").is_some_and(|d| d.eq_ignore_ascii_case("block")),
             });
             self.math = Some(OpenFormula {
                 index: self.out.formulas.len() - 1,
@@ -384,6 +416,7 @@ impl Builder<'_> {
             link,
             page_break,
             in_heading,
+            in_note,
             hides,
             formula,
         };
@@ -459,6 +492,7 @@ impl Builder<'_> {
             raw_end: self.out.raw.len(),
             block: open.block,
             heading_or_page_break: open.in_heading || open.page_break.is_some(),
+            in_note: open.in_note,
         };
         if let Some(name) = open.anchor_name {
             self.anchor_names
@@ -592,6 +626,8 @@ struct Rendered {
     formula_words: bool,
     /// The label, and its start in `text` in bytes.
     labels: Vec<(Range<usize>, usize)>,
+    /// The index of the formula, and the place of its words in `text` in bytes.
+    formulas: Vec<(usize, Range<usize>)>,
 }
 
 impl Rendered {
@@ -605,6 +641,7 @@ impl Rendered {
             last_space: true,
             formula_words: false,
             labels: Vec::new(),
+            formulas: Vec::new(),
         }
     }
 
@@ -631,16 +668,24 @@ impl Rendered {
 
     /// The text of a book can touch a formula: "n" stays joined in "nth", but "×" becomes "times"
     /// between two numbers.
-    fn push_words(&mut self, words: &str, formula: &[char], next: Option<char>) -> bool {
+    fn push_words(
+        &mut self,
+        index: usize,
+        words: &str,
+        formula: &[char],
+        next: Option<char>,
+    ) -> bool {
         let apart = !words.chars().eq(formula.iter().copied());
         if apart && self.text.ends_with(char::is_alphanumeric) && self.push(' ') {
             return true;
         }
+        let start = self.text.len();
         for c in words.chars() {
             if self.push(c) {
                 return true;
             }
         }
+        self.formulas.push((index, start..self.text.len()));
         apart
             && words.ends_with(char::is_alphanumeric)
             && next.is_some_and(char::is_alphanumeric)
@@ -836,6 +881,22 @@ impl ChapterText {
         self.elements
             .get(id)
             .is_some_and(|extent| extent.heading_or_page_break)
+    }
+
+    pub fn is_in_body_text(&self, id: &str) -> bool {
+        self.elements.get(id).is_some_and(|extent| !extent.in_note)
+    }
+
+    pub fn paragraphs_of(&self, id: &str) -> Option<Range<usize>> {
+        let extent = self.elements.get(id)?;
+        Some(self.paragraph_start(extent.start)..self.paragraph_end(extent.end))
+    }
+
+    pub fn links_from(&self, range: Range<usize>) -> &[Link] {
+        let place = |at: usize| self.links.partition_point(|link| link.range.start < at);
+        self.links
+            .get(place(range.start)..place(range.end))
+            .unwrap_or_default()
     }
 
     pub fn link_inside_paragraph(&self, id: &str) -> Option<&Link> {
@@ -1120,6 +1181,7 @@ impl ChapterText {
                 && formula.range.start == at
                 && formula.range.end <= end
             {
+                let index = self.formulas.len() - formulas.len();
                 formulas = &formulas[1..];
                 if out.take_steps(formula.mathml.len()) {
                     return;
@@ -1128,7 +1190,7 @@ impl ChapterText {
                 if let Some(words) = ryn_api::math::words_of(description, &formula.mathml) {
                     at = formula.range.end;
                     let next = self.chars[at..end].first().copied();
-                    if out.push_words(&words, &self.chars[formula.range.clone()], next) {
+                    if out.push_words(index, &words, &self.chars[formula.range.clone()], next) {
                         return;
                     }
                     continue;
@@ -1354,6 +1416,7 @@ impl ChapterText {
     pub fn note(&self, id: &str, reference: Option<&str>) -> Option<String> {
         let mut steps = NOTE_STEPS;
         self.render_note(id, reference, &mut steps, false)
+            .map(|note| note.text)
     }
 
     /// `steps` is the budget that all notes of a chapter share: the note takes its steps from it.
@@ -1362,7 +1425,7 @@ impl ChapterText {
         id: &str,
         reference: Option<&str>,
         steps: &mut usize,
-    ) -> Option<String> {
+    ) -> Option<NoteText> {
         self.render_note(id, reference, steps, true)
     }
 
@@ -1372,7 +1435,7 @@ impl ChapterText {
         reference: Option<&str>,
         steps: &mut usize,
         formula_words: bool,
-    ) -> Option<String> {
+    ) -> Option<NoteText> {
         if *steps == 0 || self.duplicated.contains(id) {
             return None;
         }
@@ -1408,10 +1471,31 @@ impl ChapterText {
         if text.is_empty() {
             return None;
         }
-        if !out.more && text.chars().count() <= MAX_NOTE {
-            return Some(text.to_owned());
-        }
-        Some(format!("{}…", cut_at_word(text, MAX_NOTE)))
+        let whole = !out.more && text.chars().count() <= MAX_NOTE;
+        let kept = if whole {
+            text
+        } else {
+            cut_at_word(text, MAX_NOTE)
+        };
+        let trimmed = out.text.len() - out.text.trim_start().len();
+        let place = |byte: usize| {
+            let before = kept.get(..byte.checked_sub(trimmed)?)?;
+            u32::try_from(before.chars().count()).ok()
+        };
+        let formulas = out.formulas.iter().filter_map(|(index, words)| {
+            let formula = self.formulas.get(*index)?;
+            Some(ryn_api::Formula {
+                start: place(words.start)?,
+                end: place(words.end)?,
+                mathml: formula.mathml.clone(),
+                description: None,
+                block: formula.block,
+            })
+        });
+        Some(NoteText {
+            formulas: formulas.collect(),
+            text: format!("{kept}{}", if whole { "" } else { "…" }),
+        })
     }
 }
 

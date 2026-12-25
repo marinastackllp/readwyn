@@ -115,6 +115,7 @@ fn a_link_of_an_older_server_has_no_address_and_a_web_link_reads_in_an_older_app
         offset: 40,
         footnote: None,
         web: Some("https://example.com".to_owned()),
+        ..LinkTarget::default()
     };
     let json = serde_json::to_string(&web).unwrap();
     assert!(json.contains(r#""web":"https://example.com""#), "{json}");

@@ -168,25 +168,18 @@ impl LibraryWindow {
         if let Some(query) = &self.state.library.query.filter.text {
             let books = self.state.visible_books() as u32;
             let line = ryn_view::library::search_line(books, query);
-            let in_all = self.state.status_tab_shown_count(None);
             let none = books == 0
-                && in_all.is_some()
                 && self.state.library.loaded
                 && self.state.library.rows_answer_search()
                 && self.desk.search_settled();
             let words = ui::sm(t).text_color(c(t.colors.ink_2));
             let words = if none {
-                let spoken = ryn_view::library::search_none_spoken(
-                    &line,
-                    self.state.library.chosen_status_tab(),
-                    in_all.unwrap_or(0),
-                );
                 words.child(
                     div()
-                        .id(("search-none", super::words_key(&spoken)))
+                        .id(("search-none", super::words_key(&line)))
                         .a11y(
                             gpui::A11y::new(gpui::Role::Status)
-                                .label(spoken)
+                                .label(line.clone())
                                 .live(gpui::Live::Polite),
                         )
                         .child(div().a11y_hidden().child(line)),
@@ -199,6 +192,9 @@ impl LibraryWindow {
                 .items_center()
                 .debug_selector(|| "search-line".into())
                 .child(words);
+        }
+        if !self.state.sees().status {
+            return self.filter_bar_with(t, div().into_any_element(), window, cx);
         }
         let shown: Vec<_> = state::status_tabs()
             .into_iter()
@@ -285,7 +281,7 @@ impl LibraryWindow {
         let sort = ui::button("sort", Kind::Normal)
             .label(text!(
                 "library-sort-button",
-                key = self.state.library.query.sort.label()
+                key = self.state.shown_sort().label()
             ))
             .caret()
             .menu_open(menu == Some(Menu::Sort))
@@ -293,10 +289,7 @@ impl LibraryWindow {
             .a11y(
                 gpui::A11y::labeled(
                     gpui::Role::Button,
-                    text!(
-                        "library-sort-button",
-                        key = self.state.library.query.sort.label()
-                    ),
+                    text!("library-sort-button", key = self.state.shown_sort().label()),
                 )
                 .description(text!("library-sort-description"))
                 .expanded(menu == Some(Menu::Sort)),
@@ -1502,8 +1495,9 @@ impl LibraryWindow {
             .w(px(240.))
             .child(ui::menu_heading(t, text!("library-sort-by")));
         let query = &self.state.library.query;
-        for key in state::SORT_KEYS {
-            let on = query.sort == key;
+        let sort = self.state.shown_sort();
+        for key in self.state.sort_keys() {
+            let on = sort == key;
             menu = menu.child(
                 ui::menu_item(
                     t,
@@ -1516,7 +1510,7 @@ impl LibraryWindow {
             );
         }
         menu = menu.child(ui::menu_rule(t));
-        for (label, descending) in state::sort_order_rows(query.sort) {
+        for (label, descending) in state::sort_order_rows(sort) {
             let id = if descending {
                 "sort-descending"
             } else {

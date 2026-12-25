@@ -3,6 +3,7 @@ use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::voice_that_narration_hides;
 use serde_json::{Value, json};
 
+use crate::background::Work;
 use crate::commands::{Ctx, Waited};
 use crate::{CliError, CliResult, Output, PROGRAM, json};
 
@@ -19,25 +20,33 @@ pub(crate) fn audiobook_create(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
     let api = ctx.api()?;
-    let state = api.audiobook(&library.id, book)?;
-    let detail = api.book(&library.id, book)?;
-    let voice = voice_that_narration_hides(&detail, &state).filter(|_| !listen::read_only(api));
-    listen::create_audiobook_in(api, &library.id, book, voice)?;
-    let state = if ctx.flag("--no-wait") {
-        api.audiobook(&library.id, book)?
-    } else {
-        let again = format!(
-            "the audiobook is not ready at the limit of --timeout; its creation goes on. `{PROGRAM} audiobook {}` shows it.",
-            book.0
-        );
-        ctx.wait_for(&again, || match api.audiobook(&library.id, book)? {
-            AudiobookState::Creating { percent, .. } => {
-                Ok(Waited::Running(format!("audiobook {}: {percent}%", book.0)))
-            }
-            AudiobookState::Failed { message, .. } => Err(ApiError::other(message).into()),
-            done => Ok(Waited::Done(done)),
-        })?
+    let again = format!(
+        "the audiobook is not ready at the limit of --timeout; its creation goes on. `{PROGRAM} audiobook {}` shows it.",
+        book.0
+    );
+    let step = || match api.audiobook(&library.id, book)? {
+        AudiobookState::Creating { percent, .. } => {
+            Ok(Waited::Running(format!("audiobook {}: {percent}%", book.0)))
+        }
+        AudiobookState::Failed { message, .. } => Err(ApiError::other(message).into()),
+        done => Ok(Waited::Done(done)),
     };
+    let create = || {
+        let state = api.audiobook(&library.id, book)?;
+        let detail = api.book(&library.id, book)?;
+        let voice = voice_that_narration_hides(&detail, &state).filter(|_| !listen::read_only(api));
+        listen::create_audiobook_in(api, &library.id, book, voice)?;
+        Ok(())
+    };
+    let id = book.0.to_string();
+    let ended = ctx.work(Work {
+        here: create,
+        forget_failure: || Ok(api.stop_audiobook(&library.id, book)?),
+        step,
+        args: &["--library", &library.id.0, "audiobook", "create", &id],
+        again: &again,
+    })?;
+    let state = ended.map_or_else(|| api.audiobook(&library.id, book), Ok)?;
     Ok(Output::Json(
         json!({ "book": book.0, "audiobook": json::value(&state) }),
     ))
@@ -198,34 +207,35 @@ pub(crate) fn dictionary_download(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         )));
     }
     let api = ctx.api()?;
-    api.download_dictionary(&found.name)?;
-    let info = if ctx.flag("--no-wait") {
-        dictionary(ctx, &found.name)?
-    } else {
-        let again = format!(
-            "the download of {} goes on at the limit of --timeout. `{PROGRAM} dictionaries` shows it.",
-            found.name
-        );
-        ctx.wait_for(&again, || {
-            let info = dictionary(ctx, &found.name)?;
-            match &info.state {
-                DictionaryState::Downloading { done, total, .. } => {
-                    Ok(Waited::Running(match total {
-                        Some(total) if *total > 0 => {
-                            format!("{}: {}%", info.name, done.saturating_mul(100) / total)
-                        }
-                        _ => format!("{}: {done} bytes", info.name),
-                    }))
+    let again = format!(
+        "the download of {} goes on at the limit of --timeout. `{PROGRAM} dictionaries` shows it.",
+        found.name
+    );
+    let step = || {
+        let info = dictionary(ctx, &found.name)?;
+        match &info.state {
+            DictionaryState::Downloading { done, total, .. } => Ok(Waited::Running(match total {
+                Some(total) if *total > 0 => {
+                    format!("{}: {}%", info.name, done.saturating_mul(100) / total)
                 }
-                DictionaryState::Finishing { .. } => Ok(Waited::Running(format!(
-                    "{}: building the index",
-                    info.name
-                ))),
-                DictionaryState::Failed { message } => Err(ApiError::other(message.clone()).into()),
-                _ => Ok(Waited::Done(info)),
-            }
-        })?
+                _ => format!("{}: {done} bytes", info.name),
+            })),
+            DictionaryState::Finishing { .. } => Ok(Waited::Running(format!(
+                "{}: building the index",
+                info.name
+            ))),
+            DictionaryState::Failed { message } => Err(ApiError::other(message.clone()).into()),
+            _ => Ok(Waited::Done(info)),
+        }
     };
+    let ended = ctx.work(Work {
+        here: || Ok(api.download_dictionary(&found.name)?),
+        forget_failure: || Ok(api.stop_dictionary_download(&found.name)?),
+        step,
+        args: &["dictionary", "download", &found.name],
+        again: &again,
+    })?;
+    let info = ended.map_or_else(|| dictionary(ctx, &found.name), Ok)?;
     Ok(Output::Json(json::value(&info)))
 }
 

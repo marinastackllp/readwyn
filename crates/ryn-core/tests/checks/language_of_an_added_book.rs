@@ -143,7 +143,7 @@ fn the_voice_of_a_looked_up_word_has_no_region_of_the_book() {
     let opened = env.core.open_reader(&library, book).unwrap();
     let source = Source::Library(library);
     let model = ReaderModel::new(source, opened, ReaderSettings::default());
-    let request = model.doc.voice_request().unwrap();
+    let request = model.doc.voice_request("term").unwrap();
     let voice = pages::load_voice(&env.core, &request).unwrap();
     assert_eq!(voice.as_deref(), Some("Chinese"));
 }

@@ -866,7 +866,8 @@ fn space_on_a_control_of_the_comic_presses_it_and_keeps_the_page() {
 }
 
 #[test]
-fn the_menus_turn_the_page_of_a_comic_and_close_it() {
+fn the_menus_turn_and_zoom_the_page_of_a_comic_and_close_it() {
+    use ryn_ui::menus::{DefaultSize, ZoomIn, ZoomOut};
     use ryn_ui::reader::{CloseReader, NextPage, PreviousPage};
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_comic_reader(&mut cx, plain_comic(ReadingDirection::RightToLeft));
@@ -883,6 +884,16 @@ fn the_menus_turn_the_page_of_a_comic_and_close_it() {
     assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), 2);
     choose(vcx, &PreviousPage);
     assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), 0);
+    let zoom = |vcx: &mut VisualTestContext| read_comic(&view, vcx, |c| c.state.zoom);
+    let fit = zoom(vcx);
+    choose(vcx, &ZoomIn);
+    let one_step = zoom(vcx);
+    assert!(one_step > fit, "{one_step} is not larger than {fit}");
+    choose(vcx, &ZoomIn);
+    choose(vcx, &ZoomOut);
+    assert_eq!(zoom(vcx), one_step);
+    choose(vcx, &DefaultSize);
+    assert_eq!(zoom(vcx), fit);
     choose(vcx, &CloseReader);
     assert!(view.read_with(vcx, |v, _| v.comic.is_none()));
 }

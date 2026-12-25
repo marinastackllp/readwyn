@@ -70,6 +70,7 @@ fn column_of(chapters: Vec<Vec<RenderBlock>>, height: f32) -> ReaderModel {
         line_spacing: 1.5,
         spacing: Spacing::NONE,
         fonts: 0,
+        scroll: false,
     });
     for (index, (path, blocks)) in paths.into_iter().zip(chapters).enumerate() {
         let chapter = RenderChapter {

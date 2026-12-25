@@ -3,6 +3,7 @@
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
 mod args;
+mod background;
 mod books;
 mod comics;
 mod commands;
@@ -33,6 +34,7 @@ use ryn_client::{Agent, Client, Host, Identity};
 use ryn_core::Core;
 use serde_json::Value;
 
+pub use background::StartCommand;
 pub use commands::{COMMANDS, Command, Opt};
 
 pub const PROGRAM: &str = "readwyn-cli";
@@ -53,6 +55,8 @@ pub struct Env {
     pub stop_host: Option<StopHost>,
     /// The files of `book add` whose names are not Unicode: the JSON of a call cannot carry them.
     pub refused_files: Vec<(PathBuf, String)>,
+    /// `None`: a command does each work in its own process.
+    pub start: Option<StartCommand>,
 }
 
 pub type StopHost = Box<dyn Fn() -> ApiResult<Option<u32>>>;
@@ -89,6 +93,18 @@ impl CliError {
         status_of(self.kind)
     }
 }
+
+pub(crate) const KINDS: &[&str] = &[
+    "usage",
+    "not-found",
+    "invalid",
+    "io",
+    "network",
+    "not-connected",
+    "forbidden",
+    "timeout",
+    "other",
+];
 
 pub(crate) fn status_of(kind: &str) -> i32 {
     match kind {
@@ -236,6 +252,7 @@ pub fn main(args: Vec<OsString>, agent: Arc<dyn Agent>) -> i32 {
     let paths = ryn_core::config::Paths::for_home(&home);
     // A terminal draws each script.
     ryn_text::set_language(ryn_core::languages::decide(&paths, |_| true));
+    let cache = paths.cache_root;
     // Before `connect`, which would start a command host.
     if commands::stops_the_host(&args) {
         return stop_host(&home, &args, &mut stdout, &mut stderr);
@@ -253,6 +270,7 @@ pub fn main(args: Vec<OsString>, agent: Arc<dyn Agent>) -> i32 {
         input: None,
         stop_host: None,
         refused_files,
+        start: Some(Box::new(move |args| background::start(&cache, args))),
     };
     run(client.as_ref(), &env, &args, &mut stdout, &mut stderr)
 }

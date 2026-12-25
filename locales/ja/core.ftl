@@ -198,6 +198,7 @@ core-health-same-volume = シリーズ、番号、巻が同じ
 core-health-same-work = Open Libraryの作品{ $id }
 core-health-same-title = タイトルと著者が同じ
 core-health-same-file = 同じファイル
+core-health-merge-comic-and-text = コミックとテキストの本は結合できません。それぞれ別の本のまま残ります。コミックどうし、またはテキストの本どうしだけを結合してください。
 core-health-series-book = { $series }、{ $number }作目
 core-health-changed-since-preview = 「{ $title }」はプレビューの後に変更されました。診断項目をもう一度開いてください。
 core-health-title-needed = 本にはタイトルが必要です
@@ -210,6 +211,8 @@ core-file-unreadable = { -brand-name }は{ $what ->
     [access] readwyn-cliが使用できるフォルダーのリスト
     [tasks] { -brand-name }が続行するタスクのリスト
     [connection] 相手のデバイスとの接続のファイル
+    [devices] ペアリング済みのデバイスのリスト
+    [apps] リーダーアプリのリスト
    *[other] 設定ファイルの1つ
 }を読み取れません。新しいバージョンの{ -brand-name }が書き込んだか、破損している可能性があります。{ -brand-name }はそのまま残します。
 core-reset-file-reads = { -brand-name }は{ $what ->
@@ -217,6 +220,8 @@ core-reset-file-reads = { -brand-name }は{ $what ->
     [access] readwyn-cliが使用できるフォルダーのリスト
     [tasks] { -brand-name }が続行するタスクのリスト
     [connection] 相手のデバイスとの接続のファイル
+    [devices] ペアリング済みのデバイスのリスト
+    [apps] リーダーアプリのリスト
    *[other] このファイル
 }を読み取れるようになったため、リセットしません。
 core-library-last = ライブラリが1つしかないため、削除できません。先に別のライブラリを作成してください。
@@ -271,6 +276,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name }はこのMacのキーチェーンを使用できませんでした。キーチェーンのロックを解除してから、もう一度お試しください。
    *[other] { -brand-name }はこのコンピューターのシークレットストアを使用できませんでした。ロックを解除してから、もう一度お試しください。
 }
+core-secret-refused = macOSは、{ -brand-name }がキーチェーンのキーまたはサインイン情報を読み取ることを許可しませんでした。アクセスを許可してから、もう一度お試しください。
 core-secret-not-decrypted = { -brand-name }は、このコンピューターに保存したキーまたはサインイン情報を復号できませんでした。保存されているデータは、そのまま残ります。
 core-this-mac = { $system ->
     [mac] このMac

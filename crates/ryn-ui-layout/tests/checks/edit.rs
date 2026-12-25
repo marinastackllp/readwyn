@@ -209,6 +209,40 @@ fn a_fetch_shows_its_notice_and_the_source_in_each_fetched_field() {
 }
 
 #[test]
+fn a_fetched_identifier_names_its_source_in_its_row() {
+    let mut cx = TestAppContext::single();
+    let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
+    book.identifiers.clear();
+    let (view, vcx) = edit_sheet(&mut cx, Fake::new(vec![book]));
+    update(&view, vcx, |v, _, cx| {
+        let lookup = MetadataLookup {
+            sources_used: vec!["google".into()],
+            identifiers: std::collections::BTreeMap::from([(
+                "google".into(),
+                "NPQNAAAAYAAJ".into(),
+            )]),
+            field_sources: std::collections::BTreeMap::from([(
+                "google identifier".into(),
+                "Google Books".into(),
+            )]),
+            ..MetadataLookup::default()
+        };
+        v.edit_form_mut().unwrap().apply_lookup(&lookup, None);
+        v.edit_changed(cx);
+    });
+    let row = bounds(vcx, "edit-identifier 0");
+    let ids = bounds(vcx, "edit-identifiers");
+    let source = vcx
+        .debug_bounds("edit-source google")
+        .expect("the row of the identifier names no source");
+    assert!(
+        source.top() >= row.top() && source.bottom() <= row.bottom(),
+        "{source:?} in {row:?}"
+    );
+    assert_eq!(f(source.right()), f(ids.right()), "{source:?} {ids:?}");
+}
+
+#[test]
 fn a_long_genre_chip_stays_in_the_genres_well() {
     let mut cx = TestAppContext::single();
     let long = "Fiction / Science Fiction / Action & Adventure";

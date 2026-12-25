@@ -98,10 +98,6 @@ library-search-line = タイトル、著者、シリーズで「{ $query }」に
    *[other] が{ $shown }冊あります
 }
 library-search-name-line = { $books } · これらのみ表示
-library-search-none-tab = { $line }（「{ $tab }」タブ）。{ $all ->
-    [0] 「すべて」タブにも一致する本はありません。
-   *[other] 「すべて」タブでは{ $shown }冊が一致します。
-}
 library-search-spoken = { $words }、結果{ $count }件中{ $place }件目
 library-search-spoken-keys-book = { $result }。上下の矢印キーで結果を移動し、Returnキーで本のページを開きます
 library-search-spoken-keys-name = { $result }。上下の矢印キーで結果を移動し、Returnキーでこれらの本のみを表示します
@@ -248,6 +244,15 @@ library-details-ended = 詳細の検索が終了しました。
 
 library-unreachable = { $name }に接続できません。
 library-unreachable-text = オフラインで利用可能な本は引き続き開けます。進捗とハイライトは、{ $name }に再び接続できたときに送信されます。{ -brand-name }は30秒ごとに再試行します。
+library-connection-unread = { -brand-name }はライブラリを開けません
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name }はそれまで何も変更しません。このMacのライブラリを使用することもできます。
+   *[other] { -brand-name }はそれまで何も変更しません。このコンピューターのライブラリを使用することもできます。
+}
+library-connection-unread-here = { $system ->
+    [mac] このMacのライブラリを使用
+   *[other] このコンピューターのライブラリを使用
+}
 library-sync-needs = 同期には{ $name }が必要
 library-sending-to = { $name }に送信中
 library-sending = オフライン中の変更{ $count ->

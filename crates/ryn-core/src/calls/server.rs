@@ -32,7 +32,7 @@ impl ServerCalls for Core {
     fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {
         match file {
             ryn_api::DamagedFile::FolderAccess => self.reset_folder_access(),
-            ryn_api::DamagedFile::ServerSettings | ryn_api::DamagedFile::ServerKey => no_server(),
+            _ => no_server(),
         }
     }
 
@@ -59,6 +59,10 @@ impl ServerCalls for Core {
         _allow: bool,
         _level: ryn_api::Level,
     ) -> ApiResult<()> {
+        no_server()
+    }
+
+    fn set_guest_sees(&self, _sees: ryn_api::GuestSees) -> ApiResult<()> {
         no_server()
     }
 

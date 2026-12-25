@@ -90,11 +90,12 @@ pub struct ComicState {
     pub files: HashMap<usize, Result<PathBuf, String>>,
     pub loaded_for: Option<Spread>,
     pub loading: HashSet<usize>,
-    pub(super) asked: HashSet<usize>,
+    pub(crate) asked: HashSet<usize>,
     pub time_left: Option<TimeLeft>,
     pub time_left_for: Option<usize>,
     pub area: (f32, f32),
     pub marks: ComicMarks,
+    pub(crate) follow: crate::reader::follow::Follow,
 }
 
 impl ComicState {
@@ -123,6 +124,7 @@ impl ComicState {
             time_left_for: None,
             area: (0.0, 0.0),
             marks: ComicMarks::default(),
+            follow: crate::reader::follow::Follow::default(),
         }
     }
 

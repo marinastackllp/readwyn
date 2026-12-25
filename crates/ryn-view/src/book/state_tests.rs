@@ -928,6 +928,7 @@ fn ready_voice(id: &str, name: &str) -> ryn_api::VoiceOption {
         pack: "natural".to_owned(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 

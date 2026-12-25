@@ -7,6 +7,7 @@ use ryn_api::{ApiResult, Job, JobId, JobKind, JobState, LibraryId};
 
 use crate::covers::FindCovers;
 pub use crate::covers::running_now;
+use crate::many::SelectionTarget;
 use crate::state::{ViewState, grouped};
 
 pub fn bulk_label(check: Check) -> Option<&'static str> {
@@ -36,13 +37,10 @@ impl FetchDetails {
         }
     }
 
-    pub fn take_over(&mut self, jobs: &[Job]) -> bool {
+    pub fn take_over(&mut self, job: &Job) -> bool {
         if self.job.is_some() {
             return false;
         }
-        let Some(job) = jobs.iter().find(|j| j.runs(JobKind::FetchDetails)) else {
-            return false;
-        };
         *self = FetchDetails::started(job);
         true
     }
@@ -182,12 +180,72 @@ pub fn apply_fetch_started(
     jobs: &mut Vec<Job>,
     job: Job,
 ) {
-    match job.kind {
-        JobKind::FindCovers => *covers = FindCovers::started(&job),
-        _ => *details = FetchDetails::started(&job),
+    if job.kind == JobKind::FindCovers {
+        return covers.apply_started(job, jobs);
     }
+    *details = FetchDetails::started(&job);
     jobs.retain(|j| j.id != job.id);
     jobs.push(job);
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum BulkStart {
+    Check(LibraryId, Check),
+    Details(SelectionTarget),
+    Covers(SelectionTarget),
+}
+
+impl BulkStart {
+    pub fn busy(&self) -> &'static str {
+        match self {
+            BulkStart::Check(_, check) => starting_busy(*check),
+            BulkStart::Details(_) => starting_busy(Check::MissingDetails),
+            BulkStart::Covers(_) => ryn_text::text!("covers-starting"),
+        }
+    }
+
+    fn library(&self) -> &LibraryId {
+        match self {
+            BulkStart::Check(library, _) => library,
+            BulkStart::Details(target) | BulkStart::Covers(target) => &target.library,
+        }
+    }
+
+    fn finds_covers(&self) -> bool {
+        matches!(
+            self,
+            BulkStart::Covers(_) | BulkStart::Check(_, Check::SmallCover)
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReplaceFound {
+    start: BulkStart,
+    found: usize,
+}
+
+impl ReplaceFound {
+    fn kind(&self) -> &'static str {
+        if self.start.finds_covers() {
+            "covers"
+        } else {
+            "details"
+        }
+    }
+
+    pub fn title(&self) -> String {
+        ryn_text::text!("health-fetch-replace-title", kind = self.kind())
+    }
+
+    pub fn text(&self) -> String {
+        ryn_text::text!(
+            "health-fetch-replace-text",
+            kind = self.kind(),
+            count = self.found,
+            shown = grouped(self.found as u64)
+        )
+    }
 }
 
 pub fn pick(change: &DetailsChange, field: &FoundField) -> FieldPick {
@@ -208,8 +266,8 @@ pub fn any_running(jobs: &[Job]) -> bool {
     jobs.iter().any(|j| j.runs(JobKind::FetchDetails))
 }
 
-/// A run in any library blocks: the window keeps one run of each fetch, and a second run would take
-/// the notice and the review of the first.
+/// A run in any library blocks: Open Library asks for one request a second, and two runs together
+/// would send more.
 pub fn bulk_blocked(jobs: &[Job]) -> bool {
     crate::covers::any_running(jobs) || any_running(jobs)
 }
@@ -231,11 +289,50 @@ pub fn selection_line() -> &'static str {
 }
 
 impl ViewState {
-    pub fn fetch_details_target(&self) -> Option<crate::many::SelectionTarget> {
+    pub fn fetch_details_target(&self) -> Option<SelectionTarget> {
         if bulk_blocked(&self.library.extras.jobs) {
             return None;
         }
         self.selection_target()
+    }
+
+    pub fn details_here(&self) -> Option<&FetchDetails> {
+        self.fetch_details.get(self.library.current.as_ref()?)
+    }
+
+    pub fn details_here_mut(&mut self) -> Option<&mut FetchDetails> {
+        self.fetch_details.get_mut(self.library.current.as_ref()?)
+    }
+
+    pub fn details_of(&mut self, library: &LibraryId) -> &mut FetchDetails {
+        self.fetch_details.entry(library.clone()).or_default()
+    }
+
+    /// `None` if the run waits for the answer to [`ViewState::replace_found`].
+    pub fn begin_bulk(&mut self, start: BulkStart) -> Option<BulkStart> {
+        let found = self.not_reviewed(&start);
+        if found == 0 {
+            return Some(start);
+        }
+        self.replace_found = Some(ReplaceFound { start, found });
+        None
+    }
+
+    fn not_reviewed(&self, start: &BulkStart) -> usize {
+        let library = start.library();
+        if start.finds_covers() {
+            let run = self.find_covers.get(library);
+            let found = run.and_then(|run| run.found.as_ref());
+            found.map_or(0, |found| found.changes.len())
+        } else {
+            let run = self.fetch_details.get(library);
+            let found = run.and_then(|run| run.found.as_ref());
+            found.map_or(0, FoundDetails::field_count)
+        }
+    }
+
+    pub fn confirm_replace_found(&mut self) -> Option<BulkStart> {
+        self.replace_found.take().map(|asked| asked.start)
     }
 
     pub fn bulk_blocked_tip(&self) -> Option<String> {

@@ -12,8 +12,8 @@ impl ReaderView {
         );
     }
 
-    pub(super) fn load_voice(&mut self, turn: u64, cx: &mut Context<Self>) {
-        let Some(request) = self.model.doc.voice_request() else {
+    pub(super) fn load_voice(&mut self, turn: u64, term: &str, cx: &mut Context<Self>) {
+        let Some(request) = self.model.doc.voice_request(term) else {
             return;
         };
         self.call(
@@ -85,6 +85,7 @@ impl ReaderView {
             line_spacing: self.line_spacing(),
             spacing: self.spacing(),
             fonts: crate::languages::fonts::generation(),
+            scroll: geometry.scroll,
         });
         self.layout_measure(window)
     }
@@ -229,6 +230,24 @@ impl ReaderView {
 
     pub fn keep_chapter(&mut self, index: u32, read: u64, chapter: RenderChapter) {
         self.model.keep_chapter(index, read, chapter);
+    }
+
+    pub(super) fn follow_chapter(&mut self, index: u32, cx: &mut Context<Self>) {
+        let request = self.model.chapter_request(index);
+        self.call_result(
+            cx,
+            move |backend| ryn_view::reader::pages::fetch_chapter(backend, &request),
+            move |view, reply, _| {
+                match reply {
+                    Ok((chapter, read)) if view.model.holds_chapter(index) => {
+                        view.model.keep_chapter(index, read, chapter);
+                    }
+                    Ok(_) => {}
+                    Err(_) => view.model.follow.ask_again(),
+                }
+                true
+            },
+        );
     }
 
     pub(super) fn refresh_chapter(&mut self, index: u32, cx: &mut Context<Self>) {

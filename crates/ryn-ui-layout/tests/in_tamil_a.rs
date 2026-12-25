@@ -58,6 +58,7 @@ fn the_libraries_menu_grows_to_its_widest_translated_line() {
             pairing_number: None,
             sent_nothing: false,
             refused_pin: None,
+            guest_sees: Default::default(),
         };
         v.toggle_menu(Menu::Libraries, cx);
     });

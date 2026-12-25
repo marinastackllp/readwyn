@@ -31,8 +31,11 @@ Run them as the user of the server, on the server:
 - `ryn-server code guest`, `ryn-server code reading`, or `ryn-server code admin`: a pairing code with that level.
 - `ryn-server status`: the state of the server.
 - `ryn-server devices`: the paired devices, the requests to pair with their pairing numbers, and the access requests.
-- `ryn-server allow DEVICE` and `ryn-server deny DEVICE`: answer a request. For a request to pair, you can put a level after `allow DEVICE`. An access request gets only the level that the device asks for. To give another level, use `ryn-server level`.
+- `ryn-server allow DEVICE NUMBER`: allow a request to pair. NUMBER is the pairing number that the device shows. You can put a level after it.
+- `ryn-server allow DEVICE LEVEL`: allow an access request. LEVEL is the level that the device asks for. To give another level, use `ryn-server level`.
+- `ryn-server deny DEVICE`: deny a request.
 - `ryn-server level DEVICE LEVEL`: change the level of a device.
+- `ryn-server guests`: what a device with the level Guest sees of your reading. At first it sees nothing. `ryn-server guests status on` shows it the status of each book: use `status`, `progress`, or `rating`, and `on` or `off`.
 - `ryn-server remove DEVICE`: remove a device.
 - `ryn-server listen all` or `ryn-server listen local`, with a port after it if you want: the networks where the server listens.
 

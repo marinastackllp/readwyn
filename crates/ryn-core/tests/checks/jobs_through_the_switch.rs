@@ -1,6 +1,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
@@ -9,7 +10,8 @@ use ryn_api::{BookId, BookQuery, ImportInto, Job, JobId, JobKind, JobState, Libr
 use ryn_core::Core;
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
-use support::{Env, OpenLibraryBook};
+use ryn_store::StepClock;
+use support::{Env, OpenLibraryBook, START};
 
 fn job_of(core: &Core, id: JobId) -> Job {
     core.jobs()
@@ -183,7 +185,7 @@ fn a_job_that_the_user_stopped_does_not_go_on_in_the_server() {
     let server = switch(&env);
 
     assert_eq!(job_of(&env.core, job.id).state, JobState::Stopped);
-    assert!(server.jobs().unwrap().iter().all(|j| j.id != job.id));
+    assert_eq!(job_of(&server, job.id).state, JobState::Stopped);
     assert!(books_of(&server, &mine.id).is_empty());
 }
 
@@ -447,10 +449,15 @@ fn the_found_details_of_an_ended_run_wait_for_the_review_through_the_switch() {
     assert_eq!(server.apply_found_details(job.id, &[pick]).unwrap(), 1);
 }
 
+fn ids(core: &Core) -> Vec<JobId> {
+    core.jobs().unwrap().iter().map(|j| j.id).collect()
+}
+
 #[test]
-fn only_the_last_run_of_a_library_that_is_there_moves_through_the_switch() {
+fn each_run_of_a_library_that_is_there_moves_through_the_switch() {
     let env = Env::new();
     let (lib, books) = library_with_covers(&env);
+    let import = env.core.jobs().unwrap()[0].id;
     let run = |books: &[BookId]| {
         let job = env.core.start_find_covers(&lib, books).unwrap().id;
         assert_eq!(finished(&env.core, job).state, JobState::Done);
@@ -458,17 +465,69 @@ fn only_the_last_run_of_a_library_that_is_there_moves_through_the_switch() {
     };
     let first = run(&books[..1]);
     let last = run(&books[1..2]);
-    let ids = |core: &Core| -> Vec<JobId> { core.jobs().unwrap().iter().map(|j| j.id).collect() };
     let server = move_to_the_server(&env);
-    assert_eq!(ids(&server), [last]);
-    assert!(first < last);
+    assert_eq!(ids(&server), [import, first, last]);
+    assert_eq!(server.found_covers(first).unwrap().changes.len(), 1);
 
     server.create_library("Other").unwrap();
     server.delete_library(&lib).unwrap();
     server.release_libraries();
     let next = holder(&env);
     next.continue_handed_jobs();
-    assert_eq!(ids(&next), []);
+    assert_eq!(ids(&next), [import]);
+}
+
+fn with_clock(env: &Env, clock: Arc<dyn ryn_store::Clock>) -> Core {
+    let core = Env::core_with_clock(
+        &env.paths,
+        &env.http,
+        &env.secrets,
+        &env.dictionaries,
+        clock,
+    );
+    core.hold_libraries();
+    core.set_cover_pace(Duration::ZERO);
+    core.continue_handed_jobs();
+    core
+}
+
+#[test]
+fn an_ended_job_and_its_results_stay_for_twelve_hours_also_after_a_kill() {
+    const HOUR: i64 = 60 * 60 * 1000;
+    let env = Env::new();
+    let (lib, books) = library_with_covers(&env);
+    env.core.release_libraries();
+    let after = |hours: i64| with_clock(&env, StepClock::at(START + hours * HOUR, 1));
+
+    let killed = after(0);
+    let job = killed.start_find_covers(&lib, &books).unwrap();
+    let ended = finished(&killed, job.id);
+    let found = killed.found_covers(job.id).unwrap();
+    assert!(!found.changes.is_empty());
+    let compact = killed.start_compact(&lib).unwrap();
+    let compacted = finished(&killed, compact.id);
+    let files = |folder: &std::path::Path| std::fs::read_dir(folder).unwrap().count();
+    let covers = ryn_core::better_covers::found_folder(&env.paths.cache_root);
+    assert_ne!(files(&covers), 0);
+    let old = std::time::SystemTime::now() - Duration::from_secs(13 * 60 * 60);
+    for cover in std::fs::read_dir(&covers).unwrap() {
+        let cover = std::fs::File::options()
+            .write(true)
+            .open(cover.unwrap().path());
+        cover.unwrap().set_modified(old).unwrap();
+    }
+
+    drop(killed);
+    let next = after(11);
+    assert_eq!(next.jobs().unwrap()[1..], [ended, compacted]);
+    assert_eq!(next.found_covers(job.id).unwrap(), found);
+    let first = found.changes[0].book;
+    assert_eq!(next.apply_found_covers(job.id, &[first]).unwrap(), 1);
+
+    drop(next);
+    let late = after(13);
+    assert_eq!(ids(&late), []);
+    assert_eq!(files(&covers), 0);
 }
 
 #[test]

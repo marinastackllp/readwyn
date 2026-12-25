@@ -6,7 +6,7 @@ use common::*;
 use gpui::accesskit::Role;
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
-use ryn_view::state::{BookTab, Screen};
+use ryn_view::state::{BookTab, FacetKind, Screen};
 
 #[test]
 fn the_search_waits_for_the_books_of_its_letters() {
@@ -192,33 +192,28 @@ fn an_author_of_the_search_gives_the_focus_to_the_books() {
 }
 
 #[test]
-fn a_search_that_matches_nothing_names_the_hidden_status_tab() {
+fn a_search_under_a_status_tab_says_nothing_of_the_tab() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two());
     update(&view, vcx, |v, _, cx| {
-        let library = &mut v.state.library;
-        library.set_status_tab(Some(StatusFilter::Is(ReadingStatus::DidNotFinish)));
-        library.query.filter.text = Some("Meditations".into());
-        library.rows_text = library.query.filter.text.clone();
-        library.rows_filter = Some(library.query.filter.clone());
-        library.query_facets = Some(Facets {
-            total: 1,
-            ..Facets::default()
-        });
-        library.rows.clear();
-        library.rows_version += 1;
+        v.set_status_tab(Some(StatusFilter::Is(ReadingStatus::DidNotFinish)), cx);
+        v.toggle_facet(FacetKind::Shelf, "favorites", cx);
+        v.type_search("Meditations", cx);
+    });
+    settle(vcx);
+    let line = said(vcx)
+        .into_iter()
+        .find(|w| w.starts_with("Showing"))
+        .expect("the line of the filters");
+    assert!(line.ends_with(": Shelf: favorites"), "{line:?}");
+    update(&view, vcx, |v, _, cx| {
+        v.state.library.rows.clear();
+        v.state.library.rows_version += 1;
         cx.notify();
     });
     let heard = said(vcx);
-    let none = heard
-        .iter()
-        .find(|w| w.starts_with("No books match"))
-        .cloned()
-        .unwrap_or_default();
-    assert!(
-        none.contains("in the tab Did not finish") && none.ends_with("1 book matches in All."),
-        "{heard:?}"
-    );
+    let none = "No books match “Meditations” in titles, authors and series";
+    assert!(heard.iter().any(|w| w == none), "{heard:?}");
 }
 
 #[test]
@@ -397,4 +392,50 @@ fn a_new_order_keeps_the_book_with_the_focus_in_view() {
     settle(vcx);
     assert_eq!(view.read_with(vcx, |v, _| v.desk.cursor_shown), Some(book));
     assert!(view.read_with(vcx, |v, _| v.book_in_view(book)));
+}
+
+#[test]
+fn each_switch_of_the_library_empties_the_search_field() {
+    type Switch = fn(
+        &gpui::Entity<ryn_ui::LibraryWindow>,
+        &mut VisualTestContext,
+        &common::Shared<LibraryId>,
+    );
+    let switches: [(&str, Switch); 3] = [
+        ("the user chooses it", |view, vcx, _| {
+            update(view, vcx, |v, _, cx| {
+                v.select_library(LibraryId("work".into()), cx)
+            })
+        }),
+        ("the library is deleted", |_, vcx, deleted| {
+            deleted.lock().unwrap().push(LibraryId("home".into()));
+            vcx.update(|_, cx| ryn_ui::shared::publish(ryn_ui::shared::Change::Libraries, cx));
+        }),
+        ("an import shows its library", |view, vcx, _| {
+            crate::import_over_a_sheet::import_into(view, vcx, 1)
+        }),
+    ];
+    for (name, switch) in switches {
+        let mut cx = TestAppContext::single();
+        let fake = crate::import_over_a_sheet::two_libraries();
+        let deleted = fake.deleted_libraries.clone();
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1200.);
+        update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+        vcx.simulate_input("dune");
+        settle(vcx);
+        assert_eq!(view.read_with(vcx, |v, cx| v.search_text(cx)), "dune");
+        switch(&view, vcx, &deleted);
+        settle(vcx);
+        view.read_with(vcx, |v, cx| {
+            let library = &v.state.library;
+            assert_eq!(library.current, Some(LibraryId("work".into())), "{name}");
+            assert_eq!(library.query.filter.text, None, "{name}");
+            assert_eq!(v.search_text(cx), "", "{name}");
+        });
+        update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+        press(vcx, "enter");
+        settle(vcx);
+        let opened = view.read_with(vcx, |v, _| v.state.book.selected);
+        assert_eq!(opened, None, "{name}: Return in the empty field");
+    }
 }

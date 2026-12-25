@@ -2,9 +2,9 @@ menus-larger-text = 더 큰 텍스트
 menus-larger-text-up = 크게
 menus-larger-text-down = 작게
 
-menus-bigger-text-in-books = 책 텍스트 크게
-menus-smaller-text-in-books = 책 텍스트 작게
-menus-default-text-size-in-books = 책 기본 텍스트 크기
+menus-zoom-in = 확대
+menus-zoom-out = 축소
+menus-default-size = 기본 크기
 menus-full-screen = 전체 화면
 menus-enter-the-library = 3D 서재에 들어가기
 menus-about-app = { -brand-name }에 관하여

@@ -86,6 +86,7 @@ fn fake_chapter_with(index: u32, paragraphs: usize) -> RenderChapter {
                     offset: 0,
                     footnote: Some(FOOTNOTE.into()),
                     web: None,
+                    ..LinkTarget::default()
                 }),
             ));
             end += 1;
@@ -484,6 +485,7 @@ impl ryn_api::PartialBackend for FakeBackend {
             pack: "natural".into(),
             ready: true,
             prepares_ahead: false,
+            min_words: 0,
         };
         let fable = ryn_api::VoiceOption {
             id: "natural-fable".into(),
@@ -661,6 +663,7 @@ impl ryn_api::PartialBackend for FakeBackend {
             id: "goodreads".into(),
             name: "Goodreads".into(),
             connected: false,
+            unreadable: false,
             last_synced: None,
             developer_key: ryn_api::DeveloperKeyState::Configured,
         }])

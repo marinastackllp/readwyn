@@ -442,15 +442,14 @@ pub fn claim<E: InteractiveElement>(item: E) -> E {
     item.on_any_mouse_down(|_, _, _| CLAIMED.set(true))
 }
 
-pub fn on_unclaimed_press<E: InteractiveElement>(
+/// `on_press` gets true if a control of the area took the press.
+pub fn on_press_in<E: InteractiveElement>(
     area: E,
-    on_press: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+    on_press: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> E {
     area.capture_any_mouse_down(|_, _, _| CLAIMED.set(false))
-        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-            if !CLAIMED.get() {
-                on_press(event, window, cx);
-            }
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            on_press(&CLAIMED.get(), window, cx)
         })
 }
 

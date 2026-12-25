@@ -198,6 +198,7 @@ core-health-same-volume = 系列、序號和冊次相同
 core-health-same-work = Open Library 作品 { $id }
 core-health-same-title = 書名和作者相同
 core-health-same-file = 檔案相同
+core-health-merge-comic-and-text = 漫畫和文字書籍無法合併：它們各自保留為單獨的書籍。請只合併漫畫，或只合併文字書籍。
 core-health-series-book = { $series }，第 { $number } 本
 core-health-changed-since-preview = 《{ $title }》在預覽後已變更。請重新打開檢查。
 core-health-title-needed = 書籍需要書名
@@ -210,6 +211,8 @@ core-file-unreadable = { -brand-name } 無法讀取{ $what ->
     [access] { " " }readwyn-cli 可使用的資料夾清單
     [tasks] { " " }{ -brand-name } 會繼續執行的工作清單
     [connection] 與另一台裝置連線的檔案
+    [devices] 已配對的裝置清單
+    [apps] 閱讀器應用程式清單
    *[other] 它的一個設定檔
 }。它可能是由較新版本的 { -brand-name } 寫入，也可能已損毀。{ -brand-name } 會保留它的原樣。
 core-reset-file-reads = { -brand-name } 現在可以讀取{ $what ->
@@ -217,6 +220,8 @@ core-reset-file-reads = { -brand-name } 現在可以讀取{ $what ->
     [access] { " " }readwyn-cli 可使用的資料夾清單
     [tasks] { " " }{ -brand-name } 會繼續執行的工作清單
     [connection] 與另一台裝置連線的檔案
+    [devices] 已配對的裝置清單
+    [apps] 閱讀器應用程式清單
    *[other] 這個檔案
 }，因此不會重設它。
 core-library-last = 無法刪除唯一的書庫。請先建立另一個書庫。
@@ -271,6 +276,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } 無法使用這台 Mac 的鑰匙圈。請解鎖鑰匙圈，然後再試一次。
    *[other] { -brand-name } 無法使用這台電腦的安全儲存區。請將它解鎖，然後再試一次。
 }
+core-secret-refused = macOS 未允許 { -brand-name } 讀取鑰匙圈中的金鑰或登入資訊。請允許取用，然後再試一次。
 core-secret-not-decrypted = { -brand-name } 無法解密其儲存在這台電腦上的金鑰或登入資訊。{ -brand-name } 會原樣保留已儲存的資料。
 core-this-mac = { $system ->
     [mac] 這台 Mac

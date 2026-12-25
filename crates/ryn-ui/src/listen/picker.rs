@@ -78,8 +78,12 @@ impl VoicePickerSheet {
 
     pub fn over_reader(mut self, book: PickerBook) -> Self {
         self.top = READER_TOP;
-        self.picker.set_book(book);
+        self.set_book(book);
         self
+    }
+
+    pub(crate) fn set_book(&mut self, book: PickerBook) {
+        self.picker.set_book(book);
     }
 
     pub fn language(&self) -> &str {

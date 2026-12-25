@@ -31,7 +31,7 @@ Readwyn downloads a fetched cover once and keeps it with the book. It does not l
 
 ## Which images work
 
-A JPEG, PNG, or GIF image stays as it is. A TIFF, WebP, or BMP image becomes a PNG. An SVG image becomes a PNG of its drawing.
+A JPEG, PNG, or GIF image stays as it is. A TIFF, WebP, or BMP image becomes a PNG. An SVG image becomes a PNG of its drawing. If Readwyn shows the libraries of another computer, it makes an image of more than 16 MB smaller.
 
 The library shows every cover at the shape of a book page (2:3). A cover of another shape fills that shape, and its edges are cut off.
 

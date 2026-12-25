@@ -11,6 +11,7 @@ log.workspace = true
 ryn-api.workspace = true
 ryn-text.workspace = true
 ryn-core.workspace = true
+ryn-covers.workspace = true
 ryn-device.workspace = true
 ryn-formats.workspace = true
 ryn-parse.workspace = true

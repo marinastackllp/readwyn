@@ -23,6 +23,18 @@ impl ViewState {
         }
         self.selection_target()
     }
+
+    pub fn covers_here(&self) -> Option<&FindCovers> {
+        self.find_covers.get(self.library.current.as_ref()?)
+    }
+
+    pub fn covers_here_mut(&mut self) -> Option<&mut FindCovers> {
+        self.find_covers.get_mut(self.library.current.as_ref()?)
+    }
+
+    pub fn covers_of(&mut self, library: &LibraryId) -> &mut FindCovers {
+        self.find_covers.entry(library.clone()).or_default()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,13 +75,10 @@ impl FindCovers {
         }
     }
 
-    pub fn take_over(&mut self, jobs: &[Job]) -> bool {
+    pub fn take_over(&mut self, job: &Job) -> bool {
         if self.job.is_some() {
             return false;
         }
-        let Some(job) = jobs.iter().find(|j| j.runs(JobKind::FindCovers)) else {
-            return false;
-        };
         *self = FindCovers::started(job);
         true
     }

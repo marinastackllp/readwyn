@@ -32,6 +32,7 @@ Do this once if your books are in calibre. Readwyn copies the library, and calib
 - Book IDs and identifiers, for example the ISBN and the Goodreads ID. In a library that has books, each book gets a new number, and "What comes over" says "Identifiers". The Details tab of a book says "imported from calibre" with its number in calibre.
 - Ratings and reviews, all Kobo reading data, and Goodreads shelves and dates.
 - MOBI, AZW3, and the other older formats get an EPUB 3 copy for reading.
+- A calibre book with a comic file and a file with text, for example a CBZ and an EPUB, becomes two books, so that you can open both. Each one gets the details, the cover, and the shelves. The ISBN, the Goodreads ID, the rating, the review, and the reading data go to the book with text. The numbers in the sheet and in the notices count it as one book.
 
 ## What does not come over
 

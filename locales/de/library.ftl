@@ -101,11 +101,6 @@ library-search-line = { $count ->
    *[other] { $shown } Bücher passen
 } zu „{ $query }“ in Titeln, Autoren und Reihen
 library-search-name-line = { $books } · nur diese anzeigen
-library-search-none-tab = { $line }, im Tab „{ $tab }“. { $all ->
-    [0] Auch in „Alle“ keine passenden Bücher.
-    [one] In „Alle“: 1 passendes Buch.
-   *[other] In „Alle“: { $shown } passende Bücher.
-}
 library-search-spoken = { $words }, Ergebnis { $place } von { $count }
 library-search-spoken-keys-book = { $result }. Die Pfeiltasten nach unten und oben führen durch die Ergebnisse, die Eingabetaste öffnet die Buchansicht
 library-search-spoken-keys-name = { $result }. Die Pfeiltasten nach unten und oben führen durch die Ergebnisse, die Eingabetaste zeigt nur diese Bücher
@@ -261,6 +256,15 @@ library-details-ended = Die Suche nach Details ist beendet.
 
 library-unreachable = { $name } ist nicht erreichbar.
 library-unreachable-text = Die offline verfügbaren Bücher lassen sich weiter öffnen. Dein Fortschritt und deine Markierungen gehen an { $name }, sobald die Verbindung wieder besteht. { -brand-name } versucht es alle 30 Sekunden erneut.
+library-connection-unread = { -brand-name } kann deine Bibliotheken nicht öffnen
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } ändert bis dahin nichts. Du kannst auch die Bibliotheken auf diesem Mac verwenden.
+   *[other] { -brand-name } ändert bis dahin nichts. Du kannst auch die Bibliotheken auf diesem Computer verwenden.
+}
+library-connection-unread-here = { $system ->
+    [mac] Bibliotheken auf diesem Mac verwenden
+   *[other] Bibliotheken auf diesem Computer verwenden
+}
 library-sync-needs = Synchronisierung braucht { $name }
 library-sending-to = Wird an { $name } gesendet
 library-sending = { $sent } von { $count ->

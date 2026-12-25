@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::fault::Fault;
 use ryn_api::{AddedFont, ApiError, ApiResult, ErrorKind, FontAdd, StoredFonts};
-use ryn_formats::font::{FontFace, MAX_FONT_FILE, read_faces, reserved_family};
+use ryn_formats::font::{FontFace, MAX_FONT_FILE, read_faces, reserved_family, system_family};
 use ryn_host::config::{Paths, make_folder, replace_file};
 
 const EXTENSION: &str = "font";
@@ -147,6 +147,7 @@ pub fn add(paths: &Paths, file: &Path) -> ApiResult<FontAdd> {
         },
         other_faces,
         new_files,
+        system_family: faces.iter().find_map(system_family),
     })
 }
 

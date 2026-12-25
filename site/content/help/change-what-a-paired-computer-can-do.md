@@ -16,11 +16,21 @@ Each paired computer has a level: "Guest", "Read", or "Admin". Change it on the 
 
 ## What each level can do
 
-- "Guest": reads every book privately. Nothing is saved: no progress, no highlights, no ratings. The page of a book has "Read privately" and no status, no "Edit details", and no "…" menu.
+- "Guest": reads every book privately. Nothing is saved: no progress, no highlights, no ratings. The page of a book has "Read privately" and no status, no "Edit details", and no "…" menu. It does not see your reading, unless you turn that on.
 - "Read": also keeps progress, highlights, notes and My Words, keeps books offline, and syncs an e-reader.
 - "Admin": everything, also adding and removing books, editing details, libraries and the settings of the server. It can delete books and libraries for every device: give it only to a computer that you own.
 
 The other computer gets the new level the next time it checks the connection, within about half a minute.
+
+## Choose what guests see of your reading
+
+At first, a computer with the level "Guest" sees no status, no progress, and no rating of your books. Under "Pair a device…", "Guests can see" has three switches. They are for every computer with this level:
+
+- "Status": for example "Reading" or "Read", with the tabs and the filter of the library.
+- "Progress and last read": how far you are in each book, your bookmarks, and when you last read it.
+- "Rating": your stars.
+
+Your reviews, your highlights, the dates of your reads, and your reading time stay hidden from guests, whatever you choose.
 
 ## What a removal does
 

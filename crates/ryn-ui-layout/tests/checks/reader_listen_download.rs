@@ -195,3 +195,57 @@ fn the_picker_shows_the_voices_of_a_book_whose_language_no_library_has() {
     assert!(find_node(vcx, Role::RadioButton, "Siwis, France").is_some());
     assert!(find_node(vcx, Role::Button, "Stop").is_some());
 }
+
+#[test]
+fn the_picker_over_the_reader_names_the_voice_that_reads_the_book_now() {
+    let mut fake = middlemarch();
+    fake.facets.languages = vec![value("en", 1)];
+    let heart = natural_voice("natural-heart", "Heart", "American");
+    let emma = natural_voice("natural-emma", "Emma", "British");
+    let language = SpeakLanguage {
+        language: "en".into(),
+        voice: Some(heart.clone()),
+        chosen: false,
+        voices: vec![heart.clone(), emma.clone()],
+        offer: None,
+    };
+    fake.speak_languages = [("en".to_owned(), language)].into();
+    let playing = ListenState {
+        status: ListenStatus::Playing,
+        end: 10,
+        ..ListenState::default()
+    };
+    *fake.listening.lock().unwrap() = Some(ListenState {
+        narration: true,
+        ..playing.clone()
+    });
+    let listening = fake.listening.clone();
+    let chapter = chapter(PROSE, 2, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 0);
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
+    rest(vcx);
+    update_reader(&view, vcx, |r, _, cx| r.open_voice_picker(cx));
+    rest(vcx);
+    let note =
+        |vcx: &mut VisualTestContext| description_of(&tree(vcx), Role::Dialog, "English voices");
+    let narrated = note(vcx);
+    assert!(
+        narrated.contains("“Middlemarch” plays its own narration."),
+        "{narrated}"
+    );
+    let mut read_by = |voice: &VoiceOption| {
+        *listening.lock().unwrap() = Some(ListenState {
+            voice: Some(voice.clone()),
+            ..playing.clone()
+        });
+        rest(vcx);
+        note(vcx)
+    };
+    let other = read_by(&emma);
+    assert!(other.contains("Emma reads “Middlemarch” now."), "{other}");
+    let checked = read_by(&heart);
+    assert!(!checked.contains("“Middlemarch”"), "{checked}");
+}

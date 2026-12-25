@@ -269,7 +269,7 @@ pub fn panel(book: &Library3dBook, section: Genre, level: Level) -> Panel {
     let reading = level.can_save();
     let mut progress = None;
     let mut progress_row = None;
-    if reading && let Some(status) = book.status {
+    if let Some(status) = book.status {
         progress_row = Some(rows.len());
         rows.push((
             text!("library3d-row-status"),
@@ -407,7 +407,8 @@ pub fn entered_with_question(tier: Tier, books: usize) -> String {
         "library3d-entered-question",
         tier = tier.label(),
         books = book_count(books),
-        question = text!("library3d-materials-ask")
+        question = text!("library3d-materials-ask"),
+        answer = ryn_text::quoted(text!("library3d-materials-not-now"))
     )
 }
 

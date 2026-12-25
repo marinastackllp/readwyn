@@ -56,6 +56,7 @@ fn month_stats() -> ReadingStats {
         average_rating: None,
         rated_books: 0,
         review_years: Vec::new(),
+        finished_libraries: Vec::new(),
     }
 }
 

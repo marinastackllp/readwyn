@@ -601,6 +601,16 @@ pub fn service_step(service: &ServiceInfo, connecting: Option<&str>) -> ServiceS
     }
 }
 
+pub fn unreadable_service_line(service: &ServiceInfo) -> Option<&'static str> {
+    if !service.unreadable {
+        None
+    } else if service.developer_key.is_missing() {
+        Some(ryn_text::text!("settings-libraries-key-unreadable"))
+    } else {
+        Some(ryn_text::text!("settings-libraries-sign-in-unreadable"))
+    }
+}
+
 pub use ryn_api::library_name_free;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -644,8 +654,8 @@ pub enum Confirm {
     DeleteLibrary {
         id: LibraryId,
         name: String,
-        books: u32,
-        size: u64,
+        /// None: the library did not answer, so it can hold books.
+        stats: Option<LibraryStats>,
     },
     RemoveScriptFont {
         script: ryn_api::Script,
@@ -726,19 +736,19 @@ pub fn confirm_text(
             ryn_text::text!("settings-state-materials-leave", size = size_label(*size)),
             ryn_text::text!("settings-state-remove"),
         ),
-        Confirm::DeleteLibrary {
-            name, books, size, ..
-        } => (
+        Confirm::DeleteLibrary { name, stats, .. } => (
             ryn_text::text!("settings-state-delete-library-title", name = name.as_str()),
-            if *books == 0 {
-                ryn_text::text!("settings-state-delete-empty-library").to_owned()
-            } else {
-                ryn_text::text!(
+            match stats {
+                None => ryn_text::text!("settings-state-delete-unread-library").to_owned(),
+                Some(stats) if stats.books == 0 => {
+                    ryn_text::text!("settings-state-delete-empty-library").to_owned()
+                }
+                Some(stats) => ryn_text::text!(
                     "settings-state-delete-library-books",
-                    count = u64::from(*books),
-                    books = books_text(u64::from(*books)),
-                    size = size_label(*size)
-                )
+                    count = u64::from(stats.books),
+                    books = books_text(u64::from(stats.books)),
+                    size = size_label(stats.size_bytes)
+                ),
             },
             ryn_text::text!("settings-state-delete-library"),
         ),
@@ -760,6 +770,14 @@ pub fn confirm_text(
                 ryn_api::DamagedFile::FolderAccess => (
                     ryn_text::text!("settings-state-reset-folder-access-title"),
                     ryn_text::text!("settings-state-reset-folder-access"),
+                ),
+                ryn_api::DamagedFile::PairedDevices => (
+                    ryn_text::text!("settings-state-reset-paired-devices-title"),
+                    ryn_text::text!("settings-state-reset-paired-devices"),
+                ),
+                ryn_api::DamagedFile::ReaderApps => (
+                    ryn_text::text!("settings-state-reset-reader-apps-title"),
+                    ryn_text::text!("settings-state-reset-reader-apps"),
                 ),
             };
             (
@@ -958,8 +976,13 @@ impl Confirmed {
                 Reload::shared(SettingsList::Libraries, SharedChange::Libraries)
             }
             Confirmed::FileReset(
-                ryn_api::DamagedFile::ServerSettings | ryn_api::DamagedFile::ServerKey,
+                ryn_api::DamagedFile::ServerSettings
+                | ryn_api::DamagedFile::ServerKey
+                | ryn_api::DamagedFile::PairedDevices,
             ) => Reload::shared(SettingsList::Devices, SharedChange::Server),
+            Confirmed::FileReset(ryn_api::DamagedFile::ReaderApps) => {
+                Reload::only(SettingsList::ReaderApps)
+            }
             Confirmed::FileReset(ryn_api::DamagedFile::FolderAccess) => {
                 Reload::only(SettingsList::Libraries)
             }
@@ -1337,12 +1360,10 @@ impl SettingsState {
             return None;
         }
         let info = self.libraries.iter().find(|l| &l.id == library)?;
-        let stats = self.stats.get(library).cloned().unwrap_or_default();
         Some(Confirm::DeleteLibrary {
             id: info.id.clone(),
             name: info.name.clone(),
-            books: stats.books,
-            size: stats.size_bytes,
+            stats: self.stats.get(library).cloned(),
         })
     }
 

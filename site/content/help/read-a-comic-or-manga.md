@@ -12,8 +12,8 @@ Readwyn keeps comics, manga, and graphic novels in your library with your books.
 1. Open the page of the comic and click "Read" (or "Continue reading").
 2. To turn the pages, press ← and →, Space, Page Down, or Page Up, or click the round buttons at the sides. To jump far, click or drag on the bar at the bottom.
 3. Click "Fit page" in the top bar to see the whole page, or "Fit width" to make the page as wide as the window. In "Fit width", scroll down to see the rest of the page.
-4. Press ⌘+ or ⌘− on a Mac, Ctrl+= or Ctrl+− on Windows and Linux, to zoom in or out. You can also hold ⌘ (Ctrl on Windows and Linux) and turn the scroll wheel: up zooms in, down zooms out.
-5. To go back to the fit, click the zoom button in the top bar, for example "150%", or press ⌘0 on a Mac, Ctrl+0 on Windows and Linux.
+4. Press ⌘+ or ⌘− on a Mac, Ctrl+= or Ctrl+− on Windows and Linux, to zoom in or out. On a Mac, View › Zoom In and View › Zoom Out do the same. You can also hold ⌘ (Ctrl on Windows and Linux) and turn the scroll wheel: up zooms in, down zooms out.
+5. To go back to the fit, click the zoom button in the top bar, for example "150%", or press ⌘0 on a Mac (View › Default Size), Ctrl+0 on Windows and Linux.
 6. To leave the comic, click the back button with its title at the top left, or press Esc.
 
 {{<plate screen="comic-book" alt="The page of a comic with Continue reading, its 24 pages, and 46% read." caption="A comic has Read, like a book, and an exact page count." system="help" w={1280} h={800} />}}

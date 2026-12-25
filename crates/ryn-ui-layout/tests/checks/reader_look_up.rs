@@ -515,3 +515,50 @@ fn a_hold_on_a_word_looks_up_nothing_after_the_page_turns_under_the_pointer() {
         }
     }
 }
+
+#[test]
+fn a_right_click_in_japanese_acts_on_the_word_of_the_dictionary_or_on_one_character() {
+    let entry = Entry {
+        headword: "天気".into(),
+        source: "Dictionary".into(),
+        ..Entry::default()
+    };
+    let reading = |text: &str, start: u32, entry: Option<Entry>| Reading {
+        text: text.into(),
+        start,
+        end: start + text.chars().count() as u32,
+        entry,
+        saved: false,
+    };
+    let replies = [
+        (Some(reading("天気", 3, Some(entry))), None, "天気"),
+        (Some(reading("今日は天気がいいです", 0, None)), None, "天"),
+        (None, None, "天"),
+        (None, Some(2..6), "は天気が"),
+    ];
+    for (found, selected, acted) in replies {
+        let mut cx = TestAppContext::single();
+        let chapter = chapter("今日は天気がいいです。明日は雨です。", 3, vec![]);
+        let book = reader_book("天気", &chapter, 1);
+        let mut backend = two_books();
+        backend.lookup = found.map(|reading| Lookup {
+            source: "Dictionary".into(),
+            sources: vec!["Dictionary".into()],
+            readings: vec![reading],
+        });
+        let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
+        rest(vcx);
+        update_reader(&view, vcx, |r, _, cx| {
+            r.model.marks.selection = selected;
+            r.open_word_menu_at(3, (300., 300.), cx)
+        });
+        settle(vcx);
+        let (text, marked) = read_reader(&view, vcx, |r| {
+            assert!(r.popovers.word_menu.is_some(), "the menu opens: {acted}");
+            (r.acted_text(), r.model.marks.selection.clone())
+        });
+        assert_eq!(text.as_deref(), Some(acted));
+        let marked = marked.map(|range| range.end - range.start);
+        assert_eq!(marked, Some(acted.chars().count() as u32), "{acted}");
+    }
+}

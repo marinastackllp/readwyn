@@ -62,6 +62,7 @@ fn view_with_goodreads() -> ViewState {
         id: "goodreads".to_owned(),
         name: "Goodreads".to_owned(),
         connected: true,
+        unreadable: false,
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Configured,
     }];

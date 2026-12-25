@@ -13,7 +13,7 @@ use ryn_formats::comic::ComicScan;
 use ryn_host::jobs::{OnCaller, run_on_caller, spawn};
 use ryn_host::library_file::{remove_import_mark, write_library_file};
 use ryn_host::store::{StoreLock, lock_store, store_error};
-use ryn_importer::{CalibreLibrary, ImportError, ScannedBook};
+use ryn_importer::{CalibreLibrary, ImportError, ImportedBook, ScannedBook, append_book};
 use ryn_match::duplicates::{self, Facts, Keys, MatchIndex};
 use ryn_parse::clean::clean_value;
 use ryn_store::{BlobStore, Event, Store};
@@ -185,22 +185,15 @@ fn run_import(
             Ok(events) => events,
             Err(e) => return slot.finish(JobState::Failed, Some(ApiError::from(e).message)),
         };
-        let originals: Vec<(Format, ryn_store::BlobRef)> = events
-            .iter()
-            .filter_map(|event| match event {
-                Event::FormatAdded { format, blob, .. } => Some((*format, blob.clone())),
-                _ => None,
-            })
-            .collect();
-        let appended =
-            lock_store(store).and_then(|mut store| store.append(events).map_err(store_error));
-        if let Err(e) = appended {
-            return slot.finish(JobState::Failed, Some(e.message));
-        }
-        if let Err(e) = keep_file_spine(store, id, &originals, hooks) {
-            return slot.finish(JobState::Failed, Some(e.message));
-        }
-        if let Err(e) = convert_book(slot, store, id, &originals, comics, &mut warnings, hooks) {
+        let finished = lock_store(store)
+            .and_then(|mut store| append_book(&mut store, id, events).map_err(store_error))
+            .and_then(|books| {
+                books.iter().try_for_each(|ImportedBook { id, originals }| {
+                    keep_file_spine(store, *id, originals, hooks)?;
+                    convert_book(slot, store, *id, originals, comics, &mut warnings, hooks)
+                })
+            });
+        if let Err(e) = finished {
             return slot.finish(JobState::Failed, Some(e.message));
         }
         estimated_done += estimate(book);

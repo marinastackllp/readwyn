@@ -423,6 +423,7 @@ pub fn natural_voice(id: &str, name: &str, accent: &str) -> VoiceOption {
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 
@@ -487,6 +488,7 @@ pub fn october() -> ReadingStats {
         average_rating: Some(4.5),
         rated_books: 1,
         review_years: vec![2025],
+        finished_libraries: Vec::new(),
     }
 }
 
@@ -894,6 +896,7 @@ pub fn waiting_for_code(state: LinkState) -> Connection {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     }
 }
 

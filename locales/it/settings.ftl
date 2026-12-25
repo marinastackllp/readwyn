@@ -104,6 +104,8 @@ settings-libraries-finish-connecting = Completa il collegamento
 settings-libraries-not-connected = Non collegato
 settings-libraries-connect = Collega…
 settings-libraries-needs-developer-key = Serve una chiave sviluppatore
+settings-libraries-sign-in-unreadable = { -brand-name } non riesce a leggere l’accesso salvato. Collega di nuovo l’account.
+settings-libraries-key-unreadable = { -brand-name } non riesce a leggere la chiave sviluppatore salvata. Aggiungi di nuovo la chiave.
 settings-libraries-add-key = Aggiungi chiave…
 settings-libraries-developer-key = Chiave sviluppatore…
 
@@ -304,6 +306,11 @@ settings-devices-deny = Rifiuta
 settings-devices-allow = Consenti
 settings-devices-no-device-paired-yet = Ancora nessun dispositivo abbinato.
 settings-devices-pair-a-device = Abbina un dispositivo…
+settings-devices-guests-can-see = Gli ospiti possono vedere
+settings-devices-guests-status = Stato
+settings-devices-guests-progress = Avanzamento e ultima lettura
+settings-devices-guests-rating = Valutazione
+settings-devices-guests-note = Per ogni dispositivo con l’accesso Ospite. Le tue recensioni, le evidenziazioni e il tempo di lettura restano nascosti.
 settings-devices-remove = Rimuovi…
 settings-devices-copy = Copia
 settings-devices-mac-listens-itself-only-choose = { $system ->
@@ -457,6 +464,7 @@ settings-state-remove-all = Rimuovi tutti
 settings-state-remove-materials-3d-library = Vuoi rimuovere i materiali della biblioteca 3D?
 settings-state-delete-library = Elimina biblioteca
 settings-state-delete-empty-library = Non contiene libri. Questa azione non può essere annullata.
+settings-state-delete-unread-library = { -brand-name } non riesce a leggere questa biblioteca. Potrebbe contenere libri, che verranno eliminati definitivamente su ogni dispositivo. Questa azione non può essere annullata.
 settings-state-delete-only-library = Impossibile eliminare l’unica biblioteca. Prima crea un’altra biblioteca.
 settings-state-delete-wait-for-job = Attendi la fine dell’operazione di questa biblioteca.
 settings-state-this-mac = { $system ->
@@ -616,6 +624,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } crea una nuova chiave per questo Mac. Poi ogni dispositivo abbinato rifiuta questo Mac: su ognuno, scegli Dimentica e abbinalo di nuovo. Le app di lettura restano. { -brand-name } conserva la vecchia chiave con un nuovo nome.
    *[other] { -brand-name } crea una nuova chiave per questo computer. Poi ogni dispositivo abbinato rifiuta questo computer: su ognuno, scegli Dimentica e abbinalo di nuovo. Le app di lettura restano. { -brand-name } conserva la vecchia chiave con un nuovo nome.
 }
+settings-state-reset-paired-devices-title = Vuoi reimpostare l’elenco dei dispositivi abbinati?
+settings-state-reset-paired-devices = { -brand-name } dimentica i dispositivi abbinati: abbinali di nuovo uno per uno. Le impostazioni del server e le app di lettura restano. { -brand-name } conserva il vecchio file con un nuovo nome nella stessa cartella.
+settings-state-reset-reader-apps-title = Vuoi reimpostare l’elenco delle app di lettura?
+settings-state-reset-reader-apps = { -brand-name } dimentica le app di lettura: aggiungile di nuovo una per una e usa in ogni app il nuovo nome utente e la nuova password. I dispositivi abbinati restano. { -brand-name } conserva il vecchio file con un nuovo nome nella stessa cartella.
 settings-state-reset-folder-access-title = Vuoi reimpostare l’accesso alle tue cartelle?
 settings-state-reset-folder-access = { -brand-name } dimentica le cartelle, le biblioteche di calibre e gli e-⁠reader che hai consentito. Selezionali di nuovo uno per uno quando { -brand-name } li chiede. { -brand-name } conserva il vecchio file con un nuovo nome nella stessa cartella.
 settings-state-delete-library-title = Vuoi eliminare “{ $name }”?

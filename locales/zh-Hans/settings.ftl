@@ -104,6 +104,8 @@ settings-libraries-finish-connecting = 完成连接
 settings-libraries-not-connected = 未连接
 settings-libraries-connect = 连接…
 settings-libraries-needs-developer-key = 需要开发者密钥
+settings-libraries-sign-in-unreadable = { -brand-name } 无法读取已存储的登录信息。请重新连接。
+settings-libraries-key-unreadable = { -brand-name } 无法读取已存储的开发者密钥。请重新添加密钥。
 settings-libraries-add-key = 添加密钥…
 settings-libraries-developer-key = 开发者密钥…
 
@@ -302,6 +304,11 @@ settings-devices-deny = 拒绝
 settings-devices-allow = 允许
 settings-devices-no-device-paired-yet = 还没有配对任何设备。
 settings-devices-pair-a-device = 配对设备…
+settings-devices-guests-can-see = 访客可以看到
+settings-devices-guests-status = 状态
+settings-devices-guests-progress = 进度和上次阅读
+settings-devices-guests-rating = 评分
+settings-devices-guests-note = 适用于每台拥有访客访问权限的设备。你的书评、高亮和阅读时长始终隐藏。
 settings-devices-remove = 移除…
 settings-devices-copy = 复制
 settings-devices-mac-listens-itself-only-choose = { $system ->
@@ -455,6 +462,7 @@ settings-state-remove-all = 全部移除
 settings-state-remove-materials-3d-library = 要移除 3D 书库的材质吗？
 settings-state-delete-library = 删除书库
 settings-state-delete-empty-library = 它没有图书。此操作无法撤销。
+settings-state-delete-unread-library = { -brand-name } 无法读取此书库。其中可能有图书，这些图书将在所有设备上被永久删除。此操作无法撤销。
 settings-state-delete-only-library = 无法删除唯一的书库。请先创建另一个书库。
 settings-state-delete-wait-for-job = 请等待此书库的任务结束。
 settings-state-this-mac = { $system ->
@@ -612,6 +620,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } 会为这台 Mac 创建新密钥。之后，每台已配对的设备都会拒绝这台 Mac：请在每台设备上选择“忘记”，然后重新配对。阅读器应用会保留。{ -brand-name } 会以新名称保留旧密钥。
    *[other] { -brand-name } 会为这台电脑创建新密钥。之后，每台已配对的设备都会拒绝这台电脑：请在每台设备上选择“忘记”，然后重新配对。阅读器应用会保留。{ -brand-name } 会以新名称保留旧密钥。
 }
+settings-state-reset-paired-devices-title = 要重置已配对的设备列表吗？
+settings-state-reset-paired-devices = { -brand-name } 会忘记已配对的设备：请重新配对每台设备。服务器的设置和阅读器应用会保留。{ -brand-name } 会以新名称将旧文件保留在同一文件夹中。
+settings-state-reset-reader-apps-title = 要重置阅读器应用列表吗？
+settings-state-reset-reader-apps = { -brand-name } 会忘记阅读器应用：请重新添加每个应用，并在应用中使用新的用户名和密码。已配对的设备会保留。{ -brand-name } 会以新名称将旧文件保留在同一文件夹中。
 settings-state-reset-folder-access-title = 要重置文件夹访问权限吗？
 settings-state-reset-folder-access = { -brand-name } 会忘记你允许的文件夹、calibre 书库和电子阅读器。{ -brand-name } 请求时，请重新选择每一项。{ -brand-name } 会以新名称将旧文件保留在同一文件夹中。
 settings-state-delete-library-title = 要删除“{ $name }”吗？

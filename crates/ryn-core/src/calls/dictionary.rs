@@ -132,7 +132,7 @@ impl DictionaryCalls for Core {
     }
 
     fn stop_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
-        self.listening.stop_audiobook_of(library, book);
+        self.listening.stop_audiobook_of(self, library, book);
         Ok(())
     }
 

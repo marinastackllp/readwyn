@@ -8,8 +8,8 @@ pub const SIGN_LINES: usize = 3;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     pub genre: Genre,
-    pub first: String,
-    pub last: String,
+    /// The first and the last surname. `None`: no book of the run has an author.
+    pub surnames: Option<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +73,10 @@ fn initial(name: &str, two: bool) -> String {
     out
 }
 
+fn surnames_in(run: Option<&Run>, genre: Genre) -> Option<&(String, String)> {
+    run.filter(|r| r.genre == genre)?.surnames.as_ref()
+}
+
 pub fn run_labels(places: &[Place]) -> Vec<Vec<RunLabel>> {
     let spans = |genre: Genre| {
         places
@@ -90,27 +94,18 @@ pub fn run_labels(places: &[Place]) -> Vec<Vec<RunLabel>> {
                 .runs
                 .iter()
                 .map(|run| {
-                    if spans(run.genre) < 2 {
-                        return RunLabel {
-                            genre: run.genre,
-                            range: None,
-                        };
-                    }
-                    let two_first = prev.is_some_and(|p| {
-                        p.genre == run.genre
-                            && initial(&p.last, false) == initial(&run.first, false)
-                    });
-                    let two_last = next.is_some_and(|n| {
-                        n.genre == run.genre
-                            && initial(&n.first, false) == initial(&run.last, false)
-                    });
+                    let range = run.surnames.as_ref().filter(|_| spans(run.genre) >= 2).map(
+                        |(first, last)| {
+                            let two_first = surnames_in(prev, run.genre)
+                                .is_some_and(|(_, p)| initial(p, false) == initial(first, false));
+                            let two_last = surnames_in(next, run.genre)
+                                .is_some_and(|(n, _)| initial(n, false) == initial(last, false));
+                            format!("{}–{}", initial(first, two_first), initial(last, two_last))
+                        },
+                    );
                     RunLabel {
                         genre: run.genre,
-                        range: Some(format!(
-                            "{}–{}",
-                            initial(&run.first, two_first),
-                            initial(&run.last, two_last)
-                        )),
+                        range,
                     }
                 })
                 .collect()

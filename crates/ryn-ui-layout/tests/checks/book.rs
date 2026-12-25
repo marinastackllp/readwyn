@@ -384,6 +384,7 @@ fn the_language_row_names_the_downloaded_voice_of_the_book() {
         pack: "natural".into(),
         ready: false,
         prepares_ahead: false,
+        min_words: 0,
     };
     let english = SpeakLanguage {
         language: "en".into(),
@@ -470,6 +471,7 @@ fn a_guest_sees_the_section_without_change() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     let (view, vcx) = book_screen(&mut cx, fake, BookTab::Details, 1280., 800.);
     view.read_with(vcx, |v, _| assert_eq!(v.state.level(), Level::Guest));
@@ -971,6 +973,7 @@ fn another_mac() -> Connection {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     }
 }
 
@@ -2319,4 +2322,48 @@ fn a_progress_that_is_not_set_stays_while_the_book_loads_again() {
         Some("70"),
         "a new visit of the page"
     );
+}
+
+#[test]
+fn a_guest_sees_the_values_that_the_host_shows_and_changes_none() {
+    let shown = |sees: GuestSees| {
+        let mut cx = TestAppContext::single();
+        let mut read = row(1, "Middlemarch", &["George Eliot"]);
+        read.status = Some(ReadingStatus::CurrentlyReading);
+        read.percent_read = Some(22.);
+        read.rating = Some(16);
+        let mut fake = Fake::new(vec![detail(read)]);
+        fake.connection = Connection {
+            target: Target::AnotherMac {
+                address: "192.168.1.20:7461".into(),
+            },
+            level: Some(Level::Guest),
+            guest_sees: sees,
+            ..Connection::this_mac("Sid’s iMac")
+        };
+        let (_view, vcx) = book_screen(&mut cx, fake, BookTab::Overview, 1280., 800.);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        settle(vcx);
+        let well = vcx.debug_bounds("book-well").is_some();
+        let nodes = tree(vcx);
+        let buttons = with_role(&nodes, Role::Button);
+        assert!(
+            !buttons.iter().any(|(_, name)| name.contains("22%")),
+            "{buttons:?}"
+        );
+        let said: Vec<&str> = ["Reading status", "22% read", "4 of 5 stars"]
+            .into_iter()
+            .filter(|text| nodes.values().any(|n| name(&nodes, n) == *text))
+            .collect();
+        (well, said)
+    };
+    let none = GuestSees::default();
+    assert_eq!(shown(none), (false, vec![]));
+    let rating = GuestSees {
+        rating: true,
+        ..none
+    };
+    assert_eq!(shown(rating), (true, vec!["4 of 5 stars"]));
+    let all = vec!["Reading status", "22% read", "4 of 5 stars"];
+    assert_eq!(shown(GuestSees::ALL), (true, all));
 }

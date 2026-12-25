@@ -6,14 +6,15 @@ use std::path::PathBuf;
 
 use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan, ReadingData};
 use ryn_api::{
-    ApiError, ApiResult, BookDetail, BookId, Bookmark, FileInfo, Format, ReadOutcome, ReadRecord,
-    ReadingStatus, Timestamp,
+    ApiError, ApiResult, BookDetail, BookId, BookKind, Bookmark, FileInfo, Format, ReadOutcome,
+    ReadRecord, ReadingStatus, Timestamp,
 };
 use ryn_formats::{BookText, FormatError};
 use ryn_store::{DeviceTime, Event, ReadingState, StatsSession, Store, StoredFormat};
 
 use ryn_host::Host;
 use ryn_host::store::reading_state;
+use ryn_text::text;
 
 use crate::store_error;
 
@@ -56,6 +57,17 @@ fn parts(
         .iter()
         .map(|b| part(host, store, *b))
         .collect::<ApiResult<Vec<_>>>()?;
+    let formats: Vec<&[Format]> = std::iter::once(&kept)
+        .chain(&others)
+        .map(|p| p.detail.row.formats.as_slice())
+        .collect();
+    let mixed = |(i, one): (usize, &&[Format])| {
+        let mut rest = formats[i + 1..].iter();
+        rest.any(|other| BookKind::mix(one, other))
+    };
+    if formats.iter().enumerate().any(mixed) {
+        return Err(ApiError::invalid(text!("core-health-merge-comic-and-text")));
+    }
     Ok((kept, others))
 }
 

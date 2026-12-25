@@ -209,6 +209,11 @@ reader-highlights-none = Ancora nessuna evidenziazione
 reader-highlights-empty-line = Seleziona delle parole nella pagina, poi scegli un colore.
 reader-highlights-empty-private = La lettura privata non crea evidenziazioni.
 reader-highlights-none-spoken = Ancora nessuna evidenziazione. { $line }
+reader-highlights-not-in-copy = { $count ->
+    [one] Questa copia non contiene la tua evidenziazione
+    [many] Questa copia non contiene i tuoi { $count } di evidenziazioni
+   *[other] Questa copia non contiene le tue { $count } evidenziazioni
+}
 reader-highlights-not-loaded = Impossibile caricare le evidenziazioni
 reader-highlights-not-loaded-spoken = Impossibile caricare le evidenziazioni. { $reason }
 reader-highlights-try-again = Riprova

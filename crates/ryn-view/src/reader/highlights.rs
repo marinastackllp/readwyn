@@ -222,6 +222,68 @@ impl ReaderModel {
         }
     }
 
+    pub(super) fn follow_cards(&mut self, index: u32, mut chapter: RenderChapter) -> RenderChapter {
+        let Some(before) = self.pages.chapters.get(&index).cloned() else {
+            return chapter;
+        };
+        for old in &before.highlights {
+            let gone = self.marks.gone.iter().any(|(_, id)| *id == old.id);
+            let kept = gone && self.keeps_text(&old.id);
+            let card = self.marks.popover.as_mut().filter(|p| p.id == old.id);
+            if let Some(new) = chapter.highlights.iter().find(|h| h.id == old.id) {
+                self.marks.gone.retain(|(_, id)| *id != old.id);
+                let Some(card) = card else {
+                    continue;
+                };
+                if new.color != old.color && card.color == old.color {
+                    card.color = new.color;
+                }
+                if new.note != old.note && !card.editing {
+                    card.note.clone_from(&new.note);
+                }
+            } else if card.is_some() || kept {
+                if !gone {
+                    self.marks.gone.push((index, old.id.clone()));
+                }
+                chapter.highlights.push(old.clone());
+            }
+        }
+        chapter
+    }
+
+    pub fn take_closed_gone(&mut self) -> Vec<u32> {
+        if self.marks.gone.is_empty() {
+            return Vec::new();
+        }
+        let gone = std::mem::take(&mut self.marks.gone);
+        let open = self.marks.popover.as_ref().map(|p| p.id.clone());
+        let (kept, closed): (Vec<_>, Vec<_>) = gone
+            .into_iter()
+            .partition(|(_, id)| open.as_ref() == Some(id) || self.keeps_text(id));
+        self.marks.gone = kept;
+        closed.into_iter().map(|(chapter, _)| chapter).collect()
+    }
+
+    pub fn drop_gone(&mut self, id: &str) -> bool {
+        let gone = self.marks.gone.iter().any(|(_, gone)| gone == id);
+        if gone {
+            self.forget_unsaved_note(id);
+        }
+        gone
+    }
+
+    pub fn show_stored_note(&mut self) {
+        let Some(id) = self.marks.popover.as_ref().map(|p| p.id.clone()) else {
+            return;
+        };
+        let placed = self
+            .chapter_of_highlight(&id)
+            .and_then(|chapter| self.pages.placed_highlight(chapter, &id));
+        if let (Some(placed), Some(card)) = (placed, &mut self.marks.popover) {
+            card.note.clone_from(&placed.note);
+        }
+    }
+
     pub fn await_highlight(&mut self, chapter: u32, id: String) {
         if !self.pages.chapters.contains_key(&chapter) {
             self.place.awaited_highlight = Some((chapter, id));
@@ -438,6 +500,7 @@ impl ReaderMarks {
     pub fn show_new_highlight(&mut self, made: Annotation, edit: bool) -> NewHighlightApplied {
         self.selection = None;
         self.both_texts = None;
+        self.kept_text = None;
         self.made_for_note = edit.then(|| made.id.clone());
         self.popover = Some(HighlightPopover {
             id: made.id,
@@ -476,10 +539,11 @@ impl ReaderMarks {
 
     pub fn take_typed_note(&mut self, typed: &str) -> Option<NoteEdit> {
         let popover = self.popover.as_ref()?;
+        let differs = |text: &Option<String>| text.as_ref().is_some_and(|text| text != typed);
         let changed = popover.editing
             && !typed.trim().is_empty()
             && self.both_texts.as_deref() != Some(typed)
-            && popover.note.as_deref().unwrap_or_default() != typed;
+            && (popover.note.as_deref().unwrap_or_default() != typed || differs(&self.kept_text));
         if !changed {
             return None;
         }

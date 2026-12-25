@@ -24,7 +24,7 @@ pub(crate) struct NoteEditor {
     /// The stored note can change below an open editor, so this text says if the user changed
     /// something. `None`: the editor opened with a typed text that was not stored.
     pub(crate) opened: Option<OpenedNote>,
-    saved: bool,
+    pub(crate) saved: bool,
 }
 
 pub(crate) struct OpenedNote {
@@ -368,11 +368,8 @@ impl LibraryWindow {
         let Some(editor) = &mut item.editing else {
             return;
         };
-        let Some(edit) = self
-            .state
-            .book
-            .note_edit(index, editor.input.read(cx).text())
-        else {
+        let text = editor.input.read(cx).text();
+        let Some(edit) = self.state.book.note_edit(index, text.clone()) else {
             return;
         };
         editor.saved = true;
@@ -395,6 +392,8 @@ impl LibraryWindow {
                     .book
                     .dialog_index_of(&id)
                     .and_then(|index| view.annotations.as_mut()?.items.get_mut(index))
+                    && let Some(editor) = &item.editing
+                    && editor.input.read(cx).text() == text
                 {
                     item.editing = None;
                     window.focus(&item.row);

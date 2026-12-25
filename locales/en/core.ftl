@@ -293,6 +293,9 @@ core-health-same-volume = Same series, number, and volume
 core-health-same-work = Open Library work { $id }
 core-health-same-title = Same title and author
 core-health-same-file = Same file
+# The refusal of a merge, in the sheet "Combine copies" and in the command line. A book with text
+# is an EPUB, a MOBI, or a PDF: its pages are no pictures.
+core-health-merge-comic-and-text = A comic and a book with text can’t be combined: each one stays a book of its own. Combine only comics, or only books with text.
 # The series of a book in the preview of a fix: "The Expanse, book 3".
 core-health-series-book = { $series }, book { $number }
 core-health-changed-since-preview = “{ $title }” changed since the preview. Open the check again.
@@ -321,6 +324,8 @@ core-file-unreadable = { -brand-name } can’t read { $what ->
     [access] the list of the folders that readwyn-cli can use
     [tasks] the list of the tasks that { -brand-name } continues
     [connection] the file of the connection to the other device
+    [devices] the list of the paired devices
+    [apps] the list of the reader apps
    *[other] a file of its settings
 }. A newer version of { -brand-name } may have written it, or it is damaged. { -brand-name } keeps it as it is.
 # The error of "Reset" of a file that the app can read again (another process changed it, or
@@ -330,6 +335,8 @@ core-reset-file-reads = { -brand-name } can read { $what ->
     [access] the list of the folders that readwyn-cli can use
     [tasks] the list of the tasks that { -brand-name } continues
     [connection] the file of the connection to the other device
+    [devices] the list of the paired devices
+    [apps] the list of the reader apps
    *[other] this file
 } now, so it doesn’t reset it.
 # The error of "Delete library" for the only library of the server. Settings › Libraries
@@ -433,6 +440,9 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } could not use the Keychain of this Mac. Unlock the Keychain, then try again.
    *[other] { -brand-name } could not use the secret store of this computer. Unlock it, then try again.
 }
+# macOS only: the user refused the access to an item of the Keychain that another version of the app
+# stored.
+core-secret-refused = macOS did not let { -brand-name } read a key or a sign-in in the Keychain. Allow the access, then try again.
 # Windows only: a stored key or sign-in of a reading service, of a paired device, or of the server
 # that Windows can no longer decrypt, for example after a reset of the Windows password.
 core-secret-not-decrypted = { -brand-name } could not decrypt a key or a sign-in that it stored on this computer. { -brand-name } keeps the stored data as it is.

@@ -5,7 +5,7 @@ use ryn_api::{
     AddReport, ApiResult, Backend, BookDetail, BookId, CoverImage, Job, JobId, LibraryId,
 };
 
-use super::fetch::SaveDetailsRequest;
+use super::fetch::{BulkStart, SaveDetailsRequest};
 use super::{
     ApplyFixRequest, DuplicateMergeRequest, FindingsRequest, FixPreviewRequest, MergePlanRequest,
     NotDuplicatesRequest, SaveFieldsRequest,
@@ -113,6 +113,14 @@ pub fn start_health_fetch(
     check: Check,
 ) -> ApiResult<Job> {
     backend.start_health_fetch(library, check)
+}
+
+pub fn start_bulk(backend: &dyn Backend, start: &BulkStart) -> ApiResult<Job> {
+    match start {
+        BulkStart::Check(library, check) => start_health_fetch(backend, library, *check),
+        BulkStart::Details(target) => start_fetch_details(backend, target),
+        BulkStart::Covers(target) => crate::covers::actions::start_find_covers(backend, target),
+    }
 }
 
 pub fn start_fetch_details(

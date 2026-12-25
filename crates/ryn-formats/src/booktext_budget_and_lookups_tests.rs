@@ -162,7 +162,10 @@ fn the_notes_of_one_caller_share_its_steps() {
     let plain = ChapterText::parse_for_reading(note);
     let mut steps = 1_000;
     assert_eq!(
-        plain.note_within("m", None, &mut steps).as_deref(),
+        plain
+            .note_within("m", None, &mut steps)
+            .map(|note| note.text)
+            .as_deref(),
         Some("A short note.")
     );
     assert!(steps < 1_000);

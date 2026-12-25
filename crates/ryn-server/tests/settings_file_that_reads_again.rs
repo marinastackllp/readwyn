@@ -82,6 +82,7 @@ fn the_first_change_keeps_the_values_of_a_file_that_reads_again() {
         opds_port: 8999,
         opds_names: vec!["mac.example".to_owned()],
         shared_networks: vec!["home".to_owned()],
+        guest_sees: ryn_api::GuestSees::ALL,
     };
     let changes: [(&str, Change, ServerConfig); 3] = [
         (

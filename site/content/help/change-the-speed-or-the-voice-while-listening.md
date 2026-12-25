@@ -11,7 +11,7 @@ You can change the speed and the voice from the player bar, without stopping. Th
 
 1. To change the speed, click the speed button of the player bar ("1×"). Choose a speed from 0.75× to 2×.
 2. To change the voice, click the voice button of the player bar, for example "Heart · Natural". Choose a voice in the menu.
-3. If the voice that you want is not in the menu, click "Voices…" at the end of the menu: the list of the voices of the language opens over the reader. The note at its top says which books the voice with the check reads, for example "English books use the voice with the check, “Middlemarch” too."
+3. If the voice that you want is not in the menu, click "Voices…" at the end of the menu: the list of the voices of the language opens over the reader. The note at its top says which books the voice with the check reads, for example "English books use the voice with the check, “Middlemarch” too." If another voice or a narration reads the open book, the note says so, for example "Emma reads “Middlemarch” now."
 4. Click "Download" in the row of a Standard voice, or in the head of "Natural" for the Natural voices, and wait until the download is done. Then click "Done".
 5. Open the menu of the voice button again, and choose the new voice.
 

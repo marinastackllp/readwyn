@@ -183,6 +183,7 @@ pub fn render_chapter(
         font_size: FONT_SIZE,
         line_spacing: line_spacing(),
         hyphenate: layout::hyphenates(Some(language)),
+        scroll: true,
     };
     let mut paginator = Paginator::new(Arc::new(chapter.clone()), config);
     paginator.advance(measure, Need::All, None);

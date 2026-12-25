@@ -203,6 +203,7 @@ core-health-same-volume = Gleiche Reihe, Nummer und Band
 core-health-same-work = Werk { $id } bei Open Library
 core-health-same-title = Gleicher Titel und Autor
 core-health-same-file = Gleiche Datei
+core-health-merge-comic-and-text = Ein Comic und ein Buch mit Text lassen sich nicht zusammenlegen: Beide bleiben eigene Bücher. Lege nur Comics oder nur Bücher mit Text zusammen.
 core-health-series-book = { $series }, Band { $number }
 core-health-changed-since-preview = „{ $title }“ hat sich seit der Vorschau geändert. Öffne die Prüfung erneut.
 core-health-title-needed = ein Buch braucht einen Titel
@@ -215,6 +216,8 @@ core-file-unreadable = { -brand-name } kann { $what ->
     [access] die Liste der Ordner, die readwyn-cli verwenden kann,
     [tasks] die Liste der Aufgaben, die { -brand-name } fortsetzt,
     [connection] die Datei der Verbindung zum anderen Gerät
+    [devices] die Liste der gekoppelten Geräte
+    [apps] die Liste der Lese-Apps
    *[other] eine Datei seiner Einstellungen
 } nicht lesen. Vielleicht hat eine neuere Version von { -brand-name } sie geschrieben, oder sie ist beschädigt. { -brand-name } lässt sie unverändert.
 core-reset-file-reads = { -brand-name } kann { $what ->
@@ -222,6 +225,8 @@ core-reset-file-reads = { -brand-name } kann { $what ->
     [access] die Liste der Ordner, die readwyn-cli verwenden kann,
     [tasks] die Liste der Aufgaben, die { -brand-name } fortsetzt,
     [connection] die Datei der Verbindung zum anderen Gerät
+    [devices] die Liste der gekoppelten Geräte
+    [apps] die Liste der Lese-Apps
    *[other] diese Datei
 } jetzt lesen und setzt sie daher nicht zurück.
 core-library-last = Die einzige Bibliothek kann nicht gelöscht werden. Erstelle zuerst eine andere Bibliothek.
@@ -277,6 +282,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } konnte den Schlüsselbund dieses Macs nicht verwenden. Entsperre den Schlüsselbund und versuche es dann erneut.
    *[other] { -brand-name } konnte den Passwortspeicher dieses Computers nicht verwenden. Entsperre ihn und versuche es dann erneut.
 }
+core-secret-refused = macOS hat { -brand-name } nicht erlaubt, einen Schlüssel oder eine Anmeldung im Schlüsselbund zu lesen. Erlaube den Zugriff und versuche es dann erneut.
 core-secret-not-decrypted = { -brand-name } konnte einen auf diesem Computer gespeicherten Schlüssel oder eine dort gespeicherte Anmeldung nicht entschlüsseln. { -brand-name } lässt die gespeicherten Daten unverändert.
 core-this-mac = { $system ->
     [mac] Dieser Mac

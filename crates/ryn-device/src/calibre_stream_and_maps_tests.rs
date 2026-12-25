@@ -24,6 +24,7 @@ fn library_book(id: u64, title: &str, author: &str) -> LibraryBook {
         authors: vec![author.into()],
         device_path: None,
         calibre_uuid: None,
+        comic: false,
     }
 }
 

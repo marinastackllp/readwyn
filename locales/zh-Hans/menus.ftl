@@ -2,9 +2,9 @@ menus-larger-text = 更大的文字
 menus-larger-text-up = 更大
 menus-larger-text-down = 更小
 
-menus-bigger-text-in-books = 放大书中文字
-menus-smaller-text-in-books = 缩小书中文字
-menus-default-text-size-in-books = 书中文字默认大小
+menus-zoom-in = 放大
+menus-zoom-out = 缩小
+menus-default-size = 默认大小
 menus-full-screen = 全屏
 menus-enter-the-library = 进入 3D 书库
 menus-about-app = 关于 { -brand-name }

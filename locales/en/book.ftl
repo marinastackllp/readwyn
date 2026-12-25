@@ -178,6 +178,10 @@ book-stat-read = read
 book-stat-of = of { $pages }
 book-stat-time-read = time read
 book-stat-left = left
+# Two more figures on the page of a Guest (BookGuestReading.dc.html): "Reading status", and the
+# words under the stars. The rating is the one of the owner of the library.
+book-stat-status = status
+book-stat-rating = rating
 # A figure of the well for a screen reader, its value and its label in one: "27 h 35 min
 # time read", "~p. 196 of 880".
 book-stat-spoken = { $value } { $label }
@@ -518,6 +522,8 @@ book-open-in-notebook = Open in Notebook
 # What a screen reader says of the row of the only highlight of a list. "highlight" is the
 # colour and the page: "Yellow highlight, page 3. Return goes to its actions."
 book-highlight-one-keys = { $highlight }. Return goes to its actions.
+# The heading over the highlights of this copy whose chapter is not known, after the chapters.
+book-no-chapter = Chapter not known
 # The chapter of the highlights that this copy of the book does not have.
 book-not-in-copy = Not found in this copy
 # The label of such a highlight: "From Kobo".

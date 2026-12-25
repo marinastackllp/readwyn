@@ -15,6 +15,8 @@ listen-picker-title = Voci in { $language }
 listen-picker-note = I libri in { $language } usano la voce con il segno di spunta. Un libro può avere una voce propria in Modifica dettagli.
 listen-picker-note-book = I libri in { $language } usano la voce con il segno di spunta, anche “{ $title }”. Un libro può avere una voce propria in Modifica dettagli.
 listen-picker-note-own-voice = I libri in { $language } usano la voce con il segno di spunta. “{ $title }” ha una voce propria, { $voice }: puoi cambiarla nel menu Voce della barra di riproduzione.
+listen-picker-voice-reads = { $voice } legge ora “{ $title }”.
+listen-picker-narration-plays = “{ $title }” usa la propria narrazione.
 listen-natural-note = { $size } · aggiunge anche voci in { $languages }
 listen-standard-note = { $sizes } per ogni voce
 listen-prepares-ahead = { $system ->
@@ -25,7 +27,7 @@ listen-speak-note = { $system ->
     [mac] I libri vengono letti ad alta voce su questo Mac, senza rete.
    *[other] I libri vengono letti ad alta voce su questo computer, senza rete.
 }
-listen-words-note = Anche le parole cercate usano queste voci. Senza una voce, usano la voce di sistema.
+listen-words-note = Anche le parole cercate usano queste voci. Senza una voce, usano la voce di sistema. Una parola o una breve espressione in tedesco usa sempre la voce di sistema.
 
 listen-chapter-left-under-minute = Fine capitolo tra meno di 1 min
 listen-chapter-left-hours = Fine capitolo tra { $hours } h { $minutes } min

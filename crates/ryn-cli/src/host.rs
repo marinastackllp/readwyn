@@ -65,12 +65,17 @@ pub(crate) fn program() -> ApiResult<PathBuf> {
         .map_err(|e| ApiError::other(format!("cannot find the program of readwyn-cli: {e}")))
 }
 
-/// The command host outlives the command: it must keep no folder or volume of the command busy, and
-/// no pipe of a script open.
 pub(crate) fn start_command(program: &Path) -> std::process::Command {
+    let mut command = detached(program);
+    command.arg(ARG);
+    command
+}
+
+/// The new process outlives the command: it must keep no folder or volume of the command busy, and
+/// no pipe of a script open.
+pub(crate) fn detached(program: &Path) -> std::process::Command {
     let mut command = std::process::Command::new(program);
     command
-        .arg(ARG)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());

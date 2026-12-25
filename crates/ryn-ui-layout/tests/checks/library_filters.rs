@@ -427,3 +427,53 @@ fn the_filter_panel_of_a_guest_opens_on_the_first_shelf() {
         "the panel opens on the shelf: {now:?}"
     );
 }
+
+fn shown_to_a_guest(sees: GuestSees) -> (Vec<&'static str>, bool, usize) {
+    let mut cx = TestAppContext::single();
+    let mut books = tagged_library();
+    books.connection.target = Target::AnotherMac {
+        address: "192.168.1.20:7313".into(),
+    };
+    books.connection.level = Some(Level::Guest);
+    books.connection.guest_sees = sees;
+    let (view, vcx) = open_with(&mut cx, books);
+    update(&view, vcx, |v, _, cx| {
+        v.set_layout(ryn_view::state::Layout::List, cx)
+    });
+    let columns = [
+        "th-status",
+        "th-progress",
+        "th-rating",
+        "th-last",
+        "th-added",
+    ]
+    .into_iter()
+    .filter(|column| vcx.debug_bounds(column).is_some())
+    .collect();
+    let tabs = vcx.debug_bounds("status-tabs").is_some();
+    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Sort, cx));
+    let nodes = tree(vcx);
+    let orders = with_role(&nodes, Role::MenuItemRadio).len();
+    (columns, tabs, orders)
+}
+
+#[test]
+fn a_guest_gets_no_column_tab_or_order_of_a_value_that_the_host_hides() {
+    // Two items choose the direction.
+    let none = GuestSees::default();
+    assert_eq!(shown_to_a_guest(none), (vec!["th-added"], false, 3 + 2));
+    let progress = GuestSees {
+        progress: true,
+        ..none
+    };
+    let columns = vec!["th-progress", "th-last", "th-added"];
+    assert_eq!(shown_to_a_guest(progress), (columns, false, 5 + 2));
+    let columns = vec![
+        "th-status",
+        "th-progress",
+        "th-rating",
+        "th-last",
+        "th-added",
+    ];
+    assert_eq!(shown_to_a_guest(GuestSees::ALL), (columns, true, 7 + 2));
+}

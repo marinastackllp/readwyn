@@ -188,14 +188,6 @@ library-search-line = { $count ->
 } “{ $query }” in titles, authors and series
 # The second line of an author or a series: "4 books · show only these".
 library-search-name-line = { $books } · show only these
-# A search that matches no book, for a screen reader, while a status tab other than All is
-# chosen: the line, the tab, and the books that match in All. "No books match “Meditations”
-# in titles, authors and series, in the tab Did not finish. 1 book matches in All."
-library-search-none-tab = { $line }, in the tab { $tab }. { $all ->
-    [0] No books match in All either.
-    [one] 1 book matches in All.
-   *[other] { $shown } books match in All.
-}
 # What a screen reader says of a result: "Middlemarch, George Eliot, book, result 1 of 4".
 library-search-spoken = { $words }, result { $place } of { $count }
 # The first result, for a screen reader, with the keys that the foot of the results shows
@@ -432,6 +424,19 @@ library-details-ended = The search for details ended.
 
 library-unreachable = Can’t reach { $name }.
 library-unreachable-text = The books available offline still open. Your progress and highlights go to { $name } when it is back. { -brand-name } tries again every 30 seconds.
+# The page of the library window at the start if the app can't read its connection to another computer
+# (LibraryConnectionUnread.dc.html): the secret store is locked, or the file of the connection does
+# not read. Between the title and the text the page says why (core-secret-store-failed or a fault of
+# the file), and "Try again" (library-try-again) is beside the last button.
+library-connection-unread = { -brand-name } can’t open your libraries
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } changes nothing until then. You can also use the libraries on this Mac.
+   *[other] { -brand-name } changes nothing until then. You can also use the libraries on this computer.
+}
+library-connection-unread-here = { $system ->
+    [mac] Use the libraries on this Mac
+   *[other] Use the libraries on this computer
+}
 # The Sync button while the other device cannot be reached.
 library-sync-needs = Sync needs { $name }
 library-sending-to = Sending to { $name }

@@ -107,13 +107,6 @@ library-search-line = { $count ->
    *[other] { $shown } książki pasuje
 } do „{ $query }” w tytułach, nazwiskach autorów i nazwach serii
 library-search-name-line = { $books } · pokaż tylko te
-library-search-none-tab = { $line }, na karcie „{ $tab }”. { $all ->
-    [0] Na karcie „Wszystkie” też nie pasuje żadna książka.
-    [one] Na karcie „Wszystkie” pasuje 1 książka.
-    [few] Na karcie „Wszystkie” pasują { $shown } książki.
-    [many] Na karcie „Wszystkie” pasuje { $shown } książek.
-   *[other] Na karcie „Wszystkie” pasuje { $shown } książki.
-}
 library-search-spoken = { $words }, wynik { $place } z { $count }
 library-search-spoken-keys-book = { $result }. Klawisze strzałek w dół i w górę przechodzą po wynikach, klawisz Return otwiera kartę książki
 library-search-spoken-keys-name = { $result }. Klawisze strzałek w dół i w górę przechodzą po wynikach, klawisz Return pokazuje tylko te książki
@@ -287,6 +280,15 @@ library-details-ended = Zakończono wyszukiwanie szczegółów.
 
 library-unreachable = Nie można połączyć się z urządzeniem { $name }.
 library-unreachable-text = Książki dostępne offline nadal się otwierają. Twój postęp i zakreślenia trafią na urządzenie { $name }, gdy znów będzie dostępne. { -brand-name } ponawia próbę co 30 sekund.
+library-connection-unread = { -brand-name } nie może otworzyć Twoich bibliotek
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } do tego czasu niczego nie zmieni. Możesz też użyć bibliotek na tym Macu.
+   *[other] { -brand-name } do tego czasu niczego nie zmieni. Możesz też użyć bibliotek na tym komputerze.
+}
+library-connection-unread-here = { $system ->
+    [mac] Użyj bibliotek na tym Macu
+   *[other] Użyj bibliotek na tym komputerze
+}
 library-sync-needs = Synchronizacja wymaga urządzenia { $name }
 library-sending-to = Wysyłanie na urządzenie { $name }
 library-sending = { $sent } z { $count ->

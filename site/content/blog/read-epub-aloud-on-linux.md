@@ -39,7 +39,7 @@ The packages come for x86_64 and arm64 and install on Ubuntu 22.04 LTS and later
 
 They bring no voice, no model, and no espeak-ng data. Those arrive with the voice you choose, and the data for each language comes with its voices. So Readwyn doesn't need the `espeak-ng` of your distribution. The sound goes out through ALSA, which the package depends on.
 
-Listen doesn't need speech-dispatcher either. The package only recommends it, for the speak button of the dictionary: a looked-up word is spoken with the book's downloaded voice if there is one, and only otherwise with the voice of the system.
+Listen doesn't need speech-dispatcher either. The package only recommends it, for the speak button of the dictionary: a looked-up word is spoken with the book's downloaded voice if there is one, and only otherwise with the voice of the system. A German word always uses the voice of the system.
 
 The voices aren't the ones a desktop already has. The Standard voices are retrained Piper voices, German's Natural voices come from Pocket TTS, and the other Natural voices are Kokoro. Readwyn's list has only voices whose licence allows commercial use, and no voice cloning. In the app you see only the labels, Natural and Standard.
 

@@ -18,6 +18,9 @@ impl ryn_api::PartialBackend for DesignBackend {
     }
 
     fn connection(&self) -> ApiResult<Connection> {
+        if self.screen == "connection-unread" {
+            return Err(ApiError::other(ryn_text::text!("core-secret-store-failed")));
+        }
         Ok(match self.screen.as_str() {
             "server-code" => self.remote(LinkState::NeedsPairing, None),
             "server-waiting" => self.remote(LinkState::Waiting, None),
@@ -28,6 +31,10 @@ impl ryn_api::PartialBackend for DesignBackend {
             | "book-guest-details"
             | "library-3d-book-guest"
             | "library-filter-smart-guest" => self.remote(LinkState::Connected, Some(Level::Guest)),
+            "book-guest-reading" => Connection {
+                guest_sees: GuestSees::ALL,
+                ..self.remote(LinkState::Connected, Some(Level::Guest))
+            },
             "offline" => self.remote(LinkState::Unreachable, Some(Level::Reading)),
             "switcher-remote" => self.remote(LinkState::Connected, Some(Level::Reading)),
             "status-stack" => self.remote(LinkState::Connected, Some(Level::Admin)),
@@ -99,6 +106,8 @@ impl ryn_api::PartialBackend for DesignBackend {
             command_host: None,
             network_paused: false,
             damaged: None,
+            devices_unread: false,
+            guest_sees: GuestSees::default(),
         })
     }
 
@@ -293,6 +302,10 @@ impl ryn_api::PartialBackend for DesignBackend {
                     .position(|t| *t == title)
                     .unwrap_or(NOTEBOOK_ORDER.len())
             });
+        }
+        if self.screen == "library-filter-smart-guest" {
+            rows.iter_mut()
+                .for_each(|row| GuestSees::default().row(row));
         }
         Ok(rows
             .into_iter()
@@ -1142,10 +1155,13 @@ impl ryn_api::PartialBackend for DesignBackend {
             self.screen.as_str(),
             "settings-libraries-no-key" | "settings-service-key" | "sync-no-key"
         );
+        let unreadable = self.screen == "settings-reading-services-unreadable";
         Ok(vec![ServiceInfo {
             id: "goodreads".into(),
             name: "Goodreads".into(),
+            unreadable,
             connected: !no_key
+                && !unreadable
                 && !matches!(
                     self.screen.as_str(),
                     "book-menu" | "book-audiobook" | "library-book-menu" | "library-book-menu-key"
@@ -1473,7 +1489,13 @@ impl ryn_api::PartialBackend for DesignBackend {
         };
         Ok(design_books_3d(count)
             .into_iter()
-            .map(|b| if guest { b.without_reading() } else { b })
+            .map(|b| {
+                if guest {
+                    GuestSees::default().library_3d_book(b)
+                } else {
+                    b
+                }
+            })
             .collect())
     }
     fn language_setting(&self) -> ApiResult<LanguageSetting> {

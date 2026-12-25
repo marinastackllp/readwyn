@@ -149,7 +149,11 @@ impl Server {
             listening.stop();
         }
         let config = self.config();
-        if !self.shares_network(&config) || !self.holds_libraries() || self.network_paused() {
+        if !self.shares_network(&config)
+            || !self.holds_libraries()
+            || self.network_paused()
+            || self.macs.lock().unread().is_some()
+        {
             *self.listen_error.lock() = None;
             return;
         }

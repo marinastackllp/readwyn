@@ -111,6 +111,20 @@ health-fetch-blocked-elsewhere = { $kind ->
     [covers] “{ $library }”에서 더 나은 표지를 찾는 중입니다. 검색은 한 번에 하나만 실행됩니다. 끝날 때까지 기다리십시오.
    *[details] “{ $library }”에서 누락된 세부 정보를 받아오는 중입니다. 검색은 한 번에 하나만 실행됩니다. 끝날 때까지 기다리십시오.
 }
+health-fetch-replace-title = { $kind ->
+    [covers] 검토하지 않은 표지를 대체하겠습니까?
+   *[details] 검토하지 않은 세부 정보를 대체하겠습니까?
+}
+health-fetch-replace-text = { $kind ->
+    [covers] { $count ->
+       *[other] 지난 검색에서 찾은 더 나은 표지 { $shown }장이 아직 서재에 없습니다. 다시 검색하면 더 이상 검토할 수 없습니다.
+    }
+   *[details] { $count ->
+       *[other] 지난 검색에서 찾은 누락된 세부 정보 { $shown }개가 아직 서재에 없습니다. 다시 검색하면 더 이상 검토할 수 없습니다.
+    }
+}
+health-fetch-replace-search = 다시 검색
+health-fetch-replace-cancel = 취소
 health-fetch-search-details-stopped-error = 세부 정보 검색이 끝나기 전에 중단되었습니다. 다시 시작하십시오.
 health-fetch-starting-search-covers = 표지 검색 시작 중
 health-fetch-starting-search-details = 세부 정보 검색 시작 중
@@ -206,6 +220,9 @@ health-rules-review-title = { $count ->
 }
 health-rules-others-in = { $count ->
    *[other] 다른 책 { $count }권은 추가되었습니다. { $each }
+}
+health-rules-review-library = { $count ->
+   *[other] 추가할 서재는 { $library }입니다.
 }
 health-rules-review-summary = 추가 { $adds }개 · 건너뛰기 { $skips }개
 health-rules-add-files = { $count ->

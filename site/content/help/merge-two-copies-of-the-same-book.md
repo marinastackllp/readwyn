@@ -41,7 +41,7 @@ If the removed copy is on your Kobo or Kindle, the kept book takes its place the
 - "Same edition": the same ISBN, or the same Open Library edition.
 - "Same text": the text of the books matches, also if one of them has a new preface or new notes. A text of fewer than 1,000 words is not compared.
 - "Same book, other edition": the same title and the same authors, or the same Open Library work. Case, accents, a subtitle after ":", a leading "The", "A", or "An", and the order of the names do not count: "J.R.R. Tolkien" and "Tolkien, J. R. R." are the same author. A book without an author, with the author "Unknown", or with the title "Untitled" does not match by its title.
-- A comic matches only another comic, with the same series, number, and volume.
+- A comic matches only another comic, with the same series, number, and volume. A comic and a book with text stay two books: Readwyn does not combine them.
 
 "Add books" never adds a file that is already in the library. When a new file looks like a book that you have, Readwyn asks first ("1 book looks like a book you have"): see [Add a book that you already have](@/help/add-a-book-that-you-already-have.md). An import from calibre into a library that has books lists the books that the library already has at the end of the sheet, not ticked. It does not ask about two copies inside the calibre library, so check "Duplicates" after an import.
 

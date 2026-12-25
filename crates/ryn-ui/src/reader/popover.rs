@@ -1,12 +1,13 @@
 use gpui::AnyElement;
 
-use ryn_view::reader::highlights;
+use ryn_view::reader::{highlights, note};
 
 use super::*;
 
 pub const NOTE_EDITOR_WIDTH: f32 = 380.0;
 pub const NOTE_POPOVER_WIDTH: f32 = 352.0;
 pub const FOOTNOTE_WIDTH: f32 = 340.0;
+const FOOTNOTE_PAD: f32 = 16.0;
 pub const NOTE_FIELD_MIN: f32 = 92.0;
 const NOTE_FIELD_PAD_Y: f32 = 5.0;
 const NOTE_FIELD_EDGE: f32 = 1.0;
@@ -317,6 +318,9 @@ impl ReaderView {
         measure: &dyn Measure,
         cx: &mut Context<Self>,
     ) {
+        for chapter in self.model.take_closed_gone() {
+            self.follow_chapter(chapter, cx);
+        }
         let open = self.model.marks.popover.is_some() || self.popovers.selection_open;
         if !open || self.model.place.turn.is_some() || !self.model.shows_spread() {
             return;
@@ -716,6 +720,7 @@ impl ReaderView {
             chapter: link.chapter,
             offset: link.offset,
             at,
+            formulas: link.note_formulas.clone(),
         });
         cx.notify();
     }
@@ -723,11 +728,17 @@ impl ReaderView {
     pub(super) fn render_footnote(
         &self,
         viewport: gpui::Size<gpui::Pixels>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let note = self.popovers.footnote.clone()?;
         let t = self.theme;
         let reference = self.popovers.footnote_ref.clone();
+        let drawn = reference
+            .as_ref()
+            .filter(|r| !r.formulas.is_empty())
+            .map(|r| self.note_page(&note, &r.formulas, window));
+        let text_height = drawn.as_ref().map(|page| page.height);
         let window = (f32::from(viewport.width), f32::from(viewport.height));
         let room = window.1 - (FOOTER_HEIGHT + 24.0) - (TOOLBAR_HEIGHT + GAP);
         let title =
@@ -743,7 +754,7 @@ impl ReaderView {
             .gap(px(8.))
             .w(px(FOOTNOTE_WIDTH))
             .max_h(px(room.max(120.)))
-            .px(px(16.))
+            .px(px(FOOTNOTE_PAD))
             .py(px(14.))
             .child(
                 div()
@@ -766,9 +777,12 @@ impl ReaderView {
                     .overflow_y_scroll()
                     .track_scroll(&self.popovers.footnote_scroll)
                     .font_family(crate::theme::ty::PROSE.family)
-                    .text_size(px(14.5))
-                    .line_height(px(23.))
-                    .child(div().a11y_hidden().child(note)),
+                    .text_size(px(note::TEXT_SIZE))
+                    .line_height(px(note::LINE_HEIGHT))
+                    .child(match drawn {
+                        Some(page) => self.drawn_note(page),
+                        None => div().a11y_hidden().child(note),
+                    }),
             )
             .children(target.map(|(chapter, offset)| {
                 div().flex().flex_none().ml(px(-6.)).child(
@@ -793,7 +807,8 @@ impl ReaderView {
                 / 40.0)
                 .ceil()
                 .max(1.0);
-            (28.0 + 16.0 + 8.0 + lines * 23.0 + 36.0).min(room.max(120.))
+            let text = text_height.unwrap_or(lines * note::LINE_HEIGHT);
+            (28.0 + 16.0 + 8.0 + text + 36.0).min(room.max(120.))
         };
         let placed = match reference.and_then(|r| r.at) {
             Some(at) => {
@@ -817,6 +832,49 @@ impl ReaderView {
                 .child(card),
         };
         Some(placed.id("footnote").into_any_element())
+    }
+
+    fn note_page(
+        &self,
+        note: &str,
+        formulas: &[ryn_api::Formula],
+        window: &Window,
+    ) -> layout::Page {
+        let measure = canvas::GpuiMeasure::new(window, crate::theme::ty::PROSE.family);
+        note::page(
+            note,
+            formulas,
+            FOOTNOTE_WIDTH - 2.0 * FOOTNOTE_PAD,
+            &measure,
+        )
+    }
+
+    /// The paragraph around it has the words for a screen reader.
+    fn drawn_note(&self, page: layout::Page) -> Div {
+        let ink = color(self.theme.colors.ink);
+        div()
+            .a11y_hidden()
+            .debug_selector(|| "footnote-formulas".into())
+            .h(px(page.height))
+            .child(PageCanvas {
+                page: Arc::new(page),
+                family: SharedString::from(crate::theme::ty::PROSE.family),
+                colors: PageColors {
+                    text: ink,
+                    link: ink,
+                    rule: ink,
+                },
+                marks: Vec::new(),
+                spacing: layout::Spacing::NONE,
+                focus: None,
+                selection: None,
+                shapes: self.paint.shapes.clone(),
+                structure: None,
+                links: Vec::new(),
+                a11y: canvas_a11y::PageA11y::Elsewhere,
+                scrolls: false,
+                place: None,
+            })
     }
 }
 

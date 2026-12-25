@@ -169,6 +169,15 @@ impl PendingItem {
     }
 }
 
+fn paired_key(server_id: &str, text: &str) -> Option<PairedKey> {
+    let item: KeyItem = serde_json::from_str(text).ok()?;
+    Some(PairedKey {
+        server_id: server_id.to_owned(),
+        mac: key_of_value(&item.mac)?,
+        pinned: item.server,
+    })
+}
+
 fn paired_as_asked(mac: Option<HybridKey>, asked: Option<Asked>) -> Option<PairedKey> {
     let asked = asked?;
     Some(PairedKey {
@@ -329,21 +338,9 @@ impl Client {
             return Ok(());
         };
         let name = file.server_name.clone().unwrap_or_else(|| address.clone());
-        self.secret_fault(&secret_name(server_id))?;
-        let Some(key) = self.key_of(server_id) else {
-            *self.pending.lock() = Some(Pending {
-                address: address.clone(),
-                endpoint,
-                key: None,
-                asked: None,
-            });
-            self.set_state(self.remote_connection(
-                address,
-                LinkState::NeedsPairing,
-                &name,
-                None,
-                None,
-            ));
+        let stored = self.kept_secret(&secret_name(server_id))?;
+        let Some(key) = stored.and_then(|text| paired_key(server_id, &text)) else {
+            self.restore_unpaired(address, endpoint, &name);
             return Ok(());
         };
         let pool = Pool::new(endpoint, self.identity.clone(), Some(key));
@@ -364,14 +361,32 @@ impl Client {
             pairing_number: None,
             sent_nothing: false,
             refused_pin: None,
+            guest_sees: Default::default(),
         };
         Ok(())
     }
 
+    fn restore_unpaired(&self, address: &str, endpoint: Endpoint, name: &str) {
+        *self.pending.lock() = Some(Pending {
+            address: address.to_owned(),
+            endpoint,
+            key: None,
+            asked: None,
+        });
+        self.set_state(self.remote_connection(address, LinkState::NeedsPairing, name, None, None));
+    }
+
     fn restore_waiting(&self, address: &str, file: &ConnectionFile) -> ApiResult<()> {
-        self.secret_fault(&pending_secret_name(address))?;
-        let (Some((key, asked)), Ok(endpoint)) = (self.pending_of(address), Endpoint::tcp(address))
-        else {
+        let stored = self.kept_secret(&pending_secret_name(address))?;
+        let Ok(endpoint) = Endpoint::tcp(address) else {
+            return Ok(());
+        };
+        let name = file
+            .server_name
+            .clone()
+            .unwrap_or_else(|| address.to_owned());
+        let Some((key, asked)) = stored.and_then(|text| PendingItem::parse(&text)) else {
+            self.restore_unpaired(address, endpoint, &name);
             return Ok(());
         };
         let number = asked.as_ref().map(|a| a.number.clone());
@@ -381,10 +396,6 @@ impl Client {
             key: Some(key),
             asked,
         });
-        let name = file
-            .server_name
-            .clone()
-            .unwrap_or_else(|| address.to_owned());
         self.set_state(Connection {
             pairing_number: number,
             ..self.remote_connection(address, LinkState::Waiting, &name, None, None)
@@ -392,8 +403,21 @@ impl Client {
         Ok(())
     }
 
+    /// Only a try of the user reads a locked store of secrets again ([`Client::restored_now`]):
+    /// each read can ask for the password, and the window calls the client every few seconds.
     fn restored(&self) -> ApiResult<()> {
-        let mut unrestored = self.unrestored.lock();
+        let unrestored = self.unrestored.lock();
+        match unrestored.as_ref() {
+            Some(error) if error.message == text!("core-secret-store-failed") => Err(error.clone()),
+            _ => self.restore_again(unrestored),
+        }
+    }
+
+    fn restored_now(&self) -> ApiResult<()> {
+        self.restore_again(self.unrestored.lock())
+    }
+
+    fn restore_again(&self, mut unrestored: MutexGuard<'_, Option<ApiError>>) -> ApiResult<()> {
         if unrestored.is_none() {
             return Ok(());
         }
@@ -402,10 +426,14 @@ impl Client {
         result
     }
 
-    fn secret_fault(&self, name: &str) -> ApiResult<()> {
-        match self.secrets.get(name) {
+    /// A key that this computer cannot decrypt, or that macOS refuses, is no key: the user pairs again.
+    fn kept_secret(&self, name: &str) -> ApiResult<Option<String>> {
+        match self.secrets.get_kept(name) {
+            Err(message) if ryn_core::never_reads(&message) || ryn_core::refused_item(&message) => {
+                Ok(None)
+            }
             Err(message) if is_file_fault(&message) => Err(ApiError::new(ErrorKind::Io, message)),
-            _ => Ok(()),
+            stored => stored.map_err(ApiError::other),
         }
     }
 
@@ -460,12 +488,7 @@ impl Client {
 
     fn key_of(&self, server_id: &str) -> Option<PairedKey> {
         let text = self.secrets.get(&secret_name(server_id)).ok().flatten()?;
-        let item: KeyItem = serde_json::from_str(&text).ok()?;
-        Some(PairedKey {
-            server_id: server_id.to_owned(),
-            mac: key_of_value(&item.mac)?,
-            pinned: item.server,
-        })
+        paired_key(server_id, &text)
     }
 
     fn pinned_of(&self, server_id: &str) -> Option<Pinned> {
@@ -745,6 +768,7 @@ impl Client {
             pairing_number: None,
             sent_nothing: false,
             refused_pin: None,
+            guest_sees: Default::default(),
         }
     }
 
@@ -844,6 +868,7 @@ impl Client {
             let before = state.level;
             state.level = Some(standing.level);
             state.asked_for = standing.asked_for;
+            state.guest_sees = standing.guest_sees;
             if state.state == LinkState::Connected {
                 state.message = standing.denied.map(|level| {
                     text!(
@@ -2817,11 +2842,10 @@ impl ServerCalls for Client {
     fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {
         match file {
             ryn_api::DamagedFile::FolderAccess => self.local.reset_damaged_file(file),
-            ryn_api::DamagedFile::ServerSettings | ryn_api::DamagedFile::ServerKey => self
-                .server_call(|host| match host {
-                    Host::InProcess(server) => server.reset_damaged_file(file),
-                    Host::Socket(wired) => wired.reset_damaged_file(file),
-                }),
+            _ => self.server_call(|host| match host {
+                Host::InProcess(server) => server.reset_damaged_file(file),
+                Host::Socket(wired) => wired.reset_damaged_file(file),
+            }),
         }
     }
 
@@ -2853,7 +2877,7 @@ impl ServerCalls for Client {
     }
 
     fn connect_to(&self, address: &str) -> ApiResult<Connection> {
-        self.restored()?;
+        self.restored_now()?;
         let address = address.trim().to_owned();
         let endpoint = Endpoint::tcp(&address)?;
         let chosen = self.new_choice();
@@ -2877,11 +2901,12 @@ impl ServerCalls for Client {
             Ok(greeting) => greeting,
             Err(failure) => return Ok(self.failed(choice, &address, endpoint, failure)),
         };
-        // `key_of` gives no key also if the store does not read. That must stop here, not start a
-        // new pairing.
-        self.secrets
-            .get(&secret_name(&greeting.server_id))
-            .map_err(ApiError::other)?;
+        // `key_of` gives no key also if the store does not read now. That must stop here, not start
+        // a new pairing.
+        match self.secrets.get(&secret_name(&greeting.server_id)) {
+            Err(error) if !ryn_core::never_reads(&error) => return Err(ApiError::other(error)),
+            _ => {}
+        }
         let key = self.key_of(&greeting.server_id);
         let allowed = waiting
             .clone()
@@ -3040,7 +3065,7 @@ impl ServerCalls for Client {
     }
 
     fn check_connection(&self) -> ApiResult<Connection> {
-        self.restored()?;
+        self.restored_now()?;
         let host_down = match &*self.host.read() {
             Host::Socket(wired) => wired
                 .pool()

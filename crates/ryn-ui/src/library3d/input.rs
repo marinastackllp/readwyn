@@ -160,6 +160,8 @@ impl Library3dView {
         } else if self.pointer.is_locked() {
             self.pointer.unlock();
             cx.notify();
+        } else if self.screen.asks_for_materials() {
+            self.decline_materials(cx);
         } else {
             self.leave(cx);
         }

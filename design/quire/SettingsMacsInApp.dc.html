@@ -63,6 +63,13 @@ body{margin:0}
             <div class="row"><span class="mac"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10v6.5H3zM1.5 12.5h13"/></svg></span><div class="tx"><span>Old MacBook Pro</span><span class="sm muted">Last connected 3 weeks ago</span></div><button class="btn btn-sm">Read<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><button class="btn btn-sm btn-plain btn-danger">Remove…</button></div>
           </div>
           <div><a class="btn btn-sm" href="PairCode.dc.html"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Pair a device…</a></div>
+          <div role="group" aria-label="Guests can see" style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;">
+            <b style="font-weight: 600;">Guests can see</b>
+            <div style="display: flex; align-items: center; gap: 12px;"><a class="sw off" role="switch" aria-checked="false" aria-label="Status"><span></span></a><span>Status</span></div>
+            <div style="display: flex; align-items: center; gap: 12px;"><a class="sw off" role="switch" aria-checked="false" aria-label="Progress and last read"><span></span></a><span>Progress and last read</span></div>
+            <div style="display: flex; align-items: center; gap: 12px;"><a class="sw off" role="switch" aria-checked="false" aria-label="Rating"><span></span></a><span>Rating</span></div>
+            <span class="sm muted">For every device with Guest access. Your reviews, highlights and reading time stay hidden.</span>
+          </div>
         </div>
       </div>
 
@@ -83,7 +90,7 @@ body{margin:0}
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1496}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1646}}'>
 class Component extends DCLogic {
   renderVals() { return {}; }
 }

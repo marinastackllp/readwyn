@@ -2,9 +2,9 @@ menus-larger-text = 較大的文字
 menus-larger-text-up = 較大
 menus-larger-text-down = 較小
 
-menus-bigger-text-in-books = 放大書中文字
-menus-smaller-text-in-books = 縮小書中文字
-menus-default-text-size-in-books = 書中文字使用預設大小
+menus-zoom-in = 放大
+menus-zoom-out = 縮小
+menus-default-size = 預設大小
 menus-full-screen = 全螢幕
 menus-enter-the-library = 進入 3D 書庫
 menus-about-app = 關於 { -brand-name }

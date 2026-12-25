@@ -1158,3 +1158,37 @@ fn the_sign_of_the_last_authors_gives_their_surnames_and_not_a_title() {
         assert!(signs.last().unwrap().ends_with("–Z"), "{signs:?}");
     }
 }
+
+#[test]
+fn the_sign_of_a_place_without_authors_shows_no_letters() {
+    for (count, tier) in [(3_000, Tier::Gallery), (5_000, Tier::Hall)] {
+        let mut books = common::library(count);
+        for (i, book) in books.iter_mut().enumerate() {
+            book.genre = Genre::ScienceFiction;
+            book.series = None;
+            if i < count / 2 {
+                book.surname = format!("{}ora", if i < count / 4 { 'A' } else { 'M' });
+            } else {
+                book.title = format!("{} in Space", if i % 2 == 0 { "Beowulf" } else { "Yvain" });
+                book.authors = vec!["Unknown".into()];
+                book.surname = String::new();
+            }
+        }
+        let lib = Library3d::new(&books, tier);
+        let signs: Vec<String> = lib
+            .places
+            .iter()
+            .filter(|p| !p.runs.is_empty())
+            .map(|p| p.sign.join(" "))
+            .collect();
+        assert!(signs[0].contains("Science fiction A–"), "{signs:?}");
+        assert!(
+            signs.last().unwrap().ends_with("Science fiction"),
+            "{signs:?}"
+        );
+        assert!(
+            !signs.iter().any(|s| s.contains('B') || s.contains('Y')),
+            "{tier:?}: a title is on a sign: {signs:?}"
+        );
+    }
+}

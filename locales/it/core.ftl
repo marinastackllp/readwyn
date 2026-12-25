@@ -208,6 +208,7 @@ core-health-same-volume = Stessa serie, numero e volume
 core-health-same-work = Opera Open Library { $id }
 core-health-same-title = Stesso titolo e autore
 core-health-same-file = Stesso file
+core-health-merge-comic-and-text = Un fumetto e un libro con testo non si possono combinare: ognuno resta un libro a sé. Combina solo fumetti o solo libri con testo.
 core-health-series-book = { $series }, libro { $number }
 core-health-changed-since-preview = Il libro “{ $title }” è cambiato dopo l’anteprima. Apri di nuovo il controllo.
 core-health-title-needed = un libro deve avere un titolo
@@ -220,6 +221,8 @@ core-file-unreadable = { -brand-name } non riesce a leggere { $what ->
     [access] l’elenco delle cartelle che readwyn-cli può usare
     [tasks] l’elenco delle attività che { -brand-name } riprende
     [connection] il file della connessione all’altro dispositivo
+    [devices] l’elenco dei dispositivi abbinati
+    [apps] l’elenco delle app di lettura
    *[other] un file delle sue impostazioni
 }. Il file potrebbe essere stato scritto da una versione più recente di { -brand-name }, oppure è danneggiato. { -brand-name } conserva il file così com’è.
 core-reset-file-reads = Ora { -brand-name } riesce a leggere { $what ->
@@ -227,6 +230,8 @@ core-reset-file-reads = Ora { -brand-name } riesce a leggere { $what ->
     [access] l’elenco delle cartelle che readwyn-cli può usare
     [tasks] l’elenco delle attività che { -brand-name } riprende
     [connection] il file della connessione all’altro dispositivo
+    [devices] l’elenco dei dispositivi abbinati
+    [apps] l’elenco delle app di lettura
    *[other] questo file
 }, quindi non c’è niente da reimpostare.
 core-library-last = Impossibile eliminare l’unica biblioteca. Prima crea un’altra biblioteca.
@@ -283,6 +288,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } non riesce a usare il Portachiavi di questo Mac. Sblocca il Portachiavi, poi riprova.
    *[other] { -brand-name } non riesce a usare l’archivio delle credenziali di questo computer. Sbloccalo, poi riprova.
 }
+core-secret-refused = macOS non ha permesso a { -brand-name } di leggere una chiave o un accesso nel Portachiavi. Consenti l’accesso, poi riprova.
 core-secret-not-decrypted = { -brand-name } non è riuscito a decifrare una chiave o un accesso che aveva salvato su questo computer. { -brand-name } lascia i dati salvati così come sono.
 core-this-mac = { $system ->
     [mac] Questo Mac

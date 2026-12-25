@@ -217,6 +217,12 @@ reader-highlights-none = Nie ma jeszcze zakreśleń
 reader-highlights-empty-line = Zaznacz słowa na stronie, a potem wybierz kolor.
 reader-highlights-empty-private = Prywatne czytanie nie tworzy zakreśleń.
 reader-highlights-none-spoken = Nie ma jeszcze zakreśleń. { $line }
+reader-highlights-not-in-copy = { $count ->
+    [one] Ta kopia nie zawiera Twojego zakreślenia
+    [few] Ta kopia nie zawiera Twoich { $count } zakreśleń
+    [many] Ta kopia nie zawiera Twoich { $count } zakreśleń
+   *[other] Ta kopia nie zawiera Twoich { $count } zakreślenia
+}
 reader-highlights-not-loaded = Nie udało się wczytać zakreśleń
 reader-highlights-not-loaded-spoken = Nie udało się wczytać zakreśleń. { $reason }
 reader-highlights-try-again = Spróbuj ponownie

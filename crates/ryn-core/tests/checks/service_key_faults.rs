@@ -21,6 +21,7 @@ struct FlakySecrets {
     inner: MemorySecrets,
     unread: Mutex<HashSet<String>>,
     undeletable: Mutex<HashSet<String>>,
+    lost: Mutex<HashSet<String>>,
 }
 
 impl FlakySecrets {
@@ -30,6 +31,11 @@ impl FlakySecrets {
 
     fn fail_removals_of(&self, key: &str) {
         self.undeletable.lock().insert(key.to_owned());
+    }
+
+    /// As the store of Windows after a reset of the password: only a new value reads again.
+    fn lose(&self, key: &str) {
+        self.lost.lock().insert(key.to_owned());
     }
 
     fn heal(&self) {
@@ -43,10 +49,14 @@ impl SecretStore for FlakySecrets {
         if self.unread.lock().contains(key) {
             return Err(FAULT.to_owned());
         }
+        if self.lost.lock().contains(key) {
+            return Err(ryn_text::text!("core-secret-not-decrypted").to_owned());
+        }
         self.inner.get(key)
     }
 
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
+        self.lost.lock().remove(key);
         self.inner.set(key, value)
     }
 
@@ -198,6 +208,55 @@ fn a_key_saved_while_the_saved_key_does_not_read_keeps_the_account() {
     let info = env.core.services().unwrap();
     assert_eq!(info[0].developer_key, DeveloperKeyState::Saved);
     assert!(info[0].connected);
+}
+
+#[test]
+fn an_account_that_can_never_be_decrypted_again_stays_in_the_list_and_connects_again() {
+    let mut env = Env::new();
+    let library = env.imported();
+    let secrets = Arc::new(FlakySecrets::default());
+    connected_with_the_saved_key(&mut env, &secrets);
+    for key in ["goodreads.credentials", "goodreads.started-connection"] {
+        secrets.lose(key);
+    }
+    env.core = core_with(&env, &secrets);
+
+    let info = env.core.services().expect("the services are listed");
+    assert_eq!(info[0].id, "goodreads");
+    assert!(!info[0].connected && info[0].unreadable);
+    let error = env
+        .core
+        .preview_service_sync(&library, "goodreads")
+        .unwrap_err();
+    assert_eq!(error.kind, ErrorKind::NotConnected);
+    let error = env.core.finish_connect("goodreads").unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Invalid);
+
+    env.core.begin_connect("goodreads").unwrap();
+    env.core.finish_connect("goodreads").unwrap();
+    let info = env.core.services().unwrap();
+    assert!(info[0].connected && !info[0].unreadable);
+}
+
+#[test]
+fn a_saved_key_that_can_never_be_decrypted_again_is_replaced_and_the_account_stays() {
+    let mut env = Env::new();
+    let secrets = Arc::new(FlakySecrets::default());
+    connected_with_the_saved_key(&mut env, &secrets);
+    secrets.lose("goodreads.developer-key");
+    env.core = core_with(&env, &secrets);
+
+    let info = env.core.services().expect("the services are listed");
+    assert_eq!(info[0].developer_key, DeveloperKeyState::Configured);
+    assert!(info[0].unreadable);
+    env.core.set_service_key("goodreads", &saved_key()).unwrap();
+    assert!(
+        stored(&secrets, "goodreads.credentials").is_some(),
+        "the tokens of the account stay"
+    );
+    let info = env.core.services().unwrap();
+    assert_eq!(info[0].developer_key, DeveloperKeyState::Saved);
+    assert!(info[0].connected && !info[0].unreadable);
 }
 
 #[test]

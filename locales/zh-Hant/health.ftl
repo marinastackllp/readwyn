@@ -111,6 +111,20 @@ health-fetch-blocked-elsewhere = { $kind ->
     [covers] 「{ $library }」正在尋找更好的封面。一次只能執行一項搜尋：請等它結束。
    *[details] 「{ $library }」正在取得缺少的詳細資訊。一次只能執行一項搜尋：請等它結束。
 }
+health-fetch-replace-title = { $kind ->
+    [covers] 要取代你尚未檢閱的封面嗎？
+   *[details] 要取代你尚未檢閱的詳細資訊嗎？
+}
+health-fetch-replace-text = { $kind ->
+    [covers] { $count ->
+       *[other] 上次搜尋找到的 { $shown } 張更好的封面尚未加入書庫。如果重新搜尋，將無法再檢閱這些封面。
+    }
+   *[details] { $count ->
+       *[other] 上次搜尋找到的 { $shown } 項缺少的詳細資訊尚未加入書庫。如果重新搜尋，將無法再檢閱這些詳細資訊。
+    }
+}
+health-fetch-replace-search = 重新搜尋
+health-fetch-replace-cancel = 取消
 health-fetch-search-details-stopped-error = 詳細資訊搜尋在完成前停止了。請重新開始。
 health-fetch-starting-search-covers = 正在開始搜尋封面
 health-fetch-starting-search-details = 正在開始搜尋詳細資訊
@@ -207,6 +221,9 @@ health-rules-review-title = { $count ->
 }
 health-rules-others-in = { $count ->
    *[other] 另外 { $count } 本書已加入書庫。{ $each }
+}
+health-rules-review-library = { $count ->
+   *[other] 檔案的目標書庫是 { $library }。
 }
 health-rules-review-summary = 加入 { $adds } 個 · 略過 { $skips } 個
 health-rules-add-files = { $count ->

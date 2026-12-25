@@ -133,6 +133,9 @@ pub struct LinkTarget {
     pub chapter: u32,
     pub offset: u32,
     pub footnote: Option<String>,
+    /// The places count the characters of `footnote`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub note_formulas: Vec<Formula>,
     /// If it is set, `chapter` and `offset` do not count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web: Option<String>,
@@ -219,7 +222,7 @@ pub struct ListPlace {
     pub ordered: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Formula {
     pub start: u32,
     pub end: u32,

@@ -37,20 +37,22 @@ pub struct VoiceRequest {
     pub library: LibraryId,
     pub book: BookId,
     pub language: Option<String>,
+    pub term: String,
 }
 
 pub fn load_voice(backend: &dyn Backend, request: &VoiceRequest) -> ApiResult<Option<String>> {
     Ok(backend
         .book_voice(&request.library, request.book)
         .ok()
-        .and_then(|voice| speaking_voice(backend, &voice, request.language.as_deref())))
+        .and_then(|voice| speaking_voice(backend, &voice, request)))
 }
 
 fn speaking_voice(
     backend: &dyn Backend,
     voice: &BookVoice,
-    language: Option<&str>,
+    request: &VoiceRequest,
 ) -> Option<String> {
+    let language = request.language.as_deref();
     let chosen = voice.chosen.as_deref();
     let automatic = voice.automatic.as_deref();
     let system = chosen.filter(|tag| !is_voice_id(tag));
@@ -61,6 +63,7 @@ fn speaking_voice(
         && let Some(downloaded) = spoken
             .and_then(|language| listening(backend, language))
             .and_then(|listen| listen.voice_of_book(voice))
+            .filter(|downloaded| downloaded.can_say(&request.term))
     {
         return Some(downloaded.name);
     }
@@ -99,11 +102,12 @@ impl ReaderDoc {
         self.dictionaries = dictionaries;
     }
 
-    pub fn voice_request(&self) -> Option<VoiceRequest> {
+    pub fn voice_request(&self, term: &str) -> Option<VoiceRequest> {
         Some(VoiceRequest {
             library: self.source.library()?.clone(),
             book: self.book.book,
             language: self.book.language.as_deref().map(three_letter),
+            term: term.to_owned(),
         })
     }
 }
@@ -181,6 +185,10 @@ impl ReaderModel {
             return None;
         }
         Some(self.chapter_request(index))
+    }
+
+    pub fn holds_chapter(&self, index: u32) -> bool {
+        self.pages.chapters.contains_key(&index) || self.pages.loading.contains(&index)
     }
 
     pub fn chapter_request(&self, index: u32) -> ChapterRequest {
@@ -436,6 +444,7 @@ impl ReaderModel {
                     font_size: key.font_size,
                     line_spacing: key.line_spacing,
                     hyphenate,
+                    scroll: key.scroll,
                 },
             )
         });
@@ -494,6 +503,7 @@ impl ReaderModel {
             hyphenate: layout::hyphenates(self.doc.book.language.as_deref()),
             fonts: key.fonts,
             private: self.doc.private,
+            scroll: key.scroll,
         }
     }
 
@@ -643,6 +653,8 @@ impl ReaderModel {
             return;
         }
         self.pages.chapter_reads.insert(index, read);
+        let chapter = self.marks.with_pending(index, chapter);
+        let chapter = self.follow_cards(index, chapter);
         let ends = layout::note_ends(&chapter);
         let marks_moved = self
             .pages
@@ -660,7 +672,6 @@ impl ReaderModel {
             self.pages.paginators.remove(&index);
             self.pages.forget_count(index);
         }
-        let chapter = self.marks.with_pending(index, chapter);
         self.pages.chapters.insert(index, Arc::new(chapter));
         self.place_awaited_highlight(index);
     }

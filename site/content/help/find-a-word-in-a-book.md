@@ -23,7 +23,8 @@ Use "Find" to look for a word or a phrase in the book that is open in the reader
 
 - A search does not look at capitals: "Heart" finds "heart".
 - A search also finds the word inside longer words: "heart" finds "hearth" and "Sweetheart". The list says so: "41 matches · in any case, also inside words".
-- Accents, spaces, and punctuation must match: "ville" does not find "villé".
+- Accents and punctuation must match: "ville" does not find "villé".
+- Spaces and line breaks in a row count as one space, in the book and in the text that you type or paste. A no-break space counts as a space too.
 - Readwyn has no choice for whole words only or for exact capitals.
 
 ## Your place is safe

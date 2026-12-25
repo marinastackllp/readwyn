@@ -31,6 +31,7 @@ fn library_book(i: usize) -> LibraryBook {
         authors: vec!["A. Writer".to_owned()],
         device_path: None,
         calibre_uuid: None,
+        comic: false,
     }
 }
 

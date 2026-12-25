@@ -160,25 +160,18 @@ fn item(key: &str, secret: &str) -> (HashMap<String, String>, String) {
     )
 }
 
-#[test]
-fn a_secret_that_a_locked_collection_hides_stays() {
-    if std::env::var_os(CHILD).is_some() {
-        let secrets = KeychainSecrets::new("readwyn-test");
-        assert_eq!(secrets.get("server-identity"), Ok(None));
-        let kept = secrets.set_if_none("server-identity", "new");
-        assert_eq!(kept.as_deref(), Ok("old"));
-        let made = secrets.set_if_none("token", "made");
-        assert_eq!(made.as_deref(), Ok("made"));
-        return;
-    }
+fn items_after(
+    name: &str,
+    items: Vec<(HashMap<String, String>, String)>,
+) -> Option<Vec<(HashMap<String, String>, String)>> {
     let folder = tempfile::tempdir().unwrap();
     let Some(bus) = Bus::start(folder.path()) else {
         ryn_test_rules::skip("dbus-daemon is missing: the test does not run");
-        return;
+        return None;
     };
     let state = Arc::new(Mutex::new(State {
         locked: true,
-        items: vec![item("server-identity", "old")],
+        items,
     }));
     let _service = zbus::block_on(async {
         zbus::connection::Builder::address(bus.address.as_str())?
@@ -192,24 +185,58 @@ fn a_secret_that_a_locked_collection_hides_stays() {
     .unwrap();
     let module = module_path!().split_once("::").unwrap().1;
     let child = Command::new(std::env::current_exe().unwrap())
-        .arg(format!(
-            "{module}::a_secret_that_a_locked_collection_hides_stays"
-        ))
+        .arg(format!("{module}::{name}"))
         .args(["--exact", "--nocapture"])
         .env(CHILD, "1")
         .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
         .output()
         .unwrap();
-    let items = std::mem::take(&mut state.lock().unwrap().items);
-    assert_eq!(
-        items,
-        [item("server-identity", "old"), item("token", "made")],
-        "{}",
-        String::from_utf8_lossy(&child.stderr)
-    );
     assert!(
         child.status.success(),
         "{}",
         String::from_utf8_lossy(&child.stderr)
     );
+    let items = std::mem::take(&mut state.lock().unwrap().items);
+    Some(items)
+}
+
+#[test]
+fn a_secret_that_a_locked_collection_hides_stays() {
+    if std::env::var_os(CHILD).is_some() {
+        let secrets = KeychainSecrets::new("readwyn-test");
+        assert_eq!(secrets.get("server-identity"), Ok(None));
+        let kept = secrets.set_if_none("server-identity", "new");
+        assert_eq!(kept.as_deref(), Ok("old"));
+        let made = secrets.set_if_none("token", "made");
+        assert_eq!(made.as_deref(), Ok("made"));
+        return;
+    }
+    let after = items_after(
+        "a_secret_that_a_locked_collection_hides_stays",
+        vec![item("server-identity", "old")],
+    );
+    if let Some(items) = after {
+        assert_eq!(
+            items,
+            [item("server-identity", "old"), item("token", "made")]
+        );
+    }
+}
+
+#[test]
+fn a_kept_secret_that_a_locked_collection_hides_is_found() {
+    if std::env::var_os(CHILD).is_some() {
+        let secrets = KeychainSecrets::new("readwyn-test");
+        assert_eq!(secrets.get("server-key:ab"), Ok(None));
+        let kept = secrets.get_kept("server-key:ab");
+        assert_eq!(kept, Ok(Some("key".to_owned())));
+        assert_eq!(secrets.get_kept("server-key:cd"), Ok(None));
+        return;
+    }
+    let items = vec![item("server-key:ab", "key")];
+    let after = items_after(
+        "a_kept_secret_that_a_locked_collection_hides_is_found",
+        items.clone(),
+    );
+    assert!(after.is_none_or(|after| after == items));
 }

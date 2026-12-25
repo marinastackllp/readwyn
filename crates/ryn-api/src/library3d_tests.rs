@@ -1,4 +1,5 @@
 use super::*;
+use crate::GuestSees;
 
 #[test]
 fn the_genres_stand_in_five_families_and_other_comes_last() {
@@ -120,7 +121,7 @@ fn a_guest_gets_no_reading_values() {
         status: Some(ReadingStatus::CurrentlyReading),
         percent_read: Some(45.0),
     };
-    let guest = book.clone().without_reading();
+    let guest = GuestSees::default().library_3d_book(book.clone());
     assert_eq!(guest.status, None);
     assert_eq!(guest.percent_read, None);
     assert_eq!(guest.title, book.title);

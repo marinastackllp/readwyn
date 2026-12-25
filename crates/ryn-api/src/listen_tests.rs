@@ -124,6 +124,7 @@ fn ready(id: &str, tag: &str, quality: VoiceQuality, prepares_ahead: bool) -> Vo
         pack: String::new(),
         ready: true,
         prepares_ahead,
+        min_words: 0,
     }
 }
 

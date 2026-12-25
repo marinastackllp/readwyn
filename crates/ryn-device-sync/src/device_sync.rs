@@ -360,6 +360,7 @@ pub(crate) fn library_books(
         .map(|row| ryn_device::calibre::LibraryBook {
             device_path: paths.remove(&row.id),
             calibre_uuid: uuids.remove(&row.id),
+            comic: ryn_api::BookKind::of(&row.formats) == ryn_api::BookKind::Comic,
             id: row.id,
             title: row.title,
             authors: row.authors,

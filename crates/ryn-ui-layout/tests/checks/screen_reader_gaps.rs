@@ -241,6 +241,7 @@ fn finished_walden() -> ReadingStats {
         average_rating: None,
         rated_books: 0,
         review_years: vec![],
+        finished_libraries: Vec::new(),
     }
 }
 

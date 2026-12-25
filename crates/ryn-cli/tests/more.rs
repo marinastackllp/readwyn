@@ -166,6 +166,7 @@ impl PartialBackend for OneVoice {
             pack: "natural".into(),
             ready: true,
             prepares_ahead: true,
+            min_words: 0,
         };
         Ok(AudiobookState::None {
             voice: Some(heart.clone()),

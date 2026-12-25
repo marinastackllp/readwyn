@@ -151,8 +151,40 @@ fn the_note_of_a_reference_has_the_words_of_its_formulas() {
     let note = text_blocks(&chapter.blocks)
         .into_iter()
         .flat_map(runs)
-        .find_map(|r| r.link.as_ref()?.footnote.clone());
-    assert_eq!(note.as_deref(), Some("Because x squared is one half."));
+        .find_map(|r| r.link.clone())
+        .unwrap();
+    let words = "Because x squared is one half.";
+    assert_eq!(note.footnote.as_deref(), Some(words));
+    let drawn: Vec<&str> = note
+        .note_formulas
+        .iter()
+        .map(|f| &words[f.start as usize..f.end as usize])
+        .collect();
+    assert_eq!(drawn, ["x squared", "one half"]);
+}
+
+#[test]
+fn a_link_of_many_runs_sends_the_formulas_of_its_note_a_limited_number_of_times() {
+    let link = "<b>a</b><i>b</i>".repeat(1_000);
+    let sum = "<mi>x</mi><mo>+</mo>".repeat(130);
+    let (_dir, doc) = zip_book(&format!(
+        "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
+         <p>See <a epub:type=\"noteref\" href=\"#n1\">{link}</a>.</p>\
+         <aside epub:type=\"footnote\" id=\"n1\"><p>Because \
+         <math>{sum}<mn>1</mn></math>.</p></aside></body></html>"
+    ));
+    let chapter = doc.chapter(0).unwrap();
+    let links: Vec<_> = text_blocks(&chapter.blocks)
+        .into_iter()
+        .flat_map(runs)
+        .filter_map(|r| r.link.clone())
+        .collect();
+    assert_eq!(links.len(), 2_000);
+    assert_eq!(links[0].note_formulas.len(), 1);
+    assert!(links.iter().all(|l| l.footnote == links[0].footnote));
+    let sent = links.iter().flat_map(|l| &l.note_formulas);
+    let sent: usize = sent.map(|f| f.mathml.len()).sum();
+    assert!(sent <= 4 * 1024 * 1024, "{sent} bytes of MathML");
 }
 
 #[test]
@@ -184,6 +216,58 @@ fn a_short_link_to_no_note_goes_to_its_place() {
         ("[1]", None),
         ("[2]", None),
         ("[4]", None),
+    ];
+    assert_eq!(links, expected.map(|(text, note)| (text.to_owned(), note)));
+}
+
+#[test]
+fn a_short_number_opens_a_note_in_body_text_only_if_the_note_links_back() {
+    let (_dir, doc) = zip_book(
+        "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
+         <p>Verses <a href=\"#v1\">1</a> <a href=\"#v2\">2</a> <a href=\"#v3\">3</a></p>\
+         <p>In the beginning <span id=\"v1\"></span>the text goes on.</p>\
+         <p><span id=\"v2\">2</span> See <a href=\"#end\">the end</a>.</p>\
+         <p><span id=\"v3\">3</span> Go to <a href=\"#v4\">4</a>, <span id=\"v4\">4</span> here.</p>\
+         <p>Harbour<a id=\"back5\"></a><a href=\"#fn5\">[5]</a> and<a href=\"#fn6\">6</a> \
+         and<a epub:type=\"noteref\" href=\"#fn7\">7</a>.</p>\
+         <p id=\"p11\">Sail <a href=\"#v8\">8</a> <a href=\"#fn9\">9</a> <a href=\"#fn10\">10</a> \
+         <a href=\"#fn11\">11</a></p>\
+         <p><a id=\"fn5\"></a><a href=\"#back5\">[5]</a> The fifth note.</p>\
+         <aside epub:type=\"footnote\"><p><a id=\"fn6\"></a>The sixth note.</p></aside>\
+         <p><a id=\"fn7\"></a>The seventh note.</p>\
+         <p id=\"v8\">The paragraph of a verse.</p>\
+         <section epub:type=\"endnotes\"><ol><li id=\"fn9\">The ninth note.</li></ol></section>\
+         <div role=\"doc-endnotes\"><p id=\"fn10\">The tenth note.</p></div>\
+         <ol><li id=\"fn11\"><p>The eleventh note. <a href=\"#p11\">Back</a></p></li></ol>\
+         <p id=\"end\">The end.</p></body></html>",
+    );
+    let chapter = doc.chapter(0).unwrap();
+    let length = chapter.length;
+    let links: Vec<(String, Option<String>)> = text_blocks(&chapter.blocks)
+        .into_iter()
+        .flat_map(runs)
+        .filter_map(|r| {
+            let link = r.link.as_ref()?;
+            assert!(link.offset > 0 && link.offset < length, "{}", r.text);
+            Some((r.text.clone(), link.footnote.clone()))
+        })
+        .collect();
+    let note = |words: &str| Some(words.to_owned());
+    let expected = [
+        ("1", None),
+        ("2", None),
+        ("3", None),
+        ("the end", None),
+        ("4", None),
+        ("[5]", note("[5] The fifth note.")),
+        ("6", note("The sixth note.")),
+        ("7", note("The seventh note.")),
+        ("8", None),
+        ("9", note("The ninth note.")),
+        ("10", note("The tenth note.")),
+        ("11", note("The eleventh note. Back")),
+        ("[5]", None),
+        ("Back", None),
     ];
     assert_eq!(links, expected.map(|(text, note)| (text.to_owned(), note)));
 }

@@ -99,23 +99,75 @@ impl PartialBackend for TwoLibraries {
     }
 }
 
+fn library(id: LibraryId, name: &str) -> LibraryInfo {
+    LibraryInfo {
+        id,
+        name: name.into(),
+        data_folder: PathBuf::from(name),
+    }
+}
+
+fn at_home() -> ViewState {
+    let mut state = ViewState::default();
+    state.library.libraries = vec![library(home(), "Home"), library(classics(), "Classics")];
+    state.library.current = Some(home());
+    state
+}
+
+#[test]
+fn a_switch_of_the_library_keeps_the_review_that_waits_and_the_review_that_shows() {
+    let backend = TwoLibraries::default();
+    let mut state = at_home();
+    let file_add =
+        ryn_view::opened::actions::add_reader_file(&backend, &classics(), PathBuf::from(EMMA))
+            .expect("the call works")
+            .expect("the add works");
+    state.apply_file_added(classics(), &file_add, true);
+    let home_add =
+        ryn_view::import::actions::add_files_then(&backend, &home(), &[PathBuf::from(PERSUASION)])
+            .expect("the fake adds");
+    state.apply_add_report(&home_add, &home(), 0, false);
+
+    state.select_library(classics());
+    press_add(&mut state, &backend);
+    state.select_library(home());
+    state.select_library(classics());
+    press_add(&mut state, &backend);
+
+    let reviewed = backend.reviewed.lock().expect("the lock").clone();
+    let went: Vec<(LibraryId, PathBuf)> = reviewed
+        .into_iter()
+        .map(|(library, choices)| (library, choices[0].path.clone()))
+        .collect();
+    assert_eq!(
+        went,
+        [
+            (classics(), PathBuf::from(EMMA)),
+            (home(), PathBuf::from(PERSUASION)),
+        ]
+    );
+}
+
+#[test]
+fn the_reviews_of_a_library_that_is_gone_end() {
+    let backend = TwoLibraries::default();
+    let mut state = at_home();
+    for of in [home(), classics()] {
+        let add = ryn_view::import::actions::add_files_then(&backend, &of, &[EMMA.into()])
+            .expect("the fake adds");
+        state.select_library(of.clone());
+        state.apply_add_report(&add, &of, 0, false);
+    }
+    state.set_libraries(vec![library(classics(), "Classics")]);
+    let left = state.health.review.as_ref().map(|r| r.library.clone());
+    assert_eq!(left, Some(classics()));
+    assert!(state.health.waiting_reviews.is_empty());
+}
+
 #[test]
 fn the_review_of_add_books_does_not_go_into_the_library_of_the_readers_file() {
     let backend = TwoLibraries::default();
-    let mut state = ViewState::default();
-    state.library.libraries = vec![
-        LibraryInfo {
-            id: home(),
-            name: "Home".into(),
-            data_folder: PathBuf::from("home"),
-        },
-        LibraryInfo {
-            id: classics(),
-            name: "Classics".into(),
-            data_folder: PathBuf::from("classics"),
-        },
-    ];
-    state.library.current = Some(home());
+    let mut state = at_home();
 
     let home_add =
         ryn_view::import::actions::add_files_then(&backend, &home(), &[PathBuf::from(PERSUASION)])

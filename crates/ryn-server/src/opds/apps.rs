@@ -52,22 +52,59 @@ pub struct ReaderAppStore {
     file: AppsFile,
     saved_at: Timestamp,
     closed: bool,
+    unread: Option<ApiError>,
 }
 
 impl ReaderAppStore {
     pub fn load(path: &Path) -> ApiResult<ReaderAppStore> {
         let file = match fs::read(path) {
             Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|e| ApiError::other(format!("{}: {e}", path.display())))?,
+                .map_err(|_| ryn_core::config::unreadable_file_error(path))?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => AppsFile::default(),
             Err(e) => return Err(ryn_api::fault::io_error(path, &e)),
         };
-        Ok(ReaderAppStore {
+        Ok(ReaderAppStore::of(path, file, None))
+    }
+
+    /// If the file does not read, the list is empty and refuses each change.
+    pub fn open(path: &Path) -> ReaderAppStore {
+        ReaderAppStore::load(path)
+            .unwrap_or_else(|error| ReaderAppStore::of(path, AppsFile::default(), Some(error)))
+    }
+
+    fn of(path: &Path, file: AppsFile, unread: Option<ApiError>) -> ReaderAppStore {
+        ReaderAppStore {
             path: path.to_owned(),
             file,
             saved_at: Timestamp(i64::MIN),
             closed: false,
-        })
+            unread,
+        }
+    }
+
+    pub fn unread(&self) -> Option<&ApiError> {
+        self.unread.as_ref()
+    }
+
+    pub fn read_again(&mut self) -> bool {
+        if self.unread.is_some() && !self.closed {
+            *self = ReaderAppStore::open(&self.path.clone());
+        }
+        self.unread.is_none()
+    }
+
+    pub fn reset(&mut self, at: Timestamp) -> ApiResult<()> {
+        if self.closed {
+            return Err(ryn_core::libraries_closed());
+        }
+        let done = ryn_core::config::reset_unparsed_file(
+            &self.path,
+            |bytes| serde_json::from_slice::<AppsFile>(bytes).is_ok(),
+            b"{}",
+            at,
+        );
+        self.read_again();
+        done.map(|_| ())
     }
 
     pub fn close(&mut self) {
@@ -78,7 +115,7 @@ impl ReaderAppStore {
         if self.closed {
             return Err(ryn_core::libraries_closed());
         }
-        Ok(())
+        self.unread.clone().map_or(Ok(()), Err)
     }
 
     fn change_file(

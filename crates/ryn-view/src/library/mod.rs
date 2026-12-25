@@ -15,9 +15,9 @@ use std::path::PathBuf;
 
 use ryn_api::server::size_label;
 use ryn_api::{
-    AccessRequest, BookId, BookQuery, BookRow, CalibreScan, Facets, ImportStep, Job, JobKind,
-    JobState, Level, LibraryId, PendingChanges, ReadingStatus, SeriesGroup, SeriesNext, SeriesPage,
-    SeriesStep, SortKey, UnseenImports, search_marks,
+    AccessRequest, BookId, BookQuery, BookRow, CalibreScan, Facets, GuestSees, ImportStep, Job,
+    JobKind, JobState, Level, LibraryId, PendingChanges, ReadingStatus, SeriesGroup, SeriesNext,
+    SeriesPage, SeriesStep, SortKey, UnseenImports, search_marks,
 };
 
 use crate::format::books_text;
@@ -132,7 +132,7 @@ impl SearchResults {
         }
     }
 
-    pub fn spoken(&self, index: usize) -> String {
+    pub fn spoken(&self, index: usize, sees: GuestSees) -> String {
         let authors = self.books.len();
         let series = authors + self.authors.len();
         let words = if let Some(book) = self.books.get(index) {
@@ -145,7 +145,7 @@ impl SearchResults {
                     sub = book.sub.as_str()
                 )
             };
-            with_status(words, book.status, book.percent)
+            with_status(words, book.status, book.percent, sees)
         } else {
             let (name, kind) = if index < series {
                 (self.authors.get(index - authors), "author")
@@ -170,8 +170,8 @@ impl SearchResults {
         )
     }
 
-    pub fn said(&self, index: usize) -> String {
-        let spoken = self.spoken(index);
+    pub fn said(&self, index: usize, sees: GuestSees) -> String {
+        let spoken = self.spoken(index, sees);
         if index != 0 || spoken.is_empty() {
             return spoken;
         }
@@ -343,22 +343,9 @@ pub fn showing_spoken_in_tab(line: &str, tab: Option<&str>, filters: &[String]) 
     showing_spoken(line, &all)
 }
 
-pub fn search_none_spoken(line: &str, tab: Option<&str>, all: u32) -> String {
-    match tab {
-        Some(tab) => text!(
-            "library-search-none-tab",
-            line = line,
-            tab = tab,
-            all = all,
-            shown = grouped(all.into())
-        ),
-        None => line.to_owned(),
-    }
-}
-
-pub fn book_name(title: &str, row: &BookRow) -> String {
+pub fn book_name(title: &str, row: &BookRow, sees: GuestSees) -> String {
     let book = crate::format::book_spoken(title, &row.authors, None, None);
-    with_status(book, row.status, row.percent_read)
+    with_status(book, row.status, row.percent_read, sees)
 }
 
 pub fn series_name(series: &str, row: &BookRow) -> String {
@@ -370,13 +357,19 @@ pub fn series_name(series: &str, row: &BookRow) -> String {
     )
 }
 
-fn with_status(book: String, status: Option<ReadingStatus>, percent: Option<f32>) -> String {
+fn with_status(
+    book: String,
+    status: Option<ReadingStatus>,
+    percent: Option<f32>,
+    sees: GuestSees,
+) -> String {
     let book = match status {
         Some(status) => text!(
             "library-book-spoken-status",
             book = book,
             status = status.label()
         ),
+        None if !sees.status => book,
         None => text!(
             "format-book-spoken-status",
             book = book,
@@ -434,7 +427,8 @@ pub struct BookItem<'a> {
     pub selected: bool,
     pub series: bool,
     pub list_at: Option<ryn_api::Timestamp>,
-    pub guest: bool,
+    /// The host does not show the whole reading, so a missing date tells nothing.
+    pub reading_hidden: bool,
     pub kept: bool,
     pub only_on: Option<&'a str>,
     pub audiobook: Option<BookAudiobook>,
@@ -504,7 +498,7 @@ pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
                 "library-book-last-read",
                 date = crate::format::short_date(row.last_read, now)
             )),
-            None if item.guest => {}
+            None if item.reading_hidden => {}
             None if unread(row) => parts.push(text!("library-book-not-read").to_owned()),
             None => parts.push(text!("library-book-no-last-read").to_owned()),
         }

@@ -2,9 +2,9 @@ menus-larger-text = 大きい文字
 menus-larger-text-up = 大きく
 menus-larger-text-down = 小さく
 
-menus-bigger-text-in-books = 本の文字を大きく
-menus-smaller-text-in-books = 本の文字を小さく
-menus-default-text-size-in-books = 本の文字サイズをデフォルトに戻す
+menus-zoom-in = 拡大
+menus-zoom-out = 縮小
+menus-default-size = デフォルトのサイズ
 menus-full-screen = フルスクリーン
 menus-enter-the-library = 3Dライブラリに入る
 menus-about-app = { -brand-name }について

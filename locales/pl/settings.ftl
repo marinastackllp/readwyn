@@ -104,6 +104,8 @@ settings-libraries-finish-connecting = Dokończ łączenie
 settings-libraries-not-connected = Nie połączono
 settings-libraries-connect = Połącz…
 settings-libraries-needs-developer-key = Wymaga klucza deweloperskiego
+settings-libraries-sign-in-unreadable = { -brand-name } nie może odczytać zapisanych danych logowania. Połącz ponownie.
+settings-libraries-key-unreadable = { -brand-name } nie może odczytać zapisanego klucza deweloperskiego. Dodaj klucz ponownie.
 settings-libraries-add-key = Dodaj klucz…
 settings-libraries-developer-key = Klucz deweloperski…
 
@@ -305,6 +307,11 @@ settings-devices-deny = Odmów
 settings-devices-allow = Zezwól
 settings-devices-no-device-paired-yet = Żadne urządzenie nie jest jeszcze sparowane.
 settings-devices-pair-a-device = Sparuj urządzenie…
+settings-devices-guests-can-see = Goście widzą
+settings-devices-guests-status = Status
+settings-devices-guests-progress = Postęp i ostatnie czytanie
+settings-devices-guests-rating = Ocena
+settings-devices-guests-note = Dla każdego urządzenia z dostępem „Gość”. Twoje recenzje, zakreślenia i czas czytania pozostają ukryte.
 settings-devices-remove = Usuń…
 settings-devices-copy = Kopiuj
 settings-devices-mac-listens-itself-only-choose = { $system ->
@@ -458,6 +465,7 @@ settings-state-remove-all = Usuń wszystkie
 settings-state-remove-materials-3d-library = Usunąć materiały biblioteki 3D?
 settings-state-delete-library = Usuń bibliotekę
 settings-state-delete-empty-library = Nie ma w niej książek. Tego nie można cofnąć.
+settings-state-delete-unread-library = { -brand-name } nie może odczytać tej biblioteki. Mogą w niej być książki, które znikną na dobre na każdym urządzeniu. Tego nie można cofnąć.
 settings-state-delete-only-library = Nie można usunąć jedynej biblioteki. Najpierw utwórz inną bibliotekę.
 settings-state-delete-wait-for-job = Poczekaj, aż zakończy się zadanie tej biblioteki.
 settings-state-this-mac = { $system ->
@@ -618,6 +626,10 @@ settings-state-reset-server-key = { $system ->
     [mac] { -brand-name } utworzy nowy klucz dla tego Maca. Każde sparowane urządzenie odrzuci wtedy tego Maca: na każdym z nich wybierz „Zapomnij” i sparuj je ponownie. Aplikacje do czytania pozostaną. { -brand-name } zachowa stary klucz pod nową nazwą.
    *[other] { -brand-name } utworzy nowy klucz dla tego komputera. Każde sparowane urządzenie odrzuci wtedy ten komputer: na każdym z nich wybierz „Zapomnij” i sparuj je ponownie. Aplikacje do czytania pozostaną. { -brand-name } zachowa stary klucz pod nową nazwą.
 }
+settings-state-reset-paired-devices-title = Zresetować listę sparowanych urządzeń?
+settings-state-reset-paired-devices = { -brand-name } zapomni sparowane urządzenia: sparuj każde z nich ponownie. Ustawienia serwera i aplikacje do czytania pozostaną. { -brand-name } zachowa stary plik pod nową nazwą w tym samym folderze.
+settings-state-reset-reader-apps-title = Zresetować listę aplikacji do czytania?
+settings-state-reset-reader-apps = { -brand-name } zapomni aplikacje do czytania: dodaj każdą z nich ponownie i użyj w niej nowej nazwy użytkownika i nowego hasła. Sparowane urządzenia pozostaną. { -brand-name } zachowa stary plik pod nową nazwą w tym samym folderze.
 settings-state-reset-folder-access-title = Zresetować dostęp do folderów?
 settings-state-reset-folder-access = { -brand-name } zapomni dozwolone foldery, biblioteki calibre i czytniki. Wybierz każdy z nich ponownie, gdy { -brand-name } o to poprosi. { -brand-name } zachowa stary plik pod nową nazwą w tym samym folderze.
 settings-state-delete-library-title = Usunąć bibliotekę „{ $name }”?

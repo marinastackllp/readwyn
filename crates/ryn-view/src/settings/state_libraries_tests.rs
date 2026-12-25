@@ -62,8 +62,7 @@ fn delete_asks_first_and_names_the_books_and_the_size() {
         Some(Confirm::DeleteLibrary {
             id: LibraryId("kids".into()),
             name: "Kids".into(),
-            books: 58,
-            size: 1_200_000_000,
+            stats: state.stats.get(&LibraryId("kids".into())).cloned(),
         })
     );
     let (title, message, action) = confirm_text(
@@ -82,10 +81,10 @@ fn delete_asks_first_and_names_the_books_and_the_size() {
 
 #[test]
 fn the_alert_of_a_library_without_books_says_so() {
-    let state = three();
-    let confirm = state
-        .delete_library_confirm(&LibraryId("home".into()))
-        .unwrap();
+    let mut state = three();
+    let home = LibraryId("home".into());
+    state.stats.insert(home.clone(), LibraryStats::default());
+    let confirm = state.delete_library_confirm(&home).unwrap();
     let (title, message, _) =
         confirm_text(&confirm, &Connection::default(), &OfflineBooks::default());
     assert_eq!(title, "Delete “Home library”?");
@@ -93,8 +92,11 @@ fn the_alert_of_a_library_without_books_says_so() {
     let one = Confirm::DeleteLibrary {
         id: LibraryId("one".into()),
         name: "One".into(),
-        books: 1,
-        size: 900_000,
+        stats: Some(LibraryStats {
+            books: 1,
+            size_bytes: 900_000,
+            ..LibraryStats::default()
+        }),
     };
     let (_, message, _) = confirm_text(&one, &Connection::default(), &OfflineBooks::default());
     assert_eq!(
@@ -102,6 +104,25 @@ fn the_alert_of_a_library_without_books_says_so() {
         "Its 1 book goes for good, with its highlights, notes, and progress, on every \
          device. This frees 0.9 MB. You can’t undo this."
     );
+}
+
+#[test]
+fn the_alert_of_a_library_that_does_not_read_says_that_it_may_hold_books() {
+    let mut state = three();
+    let kids = LibraryId("kids".into());
+    let mut texts = Vec::new();
+    for unread in [Some("The disk is full."), None] {
+        state.stats.remove(&kids);
+        state.stats_unread = unread
+            .map(|why| (kids.clone(), why.to_owned()))
+            .into_iter()
+            .collect();
+        let confirm = state.delete_library_confirm(&kids).unwrap();
+        texts.push(confirm_text(&confirm, &Connection::default(), &OfflineBooks::default()).1);
+    }
+    let text = "Readwyn can’t read this library. It may hold books, and they go for good on \
+                every device. You can’t undo this.";
+    assert_eq!(texts, [text, text]);
 }
 
 #[test]

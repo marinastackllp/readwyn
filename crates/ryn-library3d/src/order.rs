@@ -25,13 +25,6 @@ pub fn has_surname(book: &Library3dBook) -> bool {
     !book.surname.trim().is_empty()
 }
 
-pub fn sort_name(book: &Library3dBook) -> &str {
-    if has_surname(book) {
-        return &book.surname;
-    }
-    book.series.as_ref().map_or(&book.title, |s| &s.name)
-}
-
 fn series_key(book: &Library3dBook) -> Option<(String, String)> {
     let series = book.series.as_ref()?;
     let author = book

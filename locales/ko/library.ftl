@@ -98,10 +98,6 @@ library-search-line = { $count ->
    *[other] 제목, 저자 및 시리즈에서 “{ $query }”에 일치하는 책 { $shown }권
 }
 library-search-name-line = { $books } · 해당 책만 보기
-library-search-none-tab = { $line }. 현재 탭: { $tab }. { $all ->
-    [0] 전체 탭에서도 일치하는 책이 없습니다.
-   *[other] 전체 탭에서는 책 { $shown }권이 일치합니다.
-}
 library-search-spoken = { $words }, 결과 { $count }개 중 { $place }번째
 library-search-spoken-keys-book = { $result }. 아래쪽 및 위쪽 화살표 키로 결과 사이를 이동하고, Return 키를 누르면 책 페이지가 열립니다
 library-search-spoken-keys-name = { $result }. 아래쪽 및 위쪽 화살표 키로 결과 사이를 이동하고, Return 키를 누르면 해당 책만 표시됩니다
@@ -248,6 +244,15 @@ library-details-ended = 세부 정보 검색이 끝났습니다.
 
 library-unreachable = { $name }에 접속할 수 없습니다.
 library-unreachable-text = 오프라인으로 사용 가능한 책은 계속 열 수 있습니다. 진행률과 하이라이트는 다시 접속되는 대로 { $name }에 전송됩니다. { -brand-name }은 30초마다 다시 시도합니다.
+library-connection-unread = { -brand-name }이 서재를 열 수 없습니다
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name }은 그때까지 아무것도 변경하지 않습니다. 이 Mac의 서재를 사용할 수도 있습니다.
+   *[other] { -brand-name }은 그때까지 아무것도 변경하지 않습니다. 이 컴퓨터의 서재를 사용할 수도 있습니다.
+}
+library-connection-unread-here = { $system ->
+    [mac] 이 Mac의 서재 사용
+   *[other] 이 컴퓨터의 서재 사용
+}
 library-sync-needs = 동기화에 { $name } 필요
 library-sending-to = { $name }(으)로 보내는 중
 library-sending = 오프라인 변경 사항 { $count ->

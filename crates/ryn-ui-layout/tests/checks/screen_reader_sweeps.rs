@@ -352,6 +352,7 @@ fn voice(id: &str, name: &str) -> VoiceOption {
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 

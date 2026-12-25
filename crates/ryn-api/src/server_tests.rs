@@ -492,6 +492,7 @@ fn the_app_shows_another_mac_only_after_the_pairing() {
         pairing_number: None,
         sent_nothing: false,
         refused_pin: None,
+        guest_sees: Default::default(),
     };
     for state in [
         LinkState::NeedsPairing,

@@ -27,6 +27,7 @@ pub struct ReaderModel {
     pub finds_asked: Asks,
     pub listen: crate::listen::reader::ReaderListen,
     pub said: Said,
+    pub follow: super::follow::Follow,
 }
 
 /// Each message has a new `serial`, and so a new node: otherwise a screen reader does not say the
@@ -147,11 +148,16 @@ pub struct ReaderMarks {
     pub made_for_note: Option<String>,
     pub unsaved: super::unsaved::UnsavedNotes,
     pub both_texts: Option<String>,
+    /// The text that waits for its store, or whose store failed, as the editor opened.
+    pub kept_text: Option<String>,
     pub lookup: Option<LookupPopover>,
     pub speeches_asked: Asks,
     pub bookmark_busy: bool,
     pub pending: Vec<PendingHighlight>,
     pub highlight_serial: u64,
+    /// The chapter and the id of each highlight that another window or device deleted under an open
+    /// card. It shows until the card closes and no text of the user waits for it.
+    pub gone: Vec<(u32, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -288,16 +294,19 @@ impl ReaderModel {
                 made_for_note: None,
                 unsaved: super::unsaved::UnsavedNotes::default(),
                 both_texts: None,
+                kept_text: None,
                 lookup: None,
                 speeches_asked: Asks::default(),
                 bookmark_busy: false,
                 pending: Vec::new(),
                 highlight_serial: 0,
+                gone: Vec::new(),
             },
             find: None,
             finds_asked: Asks::default(),
             listen: crate::listen::reader::ReaderListen::default(),
             said: Said::default(),
+            follow: super::follow::Follow::default(),
         }
     }
 
@@ -362,6 +371,7 @@ pub mod remembered {
         pub hyphenate: bool,
         pub fonts: u64,
         pub private: bool,
+        pub scroll: bool,
     }
 
     const KEEP: usize = 8;
@@ -428,6 +438,7 @@ pub struct LayoutKey {
     pub line_spacing: f32,
     pub spacing: Spacing,
     pub fonts: u64,
+    pub scroll: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]

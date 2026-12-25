@@ -22,6 +22,7 @@ struct Secrets {
     values: Mutex<HashMap<String, String>>,
     fail_aside: AtomicBool,
     fail_key: AtomicBool,
+    lost_key: AtomicBool,
 }
 
 impl Secrets {
@@ -53,6 +54,9 @@ impl Secrets {
 
 impl SecretStore for Secrets {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
+        if key == SERVER_KEY_SECRET && self.lost_key.load(Ordering::SeqCst) {
+            return Err(ryn_text::text!("core-secret-not-decrypted").into());
+        }
         Ok(self.values.lock().get(key).cloned())
     }
 
@@ -65,6 +69,9 @@ impl SecretStore for Secrets {
         if fails {
             // Not UI text: the error of a test.
             return Err("the Keychain is locked".into());
+        }
+        if key == SERVER_KEY_SECRET {
+            self.lost_key.store(false, Ordering::SeqCst);
         }
         self.values.lock().insert(key.to_owned(), value.to_owned());
         Ok(())
@@ -239,6 +246,36 @@ fn a_reset_puts_a_stored_key_that_does_not_parse_aside_and_makes_a_new_key() {
 }
 
 #[test]
+fn a_reset_makes_a_new_key_when_the_stored_key_can_never_be_decrypted_again() {
+    let (_dir, paths) = home();
+    let old = HybridKey::generate().secret();
+    let secrets = Secrets::with_key(&old);
+    secrets.lost_key.store(true, Ordering::SeqCst);
+    let server = server(&paths, secrets.clone());
+    server.save_enabled(true).unwrap();
+    server.restart_tcp();
+    assert_eq!(server.status().damaged, Some(DamagedFile::ServerKey));
+    let message = server.status().listen_error.expect("the server says why");
+    assert!(
+        message.contains(ryn_text::text!("core-secret-not-decrypted")),
+        "{message}"
+    );
+    assert_eq!(secrets.stored().as_deref(), Some(old.as_str()));
+
+    server.reset_damaged_file(DamagedFile::ServerKey).unwrap();
+
+    assert_eq!(server.status().damaged, None);
+    assert_eq!(server.status().listen_error, None);
+    let stored = secrets.stored().expect("a new key is stored");
+    assert_ne!(stored, old);
+    assert!(HybridKey::from_secret(&stored).is_some());
+    server
+        .new_pairing_code(Level::Reading)
+        .expect("a device can pair again");
+    server.release();
+}
+
+#[test]
 fn a_reset_of_a_key_that_parses_is_refused() {
     let (_dir, paths) = home();
     let secrets = Arc::new(Secrets::default());
@@ -275,5 +312,107 @@ fn a_failure_in_the_middle_of_a_reset_of_the_key_leaves_the_old_key_in_place() {
         server.status().listen_error.as_deref(),
         Some(ryn_text::text!("server-key-unreadable"))
     );
+    server.release();
+}
+
+fn home_that_shares() -> (tempfile::TempDir, Paths) {
+    let (dir, paths) = home();
+    ServerConfig {
+        enabled: true,
+        port: 0,
+        opds: true,
+        opds_port: 0,
+        ..ServerConfig::default()
+    }
+    .save(&paths.app_support)
+    .unwrap();
+    (dir, paths)
+}
+
+#[test]
+fn a_reset_of_the_paired_devices_keeps_the_damaged_file_and_a_device_can_pair_again() {
+    let (_dir, paths) = home_that_shares();
+    let file = paths.app_support.join("macs.json");
+    std::fs::write(&file, b"{").unwrap();
+    let server = server(&paths, Arc::new(Secrets::default()));
+    server.start().unwrap();
+    let status = server.status();
+    assert_eq!(status.damaged, Some(DamagedFile::PairedDevices));
+    assert!(status.devices_unread);
+
+    server
+        .reset_damaged_file(DamagedFile::PairedDevices)
+        .unwrap();
+
+    let aside = files_of(&paths.app_support, "macs.json.damaged-");
+    assert_eq!(aside.len(), 1, "{aside:?}");
+    assert_eq!(
+        std::fs::read(paths.app_support.join(&aside[0])).unwrap(),
+        b"{"
+    );
+    let status = server.status();
+    assert_eq!((status.listen_error, status.damaged), (None, None));
+    assert!(!status.devices_unread);
+    assert!(server.tcp_address().is_some());
+    server.new_pairing_code(Level::Reading).unwrap();
+    let again = server
+        .reset_damaged_file(DamagedFile::PairedDevices)
+        .unwrap_err();
+    assert_eq!(again.kind, ErrorKind::Invalid);
+    server.release();
+}
+
+#[test]
+fn a_reset_of_the_reader_apps_keeps_the_damaged_file_and_an_app_can_be_added_again() {
+    let (_dir, paths) = home_that_shares();
+    let file = paths.app_support.join("reader-apps.json");
+    std::fs::write(&file, b"{").unwrap();
+    let server = server(&paths, Arc::new(Secrets::default()));
+    server.start().unwrap();
+    let apps = server.reader_apps();
+    assert_eq!(apps.damaged, Some(DamagedFile::ReaderApps));
+    assert!(apps.unread);
+
+    server.reset_damaged_file(DamagedFile::ReaderApps).unwrap();
+
+    let aside = files_of(&paths.app_support, "reader-apps.json.damaged-");
+    assert_eq!(aside.len(), 1, "{aside:?}");
+    assert_eq!(
+        std::fs::read(paths.app_support.join(&aside[0])).unwrap(),
+        b"{"
+    );
+    let apps = server.reader_apps();
+    assert_eq!((apps.listen_error, apps.damaged), (None, None));
+    assert!(!apps.unread);
+    assert!(server.opds_address().is_some());
+    server.add_reader_app("KOReader", false).unwrap();
+    server.release();
+}
+
+#[test]
+fn lists_that_another_program_held_open_the_ports_when_they_read() {
+    let (_dir, paths) = home_that_shares();
+    let files = ["macs.json", "reader-apps.json"].map(|name| paths.app_support.join(name));
+    for file in &files {
+        std::fs::create_dir(file).unwrap();
+    }
+    let server = server(&paths, Arc::new(Secrets::default()));
+    server.start().unwrap();
+    assert!(server.status().devices_unread && server.reader_apps().unread);
+    assert_eq!(server.status().damaged, None);
+    assert_eq!(server.reader_apps().damaged, None);
+    assert_eq!(server.tcp_address(), None);
+    assert_eq!(server.opds_address(), None);
+
+    for file in &files {
+        std::fs::remove_dir(file).unwrap();
+        std::fs::write(file, b"{}").unwrap();
+    }
+    server.check_networks();
+
+    assert_eq!(server.status().listen_error, None);
+    assert_eq!(server.reader_apps().listen_error, None);
+    assert!(server.tcp_address().is_some());
+    assert!(server.opds_address().is_some());
     server.release();
 }

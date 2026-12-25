@@ -11,7 +11,7 @@ Delete a library when you no longer want any of its books. This cannot be undone
 
 1. Open Settings: press ⌘, on a Mac, Ctrl+, on Windows and Linux. Click the tab "Libraries".
 2. Click "Delete…" in the row of the library.
-3. Read the alert, for example "Delete “Kids”?". It says how many books go and how much space this frees.
+3. Read the alert, for example "Delete “Kids”?". It says how many books go and how much space this frees. If Readwyn cannot read the library, the alert says so instead: the library may hold books, and they go too.
 4. Click "Delete library". To keep the library, click "Cancel".
 
 ## What goes

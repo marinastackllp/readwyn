@@ -16,6 +16,7 @@ fn key(height: f32) -> LayoutKey {
         line_spacing: 1.5,
         spacing: Spacing::NONE,
         fonts: 0,
+        scroll: false,
     }
 }
 

@@ -1,12 +1,19 @@
-use ryn_api::{DictionaryState, SpeakLanguage, SpeakSettings};
+use ryn_api::{DictionaryState, SpeakLanguage, SpeakSettings, VoiceOption};
 
 use super::model::{self, PickerGroup};
 use super::sample::VoiceSample;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
+pub enum BookReads {
+    Voice(VoiceOption),
+    Narration,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PickerBook {
     pub title: String,
     pub own_voice: Option<String>,
+    pub reads: Option<BookReads>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -32,9 +39,13 @@ impl VoicePicker {
     }
 
     pub fn note(&self) -> String {
+        let plain = model::picker_note(&self.language);
         let Some(book) = &self.book else {
-            return model::picker_note(&self.language);
+            return plain;
         };
+        if let Some(reads) = self.reads_without_the_check() {
+            return ryn_text::join_sentences([plain, reads]);
+        }
         let own = book.own_voice.as_deref().and_then(|id| {
             self.row()?
                 .voices
@@ -42,7 +53,24 @@ impl VoicePicker {
                 .find(|v| v.id == id && v.ready)
                 .map(|v| v.name.as_str())
         });
+        let check_reads = self
+            .row()
+            .is_some_and(|row| row.chosen || book.reads.is_some());
+        if own.is_none() && !check_reads {
+            return plain;
+        }
         model::picker_book_note(&self.language, &book.title, own)
+    }
+
+    fn reads_without_the_check(&self) -> Option<String> {
+        let checked = self.row()?.voice.as_ref();
+        let book = self.book.as_ref()?;
+        match book.reads.as_ref()? {
+            BookReads::Narration => Some(model::picker_narration_plays(&book.title)),
+            BookReads::Voice(voice) => (checked.is_none_or(|v| v.id != voice.id)
+                && book.own_voice.as_ref() != Some(&voice.id))
+            .then(|| model::picker_voice_reads(&book.title, &voice.name)),
+        }
     }
 
     pub fn set_book(&mut self, book: PickerBook) {
@@ -60,16 +88,18 @@ impl VoicePicker {
             ),
             None => ryn_text::text!("listen-picker-note-none-spoken", language = language),
         };
-        let keys = ryn_text::text!("listen-picker-keys-spoken");
-        if self.row().is_some_and(|row| !row.chosen) {
-            ryn_text::join_sentences([
-                note.as_str(),
-                ryn_text::text!("listen-picker-automatic-spoken"),
-                keys,
-            ])
-        } else {
-            ryn_text::join_sentences([note.as_str(), keys])
-        }
+        let reads = self.reads_without_the_check();
+        let automatic = self
+            .row()
+            .is_some_and(|row| !row.chosen)
+            .then(|| ryn_text::text!("listen-picker-automatic-spoken"));
+        let sentences = [
+            Some(note.as_str()),
+            automatic,
+            reads.as_deref(),
+            Some(ryn_text::text!("listen-picker-keys-spoken")),
+        ];
+        ryn_text::join_sentences(sentences.into_iter().flatten())
     }
 
     pub fn stop(&self, system: &str) -> Option<String> {

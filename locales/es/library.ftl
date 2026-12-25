@@ -104,12 +104,6 @@ library-search-line = { $count ->
    *[other] { $shown } libros coinciden
 } con “{ $query }” en títulos, autores y series
 library-search-name-line = { $books } · mostrar solo estos
-library-search-none-tab = { $line }, en la pestaña { $tab }. { $all ->
-    [0] Tampoco coincide ningún libro en Todos.
-    [one] 1 libro coincide en Todos.
-    [many] { $shown } de libros coinciden en Todos.
-   *[other] { $shown } libros coinciden en Todos.
-}
 library-search-spoken = { $words }, resultado { $place } de { $count }
 library-search-spoken-keys-book = { $result }. Las teclas de flecha abajo y arriba recorren los resultados; Retorno abre su ficha
 library-search-spoken-keys-name = { $result }. Las teclas de flecha abajo y arriba recorren los resultados; Retorno muestra solo estos libros
@@ -274,6 +268,15 @@ library-details-ended = La búsqueda de detalles terminó.
 
 library-unreachable = No se puede contactar con { $name }.
 library-unreachable-text = Los libros disponibles sin conexión se siguen abriendo. Tu progreso y tus resaltados se envían a { $name } cuando vuelva a estar disponible. { -brand-name } lo vuelve a intentar cada 30 segundos.
+library-connection-unread = { -brand-name } no puede abrir tus bibliotecas
+library-connection-unread-text = { $system ->
+    [mac] { -brand-name } no cambia nada hasta entonces. También puedes usar las bibliotecas de esta Mac.
+   *[other] { -brand-name } no cambia nada hasta entonces. También puedes usar las bibliotecas de este equipo.
+}
+library-connection-unread-here = { $system ->
+    [mac] Usar las bibliotecas de esta Mac
+   *[other] Usar las bibliotecas de este equipo
+}
 library-sync-needs = La sincronización necesita { $name }
 library-sending-to = Enviando a { $name }
 library-sending = { $sent } de { $count ->

@@ -32,31 +32,6 @@ pub struct SeriesPage {
     pub places: Vec<SeriesPlace>,
 }
 
-impl SeriesPage {
-    pub fn without_reading(mut self) -> SeriesPage {
-        self.read = None;
-        for place in &mut self.places {
-            if let SeriesPlace::Book { row, finished, .. } = place {
-                *finished = false;
-                row.status = None;
-                row.percent_read = None;
-                row.last_read = None;
-                row.rating = None;
-                row.reviewed = false;
-            }
-        }
-        self.next = self.places.iter().find_map(|place| match place {
-            SeriesPlace::Book { row, .. } => Some(SeriesNext {
-                step: SeriesStep::Start,
-                book: row.id,
-                title: row.title.clone(),
-            }),
-            SeriesPlace::Missing { .. } => None,
-        });
-        self
-    }
-}
-
 /// A page holds few places, so the size of the variants does not matter.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[allow(clippy::large_enum_variant)]

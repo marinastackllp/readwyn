@@ -34,7 +34,9 @@ Commands
 
     ryn-server status          the addresses and the devices
     ryn-server devices         the paired devices and the requests to pair
-    ryn-server allow DEVICE    allows a request to pair
+    ryn-server allow DEVICE NUMBER
+                               allows a request to pair, with the pairing number that
+                               the device shows
     ryn-server listen local    listens on this machine only
     ryn-server version         the version
 

@@ -64,6 +64,7 @@ fn a_rule_of_the_book_before_the_target_of_a_short_link_stays_a_rule() {
         font_size: 19.0,
         line_spacing: 1.5,
         hyphenate: false,
+        scroll: false,
     };
     let layout = paginate(&chapter, &config, &FakeMeasure);
     let page = &layout.pages[0];
@@ -89,6 +90,7 @@ fn the_label_of_a_printed_note_is_a_note_label_at_the_left_of_its_room() {
         font_size: 19.0,
         line_spacing: 1.5,
         hyphenate: false,
+        scroll: false,
     };
     let layout = paginate(&notes_chapter(), &config, &FakeMeasure);
     let page = &layout.pages[0];
@@ -114,6 +116,7 @@ fn the_label_of_a_printed_note_scales_with_the_text() {
         font_size: 38.0,
         line_spacing: 1.5,
         hyphenate: false,
+        scroll: false,
     };
     let layout = paginate(&notes_chapter(), &config, &FakeMeasure);
     let label = marker_of(&layout.pages[0], 42);
@@ -129,6 +132,7 @@ fn a_printed_note_has_the_size_and_the_line_of_the_board() {
         font_size: 19.0,
         line_spacing: 31.0 / 19.0,
         hyphenate: false,
+        scroll: false,
     };
     let mut chapter = notes_chapter();
     chapter.blocks.insert(
@@ -176,6 +180,7 @@ fn a_heading_has_closer_lines_than_the_text() {
             font_size: 19.0,
             line_spacing,
             hyphenate: false,
+            scroll: false,
         };
         paginate(chapter, &config, &FakeMeasure).pages[0].lines[0].height
     };

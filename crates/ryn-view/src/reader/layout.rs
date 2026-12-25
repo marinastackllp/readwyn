@@ -309,6 +309,7 @@ pub struct LayoutConfig {
     /// A multiple of the text size.
     pub line_spacing: f32,
     pub hyphenate: bool,
+    pub scroll: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1612,7 +1613,7 @@ fn layout_lines(
     let mut out: Vec<Line> = Vec::new();
     let mut y = 0.0;
     let count = lines.len();
-    for (index, (build, justify)) in lines.into_iter().enumerate() {
+    for (index, (mut build, justify)) in lines.into_iter().enumerate() {
         let biggest = build
             .fragments
             .iter()
@@ -1622,14 +1623,11 @@ fn layout_lines(
         let mut height = biggest * leading;
         let scale = biggest / base;
         let mut baseline = (height - (ascent + descent) * scale) / 2.0 + ascent * scale;
-        let (math_ascent, math_descent) = build
-            .fragments
-            .iter()
-            .filter_map(|(f, _)| f.math.as_ref())
-            .fold((0.0f32, 0.0f32), |(a, d), m| {
-                (a.max(m.ascent), d.max(m.descent))
-            });
         let gap = 0.05 * em;
+        if !config.scroll {
+            build.scale_formulas_to(config.height, (baseline, height - baseline), gap);
+        }
+        let (math_ascent, math_descent) = build.formula_extent();
         if math_ascent > 0.0 && math_ascent + gap > baseline {
             let grow = math_ascent + gap - baseline;
             baseline += grow;
@@ -1711,6 +1709,43 @@ fn layout_lines(
         y += height;
     }
     out
+}
+
+impl LineBuild {
+    fn formula_extent(&self) -> (f32, f32) {
+        self.fragments
+            .iter()
+            .filter_map(|(f, _)| f.math.as_ref())
+            .fold((0.0f32, 0.0f32), |(a, d), m| {
+                (a.max(m.ascent), d.max(m.descent))
+            })
+    }
+
+    /// `above` and `below` are the room of the text around the baseline.
+    fn scale_formulas_to(&mut self, most: f32, (above, below): (f32, f32), gap: f32) {
+        let (ascent, descent) = self.formula_extent();
+        let scale = [
+            (most - gap - below) / ascent,
+            (most - gap - above) / descent,
+            (most - 2.0 * gap) / (ascent + descent),
+        ]
+        .into_iter()
+        .fold(1.0, f32::min);
+        if scale <= 0.0 || scale >= 1.0 {
+            return;
+        }
+        let mut shift = 0.0;
+        for (fragment, _) in &mut self.fragments {
+            fragment.x -= shift;
+            if let Some(math) = &fragment.math {
+                let scaled = math.scaled(scale);
+                shift += fragment.width - scaled.width;
+                fragment.width = scaled.width;
+                fragment.math = Some(Arc::new(scaled));
+            }
+        }
+        self.x -= shift;
+    }
 }
 
 struct Pager {
@@ -2423,6 +2458,16 @@ fn place_block_with(
                             let mut y = 0.0;
                             let mut lines: Vec<Line> = Vec::new();
                             let mut after: Option<f32> = None;
+                            let edge = |space: Option<f32>| {
+                                let space = space.filter(|_| edges).unwrap_or(0.0);
+                                (space * em).clamp(0.0, em * 10.0)
+                            };
+                            let around = edge(blocks.first().map(|b| b.space_before))
+                                + edge(blocks.last().map(|b| b.space_after));
+                            let cell_config = LayoutConfig {
+                                height: config.height - 2.0 * pad - around,
+                                ..*config
+                            };
                             for block in blocks {
                                 let space = match after {
                                     Some(after) => after.max(block.space_before),
@@ -2434,15 +2479,20 @@ fn place_block_with(
                                 let (left, width) =
                                     block_column(block, x + pad, (width - 2.0 * pad).max(0.0), em);
                                 for mut line in layout_lines(
-                                    block, left, width, config, measure, notes, formulas,
+                                    block,
+                                    left,
+                                    width,
+                                    &cell_config,
+                                    measure,
+                                    notes,
+                                    formulas,
                                 ) {
                                     line.top += y;
                                     lines.push(line);
                                 }
                                 y = lines.last().map_or(y, |l| l.top + l.height);
                             }
-                            let below = after.filter(|_| edges).unwrap_or(0.0);
-                            (lines, y + (below * em).clamp(0.0, em * 10.0))
+                            (lines, y + edge(after))
                         })
                         .collect()
                 })
@@ -3363,23 +3413,6 @@ pub fn offset_near(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option
 }
 
 pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
-    joined_range(pages, range, |before, after| {
-        !matches!(
-            (before.text.chars().next_back(), after.text.chars().next()),
-            (Some(before), Some(after)) if ryn_text::line_break::breaks_beside_cjk(before, after)
-        )
-    })
-}
-
-pub fn unspaced_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
-    joined_range(pages, range, |_, _| true)
-}
-
-fn joined_range(
-    pages: &[&Page],
-    range: Range<u32>,
-    one_word: impl Fn(&Fragment, &Fragment) -> bool,
-) -> Range<u32> {
     let mut fragments: Vec<&Fragment> = pages
         .iter()
         .flat_map(|p| &p.lines)
@@ -3387,7 +3420,11 @@ fn joined_range(
         .collect();
     fragments.sort_by_key(|f| f.start);
     let joins = |before: &Fragment, after: &Fragment| {
-        before.end() == after.start && one_word(before, after)
+        before.end() == after.start
+            && !matches!(
+                (before.text.chars().next_back(), after.text.chars().next()),
+                (Some(before), Some(after)) if ryn_text::line_break::breaks_beside_cjk(before, after)
+            )
     };
     let holding = |offset: u32| {
         fragments
@@ -3413,8 +3450,7 @@ fn joined_range(
     start..end.max(start)
 }
 
-pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
-    use unicode_segmentation::UnicodeSegmentation;
+fn chars_in(pages: &[&Page], range: &Range<u32>) -> Vec<(u32, char)> {
     let mut chars: Vec<(u32, char)> = pages
         .iter()
         .flat_map(|p| &p.lines)
@@ -3423,6 +3459,26 @@ pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
         .filter(|(at, _)| range.contains(at))
         .collect();
     chars.sort_by_key(|(at, _)| *at);
+    chars
+}
+
+/// The letter with its marks at `offset`, if its script has no spaces between the words.
+pub fn unspaced_letter(pages: &[&Page], offset: u32) -> Option<Range<u32>> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let chars = chars_in(pages, &word_range(pages, offset..offset.saturating_add(1)));
+    let text: String = chars.iter().map(|(_, c)| c).collect();
+    let mut chars = chars.into_iter();
+    text.graphemes(true).find_map(|letter| {
+        let own: Vec<(u32, char)> = chars.by_ref().take(letter.chars().count()).collect();
+        let (&(start, first), &(end, _)) = (own.first()?, own.last()?);
+        ((start..=end).contains(&offset) && ryn_text::line_break::breaks_between_characters(first))
+            .then(|| start..end.saturating_add(1))
+    })
+}
+
+pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let chars = chars_in(pages, &range);
     let first = chars.iter().position(|(_, c)| c.is_alphanumeric());
     let last = chars.iter().rposition(|(_, c)| c.is_alphanumeric());
     let (Some(first), Some(last)) = (first, last) else {

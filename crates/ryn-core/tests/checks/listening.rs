@@ -453,6 +453,38 @@ fn a_looked_up_term_speaks_in_the_downloaded_voice_of_its_book() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
+#[test]
+fn the_system_voice_speaks_a_short_term_that_the_downloaded_voice_cannot_say() {
+    use ryn_view::reader::{lookup::speaking_text, pages};
+    let env = Env::new();
+    let library = env.core.create_library("Home").unwrap().id;
+    let mut spec = ryn_fixtures::books::BookSpec::new("Der Prozess", "Franz Kafka");
+    spec.language = "de".into();
+    let file = env.file("Prozess.epub", &ryn_fixtures::books::epub(&spec));
+    let book = env.core.add_books(&library, &[file]).unwrap().added[0];
+    let calls = fake_parts(&env.core, Arc::new(Clock::new()));
+    ready(&env, "natural-de");
+    let book = WordBook { library, book };
+    let calls_after = |term: &str| {
+        env.core.speak(term, Some(&book)).unwrap();
+        calls.load(Ordering::SeqCst)
+    };
+    assert_eq!(calls_after("ja"), 0);
+    assert_eq!(calls_after("auf der anderen Seite"), 0);
+    assert_eq!(calls_after("auf der anderen Seite stehen"), 1);
+    let line = |term: &str| {
+        let request = pages::VoiceRequest {
+            library: book.library.clone(),
+            book: book.book,
+            language: Some("deu".into()),
+            term: term.into(),
+        };
+        speaking_text(pages::load_voice(&env.core, &request).unwrap().as_deref())
+    };
+    assert_eq!(line("ja"), "Speaking, German", "the system voice");
+    assert_eq!(line("auf der anderen Seite stehen"), "Speaking, Anna");
+}
+
 fn british_book_with_joe(env: &Env) -> WordBook {
     let library = env.core.create_library("Home").unwrap().id;
     let mut spec = ryn_fixtures::books::BookSpec::new("Mythos", "An Author");
@@ -488,6 +520,7 @@ fn the_line_of_a_looked_up_term_names_the_voice_that_speaks_it() {
         library: book.library.clone(),
         book: book.book,
         language: Some("eng".into()),
+        term: "one".into(),
     };
     let line = || speaking_text(pages::load_voice(&env.core, &request).unwrap().as_deref());
     let choose = |voice: Option<&str>| {
@@ -743,6 +776,48 @@ fn an_audiobook_that_is_removed_while_it_is_made_does_not_come_back() {
     env.core.remove_book(&lib, PIRANESI).unwrap();
     env.core.compact(&lib).unwrap();
     assert_eq!(run.end(), 2, "the run went on");
+    assert!(!folder.exists(), "{:?}", walk(&folder));
+}
+
+#[test]
+fn another_process_shows_an_audiobook_that_is_made_and_its_stop_ends_it() {
+    let env = Env::new();
+    let lib = env.imported();
+    let other = Env::core_with(&env.paths, &env.http, &env.secrets);
+    let run = HeldRun::start(&env, &lib, PIRANESI);
+    let creating = |core: &Core| {
+        let state = core.audiobook(&lib, PIRANESI).unwrap();
+        matches!(state, AudiobookState::Creating { .. })
+    };
+    wait("the audiobook in the other process", || {
+        creating(&other).then_some(())
+    });
+    other.create_audiobook(&lib, PIRANESI).unwrap();
+
+    other.stop_audiobook(&lib, PIRANESI).unwrap();
+    assert!(!creating(&other));
+    wait("the stop", || (!creating(&env.core)).then_some(()));
+    assert_eq!(run.end(), 2, "the run went on");
+    let state = other.audiobook(&lib, PIRANESI).unwrap();
+    assert!(matches!(state, AudiobookState::None { .. }), "{state:?}");
+}
+
+#[test]
+fn an_audiobook_that_another_process_removes_while_it_is_made_does_not_come_back() {
+    let env = Env::new();
+    let lib = env.imported();
+    let other = Env::core_with(&env.paths, &env.http, &env.secrets);
+    let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
+    let run = HeldRun::start(&env, &lib, PIRANESI);
+    std::thread::scope(|scope| {
+        let removal = scope.spawn(|| other.remove_audiobook(&lib, PIRANESI));
+        wait("the stop", || {
+            let state = env.core.audiobook(&lib, PIRANESI).unwrap();
+            (!matches!(state, AudiobookState::Creating { .. })).then_some(())
+        });
+        assert_eq!(run.end(), 2, "the run went on");
+        removal.join().unwrap().unwrap();
+    });
     assert!(!folder.exists(), "{:?}", walk(&folder));
 }
 

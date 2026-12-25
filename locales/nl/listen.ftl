@@ -15,6 +15,8 @@ listen-picker-title = Stemmen in het { $language }
 listen-picker-note = Boeken in het { $language } gebruiken de stem met het vinkje. Een boek kan een eigen stem krijgen via ‘Wijzig gegevens’.
 listen-picker-note-book = Boeken in het { $language } gebruiken de stem met het vinkje, ook ‘{ $title }’. Een boek kan een eigen stem krijgen via ‘Wijzig gegevens’.
 listen-picker-note-own-voice = Boeken in het { $language } gebruiken de stem met het vinkje. ‘{ $title }’ heeft een eigen stem, { $voice }: wijzig die in het stemmenmenu van de afspeelbalk.
+listen-picker-voice-reads = { $voice } leest nu ‘{ $title }’ voor.
+listen-picker-narration-plays = ‘{ $title }’ gebruikt de eigen ingesproken audio.
 listen-natural-note = { $size } · voegt ook { $languages } toe
 listen-standard-note = { $sizes } per stem
 listen-prepares-ahead = { $system ->
@@ -25,7 +27,7 @@ listen-speak-note = { $system ->
     [mac] Boeken worden voorgelezen op deze Mac, zonder netwerk.
    *[other] Boeken worden voorgelezen op deze computer, zonder netwerk.
 }
-listen-words-note = Opgezochte woorden gebruiken ook deze stemmen. Zonder stem gebruiken ze de systeemstem.
+listen-words-note = Opgezochte woorden gebruiken ook deze stemmen. Zonder stem gebruiken ze de systeemstem. Een Duits woord of een korte Duitse woordgroep gebruikt altijd de systeemstem.
 
 listen-chapter-left-under-minute = Nog minder dan 1 min in dit hoofdstuk
 listen-chapter-left-hours = Nog { $hours } u { $minutes } min in dit hoofdstuk

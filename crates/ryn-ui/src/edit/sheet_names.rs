@@ -21,6 +21,13 @@ fn chip_key(kind: Names, name: &str) -> u64 {
     hasher.finish()
 }
 
+pub(crate) struct AuthorMenu {
+    pub(crate) choices: Vec<AuthorChoice>,
+    pub(crate) hovered: usize,
+    pub(crate) pick: fn(&mut LibraryWindow, Option<usize>, &mut Context<LibraryWindow>),
+    pub(crate) step: fn(&mut LibraryWindow, isize, &mut Context<LibraryWindow>),
+}
+
 /// The button of a removed name, as a node without a box for [`LEAVING`]. If the focus leaves a
 /// node that is gone, Orca reads the window and the dialog again.
 pub(super) struct Leaving {
@@ -171,6 +178,61 @@ impl LibraryWindow {
         }
     }
 
+    pub(crate) fn with_author_menu(
+        &self,
+        t: &Theme,
+        field: Div,
+        input: Entity<TextInput>,
+        menu: AuthorMenu,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let AuthorMenu {
+            choices,
+            hovered,
+            pick,
+            step,
+        } = menu;
+        let open = !choices.is_empty();
+        let menu = open.then(|| {
+            let mut menu = ui::menu_list(t, "author-menu")
+                .debug_selector(|| "author-menu".into())
+                .w(px(AUTHOR_MENU));
+            for (index, choice) in choices.iter().enumerate() {
+                if matches!(choice, AuthorChoice::New(_)) && index > 0 {
+                    menu = menu.child(ui::menu_rule(t));
+                }
+                let (glyph, kbd) = match choice {
+                    AuthorChoice::Library { .. } => (Icon::Person, true),
+                    AuthorChoice::New(_) => (Icon::Plus, false),
+                };
+                let mut item = ui::menu_action(("author-choice", index), glyph, choice.label())
+                    .hovered(index == hovered);
+                if let Some(sub) = choice.second_line() {
+                    item = item.second_line(sub);
+                }
+                if kbd && index == hovered {
+                    item = item.kbd("↩");
+                }
+                menu = menu.child(item.build(t).on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| pick(this, Some(index), cx)),
+                ));
+            }
+            menu.into_any_element()
+        });
+        self.anchor_below(field, menu, 12.)
+            .w_full()
+            .on_action(cx.listener(move |this, _: &input::Up, _, cx| step(this, -1, cx)))
+            .on_action(cx.listener(move |this, _: &input::Down, _, cx| step(this, 1, cx)))
+            .on_action(cx.listener(move |_, _: &input::CloseMenu, _, cx| {
+                if open {
+                    input.update(cx, |input, cx| input.set_text("", cx));
+                    cx.notify();
+                } else {
+                    cx.propagate();
+                }
+            }))
+    }
+
     pub(super) fn names_field(
         &self,
         t: &Theme,
@@ -247,33 +309,6 @@ impl LibraryWindow {
         } else {
             Vec::new()
         };
-        let menu = (!choices.is_empty()).then(|| {
-            let hovered = edit.form.author_hovered(choices.len());
-            let mut menu = ui::menu_list(t, "author-menu")
-                .debug_selector(|| "author-menu".into())
-                .w(px(AUTHOR_MENU));
-            for (index, choice) in choices.iter().enumerate() {
-                if matches!(choice, AuthorChoice::New(_)) && index > 0 {
-                    menu = menu.child(ui::menu_rule(t));
-                }
-                let (glyph, kbd) = match choice {
-                    AuthorChoice::Library { .. } => (Icon::Person, true),
-                    AuthorChoice::New(_) => (Icon::Plus, false),
-                };
-                let mut item = ui::menu_action(("author-choice", index), glyph, choice.label())
-                    .hovered(index == hovered);
-                if let Some(sub) = choice.second_line() {
-                    item = item.second_line(sub);
-                }
-                if kbd && index == hovered {
-                    item = item.kbd("↩");
-                }
-                menu = menu.child(item.build(t).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| this.pick_author(Some(index), cx),
-                )));
-            }
-            menu.into_any_element()
-        });
         let mut wrapper = div()
             .relative()
             .w_full()
@@ -284,27 +319,13 @@ impl LibraryWindow {
                 }
             }));
         if kind == Names::Authors {
-            let open = menu.is_some();
-            wrapper = self
-                .anchor_below(wrapper, menu, 12.)
-                .w_full()
-                .on_action(
-                    cx.listener(|this, _: &input::Up, _, cx| this.move_author_choice(-1, cx)),
-                )
-                .on_action(
-                    cx.listener(|this, _: &input::Down, _, cx| this.move_author_choice(1, cx)),
-                )
-                .on_action(cx.listener(move |this, _: &input::CloseMenu, _, cx| {
-                    if open {
-                        if let Some(edit) = &this.edit {
-                            let input = edit.names(Names::Authors).clone();
-                            input.update(cx, |input, cx| input.set_text("", cx));
-                        }
-                        cx.notify();
-                    } else {
-                        cx.propagate();
-                    }
-                }));
+            let menu = AuthorMenu {
+                hovered: edit.form.author_hovered(choices.len()),
+                choices,
+                pick: LibraryWindow::pick_author,
+                step: LibraryWindow::move_author_choice,
+            };
+            wrapper = self.with_author_menu(t, wrapper, input, menu, cx);
         }
         div()
             .flex()
