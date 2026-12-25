@@ -155,6 +155,25 @@ health-fetch-blocked-elsewhere = { $kind ->
     [covers] “{ $library }” is finding better covers. One search runs at a time: wait until it ends.
    *[details] “{ $library }” is fetching missing details. One search runs at a time: wait until it ends.
 }
+# The alert before a second search in a library whose last search found something that nobody
+# reviewed (HealthMissingSearchAgain.dc.html). $kind is "covers" for "Find better covers" and
+# "details" for "Fetch missing details"; $shown is $count with a thousands separator.
+health-fetch-replace-title = { $kind ->
+    [covers] Replace the covers that you did not review?
+   *[details] Replace the details that you did not review?
+}
+health-fetch-replace-text = { $kind ->
+    [covers] { $count ->
+        [one] The last search found 1 better cover that is not in the library yet. If you search again, you can no longer review it.
+       *[other] The last search found { $shown } better covers that are not in the library yet. If you search again, you can no longer review them.
+    }
+   *[details] { $count ->
+        [one] The last search found 1 missing detail that is not in the library yet. If you search again, you can no longer review it.
+       *[other] The last search found { $shown } missing details that are not in the library yet. If you search again, you can no longer review them.
+    }
+}
+health-fetch-replace-search = Search again
+health-fetch-replace-cancel = Cancel
 health-fetch-search-details-stopped-error = The search for details stopped before its end. Start it again.
 health-fetch-starting-search-covers = Starting the search for covers
 health-fetch-starting-search-details = Starting the search for details

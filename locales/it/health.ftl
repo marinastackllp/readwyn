@@ -111,6 +111,24 @@ health-fetch-blocked-elsewhere = { $kind ->
     [covers] La biblioteca “{ $library }” sta cercando copertine migliori. Si esegue una sola ricerca alla volta: attendi che finisca.
    *[details] La biblioteca “{ $library }” sta recuperando i dettagli mancanti. Si esegue una sola ricerca alla volta: attendi che finisca.
 }
+health-fetch-replace-title = { $kind ->
+    [covers] Vuoi sostituire le copertine che non hai rivisto?
+   *[details] Vuoi sostituire i dettagli che non hai rivisto?
+}
+health-fetch-replace-text = { $kind ->
+    [covers] { $count ->
+        [one] L’ultima ricerca ha trovato 1 copertina migliore che non è ancora nella biblioteca. Se cerchi di nuovo, non potrai più rivederla.
+        [many] L’ultima ricerca ha trovato { $shown } di copertine migliori che non sono ancora nella biblioteca. Se cerchi di nuovo, non potrai più rivederle.
+       *[other] L’ultima ricerca ha trovato { $shown } copertine migliori che non sono ancora nella biblioteca. Se cerchi di nuovo, non potrai più rivederle.
+    }
+   *[details] { $count ->
+        [one] L’ultima ricerca ha trovato 1 dettaglio mancante che non è ancora nella biblioteca. Se cerchi di nuovo, non potrai più rivederlo.
+        [many] L’ultima ricerca ha trovato { $shown } di dettagli mancanti che non sono ancora nella biblioteca. Se cerchi di nuovo, non potrai più rivederli.
+       *[other] L’ultima ricerca ha trovato { $shown } dettagli mancanti che non sono ancora nella biblioteca. Se cerchi di nuovo, non potrai più rivederli.
+    }
+}
+health-fetch-replace-search = Cerca di nuovo
+health-fetch-replace-cancel = Annulla
 health-fetch-search-details-stopped-error = La ricerca dei dettagli si è interrotta prima della fine. Avviala di nuovo.
 health-fetch-starting-search-covers = Avvio della ricerca delle copertine
 health-fetch-starting-search-details = Avvio della ricerca dei dettagli

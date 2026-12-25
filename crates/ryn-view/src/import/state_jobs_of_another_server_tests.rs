@@ -143,8 +143,8 @@ fn a_search_of_another_server_does_not_end_the_search_with_the_same_id() {
         let (here, there) = (this_mac(kind), another_mac(kind));
         let mut state = window(&here);
         let own = here.jobs.lock().unwrap()[0].clone();
-        state.find_covers = FindCovers::started(&own);
-        state.fetch_details = FetchDetails::started(&own);
+        *state.covers_of(&own.library) = FindCovers::started(&own);
+        *state.details_of(&own.library) = FetchDetails::started(&own);
         look(&mut state, &here);
         state.apply_new_connection(there.connection.clone());
         look(&mut state, &there);
@@ -152,13 +152,15 @@ fn a_search_of_another_server_does_not_end_the_search_with_the_same_id() {
 
         let applied = look(&mut state, &there);
         for job in applied.covers_finished {
-            let end = state
-                .find_covers
-                .apply_finished_job(job, &mut state.notices);
+            let run = state.find_covers.get_mut(&own.library).expect("a run");
+            let end = run.apply_finished_job(job, &mut state.notices);
             assert_eq!(end, CoversJobEnd::Other);
         }
         for job in applied.details_finished {
-            assert_eq!(state.fetch_details.job_finished(job), DetailsJob::Other);
+            assert_eq!(
+                state.details_of(&own.library).job_finished(job),
+                DetailsJob::Other
+            );
         }
         assert_eq!(state.toast(), None);
     }

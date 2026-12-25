@@ -291,6 +291,7 @@ impl LibraryWindow {
                 smart_focus_back: false,
                 find_covers_focus: cx.focus_handle(),
                 fetch_details_focus: cx.focus_handle(),
+                replace_found: cx.focus_handle(),
                 quit_alert: cx.focus_handle(),
             },
             watches: WindowWatches {
@@ -681,6 +682,7 @@ struct Sheets {
     import: Option<AnyElement>,
     covers_review: Option<AnyElement>,
     details_review: Option<AnyElement>,
+    replace_found: Option<AnyElement>,
     health_sheet: Option<AnyElement>,
     add_review: Option<AnyElement>,
     intro: Option<AnyElement>,
@@ -704,6 +706,7 @@ impl Sheets {
             || self.import.is_some()
             || self.covers_review.is_some()
             || self.details_review.is_some()
+            || self.replace_found.is_some()
             || self.health_sheet.is_some()
             || self.add_review.is_some()
             || self.intro.is_some()
@@ -786,6 +789,7 @@ impl LibraryWindow {
                 .or_else(|| self.render_device_import(t, window, cx)),
             covers_review: self.render_covers_review(t, window, cx),
             details_review: self.render_details_review(t, window, cx),
+            replace_found: self.render_replace_found(t, cx),
             health_sheet: self.render_health_sheet(t, window, cx),
             add_review: self.render_add_review(t, window, cx),
             intro: self.render_intro(t, window, cx),
@@ -867,6 +871,7 @@ impl LibraryWindow {
             .children(sheets.import)
             .children(sheets.covers_review)
             .children(sheets.details_review)
+            .children(sheets.replace_found)
             .children(sheets.health_sheet)
             .children(sheets.add_review)
             .children(backdrop)

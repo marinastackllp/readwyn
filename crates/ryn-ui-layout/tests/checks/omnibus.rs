@@ -87,11 +87,14 @@ fn fetch_missing_details_of_the_selection_bar_sends_the_selected_books() {
     );
     assert!(f(item.bottom()) <= f(menu.bottom()), "{item:?} in {menu:?}");
 
-    update(&view, vcx, |v, _, cx| v.start_selection_fetch(cx));
+    update(&view, vcx, |v, window, cx| {
+        v.start_selection_fetch(window, cx)
+    });
     settle(vcx);
     assert_eq!(*fetches.lock().unwrap(), vec![vec![BookId(2), BookId(3)]]);
     view.read_with(vcx, |v, _| {
-        assert_eq!(v.fetch_details().job, Some(JobId(8)));
+        let run = v.state.details_here();
+        assert_eq!(run.and_then(|run| run.job), Some(JobId(8)));
     });
 }
 

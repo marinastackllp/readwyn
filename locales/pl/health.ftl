@@ -111,6 +111,26 @@ health-fetch-blocked-elsewhere = { $kind ->
     [covers] Biblioteka „{ $library }” szuka lepszych okładek. Naraz działa tylko jedno wyszukiwanie: poczekaj, aż się zakończy.
    *[details] Biblioteka „{ $library }” pobiera brakujące szczegóły. Naraz działa tylko jedno wyszukiwanie: poczekaj, aż się zakończy.
 }
+health-fetch-replace-title = { $kind ->
+    [covers] Zastąpić nieprzejrzane okładki?
+   *[details] Zastąpić nieprzejrzane szczegóły?
+}
+health-fetch-replace-text = { $kind ->
+    [covers] { $count ->
+        [one] Ostatnie wyszukiwanie znalazło 1 lepszą okładkę, której nie ma jeszcze w bibliotece. Jeśli wyszukasz ponownie, nie będzie już można jej przejrzeć.
+        [few] Ostatnie wyszukiwanie znalazło { $shown } lepsze okładki, których nie ma jeszcze w bibliotece. Jeśli wyszukasz ponownie, nie będzie już można ich przejrzeć.
+        [many] Ostatnie wyszukiwanie znalazło { $shown } lepszych okładek, których nie ma jeszcze w bibliotece. Jeśli wyszukasz ponownie, nie będzie już można ich przejrzeć.
+       *[other] Ostatnie wyszukiwanie znalazło { $shown } lepszej okładki, których nie ma jeszcze w bibliotece. Jeśli wyszukasz ponownie, nie będzie już można ich przejrzeć.
+    }
+   *[details] { $count ->
+        [one] Ostatnie wyszukiwanie znalazło 1 brakujący szczegół, którego nie ma jeszcze w bibliotece. Jeśli wyszukasz ponownie, nie będzie już można go przejrzeć.
+        [few] Ostatnie wyszukiwanie znalazło { $shown } brakujące szczegóły, których nie ma jeszcze w bibliotece. Jeśli wyszukasz ponownie, nie będzie już można ich przejrzeć.
+        [many] Ostatnie wyszukiwanie znalazło { $shown } brakujących szczegółów, których nie ma jeszcze w bibliotece. Jeśli wyszukasz ponownie, nie będzie już można ich przejrzeć.
+       *[other] Ostatnie wyszukiwanie znalazło { $shown } brakującego szczegółu, których nie ma jeszcze w bibliotece. Jeśli wyszukasz ponownie, nie będzie już można ich przejrzeć.
+    }
+}
+health-fetch-replace-search = Wyszukaj ponownie
+health-fetch-replace-cancel = Anuluj
 health-fetch-search-details-stopped-error = Wyszukiwanie szczegółów zatrzymało się przed końcem. Uruchom je ponownie.
 health-fetch-starting-search-covers = Rozpoczynanie wyszukiwania okładek
 health-fetch-starting-search-details = Rozpoczynanie wyszukiwania szczegółów

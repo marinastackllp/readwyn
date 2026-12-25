@@ -835,7 +835,9 @@ impl LibraryWindow {
                 covers = covers.tooltip(tip);
             }
             bar = bar.child(covers.build(t).when(!blocked, |b| {
-                b.on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.start_find_covers(cx)))
+                b.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.start_find_covers(window, cx)
+                }))
             }));
             bar = bar.child(self.selection_more(t, cx));
             bar = bar.child(

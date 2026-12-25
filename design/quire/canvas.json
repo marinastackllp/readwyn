@@ -4644,6 +4644,16 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "book"
+  },
+  "HealthMissingSearchAgain.dc.html": {
+   "x": 13600,
+   "y": 860,
+   "w": 1280,
+   "h": 800,
+   "title": "Fetch missing details · search again before the review",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "librarytools"
   }
  },
  "order": [
@@ -5008,7 +5018,8 @@
   "EditDetailsNoCover.dc.html",
   "EditDetailsFetchedIdentifier.dc.html",
   "EditDetailsManyAuthors.dc.html",
-  "EditDetailsManyAuthorsRemove.dc.html"
+  "EditDetailsManyAuthorsRemove.dc.html",
+  "HealthMissingSearchAgain.dc.html"
  ],
  "notes": {
   "foundations": {

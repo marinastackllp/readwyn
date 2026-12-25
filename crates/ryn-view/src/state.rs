@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use ryn_api::{
     ApiResult, Appearance, BookId, BookQuery, BookRow, Facets, Level, LibraryId, LibraryInfo,
     SortKey,
@@ -81,8 +83,9 @@ pub struct ViewState {
     pub appearance: Appearance,
     pub updates: Vec<ryn_api::UpdateNotice>,
     pub crash: crate::crash::CrashNotice,
-    pub find_covers: crate::covers::FindCovers,
-    pub fetch_details: crate::health::fetch::FetchDetails,
+    pub find_covers: HashMap<LibraryId, crate::covers::FindCovers>,
+    pub fetch_details: HashMap<LibraryId, crate::health::fetch::FetchDetails>,
+    pub replace_found: Option<crate::health::fetch::ReplaceFound>,
     pub adding: crate::import::Adding,
     pub quit: crate::import::QuitQuestion,
     pub languages: crate::languages::LanguagesState,
@@ -236,9 +239,10 @@ impl crate::book::BookState {
 
 impl ViewState {
     pub fn apply_fetch_started(&mut self, job: ryn_api::Job) {
+        let library = job.library.clone();
         crate::health::fetch::apply_fetch_started(
-            &mut self.fetch_details,
-            &mut self.find_covers,
+            self.fetch_details.entry(library.clone()).or_default(),
+            self.find_covers.entry(library).or_default(),
             &mut self.library.extras.jobs,
             job,
         );
@@ -282,8 +286,9 @@ impl ViewState {
             || self.book.send_progress.is_some()
             || self.sync.dialog.is_some()
             || self.sync.service_review.is_some()
-            || self.find_covers.reviewing
-            || self.fetch_details.reviewing
+            || self.covers_here().is_some_and(|run| run.reviewing)
+            || self.details_here().is_some_and(|run| run.reviewing)
+            || self.replace_found.is_some()
             || self.health.sheet.is_some()
             || self.health.review.is_some()
     }
@@ -295,8 +300,13 @@ impl ViewState {
         self.book.drop_highlights();
         self.sync.close_review();
         self.sync.service_review = None;
-        self.find_covers.reviewing = false;
-        self.fetch_details.reviewing = false;
+        for run in self.find_covers.values_mut() {
+            run.reviewing = false;
+        }
+        for run in self.fetch_details.values_mut() {
+            run.reviewing = false;
+        }
+        self.replace_found = None;
     }
 
     pub fn select_library(&mut self, id: LibraryId) {

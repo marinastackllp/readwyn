@@ -111,6 +111,24 @@ health-fetch-blocked-elsewhere = { $kind ->
     [covers] « { $library } » recherche de meilleures couvertures. Une seule recherche s’exécute à la fois : attendez qu’elle se termine.
    *[details] « { $library } » récupère les informations manquantes. Une seule recherche s’exécute à la fois : attendez qu’elle se termine.
 }
+health-fetch-replace-title = { $kind ->
+    [covers] Remplacer les couvertures que vous n’avez pas vérifiées ?
+   *[details] Remplacer les informations que vous n’avez pas vérifiées ?
+}
+health-fetch-replace-text = { $kind ->
+    [covers] { $count ->
+        [one] La dernière recherche a trouvé { $shown } meilleure couverture qui n’est pas encore dans la bibliothèque. Si vous relancez la recherche, vous ne pourrez plus la vérifier.
+        [many] La dernière recherche a trouvé { $shown } meilleures couvertures qui ne sont pas encore dans la bibliothèque. Si vous relancez la recherche, vous ne pourrez plus les vérifier.
+       *[other] La dernière recherche a trouvé { $shown } meilleures couvertures qui ne sont pas encore dans la bibliothèque. Si vous relancez la recherche, vous ne pourrez plus les vérifier.
+    }
+   *[details] { $count ->
+        [one] La dernière recherche a trouvé { $shown } information manquante qui n’est pas encore dans la bibliothèque. Si vous relancez la recherche, vous ne pourrez plus la vérifier.
+        [many] La dernière recherche a trouvé { $shown } informations manquantes qui ne sont pas encore dans la bibliothèque. Si vous relancez la recherche, vous ne pourrez plus les vérifier.
+       *[other] La dernière recherche a trouvé { $shown } informations manquantes qui ne sont pas encore dans la bibliothèque. Si vous relancez la recherche, vous ne pourrez plus les vérifier.
+    }
+}
+health-fetch-replace-search = Relancer la recherche
+health-fetch-replace-cancel = Annuler
 health-fetch-search-details-stopped-error = La recherche d’informations s’est arrêtée avant la fin. Relancez-la.
 health-fetch-starting-search-covers = Démarrage de la recherche de couvertures
 health-fetch-starting-search-details = Démarrage de la recherche d’informations

@@ -41,6 +41,10 @@ At first, the fields that count are the fields that a run can fill: cover, descr
 
 "Open Library asks for one request a second, so this takes a while. Nothing changes until you review the details." A stopped run keeps what it found, and you can review it. If the network fails, the run ends at once with the message of the fault, and you can still review what it found.
 
+## If you do not review at once
+
+Each library keeps what its last run found until you save it or close its notice, also while you use another library or start a run there. If you start a second run in the same library before that, Readwyn asks "Replace the details that you did not review?" Click "Search again" to start the new run, or "Cancel" to keep what the last run found.
+
 ## Books that stay as they are
 
 The review lists them under "Left as they are", with the reason: "No source knows this book.", "No source has the missing fields.", or the reason of a source that failed, for example "Google Books is busy. Try again in a few minutes."

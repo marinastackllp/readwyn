@@ -599,9 +599,16 @@ impl ViewState {
             let done_now = library::running_import(&extras.jobs, current.as_ref()).map(|j| j.done);
             // Only an admin may read what a run found.
             if self.is_admin() {
-                let jobs = &self.library.extras.jobs;
-                applied.changed |= self.find_covers.take_over(jobs);
-                applied.changed |= self.fetch_details.take_over(jobs);
+                for job in &self.library.extras.jobs {
+                    let library = job.library.clone();
+                    if job.runs(ryn_api::JobKind::FindCovers) {
+                        let run = self.find_covers.entry(library).or_default();
+                        applied.changed |= run.take_over(job);
+                    } else if job.runs(ryn_api::JobKind::FetchDetails) {
+                        let run = self.fetch_details.entry(library).or_default();
+                        applied.changed |= run.take_over(job);
+                    }
+                }
             }
             // The call of an import from an e-reader gives its end
             // (`ViewState::apply_device_import`): the job here only loads the books again.

@@ -40,7 +40,9 @@ fn failed_run(
         device: None,
     };
     *jobs.lock().unwrap() = vec![running.clone()];
-    update(&view, vcx, |v, _, cx| v.start_health_fetch(check, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.start_health_fetch(check, window, cx)
+    });
     *jobs.lock().unwrap() = vec![Job {
         state: JobState::Failed,
         message: Some(LOST.into()),
@@ -67,7 +69,10 @@ fn a_failed_fetch_of_details_offers_the_review_of_what_it_found() {
         "no notice offers the review of the found details"
     );
     view.read_with(vcx, |v, _| {
-        let request = v.fetch_details().save_request().expect("a review to save");
+        let run = v.state.details_here();
+        let request = run
+            .and_then(|run| run.save_request())
+            .expect("a review to save");
         assert_eq!((request.job, request.picks.len()), (JobId(7), 2));
     });
 }
@@ -99,7 +104,8 @@ fn a_failed_search_for_covers_offers_the_review_of_what_it_found() {
         "no notice offers the review of the found covers"
     );
     view.read_with(vcx, |v, _| {
-        let request = v.state.find_covers.apply_covers_request();
+        let run = v.state.covers_here();
+        let request = run.and_then(|run| run.apply_covers_request());
         assert_eq!(request.map(|r| r.books), Some(vec![BookId(1)]));
     });
 }

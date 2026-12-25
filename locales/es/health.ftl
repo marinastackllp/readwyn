@@ -111,6 +111,24 @@ health-fetch-blocked-elsewhere = { $kind ->
     [covers] La biblioteca “{ $library }” está buscando mejores portadas. Solo se ejecuta una búsqueda a la vez: espera a que termine.
    *[details] La biblioteca “{ $library }” está obteniendo detalles ausentes. Solo se ejecuta una búsqueda a la vez: espera a que termine.
 }
+health-fetch-replace-title = { $kind ->
+    [covers] ¿Reemplazar las portadas que no revisaste?
+   *[details] ¿Reemplazar los detalles que no revisaste?
+}
+health-fetch-replace-text = { $kind ->
+    [covers] { $count ->
+        [one] La última búsqueda encontró 1 portada mejor que aún no está en la biblioteca. Si vuelves a buscar, ya no podrás revisarla.
+        [many] La última búsqueda encontró { $shown } de portadas mejores que aún no están en la biblioteca. Si vuelves a buscar, ya no podrás revisarlas.
+       *[other] La última búsqueda encontró { $shown } portadas mejores que aún no están en la biblioteca. Si vuelves a buscar, ya no podrás revisarlas.
+    }
+   *[details] { $count ->
+        [one] La última búsqueda encontró 1 detalle ausente que aún no está en la biblioteca. Si vuelves a buscar, ya no podrás revisarlo.
+        [many] La última búsqueda encontró { $shown } de detalles ausentes que aún no están en la biblioteca. Si vuelves a buscar, ya no podrás revisarlos.
+       *[other] La última búsqueda encontró { $shown } detalles ausentes que aún no están en la biblioteca. Si vuelves a buscar, ya no podrás revisarlos.
+    }
+}
+health-fetch-replace-search = Volver a buscar
+health-fetch-replace-cancel = Cancelar
 health-fetch-search-details-stopped-error = La búsqueda de detalles se detuvo antes de terminar. Vuelve a iniciarla.
 health-fetch-starting-search-covers = Iniciando la búsqueda de portadas
 health-fetch-starting-search-details = Iniciando la búsqueda de detalles

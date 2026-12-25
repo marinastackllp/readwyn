@@ -2,7 +2,7 @@ use ryn_api::Job;
 use ryn_api::health::{Check, DetailField, FoundDetails, FoundValue};
 use ryn_view::health::ReviewSaved;
 use ryn_view::health::fetch::{self as view, FetchDetails};
-use ryn_view::health::fetch::{DetailsJob, FoundApplied, starting_busy};
+use ryn_view::health::fetch::{BulkStart, DetailsJob, FoundApplied};
 
 use crate::window::prelude::*;
 
@@ -19,30 +19,100 @@ const LABEL_GAP: f32 = 10.0;
 const KEPT_COLUMN: f32 = 166.0;
 
 impl LibraryWindow {
-    pub fn start_health_fetch(&mut self, check: Check, cx: &mut Context<Self>) {
-        let Some(library) = self.library() else {
-            return;
-        };
-        self.call(
-            Some(starting_busy(check)),
-            cx,
-            move |backend| ryn_view::health::actions::start_health_fetch(backend, &library, check),
-            |view, job: Job, cx| {
-                view.state.apply_fetch_started(job);
-                view.watches._jobs_watch = view.watch_jobs(cx);
-            },
-        );
+    pub fn start_health_fetch(
+        &mut self,
+        check: Check,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(library) = self.library() {
+            self.start_bulk(BulkStart::Check(library, check), window, cx);
+        }
     }
 
-    pub fn start_selection_fetch(&mut self, cx: &mut Context<Self>) {
+    pub fn start_selection_fetch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.state.fetch_details_target() else {
             return;
         };
         self.desk.menu = None;
+        self.start_bulk(BulkStart::Details(target), window, cx);
+    }
+
+    pub(crate) fn start_bulk(
+        &mut self,
+        start: BulkStart,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match self.state.begin_bulk(start) {
+            Some(start) => self.run_bulk(start, cx),
+            None => {
+                window.focus(&self.focus.replace_found);
+                cx.notify();
+            }
+        }
+    }
+
+    fn replace_found(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus.main);
+        if let Some(start) = self.state.confirm_replace_found() {
+            self.run_bulk(start, cx);
+        }
+        cx.notify();
+    }
+
+    fn cancel_replace_found(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.replace_found = None;
+        window.focus(&self.focus.main);
+        cx.notify();
+    }
+
+    pub(crate) fn render_replace_found(
+        &self,
+        t: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let asked = self.state.replace_found.as_ref()?;
+        let search = sheet::alert_button(
+            t,
+            "health-fetch-replace-search",
+            Kind::Danger,
+            ryn_text::text!("health-fetch-replace-search"),
+        )
+        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.replace_found(window, cx)));
+        let cancel = sheet::alert_button(
+            t,
+            "health-fetch-replace-cancel",
+            Kind::Normal,
+            ryn_text::text!("health-fetch-replace-cancel"),
+        )
+        .on_click(
+            cx.listener(|this, _: &ClickEvent, window, cx| this.cancel_replace_found(window, cx)),
+        );
+        Some(
+            sheet::focused_alert(
+                t,
+                sheet::AlertText {
+                    scrim: "health-fetch-replace-scrim",
+                    id: "health-fetch-replace-alert",
+                    title: &asked.title(),
+                    text: &asked.text(),
+                    buttons: vec![search.into_any_element(), cancel.into_any_element()],
+                },
+                &self.focus.replace_found,
+            )
+            .on_action(cx.listener(|this, _: &CloseDialog, window, cx| {
+                this.cancel_replace_found(window, cx)
+            }))
+            .into_any_element(),
+        )
+    }
+
+    fn run_bulk(&mut self, start: BulkStart, cx: &mut Context<Self>) {
         self.call(
-            Some(starting_busy(Check::MissingDetails)),
+            Some(start.busy()),
             cx,
-            move |backend| ryn_view::health::actions::start_fetch_details(backend, &target),
+            move |backend| ryn_view::health::actions::start_bulk(backend, &start),
             |view, job: Job, cx| {
                 view.state.apply_fetch_started(job);
                 view.watches._jobs_watch = view.watch_jobs(cx);
@@ -65,13 +135,16 @@ impl LibraryWindow {
         .disabled(blocked)
         .build(t)
         .debug_selector(|| "selection-fetch-details".into())
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.start_selection_fetch(cx)))
+        .on_click(
+            cx.listener(|this, _: &ClickEvent, window, cx| this.start_selection_fetch(window, cx)),
+        )
     }
 
     pub(crate) fn details_jobs_finished(&mut self, finished: Vec<Job>, cx: &mut Context<Self>) {
         for job in finished {
             let id = job.id;
-            match self.state.fetch_details.job_finished(job) {
+            let library = job.library.clone();
+            match self.state.details_of(&library).job_finished(job) {
                 DetailsJob::Other => {}
                 DetailsJob::Failed(message) => {
                     self.state.notices.error(message);
@@ -83,7 +156,9 @@ impl LibraryWindow {
                             ryn_view::health::actions::details_jobs_finished(backend, id)
                         },
                         move |view, reply, _| {
-                            view.state.fetch_details.apply_found_of_failed(reply, id)
+                            view.state
+                                .details_of(&library)
+                                .apply_found_of_failed(reply, id)
                         },
                     );
                 }
@@ -93,7 +168,7 @@ impl LibraryWindow {
                     move |backend| ryn_view::health::actions::details_jobs_finished(backend, id),
                     move |view, found: FoundDetails, cx| match view
                         .state
-                        .fetch_details
+                        .details_of(&library)
                         .apply_found(found, id)
                     {
                         FoundApplied::Stale => {}
@@ -110,32 +185,38 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(library) = run.library.clone() else {
+            return;
+        };
         let reviewing = run.reviewing;
-        self.state.fetch_details = run;
+        self.state.fetch_details.insert(library, run);
         if reviewing {
             window.focus(&self.focus.fetch_details_focus);
         }
         cx.notify();
     }
 
-    pub fn fetch_details(&self) -> &FetchDetails {
-        &self.state.fetch_details
-    }
-
     fn open_details_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.fetch_details.reviewing = true;
+        if let Some(run) = self.state.details_here_mut() {
+            run.reviewing = true;
+        }
         window.focus(&self.focus.fetch_details_focus);
         cx.notify();
     }
 
     fn close_details_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.fetch_details.reviewing = false;
+        if let Some(run) = self.state.details_here_mut() {
+            run.reviewing = false;
+        }
         window.focus(&self.focus.main);
         cx.notify();
     }
 
     pub fn apply_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(request) = self.state.fetch_details.begin_save() else {
+        let Some(library) = self.library() else {
+            return;
+        };
+        let Some(request) = self.state.details_of(&library).begin_save() else {
             return;
         };
         let job = request.job;
@@ -147,7 +228,7 @@ impl LibraryWindow {
             move |backend| ryn_view::health::actions::apply_details(backend, &request),
             move |view, reply, cx| match view
                 .state
-                .fetch_details
+                .details_of(&library)
                 .apply_saved_details(job, reply, ticked)
             {
                 Ok(then) => view.review_saved(then, cx),
@@ -190,8 +271,8 @@ impl LibraryWindow {
                 .build(t)
                 .debug_selector(move || id.into())
                 .when(!running, |b| {
-                    b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.start_health_fetch(check, cx)
+                    b.on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.start_health_fetch(check, window, cx)
                     }))
                 }),
         )
@@ -206,18 +287,15 @@ impl LibraryWindow {
 
     pub(crate) fn render_details_notice(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let current = self.state.library.current.as_ref();
-        if let Some(job) = self
-            .state
-            .fetch_details
-            .running_in(&self.state.library.extras.jobs, current)
-        {
+        let run = self.state.details_here()?;
+        if let Some(job) = run.running_in(&self.state.library.extras.jobs, current) {
             return Some(self.details_running_notice(t, job, cx));
         }
-        if !self.state.fetch_details.shows_found(current) {
+        if !run.shows_found(current) {
             return None;
         }
-        let found = self.state.fetch_details.found.as_ref()?;
-        if self.state.fetch_details.found_nothing() {
+        let found = run.found.as_ref()?;
+        if run.found_nothing() {
             return Some(
                 job_notice::ended(
                     t,
@@ -227,10 +305,7 @@ impl LibraryWindow {
                         detail: view::none_detail(found),
                         dismiss: "details-dismiss",
                     },
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.state.fetch_details = FetchDetails::default();
-                        cx.notify();
-                    }),
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.dismiss_details(cx)),
                 )
                 .debug_selector(|| "details-none-notice".into()),
             );
@@ -251,13 +326,17 @@ impl LibraryWindow {
                 cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.open_details_review(window, cx)
                 }),
-                cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.state.fetch_details = FetchDetails::default();
-                    cx.notify();
-                }),
+                cx.listener(|this, _: &ClickEvent, _, cx| this.dismiss_details(cx)),
             )
             .debug_selector(|| "details-found-notice".into()),
         )
+    }
+
+    fn dismiss_details(&mut self, cx: &mut Context<Self>) {
+        if let Some(run) = self.state.details_here_mut() {
+            *run = FetchDetails::default();
+        }
+        cx.notify();
     }
 
     fn details_running_notice(&self, t: &Theme, job: &Job, cx: &mut Context<Self>) -> Div {
@@ -285,10 +364,9 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !self.state.fetch_details.reviewing {
-            return None;
-        }
-        let found = self.state.fetch_details.found.clone()?;
+        let run = self.state.details_here().filter(|run| run.reviewing)?;
+        let found = run.found.clone()?;
+        let ticked = run.ticked().len();
         let head = sheet::head(
             t,
             ryn_text::text!("health-fetch-review-the-missing-details"),
@@ -310,7 +388,7 @@ impl LibraryWindow {
             LABEL_COLUMN - LABEL_GAP,
         ) + LABEL_GAP;
         for (index, change) in found.changes.iter().enumerate() {
-            body = body.child(self.details_change(t, index, change, label_width, cx));
+            body = body.child(self.details_change(t, index, change, run, label_width, cx));
         }
         if !found.kept.is_empty() {
             let rows = found
@@ -319,7 +397,6 @@ impl LibraryWindow {
                 .map(|item| (item.title.clone(), view::kept_reason(&item.reason)));
             body = body.child(sheet::kept_group(t, KEPT_COLUMN, rows));
         }
-        let ticked = self.state.fetch_details.ticked().len();
         let foot = sheet::tick_foot(
             t,
             sheet::TickFoot {
@@ -362,6 +439,7 @@ impl LibraryWindow {
         t: &Theme,
         index: usize,
         change: &ryn_api::health::DetailsChange,
+        run: &FetchDetails,
         label_width: f32,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -374,7 +452,7 @@ impl LibraryWindow {
         let mut fields = div().flex().flex_col().gap(px(6.)).pl(px(THUMB + 12.));
         for (n, field) in change.fields.iter().enumerate() {
             let pick = view::pick(change, field);
-            let check = if self.state.fetch_details.is_ticked(pick) {
+            let check = if run.is_ticked(pick) {
                 ui::Check::On
             } else {
                 ui::Check::Off
@@ -423,7 +501,9 @@ impl LibraryWindow {
                     .py(px(5.))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.state.fetch_details.toggle(pick);
+                        if let Some(run) = this.state.details_here_mut() {
+                            run.toggle(pick);
+                        }
                         cx.notify();
                     }))
                     .child(

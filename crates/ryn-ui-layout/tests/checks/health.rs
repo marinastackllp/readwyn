@@ -338,8 +338,8 @@ fn the_heads_of_missing_details_and_small_cover_have_their_bulk_fetch() {
     let findings = bounds(vcx, "health-findings-column");
     assert!(f(button.right()) <= f(findings.right()) + 0.5, "{button:?}");
 
-    update(&view, vcx, |v, _, cx| {
-        v.start_health_fetch(Check::MissingDetails, cx)
+    update(&view, vcx, |v, window, cx| {
+        v.start_health_fetch(Check::MissingDetails, window, cx)
     });
     settle(vcx);
     assert_eq!(*fetches.lock().unwrap(), vec![Check::MissingDetails]);
@@ -426,7 +426,7 @@ fn the_found_details_show_in_the_panel_and_their_review_ticks_each_field() {
     assert!(vcx.debug_bounds("details-field 1 description").is_some());
     assert!(vcx.debug_bounds("details-field 1 ISBN").is_some());
     view.read_with(vcx, |v, _| {
-        assert_eq!(v.fetch_details().ticked().len(), 2);
+        assert_eq!(v.state.details_here().unwrap().ticked().len(), 2);
         assert_eq!(v.state.screen, Screen::Health);
     });
 }

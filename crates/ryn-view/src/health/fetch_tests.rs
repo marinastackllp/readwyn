@@ -246,11 +246,12 @@ fn fetch_missing_details_of_the_selection_waits_for_a_bulk_run_and_starts_the_de
         JobKind::FetchDetails,
         ryn_api::JobState::Running,
     ));
-    assert_eq!(state.fetch_details.job, Some(JobId(2)));
-    assert_eq!(state.fetch_details.library, Some(LibraryId("l".into())));
+    let run = state.details_here().expect("a run");
+    assert_eq!(run.job, Some(JobId(2)));
+    assert_eq!(run.library, Some(LibraryId("l".into())));
     let jobs = &state.library.extras.jobs;
     let here = state.library.current.as_ref();
-    assert_eq!(state.fetch_details.running_in(jobs, here), jobs.first());
+    assert_eq!(run.running_in(jobs, here), jobs.first());
     assert_eq!(selection_line(), "From Open Library and Google Books");
 }
 
@@ -389,4 +390,142 @@ fn a_found_cover_lower_than_small_cover_has_a_warning() {
     );
     assert_eq!(small_cover_warning(&cover(870)), None);
     assert_eq!(small_cover_warning(&FoundValue::Number(300)), None);
+}
+
+fn library(id: &str) -> LibraryId {
+    LibraryId(id.into())
+}
+
+fn found_covers() -> ryn_api::FoundCovers {
+    let size = CoverSize {
+        width: 781,
+        height: 1200,
+    };
+    ryn_api::FoundCovers {
+        job: Some(JobId(1)),
+        books: 1,
+        changes: vec![ryn_api::CoverChange {
+            book: BookId(1),
+            title: "Persuasion".into(),
+            authors: vec!["Jane Austen".into()],
+            current: None,
+            current_size: None,
+            found: PathBuf::from("/cache/found-covers/a.jpg"),
+            found_size: size,
+            source: "openlibrary".into(),
+            source_name: "Open Library".into(),
+        }],
+        kept: Vec::new(),
+    }
+}
+
+fn ended_runs_in_l() -> ViewState {
+    let mut state = ViewState::default();
+    state.library.current = Some(library("l"));
+    let ended = |kind| fetch_job(1, kind, ryn_api::JobState::Done);
+    *state.details_of(&library("l")) = FetchDetails {
+        found: Some(found()),
+        ..FetchDetails::started(&ended(JobKind::FetchDetails))
+    };
+    *state.covers_of(&library("l")) = FindCovers {
+        found: Some(found_covers()),
+        ..FindCovers::started(&ended(JobKind::FindCovers))
+    };
+    state
+}
+
+#[test]
+fn a_run_of_another_library_leaves_what_this_library_found() {
+    for kind in [JobKind::FetchDetails, JobKind::FindCovers] {
+        let running = Job {
+            library: library("m"),
+            ..fetch_job(2, kind, ryn_api::JobState::Running)
+        };
+        let mut state = ended_runs_in_l();
+        state.apply_fetch_started(running.clone());
+        assert_eq!(state.details_here().unwrap().found, Some(found()));
+        assert_eq!(state.covers_here().unwrap().found, Some(found_covers()));
+
+        let _ = state.choose_library(library("m"));
+        let jobs = std::slice::from_ref(&running);
+        let here = library("m");
+        let shown = match kind {
+            JobKind::FindCovers => state.covers_here().unwrap().running_in(jobs, Some(&here)),
+            _ => state.details_here().unwrap().running_in(jobs, Some(&here)),
+        };
+        assert_eq!(shown, Some(&running));
+        assert!(!state.details_here().unwrap().shows_found(Some(&here)));
+
+        let _ = state.choose_library(library("l"));
+        let here = library("l");
+        assert!(state.details_here().unwrap().shows_found(Some(&here)));
+        assert!(state.covers_here().unwrap().shows_found(Some(&here)));
+    }
+}
+
+#[test]
+fn each_start_asks_before_it_replaces_what_the_same_library_found() {
+    let target = |id: &str| SelectionTarget {
+        library: library(id),
+        books: vec![BookId(1)],
+    };
+    let details = "Replace the details that you did not review?";
+    let covers = "Replace the covers that you did not review?";
+    for (start, title) in [
+        (
+            BulkStart::Check(library("l"), Check::MissingDetails),
+            details,
+        ),
+        (BulkStart::Details(target("l")), details),
+        (BulkStart::Check(library("l"), Check::SmallCover), covers),
+        (BulkStart::Covers(target("l")), covers),
+    ] {
+        let mut state = ended_runs_in_l();
+        assert_eq!(state.begin_bulk(start.clone()), None, "{start:?}");
+        let asked = state.replace_found.as_ref().expect("a question");
+        assert_eq!(asked.title(), title);
+        assert!(state.shows_sheet_over_screen());
+        assert_eq!(state.confirm_replace_found(), Some(start));
+        assert_eq!(state.replace_found, None);
+    }
+
+    let mut state = ended_runs_in_l();
+    state.begin_bulk(BulkStart::Details(target("l")));
+    assert_eq!(
+        state.replace_found.as_ref().map(ReplaceFound::text),
+        Some(
+            "The last search found 7 missing details that are not in the library yet. \
+             If you search again, you can no longer review them."
+                .to_owned()
+        )
+    );
+    let _ = state.choose_library(library("m"));
+    assert_eq!(state.replace_found, None, "a switch of the library");
+    state.begin_bulk(BulkStart::Covers(target("l")));
+    assert_eq!(
+        state.replace_found.as_ref().map(ReplaceFound::text),
+        Some(
+            "The last search found 1 better cover that is not in the library yet. \
+             If you search again, you can no longer review it."
+                .to_owned()
+        )
+    );
+}
+
+#[test]
+fn a_start_that_replaces_nothing_asks_nothing() {
+    let mut state = ended_runs_in_l();
+    let elsewhere = BulkStart::Check(library("m"), Check::MissingDetails);
+    assert_eq!(state.begin_bulk(elsewhere.clone()), Some(elsewhere));
+
+    *state.details_of(&library("l")) = FetchDetails {
+        found: Some(FoundDetails::default()),
+        ..FetchDetails::default()
+    };
+    *state.covers_of(&library("l")) = FindCovers::default();
+    for check in [Check::MissingDetails, Check::SmallCover] {
+        let start = BulkStart::Check(library("l"), check);
+        assert_eq!(state.begin_bulk(start.clone()), Some(start));
+    }
+    assert_eq!(state.replace_found, None);
 }
