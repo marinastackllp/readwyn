@@ -1,8 +1,10 @@
-use ryn_api::{AccessRequest, Connection, Level, PairRequest, PairedMac};
+use ryn_api::{AccessRequest, Connection, Level, LinkState, PairRequest, PairedMac, Target};
 use serde_json::json;
 
 use crate::commands::Ctx;
 use crate::{CliError, CliResult, Output, PROGRAM, json};
+
+const ASK: &str = "ask";
 
 fn level(text: &str) -> CliResult<Level> {
     text.parse()
@@ -10,7 +12,27 @@ fn level(text: &str) -> CliResult<Level> {
 }
 
 fn connection(connection: &Connection) -> Output {
-    Output::Json(json::value(connection))
+    let mut answer = json::value(connection);
+    let next = next_commands(connection);
+    if !next.is_empty() {
+        answer["next"] = json!(next);
+    }
+    Output::Json(answer)
+}
+
+fn next_commands(connection: &Connection) -> Vec<String> {
+    let Target::AnotherMac { address } = &connection.target else {
+        return Vec::new();
+    };
+    if let Some(server) = &connection.refused_pin {
+        return vec![format!("{PROGRAM} server forget {address} {server} --yes")];
+    }
+    if connection.must_pair() || connection.state == LinkState::Waiting {
+        return ["CODE", ASK]
+            .map(|how| format!("{PROGRAM} pair {address} {how}"))
+            .to_vec();
+    }
+    Vec::new()
 }
 
 pub(crate) fn connect(ctx: &mut Ctx<'_>) -> CliResult<Output> {
@@ -27,17 +49,29 @@ pub(crate) fn connect(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     }
 }
 
+/// The client keeps the server to pair with, and the server whose key it refused, only in its
+/// memory: a command connects again before it answers one of them.
 pub(crate) fn pair(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
-    match ctx.arg(0) {
-        "ask" => Ok(connection(&api.ask_to_pair()?)),
+    let found = api.connect_to(ctx.arg(0))?;
+    let settled = matches!(found.state, LinkState::Connected | LinkState::NoAnswer);
+    if settled || found.refused_pin.is_some() {
+        return Ok(connection(&found));
+    }
+    match ctx.arg(1) {
+        ASK => Ok(connection(&api.ask_to_pair()?)),
         code => Ok(connection(&api.pair_with_code(code)?)),
     }
 }
 
 pub(crate) fn server_forget(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ctx.require_yes("forgetting of the server")?;
-    Ok(connection(&ctx.api()?.forget_server(ctx.arg(0))?))
+    let api = ctx.api()?;
+    let found = api.connect_to(ctx.arg(0))?;
+    if found.refused_pin.is_none() {
+        return Ok(connection(&found));
+    }
+    Ok(connection(&api.forget_server(ctx.arg(1))?))
 }
 
 pub(crate) fn computers(ctx: &mut Ctx<'_>) -> CliResult<Output> {

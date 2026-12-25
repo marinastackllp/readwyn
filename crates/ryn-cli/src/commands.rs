@@ -1496,15 +1496,15 @@ pub static COMMANDS: &[Command] = &[
     },
     Command {
         path: &["server", "forget"],
-        args: "SERVER",
-        summary: "Forgets a server whose key changed, by its ID: the next connection pairs again and keeps its new key.",
+        args: "ADDRESS SERVER",
+        summary: "Connects to the server at ADDRESS (host:port) and, if its key changed, forgets it by its ID: `pair` then pairs again and keeps its new key.",
         options: &[YES],
         run: remote::server_forget,
     },
     Command {
         path: &["connect"],
         args: "[ADDRESS]",
-        summary: "Shows the libraries of the server of another computer at ADDRESS (host:port), in the commands and in the app. --this-computer shows the libraries of this computer again.",
+        summary: "Shows the libraries of the server of another computer at ADDRESS (host:port), in the commands and in the app. --this-computer shows the libraries of this computer again. `pair ADDRESS CODE` pairs with a server that this computer is not paired with.",
         options: &[
             Opt::flag(
                 "--this-computer",
@@ -1516,8 +1516,8 @@ pub static COMMANDS: &[Command] = &[
     },
     Command {
         path: &["pair"],
-        args: "CODE",
-        summary: "Pairs with the server of the connection with the code that it shows. `pair ask` asks the server to allow this computer instead.",
+        args: "ADDRESS CODE",
+        summary: "Pairs with the server at ADDRESS (host:port) with the code that it shows, and shows its libraries as `connect` does. `pair ADDRESS ask` asks the server to allow this computer instead: run it again after the server allowed it.",
         options: &[],
         run: remote::pair,
     },
