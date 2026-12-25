@@ -227,7 +227,8 @@ fn a_second_end_of_the_window_tries_again_if_no_place_took_the_note() {
     nowhere.details = computer.details.clone();
     nowhere.update_fails = computer.fails.clone();
     nowhere.waiting_notes_fail = Arc::new(Mutex::new(true));
-    update_reader(&view, vcx, |r, _, cx| r.save_note(cx));
+    // Not "Save note": the editor would open again, and its text would go another way.
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
     let waiting = unsaved.stop_at_end(&nowhere);
     unsaved.store_at_end(&nowhere, &waiting);
     assert!(nowhere.waiting_notes.lock().unwrap().is_empty());

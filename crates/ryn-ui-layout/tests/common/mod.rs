@@ -284,6 +284,7 @@ pub struct Fake {
     pub update_fails: Arc<Mutex<bool>>,
     pub waiting_notes: Shared<WaitingNote>,
     pub waiting_notes_fail: Arc<Mutex<bool>>,
+    pub waiting_notes_come_first: Arc<Mutex<bool>>,
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
     pub page_calls: Arc<Mutex<HashMap<u32, u32>>>,
     pub stats: Option<ReadingStats>,
@@ -462,6 +463,7 @@ impl Fake {
             update_fails: Arc::default(),
             waiting_notes: Shared::default(),
             waiting_notes_fail: Arc::default(),
+            waiting_notes_come_first: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
             stats_fail: Arc::new(Mutex::new(false)),
@@ -1469,7 +1471,12 @@ impl ryn_api::PartialBackend for Fake {
         left.retain(|note| !waiting.contains(note));
         left
     }
+    fn waiting_notes_come_first(&self) -> ApiResult<()> {
+        *self.waiting_notes_come_first.lock().unwrap() = true;
+        Ok(())
+    }
     fn store_notes_of_last_run(&self) -> ApiResult<()> {
+        assert!(*self.waiting_notes_come_first.lock().unwrap());
         let waiting = self.waiting_notes.lock().unwrap().clone();
         PartialBackend::store_waiting_notes(self, &waiting);
         Ok(())

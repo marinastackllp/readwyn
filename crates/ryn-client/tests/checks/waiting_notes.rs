@@ -102,10 +102,16 @@ impl Home {
     }
 
     fn start_again(&mut self) {
+        self.start_process();
+        self.client().store_notes_of_last_run().unwrap();
+    }
+
+    fn start_process(&mut self) {
         let app = self.app.take().unwrap();
         app.server.release();
         drop(app);
         self.app = Some(App::start(&self.paths));
+        self.client().waiting_notes_come_first().unwrap();
     }
 
     fn typed(&self) -> WaitingNote {
@@ -177,14 +183,22 @@ impl Home {
 fn a_note_that_the_quit_could_not_store_is_in_the_first_page_after_the_next_start() {
     let pages: [fn(&Home) -> Option<String>; 2] = [Home::note, Home::note_in_the_reader];
     for page in pages {
-        let mut home = Home::new();
-        home.quit_without_the_library();
-        home.start_again();
-        assert_eq!(page(&home).as_deref(), Some(TYPED));
-        assert_eq!(home.in_the_file(), []);
-        home.set_note("Later");
-        home.start_again();
-        assert_eq!(page(&home).as_deref(), Some("Later"));
+        for start_fails in [false, true] {
+            let mut home = Home::new();
+            home.quit_without_the_library();
+            if start_fails {
+                home.start_process();
+                home.without_the_library(|client| client.store_notes_of_last_run().unwrap());
+                assert_eq!(home.in_the_file(), [home.typed()]);
+            } else {
+                home.start_again();
+            }
+            assert_eq!(page(&home).as_deref(), Some(TYPED));
+            assert_eq!(home.in_the_file(), []);
+            home.set_note("Later");
+            home.start_again();
+            assert_eq!(page(&home).as_deref(), Some("Later"));
+        }
     }
 }
 
@@ -232,11 +246,68 @@ fn no_waiting_note_goes_into_a_library_below_a_page_that_is_open() {
 }
 
 #[test]
-fn a_window_after_the_end_of_another_gets_the_note_that_waited() {
-    let home = Home::new();
-    assert_eq!(home.note(), None);
-    home.quit_without_the_library();
-    assert_eq!(home.note().as_deref(), Some(TYPED));
+fn an_older_waiting_note_does_not_undo_a_note_that_the_user_saved_after_it() {
+    let both = format!("Old\n\n{TYPED}");
+    for (text, wanted) in [(None, "Old"), (Some(TYPED), both.as_str())] {
+        for (new_between, at_the_quit) in [(false, false), (true, false), (false, true)] {
+            let mut home = Home::new();
+            home.start_process();
+            home.set_note("Old");
+            let older = WaitingNote {
+                text: text.map(str::to_owned),
+                replaces: vec![Some("Old".into())],
+                ..home.typed()
+            };
+            let waiting = [older.clone()];
+            // The library refuses the store at the quit and at the next start, but gives the page.
+            home.without_the_library(|client| {
+                client.keep_waiting_notes(&waiting).unwrap();
+                assert_eq!(client.store_waiting_notes(&waiting), []);
+                client.store_notes_of_last_run().unwrap();
+                client.book(&home.library, home.book).unwrap();
+            });
+            assert_eq!(home.note().as_deref(), Some("Old"));
+            assert_eq!(home.in_the_file(), waiting);
+            if new_between {
+                home.set_note("New");
+            }
+            if at_the_quit {
+                let last = [WaitingNote {
+                    text: Some("Old".into()),
+                    ..older
+                }];
+                home.client().keep_waiting_notes(&last).unwrap();
+                assert_eq!(home.client().store_waiting_notes(&last), []);
+            } else {
+                home.set_note("Old");
+            }
+            home.start_again();
+            let way = format!("{text:?}, new: {new_between}, quit: {at_the_quit}");
+            assert_eq!(home.note().as_deref(), Some(wanted), "{way}");
+            assert_eq!(home.in_the_file(), [], "{way}");
+        }
+    }
+}
+
+#[test]
+fn a_stored_note_leaves_the_file_also_if_a_later_note_changed_it_there() {
+    let mut home = Home::new();
+    home.start_process();
+    home.set_note("Old");
+    let older = WaitingNote {
+        replaces: vec![Some("Old".into())],
+        ..home.typed()
+    };
+    let later = WaitingNote {
+        text: Some("Old".into()),
+        ..older.clone()
+    };
+    let waiting = [older, later];
+    home.client().keep_waiting_notes(&waiting).unwrap();
+    home.client().store_notes_of_last_run().unwrap();
+    // Before the first page: that page would give the library the rest of the file.
+    assert_eq!(home.in_the_file(), []);
+    assert_eq!(home.note(), Some(format!("{TYPED}\n\nOld")));
 }
 
 #[test]
@@ -271,6 +342,7 @@ fn a_file_of_waiting_notes_that_does_not_parse_stays_beside_the_new_one() {
     let home = Home::new();
     let damaged = br#"[{"text":"typed""#;
     std::fs::write(home.file(), damaged).unwrap();
+    home.client().store_notes_of_last_run().unwrap();
     assert_eq!(home.note(), None);
     assert_eq!(std::fs::read(home.file()).unwrap(), damaged);
     home.client().keep_waiting_notes(&[home.typed()]).unwrap();

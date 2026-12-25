@@ -1,14 +1,14 @@
-//! The typed notes that the app could not store before its end. They wait in a file of the app
-//! folder, and their library gets them before the UI gets a page of that library: a page never
-//! shows a note from before such a store.
+//! The typed notes that the app could not store before its end. Their library gets them before
+//! the app shows a page of it: a save on an older page would replace them.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
 use ryn_api::calls::*;
 use ryn_api::fault::io_error;
-use ryn_api::{ApiError, ApiResult, ErrorKind, LibraryId, Timestamp, WaitingNote};
+use ryn_api::{ApiError, ApiResult, BookId, ErrorKind, LibraryId, Timestamp, WaitingNote};
 use ryn_core::config::{set_aside, write_if_changed};
 
 use crate::client::Client;
@@ -17,6 +17,7 @@ pub(crate) struct WaitingNotes {
     file: PathBuf,
     /// The libraries of which the UI has a page. Held while notes go to a library.
     shown: Mutex<HashSet<LibraryId>>,
+    pub(crate) come_first: AtomicBool,
 }
 
 fn parse(bytes: &[u8]) -> serde_json::Result<Vec<WaitingNote>> {
@@ -28,6 +29,7 @@ impl WaitingNotes {
         Self {
             file: app_support.join("waiting-notes.json"),
             shown: Mutex::default(),
+            come_first: AtomicBool::new(false),
         }
     }
 
@@ -50,7 +52,7 @@ impl WaitingNotes {
         })
     }
 
-    pub(crate) fn change(&self, add: &[WaitingNote], remove: &[WaitingNote]) -> ApiResult<()> {
+    fn update(&self, change: impl FnOnce(&mut Vec<WaitingNote>)) -> ApiResult<()> {
         // Another copy of the app can write the file too.
         let _lock = ryn_api::fs_temp::hold_lock(&self.file.with_extension("lock"));
         let old = match self.bytes()? {
@@ -64,18 +66,48 @@ impl WaitingNotes {
             },
         };
         let mut notes = old.clone();
-        notes.retain(|note| !remove.contains(note));
-        for note in add {
-            if !notes.contains(note) {
-                notes.push(note.clone());
-            }
-        }
+        change(&mut notes);
         if notes == old {
             return Ok(());
         }
         let json =
             serde_json::to_vec(&notes).map_err(|error| ApiError::other(error.to_string()))?;
         write_if_changed(&self.file, &json).map(|_| ())
+    }
+
+    pub(crate) fn change(&self, add: &[WaitingNote], remove: &[WaitingNote]) -> ApiResult<()> {
+        self.update(|notes| {
+            // Not `==`: `keep_later_save` can change the note in the file while its store runs.
+            let is_same = |note: &WaitingNote, stored: &WaitingNote| {
+                note.is_of(&stored.library, stored.book, &stored.highlight)
+                    && note.text == stored.text
+            };
+            notes.retain(|note| !remove.iter().any(|stored| is_same(note, stored)));
+            for note in add {
+                if !notes.contains(note) {
+                    notes.push(note.clone());
+                }
+            }
+        })
+    }
+
+    /// Call it before the save: the process can end between the two.
+    pub(crate) fn keep_later_save(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        highlight: &str,
+        text: Option<&str>,
+    ) -> ApiResult<()> {
+        let is_of = |note: &WaitingNote| note.is_of(library, book, highlight);
+        if !self.read().iter().any(is_of) {
+            return Ok(());
+        }
+        self.update(|notes| {
+            for note in notes.iter_mut().filter(|note| is_of(note)) {
+                note.keep_later_save(text);
+            }
+        })
     }
 }
 
@@ -86,7 +118,9 @@ impl Client {
         page: impl FnOnce() -> ApiResult<T>,
     ) -> ApiResult<T> {
         let mut shown = self.waiting_notes.shown.lock();
-        if shown.contains(library) || !self.store_notes_of(library) {
+        let first =
+            self.waiting_notes.come_first.load(Ordering::SeqCst) && !shown.contains(library);
+        if !first || !self.store_notes_of(library) {
             shown.insert(library.clone());
             drop(shown);
             return page();
@@ -123,7 +157,7 @@ impl Client {
     }
 
     pub(crate) fn end_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        let mut shown = self.waiting_notes.shown.lock();
+        let _shown = self.waiting_notes.shown.lock();
         let mut left = self.store_in_libraries(notes);
         let stored: Vec<_> = notes
             .iter()
@@ -132,10 +166,6 @@ impl Client {
             .collect();
         if let Err(error) = self.waiting_notes.change(&left, &stored) {
             log::warn!("the notes that wait are not in the file: {}", error.message);
-        }
-        // The app can go on without a window: the next window gives the library the notes first.
-        for note in &left {
-            shown.remove(&note.library);
         }
         let in_file = self.waiting_notes.read();
         left.retain(|note| !in_file.contains(note));
@@ -174,6 +204,9 @@ impl Client {
             // Not UI text: only the log shows it.
             return Err(ApiError::not_found("the highlight is gone"));
         };
+        // Also if the library has the text: an older waiting note can replace it later.
+        self.waiting_notes
+            .keep_later_save(library, book, &note.highlight, note.text.as_deref())?;
         match note.change_of(highlight.note.as_deref()) {
             Some(change) => self.update_highlight(library, book, &note.highlight, &change),
             None => Ok(()),

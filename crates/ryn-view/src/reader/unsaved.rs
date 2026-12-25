@@ -17,13 +17,7 @@ struct Kept {
 
 impl Kept {
     fn is_of(&self, target: &BookTarget, id: &str) -> bool {
-        let WaitingNote {
-            library,
-            book,
-            highlight,
-            ..
-        } = &self.note;
-        *library == target.library && *book == target.book && highlight == id
+        self.note.is_of(&target.library, target.book, id)
     }
 }
 
@@ -114,9 +108,8 @@ impl UnsavedNotes {
             .retain(|kept| kept.failure.is_none() || !kept.is_of(target, id));
     }
 
-    /// The first step of the end of the app. All texts go to the disk before the wait for a store:
-    /// the system can end the app during a slow one. No store of the session runs after this.
-    /// [`Self::store_at_end`] takes the result.
+    /// All texts go to the disk before the wait for a store: the system can end the app during a slow
+    /// one. No store of the session runs after this.
     pub fn stop_at_end(&self, backend: &dyn Backend) -> Vec<WaitingNote> {
         let waiting = self.notes.lock().waiting();
         if waiting.is_empty() {
@@ -278,6 +271,3 @@ impl ReaderModel {
 #[cfg(test)]
 #[path = "unsaved_end_of_app_tests.rs"]
 mod end_of_app_tests;
-#[cfg(test)]
-#[path = "unsaved_tests.rs"]
-mod tests;

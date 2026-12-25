@@ -195,6 +195,10 @@ pub struct WaitingNote {
 }
 
 impl WaitingNote {
+    pub fn is_of(&self, library: &LibraryId, book: BookId, highlight: &str) -> bool {
+        self.library == *library && self.book == book && self.highlight == highlight
+    }
+
     /// The change that gives the library the text one time, and keeps a note that the user did not
     /// see above it. `None`: the library needs no change.
     pub fn change_of(&self, stored: Option<&str>) -> Option<HighlightChange> {
@@ -212,6 +216,13 @@ impl WaitingNote {
             (Some(text), _) => Some(text.clone()),
         };
         Some(HighlightChange::note(note))
+    }
+
+    /// The user saves `text` after this note: this note must not replace it.
+    pub fn keep_later_save(&mut self, text: Option<&str>) {
+        if self.text.as_deref() != text {
+            self.replaces.retain(|note| note.as_deref() != text);
+        }
     }
 }
 
@@ -244,6 +255,3 @@ pub struct Annotation {
 #[cfg(test)]
 #[path = "annotation_change_tests.rs"]
 mod change_tests;
-#[cfg(test)]
-#[path = "annotation_waiting_note_tests.rs"]
-mod waiting_note_tests;

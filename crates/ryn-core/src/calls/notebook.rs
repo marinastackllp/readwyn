@@ -97,6 +97,10 @@ impl NotebookCalls for Core {
         notes.to_vec()
     }
 
+    fn waiting_notes_come_first(&self) -> ApiResult<()> {
+        Ok(())
+    }
+
     fn store_notes_of_last_run(&self) -> ApiResult<()> {
         Ok(())
     }

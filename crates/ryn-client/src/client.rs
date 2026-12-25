@@ -2407,6 +2407,10 @@ impl NotebookCalls for Client {
         id: &str,
         change: &HighlightChange,
     ) -> ApiResult<()> {
+        if let Some(text) = &change.note {
+            self.waiting_notes
+                .keep_later_save(library, book, id, text.as_deref())?;
+        }
         if self.offline.is_open(library, book) {
             return self.offline.queue_update(library, book, id, change);
         }
@@ -2497,6 +2501,13 @@ impl NotebookCalls for Client {
 
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         self.end_waiting_notes(notes)
+    }
+
+    fn waiting_notes_come_first(&self) -> ApiResult<()> {
+        self.waiting_notes
+            .come_first
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
     }
 
     fn store_notes_of_last_run(&self) -> ApiResult<()> {

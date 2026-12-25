@@ -51,6 +51,20 @@ fn a_waiting_text_is_in_the_note_one_time() {
 }
 
 #[test]
+fn a_waiting_note_does_not_replace_a_note_that_the_user_saves_after_it() {
+    let both = Some(HighlightChange::note(Some("old\n\ntyped".into())));
+    for (text, wanted) in [(None, None), (Some("typed"), both)] {
+        let mut waiting = note(text, &[None, Some("old")]);
+        let before = waiting.clone();
+        waiting.keep_later_save(Some("new"));
+        waiting.keep_later_save(text);
+        assert_eq!(waiting, before);
+        waiting.keep_later_save(Some("old"));
+        assert_eq!(waiting.change_of(Some("old")), wanted, "{text:?}");
+    }
+}
+
+#[test]
 fn a_waiting_removal_removes_only_a_note_that_the_user_saw() {
     let removal = note(None, &[Some("old")]);
     let removed = Some(HighlightChange::note(None));

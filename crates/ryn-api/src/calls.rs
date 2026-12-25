@@ -663,6 +663,9 @@ NotebookCalls {
         fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> = Ok(());
         /// Gives the notes that neither the library nor the disk of this computer took.
         fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> = Vec::new();
+        /// From then on, a library gets its waiting notes before its first book. Only the app calls it:
+        /// `readwyn-cli` does not know the pages that the app shows.
+        fn waiting_notes_come_first(&self) -> ApiResult<()> = Ok(());
         /// Does nothing for a library of which the app already shows a book.
         fn store_notes_of_last_run(&self) -> ApiResult<()> = Ok(());
     }
