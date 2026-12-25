@@ -363,7 +363,6 @@ fn correct_brackets(glyphs: &[Glyph]) -> i64 {
         .sum()
 }
 
-/// `right_to_left` gets the index of each piece that reads from the right to the left.
 fn pieces_of(glyphs: Vec<Glyph>, old: &[Piece], right_to_left: &mut Vec<usize>) -> Vec<Piece> {
     let mut out: Vec<Piece> = Vec::new();
     let mut previous: Option<(Option<usize>, bool, f64)> = None;

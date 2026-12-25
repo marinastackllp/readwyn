@@ -16,7 +16,6 @@ pub struct CMap {
     cid_chars: HashMap<Vec<u8>, u32>,
     cid_ranges: Vec<(Vec<u8>, Vec<u8>, u32)>,
     pub uses_identity: bool,
-    /// `WMode` 1: the text goes down the page.
     pub vertical: bool,
     range_index: RangeIndex,
     cid_index: RangeIndex,

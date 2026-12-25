@@ -225,7 +225,6 @@ fn drawn_from_the_right(text: &str, right: f64, baseline: f64) -> Vec<TextSpan> 
         .collect()
 }
 
-/// `shown` is the line from the left to the right, as the page shows it.
 fn drawn_from_the_left(shown: &str, x0: f64, baseline: f64) -> TextSpan {
     let x1 = x0 + 6.0 * shown.chars().count() as f64;
     let mut line = span(shown, x0, x1, baseline, 10.0);

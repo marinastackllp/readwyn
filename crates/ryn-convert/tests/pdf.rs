@@ -6,7 +6,6 @@ fn pdf(pages: &[String], annots: &[&str], outline: Option<&str>) -> Vec<u8> {
     pdf_with(pages, annots, outline, &[])
 }
 
-/// `F3` is the font of the object 40.
 fn pdf_with(
     pages: &[String],
     annots: &[&str],

@@ -58,11 +58,7 @@ fn a_book_added_after_the_folder_went_does_not_make_it_again() {
     let spec = ryn_fixtures::books::BookSpec::new("Late Book", "Ann Lee");
     let file = env.file("late.epub", &ryn_fixtures::books::epub(&spec));
     let away = folder.with_extension("away");
-    // Windows renames no folder with an open file in it.
-    if cfg!(windows) {
-        env.core.close_all();
-    }
-    std::fs::rename(&folder, &away).unwrap();
+    env.move_folder(&folder, &away);
     let result = env.core.add_books(&lib, &[file]);
     let failed = match result {
         Ok(report) => report.failed.first().map(|(_, reason)| reason.clone()),

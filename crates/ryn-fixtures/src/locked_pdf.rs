@@ -1,5 +1,3 @@
-//! PDF files that the standard security handler of ISO 32000 encrypts.
-
 use aes::cipher::block_padding::{NoPadding, Pkcs7};
 use aes::cipher::{BlockEncrypt, BlockEncryptMut, KeyInit, KeyIvInit};
 use aes::{Aes128, Aes256};

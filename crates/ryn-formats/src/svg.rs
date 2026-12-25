@@ -79,7 +79,8 @@ pub enum SvgRefusal {
 
 type LoadFonts = fn() -> Arc<usvg::fontdb::Database>;
 
-/// An SVG or PNG image and its size in pixels: of an SVG image, at [`SVG_SCALE`].
+/// An SVG or PNG image, empty for a check, and its size in pixels: of an SVG image, at
+/// [`SVG_SCALE`].
 type Converted = (Vec<u8>, (u32, u32));
 
 const SUBSTITUTE_FONT: &[u8] = include_bytes!("../../ryn-ui/assets/fonts/Lexend-Regular.ttf");
@@ -220,7 +221,7 @@ fn check_drawing(tree: &usvg::Tree, max_pixels: u64) -> Result<(), SvgRefusal> {
         work: 0,
         lines: 0,
         rows: 0.0,
-        unknown: false,
+        unknown_cost: false,
     };
     walk.group(
         tree.root(),
@@ -232,7 +233,7 @@ fn check_drawing(tree: &usvg::Tree, max_pixels: u64) -> Result<(), SvgRefusal> {
             in_clip: false,
         },
     )?;
-    if walk.unknown || walk.lines > MAX_COUNTED_LINES || walk.rows > MAX_COUNTED_ROWS {
+    if walk.unknown_cost || walk.lines > MAX_COUNTED_LINES || walk.rows > MAX_COUNTED_ROWS {
         let fit = (MAX_TRIAL_PIXELS / (f64::from(width) * f64::from(height))).sqrt();
         let scale = SVG_SCALE * fit.min(1.0) as f32;
         let side = |side: f32| saturating_u32((side * scale).ceil()).max(1);
@@ -562,10 +563,8 @@ struct Walk {
     nodes: u64,
     work: u64,
     lines: u64,
-    /// The rows of the canvas that each line crosses, together.
     rows: f64,
-    /// The image has a part whose cost follows from the renderer and not from its size.
-    unknown: bool,
+    unknown_cost: bool,
 }
 
 impl Walk {
@@ -601,7 +600,7 @@ impl Walk {
         let links = chains.iter().map(Vec::len).max().unwrap_or(0) as u64;
         let mut bytes = 0u64;
         // The renderer makes pictures of the size of the whole layer for it.
-        self.unknown |= canvas.in_clip && group.clip_path().is_some();
+        self.unknown_cost |= canvas.in_clip && group.clip_path().is_some();
         if group.should_isolate() {
             let layer = Box2::of(group.layer_bounding_box().to_rect(), canvas.transform);
             let pixels = layer.pixels_in(self.max_box);
@@ -688,7 +687,7 @@ impl Walk {
                     self.add_work(area)?;
                     if let usvg::ImageKind::SVG(tree) = image.kind() {
                         // The renderer makes a picture of the size of the layer around it.
-                        self.unknown = true;
+                        self.unknown_cost = true;
                         self.group(tree.root(), canvas.deeper(REFERENCE_DEPTH))?;
                     }
                 }

@@ -37,8 +37,7 @@ const STACK_BYTES: usize = if cfg!(debug_assertions) {
 
 const WATCH: Duration = Duration::from_millis(5);
 
-/// A longer answer is an error of the process, and the image is missing. A PNG of a cover can be a
-/// little larger than its pixels, which are 16 MiB.
+/// A PNG of a cover can be a little larger than its pixels, which are 16 MiB.
 const MAX_ANSWER_BYTES: u64 = 32 << 20;
 
 #[derive(Debug, Clone, Copy)]
@@ -65,7 +64,6 @@ pub fn start(args: &[OsString]) {
     convert_in(this_program().unwrap_or_default(), TIME_LIMIT);
 }
 
-/// Only the first call counts.
 pub fn convert_in(program: PathBuf, time: Duration) {
     let _ = SETTINGS.set(Settings { program, time });
 }
@@ -334,7 +332,6 @@ fn prevent_crash_reports() {
     }
 }
 
-/// Sends `true` at the start of a conversion, and `false` at its end.
 fn answer_all(states: &Sender<bool>) {
     let (mut requests, mut answers) = (io::stdin().lock(), io::stdout().lock());
     while let Ok((purpose, bytes, max_pixels)) = read_request(&mut requests) {
@@ -348,8 +345,8 @@ fn answer_all(states: &Sender<bool>) {
     }
 }
 
-/// Returns when a conversion is over a limit, or when no request can follow. The caller stops the
-/// process earlier than the limit of time here, which is for a process whose caller crashed.
+/// The caller stops the process earlier than the limit of time here, which is for a process whose
+/// caller crashed.
 fn watch(changes: &Receiver<bool>) {
     while let Ok(converts) = changes.recv() {
         if !converts {

@@ -395,11 +395,7 @@ fn a_book_file_that_does_not_read_gives_the_fault_and_not_a_missing_spine() {
     assert_eq!(spine().unwrap().origin, SpineOrigin::BookFile);
 
     let away = folder.with_extension("away");
-    // Windows renames no folder with an open file in it.
-    if cfg!(windows) {
-        env.core.close_all();
-    }
-    std::fs::rename(&folder, &away).unwrap();
+    env.move_folder(&folder, &away);
     assert_eq!(spine().unwrap_err().message, Fault::FolderGone.message());
     std::fs::rename(&away, &folder).unwrap();
 
