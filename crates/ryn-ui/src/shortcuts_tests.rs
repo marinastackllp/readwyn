@@ -47,6 +47,7 @@ fn a_command_without_a_key_is_not_in_the_list() {
 fn the_key_is_the_first_binding_without_a_context() {
     let menus = vec![gpui::Menu {
         name: "Go".into(),
+        role: None,
         items: vec![gpui::MenuItem::action("Close", crate::menus::CloseWindow)],
     }];
     let bindings = [

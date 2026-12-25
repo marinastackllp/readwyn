@@ -957,9 +957,20 @@ impl ViewState {
         }
     }
 
+    /// The error of the failed tries ends before the libraries load: another computer can be slow.
+    pub fn connection_reads_again(&mut self) -> bool {
+        let Some(why) = &self.server.connection_unread else {
+            return false;
+        };
+        self.notices.end_error(why);
+        true
+    }
+
     pub fn apply_connection(&mut self, connection: Connection) -> ConnectionLoaded {
+        let changed = self.connection_reads_again();
+        self.server.connection_unread = None;
         let mut loaded = ConnectionLoaded {
-            changed: self.server.connection_unread.take().is_some(),
+            changed,
             ..ConnectionLoaded::default()
         };
         if connection != self.server.connection {

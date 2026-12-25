@@ -123,6 +123,12 @@ impl Notices {
         self.give(message.into(), true);
     }
 
+    pub fn end_error(&mut self, error: &str) {
+        if self.is_error && self.message.as_deref() == Some(error) {
+            self.message = None;
+        }
+    }
+
     fn give(&mut self, message: String, is_error: bool) {
         let can_wait = self.busy.is_some() && !is_error;
         let waits = self.next_waits.filter(|_| can_wait);

@@ -273,7 +273,7 @@ core-goodreads-export-not-csv = このファイルはGoodreadsのライブラリ
 core-goodreads-export-too-large = このファイルはインポートするには大きすぎます：{ -brand-name }が読み込めるのは{ $size } MB、100,000冊までです。何もインポートされていません。ファイルを分割してから、各部分をインポートしてください。
 core-service-progress-not-reading = 前回の同期の時点で、この本は{ $service }の「currently-reading」本棚にありませんでした。先にこの本のステータスを{ $service }と同期してください。
 core-secret-store-failed = { $system ->
-    [mac] { -brand-name }はこのMacのキーチェーンを使用できませんでした。キーチェーンのロックを解除してから、もう一度お試しください。
+    [mac] { -brand-name }はこのMacのキーチェーンを使用できませんでした。キーチェーンのロックを解除するか、アクセスを許可してから、もう一度お試しください。
    *[other] { -brand-name }はこのコンピューターのシークレットストアを使用できませんでした。ロックを解除してから、もう一度お試しください。
 }
 core-secret-refused = macOSは、{ -brand-name }がキーチェーンのキーまたはサインイン情報を読み取ることを許可しませんでした。アクセスを許可してから、もう一度お試しください。

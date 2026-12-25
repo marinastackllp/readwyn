@@ -1,4 +1,4 @@
-use gpui::{App, KeyBinding, Menu, MenuItem, Window, actions};
+use gpui::{App, KeyBinding, Menu, MenuItem, MenuRole, Window, actions};
 use ryn_api::LargerText;
 use ryn_text::text;
 
@@ -167,7 +167,7 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
         MenuItem::action(text!("menus-zoom-out"), ZoomOut),
         MenuItem::action(text!("menus-default-size"), DefaultSize),
     ];
-    // macOS adds Enter Full Screen to the menu View itself.
+    // macOS adds Enter Full Screen itself: to the menu View, or in Tamil to the menu Window.
     if !ryn_api::system::MAC {
         view.push(MenuItem::separator());
         view.push(MenuItem::action(
@@ -185,6 +185,7 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
     vec![
         Menu {
             name: text!("menus-menu-app").into(),
+            role: None,
             items: vec![
                 MenuItem::action(text!("menus-about-app"), About),
                 MenuItem::separator(),
@@ -199,12 +200,14 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
         },
         Menu {
             name: text!("menus-menu-file").into(),
+            role: None,
             items: vec![
                 MenuItem::action(text!("menus-add-books"), AddBooks),
                 MenuItem::action(text!("menus-import-from-calibre"), ImportCalibre),
                 MenuItem::separator(),
                 MenuItem::Submenu(Menu {
                     name: text!("menus-menu-libraries").into(),
+                    role: None,
                     items: libraries
                         .iter()
                         .enumerate()
@@ -223,6 +226,7 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
         },
         Menu {
             name: text!("menus-menu-edit").into(),
+            role: None,
             items: vec![
                 MenuItem::action(text!("menus-undo"), crate::input::Undo),
                 MenuItem::action(text!("menus-redo"), crate::input::Redo),
@@ -233,6 +237,7 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
                 MenuItem::action(text!("menus-select-all"), crate::input::SelectAll),
                 MenuItem::Submenu(Menu {
                     name: text!("menus-menu-select-in-the-book").into(),
+                    role: None,
                     items: vec![
                         MenuItem::action(text!("menus-next-character"), SelectNextCharacter),
                         MenuItem::action(
@@ -254,10 +259,12 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
         },
         Menu {
             name: text!("menus-menu-view").into(),
+            role: None,
             items: view,
         },
         Menu {
             name: text!("menus-menu-book").into(),
+            role: None,
             items: vec![
                 MenuItem::action(text!("menus-open"), OpenBook),
                 MenuItem::action(text!("menus-read-privately"), crate::window::ReadPrivately),
@@ -275,6 +282,7 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
         },
         Menu {
             name: text!("menus-menu-go").into(),
+            role: None,
             items: vec![
                 MenuItem::action(text!("menus-back"), GoBack),
                 MenuItem::separator(),
@@ -295,6 +303,7 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
         },
         Menu {
             name: text!("menus-menu-window").into(),
+            role: Some(MenuRole::Window),
             items: vec![
                 MenuItem::action(text!("menus-minimize"), Minimize),
                 MenuItem::action(text!("menus-zoom"), Zoom),
@@ -302,6 +311,7 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
         },
         Menu {
             name: text!("menus-menu-help").into(),
+            role: Some(MenuRole::Help),
             items: help_items(),
         },
     ]
@@ -365,6 +375,7 @@ fn larger_text_menu() -> MenuItem {
     let size = |s: LargerText| crate::settings::accessibility::size_label(s);
     MenuItem::submenu(Menu {
         name: text!("menus-larger-text").into(),
+        role: None,
         items: vec![
             MenuItem::action(size(LargerText::Off), LargerTextOff),
             MenuItem::action(size(LargerText::Percent125), LargerText125),

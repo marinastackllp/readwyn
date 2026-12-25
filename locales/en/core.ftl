@@ -435,13 +435,12 @@ core-goodreads-export-too-large = This file is too large for an import: { -brand
 # last sync, or has no id there.
 core-service-progress-not-reading = This book was not on currently-reading on { $service } at the last sync. Sync its status with { $service } first.
 # A key or a sign-in of a reading service: the secret store of the system did not read or
-# save it (a locked Keychain of macOS, no Secret Service on Linux).
+# save it (a locked Keychain or a click on Deny on macOS, no Secret Service on Linux).
 core-secret-store-failed = { $system ->
-    [mac] { -brand-name } could not use the Keychain of this Mac. Unlock the Keychain, then try again.
+    [mac] { -brand-name } could not use the Keychain of this Mac. Unlock the Keychain or allow the access, then try again.
    *[other] { -brand-name } could not use the secret store of this computer. Unlock it, then try again.
 }
-# macOS only: the user refused the access to an item of the Keychain that another version of the app
-# stored.
+# macOS only: macOS itself refused an item of the Keychain that another version of the app stored.
 core-secret-refused = macOS did not let { -brand-name } read a key or a sign-in in the Keychain. Allow the access, then try again.
 # Windows only: a stored key or sign-in of a reading service, of a paired device, or of the server
 # that Windows can no longer decrypt, for example after a reset of the Windows password.
