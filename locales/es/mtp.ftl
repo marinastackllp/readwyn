@@ -5,6 +5,7 @@ mtp-held-windows = Otro programa está usando el dispositivo { $device }. Cierra
 mtp-no-permission = Este usuario no puede abrir el dispositivo { $device }. Instala el paquete de { -brand-name }, que agrega la regla que te permite abrirlo, y luego desconecta el dispositivo { $device } y vuelve a conectarlo.
 mtp-no-storage = Desbloquea el lector electrónico y permite la transferencia de archivos en su pantalla.
 mtp-refused = El dispositivo { $device } rechazó el cambio de { $file }. Desconéctalo, conéctalo de nuevo y vuelve a intentarlo.
+mtp-read-refused = El lector electrónico no permitió que { -brand-name } leyera { $file }.
 mtp-full = El almacenamiento del dispositivo { $device } está lleno. Quita libros del dispositivo y vuelve a intentarlo.
 mtp-other = El dispositivo { $device } no respondió como se esperaba. Desconéctalo, conéctalo de nuevo y vuelve a intentarlo.
 mtp-changed = { $file } cambió en el dispositivo { $device } después de que { -brand-name } lo leyera. { -brand-name } no lo modificó. Vuelve a sincronizar para leer el archivo nuevo.

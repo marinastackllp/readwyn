@@ -5,6 +5,7 @@ mtp-held-windows = Een ander programma gebruikt de { $device }. Sluit de andere 
 mtp-no-permission = Deze gebruiker kan de { $device } niet openen. Installeer het { -brand-name }-pakket, dat de regel toevoegt waarmee je hem kunt openen. Koppel de { $device } daarna los en sluit hem opnieuw aan.
 mtp-no-storage = Ontgrendel de e-⁠reader en sta de bestandsoverdracht toe op het scherm ervan.
 mtp-refused = De { $device } heeft de wijziging van { $file } geweigerd. Koppel de { $device } los, sluit hem opnieuw aan en probeer het opnieuw.
+mtp-read-refused = De e-⁠reader stond { -brand-name } niet toe om { $file } te lezen.
 mtp-full = De opslag van de { $device } is vol. Haal boeken weg van de { $device } en probeer het opnieuw.
 mtp-other = De { $device } reageerde niet zoals verwacht. Koppel de { $device } los, sluit hem opnieuw aan en probeer het opnieuw.
 mtp-changed = { $file } is op de { $device } gewijzigd nadat { -brand-name } het had gelezen. { -brand-name } heeft het niet gewijzigd. Synchroniseer opnieuw om het nieuwe bestand te lezen.

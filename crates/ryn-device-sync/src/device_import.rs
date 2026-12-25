@@ -532,7 +532,7 @@ impl DeviceSync<'_> {
         let mtp = &self.host.device_sync_fields().mtp;
         mtp.read_file(mount, key).map_err(|error| match error {
             MtpError::NotFound(_) => Failed::Book(CannotImport::Gone),
-            MtpError::Refused(_) | MtpError::Other(_) => Failed::Book(CannotImport::Damaged),
+            MtpError::ReadRefused(_) | MtpError::Other(_) => Failed::Book(CannotImport::Damaged),
             fault => Failed::Import(self.mtp_fault(mount, fault)),
         })
     }

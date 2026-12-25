@@ -5,6 +5,7 @@ mtp-held-windows = 別のプログラムが{ $device }を使用しています�
 mtp-no-permission = このユーザーは{ $device }を開けません。開くためのルールを追加する{ -brand-name }パッケージをインストールしてから、{ $device }を取り外して接続し直してください。
 mtp-no-storage = 電子書籍リーダーのロックを解除し、その画面でファイル転送を許可してください。
 mtp-refused = { $device }が{ $file }の変更を拒否しました。{ $device }を取り外して接続し直してから、もう一度お試しください。
+mtp-read-refused = 電子書籍リーダーが、{ -brand-name }による{ $file }の読み取りを許可しませんでした。
 mtp-full = { $device }のストレージがいっぱいです。{ $device }から本を削除してから、もう一度お試しください。
 mtp-other = { $device }が想定どおりに応答しませんでした。{ $device }を取り外して接続し直してから、もう一度お試しください。
 mtp-changed = { -brand-name }が読み込んだ後に、{ $device }上の{ $file }が変更されました。{ -brand-name }はこのファイルを変更していません。新しいファイルを読み込むには、もう一度同期してください。

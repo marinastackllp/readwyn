@@ -5,6 +5,7 @@ mtp-held-windows = Outro programa está usando o { $device }. Feche os outros pr
 mtp-no-permission = Este usuário não pode abrir o { $device }. Instale o pacote do { -brand-name }, que adiciona a regra que permite abri-⁠lo, depois desconecte o { $device } e conecte-⁠o novamente.
 mtp-no-storage = Desbloqueie o e-⁠reader e permita a transferência de arquivos na tela dele.
 mtp-refused = O { $device } recusou a alteração de { $file }. Desconecte o { $device }, conecte-o de novo e tente novamente.
+mtp-read-refused = O e-⁠reader não permitiu que o { -brand-name } lesse { $file }.
 mtp-full = O armazenamento do { $device } está cheio. Remova livros do { $device } e tente novamente.
 mtp-other = O { $device } não respondeu como esperado. Desconecte o { $device }, conecte-o de novo e tente novamente.
 mtp-changed = { $file } mudou no { $device } depois que o { -brand-name } o leu. O { -brand-name } não o alterou. Sincronize novamente para ler o novo arquivo.

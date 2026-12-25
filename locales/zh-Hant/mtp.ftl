@@ -5,6 +5,7 @@ mtp-held-windows = 另一個程式正在使用 { $device }。請關閉顯示 { $
 mtp-no-permission = 這位使用者無法打開 { $device }。請安裝 { -brand-name } 套件，它會加入讓你打開裝置的規則；然後拔除 { $device } 再重新接上。
 mtp-no-storage = 請將電子書閱讀器解鎖，並在它的螢幕上允許檔案傳輸。
 mtp-refused = { $device } 拒絕了 { $file } 的變更。請拔下 { $device }，重新插上，然後再試一次。
+mtp-read-refused = 電子書閱讀器不允許 { -brand-name } 讀取 { $file }。
 mtp-full = { $device } 的儲存空間已滿。請從 { $device } 移除書籍，然後再試一次。
 mtp-other = { $device } 沒有如預期回應。請拔下 { $device }，重新插上，然後再試一次。
 mtp-changed = { -brand-name } 讀取 { $file } 之後，該檔案在 { $device } 上有了變更。{ -brand-name } 沒有變更它。請再次同步以讀取新的檔案。

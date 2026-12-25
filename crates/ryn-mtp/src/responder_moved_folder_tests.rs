@@ -163,6 +163,42 @@ fn a_refresh_of_a_storage_that_left_stops() {
 }
 
 #[test]
+fn a_file_or_a_folder_that_the_device_does_not_let_readwyn_read_is_not_a_refused_change() {
+    let message = |name: &str| format!("The e-reader did not let Readwyn read {name}.");
+    let mut kindle = Kindle::new();
+    let clippings = "documents/My Clippings.txt";
+    let (_, handle) = hooks::rekey_virtual_object(&kindle.serial, Path::new(clippings)).unwrap();
+    kindle.responder.forget();
+    kindle.responder.list("").unwrap();
+    const ACCESS_DENIED: u16 = 0x200F;
+    assert!(hooks::force_object_info_error(
+        &kindle.serial,
+        handle.into(),
+        Some(ACCESS_DENIED)
+    ));
+    let listed = kindle.responder.list("documents").unwrap_err();
+    assert_eq!(listed.message("Kindle"), message("documents"));
+
+    let refreshed = kindle.mirror.refresh(&mut kindle.responder);
+    kindle.assert_mirror_holds_the_highlights(&format!("{refreshed:?}"));
+    let unnamed = ryn_text::text!("mtp-other", device = "Kindle");
+    assert_eq!(refreshed.unwrap_err().message("Kindle"), unnamed);
+
+    let answers = [(clippings, message("My Clippings.txt")), ("", unnamed)];
+    for (path, expected) in answers {
+        let read = kindle
+            .responder
+            .worker
+            .run(Limits::default().call, move |session, deadline| {
+                session.reading(deadline, |_| {
+                    Err::<(), _>(MtpError::of(mtp_rs::Error::AccessDenied, path))
+                })
+            });
+        assert_eq!(read.unwrap_err().message("Kindle"), expected, "{path:?}");
+    }
+}
+
+#[test]
 fn a_device_without_a_storage_is_not_busy() {
     assert_eq!(user_storage(Vec::new()).err(), Some(MtpError::NoStorage));
 }

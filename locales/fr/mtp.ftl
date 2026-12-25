@@ -5,6 +5,7 @@ mtp-held-windows = Un autre programme utilise votre { $device }. Fermez les autr
 mtp-no-permission = Cet utilisateur ne peut pas ouvrir votre { $device }. Installez le paquet { -brand-name }, qui ajoute la règle qui vous permet de l’ouvrir, puis débranchez votre { $device } et rebranchez-le.
 mtp-no-storage = Déverrouillez la liseuse et autorisez le transfert de fichiers sur son écran.
 mtp-refused = Votre { $device } a refusé la modification de { $file }. Débranchez votre { $device }, rebranchez-le, puis réessayez.
+mtp-read-refused = La liseuse n’a pas autorisé { -brand-name } à lire { $file }.
 mtp-full = Le stockage de votre { $device } est plein. Retirez des livres de votre { $device }, puis réessayez.
 mtp-other = Votre { $device } n’a pas répondu comme prévu. Débranchez votre { $device }, rebranchez-le, puis réessayez.
 mtp-changed = { $file } a changé sur votre { $device } après sa lecture par { -brand-name }. { -brand-name } ne l’a pas modifié. Synchronisez de nouveau pour lire le nouveau fichier.

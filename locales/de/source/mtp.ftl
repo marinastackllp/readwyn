@@ -5,6 +5,7 @@ mtp-held-windows = Another program uses the { $device }. Close the other program
 mtp-no-permission = This user cannot open the { $device }. Install the { -brand-name } package, which adds the rule that lets you open it, then unplug the { $device } and plug it in again.
 mtp-no-storage = Unlock the e-reader and allow file transfer on its screen.
 mtp-refused = The { $device } refused the change of { $file }. Unplug the { $device }, plug it in again, then try again.
+mtp-read-refused = The e-reader did not let { -brand-name } read { $file }.
 mtp-full = The storage of the { $device } is full. Remove books from the { $device }, then try again.
 mtp-other = The { $device } did not answer as expected. Unplug the { $device }, plug it in again, then try again.
 mtp-changed = { $file } changed on the { $device } after { -brand-name } read it. { -brand-name } did not change it. Sync again to read the new file.

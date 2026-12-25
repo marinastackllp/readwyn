@@ -5,6 +5,7 @@ mtp-held-windows = 다른 프로그램이 { $device }을(를) 사용하고 있�
 mtp-no-permission = 이 사용자는 { $device }을(를) 열 수 없습니다. 기기를 열 수 있게 하는 규칙을 추가하는 { -brand-name } 패키지를 설치한 다음, { $device }의 연결을 해제했다가 다시 연결하십시오.
 mtp-no-storage = 전자책 리더기의 잠금을 해제한 다음 리더기 화면에서 파일 전송을 허용하십시오.
 mtp-refused = { $device }이(가) { $file }의 변경을 거부했습니다. { $device }을(를) 분리했다가 다시 연결한 다음 다시 시도하십시오.
+mtp-read-refused = 전자책 리더기가 { -brand-name }이 { $file }을(를) 읽도록 허용하지 않았습니다.
 mtp-full = { $device }의 저장 공간이 가득 찼습니다. { $device }에서 책을 제거한 다음 다시 시도하십시오.
 mtp-other = { $device }이(가) 예상대로 응답하지 않았습니다. { $device }을(를) 분리했다가 다시 연결한 다음 다시 시도하십시오.
 mtp-changed = { -brand-name }이 읽은 후 { $device }에서 { $file }이(가) 변경되었습니다. { -brand-name }은 이 파일을 변경하지 않았습니다. 새 파일을 읽으려면 다시 동기화하십시오.

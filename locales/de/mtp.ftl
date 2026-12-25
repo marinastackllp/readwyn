@@ -5,6 +5,7 @@ mtp-held-windows = Ein anderes Programm verwendet den { $device }. Schließe die
 mtp-no-permission = Dieser Benutzer kann den { $device } nicht öffnen. Installiere das { -brand-name }-Paket, das die Regel hinzufügt, mit der du ihn öffnen kannst. Trenne dann den { $device } und schließe ihn wieder an.
 mtp-no-storage = Entsperre den E-⁠Reader und erlaube die Dateiübertragung auf seinem Bildschirm.
 mtp-refused = Das Gerät ({ $device }) hat die Änderung an { $file } abgelehnt. Trenne das Gerät ({ $device }), schließe es wieder an und versuche es dann erneut.
+mtp-read-refused = Der E-⁠Reader hat { -brand-name } nicht erlaubt, { $file } zu lesen.
 mtp-full = Der Speicher des Geräts ({ $device }) ist voll. Entferne Bücher vom Gerät ({ $device }) und versuche es dann erneut.
 mtp-other = Das Gerät ({ $device }) hat nicht wie erwartet geantwortet. Trenne das Gerät ({ $device }), schließe es wieder an und versuche es dann erneut.
 mtp-changed = { $file } wurde auf dem { $device } geändert, nachdem { -brand-name } die Datei gelesen hat. { -brand-name } hat sie nicht verändert. Synchronisiere erneut, um die neue Datei zu lesen.

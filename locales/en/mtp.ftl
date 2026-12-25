@@ -14,6 +14,8 @@ mtp-no-permission = This user cannot open the { $device }. Install the { -brand-
 # file transfer yet (SyncMtpNoStorage.dc.html).
 mtp-no-storage = Unlock the e-reader and allow file transfer on its screen.
 mtp-refused = The { $device } refused the change of { $file }. Unplug the { $device }, plug it in again, then try again.
+# A refresh reads the files of the device. $file is the name of a file or a folder.
+mtp-read-refused = The e-reader did not let { -brand-name } read { $file }.
 mtp-full = The storage of the { $device } is full. Remove books from the { $device }, then try again.
 # A fault of the device that no other message tells. Its words go to the log.
 mtp-other = The { $device } did not answer as expected. Unplug the { $device }, plug it in again, then try again.
