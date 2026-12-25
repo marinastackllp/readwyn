@@ -1,6 +1,5 @@
-//! usvg has no limit for its conversion: a few kilobytes of references, or of styles, can take
-//! hours or all memory. So the program converts each SVG image in a process of its own, which ends
-//! at a limit of time or of memory. A program that did not call [`start`] converts in itself.
+//! usvg has no limit: a few kilobytes can take hours or all memory. So a process of its own converts
+//! each SVG image. A program that did not call [`start`] converts in itself, without the limits.
 
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Read, Write};

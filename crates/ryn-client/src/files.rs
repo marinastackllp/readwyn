@@ -395,8 +395,10 @@ fn send_folder(pool: &Pool, root: &Path, files: Vec<Upload>) -> ApiResult<PathBu
     let first = first.ok_or_else(|| {
         ApiError::invalid(text!("client-folder-empty", folder = shown_name(root)))
     })?;
-    folder_on_server(&first, &dir)
-        .ok_or_else(|| pool.bad_answer(&"the path of an upload does not name its folder"))
+    folder_on_server(&first, &dir).ok_or_else(|| {
+        // Not UI text: a detail for the log.
+        pool.bad_answer(&"the path of an upload does not name its folder")
+    })
 }
 
 /// The server can run on another system, so `Path` does not find the parts of its paths.
