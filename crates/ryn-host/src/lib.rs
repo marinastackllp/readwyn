@@ -15,6 +15,7 @@ pub mod blobs;
 pub mod config;
 pub mod convert;
 pub mod downloads;
+pub mod ended_jobs;
 pub mod fault_probe;
 pub mod jobs;
 pub mod kept_json;

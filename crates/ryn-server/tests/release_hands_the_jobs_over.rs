@@ -138,6 +138,8 @@ fn a_job_that_the_user_stopped_stays_stopped_after_the_release() {
     background.release();
 
     let app = server(&paths);
-    assert!(app.core().jobs().unwrap().iter().all(|j| j.id != job.id));
+    let jobs = app.core().jobs().unwrap();
+    let kept = jobs.iter().find(|j| j.id == job.id).unwrap();
+    assert_eq!(kept.state, JobState::Stopped);
     assert!(book_ids(app.core(), &library).is_empty());
 }

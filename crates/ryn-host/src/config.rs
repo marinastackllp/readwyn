@@ -132,6 +132,10 @@ impl Paths {
         self.app_support.join("jobs-to-continue.json")
     }
 
+    pub fn ended_jobs_file(&self) -> PathBuf {
+        self.app_support.join("ended-jobs.json")
+    }
+
     pub fn last_job_file(&self) -> PathBuf {
         self.app_support.join("last-job.json")
     }

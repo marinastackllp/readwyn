@@ -24,7 +24,7 @@ Tell your agent that it can run `readwyn-cli`, and that `readwyn-cli help` lists
 
 If Readwyn is open, the commands go through it, and the window shows each change at once. If Readwyn is closed, the first command starts a small helper without a window that keeps your libraries open for the next commands. The helper stops by itself 2 minutes after the last command, and at once when you open Readwyn. Your agent can run many commands at the same time either way.
 
-A long task, such as an import, goes on after its command ends if you add `--no-wait`. `readwyn-cli jobs` shows it, and `readwyn-cli job wait` waits for it. Add `--timeout` and a number of seconds to stop waiting earlier; the task goes on. The creation of an audiobook and the download of a dictionary go on in the same way: `readwyn-cli audiobook 42` and `readwyn-cli dictionaries` show how far they are.
+A long task, such as an import, goes on after its command ends if you add `--no-wait`. `readwyn-cli jobs` shows it, and `readwyn-cli job wait` waits for it. The result of a task stays for 12 hours after its end, also if the helper stops or you open Readwyn. Add `--timeout` and a number of seconds to stop waiting earlier; the task goes on. The creation of an audiobook and the download of a dictionary go on in the same way: `readwyn-cli audiobook 42` and `readwyn-cli dictionaries` show how far they are.
 
 To save room in the answers, add `--fields` with the parts that you need to a list, for example `readwyn-cli books --fields id,title,status`, or `--jsonl` to get one line for each item.
 
@@ -70,7 +70,7 @@ When a command fails, it prints the reason as JSON and ends with a number that t
 - `book status`, `book rate`, `book review`, `book progress`: your reading status, your rating in stars, your review, and how far you have read. `book review --spoilers` marks a review that tells the story. `book progress 42 --chapter 3` puts your place at the start of chapter 3, and `book show` then tells the reading time left.
 - `book file` and `book cover`: where the book file and the cover are on your computer. `book cover 42 --taller` gets a taller cover from the internet if there is one.
 - `book fetch-details` and `book count-words`: fetch the details from the internet, and count the words. `book lookup` shows what the internet has about a book, without a change.
-- `details fetch`, `details found`, `details apply`: fetch the missing details of many books, look at what was found, and keep it. `covers find`, `covers found`, `covers apply` do the same for better covers.
+- `details fetch`, `details found`, `details apply`: fetch the missing details of many books, look at what was found, and keep it. `covers find`, `covers found`, `covers apply` do the same for better covers. What was found stays for 12 hours.
 - `book open`: open the book in the reader of Readwyn.
 - `book split`: the parts of a book, and with `--part` and `--apply`, new books from them. `library convert` converts the books in older formats to EPUB.
 - `shelves`, `shelf add`, `shelf remove`, `shelf rename`, `shelf delete`: your shelves.

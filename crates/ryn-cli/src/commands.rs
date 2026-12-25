@@ -1136,14 +1136,14 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["jobs"],
         args: "",
-        summary: "The jobs: imports, compactions, and fetches, with their progress.",
+        summary: "The jobs: imports, compactions, and fetches, with their progress. A job stays in the list for 12 hours after its end.",
         options: &[FIELDS, JSONL],
         run: other::jobs,
     },
     Command {
         path: &["job", "wait"],
         args: "JOB",
-        summary: "Waits for the end of a job and prints it.",
+        summary: "Waits for the end of a job and prints it, also up to 12 hours after its end.",
         options: &[TIMEOUT],
         run: other::job_wait,
     },
@@ -1449,7 +1449,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["details", "found"],
         args: "JOB",
-        summary: "The values that a job of `details fetch` found for the missing details, and the books that it kept.",
+        summary: "The values that a job of `details fetch` found for the missing details, and the books that it kept. They stay for 12 hours after the end of the job.",
         options: &[FIELDS, JSONL],
         run: details::found,
     },
@@ -1477,7 +1477,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["covers", "found"],
         args: "JOB",
-        summary: "The covers that a job of `covers find` found, each with its image file and its size.",
+        summary: "The covers that a job of `covers find` found, each with its image file and its size. They stay for 12 hours after the end of the job.",
         options: &[FIELDS, JSONL],
         run: details::covers_found,
     },

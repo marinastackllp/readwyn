@@ -382,6 +382,10 @@ impl Core {
             queue_marks: queued::QueueMarks::default(),
         };
         core.jobs.ids = ryn_host::jobs::JobIds::new(core.paths.last_job_file());
+        core.jobs.ended = Arc::new(ryn_host::ended_jobs::EndedJobs::new(
+            core.paths.ended_jobs_file(),
+            core.services.clock.clone(),
+        ));
         Ok(core)
     }
 

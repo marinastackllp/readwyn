@@ -9,6 +9,7 @@ use ryn_api::{
     ApiError, ApiResult, BookDetail, BookId, CoverChange, CoverImage, CoverKept, CoverOrigin,
     CoverSize, FoundCovers, Job, JobId, JobKind, JobState, KeptCover, LibraryId,
 };
+use ryn_host::shared_work::END_STAYS;
 use ryn_store::{Event, Store};
 
 use crate::config::io_error;
@@ -465,6 +466,25 @@ impl dyn DetailsHost + '_ {
             run(slot, &context, &books, start, &found)
         })?;
         Ok(())
+    }
+
+    /// Call it only when each kept run is in memory: a kept run still needs its files.
+    pub fn sweep_found_covers(&self) {
+        let fields = self.details_fields();
+        let mut needed = fields.found_details.cover_files();
+        for run in fields.found_covers.runs.lock().values() {
+            needed.extend(run.lock().files.values().map(|(file, _)| file.clone()));
+        }
+        let Ok(entries) = std::fs::read_dir(found_folder(&self.paths().cache_root)) else {
+            return;
+        };
+        for file in entries.flatten() {
+            let written = file.metadata().and_then(|data| data.modified()).ok();
+            let age = written.and_then(|time| time.elapsed().ok());
+            if age.is_some_and(|age| age >= END_STAYS) && !needed.contains(&file.path()) {
+                let _ = ryn_api::fs_retry::remove_file(&file.path());
+            }
+        }
     }
 
     fn run_of(&self, job: JobId) -> ApiResult<Arc<Mutex<Run>>> {

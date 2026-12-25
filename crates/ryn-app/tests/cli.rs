@@ -667,3 +667,33 @@ fn a_command_that_leaves_its_work_gives_the_error_of_the_start() {
     assert_ne!(output.status.code(), Some(0), "{output:?}");
     assert_eq!(output.stderr, waited.stderr);
 }
+
+#[test]
+fn an_ended_job_and_what_it_found_wait_for_a_later_command_host() {
+    let mut home = Home::with_idle("2");
+    let refused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    home.proxy = Some(format!("http://{}", refused.local_addr().unwrap()));
+    drop(refused);
+    let calibre = home.calibre();
+    let import = home.json(&["import", "calibre", calibre.to_str().unwrap()]);
+    assert_eq!(import["state"], "done", "{import}");
+    let book = add_emma(&home);
+    let fetch = home.cli(&["details", "fetch", &book]);
+    assert!(!fetch.status.success(), "{fetch:?}");
+    let first = home.host_pid();
+    let jobs = home.json(&["jobs"]);
+    let fetch_id = import["id"].as_u64().unwrap() + 1;
+    let found = home.json(&["details", "found", &fetch_id.to_string()]);
+    assert!(ends_within(first, Duration::from_secs(20)));
+
+    assert_eq!(home.json(&["jobs"]), jobs);
+    assert_ne!(home.host_pid(), first);
+    let import_id = import["id"].as_u64().unwrap().to_string();
+    assert_eq!(home.json(&["job", "wait", &import_id]), import);
+    let waited = home.cli(&["job", "wait", &fetch_id.to_string()]);
+    assert_eq!(waited.stderr, fetch.stderr);
+    assert_eq!(
+        home.json(&["details", "found", &fetch_id.to_string()]),
+        found
+    );
+}
