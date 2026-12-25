@@ -39,6 +39,7 @@ fn voice(id: &str, name: &str, tag: &str, accent: String, ready: bool) -> VoiceO
         pack: if natural { "natural".into() } else { id.into() },
         ready,
         prepares_ahead: id == "natural-fable",
+        min_words: 0,
     }
 }
 

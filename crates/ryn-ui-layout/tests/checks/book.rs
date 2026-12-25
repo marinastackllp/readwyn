@@ -384,6 +384,7 @@ fn the_language_row_names_the_downloaded_voice_of_the_book() {
         pack: "natural".into(),
         ready: false,
         prepares_ahead: false,
+        min_words: 0,
     };
     let english = SpeakLanguage {
         language: "en".into(),

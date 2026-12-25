@@ -25,7 +25,7 @@ listen-speak-note = { $system ->
     [mac] Książki są czytane na głos na tym Macu, bez sieci.
    *[other] Książki są czytane na głos na tym komputerze, bez sieci.
 }
-listen-words-note = Słowa sprawdzane w słowniku też używają tych głosów. Jeśli nie ma takiego głosu, używają głosu systemowego.
+listen-words-note = Słowa sprawdzane w słowniku też używają tych głosów. Jeśli nie ma takiego głosu, używają głosu systemowego. Niemieckie słowo lub krótkie wyrażenie zawsze używa głosu systemowego.
 
 listen-chapter-left-under-minute = Do końca rozdziału: mniej niż 1 min
 listen-chapter-left-hours = Do końca rozdziału: { $hours } godz. { $minutes } min

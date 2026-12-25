@@ -18,12 +18,12 @@ In the Notebook, an open word of "My Words" has the same speak button. It says t
 ## Which voice speaks
 
 - The voice of the book speaks: the language of the book and, for English, its accent (UK, US, Australia, Canada, New Zealand, or India). Readwyn finds the accent from the book when you add it.
-- If you [downloaded a voice for listening](@/help/download-a-voice-for-listening.md) in the language of the book, the word speaks in that voice.
+- If you [downloaded a voice for listening](@/help/download-a-voice-for-listening.md) in the language of the book, the word speaks in that voice. In a German book, only a term of 5 words or more does: the voice of the system speaks a shorter one.
 - To choose another voice for one book, use the field "Voice" of "Edit details" of the book: see [Give a book its own voice](@/help/give-a-book-its-own-voice.md).
 
 ## Each system
 
-If no voice in the language of the book is downloaded, the voice of the system speaks the word:
+If no voice in the language of the book is downloaded, or the word is German, the voice of the system speaks the word:
 
 - macOS: the speech of macOS speaks.
 - Windows: the voices of Windows speak.

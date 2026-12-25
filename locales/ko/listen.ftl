@@ -25,7 +25,7 @@ listen-speak-note = { $system ->
     [mac] 네트워크 연결 없이 이 Mac에서 책을 읽어 줍니다.
    *[other] 네트워크 연결 없이 이 컴퓨터에서 책을 읽어 줍니다.
 }
-listen-words-note = 찾아본 단어에도 이 음성을 사용합니다. 음성이 없으면 시스템 음성을 사용합니다.
+listen-words-note = 찾아본 단어에도 이 음성을 사용합니다. 음성이 없으면 시스템 음성을 사용합니다. 독일어 단어나 짧은 구에는 항상 시스템 음성을 사용합니다.
 
 listen-chapter-left-under-minute = 챕터 1분 미만 남음
 listen-chapter-left-hours = 챕터 { $hours }시간 { $minutes }분 남음

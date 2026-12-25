@@ -12,8 +12,8 @@ impl ReaderView {
         );
     }
 
-    pub(super) fn load_voice(&mut self, turn: u64, cx: &mut Context<Self>) {
-        let Some(request) = self.model.doc.voice_request() else {
+    pub(super) fn load_voice(&mut self, turn: u64, term: &str, cx: &mut Context<Self>) {
+        let Some(request) = self.model.doc.voice_request(term) else {
             return;
         };
         self.call(

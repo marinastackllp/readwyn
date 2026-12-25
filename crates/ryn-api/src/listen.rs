@@ -28,6 +28,15 @@ pub struct VoiceOption {
     pub pack: String,
     pub ready: bool,
     pub prepares_ahead: bool,
+    /// The voice says nothing or a wrong word for a text of fewer words.
+    #[serde(default)]
+    pub min_words: usize,
+}
+
+impl VoiceOption {
+    pub fn can_say(&self, term: &str) -> bool {
+        term.split_whitespace().count() >= self.min_words
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

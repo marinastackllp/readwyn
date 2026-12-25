@@ -14,6 +14,7 @@ fn voice(id: &str, name: &str, pack: &str) -> VoiceOption {
         pack: pack.to_owned(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 

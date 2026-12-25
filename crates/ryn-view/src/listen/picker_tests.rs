@@ -15,6 +15,7 @@ fn voice(id: &str, quality: VoiceQuality, pack: &str, ready: bool) -> VoiceOptio
         pack: pack.to_owned(),
         ready,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 

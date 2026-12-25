@@ -485,6 +485,7 @@ impl ryn_api::PartialBackend for FakeBackend {
             pack: "natural".into(),
             ready: true,
             prepares_ahead: false,
+            min_words: 0,
         };
         let fable = ryn_api::VoiceOption {
             id: "natural-fable".into(),

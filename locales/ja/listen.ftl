@@ -25,7 +25,7 @@ listen-speak-note = { $system ->
     [mac] 本はこのMacで読み上げられます。ネットワークは使用しません。
    *[other] 本はこのコンピューターで読み上げられます。ネットワークは使用しません。
 }
-listen-words-note = 調べた単語にもこれらの音声が使われます。音声がない場合は、システムの音声が使われます。
+listen-words-note = 調べた単語にもこれらの音声が使われます。音声がない場合は、システムの音声が使われます。ドイツ語の単語や短い語句には、常にシステムの音声が使われます。
 
 listen-chapter-left-under-minute = 章の残り1分未満
 listen-chapter-left-hours = 章の残り{ $hours }時間{ $minutes }分

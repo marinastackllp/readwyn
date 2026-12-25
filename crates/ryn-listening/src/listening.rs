@@ -398,6 +398,7 @@ impl Listening {
             pack: spec.pack.to_owned(),
             ready,
             prepares_ahead: spec.quality == Quality::Natural && self.prepares_ahead(host, engine),
+            min_words: engine.min_words(),
         }
     }
 
@@ -1172,7 +1173,10 @@ impl Listening {
         book_voice: Option<&BookVoice>,
     ) -> ApiResult<bool> {
         let language = language.unwrap_or(ryn_api::voice::DEFAULT_LANGUAGE_TAG);
-        let Some(spec) = self.listening_voice(host, language, book_voice) else {
+        let Some(spec) = self
+            .listening_voice(host, language, book_voice)
+            .filter(|spec| self.option(host, spec).can_say(text))
+        else {
             return Ok(false);
         };
         if !turn.end_system_speech() {

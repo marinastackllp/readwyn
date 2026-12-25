@@ -28,6 +28,7 @@ fn voice(id: &str, name: &str, accent: &str, quality: VoiceQuality, ready: bool)
         },
         ready,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 
@@ -286,6 +287,7 @@ fn british_voice(id: &str, name: &str, accent: &str) -> VoiceOption {
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 
@@ -456,6 +458,7 @@ fn british_voice_of(
         },
         ready,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 

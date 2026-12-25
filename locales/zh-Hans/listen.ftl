@@ -25,7 +25,7 @@ listen-speak-note = { $system ->
     [mac] 图书在这台 Mac 上朗读，无需网络。
    *[other] 图书在这台电脑上朗读，无需网络。
 }
-listen-words-note = 查询过的词也使用这些语音。没有这些语音时，使用系统语音。
+listen-words-note = 查询过的词也使用这些语音。没有这些语音时，使用系统语音。德语单词或短语始终使用系统语音。
 
 listen-chapter-left-under-minute = 本章还剩不到 1 分钟
 listen-chapter-left-hours = 本章还剩 { $hours } 小时 { $minutes } 分钟

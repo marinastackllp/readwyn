@@ -26,6 +26,7 @@ fn heart() -> VoiceOption {
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 
@@ -361,6 +362,7 @@ fn emma() -> VoiceOption {
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 

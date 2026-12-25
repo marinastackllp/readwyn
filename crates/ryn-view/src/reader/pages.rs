@@ -37,20 +37,22 @@ pub struct VoiceRequest {
     pub library: LibraryId,
     pub book: BookId,
     pub language: Option<String>,
+    pub term: String,
 }
 
 pub fn load_voice(backend: &dyn Backend, request: &VoiceRequest) -> ApiResult<Option<String>> {
     Ok(backend
         .book_voice(&request.library, request.book)
         .ok()
-        .and_then(|voice| speaking_voice(backend, &voice, request.language.as_deref())))
+        .and_then(|voice| speaking_voice(backend, &voice, request)))
 }
 
 fn speaking_voice(
     backend: &dyn Backend,
     voice: &BookVoice,
-    language: Option<&str>,
+    request: &VoiceRequest,
 ) -> Option<String> {
+    let language = request.language.as_deref();
     let chosen = voice.chosen.as_deref();
     let automatic = voice.automatic.as_deref();
     let system = chosen.filter(|tag| !is_voice_id(tag));
@@ -61,6 +63,7 @@ fn speaking_voice(
         && let Some(downloaded) = spoken
             .and_then(|language| listening(backend, language))
             .and_then(|listen| listen.voice_of_book(voice))
+            .filter(|downloaded| downloaded.can_say(&request.term))
     {
         return Some(downloaded.name);
     }
@@ -99,11 +102,12 @@ impl ReaderDoc {
         self.dictionaries = dictionaries;
     }
 
-    pub fn voice_request(&self) -> Option<VoiceRequest> {
+    pub fn voice_request(&self, term: &str) -> Option<VoiceRequest> {
         Some(VoiceRequest {
             library: self.source.library()?.clone(),
             book: self.book.book,
             language: self.book.language.as_deref().map(three_letter),
+            term: term.to_owned(),
         })
     }
 }

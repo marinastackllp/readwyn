@@ -25,7 +25,7 @@ listen-speak-note = { $system ->
     [mac] I libri vengono letti ad alta voce su questo Mac, senza rete.
    *[other] I libri vengono letti ad alta voce su questo computer, senza rete.
 }
-listen-words-note = Anche le parole cercate usano queste voci. Senza una voce, usano la voce di sistema.
+listen-words-note = Anche le parole cercate usano queste voci. Senza una voce, usano la voce di sistema. Una parola o una breve espressione in tedesco usa sempre la voce di sistema.
 
 listen-chapter-left-under-minute = Fine capitolo tra meno di 1 min
 listen-chapter-left-hours = Fine capitolo tra { $hours } h { $minutes } min

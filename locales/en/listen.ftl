@@ -62,7 +62,7 @@ listen-speak-note = { $system ->
    *[other] Books are read aloud on this computer, with no network.
 }
 # The note on looked-up words under the list.
-listen-words-note = Looked-up words use these voices too. Without one, they use the system voice.
+listen-words-note = Looked-up words use these voices too. Without one, they use the system voice. A German word or short phrase always uses the system voice.
 
 ## The player bar and the offer of the reader (design/quire/ReaderListening.dc.html,
 ## design/quire/ReaderListenOffer.dc.html).

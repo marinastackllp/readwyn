@@ -25,7 +25,7 @@ listen-speak-note = { $system ->
     [mac] Boeken worden voorgelezen op deze Mac, zonder netwerk.
    *[other] Boeken worden voorgelezen op deze computer, zonder netwerk.
 }
-listen-words-note = Opgezochte woorden gebruiken ook deze stemmen. Zonder stem gebruiken ze de systeemstem.
+listen-words-note = Opgezochte woorden gebruiken ook deze stemmen. Zonder stem gebruiken ze de systeemstem. Een Duits woord of een korte Duitse woordgroep gebruikt altijd de systeemstem.
 
 listen-chapter-left-under-minute = Nog minder dan 1 min in dit hoofdstuk
 listen-chapter-left-hours = Nog { $hours } u { $minutes } min in dit hoofdstuk

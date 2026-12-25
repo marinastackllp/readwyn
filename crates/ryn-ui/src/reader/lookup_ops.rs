@@ -112,7 +112,7 @@ impl ReaderView {
             SpeechStart::Speak(request) => request,
         };
         let turn = request.turn;
-        self.load_voice(turn, cx);
+        self.load_voice(turn, &request.term, cx);
         self.call_result(
             cx,
             move |backend| actions::speak(backend, &request),

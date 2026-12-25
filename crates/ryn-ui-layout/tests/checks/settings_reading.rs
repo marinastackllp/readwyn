@@ -259,6 +259,7 @@ impl PartialBackend for GermanOffer {
             pack: id.into(),
             ready: false,
             prepares_ahead: false,
+            min_words: 0,
         };
         Ok(SpeakSettings {
             languages: vec![SpeakLanguage {
@@ -326,6 +327,7 @@ impl PartialBackend for DutchDownload {
                     pack: "standard-nl".into(),
                     ready: false,
                     prepares_ahead: false,
+                    min_words: 0,
                 }],
                 offer: Some(VoicePack {
                     id: "standard-nl".into(),
@@ -576,6 +578,7 @@ fn the_buttons_of_a_language_of_speak_say_the_language() {
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     };
     view.update_in(vcx, |v, _, cx| {
         v.state.speak = SpeakSettings {
@@ -618,6 +621,7 @@ fn a_sample_of_speak_that_fails_ends() {
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     };
     view.update_in(vcx, |v, _, cx| {
         v.state.speak = SpeakSettings {
@@ -876,6 +880,7 @@ fn the_buttons_of_a_language_of_speak_say_its_voice() {
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     };
     view.update_in(vcx, |v, _, cx| {
         v.state.speak = SpeakSettings {
@@ -970,6 +975,7 @@ fn a_language_of_speak_says_its_voice_with_the_language() {
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     };
     view.update_in(vcx, |v, _, cx| {
         v.state.speak = SpeakSettings {

@@ -25,7 +25,7 @@ listen-speak-note = { $system ->
     [mac] Books are read aloud on this Mac, with no network.
    *[other] Books are read aloud on this computer, with no network.
 }
-listen-words-note = Looked-up words use these voices too. Without one, they use the system voice.
+listen-words-note = Looked-up words use these voices too. Without one, they use the system voice. A German word or short phrase always uses the system voice.
 
 listen-chapter-left-under-minute = Under 1 min left in chapter
 listen-chapter-left-hours = { $hours } h { $minutes } min left in chapter

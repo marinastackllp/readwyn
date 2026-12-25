@@ -3907,7 +3907,9 @@ fn a_book_keeps_its_language_and_its_chosen_voice_while_the_other_mac_is_away() 
         library: library.clone(),
         book,
     };
-    b.client.speak("Buch", Some(&words)).unwrap();
+    b.client
+        .speak("in einem Buch aus Berlin", Some(&words))
+        .unwrap();
     let spoken = used.lock().unwrap().clone();
 
     let reader = b.client.open_reader(&library, book).unwrap();
@@ -3969,7 +3971,9 @@ fn a_looked_up_term_keeps_the_language_of_a_book_that_only_the_list_showed() {
     assert!(b.client.book(&library, book).is_err());
 
     let words = ryn_api::WordBook { library, book };
-    b.client.speak("Buch", Some(&words)).unwrap();
+    b.client
+        .speak("in einem Buch aus Berlin", Some(&words))
+        .unwrap();
     assert_eq!(*used.lock().unwrap(), ["natural-anna-de"]);
 }
 

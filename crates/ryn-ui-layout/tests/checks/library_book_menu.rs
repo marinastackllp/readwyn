@@ -793,6 +793,7 @@ fn voice_of_quality(id: &str, name: &str, accent: &str, quality: VoiceQuality) -
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 

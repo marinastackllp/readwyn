@@ -423,6 +423,7 @@ pub fn natural_voice(id: &str, name: &str, accent: &str) -> VoiceOption {
         pack: "natural".into(),
         ready: true,
         prepares_ahead: false,
+        min_words: 0,
     }
 }
 

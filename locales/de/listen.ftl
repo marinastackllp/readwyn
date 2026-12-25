@@ -25,7 +25,7 @@ listen-speak-note = { $system ->
     [mac] Bücher werden auf diesem Mac vorgelesen, ohne Netzwerk.
    *[other] Bücher werden auf diesem Computer vorgelesen, ohne Netzwerk.
 }
-listen-words-note = Nachgeschlagene Wörter verwenden ebenfalls diese Stimmen. Ohne eine davon verwenden sie die Systemstimme.
+listen-words-note = Nachgeschlagene Wörter verwenden ebenfalls diese Stimmen. Ohne eine davon verwenden sie die Systemstimme. Ein deutsches Wort oder eine kurze Wendung verwendet immer die Systemstimme.
 
 listen-chapter-left-under-minute = Weniger als 1 Min. im Kapitel übrig
 listen-chapter-left-hours = { $hours } Std. { $minutes } Min. im Kapitel übrig
