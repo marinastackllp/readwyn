@@ -114,16 +114,20 @@ pub struct Frame {
     /// Of the page before the turn.
     pub width: f64,
     pub height: f64,
+    /// For a page of right-to-left text: x then grows from the right, so the start of each line has
+    /// the smaller x, as in left-to-right text.
+    pub mirrored: bool,
 }
 
 impl Frame {
     pub fn upright(&self, x: f64, y: f64) -> (f64, f64) {
-        match self.rotation {
-            90 => (y, self.width - x),
-            180 => (self.width - x, self.height - y),
-            270 => (self.height - y, x),
-            _ => (x, y),
-        }
+        let (x, y, width) = match self.rotation {
+            90 => (y, self.width - x, self.height),
+            180 => (self.width - x, self.height - y, self.width),
+            270 => (self.height - y, x, self.height),
+            _ => (x, y, self.width),
+        };
+        (if self.mirrored { width - x } else { x }, y)
     }
 
     pub fn upright_area(&self, area: Area) -> Area {
@@ -605,6 +609,7 @@ impl<'d> Interpreter<'d> {
             rotation,
             width: self.width,
             height: self.height,
+            mirrored: false,
         }
         .upright(x, y)
     }

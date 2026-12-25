@@ -1,6 +1,10 @@
 use ryn_formats::pdf::{FontFace, Frame, PageContent, TextSpan};
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::Arc;
+use unicode_normalization::UnicodeNormalization;
+
+use super::bidi;
 
 const FRAGMENT_GAP: f64 = 0.8;
 const SCRIPT_SIZE: f64 = 0.88;
@@ -35,7 +39,8 @@ pub struct Piece {
     pub face: Arc<FontFace>,
     pub script: Script,
     pub space_before: bool,
-    /// The start of each character of `text`, until `link_pieces` takes them.
+    /// The start of each character of `text`, until `link_pieces` takes them. One more is the end
+    /// of the last character, if that is not at `x1`.
     pub starts: Vec<f32>,
     /// In order: a range of bytes of `text`, and an index in the link list of the document.
     pub links: Vec<(Range<usize>, usize)>,
@@ -124,15 +129,21 @@ fn main_rotation(spans: &[TextSpan]) -> u16 {
 }
 
 pub fn frame(content: &PageContent) -> Frame {
+    let rotation = main_rotation(&content.spans);
+    let spans = content.spans.iter().filter(|s| s.rotation == rotation);
     Frame {
-        rotation: main_rotation(&content.spans),
+        rotation,
         width: content.width,
         height: content.height,
+        mirrored: bidi::reads_from_the_right(spans.map(|s| s.text.as_str())),
     }
 }
 
 pub fn expand_ligatures(text: &str) -> String {
-    if !text.chars().any(|c| ('\u{FB00}'..='\u{FB06}').contains(&c)) {
+    if !text
+        .chars()
+        .any(|c| matches!(c, '\u{FB00}'..='\u{FB06}' | '\u{FB1D}'..='\u{FDF2}' | '\u{FE70}'..='\u{FEFC}'))
+    {
         return text.to_owned();
     }
     let mut out = String::with_capacity(text.len() + 4);
@@ -144,6 +155,10 @@ pub fn expand_ligatures(text: &str) -> String {
             '\u{FB03}' => out.push_str("ffi"),
             '\u{FB04}' => out.push_str("ffl"),
             '\u{FB05}' | '\u{FB06}' => out.push_str("st"),
+            // Unicode puts a space before a vowel sign that has a form of its own.
+            '\u{FB1D}'..='\u{FDF2}' | '\u{FE70}'..='\u{FEFC}' => {
+                out.extend(std::iter::once(c).nfkc().filter(|c| *c != ' '))
+            }
             c => out.push(c),
         }
     }
@@ -645,14 +660,28 @@ fn order(
     }
 }
 
+fn mirrored(span: &TextSpan, width: f64) -> TextSpan {
+    TextSpan {
+        x0: width - span.x1,
+        x1: width - span.x0,
+        starts: span
+            .starts
+            .iter()
+            .map(|&x| (width - f64::from(x)) as f32)
+            .collect(),
+        ..span.clone()
+    }
+}
+
 pub fn page_lines(content: &PageContent, page: usize) -> Vec<Line> {
-    let rotation = main_rotation(&content.spans);
+    let frame = frame(content);
+    let rotation = frame.rotation;
     let (width, height) = if rotation == 90 || rotation == 270 {
         (content.height, content.width)
     } else {
         (content.width, content.height)
     };
-    let spans: Vec<&TextSpan> = content
+    let spans: Vec<Cow<'_, TextSpan>> = content
         .spans
         .iter()
         .filter(|s| s.rotation == rotation)
@@ -661,12 +690,21 @@ pub fn page_lines(content: &PageContent, page: usize) -> Vec<Line> {
         .filter(|s| {
             s.x1 > 0.0 && s.x0 < width && s.baseline > 0.0 && s.baseline - s.size < 4.0 * height
         })
+        .map(|s| {
+            if frame.mirrored {
+                Cow::Owned(mirrored(s, width))
+            } else {
+                Cow::Borrowed(s)
+            }
+        })
         .collect();
+    let spans: Vec<&TextSpan> = spans.iter().map(Cow::as_ref).collect();
     let mut checks = 0usize;
     let fragments = attach_scripts(fragments(&spans), &mut checks);
     let fragments = merge_drop_caps(fragments, &mut checks);
     let mut out = Vec::new();
     order(fragments, page, width, 0.0, width, 0, &mut checks, &mut out);
+    bidi::reorder(&mut out, frame.mirrored);
     out
 }
 

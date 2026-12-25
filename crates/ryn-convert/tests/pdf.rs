@@ -3,7 +3,17 @@ use std::io::Read;
 use ryn_convert::{SourceKind, convert, inspect};
 
 fn pdf(pages: &[String], annots: &[&str], outline: Option<&str>) -> Vec<u8> {
-    let mut objects: Vec<(u32, String)> = Vec::new();
+    pdf_with(pages, annots, outline, &[])
+}
+
+/// `F3` is the font of the object 40.
+fn pdf_with(
+    pages: &[String],
+    annots: &[&str],
+    outline: Option<&str>,
+    more: &[(u32, String)],
+) -> Vec<u8> {
+    let mut objects: Vec<(u32, String)> = more.to_vec();
     let kids: Vec<String> = (0..pages.len())
         .map(|i| format!("{} 0 R", 10 + i))
         .collect();
@@ -42,7 +52,7 @@ fn pdf(pages: &[String], annots: &[&str], outline: Option<&str>) -> Vec<u8> {
         objects.push((
             10 + i as u32,
             format!(
-                "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Im 5 0 R >> >> /Contents {} 0 R{annots} >>",
+                "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 40 0 R >> /XObject << /Im 5 0 R >> >> /Contents {} 0 R{annots} >>",
                 20 + i
             ),
         ));
@@ -601,4 +611,101 @@ fn a_chinese_heading_of_two_lines_has_no_space_in_the_table_of_contents() {
     let structure = inspect::epub_structure(&conversion.epub).unwrap();
     let toc = &structure.inspection.toc;
     assert_eq!(toc[0].0, "中华人民".repeat(8) + "共和国");
+}
+
+const HEBREW_CODE: u32 = 0xC0;
+
+fn hebrew_font() -> Vec<(u32, String)> {
+    let names: String = (0x5D0..=0x5EA).map(|c| format!("/uni{c:04X} ")).collect();
+    vec![(
+        40,
+        format!(
+            "<< /Type /Font /Subtype /TrueType /BaseFont /David /FirstChar 32 /Widths [{}] \
+             /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [{HEBREW_CODE} {names}] >> >>",
+            vec!["500"; 224].join(" ")
+        ),
+    )]
+}
+
+/// The page draws the letters from the left to the right, so a Hebrew text goes in backwards.
+fn hebrew_line(right: f64, y: f64, text: &str) -> String {
+    let mut drawn: Vec<char> = text.chars().collect();
+    if !text.is_ascii() {
+        drawn.reverse();
+    }
+    let codes: String = drawn
+        .into_iter()
+        .map(|c| match u32::from(c) {
+            letter @ 0x5D0..=0x5EA => format!("{:02X}", letter - 0x5D0 + HEBREW_CODE),
+            other => format!("{other:02X}"),
+        })
+        .collect();
+    let x = right - 5.0 * text.chars().count() as f64;
+    format!("BT /F3 10 Tf {x} {y} Td <{codes}> Tj ET\n")
+}
+
+fn paragraphs(epub: &[u8]) -> Vec<String> {
+    read_zip(epub, ".xhtml")
+        .into_iter()
+        .filter(|(name, _)| name.contains("part"))
+        .flat_map(|(_, data)| {
+            let chapter = String::from_utf8(data).unwrap();
+            let parts = chapter.split("<p>").skip(1);
+            parts
+                .map(|p| p.split_once("</p>").unwrap().0.to_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[test]
+fn the_lines_of_a_hebrew_paragraph_join_and_a_link_covers_its_own_word() {
+    let (first, second, last) = ("הספר הזה מספר עליו", "בעיר קטנה אשר ליד הים", "עם הוריו");
+    let mut page = String::new();
+    let mut y = 540.0;
+    for _ in 0..3 {
+        for (right, text) in [
+            (345.0, first),
+            (360.0, second),
+            (360.0, second),
+            (360.0, last),
+        ] {
+            page.push_str(&hebrew_line(right, y, text));
+            y -= 12.0;
+        }
+    }
+    let annots = "<< /Type /Annot /Subtype /Link /Rect [280 537 300 549] \
+         /A << /S /URI /URI (https://example.com/tells) >> >>";
+    let pdf = pdf_with(&[page], &[annots], None, &hebrew_font());
+    let conversion = convert(&pdf).unwrap();
+    let text = format!("{first} {second} {second} {last}");
+    let link = "<a href=\"https://example.com/tells\">מספר</a>";
+    let linked = text.replacen("מספר", link, 1);
+    assert_eq!(paragraphs(&conversion.epub), [linked, text.clone(), text]);
+}
+
+#[test]
+fn a_hebrew_table_keeps_its_rows_and_starts_at_the_right() {
+    let rows = [
+        ["שם", "עיר", "גיל"],
+        ["דוד", "חיפה", "42"],
+        ["רות", "יפו", "37"],
+        ["Excel", "Word", "2019"],
+    ];
+    let page: String = rows
+        .iter()
+        .zip([540.0, 520.0, 500.0, 480.0])
+        .flat_map(|(row, y)| {
+            let cells = row.iter().zip([360.0, 260.0, 160.0]);
+            cells.map(move |(cell, right)| hebrew_line(right, y, cell))
+        })
+        .collect();
+    let conversion = convert(&pdf_with(&[page], &[], None, &hebrew_font())).unwrap();
+    let chapter = chapter_of(&conversion.epub, "<table");
+    let cells: Vec<&str> = chapter
+        .split("<td>")
+        .skip(1)
+        .map(|cell| cell.split_once("</td>").unwrap().0)
+        .collect();
+    assert_eq!(cells, rows.concat());
 }

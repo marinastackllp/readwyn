@@ -134,6 +134,7 @@ tar = { version = "0.4", default-features = false }
 sevenz-rust2 = { version = "=0.23.0", default-features = false }
 tiny-skia = { version = "0.11.4", default-features = false, features = ["simd", "std"] }
 toml = "0.8"
+unicode-bidi = "0.3"
 unicode-normalization = "0.1"
 unicode-segmentation = "1"
 fluent-bundle = "0.16"
