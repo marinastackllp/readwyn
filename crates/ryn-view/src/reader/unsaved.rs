@@ -1,8 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_api::{ApiResult, Backend, BookId, LibraryId, WaitingNote};
+use ryn_api::{ApiResult, Backend, BookId, HighlightChange, LibraryId, WaitingNote};
 
 use super::highlights::store_highlight;
 use super::model::{ReaderMarks, ReaderModel};
@@ -16,7 +16,7 @@ pub use quit_check::{Checked, TypedTexts};
 /// In the order of the stores at the end of the app: a note of the reader joins a note of the book
 /// page.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-enum Page {
+pub enum Page {
     /// Also the Notebook.
     Book,
     #[default]
@@ -57,6 +57,9 @@ struct Notes {
     kept: Vec<Kept>,
     /// The last text of each place that the library took: a page can still show the one before.
     stored: HashMap<Place, Option<String>>,
+    /// The highlights of which a check of a quit gave a text to the library. It can have joined two
+    /// texts there, so a later save must not replace the note without a look at it.
+    joined: HashSet<(LibraryId, BookId, Option<String>)>,
     /// The texts of the user at the last look at the open fields.
     typed: Vec<WaitingNote>,
     /// The texts that a check of a quit wrote.
@@ -150,6 +153,7 @@ impl UnsavedNotes {
             highlight: None,
             text: save.review.clone(),
             replaces: save.saved.clone().map(Some).into_iter().collect(),
+            drafts: Vec::new(),
         });
         ReviewStore {
             save,
@@ -171,13 +175,17 @@ impl UnsavedNotes {
         {
             replaced.extend(older.note.replaces);
             replaced.push(older.note.text);
+            note.drafts.extend(older.note.drafts);
         }
         for other in notes.kept.iter_mut().filter(|kept| is_of_note(kept)) {
             other.note.keep_later_save(note.text.as_deref());
         }
         let library = note.library.clone();
         let place = (self.page, library, note.book, note.highlight.clone());
-        replaced.extend(notes.stored.get(&place).cloned());
+        if let Some(stored) = notes.stored.get(&place) {
+            replaced.push(stored.clone());
+            note.drafts.extend(stored.clone());
+        }
         for text in replaced {
             if !note.replaces.contains(&text) {
                 note.replaces.push(text);
@@ -209,6 +217,7 @@ impl UnsavedNotes {
             highlight: Some(edit.id.clone()),
             text: edit.change.note.clone().flatten(),
             replaces,
+            drafts: Vec::new(),
         });
         NoteStore {
             target,
@@ -224,6 +233,14 @@ impl UnsavedNotes {
         let mut kept = notes.kept.iter();
         let kept = kept.find(|kept| kept.is_of(self.page, target, id))?;
         kept.note.text.is_some().then(|| kept.clone())
+    }
+
+    fn joined(&self, number: u64) -> Option<WaitingNote> {
+        let notes = self.notes.lock();
+        let kept = notes.kept.iter().find(|kept| kept.number == number)?;
+        let (_, library, book, highlight) = kept.place();
+        let is_joined = notes.joined.contains(&(library, book, highlight));
+        is_joined.then(|| kept.note.clone())
     }
 
     pub fn has_failed(&self) -> bool {
@@ -251,6 +268,7 @@ impl UnsavedNotes {
             return;
         }
         let nowhere = backend.store_waiting_notes(waiting);
+        self.drop_replaced_on_disk(backend, &[], &nowhere);
         let mut notes = self.notes.lock();
         for note in nowhere {
             // A quit ends the window two times, and the second end tries again.
@@ -297,6 +315,20 @@ pub fn store_reviews(backend: &dyn Backend, saves: Vec<ReviewSave>) {
     }
 }
 
+fn join_note(backend: &dyn Backend, target: &BookTarget, note: WaitingNote) -> ApiResult<()> {
+    let id = note.highlight.clone().unwrap_or_default();
+    let detail = backend.book(&target.library, target.book)?;
+    let shown = detail.annotations.iter().find(|a| a.id == id);
+    // If the highlight is gone, the store gives the error.
+    let change = match shown {
+        Some(shown) => note.change_of(shown.note.as_deref()),
+        None => Some(HighlightChange::note(note.text)),
+    };
+    change.map_or(Ok(()), |change| {
+        store_highlight(backend, target, NoteEdit { id, change })
+    })
+}
+
 impl ReviewStore {
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<()> {
         self.notes.run(self.number, || {
@@ -307,9 +339,11 @@ impl ReviewStore {
 
 impl NoteStore {
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<()> {
-        self.notes.run(self.number, || {
-            store_highlight(backend, &self.target, self.edit.clone())
-        })
+        self.notes
+            .run(self.number, || match self.notes.joined(self.number) {
+                Some(note) => join_note(backend, &self.target, note),
+                None => store_highlight(backend, &self.target, self.edit.clone()),
+            })
     }
 
     pub fn failure(&self) -> Option<String> {
@@ -375,8 +409,18 @@ impl ReaderModel {
         }
     }
 
+    /// The check of a quit is late. Until its end, the typed note is like one whose save runs: the
+    /// earlier text, put back, is a change of the user.
+    pub fn begin_check(&mut self, typed: &str) {
+        self.marks.in_check = self.marks.typed_note(typed).is_some();
+    }
+
+    pub fn end_check(&mut self) {
+        self.marks.in_check = false;
+    }
+
     /// The check of a quit gave the note to its library. `false`: the reader has another book.
-    pub fn note_in_library(&mut self, note: &WaitingNote, typed: &str) -> bool {
+    pub fn note_in_library(&mut self, page: Page, note: &WaitingNote, typed: &str) -> bool {
         let is_shown = self
             .highlight_target()
             .is_some_and(|shown| shown.library == note.library && shown.book == note.book);
@@ -384,11 +428,16 @@ impl ReaderModel {
             return is_shown;
         }
         self.marks.made_for_note = None;
-        let is_typed = |text: &Option<String>| text.as_deref() == Some(typed);
-        if is_typed(&note.text) || is_typed(&self.marks.both_texts) {
-            self.marks.popover = None;
-        } else if let Some(popover) = &mut self.marks.popover {
-            popover.note.clone_from(&note.text);
+        // The user of the reader did not see a text of the book page.
+        if page == Page::Reader {
+            let is_typed = |text: &Option<String>| text.as_deref() == Some(typed);
+            let in_check = self.marks.in_check;
+            if is_typed(&note.text) || !in_check && is_typed(&self.marks.both_texts) {
+                self.marks.popover = None;
+            } else if in_check {
+                self.marks.both_texts = None;
+                self.marks.kept_text.clone_from(&note.text);
+            }
         }
         true
     }
@@ -408,6 +457,7 @@ impl ReaderModel {
     pub fn begin_note_edit(&mut self) -> Option<String> {
         let note = self.marks.begin_note_edit()?;
         self.marks.both_texts = None;
+        self.marks.in_check = false;
         let target = self.highlight_target();
         let popover = self.marks.popover.as_mut()?;
         let kept = target.and_then(|target| self.marks.unsaved.kept(&target, &popover.id));
@@ -454,6 +504,7 @@ impl ReaderModel {
             return false;
         };
         self.marks.kept_text.is_none()
+            && !self.marks.in_check
             && card.note.as_deref().unwrap_or_default() == text
             && self
                 .chapter_of_highlight(&card.id)

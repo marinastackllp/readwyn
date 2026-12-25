@@ -25,6 +25,8 @@ pub(crate) struct NoteEditor {
     /// something. `None`: the editor opened with a typed text that was not stored.
     pub(crate) opened: Option<OpenedNote>,
     pub(crate) saved: bool,
+    /// The late check of a quit has the typed text.
+    pub(crate) in_check: bool,
 }
 
 pub(crate) struct OpenedNote {
@@ -325,6 +327,7 @@ impl LibraryWindow {
             input,
             opened: None,
             saved: false,
+            in_check: false,
         }))
     }
 

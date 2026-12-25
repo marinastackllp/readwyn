@@ -501,6 +501,7 @@ impl ReaderMarks {
         self.selection = None;
         self.both_texts = None;
         self.kept_text = None;
+        self.in_check = false;
         self.made_for_note = edit.then(|| made.id.clone());
         self.popover = Some(HighlightPopover {
             id: made.id,
@@ -540,10 +541,12 @@ impl ReaderMarks {
     pub fn typed_note(&self, typed: &str) -> Option<NoteEdit> {
         let popover = self.popover.as_ref()?;
         let differs = |text: &Option<String>| text.as_ref().is_some_and(|text| text != typed);
+        let is_new = popover.note.as_deref().unwrap_or_default() != typed;
         let changed = popover.editing
             && !typed.trim().is_empty()
-            && self.both_texts.as_deref() != Some(typed)
-            && (popover.note.as_deref().unwrap_or_default() != typed || differs(&self.kept_text));
+            && (self.in_check
+                || self.both_texts.as_deref() != Some(typed)
+                    && (is_new || differs(&self.kept_text)));
         changed.then(|| NoteEdit::note(popover.id.clone(), typed.to_owned()))
     }
 

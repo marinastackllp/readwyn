@@ -1,7 +1,7 @@
-use ryn_api::WaitingNote;
 use ryn_view::book::{BookTarget, TypedNote};
-use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
+use ryn_view::reader::unsaved::{Checked, NoteStore, Page, UnsavedNotes};
 
+use super::actions::NoteEditor;
 use crate::window::prelude::*;
 
 pub(crate) struct LeftEditor {
@@ -34,7 +34,7 @@ impl LibraryWindow {
                     typed: self.state.typed_note(
                         index,
                         opened.map(|o| o.text.as_str()),
-                        editor.saved,
+                        editor.saved || editor.in_check,
                         text,
                     ),
                     opened: opened.map(|o| o.note.clone()),
@@ -111,23 +111,43 @@ impl LibraryWindow {
         }
     }
 
-    /// The check of a quit gave these texts to their libraries, and the app can go on.
-    pub(crate) fn show_stored(
+    /// The check of a quit is late, and the user can act until its end. Each field whose text it has
+    /// is then like one whose save runs: the earlier text, put back, is a change of the user.
+    pub(crate) fn begin_check(&mut self, cx: &mut Context<Self>) {
+        let typed = self.typed_notes(cx).into_iter();
+        for note in typed.filter(|editor| editor.typed.is_some()) {
+            if let Some(editor) = self.editor_of(&note.id) {
+                editor.in_check = true;
+            }
+        }
+        let field = self.inputs.review.read(cx).text();
+        self.state.book.review.begin_check(&field);
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, cx| reader.begin_check(cx));
+        }
+    }
+
+    fn editor_of(&mut self, id: &str) -> Option<&mut NoteEditor> {
+        let index = self.state.book.dialog_index_of(id)?;
+        let item = self.annotations.as_mut()?.items.get_mut(index)?;
+        item.editing.as_mut()
+    }
+
+    /// Each page takes its texts as after its own save, and the app can go on.
+    pub(crate) fn end_check(
         &mut self,
-        texts: &[WaitingNote],
+        checked: &Checked,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let field = self.inputs.review.read(cx).text();
-        for save in self.state.book.review.unsaved_saves(&field) {
-            let (library, book) = (&save.target.library, save.target.book);
-            let is_stored =
-                |text: &WaitingNote| text.is_of(library, book, None) && text.text == save.review;
-            if texts.iter().any(is_stored) {
-                self.review_stored(&save.target, &save.text, cx);
-            }
+        let had_review = self.state.book.review.end_check();
+        for save in &checked.reviews_in_library {
+            self.review_stored(&save.target, &save.text, cx);
         }
-        for note in texts {
+        if had_review {
+            self.review_changed(cx);
+        }
+        for (page, note) in checked.notes_in_library() {
             let (Some(id), Some(text)) = (&note.highlight, &note.text) else {
                 continue;
             };
@@ -135,16 +155,26 @@ impl LibraryWindow {
                 library: note.library.clone(),
                 book: note.book,
             };
-            if self.state.highlight_target().as_ref() == Some(&target)
-                && let Some((editor, row)) = self.close_stored_editor(id, text, cx)
-                && editor.input.focus_handle(cx).is_focused(window)
-            {
-                window.focus(&row);
+            if page == Page::Book && self.state.highlight_target().as_ref() == Some(&target) {
+                if let Some((editor, row)) = self.close_stored_editor(id, text, cx) {
+                    if editor.input.focus_handle(cx).is_focused(window) {
+                        window.focus(&row);
+                    }
+                } else if let Some(editor) = self.editor_of(id) {
+                    editor.saved |= editor.in_check;
+                }
             }
             if let Some(reader) = &self.reader {
-                reader.update(cx, |reader, cx| reader.note_in_library(note, cx));
+                reader.update(cx, |reader, cx| reader.note_in_library(page, note, cx));
             }
             self.typed_note_stored(&target, cx);
+        }
+        let items = self.annotations.iter_mut().flat_map(|d| &mut d.items);
+        for editor in items.filter_map(|item| item.editing.as_mut()) {
+            editor.in_check = false;
+        }
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, _| reader.model.end_check());
         }
     }
 

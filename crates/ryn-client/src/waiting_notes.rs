@@ -72,19 +72,26 @@ impl WaitingNotes {
         if notes == old {
             return Ok(());
         }
+        if notes.is_empty() {
+            // Not an empty list: a full disk refuses a new file, but it can remove this one.
+            return ryn_api::fs_retry::remove_file(&self.file)
+                .map_err(|error| io_error(&self.file, &error));
+        }
         let json =
             serde_json::to_vec(&notes).map_err(|error| ApiError::other(error.to_string()))?;
         write_if_changed(&self.file, &json).map(|_| ())
     }
 
+    /// Removes one text for each of `remove`, the newest one: an earlier session can have the same text.
     pub(crate) fn change(&self, add: &[WaitingNote], remove: &[WaitingNote]) -> ApiResult<()> {
         self.update(|notes| {
-            notes.retain(|note| !remove.iter().any(|stored| note.has_text_of(stored)));
-            for note in add {
-                // The newest one is last: `store_in_libraries` asks for that order.
-                notes.retain(|kept| kept != note);
-                notes.push(note.clone());
+            for old in remove {
+                if let Some(at) = notes.iter().rposition(|note| note.has_text_of(old)) {
+                    notes.remove(at);
+                }
             }
+            // The newest one is last: `store_in_libraries` asks for that order.
+            notes.extend_from_slice(add);
         })
     }
 
@@ -154,8 +161,8 @@ impl Client {
 
     pub(crate) fn end_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         let _shown = self.waiting_notes.shown.lock();
-        let (mut left, stored) = self.store_in_libraries(notes);
-        if let Err(error) = self.waiting_notes.change(&left, &stored) {
+        let (mut left, _) = self.store_in_libraries(notes);
+        if let Err(error) = self.waiting_notes.change(&left, notes) {
             log::warn!("the notes that wait are not in the file: {}", error.message);
         }
         let in_file = self.waiting_notes.read();

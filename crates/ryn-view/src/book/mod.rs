@@ -20,7 +20,7 @@ pub use state::{
     UndoDelete, deleted_highlight_text,
 };
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use ryn_api::{
@@ -1158,6 +1158,8 @@ pub struct ReviewDraft {
     /// The books with a save that did not succeed yet. The library can hold its text also after a
     /// failure, which can be a lost reply.
     sent: HashMap<(LibraryId, BookId), SentSave>,
+    /// The books whose text the late check of a quit has. Not in `sent`: a save can run beside it.
+    in_check: HashSet<(LibraryId, BookId)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1230,6 +1232,7 @@ impl ReviewDraft {
         let saves = self.unsaved_saves(field);
         self.unsaved.clear();
         self.sent.clear();
+        self.in_check.clear();
         self.saved = field.to_owned();
         self.dirty = false;
         saves
@@ -1246,11 +1249,22 @@ impl ReviewDraft {
 
     fn differs(&self, text: &str) -> bool {
         let key = self.library.clone().zip(self.book);
-        text != self.saved || key.is_some_and(|key| self.sent.contains_key(&key))
+        let is_sent = |key| self.sent.contains_key(&key) || self.in_check.contains(&key);
+        text != self.saved || key.is_some_and(is_sent)
     }
 
     pub fn to_save(&self, text: &str) -> Option<String> {
         (self.book.is_some() && self.differs(text)).then(|| text.to_owned())
+    }
+
+    pub fn begin_check(&mut self, field: &str) {
+        let saves = self.unsaved_saves(field).into_iter();
+        self.in_check = saves.map(|s| (s.target.library, s.target.book)).collect();
+    }
+
+    /// `false`: the check was not late, or it had no review.
+    pub fn end_check(&mut self) -> bool {
+        !std::mem::take(&mut self.in_check).is_empty()
     }
 
     /// `false` while a save of the book runs.

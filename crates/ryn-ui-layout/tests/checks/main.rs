@@ -60,6 +60,7 @@ mod notebook_typed_notes;
 mod omnibus;
 mod pairing;
 mod quit_by_the_system;
+mod quit_check_and_each_field;
 mod quit_check_and_then_the_app_goes_on;
 mod quit_over_other_views;
 mod quit_while_importing;

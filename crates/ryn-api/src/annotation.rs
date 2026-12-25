@@ -194,6 +194,10 @@ pub struct WaitingNote {
     pub text: Option<String>,
     /// The notes that the user replaced. The user did not see any other note.
     pub replaces: Vec<Option<String>>,
+    /// The earlier texts of the same field that the library took. The library can have one in a note
+    /// with the text of another page or computer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drafts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -252,7 +256,9 @@ impl WaitingNote {
             (None, _) => return None,
             (Some(text), Some(stored)) if has_paragraphs(stored, text) => return None,
             (Some(text), Some(stored)) if !has_paragraphs(text, stored) => {
-                Some(format!("{stored}\n\n{text}"))
+                let mut newest = self.drafts.iter().rev();
+                let joined = newest.find_map(|draft| replace_paragraphs(stored, draft, text));
+                Some(joined.unwrap_or_else(|| format!("{stored}\n\n{text}")))
             }
             (Some(text), _) => Some(text.clone()),
         };
@@ -265,12 +271,23 @@ impl WaitingNote {
             let mut replaces = std::mem::take(&mut self.replaces);
             replaces.retain(|note| !self.is_same(note.as_deref(), text));
             self.replaces = replaces;
+            let is_in_text = |draft: &String| text.is_some_and(|text| has_paragraphs(text, draft));
+            self.drafts.retain(|draft| !is_in_text(draft));
         }
     }
 }
 
 fn has_paragraphs(note: &str, part: &str) -> bool {
     format!("\n\n{note}\n\n").contains(&format!("\n\n{part}\n\n"))
+}
+
+fn replace_paragraphs(note: &str, part: &str, text: &str) -> Option<String> {
+    let note = format!("\n\n{note}\n\n");
+    let (before, after) = note.split_once(&format!("\n\n{part}\n\n"))?;
+    let before = before.strip_prefix("\n\n");
+    let after = after.strip_suffix("\n\n");
+    let parts: Vec<_> = before.into_iter().chain([text]).chain(after).collect();
+    Some(parts.join("\n\n"))
 }
 
 pub const SOURCE_MAC: &str = "mac";

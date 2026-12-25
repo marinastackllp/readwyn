@@ -3,7 +3,7 @@
 
 use ryn_api::{Backend, WaitingNote};
 
-use super::{Notes, UnsavedNotes, store_reviews};
+use super::{Kept, Notes, Page, UnsavedNotes, store_reviews};
 use crate::book::ReviewSave;
 
 #[derive(Debug, Clone)]
@@ -18,7 +18,8 @@ pub struct TypedTexts {
 #[derive(Debug, Clone, Default)]
 pub struct Checked {
     pub asked: Vec<WaitingNote>,
-    pub in_library: Vec<WaitingNote>,
+    in_library: Vec<Kept>,
+    pub reviews_in_library: Vec<ReviewSave>,
     left: Vec<WaitingNote>,
 }
 
@@ -27,6 +28,12 @@ fn has_text(notes: &[WaitingNote], text: &WaitingNote) -> bool {
 }
 
 impl Checked {
+    /// The notes of highlights, each with the page that the user typed it on.
+    pub fn notes_in_library(&self) -> impl Iterator<Item = (Page, &WaitingNote)> {
+        let notes = self.in_library.iter().filter(|kept| !kept.is_review());
+        notes.map(|kept| (kept.page, &kept.note))
+    }
+
     /// `None`: the user typed another text since.
     pub fn lost(&self, typed: &[WaitingNote]) -> Option<Vec<WaitingNote>> {
         let knows_all = typed.iter().all(|note| has_text(&self.asked, note));
@@ -63,16 +70,31 @@ impl Notes {
         old
     }
 
-    fn library_took(&mut self, texts: &TypedTexts, left: &[WaitingNote]) {
-        let taken = texts.notes.in_order().into_iter();
-        for text in taken.filter(|kept| !has_text(left, &kept.note)) {
+    /// An old text stays while a newer one of its place is in no other place.
+    fn replaced_on_disk(&self, taken: &[Kept], left: &[WaitingNote]) -> Vec<WaitingNote> {
+        let is_taken = |note: &WaitingNote| taken.iter().any(|kept| kept.note.has_text_of(note));
+        let typed = self.typed.iter().filter(|note| !is_taken(note));
+        let nowhere: Vec<_> = left.iter().chain(typed).collect();
+        let mut old = self.on_disk.clone();
+        old.retain(|old| {
+            let highlight = old.highlight.as_deref();
+            !(nowhere.iter()).any(|note| note.is_of(&old.library, old.book, highlight))
+        });
+        old
+    }
+
+    fn library_took(&mut self, texts: &TypedTexts, taken: &[Kept]) {
+        for text in taken {
             let place = text.place();
             let is_newer = |number| number > texts.listed;
             self.kept
                 .retain(|kept| is_newer(kept.number) || kept.place() != place);
             for newer in self.kept.iter_mut().filter(|kept| kept.place() == place) {
                 newer.note.replaces.push(text.note.text.clone());
+                newer.note.drafts.extend(text.note.text.clone());
             }
+            let (_, library, book, highlight) = text.place();
+            self.joined.insert((library, book, highlight));
             self.stored.insert(place, text.note.text.clone());
         }
     }
@@ -105,16 +127,35 @@ impl UnsavedNotes {
     /// Gives the written texts. One write, because the process can end between two.
     pub fn keep_typed_on_disk(&self, backend: &dyn Backend) -> Option<Vec<WaitingNote>> {
         let _disk = self.disk.lock();
-        let (typed, old) = {
+        let (typed, written) = {
             let notes = self.notes.lock();
-            (notes.typed.clone(), notes.old_on_disk())
+            (notes.typed.clone(), notes.on_disk.clone())
         };
-        if let Err(error) = backend.keep_waiting_notes(&typed, &old) {
+        if let Err(error) = backend.keep_waiting_notes(&typed, &written) {
             log::warn!("the typed notes are not on the disk: {}", error.message);
             return None;
         }
         self.notes.lock().on_disk.clone_from(&typed);
         Some(typed)
+    }
+
+    /// Call it after a store in the libraries. A full disk can still allow it: the file goes with its
+    /// last text.
+    pub(super) fn drop_replaced_on_disk(
+        &self,
+        backend: &dyn Backend,
+        taken: &[Kept],
+        left: &[WaitingNote],
+    ) {
+        let _disk = self.disk.lock();
+        let old = self.notes.lock().replaced_on_disk(taken, left);
+        if old.is_empty() {
+            return;
+        }
+        match backend.keep_waiting_notes(&[], &old) {
+            Ok(()) => (self.notes.lock().on_disk).retain(|note| !old.contains(note)),
+            Err(error) => log::warn!("old notes are still on the disk: {}", error.message),
+        }
     }
 
     pub fn check_at_end(&self, backend: &dyn Backend, mut texts: TypedTexts) -> Checked {
@@ -127,14 +168,25 @@ impl UnsavedNotes {
         let _turn = self.turn.lock();
         texts.drop_old(&self.notes.lock());
         let asked = texts.notes.waiting();
-        store_reviews(backend, std::mem::take(&mut texts.reviews));
-        let left = backend.store_notes_in_libraries(&asked);
-        self.notes.lock().library_took(&texts, &left);
-        let mut in_library = asked.clone();
-        in_library.retain(|note| !has_text(&left, note));
+        store_reviews(backend, texts.reviews.clone());
+        let mut left = backend.store_notes_in_libraries(&asked);
+        let kept = texts.notes.in_order().into_iter();
+        let taken = kept.filter(|kept| !has_text(&left, &kept.note));
+        let in_library: Vec<Kept> = taken.cloned().collect();
+        self.notes.lock().library_took(&texts, &in_library);
+        self.drop_replaced_on_disk(backend, &in_library, &left);
+        let mut reviews_in_library = std::mem::take(&mut texts.reviews);
+        reviews_in_library.retain(|save| {
+            let (library, book) = (&save.target.library, save.target.book);
+            !(left.iter()).any(|note| note.is_of(library, book, None))
+        });
+        // An earlier check wrote these ones, and they are still there.
+        let on_disk = self.notes.lock().on_disk.clone();
+        left.retain(|note| !has_text(&on_disk, note));
         Checked {
             asked,
             in_library,
+            reviews_in_library,
             left,
         }
     }
@@ -163,6 +215,7 @@ impl UnsavedNotes {
         notes.typed.clear();
         notes.kept.clear();
         notes.stored.clear();
+        notes.joined.clear();
         waiting
     }
 }

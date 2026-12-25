@@ -10,6 +10,7 @@ fn note(text: Option<&str>, replaces: &[Option<&str>]) -> WaitingNote {
             .iter()
             .map(|note| note.map(str::to_owned))
             .collect(),
+        drafts: Vec::new(),
     }
 }
 
@@ -48,6 +49,27 @@ fn a_waiting_text_is_in_the_note_one_time() {
     let shorter = note(Some("one"), &[Some("one\n\ntwo")]);
     let cut = HighlightChange::note(Some("one".into()));
     assert_eq!(shorter.change_of(Some("one\n\ntwo")), Some(cut));
+}
+
+#[test]
+fn a_text_takes_the_place_of_its_draft_in_a_note_with_other_texts() {
+    let mut typed = note(Some("typed"), &[None]);
+    typed.drafts = vec!["first draft".into(), "draft".into()];
+    let cases = [
+        ("newer\n\ndraft", "newer\n\ntyped"),
+        ("draft\n\nnewer", "typed\n\nnewer"),
+        ("one\n\n\ndraft\n\n\ntwo", "one\n\n\ntyped\n\n\ntwo"),
+        ("one\n\ndraft\n\n two", "one\n\ntyped\n\n two"),
+        ("newer\n\nfirst draft", "newer\n\ntyped"),
+        ("newer draft", "newer draft\n\ntyped"),
+    ];
+    for (stored, wanted) in cases {
+        let wanted = HighlightChange::note(Some(wanted.into()));
+        assert_eq!(typed.change_of(Some(stored)), Some(wanted), "{stored:?}");
+    }
+    typed.keep_later_save(Some("newer\n\ndraft"));
+    let both = HighlightChange::note(Some("newer\n\ndraft\n\ntyped".into()));
+    assert_eq!(typed.change_of(Some("newer\n\ndraft")), Some(both));
 }
 
 #[test]

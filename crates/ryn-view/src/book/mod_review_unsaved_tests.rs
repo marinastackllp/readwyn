@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use parking_lot::Mutex;
 use ryn_api::{ApiError, ApiResult, BookDetail, BookId, ErrorKind, LibraryId, PartialBackend};
 
-use super::{ReviewField, ReviewLine, ReviewSave, ReviewSaved, actions};
+use super::{ReviewDraft, ReviewField, ReviewLine, ReviewSave, ReviewSaved, actions};
 use crate::state::ViewState;
 
 const A: BookId = BookId(1);
@@ -254,4 +254,22 @@ fn a_review_stays_not_saved_from_a_failure_to_the_next_save_that_succeeds() {
     *window.mac.away.lock() = false;
     window.flush();
     assert_eq!(line(&window), ReviewLine::Saved);
+}
+
+#[test]
+fn an_earlier_review_put_back_during_the_check_of_a_quit_is_a_change_also_after_the_page_is_left() {
+    let mut draft = ReviewDraft::default();
+    let library = Some(LibraryId("lib".into()));
+    draft.load(library.clone(), BookId(1), "Old");
+    assert!(draft.edited("Typed"));
+    draft.begin_check("Typed");
+    assert!(draft.edited("Old"));
+    let left = draft
+        .leave("Old")
+        .expect("the library can have the typed text");
+    assert_eq!(left.text, "Old");
+    draft.load(library, BookId(2), "");
+    assert!(draft.end_check());
+    let next = draft.saved(&left.target, "Typed", "");
+    assert!(matches!(next, ReviewSaved::Next(save) if save.text == "Old"));
 }

@@ -23,6 +23,8 @@ pub(crate) fn close_front(window: &mut Window, cx: &mut App) {
 pub(crate) struct QuitCheck {
     /// The check of the typed texts that did not end in time. The quit waits for it.
     late: Option<Task<()>>,
+    /// The user still wants the quit that waits for the late check.
+    is_wanted: bool,
     answer: Option<Checked>,
     /// The texts that the disk was asked to take. If it refuses, a change of a text asks again.
     tried: Option<Vec<WaitingNote>>,
@@ -123,6 +125,7 @@ impl LibraryWindow {
     /// The last question of a quit: after it, nothing can keep a typed text that no place takes.
     fn lost_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> QuitStep {
         if self.quit_check.late.is_some() {
+            self.quit_check.is_wanted = true;
             return QuitStep::Wait;
         }
         self.quit_check.tried = None;
@@ -141,11 +144,13 @@ impl LibraryWindow {
             });
         match check {
             Ok(checked) => {
-                self.show_stored(&checked.in_library, window, cx);
+                self.end_check(&checked, window, cx);
                 let lost = checked.lost(&checked.asked).unwrap_or_default();
                 self.lost_found(lost, window, cx)
             }
             Err(late) => {
+                self.begin_check(cx);
+                self.quit_check.is_wanted = true;
                 self.quit_check.late = Some(cx.spawn_in(window, async move |this, cx| {
                     let checked = late.await;
                     let _ = this.update_in(cx, |view, window, cx| {
@@ -160,7 +165,10 @@ impl LibraryWindow {
     /// The user could act while the check ran, so the quit asks each question again.
     fn late_check_ended(&mut self, checked: Checked, window: &mut Window, cx: &mut Context<Self>) {
         self.quit_check.late = None;
-        self.show_stored(&checked.in_library, window, cx);
+        self.end_check(&checked, window, cx);
+        if !std::mem::take(&mut self.quit_check.is_wanted) {
+            return;
+        }
         self.quit_check.answer = Some(checked);
         self.state.quit.stopping = false;
         let step = self.quit_step(self.state.quit.restart, window, cx);
@@ -257,7 +265,7 @@ impl LibraryWindow {
     }
 
     fn ask_discard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.cancel_quit();
+        self.leave_quit();
         self.close_open_reader(cx);
         if self.state.screen == Screen::Library3d {
             self.leave_library_3d(cx);
@@ -329,6 +337,8 @@ impl LibraryWindow {
         if !self.state.confirm_quit() {
             return;
         }
+        // The end of the stop asks the last question again.
+        self.quit_check.is_wanted = false;
         window.focus(&self.focus.main);
         let busy = text!("window-quit-stopping-import");
         self.call_result(
@@ -364,8 +374,14 @@ impl LibraryWindow {
         self.end_app(cx);
     }
 
-    fn cancel_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The late check goes on, because the library can have a text of it already.
+    fn leave_quit(&mut self) {
         self.state.cancel_quit();
+        self.quit_check.is_wanted = false;
+    }
+
+    fn cancel_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_quit();
         window.focus(&self.focus.main);
         cx.notify();
     }

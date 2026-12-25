@@ -182,7 +182,10 @@ fn a_quit_that_stops_keeps_the_list_and_knows_the_text_that_the_library_took() {
     let checked = unsaved.check_at_end(&TakesOne, typed);
     let lost = checked.lost(&checked.asked).expect("an answer");
     assert_eq!(texts(&lost), [Some("two"), Some("three")]);
-    assert_eq!(texts(&checked.in_library), [Some("one")]);
+    let in_library: Vec<_> = checked.notes_in_library().collect();
+    assert_eq!(in_library.len(), 1);
+    assert_eq!(in_library[0].0, Page::Reader);
+    assert_eq!(in_library[0].1.text.as_deref(), Some("one"));
     for (id, kept) in [("h", false), ("other", true), ("field", false)] {
         assert_eq!(unsaved.kept(&target(), id).is_some(), kept, "{id}");
     }
@@ -260,9 +263,22 @@ fn a_text_that_the_user_discards_during_the_check_does_not_go_to_the_library() {
 struct Disk {
     notes: Mutex<Vec<WaitingNote>>,
     writes: Mutex<u32>,
+    is_full: Mutex<bool>,
+    library_refuses: Mutex<Vec<&'static str>>,
 }
 
 impl PartialBackend for Disk {
+    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        let refuses = self.library_refuses.lock();
+        let mut left = notes.to_vec();
+        left.retain(|note| {
+            refuses
+                .iter()
+                .any(|text| note.text.as_deref() == Some(text))
+        });
+        left
+    }
+
     fn update_highlight(
         &self,
         _: &LibraryId,
@@ -276,8 +292,13 @@ impl PartialBackend for Disk {
     fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
         *self.writes.lock() += 1;
         let mut disk = self.notes.lock();
-        disk.retain(|note| !old.contains(note) && !notes.contains(note));
-        disk.extend_from_slice(notes);
+        let mut now = disk.clone();
+        now.retain(|note| !old.contains(note));
+        now.extend_from_slice(notes);
+        if *self.is_full.lock() && !now.is_empty() {
+            return Err(ApiError::other("The disk is full."));
+        }
+        *disk = now;
         Ok(())
     }
 }
@@ -313,4 +334,64 @@ fn one_write_replaces_the_text_on_the_disk_with_the_one_that_the_user_typed_on()
         assert_eq!(texts(&disk.notes.lock()), [Some(text)]);
     }
     assert_eq!(*disk.writes.lock(), 2);
+}
+
+fn check(unsaved: &UnsavedNotes, disk: &Disk, fields: &[(&str, &str)]) -> Vec<WaitingNote> {
+    let typed = unsaved.typed_texts(|texts| {
+        for (id, text) in fields {
+            let _ = begin(texts, id, None, text);
+        }
+        Vec::new()
+    });
+    let checked = unsaved.check_at_end(disk, typed);
+    checked.lost(&checked.asked).expect("an answer")
+}
+
+#[test]
+fn a_full_disk_keeps_the_old_text_only_while_no_place_has_the_new_one() {
+    let disk = Disk::default();
+    let unsaved = UnsavedNotes::default();
+    assert_eq!(check(&unsaved, &disk, &[("h", "one")]), []);
+    *disk.is_full.lock() = true;
+    disk.library_refuses.lock().push("one and more");
+    let lost = check(&unsaved, &disk, &[("h", "one and more")]);
+    assert_eq!(texts(&lost), [Some("one and more")]);
+    assert_eq!(texts(&disk.notes.lock()), [Some("one")]);
+    let _ = begin(&unsaved, "h", None, "one and more");
+    // A quit ends the window two times.
+    for _ in 0..2 {
+        let waiting = unsaved.stop_at_end(&disk);
+        unsaved.store_at_end(&disk, &waiting);
+        assert_eq!(texts(&disk.notes.lock()), [Some("one")]);
+    }
+
+    disk.library_refuses.lock().clear();
+    let waiting = unsaved.stop_at_end(&disk);
+    unsaved.store_at_end(&disk, &waiting);
+    assert_eq!(texts(&disk.notes.lock()), []);
+}
+
+#[test]
+fn a_check_takes_the_old_text_off_a_full_disk_after_the_library_took_the_new_one() {
+    let disk = Disk::default();
+    let unsaved = UnsavedNotes::default();
+    let first = [("h", "one"), ("other", "two")];
+    assert_eq!(check(&unsaved, &disk, &first), []);
+    *disk.is_full.lock() = true;
+    let more = [("h", "one and more"), ("other", "two and more")];
+    assert_eq!(check(&unsaved, &disk, &more), []);
+    assert_eq!(texts(&disk.notes.lock()), []);
+}
+
+#[test]
+fn a_quit_does_not_ask_about_a_text_that_an_earlier_check_wrote() {
+    let disk = Disk::default();
+    let unsaved = UnsavedNotes::default();
+    let fields = [("h", "one"), ("other", "two")];
+    assert_eq!(check(&unsaved, &disk, &fields), []);
+    *disk.is_full.lock() = true;
+    disk.library_refuses.lock().push("two");
+    let fields = [("h", "one and more"), ("other", "two")];
+    assert_eq!(check(&unsaved, &disk, &fields), []);
+    assert_eq!(texts(&disk.notes.lock()), [Some("one"), Some("two")]);
 }

@@ -121,6 +121,7 @@ impl Home {
             highlight: Some(self.highlight.clone()),
             text: Some(TYPED.into()),
             replaces: vec![None],
+            drafts: Vec::new(),
         }
     }
 
@@ -180,7 +181,13 @@ impl Home {
     }
 
     fn in_the_file(&self) -> Vec<WaitingNote> {
-        serde_json::from_slice(&std::fs::read(self.file()).unwrap()).unwrap()
+        match std::fs::read(self.file()) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap(),
+            Err(error) => {
+                assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+                Vec::new()
+            }
+        }
     }
 
     /// The disk of the library is gone while `run` runs.
@@ -557,4 +564,26 @@ fn an_older_waiting_review_does_not_go_before_a_newer_one_that_stays() {
     home.start_again();
     assert_eq!(home.review().as_deref(), Some("Old"));
     assert_eq!(home.in_the_file(), waiting);
+}
+
+#[test]
+fn a_discarded_text_takes_no_equal_text_of_an_earlier_session_with_it() {
+    let home = Home::new();
+    let earlier = [home.typed()];
+    for replaces in [vec![None], vec![Some("Newer".into())]] {
+        let typed = [WaitingNote {
+            replaces,
+            ..home.typed()
+        }];
+        let client = home.client();
+        client.keep_waiting_notes(&earlier, &[]).unwrap();
+        client.keep_waiting_notes(&typed, &[]).unwrap();
+        // The next check writes the same text again.
+        client.keep_waiting_notes(&typed, &typed).unwrap();
+        assert_eq!(home.in_the_file(), [&earlier[..], &typed].concat());
+        client.keep_waiting_notes(&[], &typed).unwrap();
+        assert_eq!(home.in_the_file(), earlier);
+        client.keep_waiting_notes(&[], &earlier).unwrap();
+        assert!(!home.file().exists(), "a full disk allows only a removal");
+    }
 }

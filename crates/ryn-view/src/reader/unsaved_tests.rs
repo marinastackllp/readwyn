@@ -261,3 +261,36 @@ fn a_text_typed_over_a_text_on_its_way_starts_from_it() {
     let shown = editor_over(&mut model, Some("first"));
     assert_eq!(shown.as_deref(), Some("second"));
 }
+
+#[test]
+fn during_a_late_check_each_text_that_the_user_puts_back_is_a_change() {
+    let mut model = reader(&UnsavedNotes::default());
+    assert_eq!(next_editor(&mut model).as_deref(), Some("stored"));
+    model.begin_check("typed");
+    let mut now = highlight();
+    now.note = Some("typed".into());
+    let chapter = RenderChapter {
+        highlights: vec![now],
+        ..RenderChapter::default()
+    };
+    model.keep_chapter(0, 1, chapter);
+    assert!(model.save_note("stored".into()).is_some());
+
+    for ends in [false, true] {
+        let mut model = reader(&UnsavedNotes::default());
+        let failed = save(&mut model, "typed");
+        assert!(failed.run(&library(true)).is_err());
+        let both = editor_over(&mut model, Some("newer")).expect("an editor");
+        model.begin_check("changed");
+        if ends {
+            let taken = failed.notes.notes.lock().kept[0].note.clone();
+            let taken = WaitingNote {
+                text: Some("changed".into()),
+                ..taken
+            };
+            assert!(model.note_in_library(Page::Reader, &taken, &both));
+            model.end_check();
+        }
+        assert!(model.take_typed_note(&both).is_some(), "ends: {ends}");
+    }
+}

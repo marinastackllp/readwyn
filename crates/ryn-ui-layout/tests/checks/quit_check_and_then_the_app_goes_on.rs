@@ -104,20 +104,30 @@ fn a_note_of_the_reader_and_a_review_that_the_user_discards_after_a_check_are_in
 }
 
 #[test]
-fn a_discarded_note_that_a_full_disk_kept_goes_at_the_end_of_the_app() {
-    let computer = Computer::new();
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = computer.start(&mut cx);
-    show_highlights_tab(&view, vcx);
-    type_note(&view, vcx, TYPED);
-    check_passes(&view, vcx);
-    fill_disk(&computer, true);
-    cancel_note(&view, vcx);
-    assert_eq!(computer.waiting().len(), 1);
-    fill_disk(&computer, false);
-    end(true, view, vcx);
-    assert_eq!(computer.waiting(), []);
-    assert_eq!(computer.note(), None);
+fn a_note_that_the_user_discards_while_the_disk_is_full_goes_at_the_end_of_the_app_or_before() {
+    for beside in [None, Some("A calm book.")] {
+        let computer = Computer::new();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        if let Some(review) = beside {
+            *computer.review_fails.lock().unwrap() = true;
+            type_review(&view, vcx, review);
+        }
+        show_highlights_tab(&view, vcx);
+        type_note(&view, vcx, TYPED);
+        check_passes(&view, vcx);
+        fill_disk(&computer, true);
+        cancel_note(&view, vcx);
+        // The app removes the file if no other text is in it.
+        let left = if beside.is_some() { 2 } else { 0 };
+        assert_eq!(computer.waiting().len(), left);
+        fill_disk(&computer, false);
+        *computer.review_fails.lock().unwrap() = false;
+        end(true, view, vcx);
+        assert_eq!(computer.waiting(), []);
+        assert_eq!(computer.note(), None);
+        assert_eq!(computer.review().as_deref(), beside);
+    }
 }
 
 #[test]
