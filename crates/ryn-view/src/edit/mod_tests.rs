@@ -802,6 +802,10 @@ fn the_menu_lists_the_ready_voices_by_quality_then_the_system_voice() {
     assert_eq!(names, [("Heart", "American"), ("Fable", "British")]);
     assert_eq!(menu.groups[1].voices.len(), 1);
     assert_eq!(menu.system_line, "Only for looked-up words · English (UK)");
+    assert_eq!(
+        menu.system, "en-GB",
+        "the choice saves the accent of its line"
+    );
     assert!(!menu.system_chosen);
 }
 
@@ -1447,7 +1451,7 @@ fn the_voice_menu_marks_the_choice() {
             .flat_map(|g| &g.voices)
             .all(|v| !v.chosen)
     );
-    assert_eq!(menu.system, ryn_api::voice::language_tag("eng"));
+    assert_eq!(menu.system, "en-GB");
     assert!(!menu.system_chosen);
     form.set_voice(Some("natural-fable".into()));
     let menu = form.voice_menu();
