@@ -2,7 +2,7 @@ use ryn_view::book::{NoteEdit, UndoDelete};
 use ryn_view::reader::highlights::{self, ColorPicked, NewHighlightApplied};
 use ryn_view::reader::selection::{MenuAction, menu_action};
 use ryn_view::reader::source::{DeletedHighlight, Notice, UndoHighlight};
-use ryn_view::reader::unsaved::NoteStore;
+use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
 
 use super::*;
 
@@ -225,6 +225,10 @@ impl ReaderView {
         self.shown_pages()
             .iter()
             .any(|shown| shown.chapter == chapter && highlights::range_on(&range, &shown.page))
+    }
+
+    pub(crate) fn add_typed_note(&self, texts: &UnsavedNotes, cx: &App) {
+        self.model.add_typed_note(&self.note_text(cx), texts);
     }
 
     /// The store comes from `UnsavedNotes::store_at_end`.

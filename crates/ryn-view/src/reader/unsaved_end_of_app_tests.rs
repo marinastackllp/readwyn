@@ -1,4 +1,7 @@
-use ryn_api::{BookId, HighlightChange, LibraryId, PartialBackend, ReviewStep};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
+
+use ryn_api::{ApiError, BookId, HighlightChange, LibraryId, PartialBackend, ReviewStep};
 
 use super::*;
 use crate::book::ReviewDraft;
@@ -150,4 +153,104 @@ fn a_review_typed_after_a_quit_that_stored_nothing_replaces_the_one_before() {
     for stored in ["Old", "older"] {
         assert_eq!(waiting[0].review_step(Some(stored)), ReviewStep::Store);
     }
+}
+
+/// The disk is full, and the library takes only the text of the highlight "h".
+struct TakesOne;
+
+impl PartialBackend for TakesOne {
+    fn keep_waiting_notes(&self, _: &[WaitingNote]) -> ApiResult<()> {
+        Err(ApiError::other("The disk is full."))
+    }
+
+    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        let mut left = notes.to_vec();
+        left.retain(|note| note.highlight.as_deref() != Some("h"));
+        left
+    }
+}
+
+#[test]
+fn a_quit_that_stops_keeps_the_list_and_knows_the_text_that_the_library_took() {
+    let unsaved = UnsavedNotes::default();
+    let _ = begin(&unsaved, "h", Some("old"), "one");
+    let _ = begin(&unsaved, "other", None, "two");
+    let lost = unsaved.lost_at_end(&TakesOne, |texts| {
+        let _ = begin(texts, "field", None, "three");
+        Vec::new()
+    });
+    let texts: Vec<_> = lost.iter().map(|note| note.text.as_deref()).collect();
+    assert_eq!(texts, [Some("two"), Some("three")]);
+    for (id, kept) in [("h", true), ("other", true), ("field", false)] {
+        assert_eq!(unsaved.kept(&target(), id).is_some(), kept, "{id}");
+    }
+
+    unsaved.notes.lock().kept.clear();
+    let _ = begin(&unsaved, "h", Some("old"), "one and more");
+    let waiting = unsaved.stop_at_end(&Takes);
+    let change = HighlightChange::note(Some("one and more".into()));
+    assert_eq!(waiting[0].change_of(Some("one")), Some(change));
+}
+
+#[test]
+fn the_end_takes_a_text_off_the_disk_whose_store_ended_after_the_question_of_the_quit() {
+    let unsaved = UnsavedNotes::default();
+    let store = begin(&unsaved, "h", Some("old"), "typed");
+    assert_eq!(unsaved.lost_at_end(&Takes, |_| Vec::new()), []);
+    store.run(&Takes).unwrap();
+    let waiting = unsaved.stop_at_end(&Takes);
+    let texts: Vec<_> = waiting.iter().map(|note| note.text.as_deref()).collect();
+    assert_eq!(texts, [Some("typed")]);
+}
+
+/// The store of the library waits for the go, and the disk is full.
+struct SlowLibrary {
+    runs: Sender<()>,
+    refuses: Sender<()>,
+    go: Mutex<Receiver<()>>,
+}
+
+impl PartialBackend for SlowLibrary {
+    fn update_highlight(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: &str,
+        _: &HighlightChange,
+    ) -> ApiResult<()> {
+        self.runs.send(()).unwrap();
+        let go = self.go.lock();
+        go.recv_timeout(Duration::from_secs(30)).unwrap();
+        Ok(())
+    }
+
+    fn keep_waiting_notes(&self, _: &[WaitingNote]) -> ApiResult<()> {
+        self.refuses.send(()).unwrap();
+        Err(ApiError::other("The disk is full."))
+    }
+
+    fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        notes.to_vec()
+    }
+}
+
+#[test]
+fn a_quit_does_not_ask_about_a_text_whose_store_ends_well_meanwhile() {
+    let ((runs, running), (refuses, refused)) = (channel(), channel());
+    let (go, wait) = channel();
+    let library = SlowLibrary {
+        runs,
+        refuses,
+        go: Mutex::new(wait),
+    };
+    let unsaved = UnsavedNotes::default();
+    let store = begin(&unsaved, "h", None, "typed");
+    std::thread::scope(|scope| {
+        scope.spawn(|| store.run(&library).unwrap());
+        running.recv().unwrap();
+        let asks = scope.spawn(|| unsaved.lost_at_end(&library, |_| Vec::new()));
+        refused.recv().unwrap();
+        go.send(()).unwrap();
+        assert_eq!(asks.join().unwrap(), []);
+    });
 }

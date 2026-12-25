@@ -1,5 +1,6 @@
 use ryn_text::text;
 use ryn_view::import::{QuitStep, quit};
+use ryn_view::reader::unsaved::store_reviews;
 
 use crate::window::prelude::*;
 
@@ -37,7 +38,7 @@ impl LibraryWindow {
         let reviews = self.end_reviews_at_end(cx);
         let unsaved = crate::shared::unsaved_notes(cx);
         let waiting = unsaved.stop_at_end(self.backend.as_ref());
-        self.store_reviews_at_end(reviews);
+        store_reviews(self.backend.as_ref(), reviews);
         self.store_field_changes_at_end();
         unsaved.store_at_end(self.backend.as_ref(), &waiting);
         self.run_held_now();
@@ -91,14 +92,47 @@ impl LibraryWindow {
         } else {
             self.state.ask_quit()
         };
-        if step == QuitStep::Ask {
-            window.focus(&self.focus.quit_alert);
-            if let Some(view) = &self.library3d {
-                view.update(cx, |view, cx| view.release_input(cx));
+        match step {
+            QuitStep::Now => self.lost_step(window, cx),
+            QuitStep::Ask => {
+                self.show_quit_alert(window, cx);
+                step
             }
-            cx.notify();
+            QuitStep::Wait => step,
+        }
+    }
+
+    fn show_quit_alert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus.quit_alert);
+        if let Some(view) = &self.library3d {
+            view.update(cx, |view, cx| view.release_input(cx));
+        }
+        cx.notify();
+    }
+
+    /// The last question of a quit: after it, nothing can keep a typed text that no place takes.
+    fn lost_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> QuitStep {
+        let unsaved = crate::shared::unsaved_notes(cx);
+        let lost = unsaved.lost_at_end(self.backend.as_ref(), |texts| {
+            if let Some(reader) = &self.reader {
+                reader.read(cx).add_typed_note(texts, cx);
+            }
+            self.add_typed_notes(texts, cx);
+            self.add_typed_reviews(texts, cx)
+        });
+        let step = self.state.ask_about_lost(lost);
+        if step == QuitStep::Ask {
+            self.show_quit_alert(window, cx);
         }
         step
+    }
+
+    pub(crate) fn typed_texts_may_go(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.lost_step(window, cx) == QuitStep::Now
     }
 
     /// A sheet whose save runs counts too: the save can fail, and then only the sheet has the
@@ -159,20 +193,26 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let (title, text) = self.state.quit_alert()?;
-        let keep = sheet::alert_button(
-            t,
-            "quit-alert-keep",
-            Kind::Primary,
-            text!("window-quit-importing-keep"),
-        )
-        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.cancel_quit(window, cx)));
-        let quit = sheet::alert_button(
-            t,
-            "quit-alert-quit",
-            Kind::Normal,
-            text!("window-quit-importing-quit"),
-        )
-        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.confirm_quit(window, cx)));
+        let cancel = cx.listener(|this, _: &ClickEvent, window, cx| this.cancel_quit(window, cx));
+        let buttons = if self.state.quit.lost.is_empty() {
+            let keep = text!("window-quit-importing-keep");
+            let quit = text!("window-quit-importing-quit");
+            [
+                sheet::alert_button(t, "quit-alert-keep", Kind::Primary, keep).on_click(cancel),
+                sheet::alert_button(t, "quit-alert-quit", Kind::Normal, quit).on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.confirm_quit(window, cx)),
+                ),
+            ]
+        } else {
+            let lose = text!("window-quit-lost-quit");
+            let stay = text!("window-quit-lost-cancel");
+            [
+                sheet::alert_button(t, "quit-alert-lose", Kind::Danger, lose).on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.quit_anyway(window, cx)),
+                ),
+                sheet::alert_button(t, "quit-alert-cancel", Kind::Normal, stay).on_click(cancel),
+            ]
+        };
         Some(
             sheet::focused_alert(
                 t,
@@ -181,7 +221,7 @@ impl LibraryWindow {
                     id: "quit-alert",
                     title: &title,
                     text: &text,
-                    buttons: vec![keep.into_any_element(), quit.into_any_element()],
+                    buttons: buttons.map(|b| b.into_any_element()).into(),
                 },
                 &self.focus.quit_alert,
             )
@@ -205,17 +245,33 @@ impl LibraryWindow {
             Some(busy),
             cx,
             move |backend| quit::stop_imports_for_quit(backend, &std::thread::sleep),
-            |this, _, cx| {
-                if this.state.quit.restart {
-                    // The system can refuse the restart, and then the app goes on: a later quit
-                    // must not wait for this stop.
-                    this.state.quit.stopping = false;
-                    crate::start_again(cx);
-                } else {
-                    cx.quit();
-                }
+            // Not in this update: `may_go_on` updates the window.
+            |_, _, cx| {
+                cx.defer(|cx| {
+                    if crate::may_go_on(LibraryWindow::typed_texts_may_go, cx)
+                        && let Some(window) = crate::library_window(cx)
+                    {
+                        let _ = window.update(cx, |view, _, cx| view.end_app(cx));
+                    }
+                });
             },
         );
+    }
+
+    fn end_app(&mut self, cx: &mut Context<Self>) {
+        if self.state.quit.restart {
+            // The system can refuse the restart, and then the app goes on: a later quit must not
+            // wait for the stop of the imports.
+            self.state.quit.stopping = false;
+            crate::start_again(cx);
+        } else {
+            cx.quit();
+        }
+    }
+
+    fn quit_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_quit(window, cx);
+        self.end_app(cx);
     }
 
     fn cancel_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {

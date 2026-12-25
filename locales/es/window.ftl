@@ -89,6 +89,30 @@ window-quit-imports-text = Cada importación se detiene después de su libro act
 window-quit-importing-keep = Seguir importando
 window-quit-importing-quit = Detener y salir
 window-quit-stopping-import = Deteniendo la importación…
+window-quit-lost-notes-title = { $count ->
+    [one] Tu nota no está guardada.
+    [many] Tus notas no están guardadas.
+   *[other] Tus notas no están guardadas.
+}
+window-quit-lost-notes-text = { $count ->
+    [one] { -brand-name } no puede guardarla en la biblioteca ni en este equipo. Si sales ahora, la nota se pierde.
+    [many] { -brand-name } no puede guardarlas en la biblioteca ni en este equipo. Si sales ahora, las notas se pierden.
+   *[other] { -brand-name } no puede guardarlas en la biblioteca ni en este equipo. Si sales ahora, las notas se pierden.
+}
+window-quit-lost-reviews-title = { $count ->
+    [one] Tu reseña no está guardada.
+    [many] Tus reseñas no están guardadas.
+   *[other] Tus reseñas no están guardadas.
+}
+window-quit-lost-reviews-text = { $count ->
+    [one] { -brand-name } no puede guardarla en la biblioteca ni en este equipo. Si sales ahora, la reseña se pierde.
+    [many] { -brand-name } no puede guardarlas en la biblioteca ni en este equipo. Si sales ahora, las reseñas se pierden.
+   *[other] { -brand-name } no puede guardarlas en la biblioteca ni en este equipo. Si sales ahora, las reseñas se pierden.
+}
+window-quit-lost-both-title = Tus notas y reseñas no están guardadas.
+window-quit-lost-both-text = { -brand-name } no puede guardarlas en la biblioteca ni en este equipo. Si sales ahora, las notas y reseñas se pierden.
+window-quit-lost-quit = Salir de todos modos
+window-quit-lost-cancel = Cancelar
 window-waiting-to-send = Esperando para enviar
 
 window-guest-private = Lectura privada

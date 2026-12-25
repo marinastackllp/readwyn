@@ -16,12 +16,10 @@ struct Opened<'a> {
     restarts: Shared<()>,
 }
 
-fn open_both(cx: &mut TestAppContext) -> Opened<'_> {
-    let settings_cx = cx.clone();
-    let (view, library, jobs) = open_shelf(cx);
-    let restarts = count_restarts(library);
-    let settings_cx = Box::leak(Box::new(settings_cx));
-    let (window, settings) = open_settings(settings_cx, victorian_shelf(), Tab::Language);
+/// The language of the user waits for a restart.
+pub fn language_settings(cx: TestAppContext) -> &'static mut VisualTestContext {
+    let cx = Box::leak(Box::new(cx));
+    let (window, settings) = open_settings(cx, victorian_shelf(), Tab::Language);
     window.update(settings, |v, cx| {
         let counter = v.state.languages.load();
         let german = LanguageSetting {
@@ -32,6 +30,14 @@ fn open_both(cx: &mut TestAppContext) -> Opened<'_> {
         cx.notify();
     });
     settle(settings);
+    settings
+}
+
+fn open_both(cx: &mut TestAppContext) -> Opened<'_> {
+    let settings_cx = cx.clone();
+    let (view, library, jobs) = open_shelf(cx);
+    let restarts = count_restarts(library);
+    let settings = language_settings(settings_cx);
     Opened {
         view,
         library,

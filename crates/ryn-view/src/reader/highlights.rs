@@ -474,16 +474,20 @@ impl ReaderMarks {
         (popover.editing && made.as_deref() == Some(popover.id.as_str())).then_some(popover.id)
     }
 
-    pub fn take_typed_note(&mut self, typed: &str) -> Option<NoteEdit> {
+    pub fn typed_note(&self, typed: &str) -> Option<NoteEdit> {
         let popover = self.popover.as_ref()?;
         let changed = popover.editing
             && !typed.trim().is_empty()
             && self.both_texts.as_deref() != Some(typed)
             && popover.note.as_deref().unwrap_or_default() != typed;
-        if !changed {
-            return None;
-        }
-        self.save_note(typed.to_owned())
+        changed.then(|| NoteEdit::note(popover.id.clone(), typed.to_owned()))
+    }
+
+    pub fn take_typed_note(&mut self, typed: &str) -> Option<NoteEdit> {
+        let edit = self.typed_note(typed)?;
+        self.made_for_note = None;
+        self.popover = None;
+        Some(edit)
     }
 
     /// For a popover whose page goes: the user asked for no end of the note, so a highlight that

@@ -1,5 +1,6 @@
 use ryn_text::text;
 use ryn_view::book::{self as view, BookChange, ReviewLine, ReviewSave, ReviewSaved};
+use ryn_view::reader::unsaved::UnsavedNotes;
 
 use super::screen::{REVIEW_DELAY, REVIEW_RETRY, big_star};
 use crate::window::prelude::*;
@@ -347,22 +348,19 @@ impl LibraryWindow {
     }
 
     pub(crate) fn end_reviews_at_end(&mut self, cx: &mut App) -> Vec<ReviewSave> {
-        let field = self.inputs.review.read(cx).text();
-        let saves = self.state.book.review.take_unsaved(&field);
         let unsaved = crate::shared::unsaved_notes(cx);
-        for save in &saves {
-            unsaved.review(save.clone());
-        }
-        saves
+        self.add_typed_reviews(&unsaved, cx);
+        let field = self.inputs.review.read(cx).text();
+        self.state.book.review.take_unsaved(&field)
     }
 
-    /// Like each save of the page, it also replaces a review that came from another computer
-    /// meanwhile. `UnsavedNotes::store_at_end` keeps a review whose store fails.
-    pub(crate) fn store_reviews_at_end(&self, saves: Vec<ReviewSave>) {
-        for save in saves {
-            let backend = self.backend.as_ref();
-            let _ = ryn_view::book::actions::flush_review(backend, &save.target, save.review);
+    pub(crate) fn add_typed_reviews(&self, texts: &UnsavedNotes, cx: &App) -> Vec<ReviewSave> {
+        let field = self.inputs.review.read(cx).text();
+        let saves = self.state.book.review.unsaved_saves(&field);
+        for save in &saves {
+            texts.review(save.clone());
         }
+        saves
     }
 
     fn retry_reviews_later(&mut self, cx: &mut Context<Self>) {

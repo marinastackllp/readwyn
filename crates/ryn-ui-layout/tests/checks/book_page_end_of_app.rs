@@ -13,24 +13,25 @@ use ryn_view::book::ReviewDraft;
 use ryn_view::reader::unsaved::UnsavedNotes;
 use ryn_view::state::{BookTab, Screen};
 
-const TYPED: &str = "Read this again";
+pub const TYPED: &str = "Read this again";
 const WAIT: Duration = Duration::from_secs(30);
 const BOOK: BookId = BookId(1);
 const OTHER: BookId = BookId(2);
 
 /// The library and the disk of the app, which stay from one start to the next.
 #[derive(Clone)]
-struct Computer {
+pub struct Computer {
     details: Arc<Mutex<Vec<BookDetail>>>,
     fails: Arc<Mutex<bool>>,
     waiting: Shared<WaitingNote>,
-    disk_is_full: Arc<Mutex<bool>>,
+    pub disk_is_full: Arc<Mutex<bool>>,
+    pub jobs: Shared<Job>,
 }
 
-type Window<'a> = (Entity<LibraryWindow>, &'a mut VisualTestContext);
+pub type Window<'a> = (Entity<LibraryWindow>, &'a mut VisualTestContext);
 
 impl Computer {
-    fn new() -> Computer {
+    pub fn new() -> Computer {
         let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
         book.row.highlights = 1;
         book.annotations = vec![highlight("mark", "One")];
@@ -40,10 +41,11 @@ impl Computer {
             fails: Arc::default(),
             waiting: Shared::default(),
             disk_is_full: Arc::default(),
+            jobs: Shared::default(),
         }
     }
 
-    fn start<'a>(&self, cx: &'a mut TestAppContext) -> Window<'a> {
+    pub fn start<'a>(&self, cx: &'a mut TestAppContext) -> Window<'a> {
         let details = self.details.lock().unwrap().clone();
         let mut backend = Fake::new(details);
         backend.stored_highlights = true;
@@ -51,36 +53,37 @@ impl Computer {
         backend.update_fails = self.fails.clone();
         backend.waiting_notes = self.waiting.clone();
         backend.waiting_notes_fail = self.disk_is_full.clone();
+        backend.jobs = self.jobs.clone();
         open(cx, backend, Appearance::default(), 1280., 800.)
     }
 
-    fn fail(&self, fails: bool) {
+    pub fn fail(&self, fails: bool) {
         *self.fails.lock().unwrap() = fails;
     }
 
-    fn note(&self) -> Option<String> {
+    pub fn note(&self) -> Option<String> {
         self.details.lock().unwrap()[0].annotations[0].note.clone()
     }
 
-    fn set_note(&self, note: &str) {
+    pub fn set_note(&self, note: &str) {
         self.details.lock().unwrap()[0].annotations[0].note = Some(note.to_owned());
     }
 
-    fn set_review(&self, review: &str) {
+    pub fn set_review(&self, review: &str) {
         self.details.lock().unwrap()[0].review = Some(review.to_owned());
     }
 
-    fn review(&self) -> Option<String> {
+    pub fn review(&self) -> Option<String> {
         self.details.lock().unwrap()[0].review.clone()
     }
 
-    fn waiting(&self) -> Vec<Option<String>> {
+    pub fn waiting(&self) -> Vec<Option<String>> {
         let waiting = self.waiting.lock().unwrap();
         waiting.iter().map(|note| note.text.clone()).collect()
     }
 
     /// The library takes changes again.
-    fn start_again(&self) {
+    pub fn start_again(&self) {
         self.fail(false);
         let mut cx = TestAppContext::single();
         let _window = self.start(&mut cx);
@@ -88,7 +91,7 @@ impl Computer {
     }
 }
 
-fn end(quit: bool, view: Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn end(quit: bool, view: Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     drop(view);
     if quit {
         // A clone: the quit frees `vcx`.
@@ -100,18 +103,18 @@ fn end(quit: bool, view: Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     }
 }
 
-fn show_notebook(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn show_notebook(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
 }
 
-fn show_highlights_tab(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn show_highlights_tab(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| v.select_book(BOOK, cx));
     update(view, vcx, |v, window, cx| {
         v.set_book_tab(BookTab::Highlights, window, cx)
     });
 }
 
-fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
+pub fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update(view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
     vcx.simulate_input(text);
     let typed = update(view, vcx, |v, _, cx| {
@@ -121,7 +124,7 @@ fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &s
     assert!(typed.ends_with(text), "{typed:?}");
 }
 
-fn type_review(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
+pub fn type_review(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update(view, vcx, |v, _, cx| v.select_book(BOOK, cx));
     update(view, vcx, |v, window, cx| v.focus_review(window, cx));
     vcx.simulate_input(text);

@@ -1465,7 +1465,9 @@ impl ryn_api::PartialBackend for Fake {
         if *self.waiting_notes_fail.lock().unwrap() {
             return Err(ApiError::other("The disk is full."));
         }
-        self.waiting_notes.lock().unwrap().extend_from_slice(notes);
+        let mut waiting = self.waiting_notes.lock().unwrap();
+        waiting.retain(|note| !notes.contains(note));
+        waiting.extend_from_slice(notes);
         Ok(())
     }
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {

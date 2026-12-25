@@ -89,6 +89,30 @@ window-quit-imports-text = Cada importação é interrompida depois do seu livro
 window-quit-importing-keep = Continuar importando
 window-quit-importing-quit = Parar e encerrar
 window-quit-stopping-import = Parando a importação…
+window-quit-lost-notes-title = { $count ->
+    [one] Sua nota não está salva.
+    [many] Suas notas não estão salvas.
+   *[other] Suas notas não estão salvas.
+}
+window-quit-lost-notes-text = { $count ->
+    [one] O { -brand-name } não consegue salvá-⁠la na biblioteca nem neste computador. Se você encerrar agora, a nota será perdida.
+    [many] O { -brand-name } não consegue salvá-⁠las na biblioteca nem neste computador. Se você encerrar agora, as notas serão perdidas.
+   *[other] O { -brand-name } não consegue salvá-⁠las na biblioteca nem neste computador. Se você encerrar agora, as notas serão perdidas.
+}
+window-quit-lost-reviews-title = { $count ->
+    [one] Sua resenha não está salva.
+    [many] Suas resenhas não estão salvas.
+   *[other] Suas resenhas não estão salvas.
+}
+window-quit-lost-reviews-text = { $count ->
+    [one] O { -brand-name } não consegue salvá-⁠la na biblioteca nem neste computador. Se você encerrar agora, a resenha será perdida.
+    [many] O { -brand-name } não consegue salvá-⁠las na biblioteca nem neste computador. Se você encerrar agora, as resenhas serão perdidas.
+   *[other] O { -brand-name } não consegue salvá-⁠las na biblioteca nem neste computador. Se você encerrar agora, as resenhas serão perdidas.
+}
+window-quit-lost-both-title = Suas notas e resenhas não estão salvas.
+window-quit-lost-both-text = O { -brand-name } não consegue salvá-⁠las na biblioteca nem neste computador. Se você encerrar agora, as notas e resenhas serão perdidas.
+window-quit-lost-quit = Encerrar mesmo assim
+window-quit-lost-cancel = Cancelar
 window-waiting-to-send = Aguardando envio
 
 window-guest-private = Leitura privada

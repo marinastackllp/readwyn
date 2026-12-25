@@ -10,7 +10,7 @@ use collections::VecDeque;
 use futures::channel::oneshot;
 use parking_lot::Mutex;
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     path::{Path, PathBuf},
     rc::{Rc, Weak},
     sync::Arc,
@@ -39,6 +39,8 @@ pub(crate) struct TestPlatform {
     pub(crate) should_quit: RefCell<Option<Box<dyn FnMut() -> bool>>>,
     /// Readwyn: the program of the last `App::restart`.
     pub(crate) restarted: RefCell<Option<PathBuf>>,
+    /// Readwyn: the calls of `Platform::quit`.
+    pub(crate) quits: Cell<usize>,
     pub text_system: Arc<dyn PlatformTextSystem>,
     #[cfg(target_os = "windows")]
     bitmap_factory: std::mem::ManuallyDrop<IWICImagingFactory>,
@@ -124,6 +126,7 @@ impl TestPlatform {
             opened_url: Default::default(),
             should_quit: Default::default(),
             restarted: Default::default(),
+            quits: Default::default(),
             #[cfg(target_os = "windows")]
             bitmap_factory,
             text_system,
@@ -279,7 +282,9 @@ impl Platform for TestPlatform {
         unimplemented!()
     }
 
-    fn quit(&self) {}
+    fn quit(&self) {
+        self.quits.set(self.quits.get() + 1);
+    }
 
     fn restart(&self, binary_path: Option<PathBuf>) {
         let program = binary_path.or_else(|| std::env::current_exe().ok());

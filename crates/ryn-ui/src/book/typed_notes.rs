@@ -1,5 +1,5 @@
 use ryn_view::book::{BookTarget, TypedNote};
-use ryn_view::reader::unsaved::NoteStore;
+use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
 
 use crate::window::prelude::*;
 
@@ -40,8 +40,8 @@ impl LibraryWindow {
             .collect()
     }
 
-    fn end_editors(&self, editors: Vec<LeftEditor>, cx: &mut App) -> Vec<NoteStore> {
-        let unsaved = crate::shared::unsaved_notes(cx).of_book_page();
+    fn end_editors(editors: Vec<LeftEditor>, unsaved: &UnsavedNotes) -> Vec<NoteStore> {
+        let unsaved = unsaved.of_book_page();
         editors
             .into_iter()
             .filter_map(|editor| {
@@ -58,7 +58,8 @@ impl LibraryWindow {
     }
 
     pub(crate) fn store_typed_notes(&mut self, editors: Vec<LeftEditor>, cx: &mut Context<Self>) {
-        for note in self.end_editors(editors, cx) {
+        let unsaved = crate::shared::unsaved_notes(cx);
+        for note in Self::end_editors(editors, &unsaved) {
             let target = note.target.clone();
             self.call_result(
                 None,
@@ -76,7 +77,11 @@ impl LibraryWindow {
     pub(crate) fn end_typed_notes_at_end(&mut self, cx: &mut App) {
         let editors = self.typed_notes(cx);
         self.annotations = None;
-        self.end_editors(editors, cx);
+        Self::end_editors(editors, &crate::shared::unsaved_notes(cx));
+    }
+
+    pub(crate) fn add_typed_notes(&self, texts: &UnsavedNotes, cx: &App) {
+        Self::end_editors(self.typed_notes(cx), texts);
     }
 
     /// A load of the book that was asked before can hold the old note, so each place that shows the

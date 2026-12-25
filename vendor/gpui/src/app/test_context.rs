@@ -353,6 +353,11 @@ impl TestAppContext {
         self.test_platform.pending_prompt()
     }
 
+    /// Readwyn: how often the app called [`App::quit`]. The simulated app goes on.
+    pub fn quits(&self) -> usize {
+        self.test_platform.quits.get()
+    }
+
     /// Readwyn: the program that `App::restart` starts, as on Linux and Windows.
     pub fn restarted_program(&self) -> Option<std::path::PathBuf> {
         self.test_platform.restarted.borrow().clone()

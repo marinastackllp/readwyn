@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use ryn_api::{ApiResult, Backend, Job, JobId, JobKind, LibraryId, LibraryInfo};
+use ryn_api::{ApiResult, Backend, Job, JobId, JobKind, LibraryId, LibraryInfo, WaitingNote};
 use ryn_text::text;
 
 use crate::import::JobsFound;
@@ -17,6 +17,8 @@ pub struct QuitQuestion {
     pub jobs: Vec<Job>,
     pub libraries: Vec<LibraryInfo>,
     pub asked: Vec<JobId>,
+    /// The typed texts that the quit loses.
+    pub lost: Vec<WaitingNote>,
     pub stopping: bool,
     pub restart: bool,
 }
@@ -45,6 +47,7 @@ impl ViewState {
 
     fn ask_end(&mut self, restart: bool) -> QuitStep {
         self.quit.restart = restart;
+        self.quit.lost.clear();
         if self.quit.stopping {
             return QuitStep::Wait;
         }
@@ -56,7 +59,21 @@ impl ViewState {
         }
     }
 
+    /// Call it as the last question of a quit.
+    pub fn ask_about_lost(&mut self, lost: Vec<WaitingNote>) -> QuitStep {
+        self.quit.lost = lost;
+        if self.quit.lost.is_empty() {
+            return QuitStep::Now;
+        }
+        // The user can cancel, and a later quit must not wait for a stop that has ended.
+        self.quit.stopping = false;
+        QuitStep::Ask
+    }
+
     pub fn quit_alert(&self) -> Option<(String, String)> {
+        if !self.quit.lost.is_empty() {
+            return Some(lost_alert(&self.quit.lost));
+        }
         let mut asked = (self.quit.jobs.iter()).filter(|job| self.quit.asked.contains(&job.id));
         let job = asked.next()?;
         if asked.next().is_some() {
@@ -92,6 +109,7 @@ impl ViewState {
 
     pub fn cancel_quit(&mut self) {
         self.quit.asked.clear();
+        self.quit.lost.clear();
     }
 
     pub fn confirm_quit(&mut self) -> bool {
@@ -101,6 +119,27 @@ impl ViewState {
         self.quit.asked.clear();
         self.quit.stopping = true;
         true
+    }
+}
+
+fn lost_alert(lost: &[WaitingNote]) -> (String, String) {
+    let reviews = lost.iter().filter(|text| text.highlight.is_none()).count();
+    let notes = lost.len() - reviews;
+    if reviews == 0 {
+        (
+            text!("window-quit-lost-notes-title", count = notes),
+            text!("window-quit-lost-notes-text", count = notes),
+        )
+    } else if notes == 0 {
+        (
+            text!("window-quit-lost-reviews-title", count = reviews),
+            text!("window-quit-lost-reviews-text", count = reviews),
+        )
+    } else {
+        (
+            text!("window-quit-lost-both-title").to_owned(),
+            text!("window-quit-lost-both-text").to_owned(),
+        )
     }
 }
 

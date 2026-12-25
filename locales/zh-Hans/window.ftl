@@ -75,6 +75,22 @@ window-quit-imports-text = 每项导入会在其当前图书完成后停止。�
 window-quit-importing-keep = 继续导入
 window-quit-importing-quit = 停止并退出
 window-quit-stopping-import = 正在停止导入…
+window-quit-lost-notes-title = { $count ->
+   *[other] 你的笔记尚未保存。
+}
+window-quit-lost-notes-text = { $count ->
+   *[other] { -brand-name } 无法将笔记保存到书库或这台电脑上。如果现在退出，笔记将会丢失。
+}
+window-quit-lost-reviews-title = { $count ->
+   *[other] 你的书评尚未保存。
+}
+window-quit-lost-reviews-text = { $count ->
+   *[other] { -brand-name } 无法将书评保存到书库或这台电脑上。如果现在退出，书评将会丢失。
+}
+window-quit-lost-both-title = 你的笔记和书评尚未保存。
+window-quit-lost-both-text = { -brand-name } 无法将笔记和书评保存到书库或这台电脑上。如果现在退出，笔记和书评将会丢失。
+window-quit-lost-quit = 仍要退出
+window-quit-lost-cancel = 取消
 window-waiting-to-send = 正在等待发送
 
 window-guest-private = 私密阅读

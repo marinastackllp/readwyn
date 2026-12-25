@@ -4355,6 +4355,16 @@
    "is_interactive": true,
    "page": "book"
   },
+  "QuitNoteNotSaved.dc.html": {
+   "x": 8160,
+   "y": 10500,
+   "w": 1280,
+   "h": 1260,
+   "title": "Quit while no place takes a typed note: the app asks first",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
   "ImportGoodreads.dc.html": {
    "x": 0,
    "y": 16000,
@@ -4659,6 +4669,7 @@
   "BookReviewHover.dc.html",
   "BookReviewNotSaved.dc.html",
   "BookReviewSynced.dc.html",
+  "QuitNoteNotSaved.dc.html",
   "BookReviewShare.dc.html",
   "BookReviewShareWide.dc.html",
   "BookDetails.dc.html",
