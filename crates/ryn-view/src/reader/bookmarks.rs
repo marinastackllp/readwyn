@@ -159,26 +159,19 @@ pub struct RemovedBookmarks {
     pub gone: ApiResult<()>,
 }
 
-/// The inner result holds the error, so that the apply method ends the wait.
-pub fn add_bookmark(
-    backend: &dyn Backend,
-    request: &AddBookmark,
-) -> ApiResult<ApiResult<Bookmark>> {
-    Ok(backend.add_bookmark(&request.library, request.book, &request.position))
+pub fn add_bookmark(backend: &dyn Backend, request: &AddBookmark) -> ApiResult<Bookmark> {
+    backend.add_bookmark(&request.library, request.book, &request.position)
 }
 
-pub fn remove_bookmarks(
-    backend: &dyn Backend,
-    request: RemoveBookmarks,
-) -> ApiResult<RemovedBookmarks> {
+pub fn remove_bookmarks(backend: &dyn Backend, request: RemoveBookmarks) -> RemovedBookmarks {
     let gone = request
         .ids
         .iter()
         .try_for_each(|id| backend.remove_bookmark(&request.library, request.book, id));
-    Ok(RemovedBookmarks {
+    RemovedBookmarks {
         ids: request.ids,
         gone,
-    })
+    }
 }
 
 fn in_library(model: &ReaderModel) -> Option<(LibraryId, BookId)> {

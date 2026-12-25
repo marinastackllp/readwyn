@@ -87,12 +87,17 @@ impl ReaderView {
             return;
         };
         let (term, saved) = (request.term.clone(), request.saved);
-        self.call(
+        self.call_past_close(
             cx,
             move |backend| actions::toggle_saved_word(backend, &request),
-            move |view, (), _| {
-                view.model.marks.apply_saved_word(&term, saved);
+            move |view, result, cx| {
+                match result {
+                    Ok(()) => view.model.marks.apply_saved_word(&term, saved),
+                    Err(error) => view.show_failure(error),
+                }
+                cx.notify();
             },
+            |result| Some(Change::WordNotStored(result.err()?.message)),
         );
     }
 
