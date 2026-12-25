@@ -150,7 +150,7 @@ impl Home {
     fn quit_with(&self, note: &WaitingNote) {
         let waiting = [note.clone()];
         self.without_the_library(|client| {
-            client.keep_waiting_notes(&waiting).unwrap();
+            client.keep_waiting_notes(&waiting, &[]).unwrap();
             assert_eq!(client.store_waiting_notes(&waiting), []);
         });
     }
@@ -203,7 +203,7 @@ impl Home {
     fn quit_without_the_library(&self) {
         let typed = [self.typed()];
         self.without_the_library(|client| {
-            client.keep_waiting_notes(&typed).unwrap();
+            client.keep_waiting_notes(&typed, &[]).unwrap();
             assert_eq!(client.store_waiting_notes(&typed), []);
         });
         assert_eq!(self.in_the_file(), typed);
@@ -238,7 +238,7 @@ fn a_note_of_the_quit_goes_into_the_library_and_not_into_the_file() {
     let mut home = Home::new();
     home.set_note("Newer");
     let typed = [home.typed()];
-    home.client().keep_waiting_notes(&typed).unwrap();
+    home.client().keep_waiting_notes(&typed, &[]).unwrap();
     assert_eq!(home.in_the_file(), typed);
     assert_eq!(home.client().store_waiting_notes(&typed), []);
     assert_eq!(home.in_the_file(), []);
@@ -253,10 +253,10 @@ fn a_store_that_the_end_of_the_process_cut_off_does_not_double_the_text() {
     let mut home = Home::new();
     home.set_note("Newer");
     let typed = [home.typed()];
-    home.client().keep_waiting_notes(&typed).unwrap();
+    home.client().keep_waiting_notes(&typed, &[]).unwrap();
     home.client().store_waiting_notes(&typed);
     // The library has the note, but the process ended before the file lost it.
-    home.client().keep_waiting_notes(&typed).unwrap();
+    home.client().keep_waiting_notes(&typed, &[]).unwrap();
     home.start_again();
     assert_eq!(home.note(), Some(format!("Newer\n\n{TYPED}")));
     assert_eq!(home.in_the_file(), []);
@@ -266,7 +266,9 @@ fn a_store_that_the_end_of_the_process_cut_off_does_not_double_the_text() {
 fn no_waiting_note_goes_into_a_library_below_a_page_that_is_open() {
     let mut home = Home::new();
     assert_eq!(home.note(), None);
-    home.client().keep_waiting_notes(&[home.typed()]).unwrap();
+    home.client()
+        .keep_waiting_notes(&[home.typed()], &[])
+        .unwrap();
     home.client().store_notes_of_last_run().unwrap();
     assert_eq!(home.note(), None);
     assert_eq!(home.note_in_the_reader(), None);
@@ -292,7 +294,7 @@ fn an_older_waiting_note_does_not_undo_a_note_that_the_user_saved_after_it() {
             let waiting = [older.clone()];
             // The library refuses the store at the quit and at the next start, but gives the page.
             home.without_the_library(|client| {
-                client.keep_waiting_notes(&waiting).unwrap();
+                client.keep_waiting_notes(&waiting, &[]).unwrap();
                 assert_eq!(client.store_waiting_notes(&waiting), []);
                 client.store_notes_of_last_run().unwrap();
                 client.book(&home.library, home.book).unwrap();
@@ -307,7 +309,7 @@ fn an_older_waiting_note_does_not_undo_a_note_that_the_user_saved_after_it() {
                     text: Some("Old".into()),
                     ..older
                 }];
-                home.client().keep_waiting_notes(&last).unwrap();
+                home.client().keep_waiting_notes(&last, &[]).unwrap();
                 assert_eq!(home.client().store_waiting_notes(&last), []);
             } else {
                 home.set_note("Old");
@@ -334,7 +336,7 @@ fn a_stored_note_leaves_the_file_also_if_a_later_note_changed_it_there() {
         ..older.clone()
     };
     let waiting = [older, later];
-    home.client().keep_waiting_notes(&waiting).unwrap();
+    home.client().keep_waiting_notes(&waiting, &[]).unwrap();
     home.client().store_notes_of_last_run().unwrap();
     // Before the first page: that page would give the library the rest of the file.
     assert_eq!(home.in_the_file(), []);
@@ -347,7 +349,7 @@ fn a_note_that_no_place_takes_comes_back() {
     std::fs::create_dir(home.file()).unwrap();
     let typed = [home.typed()];
     home.without_the_library(|client| {
-        assert!(client.keep_waiting_notes(&typed).is_err());
+        assert!(client.keep_waiting_notes(&typed, &[]).is_err());
         assert_eq!(client.store_waiting_notes(&typed), typed);
     });
     assert_eq!(home.client().store_waiting_notes(&typed), []);
@@ -376,7 +378,9 @@ fn a_file_of_waiting_notes_that_does_not_parse_stays_beside_the_new_one() {
     home.client().store_notes_of_last_run().unwrap();
     assert_eq!(home.note(), None);
     assert_eq!(std::fs::read(home.file()).unwrap(), damaged);
-    home.client().keep_waiting_notes(&[home.typed()]).unwrap();
+    home.client()
+        .keep_waiting_notes(&[home.typed()], &[])
+        .unwrap();
     assert_eq!(home.in_the_file(), [home.typed()]);
     let aside = std::fs::read_dir(&home.paths.app_support)
         .unwrap()
@@ -434,7 +438,7 @@ fn a_waiting_review_replaces_no_review_that_the_user_did_not_replace_and_stays_i
     let mut home = Home::new();
     let typed = [home.typed_review(Some(TYPED), &[None])];
     home.set_review(Some("From another computer"));
-    home.client().keep_waiting_notes(&typed).unwrap();
+    home.client().keep_waiting_notes(&typed, &[]).unwrap();
     for _ in 0..2 {
         home.start_again();
         assert_eq!(home.review().as_deref(), Some("From another computer"));
@@ -451,7 +455,7 @@ fn an_older_waiting_review_does_not_undo_a_review_that_the_user_saved_after_it()
         let typed = [home.typed_review(Some(TYPED), &[Some("Old")])];
         // The next start gives the page, but the library takes nothing.
         home.without_the_library(|client| {
-            client.keep_waiting_notes(&typed).unwrap();
+            client.keep_waiting_notes(&typed, &[]).unwrap();
             client.store_notes_of_last_run().unwrap();
             client.book(&home.library, home.book).unwrap();
         });
@@ -494,7 +498,7 @@ fn the_newest_of_two_waiting_reviews_goes_into_the_library_and_the_older_one_sta
 fn a_review_that_the_library_got_at_the_quit_leaves_the_file() {
     let home = Home::new();
     let typed = [home.typed_review(Some("A calm book.\n"), &[None])];
-    home.client().keep_waiting_notes(&typed).unwrap();
+    home.client().keep_waiting_notes(&typed, &[]).unwrap();
     home.set_review(Some("A calm book.\n"));
     assert_eq!(home.client().store_waiting_notes(&typed), []);
     assert_eq!(home.in_the_file(), []);
@@ -517,7 +521,7 @@ fn a_kill_in_the_quit_loses_no_newest_review_beside_an_older_one() {
         home.set_review(Some("New"));
         // The process ends between the write of the file and the store, or after the store.
         let last = home.typed_review(Some("Old"), &[Some("New")]);
-        home.client().keep_waiting_notes(&[last]).unwrap();
+        home.client().keep_waiting_notes(&[last], &[]).unwrap();
         if library_has == "Old" {
             home.set_review(Some("Old"));
         }
@@ -537,7 +541,7 @@ fn an_older_waiting_review_does_not_go_before_a_newer_one_that_stays() {
     let older = home.typed_review(Some("one"), &[Some("Old")]);
     let newest = home.typed_review(Some("two"), &[Some("New")]);
     let waiting = [older, newest];
-    home.client().keep_waiting_notes(&waiting).unwrap();
+    home.client().keep_waiting_notes(&waiting, &[]).unwrap();
     home.start_again();
     assert_eq!(home.review().as_deref(), Some("Old"));
     assert_eq!(home.in_the_file(), waiting);

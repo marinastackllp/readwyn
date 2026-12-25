@@ -79,12 +79,7 @@ impl WaitingNotes {
 
     pub(crate) fn change(&self, add: &[WaitingNote], remove: &[WaitingNote]) -> ApiResult<()> {
         self.update(|notes| {
-            // Not `==`: `keep_later_save` can change the note in the file while its store runs.
-            let is_same = |note: &WaitingNote, stored: &WaitingNote| {
-                note.is_of(&stored.library, stored.book, stored.highlight.as_deref())
-                    && note.text == stored.text
-            };
-            notes.retain(|note| !remove.iter().any(|stored| is_same(note, stored)));
+            notes.retain(|note| !remove.iter().any(|stored| note.has_text_of(stored)));
             for note in add {
                 // The newest one is last: `store_in_libraries` asks for that order.
                 notes.retain(|kept| kept != note);

@@ -152,11 +152,10 @@ fn a_review_typed_after_a_quit_that_stored_nothing_replaces_the_one_before() {
     }
 }
 
-/// The disk is full, and the library takes only the text of the highlight "h".
 struct TakesOne;
 
 impl PartialBackend for TakesOne {
-    fn keep_waiting_notes(&self, _: &[WaitingNote]) -> ApiResult<()> {
+    fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
         Err(ApiError::other("The disk is full."))
     }
 
@@ -168,34 +167,51 @@ impl PartialBackend for TakesOne {
 }
 
 #[test]
-fn a_quit_that_stops_keeps_the_list_and_knows_the_text_that_the_library_took() {
+fn a_quit_that_stops_keeps_the_list_and_names_only_the_texts_in_no_place() {
     let unsaved = UnsavedNotes::default();
     let _ = begin(&unsaved, "h", Some("old"), "one");
     let _ = begin(&unsaved, "other", None, "two");
-    let lost = unsaved.lost_at_end(&TakesOne, |texts| {
+    let typed = unsaved.typed_texts(|texts| {
         let _ = begin(texts, "field", None, "three");
         Vec::new()
     });
+    let lost = unsaved.lost_at_end(&TakesOne, typed);
     let texts: Vec<_> = lost.iter().map(|note| note.text.as_deref()).collect();
     assert_eq!(texts, [Some("two"), Some("three")]);
     for (id, kept) in [("h", true), ("other", true), ("field", false)] {
         assert_eq!(unsaved.kept(&target(), id).is_some(), kept, "{id}");
     }
-
-    unsaved.notes.lock().kept.clear();
-    let _ = begin(&unsaved, "h", Some("old"), "one and more");
-    let waiting = unsaved.stop_at_end(&Takes);
-    let change = HighlightChange::note(Some("one and more".into()));
-    assert_eq!(waiting[0].change_of(Some("one")), Some(change));
 }
 
 #[test]
 fn the_end_takes_a_text_off_the_disk_whose_store_ended_after_the_question_of_the_quit() {
+    #[derive(Default)]
+    struct Disk(Mutex<Vec<WaitingNote>>);
+    impl PartialBackend for Disk {
+        fn update_highlight(
+            &self,
+            _: &LibraryId,
+            _: BookId,
+            _: &str,
+            _: &HighlightChange,
+        ) -> ApiResult<()> {
+            Ok(())
+        }
+
+        fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
+            let mut disk = self.0.lock();
+            disk.retain(|note| !old.contains(note));
+            disk.extend_from_slice(notes);
+            Ok(())
+        }
+    }
+    let disk = Disk::default();
     let unsaved = UnsavedNotes::default();
     let store = begin(&unsaved, "h", Some("old"), "typed");
-    assert_eq!(unsaved.lost_at_end(&Takes, |_| Vec::new()), []);
-    store.run(&Takes).unwrap();
-    let waiting = unsaved.stop_at_end(&Takes);
-    let texts: Vec<_> = waiting.iter().map(|note| note.text.as_deref()).collect();
-    assert_eq!(texts, [Some("typed")]);
+    let typed = unsaved.typed_texts(|_| Vec::new());
+    assert_eq!(unsaved.lost_at_end(&disk, typed), []);
+    assert_eq!(disk.0.lock().len(), 1);
+    store.run(&disk).unwrap();
+    assert_eq!(unsaved.stop_at_end(&disk), []);
+    assert_eq!(*disk.0.lock(), []);
 }

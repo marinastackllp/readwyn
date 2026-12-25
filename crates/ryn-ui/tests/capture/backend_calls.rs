@@ -1623,7 +1623,7 @@ impl ryn_api::PartialBackend for DesignBackend {
     ) -> ApiResult<()> {
         unsupported()
     }
-    fn keep_waiting_notes(&self, _: &[WaitingNote]) -> ApiResult<()> {
+    fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
         unsupported()
     }
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {

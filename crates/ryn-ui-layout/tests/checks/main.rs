@@ -63,6 +63,7 @@ mod quit_over_other_views;
 mod quit_while_importing;
 mod quit_with_unsaved_details;
 mod quit_without_a_place_for_a_text;
+mod quit_writes_that_go_back;
 mod reader;
 mod reader_apps;
 mod reader_bookmarks;

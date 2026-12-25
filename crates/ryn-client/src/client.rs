@@ -2539,8 +2539,8 @@ impl NotebookCalls for Client {
         Ok(self.my_words(book)?.matching(query))
     }
 
-    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
-        self.waiting_notes.change(notes, &[])
+    fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
+        self.waiting_notes.change(notes, old)
     }
 
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {

@@ -282,6 +282,7 @@ pub struct Fake {
     pub saves_fail: Arc<Mutex<bool>>,
     pub lists_fail: Arc<Mutex<bool>>,
     pub update_fails: Arc<Mutex<bool>>,
+    pub review_fails: Arc<Mutex<bool>>,
     pub waiting_notes: Shared<WaitingNote>,
     pub waiting_notes_fail: Arc<Mutex<bool>>,
     pub waiting_notes_come_first: Arc<Mutex<bool>>,
@@ -462,6 +463,7 @@ impl Fake {
             saves_fail: Arc::default(),
             lists_fail: Arc::default(),
             update_fails: Arc::default(),
+            review_fails: Arc::default(),
             waiting_notes: Shared::default(),
             waiting_notes_fail: Arc::default(),
             waiting_notes_come_first: Arc::default(),
@@ -1066,7 +1068,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn set_review(&self, _: &LibraryId, book: BookId, review: Option<String>) -> ApiResult<()> {
-        if *self.update_fails.lock().unwrap() {
+        if *self.update_fails.lock().unwrap() || *self.review_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
         let mut details = self.details.lock().unwrap();
@@ -1461,12 +1463,13 @@ impl ryn_api::PartialBackend for Fake {
         }
         Ok(())
     }
-    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
+    fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
         if *self.waiting_notes_fail.lock().unwrap() {
             return Err(ApiError::other("The disk is full."));
         }
         let mut waiting = self.waiting_notes.lock().unwrap();
-        waiting.retain(|note| !notes.contains(note));
+        waiting
+            .retain(|note| !notes.contains(note) && !old.iter().any(|old| note.has_text_of(old)));
         waiting.extend_from_slice(notes);
         Ok(())
     }

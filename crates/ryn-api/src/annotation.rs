@@ -214,6 +214,12 @@ impl WaitingNote {
         self.library == *library && self.book == book && self.highlight.as_deref() == highlight
     }
 
+    /// Not `==`: `keep_later_save` can change one of the two.
+    pub fn has_text_of(&self, other: &WaitingNote) -> bool {
+        self.is_of(&other.library, other.book, other.highlight.as_deref())
+            && self.text == other.text
+    }
+
     fn is_same(&self, one: Option<&str>, other: Option<&str>) -> bool {
         match self.highlight {
             Some(_) => one == other,

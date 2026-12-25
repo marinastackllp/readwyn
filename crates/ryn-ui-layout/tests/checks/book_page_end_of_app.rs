@@ -24,6 +24,7 @@ pub struct Computer {
     details: Arc<Mutex<Vec<BookDetail>>>,
     fails: Arc<Mutex<bool>>,
     waiting: Shared<WaitingNote>,
+    pub review_fails: Arc<Mutex<bool>>,
     pub disk_is_full: Arc<Mutex<bool>>,
     pub jobs: Shared<Job>,
 }
@@ -40,6 +41,7 @@ impl Computer {
             details: Arc::new(Mutex::new(vec![book, other])),
             fails: Arc::default(),
             waiting: Shared::default(),
+            review_fails: Arc::default(),
             disk_is_full: Arc::default(),
             jobs: Shared::default(),
         }
@@ -51,6 +53,7 @@ impl Computer {
         backend.stored_highlights = true;
         backend.details = self.details.clone();
         backend.update_fails = self.fails.clone();
+        backend.review_fails = self.review_fails.clone();
         backend.waiting_notes = self.waiting.clone();
         backend.waiting_notes_fail = self.disk_is_full.clone();
         backend.jobs = self.jobs.clone();
@@ -447,7 +450,7 @@ impl PartialBackend for SlowLibrary {
         Ok(())
     }
 
-    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
+    fn keep_waiting_notes(&self, notes: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
         self.disk.lock().unwrap().extend_from_slice(notes);
         Ok(())
     }

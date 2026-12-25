@@ -13,12 +13,13 @@ pub const STOP_POLL: Duration = Duration::from_millis(200);
 
 pub const JOBS_WAIT: Duration = Duration::from_secs(1);
 
+pub const TEXTS_WAIT: Duration = Duration::from_secs(1);
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QuitQuestion {
     pub jobs: Vec<Job>,
     pub libraries: Vec<LibraryInfo>,
     pub asked: Vec<JobId>,
-    /// The typed texts that the quit loses.
     pub lost: Vec<WaitingNote>,
     pub stopping: bool,
     pub restart: bool,

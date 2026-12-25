@@ -16,7 +16,6 @@ struct Opened<'a> {
     restarts: Shared<()>,
 }
 
-/// The language of the user waits for a restart.
 pub fn language_settings(cx: TestAppContext) -> &'static mut VisualTestContext {
     let cx = Box::leak(Box::new(cx));
     let (window, settings) = open_settings(cx, victorian_shelf(), Tab::Language);

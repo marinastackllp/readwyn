@@ -268,7 +268,7 @@ impl PartialBackend for SlowLibrary {
         Ok(())
     }
 
-    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
+    fn keep_waiting_notes(&self, notes: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
         self.disk.lock().unwrap().extend_from_slice(notes);
         Ok(())
     }

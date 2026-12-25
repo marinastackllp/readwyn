@@ -4,10 +4,16 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use ryn_api::{ApiResult, Backend, BookId, LibraryId, WaitingNote};
 
+use quit_check::Writes;
+
 use super::highlights::store_highlight;
 use super::model::{ReaderMarks, ReaderModel};
 use crate::book::actions::flush_review;
 use crate::book::{BookTarget, NoteEdit, ReviewSave};
+
+mod quit_check;
+
+pub use quit_check::{OldWrites, TypedTexts};
 
 /// In the order of the stores at the end of the app: a note of the reader joins a note of the book
 /// page.
@@ -53,8 +59,7 @@ struct Notes {
     kept: Vec<Kept>,
     /// The last text of each place that the library took: a page can still show the one before.
     stored: HashMap<Place, Option<String>>,
-    /// The texts that `lost_at_end` put on the disk.
-    on_disk: Vec<WaitingNote>,
+    writes: Writes,
 }
 
 impl Notes {
@@ -69,23 +74,15 @@ impl Notes {
         self.serial
     }
 
-    fn waiting(&self) -> Vec<WaitingNote> {
+    fn in_order(&self) -> Vec<&Kept> {
         let mut kept: Vec<&Kept> = self.kept.iter().collect();
         kept.sort_by_key(|kept| kept.page);
-        kept.into_iter().map(|kept| kept.note.clone()).collect()
+        kept
     }
 
-    /// Also a text whose store ended after `lost_at_end`: `store_at_end` takes it off the disk.
-    fn waiting_at_end(&mut self) -> Vec<WaitingNote> {
-        let mut waiting = self.waiting();
-        let mut on_disk = std::mem::take(&mut self.on_disk);
-        on_disk.retain(|old| {
-            let highlight = old.highlight.as_deref();
-            let mut waiting = waiting.iter();
-            !waiting.any(|note| note.is_of(&old.library, old.book, highlight))
-        });
-        waiting.splice(0..0, on_disk);
-        waiting
+    fn waiting(&self) -> Vec<WaitingNote> {
+        let kept = self.in_order().into_iter();
+        kept.map(|kept| kept.note.clone()).collect()
     }
 }
 
@@ -115,6 +112,13 @@ pub struct ReviewStore {
 }
 
 impl UnsavedNotes {
+    fn with_list(&self, list: Notes) -> Self {
+        Self {
+            notes: Arc::new(Mutex::new(list)),
+            ..self.clone()
+        }
+    }
+
     /// The same list. The reader shows no text of the book page, and the book page none of the
     /// reader.
     pub fn of_book_page(&self) -> Self {
@@ -171,6 +175,9 @@ impl UnsavedNotes {
         let library = note.library.clone();
         let place = (self.page, library, note.book, note.highlight.clone());
         replaced.extend(notes.stored.get(&place).cloned());
+        let of_check = notes.writes.library_texts(&note);
+        let of_page = of_check.filter(|kept| kept.page == self.page);
+        replaced.extend(of_page.map(|kept| kept.note.text.clone()));
         for text in replaced {
             if !note.replaces.contains(&text) {
                 note.replaces.push(text);
@@ -238,70 +245,6 @@ impl UnsavedNotes {
             .retain(|kept| kept.failure.is_none() || !kept.is_of(self.page, target, id));
     }
 
-    /// The typed texts that a quit loses, because neither the disk nor the library takes them. The
-    /// quit can still stop: this list stays, and `add_typed` gives the texts of the open fields to a
-    /// copy of it.
-    pub fn lost_at_end(
-        &self,
-        backend: &dyn Backend,
-        add_typed: impl Fn(&Self) -> Vec<ReviewSave>,
-    ) -> Vec<WaitingNote> {
-        let copy = || {
-            let copy = Self {
-                notes: Arc::new(Mutex::new(self.notes.lock().clone())),
-                ..self.clone()
-            };
-            let reviews = add_typed(&copy);
-            (copy, reviews)
-        };
-        let waiting = copy().0.notes.lock().waiting();
-        if waiting.is_empty() {
-            return waiting;
-        }
-        match backend.keep_waiting_notes(&waiting) {
-            Ok(()) => {
-                self.notes.lock().on_disk = waiting;
-                return Vec::new();
-            }
-            Err(error) => log::warn!("the typed notes are not on the disk: {}", error.message),
-        }
-        let _turn = self.turn.lock();
-        // The store that ran can have taken a text.
-        let (copy, reviews) = copy();
-        store_reviews(backend, reviews);
-        let texts = copy.notes.lock();
-        let mut nowhere = backend.store_waiting_notes(&texts.waiting());
-        let mut notes = self.notes.lock();
-        for kept in &texts.kept {
-            let is_of_kept = |lost: &WaitingNote| {
-                let highlight = kept.note.highlight.as_deref();
-                lost.is_of(&kept.note.library, kept.note.book, highlight)
-            };
-            if !nowhere.iter().any(is_of_kept) {
-                notes.stored.insert(kept.place(), kept.note.text.clone());
-            }
-        }
-        nowhere.retain(|note| note.text.is_some());
-        nowhere
-    }
-
-    /// All texts go to the disk before the wait for a store: the system can end the app during a slow
-    /// one. No store of the session runs after this.
-    pub fn stop_at_end(&self, backend: &dyn Backend) -> Vec<WaitingNote> {
-        let waiting = self.notes.lock().waiting_at_end();
-        if waiting.is_empty() {
-            return waiting;
-        }
-        if let Err(error) = backend.keep_waiting_notes(&waiting) {
-            log::warn!("the typed notes are not on the disk: {}", error.message);
-        }
-        let _turn = self.turn.lock();
-        let mut notes = self.notes.lock();
-        notes.kept.clear();
-        notes.stored.clear();
-        waiting
-    }
-
     /// `waiting` can have a note that the library got meanwhile: this call takes it off the disk.
     pub fn store_at_end(&self, backend: &dyn Backend, waiting: &[WaitingNote]) {
         if waiting.is_empty() {
@@ -334,6 +277,7 @@ impl UnsavedNotes {
         match &result {
             Ok(()) => {
                 let kept = notes.kept.remove(at);
+                notes.writes.forget_library(&kept.note);
                 notes.stored.insert(kept.place(), kept.note.text);
             }
             // A review that the user emptied stays: the page tries again.

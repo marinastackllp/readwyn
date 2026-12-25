@@ -80,10 +80,23 @@ pub fn wait_for<T: Send + 'static>(
     limit: Duration,
     work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
 ) -> Option<T> {
+    wait_or_go_on(backend, cx, limit, work).ok()
+}
+
+/// As [`wait_for`], but the work goes on after the limit: the error has its later reply.
+pub fn wait_or_go_on<T: Send + 'static, W>(
+    backend: &Arc<dyn Backend>,
+    cx: &App,
+    limit: Duration,
+    work: W,
+) -> Result<T, impl Future<Output = T> + use<T, W>>
+where
+    W: FnOnce(&dyn Backend) -> T + Send + 'static,
+{
     let backend = backend.clone();
     let executor = cx.background_executor();
     let result = executor.spawn(async move { work(backend.as_ref()) });
-    executor.block_with_timeout(limit, result).ok()
+    executor.block_with_timeout(limit, result)
 }
 
 pub fn run_app<T: Send + 'static>(

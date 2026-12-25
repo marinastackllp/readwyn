@@ -1176,7 +1176,11 @@ impl NotebookCalls for Wired {
         Ok(self.my_words(book)?.matching(query))
     }
 
-    fn keep_waiting_notes(&self, _notes: &[ryn_api::WaitingNote]) -> ApiResult<()> {
+    fn keep_waiting_notes(
+        &self,
+        _notes: &[ryn_api::WaitingNote],
+        _old: &[ryn_api::WaitingNote],
+    ) -> ApiResult<()> {
         not_here()
     }
 

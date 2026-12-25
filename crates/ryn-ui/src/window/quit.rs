@@ -1,6 +1,7 @@
+use ryn_api::WaitingNote;
 use ryn_text::text;
 use ryn_view::import::{QuitStep, quit};
-use ryn_view::reader::unsaved::store_reviews;
+use ryn_view::reader::unsaved::{OldWrites, TypedTexts, store_reviews};
 
 use crate::window::prelude::*;
 
@@ -16,6 +17,13 @@ pub(crate) fn close_front(window: &mut Window, cx: &mut App) {
         Some(view) => view.update(cx, |view, cx| view.close_front(window, cx)),
         None => window.remove_window(),
     }
+}
+
+#[derive(Default)]
+pub(crate) struct QuitCheck {
+    /// The check of the typed texts that did not end in time. The quit waits for it.
+    late: Option<Task<()>>,
+    tried: Option<OldWrites>,
 }
 
 impl LibraryWindow {
@@ -112,14 +120,98 @@ impl LibraryWindow {
 
     /// The last question of a quit: after it, nothing can keep a typed text that no place takes.
     fn lost_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> QuitStep {
+        if self.quit_check.late.is_some() {
+            return QuitStep::Wait;
+        }
+        self.quit_check.tried = None;
+        let typed = self.typed_texts(cx);
+        let checked = typed.waiting();
+        if checked.is_empty() {
+            return self.lost_found(Vec::new(), window, cx);
+        }
         let unsaved = crate::shared::unsaved_notes(cx);
-        let lost = unsaved.lost_at_end(self.backend.as_ref(), |texts| {
+        let check =
+            background::wait_or_go_on(&self.backend, cx, quit::TEXTS_WAIT, move |backend| {
+                unsaved.lost_at_end(backend, typed)
+            });
+        match check {
+            Ok(lost) => self.lost_found(lost, window, cx),
+            Err(late) => {
+                self.quit_check.late = Some(cx.spawn_in(window, async move |this, cx| {
+                    let lost = late.await;
+                    let _ = this.update_in(cx, |view, window, cx| {
+                        view.late_check_ended(&checked, lost, window, cx);
+                    });
+                }));
+                QuitStep::Wait
+            }
+        }
+    }
+
+    /// The user could type while the check ran.
+    fn late_check_ended(
+        &mut self,
+        checked: &[WaitingNote],
+        lost: Vec<WaitingNote>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.quit_check.late = None;
+        let typed = self.typed_texts(cx).waiting();
+        // Not `==`: a text also replaces the ones that the check gave to the library.
+        let mut texts = typed.iter().zip(checked);
+        let same = typed.len() == checked.len() && texts.all(|(now, then)| now.has_text_of(then));
+        let step = if same {
+            self.lost_found(lost, window, cx)
+        } else {
+            self.lost_step(window, cx)
+        };
+        match step {
+            QuitStep::Now => self.end_app(cx),
+            QuitStep::Ask => {
+                window.activate_window();
+                cx.activate(true);
+            }
+            QuitStep::Wait => {}
+        }
+    }
+
+    fn typed_texts(&self, cx: &mut App) -> TypedTexts {
+        crate::shared::unsaved_notes(cx).typed_texts(|texts| {
             if let Some(reader) = &self.reader {
                 reader.read(cx).add_typed_note(texts, cx);
             }
             self.add_typed_notes(texts, cx);
             self.add_typed_reviews(texts, cx)
-        });
+        })
+    }
+
+    /// The app can go on after a check that let the quit pass: the system refuses a restart, or
+    /// another app stops the end of the session. Each frame calls it, because any change of a field
+    /// draws one.
+    pub(super) fn take_back_old_texts(&mut self, cx: &mut Context<Self>) {
+        let unsaved = crate::shared::unsaved_notes(cx);
+        if self.quit_check.late.is_some() || !unsaved.has_writes_of_check() {
+            return;
+        }
+        let Some(old) = unsaved.old_writes(self.typed_texts(cx).waiting()) else {
+            return;
+        };
+        // A place that refuses is not asked again until a text changes.
+        if self.quit_check.tried.as_ref() != Some(&old) {
+            self.quit_check.tried = Some(old.clone());
+            background::send(&self.backend, cx, move |backend| {
+                unsaved.take_back(backend, &old)
+            });
+        }
+    }
+
+    fn lost_found(
+        &mut self,
+        lost: Vec<WaitingNote>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> QuitStep {
         let step = self.state.ask_about_lost(lost);
         if step == QuitStep::Ask {
             self.show_quit_alert(window, cx);
@@ -270,11 +362,21 @@ impl LibraryWindow {
     }
 
     fn quit_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.cancel_quit(window, cx);
+        self.close_quit_alert(window, cx);
         self.end_app(cx);
     }
 
     fn cancel_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_quit_alert(window, cx);
+        let unsaved = crate::shared::unsaved_notes(cx);
+        if let Some(old) = unsaved.old_writes(Vec::new()) {
+            background::send(&self.backend, cx, move |backend| {
+                unsaved.take_back(backend, &old)
+            });
+        }
+    }
+
+    fn close_quit_alert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.cancel_quit();
         window.focus(&self.focus.main);
         cx.notify();
