@@ -67,7 +67,7 @@ use crate::assets::{Icon, icon};
 use crate::background;
 use crate::fit::fit_text;
 use crate::input::{InputEvent, TextInput};
-use crate::shared::{Change, publish};
+use crate::shared::Change;
 use crate::theme::{self, Theme};
 use crate::ui::{self, Kind, Size, TextStyled};
 use canvas::{GpuiMeasure, PageCanvas, PageColors};
@@ -631,25 +631,14 @@ impl ReaderView {
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
         closed: impl FnOnce(T) -> Option<Change> + 'static,
     ) {
-        let backend = self.backend.clone();
-        cx.spawn(async move |this, cx| {
-            let reply = cx
-                .background_executor()
-                .spawn(async move { work(backend.as_ref()) })
-                .await;
-            let mut reply = Some(reply);
-            let _ = this.update(cx, |view, cx| {
-                if !view.model.pages.closed
-                    && let Some(reply) = reply.take()
-                {
-                    done(view, reply, cx);
-                }
-            });
-            if let Some(change) = reply.and_then(closed) {
-                let _ = cx.update(|cx| publish(change, cx));
-            }
-        })
-        .detach();
+        background::run_past_close(
+            &self.backend,
+            cx,
+            work,
+            |view| !view.model.pages.closed,
+            done,
+            closed,
+        );
     }
 
     pub fn bars_room(&self) -> (f32, f32) {
