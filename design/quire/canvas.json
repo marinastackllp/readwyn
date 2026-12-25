@@ -4604,6 +4604,16 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "library"
+  },
+  "EditDetailsNoCover.dc.html": {
+   "x": 10880,
+   "y": 0,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · a book without a cover",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
   }
  },
  "order": [
@@ -4964,7 +4974,8 @@
   "ImportDeviceDone.dc.html",
   "ImportDeviceStopped.dc.html",
   "WelcomeImportStopped.dc.html",
-  "LibraryOfflineList.dc.html"
+  "LibraryOfflineList.dc.html",
+  "EditDetailsNoCover.dc.html"
  ],
  "notes": {
   "foundations": {

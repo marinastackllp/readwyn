@@ -251,7 +251,7 @@ fn each_new_spine_sends_its_source_and_remove_spine_sends_none() {
         assert!(!form.changed(&Field::Spine));
         assert_eq!(form.edit().unwrap().spine, None);
     }
-    let mut detail = middlemarch();
+    let mut detail = with_a_cover();
     detail.spine = Some(ryn_api::SpineInfo {
         thumb_path: "/spines/1.jpg".into(),
         origin: SpineOrigin::BookFile,
@@ -273,7 +273,7 @@ fn each_new_spine_sends_its_source_and_remove_spine_sends_none() {
 
 #[test]
 fn without_a_stored_spine_remove_spine_undoes_a_new_spine() {
-    let mut form = form();
+    let mut form = EditForm::new(library(), &with_a_cover(), "", None);
     assert_eq!(form.spine_origin(), "Made from the cover");
     assert!(!form.has_spine());
     form.set_spine(Some(NewSpine {
@@ -285,6 +285,37 @@ fn without_a_stored_spine_remove_spine_undoes_a_new_spine() {
     form.set_spine(None);
     assert!(!form.changed(&Field::Spine));
     assert_eq!(form.edit().unwrap().spine, None);
+}
+
+fn with_a_cover() -> BookDetail {
+    let mut detail = middlemarch();
+    detail.row.thumb_path = Some("/thumbs/m.jpg".into());
+    detail
+}
+
+#[test]
+fn the_spine_is_made_from_the_cover_only_while_the_form_has_a_cover() {
+    let mut detail = middlemarch();
+    detail.row.cover_path = None;
+    let mut form = EditForm::new(library(), &detail, "", None);
+    assert_eq!(form.spine_origin(), "No spine image");
+    let cover = CoverImage {
+        bytes: vec![9],
+        extension: "jpg".into(),
+        width: 600,
+        height: 900,
+        origin: ryn_api::CoverOrigin::Chosen,
+        replaces: None,
+    };
+    form.set_cover(Some(cover), None);
+    assert_eq!(form.spine_origin(), "Made from the cover");
+
+    let mut form = EditForm::new(library(), &with_a_cover(), "", None);
+    assert_eq!(form.spine_origin(), "Made from the cover");
+    form.set_cover(None, None);
+    assert_eq!(form.spine_origin(), "No spine image");
+    form.undo(&Field::Cover);
+    assert_eq!(form.spine_origin(), "Made from the cover");
 }
 
 #[test]

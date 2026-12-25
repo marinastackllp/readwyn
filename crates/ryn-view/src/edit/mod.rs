@@ -903,7 +903,15 @@ impl EditForm {
         match origin {
             Some(SpineOrigin::Chosen) => text!("edit-spine-chosen"),
             Some(SpineOrigin::BookFile) => text!("edit-spine-book-file"),
-            None => text!("edit-spine-from-cover"),
+            None if self.has_cover() => text!("edit-spine-from-cover"),
+            None => text!("edit-no-spine"),
+        }
+    }
+
+    fn has_cover(&self) -> bool {
+        match &self.cover {
+            Some(cover) => cover.is_some(),
+            None => self.cover_path.is_some(),
         }
     }
 
