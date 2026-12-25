@@ -150,6 +150,8 @@ pub struct ReaderMarks {
     pub both_texts: Option<String>,
     /// The text that waits for its store, or whose store failed, as the editor opened.
     pub kept_text: Option<String>,
+    /// The late check of a quit has the typed text of the editor.
+    pub in_check: bool,
     pub lookup: Option<LookupPopover>,
     pub speeches_asked: Asks,
     pub bookmark_busy: bool,
@@ -295,6 +297,7 @@ impl ReaderModel {
                 unsaved: super::unsaved::UnsavedNotes::default(),
                 both_texts: None,
                 kept_text: None,
+                in_check: false,
                 lookup: None,
                 speeches_asked: Asks::default(),
                 bookmark_busy: false,

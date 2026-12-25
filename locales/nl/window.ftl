@@ -82,6 +82,26 @@ window-quit-imports-text = Elke import stopt na het huidige boek. De boeken die 
 window-quit-importing-keep = Ga door met importeren
 window-quit-importing-quit = Stop en sluit af
 window-quit-stopping-import = De import wordt gestopt…
+window-quit-lost-notes-title = { $count ->
+    [one] Je notitie is niet bewaard.
+   *[other] Je notities zijn niet bewaard.
+}
+window-quit-lost-notes-text = { $count ->
+    [one] { -brand-name } kan deze niet in de bibliotheek en ook niet op deze computer bewaren. Als je nu afsluit, gaat de notitie verloren.
+   *[other] { -brand-name } kan ze niet in de bibliotheek en ook niet op deze computer bewaren. Als je nu afsluit, gaan de notities verloren.
+}
+window-quit-lost-reviews-title = { $count ->
+    [one] Je recensie is niet bewaard.
+   *[other] Je recensies zijn niet bewaard.
+}
+window-quit-lost-reviews-text = { $count ->
+    [one] { -brand-name } kan deze niet in de bibliotheek en ook niet op deze computer bewaren. Als je nu afsluit, gaat de recensie verloren.
+   *[other] { -brand-name } kan ze niet in de bibliotheek en ook niet op deze computer bewaren. Als je nu afsluit, gaan de recensies verloren.
+}
+window-quit-lost-both-title = Je notities en recensies zijn niet bewaard.
+window-quit-lost-both-text = { -brand-name } kan ze niet in de bibliotheek en ook niet op deze computer bewaren. Als je nu afsluit, gaan de notities en recensies verloren.
+window-quit-lost-quit = Sluit toch af
+window-quit-lost-cancel = Annuleer
 window-waiting-to-send = Wachten om te sturen
 
 window-guest-private = Privé lezen

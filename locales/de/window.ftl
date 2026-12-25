@@ -82,6 +82,26 @@ window-quit-imports-text = Jeder Import stoppt nach seinem aktuellen Buch. Die a
 window-quit-importing-keep = Weiter importieren
 window-quit-importing-quit = Stoppen und beenden
 window-quit-stopping-import = Import wird gestoppt …
+window-quit-lost-notes-title = { $count ->
+    [one] Deine Notiz ist nicht gespeichert.
+   *[other] Deine Notizen sind nicht gespeichert.
+}
+window-quit-lost-notes-text = { $count ->
+    [one] { -brand-name } kann sie weder in der Bibliothek noch auf diesem Computer speichern. Wenn du die App jetzt beendest, geht die Notiz verloren.
+   *[other] { -brand-name } kann sie weder in der Bibliothek noch auf diesem Computer speichern. Wenn du die App jetzt beendest, gehen die Notizen verloren.
+}
+window-quit-lost-reviews-title = { $count ->
+    [one] Deine Rezension ist nicht gespeichert.
+   *[other] Deine Rezensionen sind nicht gespeichert.
+}
+window-quit-lost-reviews-text = { $count ->
+    [one] { -brand-name } kann sie weder in der Bibliothek noch auf diesem Computer speichern. Wenn du die App jetzt beendest, geht die Rezension verloren.
+   *[other] { -brand-name } kann sie weder in der Bibliothek noch auf diesem Computer speichern. Wenn du die App jetzt beendest, gehen die Rezensionen verloren.
+}
+window-quit-lost-both-title = Deine Notizen und Rezensionen sind nicht gespeichert.
+window-quit-lost-both-text = { -brand-name } kann sie weder in der Bibliothek noch auf diesem Computer speichern. Wenn du die App jetzt beendest, gehen die Notizen und Rezensionen verloren.
+window-quit-lost-quit = Trotzdem beenden
+window-quit-lost-cancel = Abbrechen
 window-waiting-to-send = Senden ausstehend
 
 window-guest-private = Privates Lesen

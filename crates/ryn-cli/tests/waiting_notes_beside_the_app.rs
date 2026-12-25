@@ -94,10 +94,11 @@ fn a_command_stores_no_waiting_note_below_a_page_of_the_app() {
             highlight: Some(mac.highlight.clone()),
             text: Some("Read this again".into()),
             replaces: vec![None],
+            joined: Vec::new(),
         }];
         let app = mac.client();
         app.waiting_notes_come_first().unwrap();
-        app.keep_waiting_notes(&waiting).unwrap();
+        app.keep_waiting_notes(&waiting, &[]).unwrap();
         assert_eq!(mac.page_of_a_start_that_stores_nothing(&app), None);
 
         let id = mac.book.0.to_string();

@@ -75,6 +75,22 @@ window-quit-imports-text = 各インポートは、処理中の本を取り込�
 window-quit-importing-keep = インポートを続ける
 window-quit-importing-quit = 停止して終了
 window-quit-stopping-import = インポートを停止中…
+window-quit-lost-notes-title = { $count ->
+   *[other] メモは保存されていません。
+}
+window-quit-lost-notes-text = { $count ->
+   *[other] { -brand-name }は、ライブラリにもこのコンピューターにも保存できません。今終了すると、メモは失われます。
+}
+window-quit-lost-reviews-title = { $count ->
+   *[other] レビューは保存されていません。
+}
+window-quit-lost-reviews-text = { $count ->
+   *[other] { -brand-name }は、ライブラリにもこのコンピューターにも保存できません。今終了すると、レビューは失われます。
+}
+window-quit-lost-both-title = メモとレビューは保存されていません。
+window-quit-lost-both-text = { -brand-name }は、ライブラリにもこのコンピューターにも保存できません。今終了すると、メモとレビューは失われます。
+window-quit-lost-quit = それでも終了
+window-quit-lost-cancel = キャンセル
 window-waiting-to-send = 送信待ち
 
 window-guest-private = プライベート読⁠書

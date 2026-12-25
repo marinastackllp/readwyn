@@ -284,8 +284,13 @@ pub struct Fake {
     pub saves_fail: Arc<Mutex<bool>>,
     pub lists_fail: Arc<Mutex<bool>>,
     pub update_fails: Arc<Mutex<bool>>,
+    pub review_fails: Arc<Mutex<bool>>,
+    /// The library refuses a note with this text.
+    pub refused_note: Arc<Mutex<Option<String>>>,
     pub waiting_notes: Shared<WaitingNote>,
     pub waiting_notes_fail: Arc<Mutex<bool>>,
+    /// The note that another computer writes after the library took the texts of a quit.
+    pub other_note: Arc<Mutex<Option<String>>>,
     pub waiting_notes_come_first: Arc<Mutex<bool>>,
     pub bookmarks_and_words_fail: Arc<Mutex<bool>>,
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
@@ -467,8 +472,11 @@ impl Fake {
             saves_fail: Arc::default(),
             lists_fail: Arc::default(),
             update_fails: Arc::default(),
+            review_fails: Arc::default(),
+            refused_note: Arc::default(),
             waiting_notes: Shared::default(),
             waiting_notes_fail: Arc::default(),
+            other_note: Arc::default(),
             waiting_notes_come_first: Arc::default(),
             bookmarks_and_words_fail: Arc::default(),
             stats: None,
@@ -1105,7 +1113,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn set_review(&self, _: &LibraryId, book: BookId, review: Option<String>) -> ApiResult<()> {
-        if *self.update_fails.lock().unwrap() {
+        if *self.update_fails.lock().unwrap() || *self.review_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
         let mut details = self.details.lock().unwrap();
@@ -1497,7 +1505,9 @@ impl ryn_api::PartialBackend for Fake {
         if !self.stored_highlights {
             return unsupported();
         }
-        if *self.update_fails.lock().unwrap() {
+        let refused = self.refused_note.lock().unwrap().clone();
+        let note = change.note.clone().flatten().unwrap_or_default();
+        if *self.update_fails.lock().unwrap() || refused.is_some_and(|text| note.contains(&text)) {
             return Err(ApiError::other("The other computer is offline."));
         }
         let mut details = self.details.lock().unwrap();
@@ -1513,18 +1523,34 @@ impl ryn_api::PartialBackend for Fake {
         }
         Ok(())
     }
-    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
-        if *self.waiting_notes_fail.lock().unwrap() {
+    fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
+        let mut waiting = self.waiting_notes.lock().unwrap();
+        let mut now = waiting.clone();
+        for old in old {
+            if let Some(at) = now.iter().rposition(|note| note.has_text_of(old)) {
+                now.remove(at);
+            }
+        }
+        now.extend_from_slice(notes);
+        // A full disk can still remove the file.
+        if now != *waiting && !now.is_empty() && *self.waiting_notes_fail.lock().unwrap() {
             return Err(ApiError::other("The disk is full."));
         }
-        self.waiting_notes.lock().unwrap().extend_from_slice(notes);
+        *waiting = now;
         Ok(())
     }
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        let left = store_waiting(self, notes);
+        let left = PartialBackend::store_notes_in_libraries(self, notes);
         let mut waiting = self.waiting_notes.lock().unwrap();
         waiting.retain(|note| !notes.contains(note) || left.contains(note));
         left.into_iter().filter(|n| !waiting.contains(n)).collect()
+    }
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        let left = store_waiting(self, notes);
+        if let Some(note) = self.other_note.lock().unwrap().take() {
+            self.details.lock().unwrap()[0].annotations[0].note = Some(note);
+        }
+        left
     }
     fn waiting_notes_come_first(&self) -> ApiResult<()> {
         *self.waiting_notes_come_first.lock().unwrap() = true;

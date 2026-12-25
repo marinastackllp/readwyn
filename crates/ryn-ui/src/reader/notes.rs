@@ -1,8 +1,9 @@
+use ryn_api::WaitingNote;
 use ryn_view::book::{NoteEdit, UndoDelete};
 use ryn_view::reader::highlights::{self, ColorPicked, NewHighlightApplied};
 use ryn_view::reader::selection::{MenuAction, menu_action};
 use ryn_view::reader::source::{DeletedHighlight, Notice, UndoHighlight};
-use ryn_view::reader::unsaved::NoteStore;
+use ryn_view::reader::unsaved::{NoteStore, Page, UnsavedNotes};
 
 use super::*;
 
@@ -228,6 +229,31 @@ impl ReaderView {
         self.shown_pages()
             .iter()
             .any(|shown| shown.chapter == chapter && highlights::range_on(&range, &shown.page))
+    }
+
+    pub(crate) fn add_typed_note(&self, texts: &UnsavedNotes, cx: &App) {
+        self.model.add_typed_note(&self.note_text(cx), texts);
+    }
+
+    pub(crate) fn begin_check(&mut self, cx: &App) {
+        let typed = self.note_text(cx);
+        self.model.begin_check(&typed);
+    }
+
+    pub(crate) fn note_in_library(
+        &mut self,
+        page: Page,
+        note: &WaitingNote,
+        cx: &mut Context<Self>,
+    ) {
+        let typed = self.note_text(cx);
+        if let Some(id) = &note.highlight
+            && self.model.note_in_library(page, note, &typed)
+        {
+            self.model.say(text!("reader-note-saved"));
+            self.highlights_changed(self.chapter_of(id), cx);
+            cx.notify();
+        }
     }
 
     /// The store comes from `UnsavedNotes::store_at_end`.

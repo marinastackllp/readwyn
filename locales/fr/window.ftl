@@ -89,6 +89,30 @@ window-quit-imports-text = Chaque importation s’arrête après son livre en co
 window-quit-importing-keep = Continuer l’importation
 window-quit-importing-quit = Arrêter et quitter
 window-quit-stopping-import = Arrêt de l’importation…
+window-quit-lost-notes-title = { $count ->
+    [one] Votre note n’est pas enregistrée.
+    [many] Vos notes ne sont pas enregistrées.
+   *[other] Vos notes ne sont pas enregistrées.
+}
+window-quit-lost-notes-text = { $count ->
+    [one] { -brand-name } ne peut l’enregistrer ni dans la bibliothèque ni sur cet ordinateur. Si vous quittez maintenant, la note sera perdue.
+    [many] { -brand-name } ne peut les enregistrer ni dans la bibliothèque ni sur cet ordinateur. Si vous quittez maintenant, les notes seront perdues.
+   *[other] { -brand-name } ne peut les enregistrer ni dans la bibliothèque ni sur cet ordinateur. Si vous quittez maintenant, les notes seront perdues.
+}
+window-quit-lost-reviews-title = { $count ->
+    [one] Votre avis n’est pas enregistré.
+    [many] Vos avis ne sont pas enregistrés.
+   *[other] Vos avis ne sont pas enregistrés.
+}
+window-quit-lost-reviews-text = { $count ->
+    [one] { -brand-name } ne peut l’enregistrer ni dans la bibliothèque ni sur cet ordinateur. Si vous quittez maintenant, l’avis sera perdu.
+    [many] { -brand-name } ne peut les enregistrer ni dans la bibliothèque ni sur cet ordinateur. Si vous quittez maintenant, les avis seront perdus.
+   *[other] { -brand-name } ne peut les enregistrer ni dans la bibliothèque ni sur cet ordinateur. Si vous quittez maintenant, les avis seront perdus.
+}
+window-quit-lost-both-title = Vos notes et vos avis ne sont pas enregistrés.
+window-quit-lost-both-text = { -brand-name } ne peut les enregistrer ni dans la bibliothèque ni sur cet ordinateur. Si vous quittez maintenant, les notes et les avis seront perdus.
+window-quit-lost-quit = Quitter quand même
+window-quit-lost-cancel = Annuler
 window-waiting-to-send = En attente d’envoi
 
 window-guest-private = Lecture privée

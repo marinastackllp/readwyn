@@ -14,44 +14,50 @@ use ryn_view::state::BookTab;
 const TYPED: &str = "Read this again";
 const WAIT: Duration = Duration::from_secs(30);
 
-struct Computer {
+pub struct Computer {
     details: Arc<Mutex<Vec<BookDetail>>>,
     fails: Arc<Mutex<bool>>,
     waiting: common::Shared<WaitingNote>,
+    pub disk_is_full: Arc<Mutex<bool>>,
+    pub refused_note: Arc<Mutex<Option<String>>>,
 }
 
 impl Computer {
-    fn start(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext, Computer) {
+    pub fn start(
+        cx: &mut TestAppContext,
+    ) -> (Entity<LibraryWindow>, &mut VisualTestContext, Computer) {
         let yellow = anchored("left", 5, 19, HighlightColor::Yellow);
         let backend = annotated_middlemarch(vec![yellow]);
         let computer = Computer {
             details: backend.details.clone(),
             fails: backend.update_fails.clone(),
             waiting: backend.waiting_notes.clone(),
+            disk_is_full: backend.waiting_notes_fail.clone(),
+            refused_note: backend.refused_note.clone(),
         };
         let (view, vcx) = open_highlighted(cx, backend);
         (view, vcx, computer)
     }
 
-    fn fail(&self, fails: bool) {
+    pub fn fail(&self, fails: bool) {
         *self.fails.lock().unwrap() = fails;
     }
 
-    fn note(&self) -> Option<String> {
+    pub fn note(&self) -> Option<String> {
         self.details.lock().unwrap()[0].annotations[0].note.clone()
     }
 
-    fn set_note(&self, note: &str) {
+    pub fn set_note(&self, note: &str) {
         self.details.lock().unwrap()[0].annotations[0].note = Some(note.to_owned());
     }
 
-    fn waiting(&self) -> Vec<Option<String>> {
+    pub fn waiting(&self) -> Vec<Option<String>> {
         let waiting = self.waiting.lock().unwrap();
         waiting.iter().map(|note| note.text.clone()).collect()
     }
 }
 
-fn type_note(
+pub fn type_note(
     computer: &Computer,
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -264,7 +270,7 @@ impl PartialBackend for SlowLibrary {
         Ok(())
     }
 
-    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
+    fn keep_waiting_notes(&self, notes: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
         self.disk.lock().unwrap().extend_from_slice(notes);
         Ok(())
     }

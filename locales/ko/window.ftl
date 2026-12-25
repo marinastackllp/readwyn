@@ -75,6 +75,22 @@ window-quit-imports-text = 각 가져오기는 현재 책을 마친 후 중단�
 window-quit-importing-keep = 계속 가져오기
 window-quit-importing-quit = 중단 후 종료
 window-quit-stopping-import = 가져오기를 중단하는 중…
+window-quit-lost-notes-title = { $count ->
+   *[other] 메모가 저장되지 않았습니다.
+}
+window-quit-lost-notes-text = { $count ->
+   *[other] { -brand-name }이 메모를 서재에도 이 컴퓨터에도 저장할 수 없습니다. 지금 종료하면 메모가 사라집니다.
+}
+window-quit-lost-reviews-title = { $count ->
+   *[other] 리뷰가 저장되지 않았습니다.
+}
+window-quit-lost-reviews-text = { $count ->
+   *[other] { -brand-name }이 리뷰를 서재에도 이 컴퓨터에도 저장할 수 없습니다. 지금 종료하면 리뷰가 사라집니다.
+}
+window-quit-lost-both-title = 메모와 리뷰가 저장되지 않았습니다.
+window-quit-lost-both-text = { -brand-name }이 메모와 리뷰를 서재에도 이 컴퓨터에도 저장할 수 없습니다. 지금 종료하면 메모와 리뷰가 사라집니다.
+window-quit-lost-quit = 그래도 종료
+window-quit-lost-cancel = 취소
 window-waiting-to-send = 보내기 대기 중
 
 window-guest-private = 비공개 읽기

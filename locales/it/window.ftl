@@ -89,6 +89,30 @@ window-quit-imports-text = Ogni importazione si interrompe dopo il suo libro att
 window-quit-importing-keep = Continua a importare
 window-quit-importing-quit = Interrompi ed esci
 window-quit-stopping-import = Interruzione dell’importazione…
+window-quit-lost-notes-title = { $count ->
+    [one] La tua nota non è salvata.
+    [many] Le tue note non sono salvate.
+   *[other] Le tue note non sono salvate.
+}
+window-quit-lost-notes-text = { $count ->
+    [one] { -brand-name } non può salvarla né nella biblioteca né su questo computer. Se esci adesso, la nota andrà persa.
+    [many] { -brand-name } non può salvarle né nella biblioteca né su questo computer. Se esci adesso, le note andranno perse.
+   *[other] { -brand-name } non può salvarle né nella biblioteca né su questo computer. Se esci adesso, le note andranno perse.
+}
+window-quit-lost-reviews-title = { $count ->
+    [one] La tua recensione non è salvata.
+    [many] Le tue recensioni non sono salvate.
+   *[other] Le tue recensioni non sono salvate.
+}
+window-quit-lost-reviews-text = { $count ->
+    [one] { -brand-name } non può salvarla né nella biblioteca né su questo computer. Se esci adesso, la recensione andrà persa.
+    [many] { -brand-name } non può salvarle né nella biblioteca né su questo computer. Se esci adesso, le recensioni andranno perse.
+   *[other] { -brand-name } non può salvarle né nella biblioteca né su questo computer. Se esci adesso, le recensioni andranno perse.
+}
+window-quit-lost-both-title = Le tue note e recensioni non sono salvate.
+window-quit-lost-both-text = { -brand-name } non può salvarle né nella biblioteca né su questo computer. Se esci adesso, le note e le recensioni andranno perse.
+window-quit-lost-quit = Esci comunque
+window-quit-lost-cancel = Annulla
 window-waiting-to-send = In attesa di invio
 
 window-guest-private = Lettura privata

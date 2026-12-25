@@ -128,6 +128,7 @@ pub struct LibraryWindow {
     pub(crate) inputs: WindowInputs,
     pub(crate) focus: WindowFocus,
     pub(crate) watches: WindowWatches,
+    pub(crate) quit_check: quit::QuitCheck,
     pub desk: LibraryDesk,
     pub(crate) lists: WindowLists,
     pub(crate) session: WindowSession,
@@ -294,6 +295,7 @@ impl LibraryWindow {
                 replace_found: cx.focus_handle(),
                 quit_alert: cx.focus_handle(),
             },
+            quit_check: quit::QuitCheck::default(),
             watches: WindowWatches {
                 _subscriptions: subscriptions,
                 _device_watch: Task::ready(()),
@@ -572,6 +574,7 @@ impl LibraryWindow {
 
 impl Render for LibraryWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.keep_disk_as_typed(cx);
         let drawn = self.book.said_drawn.take();
         let frame = self.render_frame(window, cx);
         // A screen reader says a live node again each time it enters the tree.

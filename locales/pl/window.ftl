@@ -96,6 +96,34 @@ window-quit-imports-text = Każdy import zatrzyma się po swojej bieżącej ksi�
 window-quit-importing-keep = Kontynuuj import
 window-quit-importing-quit = Zatrzymaj i zakończ
 window-quit-stopping-import = Zatrzymywanie importu…
+window-quit-lost-notes-title = { $count ->
+    [one] Twoja notatka nie jest zapisana.
+    [few] Twoje notatki nie są zapisane.
+    [many] Twoje notatki nie są zapisane.
+   *[other] Twoje notatki nie są zapisane.
+}
+window-quit-lost-notes-text = { $count ->
+    [one] { -brand-name } nie może zapisać jej ani w bibliotece, ani na tym komputerze. Jeśli teraz zakończysz, notatka zostanie utracona.
+    [few] { -brand-name } nie może zapisać ich ani w bibliotece, ani na tym komputerze. Jeśli teraz zakończysz, notatki zostaną utracone.
+    [many] { -brand-name } nie może zapisać ich ani w bibliotece, ani na tym komputerze. Jeśli teraz zakończysz, notatki zostaną utracone.
+   *[other] { -brand-name } nie może zapisać ich ani w bibliotece, ani na tym komputerze. Jeśli teraz zakończysz, notatki zostaną utracone.
+}
+window-quit-lost-reviews-title = { $count ->
+    [one] Twoja recenzja nie jest zapisana.
+    [few] Twoje recenzje nie są zapisane.
+    [many] Twoje recenzje nie są zapisane.
+   *[other] Twoje recenzje nie są zapisane.
+}
+window-quit-lost-reviews-text = { $count ->
+    [one] { -brand-name } nie może zapisać jej ani w bibliotece, ani na tym komputerze. Jeśli teraz zakończysz, recenzja zostanie utracona.
+    [few] { -brand-name } nie może zapisać ich ani w bibliotece, ani na tym komputerze. Jeśli teraz zakończysz, recenzje zostaną utracone.
+    [many] { -brand-name } nie może zapisać ich ani w bibliotece, ani na tym komputerze. Jeśli teraz zakończysz, recenzje zostaną utracone.
+   *[other] { -brand-name } nie może zapisać ich ani w bibliotece, ani na tym komputerze. Jeśli teraz zakończysz, recenzje zostaną utracone.
+}
+window-quit-lost-both-title = Twoje notatki i recenzje nie są zapisane.
+window-quit-lost-both-text = { -brand-name } nie może zapisać ich ani w bibliotece, ani na tym komputerze. Jeśli teraz zakończysz, notatki i recenzje zostaną utracone.
+window-quit-lost-quit = Zakończ mimo to
+window-quit-lost-cancel = Anuluj
 window-waiting-to-send = Oczekiwanie na wysłanie
 
 window-guest-private = Prywatne czytanie

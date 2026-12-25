@@ -10,6 +10,7 @@ fn note(text: Option<&str>, replaces: &[Option<&str>]) -> WaitingNote {
             .iter()
             .map(|note| note.map(str::to_owned))
             .collect(),
+        joined: Vec::new(),
     }
 }
 
@@ -48,6 +49,40 @@ fn a_waiting_text_is_in_the_note_one_time() {
     let shorter = note(Some("one"), &[Some("one\n\ntwo")]);
     let cut = HighlightChange::note(Some("one".into()));
     assert_eq!(shorter.change_of(Some("one\n\ntwo")), Some(cut));
+}
+
+/// `left` is the note that the app left, and `new` the one that the text makes of it.
+fn joined(text: Option<&str>, left: &str, new: Option<&str>) -> WaitingNote {
+    let mut typed = note(text, &[Some("old")]);
+    typed.joined = vec![
+        ("another state".into(), None),
+        (left.into(), new.map(str::to_owned)),
+    ];
+    typed
+}
+
+#[test]
+fn a_text_takes_the_place_of_its_draft_in_a_note_with_other_texts() {
+    let cases = [
+        ("newer\n\ndraft", "newer\n\ntyped"),
+        ("draft\n\nnewer", "typed\n\nnewer"),
+        ("one\n\n\ndraft\n\n\ntwo", "one\n\n\ntyped\n\n\ntwo"),
+        ("one\n\ndraft\n\n two", "one\n\ntyped\n\n two"),
+        ("newer\n\nfirst draft", "newer\n\ntyped"),
+        ("newer draft", "newer draft\n\ntyped"),
+    ];
+    for (left, new) in cases {
+        let mut typed = joined(Some("typed"), left, Some(new));
+        let wanted = HighlightChange::note(Some(new.into()));
+        assert_eq!(typed.change_of(Some(left)), Some(wanted), "{left:?}");
+        for later in [format!("{left}\n\nlater"), format!("later\n\n{left}")] {
+            let both = HighlightChange::note(Some(format!("{later}\n\ntyped")));
+            assert_eq!(typed.change_of(Some(&later)), Some(both), "{later:?}");
+        }
+        typed.keep_later_save(Some(left));
+        let both = HighlightChange::note(Some(format!("{left}\n\ntyped")));
+        assert_eq!(typed.change_of(Some(left)), Some(both), "a later save");
+    }
 }
 
 #[test]
@@ -96,4 +131,64 @@ fn a_waiting_review_replaces_only_a_review_that_the_user_replaced() {
     assert_eq!(typed.review_step(Some("old")), ReviewStep::KeepBoth);
     typed.keep_later_save(Some("  "));
     assert_eq!(typed.review_step(None), ReviewStep::KeepBoth);
+}
+
+#[test]
+fn a_shorter_text_and_a_removal_take_the_place_of_the_draft_in_a_note_with_other_texts() {
+    const NOTE: &str = "newer\n\none\n\ntwo";
+    let cases = [
+        (Some("one"), NOTE, Some("newer\n\none")),
+        (
+            Some("one"),
+            "one\n\nnewer\n\none\n\ntwo",
+            Some("one\n\nnewer"),
+        ),
+        (Some("newer"), NOTE, Some("newer")),
+        (Some("newer\n\none"), NOTE, Some("newer\n\none")),
+        (None, NOTE, Some("newer")),
+        (None, "one\n\ntwo", None),
+    ];
+    for (text, left, new) in cases {
+        let typed = joined(text, left, new);
+        let wanted = HighlightChange::note(new.map(str::to_owned));
+        let change = typed.change_of(Some(left));
+        assert_eq!(change, Some(wanted), "{text:?}, {left:?}");
+    }
+    let same = joined(None, NOTE, Some(NOTE));
+    assert_eq!(same.change_of(Some(NOTE)), None);
+}
+
+#[test]
+fn a_shorter_text_and_a_removal_take_out_no_text_of_another_page_or_computer() {
+    for later in [
+        "newest\n\none\n\ntwo",
+        "one\n\ntwo\n\nnewer",
+        "one\n\ntwo",
+        "newer\n\none\n\ntwo\n",
+    ] {
+        for text in [Some("one"), None] {
+            let typed = joined(text, "newer\n\none\n\ntwo", Some("newer"));
+            assert_eq!(typed.change_of(Some(later)), None, "{text:?}, {later:?}");
+        }
+    }
+}
+
+#[test]
+fn joined_notes_have_each_text_one_time() {
+    let cases = [
+        (None, None, None),
+        (Some("one"), None, Some("one")),
+        (None, Some("one"), Some("one")),
+        (Some("one"), Some("two"), Some("one\n\ntwo")),
+        (Some("one\n\ntwo"), Some("two"), Some("one\n\ntwo")),
+        (Some("two"), Some("one\n\ntwo"), Some("one\n\ntwo")),
+        (Some("one two"), Some("two"), Some("one two\n\ntwo")),
+    ];
+    for (note, text, wanted) in cases {
+        assert_eq!(
+            join_notes(note, text).as_deref(),
+            wanted,
+            "{note:?}, {text:?}"
+        );
+    }
 }

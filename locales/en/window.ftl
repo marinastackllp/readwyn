@@ -147,6 +147,30 @@ window-quit-importing-keep = Keep importing
 window-quit-importing-quit = Stop and Quit
 # The busy line while the app waits for the import to stop before it quits.
 window-quit-stopping-import = Stopping the import…
+# The alert of a quit, or of the close of the last window, if neither the library nor the disk of
+# this computer takes a text that the user typed (QuitNoteNotSaved.dc.html). `$count` counts the
+# notes or the reviews.
+window-quit-lost-notes-title = { $count ->
+    [one] Your note is not saved.
+   *[other] Your notes are not saved.
+}
+window-quit-lost-notes-text = { $count ->
+    [one] { -brand-name } can’t save it in the library or on this computer. If you quit now, the note is lost.
+   *[other] { -brand-name } can’t save them in the library or on this computer. If you quit now, the notes are lost.
+}
+window-quit-lost-reviews-title = { $count ->
+    [one] Your review is not saved.
+   *[other] Your reviews are not saved.
+}
+window-quit-lost-reviews-text = { $count ->
+    [one] { -brand-name } can’t save it in the library or on this computer. If you quit now, the review is lost.
+   *[other] { -brand-name } can’t save them in the library or on this computer. If you quit now, the reviews are lost.
+}
+# The same alert for at least one note and at least one review together.
+window-quit-lost-both-title = Your notes and reviews are not saved.
+window-quit-lost-both-text = { -brand-name } can’t save them in the library or on this computer. If you quit now, the notes and reviews are lost.
+window-quit-lost-quit = Quit Anyway
+window-quit-lost-cancel = Cancel
 window-waiting-to-send = Waiting to send
 
 ### The card of a guest (crates/ryn-ui/src/window/sidebar.rs, the board

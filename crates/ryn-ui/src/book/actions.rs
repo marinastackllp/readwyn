@@ -25,6 +25,8 @@ pub(crate) struct NoteEditor {
     /// something. `None`: the editor opened with a typed text that was not stored.
     pub(crate) opened: Option<OpenedNote>,
     pub(crate) saved: bool,
+    /// The late check of a quit has the typed text.
+    pub(crate) in_check: bool,
 }
 
 pub(crate) struct OpenedNote {
@@ -325,6 +327,7 @@ impl LibraryWindow {
             input,
             opened: None,
             saved: false,
+            in_check: false,
         }))
     }
 
@@ -387,21 +390,27 @@ impl LibraryWindow {
             cx,
             move |backend| store.run(backend),
             move |view, (), window, cx| {
-                if let Some(item) = view
-                    .state
-                    .book
-                    .dialog_index_of(&id)
-                    .and_then(|index| view.annotations.as_mut()?.items.get_mut(index))
-                    && let Some(editor) = &item.editing
-                    && editor.input.read(cx).text() == text
-                {
-                    item.editing = None;
-                    window.focus(&item.row);
+                if let Some((_, row)) = view.close_stored_editor(&id, &text, cx) {
+                    window.focus(&row);
                 }
                 view.say_in_highlights(said.to_owned(), cx);
                 view.reload_annotations(cx)
             },
         );
+    }
+
+    /// Gives the closed editor and its row. An editor with a newer text stays open.
+    pub(crate) fn close_stored_editor(
+        &mut self,
+        id: &str,
+        text: &str,
+        cx: &App,
+    ) -> Option<(NoteEditor, FocusHandle)> {
+        let index = self.state.book.dialog_index_of(id)?;
+        let item = self.annotations.as_mut()?.items.get_mut(index)?;
+        let is_stored = |editor: &mut NoteEditor| editor.input.read(cx).text() == text;
+        let editor = item.editing.take_if(is_stored)?;
+        Some((editor, item.row.clone()))
     }
 
     pub fn delete_annotation(&mut self, index: usize, cx: &mut Context<Self>) {

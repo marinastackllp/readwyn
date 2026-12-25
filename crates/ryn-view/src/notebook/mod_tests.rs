@@ -1,7 +1,7 @@
 use super::*;
 use ryn_api::{AnnotationKind, PageNumber};
 
-pub(super) fn highlight(id: &str, color: HighlightColor) -> Annotation {
+pub(crate) fn highlight(id: &str, color: HighlightColor) -> Annotation {
     Annotation {
         id: id.into(),
         source: "kobo".into(),

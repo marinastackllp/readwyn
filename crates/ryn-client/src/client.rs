@@ -2564,12 +2564,17 @@ impl NotebookCalls for Client {
         Ok(self.my_words(book)?.matching(query))
     }
 
-    fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> {
-        self.waiting_notes.change(notes, &[])
+    fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
+        self.waiting_notes.change(notes, old)
     }
 
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         self.end_waiting_notes(notes)
+    }
+
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        let _shown = self.waiting_notes.shown.lock();
+        self.store_in_libraries(notes).0
     }
 
     fn waiting_notes_come_first(&self) -> ApiResult<()> {

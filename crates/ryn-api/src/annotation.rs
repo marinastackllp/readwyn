@@ -194,6 +194,10 @@ pub struct WaitingNote {
     pub text: Option<String>,
     /// The notes that the user replaced. The user did not see any other note.
     pub replaces: Vec<Option<String>>,
+    /// Each whole note that the app can have left in the library, and the note that this text makes of
+    /// it. If another writer changed the note since, no pair fits.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined: Vec<(String, Option<String>)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -212,6 +216,12 @@ pub fn review_text(review: Option<&str>) -> Option<&str> {
 impl WaitingNote {
     pub fn is_of(&self, library: &LibraryId, book: BookId, highlight: Option<&str>) -> bool {
         self.library == *library && self.book == book && self.highlight.as_deref() == highlight
+    }
+
+    /// Not `==`: `keep_later_save` can change one of the two.
+    pub fn has_text_of(&self, other: &WaitingNote) -> bool {
+        self.is_of(&other.library, other.book, other.highlight.as_deref())
+            && self.text == other.text
     }
 
     fn is_same(&self, one: Option<&str>, other: Option<&str>) -> bool {
@@ -237,20 +247,15 @@ impl WaitingNote {
     /// The change that gives the library the text one time, and keeps a note that the user did not
     /// see above it. `None`: the library needs no change.
     pub fn change_of(&self, stored: Option<&str>) -> Option<HighlightChange> {
-        if self.text.as_deref() == stored {
-            return None;
-        }
-        let replaced = self.replaces.iter().any(|note| note.as_deref() == stored);
-        let note = match (&self.text, stored) {
-            (text, _) if replaced => text.clone(),
-            (None, _) => return None,
-            (Some(text), Some(stored)) if has_paragraphs(stored, text) => return None,
-            (Some(text), Some(stored)) if !has_paragraphs(text, stored) => {
-                Some(format!("{stored}\n\n{text}"))
-            }
-            (Some(text), _) => Some(text.clone()),
+        let mut joined = self.joined.iter();
+        let note = if let Some((_, note)) = joined.find(|(left, _)| Some(left.as_str()) == stored) {
+            note.clone()
+        } else if self.replaces.iter().any(|note| note.as_deref() == stored) {
+            self.text.clone()
+        } else {
+            join_notes(stored, self.text.as_deref())
         };
-        Some(HighlightChange::note(note))
+        (note.as_deref() != stored).then(|| HighlightChange::note(note))
     }
 
     /// The user saves `text` after this note: this note must not replace it.
@@ -259,12 +264,24 @@ impl WaitingNote {
             let mut replaces = std::mem::take(&mut self.replaces);
             replaces.retain(|note| !self.is_same(note.as_deref(), text));
             self.replaces = replaces;
+            self.joined.retain(|(left, _)| Some(left.as_str()) != text);
         }
     }
 }
 
 fn has_paragraphs(note: &str, part: &str) -> bool {
     format!("\n\n{note}\n\n").contains(&format!("\n\n{part}\n\n"))
+}
+
+/// `text` one time, below a `note` that does not have it. No paragraph goes.
+pub fn join_notes(note: Option<&str>, text: Option<&str>) -> Option<String> {
+    match (note, text) {
+        (Some(note), Some(text)) if has_paragraphs(note, text) => Some(note.to_owned()),
+        (Some(note), Some(text)) if !has_paragraphs(text, note) => {
+            Some(format!("{note}\n\n{text}"))
+        }
+        _ => text.or(note).map(str::to_owned),
+    }
 }
 
 pub const SOURCE_MAC: &str = "mac";

@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use ryn_api::{ApiError, Connection, JobState, PartialBackend, Target};
+use ryn_api::{ApiError, BookId, Connection, JobState, PartialBackend, Target};
 
 use super::*;
 
@@ -133,6 +133,53 @@ fn a_quit_asks_about_the_import_of_this_mac_while_another_mac_shows() {
     assert_eq!(state.ask_quit(), QuitStep::Ask);
     let (_, text) = state.quit_alert().expect("the alert shows");
     assert!(text.ends_with("stay in “Calibre Library”."), "{text}");
+}
+
+fn lost(notes: u64, reviews: u64) -> Vec<WaitingNote> {
+    let text = |book: u64, highlight: Option<String>| WaitingNote {
+        library: LibraryId("home".into()),
+        book: BookId(book),
+        highlight,
+        text: Some("typed".into()),
+        replaces: Vec::new(),
+        joined: Vec::new(),
+    };
+    let notes = (0..notes).map(|n| text(1, Some(format!("h{n}"))));
+    notes.chain((0..reviews).map(|n| text(n, None))).collect()
+}
+
+#[test]
+fn the_alert_names_the_typed_texts_that_the_quit_loses() {
+    let cases = [
+        ((1, 0), "note is", "it"),
+        ((2, 0), "notes are", "them"),
+        ((0, 1), "review is", "it"),
+        ((0, 2), "reviews are", "them"),
+        ((1, 1), "notes and reviews are", "them"),
+    ];
+    for ((notes, reviews), what, them) in cases {
+        let mut state = state_with(Vec::new());
+        assert_eq!(state.ask_about_lost(lost(notes, reviews)), QuitStep::Ask);
+        let (title, text) = state.quit_alert().expect("the alert shows");
+        assert_eq!(title, format!("Your {what} not saved."));
+        assert_eq!(
+            text,
+            format!(
+                "Readwyn can’t save {them} in the library or on this computer. If you quit now, \
+                 the {what} lost."
+            )
+        );
+        state.cancel_quit();
+        assert_eq!(state.quit_alert(), None);
+    }
+}
+
+#[test]
+fn the_texts_of_the_reader_and_of_the_book_page_for_one_highlight_are_one_lost_note() {
+    let mut state = state_with(Vec::new());
+    state.ask_about_lost([lost(1, 0), lost(1, 0)].concat());
+    let (title, _) = state.quit_alert().expect("the alert shows");
+    assert_eq!(title, "Your note is not saved.");
 }
 
 struct AppJobs {
