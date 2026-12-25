@@ -365,6 +365,9 @@ impl LibraryWindow {
         view.load_languages(cx);
         view.reload_libraries(cx);
         view.store_at_end(cx);
+        background::send(&view.backend, cx, |backend| {
+            backend.store_notes_of_last_run()
+        });
         view
     }
 

@@ -227,12 +227,10 @@ impl ReaderView {
             .any(|shown| shown.chapter == chapter && highlights::range_on(&range, &shown.page))
     }
 
-    /// On this thread: the app can quit now, and no window is left to show an error.
-    pub(crate) fn store_note_at_end(&mut self, cx: &App) {
+    /// The store comes from `UnsavedNotes::store_at_end`.
+    pub(crate) fn end_note_at_end(&mut self, cx: &App) {
         let typed = self.note_text(cx);
-        if let Some(note) = self.model.leave_popover(&typed) {
-            let _ = note.run(self.backend.as_ref());
-        }
+        self.model.leave_popover(&typed);
     }
 
     fn store_color(&mut self, edit: NoteEdit, color: HighlightColor, cx: &mut Context<Self>) {

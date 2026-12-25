@@ -658,6 +658,13 @@ NotebookCalls {
         fn my_words(&self, book: Option<&WordBook>) -> ApiResult<MyWords> = Ok(MyWords::default());
         fn search_words(&self, book: Option<&WordBook>, query: &str) -> ApiResult<MyWords> =
             Ok(self.my_words(book)?.matching(query));
+        /// Writes the notes to the disk of this computer. Without `store_waiting_notes`, their
+        /// libraries get them after the next start.
+        fn keep_waiting_notes(&self, notes: &[WaitingNote]) -> ApiResult<()> = Ok(());
+        /// Gives the notes that neither the library nor the disk of this computer took.
+        fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> = Vec::new();
+        /// Does nothing for a library of which the app already shows a book.
+        fn store_notes_of_last_run(&self) -> ApiResult<()> = Ok(());
     }
 }
 
