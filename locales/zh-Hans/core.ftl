@@ -198,6 +198,7 @@ core-health-same-volume = 系列、序号和卷次相同
 core-health-same-work = Open Library 作品 { $id }
 core-health-same-title = 书名和作者相同
 core-health-same-file = 文件相同
+core-health-merge-comic-and-text = 漫画和文字图书无法合并：它们各自保留为单独的图书。请只合并漫画，或只合并文字图书。
 core-health-series-book = { $series }，第 { $number } 本
 core-health-changed-since-preview = 《{ $title }》在预览后已更改。请重新打开检查。
 core-health-title-needed = 图书需要书名

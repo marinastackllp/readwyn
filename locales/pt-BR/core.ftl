@@ -208,6 +208,7 @@ core-health-same-volume = Mesma série, número e volume
 core-health-same-work = Obra { $id } do Open Library
 core-health-same-title = Mesmo título e autor
 core-health-same-file = Mesmo arquivo
+core-health-merge-comic-and-text = Uma HQ e um livro com texto não podem ser combinados: cada um continua sendo um livro separado. Combine só HQs ou só livros com texto.
 core-health-series-book = { $series }, livro { $number }
 core-health-changed-since-preview = O livro “{ $title }” foi alterado desde a prévia. Abra a verificação novamente.
 core-health-title-needed = um livro precisa de um título

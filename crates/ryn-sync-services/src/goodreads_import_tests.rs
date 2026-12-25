@@ -313,6 +313,29 @@ fn a_comic_is_found_by_its_isbn_and_by_its_title_and_author() {
 }
 
 #[test]
+fn of_a_text_and_a_comic_with_one_title_the_text_is_found() {
+    let text = row(1, "Persepolis", "Marjane Satrapi");
+    let comic = HealthRow {
+        formats: vec![Format::Cbz],
+        ..row(2, "Persepolis", "Marjane Satrapi")
+    };
+    let candidates = (1..=2)
+        .map(|b| candidate(b, &ReadingState::default()))
+        .collect();
+    let export = vec![export_row(
+        "9516",
+        "Persepolis",
+        "Marjane Satrapi",
+        read_with(16, "Fine."),
+    )];
+    let plan = plan(&[text, comic], candidates, export, SCHEME);
+    assert_eq!(
+        found_by(&plan),
+        [(BookId(1), "9516".into(), ImportFoundBy::TitleAndAuthor)]
+    );
+}
+
+#[test]
 fn a_value_that_the_library_lacks_starts_with_a_tick() {
     let state = ReadingState::default();
     let mut export = read_with(17, "A whole review.");

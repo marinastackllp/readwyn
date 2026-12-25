@@ -203,6 +203,7 @@ core-health-same-volume = ஒரே தொடர், எண், தொகுத�
 core-health-same-work = Open Library படைப்பு { $id }
 core-health-same-title = ஒரே தலைப்பு, ஆசிரியர்
 core-health-same-file = ஒரே கோப்பு
+core-health-merge-comic-and-text = ஒரு காமிக்கையும் உரை உள்ள புத்தகத்தையும் ஒருங்கிணைக்க முடியாது: ஒவ்வொன்றும் தனிப் புத்தகமாகவே இருக்கும். காமிக்ஸை மட்டும் அல்லது உரை உள்ள புத்தகங்களை மட்டும் ஒருங்கிணைக்கவும்.
 core-health-series-book = { $series }, புத்தகம் { $number }
 core-health-changed-since-preview = முன்னோட்டத்துக்குப் பிறகு “{ $title }” மாறியுள்ளது. சோதனையை மீண்டும் திறக்கவும்.
 core-health-title-needed = புத்தகத்துக்குத் தலைப்பு தேவை

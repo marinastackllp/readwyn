@@ -198,6 +198,7 @@ core-health-same-volume = 같은 시리즈, 번호 및 권
 core-health-same-work = Open Library 작품 { $id }
 core-health-same-title = 같은 제목과 저자
 core-health-same-file = 같은 파일
+core-health-merge-comic-and-text = 만화와 텍스트가 있는 책은 합칠 수 없습니다. 각각 별개의 책으로 유지됩니다. 만화끼리만 또는 텍스트가 있는 책끼리만 합치십시오.
 core-health-series-book = { $series }, { $number }번 책
 core-health-changed-since-preview = 미리 보기 이후 “{ $title }”이(가) 변경되었습니다. 점검을 다시 여십시오.
 core-health-title-needed = 책에는 제목이 필요합니다

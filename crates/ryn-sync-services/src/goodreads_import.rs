@@ -1,8 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ryn_api::health::MatchStrength;
 use ryn_api::{
-    ApiError, ApiResult, BookId, GoodreadsImportPreview, ImportFoundBy, ImportLeftReason,
+    ApiError, ApiResult, BookId, BookKind, GoodreadsImportPreview, ImportFoundBy, ImportLeftReason,
     ImportNotImported, ReadingStatus, ServiceBookState, ServiceChange, ServiceChangeLeftOut,
     ServiceDirection, ServiceField, ServiceLeftReason, ServiceLink, ServiceStateChange,
     ServiceSyncReport, Timestamp, same_review, same_review_on_service,
@@ -190,6 +190,7 @@ struct Books<'a> {
     by_id: HashMap<&'a str, Vec<BookId>>,
     index: MatchIndex,
     subtitles: HashMap<BookId, String>,
+    comics: HashSet<BookId>,
 }
 
 impl<'a> Books<'a> {
@@ -211,6 +212,11 @@ impl<'a> Books<'a> {
             subtitles: rows
                 .iter()
                 .filter_map(|row| Some((row.id, subtitle(&row.title)?)))
+                .collect(),
+            comics: rows
+                .iter()
+                .filter(|row| BookKind::of(&row.formats) == BookKind::Comic)
+                .map(|row| row.id)
                 .collect(),
         }
     }
@@ -256,6 +262,11 @@ fn find(library: &Books<'_>, book: &RemoteBook) -> Match {
         && let Some(subtitle) = subtitle(title)
     {
         books.retain(|book| library.subtitles.get(book).is_none_or(|s| *s == subtitle));
+    }
+    if let Some((books, ImportFoundBy::TitleAndAuthor)) = &mut found
+        && books.iter().any(|book| !library.comics.contains(book))
+    {
+        books.retain(|book| !library.comics.contains(book));
     }
     match found {
         Some((books, by)) if !books.is_empty() => one(&books, by),

@@ -2,7 +2,7 @@ use ryn_text::text;
 use std::collections::HashMap;
 
 use ryn_api::health::MatchStrength;
-use ryn_api::{BookId, Format};
+use ryn_api::{BookId, BookKind, Format};
 use ryn_store::{HealthRow, NotDuplicateMarks};
 
 use super::names::{authors_key, fold, isbn13, title_key};
@@ -211,7 +211,10 @@ pub fn groups(rows: &[HealthRow], not_duplicates: &NotDuplicateMarks) -> Vec<Gro
                         rows[a].id.0.min(rows[b].id.0),
                         rows[a].id.0.max(rows[b].id.0),
                     );
-                    if x == y || not_duplicates.contains(x, y) {
+                    if x == y
+                        || not_duplicates.contains(x, y)
+                        || BookKind::mix(&rows[a].formats, &rows[b].formats)
+                    {
                         continue;
                     }
                     sets.join(a, b);

@@ -208,6 +208,7 @@ core-health-same-volume = Misma serie, número y volumen
 core-health-same-work = Obra { $id } de Open Library
 core-health-same-title = Mismo título y autor
 core-health-same-file = Mismo archivo
+core-health-merge-comic-and-text = Un cómic y un libro con texto no se pueden combinar: cada uno sigue siendo un libro aparte. Combina solo cómics o solo libros con texto.
 core-health-series-book = { $series }, libro { $number }
 core-health-changed-since-preview = “{ $title }” cambió desde la vista previa. Vuelve a abrir la comprobación.
 core-health-title-needed = un libro necesita un título

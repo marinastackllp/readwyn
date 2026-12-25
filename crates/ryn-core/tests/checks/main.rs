@@ -20,6 +20,7 @@ mod books;
 mod books_add_holds_no_library_lock;
 mod catalogue;
 mod close_all_jobs;
+mod comic_and_text_stay_two_books;
 mod comic_bookmarks;
 mod comics;
 mod config_file_that_does_not_read;
