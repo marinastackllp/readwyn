@@ -3,7 +3,7 @@ mod support;
 
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
-use ryn_api::{BookId, HighlightColor, LibraryId, NewHighlight, Queued};
+use ryn_api::{BookId, HighlightChange, HighlightColor, LibraryId, NewHighlight, Queued};
 use ryn_core::reading_time::SessionOwner;
 use ryn_fixtures::books::{self, BookSpec};
 use support::Env;
@@ -70,4 +70,31 @@ fn a_queued_highlight_reaches_the_last_kept_book_after_a_compaction() {
         .map(|a| (a.id, a.note))
         .collect();
     assert_eq!(notes, [(annotation.id, annotation.note)]);
+}
+
+#[test]
+fn an_undo_after_a_merge_puts_back_what_the_merged_book_deleted() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let first = added(&env, &lib, "Persuasion");
+    let second = added(&env, &lib, "Middlemarch");
+    let highlight = NewHighlight {
+        chapter: 0,
+        start: 0,
+        end: 10,
+        color: HighlightColor::Yellow,
+        note: Some("Old.".to_owned()),
+    };
+    let old = env.core.create_highlight(&lib, first, &highlight).unwrap();
+    let newer = HighlightChange::note(Some("Newer.".to_owned()));
+    env.core
+        .update_highlight(&lib, first, &old.id, &newer)
+        .unwrap();
+    env.core.delete_highlight(&lib, first, &old.id).unwrap();
+    merge(&env, &lib, first, second);
+
+    env.core.restore_highlight(&lib, first, &old).unwrap();
+    let kept = env.core.book(&lib, second).unwrap();
+    let back = kept.into_highlight(&old.id).expect("the highlight");
+    assert_eq!(back.note.as_deref(), Some("Newer."));
 }
