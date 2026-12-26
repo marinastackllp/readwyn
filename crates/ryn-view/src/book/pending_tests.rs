@@ -430,40 +430,41 @@ fn no_change_begins_without_a_selected_book() {
     assert_eq!(detail_row(&state).rating, Some(8));
 }
 
+#[derive(Default)]
+struct Records(std::sync::Mutex<Vec<String>>);
+impl Records {
+    fn push(&self, call: String) -> ApiResult<()> {
+        if let Ok(mut calls) = self.0.lock() {
+            calls.push(call);
+        }
+        Ok(())
+    }
+}
+impl PartialBackend for Records {
+    fn set_rating(&self, _: &LibraryId, book: BookId, rating: Option<u8>) -> ApiResult<()> {
+        self.push(format!("rating {} {rating:?}", book.0))
+    }
+    fn set_status(
+        &self,
+        _: &LibraryId,
+        book: BookId,
+        status: Option<ReadingStatus>,
+    ) -> ApiResult<()> {
+        self.push(format!("status {} {status:?}", book.0))
+    }
+    fn set_shelf(&self, _: &LibraryId, book: BookId, shelf: &str, on: bool) -> ApiResult<()> {
+        self.push(format!("shelf {} {shelf} {on}", book.0))
+    }
+    fn record_progress(&self, _: &LibraryId, book: BookId, percent: f32) -> ApiResult<()> {
+        self.push(format!("progress {} {percent}", book.0))
+    }
+    fn set_review_spoilers(&self, _: &LibraryId, book: BookId, on: bool) -> ApiResult<()> {
+        self.push(format!("spoilers {} {on}", book.0))
+    }
+}
+
 #[test]
 fn each_change_goes_to_its_call_of_the_backend() {
-    #[derive(Default)]
-    struct Records(std::sync::Mutex<Vec<String>>);
-    impl Records {
-        fn push(&self, call: String) -> ApiResult<()> {
-            if let Ok(mut calls) = self.0.lock() {
-                calls.push(call);
-            }
-            Ok(())
-        }
-    }
-    impl PartialBackend for Records {
-        fn set_rating(&self, _: &LibraryId, book: BookId, rating: Option<u8>) -> ApiResult<()> {
-            self.push(format!("rating {} {rating:?}", book.0))
-        }
-        fn set_status(
-            &self,
-            _: &LibraryId,
-            book: BookId,
-            status: Option<ReadingStatus>,
-        ) -> ApiResult<()> {
-            self.push(format!("status {} {status:?}", book.0))
-        }
-        fn set_shelf(&self, _: &LibraryId, book: BookId, shelf: &str, on: bool) -> ApiResult<()> {
-            self.push(format!("shelf {} {shelf} {on}", book.0))
-        }
-        fn record_progress(&self, _: &LibraryId, book: BookId, percent: f32) -> ApiResult<()> {
-            self.push(format!("progress {} {percent}", book.0))
-        }
-        fn set_review_spoilers(&self, _: &LibraryId, book: BookId, on: bool) -> ApiResult<()> {
-            self.push(format!("spoilers {} {on}", book.0))
-        }
-    }
     let records = Records::default();
     let mut state = shows_middlemarch();
     for change in [
@@ -491,4 +492,46 @@ fn each_change_goes_to_its_call_of_the_backend() {
             "spoilers 1 true",
         ]
     );
+}
+
+#[test]
+fn the_end_sends_each_open_change_one_time() {
+    for is_sent in [false, true] {
+        let records = Records::default();
+        let mut state = shows_middlemarch();
+        let mut late = Vec::new();
+        for change in [
+            BookChange::Rating(Some(3)),
+            BookChange::Status(None),
+            BookChange::Progress(40.0),
+            BookChange::Spoilers(true),
+        ] {
+            let request = state
+                .begin_field_change(change)
+                .expect("a book is selected");
+            if is_sent {
+                super::super::actions::send_field_change(&records, &request).unwrap();
+            }
+            late.push(request);
+        }
+        // The app ends its window two times.
+        for _ in 0..2 {
+            super::super::actions::store_field_changes_at_end(&records, &mut state.book);
+        }
+        for request in &late {
+            super::super::actions::send_field_change(&records, request).unwrap();
+        }
+        let mut calls = records.0.lock().unwrap().clone();
+        calls.sort();
+        assert_eq!(
+            calls,
+            [
+                "progress 1 40",
+                "rating 1 Some(3)",
+                "spoilers 1 true",
+                "status 1 None"
+            ],
+            "sent before the end: {is_sent}"
+        );
+    }
 }

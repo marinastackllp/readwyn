@@ -749,9 +749,8 @@ impl LibraryWindow {
     }
 
     pub(crate) fn store_field_changes_at_end(&mut self) {
-        for request in self.state.book.take_waiting_changes() {
-            let _ = ryn_view::book::actions::send_field_change(self.backend.as_ref(), &request);
-        }
+        let book = &mut self.state.book;
+        ryn_view::book::actions::store_field_changes_at_end(self.backend.as_ref(), book);
     }
 
     fn progress_rolled_back(&mut self, asked: &FieldChangeRequest, cx: &mut Context<Self>) {
