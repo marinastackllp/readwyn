@@ -451,6 +451,19 @@ impl Store {
         Ok(paths)
     }
 
+    /// The `AnnotationSet` records of a highlight in the log, the oldest first. They stay after a
+    /// delete of the highlight, until a compaction purges the book.
+    pub fn highlight_versions(&self, id: &str) -> Result<Vec<Event>, StoreError> {
+        let is_version = |record: &LogRecord| matches!(&record.event, Event::AnnotationSet { id: of, .. } if of == id);
+        let read = log::read_each(&self.segments()?, |_, segment| {
+            let records = segment.records.into_iter();
+            records.filter(is_version).collect::<Vec<_>>()
+        })?;
+        let mut records = read.concat();
+        records.sort_by_key(|record| record.seq);
+        Ok(records.into_iter().map(|record| record.event).collect())
+    }
+
     fn catch_up_listed(&mut self, paths: &[PathBuf]) -> Result<(), StoreError> {
         let applied = self.cache.applied()?;
         let marked = self.cache.applied_segments()?;

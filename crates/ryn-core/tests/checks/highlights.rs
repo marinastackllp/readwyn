@@ -3,7 +3,8 @@ mod support;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    AnnotationKind, BookId, BookQuery, ErrorKind, Filter, HighlightColor, LibraryId, NewHighlight,
+    Annotation, AnnotationKind, BookId, BookQuery, ErrorKind, Filter, HighlightChange,
+    HighlightColor, LibraryId, NewHighlight,
 };
 use support::{Env, record_count};
 
@@ -267,27 +268,105 @@ fn a_restored_highlight_has_the_kind_of_its_note() {
     let env = Env::new();
     let lib = env.imported();
     let (start, end) = range_of(&env, &lib, "The beauty of the house is immeasurable;");
-    let made = env
-        .core
-        .create_highlight(&lib, PIRANESI, &new(start, end, HighlightColor::Blue, None))
-        .unwrap();
     for (note, kind) in [
         (Some("A note."), AnnotationKind::Note),
         (None, AnnotationKind::Highlight),
     ] {
         for sent in [AnnotationKind::Highlight, AnnotationKind::Note] {
+            let made = env
+                .core
+                .create_highlight(&lib, PIRANESI, &new(start, end, HighlightColor::Blue, None))
+                .unwrap();
             env.core.delete_highlight(&lib, PIRANESI, &made.id).unwrap();
-            let put = ryn_api::Annotation {
+            let put = Annotation {
                 kind: sent,
                 note: note.map(str::to_owned),
                 ..made.clone()
             };
             env.core.restore_highlight(&lib, PIRANESI, &put).unwrap();
-            let stored = env.core.book(&lib, PIRANESI).unwrap().annotations;
-            assert_eq!(stored[0].note.as_deref(), note);
-            assert_eq!(stored[0].kind, kind, "sent as {sent:?}");
+            let stored = stored(&env, &lib, &made.id).unwrap();
+            assert_eq!(stored.note.as_deref(), note);
+            assert_eq!(stored.kind, kind, "sent as {sent:?}");
         }
     }
+}
+
+fn stored(env: &Env, lib: &LibraryId, id: &str) -> Option<Annotation> {
+    env.core.book(lib, PIRANESI).unwrap().into_highlight(id)
+}
+
+fn change(env: &Env, lib: &LibraryId, id: &str, change: HighlightChange) {
+    env.core
+        .update_highlight(lib, PIRANESI, id, &change)
+        .unwrap();
+}
+
+fn noted(note: &str) -> HighlightChange {
+    HighlightChange::note(Some(note.to_owned()))
+}
+
+/// The highlight as an old page shows it, with the note "Old." and the colour blue.
+fn old_highlight(env: &Env, lib: &LibraryId) -> Annotation {
+    let (start, end) = range_of(env, lib, "The beauty of the house is immeasurable;");
+    let new = new(start, end, HighlightColor::Blue, Some("Old."));
+    env.core.create_highlight(lib, PIRANESI, &new).unwrap()
+}
+
+#[test]
+fn an_undo_of_a_delete_puts_back_what_the_library_deleted_and_no_older_copy() {
+    let env = Env::new();
+    let lib = env.imported();
+    let old = old_highlight(&env, &lib);
+    let newer = HighlightChange::both(Some("Newer.".into()), HighlightColor::Green);
+    for (name, newest) in [
+        ("a newer note and colour", newer),
+        ("no note", HighlightChange::note(None)),
+    ] {
+        change(&env, &lib, &old.id, newest);
+        let deleted = stored(&env, &lib, &old.id);
+        env.core.delete_highlight(&lib, PIRANESI, &old.id).unwrap();
+        env.core.restore_highlight(&lib, PIRANESI, &old).unwrap();
+        assert_eq!(stored(&env, &lib, &old.id), deleted, "{name}");
+    }
+}
+
+#[test]
+fn an_undo_of_a_delete_keeps_a_note_that_the_library_refused_below_its_own_note() {
+    let env = Env::new();
+    let lib = env.imported();
+    let old = old_highlight(&env, &lib);
+    change(&env, &lib, &old.id, noted("Newer."));
+    env.core.delete_highlight(&lib, PIRANESI, &old.id).unwrap();
+    let typed = Annotation {
+        note: Some("Typed offline.".into()),
+        color: HighlightColor::Pink,
+        ..old
+    };
+    env.core
+        .update_highlight(&lib, PIRANESI, &typed.id, &noted("Typed offline."))
+        .unwrap_err();
+    env.core.restore_highlight(&lib, PIRANESI, &typed).unwrap();
+    let both = stored(&env, &lib, &typed.id).unwrap();
+    assert_eq!(both.note.as_deref(), Some("Newer.\n\nTyped offline."));
+    assert_eq!(both.color, HighlightColor::Pink);
+    assert!(both.modified > typed.modified);
+
+    env.core.delete_highlight(&lib, PIRANESI, &both.id).unwrap();
+    env.core.restore_highlight(&lib, PIRANESI, &typed).unwrap();
+    let again = stored(&env, &lib, &both.id);
+    assert_eq!(again, Some(both), "each text one time");
+}
+
+#[test]
+fn a_new_highlight_of_another_mac_is_stored_as_it_was_sent() {
+    let env = Env::new();
+    let lib = env.imported();
+    let sent = Annotation {
+        id: "made-on-another-mac".into(),
+        ..old_highlight(&env, &lib)
+    };
+    env.core.restore_highlight(&lib, PIRANESI, &sent).unwrap();
+    assert_eq!(stored(&env, &lib, &sent.id).unwrap().note, sent.note);
 }
 
 #[test]

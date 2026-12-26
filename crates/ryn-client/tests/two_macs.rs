@@ -3327,6 +3327,74 @@ fn a_fault_during_the_delete_keeps_the_newer_note_that_the_page_shows() {
 }
 
 #[test]
+fn an_undo_keeps_a_note_that_another_mac_wrote_between_the_read_and_the_delete() {
+    let (a, b, _relay, library, book, id) = behind_a_relay();
+    noted(&b, &library, book, &id, OLDER);
+    let read = page_of(&b, &library, book, &id);
+    noted(&a, &library, book, &id, NEWER);
+    delete(&b, &library, book, &id);
+    undo(&b, &library, book, &read);
+    let stored = page_of(&a, &library, book, &id).note;
+    assert_eq!(stored.as_deref(), Some(NEWER));
+}
+
+#[test]
+fn an_undo_after_a_delete_made_offline_keeps_the_newer_note_of_another_mac() {
+    for lost_answer in [false, true] {
+        let (a, b, relay, library, book, id) = behind_a_relay();
+        noted(&b, &library, book, &id, OLDER);
+        page_of(&b, &library, book, &id);
+        if lost_answer {
+            relay.lose_answers();
+            noted(
+                &b,
+                &library,
+                book,
+                &id,
+                "Typed before the connection was lost",
+            );
+        }
+        relay.cut_open_connections();
+        noted(&a, &library, book, &id, NEWER);
+        let shown = page_of(&b, &library, book, &id);
+        assert_ne!(shown.note.as_deref(), Some(NEWER));
+        let deleted = read_for_undo(&b, &library, book, &shown);
+        delete(&b, &library, book, &id);
+        assert_eq!(
+            page_of(&a, &library, book, &id).note.as_deref(),
+            Some(NEWER)
+        );
+
+        relay.open();
+        undo(&b, &library, book, &deleted);
+        let stored = page_of(&a, &library, book, &id).note;
+        assert_eq!(
+            stored.as_deref(),
+            Some(NEWER),
+            "a lost answer: {lost_answer}"
+        );
+    }
+}
+
+#[test]
+fn an_undo_keeps_a_note_typed_offline_on_a_highlight_that_another_mac_deleted() {
+    let (a, b, relay, library, book, id) = behind_a_relay();
+    noted(&b, &library, book, &id, OLDER);
+    page_of(&b, &library, book, &id);
+    relay.cut_open_connections();
+    noted(&b, &library, book, &id, "Typed offline");
+    let shown = page_of(&b, &library, book, &id);
+    noted(&a, &library, book, &id, NEWER);
+    delete(&a, &library, book, &id);
+    delete(&b, &library, book, &id);
+    relay.open();
+    undo(&b, &library, book, &shown);
+    let stored = page_of(&a, &library, book, &id).note;
+    let both = format!("{NEWER}\n\nTyped offline");
+    assert_eq!(stored.as_deref(), Some(both.as_str()));
+}
+
+#[test]
 fn a_queue_that_cannot_go_still_gives_its_note_to_an_undo() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");

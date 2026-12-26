@@ -41,7 +41,7 @@ impl NotebookCalls for Core {
         annotation: &ryn_api::Annotation,
     ) -> ApiResult<()> {
         self.as_reading()
-            .put_back_highlight(library, book, annotation)
+            .undo_remove_highlight(library, book, annotation)
     }
 
     fn search_highlights(
