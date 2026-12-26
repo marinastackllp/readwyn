@@ -203,7 +203,7 @@ impl dyn ReadingHost + '_ {
 
     /// A Mac sends a highlight again after a lost answer. The stored one stays: it can have a newer
     /// note or colour.
-    pub fn put_back_highlight(
+    pub fn put_highlight(
         &self,
         library: &LibraryId,
         book: BookId,
@@ -214,9 +214,9 @@ impl dyn ReadingHost + '_ {
         })
     }
 
-    /// The Undo of a delete puts back the highlight that the library deleted. `copy` is the highlight
-    /// that the app showed: another Mac can have changed the highlight since.
-    pub fn undo_remove_highlight(
+    /// The Undo of a delete. The log has what the library deleted: `copy`, which the app showed, can
+    /// be older.
+    pub fn put_back_highlight(
         &self,
         library: &LibraryId,
         book: BookId,
@@ -225,7 +225,7 @@ impl dyn ReadingHost + '_ {
         let (data_dir, version) = self.with_store(library, |store| {
             Ok((store.data_dir().to_owned(), store.version()))
         })?;
-        // Without the lock of the library: a large log takes long.
+        // Outside the lock of the library: the read takes about 7 ms for 1 MB of the log.
         let early = highlight_versions(&data_dir, &copy.id);
         self.with_store(library, |store| {
             put_back(store, book, copy, |store, book| {
@@ -290,9 +290,8 @@ fn put_back(
     )
 }
 
-/// The last of the `versions` in the log. A note or a colour of `copy` that no version has is a
-/// change of the user that the library refused, for example because another Mac deleted the
-/// highlight first: it stays, below the note of the library.
+/// A note or a colour of `copy` that no version has is a change that the library refused, because
+/// another Mac deleted the highlight first. No text of the user may go, so it stays.
 fn deleted_version(
     versions: Vec<Event>,
     live: BookId,

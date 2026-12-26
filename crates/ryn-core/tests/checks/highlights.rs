@@ -305,7 +305,6 @@ fn noted(note: &str) -> HighlightChange {
     HighlightChange::note(Some(note.to_owned()))
 }
 
-/// The highlight as an old page shows it, with the note "Old." and the colour blue.
 fn old_highlight(env: &Env, lib: &LibraryId) -> Annotation {
     let (start, end) = range_of(env, lib, "The beauty of the house is immeasurable;");
     let new = new(start, end, HighlightColor::Blue, Some("Old."));

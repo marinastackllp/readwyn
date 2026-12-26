@@ -3377,6 +3377,21 @@ fn an_undo_after_a_delete_made_offline_keeps_the_newer_note_of_another_mac() {
 }
 
 #[test]
+fn an_undo_keeps_a_note_that_still_waited_when_the_reader_read_the_book() {
+    let (a, b, relay, library, book, id) = behind_a_relay();
+    noted(&b, &library, book, &id, OLDER);
+    relay.cut_open_connections();
+    noted(&b, &library, book, &id, NEWER);
+    relay.open();
+    let read = page_of(&b, &library, book, &id);
+    assert_eq!(read.note.as_deref(), Some(OLDER), "the note waits");
+    delete(&b, &library, book, &id);
+    undo(&b, &library, book, &read);
+    let stored = page_of(&a, &library, book, &id).note;
+    assert_eq!(stored.as_deref(), Some(NEWER));
+}
+
+#[test]
 fn an_undo_keeps_a_note_typed_offline_on_a_highlight_that_another_mac_deleted() {
     let (a, b, relay, library, book, id) = behind_a_relay();
     noted(&b, &library, book, &id, OLDER);

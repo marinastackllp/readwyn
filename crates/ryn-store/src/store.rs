@@ -851,10 +851,13 @@ fn segments_in(log_root: &Path) -> Result<Vec<PathBuf>, StoreError> {
     Ok(paths)
 }
 
-/// The `AnnotationSet` records of a highlight in the log, the oldest first. They stay after a delete
-/// of the highlight, until a compaction purges the book. It reads the whole log: about 7 ms for 1 MB.
+/// The `AnnotationSet` records of a highlight, the oldest first. They stay in the log after a delete
+/// of the highlight, until a compaction purges its book.
 pub fn highlight_versions(data_dir: &Path, id: &str) -> Result<Vec<Event>, StoreError> {
-    let is_version = |record: &LogRecord| matches!(&record.event, Event::AnnotationSet { id: of, .. } if of == id);
+    let is_version = |record: &LogRecord| match &record.event {
+        Event::AnnotationSet { id: of, .. } => of == id,
+        _ => false,
+    };
     let read = log::read_each(&segments_in(&data_dir.join("log"))?, |_, segment| {
         let records = segment.records.into_iter();
         records.filter(is_version).collect::<Vec<_>>()

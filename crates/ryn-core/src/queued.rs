@@ -92,9 +92,7 @@ impl Core {
                 book,
                 annotation,
                 ..
-            } => self
-                .as_reading()
-                .put_back_highlight(library, *book, annotation),
+            } => self.as_reading().put_highlight(library, *book, annotation),
             Queued::Update {
                 library,
                 book,
