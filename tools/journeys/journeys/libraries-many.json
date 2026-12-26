@@ -414,6 +414,15 @@
       }
     },
     {
+      "name": "see the new library empty",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "library-welcome-import"
+        }
+      }
+    },
+    {
       "name": "add books",
       "press": {
         "role": "button",

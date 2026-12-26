@@ -32,6 +32,7 @@ The strangers are not journeys: they are agents that use the app in a VM as new 
 - If a journey changes a value on the screen, save the shown value, and compare it after the app ends with `equals_saved` in a `cli` or `file` check. The screen alone does not prove that the app saved the change.
 - If a step saves a value that the app updates later, such as the percent in the reader footer, its target must also name the state of the value, such as the page. Otherwise the step can save the old value.
 - Wait only for a change that the step always causes. A larger text size can leave the page line of the reader unchanged, or change only its total. So change the text size on page 1, and after a page turn wait for another page number (`unlike` with a hole), not for another page line.
+- If a step presses "Add books" in an empty library, first see `library-welcome-import`. While the library loads, its toolbar shows another "Add books", which the welcome page then replaces.
 
 ## Accept a new journey
 
