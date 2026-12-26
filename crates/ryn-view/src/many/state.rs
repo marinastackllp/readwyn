@@ -20,8 +20,8 @@ pub struct SelectionTarget {
 }
 
 impl SelectionTarget {
-    pub fn change_of(&self, field: BookField) -> ChangeOfBooks {
-        ChangeOfBooks::new(&self.library, self.books.iter().copied(), field)
+    pub fn change_of(&self, fields: Vec<BookField>) -> ChangeOfBooks {
+        ChangeOfBooks::new(&self.library, self.books.iter().copied(), fields)
     }
 }
 

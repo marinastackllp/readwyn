@@ -132,7 +132,7 @@ impl LastPlace {
 
 /// The library stores a progress with each place.
 fn change_of_place(library: &LibraryId, book: BookId) -> ChangeOfBooks {
-    ChangeOfBooks::new(library, [book], BookField::Progress)
+    ChangeOfBooks::new(library, [book], vec![BookField::Progress])
 }
 
 /// A book that closed. Its store is in the list of the open stores.

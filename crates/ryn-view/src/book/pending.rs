@@ -17,6 +17,16 @@ pub enum BookField {
     Spoilers,
 }
 
+impl BookField {
+    /// The library sets the progress of a finished book to 0 when the user reads it again.
+    pub fn changed_by_status(status: Option<ReadingStatus>) -> Vec<BookField> {
+        match status {
+            Some(ReadingStatus::CurrentlyReading) => vec![BookField::Status, BookField::Progress],
+            _ => vec![BookField::Status],
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum BookChange {
     /// In quarter stars, 1 to 20.
@@ -39,6 +49,13 @@ impl BookChange {
             BookChange::Progress(_) => BookField::Progress,
             BookChange::Shelf { name, .. } => BookField::Shelf(name.clone()),
             BookChange::Spoilers(_) => BookField::Spoilers,
+        }
+    }
+
+    fn changed_fields(&self) -> Vec<BookField> {
+        match self {
+            BookChange::Status(status) => BookField::changed_by_status(*status),
+            other => vec![other.field()],
         }
     }
 
@@ -228,7 +245,7 @@ impl ViewState {
             .shown_row(target.book)
             .map(|row| (FieldValue::of(row, detail, &field), row.title.clone()));
         self.show_field(target.book, &field, &shown);
-        let changes = ChangeOfBooks::new(&target.library, [target.book], field.clone());
+        let changes = ChangeOfBooks::new(&target.library, [target.book], change.changed_fields());
         let key = (target.library.clone(), target.book, field);
         let (book, value) = (target.clone(), change.clone());
         let store = stores.begin_change_without_limit(changes, move |backend| {

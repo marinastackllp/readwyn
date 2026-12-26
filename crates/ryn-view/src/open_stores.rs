@@ -45,33 +45,31 @@ impl<T: Send> RunOnce for Slot<T> {
     }
 }
 
-/// The value that a store changes. If two stores change one value, the newer one is stored last.
+/// The values that a store can change. If two stores change one value, the newer one is stored last.
 #[derive(Debug, Clone)]
 pub struct ChangeOfBooks {
     library: LibraryId,
     books: HashSet<BookId>,
-    field: BookField,
+    fields: Vec<BookField>,
 }
 
 impl ChangeOfBooks {
     pub fn new(
         library: &LibraryId,
         books: impl IntoIterator<Item = BookId>,
-        field: BookField,
+        fields: Vec<BookField>,
     ) -> Self {
         ChangeOfBooks {
             library: library.clone(),
             books: books.into_iter().collect(),
-            field,
+            fields,
         }
     }
 
     fn touches(&self, other: &Self) -> bool {
-        // A status can also store a progress.
-        let of_reading = |field| matches!(field, &BookField::Status | &BookField::Progress);
-        let one_field =
-            self.field == other.field || (of_reading(&self.field) && of_reading(&other.field));
-        one_field && self.library == other.library && !self.books.is_disjoint(&other.books)
+        self.library == other.library
+            && self.fields.iter().any(|field| other.fields.contains(field))
+            && !self.books.is_disjoint(&other.books)
     }
 }
 

@@ -1,6 +1,7 @@
 use gpui::Modifiers;
 use ryn_api::ReadingStatus;
 use ryn_text::text;
+use ryn_view::book::BookField;
 use ryn_view::edit::{AuthorChoice, AuthorField, AuthorPicked, SectionItem};
 use ryn_view::many::{
     ManyField, ManyForm, ManyText, Mode, Selection, SelectionShelf, ShelfCheck, Was,
@@ -596,7 +597,7 @@ impl LibraryWindow {
         self.desk.menu = None;
         let stores = crate::shared::open_stores(cx);
         let store = stores.begin_change(
-            target.change_of(ryn_view::book::BookField::Status),
+            target.change_of(BookField::changed_by_status(status)),
             move |backend| ryn_view::many::actions::set_selection_status(backend, &target, status),
         );
         self.call(
@@ -649,7 +650,7 @@ impl LibraryWindow {
         };
         let stores = crate::shared::open_stores(cx);
         let store = stores.begin_change(
-            target.change_of(ryn_view::book::BookField::Shelf(shelf.clone())),
+            target.change_of(vec![BookField::Shelf(shelf.clone())]),
             move |backend| {
                 ryn_view::many::actions::set_selection_shelf(backend, &target, &shelf, on)
             },

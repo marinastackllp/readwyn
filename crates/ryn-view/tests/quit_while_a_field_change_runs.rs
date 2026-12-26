@@ -116,7 +116,7 @@ fn many(stores: &OpenStores, library: &str) -> OpenStore<ApiResult<()>> {
         library: LibraryId(library.into()),
         books: vec![BookId(7), BookId(8)],
     };
-    stores.begin_change(target.change_of(BookField::Status), move |backend| {
+    stores.begin_change(target.change_of(vec![BookField::Status]), move |backend| {
         set_selection_status(backend, &target, Some(ReadingStatus::Read))
     })
 }
@@ -206,7 +206,7 @@ fn a_change_does_not_wait_for_the_books_of_another_library() {
     assert_eq!(stored, ["many of second Some(Read)"]);
 }
 
-/// The store of a status can also store a progress.
+/// The library can set the progress to 0 when it stores "Reading".
 #[test]
 fn a_change_waits_only_for_an_older_change_of_the_same_value_of_the_same_book() {
     let ((runs, running), (go, wait)) = (channel(), channel());
@@ -227,7 +227,7 @@ fn a_change_waits_only_for_an_older_change_of_the_same_value_of_the_same_book() 
     let waits = change(7, BookChange::Progress(40.0));
     let others = [
         change(7, BookChange::Rating(Some(3))),
-        change(8, BookChange::Rating(Some(3))),
+        change(8, BookChange::Status(Some(ReadingStatus::Read))),
         change(8, BookChange::Progress(40.0)),
     ];
     thread::scope(|scope| {
@@ -243,7 +243,7 @@ fn a_change_waits_only_for_an_older_change_of_the_same_value_of_the_same_book() 
         *library.stored.lock().unwrap(),
         [
             "rating of 7",
-            "rating of 8",
+            "one Some(Read)",
             "progress of 8",
             "one Some(CurrentlyReading)",
             "progress of 7"
