@@ -59,8 +59,6 @@ impl LibraryWindow {
             stores.begin(move |backend| place.store(backend));
         }
         background::end_stores(&stores, &self.backend, quit::STORES_WAIT);
-        // After the open stores: a change of many books came before the change of one of them.
-        self.store_field_changes_at_end();
         self.run_held_now();
     }
 

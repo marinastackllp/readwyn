@@ -12,7 +12,8 @@ If the code writes data of the user or takes a lock of the core, read also `docs
 
 - If a type that goes over the wire gets an `Option<Option<T>>` field, give the field the three serde attributes of `BookEdit::series` in `crates/ryn-api/src/details.rs`: `default`, `skip_serializing_if`, and `deserialize_with = "present"`. Without them, JSON turns `Some(None)` (remove the value) into `None` (keep it), and the removal that the user made is lost without an error.
 - If the user changes a setting that a running part of the app also uses, store the setting before you give it to that part. Otherwise the store can wait for a lock of that part, and the choice is saved seconds late. `ListenControl::Speed` in `crates/ryn-listening/src/listening.rs` shows the order.
-- If a background call stores a change of the user, begin it with `open_stores` of `crates/ryn-ui/src/shared.rs`, or with `background::run_past_close`, which does this. Then a quit waits for the store. No check finds a call without it. A note, a review, and a field of the book page have their own lists.
+- If a background call stores a change of the user, begin it with `open_stores` of `crates/ryn-ui/src/shared.rs`, or with `background::run_past_close`, which does this. Then a quit waits for the store. No check finds a call without it. A note, a review, and the turn of a page do not use the list: the quit stores a note and a review itself, and gives the last place of an open book to the list.
+- If the store changes a field of one or more books, begin it with `begin_change_of_books` when the user makes the change, also if its call must wait. Then a newer change of the books of that library is always stored after it.
 
 ## Panics and untrusted values
 

@@ -8,8 +8,7 @@ use ryn_api::{
 use super::dialog::AnnotationsRequest;
 use super::pending::{BookChange, FieldChangeRequest};
 use super::state::{
-    BookState, BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit, UndoDelete,
-    VoiceNameRequest,
+    BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit, UndoDelete, VoiceNameRequest,
 };
 
 pub fn load_detail(
@@ -36,9 +35,17 @@ pub fn load_voice_name(
         .map(|v| v.name))
 }
 
+/// If a newer change of the books or the end of the app ran the store first, this gives its reply.
 pub fn send_field_change(backend: &dyn Backend, request: &FieldChangeRequest) -> ApiResult<()> {
-    let target = &request.target;
-    request.send_once(|| match &request.change {
+    request.store.store(backend)
+}
+
+pub(super) fn store_field_change(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    change: &BookChange,
+) -> ApiResult<()> {
+    match change {
         BookChange::Rating(rating) => backend.set_rating(&target.library, target.book, *rating),
         BookChange::Status(status) => backend.set_status(&target.library, target.book, *status),
         BookChange::Shelf { name, on } => {
@@ -48,13 +55,6 @@ pub fn send_field_change(backend: &dyn Backend, request: &FieldChangeRequest) ->
             backend.record_progress(&target.library, target.book, *percent)
         }
         BookChange::Spoilers(on) => backend.set_review_spoilers(&target.library, target.book, *on),
-    })
-}
-
-/// It also waits for a call that runs in the background, so a newer value of a field comes last.
-pub fn store_field_changes_at_end(backend: &dyn Backend, book: &mut BookState) {
-    for request in book.take_changes_at_end() {
-        let _ = send_field_change(backend, &request);
     }
 }
 
