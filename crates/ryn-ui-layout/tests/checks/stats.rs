@@ -1051,7 +1051,7 @@ fn the_card_of_the_library_follows_the_day() {
     assert!(view.update(vcx, |v, _| v.state.stats.card.is_none()));
 }
 
-fn season_card(year: i32, closed: bool) -> ReviewTeaser {
+pub fn season_card(year: i32, closed: bool) -> ReviewTeaser {
     ReviewTeaser {
         year,
         seconds: 214 * 3600,

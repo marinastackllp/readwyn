@@ -6,29 +6,7 @@ use ryn_api::{BookId, ErrorKind, LibraryId, ReaderBook, ReaderFont, ReaderSettin
 use ryn_view::reader::model::{ReaderDoc, ReaderModel};
 use ryn_view::reader::source::Source;
 use ryn_view::reader::text::{add_font_files, forget_font};
-use support::Env;
-
-const REGULAR: &[u8] = include_bytes!("../../../ryn-ui/assets/fonts/Lexend-Regular.ttf");
-
-fn replaced(mut font: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
-    assert_eq!(from.len(), to.len());
-    let mut at = 0;
-    while let Some(found) = font[at..].windows(from.len()).position(|w| w == from) {
-        font[at + found..at + found + to.len()].copy_from_slice(to);
-        at += found + to.len();
-    }
-    font
-}
-
-fn utf16(text: &str) -> Vec<u8> {
-    text.encode_utf16().flat_map(u16::to_be_bytes).collect()
-}
-
-fn renamed(family: &str) -> Vec<u8> {
-    assert_eq!(family.len(), "Lexend".len());
-    let font = replaced(REGULAR.to_vec(), &utf16("Lexend"), &utf16(family));
-    replaced(font, b"Lexend", family.as_bytes())
-}
+use support::{Env, REGULAR, renamed, replaced, utf16};
 
 fn with_weight(mut font: Vec<u8>, weight: u16) -> Vec<u8> {
     let tables = u16::from_be_bytes([font[4], font[5]]) as usize;

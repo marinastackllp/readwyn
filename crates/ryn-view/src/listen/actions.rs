@@ -180,18 +180,9 @@ pub fn create_audiobook_in(
     backend: &dyn Backend,
     library: &LibraryId,
     book: BookId,
-    voice: Option<&str>,
+    voice_of_book: Option<OpenStore<ApiResult<()>>>,
 ) -> ApiResult<AudiobookState> {
-    if let Some(voice) = voice {
-        backend.edit_details(
-            library,
-            book,
-            &ryn_api::BookEdit {
-                voice: Some(Some(voice.to_owned())),
-                ..ryn_api::BookEdit::default()
-            },
-        )?;
-    }
+    voice_of_book.map_or(Ok(()), |store| store.store(backend))?;
     backend.create_audiobook(library, book)?;
     backend.audiobook(library, book)
 }
@@ -205,13 +196,16 @@ pub fn stop_audiobook(
     backend.audiobook(library, book)
 }
 
-pub fn remove_audiobook(
-    backend: &dyn Backend,
-    library: &LibraryId,
+pub fn begin_remove_audiobook(
+    stores: &OpenStores,
+    library: LibraryId,
     book: BookId,
-) -> ApiResult<AudiobookState> {
-    backend.remove_audiobook(library, book)?;
-    backend.audiobook(library, book)
+) -> OpenStore<ApiResult<AudiobookState>> {
+    let touched = Touched::audiobook(&library, book);
+    stores.begin_change_without_limit(touched, move |backend| {
+        backend.remove_audiobook(&library, book)?;
+        backend.audiobook(&library, book)
+    })
 }
 
 #[cfg(test)]

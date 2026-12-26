@@ -63,15 +63,7 @@ impl LibraryWindow {
             return;
         };
         let voice = self.state.voice_to_write_for_audiobook(target.book);
-        let asked = target.clone();
-        self.call(
-            None,
-            cx,
-            move |backend| {
-                listen::create_audiobook_in(backend, &target.library, target.book, voice.as_deref())
-            },
-            move |view, state, cx| view.audiobook_started(asked, state, cx),
-        );
+        self.start_audiobook(target, voice, cx);
     }
 
     fn audiobook_started(
@@ -138,15 +130,28 @@ impl LibraryWindow {
         }
     }
 
-    fn audiobook_action(
+    fn start_audiobook(
         &mut self,
-        action: fn(
-            &dyn ryn_api::Backend,
-            &ryn_api::LibraryId,
-            BookId,
-        ) -> ryn_api::ApiResult<AudiobookState>,
+        target: BookTarget,
+        voice: Option<String>,
         cx: &mut Context<Self>,
     ) {
+        let voice = voice.map(|voice| {
+            let library = target.library.clone();
+            listen::begin_voice_of_book(&open_stores(cx), library, target.book, Some(voice))
+        });
+        let asked = target.clone();
+        self.call(
+            None,
+            cx,
+            move |backend| {
+                listen::create_audiobook_in(backend, &target.library, target.book, voice)
+            },
+            move |view, state, cx| view.audiobook_started(asked, state, cx),
+        );
+    }
+
+    fn stop_audiobook(&mut self, cx: &mut Context<Self>) {
         let Some(target) = self.state.book_target() else {
             return;
         };
@@ -154,9 +159,20 @@ impl LibraryWindow {
         self.call(
             None,
             cx,
-            move |backend| action(backend, &target.library, target.book),
+            move |backend| listen::stop_audiobook(backend, &target.library, target.book),
             move |view, state, cx| view.audiobook_applied(asked, state, cx),
         );
+    }
+
+    fn remove_audiobook(&mut self, cx: &mut Context<Self>) {
+        let Some(target) = self.state.book_target() else {
+            return;
+        };
+        let library = target.library.clone();
+        let store = listen::begin_remove_audiobook(&open_stores(cx), library, target.book);
+        self.store(None, cx, store, move |view, state, cx| {
+            view.audiobook_applied(target, state, cx)
+        });
     }
 
     pub(crate) fn create_audiobook_item(
@@ -283,9 +299,9 @@ impl LibraryWindow {
                             .size(Size::Small)
                             .label(text!("listen-audiobook-stop"))
                             .build(t)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.audiobook_action(listen::stop_audiobook, cx)
-                            })),
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.stop_audiobook(cx)),
+                            ),
                     ),
                 )
                 .child(ui::meter(t, share.unwrap_or(0.) * 100., 4., line.clone()))
@@ -383,7 +399,7 @@ impl LibraryWindow {
         )
         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
             this.state.book.confirm_audiobook_removal = false;
-            this.audiobook_action(listen::remove_audiobook, cx);
+            this.remove_audiobook(cx);
             window.focus(&this.focus.main);
         }));
         let cancel = sheet::alert_button(
@@ -802,15 +818,7 @@ impl LibraryWindow {
             library: shown.library,
             book,
         };
-        let asked = target.clone();
-        self.call(
-            None,
-            cx,
-            move |backend| {
-                listen::create_audiobook_in(backend, &target.library, book, voice.as_deref())
-            },
-            move |view, state, cx| view.audiobook_started(asked, state, cx),
-        );
+        self.start_audiobook(target, voice, cx);
     }
 }
 

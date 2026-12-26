@@ -38,7 +38,9 @@ impl PartialBackend for Recorded {
 fn a_picked_voice_becomes_the_voice_of_the_book_before_the_audiobook_starts() {
     let library = LibraryId("home".into());
     let backend = Recorded::default();
-    let state = create_audiobook_in(&backend, &library, BookId(7), Some("standard-cori"));
+    let voice = Some("standard-cori".to_owned());
+    let voice = begin_voice_of_book(&OpenStores::default(), library.clone(), BookId(7), voice);
+    let state = create_audiobook_in(&backend, &library, BookId(7), Some(voice));
     assert!(matches!(
         state,
         Ok(AudiobookState::Creating { percent: 0, .. })

@@ -117,7 +117,7 @@ fn an_app_on_this_mac_opens_no_settings() {
     assert!(vcx.update(|_, cx| ryn_ui::settings::window(cx).is_none()));
 }
 
-fn server_with_request(backend: &mut Fake) {
+pub fn server_with_request(backend: &mut Fake) {
     backend.server = Some(ryn_api::ServerStatus {
         enabled: true,
         running: true,

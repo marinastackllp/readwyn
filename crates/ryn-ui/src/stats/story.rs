@@ -834,9 +834,9 @@ impl LibraryWindow {
         let Some(year) = self.state.stats.close_card(&library) else {
             return;
         };
-        self.call(
-            None,
+        self.store_change(
             cx,
+            Touched::default(),
             move |backend| ryn_view::stats::actions::close_review_card(backend, &library, year),
             |_, (), _| {},
         );

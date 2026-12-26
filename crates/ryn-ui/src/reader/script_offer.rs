@@ -2,7 +2,7 @@ use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude
 use ryn_api::Script;
 use ryn_view::languages::actions;
 
-use super::{ReaderView, color};
+use super::{ReaderView, Touched, color};
 use crate::languages::fonts;
 use crate::shared::{Change, publish};
 use crate::theme;
@@ -142,8 +142,9 @@ impl ReaderView {
     fn close_script_offer(&mut self, script: Script, cx: &mut Context<Self>) {
         let language = self.languages.close_reader_offer(script);
         cx.notify();
-        self.call(
+        self.store(
             cx,
+            Touched::default(),
             move |backend| actions::close_offer(backend, &language),
             |_, (), cx| publish(Change::Languages, cx),
         );

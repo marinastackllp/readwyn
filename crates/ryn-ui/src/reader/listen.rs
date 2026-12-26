@@ -431,15 +431,18 @@ impl ReaderView {
         if control == ListenControl::Pause {
             self.model.listen.state.status = ListenStatus::Paused;
         }
-        self.call(
-            cx,
-            move |backend| listen::control(backend, &control),
-            |view, state, cx| {
-                if let Some(new) = view.model.listen.apply_state(state) {
-                    view.follow_voice(new, cx);
-                }
-            },
-        );
+        let is_speed = matches!(control, ListenControl::Speed(_));
+        let work = move |backend: &dyn Backend| listen::control(backend, &control);
+        let done = |view: &mut Self, state, cx: &mut Context<Self>| {
+            if let Some(new) = view.model.listen.apply_state(state) {
+                view.follow_voice(new, cx);
+            }
+        };
+        if is_speed {
+            self.store(cx, Touched::listen_speed(), work, done);
+        } else {
+            self.call(cx, work, done);
+        }
         cx.notify();
     }
 

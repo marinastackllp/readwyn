@@ -31,9 +31,9 @@ impl LibraryWindow {
         let Some(notice) = self.state.take_update_notice() else {
             return;
         };
-        self.call(
-            None,
+        self.store_change(
             cx,
+            Touched::default(),
             move |backend| ryn_view::update::actions::later_update(backend, &notice),
             |_, (), _| {},
         );

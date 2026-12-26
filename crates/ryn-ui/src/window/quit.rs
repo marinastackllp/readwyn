@@ -57,8 +57,8 @@ impl LibraryWindow {
         if let Some(place) = self.place_at_end(cx) {
             place.begin(&stores);
         }
+        self.begin_held_at_end(&stores);
         background::end_stores(&stores, &self.backend, quit::STORES_WAIT);
-        self.run_held_now();
     }
 
     fn place_at_end(&self, cx: &mut App) -> Option<LastPlace> {

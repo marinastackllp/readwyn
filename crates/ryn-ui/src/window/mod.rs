@@ -12,7 +12,7 @@ pub(crate) use ryn_api::{
     Annotation, ApiResult, Appearance, Backend, BookDetail, BookId, LibraryId, ReadingStatus,
     SortKey, StatusFilter, SyncDirection, WordBook,
 };
-pub(crate) use ryn_view::open_stores::{OpenStore, Touched};
+pub(crate) use ryn_view::open_stores::{OpenStore, OpenStores, Touched};
 pub(crate) use ryn_view::state::{self, BookTab, FacetKind, Layout, Screen, ViewState};
 
 pub(crate) use crate::app_icon;
@@ -468,6 +468,17 @@ impl LibraryWindow {
         );
     }
 
+    pub(crate) fn store_change<T: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        touched: Touched,
+        work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        let store = open_stores(cx).begin_change(touched, work);
+        self.store(None, cx, store, done);
+    }
+
     pub(crate) fn store_result<T: Send + 'static>(
         &mut self,
         busy: Option<&str>,
@@ -626,8 +637,7 @@ impl LibraryWindow {
         let turn = crate::shared::store_orders(cx).appearance.next();
         let appearances = crate::shared::appearance_store(cx);
         let work = move |backend: &dyn Backend| turn.store(|| appearances.set(backend, appearance));
-        let store = open_stores(cx).begin_change(Touched::default(), work);
-        self.store(None, cx, store, |_, (), _| {});
+        self.store_change(cx, Touched::default(), work, |_, (), _| {});
     }
 }
 

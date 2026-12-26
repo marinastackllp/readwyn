@@ -961,19 +961,27 @@ impl LibraryWindow {
             return;
         };
         let asked = target.clone();
-        self.call(
-            on.then_some(ryn_text::text!("book-keeping-offline")),
-            cx,
-            move |backend| ryn_view::book::actions::set_available_offline(backend, &target, on),
-            move |view, books, cx| {
-                let said = ryn_view::book::offline_said(on);
-                view.state.apply_available_offline(&asked, books);
-                if let Some(words) = said {
-                    view.say_offline_kept(words, cx);
-                }
-                cx.notify();
-            },
-        );
+        let work = move |backend: &dyn Backend| {
+            ryn_view::book::actions::set_available_offline(backend, &target, on)
+        };
+        let done = move |view: &mut Self, books, cx: &mut Context<Self>| {
+            let said = ryn_view::book::offline_said(on);
+            view.state.apply_available_offline(&asked, books);
+            if let Some(words) = said {
+                view.say_offline_kept(words, cx);
+            }
+            cx.notify();
+        };
+        if on {
+            self.call(
+                Some(ryn_text::text!("book-keeping-offline")),
+                cx,
+                work,
+                done,
+            );
+        } else {
+            self.store_change(cx, Touched::default(), work, done);
+        }
     }
 
     fn say_offline_kept(&mut self, words: &'static str, cx: &mut Context<Self>) {

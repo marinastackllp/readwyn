@@ -3,11 +3,17 @@ use crate::common;
 use crate::health::{checks_of, found_details, panel, small_cover};
 use crate::health_run_of_each_library::found_covers;
 use crate::library3d;
+use crate::listen::apply_audiobook;
 use crate::notebook::two_saved_words;
+use crate::pairing::server_with_request;
 use crate::quit_while_a_store_is_open::{
     Opened, Stored, each_ends_with_its_store_one_time, in_reader,
 };
 use crate::smart_shelves::short_reads;
+use crate::stats::season_card;
+use crate::updates::notice;
+
+use std::time::Duration;
 
 use common::{Shared, *};
 use gpui::accesskit::Role;
@@ -53,8 +59,7 @@ fn click(vcx: &mut VisualTestContext, role: Role, name: &str) {
         .filter(|(_, node)| node.role() == role)
         .collect();
     found.retain(|(_, node)| common::name(&nodes, node).starts_with(name));
-    // The button of an alert has no description, the button of a row can have one.
-    found.sort_by_key(|(_, node)| node.description().is_some());
+    found.sort_by_key(|(_, node)| common::name(&nodes, node) != name);
     let found = found.first().map(|(id, _)| **id);
     let id = found.unwrap_or_else(|| panic!("{name}: {:?}", names_of_role(vcx, role)));
     a11y_click(vcx, id);
@@ -601,4 +606,266 @@ fn the_end_of_the_app_stores_the_voice_of_a_book() {
         ),
         ("the narration", |cx| choose(cx, "Narration"), "Some(None)"),
     ]);
+}
+
+#[test]
+fn the_end_of_the_app_stores_the_speed_of_the_listening() {
+    each_ends_with_its_store_one_time(&[(
+        "the speed",
+        |cx| {
+            let fake = middlemarch();
+            *fake.listening.lock().unwrap() = Some(ListenState {
+                status: ListenStatus::Playing,
+                end: 10,
+                ..ListenState::default()
+            });
+            let controls = fake.listen_controls.clone();
+            let stored = move || {
+                let controls = controls.lock().unwrap();
+                let speeds = controls.iter().filter_map(|control| match control {
+                    ListenControl::Speed(speed) => Some(speed.to_string()),
+                    _ => None,
+                });
+                speeds.collect()
+            };
+            let (view, vcx) = open_with_highlights(cx, fake, Vec::new());
+            in_reader(&view, vcx, |r, cx| r.toggle_listen(cx));
+            rest(vcx);
+            click_on(vcx, "listen-speed");
+            rest(vcx);
+            click(vcx, Role::MenuItemRadio, "1.5");
+            (view, vcx, Box::new(stored))
+        },
+        "1.5",
+    )]);
+}
+
+#[test]
+fn the_end_of_the_app_stores_a_change_of_an_audiobook() {
+    each_ends_with_its_store_one_time(&[
+        (
+            "the voice of a new audiobook",
+            |cx| {
+                let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
+                book.narrated = true;
+                let fake = Fake::new(vec![book]);
+                let stored = list_of(&fake.edits, |(_, edit)| format!("{:?}", edit.voice));
+                let (view, vcx) = open_with(cx, fake);
+                update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+                let heart = natural_voice("natural-heart", "Heart", "American");
+                let none = AudiobookState::None {
+                    voice: Some(heart.clone()),
+                    voices: vec![heart],
+                    automatic: true,
+                    kept: Some(12),
+                };
+                apply_audiobook(&view, vcx, none);
+                click(vcx, Role::Button, "Continue");
+                (view, vcx, stored)
+            },
+            "Some(Some(\"natural-heart\"))",
+        ),
+        (
+            "a removed audiobook",
+            |cx| {
+                let fake = two_books();
+                let stored = changes(&fake);
+                let (view, vcx) = open_with(cx, fake);
+                update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+                let ready = AudiobookState::Ready {
+                    bytes: 290_000_000,
+                    voice: "Heart".into(),
+                    voice_id: "natural-heart".into(),
+                    book_voice: None,
+                    automatic: false,
+                };
+                apply_audiobook(&view, vcx, ready);
+                click(vcx, Role::Button, "Remove…");
+                settle(vcx);
+                click(vcx, Role::Button, "Remove audiobook");
+                (view, vcx, stored)
+            },
+            "no audiobook 2",
+        ),
+    ]);
+}
+
+#[test]
+fn the_end_of_the_app_stores_an_answer_to_a_question() {
+    each_ends_with_its_store_one_time(&[
+        (
+            "the script of a book",
+            |cx| {
+                let fake = middlemarch();
+                let chapter = chapter(PROSE, 1, Vec::new());
+                let mut book = reader_book("Middlemarch", &chapter, 3);
+                book.language = Some("ja".into());
+                *fake.script_fonts.lock().unwrap() = vec![ScriptFont {
+                    script: Script::Japanese,
+                    size: 800_000,
+                    ready: false,
+                    download: DictionaryState::NotDownloaded,
+                    families: Vec::new(),
+                    serif_families: Vec::new(),
+                    used: None,
+                }];
+                let stored = changes(&fake);
+                let (view, vcx) = open_reader(cx, fake, book, chapter, 1280., 800.);
+                click(vcx, Role::Button, "Not now");
+                (view, vcx, stored)
+            },
+            "no offer of ja",
+        ),
+        (
+            "the review of a year",
+            |cx| {
+                let mut fake = Fake::new(vec![]);
+                fake.libraries = vec![library("home", "Home library")];
+                *fake.card.lock().unwrap() = Some(season_card(2026, false));
+                let stored = list_of(&fake.closed_cards, |(_, year)| year.to_string());
+                opened(cx, fake, stored, |_, _| {}, |v, cx| v.close_review_card(cx))
+            },
+            "2026",
+        ),
+        (
+            "a new version",
+            |cx| {
+                let fake = middlemarch();
+                *fake.updates.lock().unwrap() = vec![notice(UpdateKind::App)];
+                let stored = list_of(&fake.dismissed, |(_, version)| version.clone());
+                opened(cx, fake, stored, |_, _| {}, |v, cx| v.later_update(cx))
+            },
+            "0.2.0",
+        ),
+        (
+            "a crash report",
+            |cx| {
+                let fake = middlemarch();
+                let stored = changes(&fake);
+                let report: Act = |v, _| {
+                    let path = "/crashes/one.txt".into();
+                    v.state.crash.apply_report(Some(CrashReport { path }));
+                };
+                opened(cx, fake, stored, report, |v, cx| v.dismiss_crash_report(cx))
+            },
+            "no /crashes/one.txt",
+        ),
+        (
+            "the materials of the 3D library",
+            |cx| {
+                let fake = library3d::fake_without_materials();
+                let stored = changes(&fake);
+                let (view, _, vcx) = library3d::enter_in(cx, fake);
+                click(vcx, Role::Button, "Download");
+                (view, vcx, stored)
+            },
+            "materials nook",
+        ),
+    ]);
+}
+
+#[test]
+fn the_end_of_the_app_stores_an_answer_to_another_computer() {
+    fn asked(cx: &mut TestAppContext, ask: fn(&mut ConnectedMacs)) -> Opened<'_> {
+        let mut fake = middlemarch();
+        server_with_request(&mut fake);
+        ask(&mut fake.macs.lock().unwrap());
+        let (changes, answered) = (fake.stored_changes.clone(), fake.requests_answered.clone());
+        let stored = move || {
+            let answered = answered.lock().unwrap();
+            let pairs = answered
+                .iter()
+                .map(|(id, allow, _)| format!("{id}: {allow}"));
+            pairs.chain(changes.lock().unwrap().clone()).collect()
+        };
+        let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 1200.);
+        vcx.executor().advance_clock(Duration::from_secs(3));
+        click(vcx, Role::Button, "Allow");
+        (view, vcx, Box::new(stored))
+    }
+    each_ends_with_its_store_one_time(&[
+        (
+            "a new computer",
+            |cx| asked(cx, |_| {}),
+            "macbook-air: true",
+        ),
+        (
+            "more access",
+            |cx| {
+                asked(cx, |macs| {
+                    macs.requests.clear();
+                    macs.access_requests = vec![AccessRequest {
+                        id: "macbook-air".into(),
+                        name: "MacBook Air".into(),
+                        current: Level::Reading,
+                        level: Level::Admin,
+                        at: Timestamp(0),
+                    }];
+                })
+            },
+            "access macbook-air: true Admin",
+        ),
+    ]);
+}
+
+#[test]
+fn the_end_of_the_app_stores_a_book_that_is_not_available_offline() {
+    each_ends_with_its_store_one_time(&[(
+        "Available offline",
+        |cx| {
+            let fake = middlemarch();
+            let stored = changes(&fake);
+            opened(
+                cx,
+                fake,
+                stored,
+                |v, cx| v.select_book(BookId(1), cx),
+                |v, cx| v.set_available_offline(false, cx),
+            )
+        },
+        "offline 1: false",
+    )]);
+}
+
+#[test]
+fn the_end_of_the_app_stores_the_new_account_of_a_service() {
+    each_ends_with_its_store_one_time(&[(
+        "a connected service",
+        |cx| {
+            let fake = Fake::new(vec![]);
+            let stored = changes(&fake);
+            let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
+            view.update_in(vcx, |v, window, cx| {
+                v.state.apply_connect_begun("goodreads".into());
+                v.service_action("goodreads".into(), window, cx);
+            });
+            (view, vcx, stored)
+        },
+        "connected goodreads",
+    )]);
+}
+
+#[test]
+fn the_end_of_the_app_stores_the_access_to_a_folder() {
+    each_ends_with_its_store_one_time(&[(
+        "a device",
+        |cx| {
+            let mut fake = Fake::new(vec![]);
+            fake.libraries = vec![library("home", "Home library")];
+            fake.devices = vec![DeviceInfo {
+                name: "Reader".into(),
+                mount_point: "/reader".into(),
+                needs_access: true,
+                ..Default::default()
+            }];
+            let stored = changes(&fake);
+            let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
+            click(vcx, Role::Button, ryn_text::text!("window-device-access"));
+            settle(vcx);
+            vcx.simulate_paths_answer(Ok(Some(vec!["/reader".into()])));
+            vcx.executor().tick();
+            (view, vcx, stored)
+        },
+        "folder /reader: ReadWrite",
+    )]);
 }

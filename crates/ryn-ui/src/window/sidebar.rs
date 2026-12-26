@@ -605,9 +605,9 @@ impl LibraryWindow {
             at,
             allow,
         };
-        self.call(
-            None,
+        self.store_change(
             cx,
+            Touched::default(),
             move |backend| ryn_view::server::actions::answer_access(backend, &answer),
             |view, reply, cx| {
                 view.state.apply_access_answer(reply);

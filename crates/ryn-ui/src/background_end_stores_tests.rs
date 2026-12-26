@@ -4,9 +4,9 @@ use std::time::{Duration, Instant};
 
 use ryn_api::health::BookMerge;
 use ryn_api::{ApiResult, BookId, HighlightChange, HighlightColor, LibraryId};
-use ryn_view::book::BookChange;
 use ryn_view::book::actions::begin_highlight_edit;
 use ryn_view::book::state::{BookTarget, NoteEdit};
+use ryn_view::book::{BookChange, BookField};
 use ryn_view::health::DuplicateMergeRequest;
 use ryn_view::health::actions::begin_merge;
 use ryn_view::open_stores::Touched;
@@ -126,7 +126,7 @@ struct Slow(Mutex<Vec<String>>);
 
 impl Slow {
     fn stores(&self, change: impl Into<String>) -> ApiResult<()> {
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(200));
         self.0.lock().unwrap().push(change.into());
         Ok(())
     }
@@ -146,7 +146,7 @@ impl ryn_api::PartialBackend for Slow {
         self.stores("deleted in the reader")
     }
     fn merge_duplicates(&self, _: &LibraryId, _: &BookMerge) -> ApiResult<()> {
-        std::thread::sleep(Duration::from_millis(700));
+        std::thread::sleep(Duration::from_millis(600));
         self.stores("merged")
     }
 }
@@ -182,13 +182,26 @@ fn changes_of_one_highlight(stores: &OpenStores) -> OpenStore<ApiResult<()>> {
 
 const IN_ORDER: [&str; 4] = ["Pink", "Blue", "merged", "deleted in the reader"];
 
-#[test]
-fn the_end_of_the_app_keeps_each_change_of_a_slow_library_in_the_order_of_the_user() {
+fn stored_by_a_slow_library(limit: Duration) -> Vec<String> {
     let (stores, library) = (OpenStores::default(), Arc::new(Slow::default()));
     drop(changes_of_one_highlight(&stores));
     let backend: Arc<dyn Backend> = library.clone();
-    end_stores(&stores, &backend, Duration::from_millis(500));
-    assert_eq!(*library.0.lock().unwrap(), IN_ORDER);
+    end_stores(&stores, &backend, limit);
+    library.0.lock().unwrap().clone()
+}
+
+#[test]
+fn the_end_of_the_app_keeps_each_change_of_a_slow_library_in_the_order_of_the_user() {
+    let stored = stored_by_a_slow_library(Duration::from_millis(1200));
+    assert_eq!(stored, IN_ORDER);
+}
+
+#[test]
+fn a_change_that_takes_longer_than_the_limit_loses_no_change() {
+    let mut stored = stored_by_a_slow_library(Duration::from_millis(400));
+    assert_eq!(stored[..2], IN_ORDER[..2]);
+    stored.sort_unstable();
+    assert_eq!(stored, ["Blue", "Pink", "deleted in the reader", "merged"]);
 }
 
 #[test]
@@ -197,4 +210,135 @@ fn a_change_whose_call_comes_first_waits_for_the_older_changes_of_the_highlight(
     let newest = changes_of_one_highlight(&stores);
     newest.store(&library).unwrap();
     assert_eq!(*library.0.lock().unwrap(), IN_ORDER);
+}
+
+struct Quit {
+    stores: OpenStores,
+    stored: Arc<Mutex<Vec<&'static str>>>,
+    library: LibraryId,
+}
+
+impl Quit {
+    fn new() -> Quit {
+        Quit {
+            stores: OpenStores::default(),
+            stored: Arc::default(),
+            library: LibraryId("lib".into()),
+        }
+    }
+
+    fn change(&self, name: &'static str) -> impl FnOnce(&dyn Backend) + Send + use<> {
+        let stored = self.stored.clone();
+        move |_| stored.lock().unwrap().push(name)
+    }
+
+    fn colour(&self) -> Touched {
+        let target = BookTarget {
+            library: self.library.clone(),
+            book: BookId(1),
+        };
+        Touched::highlight(&target, "one")
+    }
+
+    fn mark(&self) -> Touched {
+        Touched::mark_in_reader(&self.library, BookId(1))
+    }
+
+    fn removal(&self) -> Touched {
+        Touched::whole_books(&self.library, [BookId(1)])
+    }
+
+    fn rating(&self) -> Touched {
+        Touched::fields(&self.library, [BookId(1)], vec![BookField::Rating])
+    }
+
+    fn stored_at_the_end(&self, count: usize) -> Vec<&'static str> {
+        let stores = self.stores.clone();
+        std::thread::spawn(move || {
+            let backend: Arc<dyn Backend> = Arc::new(Library);
+            end_stores(&stores, &backend, Duration::from_millis(50));
+        });
+        let began = Instant::now();
+        while self.stored.lock().unwrap().len() < count {
+            if began.elapsed() > Duration::from_secs(10) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        self.stored.lock().unwrap().clone()
+    }
+}
+
+#[test]
+fn a_change_that_hangs_holds_no_newer_change() {
+    for a_call_waits in [false, true] {
+        let (quit, (go, hangs)) = (Quit::new(), channel::<()>());
+        let stores = &quit.stores;
+        let hung = stores.begin_change_without_limit(quit.colour(), move |_| hangs.recv());
+        let blue = stores.begin_change_without_limit(quit.colour(), quit.change("blue"));
+        drop(stores.begin_change_without_limit(quit.colour(), quit.change("green")));
+        drop(stores.begin_in_turn(quit.mark(), quit.change("mark")));
+        drop(stores.begin(quit.change("place")));
+        drop(stores.begin_last(quit.removal(), quit.change("removal")));
+        if a_call_waits {
+            std::thread::spawn(move || blue.run(&Library));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let mut stored = quit.stored_at_the_end(5);
+        assert!(stored.contains(&"place"), "{stored:?}");
+        stored.retain(|name| *name != "place");
+        assert_eq!(
+            stored,
+            ["blue", "green", "mark", "removal"],
+            "a call waits: {a_call_waits}"
+        );
+        drop((go, hung));
+    }
+}
+
+#[test]
+fn a_slow_change_of_a_field_comes_before_the_newer_ones_and_before_a_held_removal() {
+    let quit = Quit::new();
+    let (stores, first) = (&quit.stores, quit.change("3 stars"));
+    drop(
+        stores.begin_change_without_limit(quit.rating(), move |backend| {
+            std::thread::sleep(Duration::from_millis(400));
+            first(backend);
+        }),
+    );
+    drop(stores.begin_change_without_limit(quit.rating(), quit.change("4 stars")));
+    drop(stores.begin_last(quit.removal(), quit.change("removal")));
+    assert_eq!(quit.stored_at_the_end(3), ["3 stars", "4 stars", "removal"]);
+}
+
+#[test]
+fn a_held_removal_runs_if_the_status_of_the_book_hangs() {
+    let (quit, (go, hangs)) = (Quit::new(), channel::<()>());
+    let status = Touched::fields(&quit.library, [BookId(1)], vec![BookField::Status]);
+    let hung = (quit.stores).begin_change(status, move |_| hangs.recv());
+    drop(
+        quit.stores
+            .begin_last(quit.removal(), quit.change("removal")),
+    );
+    assert_eq!(quit.stored_at_the_end(1), ["removal"]);
+    drop((go, hung));
+}
+
+#[test]
+fn a_held_removal_comes_after_a_slow_status_while_a_field_of_another_book_is_stored() {
+    let quit = Quit::new();
+    let stores = &quit.stores;
+    let slow = |millis, change: &'static str| {
+        let change = quit.change(change);
+        move |backend: &dyn Backend| {
+            std::thread::sleep(Duration::from_millis(millis));
+            change(backend);
+        }
+    };
+    let field = |book, field| Touched::fields(&quit.library, [BookId(book)], vec![field]);
+    drop(stores.begin_change(field(1, BookField::Status), slow(300, "status")));
+    let rating = field(2, BookField::Rating);
+    drop(stores.begin_change_without_limit(rating, slow(600, "rating")));
+    drop(stores.begin_last(quit.removal(), quit.change("removal")));
+    assert_eq!(quit.stored_at_the_end(3), ["status", "rating", "removal"]);
 }

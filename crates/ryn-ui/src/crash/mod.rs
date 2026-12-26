@@ -17,9 +17,9 @@ impl LibraryWindow {
         let Some(report) = self.state.crash.dismiss() else {
             return;
         };
-        self.call(
-            None,
+        self.store_change(
             cx,
+            Touched::default(),
             move |backend| ryn_view::crash::actions::dismiss_crash_report(backend, &report),
             |_, (), _| {},
         );

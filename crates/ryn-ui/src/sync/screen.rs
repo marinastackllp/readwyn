@@ -1339,13 +1339,15 @@ impl LibraryWindow {
     }
 
     fn disconnect_service(&mut self, service: String, cx: &mut Context<Self>) {
-        let store = open_stores(cx).begin_change(Touched::default(), move |backend| {
-            ryn_view::sync::actions::disconnect_service(backend, &service)
-        });
-        self.store(None, cx, store, |view, services, cx| {
-            view.state.apply_service_disconnected(services);
-            crate::shared::publish(crate::shared::Change::Services, cx);
-        });
+        self.store_change(
+            cx,
+            Touched::service(&service),
+            move |backend| ryn_view::sync::actions::disconnect_service(backend, &service),
+            |view, services, cx| {
+                view.state.apply_service_disconnected(services);
+                crate::shared::publish(crate::shared::Change::Services, cx);
+            },
+        );
     }
 
     pub(crate) fn load_services(&mut self, cx: &mut Context<Self>) {
@@ -1374,9 +1376,9 @@ impl LibraryWindow {
         });
         self.when_chosen(paths, cx, move |view, mut folders, cx| {
             let Some(folder) = folders.pop() else { return };
-            view.call(
-                None,
+            view.store_change(
                 cx,
+                Touched::default(),
                 move |backend| {
                     ryn_view::sync::actions::choose_device_access(backend, &folder, &mount)
                 },

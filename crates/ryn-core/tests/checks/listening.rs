@@ -1359,7 +1359,7 @@ fn page_of(env: &Env, lib: &LibraryId, book: BookId) -> ryn_view::state::ViewSta
 
 #[test]
 fn an_audiobook_of_a_narrated_book_in_its_automatic_voice_plays_in_the_reader() {
-    use ryn_view::listen::actions::create_audiobook_in;
+    use ryn_view::listen::actions::{begin_voice_of_book, create_audiobook_in};
     let env = Env::new();
     let lib = env.imported();
     fake_parts(&env.core, Arc::new(Manual::new(24_000)));
@@ -1368,7 +1368,9 @@ fn an_audiobook_of_a_narrated_book_in_its_automatic_voice_plays_in_the_reader() 
     let mut state = page_of(&env, &lib, book);
     assert!(state.book.ask_audiobook_voice(book));
     let voice = state.book.take_audiobook_voice(book).unwrap();
-    create_audiobook_in(&env.core, &lib, book, voice.as_deref()).unwrap();
+    let stores = ryn_view::open_stores::OpenStores::default();
+    let voice = voice.map(|voice| begin_voice_of_book(&stores, lib.clone(), book, Some(voice)));
+    create_audiobook_in(&env.core, &lib, book, voice).unwrap();
     wait_for_the_audiobook(&env.core, &lib, book);
     assert_eq!(voice_that_reads(&env.core, &request).name, "Heart");
 }

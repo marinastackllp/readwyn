@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use gpui::{App, Context, Task, Window};
 use ryn_api::Backend;
-use ryn_view::open_stores::{OpenStore, OpenStores, StoresAtEnd};
+use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, Wait};
 
 use crate::shared::{Change, publish};
 
@@ -102,31 +102,35 @@ where
 
 pub fn end_stores(stores: &OpenStores, backend: &Arc<dyn Backend>, limit: Duration) {
     let (ends, end) = channel();
-    let (mut with_limit, mut without_limit) = (0, 0);
-    for part in stores.take_at_end().parts() {
-        if part.has_limit() {
-            with_limit += part.len();
-        } else {
-            without_limit += part.len();
+    let stores = stores.take_at_end();
+    let is_last = |store: &StoreAtEnd| store.wait == Wait::Last;
+    let (mut last, others): (Vec<_>, Vec<_>) = stores.each().into_iter().partition(is_last);
+    let mut open: Vec<Wait> = Vec::new();
+    let start = |stores: Vec<StoreAtEnd>, open: &mut Vec<Wait>| {
+        open.extend(stores.iter().map(|store| store.wait));
+        for store in stores {
+            end_store(store, backend, &ends);
         }
-        let (stores, library, to) = (part.clone(), backend.clone(), ends.clone());
-        let started = std::thread::Builder::new()
-            .name("stores-at-end".into())
-            .spawn(move || run_part(&stores, library.as_ref(), to));
-        if started.is_err() {
-            run_part(&part, backend.as_ref(), ends.clone());
+    };
+    start(others, &mut open);
+    let mut is_silent = false;
+    loop {
+        // A removal makes an older change of the same books fail.
+        let is_over = is_silent && !open.contains(&Wait::ForField);
+        if !last.is_empty() && (open.is_empty() || is_over) {
+            start(std::mem::take(&mut last), &mut open);
         }
-    }
-    while with_limit + without_limit > 0 {
-        let ended = if without_limit > 0 {
-            end.recv().ok()
+        if open.is_empty() {
+            return;
+        }
+        let ended = end.recv_timeout(limit);
+        is_silent = ended.is_err();
+        if let Ok(ended) = ended {
+            let at = open.iter().position(|wait| *wait == ended);
+            at.map(|at| open.swap_remove(at));
         } else {
-            end.recv_timeout(limit).ok()
-        };
-        match ended {
-            Some(HasLimit(true)) => with_limit -= 1,
-            Some(HasLimit(false)) => without_limit -= 1,
-            None => {
+            let goes_on = stores.go_past_stuck() || !last.is_empty();
+            if !goes_on && open.iter().all(|wait| *wait == Wait::Limited) {
                 log::warn!("the app ends before each store of the user ended");
                 return;
             }
@@ -134,36 +138,32 @@ pub fn end_stores(stores: &OpenStores, backend: &Arc<dyn Backend>, limit: Durati
     }
 }
 
-struct HasLimit(bool);
-
-struct Ends {
-    left: usize,
-    has_limit: bool,
-    to: Sender<HasLimit>,
+fn end_store(store: StoreAtEnd, backend: &Arc<dyn Backend>, to: &Sender<Wait>) {
+    let ends = Ends {
+        wait: store.wait,
+        to: to.clone(),
+    };
+    let (one, library) = (store.clone(), backend.clone());
+    let started = std::thread::Builder::new()
+        .name("store-at-end".into())
+        .spawn(move || {
+            let _ends = ends;
+            one.run(library.as_ref());
+        });
+    if started.is_err() {
+        store.run_with_older(backend.as_ref());
+    }
 }
 
-impl Ends {
-    fn one(&mut self) {
-        self.left -= 1;
-        let _ = self.to.send(HasLimit(self.has_limit));
-    }
+struct Ends {
+    wait: Wait,
+    to: Sender<Wait>,
 }
 
 impl Drop for Ends {
     fn drop(&mut self) {
-        while self.left > 0 {
-            self.one();
-        }
+        let _ = self.to.send(self.wait);
     }
-}
-
-fn run_part(part: &StoresAtEnd, backend: &dyn Backend, to: Sender<HasLimit>) {
-    let mut ends = Ends {
-        left: part.len(),
-        has_limit: part.has_limit(),
-        to,
-    };
-    part.run_each(backend, || ends.one());
 }
 
 pub fn run_app<T: Send + 'static>(

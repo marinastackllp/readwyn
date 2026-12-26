@@ -44,7 +44,7 @@ impl HeldBeforeCall {
 
 impl LibraryWindow {
     /// `done` runs after `run`, also if `run` failed. When the window closes or the app quits,
-    /// `run` runs at once on the UI thread, and `done` does not run.
+    /// `run` runs at once, and `done` does not run.
     pub fn hold_change(
         &mut self,
         text: String,
@@ -80,11 +80,10 @@ impl LibraryWindow {
         }
     }
 
-    pub(super) fn run_held_now(&mut self) {
-        let entries = std::mem::take(&mut self.desk.held);
-        for entry in entries {
+    pub(super) fn begin_held_at_end(&mut self, stores: &OpenStores) {
+        for entry in std::mem::take(&mut self.desk.held) {
             self.state.notices.held.release(entry.id);
-            let _ = (entry.run)(self.backend.as_ref());
+            drop(stores.begin_last(entry.touched, entry.run));
         }
     }
 

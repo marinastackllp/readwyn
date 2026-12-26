@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::sync::Arc;
 
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use ryn_api::health::Check;
 use ryn_api::{ApiResult, Backend, BookId, LibraryId};
 
@@ -13,30 +13,126 @@ type Work<T> = Box<dyn FnOnce(&dyn Backend) -> T + Send>;
 
 enum Step<T> {
     Open {
-        before: Vec<Arc<dyn RunOnce>>,
+        before: Vec<Before>,
         work: Work<T>,
+        is_stuck: bool,
+    },
+    Runs {
+        is_stuck: bool,
     },
     Ended(Option<T>),
 }
 
-struct Slot<T>(Mutex<Step<T>>);
+struct Slot<T> {
+    step: Mutex<Step<T>>,
+    changed: Condvar,
+}
+
+#[derive(Clone)]
+struct Before {
+    store: Arc<dyn RunOnce>,
+    goes_past_stuck: bool,
+}
 
 trait RunOnce: Send + Sync {
     fn run_once(&self, backend: &dyn Backend);
+    fn run_at_end(&self, backend: &dyn Backend, previous: Option<&Before>);
+    /// `on_stuck` runs if this store is stuck and the caller does not go past it.
+    fn wait(&self, goes_past_stuck: bool, on_stuck: &dyn Fn());
+    fn is_stuck_if_it_runs(&self) -> bool;
+    fn can_go_past(&self) -> bool;
+}
+
+impl<T: Send> Slot<T> {
+    fn before(&self) -> Vec<Before> {
+        match &*self.step.lock() {
+            Step::Open { before, .. } => before.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn run_now(&self, backend: &dyn Backend) {
+        let mut step = self.step.lock();
+        if !matches!(*step, Step::Open { .. }) {
+            drop(step);
+            return self.wait(false, &|| {});
+        }
+        let runs = Step::Runs { is_stuck: false };
+        if let Step::Open { work, .. } = std::mem::replace(&mut *step, runs) {
+            drop(step);
+            let mut ends = Ends {
+                slot: self,
+                reply: None,
+            };
+            ends.reply = Some(work(backend));
+        }
+    }
+
+    fn waits_for_stuck(&self) {
+        if let Step::Open { is_stuck, .. } = &mut *self.step.lock() {
+            *is_stuck = true;
+            self.changed.notify_all();
+        }
+    }
+}
+
+struct Ends<'a, T> {
+    slot: &'a Slot<T>,
+    reply: Option<T>,
+}
+
+impl<T> Drop for Ends<'_, T> {
+    fn drop(&mut self) {
+        *self.slot.step.lock() = Step::Ended(self.reply.take());
+        self.slot.changed.notify_all();
+    }
 }
 
 impl<T: Send> RunOnce for Slot<T> {
     fn run_once(&self, backend: &dyn Backend) {
-        let mut step = self.0.lock();
-        if let Step::Open { before, .. } = &mut *step {
-            for older in std::mem::take(before) {
-                older.run_once(backend);
+        for older in self.before() {
+            older.store.run_once(backend);
+        }
+        self.run_now(backend);
+    }
+
+    fn run_at_end(&self, backend: &dyn Backend, previous: Option<&Before>) {
+        for older in previous.into_iter().chain(&self.before()) {
+            let on_stuck = || self.waits_for_stuck();
+            older.store.wait(older.goes_past_stuck, &on_stuck);
+        }
+        self.run_now(backend);
+    }
+
+    fn wait(&self, goes_past_stuck: bool, on_stuck: &dyn Fn()) {
+        let mut step = self.step.lock();
+        loop {
+            match *step {
+                Step::Ended(_) => return,
+                Step::Open { is_stuck: true, .. } | Step::Runs { is_stuck: true } => {
+                    if goes_past_stuck {
+                        return;
+                    }
+                    on_stuck();
+                }
+                Step::Open { .. } | Step::Runs { .. } => {}
             }
+            self.changed.wait(&mut step);
         }
-        match std::mem::replace(&mut *step, Step::Ended(None)) {
-            Step::Open { work, .. } => *step = Step::Ended(Some(work(backend))),
-            ended => *step = ended,
+    }
+
+    fn is_stuck_if_it_runs(&self) -> bool {
+        let mut step = self.step.lock();
+        let is_new = matches!(*step, Step::Runs { is_stuck: false });
+        if is_new {
+            *step = Step::Runs { is_stuck: true };
+            self.changed.notify_all();
         }
+        is_new
+    }
+
+    fn can_go_past(&self) -> bool {
+        self.before().iter().any(|older| older.goes_past_stuck)
     }
 }
 
@@ -44,7 +140,6 @@ impl<T: Send> RunOnce for Slot<T> {
 enum Thing {
     Field(BookField),
     Highlight(String),
-    /// A highlight or a bookmark that a reader changes.
     MarkInReader,
     Details,
     NotDuplicates,
@@ -55,6 +150,10 @@ enum Thing {
     HealthFields,
     DeviceName(String),
     DeviceOptions(Option<String>),
+    Service(String),
+    Fonts,
+    ListenSpeed,
+    Audiobook,
 }
 
 impl Thing {
@@ -156,6 +255,22 @@ impl Touched {
         Self::of_app(vec![Thing::DeviceOptions(key.map(str::to_owned))])
     }
 
+    pub fn service(id: &str) -> Self {
+        Self::of_app(vec![Thing::Service(id.into())])
+    }
+
+    pub fn fonts() -> Self {
+        Self::of_app(vec![Thing::Fonts])
+    }
+
+    pub fn listen_speed() -> Self {
+        Self::of_app(vec![Thing::ListenSpeed])
+    }
+
+    pub fn audiobook(library: &LibraryId, book: BookId) -> Self {
+        Self::of_books(library, [book], vec![Thing::Audiobook])
+    }
+
     fn touches(&self, other: &Self) -> bool {
         let one_book = match (&self.books, &other.books) {
             (Some(books), Some(others)) => !books.is_disjoint(others),
@@ -167,15 +282,18 @@ impl Touched {
         };
         self.library == other.library && self.things.iter().any(one_thing) && one_book
     }
+
+    fn is_of_fields(&self) -> bool {
+        let is_field = |thing: &Thing| matches!(thing, Thing::Field(_));
+        !self.things.is_empty() && self.things.iter().all(is_field)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum AtEnd {
-    /// After each older store that is in turn.
     InTurn,
-    Beside {
-        has_limit: bool,
-    },
+    Beside { has_limit: bool },
+    Last,
 }
 
 #[derive(Clone)]
@@ -227,6 +345,15 @@ impl OpenStores {
         self.push(touched, AtEnd::Beside { has_limit: false }, Box::new(work))
     }
 
+    /// For a change that begins only at the end, after each other one.
+    pub fn begin_last<T: Send + 'static>(
+        &self,
+        touched: Touched,
+        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+    ) -> OpenStore<T> {
+        self.push(touched, AtEnd::Last, Box::new(work))
+    }
+
     fn push<T: Send + 'static>(
         &self,
         touched: Touched,
@@ -235,8 +362,18 @@ impl OpenStores {
     ) -> OpenStore<T> {
         let mut open = self.0.lock();
         let older = open.iter().filter(|older| touched.touches(&older.touched));
-        let before = older.map(|older| older.store.clone()).collect();
-        let slot = Arc::new(Slot(Mutex::new(Step::Open { before, work })));
+        let before = older.map(|older| Before {
+            store: older.store.clone(),
+            goes_past_stuck: !(touched.is_of_fields() && older.touched.is_of_fields()),
+        });
+        let before = before.collect();
+        let step = Mutex::new(Step::Open {
+            before,
+            work,
+            is_stuck: false,
+        });
+        let changed = Condvar::new();
+        let slot = Arc::new(Slot { step, changed });
         open.push(Listed {
             store: slot.clone(),
             touched,
@@ -258,15 +395,17 @@ impl<T: Send + 'static> OpenStore<T> {
     pub fn run(&self, backend: &dyn Backend) -> Option<T> {
         self.slot.run_once(backend);
         self.leave_list();
-        match &mut *self.slot.0.lock() {
+        match &mut *self.slot.step.lock() {
             Step::Ended(reply) => reply.take(),
-            Step::Open { .. } => None,
+            _ => None,
         }
     }
 
     pub fn drop_if_not_begun(&self) {
-        if let Some(mut step) = self.slot.0.try_lock() {
+        let mut step = self.slot.step.lock();
+        if !matches!(*step, Step::Runs { .. }) {
             *step = Step::Ended(None);
+            self.slot.changed.notify_all();
             drop(step);
             self.leave_list();
         }
@@ -314,31 +453,68 @@ impl StoresAtEnd {
         self.0.is_empty()
     }
 
-    pub fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    pub fn has_limit(&self) -> bool {
-        let without = AtEnd::Beside { has_limit: false };
-        self.0.iter().all(|listed| listed.at_end != without)
-    }
-
-    pub fn parts(self) -> Vec<StoresAtEnd> {
-        let (in_turn, beside): (Open, Open) =
-            (self.0.into_iter()).partition(|listed| listed.at_end == AtEnd::InTurn);
-        let beside = beside.into_iter().map(|store| vec![store]);
-        let parts = std::iter::once(in_turn).chain(beside).map(StoresAtEnd);
-        parts.filter(|part| !part.is_empty()).collect()
+    pub fn each(&self) -> Vec<StoreAtEnd> {
+        let mut previous = None;
+        let each = self.0.iter().map(|listed| {
+            let mut store = StoreAtEnd {
+                store: listed.store.clone(),
+                previous: None,
+                wait: match listed.at_end {
+                    AtEnd::InTurn | AtEnd::Beside { has_limit: true } => Wait::Limited,
+                    AtEnd::Beside { has_limit: false } if listed.touched.is_of_fields() => {
+                        Wait::ForField
+                    }
+                    AtEnd::Beside { has_limit: false } => Wait::ForOther,
+                    AtEnd::Last => Wait::Last,
+                },
+            };
+            if listed.at_end == AtEnd::InTurn {
+                store.previous = previous.replace(Before {
+                    store: listed.store.clone(),
+                    goes_past_stuck: false,
+                });
+            }
+            store
+        });
+        each.collect()
     }
 
     pub fn run(&self, backend: &dyn Backend) {
-        self.run_each(backend, || {});
-    }
-
-    pub fn run_each(&self, backend: &dyn Backend, mut ended: impl FnMut()) {
         for listed in &self.0 {
             listed.store.run_once(backend);
-            ended();
         }
+    }
+
+    /// Each store that runs is stuck from now on. The answer is whether a store can go past one.
+    pub fn go_past_stuck(&self) -> bool {
+        let is_new = |listed: &&Listed| listed.store.is_stuck_if_it_runs();
+        let new = self.0.iter().filter(is_new).count();
+        new > 0 && self.0.iter().any(|listed| listed.store.can_go_past())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Wait {
+    Limited,
+    ForField,
+    ForOther,
+    Last,
+}
+
+#[derive(Clone)]
+pub struct StoreAtEnd {
+    store: Arc<dyn RunOnce>,
+    previous: Option<Before>,
+    pub wait: Wait,
+}
+
+impl StoreAtEnd {
+    /// Each older store has a thread of its own, so this one only waits for it.
+    pub fn run(&self, backend: &dyn Backend) {
+        self.store.run_at_end(backend, self.previous.as_ref());
+    }
+
+    pub fn run_with_older(&self, backend: &dyn Backend) {
+        self.store.run_once(backend);
     }
 }

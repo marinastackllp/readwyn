@@ -1570,7 +1570,7 @@ fn the_words_of_a_closed_card_name_the_next_card() {
     );
 }
 
-fn fake_without_materials() -> Fake {
+pub fn fake_without_materials() -> Fake {
     let mut fake = fake();
     fake.materials_3d = Library3dMaterials {
         missing: 40_000_000,
