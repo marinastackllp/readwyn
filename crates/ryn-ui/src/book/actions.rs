@@ -288,8 +288,11 @@ impl LibraryWindow {
         let (id, shown) = (annotation.id.clone(), annotation.note.clone());
         let unsaved = crate::shared::unsaved_notes(cx).of_book_page();
         let target = self.state.highlight_target();
-        let on_its_way = target.and_then(|target| unsaved.on_its_way(&target, &id));
+        let on_its_way = (target.as_ref()).and_then(|target| unsaved.on_its_way(target, &id));
         let is_on_its_way = on_its_way.is_some();
+        if let Some(target) = target.filter(|_| !is_on_its_way) {
+            unsaved.open_field(&target, &id, &shown);
+        }
         let note = on_its_way.or(shown);
         let text = note.clone().unwrap_or_default();
         if let Some(editor) = self.open_note_editor(index, &text, window, cx) {

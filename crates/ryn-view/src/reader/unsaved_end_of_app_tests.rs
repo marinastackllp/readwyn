@@ -15,6 +15,19 @@ fn target() -> BookTarget {
     }
 }
 
+trait Gives {
+    /// The note that the library has after the change.
+    fn gives(&self, stored: Option<&str>) -> Option<HighlightChange>;
+}
+
+impl Gives for WaitingNote {
+    fn gives(&self, stored: Option<&str>) -> Option<HighlightChange> {
+        let change = self.change_of(stored)?;
+        let note = change.note_after(stored.map(str::to_owned));
+        Some(HighlightChange::note(note))
+    }
+}
+
 fn begin(unsaved: &UnsavedNotes, id: &str, base: Option<&str>, text: &str) -> NoteStore {
     let edit = NoteEdit::note(id.into(), text.into());
     unsaved.begin(target(), edit, base.map(str::to_owned), false)
@@ -28,7 +41,7 @@ fn a_newer_text_replaces_the_texts_before_it_and_their_notes() {
     let kept = unsaved.kept(&target(), "h").expect("the text").note;
     assert_eq!(kept.text.as_deref(), Some("second"));
     for stored in ["stored", "first"] {
-        let change = kept.change_of(Some(stored));
+        let change = kept.gives(Some(stored));
         assert_eq!(change, Some(HighlightChange::note(Some("second".into()))));
     }
     struct NoStore;
@@ -39,7 +52,7 @@ fn a_newer_text_replaces_the_texts_before_it_and_their_notes() {
             _: BookId,
             _: &str,
             _: &HighlightChange,
-        ) -> ApiResult<()> {
+        ) -> ApiResult<Option<String>> {
             panic!("an old text goes over a newer one");
         }
     }
@@ -55,8 +68,8 @@ impl PartialBackend for Takes {
         _: BookId,
         _: &str,
         _: &HighlightChange,
-    ) -> ApiResult<()> {
-        Ok(())
+    ) -> ApiResult<Option<String>> {
+        Ok(None)
     }
 
     fn set_review(&self, _: &LibraryId, _: BookId, _: Option<String>) -> ApiResult<()> {
@@ -96,7 +109,7 @@ fn a_text_does_not_undo_a_later_save_of_the_other_page() {
         save(!reader_first, "new", "old").run(&Takes).unwrap();
         let waiting = unsaved.stop_at_end(&Takes);
         assert_eq!(waiting.len(), 1);
-        assert_eq!(waiting[0].change_of(Some("old")), both, "{reader_first}");
+        assert_eq!(waiting[0].gives(Some("old")), both, "{reader_first}");
     }
 }
 
@@ -109,7 +122,7 @@ fn a_text_after_a_save_whose_reply_did_not_come_yet_replaces_that_save() {
     let _ = on_book_page(&unsaved, Some("old"), "one and two");
     let waiting = unsaved.stop_at_end(&Takes);
     let change = HighlightChange::note(Some("one and two".into()));
-    assert_eq!(waiting[0].change_of(Some("one")), Some(change));
+    assert_eq!(waiting[0].gives(Some("one")), Some(change));
 
     for leaves in [false, true] {
         let mut draft = ReviewDraft::default();
@@ -201,7 +214,7 @@ fn a_quit_that_stops_keeps_the_list_and_knows_the_text_that_the_library_took() {
     let _ = begin(&unsaved, "h", Some("old"), "one and more");
     let waiting = unsaved.stop_at_end(&Takes);
     let change = HighlightChange::note(Some("one and more".into()));
-    assert_eq!(waiting[0].change_of(Some("one")), Some(change));
+    assert_eq!(waiting[0].gives(Some("one")), Some(change));
 }
 
 struct Acts<'a> {
@@ -243,7 +256,7 @@ fn a_text_that_the_user_saves_during_the_check_replaces_the_one_that_the_library
         ("other\n\none", "other\n\none\n\none and more"),
     ] {
         let change = HighlightChange::note(Some(wanted.into()));
-        assert_eq!(waiting[0].change_of(Some(stored)), Some(change));
+        assert_eq!(waiting[0].gives(Some(stored)), Some(change));
     }
 
     let unsaved = UnsavedNotes::default();
@@ -313,8 +326,8 @@ impl PartialBackend for Disk {
         _: BookId,
         _: &str,
         _: &HighlightChange,
-    ) -> ApiResult<()> {
-        Ok(())
+    ) -> ApiResult<Option<String>> {
+        Ok(None)
     }
 
     fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
@@ -479,9 +492,11 @@ impl PartialBackend for OneNote<'_> {
         _: BookId,
         _: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
-        self.detail.lock().annotations[0].note = change.note.clone().flatten();
-        Ok(())
+    ) -> ApiResult<Option<String>> {
+        let note = &mut self.detail.lock().annotations[0].note;
+        let before = note.clone();
+        *note = change.note_after(before.clone());
+        Ok(before)
     }
 
     fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
@@ -797,7 +812,7 @@ fn the_second_end_of_a_quit_knows_which_texts_the_library_took() {
         }
         let waiting = unsaved.stop_at_end(&library);
         assert_eq!(waiting.len(), 1);
-        waiting[0].change_of(BOTH)
+        waiting[0].gives(BOTH)
     };
     let more = HighlightChange::note(Some("newer\n\nmore typed".into()));
     assert_eq!(ends("newer", "more typed"), Some(more));
@@ -816,7 +831,7 @@ fn a_text_that_waits_after_an_ordinary_save_takes_nothing_out_of_a_later_save() 
                     .unwrap();
                 let _ = save_on(&unsaved, page, text);
                 let waiting = unsaved.stop_at_end(&Takes);
-                let change = waiting[0].change_of(Some(later));
+                let change = waiting[0].gives(Some(later));
                 let note = change.map_or(later.into(), |change| {
                     change.note.flatten().expect("a note")
                 });

@@ -22,17 +22,14 @@ impl PartialBackend for OneBook {
         _book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<Option<String>> {
         let mut detail = self.0.lock();
         if let Some(annotation) = detail.annotations.iter_mut().find(|a| a.id == id) {
-            if let Some(note) = &change.note {
-                annotation.note = note.clone();
-            }
-            if let Some(color) = change.color {
-                annotation.color = color;
-            }
+            let before = annotation.note.clone();
+            ryn_api::queue::apply_change(annotation, change);
+            return Ok(before);
         }
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -99,10 +96,21 @@ fn note_changed_in_the_reader() -> (OneBook, ViewState, BookId) {
     crate::reader::highlights::store_highlight(
         &backend,
         &reader_target,
-        NoteEdit::note("h1".into(), REWRITTEN.into()),
+        over(
+            NoteEdit::note("h1".into(), REWRITTEN.into()),
+            "First thought.",
+        ),
     )
     .expect("the fake saves");
     (backend, state, book)
+}
+
+/// The user saw the note `shown`.
+fn over(edit: NoteEdit, shown: &str) -> NoteEdit {
+    NoteEdit {
+        change: edit.change.over(Some(shown)),
+        ..edit
+    }
 }
 
 fn shown_note(state: &ViewState) -> String {
@@ -146,6 +154,7 @@ fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
     let typed = format!("{shown} See chapter 20.");
     let target = state.highlight_target().expect("the dialog shows the book");
     let edit = state.book.note_edit(0, typed).expect("the highlight shows");
+    let edit = over(edit, &shown);
     actions::save_annotation(&backend, &target, edit).expect("the fake saves");
 
     let note = backend.0.lock().annotations[0].note.clone();

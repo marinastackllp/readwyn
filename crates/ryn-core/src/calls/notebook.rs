@@ -16,7 +16,7 @@ impl NotebookCalls for Core {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<Option<String>> {
         self.as_reading()
             .change_highlight(library, book, id, change)
     }

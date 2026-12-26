@@ -138,6 +138,7 @@ fn a_highlight_sent_again_keeps_the_note_of_the_other_mac() {
         &HighlightChange {
             note: Some(Some("Written on the iMac".into())),
             color: Some(HighlightColor::Green),
+            ..HighlightChange::default()
         },
     )
     .unwrap();

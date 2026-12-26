@@ -247,6 +247,8 @@ fn keep_shown_fields(stored: &mut Annotation, shown: &Annotation, waiting: &Queu
         let fields = HighlightChange {
             note: change.note.as_ref().map(|_| shown.note.clone()),
             color: change.color.map(|_| shown.color),
+            replaces: vec![stored.note.clone()],
+            joined: Vec::new(),
         };
         ryn_api::queue::apply_change(stored, &fields);
     }
@@ -1025,7 +1027,10 @@ impl Client {
         }
         let mark = Offline::new_mark();
         self.change(
-            |b| self.sent(b.send_queued(&mark, &change), |()| change.clone()),
+            |b| {
+                let sent = b.send_queued(&mark, &change).map(drop);
+                self.sent(sent, |()| change.clone())
+            },
             || self.offline.queue_lost(&change, &mark, queue),
         )
     }
@@ -1065,7 +1070,7 @@ impl Client {
 
     fn sent<T>(&self, result: ApiResult<T>, change: impl FnOnce(&T) -> Queued) -> ApiResult<T> {
         let value = result?;
-        self.offline.keep_sent(&change(&value));
+        self.offline.keep_sent(&change(&value), &None);
         Ok(value)
     }
 
@@ -2449,7 +2454,7 @@ impl NotebookCalls for Client {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<Option<String>> {
         if let Some(text) = &change.note {
             self.waiting_notes
                 .keep_later_save(library, book, Some(id), text.as_deref())?;
@@ -2457,15 +2462,20 @@ impl NotebookCalls for Client {
         if self.offline.is_open(library, book) {
             return self.offline.queue_update(library, book, id, change);
         }
-        self.change_once(
-            Queued::Update {
-                library: library.clone(),
-                book,
-                id: id.to_owned(),
-                change: change.clone(),
-            },
-            |b| b.update_highlight(library, book, id, change),
-            || self.offline.queue_update(library, book, id, change),
+        let queue = || self.offline.queue_update(library, book, id, change);
+        if self.remote_wired().is_none() {
+            return self.change(|b| b.update_highlight(library, book, id, change), queue);
+        }
+        let mark = Offline::new_mark();
+        let update = Queued::Update {
+            library: library.clone(),
+            book,
+            id: id.to_owned(),
+            change: change.clone(),
+        };
+        self.change(
+            |b| self.offline.send_update(b, &mark, update.clone()),
+            || self.offline.queue_lost(&update, &mark, queue),
         )
     }
 
@@ -3273,7 +3283,7 @@ impl OfflineCalls for Client {
         self.offline.forget_all_kept()
     }
 
-    fn send_queued(&self, mark: &str, change: &Queued) -> ApiResult<()> {
+    fn send_queued(&self, mark: &str, change: &Queued) -> ApiResult<Option<String>> {
         self.lib(|b| b.send_queued(mark, change))
     }
 }

@@ -92,7 +92,7 @@ impl dyn ReadingHost + '_ {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<Option<String>> {
         self.with_store(library, |store| {
             let book = live_book(store, book)?;
             let current = find(store, book, id)?;
@@ -103,6 +103,7 @@ impl dyn ReadingHost + '_ {
                 .map_err(store_error)?
                 .unwrap_or_default();
             let note = clean_note(note);
+            let before = current.note;
             append(
                 store,
                 vec![Event::AnnotationSet {
@@ -123,7 +124,8 @@ impl dyn ReadingHost + '_ {
                     anchor: current.anchor,
                     location: current.location,
                 }],
-            )
+            )?;
+            Ok(before)
         })
     }
 

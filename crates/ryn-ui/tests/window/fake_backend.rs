@@ -841,18 +841,20 @@ impl ryn_api::PartialBackend for FakeBackend {
         _: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<Option<String>> {
+        let mut before = None;
         let mut after = change.applied(None, HighlightColor::default());
         for (_, highlight) in self.highlights.lock().unwrap().iter_mut() {
             if highlight.id == id {
-                after = change.applied(highlight.note.clone(), highlight.color);
+                before = highlight.note.clone();
+                after = change.applied(before.clone(), highlight.color);
                 highlight.note = after.0.clone();
                 highlight.color = after.1;
             }
         }
         let (note, color) = after;
         self.record(format!("update {id} {note:?} {color:?}"));
-        Ok(())
+        Ok(before)
     }
     fn delete_highlight(&self, _: &LibraryId, _: BookId, id: &str) -> ApiResult<()> {
         self.record(format!("delete {id}"));

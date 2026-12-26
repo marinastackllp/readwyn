@@ -193,6 +193,11 @@ fn a_highlight_is_made_on_the_text_listed_edited_and_deleted() {
         .json();
     assert_eq!(none, json!([]));
 
+    home.run(&["highlight", "edit", &id, &hid, "--note", "Another"])
+        .json();
+    let listed = home.run(&["highlights", "--book", &id]).json();
+    assert_eq!(listed[0]["highlights"][0]["note"], "Another");
+
     home.run(&[
         "highlight",
         "edit",

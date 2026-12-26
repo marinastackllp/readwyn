@@ -17,11 +17,11 @@ impl PartialBackend for Library {
         _: BookId,
         _: &str,
         _: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<Option<String>> {
         if self.0.load(Ordering::Relaxed) {
             return Err(ApiError::other("The other computer is offline."));
         }
-        Ok(())
+        Ok(None)
     }
 }
 

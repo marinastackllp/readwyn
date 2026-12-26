@@ -22,11 +22,11 @@ impl PartialBackend for SlowLibrary {
         _: BookId,
         _: &str,
         _: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<Option<String>> {
         self.runs.send(()).unwrap();
         let go = self.go.lock().unwrap();
         go.recv_timeout(Duration::from_secs(30)).unwrap();
-        Ok(())
+        Ok(None)
     }
 
     fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
@@ -85,7 +85,7 @@ impl PartialBackend for SlowDisk {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<Option<String>> {
         self.library.update_highlight(library, book, id, change)
     }
 

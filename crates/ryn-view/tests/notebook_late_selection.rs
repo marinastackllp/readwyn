@@ -5,6 +5,7 @@ use ryn_api::{
     Annotation, AnnotationKind, ApiResult, BookDetail, BookId, BookRow, Format, HighlightChange,
     HighlightColor, LibraryId, PartialBackend, Timestamp,
 };
+use ryn_view::book::NoteEdit;
 use ryn_view::book::actions::{reload_annotations, save_annotation};
 use ryn_view::notebook::actions::select_notebook_book;
 use ryn_view::notebook::state::{NotebookDetailReply, NotebookSelect};
@@ -115,12 +116,12 @@ impl PartialBackend for OneNote {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<Option<String>> {
         assert_eq!((book, id), (BOOK, HIGHLIGHT));
-        if let Some(note) = &change.note {
-            *self.note.lock().expect("the lock of the note") = note.clone();
-        }
-        Ok(())
+        let mut note = self.note.lock().expect("the lock of the note");
+        let before = note.clone();
+        *note = change.note_after(before.clone());
+        Ok(before)
     }
 }
 
@@ -144,6 +145,10 @@ fn save_note(state: &mut ViewState, backend: &OneNote, text: String) {
         .book
         .note_edit(index, text)
         .expect("an edit of the note");
+    let edit = NoteEdit {
+        change: edit.change.over(Some(&editor_text(state))),
+        ..edit
+    };
     save_annotation(backend, &target, edit).expect("the note is saved");
     let request = state
         .annotations_request()

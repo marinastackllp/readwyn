@@ -191,7 +191,8 @@ impl LibraryWindow {
                 } else if let Some(editor) = self.editor_of(id) {
                     editor.saved |= editor.in_check;
                 }
-                self.show_stored_note(Some(note), cx);
+                let stored = crate::shared::unsaved_notes(cx).in_library(note);
+                self.show_stored_note(Some(&stored), cx);
             }
             if let Some(reader) = &self.reader {
                 reader.update(cx, |reader, cx| reader.note_in_library(page, note, cx));

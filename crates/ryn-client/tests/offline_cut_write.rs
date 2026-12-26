@@ -9,14 +9,14 @@ struct OtherMac {
 }
 
 impl PartialBackend for OtherMac {
-    fn send_queued(&self, _mark: &str, change: &Queued) -> ApiResult<()> {
+    fn send_queued(&self, _mark: &str, change: &Queued) -> ApiResult<Option<String>> {
         if let Queued::Word { term, .. } = change {
             self.saved
                 .lock()
                 .expect("the list of saved words")
                 .push(term.clone());
         }
-        Ok(())
+        Ok(None)
     }
 }
 

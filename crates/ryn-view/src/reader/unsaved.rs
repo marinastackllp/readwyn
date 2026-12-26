@@ -90,6 +90,18 @@ impl Joined {
         }
     }
 
+    /// The user opened a field that shows `shown`. Its page can be older than the last text of the
+    /// user: the user then did not see that text there.
+    fn open(&mut self, page: Page, shown: &Option<String>) {
+        if self.note() != *shown {
+            for (text, pages) in &mut self.0 {
+                if text != shown {
+                    pages.remove(&page);
+                }
+            }
+        }
+    }
+
     /// The library had the note `before` and took the text.
     fn after(&self, page: Page, note: &WaitingNote, before: Option<String>) -> Self {
         if self.note() == before {
@@ -107,8 +119,7 @@ struct Notes {
     kept: Vec<Kept>,
     /// The last text of each place that the library took: a page can still show the one before.
     stored: HashMap<Place, Option<String>>,
-    /// The highlights of which a check of a quit gave a text to the library. It can have joined two
-    /// texts there, so a later save must not replace the note without a look at it.
+    /// The highlights of which the library took a text. It can have joined two texts there.
     joined: HashMap<Field, Joined>,
     /// The texts of the user at the last look at the open fields.
     typed: Vec<WaitingNote>,
@@ -144,6 +155,15 @@ impl Notes {
     fn waiting(&self) -> Vec<WaitingNote> {
         let kept = self.in_order().into_iter();
         kept.map(|kept| self.with_joined(kept)).collect()
+    }
+
+    /// The note as the library has it after it took the text.
+    fn in_library(&self, note: &WaitingNote) -> WaitingNote {
+        let mut note = note.clone();
+        if let Some(joined) = self.joined.get(&field(&note)) {
+            note.text = joined.note();
+        }
+        note
     }
 
     /// A text of the page before can wait too. The library can take it or refuse it.
@@ -310,11 +330,28 @@ impl UnsavedNotes {
         kept.note.text.is_some().then(|| kept.clone())
     }
 
-    fn joined(&self, number: u64) -> Option<WaitingNote> {
+    fn waiting(&self, number: u64) -> Option<WaitingNote> {
         let notes = self.notes.lock();
         let kept = notes.kept.iter().find(|kept| kept.number == number)?;
-        let is_joined = notes.joined.contains_key(&field(&kept.note));
-        is_joined.then(|| notes.with_joined(kept))
+        Some(notes.with_joined(kept))
+    }
+
+    /// Call it if the field opens with the note of the page, and not with a text of this list.
+    pub fn open_field(&self, target: &BookTarget, id: &str, shown: &Option<String>) {
+        let mut notes = self.notes.lock();
+        let field = (target.library.clone(), target.book, Some(id.to_owned()));
+        if let Some(joined) = notes.joined.get_mut(&field) {
+            joined.open(self.page, shown);
+        }
+        let place = (self.page, field);
+        if notes.stored.get(&place).is_some_and(|text| text != shown) {
+            notes.stored.remove(&place);
+        }
+    }
+
+    /// The note as the library has it now, after it took the text of `note`.
+    pub fn in_library(&self, note: &WaitingNote) -> WaitingNote {
+        self.notes.lock().in_library(note)
     }
 
     pub fn has_failed(&self) -> bool {
@@ -360,23 +397,17 @@ impl UnsavedNotes {
         }
     }
 
-    /// Gives the note if the library took it in this run.
-    fn run(
-        &self,
-        number: u64,
-        store: impl FnOnce() -> ApiResult<()>,
-    ) -> ApiResult<Option<WaitingNote>> {
+    fn run(&self, number: u64, store: impl FnOnce() -> ApiResult<()>) -> ApiResult<()> {
         let _turn = self.turn.lock();
         let is_this = |kept: &Kept| kept.number == number;
         // A newer text or the end of the app has the note now.
-        let of_this = self.notes.lock().kept.iter().find(|k| is_this(k)).cloned();
-        let Some(Kept { note, .. }) = of_this else {
-            return Ok(None);
-        };
+        if !self.notes.lock().kept.iter().any(is_this) {
+            return Ok(());
+        }
         let result = store();
         let mut notes = self.notes.lock();
         let Some(at) = notes.kept.iter().position(is_this) else {
-            return result.map(|()| Some(note));
+            return result;
         };
         match &result {
             Ok(()) => {
@@ -389,7 +420,7 @@ impl UnsavedNotes {
             }
             Err(error) => notes.kept[at].failure = Some(error.message.clone()),
         }
-        result.map(|()| Some(note))
+        result
     }
 }
 
@@ -403,34 +434,35 @@ pub fn store_reviews(backend: &dyn Backend, saves: Vec<ReviewSave>) {
 
 impl ReviewStore {
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<()> {
-        let store = || flush_review(backend, &self.save.target, self.save.review.clone());
-        self.notes.run(self.number, store).map(drop)
+        self.notes.run(self.number, || {
+            flush_review(backend, &self.save.target, self.save.review.clone())
+        })
     }
 }
 
 impl NoteStore {
-    fn join(&self, backend: &dyn Backend, note: WaitingNote) -> ApiResult<()> {
-        let id = self.edit.id.clone();
-        let detail = backend.book(&self.target.library, self.target.book)?;
-        let Some(shown) = detail.annotations.into_iter().find(|a| a.id == id) else {
-            // The highlight is gone: the store gives the error.
-            return store_highlight(backend, &self.target, self.edit.clone());
-        };
-        if let Some(change) = note.change_of(shown.note.as_deref()) {
-            store_highlight(backend, &self.target, NoteEdit { id, change })?;
-        }
-        let mut notes = self.notes.notes.lock();
-        let joined = notes.joined.entry(field(&note)).or_default();
-        *joined = joined.after(self.notes.page, &note, shown.note);
-        Ok(())
-    }
-
+    /// Gives the note as the library has it now, if the library took the text in this run. It also
+    /// replaces the note that the library had.
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<Option<WaitingNote>> {
-        self.notes
-            .run(self.number, || match self.notes.joined(self.number) {
-                Some(note) => self.join(backend, note),
-                None => store_highlight(backend, &self.target, self.edit.clone()),
-            })
+        let mut stored = None;
+        self.notes.run(self.number, || {
+            let Some(note) = self.notes.waiting(self.number) else {
+                return Ok(());
+            };
+            let edit = NoteEdit {
+                id: self.edit.id.clone(),
+                change: note.change(),
+            };
+            let before = store_highlight(backend, &self.target, edit)?;
+            let mut notes = self.notes.notes.lock();
+            let joined = notes.joined.entry(field(&note)).or_default();
+            *joined = joined.after(self.notes.page, &note, before.clone());
+            let mut now = notes.in_library(&note);
+            now.replaces.push(before);
+            stored = Some(now);
+            Ok(())
+        })?;
+        Ok(stored)
     }
 
     pub fn failure(&self) -> Option<String> {
@@ -511,6 +543,7 @@ impl ReaderModel {
         let is_shown = self
             .highlight_target()
             .is_some_and(|shown| shown.library == note.library && shown.book == note.book);
+        self.note_stored(&self.marks.unsaved.in_library(note));
         if !is_shown || note.highlight.is_none() || self.edited_highlight() != note.highlight {
             return is_shown;
         }
@@ -547,9 +580,15 @@ impl ReaderModel {
         self.marks.in_check = false;
         let target = self.highlight_target();
         let popover = self.marks.popover.as_mut()?;
-        let kept = target.and_then(|target| self.marks.unsaved.kept(&target, &popover.id));
+        let kept =
+            (target.as_ref()).and_then(|target| self.marks.unsaved.kept(target, &popover.id));
         self.marks.kept_text = kept.as_ref().and_then(|kept| kept.note.text.clone());
         let Some((kept, text)) = kept.and_then(|kept| Some((kept.clone(), kept.note.text?))) else {
+            if let Some(target) = target {
+                self.marks
+                    .unsaved
+                    .open_field(&target, &popover.id, &popover.note);
+            }
             return Some(note);
         };
         if kept.note.replaces.contains(&popover.note) || note == text {
@@ -619,6 +658,9 @@ impl ReaderModel {
 #[cfg(test)]
 #[path = "unsaved_end_of_app_tests.rs"]
 mod end_of_app_tests;
+#[cfg(test)]
+#[path = "unsaved_old_page_tests.rs"]
+mod old_page_tests;
 #[cfg(test)]
 #[path = "unsaved_tests.rs"]
 mod tests;

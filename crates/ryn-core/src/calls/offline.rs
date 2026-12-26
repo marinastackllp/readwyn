@@ -23,7 +23,7 @@ impl OfflineCalls for Core {
         Ok(())
     }
 
-    fn send_queued(&self, mark: &str, change: &ryn_api::Queued) -> ApiResult<()> {
+    fn send_queued(&self, mark: &str, change: &ryn_api::Queued) -> ApiResult<Option<String>> {
         self.send_queued_for(&reading_time::SessionOwner::ThisMac, mark, change)
     }
 }

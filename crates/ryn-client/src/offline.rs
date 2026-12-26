@@ -24,6 +24,8 @@ use ryn_reading::search::{contexts_in_doc, search_doc};
 use ryn_store::cache::{search_fold, sort_title};
 use serde::{Deserialize, Serialize};
 
+use crate::sent_notes::SentNotes;
+
 /// Below `KEPT_MARKS` (`crates/ryn-core/src/queued.rs`): the server must still have the mark of
 /// each change that can go again.
 const BATCH: usize = 64;
@@ -64,6 +66,7 @@ pub struct Offline {
     reading: Mutex<HashMap<(LibraryId, BookId), OpenReading>>,
     reopen: Mutex<HashSet<(LibraryId, BookId)>>,
     lost: Mutex<Option<(Queued, String)>>,
+    sent_notes: SentNotes,
 }
 
 struct QueueLock<'a> {
@@ -183,6 +186,7 @@ impl Offline {
             reading: Mutex::new(HashMap::new()),
             reopen: Mutex::new(HashSet::new()),
             lost: Mutex::new(None),
+            sent_notes: SentNotes::default(),
         }
     }
 
@@ -1067,7 +1071,8 @@ impl Offline {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<Option<String>> {
+        let before = self.note_of(library, book, id);
         self.push(&Queued::Update {
             library: library.clone(),
             book,
@@ -1079,7 +1084,29 @@ impl Offline {
         {
             apply_change(a, change);
         }
-        Ok(())
+        Ok(before)
+    }
+
+    fn note_of(&self, library: &LibraryId, book: BookId, id: &str) -> Option<String> {
+        let open = self.in_open_copy(library, book, |open| Ok(open.annotations.clone()));
+        let annotations = open.ok().or_else(|| {
+            let detail = self.detail_with_queue(library, book)?;
+            Some(detail.annotations)
+        })?;
+        note_in(&annotations, id)
+    }
+
+    /// It changes nothing if the server has the `mark` already.
+    pub fn send_update(
+        &self,
+        backend: &dyn Backend,
+        mark: &str,
+        mut change: Queued,
+    ) -> ApiResult<Option<String>> {
+        self.sent_notes.follow(&mut change);
+        let before = backend.send_queued(mark, &change)?;
+        self.keep_sent(&change, &before);
+        Ok(before)
     }
 
     pub fn queue_delete(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
@@ -1221,20 +1248,36 @@ impl Offline {
         book: BookId,
         mut annotations: Vec<Annotation>,
     ) -> Vec<Annotation> {
-        for change in self.queued() {
+        // As the library takes the queue: a later text of the user replaces the earlier one.
+        let notes = SentNotes::default();
+        for mut change in self.queued() {
             if change.book() == (library, book) {
+                notes.follow(&mut change);
+                let before = match &change {
+                    Queued::Update { id, .. } => note_in(&annotations, id),
+                    _ => None,
+                };
                 change.apply_to_highlights(&mut annotations);
+                notes.keep(&change, &before);
             }
         }
         annotations
     }
 
-    pub fn keep_sent(&self, change: &Queued) {
+    /// `note_before`: the note that the library had. The user did not see it if the copy has another.
+    pub fn keep_sent(&self, change: &Queued, note_before: &Option<String>) {
         if !change.changes_highlights_or_bookmarks() {
             return;
         }
+        self.sent_notes.keep(change, note_before);
         let (library, book) = change.book();
         self.change_details(library, book, |detail| {
+            if let Queued::Update { id, change, .. } = change
+                && change.note.is_some()
+                && let Some(a) = detail.annotations.iter_mut().find(|a| a.id == *id)
+            {
+                a.note.clone_from(note_before);
+            }
             change.apply_to_highlights(&mut detail.annotations);
             change.apply_to_bookmarks(&mut detail.bookmarks);
         });
@@ -1348,16 +1391,17 @@ impl Offline {
                     self.drop_sent(&file, &lines[dropped..at])?;
                     return Err(ApiError::other(text!("client-queue-newer")));
                 }
-                if let Some(change) = change
+                if let Some(mut change) = change
                     && !matches!(&change, Queued::Highlight { local_id, .. }
                         if ids.contains_key(local_id))
                 {
                     let id_of = |id: &str| ids.get(id).cloned().unwrap_or_else(|| id.to_owned());
+                    self.sent_notes.follow(&mut change);
                     let sent = send(&change, mark.as_deref().unwrap_or_default(), &id_of);
                     // Before the change leaves the queue: if the app stops first, the change goes
                     // again with the same result.
-                    if sent.is_ok() {
-                        self.keep_sent(&change);
+                    if let Ok(answer) = &sent {
+                        self.keep_sent(&change, answer);
                     }
                     match (sent, &change) {
                         (Err(error), _) if error.kind == ErrorKind::Network => {
@@ -1585,7 +1629,13 @@ fn send(
         }
         _ => None,
     };
-    backend.send_queued(mark, &change).map(|()| made)
+    let note_before = backend.send_queued(mark, &change)?;
+    Ok(made.or(note_before))
+}
+
+fn note_in(annotations: &[Annotation], id: &str) -> Option<String> {
+    let highlight = annotations.iter().find(|a| a.id == id)?;
+    highlight.note.clone()
 }
 
 fn tree_size(dir: &Path) -> u64 {

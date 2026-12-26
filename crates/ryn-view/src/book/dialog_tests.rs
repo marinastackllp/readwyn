@@ -366,7 +366,7 @@ fn a_note_that_was_not_stored_stays_for_its_highlight_of_its_library() {
             _: BookId,
             _: &str,
             _: &HighlightChange,
-        ) -> ApiResult<()> {
+        ) -> ApiResult<Option<String>> {
             Err(ApiError::other("The disk is full."))
         }
     }

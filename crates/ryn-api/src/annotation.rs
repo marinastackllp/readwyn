@@ -124,7 +124,8 @@ impl HighlightColor {
     }
 }
 
-/// It names only the changed fields: another Mac can have changed the other field meanwhile.
+/// It names only the changed fields: another Mac can have changed the other field meanwhile. The
+/// library joins the note to one that the user did not see.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct HighlightChange {
     /// `Some(None)` removes the note.
@@ -136,28 +137,41 @@ pub struct HighlightChange {
     pub note: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<HighlightColor>,
+    /// As in [`WaitingNote`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replaces: Vec<Option<String>>,
+    /// As in [`WaitingNote`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined: Vec<(String, Option<String>)>,
 }
 
 impl HighlightChange {
+    /// The user saw no other note.
     pub fn note(note: Option<String>) -> Self {
         Self {
             note: Some(note),
-            color: None,
+            ..Self::default()
         }
     }
 
     pub fn color(color: HighlightColor) -> Self {
         Self {
-            note: None,
             color: Some(color),
+            ..Self::default()
         }
     }
 
     pub fn both(note: Option<String>, color: HighlightColor) -> Self {
         Self {
-            note: Some(note),
             color: Some(color),
+            ..Self::note(note)
         }
+    }
+
+    /// The user saw the note `shown`.
+    pub fn over(mut self, shown: Option<&str>) -> Self {
+        self.replaces.push(shown.map(str::to_owned));
+        self
     }
 
     pub fn applied(
@@ -165,10 +179,22 @@ impl HighlightChange {
         note: Option<String>,
         color: HighlightColor,
     ) -> (Option<String>, HighlightColor) {
-        (
-            self.note.clone().unwrap_or(note),
-            self.color.unwrap_or(color),
-        )
+        (self.note_after(note), self.color.unwrap_or(color))
+    }
+
+    /// The note has the text one time, and keeps a note that the user did not see above it.
+    pub fn note_after(&self, stored: Option<String>) -> Option<String> {
+        let Some(text) = &self.note else {
+            return stored;
+        };
+        let mut joined = self.joined.iter();
+        if let Some((_, note)) = joined.find(|(left, _)| Some(left) == stored.as_ref()) {
+            note.clone()
+        } else if self.replaces.contains(&stored) {
+            text.clone()
+        } else {
+            join_notes(stored.as_deref(), text.as_deref())
+        }
     }
 }
 
@@ -244,18 +270,20 @@ impl WaitingNote {
         }
     }
 
-    /// The change that gives the library the text one time, and keeps a note that the user did not
-    /// see above it. `None`: the library needs no change.
+    pub fn change(&self) -> HighlightChange {
+        HighlightChange {
+            note: Some(self.text.clone()),
+            color: None,
+            replaces: self.replaces.clone(),
+            joined: self.joined.clone(),
+        }
+    }
+
+    /// `None`: the library needs no change.
     pub fn change_of(&self, stored: Option<&str>) -> Option<HighlightChange> {
-        let mut joined = self.joined.iter();
-        let note = if let Some((_, note)) = joined.find(|(left, _)| Some(left.as_str()) == stored) {
-            note.clone()
-        } else if self.replaces.iter().any(|note| note.as_deref() == stored) {
-            self.text.clone()
-        } else {
-            join_notes(stored, self.text.as_deref())
-        };
-        (note.as_deref() != stored).then(|| HighlightChange::note(note))
+        let change = self.change();
+        let note = change.note_after(stored.map(str::to_owned));
+        (note.as_deref() != stored).then_some(change)
     }
 
     /// The user saves `text` after this note: this note must not replace it.

@@ -21,8 +21,8 @@
 //!     fn offline_storage(&self) -> ApiResult<OfflineBooks> {
 //!         Ok(OfflineBooks::default())
 //!     }
-//!     fn send_queued(&self, _: &str, _: &Queued) -> ApiResult<()> {
-//!         Ok(())
+//!     fn send_queued(&self, _: &str, _: &Queued) -> ApiResult<Option<String>> {
+//!         Ok(None)
 //!     }
 //! }
 //! ```
@@ -48,8 +48,8 @@
 //!     fn remove_offline_books(&self) -> ApiResult<()> {
 //!         Ok(())
 //!     }
-//!     fn send_queued(&self, _: &str, _: &Queued) -> ApiResult<()> {
-//!         Ok(())
+//!     fn send_queued(&self, _: &str, _: &Queued) -> ApiResult<Option<String>> {
+//!         Ok(None)
 //!     }
 //! }
 //! ```
@@ -634,13 +634,15 @@ NotebookCalls {
             book: BookId,
             highlight: &NewHighlight,
         ) -> ApiResult<Annotation>;
+        /// Gives the note that the highlight had before. `HighlightChange::note_after` makes the
+        /// note of now from it.
         fn update_highlight(
             &self,
             library: &LibraryId,
             book: BookId,
             id: &str,
             change: &HighlightChange,
-        ) -> ApiResult<()>;
+        ) -> ApiResult<Option<String>>;
         fn highlight_to_delete(
             &self,
             library: &LibraryId,
@@ -815,8 +817,8 @@ OfflineCalls {
         fn offline_storage(&self) -> ApiResult<OfflineBooks> = Ok(OfflineBooks::default());
         fn remove_offline_books(&self) -> ApiResult<()> = Ok(());
         /// A change whose answer was lost goes again with the same `mark`, and the server then
-        /// changes nothing.
-        fn send_queued(&self, mark: &str, change: &Queued) -> ApiResult<()>;
+        /// changes nothing. For [`Queued::Update`], this gives the reply of `update_highlight`.
+        fn send_queued(&self, mark: &str, change: &Queued) -> ApiResult<Option<String>>;
     }
 }
 

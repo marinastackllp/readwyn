@@ -24,6 +24,7 @@ Click the highlight on the page, then click "Add note" in its popover. You can a
 
 - "Cancel" closes the note field without a note. For a passage that you selected and gave a note with "Add note", Cancel removes the highlight too. A passage that you highlighted before keeps its highlight.
 - Esc does what "Cancel" does. A click outside the note field saves the note.
+- If the passage got a note in the meantime, for example on another computer, your text goes below that note.
 - A note that you add in the reader shows in the Notebook when you close the book.
 - To read, change, or remove a note later, see [Change or delete a highlight or a note](@/help/change-or-delete-a-highlight.md).
 - If Readwyn cannot save a note, for example because the other computer is offline, a message says why. Your text stays in the note field of that highlight: open the field and save the note again. If the note changed in the meantime, for example in the Notebook, the field shows both texts. If you quit Readwyn before that, it tries again when it quits and after each start. If the highlight then has another note, your text goes below it. If this computer cannot keep the note either, for example because its disk is full, Readwyn asks before it quits: "Quit Anyway" loses the note, and "Cancel" keeps Readwyn open.

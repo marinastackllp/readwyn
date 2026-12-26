@@ -138,7 +138,8 @@ fn the_kept_details_show_a_queued_note() {
             &library,
             book,
             &made.id,
-            &HighlightChange::note(Some("Second thoughts, much longer.".into())),
+            &HighlightChange::note(Some("Second thoughts, much longer.".into()))
+                .over(Some("First thoughts.")),
         )
         .expect("the change waits in the queue");
     assert_eq!(b.client.pending_changes().unwrap().highlights, 1);

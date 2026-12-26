@@ -109,7 +109,8 @@ fn a_note_sent_from_the_kept_copy_stays_in_the_copy() {
             &library,
             book,
             &made.id,
-            &HighlightChange::note(Some("Second thoughts, written on the train.".into())),
+            &HighlightChange::note(Some("Second thoughts, written on the train.".into()))
+                .over(made.note.as_deref()),
         )
         .unwrap();
     offline.close_reader(&library, book);
