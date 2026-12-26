@@ -345,15 +345,27 @@ pub(crate) fn highlight_edit(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     } else {
         ctx.value("--note").map(|n| Some(n.to_owned()))
     };
-    let change = HighlightChange {
+    let mut change = HighlightChange {
         note,
         color: ctx.value("--color").map(color).transpose()?,
+        ..HighlightChange::default()
     };
     if change == HighlightChange::default() {
         return Err(CliError::usage("give --color, --note, or --no-note"));
     }
-    ctx.api()?
-        .update_highlight(&library.id, book, id, &change)?;
+    let api = ctx.api()?;
+    if change.note.is_some() {
+        // The command replaces the note of now, and no newer one while it waits in the queue.
+        match api.book(&library.id, book) {
+            Ok(detail) => {
+                let note = detail.into_highlight(id).and_then(|shown| shown.note);
+                change = change.over(note.as_deref());
+            }
+            Err(error) if error.kind == ErrorKind::Network => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    api.update_highlight(&library.id, book, id, &change)?;
     Ok(Output::Json(json!({ "book": book.0, "highlight": id })))
 }
 

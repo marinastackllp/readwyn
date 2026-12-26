@@ -251,3 +251,25 @@ fn a_store_that_ran_while_a_newer_save_came_shows_its_note() {
 fn a_store_that_ran_while_a_newer_save_came_shows_its_note_without_a_connection() {
     two_saves_before_the_first_reply(true, true);
 }
+
+#[test]
+fn a_note_saved_on_an_old_page_goes_below_the_newer_note() {
+    for (page, show) in PAGES {
+        let computer = Computer::new();
+        computer.set_note("Old");
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show(&view, vcx);
+        type_note(&view, vcx, " one");
+        computer.set_note("Newer");
+        press(vcx, "enter");
+        let both = Some("Newer\n\nOld one");
+        assert_eq!(computer.note().as_deref(), both, "{page}");
+        assert_eq!(shown_note(&view, vcx).as_deref(), both, "{page}");
+
+        type_note(&view, vcx, " two");
+        press(vcx, "enter");
+        let changed = Some("Newer\n\nOld one two");
+        assert_eq!(computer.note().as_deref(), changed, "{page}");
+    }
+}

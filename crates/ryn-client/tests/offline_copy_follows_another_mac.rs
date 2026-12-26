@@ -254,7 +254,8 @@ fn a_kept_copy_shows_a_note_written_on_the_other_mac_after_the_keep() {
             &library,
             book,
             &made.id,
-            &ryn_api::HighlightChange::note(Some("Second thoughts.".into())),
+            &ryn_api::HighlightChange::note(Some("Second thoughts.".into()))
+                .over(Some("First thoughts.")),
         )
         .unwrap();
     b.client.book(&library, book).unwrap();

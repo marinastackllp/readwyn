@@ -110,7 +110,9 @@ fn setup() -> Setup {
     let offline = offline_at(&offline_dir);
     let detail = core.book(&library, book).unwrap();
     let file = core.book_file(&library, book).unwrap();
-    offline.keep_book(&library, &detail, &file, false).unwrap();
+    offline
+        .keep_book(&library, (&detail, 0), &file, false)
+        .unwrap();
     let reader = offline.open_reader(&library, book).unwrap();
     let local = (0..reader.chapters.len() as u32)
         .find_map(|chapter| {

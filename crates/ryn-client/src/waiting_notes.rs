@@ -243,8 +243,10 @@ impl Client {
         // Also if the library has the text: an older waiting note can replace it later.
         self.waiting_notes
             .keep_later_save(library, book, Some(id), note.text.as_deref())?;
+        let mut note = note.clone();
+        self.offline.follow(&mut note);
         match note.change_of(highlight.note.as_deref()) {
-            Some(change) => self.update_highlight(library, book, id, &change),
+            Some(change) => self.update_highlight(library, book, id, &change).map(drop),
             None => Ok(()),
         }
     }

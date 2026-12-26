@@ -86,7 +86,7 @@ fn an_undo_after_a_merge_puts_back_what_the_merged_book_deleted() {
         note: Some("Old.".to_owned()),
     };
     let old = env.core.create_highlight(&lib, first, &highlight).unwrap();
-    let newer = HighlightChange::note(Some("Newer.".to_owned()));
+    let newer = HighlightChange::note(Some("Newer.".to_owned())).over(Some("Old."));
     env.core
         .update_highlight(&lib, first, &old.id, &newer)
         .unwrap();

@@ -36,7 +36,7 @@ fn a_change_queued_after_the_flush_of_another_process_is_not_lost() {
             first_on_the_way.recv().unwrap();
             app.flush_with(&|change, _, _| {
                 sent.lock().unwrap().push(change.clone());
-                Ok(None)
+                Ok((None, ChangedNote::default()))
             })
             .unwrap();
             app.push(&word("lighthouse")).unwrap();
@@ -51,7 +51,7 @@ fn a_change_queued_after_the_flush_of_another_process_is_not_lost() {
                     .recv_timeout(Duration::from_secs(1));
             }
             sent.lock().unwrap().push(change.clone());
-            Ok(None)
+            Ok((None, ChangedNote::default()))
         })
         .unwrap();
     });
@@ -77,7 +77,7 @@ fn a_change_queued_while_another_process_rewrites_the_queue_is_not_lost() {
     let sent = Mutex::new(Vec::new());
     let send = |change: &Queued, _: &str, _: &dyn Fn(&str) -> String| {
         sent.lock().unwrap().push(change.clone());
-        Ok(None)
+        Ok((None, ChangedNote::default()))
     };
 
     thread::scope(|s| {

@@ -500,7 +500,8 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
             Touched::highlight_in_reader,
             move |backend, library, book| {
                 let green = HighlightChange::color(HighlightColor::Green);
-                backend.update_highlight(library, book, &id, &green)
+                let changed = backend.update_highlight(library, book, &id, &green);
+                changed.map(drop)
             },
         )
     }),
@@ -730,7 +731,7 @@ macro_rules! counts_calls {
 }
 
 counts_calls! {
-    fn update_highlight(&LibraryId, BookId, &str, &HighlightChange) -> ();
+    fn update_highlight(&LibraryId, BookId, &str, &HighlightChange) -> ChangedNote;
     fn highlight_to_delete(&LibraryId, BookId, &Annotation) -> Option<Annotation>;
     fn restore_highlight(&LibraryId, BookId, &Annotation) -> ();
     fn create_highlight(&LibraryId, BookId, &NewHighlight) -> Annotation;

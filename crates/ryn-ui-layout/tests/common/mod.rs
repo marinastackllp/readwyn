@@ -1581,7 +1581,7 @@ impl ryn_api::PartialBackend for Fake {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         if !self.stored_highlights {
             return unsupported();
         }
@@ -1590,15 +1590,12 @@ impl ryn_api::PartialBackend for Fake {
         if *self.update_fails.lock().unwrap() || refused.is_some_and(|text| note.contains(&text)) {
             return Err(ApiError::other("The other computer is offline."));
         }
+        let mut before = None;
         let mut details = self.details.lock().unwrap();
         for detail in details.iter_mut().filter(|d| d.row.id == book) {
             for annotation in detail.annotations.iter_mut().filter(|a| a.id == id) {
-                if let Some(note) = &change.note {
-                    annotation.note = note.clone();
-                }
-                if let Some(color) = change.color {
-                    annotation.color = color;
-                }
+                before = annotation.note.clone();
+                ryn_api::queue::apply_change(annotation, change);
             }
         }
         drop(details);
@@ -1606,7 +1603,7 @@ impl ryn_api::PartialBackend for Fake {
         if let Some(during) = during {
             during();
         }
-        Ok(())
+        Ok(change.changed(before))
     }
     fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
         let mut waiting = self.waiting_notes.lock().unwrap();

@@ -14,15 +14,17 @@ use ryn_api::fault::Fault;
 use ryn_api::queue::{add_highlight, apply_change};
 use ryn_api::{
     Annotation, AnnotationKind, ApiError, ApiResult, Backend, BookDetail, BookId, BookKind,
-    BookMatch, BookQuery, BookRow, BookSearch, Bookmark, ErrorKind, Facets, Filter,
+    BookMatch, BookQuery, BookRow, BookSearch, Bookmark, ChangedNote, ErrorKind, Facets, Filter,
     HighlightChange, LibraryId, LibraryInfo, MatchContext, NewHighlight, OfflineBooks,
-    PendingChanges, ReaderBook, ReadingPosition, ReadingStatus, RenderChapter, SOURCE_MAC, SortKey,
-    Timestamp, word_key,
+    PendingChanges, PlacedHighlight, ReaderBook, ReadingPosition, ReadingStatus, RenderChapter,
+    SOURCE_MAC, SortKey, Timestamp, WaitingNote, word_key,
 };
 use ryn_reader::ReaderDoc;
 use ryn_reading::search::{contexts_in_doc, search_doc};
 use ryn_store::cache::{search_fold, sort_title};
 use serde::{Deserialize, Serialize};
+
+use crate::sent_notes::SentNotes;
 
 /// Below `KEPT_MARKS` (`crates/ryn-core/src/queued.rs`): the server must still have the mark of
 /// each change that can go again.
@@ -33,7 +35,9 @@ struct Mark {
     n: String,
 }
 
-type Sender<'a> = dyn Fn(&Queued, &str, &dyn Fn(&str) -> String) -> ApiResult<Option<String>> + 'a;
+/// Gives the ID of a new highlight, and the note of a changed one.
+type Sender<'a> =
+    dyn Fn(&Queued, &str, &dyn Fn(&str) -> String) -> ApiResult<(Option<String>, ChangedNote)> + 'a;
 
 struct OpenCopy {
     library: LibraryId,
@@ -58,12 +62,14 @@ pub struct Offline {
     open: Mutex<Option<OpenCopy>>,
     queue: Mutex<()>,
     flushing: Mutex<()>,
-    details: Mutex<()>,
+    /// The count of the changes that the copies of a book got.
+    details: Mutex<HashMap<(LibraryId, BookId), u64>>,
     writes: Writes,
     closed: Mutex<HashSet<(LibraryId, BookId)>>,
     reading: Mutex<HashMap<(LibraryId, BookId), OpenReading>>,
     reopen: Mutex<HashSet<(LibraryId, BookId)>>,
     lost: Mutex<Option<(Queued, String)>>,
+    sent_notes: SentNotes,
 }
 
 struct QueueLock<'a> {
@@ -177,12 +183,13 @@ impl Offline {
             open: Mutex::new(None),
             queue: Mutex::new(()),
             flushing: Mutex::new(()),
-            details: Mutex::new(()),
+            details: Mutex::default(),
             writes: Writes::default(),
             closed: Mutex::new(HashSet::new()),
             reading: Mutex::new(HashMap::new()),
             reopen: Mutex::new(HashSet::new()),
             lost: Mutex::new(None),
+            sent_notes: SentNotes::default(),
         }
     }
 
@@ -340,17 +347,42 @@ impl Offline {
     }
 
     /// A copy with an older EPUB keeps its details: the next keep replaces both together.
-    pub fn remember_detail(&self, library: &LibraryId, detail: &BookDetail) {
+    pub fn remember_detail(&self, library: &LibraryId, (detail, seen): (&BookDetail, u64)) {
+        let changes = self.details.lock();
+        let detail = &self.with_newer_notes(&changes, library, (detail, seen));
         self.remember_screen_detail(library, detail);
         if let Some(dir) = self.book_dir(library, detail.row.id) {
             let file = dir.join("detail.json");
-            let _guard = self.details.lock();
             if read_json::<BookDetail>(&file)
                 .is_some_and(|old| epub_hashes(&old) == epub_hashes(detail))
             {
                 let _ = self.write_json(&file, detail);
             }
         }
+    }
+
+    /// Take it before a read from the server, and give it with what the read gave: a change that
+    /// comes during the read stays in the copy.
+    pub fn changes_of(&self, library: &LibraryId, book: BookId) -> u64 {
+        let changes = self.details.lock();
+        changes.get(&(library.clone(), book)).copied().unwrap_or(0)
+    }
+
+    fn with_newer_notes(
+        &self,
+        changes: &HashMap<(LibraryId, BookId), u64>,
+        library: &LibraryId,
+        (detail, seen): (&BookDetail, u64),
+    ) -> BookDetail {
+        let mut detail = detail.clone();
+        let key = (library.clone(), detail.row.id);
+        if changes.get(&key).is_some_and(|now| *now != seen)
+            && let Some(newer) = self.detail(library, detail.row.id)
+        {
+            detail.annotations = newer.annotations;
+            detail.bookmarks = newer.bookmarks;
+        }
+        detail
     }
 
     fn remember_screen_detail(&self, library: &LibraryId, detail: &BookDetail) {
@@ -401,7 +433,7 @@ impl Offline {
     pub fn keep_book(
         &self,
         library: &LibraryId,
-        detail: &BookDetail,
+        (detail, seen): (&BookDetail, u64),
         file: &Path,
         for_reader: bool,
     ) -> ApiResult<()> {
@@ -443,7 +475,8 @@ impl Offline {
             // The images of the old EPUB stay: a document of it may be open. The next open of the
             // copy removes them.
         }
-        let _guard = self.details.lock();
+        let changes = self.details.lock();
+        let detail = &self.with_newer_notes(&changes, library, (detail, seen));
         self.write_json(&dir.join("detail.json"), detail)?;
         if !for_reader || kept {
             let _ = ryn_api::fs_retry::remove_file(&dir.join("for-reader"));
@@ -617,6 +650,19 @@ impl Offline {
                     .place_highlights(index as usize, &group, &open.annotations);
             Ok(chapter)
         })
+    }
+
+    fn update_open_note(&self, library: &LibraryId, book: BookId, id: &str, changed: &ChangedNote) {
+        let detail = self.detail_with_queue(library, book);
+        let note = detail.and_then(|detail| note_in(&detail.annotations, id));
+        let note = note.unwrap_or_else(|| changed.now.clone());
+        if let Some(open) = self.open.lock().as_mut()
+            && (&open.library, open.book) == (library, book)
+            && let Some(a) = open.annotations.iter_mut().find(|a| a.id == id)
+        {
+            a.kind = AnnotationKind::of_note(note.as_deref());
+            a.note = note;
+        }
     }
 
     fn in_open_copy<T>(
@@ -1067,7 +1113,8 @@ impl Offline {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<ChangedNote> {
+        let before = self.note_of(library, book, id).flatten();
         self.push(&Queued::Update {
             library: library.clone(),
             book,
@@ -1079,7 +1126,35 @@ impl Offline {
         {
             apply_change(a, change);
         }
-        Ok(())
+        let mut changed = change.changed(before);
+        self.update_open_note(library, book, id, &changed);
+        if let Some(now) = self.note_of(library, book, id) {
+            changed.now = now;
+        }
+        Ok(changed)
+    }
+
+    /// `None`: this computer has no copy of the highlight.
+    fn note_of(&self, library: &LibraryId, book: BookId, id: &str) -> Option<Option<String>> {
+        let open = self.in_open_copy(library, book, |open| Ok(open.annotations.clone()));
+        let annotations = open.ok().or_else(|| {
+            let detail = self.detail_with_queue(library, book)?;
+            Some(detail.annotations)
+        })?;
+        note_in(&annotations, id)
+    }
+
+    /// It changes nothing if the server has the `mark` already.
+    pub fn send_update(
+        &self,
+        backend: &dyn Backend,
+        mark: &str,
+        change: &Queued,
+    ) -> ApiResult<ChangedNote> {
+        let send = |change: &Queued| Ok(((), backend.send_queued(mark, change)?));
+        let ((), note) = self.sent_notes.make(change, send)?;
+        self.keep_sent(change, &note);
+        Ok(note)
     }
 
     pub fn queue_delete(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
@@ -1221,32 +1296,112 @@ impl Offline {
         book: BookId,
         mut annotations: Vec<Annotation>,
     ) -> Vec<Annotation> {
-        for change in self.queued() {
-            if change.book() == (library, book) {
-                change.apply_to_highlights(&mut annotations);
-            }
-        }
+        self.take_queue(library, book, &mut annotations);
         annotations
     }
 
-    pub fn keep_sent(&self, change: &Queued) {
+    /// As the library will take the queue. Gives what the client then knows of the sent notes.
+    fn take_queue(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        annotations: &mut Vec<Annotation>,
+    ) -> SentNotes {
+        let notes = self.sent_notes.copy();
+        let waiting = self.read_waiting().unwrap_or_default();
+        for change in waiting.iter().filter(|c| c.book() == (library, book)) {
+            let _ = notes.make(change, |change| {
+                let note = |annotations: &[Annotation]| match change {
+                    Queued::Update { id, .. } => note_in(annotations, id).flatten(),
+                    _ => None,
+                };
+                let before = note(annotations);
+                change.apply_to_highlights(annotations);
+                let now = note(annotations);
+                Ok(((), ChangedNote { before, now }))
+            });
+        }
+        notes
+    }
+
+    /// The `note` waited for its library: the user typed it after the changes of the queue.
+    pub fn follow(&self, note: &mut WaitingNote) {
+        let Some(id) = note.highlight.clone() else {
+            return;
+        };
+        let detail = self.detail(&note.library, note.book);
+        let mut annotations = detail.map_or_else(Vec::new, |detail| detail.annotations);
+        let notes = self.take_queue(&note.library, note.book, &mut annotations);
+        let mut update = Queued::Update {
+            library: note.library.clone(),
+            book: note.book,
+            id,
+            change: note.change(),
+        };
+        notes.follow(&mut update);
+        if let Queued::Update { change, .. } = update {
+            note.joined = change.joined;
+        }
+    }
+
+    pub fn keep_sent(&self, change: &Queued, note: &ChangedNote) {
         if !change.changes_highlights_or_bookmarks() {
             return;
         }
         let (library, book) = change.book();
-        self.change_details(library, book, |detail| {
+        self.change_details(library, book, None, |detail| {
             change.apply_to_highlights(&mut detail.annotations);
+            if let Queued::Update { id, .. } = change
+                && let Some(a) = detail.annotations.iter_mut().find(|a| a.id == *id)
+            {
+                a.note.clone_from(&note.now);
+                a.kind = AnnotationKind::of_note(a.note.as_deref());
+            }
             change.apply_to_bookmarks(&mut detail.bookmarks);
         });
     }
 
     pub fn keep_sent_highlight(&self, library: &LibraryId, book: BookId, annotation: &Annotation) {
-        self.change_details(library, book, |detail| {
+        self.change_details(library, book, None, |detail| {
             add_highlight(&mut detail.annotations, annotation)
         });
     }
 
-    fn change_details(&self, library: &LibraryId, book: BookId, change: impl Fn(&mut BookDetail)) {
+    /// The page shows the notes of a chapter: the copy must not have older ones.
+    pub fn remember_notes(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        (shown, seen): (&[PlacedHighlight], u64),
+    ) {
+        let now = |a: &Annotation| {
+            let shown = shown.iter().find(|shown| shown.id == a.id)?;
+            (shown.note != a.note || shown.color != a.color).then_some(shown)
+        };
+        let detail = self.detail(library, book);
+        let mut notes = detail.iter().flat_map(|detail| &detail.annotations);
+        if !notes.any(|a| now(a).is_some()) {
+            return;
+        }
+        self.change_details(library, book, Some(seen), |detail| {
+            for a in &mut detail.annotations {
+                if let Some(shown) = now(a) {
+                    a.note.clone_from(&shown.note);
+                    a.color = shown.color;
+                    a.kind = AnnotationKind::of_note(a.note.as_deref());
+                }
+            }
+        });
+    }
+
+    /// `seen`: nothing, if the copies got a later change.
+    fn change_details(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        seen: Option<u64>,
+        change: impl Fn(&mut BookDetail),
+    ) {
         let files = [
             self.book_dir(library, book)
                 .map(|dir| dir.join("detail.json")),
@@ -1255,7 +1410,12 @@ impl Offline {
         ];
         // A failed write changes nothing for the user: the next keep takes the details from the
         // server.
-        let _guard = self.details.lock();
+        let mut changes = self.details.lock();
+        let count = changes.entry((library.clone(), book)).or_default();
+        if seen.is_some_and(|seen| seen != *count) {
+            return;
+        }
+        *count += 1;
         for file in files.into_iter().flatten() {
             if let Some(mut detail) = read_json::<BookDetail>(&file) {
                 change(&mut detail);
@@ -1348,18 +1508,27 @@ impl Offline {
                     self.drop_sent(&file, &lines[dropped..at])?;
                     return Err(ApiError::other(text!("client-queue-newer")));
                 }
-                if let Some(change) = change
-                    && !matches!(&change, Queued::Highlight { local_id, .. }
+                let mut updated = None;
+                if let Some(change) = &change
+                    && !matches!(change, Queued::Highlight { local_id, .. }
                         if ids.contains_key(local_id))
                 {
                     let id_of = |id: &str| ids.get(id).cloned().unwrap_or_else(|| id.to_owned());
-                    let sent = send(&change, mark.as_deref().unwrap_or_default(), &id_of);
+                    let mark = mark.as_deref().unwrap_or_default();
+                    let send = |change: &Queued| send(change, mark, &id_of);
+                    let sent = self.sent_notes.make(change, send);
                     // Before the change leaves the queue: if the app stops first, the change goes
                     // again with the same result.
-                    if sent.is_ok() {
-                        self.keep_sent(&change);
+                    if let Ok((_, note)) = &sent {
+                        self.keep_sent(change, note);
+                        if let Queued::Update {
+                            library, book, id, ..
+                        } = change
+                        {
+                            updated = Some((library, *book, id, note.clone()));
+                        }
                     }
-                    match (sent, &change) {
+                    match (sent, change) {
                         (Err(error), _) if error.kind == ErrorKind::Network => {
                             self.drop_sent(&file, &lines[dropped..at])?;
                             return Err(ApiError::new(
@@ -1376,7 +1545,7 @@ impl Offline {
                             append_lines(&refused_file, format!("{line}\n").into_bytes())
                                 .map_err(|e| io(&refused_file, e))?;
                         }
-                        (Ok(Some(server_id)), Queued::Highlight { local_id, .. }) => {
+                        (Ok((Some(server_id), _)), Queued::Highlight { local_id, .. }) => {
                             // Before the change leaves the queue: if the app stops first, the next
                             // flush skips the highlight.
                             ids.insert(local_id.clone(), server_id);
@@ -1396,6 +1565,9 @@ impl Offline {
                 if let Some(mark) = mark {
                     let _guard = self.hold_queue(&file);
                     let _ = fs::write(&sent_file, mark);
+                }
+                if let Some((library, book, id, note)) = updated {
+                    self.update_open_note(library, book, id, &note);
                 }
                 if at + 1 - dropped >= BATCH {
                     self.drop_sent(&file, &lines[dropped..=at])?;
@@ -1563,7 +1735,7 @@ fn epub_hashes(detail: &BookDetail) -> Vec<&str> {
 }
 
 /// Any other error, for example a full disk of the server, keeps the change for the next flush.
-fn refuses(error: &ApiError) -> bool {
+pub(crate) fn refuses(error: &ApiError) -> bool {
     matches!(
         error.kind,
         ErrorKind::NotFound | ErrorKind::Forbidden | ErrorKind::Invalid
@@ -1575,7 +1747,7 @@ fn send(
     change: &Queued,
     mark: &str,
     id_of: &dyn Fn(&str) -> String,
-) -> ApiResult<Option<String>> {
+) -> ApiResult<(Option<String>, ChangedNote)> {
     let mut change = change.clone();
     let made = match &mut change {
         Queued::Highlight { annotation, .. } => Some(annotation.id.clone()),
@@ -1585,7 +1757,13 @@ fn send(
         }
         _ => None,
     };
-    backend.send_queued(mark, &change).map(|()| made)
+    let note = backend.send_queued(mark, &change)?;
+    Ok((made, note))
+}
+
+fn note_in(annotations: &[Annotation], id: &str) -> Option<Option<String>> {
+    let highlight = annotations.iter().find(|a| a.id == id)?;
+    Some(highlight.note.clone())
 }
 
 fn tree_size(dir: &Path) -> u64 {

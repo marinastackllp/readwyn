@@ -1155,7 +1155,7 @@ impl NotebookCalls for Wired {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         self.call(Call::UpdateHighlight {
             library: library.clone(),
             book,
@@ -1488,7 +1488,7 @@ impl OfflineCalls for Wired {
         Ok(())
     }
 
-    fn send_queued(&self, mark: &str, change: &Queued) -> ApiResult<()> {
+    fn send_queued(&self, mark: &str, change: &Queued) -> ApiResult<ryn_api::ChangedNote> {
         self.call(Call::SendQueued {
             mark: mark.to_owned(),
             change: change.clone(),

@@ -555,7 +555,9 @@ fn an_unticked_update_of_a_highlight_still_adds_its_context() {
     without_file.file = None;
     kobo_with(&env, without_file);
     env.sync(&lib, SyncDirection::FromDevice);
-    let mine = ryn_api::HighlightChange::note(Some("My own note".into()));
+    let shown = env.core.book(&lib, BookId(1)).unwrap().annotations[0].clone();
+    let mine =
+        ryn_api::HighlightChange::note(Some("My own note".into())).over(shown.note.as_deref());
     env.core
         .update_highlight(&lib, BookId(1), "litany", &mine)
         .unwrap();
@@ -610,7 +612,8 @@ fn a_note_written_after_the_review_survives_the_capture_of_the_context() {
             "litany",
             &ryn_api::HighlightChange::note(Some(
                 "My own note, written after the review opened".into(),
-            )),
+            ))
+            .over(stored.note.as_deref()),
         )
         .unwrap();
     let report = env

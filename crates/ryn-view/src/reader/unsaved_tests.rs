@@ -16,12 +16,12 @@ impl PartialBackend for Library {
         _: &LibraryId,
         _: BookId,
         _: &str,
-        _: &HighlightChange,
-    ) -> ApiResult<()> {
+        change: &HighlightChange,
+    ) -> ApiResult<ryn_api::ChangedNote> {
         if self.0.load(Ordering::Relaxed) {
             return Err(ApiError::other("The other computer is offline."));
         }
-        Ok(())
+        Ok(change.changed(None))
     }
 }
 

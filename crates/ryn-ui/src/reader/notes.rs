@@ -174,7 +174,10 @@ impl ReaderView {
                 .await;
             let shown = this.update(cx, |view, cx| {
                 match result {
-                    Ok(_) => {
+                    Ok(stored) => {
+                        if let Some(stored) = stored {
+                            view.model.note_stored(&stored);
+                        }
                         view.model.say(said);
                         view.highlights_changed(chapter, cx);
                     }
@@ -273,7 +276,7 @@ impl ReaderView {
             move |backend| highlights::store_highlight(backend, &target, edit),
             move |view, result, cx| {
                 match result {
-                    Ok(()) => {
+                    Ok(_) => {
                         view.model.say(text!(
                             "reader-highlight-colour-saved",
                             colour = color.label()

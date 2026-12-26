@@ -635,7 +635,8 @@ fn the_target_takes_the_source_version_and_a_newer_target_is_a_hint() {
             &lib,
             PIRANESI,
             "kobo-1",
-            &ryn_api::HighlightChange::both(Some("Mac again.".into()), HighlightColor::Green),
+            &ryn_api::HighlightChange::both(Some("Mac again.".into()), HighlightColor::Green)
+                .over(note.note.as_deref()),
         )
         .unwrap();
     env.sync(&lib, SyncDirection::ToDevice);

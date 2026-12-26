@@ -784,7 +784,7 @@ impl LibraryWindow {
         let said = ryn_view::book::highlights::colour_saved(colour);
         let stores = open_stores(cx);
         let store = ryn_view::book::actions::begin_highlight_edit(&stores, target, edit);
-        self.store(None, cx, store, move |view, (), cx| {
+        self.store(None, cx, store, move |view, _, cx| {
             view.say_in_highlights(said, cx);
             view.reload_annotations(cx)
         });

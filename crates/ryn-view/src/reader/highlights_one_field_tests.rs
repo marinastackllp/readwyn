@@ -34,11 +34,12 @@ impl PartialBackend for Server {
         _book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         assert_eq!(id, "h");
         let mut stored = self.stored.lock();
-        *stored = change.applied(stored.0.clone(), stored.1);
-        Ok(())
+        let before = stored.0.clone();
+        *stored = change.applied(before.clone(), stored.1);
+        Ok(change.changed(before))
     }
 }
 
@@ -99,6 +100,10 @@ fn a_saved_note_keeps_the_colour_that_another_mac_set() {
         .marks
         .save_note("Read this again, slowly".into())
         .expect("the popover is open");
+    let edit = NoteEdit {
+        change: edit.change.over(Some("Read this again")),
+        ..edit
+    };
     let target = reader.highlight_target().expect("a book of a library");
     store_highlight(&server, &target, edit).unwrap();
     assert_eq!(server.note().as_deref(), Some("Read this again, slowly"));

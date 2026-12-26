@@ -11,6 +11,7 @@ pub(crate) struct LeftEditor {
     /// `None`: the user emptied the field, or did not change the stored note.
     typed: Option<TypedNote>,
     opened: Option<Option<String>>,
+    shown: Option<String>,
     has_unsaved: bool,
 }
 
@@ -29,9 +30,11 @@ impl LibraryWindow {
                 let editor = item.editing.as_ref()?;
                 let text = editor.input.read(cx).text();
                 let opened = editor.opened.as_ref();
+                let annotation = self.state.book.dialog_annotation(index)?;
                 Some(LeftEditor {
                     target: target.clone(),
-                    id: self.state.book.dialog_annotation(index)?.id.clone(),
+                    id: annotation.id.clone(),
+                    shown: annotation.note.clone(),
                     typed: self.state.typed_note(
                         index,
                         opened.map(|o| o.text.as_str()),
@@ -52,7 +55,8 @@ impl LibraryWindow {
             .filter_map(|editor| {
                 if let Some(note) = editor.typed {
                     let edit = note.edit();
-                    return Some(unsaved.book_page_note(note.target, edit, editor.opened));
+                    let store = unsaved.book_page_note(note.target, edit, editor.opened);
+                    return Some(store.over_page(editor.shown));
                 }
                 if editor.has_unsaved {
                     unsaved.forget(&editor.target, &editor.id);
@@ -191,7 +195,8 @@ impl LibraryWindow {
                 } else if let Some(editor) = self.editor_of(id) {
                     editor.saved |= editor.in_check;
                 }
-                self.show_stored_note(Some(note), cx);
+                let stored = crate::shared::unsaved_notes(cx).in_library(note);
+                self.show_stored_note(Some(&stored), cx);
             }
             if let Some(reader) = &self.reader {
                 reader.update(cx, |reader, cx| reader.note_in_library(page, note, cx));

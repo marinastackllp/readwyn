@@ -160,7 +160,7 @@ pub fn save_annotation(
     backend: &dyn Backend,
     target: &BookTarget,
     edit: NoteEdit,
-) -> ApiResult<()> {
+) -> ApiResult<ryn_api::ChangedNote> {
     backend.update_highlight(&target.library, target.book, &edit.id, &edit.change)
 }
 
@@ -168,7 +168,7 @@ pub fn begin_highlight_edit(
     stores: &OpenStores,
     target: BookTarget,
     edit: NoteEdit,
-) -> OpenStore<ApiResult<()>> {
+) -> OpenStore<ApiResult<ryn_api::ChangedNote>> {
     let touched = Touched::highlight(&target, &edit.id);
     stores.begin_change_without_limit(touched, move |backend| {
         save_annotation(backend, &target, edit)

@@ -1,7 +1,7 @@
 use ryn_api::notebook::clean_note;
 use ryn_api::{
-    Annotation, AnnotationKind, ApiError, ApiResult, BookId, HighlightChange, LibraryId,
-    NewHighlight, SOURCE_MAC, Timestamp, join_notes,
+    Annotation, AnnotationKind, ApiError, ApiResult, BookId, ChangedNote, ErrorKind,
+    HighlightChange, LibraryId, NewHighlight, Queued, SOURCE_MAC, Timestamp, join_notes,
 };
 use ryn_host::store::{append, detail_without_notes, live_book, store_error};
 use ryn_reader::MovedHighlight;
@@ -92,7 +92,7 @@ impl dyn ReadingHost + '_ {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<ChangedNote> {
         self.with_store(library, |store| {
             let book = live_book(store, book)?;
             let current = find(store, book, id)?;
@@ -103,6 +103,10 @@ impl dyn ReadingHost + '_ {
                 .map_err(store_error)?
                 .unwrap_or_default();
             let note = clean_note(note);
+            let changed = ChangedNote {
+                before: current.note,
+                now: note.clone(),
+            };
             append(
                 store,
                 vec![Event::AnnotationSet {
@@ -123,7 +127,25 @@ impl dyn ReadingHost + '_ {
                     anchor: current.anchor,
                     location: current.location,
                 }],
-            )
+            )?;
+            Ok(changed)
+        })
+    }
+
+    /// The library made the `change` earlier.
+    pub fn note_of_made_change(&self, change: &Queued) -> ApiResult<ChangedNote> {
+        let Queued::Update { id, .. } = change else {
+            return Ok(ChangedNote::default());
+        };
+        let (library, book) = change.book();
+        let found = self.with_store(library, |store| find(store, live_book(store, book)?, id));
+        let note = match found {
+            Err(error) if error.kind == ErrorKind::NotFound => None,
+            found => found?.note,
+        };
+        Ok(ChangedNote {
+            before: note.clone(),
+            now: note,
         })
     }
 

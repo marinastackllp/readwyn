@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crate::common;
@@ -16,6 +17,7 @@ const BOTH: &str = "Newer\n\nRead this again";
 struct Offline {
     details: Arc<Mutex<Vec<BookDetail>>>,
     fails: Arc<Mutex<bool>>,
+    chapter_failures: Arc<Mutex<HashMap<u32, u32>>>,
 }
 
 impl Offline {
@@ -27,6 +29,7 @@ impl Offline {
         let offline = Offline {
             details: backend.details.clone(),
             fails: backend.update_fails.clone(),
+            chapter_failures: backend.chapter_failures.clone(),
         };
         offline.fail(true);
         *backend.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
@@ -374,4 +377,45 @@ fn a_failed_store_at_the_close_keeps_the_undo_of_a_delete() {
         edit(&view, vcx);
         assert_eq!(editor(&view, vcx).as_deref(), Some(TYPED), "the text stays");
     }
+}
+
+/// No chapter loads after the first page, so only the reply of a store can change a note there.
+fn open_without_a_later_chapter(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext, Offline) {
+    let (view, vcx, library) = Offline::open(cx, left());
+    library.fail(false);
+    library.chapter_failures.lock().unwrap().insert(0, u32::MAX);
+    (view, vcx, library)
+}
+
+#[test]
+fn a_field_that_opens_before_the_chapter_loads_starts_with_the_stored_note() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, library) = open_without_a_later_chapter(&mut cx);
+    edit(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    click_on(vcx, "save-note");
+    assert_eq!(library.note().as_deref(), Some(TYPED));
+    edit(&view, vcx);
+    assert_eq!(editor(&view, vcx).as_deref(), Some(TYPED));
+    type_note(&view, vcx, "Read this again, slowly");
+    click_on(vcx, "save-note");
+    assert_eq!(library.note().as_deref(), Some("Read this again, slowly"));
+}
+
+#[test]
+fn a_note_saved_on_an_old_page_goes_below_the_newer_note_and_the_page_shows_both() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, library) = open_without_a_later_chapter(&mut cx);
+    edit(&view, vcx);
+    type_note(&view, vcx, TYPED);
+    library.details.lock().unwrap()[0].annotations[0].note = Some("Newer".into());
+    click_on(vcx, "save-note");
+    assert_eq!(library.note().as_deref(), Some(BOTH));
+    edit(&view, vcx);
+    assert_eq!(editor(&view, vcx).as_deref(), Some(BOTH));
+    type_note(&view, vcx, "Newest");
+    click_on(vcx, "save-note");
+    assert_eq!(library.note().as_deref(), Some("Newest"));
 }

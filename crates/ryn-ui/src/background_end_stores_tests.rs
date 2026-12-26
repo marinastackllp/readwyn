@@ -3,7 +3,7 @@ use std::sync::{Barrier, Mutex};
 use std::time::{Duration, Instant};
 
 use ryn_api::health::BookMerge;
-use ryn_api::{ApiResult, BookId, HighlightChange, HighlightColor, LibraryId};
+use ryn_api::{ApiResult, BookId, ChangedNote, HighlightChange, HighlightColor, LibraryId};
 use ryn_view::book::actions::begin_highlight_edit;
 use ryn_view::book::state::{BookTarget, NoteEdit};
 use ryn_view::book::{BookChange, BookField};
@@ -141,8 +141,9 @@ impl ryn_api::PartialBackend for Slow {
         _: BookId,
         _: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
-        self.stores(format!("{:?}", change.color.unwrap()))
+    ) -> ApiResult<ChangedNote> {
+        let stored = self.stores(format!("{:?}", change.color.unwrap()));
+        stored.map(|()| ChangedNote::default())
     }
     fn delete_highlight(&self, _: &LibraryId, _: BookId, _: &str) -> ApiResult<()> {
         self.stores("deleted in the reader")

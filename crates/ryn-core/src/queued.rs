@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use ryn_api::calls::*;
-use ryn_api::{ApiResult, Queued};
+use ryn_api::{ApiResult, ChangedNote, Queued};
 
 use crate::Core;
 use crate::reading::{set_app_status, set_progress};
@@ -24,7 +24,7 @@ impl Core {
         owner: &SessionOwner,
         mark: &str,
         change: &Queued,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<ChangedNote> {
         let _one = self.queue_marks.0.lock();
         let file = self.queue_mark_file(owner);
         let kept = match std::fs::read_to_string(&file) {
@@ -41,7 +41,7 @@ impl Core {
             Err(error) => return Err(crate::config::io_error(&file, error)),
         };
         if !mark.is_empty() && kept.lines().any(|line| line == mark) {
-            return Ok(());
+            return self.as_reading().note_of_made_change(change);
         }
         if !mark.is_empty()
             && let Some(folder) = file.parent()
@@ -49,12 +49,12 @@ impl Core {
             // Before the change applies: a fault of the folder must stop the change.
             crate::config::make_folder(folder)?;
         }
-        self.apply_queued(owner, change)?;
+        let note = self.apply_queued(owner, change)?;
         if !mark.is_empty() {
             // An error here would send the change again and apply it again.
             let _ = keep_mark(&file, &kept, mark);
         }
-        Ok(())
+        Ok(note)
     }
 
     /// A hash, so that the ID of another Mac names no path.
@@ -67,8 +67,12 @@ impl Core {
         self.paths.queue_marks_folder().join(name)
     }
 
-    fn apply_queued(&self, owner: &SessionOwner, change: &Queued) -> ApiResult<()> {
+    fn apply_queued(&self, owner: &SessionOwner, change: &Queued) -> ApiResult<ChangedNote> {
+        let (library, book) = change.book();
         match change {
+            Queued::Update { id, change, .. } => {
+                return self.update_highlight(library, book, id, change);
+            }
             Queued::Position {
                 library,
                 book,
@@ -93,12 +97,6 @@ impl Core {
                 annotation,
                 ..
             } => self.as_reading().put_highlight(library, *book, annotation),
-            Queued::Update {
-                library,
-                book,
-                id,
-                change,
-            } => self.update_highlight(library, *book, id, change),
             Queued::Delete { library, book, id } => self.delete_highlight(library, *book, id),
             Queued::Bookmark {
                 library,
@@ -108,12 +106,10 @@ impl Core {
             Queued::BookmarkRemoved { library, book, id } => {
                 self.remove_bookmark(library, *book, id)
             }
-            Queued::Word { term, at, .. } => {
-                let (library, book) = change.book();
-                self.as_words().save_term(term, library, book, *at)
-            }
+            Queued::Word { term, at, .. } => self.as_words().save_term(term, library, book, *at),
             Queued::Close { library, book } => self.close_reader_for(owner, library, *book),
-        }
+        }?;
+        Ok(ChangedNote::default())
     }
 }
 
