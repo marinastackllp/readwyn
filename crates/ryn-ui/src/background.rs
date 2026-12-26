@@ -27,8 +27,7 @@ pub fn run<V: 'static, T: Send + 'static>(
     })
 }
 
-/// The end of the app waits for `work`. If the view is closed or gone when the reply comes,
-/// `closed` gives the change for the windows.
+/// If the view is closed or gone when the reply comes, `closed` gives the change for the windows.
 pub fn run_past_close<V: 'static, T: Send + 'static>(
     backend: &Arc<dyn Backend>,
     cx: &mut Context<V>,
@@ -102,9 +101,6 @@ where
     executor.block_with_timeout(limit, result)
 }
 
-/// Blocks the main thread at the end of the app until each store ended. If only stores with a limit
-/// are open and none of them ends for `limit`, the app goes on. The stores get threads of their
-/// own, because calls that wait can hold each thread of the executor.
 pub fn end_stores(stores: &OpenStores, backend: &Arc<dyn Backend>, limit: Duration) {
     let (ends, end) = channel();
     let (mut with_limit, mut without_limit) = (0, 0);
@@ -141,7 +137,6 @@ pub fn end_stores(stores: &OpenStores, backend: &Arc<dyn Backend>, limit: Durati
 
 struct HasLimit(bool);
 
-/// Its drop counts the stores that a panic left, so that the end does not wait for them.
 struct Ends {
     left: usize,
     has_limit: bool,

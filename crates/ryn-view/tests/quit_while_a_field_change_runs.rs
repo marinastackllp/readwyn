@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use ryn_api::{ApiResult, BookId, LibraryId, PartialBackend, ReadingStatus};
 use ryn_view::book::actions::send_field_change;
-use ryn_view::book::{BookChange, BookField, FieldChangeApplied};
-use ryn_view::many::actions::set_selection_status;
+use ryn_view::book::{BookChange, FieldChangeApplied};
+use ryn_view::many::actions::begin_selection_status;
 use ryn_view::many::state::SelectionTarget;
 use ryn_view::open_stores::{OpenStore, OpenStores};
 use ryn_view::state::ViewState;
@@ -69,7 +69,6 @@ fn the_end_waits_for_the_store_that_runs_and_stores_the_newest_value_last() {
     }
 }
 
-/// The store of "Reading" runs until `go` gives a signal.
 struct SlowStatus {
     runs: Sender<()>,
     go: Mutex<Receiver<()>>,
@@ -122,13 +121,9 @@ fn many(stores: &OpenStores, library: &str) -> OpenStore<ApiResult<()>> {
         library: LibraryId(library.into()),
         books: vec![BookId(7), BookId(8)],
     };
-    stores.begin_change(target.change_of(vec![BookField::Status]), move |backend| {
-        set_selection_status(backend, &target, Some(ReadingStatus::Read))
-    })
+    begin_selection_status(stores, target, Some(ReadingStatus::Read))
 }
 
-/// The user changes one book two times, then many books, and then the one book again if `newest`.
-/// The call of the first change and the call of the many books run.
 fn stored_in_order(quits: bool, newest: bool) -> Vec<String> {
     let ((runs, running), (go, wait)) = (channel(), channel());
     let library = SlowStatus {
@@ -152,7 +147,6 @@ fn stored_in_order(quits: bool, newest: bool) -> Vec<String> {
         running.recv_timeout(Duration::from_secs(30)).unwrap();
         let many = scope.spawn(|| many.store(&library).unwrap());
         let end = quits.then(|| scope.spawn(|| stores.take_at_end().run(&library)));
-        // A call that does not wait is over before many later threads are.
         let is_over = (0..1_000).any(|_| {
             thread::spawn(|| {}).join().unwrap();
             many.is_finished() || end.as_ref().is_some_and(|end| end.is_finished())
@@ -160,7 +154,6 @@ fn stored_in_order(quits: bool, newest: bool) -> Vec<String> {
         go.send(()).unwrap();
         assert!(!is_over, "a newer change does not wait for the older one");
     });
-    // The reply of the first change comes, and then the call of the change that waited.
     if let FieldChangeApplied::Next(next) = state.apply_field_change(&first, Ok(())) {
         send_field_change(&library, &next).unwrap();
     }
@@ -212,7 +205,6 @@ fn a_change_does_not_wait_for_the_books_of_another_library() {
     assert_eq!(stored, ["many of second Some(Read)"]);
 }
 
-/// The library can set the progress to 0 with the status "Reading", and the status with a rating.
 #[test]
 fn a_change_waits_only_for_an_older_change_of_the_same_value_of_the_same_book() {
     let ((runs, running), (go, wait)) = (channel(), channel());
@@ -236,7 +228,7 @@ fn a_change_waits_only_for_an_older_change_of_the_same_value_of_the_same_book() 
     ];
     let others = [
         change(7, BookChange::Spoilers(true)),
-        change(8, BookChange::Status(Some(ReadingStatus::Read))),
+        change(8, BookChange::Status(Some(ReadingStatus::ToRead))),
         change(8, BookChange::Progress(40.0)),
     ];
     thread::scope(|scope| {
@@ -251,13 +243,12 @@ fn a_change_waits_only_for_an_older_change_of_the_same_value_of_the_same_book() 
         go.send(()).unwrap();
     });
     let mut stored = library.stored.into_inner().unwrap();
-    // The two that waited run at the same time.
     stored[4..].sort();
     assert_eq!(
         stored,
         [
             "spoilers of 7",
-            "one Some(Read)",
+            "one Some(ToRead)",
             "progress of 8",
             "one Some(CurrentlyReading)",
             "progress of 7",

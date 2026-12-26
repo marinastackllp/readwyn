@@ -15,7 +15,6 @@ type View = Entity<LibraryWindow>;
 type Stored = Box<dyn Fn() -> Vec<String>>;
 type Opened<'a> = (View, &'a mut VisualTestContext, Stored);
 
-/// Each step starts its store, and the store has not run yet.
 type Step = fn(&mut TestAppContext) -> Opened<'_>;
 
 fn each_ends_with_its_store_one_time(steps: &[(&str, Step, &str)]) {
@@ -36,7 +35,6 @@ fn each_ends_with_its_store_one_time(steps: &[(&str, Step, &str)]) {
     assert_eq!(wrong, none);
 }
 
-/// Not `update_reader`: it lets the store run.
 fn in_reader(
     view: &View,
     vcx: &mut VisualTestContext,
@@ -73,7 +71,6 @@ fn places(fake: &Fake) -> Stored {
     let positions = fake.positions.clone();
     Box::new(move || {
         let stored = positions.lock().unwrap();
-        // The open of a book stores its first page.
         let turned = stored.iter().filter(|place| !is_first_page(place));
         turned.map(|place| place.chapter.clone()).collect()
     })
@@ -92,7 +89,6 @@ fn yellow() -> Fake {
     annotated_middlemarch(vec![anchored("left", 5, 19, HighlightColor::Yellow)])
 }
 
-/// A turn from the cover shows the pages 2 and 3, and the place is the last page that shows.
 fn open_comic(cx: &mut TestAppContext, book: ComicBook, show: fn(&Fake) -> Stored) -> Opened<'_> {
     let fake = Fake {
         comic: Some(book),
@@ -247,7 +243,6 @@ fn the_end_of_the_app_stores_a_change_of_the_selected_books_that_did_not_run() {
         let stored = fake.stored_for_many.clone();
         let (view, vcx) = open(cx, fake, Appearance::default(), WIDTH, HEIGHT);
         update(&view, vcx, |v, _, cx| v.select_all_books(cx));
-        // Not `update`: it lets the store run.
         view.update(vcx, change);
         (view, vcx, Box::new(move || stored.lock().unwrap().clone()))
     }

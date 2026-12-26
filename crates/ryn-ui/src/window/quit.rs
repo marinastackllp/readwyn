@@ -52,7 +52,6 @@ impl LibraryWindow {
         let unsaved = crate::shared::unsaved_notes(cx);
         let waiting = unsaved.stop_at_end(self.backend.as_ref());
         store_reviews(self.backend.as_ref(), reviews);
-        // Before the open stores: one of them can delete the highlight of a note.
         unsaved.store_at_end(self.backend.as_ref(), &waiting);
         let stores = crate::shared::open_stores(cx);
         if let Some(place) = self.place_at_end(cx) {

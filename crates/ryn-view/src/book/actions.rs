@@ -35,7 +35,6 @@ pub fn load_voice_name(
         .map(|v| v.name))
 }
 
-/// If a newer change of the books or the end of the app ran the store first, this gives its reply.
 pub fn send_field_change(backend: &dyn Backend, request: &FieldChangeRequest) -> ApiResult<()> {
     request.store.store(backend)
 }

@@ -87,7 +87,6 @@ struct AppStores(OpenStores);
 
 impl Global for AppStores {}
 
-/// The background store of a change of the user begins here: the end of the app waits for it.
 pub fn open_stores(cx: &mut App) -> OpenStores {
     cx.default_global::<AppStores>().0.clone()
 }

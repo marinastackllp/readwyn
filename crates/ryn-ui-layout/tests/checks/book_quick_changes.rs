@@ -223,7 +223,6 @@ fn the_end_stores_the_changes_of_one_book_and_of_many_books_in_the_order_of_the_
             let mut cx = TestAppContext::single();
             let mac = OtherMac::default();
             let (view, vcx) = open_book(&mut cx, &mac);
-            // Not `update`: it lets the calls run.
             view.update_in(vcx, |v, _, cx| {
                 v.state.selection.toggle(BookId(1));
                 for change in changes {

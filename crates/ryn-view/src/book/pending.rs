@@ -18,11 +18,12 @@ pub enum BookField {
 }
 
 impl BookField {
-    /// The library sets the progress of a finished book to 0 when the user reads it again.
     pub fn changed_by_status(status: Option<ReadingStatus>) -> Vec<BookField> {
         match status {
-            Some(ReadingStatus::CurrentlyReading) => vec![BookField::Status, BookField::Progress],
-            _ => vec![BookField::Status],
+            Some(ReadingStatus::CurrentlyReading | ReadingStatus::Read) => {
+                vec![BookField::Status, BookField::Rating, BookField::Progress]
+            }
+            _ => vec![BookField::Status, BookField::Rating],
         }
     }
 }
@@ -55,8 +56,10 @@ impl BookChange {
     fn changed_fields(&self) -> Vec<BookField> {
         match self {
             BookChange::Status(status) => BookField::changed_by_status(*status),
-            // The library sets a book without a status to "Read" with its rating.
-            BookChange::Rating(Some(_)) => vec![BookField::Rating, BookField::Status],
+            BookChange::Rating(Some(_)) => {
+                vec![BookField::Rating, BookField::Status, BookField::Progress]
+            }
+            BookChange::Rating(None) => vec![BookField::Rating, BookField::Status],
             other => vec![other.field()],
         }
     }
@@ -159,7 +162,6 @@ pub struct FieldChangeRequest {
     pub target: BookTarget,
     pub change: BookChange,
     pub reread: Option<String>,
-    /// Its place in the order of the user, also while the change waits.
     pub(super) store: OpenStore<ApiResult<()>>,
 }
 
@@ -174,7 +176,6 @@ pub enum FieldChangeApplied {
 
 #[derive(Debug, Clone)]
 struct Unconfirmed {
-    /// It waits for the reply of the change before it: a refusal goes back to the value of that one.
     waiting: Option<FieldChangeRequest>,
     shown: FieldValue,
     confirmed: Option<FieldValue>,

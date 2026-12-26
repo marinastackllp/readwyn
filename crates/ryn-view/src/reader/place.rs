@@ -112,7 +112,6 @@ impl CloseRequest {
     }
 }
 
-/// The place of a book that is open at the end of the app.
 #[derive(Debug, Clone)]
 pub struct LastPlace {
     pub(crate) place: PositionRequest,
@@ -130,7 +129,6 @@ impl LastPlace {
     }
 }
 
-/// The library stores a progress with each place, and the first place starts the read.
 fn change_of_place(library: &LibraryId, book: BookId) -> ChangeOfBooks {
     ChangeOfBooks::new(
         library,
@@ -139,7 +137,6 @@ fn change_of_place(library: &LibraryId, book: BookId) -> ChangeOfBooks {
     )
 }
 
-/// A book that closed. Its store is in the list of the open stores.
 pub struct ClosingBook {
     pub note: Option<NoteStore>,
     pub store: OpenStore<ApiResult<()>>,

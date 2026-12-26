@@ -21,7 +21,6 @@ fn the_end_of_the_app_goes_on_after_the_limit_if_a_store_does_not_end() {
     let began = Instant::now();
     end_stores(&stores, &backend, Duration::from_millis(50));
     assert!(began.elapsed() >= Duration::from_millis(50));
-    // The second end of a quit does not wait for it again.
     end_stores(&stores, &backend, Duration::from_secs(600));
     drop(go);
 }
@@ -39,7 +38,6 @@ fn the_end_of_the_app_waits_until_each_store_ended() {
     assert_eq!(end.try_iter().collect::<Vec<_>>(), [0, 1, 2]);
 }
 
-/// `store` runs in each store of a rating.
 struct Ratings<F>(F, Mutex<Vec<u64>>);
 
 impl<F: Fn() + Send + Sync> ryn_api::PartialBackend for Ratings<F> {
@@ -50,7 +48,6 @@ impl<F: Fn() + Send + Sync> ryn_api::PartialBackend for Ratings<F> {
     }
 }
 
-/// The user rates two books, and the app ends before a background call runs.
 fn rated_at_the_end(store: impl Fn() + Send + Sync + 'static) -> Vec<u64> {
     let stores = OpenStores::default();
     let mut state = ViewState::default();
@@ -84,7 +81,6 @@ fn the_end_of_the_app_runs_changes_of_two_books_at_the_same_time() {
         });
         met.send(rated).unwrap();
     });
-    // The time is only for a fault: two stores one after the other never meet.
     assert_eq!(within_10_s(&meets), Some(vec![1, 2]));
     rated.join().unwrap();
 }

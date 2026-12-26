@@ -11,7 +11,6 @@ use ryn_view::reader::place::{BookClose, CloseRequest};
 use ryn_view::reader::source::Source;
 use ryn_view::store_order::StoreOrder;
 
-/// The first store runs until `go` gives a signal.
 struct SlowLibrary {
     runs: Sender<()>,
     go: Mutex<Option<Receiver<()>>>,
@@ -54,7 +53,6 @@ impl PartialBackend for SlowLibrary {
     }
 }
 
-/// The time is only for a fault: without the signal the test fails and does not hang.
 fn signal(from: &Receiver<()>) {
     from.recv_timeout(Duration::from_secs(30)).unwrap();
 }
@@ -103,7 +101,6 @@ fn the_end_waits_for_the_store_that_runs_and_then_runs_each_later_one_in_order()
         scope.spawn(|| first.store(&*library).unwrap());
         signal(&running);
         let end = scope.spawn(|| stores.take_at_end().run(&*library));
-        // An end that does not wait is over before many later threads are.
         let is_over = (0..1_000).any(|_| {
             thread::spawn(|| {}).join().unwrap();
             end.is_finished()
@@ -118,7 +115,6 @@ fn the_end_waits_for_the_store_that_runs_and_then_runs_each_later_one_in_order()
         "close",
     ];
     assert_eq!(*library.stored.lock().unwrap(), stored);
-    // The background calls come after the end.
     second.store(&*library).unwrap();
     close.store.store(&*library).unwrap();
     assert_eq!(*library.stored.lock().unwrap(), stored);
