@@ -16,6 +16,7 @@ use super::state::{
     ApplySyncRequest, DeviceOptionsRequest, DeviceRename, SyncDialog, SyncLoadRequest, SyncLoaded,
     SyncPreviewReply, SyncPreviewRequest,
 };
+use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 const RECENT: u32 = 5;
 
@@ -271,11 +272,24 @@ pub fn eject_now(backend: &dyn Backend, mount: &Path) -> ApiResult<Vec<DeviceInf
     backend.detect_devices()
 }
 
-pub fn rename_device(backend: &dyn Backend, request: &DeviceRename) -> ApiResult<()> {
-    backend.rename_device(&request.key, Some(&request.name))
+pub fn begin_rename_device(stores: &OpenStores, request: DeviceRename) -> OpenStore<ApiResult<()>> {
+    let touched = Touched::device_name(&request.key);
+    stores.begin_change(touched, move |backend| {
+        backend.rename_device(&request.key, Some(&request.name))
+    })
 }
 
-pub fn toggle_device_option(
+pub fn begin_device_option(
+    stores: &OpenStores,
+    request: DeviceOptionsRequest,
+) -> OpenStore<ApiResult<DeviceOptions>> {
+    let touched = Touched::device_options(request.key.as_deref());
+    stores.begin_change(touched, move |backend| {
+        toggle_device_option(backend, &request)
+    })
+}
+
+fn toggle_device_option(
     backend: &dyn Backend,
     request: &DeviceOptionsRequest,
 ) -> ApiResult<DeviceOptions> {

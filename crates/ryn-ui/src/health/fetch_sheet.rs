@@ -222,10 +222,12 @@ impl LibraryWindow {
         let job = request.job;
         let ticked = request.picks.len();
         window.focus(&self.focus.main);
-        self.call_result(
+        let stores = open_stores(cx);
+        let store = ryn_view::health::actions::begin_save_details(&stores, &library, request);
+        self.store_result(
             Some(ryn_text::text!("health-fetch-saving-the-details")),
             cx,
-            move |backend| ryn_view::health::actions::apply_details(backend, &request),
+            store,
             move |view, reply, cx| match view
                 .state
                 .details_of(&library)

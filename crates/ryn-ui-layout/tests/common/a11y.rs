@@ -288,6 +288,12 @@ pub fn inside(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
 }
 
 pub fn a11y_press(vcx: &mut VisualTestContext, id: NodeId) {
+    a11y_click(vcx, id);
+    settle(vcx);
+}
+
+/// Runs no call that the click starts.
+pub fn a11y_click(vcx: &mut VisualTestContext, id: NodeId) {
     vcx.update(|window, cx| {
         window.a11y_perform(
             gpui::accesskit::ActionRequest {
@@ -299,7 +305,6 @@ pub fn a11y_press(vcx: &mut VisualTestContext, id: NodeId) {
             cx,
         )
     });
-    settle(vcx);
 }
 
 pub fn placed(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Option<(f64, f64)> {

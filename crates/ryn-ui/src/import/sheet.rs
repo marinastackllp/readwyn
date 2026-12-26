@@ -211,9 +211,9 @@ impl LibraryWindow {
         self.when_chosen(paths, cx, |view, mut folders, cx| {
             let Some(folder) = folders.pop() else { return };
             let remember = folder.clone();
-            view.call(
-                None,
+            view.store_change(
                 cx,
+                Touched::default(),
                 move |backend| ryn_view::import::actions::choose_import_folder(backend, &remember),
                 |_, (), _| {},
             );

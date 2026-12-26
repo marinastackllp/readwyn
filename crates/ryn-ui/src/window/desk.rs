@@ -2,6 +2,8 @@ use gpui::AppContext as _;
 use gpui::{Context, Entity, FocusHandle, ListState, ScrollHandle, Subscription, Task};
 use ryn_api::{BookId, LibraryId};
 
+use ryn_view::open_stores::Touched;
+
 use super::LibraryWindow;
 use crate::import::file_drop::{FileDrag, Pulse};
 use crate::input::TextInput;
@@ -112,6 +114,7 @@ pub(crate) type HeldUndo = Box<dyn FnOnce(&mut LibraryWindow, &mut Context<Libra
 pub(crate) struct HeldEntry {
     pub(crate) id: u64,
     pub(crate) removes_from: Option<LibraryId>,
+    pub(crate) touched: Touched,
     pub(crate) run: HeldRun,
     pub(crate) done: HeldDone,
     pub(crate) undo: HeldUndo,

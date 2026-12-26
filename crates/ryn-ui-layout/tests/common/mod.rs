@@ -216,6 +216,7 @@ pub struct Fake {
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
+    pub stored_changes: Shared<String>,
     pub progress_set: Shared<(BookId, f32)>,
     pub dictionaries: Vec<DictionaryInfo>,
     pub next_dictionaries: Arc<Mutex<Option<Vec<DictionaryInfo>>>>,
@@ -419,6 +420,7 @@ impl Fake {
             series_page: SeriesPage::default(),
             smart_preview: SmartPreview::default(),
             smart_asked: Arc::default(),
+            stored_changes: Arc::default(),
             smart_saved: Arc::default(),
             smart_removed: Arc::default(),
             shelves_renamed: Arc::default(),
@@ -553,6 +555,10 @@ impl Fake {
         }
     }
 
+    fn stores(&self, change: impl Into<String>) -> ApiResult<()> {
+        self.stored_changes.lock().unwrap().push(change.into());
+        Ok(())
+    }
     fn saves(&self) -> ApiResult<()> {
         if *self.saves_fail.lock().unwrap() {
             return Err(ApiError::other("The disk is full."));
@@ -618,8 +624,32 @@ impl ryn_api::PartialBackend for Fake {
             .push((book, device.to_path_buf()));
         Ok(())
     }
-    fn set_available_offline(&self, _: &LibraryId, _: BookId, _: bool) -> ApiResult<()> {
-        Ok(())
+    fn set_available_offline(&self, _: &LibraryId, book: BookId, on: bool) -> ApiResult<()> {
+        self.stores(format!("offline {}: {on}", book.0))
+    }
+    fn answer_access_request(
+        &self,
+        id: &str,
+        allow: bool,
+        level: Level,
+        _: Timestamp,
+    ) -> ApiResult<()> {
+        self.stores(format!("access {id}: {allow} {level:?}"))
+    }
+    fn remember_folder(&self, folder: &std::path::Path, with: FolderUse) -> ApiResult<()> {
+        self.stores(format!("folder {}: {with:?}", folder.display()))
+    }
+    fn close_language_offer(&self, language: &str) -> ApiResult<()> {
+        self.stores(format!("no offer of {language}"))
+    }
+    fn dismiss_crash_report(&self, report: &CrashReport) -> ApiResult<()> {
+        self.stores(format!("no {}", report.path.display()))
+    }
+    fn remove_audiobook(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.stores(format!("no audiobook {}", book.0))
+    }
+    fn download_library_3d_materials(&self, tier: &str) -> ApiResult<()> {
+        self.stores(format!("materials {tier}"))
     }
     fn preview_smart_shelf(&self, _: &LibraryId, rules: &SmartRules) -> ApiResult<SmartPreview> {
         self.smart_asked.lock().unwrap().push(rules.clone());
@@ -1256,8 +1286,14 @@ impl ryn_api::PartialBackend for Fake {
             kindle_content_type: ryn_api::KindleContentType::Ebok,
         })
     }
-    fn set_device_options(&self, _: DeviceOptions) -> ApiResult<()> {
-        Ok(())
+    fn set_device_options(&self, options: DeviceOptions) -> ApiResult<()> {
+        self.stores(format!(
+            "keep finished: {}",
+            options.skip_finished_when_reopened
+        ))
+    }
+    fn disconnect_service(&self, service: &str) -> ApiResult<()> {
+        self.stores(format!("no {service}"))
     }
     fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
         match &self.services_error {
@@ -1268,8 +1304,8 @@ impl ryn_api::PartialBackend for Fake {
     fn begin_connect(&self, _: &str) -> ApiResult<AuthStart> {
         unsupported()
     }
-    fn finish_connect(&self, _: &str) -> ApiResult<()> {
-        unsupported()
+    fn finish_connect(&self, service: &str) -> ApiResult<()> {
+        self.stores(format!("connected {service}"))
     }
     fn sync_service(
         &self,
@@ -1477,6 +1513,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(TimeLeft::default())
     }
     fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<FontAdd> {
+        self.stores(format!("font {}", file.display()))?;
         for (name, id, family, system_family) in [
             ("booker.ttf", 77, "Booker", None),
             ("georgia.ttf", 78, "Georgia", Some("Georgia")),
@@ -1496,6 +1533,9 @@ impl ryn_api::PartialBackend for Fake {
         }
         Err(ApiError::invalid("This file is not a font."))
     }
+    fn remove_reader_font(&self, font: u64, _: Option<&[PathBuf]>) -> ApiResult<()> {
+        self.stores(format!("no font {font}"))
+    }
     fn set_reader_settings(&self, settings: ReaderSettings) -> ApiResult<()> {
         *self.stored_reader.lock().unwrap() = Some(settings);
         Ok(())
@@ -1503,8 +1543,10 @@ impl ryn_api::PartialBackend for Fake {
     fn appearance(&self) -> ApiResult<Appearance> {
         Ok(Appearance::default())
     }
-    fn set_appearance(&self, _: Appearance) -> ApiResult<()> {
-        self.saves()
+    fn set_appearance(&self, appearance: Appearance) -> ApiResult<()> {
+        self.saves()?;
+        let text = appearance.accessibility.larger_text;
+        self.stores(format!("{:?} {text:?}", appearance.scheme))
     }
     fn create_highlight(
         &self,
@@ -1688,8 +1730,9 @@ impl ryn_api::PartialBackend for Fake {
             .extend(terms.iter().cloned());
         Ok(())
     }
-    fn save_word(&self, _: &str, _: &LibraryId, _: BookId) -> ApiResult<()> {
-        self.stores_bookmark_or_word()
+    fn save_word(&self, term: &str, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.stores_bookmark_or_word()?;
+        self.stores(term)
     }
     fn book_voice(&self, _: &LibraryId, _: BookId) -> ApiResult<BookVoice> {
         let on_book_voice = self.on_book_voice.lock().unwrap().take();
@@ -1860,8 +1903,18 @@ impl ryn_api::PartialBackend for Fake {
         self.health_fields.lock().unwrap().push(fields.to_vec());
         self.saves()
     }
-    fn set_not_duplicates(&self, _: &LibraryId, _: &[BookId]) -> ApiResult<()> {
-        Ok(())
+    fn set_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
+        self.stores(format!("not duplicates: {}", books.len()))
+    }
+    fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<u32> {
+        self.stores(format!("covers: {}", books.len())).map(|()| 1)
+    }
+    fn apply_found_details(
+        &self,
+        _: JobId,
+        picks: &[ryn_api::health::FieldPick],
+    ) -> ApiResult<u32> {
+        self.stores(format!("details: {}", picks.len())).map(|()| 1)
     }
     fn undo_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
         self.undone_not_duplicates

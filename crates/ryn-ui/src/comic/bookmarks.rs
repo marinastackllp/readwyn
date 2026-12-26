@@ -3,6 +3,7 @@ use std::ops::Range;
 use gpui::{UniformListScrollHandle, uniform_list};
 use ryn_api::{Bookmark, Timestamp};
 use ryn_view::comic::bookmarks::BookmarkToggle;
+use ryn_view::open_stores::Touched;
 use ryn_view::reader::bookmarks::RemoveBookmarks;
 
 use super::*;
@@ -10,6 +11,7 @@ use crate::fit::fit_text;
 use crate::picture::{self, Fit, PictureFile};
 use crate::reader::bookmarks::{date_text, mark_button, no_bookmarks, not_stored, page_ribbon};
 use crate::reader::contents::side_panel;
+use crate::shared::{Change, open_stores};
 use crate::ui::{Kind, Size};
 
 pub const PANEL_WIDTH: f32 = 320.0;
@@ -62,18 +64,36 @@ impl ComicView {
         match self.state.begin_toggle_bookmark() {
             None => {}
             Some(BookmarkToggle::Remove(request)) => self.remove_bookmarks(request, cx),
-            Some(BookmarkToggle::Add(request)) => background::run_past_close(
-                &self.backend,
-                cx,
+            Some(BookmarkToggle::Add(request)) => self.store_bookmarks(
                 move |backend| ryn_view::comic::actions::add_bookmark(backend, &request),
-                |_| true,
-                |view, made, cx| {
-                    view.state.apply_add_bookmark(made);
-                    cx.notify();
-                },
+                |view, made| view.state.apply_add_bookmark(made),
                 not_stored,
+                cx,
             ),
         }
+    }
+
+    fn store_bookmarks<T: Send + 'static>(
+        &mut self,
+        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+        done: impl FnOnce(&mut Self, T) + 'static,
+        closed: impl FnOnce(T) -> Option<Change> + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let library = self.state.source.library();
+        let touched = library.map(|of| Touched::mark(of, self.state.comic.book));
+        let store = open_stores(cx).begin_in_turn(touched.unwrap_or_default(), work);
+        background::run_past_close(
+            &self.backend,
+            cx,
+            store,
+            |_| true,
+            |view, reply, cx| {
+                done(view, reply);
+                cx.notify();
+            },
+            closed,
+        );
     }
 
     pub fn remove_bookmark(&mut self, id: String, cx: &mut Context<Self>) {
@@ -83,16 +103,11 @@ impl ComicView {
     }
 
     fn remove_bookmarks(&mut self, request: RemoveBookmarks, cx: &mut Context<Self>) {
-        background::run_past_close(
-            &self.backend,
-            cx,
+        self.store_bookmarks(
             move |backend| ryn_view::comic::actions::remove_bookmarks(backend, request),
-            |_| true,
-            |view, removed, cx| {
-                view.state.apply_remove_bookmarks(removed);
-                cx.notify();
-            },
+            |view, removed| view.state.apply_remove_bookmarks(removed),
             |removed| not_stored(removed.gone),
+            cx,
         );
     }
 

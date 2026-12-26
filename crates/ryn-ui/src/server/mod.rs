@@ -354,9 +354,9 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         let answer = self.state.server.pair_answer(id, at, allow);
-        self.call(
-            None,
+        self.store_change(
             cx,
+            Touched::default(),
             move |backend| ryn_view::server::actions::answer_request(backend, &answer),
             |view, answer, cx| {
                 view.state.apply_pair_answer(answer);

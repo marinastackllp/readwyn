@@ -30,7 +30,7 @@ fn book_3d(id: u64, title: &str, author: &str, genre: Genre) -> Library3dBook {
     }
 }
 
-fn fake() -> Fake {
+pub fn fake() -> Fake {
     let mut fake = Fake::new(vec![detail(row(
         1,
         "A Winter in Ostrava Road",
@@ -73,7 +73,7 @@ fn enter(
     enter_in(Box::leak(Box::new(TestAppContext::single())), fake)
 }
 
-fn enter_in(
+pub fn enter_in(
     cx: &mut TestAppContext,
     fake: Fake,
 ) -> (
@@ -1570,7 +1570,7 @@ fn the_words_of_a_closed_card_name_the_next_card() {
     );
 }
 
-fn fake_without_materials() -> Fake {
+pub fn fake_without_materials() -> Fake {
     let mut fake = fake();
     fake.materials_3d = Library3dMaterials {
         missing: 40_000_000,

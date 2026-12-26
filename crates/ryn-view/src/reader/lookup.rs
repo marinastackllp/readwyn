@@ -12,6 +12,7 @@ use ryn_text::text;
 use super::model::{ReaderMarks, ReaderModel};
 use super::selection::{MenuItem, MenuTarget, marked_range, shown_menu_items};
 use crate::download_line::DownloadLine;
+use crate::open_stores::{OpenStore, OpenStores, Touched};
 use crate::settings::state::dictionary_line;
 
 /// A lookup tries a phrase of two to four words.
@@ -863,7 +864,15 @@ pub fn pick_dictionary(
     backend.look_up_in(&context.paragraph, context.position, source)
 }
 
-pub fn toggle_saved_word(backend: &dyn Backend, request: &SavedWordRequest) -> ApiResult<()> {
+pub fn begin_toggle_saved_word(
+    stores: &OpenStores,
+    request: SavedWordRequest,
+) -> OpenStore<ApiResult<()>> {
+    let touched = Touched::words(std::slice::from_ref(&request.term));
+    stores.begin_change(touched, move |backend| toggle_saved_word(backend, &request))
+}
+
+fn toggle_saved_word(backend: &dyn Backend, request: &SavedWordRequest) -> ApiResult<()> {
     if request.saved {
         backend.remove_words(std::slice::from_ref(&request.term))
     } else {

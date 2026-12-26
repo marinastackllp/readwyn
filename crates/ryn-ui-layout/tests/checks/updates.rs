@@ -6,7 +6,7 @@ use common::*;
 use gpui::TestAppContext;
 use ryn_api::*;
 
-fn notice(kind: UpdateKind) -> UpdateNotice {
+pub fn notice(kind: UpdateKind) -> UpdateNotice {
     UpdateNotice {
         kind,
         version: "0.2.0".into(),

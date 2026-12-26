@@ -7,7 +7,7 @@ use ryn_api::*;
 use ryn_view::health::{EditFrom, HealthTab};
 use ryn_view::state::Screen;
 
-fn panel() -> Fake {
+pub fn panel() -> Fake {
     let mut fake = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),
         detail(row(2, "Middlemarch", &["Eliot, George"])),

@@ -59,6 +59,7 @@ impl ReaderView {
         cx.notify();
         self.call_past_close(
             cx,
+            self.touched_mark(),
             move |backend| highlights::highlight_selection(backend, &request),
             move |view, result, cx| {
                 if view.popovers.word_menu.as_ref().is_some_and(|m| m.storing) {
@@ -273,6 +274,7 @@ impl ReaderView {
         let chapter = self.chapter_of(&id);
         self.call_past_close(
             cx,
+            Touched::highlight_edit(&target, &edit.id, &edit.change),
             move |backend| highlights::store_highlight(backend, &target, edit),
             move |view, result, cx| {
                 match result {
@@ -318,6 +320,7 @@ impl ReaderView {
         let chapter = self.chapter_of(&id);
         self.call_past_close(
             cx,
+            Touched::highlight(&target, &id),
             move |backend| match highlights::delete_highlight_id(backend, &target, &id) {
                 Ok(undo) => Ok(Box::new(DeletedHighlight {
                     target,
@@ -361,6 +364,7 @@ impl ReaderView {
         self.model.say(text!("book-restoring-highlight"));
         self.call_past_close(
             cx,
+            Touched::highlight(&undo.delete.target, &undo.delete.annotation.id),
             move |backend| {
                 let UndoDelete { target, annotation } = &undo.delete;
                 let result = ryn_view::book::actions::undo_delete(backend, target, annotation);

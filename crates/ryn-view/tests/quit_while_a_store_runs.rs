@@ -100,7 +100,7 @@ fn the_end_waits_for_the_store_that_runs_and_then_runs_each_later_one_in_order()
     thread::scope(|scope| {
         scope.spawn(|| first.store(&*library).unwrap());
         signal(&running);
-        let end = scope.spawn(|| stores.take_at_end().run(&*library));
+        let end = scope.spawn(|| stores.run_each(&*library));
         let is_over = (0..1_000).any(|_| {
             thread::spawn(|| {}).join().unwrap();
             end.is_finished()
@@ -118,7 +118,7 @@ fn the_end_waits_for_the_store_that_runs_and_then_runs_each_later_one_in_order()
     second.store(&*library).unwrap();
     close.store.store(&*library).unwrap();
     assert_eq!(*library.stored.lock().unwrap(), stored);
-    assert!(stores.take_at_end().is_empty());
+    assert!(stores.is_empty());
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn the_background_call_gets_the_reply_of_a_store_that_the_end_ran() {
     let (library, _running, _go) = slow_library();
     let stores = OpenStores::default();
     let store = stores.begin(|_| "the reply");
-    stores.take_at_end().run(&*library);
+    stores.run_each(&*library);
     assert_eq!(store.run(&*library), Some("the reply"));
 }
 
@@ -136,9 +136,9 @@ fn the_list_keeps_no_store_that_ended() {
     let stores = OpenStores::default();
     let (first, second) = (stores.begin(|_| 1), stores.begin(|_| 2));
     assert_eq!(first.run(&*library), Some(1));
-    assert!(!stores.take_at_end().is_empty());
+    assert!(!stores.is_empty());
     assert_eq!(second.run(&*library), Some(2));
     let third = stores.begin(|_| 3);
     assert_eq!(third.run(&*library), Some(3));
-    assert!(stores.take_at_end().is_empty());
+    assert!(stores.is_empty());
 }

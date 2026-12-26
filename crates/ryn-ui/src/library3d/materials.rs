@@ -12,10 +12,14 @@ impl Library3dView {
             self.use_materials(cx);
         }
         if step.download {
+            let work = move |backend: &dyn Backend| {
+                ryn_view::library3d::actions::download_materials(backend, tier)
+            };
+            let store = crate::shared::open_stores(cx).begin_change(Touched::default(), work);
             background::run(
                 &self.backend,
                 cx,
-                move |backend| ryn_view::library3d::actions::download_materials(backend, tier),
+                move |backend| store.store(backend),
                 move |view, started, cx| match started {
                     Ok(()) => view.poll_materials(tier, cx),
                     Err(e) => {

@@ -156,8 +156,9 @@ impl ReaderView {
 
     pub fn add_font_files(&mut self, files: Vec<PathBuf>, cx: &mut Context<Self>) {
         self.model.doc.clear_font_error();
-        self.call(
+        self.store(
             cx,
+            Touched::fonts(),
             move |backend| ryn_view::reader::text::add_font_files(backend, files),
             |view, added, cx| {
                 let families = crate::fonts::system_families(cx);
@@ -178,8 +179,9 @@ impl ReaderView {
     }
 
     fn forget_font(&mut self, id: u64, new_files: Vec<PathBuf>, cx: &mut Context<Self>) {
-        self.call(
+        self.store(
             cx,
+            Touched::fonts(),
             move |backend| ryn_view::reader::text::forget_font(backend, id, &new_files),
             |_, (), _| {},
         );
@@ -187,8 +189,9 @@ impl ReaderView {
 
     fn remove_font(&mut self, id: u64, cx: &mut Context<Self>) {
         self.model.doc.clear_font_error();
-        self.call(
+        self.store(
             cx,
+            Touched::fonts(),
             move |backend| ryn_view::reader::text::remove_font(backend, id),
             move |view, (), cx| {
                 let place = crate::fonts::place_of(ReaderFont::Added(id));

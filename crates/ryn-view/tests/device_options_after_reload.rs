@@ -2,8 +2,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use ryn_api::{ApiResult, DeviceInfo, DeviceOptions, LibraryId, LibraryInfo, PartialBackend};
+use ryn_view::open_stores::OpenStores;
 use ryn_view::state::ViewState;
-use ryn_view::sync::actions::{device_options_of, load_sync, toggle_device_option};
+use ryn_view::sync::actions::{begin_device_option, device_options_of, load_sync};
 use ryn_view::sync::state::DeviceOption;
 
 const KEY: &str = "kobo:1";
@@ -108,7 +109,10 @@ fn a_reload_of_the_libraries_does_not_put_the_defaults_into_the_device_options()
         Some(KEY),
         "the click is for the Kobo"
     );
-    let Ok(applied) = toggle_device_option(&backend, &request) else {
+    let Ok(applied) = begin_device_option(&OpenStores::default(), request.clone())
+        .run(&backend)
+        .unwrap()
+    else {
         panic!("toggle_device_option failed");
     };
     let _follow_up = state.sync.apply_device_options(&request, applied);

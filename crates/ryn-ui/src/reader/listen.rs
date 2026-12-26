@@ -431,15 +431,18 @@ impl ReaderView {
         if control == ListenControl::Pause {
             self.model.listen.state.status = ListenStatus::Paused;
         }
-        self.call(
-            cx,
-            move |backend| listen::control(backend, &control),
-            |view, state, cx| {
-                if let Some(new) = view.model.listen.apply_state(state) {
-                    view.follow_voice(new, cx);
-                }
-            },
-        );
+        let is_speed = matches!(control, ListenControl::Speed(_));
+        let work = move |backend: &dyn Backend| listen::control(backend, &control);
+        let done = |view: &mut Self, state, cx: &mut Context<Self>| {
+            if let Some(new) = view.model.listen.apply_state(state) {
+                view.follow_voice(new, cx);
+            }
+        };
+        if is_speed {
+            self.store(cx, Touched::listen_speed(), work, done);
+        } else {
+            self.call(cx, work, done);
+        }
         cx.notify();
     }
 
@@ -459,29 +462,30 @@ impl ReaderView {
         let sets_book = self.voice_sets_book();
         self.model.listen.choose_voice(&voice, sets_book);
         self.popovers.listen_menu = None;
-        let book = self
-            .model
-            .doc
-            .source
-            .library()
-            .cloned()
-            .filter(|_| self.voice_sets_book())
-            .map(|library| (library, self.model.doc.book.book));
+        self.listen_after_choice(Some(voice.clone()), ListenControl::Voice(voice), cx);
+        cx.notify();
+    }
+
+    /// The end of the app waits only for the voice of the book, not for the player.
+    fn listen_after_choice(
+        &mut self,
+        voice: Option<String>,
+        then: ListenControl,
+        cx: &mut Context<Self>,
+    ) {
+        let library = self.model.doc.source.library().cloned();
+        let library = library.filter(|_| self.voice_sets_book());
+        let stores = open_stores(cx);
+        let book = self.model.doc.book.book;
+        let store = library.map(|of| listen::begin_voice_of_book(&stores, of, book, voice));
         self.call(
             cx,
-            move |backend| {
-                Ok(listen::listen_in_voice(
-                    backend,
-                    book.as_ref().map(|(l, b)| (l, *b)),
-                    &voice,
-                ))
-            },
+            move |backend| Ok(listen::listen_after(backend, store, &then)),
             |view, reply, cx| {
                 view.apply_voice_choice(reply);
                 view.refresh_book_voices(cx);
             },
         );
-        cx.notify();
     }
 
     fn apply_voice_choice(&mut self, reply: ApiResult<ryn_api::ListenState>) {
@@ -502,27 +506,7 @@ impl ReaderView {
     fn listen_in_narration(&mut self, cx: &mut Context<Self>) {
         self.model.listen.choose_narration();
         self.popovers.listen_menu = None;
-        let book = self
-            .model
-            .doc
-            .source
-            .library()
-            .cloned()
-            .filter(|_| self.voice_sets_book())
-            .map(|library| (library, self.model.doc.book.book));
-        self.call(
-            cx,
-            move |backend| {
-                Ok(listen::listen_in_narration(
-                    backend,
-                    book.as_ref().map(|(l, b)| (l, *b)),
-                ))
-            },
-            |view, reply, cx| {
-                view.apply_voice_choice(reply);
-                view.refresh_book_voices(cx);
-            },
-        );
+        self.listen_after_choice(None, ListenControl::Narration, cx);
         cx.notify();
     }
 

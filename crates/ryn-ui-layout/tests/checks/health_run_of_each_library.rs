@@ -11,7 +11,7 @@ use ryn_view::covers::FindCovers;
 
 use crate::health::{checks_of, found_details, missing_details, small_cover};
 
-fn found_covers() -> FindCovers {
+pub fn found_covers() -> FindCovers {
     let size = |width, height| CoverSize { width, height };
     FindCovers {
         job: Some(JobId(7)),

@@ -32,9 +32,9 @@ impl LibraryWindow {
     pub(crate) fn close_language_offer(&mut self, language: String, cx: &mut Context<Self>) {
         self.state.languages.close_offer(&language);
         cx.notify();
-        self.call(
-            None,
+        self.store_change(
             cx,
+            Touched::default(),
             move |backend| actions::close_offer(backend, &language),
             |_, (), cx| publish(Change::Languages, cx),
         );

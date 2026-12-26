@@ -276,15 +276,11 @@ impl LibraryWindow {
             return;
         };
         let asked = request.clone();
-        self.call_result(
-            None,
-            cx,
-            move |backend| ryn_view::sync::actions::rename_device(backend, &request),
-            move |view, result, cx| match result {
-                Ok(()) => crate::shared::publish(crate::shared::Change::Ereaders, cx),
-                Err(error) => view.state.apply_rename_failed(&asked, error),
-            },
-        );
+        let store = ryn_view::sync::actions::begin_rename_device(&open_stores(cx), request);
+        self.store_result(None, cx, store, move |view, result, cx| match result {
+            Ok(()) => crate::shared::publish(crate::shared::Change::Ereaders, cx),
+            Err(error) => view.state.apply_rename_failed(&asked, error),
+        });
     }
 
     pub fn cancel_device_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1329,27 +1325,23 @@ impl LibraryWindow {
             return;
         };
         let asked = request.clone();
-        self.call(
-            None,
-            cx,
-            move |backend| ryn_view::sync::actions::toggle_device_option(backend, &request),
-            move |view, options, cx| {
-                if view
-                    .state
-                    .sync
-                    .apply_device_options(&asked, options)
-                    .load_sync
-                {
-                    view.load_sync(cx);
-                }
-            },
-        );
+        let store = ryn_view::sync::actions::begin_device_option(&open_stores(cx), request);
+        self.store(None, cx, store, move |view, options, cx| {
+            if view
+                .state
+                .sync
+                .apply_device_options(&asked, options)
+                .load_sync
+            {
+                view.load_sync(cx);
+            }
+        });
     }
 
     fn disconnect_service(&mut self, service: String, cx: &mut Context<Self>) {
-        self.call(
-            None,
+        self.store_change(
             cx,
+            Touched::service(&service),
             move |backend| ryn_view::sync::actions::disconnect_service(backend, &service),
             |view, services, cx| {
                 view.state.apply_service_disconnected(services);
@@ -1384,9 +1376,9 @@ impl LibraryWindow {
         });
         self.when_chosen(paths, cx, move |view, mut folders, cx| {
             let Some(folder) = folders.pop() else { return };
-            view.call(
-                None,
+            view.store_change(
                 cx,
+                Touched::default(),
                 move |backend| {
                     ryn_view::sync::actions::choose_device_access(backend, &folder, &mount)
                 },

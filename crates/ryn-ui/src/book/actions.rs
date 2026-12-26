@@ -446,10 +446,11 @@ impl LibraryWindow {
         let Some(shown) = self.shown_highlight(index) else {
             return;
         };
-        self.call(
+        let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
+        self.store(
             Some(ryn_text::text!("book-deleting-highlight")),
             cx,
-            move |backend| ryn_view::book::actions::delete_shown_highlight(backend, shown),
+            store,
             move |view, undo, cx| {
                 view.annotation_deleted(undo.target, undo.annotation, cx);
                 view.reload_annotations(cx)
@@ -468,11 +469,12 @@ impl LibraryWindow {
         let Some(shown) = self.shown_highlight(index) else {
             return;
         };
-        self.call_in(
+        let store = ryn_view::book::actions::begin_delete_shown(&open_stores(cx), shown);
+        self.store_in(
             Some(ryn_text::text!("book-deleting-highlight")),
             window,
             cx,
-            move |backend| ryn_view::book::actions::delete_shown_highlight(backend, shown),
+            store,
             move |view, undo, window, cx| {
                 view.annotation_deleted(undo.target, undo.annotation, cx);
                 if refocus {
@@ -931,7 +933,7 @@ impl LibraryWindow {
             library: library.clone(),
             book,
         };
-        self.hold_removal(library, key, text, cx, move |backend| {
+        self.hold_removal(library, vec![book], key, text, cx, move |backend| {
             ryn_view::book::actions::remove_book(backend, &target)
         });
     }
@@ -939,6 +941,7 @@ impl LibraryWindow {
     pub(crate) fn hold_removal(
         &mut self,
         library: LibraryId,
+        books: Vec<BookId>,
         key: u64,
         text: String,
         cx: &mut Context<Self>,
@@ -955,6 +958,7 @@ impl LibraryWindow {
             cx,
         );
         if let Some(entry) = self.desk.held.iter_mut().find(|entry| entry.id == id) {
+            entry.touched = Touched::whole_books(&library, books);
             entry.removes_from = Some(library);
         }
     }
@@ -964,19 +968,27 @@ impl LibraryWindow {
             return;
         };
         let asked = target.clone();
-        self.call(
-            on.then_some(ryn_text::text!("book-keeping-offline")),
-            cx,
-            move |backend| ryn_view::book::actions::set_available_offline(backend, &target, on),
-            move |view, books, cx| {
-                let said = ryn_view::book::offline_said(on);
-                view.state.apply_available_offline(&asked, books);
-                if let Some(words) = said {
-                    view.say_offline_kept(words, cx);
-                }
-                cx.notify();
-            },
-        );
+        let work = move |backend: &dyn Backend| {
+            ryn_view::book::actions::set_available_offline(backend, &target, on)
+        };
+        let done = move |view: &mut Self, books, cx: &mut Context<Self>| {
+            let said = ryn_view::book::offline_said(on);
+            view.state.apply_available_offline(&asked, books);
+            if let Some(words) = said {
+                view.say_offline_kept(words, cx);
+            }
+            cx.notify();
+        };
+        if on {
+            self.call(
+                Some(ryn_text::text!("book-keeping-offline")),
+                cx,
+                work,
+                done,
+            );
+        } else {
+            self.store_change(cx, Touched::default(), work, done);
+        }
     }
 
     fn say_offline_kept(&mut self, words: &'static str, cx: &mut Context<Self>) {

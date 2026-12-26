@@ -1,7 +1,7 @@
 use futures::channel::oneshot;
 
 use super::toast::not_live;
-use crate::window::desk::{HeldDone, HeldEntry, HeldRun};
+use crate::window::desk::{HeldDone, HeldEntry};
 use crate::window::prelude::*;
 
 pub(crate) const HELD_FOR: Duration = Duration::from_secs(5);
@@ -14,7 +14,7 @@ struct HeldResults {
 
 #[derive(Default)]
 pub(crate) struct HeldBeforeCall {
-    runs: Vec<HeldRun>,
+    runs: Vec<OpenStore<ApiResult<()>>>,
     ended: Option<oneshot::Sender<HeldResults>>,
 }
 
@@ -28,7 +28,7 @@ impl HeldBeforeCall {
             return call(backend);
         };
         let before = backend.connection();
-        let results = self.runs.into_iter().map(|run| run(backend)).collect();
+        let results = self.runs.iter().map(|run| run.store(backend)).collect();
         let answer = call(backend);
         let same_server = matches!(
             (before, backend.connection()),
@@ -44,7 +44,7 @@ impl HeldBeforeCall {
 
 impl LibraryWindow {
     /// `done` runs after `run`, also if `run` failed. When the window closes or the app quits,
-    /// `run` runs at once on the UI thread, and `done` does not run.
+    /// `run` runs at once, and `done` does not run.
     pub fn hold_change(
         &mut self,
         text: String,
@@ -57,6 +57,7 @@ impl LibraryWindow {
         self.desk.held.push(HeldEntry {
             id,
             removes_from: None,
+            touched: Touched::default(),
             run: Box::new(run),
             done: Box::new(done),
             undo: Box::new(undo),
@@ -79,11 +80,10 @@ impl LibraryWindow {
         }
     }
 
-    pub(super) fn run_held_now(&mut self) {
-        let entries = std::mem::take(&mut self.desk.held);
-        for entry in entries {
+    pub(super) fn begin_held_at_end(&mut self, stores: &OpenStores) {
+        for entry in std::mem::take(&mut self.desk.held) {
             self.state.notices.held.release(entry.id);
-            let _ = (entry.run)(self.backend.as_ref());
+            drop(stores.begin_last(entry.touched, entry.run));
         }
     }
 
@@ -118,18 +118,15 @@ impl LibraryWindow {
     }
 
     fn end_held(&mut self, id: u64, cx: &mut Context<Self>) {
-        let Some(HeldEntry { run, done, .. }) = self.take_held(id) else {
+        let Some(entry) = self.take_held(id) else {
             return;
         };
-        self.call(
-            None,
-            cx,
-            move |backend| Ok(run(backend)),
-            move |view, result: ApiResult<()>, cx| {
-                view.held_ended(done, result, cx);
-                view.refresh(cx);
-            },
-        );
+        let store = open_stores(cx).begin_change_without_limit(entry.touched, entry.run);
+        let done = entry.done;
+        self.store_result(None, cx, store, move |view, result: ApiResult<()>, cx| {
+            view.held_ended(done, result, cx);
+            view.refresh(cx);
+        });
         cx.notify();
     }
 
@@ -169,10 +166,16 @@ impl LibraryWindow {
         if ids.is_empty() {
             return HeldBeforeCall::default();
         }
+        let stores = open_stores(cx);
         let (runs, dones): (Vec<_>, Vec<_>) = ids
             .into_iter()
             .filter_map(|id| self.take_held(id))
-            .map(|entry| (entry.run, entry.done))
+            .map(|entry| {
+                (
+                    stores.begin_change_without_limit(entry.touched, entry.run),
+                    entry.done,
+                )
+            })
             .unzip();
         let (ended, results) = oneshot::channel();
         cx.spawn(async move |this, cx| {

@@ -8,6 +8,7 @@ use ryn_api::{
 };
 use ryn_store::Event;
 use ryn_view::library::LibraryState;
+use ryn_view::open_stores::OpenStores;
 use ryn_view::smart::{SmartForm, actions};
 use ryn_view::state::FacetKind;
 use support::{Env, START};
@@ -296,7 +297,9 @@ fn a_chosen_shelf_keeps_its_books_after_a_rename_to_a_pasted_name() {
         form.name = typed.into();
         let facets = env.core.facets(&lib).unwrap();
         let request = form.rename_request(lib.clone(), &facets).unwrap();
-        actions::rename_shelf(&env.core, &request).unwrap();
+        actions::begin_rename_shelf(&OpenStores::default(), request.clone())
+            .store(&env.core)
+            .unwrap();
         state.apply_rename_shelf(&request.shelf, &request.name);
         let rows = env.core.list_books(&lib, &state.query).unwrap();
         let mut titles: Vec<String> = rows.into_iter().map(|r| r.title).collect();

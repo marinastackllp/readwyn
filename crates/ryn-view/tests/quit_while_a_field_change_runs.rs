@@ -56,7 +56,7 @@ fn the_end_waits_for_the_store_that_runs_and_stores_the_newest_value_last() {
         thread::scope(|scope| {
             scope.spawn(|| send_field_change(&library, &first).unwrap());
             running.recv_timeout(Duration::from_secs(30)).unwrap();
-            let end = scope.spawn(|| stores.take_at_end().run(&library));
+            let end = scope.spawn(|| stores.run_each(&library));
             // An end that does not wait is over before many later threads are.
             let is_over = (0..1_000).any(|_| {
                 thread::spawn(|| {}).join().unwrap();
@@ -146,7 +146,7 @@ fn stored_in_order(quits: bool, newest: bool) -> Vec<String> {
         scope.spawn(|| send_field_change(&library, &first).unwrap());
         running.recv_timeout(Duration::from_secs(30)).unwrap();
         let many = scope.spawn(|| many.store(&library).unwrap());
-        let end = quits.then(|| scope.spawn(|| stores.take_at_end().run(&library)));
+        let end = quits.then(|| scope.spawn(|| stores.run_each(&library)));
         let is_over = (0..1_000).any(|_| {
             thread::spawn(|| {}).join().unwrap();
             many.is_finished() || end.as_ref().is_some_and(|end| end.is_finished())

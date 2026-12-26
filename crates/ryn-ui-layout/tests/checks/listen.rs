@@ -1037,7 +1037,7 @@ fn the_voice_menu_of_the_player_bar_says_that_it_sets_the_voice_of_the_book() {
     );
 }
 
-fn apply_audiobook(
+pub fn apply_audiobook(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
     state: AudiobookState,

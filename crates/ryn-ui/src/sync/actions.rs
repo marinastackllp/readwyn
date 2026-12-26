@@ -256,11 +256,15 @@ impl LibraryWindow {
             }
             ServiceRequest::FinishConnect { service } => {
                 let asked = service.clone();
-                self.call_result(
+                let touched = Touched::service(&service);
+                let store = open_stores(cx).begin_change(touched, move |backend| {
+                    ryn_view::sync::actions::finish_connect(backend, &service)
+                });
+                self.store_result(
                     Some(ryn_text::text!("sync-ui-actions-connecting")),
                     cx,
-                    move |backend| ryn_view::sync::actions::finish_connect(backend, &service),
-                    move |view, result, cx| {
+                    store,
+                    move |view, result: ApiResult<()>, cx| {
                         if let Err(error) = result {
                             view.state.apply_connect_failed(&asked, error);
                             return;

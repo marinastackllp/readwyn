@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use parking_lot::Mutex;
 use ryn_api::{ApiResult, DeviceInfo, DeviceOptions, LibraryId, OnDeviceConnect, PartialBackend};
 
+use crate::open_stores::OpenStores;
 use crate::state::ViewState;
 use crate::sync::state::DeviceOption;
 
@@ -89,7 +90,11 @@ fn a_settings_change_does_not_put_the_defaults_into_the_device_options() {
         panic!("the options of the Kobo show");
     };
     assert_eq!(request.key.as_deref(), Some(KEY));
-    let Ok(applied) = crate::sync::actions::toggle_device_option(&backend, &request) else {
+    let Ok(applied) =
+        crate::sync::actions::begin_device_option(&OpenStores::default(), request.clone())
+            .run(&backend)
+            .unwrap()
+    else {
         panic!("toggle_device_option failed");
     };
     state.sync.apply_device_options(&request, applied);

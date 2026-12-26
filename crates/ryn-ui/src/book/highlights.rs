@@ -782,15 +782,12 @@ impl LibraryWindow {
             return;
         };
         let said = ryn_view::book::highlights::colour_saved(colour);
-        self.call(
-            None,
-            cx,
-            move |backend| ryn_view::book::actions::save_annotation(backend, &target, edit),
-            move |view, _, cx| {
-                view.say_in_highlights(said, cx);
-                view.reload_annotations(cx)
-            },
-        );
+        let stores = open_stores(cx);
+        let store = ryn_view::book::actions::begin_highlight_edit(&stores, target, edit);
+        self.store(None, cx, store, move |view, _, cx| {
+            view.say_in_highlights(said, cx);
+            view.reload_annotations(cx)
+        });
     }
 
     fn note_editor(
@@ -901,13 +898,11 @@ impl LibraryWindow {
             return;
         };
         self.drop_message(cx);
-        let restore = undo.clone();
-        self.call_result(
+        let store = ryn_view::book::actions::begin_undo_delete(&open_stores(cx), undo.clone());
+        self.store_result(
             Some(ryn_text::text!("book-restoring-highlight")),
             cx,
-            move |backend| {
-                ryn_view::book::actions::undo_delete(backend, &restore.target, &restore.annotation)
-            },
+            store,
             move |view, result, cx| match result {
                 Ok(()) => {
                     view.highlights_changed(cx);
