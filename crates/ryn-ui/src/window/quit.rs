@@ -225,11 +225,15 @@ impl LibraryWindow {
         step
     }
 
-    pub(crate) fn typed_texts_may_go(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
+    /// The user could type while the imports stopped. No question about an import: the app also
+    /// quits if a stop fails.
+    fn may_end_after_stop(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.unsaved_details(cx) {
+            // The user can go on, and a later quit must not wait for a stop that has ended.
+            self.state.quit.stopping = false;
+            self.ask_discard(window, cx);
+            return false;
+        }
         self.lost_step(window, cx) == QuitStep::Now
     }
 
@@ -332,12 +336,11 @@ impl LibraryWindow {
         )
     }
 
-    /// The app also quits if a stop fails.
     fn confirm_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.state.confirm_quit() {
             return;
         }
-        // The end of the stop asks the last question again.
+        // The end of the stop asks again about each text that the user typed.
         self.quit_check.is_wanted = false;
         window.focus(&self.focus.main);
         let busy = text!("window-quit-stopping-import");
@@ -348,7 +351,7 @@ impl LibraryWindow {
             // Not in this update: `may_go_on` updates the window.
             |_, _, cx| {
                 cx.defer(|cx| {
-                    if crate::may_go_on(LibraryWindow::typed_texts_may_go, cx)
+                    if crate::may_go_on(LibraryWindow::may_end_after_stop, cx)
                         && let Some(window) = crate::library_window(cx)
                     {
                         let _ = window.update(cx, |view, _, cx| view.end_app(cx));
