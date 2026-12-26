@@ -68,13 +68,11 @@ impl Core {
     }
 
     fn apply_queued(&self, owner: &SessionOwner, change: &Queued) -> ApiResult<Option<String>> {
+        let (library, book) = change.book();
         match change {
-            Queued::Update {
-                library,
-                book,
-                id,
-                change,
-            } => return self.update_highlight(library, *book, id, change),
+            Queued::Update { id, change, .. } => {
+                return self.update_highlight(library, book, id, change);
+            }
             Queued::Position {
                 library,
                 book,
@@ -108,10 +106,7 @@ impl Core {
             Queued::BookmarkRemoved { library, book, id } => {
                 self.remove_bookmark(library, *book, id)
             }
-            Queued::Word { term, at, .. } => {
-                let (library, book) = change.book();
-                self.as_words().save_term(term, library, book, *at)
-            }
+            Queued::Word { term, at, .. } => self.as_words().save_term(term, library, book, *at),
             Queued::Close { library, book } => self.close_reader_for(owner, library, *book),
         }?;
         Ok(None)
