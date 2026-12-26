@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use parking_lot::Mutex;
-use ryn_api::{BookId, LibraryId, Queued, join_notes};
+use ryn_api::{BookId, ChangedNote, LibraryId, Queued, join_notes};
 
 struct SentNote {
     text: Option<String>,
@@ -39,8 +39,7 @@ impl SentNotes {
         }
     }
 
-    /// `before`: the note that the library had.
-    pub(crate) fn keep(&self, change: &Queued, before: &Option<String>) {
+    pub(crate) fn keep(&self, change: &Queued, note: &ChangedNote) {
         let Queued::Update {
             library,
             book,
@@ -53,25 +52,12 @@ impl SentNotes {
         let Some(text) = &change.note else { return };
         let mut notes = self.0.lock();
         let key = (library.clone(), *book, id.clone());
-        let followed = notes
-            .remove(&key)
-            .filter(|sent| sent.now == *before && change.replaces.contains(&sent.text));
-        let is_known = |left: &String| Some(left) == before.as_ref();
-        let above = if change.replaces.contains(before) {
-            None
-        } else if let Some(sent) = followed {
-            Some(sent.above)
-        } else if change.joined.iter().any(|(left, _)| is_known(left)) {
-            // The page knows both texts.
-            None
-        } else {
-            before.clone()
-        };
-        if let Some(above) = above {
+        notes.remove(&key);
+        if let Some(above) = note.above(text.as_deref(), &change.replaces) {
             let sent = SentNote {
                 text: text.clone(),
                 above,
-                now: change.note_after(before.clone()),
+                now: note.now.clone(),
             };
             notes.insert(key, sent);
         }

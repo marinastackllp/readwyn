@@ -259,7 +259,7 @@ impl PartialBackend for SlowLibrary {
         _: BookId,
         _: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         self.runs.send(()).unwrap();
         self.go.lock().unwrap().recv_timeout(WAIT).unwrap();
         if self.fails {
@@ -267,7 +267,7 @@ impl PartialBackend for SlowLibrary {
         }
         let note = change.note.clone().flatten().unwrap_or_default();
         self.stores.lock().unwrap().push(note);
-        Ok(None)
+        Ok(change.changed(None))
     }
 
     fn keep_waiting_notes(&self, notes: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {

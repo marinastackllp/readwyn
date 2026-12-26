@@ -159,7 +159,7 @@ pub fn save_annotation(
     backend: &dyn Backend,
     target: &BookTarget,
     edit: NoteEdit,
-) -> ApiResult<Option<String>> {
+) -> ApiResult<ryn_api::ChangedNote> {
     backend.update_highlight(&target.library, target.book, &edit.id, &edit.change)
 }
 

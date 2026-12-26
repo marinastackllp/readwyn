@@ -429,7 +429,7 @@ impl ryn_api::PartialBackend for FirstLibrary {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         logged("update_highlight", || {
             self.core.update_highlight(library, book, id, change)
         })

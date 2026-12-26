@@ -116,12 +116,12 @@ impl PartialBackend for OneNote {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         assert_eq!((book, id), (BOOK, HIGHLIGHT));
         let mut note = self.note.lock().expect("the lock of the note");
         let before = note.clone();
         *note = change.note_after(before.clone());
-        Ok(before)
+        Ok(change.changed(before))
     }
 }
 

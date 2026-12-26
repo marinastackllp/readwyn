@@ -16,7 +16,6 @@ fn target() -> BookTarget {
 }
 
 trait Gives {
-    /// The note that the library has after the change.
     fn gives(&self, stored: Option<&str>) -> Option<HighlightChange>;
 }
 
@@ -52,7 +51,7 @@ fn a_newer_text_replaces_the_texts_before_it_and_their_notes() {
             _: BookId,
             _: &str,
             _: &HighlightChange,
-        ) -> ApiResult<Option<String>> {
+        ) -> ApiResult<ryn_api::ChangedNote> {
             panic!("an old text goes over a newer one");
         }
     }
@@ -67,9 +66,9 @@ impl PartialBackend for Takes {
         _: &LibraryId,
         _: BookId,
         _: &str,
-        _: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
-        Ok(None)
+        change: &HighlightChange,
+    ) -> ApiResult<ryn_api::ChangedNote> {
+        Ok(change.changed(None))
     }
 
     fn set_review(&self, _: &LibraryId, _: BookId, _: Option<String>) -> ApiResult<()> {
@@ -325,9 +324,9 @@ impl PartialBackend for Disk {
         _: &LibraryId,
         _: BookId,
         _: &str,
-        _: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
-        Ok(None)
+        change: &HighlightChange,
+    ) -> ApiResult<ryn_api::ChangedNote> {
+        Ok(change.changed(None))
     }
 
     fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
@@ -492,11 +491,11 @@ impl PartialBackend for OneNote<'_> {
         _: BookId,
         _: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         let note = &mut self.detail.lock().annotations[0].note;
         let before = note.clone();
         *note = change.note_after(before.clone());
-        Ok(before)
+        Ok(change.changed(before))
     }
 
     fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {

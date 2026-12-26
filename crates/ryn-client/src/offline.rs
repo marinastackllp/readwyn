@@ -14,7 +14,7 @@ use ryn_api::fault::Fault;
 use ryn_api::queue::{add_highlight, apply_change};
 use ryn_api::{
     Annotation, AnnotationKind, ApiError, ApiResult, Backend, BookDetail, BookId, BookKind,
-    BookMatch, BookQuery, BookRow, BookSearch, Bookmark, ErrorKind, Facets, Filter,
+    BookMatch, BookQuery, BookRow, BookSearch, Bookmark, ChangedNote, ErrorKind, Facets, Filter,
     HighlightChange, LibraryId, LibraryInfo, MatchContext, NewHighlight, OfflineBooks,
     PendingChanges, ReaderBook, ReadingPosition, ReadingStatus, RenderChapter, SOURCE_MAC, SortKey,
     Timestamp, word_key,
@@ -35,7 +35,9 @@ struct Mark {
     n: String,
 }
 
-type Sender<'a> = dyn Fn(&Queued, &str, &dyn Fn(&str) -> String) -> ApiResult<Option<String>> + 'a;
+/// Gives the ID of a new highlight, and the note of a changed one.
+type Sender<'a> =
+    dyn Fn(&Queued, &str, &dyn Fn(&str) -> String) -> ApiResult<(Option<String>, ChangedNote)> + 'a;
 
 struct OpenCopy {
     library: LibraryId,
@@ -1071,8 +1073,8 @@ impl Offline {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
-        let before = self.note_of(library, book, id);
+    ) -> ApiResult<ChangedNote> {
+        let before = self.note_of(library, book, id).flatten();
         self.push(&Queued::Update {
             library: library.clone(),
             book,
@@ -1084,10 +1086,15 @@ impl Offline {
         {
             apply_change(a, change);
         }
-        Ok(before)
+        let mut changed = change.changed(before);
+        if let Some(now) = self.note_of(library, book, id) {
+            changed.now = now;
+        }
+        Ok(changed)
     }
 
-    fn note_of(&self, library: &LibraryId, book: BookId, id: &str) -> Option<String> {
+    /// `None`: this computer has no copy of the highlight.
+    fn note_of(&self, library: &LibraryId, book: BookId, id: &str) -> Option<Option<String>> {
         let open = self.in_open_copy(library, book, |open| Ok(open.annotations.clone()));
         let annotations = open.ok().or_else(|| {
             let detail = self.detail_with_queue(library, book)?;
@@ -1102,11 +1109,11 @@ impl Offline {
         backend: &dyn Backend,
         mark: &str,
         mut change: Queued,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ChangedNote> {
         self.sent_notes.follow(&mut change);
-        let before = backend.send_queued(mark, &change)?;
-        self.keep_sent(&change, &before);
-        Ok(before)
+        let note = backend.send_queued(mark, &change)?;
+        self.keep_sent(&change, &note);
+        Ok(note)
     }
 
     pub fn queue_delete(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
@@ -1253,32 +1260,33 @@ impl Offline {
         for mut change in self.queued() {
             if change.book() == (library, book) {
                 notes.follow(&mut change);
-                let before = match &change {
-                    Queued::Update { id, .. } => note_in(&annotations, id),
+                let note = |annotations: &[Annotation]| match &change {
+                    Queued::Update { id, .. } => note_in(annotations, id).flatten(),
                     _ => None,
                 };
+                let before = note(&annotations);
                 change.apply_to_highlights(&mut annotations);
-                notes.keep(&change, &before);
+                let now = note(&annotations);
+                notes.keep(&change, &ChangedNote { before, now });
             }
         }
         annotations
     }
 
-    /// `note_before`: the note that the library had. The user did not see it if the copy has another.
-    pub fn keep_sent(&self, change: &Queued, note_before: &Option<String>) {
+    pub fn keep_sent(&self, change: &Queued, note: &ChangedNote) {
         if !change.changes_highlights_or_bookmarks() {
             return;
         }
-        self.sent_notes.keep(change, note_before);
+        self.sent_notes.keep(change, note);
         let (library, book) = change.book();
         self.change_details(library, book, |detail| {
-            if let Queued::Update { id, change, .. } = change
-                && change.note.is_some()
+            change.apply_to_highlights(&mut detail.annotations);
+            if let Queued::Update { id, .. } = change
                 && let Some(a) = detail.annotations.iter_mut().find(|a| a.id == *id)
             {
-                a.note.clone_from(note_before);
+                a.note.clone_from(&note.now);
+                a.kind = AnnotationKind::of_note(a.note.as_deref());
             }
-            change.apply_to_highlights(&mut detail.annotations);
             change.apply_to_bookmarks(&mut detail.bookmarks);
         });
     }
@@ -1400,8 +1408,8 @@ impl Offline {
                     let sent = send(&change, mark.as_deref().unwrap_or_default(), &id_of);
                     // Before the change leaves the queue: if the app stops first, the change goes
                     // again with the same result.
-                    if let Ok(answer) = &sent {
-                        self.keep_sent(&change, answer);
+                    if let Ok((_, note)) = &sent {
+                        self.keep_sent(&change, note);
                     }
                     match (sent, &change) {
                         (Err(error), _) if error.kind == ErrorKind::Network => {
@@ -1420,7 +1428,7 @@ impl Offline {
                             append_lines(&refused_file, format!("{line}\n").into_bytes())
                                 .map_err(|e| io(&refused_file, e))?;
                         }
-                        (Ok(Some(server_id)), Queued::Highlight { local_id, .. }) => {
+                        (Ok((Some(server_id), _)), Queued::Highlight { local_id, .. }) => {
                             // Before the change leaves the queue: if the app stops first, the next
                             // flush skips the highlight.
                             ids.insert(local_id.clone(), server_id);
@@ -1619,7 +1627,7 @@ fn send(
     change: &Queued,
     mark: &str,
     id_of: &dyn Fn(&str) -> String,
-) -> ApiResult<Option<String>> {
+) -> ApiResult<(Option<String>, ChangedNote)> {
     let mut change = change.clone();
     let made = match &mut change {
         Queued::Highlight { annotation, .. } => Some(annotation.id.clone()),
@@ -1629,13 +1637,13 @@ fn send(
         }
         _ => None,
     };
-    let note_before = backend.send_queued(mark, &change)?;
-    Ok(made.or(note_before))
+    let note = backend.send_queued(mark, &change)?;
+    Ok((made, note))
 }
 
-fn note_in(annotations: &[Annotation], id: &str) -> Option<String> {
+fn note_in(annotations: &[Annotation], id: &str) -> Option<Option<String>> {
     let highlight = annotations.iter().find(|a| a.id == id)?;
-    highlight.note.clone()
+    Some(highlight.note.clone())
 }
 
 fn tree_size(dir: &Path) -> u64 {

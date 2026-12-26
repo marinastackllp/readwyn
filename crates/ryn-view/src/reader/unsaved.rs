@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_api::{ApiResult, Backend, BookId, LibraryId, WaitingNote, join_notes};
+use ryn_api::{ApiResult, Backend, BookId, ChangedNote, LibraryId, WaitingNote, join_notes};
 
 use super::highlights::store_highlight;
 use super::model::{ReaderMarks, ReaderModel};
@@ -79,11 +79,15 @@ impl Joined {
     }
 
     /// If a user saw the whole note, the page can replace all of it. A note that is only the text of
-    /// the page tells nothing about the same words of the other page.
+    /// the page can hide a shorter text of the other page.
     fn see(&mut self, page: Page, seen: &[Option<String>]) {
         let note = self.note();
         let is_own = |(text, pages): &(_, HashSet<_>)| *text == note && pages.contains(&page);
-        if seen.contains(&note) && !self.0.iter().any(is_own) {
+        let is_shorter = |(text, pages): &(Option<String>, HashSet<_>)| {
+            text.is_some() && *text != note && !pages.is_empty()
+        };
+        let hides_other = self.0.iter().any(is_own) && self.0.iter().any(is_shorter);
+        if seen.contains(&note) && !hides_other {
             for (_, pages) in &mut self.0 {
                 pages.insert(page);
             }
@@ -102,14 +106,20 @@ impl Joined {
         }
     }
 
-    /// The library had the note `before` and took the text.
-    fn after(&self, page: Page, note: &WaitingNote, before: Option<String>) -> Self {
-        if self.note() == before {
-            return self.with(page, note.text.as_ref());
+    fn after(&self, page: Page, note: &WaitingNote, changed: &ChangedNote) -> Self {
+        let own = self.with(page, note.text.as_ref());
+        if self.note() == changed.before && own.note() == changed.now {
+            return own;
         }
-        let is_replaced = note.replaces.contains(&before);
-        let base = before.filter(|_| !is_replaced);
-        Self(vec![(base, HashSet::new())]).with(page, note.text.as_ref())
+        let of_others = |text| Self(vec![(text, HashSet::new())]);
+        let above = changed.above(note.text.as_deref(), &note.replaces);
+        let joined = of_others(above).with(page, note.text.as_ref());
+        if joined.note() == changed.now {
+            joined
+        } else {
+            // Another writer replaced the text meanwhile.
+            of_others(changed.now.clone())
+        }
     }
 }
 
@@ -157,7 +167,6 @@ impl Notes {
         kept.map(|kept| self.with_joined(kept)).collect()
     }
 
-    /// The note as the library has it after it took the text.
     fn in_library(&self, note: &WaitingNote) -> WaitingNote {
         let mut note = note.clone();
         if let Some(joined) = self.joined.get(&field(&note)) {
@@ -453,13 +462,14 @@ impl NoteStore {
                 id: self.edit.id.clone(),
                 change: note.change(),
             };
-            let before = store_highlight(backend, &self.target, edit)?;
+            let changed = store_highlight(backend, &self.target, edit)?;
             let mut notes = self.notes.notes.lock();
             let joined = notes.joined.entry(field(&note)).or_default();
-            *joined = joined.after(self.notes.page, &note, before.clone());
-            let mut now = notes.in_library(&note);
-            now.replaces.push(before);
-            stored = Some(now);
+            *joined = joined.after(self.notes.page, &note, &changed);
+            let mut note = note;
+            note.text = changed.now;
+            note.replaces.push(changed.before);
+            stored = Some(note);
             Ok(())
         })?;
         Ok(stored)

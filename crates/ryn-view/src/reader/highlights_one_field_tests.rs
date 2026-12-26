@@ -34,12 +34,12 @@ impl PartialBackend for Server {
         _book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         assert_eq!(id, "h");
         let mut stored = self.stored.lock();
         let before = stored.0.clone();
         *stored = change.applied(before.clone(), stored.1);
-        Ok(before)
+        Ok(change.changed(before))
     }
 }
 

@@ -200,7 +200,7 @@ impl ryn_api::PartialBackend for Stopper {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         self.hook(|| self.core.update_highlight(library, book, id, change))
     }
     fn delete_highlight(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
@@ -246,7 +246,7 @@ impl ryn_api::PartialBackend for Stopper {
     fn save_word(&self, term: &str, library: &LibraryId, book: BookId) -> ApiResult<()> {
         self.hook(|| self.core.save_word(term, library, book))
     }
-    fn send_queued(&self, mark: &str, change: &ryn_api::Queued) -> ApiResult<Option<String>> {
+    fn send_queued(&self, mark: &str, change: &ryn_api::Queued) -> ApiResult<ryn_api::ChangedNote> {
         self.hook(|| self.core.send_queued(mark, change))
     }
 }

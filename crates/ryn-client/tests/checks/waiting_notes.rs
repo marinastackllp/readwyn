@@ -169,7 +169,6 @@ impl Home {
         highlights.find(|h| h.id == self.highlight).unwrap().note
     }
 
-    /// The user saw the note `over`.
     fn set_note(&self, over: Option<&str>, note: &str) {
         let change = HighlightChange::note(Some(note.into())).over(over);
         self.client()

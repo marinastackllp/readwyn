@@ -150,7 +150,7 @@ fn a_flush_of_2000_changes_rewrites_the_queue_a_few_times() {
             if matches!(change, Queued::Position { .. }) {
                 sent.fetch_add(1, Ordering::SeqCst);
             }
-            Ok(None)
+            Ok((None, ChangedNote::default()))
         })
         .unwrap();
     assert_eq!(sent.load(Ordering::SeqCst), 2000);
@@ -192,7 +192,7 @@ fn a_change_that_reached_the_server_is_not_sent_again_after_a_stop() {
             if matches!(change, Queued::Position { .. }) {
                 panic!("the app stops");
             }
-            Ok(None)
+            Ok((None, ChangedNote::default()))
         })
     }));
     assert!(stopped.is_err());
@@ -203,7 +203,7 @@ fn a_change_that_reached_the_server_is_not_sent_again_after_a_stop() {
     offline
         .flush_with(&|change, _, _| {
             sent.lock().unwrap().push(change.clone());
-            Ok(None)
+            Ok((None, ChangedNote::default()))
         })
         .unwrap();
     assert_eq!(sent.into_inner().unwrap(), [position]);
@@ -236,7 +236,7 @@ fn a_highlight_that_reached_the_server_is_not_made_again() {
                 Queued::Delete { id, .. } => sent.lock().unwrap().push(id_of(id)),
                 _ => {}
             }
-            Ok(None)
+            Ok((None, ChangedNote::default()))
         })
         .unwrap();
     assert_eq!(sent.into_inner().unwrap(), ["server-1"]);
@@ -275,7 +275,7 @@ fn a_change_queued_while_a_flush_runs_is_not_lost() {
                 }
                 sent.lock().unwrap().push(term.clone());
             }
-            Ok(None)
+            Ok((None, ChangedNote::default()))
         })
         .unwrap();
     let sent = sent.into_inner().unwrap();
@@ -295,13 +295,16 @@ fn two_flushes_at_once_send_each_change_once() {
     let (entered, first_entered) = mpsc::channel();
     let (go, wait) = mpsc::channel::<()>();
     let wait = Mutex::new(wait);
-    let send = |_: &Queued, _: &str, _: &dyn Fn(&str) -> String| -> ApiResult<Option<String>> {
+    let send = |_: &Queued,
+                _: &str,
+                _: &dyn Fn(&str) -> String|
+     -> ApiResult<(Option<String>, ChangedNote)> {
         let n = count.fetch_add(1, Ordering::SeqCst);
         if n == 0 {
             entered.send(()).unwrap();
             wait.lock().unwrap().recv().unwrap();
         }
-        Ok(Some(format!("server-{n}")))
+        Ok((Some(format!("server-{n}")), ChangedNote::default()))
     };
     thread::scope(|s| {
         let first = s.spawn(|| offline.flush_with(&send));
@@ -346,7 +349,7 @@ fn a_highlight_keeps_its_server_id_after_a_flush_that_stops() {
         .unwrap();
     let error = offline
         .flush_with(&|change, _, _| match change {
-            Queued::Highlight { .. } => Ok(Some("server-1".into())),
+            Queued::Highlight { .. } => Ok((Some("server-1".into()), ChangedNote::default())),
             _ => Err(down()),
         })
         .unwrap_err();
@@ -362,7 +365,7 @@ fn a_highlight_keeps_its_server_id_after_a_flush_that_stops() {
                 Queued::Delete { id, .. } => sent.lock().unwrap().push(("delete", id_of(id))),
                 _ => {}
             }
-            Ok(None)
+            Ok((None, ChangedNote::default()))
         })
         .unwrap();
     assert_eq!(
@@ -550,7 +553,7 @@ fn a_lost_page_turn_or_status_keeps_its_mark_in_the_queue_with_a_time() {
             if matches!(change, Queued::Position { .. } | Queued::Status { .. }) {
                 marks.lock().unwrap().push(mark.to_owned());
             }
-            Ok(None)
+            Ok((None, ChangedNote::default()))
         })
         .unwrap();
     assert_eq!(*marks.lock().unwrap(), ["lost-mark", "lost-status"]);
@@ -605,7 +608,7 @@ fn the_count_of_the_waiting_changes_goes_down_with_each_sent_change() {
     offline
         .flush_with(&|_, _, _| {
             waiting.lock().unwrap().push(offline.pending().total());
-            Ok(None)
+            Ok((None, ChangedNote::default()))
         })
         .unwrap();
 
@@ -647,7 +650,9 @@ fn a_flush_waits_for_another_program_that_holds_the_queue() {
     let offline = offline(dir.path());
     offline.push(&word("harbour")).unwrap();
     let held = hold(&offline.queue_file().unwrap(), 2);
-    offline.flush_with(&|_, _, _| Ok(None)).unwrap();
+    offline
+        .flush_with(&|_, _, _| Ok((None, ChangedNote::default())))
+        .unwrap();
     assert!(held.has_ended(), "the empty queue got only one try");
     assert!(offline.queued().is_empty());
 }

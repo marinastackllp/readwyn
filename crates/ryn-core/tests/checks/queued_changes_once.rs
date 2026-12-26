@@ -440,8 +440,8 @@ fn a_note_that_the_user_did_not_see_stays_above_a_later_save() {
     let made = highlight(core, &lib, "First thoughts.");
     let shown = Some("First thoughts.");
     let over = |note: &str| HighlightChange::note(Some(note.into())).over(shown);
-    let before = core.update_highlight(&lib, PIRANESI, &made.id, &over("On the iMac."));
-    assert_eq!(before.unwrap().as_deref(), shown);
+    let changed = core.update_highlight(&lib, PIRANESI, &made.id, &over("On the iMac."));
+    assert_eq!(changed.unwrap().before.as_deref(), shown);
 
     let update = Queued::Update {
         library: lib.clone(),
@@ -449,12 +449,17 @@ fn a_note_that_the_user_did_not_see_stays_above_a_later_save() {
         id: made.id.clone(),
         change: over("On the train."),
     };
-    let before = core.send_queued_for(&macbook(), "update", &update);
-    assert_eq!(before.unwrap().as_deref(), Some("On the iMac."));
+    let changed = core.send_queued_for(&macbook(), "update", &update).unwrap();
+    assert_eq!(changed.before.as_deref(), Some("On the iMac."));
     let both = Some(Some("On the iMac.\n\nOn the train.".to_owned()));
     assert_eq!(note_of(core, &lib, &made.id), both);
-    let again = core.send_queued_for(&macbook(), "update", &update);
-    assert_eq!(again.unwrap(), None, "the library has the change already");
+    assert_eq!(Some(&changed.now), both.as_ref());
+    let again = core.send_queued_for(&macbook(), "update", &update).unwrap();
+    assert_eq!(
+        again.before, changed.now,
+        "the library has the change already"
+    );
+    assert_eq!(again.now, changed.now);
     assert_eq!(note_of(core, &lib, &made.id), both);
 
     // The user removes a note that is not the one of the library.

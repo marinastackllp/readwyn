@@ -24,14 +24,14 @@ impl PartialBackend for Library {
         _: BookId,
         _: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         let before = self.note.lock().clone();
         *self.note.lock() = change.note_after(before.clone());
         let during = self.during.lock().take();
         if let Some(during) = during {
             during();
         }
-        Ok(before)
+        Ok(change.changed(before))
     }
 }
 
@@ -46,7 +46,6 @@ impl Library {
         self.note.lock().clone()
     }
 
-    /// One page of one app on this library.
     fn page(&self) -> ReaderModel {
         let book = ReaderBook {
             book: BookId(7),
@@ -80,7 +79,7 @@ impl Library {
         page.keep_chapter(0, read, chapter);
     }
 
-    /// The store runs, and the page gets the reply. No chapter loads again.
+    /// No chapter loads again.
     fn store(&self, page: &mut ReaderModel, store: &NoteStore) {
         if let Some(stored) = store.run(self).unwrap() {
             page.note_stored(&stored);
@@ -207,5 +206,75 @@ fn a_text_that_the_user_changes_during_its_store_does_not_join_itself() {
         let wanted = other.map_or("one two".into(), |other| format!("{other}\n\none two"));
         assert_eq!(library.note(), Some(wanted.clone()));
         assert_eq!(shown(&page), Some(wanted));
+    }
+}
+
+fn save_on_book_page(page: &ReaderModel, shown: &str, text: &str) -> NoteStore {
+    let target = BookTarget {
+        library: LibraryId("lib".into()),
+        book: BookId(7),
+    };
+    let edit = NoteEdit::note("h".into(), text.into());
+    let opened = Some(shown.to_owned());
+    page.marks
+        .unsaved
+        .book_page_note(target, edit, Some(opened))
+}
+
+#[test]
+fn two_pages_that_save_the_same_words_at_once_get_the_note_of_the_library() {
+    for (of_reader, of_book, both) in [("two", "one", "one\n\ntwo"), ("one", "two", "two\n\none")] {
+        let library = Library::with("one");
+        let mut page = library.page();
+        let store = save(&mut page, "one");
+        library.store(&mut page, &store);
+        let mut stores = [
+            save(&mut page, of_reader),
+            save_on_book_page(&page, "one", of_book),
+        ];
+        // The new text goes to the library first.
+        stores.sort_by_key(|store| store.edit.change.note == Some(Some("one".into())));
+        for store in stores {
+            let stored = store.run(&library).unwrap().expect("a stored note");
+            assert_eq!(stored.text, library.note(), "{both}");
+            page.note_stored(&stored);
+            assert_eq!(shown(&page), library.note(), "{both}");
+        }
+        assert_eq!(library.note().as_deref(), Some(both));
+    }
+}
+
+#[test]
+fn a_text_that_the_other_page_saved_too_does_not_go_above_its_next_change() {
+    let library = Library::with("one");
+    let mut page = library.page();
+    save_on_book_page(&page, "one", "one")
+        .run(&library)
+        .unwrap();
+    let store = save(&mut page, "one\n\ntwo");
+    library.store(&mut page, &store);
+    save_on_book_page(&page, "one\n\ntwo", "one")
+        .run(&library)
+        .unwrap();
+    for text in ["one", "one three"] {
+        let store = save(&mut page, text);
+        library.store(&mut page, &store);
+        assert_eq!(library.note().as_deref(), Some(text));
+    }
+}
+
+#[test]
+fn the_same_text_saved_again_on_an_old_page_does_not_go_above_its_next_change() {
+    let library = Library::with("one two");
+    let mut page = library.page();
+    for text in ["one two", "one"] {
+        let store = save(&mut page, text);
+        library.store(&mut page, &store);
+    }
+    Library::with("one two").load(&mut page, 2);
+    for text in ["one", "one three"] {
+        let store = save(&mut page, text);
+        library.store(&mut page, &store);
+        assert_eq!(library.note().as_deref(), Some(text));
     }
 }

@@ -1539,7 +1539,7 @@ impl ryn_api::PartialBackend for Fake {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         if !self.stored_highlights {
             return unsupported();
         }
@@ -1561,7 +1561,7 @@ impl ryn_api::PartialBackend for Fake {
         if let Some(during) = during {
             during();
         }
-        Ok(before)
+        Ok(change.changed(before))
     }
     fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
         let mut waiting = self.waiting_notes.lock().unwrap();

@@ -21,12 +21,12 @@ impl PartialBackend for SlowLibrary {
         _: &LibraryId,
         _: BookId,
         _: &str,
-        _: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+        change: &HighlightChange,
+    ) -> ApiResult<ryn_api::ChangedNote> {
         self.runs.send(()).unwrap();
         let go = self.go.lock().unwrap();
         go.recv_timeout(Duration::from_secs(30)).unwrap();
-        Ok(None)
+        Ok(change.changed(None))
     }
 
     fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
@@ -85,7 +85,7 @@ impl PartialBackend for SlowDisk {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         self.library.update_highlight(library, book, id, change)
     }
 

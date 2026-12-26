@@ -1642,7 +1642,7 @@ impl ryn_api::PartialBackend for DesignBackend {
         _: BookId,
         _: &str,
         _: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         unsupported()
     }
     fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {

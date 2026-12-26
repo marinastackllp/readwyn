@@ -146,7 +146,7 @@ pub struct HighlightChange {
 }
 
 impl HighlightChange {
-    /// The user saw no other note.
+    /// The user saw no note.
     pub fn note(note: Option<String>) -> Self {
         Self {
             note: Some(note),
@@ -195,6 +195,38 @@ impl HighlightChange {
         } else {
             join_notes(stored.as_deref(), text.as_deref())
         }
+    }
+
+    pub fn changed(&self, stored: Option<String>) -> ChangedNote {
+        ChangedNote {
+            now: self.note_after(stored.clone()),
+            before: stored,
+        }
+    }
+}
+
+/// The note of a highlight before and after a change. Only the place that made the change knows both.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ChangedNote {
+    pub before: Option<String>,
+    pub now: Option<String>,
+}
+
+impl ChangedNote {
+    /// The part that is not the `text` of the change. If the same words can be of another writer,
+    /// it has them.
+    pub fn above(&self, text: Option<&str>, replaces: &[Option<String>]) -> Option<String> {
+        if replaces.contains(&self.before) {
+            return None;
+        }
+        let before = self.before.as_deref();
+        if join_notes(before, text) == self.now {
+            return self.before.clone();
+        }
+        let now = self.now.as_deref()?;
+        let was_there = before.is_some_and(|before| has_paragraphs(before, now));
+        let above = text.and_then(|text| now.strip_suffix(text)?.strip_suffix("\n\n"));
+        Some(above.filter(|_| !was_there).unwrap_or(now).to_owned())
     }
 }
 

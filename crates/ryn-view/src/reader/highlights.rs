@@ -4,8 +4,8 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use ryn_api::reading_place::range_text;
 use ryn_api::{
-    Annotation, ApiError, ApiResult, Backend, HighlightColor, NewHighlight, PlacedHighlight,
-    RenderChapter, WaitingNote,
+    Annotation, ApiError, ApiResult, Backend, ChangedNote, HighlightColor, NewHighlight,
+    PlacedHighlight, RenderChapter, WaitingNote,
 };
 
 use super::layout::Page;
@@ -630,7 +630,7 @@ pub fn store_highlight(
     backend: &dyn Backend,
     target: &BookTarget,
     edit: NoteEdit,
-) -> ApiResult<Option<String>> {
+) -> ApiResult<ChangedNote> {
     save_annotation(backend, target, edit)
 }
 

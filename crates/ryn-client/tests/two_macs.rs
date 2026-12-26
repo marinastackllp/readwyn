@@ -7,14 +7,16 @@ use ryn_api::calls::*;
 use ryn_api::{
     Annotation, AudiobookState, BookEdit, BookId, BookQuery, Connection, CoverSource, ErrorKind,
     FacetKind, FileOpening, Filter, HighlightChange, HighlightColor, ImportInto, Job, JobId,
-    JobState, Level, LibraryId, LinkState, NewHighlight, PendingChanges, ReadingPosition,
-    ReadingStatus, SortKey, SpineSource, StatusFilter, Target, UpdateKind,
+    JobState, Level, LibraryId, LinkState, NewHighlight, PendingChanges, ReaderSettings,
+    ReadingPosition, ReadingStatus, SortKey, SpineSource, StatusFilter, Target, UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, SecretStore, Services};
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
+use ryn_view::reader::model::ReaderModel;
+use ryn_view::reader::source::Source;
 
 struct Mac {
     _dir: tempfile::TempDir,
@@ -3157,7 +3159,6 @@ fn highlighted(mac: &Mac, library: &LibraryId, book: BookId) -> Annotation {
     made
 }
 
-/// The user saw the note `over`.
 fn noted(
     mac: &Mac,
     library: &LibraryId,
@@ -5535,4 +5536,61 @@ fn a_page_shows_two_waiting_texts_below_the_note_of_the_other_mac_one_time() {
     b.client.check_connection().unwrap();
     assert!(b.client.pending_changes().unwrap().is_empty());
     assert_eq!(page_of(&a, &library, book, &id).note, both);
+}
+
+/// The reader. No chapter loads again after the open.
+struct NotePage<'a> {
+    mac: &'a Mac,
+    page: ReaderModel,
+}
+
+impl<'a> NotePage<'a> {
+    fn open(mac: &'a Mac, library: &LibraryId, book: BookId) -> Self {
+        let source = Source::Library(library.clone());
+        let opened = mac.client.open_reader(library, book).unwrap();
+        let mut page = ReaderModel::new(source, opened, ReaderSettings::default());
+        page.keep_chapter(0, 1, mac.client.reader_chapter(library, book, 0).unwrap());
+        Self { mac, page }
+    }
+
+    fn note(&self) -> Option<String> {
+        self.page.pages.chapters[&0].highlights[0].note.clone()
+    }
+
+    fn save(&mut self, text: impl FnOnce(&str) -> String) {
+        let highlight = self.page.pages.chapters[&0].highlights[0].clone();
+        self.page.open_highlight(&highlight);
+        let field = self.page.begin_note_edit().expect("the field opens");
+        let store = self.page.save_note(text(&field)).expect("a store");
+        if let Some(stored) = store.run(&self.mac.client).unwrap() {
+            self.page.note_stored(&stored);
+        }
+    }
+}
+
+#[test]
+fn a_page_shows_the_note_of_the_library_after_an_offline_and_an_online_save() {
+    for is_kept in [false, true] {
+        let (a, b, relay, library, book, id) = behind_a_relay();
+        if is_kept {
+            b.client
+                .set_available_offline(&library, book, true)
+                .unwrap();
+        }
+        let mut page = NotePage::open(&b, &library, book);
+        let on_a = || page_of(&a, &library, book, &id).note;
+        relay.cut_open_connections();
+        noted(&a, &library, book, &id, (None, NEWER));
+        page.save(|_| "one".into());
+        assert_eq!(page.note().as_deref(), Some("one"), "kept: {is_kept}");
+
+        relay.open();
+        b.client.check_connection().unwrap();
+        for (added, wanted) in [(" two", "one two"), ("!", "one two!")] {
+            page.save(|field| format!("{field}{added}"));
+            let wanted = Some(format!("{NEWER}\n\n{wanted}"));
+            assert_eq!(on_a(), wanted, "kept: {is_kept}");
+            assert_eq!(page.note(), wanted, "kept: {is_kept}");
+        }
+    }
 }

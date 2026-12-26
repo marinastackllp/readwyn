@@ -22,14 +22,14 @@ impl PartialBackend for OneBook {
         _book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         let mut detail = self.0.lock();
         if let Some(annotation) = detail.annotations.iter_mut().find(|a| a.id == id) {
             let before = annotation.note.clone();
             ryn_api::queue::apply_change(annotation, change);
-            return Ok(before);
+            return Ok(change.changed(before));
         }
-        Ok(None)
+        Ok(change.changed(None))
     }
 }
 
@@ -105,7 +105,6 @@ fn note_changed_in_the_reader() -> (OneBook, ViewState, BookId) {
     (backend, state, book)
 }
 
-/// The user saw the note `shown`.
 fn over(edit: NoteEdit, shown: &str) -> NoteEdit {
     NoteEdit {
         change: edit.change.over(Some(shown)),

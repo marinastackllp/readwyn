@@ -1070,7 +1070,8 @@ impl Client {
 
     fn sent<T>(&self, result: ApiResult<T>, change: impl FnOnce(&T) -> Queued) -> ApiResult<T> {
         let value = result?;
-        self.offline.keep_sent(&change(&value), &None);
+        self.offline
+            .keep_sent(&change(&value), &ChangedNote::default());
         Ok(value)
     }
 
@@ -2454,7 +2455,7 @@ impl NotebookCalls for Client {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<Option<String>> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         if let Some(text) = &change.note {
             self.waiting_notes
                 .keep_later_save(library, book, Some(id), text.as_deref())?;
@@ -3283,7 +3284,7 @@ impl OfflineCalls for Client {
         self.offline.forget_all_kept()
     }
 
-    fn send_queued(&self, mark: &str, change: &Queued) -> ApiResult<Option<String>> {
+    fn send_queued(&self, mark: &str, change: &Queued) -> ApiResult<ryn_api::ChangedNote> {
         self.lib(|b| b.send_queued(mark, change))
     }
 }
