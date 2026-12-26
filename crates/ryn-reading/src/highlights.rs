@@ -5,7 +5,7 @@ use ryn_api::{
 };
 use ryn_host::store::{append, detail_without_notes, live_book, store_error};
 use ryn_reader::MovedHighlight;
-use ryn_store::{Event, Store};
+use ryn_store::{Event, Store, highlight_versions};
 
 use crate::ReadingHost;
 
@@ -222,10 +222,19 @@ impl dyn ReadingHost + '_ {
         book: BookId,
         copy: &Annotation,
     ) -> ApiResult<()> {
+        let (data_dir, version) = self.with_store(library, |store| {
+            Ok((store.data_dir().to_owned(), store.version()))
+        })?;
+        // Without the lock of the library: a large log takes long.
+        let early = highlight_versions(&data_dir, &copy.id);
         self.with_store(library, |store| {
             put_back(store, book, copy, |store, book| {
+                let read = match early {
+                    Ok(versions) if store.version() == version => versions,
+                    _ => highlight_versions(store.data_dir(), &copy.id).map_err(store_error)?,
+                };
                 let mut versions = Vec::new();
-                for version in store.highlight_versions(&copy.id).map_err(store_error)? {
+                for version in read {
                     let of = version.book().unwrap_or(book);
                     if store.cache().end_of_merges(of).map_err(store_error)? == book {
                         versions.push(version);

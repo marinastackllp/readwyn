@@ -28,7 +28,7 @@ pub use cache::{HealthRow, NotDuplicateMarks, StoredConversion, StoredFormat, Un
 pub use cache::{StatsBook, StatsHighlight, StatsRead, StatsSession};
 pub use event::Event;
 pub use log::{LogRecord, SegmentWriter};
-pub use store::{Clock, Store, SystemClock};
+pub use store::{Clock, Store, SystemClock, highlight_versions};
 #[cfg(any(test, feature = "test-support"))]
 pub use test_clock::StepClock;
 #[cfg(any(test, feature = "test-support"))]
