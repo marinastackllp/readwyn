@@ -131,17 +131,15 @@ impl LibraryWindow {
         }
         let Some(request) = self.state.refresh_request() else {
             if let Some(close) = close {
-                self.call(
+                self.call_result(
                     None,
                     cx,
-                    move |backend| {
-                        ryn_view::reader::place::finish_close(backend, &close);
-                        Ok(())
-                    },
-                    move |view, (), cx| {
+                    move |backend| ryn_view::reader::place::finish_close(backend, &close),
+                    move |view, place, cx| {
                         view.book.close_runs = false;
                         view.refresh_reading_3d(cx);
                         view.reload_stats(cx);
+                        view.say_place_not_stored(place, cx);
                         then(view, cx);
                     },
                 );
@@ -158,10 +156,13 @@ impl LibraryWindow {
                 Some(close) => {
                     ryn_view::library::actions::refresh_after_close(backend, close, &request)
                 }
-                None => ryn_view::library::actions::refresh_then(backend, &request),
+                None => {
+                    let list = ryn_view::library::actions::refresh_then(backend, &request);
+                    (Ok(()), list)
+                }
             },
-            move |view, reply, cx| {
-                // The close stored its place also if the list failed.
+            move |view, (place, reply), cx| {
+                // The close ran also if the list failed.
                 if closes {
                     view.book.close_runs = false;
                     view.refresh_reading_3d(cx);
@@ -172,6 +173,7 @@ impl LibraryWindow {
                     Err(error) => {
                         view.state.refresh_failed(generation);
                         view.state.notices.error(error.message);
+                        view.say_place_not_stored(place, cx);
                         return;
                     }
                 };
@@ -188,9 +190,16 @@ impl LibraryWindow {
                 if follow_up.open_search_result {
                     view.open_search_result(None, cx);
                 }
+                view.say_place_not_stored(place, cx);
                 then(view, cx);
             },
         );
+    }
+
+    fn say_place_not_stored(&mut self, place: ApiResult<()>, cx: &mut Context<Self>) {
+        if let Err(error) = place {
+            self.say(error.message, true, cx);
+        }
     }
 
     pub fn select_library(&mut self, id: LibraryId, cx: &mut Context<Self>) {

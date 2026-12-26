@@ -404,8 +404,8 @@ impl LibraryWindow {
         &mut self,
         busy: Option<&str>,
         cx: &mut Context<Self>,
-        work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
-        done: impl FnOnce(&mut Self, ApiResult<T>, &mut Context<Self>) + 'static,
+        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let shown = busy.map(str::to_owned);
         self.state.begin_call(busy);

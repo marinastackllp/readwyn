@@ -293,6 +293,7 @@ pub struct Fake {
     pub other_note: Arc<Mutex<Option<String>>>,
     pub waiting_notes_come_first: Arc<Mutex<bool>>,
     pub bookmarks_and_words_fail: Arc<Mutex<bool>>,
+    pub places_fail: Arc<Mutex<bool>>,
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
     pub page_calls: Arc<Mutex<HashMap<u32, u32>>>,
     pub stats: Option<ReadingStats>,
@@ -479,6 +480,7 @@ impl Fake {
             other_note: Arc::default(),
             waiting_notes_come_first: Arc::default(),
             bookmarks_and_words_fail: Arc::default(),
+            places_fail: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
             stats_fail: Arc::new(Mutex::new(false)),
@@ -1419,6 +1421,9 @@ impl ryn_api::PartialBackend for Fake {
         position: &ReadingPosition,
     ) -> ApiResult<()> {
         self.call_order.lock().unwrap().push("set_reading_position");
+        if *self.places_fail.lock().unwrap() {
+            return Err(ApiError::other("The drive is away."));
+        }
         self.positions.lock().unwrap().push(position.clone());
         Ok(())
     }
