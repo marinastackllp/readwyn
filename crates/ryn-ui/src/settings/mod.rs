@@ -704,6 +704,7 @@ impl SettingsWindow {
             | Change::HighlightNotStored(_)
             | Change::BookmarkNotStored(_)
             | Change::WordNotStored(_)
+            | Change::PlaceNotStored(_)
             | Change::HighlightUndone { .. } => {}
             Change::Server => {
                 self.reload_list(TabLoad::Devices, cx);

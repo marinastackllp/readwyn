@@ -138,9 +138,9 @@ pub fn set_settings(backend: &dyn Backend, settings: ReaderSettings) -> ApiResul
 }
 
 /// The book closes after the position is stored: storing it reads the book.
-pub fn close_book(backend: &dyn Backend, request: CloseRequest) -> ApiResult<()> {
+fn close_book(backend: &dyn Backend, request: CloseRequest) -> ApiResult<()> {
     if let Some(file) = request.spent {
-        backend.close_file(file)?;
+        let _ = backend.close_file(file);
     }
     let stored = match (request.source.library(), request.position) {
         (Some(library), Some(position)) => {
@@ -149,21 +149,24 @@ pub fn close_book(backend: &dyn Backend, request: CloseRequest) -> ApiResult<()>
         _ => Ok(()),
     };
     if !request.adding {
-        request.source.close(backend, request.book)?;
+        let _ = request.source.close(backend, request.book);
     }
     stored
 }
 
-pub fn finish_close(backend: &dyn Backend, close: &BookClose) {
+pub fn finish_close(backend: &dyn Backend, close: &BookClose) -> ApiResult<()> {
     if let Some(note) = &close.note {
         let _ = note.run(backend);
     }
     close.turn.close(|| {
-        if let Some(save) = &close.save {
-            let _ = save_position(backend, save);
+        let turned_to = close.save.as_ref();
+        let saved = turned_to.map_or(Ok(()), |save| save_position(backend, save));
+        let closed = close_book(backend, close.close.clone());
+        match close.close.position {
+            Some(_) => closed,
+            None => saved,
         }
-        let _ = close_book(backend, close.close.clone());
-    });
+    })
 }
 
 pub fn discard(backend: &dyn Backend, source: &Source, book: BookId) -> ApiResult<()> {
@@ -858,6 +861,10 @@ impl ReaderModel {
 #[cfg(test)]
 #[path = "place_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "place_failed_close_tests.rs"]
+mod failed_close_tests;
 
 #[cfg(test)]
 #[path = "place_panic_tests.rs"]
