@@ -1118,21 +1118,27 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn set_books_status(
         &self,
-        _: &LibraryId,
+        library: &LibraryId,
         books: &[BookId],
         status: Option<ReadingStatus>,
     ) -> ApiResult<()> {
+        for &book in books {
+            self.set_status(library, book, status)?;
+        }
         let mut stored = self.stored_for_many.lock().unwrap();
         stored.push(format!("{} books: {status:?}", books.len()));
         Ok(())
     }
     fn set_books_shelf(
         &self,
-        _: &LibraryId,
+        library: &LibraryId,
         books: &[BookId],
         shelf: &str,
         on: bool,
     ) -> ApiResult<()> {
+        for &book in books {
+            self.set_shelf(library, book, shelf, on)?;
+        }
         let mut stored = self.stored_for_many.lock().unwrap();
         stored.push(format!("{} books: {shelf} {on}", books.len()));
         Ok(())

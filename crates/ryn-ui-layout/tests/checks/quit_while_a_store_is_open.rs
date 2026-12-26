@@ -19,16 +19,21 @@ type Opened<'a> = (View, &'a mut VisualTestContext, Stored);
 type Step = fn(&mut TestAppContext) -> Opened<'_>;
 
 fn each_ends_with_its_store_one_time(steps: &[(&str, Step, &str)]) {
+    let none: [&str; 0] = [];
+    let mut wrong = Vec::new();
     for (what, step, value) in steps {
         for quit in [true, false] {
             let mut cx = TestAppContext::single();
             let (view, vcx, stored) = step(&mut cx);
-            let none: [&str; 0] = [];
             assert_eq!(stored(), none, "{what}: the store must not have run yet");
             end(quit, view, vcx);
-            assert_eq!(stored(), [*value], "{what}, quit: {quit}");
+            let stored = stored();
+            if stored != [*value] {
+                wrong.push(format!("{what}, quit: {quit}: {stored:?}, not {value}"));
+            }
         }
     }
+    assert_eq!(wrong, none);
 }
 
 /// Not `update_reader`: it lets the store run.
@@ -87,6 +92,7 @@ fn yellow() -> Fake {
     annotated_middlemarch(vec![anchored("left", 5, 19, HighlightColor::Yellow)])
 }
 
+/// A turn from the cover shows the pages 2 and 3, and the place is the last page that shows.
 fn open_comic(cx: &mut TestAppContext, book: ComicBook, show: fn(&Fake) -> Stored) -> Opened<'_> {
     let fake = Fake {
         comic: Some(book),
@@ -289,7 +295,7 @@ fn the_end_of_the_app_stores_the_place_of_a_page_turn_that_did_not_run() {
                 in_comic(&view, vcx, |c, cx| c.next_page(cx));
                 (view, vcx, stored)
             },
-            "p02.jpg",
+            "p03.jpg",
         ),
         (
             "a book that closed",
@@ -316,7 +322,7 @@ fn the_end_of_the_app_stores_the_place_of_a_page_turn_that_did_not_run() {
                 });
                 (view, vcx, stored)
             },
-            "p02.jpg",
+            "p03.jpg",
         ),
     ]);
 }
@@ -358,7 +364,7 @@ fn the_end_of_the_app_stores_a_place_again_whose_store_failed() {
                 again(&fails, vcx);
                 (view, vcx, stored)
             },
-            "p02.jpg",
+            "p03.jpg",
         ),
     ]);
 }
