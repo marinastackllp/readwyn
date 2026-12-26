@@ -1,6 +1,7 @@
 use ryn_api::{ApiError, AudiobookState, DictionaryInfo, DictionaryState, SplitPart, SplitRequest};
 use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::voice_that_narration_hides;
+use ryn_view::open_stores::OpenStores;
 use serde_json::{Value, json};
 
 use crate::background::Work;
@@ -35,6 +36,11 @@ pub(crate) fn audiobook_create(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         let state = api.audiobook(&library.id, book)?;
         let detail = api.book(&library.id, book)?;
         let voice = voice_that_narration_hides(&detail, &state).filter(|_| !listen::read_only(api));
+        let stores = OpenStores::default();
+        let voice = voice.map(|voice| {
+            let (library, voice) = (library.id.clone(), Some(voice.to_owned()));
+            listen::begin_voice_of_book(&stores, library, book, voice)
+        });
         listen::create_audiobook_in(api, &library.id, book, voice)?;
         Ok(())
     };
