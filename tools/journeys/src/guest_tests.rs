@@ -5,6 +5,8 @@ use std::process::ExitStatus;
 use super::*;
 use crate::desktop::Folders;
 
+const TOOLBAR_ADD: usize = 20;
+
 struct Fake {
     folders: Folders,
     running: bool,
@@ -30,6 +32,7 @@ struct Fake {
     title: String,
     takes_text: bool,
     queues: usize,
+    loading_reads: Option<u32>,
 }
 
 fn node(id: usize, role: &str, name: &str, children: Vec<Node>) -> Node {
@@ -93,6 +96,7 @@ impl Fake {
             title: "Readwyn".to_owned(),
             takes_text: false,
             queues: 0,
+            loading_reads: None,
         }
     }
 
@@ -101,6 +105,29 @@ impl Fake {
             None => true,
             Some(n) => self.find_pressed && n == 0,
         }
+    }
+
+    /// The toolbar of the library page while the books load, and then the welcome page: each has
+    /// its own "Add books".
+    fn empty_library(&mut self) -> Vec<Node> {
+        let Some(reads) = self.loading_reads.as_mut() else {
+            return Vec::new();
+        };
+        let mut nodes = if *reads > 0 {
+            *reads -= 1;
+            vec![node(TOOLBAR_ADD, "button", "Add books", vec![])]
+        } else {
+            vec![
+                node(21, "button", "Add books", vec![]),
+                node(22, "button", "Import from calibre", vec![]),
+            ]
+        };
+        nodes.push(node(23, "button", "Open Sea stories", vec![]));
+        nodes.push(node(24, "button", "Sea stories, 0 books", vec![]));
+        if !self.pressed.iter().any(|p| p == "Skip introduction") {
+            nodes.push(node(25, "button", "Skip introduction", vec![]));
+        }
+        nodes
     }
 
     fn answer(mut self, stdout: &str) -> Fake {
@@ -182,6 +209,7 @@ impl Desktop for Fake {
         page.focused = !self.field_focused();
         children.push(page);
         children.push(node(9, "button", "Find", vec![]));
+        children.extend(self.empty_library());
         if self.find_pressed
             && let Some(n) = self.find_delay.as_mut()
         {
@@ -206,6 +234,10 @@ impl Desktop for Fake {
             .ok_or("no node")?;
         if name == "Find" {
             self.find_pressed = true;
+        }
+        if id == TOOLBAR_ADD {
+            self.loading_reads = Some(0);
+            return Err("the toolbar left before the press".into());
         }
         self.pressed.push(name);
         Ok(())
@@ -1177,4 +1209,53 @@ fn a_reason_of_more_lines_keeps_the_verdict_the_journey_and_the_step_in_the_show
          tar: gzip: stdin: not in gzip format; tar: Child returned status 1; \
          tar: Error is not recoverable: exiting now"
     );
+}
+
+#[test]
+fn the_books_that_load_between_the_search_and_the_press_do_not_stop_add_books() {
+    for (id, add) in [
+        ("gate", "add books"),
+        ("first-books", "add books for the EPUB"),
+        ("libraries-many", "add books"),
+    ] {
+        let path = crate::journeys_folder().join(format!("{id}.json"));
+        let mut journey = Journey::read(&path).unwrap();
+        journey.books.clear();
+        let end = journey.steps.iter().position(|s| s.name == add).unwrap();
+        journey.steps.truncate(end + 1);
+        let opens = journey
+            .steps
+            .iter()
+            .rposition(|s| matches!(s.verb, Verb::Start {}) || s.name == "open the new library")
+            .unwrap();
+        let start = journey
+            .steps
+            .iter()
+            .find(|s| matches!(s.verb, Verb::Start {}))
+            .cloned()
+            .unwrap();
+        journey.steps.drain(..opens);
+        if !matches!(journey.steps[0].verb, Verb::Start {}) {
+            journey.steps.insert(0, start);
+        }
+        let run_steps = |journey: &Journey| {
+            let home = tempfile::tempdir().unwrap();
+            let mut fake = Fake::new(home.path());
+            fake.loading_reads = Some(10);
+            let limits = Limits {
+                step: Duration::from_secs(10),
+                ..short()
+            };
+            let mut record = Record::new(&home.path().join("record")).unwrap();
+            let homes = Homes::default();
+            run(&mut fake, journey, "en", None, &mut record, limits, &homes)
+        };
+        let outcome = run_steps(&journey);
+        assert_eq!(outcome.verdict, Verdict::Pass, "{id}: {outcome:?}");
+
+        journey.steps.remove(journey.steps.len() - 2);
+        let (step, reason) = run_steps(&journey).failure.expect(id);
+        assert_eq!(step, add, "{id}: {reason}");
+        assert!(reason.contains("the toolbar left"), "{id}: {reason}");
+    }
 }
