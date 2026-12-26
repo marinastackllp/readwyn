@@ -229,7 +229,7 @@ impl dyn ReadingHost + '_ {
                     store.highlight_removed_version(),
                 ))
             })?;
-            // The read takes about 7 ms for 1 MB of the log, so the library is not locked here.
+            // Outside the lock of the library: the read takes about 7 ms for 1 MB of the log.
             let read = highlight_versions(&data_dir, &copy.id).map_err(store_error)?;
             let is_done = self.with_store(library, |store| {
                 if store.highlight_removed_version() != removed {

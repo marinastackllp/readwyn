@@ -422,8 +422,8 @@ fn an_undo_of_a_delete_works_with_a_damaged_line_in_an_old_segment_of_the_log() 
     assert_eq!(note.as_deref(), Some("Newer."));
 }
 
-/// Gives the number of reads of the log. At each read, `at_read` runs on a second thread: it waits
-/// without an end if the Undo holds the lock of the library.
+/// Gives the number of reads of the log. At each read, `at_read` runs on a second thread: if the
+/// Undo holds the lock of the library, it cannot end, and the test fails.
 fn undo_with(
     env: Env,
     lib: &LibraryId,
