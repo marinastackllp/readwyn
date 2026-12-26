@@ -55,6 +55,8 @@ impl BookChange {
     fn changed_fields(&self) -> Vec<BookField> {
         match self {
             BookChange::Status(status) => BookField::changed_by_status(*status),
+            // The library sets a book without a status to "Read" with its rating.
+            BookChange::Rating(Some(_)) => vec![BookField::Rating, BookField::Status],
             other => vec![other.field()],
         }
     }

@@ -83,6 +83,12 @@ impl PartialBackend for SlowStatus {
         Ok(())
     }
 
+    fn set_review_spoilers(&self, _: &LibraryId, book: BookId, _: bool) -> ApiResult<()> {
+        let mut stored = self.stored.lock().unwrap();
+        stored.push(format!("spoilers of {}", book.0));
+        Ok(())
+    }
+
     fn record_progress(&self, _: &LibraryId, book: BookId, _: f32) -> ApiResult<()> {
         let mut stored = self.stored.lock().unwrap();
         stored.push(format!("progress of {}", book.0));
@@ -206,7 +212,7 @@ fn a_change_does_not_wait_for_the_books_of_another_library() {
     assert_eq!(stored, ["many of second Some(Read)"]);
 }
 
-/// The library can set the progress to 0 when it stores "Reading".
+/// The library can set the progress to 0 with the status "Reading", and the status with a rating.
 #[test]
 fn a_change_waits_only_for_an_older_change_of_the_same_value_of_the_same_book() {
     let ((runs, running), (go, wait)) = (channel(), channel());
@@ -224,29 +230,38 @@ fn a_change_waits_only_for_an_older_change_of_the_same_value_of_the_same_book() 
         request.expect("each change is of another field or book")
     };
     let status = change(7, BookChange::Status(Some(ReadingStatus::CurrentlyReading)));
-    let waits = change(7, BookChange::Progress(40.0));
-    let others = [
+    let waits = [
+        change(7, BookChange::Progress(40.0)),
         change(7, BookChange::Rating(Some(3))),
+    ];
+    let others = [
+        change(7, BookChange::Spoilers(true)),
         change(8, BookChange::Status(Some(ReadingStatus::Read))),
         change(8, BookChange::Progress(40.0)),
     ];
     thread::scope(|scope| {
         scope.spawn(|| send_field_change(&library, &status).unwrap());
         running.recv_timeout(Duration::from_secs(30)).unwrap();
-        scope.spawn(|| send_field_change(&library, &waits).unwrap());
+        for waits in &waits {
+            scope.spawn(|| send_field_change(&library, waits).unwrap());
+        }
         for other in &others {
             send_field_change(&library, other).unwrap();
         }
         go.send(()).unwrap();
     });
+    let mut stored = library.stored.into_inner().unwrap();
+    // The two that waited run at the same time.
+    stored[4..].sort();
     assert_eq!(
-        *library.stored.lock().unwrap(),
+        stored,
         [
-            "rating of 7",
+            "spoilers of 7",
             "one Some(Read)",
             "progress of 8",
             "one Some(CurrentlyReading)",
-            "progress of 7"
+            "progress of 7",
+            "rating of 7"
         ]
     );
 }
