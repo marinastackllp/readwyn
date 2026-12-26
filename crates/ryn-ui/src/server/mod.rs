@@ -138,7 +138,8 @@ impl LibraryWindow {
             Change::NoteNotStored(why)
             | Change::HighlightNotStored(why)
             | Change::BookmarkNotStored(why)
-            | Change::WordNotStored(why) => self.say(why.clone(), true, cx),
+            | Change::WordNotStored(why)
+            | Change::PlaceNotStored(why) => self.say(why.clone(), true, cx),
             Change::Languages => {
                 self.load_languages(cx);
                 if let Some(reader) = &self.reader {

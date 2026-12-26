@@ -56,8 +56,8 @@ impl StoreTurn {
     }
 
     /// Runs also if a last frame of the reader took a newer turn: the book must close.
-    pub fn close(&self, close: impl FnOnce()) {
+    pub fn close<T>(&self, close: impl FnOnce() -> T) -> T {
         let _storing = self.order.0.storing.lock();
-        close();
+        close()
     }
 }

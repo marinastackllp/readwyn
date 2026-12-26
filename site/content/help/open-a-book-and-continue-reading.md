@@ -30,6 +30,8 @@ If your Kobo or your Kindle gave the book a newer progress in a sync, or you [se
 
 Readwyn compares the date of the progress on the e-reader with the date of your place on this computer. If you read the book on this computer after you last read it on the e-reader, the book opens at your place on this computer.
 
+If Readwyn cannot save your place when you close the book, for example because the disk is full, a message shows the reason. The book then opens at the last place that Readwyn saved.
+
 ## A book with "Open" in place of "Read"
 
 The reader shows a book only if Readwyn has an EPUB of it: the book itself, or the EPUB 3 copy that Readwyn made of an older format or a PDF. A book without such a copy has "Open". "Open" opens the file in the default app of your computer.

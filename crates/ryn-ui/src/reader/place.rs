@@ -15,11 +15,16 @@ pub(crate) fn pending_close(
         let left = left.lock().take();
         if let Some(close) = left {
             let note = close.note.clone();
-            cx.background_executor()
-                .spawn(async move {
-                    ryn_view::reader::place::finish_close(backend.as_ref(), &close);
-                })
+            let place = cx
+                .background_executor()
+                .spawn(
+                    async move { ryn_view::reader::place::finish_close(backend.as_ref(), &close) },
+                )
                 .await;
+            if let Err(error) = place {
+                let change = Change::PlaceNotStored(error.message);
+                let _ = cx.update(|cx| crate::shared::publish(change, cx));
+            }
             if let Some(note) = note {
                 let _ = cx.update(|cx| crate::shared::publish_note_failure(&note, cx));
             }

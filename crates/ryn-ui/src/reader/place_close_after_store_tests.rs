@@ -76,7 +76,7 @@ fn the_close_stores_its_place_after_a_store_that_still_runs() {
         let (closed, has_closed) = channel();
         let backend = &backend;
         scope.spawn(move || {
-            finish_close(backend, &close);
+            finish_close(backend, &close).unwrap();
             let _ = closed.send(());
         });
         let early = has_closed.recv_timeout(Duration::from_millis(100));

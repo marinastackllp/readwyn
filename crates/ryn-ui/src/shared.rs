@@ -34,6 +34,7 @@ pub enum Change {
     HighlightNotStored(String),
     BookmarkNotStored(String),
     WordNotStored(String),
+    PlaceNotStored(String),
     Languages,
 }
 

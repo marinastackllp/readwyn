@@ -99,9 +99,9 @@ pub fn refresh_after_close(
     backend: &dyn Backend,
     close: &BookClose,
     request: &RefreshRequest,
-) -> ApiResult<RefreshReply> {
-    crate::reader::place::finish_close(backend, close);
-    refresh_then(backend, request)
+) -> (ApiResult<()>, ApiResult<RefreshReply>) {
+    let place = crate::reader::place::finish_close(backend, close);
+    (place, refresh_then(backend, request))
 }
 
 pub fn convert_library(backend: &dyn Backend, library: &LibraryId) -> ApiResult<ConversionReport> {
