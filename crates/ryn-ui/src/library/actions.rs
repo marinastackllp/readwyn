@@ -1,5 +1,6 @@
 use crate::window::prelude::*;
-use ryn_view::reader::place::BookClose;
+use ryn_view::open_stores::OpenStore;
+use ryn_view::reader::place::ClosingBook;
 
 impl LibraryWindow {
     pub fn toggle_only_on_device(&mut self, cx: &mut Context<Self>) {
@@ -103,12 +104,12 @@ impl LibraryWindow {
     /// The close and the list are one call, so that the list reads what the close wrote.
     pub(crate) fn refresh_after_close(
         &mut self,
-        close: BookClose,
+        close: ClosingBook,
         notebook_books: bool,
         cx: &mut Context<Self>,
     ) {
-        let note = close.note.clone();
-        self.refresh_with(Some(close), cx, move |view, cx| {
+        let note = close.note;
+        self.refresh_with(Some(close.store), cx, move |view, cx| {
             if notebook_books {
                 view.load_notebook_books(cx);
             }
@@ -122,7 +123,7 @@ impl LibraryWindow {
 
     fn refresh_with(
         &mut self,
-        close: Option<BookClose>,
+        close: Option<OpenStore<ApiResult<()>>>,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
@@ -134,7 +135,7 @@ impl LibraryWindow {
                 self.call_result(
                     None,
                     cx,
-                    move |backend| ryn_view::reader::place::finish_close(backend, &close),
+                    move |backend| close.store(backend),
                     move |view, place, cx| {
                         view.book.close_runs = false;
                         view.refresh_reading_3d(cx);
@@ -152,7 +153,7 @@ impl LibraryWindow {
         self.call_result(
             None,
             cx,
-            move |backend| match &close {
+            move |backend| match close {
                 Some(close) => {
                     ryn_view::library::actions::refresh_after_close(backend, close, &request)
                 }

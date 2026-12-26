@@ -115,6 +115,7 @@ mod omnibus;
 mod omnibus_cover_that_does_not_read;
 mod omnibus_drm_of_an_epub_names_its_message;
 mod open_file;
+mod order_of_the_changes_of_a_book;
 mod owner;
 mod queued_changes_once;
 mod rating_of_a_read_again;

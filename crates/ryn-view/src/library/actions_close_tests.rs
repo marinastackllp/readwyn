@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use ryn_api::{BookQuery, PartialBackend, ReadingPosition};
 
 use super::*;
+use crate::open_stores::OpenStores;
 use crate::reader::place::{BookClose, CloseRequest, PositionRequest};
 use crate::reader::source::Source;
 use crate::store_order::StoreOrder;
@@ -61,6 +62,7 @@ fn the_list_after_a_close_comes_after_the_writes_of_the_close() {
         },
         turn: StoreOrder::default().next(),
     };
+    let close = close.begin(&OpenStores::default());
     let request = RefreshRequest {
         library,
         query: BookQuery::default(),
@@ -68,7 +70,7 @@ fn the_list_after_a_close_comes_after_the_writes_of_the_close() {
         counts_tab_books: false,
     };
     let backend = Calls::default();
-    let (place, list) = refresh_after_close(&backend, &close, &request);
+    let (place, list) = refresh_after_close(&backend, close.store, &request);
     assert!(place.is_ok() && list.is_ok());
     assert_eq!(
         *backend.0.lock().unwrap(),

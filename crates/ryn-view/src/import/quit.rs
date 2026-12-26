@@ -15,6 +15,8 @@ pub const JOBS_WAIT: Duration = Duration::from_secs(1);
 
 pub const TEXTS_WAIT: Duration = Duration::from_secs(1);
 
+pub const STORES_WAIT: Duration = Duration::from_secs(30);
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QuitQuestion {
     pub jobs: Vec<Job>,

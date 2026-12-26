@@ -22,7 +22,7 @@ fn show_book(state: &mut ViewState, library: &str) {
 
 fn begin(state: &mut ViewState, change: BookChange) -> FieldChangeRequest {
     state
-        .begin_field_change(change)
+        .begin_field_change(&OpenStores::default(), change)
         .expect("a book is selected")
 }
 
@@ -96,7 +96,7 @@ fn a_change_that_waits_goes_to_its_library_after_a_switch_and_only_its_refusal_g
     let mut state = ViewState::default();
     show_book(&mut state, "a");
     let first = begin(&mut state, BookChange::Rating(Some(3)));
-    state.begin_field_change(BookChange::Rating(Some(4)));
+    state.begin_field_change(&OpenStores::default(), BookChange::Rating(Some(4)));
     show_book(&mut state, "b");
     let FieldChangeApplied::Next(second) = state.apply_field_change(&first, refused()) else {
         panic!("the change that waits is lost");

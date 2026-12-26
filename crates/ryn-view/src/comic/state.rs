@@ -12,7 +12,7 @@ use super::layout::{self, Fit, Spread};
 use crate::opened::RunningAdd;
 use crate::reader::folio;
 use crate::reader::geometry::TWO_PAGE_WIDTH;
-use crate::reader::place::CloseRequest;
+use crate::reader::place::{CloseRequest, LastPlace};
 use crate::reader::source::{Notice, OutsideFile, Source};
 use crate::store_order::StoreOrder;
 
@@ -331,6 +331,13 @@ impl ComicState {
             position: self.unsaved_position().or_else(|| self.unstored.clone()),
             spent: self.spent_file,
         }
+    }
+
+    pub fn place_at_end(&mut self) -> Option<LastPlace> {
+        let last = self.close_request().last_place(&self.order)?;
+        self.saved = Some(last.place.position.clone());
+        self.unstored = None;
+        Some(last)
     }
 
     pub fn begin_save_position(&mut self) -> Option<SavePosition> {

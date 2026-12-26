@@ -1,6 +1,8 @@
 use ryn_api::{ApiResult, Backend, BooksDetails, BooksEditReport, ReadingStatus};
 
 use super::state::{ManyDraft, SaveManyRequest, SelectionTarget};
+use crate::book::BookField;
+use crate::open_stores::{OpenStore, OpenStores};
 
 pub fn open_edit_many(
     backend: &dyn Backend,
@@ -37,6 +39,29 @@ pub fn set_selection_shelf(
     on: bool,
 ) -> ApiResult<()> {
     backend.set_books_shelf(&target.library, &target.books, shelf, on)
+}
+
+pub fn begin_selection_status(
+    stores: &OpenStores,
+    target: SelectionTarget,
+    status: Option<ReadingStatus>,
+) -> OpenStore<ApiResult<()>> {
+    let change = target.change_of(BookField::changed_by_status(status));
+    stores.begin_change(change, move |backend| {
+        set_selection_status(backend, &target, status)
+    })
+}
+
+pub fn begin_selection_shelf(
+    stores: &OpenStores,
+    target: SelectionTarget,
+    shelf: String,
+    on: bool,
+) -> OpenStore<ApiResult<()>> {
+    let change = target.change_of(vec![BookField::Shelf(shelf.clone())]);
+    stores.begin_change(change, move |backend| {
+        set_selection_shelf(backend, &target, &shelf, on)
+    })
 }
 
 pub fn remove_selection(backend: &dyn Backend, target: &SelectionTarget) -> ApiResult<()> {

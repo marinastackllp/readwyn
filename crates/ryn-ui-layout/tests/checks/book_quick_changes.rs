@@ -1,4 +1,5 @@
 use crate::common;
+use crate::reader_note_end_of_app::end;
 
 use std::sync::Arc;
 
@@ -60,6 +61,17 @@ impl PartialBackend for OtherMac {
     }
     fn set_shelf(&self, _: &LibraryId, _: BookId, shelf: &str, on: bool) -> ApiResult<()> {
         self.store(format!("{shelf} {on}"))
+    }
+    fn set_books_status(
+        &self,
+        _: &LibraryId,
+        _: &[BookId],
+        status: Option<ReadingStatus>,
+    ) -> ApiResult<()> {
+        self.store(format!("many {status:?}"))
+    }
+    fn set_books_shelf(&self, _: &LibraryId, _: &[BookId], shelf: &str, on: bool) -> ApiResult<()> {
+        self.store(format!("many {shelf} {on}"))
     }
 }
 
@@ -175,4 +187,56 @@ fn the_end_stores_a_change_whose_call_did_not_run_and_stores_it_one_time() {
             assert_eq!(*mac.stored.lock().unwrap(), [value], "quit: {quit}");
         }
     }
+}
+
+#[test]
+fn the_end_stores_the_changes_of_one_book_and_of_many_books_in_the_order_of_the_user() {
+    let cases: [(&[Change], &[&str]); 3] = [
+        (
+            &[
+                |v, cx| v.set_status(Some(ReadingStatus::CurrentlyReading), cx),
+                |v, cx| v.set_status(None, cx),
+                |v, cx| v.set_selection_status(Some(ReadingStatus::Read), cx),
+            ],
+            &["Some(CurrentlyReading)", "None", "many Some(Read)"],
+        ),
+        (
+            &[
+                |v, cx| v.set_shelf("Victorian".into(), true, cx),
+                |v, cx| v.set_shelf("Victorian".into(), false, cx),
+                |v, cx| v.set_selection_shelf("Victorian".into(), true, None, cx),
+            ],
+            &["Victorian true", "Victorian false", "many Victorian true"],
+        ),
+        (
+            &[
+                |v, cx| v.set_selection_status(Some(ReadingStatus::Read), cx),
+                |v, cx| v.set_status(Some(ReadingStatus::CurrentlyReading), cx),
+                |v, cx| v.set_status(None, cx),
+            ],
+            &["many Some(Read)", "Some(CurrentlyReading)", "None"],
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (changes, order) in cases {
+        for quit in [true, false] {
+            let mut cx = TestAppContext::single();
+            let mac = OtherMac::default();
+            let (view, vcx) = open_book(&mut cx, &mac);
+            view.update_in(vcx, |v, _, cx| {
+                v.state.selection.toggle(BookId(1));
+                for change in changes {
+                    change(v, cx);
+                }
+            });
+            assert_eq!(mac.last(), None, "no call must have run yet");
+            end(quit, view, vcx);
+            let stored = mac.stored.lock().unwrap().clone();
+            if stored != order {
+                wrong.push(format!("quit: {quit}: {stored:?}, not {order:?}"));
+            }
+        }
+    }
+    let none: [&str; 0] = [];
+    assert_eq!(wrong, none);
 }

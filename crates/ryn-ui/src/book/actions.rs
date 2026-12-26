@@ -746,7 +746,8 @@ impl LibraryWindow {
     }
 
     pub(super) fn change_field(&mut self, change: BookChange, cx: &mut Context<Self>) {
-        let request = self.state.begin_field_change(change);
+        let stores = crate::shared::open_stores(cx);
+        let request = self.state.begin_field_change(&stores, change);
         cx.notify();
         if let Some(request) = request {
             self.send_field_change(request, cx);
@@ -771,11 +772,6 @@ impl LibraryWindow {
                 FieldChangeApplied::Stale => {}
             },
         );
-    }
-
-    pub(crate) fn store_field_changes_at_end(&mut self) {
-        let book = &mut self.state.book;
-        ryn_view::book::actions::store_field_changes_at_end(self.backend.as_ref(), book);
     }
 
     fn progress_rolled_back(&mut self, asked: &FieldChangeRequest, cx: &mut Context<Self>) {

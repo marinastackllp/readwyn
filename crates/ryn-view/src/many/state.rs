@@ -7,14 +7,22 @@ use ryn_api::{
 };
 
 use super::{ManyForm, remove_alert, shelf_share};
+use crate::book::BookField;
 use crate::format::{device_label, grouped};
 use crate::library::state::order_words;
+use crate::open_stores::ChangeOfBooks;
 use crate::state::{BookOpen, Screen, ViewState};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SelectionTarget {
     pub library: LibraryId,
     pub books: Vec<BookId>,
+}
+
+impl SelectionTarget {
+    pub fn change_of(&self, fields: Vec<BookField>) -> ChangeOfBooks {
+        ChangeOfBooks::new(&self.library, self.books.iter().copied(), fields)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

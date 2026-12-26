@@ -7,7 +7,7 @@ use ryn_api::{
 
 use crate::library::QueueFound;
 use crate::library::state::{LibraryBooksRequest, RefreshRequest};
-use crate::reader::place::BookClose;
+use crate::open_stores::OpenStore;
 
 pub struct LibrariesReply {
     pub connection: Connection,
@@ -97,10 +97,10 @@ pub fn refresh_then(backend: &dyn Backend, request: &RefreshRequest) -> ApiResul
 /// then the facets are counted again.
 pub fn refresh_after_close(
     backend: &dyn Backend,
-    close: &BookClose,
+    close: OpenStore<ApiResult<()>>,
     request: &RefreshRequest,
 ) -> (ApiResult<()>, ApiResult<RefreshReply>) {
-    let place = crate::reader::place::finish_close(backend, close);
+    let place = close.store(backend);
     (place, refresh_then(backend, request))
 }
 
