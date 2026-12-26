@@ -1,12 +1,14 @@
 //! The stores of user data that run in the background. The end of the app runs each one that did
-//! not begin and waits for each one that runs, so that no change is lost. The changes of the books
-//! of one library run in the order of the user, also without an end of the app.
+//! not begin and waits for each one that runs, so that no change is lost.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_api::{ApiResult, Backend, LibraryId};
+use ryn_api::{ApiResult, Backend, BookId, LibraryId};
+
+use crate::book::BookField;
 
 type Work<T> = Box<dyn FnOnce(&dyn Backend) -> T + Send>;
 
@@ -43,9 +45,41 @@ impl<T: Send> RunOnce for Slot<T> {
     }
 }
 
+/// The value that a store changes. If two stores change one value, the newer one is stored last.
+#[derive(Debug, Clone)]
+pub struct ChangeOfBooks {
+    library: LibraryId,
+    books: HashSet<BookId>,
+    field: BookField,
+}
+
+impl ChangeOfBooks {
+    pub fn new(
+        library: &LibraryId,
+        books: impl IntoIterator<Item = BookId>,
+        field: BookField,
+    ) -> Self {
+        ChangeOfBooks {
+            library: library.clone(),
+            books: books.into_iter().collect(),
+            field,
+        }
+    }
+
+    fn touches(&self, other: &Self) -> bool {
+        // A status can also store a progress.
+        let of_reading = |field| matches!(field, &BookField::Status | &BookField::Progress);
+        let one_field =
+            self.field == other.field || (of_reading(&self.field) && of_reading(&other.field));
+        one_field && self.library == other.library && !self.books.is_disjoint(&other.books)
+    }
+}
+
+#[derive(Clone)]
 struct Listed {
     store: Arc<dyn RunOnce>,
-    changes_books_of: Option<LibraryId>,
+    change: Option<ChangeOfBooks>,
+    has_limit: bool,
 }
 
 type Open = Vec<Listed>;
@@ -65,33 +99,45 @@ impl OpenStores {
         &self,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
     ) -> OpenStore<T> {
-        self.push(None, Box::new(work))
+        self.push(None, true, Box::new(work))
     }
 
     /// Begin it when the user makes the change, also if its call must wait. It runs after each
-    /// older change of the books of `library`, so that the newest value is stored last.
-    pub fn begin_change_of_books<T: Send + 'static>(
+    /// older store that changes the same value, and at the same time as the others.
+    pub fn begin_change<T: Send + 'static>(
         &self,
-        library: &LibraryId,
+        change: ChangeOfBooks,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
     ) -> OpenStore<T> {
-        self.push(Some(library.clone()), Box::new(work))
+        self.push(Some(change), true, Box::new(work))
+    }
+
+    /// The end of the app waits for it as long as it runs.
+    pub fn begin_change_without_limit<T: Send + 'static>(
+        &self,
+        change: ChangeOfBooks,
+        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+    ) -> OpenStore<T> {
+        self.push(Some(change), false, Box::new(work))
     }
 
     fn push<T: Send + 'static>(
         &self,
-        changes_books_of: Option<LibraryId>,
+        change: Option<ChangeOfBooks>,
+        has_limit: bool,
         work: Work<T>,
     ) -> OpenStore<T> {
         let mut open = self.0.lock();
         let older = open.iter().filter(|older| {
-            changes_books_of.is_some() && older.changes_books_of == changes_books_of
+            let both = change.as_ref().zip(older.change.as_ref());
+            both.is_some_and(|(change, older)| change.touches(older))
         });
         let before = older.map(|older| older.store.clone()).collect();
         let slot = Arc::new(Slot(Mutex::new(Step::Open { before, work })));
         open.push(Listed {
             store: slot.clone(),
-            changes_books_of,
+            change,
+            has_limit,
         });
         drop(open);
         OpenStore {
@@ -102,8 +148,7 @@ impl OpenStores {
 
     /// Only for the end of the window or of the app.
     pub fn take_at_end(&self) -> StoresAtEnd {
-        let open = std::mem::take(&mut *self.0.lock());
-        StoresAtEnd(open.into_iter().map(|listed| listed.store).collect())
+        StoresAtEnd(std::mem::take(&mut *self.0.lock()))
     }
 }
 
@@ -163,16 +208,38 @@ impl OpenStore<ApiResult<()>> {
 }
 
 #[derive(Clone)]
-pub struct StoresAtEnd(Vec<Arc<dyn RunOnce>>);
+pub struct StoresAtEnd(Open);
 
 impl StoresAtEnd {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn has_limit(&self) -> bool {
+        self.0.iter().all(|listed| listed.has_limit)
+    }
+
+    /// The parts can run at the same time. The stores of one part run in their order.
+    pub fn parts(self) -> Vec<StoresAtEnd> {
+        let (changes, others): (Open, Open) =
+            (self.0.into_iter()).partition(|listed| listed.change.is_some());
+        let changes = changes.into_iter().map(|change| vec![change]);
+        let parts = std::iter::once(others).chain(changes).map(StoresAtEnd);
+        parts.filter(|part| !part.is_empty()).collect()
+    }
+
     pub fn run(&self, backend: &dyn Backend) {
-        for store in &self.0 {
-            store.run_once(backend);
+        self.run_each(backend, || {});
+    }
+
+    pub fn run_each(&self, backend: &dyn Backend, mut ended: impl FnMut()) {
+        for listed in &self.0 {
+            listed.store.run_once(backend);
+            ended();
         }
     }
 }

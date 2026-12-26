@@ -5,7 +5,7 @@ use ryn_api::{ApiResult, BookDetail, BookId, BookRow, LibraryId, ReadingStatus};
 use ryn_text::text;
 
 use super::state::BookTarget;
-use crate::open_stores::{OpenStore, OpenStores};
+use crate::open_stores::{ChangeOfBooks, OpenStore, OpenStores};
 use crate::state::ViewState;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -228,9 +228,10 @@ impl ViewState {
             .shown_row(target.book)
             .map(|row| (FieldValue::of(row, detail, &field), row.title.clone()));
         self.show_field(target.book, &field, &shown);
+        let changes = ChangeOfBooks::new(&target.library, [target.book], field.clone());
         let key = (target.library.clone(), target.book, field);
         let (book, value) = (target.clone(), change.clone());
-        let store = stores.begin_change_of_books(&target.library, move |backend| {
+        let store = stores.begin_change_without_limit(changes, move |backend| {
             super::actions::store_field_change(backend, &book, &value)
         });
         let request = FieldChangeRequest {

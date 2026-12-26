@@ -19,7 +19,8 @@ use super::pages::spread_need;
 use super::source::Source;
 use super::turn::Direction;
 use super::unsaved::NoteStore;
-use crate::open_stores::{OpenStore, OpenStores};
+use crate::book::BookField;
+use crate::open_stores::{ChangeOfBooks, OpenStore, OpenStores};
 use crate::store_order::{StoreOrder, StoreTurn};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,9 +120,19 @@ pub struct LastPlace {
 }
 
 impl LastPlace {
+    pub fn begin(self, stores: &OpenStores) {
+        let place = change_of_place(&self.place.library, self.place.book);
+        stores.begin_change(place, move |backend| self.store(backend));
+    }
+
     pub fn store(&self, backend: &dyn Backend) -> ApiResult<()> {
         self.turn.store(|| save_position(backend, &self.place))
     }
+}
+
+/// The library stores a progress with each place.
+fn change_of_place(library: &LibraryId, book: BookId) -> ChangeOfBooks {
+    ChangeOfBooks::new(library, [book], BookField::Progress)
 }
 
 /// A book that closed. Its store is in the list of the open stores.
@@ -140,9 +151,16 @@ pub struct BookClose {
 
 impl BookClose {
     pub fn begin(self, stores: &OpenStores) -> ClosingBook {
+        let note = self.note.clone();
+        let library = self.close.source.library();
+        let place = library.map(|library| change_of_place(library, self.close.book));
+        let work = move |backend: &dyn Backend| finish_close(backend, &self);
         ClosingBook {
-            note: self.note.clone(),
-            store: stores.begin(move |backend| finish_close(backend, &self)),
+            note,
+            store: match place {
+                Some(place) => stores.begin_change(place, work),
+                None => stores.begin(work),
+            },
         }
     }
 

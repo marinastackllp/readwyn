@@ -56,7 +56,7 @@ impl LibraryWindow {
         unsaved.store_at_end(self.backend.as_ref(), &waiting);
         let stores = crate::shared::open_stores(cx);
         if let Some(place) = self.place_at_end(cx) {
-            stores.begin(move |backend| place.store(backend));
+            place.begin(&stores);
         }
         background::end_stores(&stores, &self.backend, quit::STORES_WAIT);
         self.run_held_now();

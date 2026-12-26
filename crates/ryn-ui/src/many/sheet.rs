@@ -594,11 +594,11 @@ impl LibraryWindow {
         };
         let count = target.books.len();
         self.desk.menu = None;
-        let library = target.library.clone();
         let stores = crate::shared::open_stores(cx);
-        let store = stores.begin_change_of_books(&library, move |backend| {
-            ryn_view::many::actions::set_selection_status(backend, &target, status)
-        });
+        let store = stores.begin_change(
+            target.change_of(ryn_view::book::BookField::Status),
+            move |backend| ryn_view::many::actions::set_selection_status(backend, &target, status),
+        );
         self.call(
             None,
             cx,
@@ -647,11 +647,13 @@ impl LibraryWindow {
         let Some(target) = self.state.selection_target() else {
             return;
         };
-        let library = target.library.clone();
         let stores = crate::shared::open_stores(cx);
-        let store = stores.begin_change_of_books(&library, move |backend| {
-            ryn_view::many::actions::set_selection_shelf(backend, &target, &shelf, on)
-        });
+        let store = stores.begin_change(
+            target.change_of(ryn_view::book::BookField::Shelf(shelf.clone())),
+            move |backend| {
+                ryn_view::many::actions::set_selection_shelf(backend, &target, &shelf, on)
+            },
+        );
         self.call(
             None,
             cx,

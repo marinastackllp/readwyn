@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use ryn_api::{ApiResult, BookId, LibraryId, PartialBackend, ReadingStatus};
 use ryn_view::book::actions::send_field_change;
-use ryn_view::book::{BookChange, FieldChangeApplied};
+use ryn_view::book::{BookChange, BookField, FieldChangeApplied};
 use ryn_view::many::actions::set_selection_status;
 use ryn_view::many::state::SelectionTarget;
 use ryn_view::open_stores::{OpenStore, OpenStores};
@@ -77,6 +77,18 @@ struct SlowStatus {
 }
 
 impl PartialBackend for SlowStatus {
+    fn set_rating(&self, _: &LibraryId, book: BookId, _: Option<u8>) -> ApiResult<()> {
+        let mut stored = self.stored.lock().unwrap();
+        stored.push(format!("rating of {}", book.0));
+        Ok(())
+    }
+
+    fn record_progress(&self, _: &LibraryId, book: BookId, _: f32) -> ApiResult<()> {
+        let mut stored = self.stored.lock().unwrap();
+        stored.push(format!("progress of {}", book.0));
+        Ok(())
+    }
+
     fn set_status(&self, _: &LibraryId, _: BookId, status: Option<ReadingStatus>) -> ApiResult<()> {
         if status == Some(ReadingStatus::CurrentlyReading) {
             self.runs.send(()).unwrap();
@@ -104,7 +116,7 @@ fn many(stores: &OpenStores, library: &str) -> OpenStore<ApiResult<()>> {
         library: LibraryId(library.into()),
         books: vec![BookId(7), BookId(8)],
     };
-    stores.begin_change_of_books(&target.library.clone(), move |backend| {
+    stores.begin_change(target.change_of(BookField::Status), move |backend| {
         set_selection_status(backend, &target, Some(ReadingStatus::Read))
     })
 }
@@ -192,4 +204,49 @@ fn a_change_does_not_wait_for_the_books_of_another_library() {
     many(&stores, "second").store(&library).unwrap();
     let stored = library.stored.lock().unwrap().clone();
     assert_eq!(stored, ["many of second Some(Read)"]);
+}
+
+/// The store of a status can also store a progress.
+#[test]
+fn a_change_waits_only_for_an_older_change_of_the_same_value_of_the_same_book() {
+    let ((runs, running), (go, wait)) = (channel(), channel());
+    let library = SlowStatus {
+        runs,
+        go: Mutex::new(wait),
+        stored: Mutex::default(),
+    };
+    let stores = OpenStores::default();
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("lib".into()));
+    let mut change = |book, change| {
+        state.book.selected = Some(BookId(book));
+        let request = state.begin_field_change(&stores, change);
+        request.expect("each change is of another field or book")
+    };
+    let status = change(7, BookChange::Status(Some(ReadingStatus::CurrentlyReading)));
+    let waits = change(7, BookChange::Progress(40.0));
+    let others = [
+        change(7, BookChange::Rating(Some(3))),
+        change(8, BookChange::Rating(Some(3))),
+        change(8, BookChange::Progress(40.0)),
+    ];
+    thread::scope(|scope| {
+        scope.spawn(|| send_field_change(&library, &status).unwrap());
+        running.recv_timeout(Duration::from_secs(30)).unwrap();
+        scope.spawn(|| send_field_change(&library, &waits).unwrap());
+        for other in &others {
+            send_field_change(&library, other).unwrap();
+        }
+        go.send(()).unwrap();
+    });
+    assert_eq!(
+        *library.stored.lock().unwrap(),
+        [
+            "rating of 7",
+            "rating of 8",
+            "progress of 8",
+            "one Some(CurrentlyReading)",
+            "progress of 7"
+        ]
+    );
 }

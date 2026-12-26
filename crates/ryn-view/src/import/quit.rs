@@ -15,8 +15,7 @@ pub const JOBS_WAIT: Duration = Duration::from_secs(1);
 
 pub const TEXTS_WAIT: Duration = Duration::from_secs(1);
 
-/// The end of the app goes on after it, so that a library that does not answer cannot hold the app.
-/// The client gives up a computer that is away sooner, and then queues the change on this one.
+/// The end of the app goes on if none of the stores with a limit ends in this time.
 pub const STORES_WAIT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
