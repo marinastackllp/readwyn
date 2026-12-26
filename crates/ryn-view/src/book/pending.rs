@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::sync::Arc;
 
+use parking_lot::Mutex;
 use ryn_api::{ApiResult, BookDetail, BookId, BookRow, LibraryId, ReadingStatus};
 use ryn_text::text;
 
@@ -134,11 +136,34 @@ impl FieldValue {
     }
 }
 
+/// The clones of a request share it. It is true after the send began.
+#[derive(Debug, Clone, Default)]
+struct Sent(Arc<Mutex<bool>>);
+
+impl PartialEq for Sent {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldChangeRequest {
     pub target: BookTarget,
     pub change: BookChange,
     pub reread: Option<String>,
+    sent: Sent,
+}
+
+impl FieldChangeRequest {
+    /// The background call and the end of the app both send the request. The second one waits for
+    /// the first one, and sends nothing.
+    pub(super) fn send_once(&self, send: impl FnOnce() -> ApiResult<()>) -> ApiResult<()> {
+        let mut sent = self.sent.0.lock();
+        if std::mem::replace(&mut *sent, true) {
+            return Ok(());
+        }
+        send()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -152,6 +177,8 @@ pub enum FieldChangeApplied {
 
 #[derive(Debug, Clone)]
 struct Unconfirmed {
+    /// The change whose reply did not come yet.
+    open: FieldChangeRequest,
     /// Two calls at once have no order, so a change waits for the reply of the one before it.
     waiting: Option<FieldChangeRequest>,
     shown: FieldValue,
@@ -207,9 +234,13 @@ impl UnconfirmedFields {
 
 impl BookState {
     /// Only for the end of the window or of the app, where no reply can come.
-    pub fn take_waiting_changes(&mut self) -> Vec<FieldChangeRequest> {
-        let fields = self.unconfirmed.fields.values_mut();
-        fields.filter_map(|field| field.waiting.take()).collect()
+    pub(super) fn take_changes_at_end(&mut self) -> Vec<FieldChangeRequest> {
+        let fields = std::mem::take(&mut self.unconfirmed.fields);
+        let changes = fields.into_values();
+        changes
+            .flat_map(|field| [Some(field.open), field.waiting])
+            .flatten()
+            .collect()
     }
 }
 
@@ -234,6 +265,7 @@ impl ViewState {
             target,
             change,
             reread,
+            sent: Sent::default(),
         };
         match self.book.unconfirmed.fields.entry(key) {
             Entry::Occupied(mut entry) => {
@@ -245,6 +277,7 @@ impl ViewState {
             Entry::Vacant(entry) => {
                 let (confirmed, title) = before.unzip();
                 entry.insert(Unconfirmed {
+                    open: request.clone(),
                     waiting: None,
                     shown,
                     confirmed: confirmed.flatten(),
@@ -275,6 +308,7 @@ impl ViewState {
             if result.is_ok() {
                 entry.get_mut().confirmed = Some(request.change.value());
             }
+            entry.get_mut().open = next.clone();
             return FieldChangeApplied::Next(next);
         }
         let ((library, book, field), unconfirmed) = entry.remove_entry();
