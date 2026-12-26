@@ -1,12 +1,11 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::sync::Arc;
 
-use parking_lot::Mutex;
 use ryn_api::{ApiResult, BookDetail, BookId, BookRow, LibraryId, ReadingStatus};
 use ryn_text::text;
 
-use super::state::{BookState, BookTarget};
+use super::state::BookTarget;
+use crate::open_stores::{ChangeOfBooks, OpenStore, OpenStores};
 use crate::state::ViewState;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -16,6 +15,17 @@ pub enum BookField {
     Progress,
     Shelf(String),
     Spoilers,
+}
+
+impl BookField {
+    pub fn changed_by_status(status: Option<ReadingStatus>) -> Vec<BookField> {
+        match status {
+            Some(ReadingStatus::CurrentlyReading | ReadingStatus::Read) => {
+                vec![BookField::Status, BookField::Rating, BookField::Progress]
+            }
+            _ => vec![BookField::Status, BookField::Rating],
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +50,17 @@ impl BookChange {
             BookChange::Progress(_) => BookField::Progress,
             BookChange::Shelf { name, .. } => BookField::Shelf(name.clone()),
             BookChange::Spoilers(_) => BookField::Spoilers,
+        }
+    }
+
+    fn changed_fields(&self) -> Vec<BookField> {
+        match self {
+            BookChange::Status(status) => BookField::changed_by_status(*status),
+            BookChange::Rating(Some(_)) => {
+                vec![BookField::Rating, BookField::Status, BookField::Progress]
+            }
+            BookChange::Rating(None) => vec![BookField::Rating, BookField::Status],
+            other => vec![other.field()],
         }
     }
 
@@ -136,34 +157,12 @@ impl FieldValue {
     }
 }
 
-/// The clones of a request share it. It is true after the send began.
-#[derive(Debug, Clone, Default)]
-struct Sent(Arc<Mutex<bool>>);
-
-impl PartialEq for Sent {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldChangeRequest {
     pub target: BookTarget,
     pub change: BookChange,
     pub reread: Option<String>,
-    sent: Sent,
-}
-
-impl FieldChangeRequest {
-    /// The background call and the end of the app both send the request. The second one waits for
-    /// the first one, and sends nothing.
-    pub(super) fn send_once(&self, send: impl FnOnce() -> ApiResult<()>) -> ApiResult<()> {
-        let mut sent = self.sent.0.lock();
-        if std::mem::replace(&mut *sent, true) {
-            return Ok(());
-        }
-        send()
-    }
+    pub(super) store: OpenStore<ApiResult<()>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -177,9 +176,6 @@ pub enum FieldChangeApplied {
 
 #[derive(Debug, Clone)]
 struct Unconfirmed {
-    /// The change whose reply did not come yet.
-    open: FieldChangeRequest,
-    /// Two calls at once have no order, so a change waits for the reply of the one before it.
     waiting: Option<FieldChangeRequest>,
     shown: FieldValue,
     confirmed: Option<FieldValue>,
@@ -232,21 +228,13 @@ impl UnconfirmedFields {
     }
 }
 
-impl BookState {
-    /// Only for the end of the window or of the app, where no reply can come.
-    pub(super) fn take_changes_at_end(&mut self) -> Vec<FieldChangeRequest> {
-        let fields = std::mem::take(&mut self.unconfirmed.fields);
-        let changes = fields.into_values();
-        changes
-            .flat_map(|field| [Some(field.open), field.waiting])
-            .flatten()
-            .collect()
-    }
-}
-
 impl ViewState {
     /// `None`: no book is selected, or the change waits for the reply of the one before it.
-    pub fn begin_field_change(&mut self, change: BookChange) -> Option<FieldChangeRequest> {
+    pub fn begin_field_change(
+        &mut self,
+        stores: &OpenStores,
+        change: BookChange,
+    ) -> Option<FieldChangeRequest> {
         let target = self.book_target()?;
         let field = change.field();
         let shown = change.value();
@@ -260,24 +248,30 @@ impl ViewState {
             .shown_row(target.book)
             .map(|row| (FieldValue::of(row, detail, &field), row.title.clone()));
         self.show_field(target.book, &field, &shown);
+        let changes = ChangeOfBooks::new(&target.library, [target.book], change.changed_fields());
         let key = (target.library.clone(), target.book, field);
+        let (book, value) = (target.clone(), change.clone());
+        let store = stores.begin_change_without_limit(changes, move |backend| {
+            super::actions::store_field_change(backend, &book, &value)
+        });
         let request = FieldChangeRequest {
             target,
             change,
             reread,
-            sent: Sent::default(),
+            store,
         };
         match self.book.unconfirmed.fields.entry(key) {
             Entry::Occupied(mut entry) => {
                 let unconfirmed = entry.get_mut();
                 unconfirmed.shown = shown;
-                unconfirmed.waiting = Some(request);
+                if let Some(older) = unconfirmed.waiting.replace(request) {
+                    older.store.drop_if_not_begun();
+                }
                 None
             }
             Entry::Vacant(entry) => {
                 let (confirmed, title) = before.unzip();
                 entry.insert(Unconfirmed {
-                    open: request.clone(),
                     waiting: None,
                     shown,
                     confirmed: confirmed.flatten(),
@@ -308,7 +302,6 @@ impl ViewState {
             if result.is_ok() {
                 entry.get_mut().confirmed = Some(request.change.value());
             }
-            entry.get_mut().open = next.clone();
             return FieldChangeApplied::Next(next);
         }
         let ((library, book, field), unconfirmed) = entry.remove_entry();

@@ -588,16 +588,18 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    fn set_selection_status(&mut self, status: Option<ReadingStatus>, cx: &mut Context<Self>) {
+    pub fn set_selection_status(&mut self, status: Option<ReadingStatus>, cx: &mut Context<Self>) {
         let Some(target) = self.state.selection_target() else {
             return;
         };
         let count = target.books.len();
         self.desk.menu = None;
+        let stores = crate::shared::open_stores(cx);
+        let store = ryn_view::many::actions::begin_selection_status(&stores, target, status);
         self.call(
             None,
             cx,
-            move |backend| ryn_view::many::actions::set_selection_status(backend, &target, status),
+            move |backend| store.store(backend),
             move |view, (), cx| {
                 view.say_selection(ryn_view::many::status_set(count, status), cx);
                 view.refresh_then(cx, move |view, cx| {
@@ -632,7 +634,7 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    pub(crate) fn set_selection_shelf(
+    pub fn set_selection_shelf(
         &mut self,
         shelf: String,
         on: bool,
@@ -642,12 +644,12 @@ impl LibraryWindow {
         let Some(target) = self.state.selection_target() else {
             return;
         };
+        let stores = crate::shared::open_stores(cx);
+        let store = ryn_view::many::actions::begin_selection_shelf(&stores, target, shelf, on);
         self.call(
             None,
             cx,
-            move |backend| {
-                ryn_view::many::actions::set_selection_shelf(backend, &target, &shelf, on)
-            },
+            move |backend| store.store(backend),
             move |view, (), cx| {
                 if let Some(said) = said {
                     view.say_selection(said, cx);

@@ -138,6 +138,19 @@ fn the_close_stores_the_place_whose_store_failed() {
 }
 
 #[test]
+fn the_end_of_the_app_takes_the_last_place_one_time() {
+    let mut state = state(5);
+    state.page = 2;
+    assert!(state.begin_save_position().is_some());
+    let last = state.place_at_end().expect("the store has no reply");
+    assert_eq!(last.place.position, place(2));
+    assert!(state.place_at_end().is_none(), "the second end of a quit");
+    state.page = 3;
+    state.private = true;
+    assert!(state.place_at_end().is_none(), "private reading");
+}
+
+#[test]
 fn private_reading_and_a_file_save_no_place() {
     let mut state = state(5);
     state.page = 2;

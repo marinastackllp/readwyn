@@ -72,7 +72,7 @@ pub fn type_note(
     update_reader(view, vcx, |r, _, cx| r.set_note_text(text, cx));
 }
 
-fn end(quit: bool, view: Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn end(quit: bool, view: Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     drop(view);
     if quit {
         // A clone: the quit frees `vcx`.

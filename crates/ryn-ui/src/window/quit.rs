@@ -1,6 +1,7 @@
 use ryn_api::WaitingNote;
 use ryn_text::text;
 use ryn_view::import::{QuitStep, quit};
+use ryn_view::reader::place::LastPlace;
 use ryn_view::reader::unsaved::{Checked, TypedTexts, store_reviews};
 
 use crate::window::prelude::*;
@@ -51,9 +52,22 @@ impl LibraryWindow {
         let unsaved = crate::shared::unsaved_notes(cx);
         let waiting = unsaved.stop_at_end(self.backend.as_ref());
         store_reviews(self.backend.as_ref(), reviews);
-        self.store_field_changes_at_end();
         unsaved.store_at_end(self.backend.as_ref(), &waiting);
+        let stores = crate::shared::open_stores(cx);
+        if let Some(place) = self.place_at_end(cx) {
+            place.begin(&stores);
+        }
+        background::end_stores(&stores, &self.backend, quit::STORES_WAIT);
         self.run_held_now();
+    }
+
+    fn place_at_end(&self, cx: &mut App) -> Option<LastPlace> {
+        let book = self.reader.as_ref();
+        let place = book.and_then(|book| book.update(cx, |book, _| book.model.place_at_end()));
+        place.or_else(|| {
+            let comic = self.comic.as_ref()?;
+            comic.update(cx, |comic, _| comic.state.place_at_end())
+        })
     }
 
     pub fn request_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {

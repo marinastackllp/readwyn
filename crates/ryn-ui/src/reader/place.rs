@@ -7,8 +7,9 @@ use super::*;
 pub(crate) fn pending_close(
     backend: &Arc<dyn Backend>,
     close: BookClose,
-    cx: &App,
+    cx: &mut App,
 ) -> PendingClose {
+    let close = close.begin(&crate::shared::open_stores(cx));
     let pending = Arc::new(parking_lot::Mutex::new(Some(close)));
     let (left, backend) = (pending.clone(), backend.clone());
     cx.spawn(async move |cx| {
@@ -17,9 +18,7 @@ pub(crate) fn pending_close(
             let note = close.note.clone();
             let place = cx
                 .background_executor()
-                .spawn(
-                    async move { ryn_view::reader::place::finish_close(backend.as_ref(), &close) },
-                )
+                .spawn(async move { close.store.store(backend.as_ref()) })
                 .await;
             if let Err(error) = place {
                 let change = Change::PlaceNotStored(error.message);

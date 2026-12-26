@@ -271,7 +271,7 @@ struct Press {
     held: bool,
 }
 
-pub type PendingClose = Arc<parking_lot::Mutex<Option<ryn_view::reader::place::BookClose>>>;
+pub type PendingClose = Arc<parking_lot::Mutex<Option<ryn_view::reader::place::ClosingBook>>>;
 
 pub enum ReaderEvent {
     AddFile(LibraryId),

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use gpui::{App, AppContext, Entity, EventEmitter, Global};
 use ryn_api::{Appearance, Backend, Connection, DeviceInfo, LibraryId, ReaderSettings};
+use ryn_view::open_stores::OpenStores;
 use ryn_view::reader::source::{DeletedHighlight, UndoHighlight};
 use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
 use ryn_view::settings::actions::AppearanceStore;
@@ -79,6 +80,15 @@ pub fn unsaved_notes(cx: &mut App) -> UnsavedNotes {
     let notes = UnsavedNotes::default();
     cx.set_global(TypedNotes(notes.clone()));
     notes
+}
+
+#[derive(Default)]
+struct AppStores(OpenStores);
+
+impl Global for AppStores {}
+
+pub fn open_stores(cx: &mut App) -> OpenStores {
+    cx.default_global::<AppStores>().0.clone()
 }
 
 pub(crate) fn publish_note_failure(note: &NoteStore, cx: &mut App) {

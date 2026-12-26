@@ -91,7 +91,7 @@ fn check_stored<T: PartialEq + Debug>(change: BookChange, read: fn(&BookRow) -> 
     let mut state = shows_middlemarch();
     let field = change.field();
     let request = state
-        .begin_field_change(change)
+        .begin_field_change(&OpenStores::default(), change)
         .expect("a book is selected");
     assert_eq!(read(detail_row(&state)), after);
     assert_eq!(read(listed_row(&state, BookId(1))), after);
@@ -116,7 +116,7 @@ fn check_refused<T: PartialEq + Debug>(
     let mut state = shows_middlemarch();
     let field = change.field();
     let request = state
-        .begin_field_change(change)
+        .begin_field_change(&OpenStores::default(), change)
         .expect("a book is selected");
     assert_eq!(read(detail_row(&state)), after);
     assert_eq!(read(listed_row(&state, BookId(1))), after);
@@ -191,10 +191,13 @@ fn a_shelf_change_shows_at_once_and_stays_once_stored() {
         detail.row.shelves = vec!["Victorian".into(), "Classics".into()];
     }
     let request = state
-        .begin_field_change(BookChange::Shelf {
-            name: "Victorian".into(),
-            on: false,
-        })
+        .begin_field_change(
+            &OpenStores::default(),
+            BookChange::Shelf {
+                name: "Victorian".into(),
+                on: false,
+            },
+        )
         .expect("a book is selected");
     assert_eq!(detail_row(&state).shelves, vec!["Classics".to_owned()]);
     assert!(state.is_pending(BookId(1), &BookField::Shelf("Victorian".into())));
@@ -229,10 +232,13 @@ fn a_refused_shelf_change_shows_the_shelves_from_before_and_the_toast_names_the_
         detail.row.shelves = vec!["Victorian".into()];
     }
     let request = state
-        .begin_field_change(BookChange::Shelf {
-            name: "Victorian".into(),
-            on: false,
-        })
+        .begin_field_change(
+            &OpenStores::default(),
+            BookChange::Shelf {
+                name: "Victorian".into(),
+                on: false,
+            },
+        )
         .expect("a book is selected");
     assert!(detail_row(&state).shelves.is_empty());
     assert!(listed_row(&state, BookId(1)).shelves.is_empty());
@@ -282,14 +288,17 @@ fn next(applied: FieldChangeApplied) -> FieldChangeRequest {
 fn a_change_of_the_same_field_waits_for_the_reply_and_only_the_last_one_goes() {
     let mut state = shows_middlemarch();
     let first = state
-        .begin_field_change(BookChange::Rating(Some(3)))
+        .begin_field_change(&OpenStores::default(), BookChange::Rating(Some(3)))
         .expect("a book is selected");
     for rating in [Some(5), Some(4)] {
-        assert_eq!(state.begin_field_change(BookChange::Rating(rating)), None);
+        assert_eq!(
+            state.begin_field_change(&OpenStores::default(), BookChange::Rating(rating)),
+            None
+        );
     }
     assert!(
         state
-            .begin_field_change(BookChange::Progress(40.0))
+            .begin_field_change(&OpenStores::default(), BookChange::Progress(40.0))
             .is_some(),
         "another field does not wait"
     );
@@ -311,9 +320,9 @@ fn a_change_of_the_same_field_waits_for_the_reply_and_only_the_last_one_goes() {
 fn a_refusal_shows_the_last_value_that_the_library_stored() {
     let mut state = shows_middlemarch();
     let first = state
-        .begin_field_change(BookChange::Rating(Some(3)))
+        .begin_field_change(&OpenStores::default(), BookChange::Rating(Some(3)))
         .expect("a book is selected");
-    state.begin_field_change(BookChange::Rating(Some(4)));
+    state.begin_field_change(&OpenStores::default(), BookChange::Rating(Some(4)));
     let second = next(reply(&mut state, &Stores, &first));
     assert_eq!(detail_row(&state).rating, Some(4));
     assert_eq!(
@@ -328,7 +337,7 @@ fn a_refusal_shows_the_last_value_that_the_library_stored() {
 fn a_reload_during_a_pending_change_keeps_the_new_value() {
     let mut state = shows_middlemarch();
     let request = state
-        .begin_field_change(BookChange::Rating(Some(3)))
+        .begin_field_change(&OpenStores::default(), BookChange::Rating(Some(3)))
         .expect("a book is selected");
     let asked = state.detail_request(BookId(1)).expect("a library is open");
     state.apply_book_detail(&asked, Some(middlemarch()));
@@ -351,13 +360,13 @@ fn a_refused_spoiler_flag_goes_back_to_the_last_flag_that_the_library_stored() {
     let flag = |state: &ViewState| state.book.detail.as_ref().map(|d| d.review_spoilers);
     let mut state = shows_middlemarch();
     let on = state
-        .begin_field_change(BookChange::Spoilers(true))
+        .begin_field_change(&OpenStores::default(), BookChange::Spoilers(true))
         .expect("a book is selected");
     assert_eq!(flag(&state), Some(true));
     let asked = state.detail_request(BookId(1)).expect("a library is open");
     state.apply_book_detail(&asked, Some(middlemarch()));
     assert_eq!(flag(&state), Some(true), "an older load changes nothing");
-    state.begin_field_change(BookChange::Spoilers(false));
+    state.begin_field_change(&OpenStores::default(), BookChange::Spoilers(false));
     assert_eq!(flag(&state), Some(false));
     let off = next(reply(&mut state, &Stores, &on));
     assert_eq!(flag(&state), Some(false));
@@ -384,7 +393,10 @@ fn a_change_shows_in_the_row_of_a_book_in_a_series_group() {
     }));
     state.library.rows = vec![group];
     let request = state
-        .begin_field_change(BookChange::Status(Some(ReadingStatus::Read)))
+        .begin_field_change(
+            &OpenStores::default(),
+            BookChange::Status(Some(ReadingStatus::Read)),
+        )
         .expect("a book is selected");
     assert_eq!(
         listed_row(&state, BookId(1)).status,
@@ -405,7 +417,7 @@ fn a_change_shows_in_the_row_of_a_book_in_a_series_group() {
 fn a_switch_of_the_library_makes_the_replies_of_its_changes_stale() {
     let mut state = shows_middlemarch();
     let request = state
-        .begin_field_change(BookChange::Rating(Some(3)))
+        .begin_field_change(&OpenStores::default(), BookChange::Rating(Some(3)))
         .expect("a book is selected");
     state.select_library(LibraryId("b".into()));
     state.book.selected = Some(BookId(1));
@@ -426,7 +438,10 @@ fn a_switch_of_the_library_makes_the_replies_of_its_changes_stale() {
 fn no_change_begins_without_a_selected_book() {
     let mut state = shows_middlemarch();
     state.book.selected = None;
-    assert_eq!(state.begin_field_change(BookChange::Rating(Some(3))), None);
+    assert_eq!(
+        state.begin_field_change(&OpenStores::default(), BookChange::Rating(Some(3))),
+        None
+    );
     assert_eq!(detail_row(&state).rating, Some(8));
 }
 
@@ -478,7 +493,7 @@ fn each_change_goes_to_its_call_of_the_backend() {
         BookChange::Spoilers(true),
     ] {
         let request = state
-            .begin_field_change(change)
+            .begin_field_change(&OpenStores::default(), change)
             .expect("a book is selected");
         reply(&mut state, &records, &request);
     }
@@ -498,6 +513,7 @@ fn each_change_goes_to_its_call_of_the_backend() {
 fn the_end_sends_each_open_change_one_time() {
     for is_sent in [false, true] {
         let records = Records::default();
+        let stores = OpenStores::default();
         let mut state = shows_middlemarch();
         let mut late = Vec::new();
         for change in [
@@ -507,7 +523,7 @@ fn the_end_sends_each_open_change_one_time() {
             BookChange::Spoilers(true),
         ] {
             let request = state
-                .begin_field_change(change)
+                .begin_field_change(&stores, change)
                 .expect("a book is selected");
             if is_sent {
                 super::super::actions::send_field_change(&records, &request).unwrap();
@@ -516,22 +532,41 @@ fn the_end_sends_each_open_change_one_time() {
         }
         // The app ends its window two times.
         for _ in 0..2 {
-            super::super::actions::store_field_changes_at_end(&records, &mut state.book);
+            stores.take_at_end().run(&records);
         }
+        let sent = || {
+            let mut calls = records.0.lock().unwrap().clone();
+            calls.sort();
+            calls
+        };
+        let each = [
+            "progress 1 40",
+            "rating 1 Some(3)",
+            "spoilers 1 true",
+            "status 1 None",
+        ];
+        assert_eq!(sent(), each, "at the end, sent before it: {is_sent}");
         for request in &late {
             super::super::actions::send_field_change(&records, request).unwrap();
         }
-        let mut calls = records.0.lock().unwrap().clone();
-        calls.sort();
-        assert_eq!(
-            calls,
-            [
-                "progress 1 40",
-                "rating 1 Some(3)",
-                "spoilers 1 true",
-                "status 1 None"
-            ],
-            "sent before the end: {is_sent}"
-        );
+        assert_eq!(sent(), each, "after the end, sent before it: {is_sent}");
     }
+}
+
+#[test]
+fn the_end_sends_the_second_change_whose_call_began_after_the_reply_of_the_first() {
+    let records = Records::default();
+    let stores = OpenStores::default();
+    let mut state = shows_middlemarch();
+    let first = state
+        .begin_field_change(&stores, BookChange::Rating(Some(3)))
+        .expect("a book is selected");
+    let second = state.begin_field_change(&stores, BookChange::Rating(Some(4)));
+    assert_eq!(second, None, "it waits for the first");
+    let reply = super::super::actions::send_field_change(&records, &first);
+    let applied = state.apply_field_change(&first, reply);
+    assert!(matches!(applied, FieldChangeApplied::Next(_)));
+    stores.take_at_end().run(&records);
+    let calls = records.0.lock().unwrap();
+    assert_eq!(*calls, ["rating 1 Some(3)", "rating 1 Some(4)"]);
 }
