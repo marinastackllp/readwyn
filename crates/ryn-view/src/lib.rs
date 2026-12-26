@@ -20,6 +20,7 @@ pub mod listen;
 pub mod many;
 pub mod notebook;
 pub mod omnibus;
+pub mod open_stores;
 pub mod opened;
 pub mod reader;
 pub mod series;

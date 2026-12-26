@@ -518,20 +518,38 @@ fn the_end_sends_each_open_change_one_time() {
         for _ in 0..2 {
             super::super::actions::store_field_changes_at_end(&records, &mut state.book);
         }
+        let sent = || {
+            let mut calls = records.0.lock().unwrap().clone();
+            calls.sort();
+            calls
+        };
+        let each = [
+            "progress 1 40",
+            "rating 1 Some(3)",
+            "spoilers 1 true",
+            "status 1 None",
+        ];
+        assert_eq!(sent(), each, "at the end, sent before it: {is_sent}");
         for request in &late {
             super::super::actions::send_field_change(&records, request).unwrap();
         }
-        let mut calls = records.0.lock().unwrap().clone();
-        calls.sort();
-        assert_eq!(
-            calls,
-            [
-                "progress 1 40",
-                "rating 1 Some(3)",
-                "spoilers 1 true",
-                "status 1 None"
-            ],
-            "sent before the end: {is_sent}"
-        );
+        assert_eq!(sent(), each, "after the end, sent before it: {is_sent}");
     }
+}
+
+#[test]
+fn the_end_sends_the_second_change_whose_call_began_after_the_reply_of_the_first() {
+    let records = Records::default();
+    let mut state = shows_middlemarch();
+    let first = state
+        .begin_field_change(BookChange::Rating(Some(3)))
+        .expect("a book is selected");
+    let second = state.begin_field_change(BookChange::Rating(Some(4)));
+    assert_eq!(second, None, "it waits for the first");
+    let reply = super::super::actions::send_field_change(&records, &first);
+    let applied = state.apply_field_change(&first, reply);
+    assert!(matches!(applied, FieldChangeApplied::Next(_)));
+    super::super::actions::store_field_changes_at_end(&records, &mut state.book);
+    let calls = records.0.lock().unwrap();
+    assert_eq!(*calls, ["rating 1 Some(3)", "rating 1 Some(4)"]);
 }

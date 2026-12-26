@@ -19,7 +19,8 @@ use super::pages::spread_need;
 use super::source::Source;
 use super::turn::Direction;
 use super::unsaved::NoteStore;
-use crate::store_order::StoreTurn;
+use crate::open_stores::{OpenStore, OpenStores};
+use crate::store_order::{StoreOrder, StoreTurn};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LinkAction {
@@ -98,6 +99,37 @@ pub struct CloseRequest {
     pub position: Option<ReadingPosition>,
 }
 
+impl CloseRequest {
+    pub(crate) fn last_place(self, order: &StoreOrder) -> Option<LastPlace> {
+        let place = PositionRequest {
+            library: self.source.library()?.clone(),
+            book: self.book,
+            position: self.position?,
+        };
+        let turn = order.next();
+        Some(LastPlace { place, turn })
+    }
+}
+
+/// The place of a book that is open at the end of the app.
+#[derive(Debug, Clone)]
+pub struct LastPlace {
+    pub(crate) place: PositionRequest,
+    turn: StoreTurn,
+}
+
+impl LastPlace {
+    pub fn store(&self, backend: &dyn Backend) -> ApiResult<()> {
+        self.turn.store(|| save_position(backend, &self.place))
+    }
+}
+
+/// A book that closed. Its store is in the list of the open stores.
+pub struct ClosingBook {
+    pub note: Option<NoteStore>,
+    pub store: OpenStore<ApiResult<()>>,
+}
+
 #[derive(Debug, Clone)]
 pub struct BookClose {
     pub note: Option<NoteStore>,
@@ -107,6 +139,13 @@ pub struct BookClose {
 }
 
 impl BookClose {
+    pub fn begin(self, stores: &OpenStores) -> ClosingBook {
+        ClosingBook {
+            note: self.note.clone(),
+            store: stores.begin(move |backend| finish_close(backend, &self)),
+        }
+    }
+
     pub fn without_place(self) -> BookClose {
         BookClose {
             save: None,
@@ -698,6 +737,11 @@ impl ReaderModel {
             spent: self.doc.spent_file,
             position,
         }
+    }
+
+    pub fn place_at_end(&mut self) -> Option<LastPlace> {
+        self.finish_turn();
+        self.close_request().last_place(&self.place.order)
     }
 
     pub fn begin_close(&mut self, typed: &str) -> BookClose {

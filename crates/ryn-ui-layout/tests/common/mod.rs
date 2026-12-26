@@ -294,6 +294,7 @@ pub struct Fake {
     pub waiting_notes_come_first: Arc<Mutex<bool>>,
     pub bookmarks_and_words_fail: Arc<Mutex<bool>>,
     pub places_fail: Arc<Mutex<bool>>,
+    pub stored_for_many: Shared<String>,
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
     pub page_calls: Arc<Mutex<HashMap<u32, u32>>>,
     pub stats: Option<ReadingStats>,
@@ -481,6 +482,7 @@ impl Fake {
             waiting_notes_come_first: Arc::default(),
             bookmarks_and_words_fail: Arc::default(),
             places_fail: Arc::default(),
+            stored_for_many: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
             stats_fail: Arc::new(Mutex::new(false)),
@@ -1112,6 +1114,27 @@ impl ryn_api::PartialBackend for Fake {
         self.saves()
     }
     fn set_rating(&self, _: &LibraryId, _: BookId, _: Option<u8>) -> ApiResult<()> {
+        Ok(())
+    }
+    fn set_books_status(
+        &self,
+        _: &LibraryId,
+        books: &[BookId],
+        status: Option<ReadingStatus>,
+    ) -> ApiResult<()> {
+        let mut stored = self.stored_for_many.lock().unwrap();
+        stored.push(format!("{} books: {status:?}", books.len()));
+        Ok(())
+    }
+    fn set_books_shelf(
+        &self,
+        _: &LibraryId,
+        books: &[BookId],
+        shelf: &str,
+        on: bool,
+    ) -> ApiResult<()> {
+        let mut stored = self.stored_for_many.lock().unwrap();
+        stored.push(format!("{} books: {shelf} {on}", books.len()));
         Ok(())
     }
     fn set_review(&self, _: &LibraryId, book: BookId, review: Option<String>) -> ApiResult<()> {
