@@ -142,7 +142,7 @@ fn the_second_end_of_a_quit_keeps_a_text_on_the_disk_whose_write_was_slow() {
     let shared = || (unsaved.clone(), disk.clone());
 
     let (_, backend) = shared();
-    let stored = start(move || store.run(&*backend).unwrap());
+    let stored = start(move || store.run(&*backend).map(drop).unwrap());
     signal(&running);
     let (notes, backend) = shared();
     let ended = start(move || drop(notes.stop_at_end(&*backend)));
