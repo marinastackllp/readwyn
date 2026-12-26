@@ -222,27 +222,35 @@ impl dyn ReadingHost + '_ {
         book: BookId,
         copy: &Annotation,
     ) -> ApiResult<()> {
-        let (data_dir, version) = self.with_store(library, |store| {
-            Ok((store.data_dir().to_owned(), store.version()))
-        })?;
-        // Outside the lock of the library: the read takes about 7 ms for 1 MB of the log.
-        let early = highlight_versions(&data_dir, &copy.id);
-        self.with_store(library, |store| {
-            put_back(store, book, copy, |store, book| {
-                let read = match early {
-                    Ok(versions) if store.version() == version => versions,
-                    _ => highlight_versions(store.data_dir(), &copy.id).map_err(store_error)?,
-                };
-                let mut versions = Vec::new();
-                for version in read {
-                    let of = version.book().unwrap_or(book);
-                    if store.cache().end_of_merges(of).map_err(store_error)? == book {
-                        versions.push(version);
-                    }
+        loop {
+            let (data_dir, removed) = self.with_store(library, |store| {
+                Ok((
+                    store.data_dir().to_owned(),
+                    store.highlight_removed_version(),
+                ))
+            })?;
+            // The read takes about 7 ms for 1 MB of the log, so the library is not locked here.
+            let read = highlight_versions(&data_dir, &copy.id).map_err(store_error)?;
+            let is_done = self.with_store(library, |store| {
+                if store.highlight_removed_version() != removed {
+                    return Ok(false);
                 }
-                Ok(deleted_version(versions, book, copy, store.now()))
-            })
-        })
+                put_back(store, book, copy, |store, book| {
+                    let mut versions = Vec::new();
+                    for version in read {
+                        let of = version.book().unwrap_or(book);
+                        if store.cache().end_of_merges(of).map_err(store_error)? == book {
+                            versions.push(version);
+                        }
+                    }
+                    Ok(deleted_version(versions, book, copy, store.now()))
+                })?;
+                Ok(true)
+            })?;
+            if is_done {
+                return Ok(());
+            }
+        }
     }
 }
 
@@ -291,7 +299,7 @@ fn put_back(
 }
 
 /// A note or a colour of `copy` that no version has is a change that the library refused, because
-/// another Mac deleted the highlight first. No text of the user may go, so it stays.
+/// another Mac deleted the highlight first.
 fn deleted_version(
     versions: Vec<Event>,
     live: BookId,

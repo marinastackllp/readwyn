@@ -1,6 +1,9 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use ryn_api::calls::*;
 use ryn_api::{
     Annotation, AnnotationKind, BookId, BookQuery, ErrorKind, Filter, HighlightChange,
@@ -366,6 +369,130 @@ fn a_new_highlight_of_another_mac_is_stored_as_it_was_sent() {
     };
     env.core.restore_highlight(&lib, PIRANESI, &sent).unwrap();
     assert_eq!(stored(&env, &lib, &sent.id).unwrap().note, sent.note);
+}
+
+#[test]
+fn a_new_highlight_of_another_mac_has_the_kind_of_its_note() {
+    let env = Env::new();
+    let lib = env.imported();
+    let made = old_highlight(&env, &lib);
+    for (id, note, sent, kind) in [
+        (
+            "with-a-note",
+            Some("A note."),
+            AnnotationKind::Highlight,
+            AnnotationKind::Note,
+        ),
+        (
+            "without-a-note",
+            None,
+            AnnotationKind::Note,
+            AnnotationKind::Highlight,
+        ),
+    ] {
+        let sent = Annotation {
+            id: id.into(),
+            kind: sent,
+            note: note.map(str::to_owned),
+            ..made.clone()
+        };
+        env.core.restore_highlight(&lib, PIRANESI, &sent).unwrap();
+        assert_eq!(stored(&env, &lib, id).unwrap().kind, kind, "{id}");
+    }
+}
+
+#[test]
+fn an_undo_of_a_delete_works_with_a_damaged_line_in_an_old_segment_of_the_log() {
+    let mut env = Env::new();
+    let lib = env.imported();
+    let old = old_highlight(&env, &lib);
+    env.restart();
+    change(&env, &lib, &old.id, noted("Newer."));
+    env.core.delete_highlight(&lib, PIRANESI, &old.id).unwrap();
+    env.core.close_all();
+    let log = env.core.libraries().unwrap()[0].data_folder.join("log");
+    let first = ryn_store::log::read_all(&log).unwrap()[0].path.clone();
+    let mut bytes = std::fs::read(&first).unwrap();
+    bytes[60] ^= 1;
+    std::fs::write(&first, bytes).unwrap();
+    ryn_store::log::read_segment(&first).unwrap_err();
+    env.restart();
+    env.core.restore_highlight(&lib, PIRANESI, &old).unwrap();
+    let note = stored(&env, &lib, &old.id).unwrap().note;
+    assert_eq!(note.as_deref(), Some("Newer."));
+}
+
+/// Gives the number of reads of the log. At each read, `at_read` runs on a second thread: it waits
+/// without an end if the Undo holds the lock of the library.
+fn undo_with(
+    env: Env,
+    lib: &LibraryId,
+    copy: &Annotation,
+    at_read: fn(&Env, &LibraryId, &Annotation, usize),
+) -> (Arc<Env>, usize) {
+    let env = Arc::new(env);
+    let reads = Arc::new(AtomicUsize::new(0));
+    let step = {
+        let (env, lib, copy, reads) = (env.clone(), lib.clone(), copy.clone(), reads.clone());
+        move || {
+            let read = reads.fetch_add(1, Ordering::SeqCst) + 1;
+            let (env, lib, copy) = (env.clone(), lib.clone(), copy.clone());
+            let (done, is_done) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                at_read(&env, &lib, &copy, read);
+                drop(env);
+                let _ = done.send(());
+            });
+            is_done
+                .recv_timeout(std::time::Duration::from_secs(20))
+                .expect("another call can use the library while the Undo reads the log");
+        }
+    };
+    ryn_store::at_each_read_of_highlight_versions(step, || {
+        env.core.restore_highlight(lib, PIRANESI, copy).unwrap();
+    });
+    (env, reads.load(Ordering::SeqCst))
+}
+
+#[test]
+fn an_undo_reads_the_log_one_time_and_without_the_lock_of_the_library() {
+    let env = Env::new();
+    let lib = env.imported();
+    let old = old_highlight(&env, &lib);
+    change(&env, &lib, &old.id, noted("Newer."));
+    env.core.delete_highlight(&lib, PIRANESI, &old.id).unwrap();
+    let (env, reads) = undo_with(env, &lib, &old, |env, lib, _, read| {
+        env.core.book(lib, PIRANESI).unwrap();
+        if read == 1 {
+            old_highlight(env, lib);
+        }
+    });
+    assert_eq!(
+        reads, 1,
+        "a new highlight of another call needs no new read"
+    );
+    let note = stored(&env, &lib, &old.id).unwrap().note;
+    assert_eq!(note.as_deref(), Some("Newer."));
+}
+
+#[test]
+fn an_undo_reads_the_log_again_after_a_delete_during_the_read() {
+    let env = Env::new();
+    let lib = env.imported();
+    let old = old_highlight(&env, &lib);
+    change(&env, &lib, &old.id, noted("Newer."));
+    env.core.delete_highlight(&lib, PIRANESI, &old.id).unwrap();
+    let (env, reads) = undo_with(env, &lib, &old, |env, lib, old, read| {
+        env.core.book(lib, PIRANESI).unwrap();
+        if read == 1 {
+            env.core.restore_highlight(lib, PIRANESI, old).unwrap();
+            change(env, lib, &old.id, noted("Newest."));
+            env.core.delete_highlight(lib, PIRANESI, &old.id).unwrap();
+        }
+    });
+    assert_eq!(reads, 2);
+    let note = stored(&env, &lib, &old.id).unwrap().note;
+    assert_eq!(note.as_deref(), Some("Newest."));
 }
 
 #[test]

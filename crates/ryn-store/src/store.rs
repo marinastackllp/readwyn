@@ -37,6 +37,7 @@ pub struct Store {
     before_append: Option<BeforeAppend>,
     version: u64,
     labels_version: u64,
+    highlight_removed_version: u64,
     changes: Changes,
     cache_behind: bool,
     rebuild_due: bool,
@@ -75,6 +76,10 @@ fn changes_labels(event: &Event) -> bool {
             | Event::TagsSet { .. }
             | Event::SectionChosen { .. }
     )
+}
+
+fn removes_highlight(event: &Event) -> bool {
+    matches!(event, Event::AnnotationRemoved { .. })
 }
 
 #[derive(Default)]
@@ -178,6 +183,7 @@ impl Store {
             before_append: None,
             version,
             labels_version: version,
+            highlight_removed_version: version,
             changes: Changes::default(),
             cache_behind: false,
             rebuild_due: false,
@@ -264,6 +270,12 @@ impl Store {
 
     pub fn labels_version(&self) -> u64 {
         self.labels_version
+    }
+
+    /// The version at the last delete of a highlight. While it stays, the last version of each deleted
+    /// highlight stays too.
+    pub fn highlight_removed_version(&self) -> u64 {
+        self.highlight_removed_version
     }
 
     /// `None` if the store does not know: the change is too old, or it can change any book.
@@ -379,6 +391,9 @@ impl Store {
             if events.iter().any(changes_labels) {
                 self.labels_version = self.version;
             }
+            if events.iter().any(removes_highlight) {
+                self.highlight_removed_version = self.version;
+            }
             return Ok(records);
         };
         // A commit can fail after it reached the file, so the next append compares the cache with
@@ -440,7 +455,15 @@ impl Store {
     }
 
     fn segments(&self) -> Result<Vec<PathBuf>, StoreError> {
-        segments_in(&self.log_root())
+        let log_root = self.log_root();
+        let paths = plain_segments(&log_root)?;
+        if paths.is_empty() && !log_root.is_dir() {
+            return Err(StoreError::io(
+                &log_root,
+                std::io::Error::from(std::io::ErrorKind::NotFound),
+            ));
+        }
+        Ok(paths)
     }
 
     fn catch_up_listed(&mut self, paths: &[PathBuf]) -> Result<(), StoreError> {
@@ -491,6 +514,7 @@ impl Store {
         if !pending.is_empty() {
             self.new_version(None);
             self.labels_version = self.version;
+            self.highlight_removed_version = self.version;
         }
         // A record that this app cannot read holds its number: the next record takes a number above
         // it too.
@@ -549,6 +573,7 @@ impl Store {
         }
         self.new_version(None);
         self.labels_version = self.version;
+        self.highlight_removed_version = self.version;
         let paths = self.segments()?;
         let read = read_segments(&paths, &[])?;
         let mut marks = Vec::with_capacity(read.len());
@@ -840,31 +865,31 @@ fn paths_of_rename(log_root: &Path, temp: &str, segment: &str) -> Option<(PathBu
     Some((temp, segment))
 }
 
-fn segments_in(log_root: &Path) -> Result<Vec<PathBuf>, StoreError> {
-    let paths = plain_segments(log_root)?;
-    if paths.is_empty() && !log_root.is_dir() {
-        return Err(StoreError::io(
-            log_root,
-            std::io::Error::from(std::io::ErrorKind::NotFound),
-        ));
-    }
-    Ok(paths)
-}
-
 /// The `AnnotationSet` records of a highlight, the oldest first. They stay in the log after a delete
 /// of the highlight, until a compaction purges its book.
+/// A damaged record is left out: a library with one opens and takes changes.
 pub fn highlight_versions(data_dir: &Path, id: &str) -> Result<Vec<Event>, StoreError> {
+    #[cfg(any(test, feature = "test-support"))]
+    crate::test_step::run();
     let is_version = |record: &LogRecord| match &record.event {
         Event::AnnotationSet { id: of, .. } => of == id,
         _ => false,
     };
-    let read = log::read_each(&segments_in(&data_dir.join("log"))?, |_, segment| {
-        let records = segment.records.into_iter();
-        records.filter(is_version).collect::<Vec<_>>()
+    let paths = plain_segments(&data_dir.join("log"))?;
+    let read = log::read_each_that_reads(&paths, |segment| {
+        let numbers: Vec<u64> = segment.records.iter().map(|r| r.seq).collect();
+        let versions: Vec<LogRecord> = segment.records.into_iter().filter(is_version).collect();
+        (numbers, versions)
     })?;
-    let mut records = read.concat();
-    records.sort_by_key(|record| record.seq);
-    Ok(records.into_iter().map(|record| record.event).collect())
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    for (numbers, versions) in read {
+        // Of two records with one number, the cache has the first.
+        found.extend(versions.into_iter().filter(|r| !seen.contains(&r.seq)));
+        seen.extend(numbers);
+    }
+    found.sort_by_key(|record| record.seq);
+    Ok(found.into_iter().map(|record| record.event).collect())
 }
 
 fn plain_segments(log_root: &Path) -> Result<Vec<PathBuf>, StoreError> {
@@ -958,6 +983,10 @@ mod compaction_commit_tests;
 #[cfg(test)]
 #[path = "store_merge_chain_compaction_tests.rs"]
 mod merge_chain_compaction_tests;
+
+#[cfg(test)]
+#[path = "store_highlight_versions_tests.rs"]
+mod highlight_versions_tests;
 
 #[cfg(test)]
 #[path = "store_open_sweep_tests.rs"]

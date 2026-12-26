@@ -85,7 +85,7 @@ fn a_highlight_found_at_a_new_place_is_stored_there() {
         .remove_highlight(&library, book, &made.id)
         .unwrap();
     core.as_reading()
-        .put_back_highlight(
+        .put_highlight(
             &library,
             book,
             &Annotation {
