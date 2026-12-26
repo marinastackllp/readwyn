@@ -68,7 +68,8 @@ fn the_list_after_a_close_comes_after_the_writes_of_the_close() {
         counts_tab_books: false,
     };
     let backend = Calls::default();
-    refresh_after_close(&backend, &close, &request).unwrap();
+    let (place, list) = refresh_after_close(&backend, &close, &request);
+    assert!(place.is_ok() && list.is_ok());
     assert_eq!(
         *backend.0.lock().unwrap(),
         vec![

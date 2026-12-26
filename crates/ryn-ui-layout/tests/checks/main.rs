@@ -59,6 +59,7 @@ mod notebook_fresh_highlights;
 mod notebook_typed_notes;
 mod omnibus;
 mod pairing;
+mod place_not_stored;
 mod quit_by_the_system;
 mod quit_check_and_each_field;
 mod quit_check_and_then_the_app_goes_on;
