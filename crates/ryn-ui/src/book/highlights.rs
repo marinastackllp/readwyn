@@ -786,7 +786,7 @@ impl LibraryWindow {
             None,
             cx,
             move |backend| ryn_view::book::actions::save_annotation(backend, &target, edit),
-            move |view, (), cx| {
+            move |view, _, cx| {
                 view.say_in_highlights(said, cx);
                 view.reload_annotations(cx)
             },

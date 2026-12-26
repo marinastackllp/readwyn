@@ -188,7 +188,7 @@ fn queue_note(s: &Setup, offline: &Offline) -> Annotation {
     let detail = s.core.book(&s.library, book).unwrap();
     let file = s.core.book_file(&s.library, book).unwrap();
     offline
-        .keep_book(&s.library, &detail, &file, false)
+        .keep_book(&s.library, (&detail, 0), &file, false)
         .unwrap();
     let reader = offline.open_reader(&s.library, book).unwrap();
     let made = (0..reader.chapters.len() as u32)

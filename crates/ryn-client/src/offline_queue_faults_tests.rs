@@ -42,7 +42,7 @@ fn a_queue_whose_app_folder_is_gone_gives_the_fault() {
     let sent = AtomicUsize::new(0);
     let flushed = offline.flush_with(&|_, _, _| {
         sent.fetch_add(1, Ordering::SeqCst);
-        Ok(None)
+        Ok((None, ChangedNote::default()))
     });
 
     assert_eq!(pending.message, Fault::FolderGone.message());
@@ -112,7 +112,7 @@ fn a_change_of_a_newer_version_stays_and_the_flush_stops_at_it() {
     let send = |sent: &std::sync::Mutex<Vec<Queued>>| {
         offline.flush_with(&|change, _, _| {
             sent.lock().unwrap().push(change.clone());
-            Ok(None)
+            Ok((None, ChangedNote::default()))
         })
     };
 
@@ -155,7 +155,7 @@ fn a_part_of_a_line_that_a_stop_left_does_not_stop_the_flush() {
     offline
         .flush_with(&|change, _, _| {
             sent.lock().unwrap().push(change.clone());
-            Ok(None)
+            Ok((None, ChangedNote::default()))
         })
         .unwrap();
 

@@ -91,7 +91,9 @@ fn library_with_a_note(core: &Core) -> (LibraryId, BookId, Annotation, u32) {
 fn keep(core: &Core, offline: &Offline, library: &LibraryId, book: BookId) {
     let detail = core.book(library, book).unwrap();
     let file = core.book_file(library, book).unwrap();
-    offline.keep_book(library, &detail, &file, false).unwrap();
+    offline
+        .keep_book(library, (&detail, 0), &file, false)
+        .unwrap();
 }
 
 #[test]
@@ -109,7 +111,8 @@ fn a_note_sent_from_the_kept_copy_stays_in_the_copy() {
             &library,
             book,
             &made.id,
-            &HighlightChange::note(Some("Second thoughts, written on the train.".into())),
+            &HighlightChange::note(Some("Second thoughts, written on the train.".into()))
+                .over(made.note.as_deref()),
         )
         .unwrap();
     offline.close_reader(&library, book);
@@ -219,4 +222,34 @@ fn highlights_and_bookmarks_sent_from_the_kept_copy_stay_in_the_copy() {
         !bookmarks.iter().any(|b| b.id == bookmark.id),
         "the bookmark that the second trip removed is back in the copy"
     );
+}
+
+#[test]
+fn a_copy_that_was_read_before_a_note_was_sent_keeps_the_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::for_home(&dir.path().join("home"));
+    let core = core(&paths);
+    let (library, book, made, _) = library_with_a_note(&core);
+    let offline = offline_at(&dir.path().join("Offline"));
+    keep(&core, &offline, &library, book);
+
+    let seen = offline.changes_of(&library, book);
+    let read = core.book(&library, book).unwrap();
+    let change = HighlightChange::note(Some("Later".into())).over(made.note.as_deref());
+    offline
+        .queue_update(&library, book, &made.id, &change)
+        .unwrap();
+    offline.flush(&*core).unwrap();
+
+    let file = core.book_file(&library, book).unwrap();
+    let note = || {
+        let kept = offline.copy_detail(&library, book).unwrap();
+        kept.into_highlight(&made.id).unwrap().note
+    };
+    offline
+        .keep_book(&library, (&read, seen), &file, false)
+        .unwrap();
+    assert_eq!(note().as_deref(), Some("Later"));
+    offline.remember_detail(&library, (&read, seen));
+    assert_eq!(note().as_deref(), Some("Later"));
 }

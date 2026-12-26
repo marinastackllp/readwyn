@@ -7,6 +7,7 @@ pub mod conn;
 pub mod device;
 pub mod files;
 pub mod offline;
+mod sent_notes;
 pub mod start;
 mod waiting_notes;
 pub mod wired;

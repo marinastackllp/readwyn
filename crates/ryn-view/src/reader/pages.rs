@@ -655,6 +655,11 @@ impl ReaderModel {
         self.pages.chapter_reads.insert(index, read);
         let chapter = self.marks.with_pending(index, chapter);
         let chapter = self.follow_cards(index, chapter);
+        self.show_chapter(index, chapter);
+        self.place_awaited_highlight(index);
+    }
+
+    pub(super) fn show_chapter(&mut self, index: u32, chapter: RenderChapter) {
         let ends = layout::note_ends(&chapter);
         let marks_moved = self
             .pages
@@ -673,7 +678,6 @@ impl ReaderModel {
             self.pages.forget_count(index);
         }
         self.pages.chapters.insert(index, Arc::new(chapter));
-        self.place_awaited_highlight(index);
     }
 }
 

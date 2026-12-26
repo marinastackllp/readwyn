@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::keys::{PublicKey, Signature};
 use crate::tls::Exporter;
 
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 5;
 
 /// The largest header: the render tree of a chapter can take a few megabytes.
 const MAX_HEADER: u32 = 256 << 20;

@@ -169,8 +169,8 @@ impl Home {
         highlights.find(|h| h.id == self.highlight).unwrap().note
     }
 
-    fn set_note(&self, note: &str) {
-        let change = HighlightChange::note(Some(note.into()));
+    fn set_note(&self, over: Option<&str>, note: &str) {
+        let change = HighlightChange::note(Some(note.into())).over(over);
         self.client()
             .update_highlight(&self.library, self.book, &self.highlight, &change)
             .unwrap();
@@ -233,7 +233,7 @@ fn a_note_that_the_quit_could_not_store_is_in_the_first_page_after_the_next_star
             }
             assert_eq!(page(&home).as_deref(), Some(TYPED));
             assert_eq!(home.in_the_file(), []);
-            home.set_note("Later");
+            home.set_note(Some(TYPED), "Later");
             home.start_again();
             assert_eq!(page(&home).as_deref(), Some("Later"));
         }
@@ -243,7 +243,7 @@ fn a_note_that_the_quit_could_not_store_is_in_the_first_page_after_the_next_star
 #[test]
 fn a_note_of_the_quit_goes_into_the_library_and_not_into_the_file() {
     let mut home = Home::new();
-    home.set_note("Newer");
+    home.set_note(None, "Newer");
     let typed = [home.typed()];
     home.client().keep_waiting_notes(&typed, &[]).unwrap();
     assert_eq!(home.in_the_file(), typed);
@@ -258,7 +258,7 @@ fn a_note_of_the_quit_goes_into_the_library_and_not_into_the_file() {
 #[test]
 fn a_store_that_the_end_of_the_process_cut_off_does_not_double_the_text() {
     let mut home = Home::new();
-    home.set_note("Newer");
+    home.set_note(None, "Newer");
     let typed = [home.typed()];
     home.client().keep_waiting_notes(&typed, &[]).unwrap();
     home.client().store_waiting_notes(&typed);
@@ -292,7 +292,7 @@ fn an_older_waiting_note_does_not_undo_a_note_that_the_user_saved_after_it() {
         for (new_between, at_the_quit) in [(false, false), (true, false), (false, true)] {
             let mut home = Home::new();
             home.start_process();
-            home.set_note("Old");
+            home.set_note(None, "Old");
             let older = WaitingNote {
                 text: text.map(str::to_owned),
                 replaces: vec![Some("Old".into())],
@@ -309,7 +309,7 @@ fn an_older_waiting_note_does_not_undo_a_note_that_the_user_saved_after_it() {
             assert_eq!(home.note().as_deref(), Some("Old"));
             assert_eq!(home.in_the_file(), waiting);
             if new_between {
-                home.set_note("New");
+                home.set_note(Some("Old"), "New");
             }
             if at_the_quit {
                 let last = [WaitingNote {
@@ -319,7 +319,8 @@ fn an_older_waiting_note_does_not_undo_a_note_that_the_user_saved_after_it() {
                 home.client().keep_waiting_notes(&last, &[]).unwrap();
                 assert_eq!(home.client().store_waiting_notes(&last), []);
             } else {
-                home.set_note("Old");
+                let over = if new_between { "New" } else { "Old" };
+                home.set_note(Some(over), "Old");
             }
             home.start_again();
             let way = format!("{text:?}, new: {new_between}, quit: {at_the_quit}");
@@ -333,7 +334,7 @@ fn an_older_waiting_note_does_not_undo_a_note_that_the_user_saved_after_it() {
 fn a_stored_note_leaves_the_file_also_if_a_later_note_changed_it_there() {
     let mut home = Home::new();
     home.start_process();
-    home.set_note("Old");
+    home.set_note(None, "Old");
     let older = WaitingNote {
         replaces: vec![Some("Old".into())],
         ..home.typed()
@@ -386,7 +387,7 @@ fn a_removal_after_the_next_start_keeps_the_same_words_of_another_computer() {
             joined: vec![(left.clone(), Some("Newer".into()))],
             ..home.typed()
         };
-        home.set_note(stored);
+        home.set_note(None, stored);
         home.quit_with(&removal);
         home.start_again();
         assert_eq!(home.note().as_deref(), Some(wanted), "{stored:?}");

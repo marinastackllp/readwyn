@@ -41,9 +41,12 @@ fn a_queued_note_makes_the_highlight_a_note_until_the_note_goes() {
         AnnotationKind::Note
     );
     assert_eq!(
-        change(HighlightChange::note(None)),
+        change(HighlightChange::note(None).over(Some("A note."))),
         AnnotationKind::Highlight
     );
     assert_eq!(change(note("A note.")), AnnotationKind::Note);
-    assert_eq!(change(note("  ")), AnnotationKind::Highlight);
+    assert_eq!(
+        change(note("  ").over(Some("A note."))),
+        AnnotationKind::Highlight
+    );
 }

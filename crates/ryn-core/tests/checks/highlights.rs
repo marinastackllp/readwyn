@@ -174,7 +174,8 @@ fn a_highlight_can_be_edited_one_field_at_a_time_and_deleted() {
             &lib,
             PIRANESI,
             &made.id,
-            &ryn_api::HighlightChange::note(Some("Another note.".into())),
+            &ryn_api::HighlightChange::note(Some("Another note.".into()))
+                .over(Some("Now with a note.")),
         )
         .unwrap();
     let renoted = env.core.book(&lib, PIRANESI).unwrap().annotations[0].clone();
@@ -187,7 +188,8 @@ fn a_highlight_can_be_edited_one_field_at_a_time_and_deleted() {
             &lib,
             PIRANESI,
             &made.id,
-            &ryn_api::HighlightChange::both(None, HighlightColor::Green),
+            &ryn_api::HighlightChange::both(None, HighlightColor::Green)
+                .over(Some("Another note.")),
         )
         .unwrap();
     let plain = env.core.book(&lib, PIRANESI).unwrap().annotations[0].clone();
@@ -299,8 +301,9 @@ fn stored(env: &Env, lib: &LibraryId, id: &str) -> Option<Annotation> {
 }
 
 fn change(env: &Env, lib: &LibraryId, id: &str, change: HighlightChange) {
+    let shown = stored(env, lib, id).and_then(|shown| shown.note);
     env.core
-        .update_highlight(lib, PIRANESI, id, &change)
+        .update_highlight(lib, PIRANESI, id, &change.over(shown.as_deref()))
         .unwrap();
 }
 

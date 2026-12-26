@@ -111,14 +111,14 @@ impl Notes {
         old
     }
 
-    /// `before`: the notes that the library had.
     fn library_took(
         &mut self,
         texts: &TypedTexts,
         taken: &[Kept],
         mut before: HashMap<Field, Option<String>>,
+        mut now: HashMap<Field, Option<String>>,
     ) {
-        for text in taken {
+        for (at, text) in taken.iter().enumerate() {
             let place = text.place();
             let is_newer = |number| number > texts.listed;
             self.kept
@@ -129,7 +129,15 @@ impl Notes {
             if !text.is_review() {
                 let joined = self.joined.entry(place.1.clone()).or_default();
                 let before = before.remove(&place.1).unwrap_or_else(|| joined.note());
-                *joined = joined.after(text.page, &text.note, before);
+                let mut later = taken[at + 1..].iter();
+                let is_last = !later.any(|later| later.place().1 == place.1);
+                let now = is_last.then(|| now.remove(&place.1)).flatten();
+                let change = texts.notes.with_joined(text).change();
+                let mut changed = change.changed(before);
+                if let Some(now) = now {
+                    changed.now = now;
+                }
+                *joined = joined.after(text.page, &text.note, &changed);
             }
             self.stored.insert(place, text.note.text.clone());
         }
@@ -218,7 +226,12 @@ impl UnsavedNotes {
         let kept = texts.notes.in_order().into_iter();
         let taken = kept.filter(|kept| !has_text(&left, &kept.note));
         let in_library: Vec<Kept> = taken.cloned().collect();
-        self.notes.lock().library_took(&texts, &in_library, before);
+        let stored = Notes {
+            kept: in_library.clone(),
+            ..Notes::default()
+        };
+        let now = stored.in_libraries(backend);
+        (self.notes.lock()).library_took(&texts, &in_library, before, now);
         self.drop_replaced_on_disk(backend, &in_library, &left);
         let mut reviews_in_library = std::mem::take(&mut texts.reviews);
         reviews_in_library.retain(|save| {

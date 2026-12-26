@@ -4,8 +4,8 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use ryn_api::reading_place::range_text;
 use ryn_api::{
-    Annotation, ApiError, ApiResult, Backend, HighlightColor, NewHighlight, PlacedHighlight,
-    RenderChapter,
+    Annotation, ApiError, ApiResult, Backend, ChangedNote, HighlightColor, NewHighlight,
+    PlacedHighlight, RenderChapter, WaitingNote,
 };
 
 use super::layout::Page;
@@ -281,6 +281,37 @@ impl ReaderModel {
             .and_then(|chapter| self.pages.placed_highlight(chapter, &id));
         if let (Some(placed), Some(card)) = (placed, &mut self.marks.popover) {
             card.note.clone_from(&placed.note);
+        }
+    }
+
+    /// The chapter loads again after a store. Until then, no note field must open with the old note.
+    /// A shown note that the user did not replace stays: it can be newer than the stored one.
+    pub fn note_stored(&mut self, stored: &WaitingNote) {
+        let target = self.highlight_target();
+        if !target.is_some_and(|of| of.library == stored.library && of.book == stored.book) {
+            return;
+        }
+        let is_old = |id: &str, note: &Option<String>| {
+            stored.highlight.as_deref() == Some(id) && stored.replaces.contains(note)
+        };
+        let chapters = self.pages.chapters.iter();
+        let behind = chapters.filter(|(_, c)| c.highlights.iter().any(|h| is_old(&h.id, &h.note)));
+        let behind: Vec<_> = behind
+            .map(|(at, c)| (*at, RenderChapter::clone(c)))
+            .collect();
+        for (index, mut chapter) in behind {
+            for highlight in &mut chapter.highlights {
+                if is_old(&highlight.id, &highlight.note) {
+                    highlight.note.clone_from(&stored.text);
+                }
+            }
+            self.show_chapter(index, chapter);
+        }
+        if let Some(card) = &mut self.marks.popover
+            && !card.editing
+            && is_old(&card.id, &card.note)
+        {
+            card.note.clone_from(&stored.text);
         }
     }
 
@@ -599,7 +630,7 @@ pub fn store_highlight(
     backend: &dyn Backend,
     target: &BookTarget,
     edit: NoteEdit,
-) -> ApiResult<()> {
+) -> ApiResult<ChangedNote> {
     save_annotation(backend, target, edit)
 }
 

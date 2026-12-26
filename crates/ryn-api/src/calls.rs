@@ -7,7 +7,7 @@
 //!
 //! ```compile_fail,E0046
 //! use ryn_api::calls::OfflineCalls;
-//! use ryn_api::{ApiResult, BookId, LibraryId, OfflineBooks, Queued};
+//! use ryn_api::{ApiResult, BookId, ChangedNote, LibraryId, OfflineBooks, Queued};
 //!
 //! struct Forgetful;
 //!
@@ -21,8 +21,8 @@
 //!     fn offline_storage(&self) -> ApiResult<OfflineBooks> {
 //!         Ok(OfflineBooks::default())
 //!     }
-//!     fn send_queued(&self, _: &str, _: &Queued) -> ApiResult<()> {
-//!         Ok(())
+//!     fn send_queued(&self, _: &str, _: &Queued) -> ApiResult<ChangedNote> {
+//!         Ok(ChangedNote::default())
 //!     }
 //! }
 //! ```
@@ -31,7 +31,7 @@
 //!
 //! ```
 //! use ryn_api::calls::OfflineCalls;
-//! use ryn_api::{ApiResult, BookId, LibraryId, OfflineBooks, Queued};
+//! use ryn_api::{ApiResult, BookId, ChangedNote, LibraryId, OfflineBooks, Queued};
 //!
 //! struct Careful;
 //!
@@ -48,8 +48,8 @@
 //!     fn remove_offline_books(&self) -> ApiResult<()> {
 //!         Ok(())
 //!     }
-//!     fn send_queued(&self, _: &str, _: &Queued) -> ApiResult<()> {
-//!         Ok(())
+//!     fn send_queued(&self, _: &str, _: &Queued) -> ApiResult<ChangedNote> {
+//!         Ok(ChangedNote::default())
 //!     }
 //! }
 //! ```
@@ -640,7 +640,7 @@ NotebookCalls {
             book: BookId,
             id: &str,
             change: &HighlightChange,
-        ) -> ApiResult<()>;
+        ) -> ApiResult<ChangedNote>;
         fn highlight_to_delete(
             &self,
             library: &LibraryId,
@@ -815,8 +815,8 @@ OfflineCalls {
         fn offline_storage(&self) -> ApiResult<OfflineBooks> = Ok(OfflineBooks::default());
         fn remove_offline_books(&self) -> ApiResult<()> = Ok(());
         /// A change whose answer was lost goes again with the same `mark`, and the server then
-        /// changes nothing.
-        fn send_queued(&self, mark: &str, change: &Queued) -> ApiResult<()>;
+        /// changes nothing. Only [`Queued::Update`] gives a note.
+        fn send_queued(&self, mark: &str, change: &Queued) -> ApiResult<ChangedNote>;
     }
 }
 

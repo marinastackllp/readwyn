@@ -51,7 +51,7 @@ ryn-dict.workspace = true
 ryn-speech.workspace = true
 ryn-sync.workspace = true
 ryn-tts.workspace = true
-
+ryn-view.workspace = true
 
 [lints]
 workspace = true

@@ -87,14 +87,14 @@ impl PartialBackend for Notes {
         book: BookId,
         id: &str,
         change: &HighlightChange,
-    ) -> ApiResult<()> {
+    ) -> ApiResult<ryn_api::ChangedNote> {
         if *self.full.lock().unwrap() {
             return Err(ApiError::other(FULL));
         }
         let note = change.note.clone().expect("the change names the note");
         let stored = (library.clone(), book, id.to_owned(), note);
         self.stored.lock().unwrap().push(stored);
-        Ok(())
+        Ok(change.changed(None))
     }
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         store_waiting(self, notes)

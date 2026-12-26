@@ -128,7 +128,8 @@ fn a_note_change_that_goes_again_keeps_a_newer_note() {
             &library,
             book,
             &made.id,
-            &HighlightChange::note(Some("Written on the train.".into())),
+            &HighlightChange::note(Some("Written on the train.".into()))
+                .over(Some("First thoughts.")),
         )
         .unwrap();
 
@@ -149,7 +150,8 @@ fn a_note_change_that_goes_again_keeps_a_newer_note() {
         &library,
         book,
         &made.id,
-        &HighlightChange::note(Some("Written on the train. Finished on the iMac.".into())),
+        &HighlightChange::note(Some("Written on the train. Finished on the iMac.".into()))
+            .over(Some("Written on the train.")),
     )
     .unwrap();
 

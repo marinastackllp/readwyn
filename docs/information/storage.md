@@ -18,6 +18,7 @@ A library is a data folder. Its append-only log is the source of truth, its blob
 - Delete these folders only while neither the app nor the background server runs: `Offline/` and `MTP devices/` (app folder), `Remote/`, `Server/uploads/`, and `Device copies/` (cache root).
   - `Offline/<server_id>/queue.jsonl` holds changes of the user that did not reach the other server yet. A delete of `Offline/` loses them for good.
   - If a file of the mirror in `MTP devices/` goes during a sync, `Mirror::write_back` takes it as a delete on the e-reader.
+- If a user saves the note of a highlight on a page that shows an older note, keep both: the stored note, an empty line, then the new note (the owner, 2026-12-26). This also applies to another computer and to a note that waits in the offline queue. If the new note is empty, the stored note stays.
 - `waiting-notes.json` (app folder) holds typed notes and reviews that their library did not take before the app ended. A delete of this file loses them for good.
 
 ## Handle a fault

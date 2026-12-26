@@ -14,6 +14,14 @@ fn note(text: Option<&str>, replaces: &[Option<&str>]) -> WaitingNote {
     }
 }
 
+impl WaitingNote {
+    fn gives(&self, stored: Option<&str>) -> Option<HighlightChange> {
+        let change = self.change_of(stored)?;
+        let note = change.note_after(stored.map(str::to_owned));
+        Some(HighlightChange::note(note))
+    }
+}
+
 #[test]
 fn a_waiting_text_replaces_only_a_note_that_the_user_saw() {
     let typed = note(Some("typed"), &[None, Some("old")]);
@@ -25,9 +33,9 @@ fn a_waiting_text_replaces_only_a_note_that_the_user_saw() {
     ];
     for (stored, wanted) in cases {
         let wanted = wanted.map(|text| HighlightChange::note(Some(text.into())));
-        assert_eq!(typed.change_of(stored), wanted, "{stored:?}");
+        assert_eq!(typed.gives(stored), wanted, "{stored:?}");
     }
-    let over_a_removed_note = note(Some("typed"), &[Some("old")]).change_of(None);
+    let over_a_removed_note = note(Some("typed"), &[Some("old")]).gives(None);
     let alone = HighlightChange::note(Some("typed".into()));
     assert_eq!(over_a_removed_note, Some(alone));
 }
@@ -41,14 +49,14 @@ fn a_waiting_text_is_in_the_note_one_time() {
         "newer\n\ntyped\n\nmore",
         "typed\n\nmore",
     ] {
-        assert_eq!(typed.change_of(Some(stored)), None, "{stored:?}");
+        assert_eq!(typed.gives(Some(stored)), None, "{stored:?}");
     }
     let both = note(Some("newer\n\ntyped"), &[None]);
     let once = HighlightChange::note(Some("newer\n\ntyped".into()));
-    assert_eq!(both.change_of(Some("newer")), Some(once));
+    assert_eq!(both.gives(Some("newer")), Some(once));
     let shorter = note(Some("one"), &[Some("one\n\ntwo")]);
     let cut = HighlightChange::note(Some("one".into()));
-    assert_eq!(shorter.change_of(Some("one\n\ntwo")), Some(cut));
+    assert_eq!(shorter.gives(Some("one\n\ntwo")), Some(cut));
 }
 
 /// `left` is the note that the app left, and `new` the one that the text makes of it.
@@ -74,14 +82,14 @@ fn a_text_takes_the_place_of_its_draft_in_a_note_with_other_texts() {
     for (left, new) in cases {
         let mut typed = joined(Some("typed"), left, Some(new));
         let wanted = HighlightChange::note(Some(new.into()));
-        assert_eq!(typed.change_of(Some(left)), Some(wanted), "{left:?}");
+        assert_eq!(typed.gives(Some(left)), Some(wanted), "{left:?}");
         for later in [format!("{left}\n\nlater"), format!("later\n\n{left}")] {
             let both = HighlightChange::note(Some(format!("{later}\n\ntyped")));
-            assert_eq!(typed.change_of(Some(&later)), Some(both), "{later:?}");
+            assert_eq!(typed.gives(Some(&later)), Some(both), "{later:?}");
         }
         typed.keep_later_save(Some(left));
         let both = HighlightChange::note(Some(format!("{left}\n\ntyped")));
-        assert_eq!(typed.change_of(Some(left)), Some(both), "a later save");
+        assert_eq!(typed.gives(Some(left)), Some(both), "a later save");
     }
 }
 
@@ -95,7 +103,7 @@ fn a_waiting_note_does_not_replace_a_note_that_the_user_saves_after_it() {
         waiting.keep_later_save(text);
         assert_eq!(waiting, before);
         waiting.keep_later_save(Some("old"));
-        assert_eq!(waiting.change_of(Some("old")), wanted, "{text:?}");
+        assert_eq!(waiting.gives(Some("old")), wanted, "{text:?}");
     }
 }
 
@@ -103,9 +111,9 @@ fn a_waiting_note_does_not_replace_a_note_that_the_user_saves_after_it() {
 fn a_waiting_removal_removes_only_a_note_that_the_user_saw() {
     let removal = note(None, &[Some("old")]);
     let removed = Some(HighlightChange::note(None));
-    assert_eq!(removal.change_of(Some("old")), removed);
-    assert_eq!(removal.change_of(Some("newer")), None);
-    assert_eq!(removal.change_of(None), None);
+    assert_eq!(removal.gives(Some("old")), removed);
+    assert_eq!(removal.gives(Some("newer")), None);
+    assert_eq!(removal.gives(None), None);
 }
 
 #[test]
@@ -151,11 +159,11 @@ fn a_shorter_text_and_a_removal_take_the_place_of_the_draft_in_a_note_with_other
     for (text, left, new) in cases {
         let typed = joined(text, left, new);
         let wanted = HighlightChange::note(new.map(str::to_owned));
-        let change = typed.change_of(Some(left));
+        let change = typed.gives(Some(left));
         assert_eq!(change, Some(wanted), "{text:?}, {left:?}");
     }
     let same = joined(None, NOTE, Some(NOTE));
-    assert_eq!(same.change_of(Some(NOTE)), None);
+    assert_eq!(same.gives(Some(NOTE)), None);
 }
 
 #[test]
@@ -168,7 +176,7 @@ fn a_shorter_text_and_a_removal_take_out_no_text_of_another_page_or_computer() {
     ] {
         for text in [Some("one"), None] {
             let typed = joined(text, "newer\n\none\n\ntwo", Some("newer"));
-            assert_eq!(typed.change_of(Some(later)), None, "{text:?}, {later:?}");
+            assert_eq!(typed.gives(Some(later)), None, "{text:?}, {later:?}");
         }
     }
 }
