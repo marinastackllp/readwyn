@@ -208,7 +208,9 @@ impl HighlightChange {
 /// The note of a highlight before and after a change. Only the place that made the change knows both.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ChangedNote {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<String>,
 }
 

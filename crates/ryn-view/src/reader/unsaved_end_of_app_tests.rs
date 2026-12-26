@@ -962,3 +962,37 @@ fn a_refused_quit_does_not_undo_a_later_save_of_the_other_page() {
         assert!(has_both, "{page:?}: {note:?}");
     }
 }
+
+/// Another computer writes its note between the read of the check and the store.
+struct OtherWrites<'a>(OneNote<'a>);
+
+impl PartialBackend for OtherWrites<'_> {
+    fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        self.0.book(library, book)
+    }
+
+    fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
+        Err(ApiError::other("The disk is full."))
+    }
+
+    fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
+        self.0.write("other");
+        self.0.store_notes_in_libraries(notes)
+    }
+}
+
+#[test]
+fn a_check_gives_the_note_that_the_library_has_after_the_store() {
+    for (page, _) in PAGES {
+        let library = OtherWrites(OneNote::new("newer"));
+        let unsaved = UnsavedNotes::default();
+        let typed = unsaved.typed_texts(|texts| {
+            let _ = save_on(texts, page, "typed");
+            Vec::new()
+        });
+        let checked = unsaved.check_at_end(&library, typed);
+        let shown = unsaved.in_library(&checked.asked[0]).text;
+        assert_eq!(shown.as_deref(), Some("other\n\ntyped"), "{page:?}");
+        assert_eq!(shown, library.0.note(), "{page:?}");
+    }
+}

@@ -7,7 +7,7 @@
 //!
 //! ```compile_fail,E0046
 //! use ryn_api::calls::OfflineCalls;
-//! use ryn_api::{ApiResult, BookId, LibraryId, OfflineBooks, Queued};
+//! use ryn_api::{ApiResult, BookId, ChangedNote, LibraryId, OfflineBooks, Queued};
 //!
 //! struct Forgetful;
 //!
@@ -31,7 +31,7 @@
 //!
 //! ```
 //! use ryn_api::calls::OfflineCalls;
-//! use ryn_api::{ApiResult, BookId, LibraryId, OfflineBooks, Queued};
+//! use ryn_api::{ApiResult, BookId, ChangedNote, LibraryId, OfflineBooks, Queued};
 //!
 //! struct Careful;
 //!
