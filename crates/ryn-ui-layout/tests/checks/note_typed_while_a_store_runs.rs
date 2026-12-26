@@ -4,7 +4,9 @@ use crate::common;
 
 use common::*;
 use gpui::{Context, Entity, TestAppContext, VisualTestContext, Window};
+use ryn_api::{BookId, LibraryId};
 use ryn_ui::LibraryWindow;
+use ryn_view::book::{BookTarget, NoteEdit};
 use ryn_view::state::BookTab;
 
 use crate::book_page_end_of_app::{Computer, show_highlights_tab, show_notebook, type_note};
@@ -169,4 +171,83 @@ fn a_field_that_opens_before_the_page_loads_the_stored_note_starts_with_that_not
         press(vcx, "enter");
         assert_eq!(computer.note().as_deref(), Some("Old onex"), "{page}");
     }
+}
+
+fn shown_note(view: &View, vcx: &mut VisualTestContext) -> Option<String> {
+    view.read_with(vcx, |v, _| v.state.book.dialog_annotation(0)?.note.clone())
+}
+
+fn connection(computer: &Computer, cut: bool) {
+    computer.fail(cut);
+    *computer.book_fails.lock().unwrap() = cut;
+}
+
+/// This page stored "A", and then another computer stored "B". The store of the second save waits
+/// until the first reply came.
+fn two_saves_before_the_first_reply(first_runs: bool, cut: bool) {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_highlights_tab(&view, vcx);
+    type_note(&view, vcx, "A");
+    press(vcx, "enter");
+    computer.set_note("B");
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+    show_highlights_tab(&view, vcx);
+    assert_eq!(shown_note(&view, vcx).as_deref(), Some("B"));
+
+    type_note(&view, vcx, " c");
+    press_at_once(vcx, "enter");
+    press_at_once(vcx, "d");
+    let target = BookTarget {
+        library: LibraryId("home".into()),
+        book: BookId(1),
+    };
+    let edit = NoteEdit::note("mark".into(), "B cd".into());
+    let unsaved = vcx.update(|_, cx| ryn_ui::shared::unsaved_notes(cx));
+    let after = computer.clone();
+    let second_save = move || {
+        let _waits = unsaved.book_page_note(target, edit, Some(Some("B".into())));
+        connection(&after, cut);
+    };
+    if first_runs {
+        *computer.during_store.lock().unwrap() = Some(Box::new(second_save));
+    } else {
+        second_save();
+    }
+    while vcx.executor().tick() {
+        let shown = shown_note(&view, vcx);
+        assert_ne!(shown.as_deref(), Some("A"), "the page shows an older note");
+    }
+    let first = if first_runs { "B c" } else { "B" };
+    assert_eq!(computer.note().as_deref(), Some(first));
+    press(vcx, "enter");
+    let stored = if cut { first } else { "B cd" };
+    assert_eq!(computer.note().as_deref(), Some(stored));
+
+    update(&view, vcx, cancel);
+    connection(&computer, false);
+    type_note(&view, vcx, "x");
+    press(vcx, "enter");
+    assert_eq!(computer.note(), Some(format!("{stored}x")));
+}
+
+#[test]
+fn a_store_that_a_newer_save_replaced_shows_no_older_note() {
+    two_saves_before_the_first_reply(false, false);
+}
+
+#[test]
+fn a_store_that_a_newer_save_replaced_shows_no_older_note_without_a_connection() {
+    two_saves_before_the_first_reply(false, true);
+}
+
+#[test]
+fn a_store_that_ran_while_a_newer_save_came_shows_its_note() {
+    two_saves_before_the_first_reply(true, false);
+}
+
+#[test]
+fn a_store_that_ran_while_a_newer_save_came_shows_its_note_without_a_connection() {
+    two_saves_before_the_first_reply(true, true);
 }

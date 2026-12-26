@@ -401,21 +401,20 @@ impl LibraryWindow {
         } else {
             ryn_text::text!("book-note-removed")
         };
-        let of_note = target.clone();
         let store = crate::shared::unsaved_notes(cx).book_page_note(target, edit, opened);
         self.call_in(
             Some(ryn_text::text!("book-saving-note")),
             window,
             cx,
             move |backend| store.run(backend),
-            move |view, (), window, cx| {
+            move |view, stored, window, cx| {
                 // The user can have closed the saved field and opened another one.
                 if view.editor_of(&id).is_some_and(|editor| editor.saved)
                     && let Some((_, row)) = view.close_stored_editor(&id, &text, cx)
                 {
                     window.focus(&row);
                 }
-                view.show_stored_note(&of_note, &id, cx);
+                view.show_stored_note(stored.as_ref(), cx);
                 view.say_in_highlights(said.to_owned(), cx);
                 view.reload_annotations(cx)
             },

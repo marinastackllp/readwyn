@@ -23,6 +23,8 @@ const OTHER: BookId = BookId(2);
 pub struct Computer {
     details: Arc<Mutex<Vec<BookDetail>>>,
     fails: Arc<Mutex<bool>>,
+    pub book_fails: Arc<Mutex<bool>>,
+    pub during_store: DuringCall,
     waiting: Shared<WaitingNote>,
     pub review_fails: Arc<Mutex<bool>>,
     pub disk_is_full: Arc<Mutex<bool>>,
@@ -42,6 +44,8 @@ impl Computer {
         Computer {
             details: Arc::new(Mutex::new(vec![book, other])),
             fails: Arc::default(),
+            book_fails: Arc::default(),
+            during_store: Arc::default(),
             waiting: Shared::default(),
             review_fails: Arc::default(),
             disk_is_full: Arc::default(),
@@ -57,6 +61,8 @@ impl Computer {
         backend.stored_highlights = true;
         backend.details = self.details.clone();
         backend.update_fails = self.fails.clone();
+        backend.book_fails = self.book_fails.clone();
+        backend.during_update = self.during_store.clone();
         backend.review_fails = self.review_fails.clone();
         backend.waiting_notes = self.waiting.clone();
         backend.waiting_notes_fail = self.disk_is_full.clone();

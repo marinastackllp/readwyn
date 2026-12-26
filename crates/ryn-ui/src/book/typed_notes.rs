@@ -1,3 +1,4 @@
+use ryn_api::WaitingNote;
 use ryn_view::book::{BookTarget, TypedNote};
 use ryn_view::reader::unsaved::{Checked, NoteStore, Page, UnsavedNotes};
 
@@ -64,14 +65,14 @@ impl LibraryWindow {
     pub(crate) fn store_typed_notes(&mut self, editors: Vec<LeftEditor>, cx: &mut Context<Self>) {
         let unsaved = crate::shared::unsaved_notes(cx);
         for note in Self::end_editors(editors, &unsaved) {
-            let (target, id) = (note.target.clone(), note.edit.id.clone());
+            let target = note.target.clone();
             self.call_result(
                 None,
                 cx,
                 move |backend| note.run(backend),
                 move |view, result, cx| match result {
-                    Ok(()) => {
-                        view.show_stored_note(&target, &id, cx);
+                    Ok(stored) => {
+                        view.show_stored_note(stored.as_ref(), cx);
                         view.typed_note_stored(&target, cx);
                     }
                     Err(error) => view.state.notices.error(error.message),
@@ -142,16 +143,17 @@ impl LibraryWindow {
     /// A field that opens before the page loads the book again must not start with the old note.
     pub(crate) fn show_stored_note(
         &mut self,
-        target: &BookTarget,
-        id: &str,
+        stored: Option<&WaitingNote>,
         cx: &mut Context<Self>,
     ) {
-        let unsaved = crate::shared::unsaved_notes(cx).of_book_page();
-        let Some(note) = unsaved.last_stored(target, id) else {
-            return;
-        };
-        self.state.show_stored_note(target, id, note.as_deref());
-        if self.state.highlight_target().as_ref() == Some(target) {
+        let Some(stored) = stored else { return };
+        self.state.show_stored_note(stored);
+        let shown = stored.highlight.as_ref().and_then(|id| {
+            let index = self.state.book.dialog_index_of(id)?;
+            let note = self.state.book.dialog_annotation(index)?.note.clone();
+            Some((id, note))
+        });
+        if let Some((id, note)) = shown {
             let input = note.map(|note| cx.new(|cx| TextInput::read_only(&note, cx)));
             if let Some(item) = self.item_of(id) {
                 item.note = input;
@@ -189,7 +191,7 @@ impl LibraryWindow {
                 } else if let Some(editor) = self.editor_of(id) {
                     editor.saved |= editor.in_check;
                 }
-                self.show_stored_note(&target, id, cx);
+                self.show_stored_note(Some(note), cx);
             }
             if let Some(reader) = &self.reader {
                 reader.update(cx, |reader, cx| reader.note_in_library(page, note, cx));

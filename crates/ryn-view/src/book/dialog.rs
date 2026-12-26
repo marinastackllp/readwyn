@@ -1,4 +1,4 @@
-use ryn_api::{Annotation, BookDetail, BookId};
+use ryn_api::{Annotation, BookDetail, BookId, WaitingNote};
 
 use super::state::{BookState, BookTarget, NoteEdit};
 use crate::state::{Screen, ViewState};
@@ -158,9 +158,9 @@ impl ViewState {
         })
     }
 
-    /// The library has the note, and the page did not load the book again yet.
-    pub fn show_stored_note(&mut self, target: &BookTarget, id: &str, note: Option<&str>) {
-        if self.library.current.as_ref() != Some(&target.library) {
+    /// A shown note that the user did not replace stays: it can be newer than the stored one.
+    pub fn show_stored_note(&mut self, stored: &WaitingNote) {
+        if self.library.current.as_ref() != Some(&stored.library) {
             return;
         }
         let shown = self.book.highlights.iter_mut();
@@ -170,10 +170,12 @@ impl ViewState {
         let details = details.map(|detail| (detail.row.id, &mut detail.annotations));
         let of_book = shown
             .chain(details)
-            .filter(|(book, _)| *book == target.book);
+            .filter(|(book, _)| *book == stored.book);
         for annotation in of_book.flat_map(|(_, annotations)| annotations) {
-            if annotation.id == id {
-                annotation.note = note.map(str::to_owned);
+            if stored.highlight.as_ref() == Some(&annotation.id)
+                && stored.replaces.contains(&annotation.note)
+            {
+                annotation.note.clone_from(&stored.text);
             }
         }
     }

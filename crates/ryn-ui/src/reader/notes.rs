@@ -174,7 +174,7 @@ impl ReaderView {
                 .await;
             let shown = this.update(cx, |view, cx| {
                 match result {
-                    Ok(()) => {
+                    Ok(_) => {
                         view.model.say(said);
                         view.highlights_changed(chapter, cx);
                     }

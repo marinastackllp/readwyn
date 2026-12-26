@@ -334,13 +334,6 @@ impl UnsavedNotes {
         kept.note.text.filter(|_| kept.failure.is_none())
     }
 
-    /// The last note of this page that the library took. The page can still show the one before.
-    pub fn last_stored(&self, target: &BookTarget, id: &str) -> Option<Option<String>> {
-        let field = (target.library.clone(), target.book, Some(id.to_owned()));
-        let notes = self.notes.lock();
-        notes.stored.get(&(self.page, field)).cloned()
-    }
-
     /// A text whose store still runs stays: the user saved it.
     pub fn forget(&self, target: &BookTarget, id: &str) {
         self.notes
@@ -367,17 +360,23 @@ impl UnsavedNotes {
         }
     }
 
-    fn run(&self, number: u64, store: impl FnOnce() -> ApiResult<()>) -> ApiResult<()> {
+    /// Gives the note if the library took it in this run.
+    fn run(
+        &self,
+        number: u64,
+        store: impl FnOnce() -> ApiResult<()>,
+    ) -> ApiResult<Option<WaitingNote>> {
         let _turn = self.turn.lock();
         let is_this = |kept: &Kept| kept.number == number;
         // A newer text or the end of the app has the note now.
-        if !self.notes.lock().kept.iter().any(is_this) {
-            return Ok(());
-        }
+        let of_this = self.notes.lock().kept.iter().find(|k| is_this(k)).cloned();
+        let Some(Kept { note, .. }) = of_this else {
+            return Ok(None);
+        };
         let result = store();
         let mut notes = self.notes.lock();
         let Some(at) = notes.kept.iter().position(is_this) else {
-            return result;
+            return result.map(|()| Some(note));
         };
         match &result {
             Ok(()) => {
@@ -390,7 +389,7 @@ impl UnsavedNotes {
             }
             Err(error) => notes.kept[at].failure = Some(error.message.clone()),
         }
-        result
+        result.map(|()| Some(note))
     }
 }
 
@@ -404,9 +403,8 @@ pub fn store_reviews(backend: &dyn Backend, saves: Vec<ReviewSave>) {
 
 impl ReviewStore {
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<()> {
-        self.notes.run(self.number, || {
-            flush_review(backend, &self.save.target, self.save.review.clone())
-        })
+        let store = || flush_review(backend, &self.save.target, self.save.review.clone());
+        self.notes.run(self.number, store).map(drop)
     }
 }
 
@@ -427,7 +425,7 @@ impl NoteStore {
         Ok(())
     }
 
-    pub fn run(&self, backend: &dyn Backend) -> ApiResult<()> {
+    pub fn run(&self, backend: &dyn Backend) -> ApiResult<Option<WaitingNote>> {
         self.notes
             .run(self.number, || match self.notes.joined(self.number) {
                 Some(note) => self.join(backend, note),
