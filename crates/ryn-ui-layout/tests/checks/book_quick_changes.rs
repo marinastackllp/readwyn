@@ -141,3 +141,38 @@ fn a_quit_stores_the_change_that_waits_for_the_one_before() {
     let stored = mac.stored.lock().unwrap();
     assert!(stored.iter().any(|s| s == "Some(4)"), "{stored:?}");
 }
+
+#[test]
+fn the_end_stores_a_change_whose_call_did_not_run_and_stores_it_one_time() {
+    let cases: [(Change, &str); 3] = [
+        (|v, cx| v.set_rating(Some(4), cx), "Some(4)"),
+        (
+            |v, cx| v.set_status(Some(ReadingStatus::Read), cx),
+            "Some(Read)",
+        ),
+        (
+            |v, cx| v.set_shelf("Victorian".into(), true, cx),
+            "Victorian true",
+        ),
+    ];
+    for (change, value) in cases {
+        for quit in [true, false] {
+            let mut cx = TestAppContext::single();
+            let mac = OtherMac::default();
+            let (view, vcx) = open_book(&mut cx, &mac);
+            // Not `update`: it lets the call run.
+            view.update_in(vcx, |v, _, cx| change(v, cx));
+            drop(view);
+            assert_eq!(mac.last(), None, "the call must not have run yet");
+            if quit {
+                // A clone: the quit frees `vcx`.
+                let app = vcx.cx.clone();
+                app.quit();
+            } else {
+                vcx.update(|window, _| window.remove_window());
+                vcx.run_until_parked();
+            }
+            assert_eq!(*mac.stored.lock().unwrap(), [value], "quit: {quit}");
+        }
+    }
+}
