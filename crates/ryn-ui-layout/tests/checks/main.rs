@@ -62,6 +62,7 @@ mod pairing;
 mod quit_by_the_system;
 mod quit_check_and_each_field;
 mod quit_check_and_then_the_app_goes_on;
+mod quit_details_typed_during_the_stop;
 mod quit_over_other_views;
 mod quit_while_importing;
 mod quit_with_unsaved_details;
