@@ -1,4 +1,4 @@
-use ryn_api::{Annotation, BookDetail, BookId};
+use ryn_api::{Annotation, BookDetail, BookId, WaitingNote};
 
 use super::state::{BookState, BookTarget, NoteEdit};
 use crate::state::{Screen, ViewState};
@@ -156,6 +156,28 @@ impl ViewState {
             id: annotation.id.clone(),
             text,
         })
+    }
+
+    /// A shown note that the user did not replace stays: it can be newer than the stored one.
+    pub fn show_stored_note(&mut self, stored: &WaitingNote) {
+        if self.library.current.as_ref() != Some(&stored.library) {
+            return;
+        }
+        let shown = self.book.highlights.iter_mut();
+        let shown = shown.map(|dialog| (dialog.book, &mut dialog.annotations));
+        let details = [&mut self.book.detail, &mut self.notebook.detail];
+        let details = details.into_iter().flatten();
+        let details = details.map(|detail| (detail.row.id, &mut detail.annotations));
+        let of_book = shown
+            .chain(details)
+            .filter(|(book, _)| *book == stored.book);
+        for annotation in of_book.flat_map(|(_, annotations)| annotations) {
+            if stored.highlight.as_ref() == Some(&annotation.id)
+                && stored.replaces.contains(&annotation.note)
+            {
+                annotation.note.clone_from(&stored.text);
+            }
+        }
     }
 
     /// The backend can have read the book for an earlier request before the change, so the replies

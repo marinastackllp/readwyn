@@ -24,6 +24,7 @@ pub use windows::*;
 
 pub type Shared<T> = Arc<Mutex<Vec<T>>>;
 pub type SlowCall = Arc<Mutex<Option<BackgroundExecutor>>>;
+pub type DuringCall = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 pub type OnCall = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 
 fn wait_for_others(call: &SlowCall) {
@@ -284,6 +285,8 @@ pub struct Fake {
     pub saves_fail: Arc<Mutex<bool>>,
     pub lists_fail: Arc<Mutex<bool>>,
     pub update_fails: Arc<Mutex<bool>>,
+    /// Runs one time in a store of a highlight, after the library took the change.
+    pub during_update: DuringCall,
     pub review_fails: Arc<Mutex<bool>>,
     /// The library refuses a note with this text.
     pub refused_note: Arc<Mutex<Option<String>>>,
@@ -473,6 +476,7 @@ impl Fake {
             saves_fail: Arc::default(),
             lists_fail: Arc::default(),
             update_fails: Arc::default(),
+            during_update: Arc::default(),
             review_fails: Arc::default(),
             refused_note: Arc::default(),
             waiting_notes: Shared::default(),
@@ -1525,6 +1529,11 @@ impl ryn_api::PartialBackend for Fake {
                     annotation.color = color;
                 }
             }
+        }
+        drop(details);
+        let during = self.during_update.lock().unwrap().take();
+        if let Some(during) = during {
+            during();
         }
         Ok(())
     }

@@ -54,6 +54,7 @@ mod listen;
 mod many;
 mod many_number_in_order;
 mod menus;
+mod note_typed_while_a_store_runs;
 mod notebook;
 mod notebook_fresh_highlights;
 mod notebook_typed_notes;

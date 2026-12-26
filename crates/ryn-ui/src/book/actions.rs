@@ -33,12 +33,21 @@ pub(crate) struct OpenedNote {
     /// The text of the field: it can have other line ends than the note.
     pub(crate) text: String,
     pub(crate) note: Option<String>,
+    /// The field opened with a text whose store still ran, so the page showed an older note.
+    pub(crate) is_on_its_way: bool,
 }
 
 impl NoteEditor {
     /// The text of the editor is the one that `UnsavedNotes` has.
     pub(crate) fn has_unsaved(&self) -> bool {
         self.saved || self.opened.is_none()
+    }
+
+    /// The note of the page can be older than the last text of the user. The same words as in that
+    /// note are then a change.
+    pub(crate) fn is_over_old_note(&self, text: &str) -> bool {
+        let opened = self.opened.as_ref();
+        self.saved || self.in_check || opened.is_some_and(|o| o.is_on_its_way && o.text != text)
     }
 }
 
@@ -276,11 +285,20 @@ impl LibraryWindow {
         let Some(annotation) = self.state.book.dialog_annotation(index) else {
             return;
         };
-        let note = annotation.note.clone();
+        let (id, shown) = (annotation.id.clone(), annotation.note.clone());
+        let unsaved = crate::shared::unsaved_notes(cx).of_book_page();
+        let target = self.state.highlight_target();
+        let on_its_way = target.and_then(|target| unsaved.on_its_way(&target, &id));
+        let is_on_its_way = on_its_way.is_some();
+        let note = on_its_way.or(shown);
         let text = note.clone().unwrap_or_default();
         if let Some(editor) = self.open_note_editor(index, &text, window, cx) {
             let text = editor.input.read(cx).text();
-            editor.opened = Some(OpenedNote { text, note });
+            editor.opened = Some(OpenedNote {
+                text,
+                note,
+                is_on_its_way,
+            });
             window.focus(&editor.input.focus_handle(cx));
             cx.notify();
         }
@@ -389,10 +407,14 @@ impl LibraryWindow {
             window,
             cx,
             move |backend| store.run(backend),
-            move |view, (), window, cx| {
-                if let Some((_, row)) = view.close_stored_editor(&id, &text, cx) {
+            move |view, stored, window, cx| {
+                // The user can have closed the saved field and opened another one.
+                if view.editor_of(&id).is_some_and(|editor| editor.saved)
+                    && let Some((_, row)) = view.close_stored_editor(&id, &text, cx)
+                {
                     window.focus(&row);
                 }
+                view.show_stored_note(stored.as_ref(), cx);
                 view.say_in_highlights(said.to_owned(), cx);
                 view.reload_annotations(cx)
             },
