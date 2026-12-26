@@ -211,6 +211,8 @@ pub struct NoteStore {
     pub target: BookTarget,
     pub edit: NoteEdit,
     first: bool,
+    /// The note that the page showed at the save. The field can have opened with an older one.
+    shown: Option<Option<String>>,
     number: u64,
     notes: UnsavedNotes,
 }
@@ -327,6 +329,7 @@ impl UnsavedNotes {
             target,
             edit,
             first,
+            shown: None,
             number,
             notes: self.clone(),
         }
@@ -450,6 +453,11 @@ impl ReviewStore {
 }
 
 impl NoteStore {
+    pub fn over_page(mut self, shown: Option<String>) -> Self {
+        self.shown = Some(shown);
+        self
+    }
+
     /// Gives the note as the library has it now, if the library took the text in this run. It also
     /// replaces the note that the library had.
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<Option<WaitingNote>> {
@@ -469,6 +477,7 @@ impl NoteStore {
             let mut note = note;
             note.text = changed.now;
             note.replaces.push(changed.before);
+            note.replaces.extend(self.shown.clone());
             stored = Some(note);
             Ok(())
         })?;
@@ -581,7 +590,11 @@ impl ReaderModel {
         let first = popover.is_some_and(|p| self.marks.made_for_note.as_ref() == Some(&p.id));
         let edit = end(&mut self.marks)?;
         let target = self.highlight_target()?;
-        Some(self.marks.unsaved.begin(target, edit, base, first))
+        let mut shown = self.pages.chapters.values().flat_map(|c| &c.highlights);
+        let shown = shown.find(|h| h.id == edit.id).map(|h| h.note.clone());
+        let mut store = self.marks.unsaved.begin(target, edit, base, first);
+        store.shown = shown;
+        Some(store)
     }
 
     pub fn begin_note_edit(&mut self) -> Option<String> {

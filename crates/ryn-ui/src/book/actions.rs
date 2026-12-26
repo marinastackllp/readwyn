@@ -404,7 +404,11 @@ impl LibraryWindow {
         } else {
             ryn_text::text!("book-note-removed")
         };
-        let store = crate::shared::unsaved_notes(cx).book_page_note(target, edit, opened);
+        let shown = self.state.book.dialog_annotation(index);
+        let shown = shown.and_then(|annotation| annotation.note.clone());
+        let store = crate::shared::unsaved_notes(cx)
+            .book_page_note(target, edit, opened)
+            .over_page(shown);
         self.call_in(
             Some(ryn_text::text!("book-saving-note")),
             window,

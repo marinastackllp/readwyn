@@ -278,3 +278,17 @@ fn the_same_text_saved_again_on_an_old_page_does_not_go_above_its_next_change() 
         assert_eq!(library.note().as_deref(), Some(text));
     }
 }
+
+#[test]
+fn a_chapter_that_loads_below_the_open_field_shows_the_note_of_the_next_save() {
+    let library = Library::with("old");
+    let mut page = library.page();
+    open_field(&mut page);
+    *library.note.lock() = Some("newer".into());
+    library.load(&mut page, 2);
+    *library.note.lock() = Some("newest".into());
+    let store = page.save_note("typed".into()).expect("a store");
+    library.store(&mut page, &store);
+    assert_eq!(library.note().as_deref(), Some("newest\n\ntyped"));
+    assert_eq!(shown(&page), library.note());
+}

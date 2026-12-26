@@ -55,7 +55,9 @@ fn a_note_made_offline_reaches_the_kept_book_of_a_merge() {
 
     let detail = core.book(&library, copy).unwrap();
     let file = core.book_file(&library, copy).unwrap();
-    offline.keep_book(&library, &detail, &file, false).unwrap();
+    offline
+        .keep_book(&library, (&detail, 0), &file, false)
+        .unwrap();
     let reader = offline.open_reader(&library, copy).unwrap();
     let local = (0..reader.chapters.len() as u32)
         .find_map(|chapter| {

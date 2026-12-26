@@ -356,8 +356,14 @@ pub(crate) fn highlight_edit(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
     if change.note.is_some() {
         // The command replaces the note of now, and no newer one while it waits in the queue.
-        let highlight = api.book(&library.id, book)?.into_highlight(id);
-        change = change.over(highlight.and_then(|highlight| highlight.note).as_deref());
+        match api.book(&library.id, book) {
+            Ok(detail) => {
+                let note = detail.into_highlight(id).and_then(|shown| shown.note);
+                change = change.over(note.as_deref());
+            }
+            Err(error) if error.kind == ErrorKind::Network => {}
+            Err(error) => return Err(error.into()),
+        }
     }
     api.update_highlight(&library.id, book, id, &change)?;
     Ok(Output::Json(json!({ "book": book.0, "highlight": id })))

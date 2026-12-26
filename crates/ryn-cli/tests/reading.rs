@@ -461,6 +461,38 @@ fn a_word_that_waited_for_another_computer_is_removed_when_it_is_back() {
 }
 
 #[test]
+fn a_note_for_a_book_that_this_computer_never_read_waits_for_the_other_computer() {
+    let mut paired = Paired::new();
+    let spec = BookSpec {
+        title: "Typee".into(),
+        ..moby()
+    };
+    let book = BookId(paired.there.add(&spec));
+    let id = book.0.to_string();
+    let made = ["", "there"].map(|note| {
+        let args = ["highlight", "add", &id, "--text", "Call me Ishmael"];
+        let mut args = args.to_vec();
+        if !note.is_empty() {
+            args.extend(["--note", note]);
+        }
+        let made = paired.there.run(&args).json();
+        made["id"].as_str().unwrap().to_owned()
+    });
+    paired.server.release();
+    for highlight in &made {
+        paired.run(&["highlight", "edit", &id, highlight, "--note", "here"]);
+    }
+    paired.come_back();
+    paired.client().check_connection().unwrap();
+    let notes = made.map(|highlight| {
+        let detail = paired.there.core.book(&paired.library, book).unwrap();
+        detail.into_highlight(&highlight).unwrap().note
+    });
+    let wanted = ["here", "there\n\nhere"].map(|note| Some(note.to_owned()));
+    assert_eq!(notes, wanted);
+}
+
+#[test]
 fn a_bookmark_that_waited_for_another_computer_is_removed_when_it_is_back() {
     let mut paired = Paired::new();
     paired.server.release();

@@ -1036,6 +1036,7 @@ impl Client {
     }
 
     pub(crate) fn read_book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        let seen = self.offline.changes_of(library, book);
         match self.lib(|b| b.book(library, book)) {
             Ok(detail) => {
                 if let Some(wired) = self.remote_wired() {
@@ -1043,7 +1044,7 @@ impl Client {
                         .offline
                         .copy_detail(library, book)
                         .is_some_and(|kept| reading_changed(&kept, &detail));
-                    self.offline.remember_detail(library, &detail);
+                    self.offline.remember_detail(library, (&detail, seen));
                     if changed {
                         self.follow_reading(&wired, library, &detail);
                     }
@@ -1620,8 +1621,9 @@ impl BookCalls for Client {
                             .offline
                             .copy_detail(library, row.id)
                             .is_some_and(|copy| row_reading_changed(&copy.row, row));
+                        let seen = self.offline.changes_of(library, row.id);
                         if changed && let Ok(detail) = wired.book(library, row.id) {
-                            self.offline.remember_detail(library, &detail);
+                            self.offline.remember_detail(library, (&detail, seen));
                             self.follow_reading(&wired, library, &detail);
                         }
                     }
@@ -2125,9 +2127,14 @@ impl Client {
                     let _ = std::thread::Builder::new()
                         .name(OFFLINE_COPY_THREAD.into())
                         .spawn(move || {
-                            if let Ok(detail) = wired.book(&library, book)
+                            let seen = offline.changes_of(&library, book);
+                            let detail = wired.book(&library, book);
+                            if let Ok(detail) = &detail {
+                                offline.remember_detail(&library, (detail, seen));
+                            }
+                            if let Ok(detail) = detail
                                 && let Ok(file) = reading_file(&wired, &library, &detail)
-                                && offline.keep_book(&library, &detail, &file, true).is_ok()
+                                && offline.keep_book(&library, (&detail, seen), &file, true).is_ok()
                                 // After the details: the reading can end meanwhile.
                                 && let Some(place) = wired
                                     .open_position(&library, book)
@@ -2258,10 +2265,16 @@ impl ReaderCalls for Client {
             if self.offline.is_open(library, book) {
                 return self.offline.reader_chapter(library, book, index);
             }
+            let seen = self.offline.changes_of(library, book);
             match self.lib(|b| b.reader_chapter(library, book, index)) {
                 Err(error) if error.kind == ErrorKind::Network => {
                     self.offline.open_reader(library, book).map_err(|_| error)?;
                     self.offline.reader_chapter(library, book, index)
+                }
+                Ok(chapter) => {
+                    self.offline
+                        .remember_notes(library, book, (&chapter.highlights, seen));
+                    Ok(chapter)
                 }
                 other => other,
             }
@@ -2475,7 +2488,7 @@ impl NotebookCalls for Client {
             change: change.clone(),
         };
         self.change(
-            |b| self.offline.send_update(b, &mark, update.clone()),
+            |b| self.offline.send_update(b, &mark, &update),
             || self.offline.queue_lost(&update, &mark, queue),
         )
     }
@@ -3259,9 +3272,12 @@ impl OfflineCalls for Client {
         }
         // Not `Client::book`: the last details while the server is away and an EPUB of the file
         // cache would make a copy without the reading place.
+        let seen = self.offline.changes_of(library, book);
         let detail = self.lib(|b| b.book(library, book))?;
+        self.offline.remember_detail(library, (&detail, seen));
         let file = reading_file(&wired, library, &detail)?;
-        self.offline.keep_book(library, &detail, &file, false)?;
+        self.offline
+            .keep_book(library, (&detail, seen), &file, false)?;
         self.follow_reading(&wired, library, &detail);
         Ok(())
     }

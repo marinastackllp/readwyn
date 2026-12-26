@@ -5538,7 +5538,7 @@ fn a_page_shows_two_waiting_texts_below_the_note_of_the_other_mac_one_time() {
     assert_eq!(page_of(&a, &library, book, &id).note, both);
 }
 
-/// The reader. No chapter loads again after the open.
+/// The reader. A chapter loads again only in a test that asks for it.
 struct NotePage<'a> {
     mac: &'a Mac,
     page: ReaderModel,
@@ -5557,11 +5557,19 @@ impl<'a> NotePage<'a> {
         self.page.pages.chapters[&0].highlights[0].note.clone()
     }
 
-    fn save(&mut self, text: impl FnOnce(&str) -> String) {
+    fn open_field(&mut self) -> String {
         let highlight = self.page.pages.chapters[&0].highlights[0].clone();
         self.page.open_highlight(&highlight);
-        let field = self.page.begin_note_edit().expect("the field opens");
-        let store = self.page.save_note(text(&field)).expect("a store");
+        self.page.begin_note_edit().expect("the field opens")
+    }
+
+    fn save(&mut self, text: impl FnOnce(&str) -> String) {
+        let field = self.open_field();
+        self.save_open_field(text(&field));
+    }
+
+    fn save_open_field(&mut self, text: String) {
+        let store = self.page.save_note(text).expect("a store");
         if let Some(stored) = store.run(&self.mac.client).unwrap() {
             self.page.note_stored(&stored);
         }
@@ -5593,4 +5601,99 @@ fn a_page_shows_the_note_of_the_library_after_an_offline_and_an_online_save() {
             assert_eq!(page.note(), wanted, "kept: {is_kept}");
         }
     }
+}
+
+#[test]
+fn a_short_connection_between_two_offline_saves_leaves_the_page_and_the_library_equal() {
+    for ways in 0..8 {
+        let [is_kept, is_open, last_is_offline] = [1, 2, 4].map(|way| ways & way != 0);
+        let way = format!("kept: {is_kept}, open: {is_open}, last offline: {last_is_offline}");
+        let (a, b, relay, library, book, id) = behind_a_relay();
+        if is_kept {
+            b.client
+                .set_available_offline(&library, book, true)
+                .unwrap();
+        }
+        let mut page = NotePage::open(&b, &library, book);
+        let on_a = || page_of(&a, &library, book, &id).note;
+        let connect = || {
+            relay.open();
+            b.client.check_connection().unwrap();
+        };
+        // An open book whose copy this computer does not have loads no chapter offline.
+        let load = |page: &mut NotePage, read| {
+            if let Ok(chapter) = b.client.reader_chapter(&library, book, 0) {
+                page.page.keep_chapter(0, read, chapter);
+            }
+        };
+        noted(&a, &library, book, &id, (None, NEWER));
+        relay.cut_open_connections();
+        page.save(|_| "one".into());
+        load(&mut page, 2);
+        if is_open {
+            page.open_field();
+        }
+        connect();
+        if is_open {
+            load(&mut page, 3);
+        }
+        assert_eq!(on_a(), Some(format!("{NEWER}\n\none")), "{way}");
+
+        relay.cut_open_connections();
+        if !is_open {
+            page.open_field();
+        }
+        page.save_open_field("two".into());
+        let both = Some(format!("{NEWER}\n\ntwo"));
+        assert_eq!(page.note(), both, "{way}");
+        load(&mut page, 4);
+        assert_eq!(page.note(), both, "{way}");
+        if !last_is_offline {
+            connect();
+            assert_eq!(on_a(), both, "{way}");
+        }
+        page.save(|field| format!("{field}!"));
+        connect();
+        load(&mut page, 5);
+        assert_eq!(on_a(), Some(format!("{NEWER}\n\ntwo!")), "{way}");
+        assert_eq!(page.note(), on_a(), "{way}");
+    }
+}
+
+#[test]
+fn a_removal_at_a_quit_after_a_reconnect_takes_only_the_own_text() {
+    let (a, b, relay, library, book, id) = behind_a_relay();
+    let mut page = NotePage::open(&b, &library, book);
+    relay.cut_open_connections();
+    noted(&a, &library, book, &id, (None, NEWER));
+    page.save(|_| "one".into());
+    relay.open();
+    b.client.check_connection().unwrap();
+    page.open_field();
+    page.page.save_note(String::new()).expect("a store");
+    let waiting = page.page.marks.unsaved.stop_at_end(&b.client);
+    assert!(b.client.store_waiting_notes(&waiting).is_empty());
+    let left = page_of(&a, &library, book, &id).note;
+    assert_eq!(left.as_deref(), Some(NEWER));
+}
+
+#[test]
+fn a_note_that_only_a_chapter_showed_is_in_the_offline_copy() {
+    let (a, b, relay, library, book, id) = behind_a_relay();
+    noted(&a, &library, book, &id, (None, OLDER));
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let mut page = NotePage::open(&b, &library, book);
+    noted(&a, &library, book, &id, (Some(OLDER), NEWER));
+    let chapter = b.client.reader_chapter(&library, book, 0).unwrap();
+    page.page.keep_chapter(0, 2, chapter);
+    relay.cut_open_connections();
+    page.save(|field| format!("{field}!"));
+    page.save(|field| format!("{field}?"));
+    let wanted = Some(format!("{NEWER}!?"));
+    assert_eq!(page.note(), wanted);
+    relay.open();
+    b.client.check_connection().unwrap();
+    assert_eq!(page_of(&a, &library, book, &id).note, wanted);
 }

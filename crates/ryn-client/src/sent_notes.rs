@@ -4,8 +4,9 @@
 use std::collections::HashMap;
 
 use parking_lot::Mutex;
-use ryn_api::{BookId, ChangedNote, LibraryId, Queued, join_notes};
+use ryn_api::{ApiResult, BookId, ChangedNote, LibraryId, Queued, join_notes};
 
+#[derive(Clone)]
 struct SentNote {
     text: Option<String>,
     /// The note that the user did not see.
@@ -17,6 +18,24 @@ struct SentNote {
 pub(crate) struct SentNotes(Mutex<HashMap<(LibraryId, BookId, String), SentNote>>);
 
 impl SentNotes {
+    pub(crate) fn copy(&self) -> Self {
+        Self(Mutex::new(self.0.lock().clone()))
+    }
+
+    /// Each change of a note goes through here, in the library and in a copy of it: the two then
+    /// join the same texts.
+    pub(crate) fn make<T>(
+        &self,
+        change: &Queued,
+        make: impl FnOnce(&Queued) -> ApiResult<(T, ChangedNote)>,
+    ) -> ApiResult<(T, ChangedNote)> {
+        let mut change = change.clone();
+        self.follow(&mut change);
+        let made = make(&change)?;
+        self.keep(&change, &made.1);
+        Ok(made)
+    }
+
     /// The later text takes the place of the sent one, and does not go below it.
     pub(crate) fn follow(&self, change: &mut Queued) {
         let Queued::Update {
@@ -39,7 +58,7 @@ impl SentNotes {
         }
     }
 
-    pub(crate) fn keep(&self, change: &Queued, note: &ChangedNote) {
+    fn keep(&self, change: &Queued, note: &ChangedNote) {
         let Queued::Update {
             library,
             book,

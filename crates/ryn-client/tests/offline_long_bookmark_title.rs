@@ -68,7 +68,9 @@ fn a_queued_bookmark_with_a_long_entry_title_reaches_the_other_mac() {
     let offline = offline_at(&dir.path().join("Offline"));
     let detail = core.book(&library, book).unwrap();
     let kept = core.book_file(&library, book).unwrap();
-    offline.keep_book(&library, &detail, &kept, false).unwrap();
+    offline
+        .keep_book(&library, (&detail, 0), &kept, false)
+        .unwrap();
 
     let reader = offline.open_reader(&library, book).unwrap();
     let mark = |index: usize| {

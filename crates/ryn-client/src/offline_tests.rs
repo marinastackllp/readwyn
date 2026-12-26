@@ -631,14 +631,16 @@ fn a_kept_book_waits_for_another_program_that_holds_its_files() {
     let book = offline.book_dir(&library(), BookId(1)).unwrap();
 
     let copy = hold(&book.join("book.epub"), 2);
-    offline.keep_book(&library(), &detail, &file, true).unwrap();
+    offline
+        .keep_book(&library(), (&detail, 0), &file, true)
+        .unwrap();
     assert!(copy.has_ended(), "the copy got only one try");
     assert_eq!(fs::read(book.join("book.epub")).unwrap(), b"epub");
     assert!(offline.books(&library()).is_empty());
 
     let marker = hold(&book.join("for-reader"), 2);
     offline
-        .keep_book(&library(), &detail, &file, false)
+        .keep_book(&library(), (&detail, 0), &file, false)
         .unwrap();
     assert!(marker.has_ended(), "the marker got only one try");
     assert_eq!(offline.books(&library()), [BookId(1)]);
