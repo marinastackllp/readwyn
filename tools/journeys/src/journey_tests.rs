@@ -657,6 +657,64 @@ fn no_journey_wants_the_page_button_while_the_way_back_shows() {
     }
 }
 
+fn has_books_at_the_start(steps: &[Step]) -> bool {
+    steps
+        .iter()
+        .take_while(|s| !matches!(s.verb, Verb::Start {}))
+        .any(|s| match &s.verb {
+            Verb::Cli(call) => {
+                matches!(call.args.as_slice(), [a, b, ..] if a == "book" && b == "add")
+            }
+            _ => false,
+        })
+}
+
+/// `with_books`: the library has books at the start, so its toolbar stays when they load.
+fn add_books_while_the_library_loads(steps: &[Step], with_books: bool) -> Option<&str> {
+    let mut stays = with_books;
+    for step in steps {
+        match &step.verb {
+            Verb::Start {} => stays = with_books,
+            Verb::Press(t) if message_id(t) == Some("settings-libraries-open-spoken") => {
+                stays = false;
+            }
+            Verb::See(t)
+                if matches!(
+                    message_id(t),
+                    Some("library-welcome-import" | "library-status-tab-spoken")
+                ) =>
+            {
+                stays = true;
+            }
+            Verb::Press(t) | Verb::Click(t)
+                if !stays && message_id(t) == Some("library-add-books") =>
+            {
+                return Some(&step.name);
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+#[test]
+fn no_journey_presses_add_books_while_an_empty_library_can_still_load() {
+    for path in crate::journey_files().unwrap() {
+        let journey = Journey::read(&path).unwrap();
+        let with_books = has_books_at_the_start(&journey.steps);
+        let recovers = journey.faults.values().map(|f| &f.recover);
+        for steps in std::iter::once(&journey.steps).chain(recovers) {
+            assert_eq!(
+                add_books_while_the_library_loads(steps, with_books),
+                None,
+                "{}: \"Add books\" of the toolbar leaves when the empty library shows its \
+                 welcome page: see \"library-welcome-import\" first",
+                journey.id
+            );
+        }
+    }
+}
+
 #[test]
 fn a_fault_run_on_a_saved_home_uses_the_values_of_the_home() {
     let title = r#"{"role": "button", "name": {"saved": "title"}}"#;
