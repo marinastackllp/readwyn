@@ -177,7 +177,7 @@ fn changes_of_one_highlight(stores: &OpenStores) -> OpenStore<ApiResult<()>> {
         title: String::new(),
     };
     drop(begin_merge(stores, request));
-    let touched = Touched::highlight_in_reader(&target.library, target.book);
+    let touched = Touched::highlight(&target, "one");
     stores.begin_in_turn(touched, move |backend| {
         backend.delete_highlight(&target.library, target.book, "one")
     })
@@ -243,10 +243,6 @@ impl Quit {
         Touched::highlight(&target, "one")
     }
 
-    fn mark(&self) -> Touched {
-        Touched::highlight_in_reader(&self.library, BookId(1))
-    }
-
     fn removal(&self) -> Touched {
         Touched::whole_books(&self.library, [BookId(1)])
     }
@@ -280,7 +276,7 @@ fn a_change_that_hangs_holds_no_newer_change() {
         let hung = stores.begin_change_without_limit(quit.colour(), move |_| hangs.recv());
         let blue = stores.begin_change_without_limit(quit.colour(), quit.change("blue"));
         drop(stores.begin_change_without_limit(quit.colour(), quit.change("green")));
-        drop(stores.begin_in_turn(quit.mark(), quit.change("mark")));
+        drop(stores.begin_in_turn(quit.colour(), quit.change("mark")));
         drop(stores.begin(quit.change("place")));
         drop(stores.begin_last(quit.removal(), quit.change("removal")));
         if a_call_waits {
@@ -382,7 +378,7 @@ fn a_mark_in_the_reader_is_stored_if_an_older_mark_or_colour_hangs() {
         let stores = &quit.stores;
         let colour = quit.change("colour");
         let calls = [
-            stores.begin_in_turn(quit.mark(), move |_| {
+            stores.begin_in_turn(quit.colour(), move |_| {
                 let _ = hangs.recv();
             }),
             stores.begin_change_without_limit(quit.colour(), move |backend| {
@@ -391,7 +387,7 @@ fn a_mark_in_the_reader_is_stored_if_an_older_mark_or_colour_hangs() {
                 }
                 colour(backend);
             }),
-            stores.begin_in_turn(quit.mark(), quit.change("mark")),
+            stores.begin_in_turn(quit.colour(), quit.change("mark")),
         ];
         for call in calls {
             std::thread::spawn(move || call.run(&Library));
@@ -405,4 +401,29 @@ fn a_mark_in_the_reader_is_stored_if_an_older_mark_or_colour_hangs() {
         assert_eq!(quit.stored_at_the_end(stored.len()), stored);
         drop((go, go_on));
     }
+}
+
+#[test]
+fn the_end_waits_for_covers_that_a_change_of_one_of_the_books_went_past() {
+    let quit = Quit::new();
+    let stores = &quit.stores;
+    let covers = |books: &[u64]| {
+        let books: Vec<_> = books.iter().copied().map(BookId).collect();
+        Touched::covers(&quit.library, &books)
+    };
+    let (each, begins) = (quit.change("three covers"), Arc::new(Barrier::new(2)));
+    let begun = begins.clone();
+    let running = stores.begin_change_without_limit(covers(&[1, 2, 3]), move |backend| {
+        begun.wait();
+        std::thread::sleep(Duration::from_millis(400));
+        each(backend);
+    });
+    std::thread::spawn(move || running.run(&Library));
+    begins.wait();
+    drop(stores.begin_change_without_limit(covers(&[1]), quit.change("one cover")));
+    let voice = Touched::voice(&quit.library, BookId(1));
+    drop(stores.begin_change_without_limit(voice, quit.change("voice")));
+    end_stores(stores, &(Arc::new(Library) as Arc<dyn Backend>));
+    let stored = quit.stored.lock().unwrap().clone();
+    assert_eq!(stored, ["voice", "one cover", "three covers"]);
 }

@@ -169,7 +169,7 @@ pub fn begin_highlight_edit(
     target: BookTarget,
     edit: NoteEdit,
 ) -> OpenStore<ApiResult<ryn_api::ChangedNote>> {
-    let touched = Touched::highlight(&target, &edit.id);
+    let touched = Touched::highlight_edit(&target, &edit.id, &edit.change);
     stores.begin_change_without_limit(touched, move |backend| {
         save_annotation(backend, &target, edit)
     })

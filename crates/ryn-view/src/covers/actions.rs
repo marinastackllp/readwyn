@@ -17,7 +17,7 @@ pub fn begin_replace_covers(
     library: &LibraryId,
     request: ApplyCoversRequest,
 ) -> OpenStore<ApiResult<u32>> {
-    let touched = Touched::details(library, request.books.iter().copied());
+    let touched = Touched::covers(library, &request.books);
     stores.begin_change_without_limit(touched, move |backend| {
         backend.apply_found_covers(request.job, &request.books)
     })

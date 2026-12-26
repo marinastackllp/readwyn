@@ -84,8 +84,7 @@ pub fn load_fix_preview(
 }
 
 pub fn begin_fix(stores: &OpenStores, request: ApplyFixRequest) -> OpenStore<ApiResult<()>> {
-    let books = request.changes.iter().map(|change| change.book);
-    let touched = Touched::details(&request.library, books);
+    let touched = Touched::fixes(&request.library, &request.changes);
     stores.begin_change_without_limit(touched, move |backend| {
         backend.apply_fix(&request.library, &request.changes)
     })
@@ -158,8 +157,7 @@ pub fn begin_save_details(
     library: &LibraryId,
     request: SaveDetailsRequest,
 ) -> OpenStore<ApiResult<u32>> {
-    let books = request.picks.iter().map(|pick| pick.book);
-    let touched = Touched::details(library, books);
+    let touched = Touched::found_details(library, &request.picks);
     stores.begin_change_without_limit(touched, move |backend| {
         backend.apply_found_details(request.job, &request.picks)
     })

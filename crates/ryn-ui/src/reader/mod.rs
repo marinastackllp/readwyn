@@ -630,27 +630,21 @@ impl ReaderView {
         .detach();
     }
 
+    fn touched_mark(&self) -> Touched {
+        let library = self.model.doc.source.library();
+        let touched = library.map(|of| Touched::mark(of, self.model.doc.book.book));
+        touched.unwrap_or_default()
+    }
+
     fn call_past_close<T: Send + 'static>(
         &mut self,
         cx: &mut Context<Self>,
+        touched: Touched,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
         closed: impl FnOnce(T) -> Option<Change> + 'static,
     ) {
-        self.store_mark(cx, Touched::highlight_in_reader, work, done, closed);
-    }
-
-    fn store_mark<T: Send + 'static>(
-        &mut self,
-        cx: &mut Context<Self>,
-        touched: fn(&LibraryId, BookId) -> Touched,
-        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
-        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
-        closed: impl FnOnce(T) -> Option<Change> + 'static,
-    ) {
-        let library = self.model.doc.source.library();
-        let touched = library.map(|of| touched(of, self.model.doc.book.book));
-        let store = open_stores(cx).begin_in_turn(touched.unwrap_or_default(), work);
+        let store = open_stores(cx).begin_in_turn(touched, work);
         self.store_past_close(cx, store, done, closed);
     }
 

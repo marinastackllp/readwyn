@@ -1,11 +1,11 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::{Condvar, Mutex, MutexGuard};
-use ryn_api::health::Check;
-use ryn_api::{ApiResult, Backend, BookId, LibraryId};
+use ryn_api::health::{Check, DetailField, FieldPick, FixChange, FixField};
+use ryn_api::{ApiResult, Backend, BookId, HighlightChange, LibraryId};
 
 use crate::book::BookField;
 use crate::book::state::BookTarget;
@@ -17,9 +17,13 @@ type Work = Box<dyn FnOnce(&dyn Backend) + Send>;
 enum Thing {
     Field(BookField),
     Highlight(String),
-    HighlightInReader,
-    Bookmark,
-    Details,
+    HighlightColour(String),
+    HighlightNote(String),
+    Mark,
+    Cover,
+    Found(DetailField),
+    Fix(FixField),
+    Voice,
     NotDuplicates,
     Finding(Check),
     WholeBook,
@@ -37,40 +41,50 @@ enum Thing {
 impl Thing {
     fn is_part_of(&self, other: &Thing) -> bool {
         match (self, other) {
-            (Thing::HighlightInReader, Thing::HighlightInReader)
-            | (Thing::Bookmark, Thing::Bookmark) => false,
+            (Thing::Mark, Thing::Mark) => false,
+            (Thing::HighlightColour(id) | Thing::HighlightNote(id), Thing::Highlight(other)) => {
+                id == other
+            }
             (_, Thing::WholeBook)
-            | (Thing::Highlight(_), Thing::HighlightInReader)
+            | (Thing::Found(DetailField::Cover), Thing::Cover)
             | (Thing::Field(BookField::Shelf(_)), Thing::EachShelf) => true,
             _ => self == other,
         }
+    }
+
+    fn touches(&self, other: &Thing) -> bool {
+        self.is_part_of(other) || other.is_part_of(self)
+    }
+
+    fn is_written_by(&self, newer: &Thing) -> bool {
+        let is_one_value = !matches!(newer, Thing::WholeBook | Thing::EachShelf | Thing::Fonts);
+        is_one_value && self.is_part_of(newer)
     }
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Touched {
     library: Option<LibraryId>,
-    /// `None`: each book.
-    books: Option<HashSet<BookId>>,
-    things: Vec<Thing>,
+    of_books: HashMap<BookId, Vec<Thing>>,
+    of_all: Vec<Thing>,
 }
 
 impl Touched {
-    fn of_books(
-        library: &LibraryId,
-        books: impl IntoIterator<Item = BookId>,
-        things: Vec<Thing>,
-    ) -> Self {
+    fn of_books(library: &LibraryId, things: impl IntoIterator<Item = (BookId, Thing)>) -> Self {
+        let mut of_books: HashMap<BookId, Vec<Thing>> = HashMap::new();
+        for (book, thing) in things {
+            of_books.entry(book).or_default().push(thing);
+        }
         Touched {
             library: Some(library.clone()),
-            books: Some(books.into_iter().collect()),
-            things,
+            of_books,
+            of_all: Vec::new(),
         }
     }
 
-    fn of_app(things: Vec<Thing>) -> Self {
+    fn of_app(of_all: Vec<Thing>) -> Self {
         Touched {
-            things,
+            of_all,
             ..Touched::default()
         }
     }
@@ -80,43 +94,72 @@ impl Touched {
         books: impl IntoIterator<Item = BookId>,
         fields: Vec<BookField>,
     ) -> Self {
-        let fields = fields.into_iter().map(Thing::Field);
-        Self::of_books(library, books, fields.collect())
+        let of_book = |book| {
+            let fields = fields.iter().cloned().map(Thing::Field);
+            fields.map(move |field| (book, field)).collect::<Vec<_>>()
+        };
+        Self::of_books(library, books.into_iter().flat_map(of_book))
     }
 
     pub fn highlight(of: &BookTarget, id: &str) -> Self {
-        Self::of_books(&of.library, [of.book], vec![Thing::Highlight(id.into())])
+        Self::of_books(&of.library, [(of.book, Thing::Highlight(id.into()))])
     }
 
-    pub fn highlight_in_reader(library: &LibraryId, book: BookId) -> Self {
-        Self::of_books(library, [book], vec![Thing::HighlightInReader])
+    pub fn highlight_edit(of: &BookTarget, id: &str, change: &HighlightChange) -> Self {
+        let colour = change.color.map(|_| Thing::HighlightColour(id.into()));
+        let note = change.note.as_ref();
+        let note = note.map(|_| Thing::HighlightNote(id.into()));
+        let things = colour.into_iter().chain(note);
+        Self::of_books(&of.library, things.map(|thing| (of.book, thing)))
     }
 
-    pub fn bookmark(library: &LibraryId, book: BookId) -> Self {
-        Self::of_books(library, [book], vec![Thing::Bookmark])
+    /// A new highlight or a bookmark.
+    pub fn mark(library: &LibraryId, book: BookId) -> Self {
+        Self::of_books(library, [(book, Thing::Mark)])
     }
 
-    pub fn details(library: &LibraryId, books: impl IntoIterator<Item = BookId>) -> Self {
-        Self::of_books(library, books, vec![Thing::Details])
+    pub fn covers(library: &LibraryId, books: &[BookId]) -> Self {
+        Self::of_books(library, books.iter().map(|book| (*book, Thing::Cover)))
+    }
+
+    pub fn found_details(library: &LibraryId, picks: &[FieldPick]) -> Self {
+        let picks = picks.iter();
+        Self::of_books(
+            library,
+            picks.map(|pick| (pick.book, Thing::Found(pick.field))),
+        )
+    }
+
+    pub fn fixes(library: &LibraryId, changes: &[FixChange]) -> Self {
+        let changes = changes.iter();
+        Self::of_books(
+            library,
+            changes.map(|fix| (fix.book, Thing::Fix(fix.field))),
+        )
+    }
+
+    pub fn voice(library: &LibraryId, book: BookId) -> Self {
+        Self::of_books(library, [(book, Thing::Voice)])
     }
 
     pub fn not_duplicates(library: &LibraryId, books: &[BookId]) -> Self {
-        Self::of_books(library, books.iter().copied(), vec![Thing::NotDuplicates])
+        let books = books.iter();
+        Self::of_books(library, books.map(|book| (*book, Thing::NotDuplicates)))
     }
 
     pub fn finding(library: &LibraryId, book: BookId, check: Check) -> Self {
-        Self::of_books(library, [book], vec![Thing::Finding(check)])
+        Self::of_books(library, [(book, Thing::Finding(check))])
     }
 
     pub fn whole_books(library: &LibraryId, books: impl IntoIterator<Item = BookId>) -> Self {
-        Self::of_books(library, books, vec![Thing::WholeBook])
+        let books = books.into_iter();
+        Self::of_books(library, books.map(|book| (book, Thing::WholeBook)))
     }
 
     pub fn each_shelf(library: &LibraryId) -> Self {
         Touched {
             library: Some(library.clone()),
-            books: None,
-            things: vec![Thing::EachShelf],
+            ..Self::of_app(vec![Thing::EachShelf])
         }
     }
 
@@ -150,29 +193,47 @@ impl Touched {
     }
 
     pub fn audiobook(library: &LibraryId, book: BookId) -> Self {
-        Self::of_books(library, [book], vec![Thing::Audiobook])
+        Self::of_books(library, [(book, Thing::Audiobook)])
+    }
+
+    fn things(&self) -> impl Iterator<Item = (Option<BookId>, &Thing)> {
+        let of_books = self.of_books.iter();
+        let of_books = of_books.flat_map(|(book, all)| all.iter().map(|one| (Some(*book), one)));
+        of_books.chain(self.of_all.iter().map(|one| (None, one)))
+    }
+
+    fn has(&self, book: Option<BookId>, is_it: impl Fn(&Thing) -> bool) -> bool {
+        let of_book = |book| {
+            self.of_books
+                .get(&book)
+                .is_some_and(|all| all.iter().any(&is_it))
+        };
+        let of_books = match book {
+            Some(book) => of_book(book),
+            None => self.of_books.values().flatten().any(&is_it),
+        };
+        of_books || self.of_all.iter().any(is_it)
     }
 
     fn touches(&self, other: &Self) -> bool {
-        let one_book = match (&self.books, &other.books) {
-            (Some(books), Some(others)) => !books.is_disjoint(others),
-            _ => true,
+        let (few, many) = if self.of_books.len() < other.of_books.len() {
+            (self, other)
+        } else {
+            (other, self)
         };
-        let one_thing = |thing: &Thing| {
-            let mut others = other.things.iter();
-            others.any(|other| thing.is_part_of(other) || other.is_part_of(thing))
-        };
-        self.library == other.library && self.things.iter().any(one_thing) && one_book
+        let is_in_many = |(book, thing): (_, &Thing)| many.has(book, |one| one.touches(thing));
+        self.library == other.library && few.things().any(is_in_many)
     }
 
-    fn is_one_value(&self) -> bool {
-        let is_group = |thing: &Thing| matches!(thing, Thing::WholeBook | Thing::EachShelf);
-        !self.things.iter().any(is_group)
+    fn writes_all_of(&self, older: &Self) -> bool {
+        let is_written =
+            |(book, thing): (_, &Thing)| self.has(book, |newer| thing.is_written_by(newer));
+        self.library == older.library && older.things().all(is_written)
     }
 
     fn is_of_fields(&self) -> bool {
-        let is_field = |thing: &Thing| matches!(thing, Thing::Field(_));
-        !self.things.is_empty() && self.things.iter().all(is_field)
+        let mut things = self.things().peekable();
+        things.peek().is_some() && things.all(|(_, thing)| matches!(thing, Thing::Field(_)))
     }
 }
 
@@ -195,6 +256,7 @@ enum State {
 struct Open {
     id: u64,
     touched: Touched,
+    waits_for: Vec<Older>,
     at_end: AtEnd,
     state: State,
     asked_at: Option<Instant>,
@@ -227,6 +289,12 @@ enum Hold {
     UntilItHangs,
 }
 
+struct Older {
+    id: u64,
+    hold: Hold,
+    is_written_again: bool,
+}
+
 struct List {
     open: Vec<Open>,
     last_id: u64,
@@ -237,9 +305,25 @@ struct List {
 
 impl List {
     fn push(&mut self, touched: Touched, at_end: AtEnd, work: Work) -> u64 {
+        let is_of_fields = touched.is_of_fields();
+        let older = self
+            .open
+            .iter()
+            .filter(|older| touched.touches(&older.touched));
+        let older = older.map(|older| Older {
+            id: older.id,
+            hold: if is_of_fields && older.touched.is_of_fields() {
+                Hold::UntilItEnds
+            } else {
+                Hold::UntilItHangs
+            },
+            is_written_again: touched.writes_all_of(&older.touched),
+        });
+        let waits_for = older.collect();
         self.open.push(Open {
             id: self.last_id,
             touched,
+            waits_for,
             at_end,
             state: State::Waits(work),
             asked_at: None,
@@ -255,11 +339,9 @@ impl List {
 
     fn hold(older: &Open, newer: &Open, by: RunBy) -> Option<Hold> {
         let in_turn = older.at_end == AtEnd::InTurn && newer.at_end == AtEnd::InTurn;
-        let is_held = newer.touched.touches(&older.touched);
-        if is_held && older.touched.is_of_fields() && newer.touched.is_of_fields() {
-            return Some(Hold::UntilItEnds);
-        }
-        (is_held || by == RunBy::End && in_turn).then_some(Hold::UntilItHangs)
+        let hold = newer.waits_for.iter().find(|one| one.id == older.id);
+        let in_turn = (by == RunBy::End && in_turn).then_some(Hold::UntilItHangs);
+        hold.map(|older| older.hold).or(in_turn)
     }
 
     /// The time when each store hangs, if it is still open then. `None`: it begins before that.
@@ -360,15 +442,11 @@ impl List {
         let (older, newer) = self.open.split_at_mut(at);
         let newer = &mut newer[0];
         let mut patience = self.limit;
-        let passed = older.iter_mut();
+        let passed = older.iter();
         for older in passed.filter(|older| Self::hold(older, newer, by).is_some()) {
-            // Many stores that hang add less than one more limit.
             if let State::Runs { patience: of, .. } = older.state {
                 patience = patience.min(of / 4);
             }
-            let is_one_value = older.touched.is_one_value() && newer.touched.is_one_value();
-            // An older mark of the reader can be of another highlight.
-            older.is_let_go |= is_one_value && older.at_end != AtEnd::InTurn;
         }
         let runs = State::Runs {
             since: now,
@@ -391,6 +469,10 @@ impl List {
         let State::Runs { patience, .. } = ended.state else {
             return;
         };
+        for older in &mut self.open {
+            let mut written = ended.waits_for.iter().filter(|one| one.is_written_again);
+            older.is_let_go |= written.any(|one| one.id == older.id);
+        }
         if patience == self.limit && ended.at_end != AtEnd::Last {
             self.last_end = self.last_end.map(|_| now);
         }

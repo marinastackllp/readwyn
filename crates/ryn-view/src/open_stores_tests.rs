@@ -1,6 +1,6 @@
 //! The end of the app against a model of the end before the changes had an order.
 
-use ryn_api::{BookId, LibraryId};
+use ryn_api::{BookId, HighlightColor, LibraryId};
 
 use super::*;
 
@@ -9,9 +9,17 @@ const LIMIT: u64 = 30_000;
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Kind {
     Place,
-    Bookmark,
-    ReaderMark,
+    Mark,
+    ReaderColour(u8),
+    ReaderDelete(u8),
     Colour(u8),
+    Note(u8),
+    Delete(u8),
+    Covers(&'static [u8]),
+    Details(&'static [u8]),
+    Voice,
+    Words(&'static [u8]),
+    Fonts,
     Speed,
     Status,
     Rating,
@@ -34,14 +42,33 @@ impl Store {
     fn touched(&self) -> Touched {
         let library = LibraryId("lib".into());
         let field = |field| Touched::fields(&library, [BookId(1)], vec![field]);
+        let target = BookTarget {
+            library: library.clone(),
+            book: BookId(1),
+        };
+        let edit = |id: u8, change| Touched::highlight_edit(&target, &id.to_string(), &change);
+        let ids = |books: &[u8]| -> Vec<_> {
+            books.iter().map(|book| BookId(u64::from(*book))).collect()
+        };
         match self.kind {
             Place => Touched::default(),
-            Bookmark => Touched::bookmark(&library, BookId(1)),
-            ReaderMark => Touched::highlight_in_reader(&library, BookId(1)),
-            Colour(id) => {
-                let (library, book) = (library.clone(), BookId(1));
-                Touched::highlight(&BookTarget { library, book }, &id.to_string())
+            Mark => Touched::mark(&library, BookId(1)),
+            Colour(id) | ReaderColour(id) => edit(id, HighlightChange::color(HighlightColor::Blue)),
+            Note(id) => edit(id, HighlightChange::note(Some("a note".into()))),
+            Delete(id) | ReaderDelete(id) => Touched::highlight(&target, &id.to_string()),
+            Covers(books) => Touched::covers(&library, &ids(books)),
+            Details(books) => {
+                let field = DetailField::Description;
+                let pick = |book| FieldPick { book, field };
+                let picks: Vec<_> = ids(books).into_iter().map(pick).collect();
+                Touched::found_details(&library, &picks)
             }
+            Voice => Touched::voice(&library, BookId(1)),
+            Words(words) => {
+                let words = words.iter().map(|word| format!("word{word}"));
+                Touched::words(&words.collect::<Vec<_>>())
+            }
+            Fonts => Touched::fonts(),
             Speed => Touched::listen_speed(),
             Status => field(BookField::Status),
             Rating => field(BookField::Rating),
@@ -51,19 +78,44 @@ impl Store {
 
     fn at_end(&self) -> AtEnd {
         match self.kind {
-            Place | Bookmark | ReaderMark => AtEnd::InTurn,
-            Speed | Status => AtEnd::Beside { has_limit: true },
-            Colour(_) | Rating | Merge => AtEnd::Beside { has_limit: false },
+            Place | Mark | ReaderColour(_) | ReaderDelete(_) => AtEnd::InTurn,
+            Speed | Status | Words(_) | Fonts => AtEnd::Beside { has_limit: true },
+            Colour(_) | Note(_) | Delete(_) | Covers(_) | Details(_) | Voice | Rating | Merge => {
+                AtEnd::Beside { has_limit: false }
+            }
             HeldRemoval => AtEnd::Last,
         }
     }
 
-    fn may_write_the_value_of(&self, other: &Store) -> bool {
-        let is_one_mark = matches!((self.kind, other.kind), (ReaderMark, ReaderMark));
-        !is_one_mark
-            && self.touched().touches(&other.touched())
-            && self.touched().is_one_value()
-            && other.touched().is_one_value()
+    fn values(&self) -> Vec<(u8, &'static str)> {
+        let of = |things: &[u8], value| things.iter().map(|thing| (*thing, value)).collect();
+        match self.kind {
+            Colour(id) | ReaderColour(id) => vec![(id, "colour")],
+            Note(id) => vec![(id, "note")],
+            Delete(id) | ReaderDelete(id) => vec![(id, "colour"), (id, "note")],
+            Covers(books) => of(books, "cover"),
+            Details(books) => of(books, "description"),
+            Voice => vec![(1, "voice")],
+            Words(words) => of(words, "word"),
+            Fonts => vec![(1, "font"), (2, "font")],
+            Speed => vec![(1, "speed")],
+            Status => vec![(1, "status")],
+            Rating => vec![(1, "rating")],
+            Place | Mark | Merge | HeldRemoval => Vec::new(),
+        }
+    }
+
+    fn may_write_a_value_of(&self, older: &Store) -> bool {
+        let values = self.values();
+        older.values().iter().any(|value| values.contains(value))
+    }
+
+    /// The font can be one of many.
+    fn writes_each_value_of(&self, older: &Store) -> bool {
+        let values = self.values();
+        self.kind != Fonts
+            && !older.values().is_empty()
+            && older.values().iter().all(|value| values.contains(value))
     }
 }
 
@@ -196,7 +248,7 @@ struct Actor {
 }
 
 fn is_listed(store: &Store) -> bool {
-    matches!(store.kind, Place | Bookmark | ReaderMark | Status | Rating)
+    store.at_end() == AtEnd::InTurn || matches!(store.kind, Status | Rating)
 }
 
 impl Before<'_> {
@@ -311,12 +363,25 @@ fn kept_before(stores: &[Store], quit: u64) -> Kept {
     }
 }
 
-const KINDS: [Kind; 10] = [
+const KINDS: [Kind; 23] = [
     Place,
-    Bookmark,
-    ReaderMark,
+    Mark,
+    ReaderColour(1),
+    ReaderDelete(1),
     Colour(1),
     Colour(2),
+    Note(1),
+    Delete(1),
+    Covers(&[1, 2, 3]),
+    Covers(&[1]),
+    Covers(&[3, 4]),
+    Details(&[1, 2]),
+    Details(&[2]),
+    Voice,
+    Words(&[1, 2]),
+    Words(&[1]),
+    Words(&[2, 3]),
+    Fonts,
     Speed,
     Status,
     Rating,
@@ -365,16 +430,42 @@ fn check(stores: &[Store], quit: u64) {
     for ends_first in [false, true] {
         let after = kept(stores, quit, ends_first);
         let text = || format!("{stores:?}, quit at {quit}: before {before:?}, after {after:?}");
-        for store in &before.stored {
-            assert!(after.stored.contains(store), "lost {store}: {}", text());
+        let is_over = |store: &Store| store.takes >= OVER_THE_LIMIT;
+        let is_written_again = |older: usize| {
+            let mut newer = after.stored.iter().filter(|newer| **newer > older);
+            newer.any(|newer| stores[*newer].writes_each_value_of(&stores[older]))
+        };
+        let has_a_third = stores.len() > 2;
+        for (at, store) in stores.iter().enumerate() {
+            if after.stored.contains(&at) {
+                continue;
+            }
+            let has_no_limit = store.at_end() == AtEnd::Beside { has_limit: false };
+            let was_kept = before.stored.contains(&at);
+            let is_needless = stores.iter().any(is_over) && is_written_again(at);
+            let mut older = stores[..at].iter();
+            let waited = has_a_third || older.any(|older| store.may_write_a_value_of(older));
+            let is_past_the_limit = is_over(store) && !has_no_limit && waited;
+            assert!(
+                !was_kept || is_needless || is_past_the_limit,
+                "lost {at}: {}",
+                text()
+            );
+            let must_end = has_no_limit && store.takes.is_some() && after.ended.is_some();
+            assert!(!must_end || is_written_again(at), "lost {at}: {}", text());
         }
         let at = |kept: &Kept, store| kept.stored.iter().position(|one| *one == store);
         for newer in 0..stores.len() {
             for older in 0..newer {
                 let keeps_newer = at(&before, newer) > at(&before, older);
-                let is_older_last = at(&after, older) > at(&after, newer);
-                let is_one = stores[newer].may_write_the_value_of(&stores[older]);
-                assert!(!(is_one && keeps_newer && is_older_last), "{}", text());
+                let is_older_last =
+                    at(&after, newer).is_some_and(|at_newer| at(&after, older) > Some(at_newer));
+                let is_one = stores[newer].may_write_a_value_of(&stores[older]);
+                // The end waits for the older one, or a third change keeps the app open.
+                let is_open = has_a_third || !stores[newer].writes_each_value_of(&stores[older]);
+                let is_kept = is_over(&stores[older]) && is_open;
+                let is_wrong = is_one && keeps_newer && is_older_last && !is_kept;
+                assert!(!is_wrong, "{}", text());
             }
         }
         let holds_the_end = |store: &Store| {
@@ -392,30 +483,34 @@ fn check(stores: &[Store], quit: u64) {
     }
 }
 
-#[test]
-fn the_end_keeps_each_of_two_changes_that_it_kept_before_and_their_order() {
+fn check_pairs(quit: u64) {
     let each = each_store(&[FAST, SLOW, OVER_THE_LIMIT, NEVER]);
-    for (older, newer) in each
-        .iter()
-        .flat_map(|older| each.iter().map(move |newer| (older, newer)))
-    {
-        // The older mark can be of another highlight, so the end waits for it.
-        let is_unknown = older.kind == ReaderMark && matches!(newer.kind, Colour(_));
-        if is_unknown && older.takes == OVER_THE_LIMIT {
-            continue;
-        }
-        if let Some(stores) = case(&[*older, *newer]) {
-            QUITS.iter().for_each(|quit| check(&stores, *quit));
-        }
-    }
+    let pairs = each.iter().flat_map(|a| each.iter().map(|b| [*a, *b]));
+    let cases = pairs.filter_map(|pair| case(&pair));
+    cases.for_each(|stores| check(&stores, quit));
 }
 
 #[test]
-fn the_end_keeps_each_of_three_changes_that_it_kept_before_and_their_order() {
-    let each = each_store(&[FAST, SLOW, NEVER]);
+fn the_end_keeps_each_of_two_changes_and_their_order_if_the_user_quits_at_once() {
+    check_pairs(QUITS[0]);
+}
+
+#[test]
+fn the_end_keeps_each_of_two_changes_and_their_order_if_the_user_quits_after_the_slow_ones() {
+    check_pairs(QUITS[1]);
+}
+
+#[test]
+fn the_end_keeps_each_of_two_changes_and_their_order_if_the_user_quits_after_the_limit() {
+    check_pairs(QUITS[2]);
+}
+
+#[test]
+fn the_end_keeps_each_of_three_changes_and_their_order() {
+    let each = each_store(&[FAST, SLOW, OVER_THE_LIMIT, NEVER]);
     let count = each.len();
     // Each run of the test takes the same part of all cases.
-    for number in (0..count.pow(3)).step_by(37) {
+    for number in (0..count.pow(3)).step_by(1009) {
         let of = |place: u32| each[number / count.pow(place) % count];
         if let Some(stores) = case(&[of(2), of(1), of(0)]) {
             check(&stores, QUITS[number % QUITS.len()]);
@@ -423,9 +518,42 @@ fn the_end_keeps_each_of_three_changes_that_it_kept_before_and_their_order() {
     }
 }
 
+fn kept_of(changes: &[(Kind, u64)], quit: u64) -> (Vec<usize>, u64) {
+    let store = |(at, (kind, takes)): (u64, &(Kind, u64))| Store {
+        kind: *kind,
+        takes: Some(*takes),
+        call: Some(1_000 * at),
+    };
+    let stores: Vec<_> = (0..).zip(changes).map(store).collect();
+    let kept = kept(&stores, quit, false);
+    (kept.stored, kept.ended.unwrap())
+}
+
+#[test]
+fn the_end_waits_for_running_covers_if_a_newer_change_writes_less() {
+    let covers = Covers(&[1, 2, 3]);
+    let kept = |newer| kept_of(&[(covers, 50_000), (newer, 100)], 2_000);
+    assert_eq!(kept(Voice), (vec![1, 0], 50_000));
+    assert_eq!(kept(Details(&[1])), (vec![1, 0], 50_000));
+    assert_eq!(kept(Covers(&[1])), (vec![1, 0], 50_000));
+    assert_eq!(kept(covers), (vec![1], 30_100));
+    let changes = [(Details(&[1, 2]), 7_000), (covers, 40_000), (Voice, 100)];
+    assert_eq!(kept_of(&changes, 45_000), (vec![2, 0, 1], 45_000));
+}
+
+#[test]
+fn the_end_waits_for_words_and_fonts_that_a_newer_change_does_not_write() {
+    let kept = |older, newer| kept_of(&[(older, 35_000), (newer, 100)], 10_000);
+    let words = Words(&[1, 2]);
+    assert_eq!(kept(words, Words(&[1])), (vec![1, 0], 35_000));
+    assert_eq!(kept(words, Words(&[2, 3])), (vec![1, 0], 35_000));
+    assert_eq!(kept(Fonts, Fonts), (vec![1, 0], 35_000));
+    assert_eq!(kept(words, words), (vec![1], 30_100));
+}
+
 #[test]
 fn many_changes_that_hang_add_no_limit_each_to_the_end() {
-    for kind in [Speed, ReaderMark, Place] {
+    for kind in [Speed, ReaderColour(1), Place] {
         let hangs = Store {
             kind,
             takes: NEVER,

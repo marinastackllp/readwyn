@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
 use ryn_api::health::{
-    AddAction, AddChoice, BookMerge, Check, DetailField, FieldPick, FixChange, FixRequest,
+    AddAction, AddChoice, BookMerge, Check, DetailField, FieldPick, FixChange, FixField, FixRequest,
 };
 use ryn_api::*;
 use ryn_fixtures::books::{self, BookSpec};
@@ -136,12 +136,54 @@ impl Setup {
         }
     }
 
+    fn edit(&self, stores: &OpenStores, of: usize, change: HighlightChange) -> Run {
+        let id = self.highlights[of].id.clone();
+        run(begin_highlight_edit(
+            stores,
+            self.target(),
+            NoteEdit { id, change },
+        ))
+    }
+
     fn colour(&self, stores: &OpenStores, of: usize, colour: HighlightColor) -> Run {
-        let edit = NoteEdit {
-            id: self.highlights[of].id.clone(),
-            change: HighlightChange::color(colour),
+        self.edit(stores, of, HighlightChange::color(colour))
+    }
+
+    fn fixed(&self, stores: &OpenStores, field: FixField, before: &str, after: &str) -> Run {
+        let change = FixChange {
+            book: self.books[0],
+            title: String::new(),
+            field,
+            before: before.into(),
+            after: after.into(),
+            authors: vec![after.into()],
+            series: Some(SeriesRef {
+                name: after.into(),
+                index: 2.0,
+            }),
         };
-        run(begin_highlight_edit(stores, self.target(), edit))
+        self.fixes(stores, vec![change])
+    }
+
+    fn fixes(&self, stores: &OpenStores, changes: Vec<FixChange>) -> Run {
+        let library = self.library.clone();
+        run(begin_fix(stores, ApplyFixRequest { library, changes }))
+    }
+
+    fn covers(&self, stores: &OpenStores, books: &[BookId]) -> Run {
+        let request = ApplyCoversRequest {
+            job: self.covers,
+            books: books.to_vec(),
+        };
+        run(begin_replace_covers(stores, &self.library, request))
+    }
+
+    fn details(&self, stores: &OpenStores, field: DetailField) -> Run {
+        let request = SaveDetailsRequest {
+            job: self.details,
+            picks: self.books.map(|book| FieldPick { book, field }).to_vec(),
+        };
+        run(begin_save_details(stores, &self.library, request))
     }
 
     fn undo(&self, annotation: &Annotation) -> UndoDelete {
@@ -161,18 +203,18 @@ impl Setup {
         })
     }
 
+    fn mark(&self) -> Touched {
+        Touched::mark(&self.library, self.books[0])
+    }
+
     fn in_reader(
         &self,
         stores: &OpenStores,
-        touched: fn(&LibraryId, BookId) -> Touched,
+        touched: Touched,
         work: impl FnOnce(&dyn Backend, &LibraryId, BookId) -> ApiResult<()> + Send + 'static,
     ) -> Run {
         let (library, book) = (self.library.clone(), self.books[0]);
-        run(
-            stores.begin_in_turn(touched(&library, book), move |backend| {
-                work(backend, &library, book)
-            }),
-        )
+        run(stores.begin_in_turn(touched, move |backend| work(backend, &library, book)))
     }
 
     fn smart(&self, stores: &OpenStores, id: Option<&str>, name: &str, shelf: &str) -> Run {
@@ -493,43 +535,45 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
     ("another colour of highlight 1", |s, o| {
         s.colour(o, 0, HighlightColor::Blue)
     }),
+    ("note of highlight 1", |s, o| {
+        s.edit(o, 0, HighlightChange::note(Some("A note".into())))
+    }),
+    ("another note of highlight 1", |s, o| {
+        s.edit(o, 0, HighlightChange::note(Some("Another note".into())))
+    }),
+    ("fixed authors", |s, o| {
+        s.fixed(o, FixField::Authors, "Mira Okafor", "Mira Okafor-Lind")
+    }),
+    ("other fixed authors", |s, o| {
+        s.fixed(o, FixField::Authors, "Mira Okafor", "M. Okafor")
+    }),
+    ("fixed series", |s, o| {
+        s.fixed(o, FixField::Series, "", "The Harbour")
+    }),
+    ("found covers of book 1", |s, o| s.covers(o, &s.books[..1])),
+    ("found details with a cover", |s, o| {
+        s.details(o, DetailField::Cover)
+    }),
     ("reader: colour of highlight 1", |s, o| {
         let id = s.highlights[0].id.clone();
-        s.in_reader(
-            o,
-            Touched::highlight_in_reader,
-            move |backend, library, book| {
-                let green = HighlightChange::color(HighlightColor::Green);
-                let changed = backend.update_highlight(library, book, &id, &green);
-                changed.map(drop)
-            },
-        )
+        let green = HighlightChange::color(HighlightColor::Green);
+        let touched = Touched::highlight_edit(&s.target(), &id, &green);
+        s.in_reader(o, touched, move |backend, library, book| {
+            let changed = backend.update_highlight(library, book, &id, &green);
+            changed.map(drop)
+        })
     }),
     ("reader: undo of a delete", |s, o| {
         let deleted = s.deleted.clone();
         s.in_reader(
             o,
-            Touched::highlight_in_reader,
+            Touched::highlight(&s.target(), &s.deleted.id),
             move |backend, library, book| backend.restore_highlight(library, book, &deleted),
         )
     }),
-    ("found covers", |s, o| {
-        let request = ApplyCoversRequest {
-            job: s.covers,
-            books: s.books.to_vec(),
-        };
-        run(begin_replace_covers(o, &s.library, request))
-    }),
+    ("found covers", |s, o| s.covers(o, &s.books)),
     ("found details", |s, o| {
-        let pick = |book| FieldPick {
-            book,
-            field: DetailField::Description,
-        };
-        let request = SaveDetailsRequest {
-            job: s.details,
-            picks: s.books.map(pick).to_vec(),
-        };
-        run(begin_save_details(o, &s.library, request))
+        s.details(o, DetailField::Description)
     }),
     ("narration of book 1", |s, o| s.voice(o, None)),
     ("removed books 1 and 3", |s, o| s.removal(o, &[0, 2])),
@@ -558,7 +602,7 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
         run(begin_undo_delete(o, s.undo(&s.deleted)))
     }),
     ("reader: new highlight", |s, o| {
-        s.in_reader(o, Touched::highlight_in_reader, |backend, library, book| {
+        s.in_reader(o, s.mark(), |backend, library, book| {
             let new = NewHighlight {
                 chapter: 0,
                 start: 200,
@@ -573,13 +617,13 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
         let id = s.highlights[0].id.clone();
         s.in_reader(
             o,
-            Touched::highlight_in_reader,
+            Touched::highlight(&s.target(), &id),
             move |backend, library, book| backend.delete_highlight(library, book, &id),
         )
     }),
     ("reader: new bookmark", |s, o| {
         let chapter = s.chapter.clone();
-        s.in_reader(o, Touched::bookmark, move |backend, library, book| {
+        s.in_reader(o, s.mark(), move |backend, library, book| {
             let place = ReadingPosition {
                 chapter,
                 offset: 60,
@@ -589,7 +633,7 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
     }),
     ("reader: removed bookmark", |s, o| {
         let id = s.bookmark.clone();
-        s.in_reader(o, Touched::bookmark, move |backend, library, book| {
+        s.in_reader(o, s.mark(), move |backend, library, book| {
             backend.remove_bookmark(library, book, &id)
         })
     }),
@@ -631,13 +675,7 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
     ("shown finding of book 1", |s, o| s.finding(o, 0, false)),
     ("ignored finding of book 3", |s, o| s.finding(o, 2, true)),
     ("merged copies", |s, o| s.merge(o, 0, 1)),
-    ("fixed titles", |s, o| {
-        let request = ApplyFixRequest {
-            library: s.library.clone(),
-            changes: s.fix.clone(),
-        };
-        run(begin_fix(o, request))
-    }),
+    ("fixed titles", |s, o| s.fixes(o, s.fix.clone())),
     ("voice of book 1", |s, o| {
         s.voice(o, Some("kokoro:af_heart"))
     }),

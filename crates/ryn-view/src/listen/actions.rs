@@ -128,7 +128,7 @@ pub fn begin_voice_of_book(
         voice: Some(voice),
         ..ryn_api::BookEdit::default()
     };
-    let touched = Touched::details(&library, [book]);
+    let touched = Touched::voice(&library, book);
     stores.begin_change_without_limit(touched, move |backend| {
         backend.edit_details(&library, book, &edit).map(drop)
     })
