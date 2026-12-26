@@ -3,6 +3,7 @@ use gpui::{App, Window, WindowHandle};
 use ryn_api::{
     Accessibility, ApiResult, LargerText, PageTheme, ReaderSettings, SystemAccessibility,
 };
+use ryn_view::open_stores::Touched;
 
 use crate::settings::SettingsWindow;
 
@@ -138,8 +139,12 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
     crate::shared::publish(crate::shared::Change::Appearance(appearance), cx);
     if let Some(backend) = crate::shared::backend(cx) {
         let turn = crate::shared::store_orders(cx).appearance.next();
-        let store = crate::shared::appearance_store(cx);
+        let appearances = crate::shared::appearance_store(cx);
         let order = turn.clone();
+        let store = crate::shared::open_stores(cx)
+            .begin_change(Touched::default(), move |backend| {
+                order.store(|| appearances.set(backend, appearance))
+            });
         let settings = cx
             .active_window()
             .and_then(|window| window.downcast::<SettingsWindow>());
@@ -151,9 +156,11 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
         crate::background::run_app(
             &backend,
             cx,
-            move |backend| order.store(|| store.set(backend, appearance)),
+            move |backend| store.run(backend),
             move |stored, cx| {
-                if turn.is_newest() {
+                if let Some(stored) = stored
+                    && turn.is_newest()
+                {
                     show_stored(settings, stored, cx);
                 }
             },

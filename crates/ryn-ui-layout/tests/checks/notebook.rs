@@ -409,7 +409,7 @@ fn an_empty_my_words_points_to_the_sync_page() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Sync);
 }
 
-fn two_saved_words() -> Fake {
+pub fn two_saved_words() -> Fake {
     let mut fake = Fake::new(vec![
         detail(row(1, "Great Expectations", &["Charles Dickens"])),
         detail(row(2, "Walden", &["Henry David Thoreau"])),

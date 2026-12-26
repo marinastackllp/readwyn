@@ -60,6 +60,7 @@ pub use ryn_view::reader::geometry::{
 pub use ryn_view::reader::model::{HighlightPopover, SpreadRef};
 
 use ryn_text::text;
+use ryn_view::open_stores::{OpenStore, Touched};
 use ryn_view::reader::geometry::{HEAD_HEIGHT, NUMBER_HEIGHT};
 use ryn_view::reader::model::{LayoutKey, ReaderModel, ShownNumbers, Turn};
 use ryn_view::reader::{curl, layout, selection, turn};
@@ -68,7 +69,7 @@ use crate::assets::{Icon, icon};
 use crate::background;
 use crate::fit::fit_text;
 use crate::input::{InputEvent, TextInput};
-use crate::shared::Change;
+use crate::shared::{Change, open_stores};
 use crate::theme::{self, Theme};
 use crate::ui::{self, Kind, Size, TextStyled};
 use canvas::{GpuiMeasure, PageCanvas, PageColors};
@@ -636,13 +637,45 @@ impl ReaderView {
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
         closed: impl FnOnce(T) -> Option<Change> + 'static,
     ) {
+        let library = self.model.doc.source.library();
+        let touched = library.map(|of| Touched::mark_in_reader(of, self.model.doc.book.book));
+        let store = open_stores(cx).begin_in_turn(touched.unwrap_or_default(), work);
+        self.store_past_close(cx, store, done, closed);
+    }
+
+    fn store_past_close<T: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        store: OpenStore<T>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+        closed: impl FnOnce(T) -> Option<Change> + 'static,
+    ) {
         background::run_past_close(
             &self.backend,
             cx,
-            work,
+            store,
             |view| !view.model.pages.closed,
             done,
             closed,
+        );
+    }
+
+    fn store<T: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        touched: Touched,
+        work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        let store = open_stores(cx).begin_change(touched, work);
+        self.call(
+            cx,
+            move |backend| store.run(backend).transpose(),
+            move |view, reply, cx| {
+                if let Some(value) = reply {
+                    done(view, value, cx);
+                }
+            },
         );
     }
 

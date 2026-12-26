@@ -3,9 +3,11 @@ use std::fmt;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
+use ryn_api::health::Check;
 use ryn_api::{ApiResult, Backend, BookId, LibraryId};
 
 use crate::book::BookField;
+use crate::book::state::BookTarget;
 
 type Work<T> = Box<dyn FnOnce(&dyn Backend) -> T + Send>;
 
@@ -38,38 +40,149 @@ impl<T: Send> RunOnce for Slot<T> {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct ChangeOfBooks {
-    library: LibraryId,
-    books: HashSet<BookId>,
-    fields: Vec<BookField>,
+#[derive(Debug, Clone, PartialEq)]
+enum Thing {
+    Field(BookField),
+    Highlight(String),
+    /// A highlight or a bookmark that a reader changes.
+    MarkInReader,
+    Details,
+    NotDuplicates,
+    Finding(Check),
+    WholeBook,
+    EachShelf,
+    Word(String),
+    HealthFields,
+    DeviceName(String),
+    DeviceOptions(Option<String>),
 }
 
-impl ChangeOfBooks {
-    pub fn new(
+impl Thing {
+    fn is_part_of(&self, other: &Thing) -> bool {
+        match (self, other) {
+            (Thing::MarkInReader, Thing::MarkInReader) => false,
+            (_, Thing::WholeBook)
+            | (Thing::Highlight(_), Thing::MarkInReader)
+            | (Thing::Field(BookField::Shelf(_)), Thing::EachShelf) => true,
+            _ => self == other,
+        }
+    }
+}
+
+/// A change waits for each older change that touches the same thing. The default touches nothing.
+#[derive(Debug, Clone, Default)]
+pub struct Touched {
+    library: Option<LibraryId>,
+    /// `None`: each book.
+    books: Option<HashSet<BookId>>,
+    things: Vec<Thing>,
+}
+
+impl Touched {
+    fn of_books(
+        library: &LibraryId,
+        books: impl IntoIterator<Item = BookId>,
+        things: Vec<Thing>,
+    ) -> Self {
+        Touched {
+            library: Some(library.clone()),
+            books: Some(books.into_iter().collect()),
+            things,
+        }
+    }
+
+    fn of_app(things: Vec<Thing>) -> Self {
+        Touched {
+            things,
+            ..Touched::default()
+        }
+    }
+
+    pub fn fields(
         library: &LibraryId,
         books: impl IntoIterator<Item = BookId>,
         fields: Vec<BookField>,
     ) -> Self {
-        ChangeOfBooks {
-            library: library.clone(),
-            books: books.into_iter().collect(),
-            fields,
+        let fields = fields.into_iter().map(Thing::Field);
+        Self::of_books(library, books, fields.collect())
+    }
+
+    pub fn highlight(of: &BookTarget, id: &str) -> Self {
+        Self::of_books(&of.library, [of.book], vec![Thing::Highlight(id.into())])
+    }
+
+    pub fn mark_in_reader(library: &LibraryId, book: BookId) -> Self {
+        Self::of_books(library, [book], vec![Thing::MarkInReader])
+    }
+
+    pub fn details(library: &LibraryId, books: impl IntoIterator<Item = BookId>) -> Self {
+        Self::of_books(library, books, vec![Thing::Details])
+    }
+
+    pub fn not_duplicates(library: &LibraryId, books: &[BookId]) -> Self {
+        Self::of_books(library, books.iter().copied(), vec![Thing::NotDuplicates])
+    }
+
+    pub fn finding(library: &LibraryId, book: BookId, check: Check) -> Self {
+        Self::of_books(library, [book], vec![Thing::Finding(check)])
+    }
+
+    pub fn whole_books(library: &LibraryId, books: impl IntoIterator<Item = BookId>) -> Self {
+        Self::of_books(library, books, vec![Thing::WholeBook])
+    }
+
+    pub fn each_shelf(library: &LibraryId) -> Self {
+        Touched {
+            library: Some(library.clone()),
+            books: None,
+            things: vec![Thing::EachShelf],
         }
     }
 
-    fn touches(&self, other: &Self) -> bool {
-        self.library == other.library
-            && self.fields.iter().any(|field| other.fields.contains(field))
-            && !self.books.is_disjoint(&other.books)
+    pub fn words(terms: &[String]) -> Self {
+        let keys = terms.iter().map(|term| ryn_api::word_key(term));
+        Self::of_app(keys.map(Thing::Word).collect())
     }
+
+    pub fn health_fields() -> Self {
+        Self::of_app(vec![Thing::HealthFields])
+    }
+
+    pub fn device_name(key: &str) -> Self {
+        Self::of_app(vec![Thing::DeviceName(key.into())])
+    }
+
+    pub fn device_options(key: Option<&str>) -> Self {
+        Self::of_app(vec![Thing::DeviceOptions(key.map(str::to_owned))])
+    }
+
+    fn touches(&self, other: &Self) -> bool {
+        let one_book = match (&self.books, &other.books) {
+            (Some(books), Some(others)) => !books.is_disjoint(others),
+            _ => true,
+        };
+        let one_thing = |thing: &Thing| {
+            let mut others = other.things.iter();
+            others.any(|other| thing.is_part_of(other) || other.is_part_of(thing))
+        };
+        self.library == other.library && self.things.iter().any(one_thing) && one_book
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum AtEnd {
+    /// After each older store that is in turn.
+    InTurn,
+    Beside {
+        has_limit: bool,
+    },
 }
 
 #[derive(Clone)]
 struct Listed {
     store: Arc<dyn RunOnce>,
-    change: Option<ChangeOfBooks>,
-    has_limit: bool,
+    touched: Touched,
+    at_end: AtEnd,
 }
 
 type Open = Vec<Listed>;
@@ -87,42 +200,47 @@ impl OpenStores {
         &self,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
     ) -> OpenStore<T> {
-        self.push(None, true, Box::new(work))
+        self.begin_in_turn(Touched::default(), work)
+    }
+
+    pub fn begin_in_turn<T: Send + 'static>(
+        &self,
+        touched: Touched,
+        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+    ) -> OpenStore<T> {
+        self.push(touched, AtEnd::InTurn, Box::new(work))
     }
 
     pub fn begin_change<T: Send + 'static>(
         &self,
-        change: ChangeOfBooks,
+        touched: Touched,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
     ) -> OpenStore<T> {
-        self.push(Some(change), true, Box::new(work))
+        self.push(touched, AtEnd::Beside { has_limit: true }, Box::new(work))
     }
 
     pub fn begin_change_without_limit<T: Send + 'static>(
         &self,
-        change: ChangeOfBooks,
+        touched: Touched,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
     ) -> OpenStore<T> {
-        self.push(Some(change), false, Box::new(work))
+        self.push(touched, AtEnd::Beside { has_limit: false }, Box::new(work))
     }
 
     fn push<T: Send + 'static>(
         &self,
-        change: Option<ChangeOfBooks>,
-        has_limit: bool,
+        touched: Touched,
+        at_end: AtEnd,
         work: Work<T>,
     ) -> OpenStore<T> {
         let mut open = self.0.lock();
-        let older = open.iter().filter(|older| {
-            let both = change.as_ref().zip(older.change.as_ref());
-            both.is_some_and(|(change, older)| change.touches(older))
-        });
+        let older = open.iter().filter(|older| touched.touches(&older.touched));
         let before = older.map(|older| older.store.clone()).collect();
         let slot = Arc::new(Slot(Mutex::new(Step::Open { before, work })));
         open.push(Listed {
             store: slot.clone(),
-            change,
-            has_limit,
+            touched,
+            at_end,
         });
         drop(open);
         OpenStore {
@@ -201,14 +319,15 @@ impl StoresAtEnd {
     }
 
     pub fn has_limit(&self) -> bool {
-        self.0.iter().all(|listed| listed.has_limit)
+        let without = AtEnd::Beside { has_limit: false };
+        self.0.iter().all(|listed| listed.at_end != without)
     }
 
     pub fn parts(self) -> Vec<StoresAtEnd> {
-        let (changes, others): (Open, Open) =
-            (self.0.into_iter()).partition(|listed| listed.change.is_some());
-        let changes = changes.into_iter().map(|change| vec![change]);
-        let parts = std::iter::once(others).chain(changes).map(StoresAtEnd);
+        let (in_turn, beside): (Open, Open) =
+            (self.0.into_iter()).partition(|listed| listed.at_end == AtEnd::InTurn);
+        let beside = beside.into_iter().map(|store| vec![store]);
+        let parts = std::iter::once(in_turn).chain(beside).map(StoresAtEnd);
         parts.filter(|part| !part.is_empty()).collect()
     }
 

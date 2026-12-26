@@ -32,9 +32,14 @@ fn chips(state: &ViewState) -> &[DetailField] {
 #[test]
 fn a_click_during_a_save_is_stored_after_the_reply() {
     let mut state = shows(&[COVER]);
-    let first = state.toggle_health_field(PUBLISHER).expect("a save starts");
+    let first = state
+        .toggle_health_field(&OpenStores::default(), PUBLISHER)
+        .expect("a save starts");
     assert_eq!(first.fields, [COVER, PUBLISHER]);
-    assert_eq!(state.toggle_health_field(PUBLISHED), None);
+    assert_eq!(
+        state.toggle_health_field(&OpenStores::default(), PUBLISHED),
+        None
+    );
     assert_eq!(chips(&state), [COVER, PUBLISHER, PUBLISHED]);
 
     let FieldsSaved::Save(second) = state.apply_health_fields_saved(&first, Ok(())) else {
@@ -45,7 +50,9 @@ fn a_click_during_a_save_is_stored_after_the_reply() {
         state.apply_health_fields_saved(&second, Ok(())),
         FieldsSaved::LoadHealth
     );
-    let third = state.toggle_health_field(COVER).expect("a save starts");
+    let third = state
+        .toggle_health_field(&OpenStores::default(), COVER)
+        .expect("a save starts");
     assert_eq!(third.fields, [PUBLISHER, PUBLISHED]);
 }
 
@@ -53,7 +60,9 @@ fn a_click_during_a_save_is_stored_after_the_reply() {
 fn a_load_during_a_save_keeps_the_fields_of_the_click() {
     let mut state = shows(&[COVER]);
     let load = state.health_load_request().expect("the panel loads");
-    let save = state.toggle_health_field(PUBLISHER).expect("a save starts");
+    let save = state
+        .toggle_health_field(&OpenStores::default(), PUBLISHER)
+        .expect("a save starts");
     assert_eq!(state.apply_health(&load, counts(&[COVER])), None);
     assert_eq!(chips(&state), [COVER, PUBLISHER]);
 
@@ -65,7 +74,9 @@ fn a_load_during_a_save_keeps_the_fields_of_the_click() {
 #[test]
 fn a_save_that_fails_says_why_and_loads_the_stored_fields() {
     let mut state = shows(&[COVER]);
-    let save = state.toggle_health_field(PUBLISHER).expect("a save starts");
+    let save = state
+        .toggle_health_field(&OpenStores::default(), PUBLISHER)
+        .expect("a save starts");
     let error = ApiError::other("The disk is full.");
     assert_eq!(
         state.apply_health_fields_saved(&save, Err(error)),
@@ -78,8 +89,10 @@ fn a_save_that_fails_says_why_and_loads_the_stored_fields() {
 fn a_click_survives_a_switch_of_the_library_but_goes_to_no_other_server() {
     let clicked = || {
         let mut state = shows(&[COVER]);
-        let save = state.toggle_health_field(PUBLISHER).expect("a save starts");
-        state.toggle_health_field(PUBLISHED);
+        let save = state
+            .toggle_health_field(&OpenStores::default(), PUBLISHER)
+            .expect("a save starts");
+        state.toggle_health_field(&OpenStores::default(), PUBLISHED);
         state.select_library(LibraryId("work".into()));
         (state, save)
     };

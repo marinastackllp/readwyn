@@ -91,11 +91,10 @@ fn toggle_comic_bookmark(
     (view, vcx)
 }
 
-fn toggle_word(
+pub fn look_up_word(
     cx: &mut TestAppContext,
     mut fake: Fake,
     saved: bool,
-    close: bool,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     fake.lookup = Some(Lookup {
         source: "Open English WordNet".into(),
@@ -114,6 +113,16 @@ fn toggle_word(
     });
     let (view, vcx) = open_with_highlights(cx, fake, Vec::new());
     update_reader(&view, vcx, |r, _, cx| r.look_up_at(5, cx));
+    (view, vcx)
+}
+
+fn toggle_word(
+    cx: &mut TestAppContext,
+    fake: Fake,
+    saved: bool,
+    close: bool,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = look_up_word(cx, fake, saved);
     update_reader(&view, vcx, |r, _, cx| {
         assert!(r.model.saved_word_request().is_some(), "the word is found");
         r.toggle_saved_word(cx);

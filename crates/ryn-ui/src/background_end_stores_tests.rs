@@ -2,8 +2,14 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Barrier, Mutex};
 use std::time::{Duration, Instant};
 
-use ryn_api::{ApiResult, BookId, LibraryId};
+use ryn_api::health::BookMerge;
+use ryn_api::{ApiResult, BookId, HighlightChange, HighlightColor, LibraryId};
 use ryn_view::book::BookChange;
+use ryn_view::book::actions::begin_highlight_edit;
+use ryn_view::book::state::{BookTarget, NoteEdit};
+use ryn_view::health::DuplicateMergeRequest;
+use ryn_view::health::actions::begin_merge;
+use ryn_view::open_stores::Touched;
 use ryn_view::state::ViewState;
 
 use super::*;
@@ -113,4 +119,82 @@ fn the_end_of_the_app_does_not_wait_for_a_store_that_panicked() {
         over.send(()).unwrap();
     });
     assert_eq!(within_10_s(&is_over), Some(()));
+}
+
+#[derive(Default)]
+struct Slow(Mutex<Vec<String>>);
+
+impl Slow {
+    fn stores(&self, change: impl Into<String>) -> ApiResult<()> {
+        std::thread::sleep(Duration::from_millis(100));
+        self.0.lock().unwrap().push(change.into());
+        Ok(())
+    }
+}
+
+impl ryn_api::PartialBackend for Slow {
+    fn update_highlight(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: &str,
+        change: &HighlightChange,
+    ) -> ApiResult<()> {
+        self.stores(format!("{:?}", change.color.unwrap()))
+    }
+    fn delete_highlight(&self, _: &LibraryId, _: BookId, _: &str) -> ApiResult<()> {
+        self.stores("deleted in the reader")
+    }
+    fn merge_duplicates(&self, _: &LibraryId, _: &BookMerge) -> ApiResult<()> {
+        std::thread::sleep(Duration::from_millis(700));
+        self.stores("merged")
+    }
+}
+
+fn changes_of_one_highlight(stores: &OpenStores) -> OpenStore<ApiResult<()>> {
+    let target = BookTarget {
+        library: LibraryId("lib".into()),
+        book: BookId(1),
+    };
+    for colour in [HighlightColor::Pink, HighlightColor::Blue] {
+        let edit = NoteEdit {
+            id: "one".into(),
+            change: HighlightChange::color(colour),
+        };
+        drop(begin_highlight_edit(stores, target.clone(), edit));
+    }
+    let merge = BookMerge {
+        keep: BookId(1),
+        others: vec![BookId(2)],
+        files: Vec::new(),
+    };
+    let request = DuplicateMergeRequest {
+        library: target.library.clone(),
+        merge,
+        title: String::new(),
+    };
+    drop(begin_merge(stores, request));
+    let touched = Touched::mark_in_reader(&target.library, target.book);
+    stores.begin_in_turn(touched, move |backend| {
+        backend.delete_highlight(&target.library, target.book, "one")
+    })
+}
+
+const IN_ORDER: [&str; 4] = ["Pink", "Blue", "merged", "deleted in the reader"];
+
+#[test]
+fn the_end_of_the_app_keeps_each_change_of_a_slow_library_in_the_order_of_the_user() {
+    let (stores, library) = (OpenStores::default(), Arc::new(Slow::default()));
+    drop(changes_of_one_highlight(&stores));
+    let backend: Arc<dyn Backend> = library.clone();
+    end_stores(&stores, &backend, Duration::from_millis(500));
+    assert_eq!(*library.0.lock().unwrap(), IN_ORDER);
+}
+
+#[test]
+fn a_change_whose_call_comes_first_waits_for_the_older_changes_of_the_highlight() {
+    let (stores, library) = (OpenStores::default(), Slow::default());
+    let newest = changes_of_one_highlight(&stores);
+    newest.store(&library).unwrap();
+    assert_eq!(*library.0.lock().unwrap(), IN_ORDER);
 }

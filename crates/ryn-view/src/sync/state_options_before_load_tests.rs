@@ -4,6 +4,7 @@ use parking_lot::Mutex;
 use ryn_api::{ApiResult, DeviceInfo, DeviceOptions, LibraryId, PartialBackend};
 
 use super::{DeviceOption, SyncState};
+use crate::open_stores::OpenStores;
 use crate::sync::actions;
 
 const KEY: &str = "kobo:1";
@@ -84,7 +85,10 @@ fn a_click_on_an_option_of_a_kobo_that_just_connected_keeps_its_own_options() {
     );
 
     if let Some(click) = sync.device_options_request(DeviceOption::Merge) {
-        let Ok(stored) = actions::toggle_device_option(&backend, &click) else {
+        let Ok(stored) = actions::begin_device_option(&OpenStores::default(), click.clone())
+            .run(&backend)
+            .unwrap()
+        else {
             panic!("toggle_device_option failed");
         };
         let _ = sync.apply_device_options(&click, stored);

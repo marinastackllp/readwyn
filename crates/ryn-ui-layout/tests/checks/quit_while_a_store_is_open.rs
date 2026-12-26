@@ -11,13 +11,13 @@ use ryn_ui::LibraryWindow;
 use ryn_ui::comic::ComicView;
 use ryn_ui::reader::ReaderView;
 
-type View = Entity<LibraryWindow>;
-type Stored = Box<dyn Fn() -> Vec<String>>;
-type Opened<'a> = (View, &'a mut VisualTestContext, Stored);
+pub type View = Entity<LibraryWindow>;
+pub type Stored = Box<dyn Fn() -> Vec<String>>;
+pub type Opened<'a> = (View, &'a mut VisualTestContext, Stored);
 
 type Step = fn(&mut TestAppContext) -> Opened<'_>;
 
-fn each_ends_with_its_store_one_time(steps: &[(&str, Step, &str)]) {
+pub fn each_ends_with_its_store_one_time(steps: &[(&str, Step, &str)]) {
     let none: [&str; 0] = [];
     let mut wrong = Vec::new();
     for (what, step, value) in steps {
@@ -35,7 +35,7 @@ fn each_ends_with_its_store_one_time(steps: &[(&str, Step, &str)]) {
     assert_eq!(wrong, none);
 }
 
-fn in_reader(
+pub fn in_reader(
     view: &View,
     vcx: &mut VisualTestContext,
     act: impl FnOnce(&mut ReaderView, &mut Context<ReaderView>),

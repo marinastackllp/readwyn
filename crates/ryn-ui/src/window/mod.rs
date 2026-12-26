@@ -12,6 +12,7 @@ pub(crate) use ryn_api::{
     Annotation, ApiResult, Appearance, Backend, BookDetail, BookId, LibraryId, ReadingStatus,
     SortKey, StatusFilter, SyncDirection, WordBook,
 };
+pub(crate) use ryn_view::open_stores::{OpenStore, Touched};
 pub(crate) use ryn_view::state::{self, BookTab, FacetKind, Layout, Screen, ViewState};
 
 pub(crate) use crate::app_icon;
@@ -22,6 +23,7 @@ pub(crate) use crate::comic::{ComicEvent, ComicView};
 pub(crate) use crate::input::{InputEvent, TextInput};
 pub(crate) use crate::job_notice;
 pub(crate) use crate::reader::{ReaderEvent, ReaderView};
+pub(crate) use crate::shared::open_stores;
 pub(crate) use crate::sheet;
 pub(crate) use crate::theme::{self, Theme};
 pub(crate) use crate::ui::{self, Kind, Size, TextStyled, c};
@@ -446,6 +448,66 @@ impl LibraryWindow {
         .detach();
     }
 
+    /// As [`Self::call`], and the end of the app waits for the store.
+    pub(crate) fn store<T: Send + 'static>(
+        &mut self,
+        busy: Option<&str>,
+        cx: &mut Context<Self>,
+        store: OpenStore<ApiResult<T>>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        self.call(
+            busy,
+            cx,
+            move |backend| store.run(backend).transpose(),
+            move |view, reply, cx| {
+                if let Some(value) = reply {
+                    done(view, value, cx);
+                }
+            },
+        );
+    }
+
+    pub(crate) fn store_result<T: Send + 'static>(
+        &mut self,
+        busy: Option<&str>,
+        cx: &mut Context<Self>,
+        store: OpenStore<T>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        self.call_result(
+            busy,
+            cx,
+            move |backend| store.run(backend),
+            move |view, reply, cx| {
+                if let Some(reply) = reply {
+                    done(view, reply, cx);
+                }
+            },
+        );
+    }
+
+    pub(crate) fn store_in<T: Send + 'static>(
+        &mut self,
+        busy: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        store: OpenStore<ApiResult<T>>,
+        done: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        self.call_in(
+            busy,
+            window,
+            cx,
+            move |backend| store.run(backend).transpose(),
+            move |view, reply, window, cx| {
+                if let Some(value) = reply {
+                    done(view, value, window, cx);
+                }
+            },
+        );
+    }
+
     fn take_reply(
         &mut self,
         cx: &mut Context<Self>,
@@ -562,13 +624,10 @@ impl LibraryWindow {
         }
         crate::shared::publish(crate::shared::Change::Appearance(appearance), cx);
         let turn = crate::shared::store_orders(cx).appearance.next();
-        let store = crate::shared::appearance_store(cx);
-        self.call(
-            None,
-            cx,
-            move |backend| turn.store(|| store.set(backend, appearance)),
-            |_, (), _| {},
-        );
+        let appearances = crate::shared::appearance_store(cx);
+        let work = move |backend: &dyn Backend| turn.store(|| appearances.set(backend, appearance));
+        let store = open_stores(cx).begin_change(Touched::default(), work);
+        self.store(None, cx, store, |_, (), _| {});
     }
 }
 

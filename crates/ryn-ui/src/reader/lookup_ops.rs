@@ -88,9 +88,10 @@ impl ReaderView {
             return;
         };
         let (term, saved) = (request.term.clone(), request.saved);
-        self.call_past_close(
+        let store = actions::begin_toggle_saved_word(&open_stores(cx), request);
+        self.store_past_close(
             cx,
-            move |backend| actions::toggle_saved_word(backend, &request),
+            store,
             move |view, result, cx| {
                 match result {
                     Ok(()) => view.model.marks.apply_saved_word(&term, saved),

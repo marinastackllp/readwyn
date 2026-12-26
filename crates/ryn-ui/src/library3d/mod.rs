@@ -34,6 +34,7 @@ use ryn_scene3d::read::{Read as ReadPlan, ReadFrame, Return as ReturnPlan};
 use ryn_scene3d::{Library3d, Light, TAKE_OUT_TIME};
 use ryn_view::library3d::Library3dScreen;
 use ryn_view::library3d::state;
+use ryn_view::open_stores::Touched;
 use ryn_view::state::PrimaryAction;
 
 use crate::assets::{Icon, icon};

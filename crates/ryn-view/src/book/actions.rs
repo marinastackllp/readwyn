@@ -10,6 +10,7 @@ use super::pending::{BookChange, FieldChangeRequest};
 use super::state::{
     BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit, UndoDelete, VoiceNameRequest,
 };
+use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 pub fn load_detail(
     backend: &dyn Backend,
@@ -163,11 +164,39 @@ pub fn save_annotation(
     backend.update_highlight(&target.library, target.book, &edit.id, &edit.change)
 }
 
+pub fn begin_highlight_edit(
+    stores: &OpenStores,
+    target: BookTarget,
+    edit: NoteEdit,
+) -> OpenStore<ApiResult<()>> {
+    let touched = Touched::highlight(&target, &edit.id);
+    stores.begin_change_without_limit(touched, move |backend| {
+        save_annotation(backend, &target, edit)
+    })
+}
+
+pub fn begin_delete_shown(
+    stores: &OpenStores,
+    shown: UndoDelete,
+) -> OpenStore<ApiResult<UndoDelete>> {
+    let touched = Touched::highlight(&shown.target, &shown.annotation.id);
+    stores.begin_change_without_limit(touched, move |backend| {
+        delete_shown_highlight(backend, shown)
+    })
+}
+
+pub fn begin_undo_delete(stores: &OpenStores, undo: UndoDelete) -> OpenStore<ApiResult<()>> {
+    let touched = Touched::highlight(&undo.target, &undo.annotation.id);
+    stores.begin_change_without_limit(touched, move |backend| {
+        undo_delete(backend, &undo.target, &undo.annotation)
+    })
+}
+
 pub fn delete_annotation(backend: &dyn Backend, target: &BookTarget, id: &str) -> ApiResult<()> {
     backend.delete_highlight(&target.library, target.book, id)
 }
 
-pub fn delete_shown_highlight(backend: &dyn Backend, shown: UndoDelete) -> ApiResult<UndoDelete> {
+fn delete_shown_highlight(backend: &dyn Backend, shown: UndoDelete) -> ApiResult<UndoDelete> {
     let UndoDelete { target, annotation } = shown;
     let stored = backend.highlight_to_delete(&target.library, target.book, &annotation)?;
     delete_annotation(backend, &target, &annotation.id)?;

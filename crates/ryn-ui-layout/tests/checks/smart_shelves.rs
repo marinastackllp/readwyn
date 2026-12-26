@@ -8,7 +8,7 @@ use ryn_ui::window::Menu;
 use ryn_view::smart::{PREVIEW_DELAY, SmartForm};
 use ryn_view::state::FacetKind;
 
-fn short_reads() -> SmartShelf {
+pub fn short_reads() -> SmartShelf {
     SmartShelf {
         id: "a".into(),
         name: "Short unread books".into(),

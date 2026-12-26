@@ -6,10 +6,12 @@ use gpui::{
     KeyDownEvent, Live, ParentElement, Role, ScrollHandle, StatefulInteractiveElement, Styled,
     Window, canvas, div, linear_color_stop, linear_gradient, px,
 };
-use ryn_api::ReaderSettings;
+use ryn_api::{Backend, ReaderSettings};
 use ryn_text::text;
 use ryn_view::intro::{Intro, IntroStep, SLIDES, actions};
+use ryn_view::open_stores::Touched;
 
+use crate::shared::open_stores;
 use crate::sheet;
 use crate::theme::Theme;
 use crate::ui::{self, Kind, TextStyled, c};
@@ -186,12 +188,10 @@ impl LibraryWindow {
             }
             crate::shared::publish(crate::shared::Change::Reader(next), cx);
             let turn = crate::shared::store_orders(cx).reader.next();
-            self.call(
-                None,
-                cx,
-                move |backend| turn.store(|| actions::set_reader(backend, next)),
-                |_, (), _| {},
-            );
+            let work =
+                move |backend: &dyn Backend| turn.store(|| actions::set_reader(backend, next));
+            let store = open_stores(cx).begin_change(Touched::default(), work);
+            self.store(None, cx, store, |_, (), _| {});
         }
         cx.notify();
     }

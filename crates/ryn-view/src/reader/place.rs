@@ -20,7 +20,7 @@ use super::source::Source;
 use super::turn::Direction;
 use super::unsaved::NoteStore;
 use crate::book::BookField;
-use crate::open_stores::{ChangeOfBooks, OpenStore, OpenStores};
+use crate::open_stores::{OpenStore, OpenStores, Touched};
 use crate::store_order::{StoreOrder, StoreTurn};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,8 +129,8 @@ impl LastPlace {
     }
 }
 
-fn change_of_place(library: &LibraryId, book: BookId) -> ChangeOfBooks {
-    ChangeOfBooks::new(
+fn change_of_place(library: &LibraryId, book: BookId) -> Touched {
+    Touched::fields(
         library,
         [book],
         vec![BookField::Progress, BookField::Status],

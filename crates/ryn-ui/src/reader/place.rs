@@ -303,8 +303,9 @@ impl ReaderView {
             self.panels.turn_menu = false;
         }
         let turn = crate::shared::store_orders(cx).reader.next();
-        self.call(
+        self.store(
             cx,
+            Touched::default(),
             move |backend| turn.store(|| ryn_view::reader::place::set_settings(backend, settings)),
             |_, (), _| {},
         );

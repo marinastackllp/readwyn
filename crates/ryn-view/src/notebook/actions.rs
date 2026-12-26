@@ -10,6 +10,7 @@ use super::state::{
     ExportRequest, NotebookSelect, SpeechRequest, WordsReply, WordsRequest, dictionary_ready,
     ready_dictionaries,
 };
+use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 pub fn load_notebook_books(backend: &dyn Backend, library: &LibraryId) -> ApiResult<Vec<BookRow>> {
     backend.list_books(library, &BookQuery::highlighted())
@@ -38,8 +39,10 @@ pub fn select_notebook_book(
     backend.book(&asked.library, asked.book)
 }
 
-pub fn remove_word_group(backend: &dyn Backend, terms: &[String]) -> ApiResult<()> {
-    backend.remove_words(terms)
+pub fn begin_remove_words(stores: &OpenStores, terms: Vec<String>) -> OpenStore<ApiResult<()>> {
+    stores.begin_change(Touched::words(&terms), move |backend| {
+        backend.remove_words(&terms)
+    })
 }
 
 pub fn speak(backend: &dyn Backend, request: &SpeechRequest) -> ApiResult<()> {

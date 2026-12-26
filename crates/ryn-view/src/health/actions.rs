@@ -10,6 +10,7 @@ use super::{
     ApplyFixRequest, DuplicateMergeRequest, FindingsRequest, FixPreviewRequest, MergePlanRequest,
     NotDuplicatesRequest, SaveFieldsRequest,
 };
+use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 pub fn load_health(backend: &dyn Backend, library: &LibraryId) -> ApiResult<LibraryHealth> {
     backend.library_health(library)
@@ -23,42 +24,56 @@ pub fn load_findings(backend: &dyn Backend, request: &FindingsRequest) -> ApiRes
     backend.health_findings(&request.library, request.check)
 }
 
-pub fn mark_not_duplicates(backend: &dyn Backend, request: &NotDuplicatesRequest) -> ApiResult<()> {
-    backend.set_not_duplicates(&request.library, &request.books)
+pub fn begin_not_duplicates(
+    stores: &OpenStores,
+    request: NotDuplicatesRequest,
+) -> OpenStore<ApiResult<()>> {
+    let touched = Touched::not_duplicates(&request.library, &request.books);
+    stores.begin_change_without_limit(touched, move |backend| {
+        backend.set_not_duplicates(&request.library, &request.books)
+    })
 }
 
-pub fn undo_not_duplicates(backend: &dyn Backend, request: &NotDuplicatesRequest) -> ApiResult<()> {
-    backend.undo_not_duplicates(&request.library, &request.books)
+pub fn begin_undo_not_duplicates(
+    stores: &OpenStores,
+    request: NotDuplicatesRequest,
+) -> OpenStore<ApiResult<()>> {
+    let touched = Touched::not_duplicates(&request.library, &request.books);
+    stores.begin_change_without_limit(touched, move |backend| {
+        backend.undo_not_duplicates(&request.library, &request.books)
+    })
 }
 
 pub fn load_merge_plan(backend: &dyn Backend, request: &MergePlanRequest) -> ApiResult<MergePlan> {
     backend.merge_plan(&request.library, request.keep, &request.others)
 }
 
-pub fn apply_merge(backend: &dyn Backend, request: &DuplicateMergeRequest) -> ApiResult<()> {
-    backend.merge_duplicates(&request.library, &request.merge)
+pub fn begin_merge(
+    stores: &OpenStores,
+    request: DuplicateMergeRequest,
+) -> OpenStore<ApiResult<()>> {
+    let DuplicateMergeRequest { library, merge, .. } = request;
+    let books = merge.others.iter().copied().chain([merge.keep]);
+    stores.begin_change_without_limit(Touched::whole_books(&library, books), move |backend| {
+        backend.merge_duplicates(&library, &merge)
+    })
 }
 
-pub fn ignore_finding(
-    backend: &dyn Backend,
-    library: &LibraryId,
+pub fn begin_ignore_finding(
+    stores: &OpenStores,
+    library: LibraryId,
     book: BookId,
     check: Check,
-) -> ApiResult<()> {
-    backend.ignore_finding(library, book, check, true)
-}
-
-pub fn show_finding_again(
-    backend: &dyn Backend,
-    library: &LibraryId,
-    book: BookId,
-    check: Check,
-) -> ApiResult<()> {
-    backend.ignore_finding(library, book, check, false)
+    ignored: bool,
+) -> OpenStore<ApiResult<()>> {
+    let touched = Touched::finding(&library, book, check);
+    stores.begin_change_without_limit(touched, move |backend| {
+        backend.ignore_finding(&library, book, check, ignored)
+    })
 }
 
 pub fn save_health_fields(backend: &dyn Backend, request: &SaveFieldsRequest) -> ApiResult<()> {
-    backend.set_health_fields(&request.fields)
+    request.store.store(backend)
 }
 
 pub fn load_fix_preview(
@@ -68,8 +83,12 @@ pub fn load_fix_preview(
     backend.preview_fix(&request.library, &request.request)
 }
 
-pub fn apply_fix(backend: &dyn Backend, request: &ApplyFixRequest) -> ApiResult<()> {
-    backend.apply_fix(&request.library, &request.changes)
+pub fn begin_fix(stores: &OpenStores, request: ApplyFixRequest) -> OpenStore<ApiResult<()>> {
+    let books = request.changes.iter().map(|change| change.book);
+    let touched = Touched::details(&request.library, books);
+    stores.begin_change_without_limit(touched, move |backend| {
+        backend.apply_fix(&request.library, &request.changes)
+    })
 }
 
 pub fn fetch_taller_cover(
@@ -134,6 +153,14 @@ pub fn details_jobs_finished(backend: &dyn Backend, job: JobId) -> ApiResult<Fou
     backend.found_details(job)
 }
 
-pub fn apply_details(backend: &dyn Backend, request: &SaveDetailsRequest) -> ApiResult<u32> {
-    backend.apply_found_details(request.job, &request.picks)
+pub fn begin_save_details(
+    stores: &OpenStores,
+    library: &LibraryId,
+    request: SaveDetailsRequest,
+) -> OpenStore<ApiResult<u32>> {
+    let books = request.picks.iter().map(|pick| pick.book);
+    let touched = Touched::details(library, books);
+    stores.begin_change_without_limit(touched, move |backend| {
+        backend.apply_found_details(request.job, &request.picks)
+    })
 }

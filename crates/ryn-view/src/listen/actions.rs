@@ -6,6 +6,7 @@ use ryn_api::{
 };
 
 use super::reader::BookVoices;
+use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 pub fn load_speak(
     backend: &dyn Backend,
@@ -116,40 +117,30 @@ pub fn listen_from(
     backend.listen_state()
 }
 
-pub fn listen_in_voice(
-    backend: &dyn Backend,
-    book: Option<(&LibraryId, BookId)>,
-    voice: &str,
-) -> ApiResult<ListenState> {
-    if let Some((library, book)) = book {
-        backend.edit_details(
-            library,
-            book,
-            &ryn_api::BookEdit {
-                voice: Some(Some(voice.to_owned())),
-                ..ryn_api::BookEdit::default()
-            },
-        )?;
-    }
-    control(backend, &ListenControl::Voice(voice.to_owned()))
+/// `None`: the narration of the book, because a voice that the user chose for the book wins over it.
+pub fn begin_voice_of_book(
+    stores: &OpenStores,
+    library: LibraryId,
+    book: BookId,
+    voice: Option<String>,
+) -> OpenStore<ApiResult<()>> {
+    let edit = ryn_api::BookEdit {
+        voice: Some(voice),
+        ..ryn_api::BookEdit::default()
+    };
+    let touched = Touched::details(&library, [book]);
+    stores.begin_change_without_limit(touched, move |backend| {
+        backend.edit_details(&library, book, &edit).map(drop)
+    })
 }
 
-/// A voice that the user chose for the book wins over the narration, so this removes it.
-pub fn listen_in_narration(
+pub fn listen_after(
     backend: &dyn Backend,
-    book: Option<(&LibraryId, BookId)>,
+    voice_of_book: Option<OpenStore<ApiResult<()>>>,
+    then: &ListenControl,
 ) -> ApiResult<ListenState> {
-    if let Some((library, book)) = book {
-        backend.edit_details(
-            library,
-            book,
-            &ryn_api::BookEdit {
-                voice: Some(None),
-                ..ryn_api::BookEdit::default()
-            },
-        )?;
-    }
-    control(backend, &ListenControl::Narration)
+    voice_of_book.map_or(Ok(()), |store| store.store(backend))?;
+    control(backend, then)
 }
 
 pub fn book_voices(

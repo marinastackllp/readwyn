@@ -1,7 +1,8 @@
-use ryn_api::{ApiResult, Backend, FoundCovers, Job, JobId};
+use ryn_api::{ApiResult, Backend, FoundCovers, Job, JobId, LibraryId};
 
 use super::ApplyCoversRequest;
 use crate::many::SelectionTarget;
+use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 pub fn start_find_covers(backend: &dyn Backend, target: &SelectionTarget) -> ApiResult<Job> {
     backend.start_find_covers(&target.library, &target.books)
@@ -11,6 +12,13 @@ pub fn covers_jobs_finished(backend: &dyn Backend, job: JobId) -> ApiResult<Foun
     backend.found_covers(job)
 }
 
-pub fn apply_covers(backend: &dyn Backend, request: &ApplyCoversRequest) -> ApiResult<u32> {
-    backend.apply_found_covers(request.job, &request.books)
+pub fn begin_replace_covers(
+    stores: &OpenStores,
+    library: &LibraryId,
+    request: ApplyCoversRequest,
+) -> OpenStore<ApiResult<u32>> {
+    let touched = Touched::details(library, request.books.iter().copied());
+    stores.begin_change_without_limit(touched, move |backend| {
+        backend.apply_found_covers(request.job, &request.books)
+    })
 }

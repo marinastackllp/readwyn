@@ -113,10 +113,11 @@ impl PartialBackend for Chip {
 fn narration_of_the_voice_chip_sets_the_voice_of_the_book_to_automatic_first() {
     let library = LibraryId("home".into());
     let backend = Chip::default();
-    listen_in_narration(&backend, Some((&library, BookId(7)))).unwrap();
+    let voice = begin_voice_of_book(&OpenStores::default(), library, BookId(7), None);
+    listen_after(&backend, Some(voice), &ListenControl::Narration).unwrap();
     assert_eq!(*backend.0.lock(), ["voice Some(None)", "Narration"]);
     let backend = Chip::default();
-    listen_in_narration(&backend, None).unwrap();
+    listen_after(&backend, None, &ListenControl::Narration).unwrap();
     assert_eq!(*backend.0.lock(), ["Narration"]);
 }
 

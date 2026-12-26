@@ -7,6 +7,8 @@ use ryn_view::health::{
     MergeSheet, SaveFieldsRequest, TallerCover,
 };
 
+use ryn_view::health::actions;
+
 use crate::window::prelude::*;
 
 const CHECKS_WIDTH: f32 = 268.0;
@@ -147,10 +149,11 @@ impl LibraryWindow {
             return;
         };
         let undo = request.clone();
-        self.call(
+        let store = actions::begin_not_duplicates(&open_stores(cx), request);
+        self.store(
             Some(ryn_text::text!("health-screen-saving")),
             cx,
-            move |backend| ryn_view::health::actions::mark_not_duplicates(backend, &request),
+            store,
             move |view, (), cx| {
                 view.state.apply_marked_not_duplicates();
                 view.message_shown(cx);
@@ -165,10 +168,11 @@ impl LibraryWindow {
             return;
         };
         self.dismiss_message(cx);
-        self.call(
+        let store = actions::begin_undo_not_duplicates(&open_stores(cx), request);
+        self.store(
             Some(ryn_text::text!("health-screen-saving")),
             cx,
-            move |backend| ryn_view::health::actions::undo_not_duplicates(backend, &request),
+            store,
             |view, (), cx| view.load_health(cx),
         );
     }
@@ -207,17 +211,7 @@ impl LibraryWindow {
     }
 
     pub fn show_finding_again(&mut self, book: BookId, check: Check, cx: &mut Context<Self>) {
-        let Some(library) = self.library() else {
-            return;
-        };
-        self.call(
-            None,
-            cx,
-            move |backend| {
-                ryn_view::health::actions::show_finding_again(backend, &library, book, check)
-            },
-            |view, (), cx| view.load_health(cx),
-        );
+        self.set_finding_ignored(book, check, false, cx);
     }
 
     pub fn open_duplicate_merge(&mut self, group: usize, cx: &mut Context<Self>) {
@@ -261,10 +255,11 @@ impl LibraryWindow {
             return;
         };
         let (library, title) = (request.library.clone(), request.title.clone());
-        self.call_result(
+        let store = actions::begin_merge(&open_stores(cx), request);
+        self.store_result(
             Some(ryn_text::text!("health-screen-merging")),
             cx,
-            move |backend| ryn_view::health::actions::apply_merge(backend, &request),
+            store,
             move |view, merged, cx| match merged {
                 Ok(()) => {
                     let then = view.state.apply_duplicates_merged(&library, &title);
@@ -281,21 +276,25 @@ impl LibraryWindow {
     }
 
     pub fn ignore_finding(&mut self, book: BookId, check: Check, cx: &mut Context<Self>) {
+        self.set_finding_ignored(book, check, true, cx);
+    }
+
+    fn set_finding_ignored(
+        &mut self,
+        book: BookId,
+        check: Check,
+        ignored: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(library) = self.library() else {
             return;
         };
-        self.call(
-            None,
-            cx,
-            move |backend| {
-                ryn_view::health::actions::ignore_finding(backend, &library, book, check)
-            },
-            |view, (), cx| view.load_health(cx),
-        );
+        let store = actions::begin_ignore_finding(&open_stores(cx), library, book, check, ignored);
+        self.store(None, cx, store, |view, (), cx| view.load_health(cx));
     }
 
     pub fn toggle_health_field(&mut self, field: DetailField, cx: &mut Context<Self>) {
-        if let Some(request) = self.state.toggle_health_field(field) {
+        if let Some(request) = self.state.toggle_health_field(&open_stores(cx), field) {
             self.save_health_fields(request, cx);
         }
         cx.notify();
@@ -355,10 +354,11 @@ impl LibraryWindow {
             return;
         };
         let (library, count) = (request.library.clone(), request.changes.len());
-        self.call_result(
+        let store = actions::begin_fix(&open_stores(cx), request);
+        self.store_result(
             Some(ryn_text::text!("health-screen-saving")),
             cx,
-            move |backend| ryn_view::health::actions::apply_fix(backend, &request),
+            store,
             move |view, fixed, cx| match fixed {
                 Ok(()) => {
                     let then = view.state.apply_fixed(&library, count);

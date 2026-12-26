@@ -155,16 +155,11 @@ impl LibraryWindow {
         let Some(request) = self.begin_remove_words(index, cx) else {
             return;
         };
-        let terms = request.terms.clone();
-        self.call(
-            None,
-            cx,
-            move |backend| actions::remove_word_group(backend, &terms),
-            move |view, (), cx| {
-                view.words_removed(&request, cx);
-                view.load_words(cx);
-            },
-        );
+        let store = actions::begin_remove_words(&open_stores(cx), request.terms.clone());
+        self.store(None, cx, store, move |view, (), cx| {
+            view.words_removed(&request, cx);
+            view.load_words(cx);
+        });
     }
 
     pub fn remove_word_group_in(
@@ -177,21 +172,15 @@ impl LibraryWindow {
         let Some(request) = self.begin_remove_words(index, cx) else {
             return;
         };
-        let terms = request.terms.clone();
-        self.call_in(
-            None,
-            window,
-            cx,
-            move |backend| actions::remove_word_group(backend, &terms),
-            move |view, (), window, cx| {
-                view.words_removed(&request, cx);
-                if refocus {
-                    view.load_words_then_focus(request.index, window, cx);
-                } else {
-                    view.load_words(cx);
-                }
-            },
-        );
+        let store = actions::begin_remove_words(&open_stores(cx), request.terms.clone());
+        self.store_in(None, window, cx, store, move |view, (), window, cx| {
+            view.words_removed(&request, cx);
+            if refocus {
+                view.load_words_then_focus(request.index, window, cx);
+            } else {
+                view.load_words(cx);
+            }
+        });
     }
 
     fn begin_remove_words(
