@@ -1,7 +1,7 @@
 use ryn_view::book::{BookTarget, TypedNote};
 use ryn_view::reader::unsaved::{Checked, NoteStore, Page, UnsavedNotes};
 
-use super::actions::NoteEditor;
+use super::actions::{DialogItem, NoteEditor};
 use crate::window::prelude::*;
 
 pub(crate) struct LeftEditor {
@@ -34,7 +34,7 @@ impl LibraryWindow {
                     typed: self.state.typed_note(
                         index,
                         opened.map(|o| o.text.as_str()),
-                        editor.saved || editor.in_check,
+                        editor.is_over_old_note(&text),
                         text,
                     ),
                     opened: opened.map(|o| o.note.clone()),
@@ -64,13 +64,16 @@ impl LibraryWindow {
     pub(crate) fn store_typed_notes(&mut self, editors: Vec<LeftEditor>, cx: &mut Context<Self>) {
         let unsaved = crate::shared::unsaved_notes(cx);
         for note in Self::end_editors(editors, &unsaved) {
-            let target = note.target.clone();
+            let (target, id) = (note.target.clone(), note.edit.id.clone());
             self.call_result(
                 None,
                 cx,
                 move |backend| note.run(backend),
                 move |view, result, cx| match result {
-                    Ok(()) => view.typed_note_stored(&target, cx),
+                    Ok(()) => {
+                        view.show_stored_note(&target, &id, cx);
+                        view.typed_note_stored(&target, cx);
+                    }
                     Err(error) => view.state.notices.error(error.message),
                 },
             );
@@ -127,10 +130,33 @@ impl LibraryWindow {
         }
     }
 
-    fn editor_of(&mut self, id: &str) -> Option<&mut NoteEditor> {
+    fn item_of(&mut self, id: &str) -> Option<&mut DialogItem> {
         let index = self.state.book.dialog_index_of(id)?;
-        let item = self.annotations.as_mut()?.items.get_mut(index)?;
-        item.editing.as_mut()
+        self.annotations.as_mut()?.items.get_mut(index)
+    }
+
+    pub(crate) fn editor_of(&mut self, id: &str) -> Option<&mut NoteEditor> {
+        self.item_of(id)?.editing.as_mut()
+    }
+
+    /// A field that opens before the page loads the book again must not start with the old note.
+    pub(crate) fn show_stored_note(
+        &mut self,
+        target: &BookTarget,
+        id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let unsaved = crate::shared::unsaved_notes(cx).of_book_page();
+        let Some(note) = unsaved.last_stored(target, id) else {
+            return;
+        };
+        self.state.show_stored_note(target, id, note.as_deref());
+        if self.state.highlight_target().as_ref() == Some(target) {
+            let input = note.map(|note| cx.new(|cx| TextInput::read_only(&note, cx)));
+            if let Some(item) = self.item_of(id) {
+                item.note = input;
+            }
+        }
     }
 
     /// Each page takes its texts as after its own save, and the app can go on.
@@ -163,6 +189,7 @@ impl LibraryWindow {
                 } else if let Some(editor) = self.editor_of(id) {
                     editor.saved |= editor.in_check;
                 }
+                self.show_stored_note(&target, id, cx);
             }
             if let Some(reader) = &self.reader {
                 reader.update(cx, |reader, cx| reader.note_in_library(page, note, cx));

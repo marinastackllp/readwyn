@@ -391,3 +391,36 @@ fn a_note_that_was_not_stored_stays_for_its_highlight_of_its_library() {
     assert_eq!(notes.failed_text(&of_a, "h1"), None);
     assert!(notes.has_failed(), "the note of the other library stays");
 }
+
+#[test]
+fn a_stored_note_shows_in_each_place_of_its_book_and_its_library() {
+    let library = |id: &str| Some(LibraryId(id.into()));
+    let detail = || {
+        let ids = ["h1", "h2"];
+        detail_of(
+            BookId(1),
+            ids.map(|id| highlight(id, HighlightColor::Pink)).into(),
+        )
+    };
+    let notes = |current: &str, book: u64| {
+        let mut state = ViewState::default();
+        state.library.current = library(current);
+        state.build_highlights(&detail());
+        state.book.detail = Some(detail());
+        state.notebook.detail = Some(detail());
+        let target = BookTarget {
+            library: LibraryId("a".into()),
+            book: BookId(book),
+        };
+        state.show_stored_note(&target, "h2", Some("new"));
+        let shown = state.book.highlights.expect("the dialog").annotations;
+        let of_book = state.book.detail.expect("the book").annotations;
+        let of_notebook = state.notebook.detail.expect("the book").annotations;
+        [shown, of_book, of_notebook].map(|all| all.into_iter().map(|a| a.note).collect::<Vec<_>>())
+    };
+    let new = vec![None, Some("new".to_owned())];
+    assert_eq!(notes("a", 1), [new.clone(), new.clone(), new]);
+    let old = vec![None, None];
+    assert_eq!(notes("b", 1), [old.clone(), old.clone(), old.clone()]);
+    assert_eq!(notes("a", 2), [old.clone(), old.clone(), old]);
+}

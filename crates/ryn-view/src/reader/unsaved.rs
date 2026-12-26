@@ -328,6 +328,19 @@ impl UnsavedNotes {
         kept.failure.and(kept.note.text)
     }
 
+    /// The text of the user that a store still brings to the library: the note of the page is old.
+    pub fn on_its_way(&self, target: &BookTarget, id: &str) -> Option<String> {
+        let kept = self.kept(target, id)?;
+        kept.note.text.filter(|_| kept.failure.is_none())
+    }
+
+    /// The last note of this page that the library took. The page can still show the one before.
+    pub fn last_stored(&self, target: &BookTarget, id: &str) -> Option<Option<String>> {
+        let field = (target.library.clone(), target.book, Some(id.to_owned()));
+        let notes = self.notes.lock();
+        notes.stored.get(&(self.page, field)).cloned()
+    }
+
     /// A text whose store still runs stays: the user saved it.
     pub fn forget(&self, target: &BookTarget, id: &str) {
         self.notes

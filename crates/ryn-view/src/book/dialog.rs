@@ -158,6 +158,26 @@ impl ViewState {
         })
     }
 
+    /// The library has the note, and the page did not load the book again yet.
+    pub fn show_stored_note(&mut self, target: &BookTarget, id: &str, note: Option<&str>) {
+        if self.library.current.as_ref() != Some(&target.library) {
+            return;
+        }
+        let shown = self.book.highlights.iter_mut();
+        let shown = shown.map(|dialog| (dialog.book, &mut dialog.annotations));
+        let details = [&mut self.book.detail, &mut self.notebook.detail];
+        let details = details.into_iter().flatten();
+        let details = details.map(|detail| (detail.row.id, &mut detail.annotations));
+        let of_book = shown
+            .chain(details)
+            .filter(|(book, _)| *book == target.book);
+        for annotation in of_book.flat_map(|(_, annotations)| annotations) {
+            if annotation.id == id {
+                annotation.note = note.map(str::to_owned);
+            }
+        }
+    }
+
     /// The backend can have read the book for an earlier request before the change, so the replies
     /// to those requests are stale.
     pub fn annotations_request(&mut self) -> Option<AnnotationsRequest> {
