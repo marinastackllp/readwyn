@@ -254,6 +254,10 @@ fn next_line(
 /// A record of a newer build with a good checksum is no damage: it goes to [`Segment::unread`].
 /// Of two records with one sequence number, only the first stays, as in the cache.
 pub fn read_segment(path: &Path) -> Result<Segment, StoreError> {
+    read_segment_with(path, false)
+}
+
+fn read_segment_with(path: &Path, skip_damage: bool) -> Result<Segment, StoreError> {
     let (file, len) = open_log_file(path)?;
     // At most the length at the open: the read ends also if another process writes to the file.
     let capacity = usize::try_from(len)
@@ -274,7 +278,9 @@ pub fn read_segment(path: &Path) -> Result<Segment, StoreError> {
     let mut offset = 0u64;
     let mut index = 0usize;
     while let Some(line) = next_line(&mut reader, &mut bytes, path)? {
-        if let Some((number, message)) = damaged.take() {
+        if let Some((number, message)) = damaged.take()
+            && !skip_damage
+        {
             return Err(StoreError::Corrupt {
                 path: path.to_owned(),
                 line: number,
@@ -679,7 +685,30 @@ where
     P: AsRef<Path> + Sync,
     T: Send,
 {
-    let read = |index: usize| read_segment(paths[index].as_ref()).map(|s| keep(index, s));
+    each(paths, |index| {
+        read_segment(paths[index].as_ref()).map(|s| keep(index, s))
+    })
+}
+
+/// Without the damaged lines, and without a segment that does not read.
+pub(crate) fn read_each_that_reads<T: Send>(
+    paths: &[PathBuf],
+    keep: impl Fn(Segment) -> T + Sync,
+) -> Result<Vec<T>, StoreError> {
+    let read = each(paths, |index| {
+        Ok(read_segment_with(&paths[index], true).ok().map(&keep))
+    })?;
+    Ok(read.into_iter().flatten().collect())
+}
+
+fn each<P, T>(
+    paths: &[P],
+    read: impl Fn(usize) -> Result<T, StoreError> + Sync,
+) -> Result<Vec<T>, StoreError>
+where
+    P: Sync,
+    T: Send,
+{
     let read_run = |range: std::ops::Range<usize>| {
         let mut out = Vec::with_capacity(range.len());
         for index in range {

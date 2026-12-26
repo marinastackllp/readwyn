@@ -1,11 +1,11 @@
 use ryn_api::notebook::clean_note;
 use ryn_api::{
     Annotation, AnnotationKind, ApiError, ApiResult, BookId, HighlightChange, LibraryId,
-    NewHighlight, SOURCE_MAC,
+    NewHighlight, SOURCE_MAC, Timestamp, join_notes,
 };
 use ryn_host::store::{append, detail_without_notes, live_book, store_error};
 use ryn_reader::MovedHighlight;
-use ryn_store::{Event, Store};
+use ryn_store::{Event, Store, highlight_versions};
 
 use crate::ReadingHost;
 
@@ -203,48 +203,141 @@ impl dyn ReadingHost + '_ {
 
     /// A Mac sends a highlight again after a lost answer. The stored one stays: it can have a newer
     /// note or colour.
-    pub fn put_back_highlight(
+    pub fn put_highlight(
         &self,
         library: &LibraryId,
         book: BookId,
         annotation: &Annotation,
     ) -> ApiResult<()> {
         self.with_store(library, |store| {
-            let book = live_book(store, book)?;
-            detail_without_notes(store, book)?;
-            if store
-                .cache()
-                .annotation(book, &annotation.id)
-                .map_err(store_error)?
-                .is_some()
-            {
-                return Ok(());
-            }
-            let a = annotation.clone();
-            let note = clean_note(a.note);
-            append(
-                store,
-                vec![Event::AnnotationSet {
-                    book,
-                    id: a.id,
-                    kind: AnnotationKind::of_note(note.as_deref()),
-                    text: a.text,
-                    note,
-                    chapter_title: a.chapter_title,
-                    chapter_index: a.chapter_index,
-                    chapter_progress: a.chapter_progress,
-                    position: String::new(),
-                    created: a.created,
-                    modified: a.modified,
-                    source: a.source,
-                    color: a.color,
-                    context: a.context,
-                    anchor: a.anchor,
-                    location: a.location,
-                }],
-            )
+            put_back(store, book, annotation, |_, _| Ok(None))
         })
     }
+
+    /// The Undo of a delete. The log has what the library deleted: `copy`, which the app showed, can
+    /// be older.
+    pub fn put_back_highlight(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        copy: &Annotation,
+    ) -> ApiResult<()> {
+        loop {
+            let (data_dir, removed) = self.with_store(library, |store| {
+                Ok((
+                    store.data_dir().to_owned(),
+                    store.highlight_removed_version(),
+                ))
+            })?;
+            // Outside the lock of the library: the read takes about 7 ms for 1 MB of the log.
+            let read = highlight_versions(&data_dir, &copy.id).map_err(store_error)?;
+            let is_done = self.with_store(library, |store| {
+                if store.highlight_removed_version() != removed {
+                    return Ok(false);
+                }
+                put_back(store, book, copy, |store, book| {
+                    let mut versions = Vec::new();
+                    for version in read {
+                        let of = version.book().unwrap_or(book);
+                        if store.cache().end_of_merges(of).map_err(store_error)? == book {
+                            versions.push(version);
+                        }
+                    }
+                    Ok(deleted_version(versions, book, copy, store.now()))
+                })?;
+                Ok(true)
+            })?;
+            if is_done {
+                return Ok(());
+            }
+        }
+    }
+}
+
+fn put_back(
+    store: &mut Store,
+    book: BookId,
+    annotation: &Annotation,
+    deleted: impl FnOnce(&Store, BookId) -> ApiResult<Option<Event>>,
+) -> ApiResult<()> {
+    let book = live_book(store, book)?;
+    detail_without_notes(store, book)?;
+    if store
+        .cache()
+        .annotation(book, &annotation.id)
+        .map_err(store_error)?
+        .is_some()
+    {
+        return Ok(());
+    }
+    if let Some(deleted) = deleted(store, book)? {
+        return append(store, vec![deleted]);
+    }
+    let a = annotation.clone();
+    let note = clean_note(a.note);
+    append(
+        store,
+        vec![Event::AnnotationSet {
+            book,
+            id: a.id,
+            kind: AnnotationKind::of_note(note.as_deref()),
+            text: a.text,
+            note,
+            chapter_title: a.chapter_title,
+            chapter_index: a.chapter_index,
+            chapter_progress: a.chapter_progress,
+            position: String::new(),
+            created: a.created,
+            modified: a.modified,
+            source: a.source,
+            color: a.color,
+            context: a.context,
+            anchor: a.anchor,
+            location: a.location,
+        }],
+    )
+}
+
+/// A note or a colour of `copy` that no version has is a change that the library refused, because
+/// another Mac deleted the highlight first.
+fn deleted_version(
+    versions: Vec<Event>,
+    live: BookId,
+    copy: &Annotation,
+    now: Timestamp,
+) -> Option<Event> {
+    let copy_note = clean_note(copy.note.clone());
+    let had_note = versions
+        .iter()
+        .any(|v| matches!(v, Event::AnnotationSet { note, .. } if *note == copy_note));
+    let had_color = versions
+        .iter()
+        .any(|v| matches!(v, Event::AnnotationSet { color, .. } if *color == copy.color));
+    let mut last = versions.into_iter().next_back()?;
+    if let Event::AnnotationSet {
+        book,
+        kind,
+        note,
+        color,
+        modified,
+        ..
+    } = &mut last
+    {
+        *book = live;
+        let was = (note.take(), *color);
+        *note = match had_note {
+            true => was.0.clone(),
+            false => join_notes(was.0.as_deref(), copy_note.as_deref()),
+        };
+        *kind = AnnotationKind::of_note(note.as_deref());
+        if !had_color {
+            *color = copy.color;
+        }
+        if (&was.0, was.1) != (&*note, *color) {
+            *modified = Some(now);
+        }
+    }
+    Some(last)
 }
 
 fn find(store: &Store, book: BookId, id: &str) -> ApiResult<Annotation> {
