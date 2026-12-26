@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use parking_lot::{Mutex, MutexGuard};
 pub use ryn_api::Queued;
 use ryn_api::fault::Fault;
-use ryn_api::queue::add_highlight;
+use ryn_api::queue::{add_highlight, apply_change};
 use ryn_api::{
     Annotation, AnnotationKind, ApiError, ApiResult, Backend, BookDetail, BookId, BookKind,
     BookMatch, BookQuery, BookRow, BookSearch, Bookmark, ChangedNote, ErrorKind, Facets, Filter,
@@ -46,7 +46,6 @@ struct OpenCopy {
     file: PathBuf,
     hash: String,
     group: Vec<String>,
-    /// Without the queue. For a copy that goes while it is open.
     annotations: Vec<Annotation>,
 }
 
@@ -600,6 +599,7 @@ impl Offline {
             bookmarks: Vec::new(),
         };
         reader.set_bookmarks(self.bookmarks_with_queued(library, book, detail.bookmarks.clone()));
+        let annotations = self.with_queued(library, book, detail.annotations.clone());
         *self.open.lock() = Some(OpenCopy {
             library: library.clone(),
             book,
@@ -607,7 +607,7 @@ impl Offline {
             file: file.clone(),
             hash,
             group,
-            annotations: detail.annotations,
+            annotations,
         });
         // Only after the line above closed the document of the older EPUB.
         for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
@@ -633,7 +633,6 @@ impl Offline {
         book: BookId,
         index: u32,
     ) -> ApiResult<RenderChapter> {
-        let annotations = self.shown_in_open_copy(library, book).unwrap_or_default();
         self.in_open_copy(library, book, |open| {
             if index as usize >= open.doc.chapters().len() {
                 return Err(ApiError::not_found(format!(
@@ -646,19 +645,24 @@ impl Offline {
                 .chapter(index as usize)
                 .map_err(|e| ryn_core::book_file_error(&open.file, e))?;
             let group: Vec<&str> = open.group.iter().map(String::as_str).collect();
-            chapter.highlights = open
-                .doc
-                .place_highlights(index as usize, &group, &annotations);
+            chapter.highlights =
+                open.doc
+                    .place_highlights(index as usize, &group, &open.annotations);
             Ok(chapter)
         })
     }
 
-    fn shown_in_open_copy(&self, library: &LibraryId, book: BookId) -> Option<Vec<Annotation>> {
-        let opened = self.in_open_copy(library, book, |open| Ok(open.annotations.clone()));
-        let opened = opened.ok()?;
-        let copy = self.copy_detail(library, book);
-        let kept = copy.map_or(opened, |detail| detail.annotations);
-        Some(self.with_queued(library, book, kept))
+    fn update_open_note(&self, library: &LibraryId, book: BookId, id: &str, changed: &ChangedNote) {
+        let detail = self.detail_with_queue(library, book);
+        let note = detail.and_then(|detail| note_in(&detail.annotations, id));
+        let note = note.unwrap_or_else(|| changed.now.clone());
+        if let Some(open) = self.open.lock().as_mut()
+            && (&open.library, open.book) == (library, book)
+            && let Some(a) = open.annotations.iter_mut().find(|a| a.id == id)
+        {
+            a.kind = AnnotationKind::of_note(note.as_deref());
+            a.note = note;
+        }
     }
 
     fn in_open_copy<T>(
@@ -1097,6 +1101,9 @@ impl Offline {
             )?)
         };
         self.push(&highlight_change(library, book, new, &annotation))?;
+        if let Some(open) = self.open.lock().as_mut() {
+            open.annotations.push(annotation.clone());
+        }
         Ok(annotation)
     }
 
@@ -1114,7 +1121,13 @@ impl Offline {
             id: id.to_owned(),
             change: change.clone(),
         })?;
+        if let Some(open) = self.open.lock().as_mut()
+            && let Some(a) = open.annotations.iter_mut().find(|a| a.id == id)
+        {
+            apply_change(a, change);
+        }
         let mut changed = change.changed(before);
+        self.update_open_note(library, book, id, &changed);
         if let Some(now) = self.note_of(library, book, id) {
             changed.now = now;
         }
@@ -1123,7 +1136,8 @@ impl Offline {
 
     /// `None`: this computer has no copy of the highlight.
     fn note_of(&self, library: &LibraryId, book: BookId, id: &str) -> Option<Option<String>> {
-        let annotations = self.shown_in_open_copy(library, book).or_else(|| {
+        let open = self.in_open_copy(library, book, |open| Ok(open.annotations.clone()));
+        let annotations = open.ok().or_else(|| {
             let detail = self.detail_with_queue(library, book)?;
             Some(detail.annotations)
         })?;
@@ -1148,7 +1162,11 @@ impl Offline {
             library: library.clone(),
             book,
             id: id.to_owned(),
-        })
+        })?;
+        if let Some(open) = self.open.lock().as_mut() {
+            open.annotations.retain(|a| a.id != id);
+        }
+        Ok(())
     }
 
     /// The copy can hold an older EPUB than the one that the reader shows: a place in one is no
@@ -1490,20 +1508,27 @@ impl Offline {
                     self.drop_sent(&file, &lines[dropped..at])?;
                     return Err(ApiError::other(text!("client-queue-newer")));
                 }
-                if let Some(change) = change
-                    && !matches!(&change, Queued::Highlight { local_id, .. }
+                let mut updated = None;
+                if let Some(change) = &change
+                    && !matches!(change, Queued::Highlight { local_id, .. }
                         if ids.contains_key(local_id))
                 {
                     let id_of = |id: &str| ids.get(id).cloned().unwrap_or_else(|| id.to_owned());
                     let mark = mark.as_deref().unwrap_or_default();
                     let send = |change: &Queued| send(change, mark, &id_of);
-                    let sent = self.sent_notes.make(&change, send);
+                    let sent = self.sent_notes.make(change, send);
                     // Before the change leaves the queue: if the app stops first, the change goes
                     // again with the same result.
                     if let Ok((_, note)) = &sent {
-                        self.keep_sent(&change, note);
+                        self.keep_sent(change, note);
+                        if let Queued::Update {
+                            library, book, id, ..
+                        } = change
+                        {
+                            updated = Some((library, *book, id, note.clone()));
+                        }
                     }
-                    match (sent, &change) {
+                    match (sent, change) {
                         (Err(error), _) if error.kind == ErrorKind::Network => {
                             self.drop_sent(&file, &lines[dropped..at])?;
                             return Err(ApiError::new(
@@ -1540,6 +1565,9 @@ impl Offline {
                 if let Some(mark) = mark {
                     let _guard = self.hold_queue(&file);
                     let _ = fs::write(&sent_file, mark);
+                }
+                if let Some((library, book, id, note)) = updated {
+                    self.update_open_note(library, book, id, &note);
                 }
                 if at + 1 - dropped >= BATCH {
                     self.drop_sent(&file, &lines[dropped..=at])?;
@@ -1707,7 +1735,7 @@ fn epub_hashes(detail: &BookDetail) -> Vec<&str> {
 }
 
 /// Any other error, for example a full disk of the server, keeps the change for the next flush.
-fn refuses(error: &ApiError) -> bool {
+pub(crate) fn refuses(error: &ApiError) -> bool {
     matches!(
         error.kind,
         ErrorKind::NotFound | ErrorKind::Forbidden | ErrorKind::Invalid

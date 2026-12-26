@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 
 use parking_lot::Mutex;
-use ryn_api::{ApiResult, BookId, ChangedNote, LibraryId, Queued, join_notes};
+use ryn_api::{ApiResult, BookId, ChangedNote, HighlightChange, LibraryId, Queued, join_notes};
+
+use crate::offline::refuses;
 
 #[derive(Clone)]
 struct SentNote {
@@ -14,12 +16,20 @@ struct SentNote {
     now: Option<String>,
 }
 
+type Of = (LibraryId, BookId, String);
+
 #[derive(Default)]
-pub(crate) struct SentNotes(Mutex<HashMap<(LibraryId, BookId, String), SentNote>>);
+pub(crate) struct SentNotes {
+    sent: Mutex<HashMap<Of, SentNote>>,
+    refused: Mutex<HashMap<Of, HighlightChange>>,
+}
 
 impl SentNotes {
     pub(crate) fn copy(&self) -> Self {
-        Self(Mutex::new(self.0.lock().clone()))
+        Self {
+            sent: Mutex::new(self.sent.lock().clone()),
+            refused: Mutex::new(self.refused.lock().clone()),
+        }
     }
 
     /// Each change of a note goes through here, in the library and in a copy of it: the two then
@@ -31,9 +41,23 @@ impl SentNotes {
     ) -> ApiResult<(T, ChangedNote)> {
         let mut change = change.clone();
         self.follow(&mut change);
-        let made = make(&change)?;
-        self.keep(&change, &made.1);
-        Ok(made)
+        let made = make(&change);
+        match (&made, change) {
+            (Ok((_, note)), change) => self.keep(&change, note),
+            (
+                Err(error),
+                Queued::Update {
+                    library,
+                    book,
+                    id,
+                    change,
+                },
+            ) if change.note.is_some() && refuses(error) => {
+                self.refused.lock().insert((library, book, id), change);
+            }
+            _ => {}
+        }
+        made
     }
 
     /// The later text takes the place of the sent one, and does not go below it.
@@ -47,7 +71,14 @@ impl SentNotes {
         else {
             return;
         };
-        let (sent, key) = (self.0.lock(), (library.clone(), *book, id.clone()));
+        let key = (library.clone(), *book, id.clone());
+        if let Some(refused) = self.refused.lock().get(&key)
+            && let Some(text) = &refused.note
+            && change.replaces.contains(text)
+        {
+            change.replaces.extend(refused.replaces.iter().cloned());
+        }
+        let sent = self.sent.lock();
         if let (Some(text), Some(sent)) = (&change.note, sent.get(&key))
             && let Some(now) = &sent.now
             && change.replaces.contains(&sent.text)
@@ -69,8 +100,9 @@ impl SentNotes {
             return;
         };
         let Some(text) = &change.note else { return };
-        let mut notes = self.0.lock();
         let key = (library.clone(), *book, id.clone());
+        self.refused.lock().remove(&key);
+        let mut notes = self.sent.lock();
         notes.remove(&key);
         if let Some(above) = note.above(text.as_deref(), &change.replaces) {
             let sent = SentNote {

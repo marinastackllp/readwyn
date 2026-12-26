@@ -5681,10 +5681,14 @@ fn a_removal_at_a_quit_after_a_reconnect_takes_only_the_own_text() {
 fn a_note_that_only_a_chapter_showed_is_in_the_offline_copy() {
     let (a, b, relay, library, book, id) = behind_a_relay();
     noted(&a, &library, book, &id, (None, OLDER));
+    let mut page = NotePage::open(&b, &library, book);
+    let copy = kept_dir(&b, &library, book).join("detail.json");
+    while !copy.is_file() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
-    let mut page = NotePage::open(&b, &library, book);
     noted(&a, &library, book, &id, (Some(OLDER), NEWER));
     let chapter = b.client.reader_chapter(&library, book, 0).unwrap();
     page.page.keep_chapter(0, 2, chapter);
@@ -5696,4 +5700,84 @@ fn a_note_that_only_a_chapter_showed_is_in_the_offline_copy() {
     relay.open();
     b.client.check_connection().unwrap();
     assert_eq!(page_of(&a, &library, book, &id).note, wanted);
+}
+
+#[test]
+fn a_page_keeps_the_sent_note_after_the_offline_copy_goes() {
+    let (a, b, relay, library, book, id) = behind_a_relay();
+    noted(&a, &library, book, &id, (None, OLDER));
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    relay.cut_open_connections();
+    let mut page = NotePage::open(&b, &library, book);
+    page.save(|_| "one".into());
+    relay.open();
+    b.client.check_connection().unwrap();
+    b.client.remove_offline_books().unwrap();
+    let chapter = b.client.reader_chapter(&library, book, 0).unwrap();
+    page.page.keep_chapter(0, 2, chapter);
+    assert_eq!(page.note().as_deref(), Some("one"));
+    page.save(|field| format!("{field}, longer"));
+    b.client.check_connection().unwrap();
+    let last = page_of(&a, &library, book, &id).note;
+    assert_eq!(last.as_deref(), Some("one, longer"));
+}
+
+#[test]
+fn an_open_page_keeps_its_offline_highlights_after_the_offline_copy_goes() {
+    let (_a, b, relay, library, book, id) = behind_a_relay();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    relay.cut_open_connections();
+    b.client.open_reader(&library, book).unwrap();
+    let new = NewHighlight {
+        chapter: 0,
+        start: 10,
+        end: 15,
+        color: HighlightColor::Pink,
+        note: None,
+    };
+    let made = b.client.create_highlight(&library, book, &new).unwrap().id;
+    b.client.delete_highlight(&library, book, &id).unwrap();
+    relay.open();
+    b.client.check_connection().unwrap();
+    b.client.remove_offline_books().unwrap();
+    let chapter = b.client.reader_chapter(&library, book, 0).unwrap();
+    let shown: Vec<_> = chapter.highlights.into_iter().map(|h| h.id).collect();
+    assert_eq!(shown, [made]);
+}
+
+#[test]
+fn a_save_after_a_refused_one_replaces_the_note_that_the_user_replaced() {
+    for refused in ["one", ""] {
+        let (a, b, relay, library, book, id) = behind_a_relay();
+        noted(&a, &library, book, &id, (None, OLDER));
+        b.client
+            .set_available_offline(&library, book, true)
+            .unwrap();
+        relay.cut_open_connections();
+        let mut page = NotePage::open(&b, &library, book);
+        page.save(|_| refused.into());
+        let pink = HighlightChange::color(HighlightColor::Pink);
+        b.client
+            .update_highlight(&library, book, &id, &pink)
+            .unwrap();
+        let mac = a.client.connected_macs().unwrap().macs[0].id.clone();
+        a.client.set_mac_level(&mac, Level::Guest).unwrap();
+        relay.open();
+        b.client.check_connection().unwrap();
+        a.client.set_mac_level(&mac, Level::Reading).unwrap();
+        assert_eq!(b.client.take_refused_books().unwrap().len(), 1);
+        let chapter = b.client.reader_chapter(&library, book, 0).unwrap();
+        page.page.keep_chapter(0, 2, chapter);
+        assert_eq!(page.note().unwrap_or_default(), refused);
+
+        page.save(|field| format!("{field}two"));
+        b.client.check_connection().unwrap();
+        let wanted = Some(format!("{refused}two"));
+        assert_eq!(page_of(&a, &library, book, &id).note, wanted);
+        assert_eq!(page.note(), wanted);
+    }
 }
