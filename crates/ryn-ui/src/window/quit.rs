@@ -58,7 +58,7 @@ impl LibraryWindow {
             place.begin(&stores);
         }
         self.begin_held_at_end(&stores);
-        background::end_stores(&stores, &self.backend, quit::STORES_WAIT);
+        background::end_stores(&stores, &self.backend);
     }
 
     fn place_at_end(&self, cx: &mut App) -> Option<LastPlace> {

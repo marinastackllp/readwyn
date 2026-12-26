@@ -2,12 +2,11 @@
 //! the main thread.
 
 use std::sync::Arc;
-use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
 use gpui::{App, Context, Task, Window};
 use ryn_api::Backend;
-use ryn_view::open_stores::{OpenStore, OpenStores, StoreAtEnd, Wait};
+use ryn_view::open_stores::{OpenStore, OpenStores};
 
 use crate::shared::{Change, publish};
 
@@ -100,69 +99,18 @@ where
     executor.block_with_timeout(limit, result)
 }
 
-pub fn end_stores(stores: &OpenStores, backend: &Arc<dyn Backend>, limit: Duration) {
-    let (ends, end) = channel();
-    let stores = stores.take_at_end();
-    let is_last = |store: &StoreAtEnd| store.wait == Wait::Last;
-    let (mut last, others): (Vec<_>, Vec<_>) = stores.each().into_iter().partition(is_last);
-    let mut open: Vec<Wait> = Vec::new();
-    let start = |stores: Vec<StoreAtEnd>, open: &mut Vec<Wait>| {
-        open.extend(stores.iter().map(|store| store.wait));
-        for store in stores {
-            end_store(store, backend, &ends);
-        }
-    };
-    start(others, &mut open);
-    let mut is_silent = false;
-    loop {
-        // A removal makes an older change of the same books fail.
-        let is_over = is_silent && !open.contains(&Wait::ForField);
-        if !last.is_empty() && (open.is_empty() || is_over) {
-            start(std::mem::take(&mut last), &mut open);
-        }
-        if open.is_empty() {
-            return;
-        }
-        let ended = end.recv_timeout(limit);
-        is_silent = ended.is_err();
-        if let Ok(ended) = ended {
-            let at = open.iter().position(|wait| *wait == ended);
-            at.map(|at| open.swap_remove(at));
-        } else {
-            let goes_on = stores.go_past_stuck() || !last.is_empty();
-            if !goes_on && open.iter().all(|wait| *wait == Wait::Limited) {
-                log::warn!("the app ends before each store of the user ended");
-                return;
-            }
+pub fn end_stores(stores: &OpenStores, backend: &Arc<dyn Backend>) {
+    for store in stores.begin_end() {
+        let (one, library) = (store.clone(), backend.clone());
+        let started = std::thread::Builder::new()
+            .name("store-at-end".into())
+            .spawn(move || one.run(library.as_ref()));
+        if started.is_err() {
+            store.run_with_older(backend.as_ref());
         }
     }
-}
-
-fn end_store(store: StoreAtEnd, backend: &Arc<dyn Backend>, to: &Sender<Wait>) {
-    let ends = Ends {
-        wait: store.wait,
-        to: to.clone(),
-    };
-    let (one, library) = (store.clone(), backend.clone());
-    let started = std::thread::Builder::new()
-        .name("store-at-end".into())
-        .spawn(move || {
-            let _ends = ends;
-            one.run(library.as_ref());
-        });
-    if started.is_err() {
-        store.run_with_older(backend.as_ref());
-    }
-}
-
-struct Ends {
-    wait: Wait,
-    to: Sender<Wait>,
-}
-
-impl Drop for Ends {
-    fn drop(&mut self) {
-        let _ = self.to.send(self.wait);
+    if !stores.wait_until_each_ended() {
+        log::warn!("the app ends before each store of the user ended");
     }
 }
 

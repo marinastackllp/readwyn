@@ -89,8 +89,9 @@ impl ReaderView {
         match self.model.begin_toggle_bookmark() {
             None => {}
             Some(BookmarkToggle::Remove(request)) => self.remove_bookmarks(request, None, cx),
-            Some(BookmarkToggle::Add(request)) => self.call_past_close(
+            Some(BookmarkToggle::Add(request)) => self.store_mark(
                 cx,
+                Touched::bookmark,
                 move |backend| ryn_view::reader::bookmarks::add_bookmark(backend, &request),
                 |view, made, cx| {
                     view.model.apply_add_bookmark(made);
@@ -118,8 +119,9 @@ impl ReaderView {
         row: Option<usize>,
         cx: &mut Context<Self>,
     ) {
-        self.call_past_close(
+        self.store_mark(
             cx,
+            Touched::bookmark,
             move |backend| ryn_view::reader::bookmarks::remove_bookmarks(backend, request),
             move |view, removed, cx| {
                 let gone = removed.gone.is_ok();

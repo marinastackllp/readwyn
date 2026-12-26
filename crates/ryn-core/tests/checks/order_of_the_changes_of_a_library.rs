@@ -164,11 +164,15 @@ impl Setup {
     fn in_reader(
         &self,
         stores: &OpenStores,
+        touched: fn(&LibraryId, BookId) -> Touched,
         work: impl FnOnce(&dyn Backend, &LibraryId, BookId) -> ApiResult<()> + Send + 'static,
     ) -> Run {
         let (library, book) = (self.library.clone(), self.books[0]);
-        let touched = Touched::mark_in_reader(&library, book);
-        run(stores.begin_in_turn(touched, move |backend| work(backend, &library, book)))
+        run(
+            stores.begin_in_turn(touched(&library, book), move |backend| {
+                work(backend, &library, book)
+            }),
+        )
     }
 
     fn smart(&self, stores: &OpenStores, id: Option<&str>, name: &str, shelf: &str) -> Run {
@@ -355,6 +359,30 @@ fn on_shelf(name: &str) -> SmartRules {
     }
 }
 
+fn device_options(
+    stores: &OpenStores,
+    key: Option<&str>,
+    change: impl FnOnce(&mut DeviceOptions),
+) -> Run {
+    let mut options = DeviceOptions::default();
+    change(&mut options);
+    let key = key.map(str::to_owned);
+    run(begin_device_option(
+        stores,
+        DeviceOptionsRequest { key, options },
+    ))
+}
+
+fn health_field(stores: &OpenStores, field: DetailField) -> Run {
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("any".into()));
+    state.health.health = Some(health::LibraryHealth::default());
+    let request = state.toggle_health_field(stores, field).unwrap();
+    Box::new(move |backend| {
+        let _ = ryn_view::health::actions::save_health_fields(backend, &request);
+    })
+}
+
 const SETTINGS: &[(&str, Begin<Settings>)] = &[
     ("name of the Kobo", |_, o| name_of_the_kobo(o, "Bed")),
     ("another name of the Kobo", |_, o| {
@@ -467,16 +495,22 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
     }),
     ("reader: colour of highlight 1", |s, o| {
         let id = s.highlights[0].id.clone();
-        s.in_reader(o, move |backend, library, book| {
-            let green = HighlightChange::color(HighlightColor::Green);
-            backend.update_highlight(library, book, &id, &green)
-        })
+        s.in_reader(
+            o,
+            Touched::highlight_in_reader,
+            move |backend, library, book| {
+                let green = HighlightChange::color(HighlightColor::Green);
+                backend.update_highlight(library, book, &id, &green)
+            },
+        )
     }),
     ("reader: undo of a delete", |s, o| {
         let deleted = s.deleted.clone();
-        s.in_reader(o, move |backend, library, book| {
-            backend.restore_highlight(library, book, &deleted)
-        })
+        s.in_reader(
+            o,
+            Touched::highlight_in_reader,
+            move |backend, library, book| backend.restore_highlight(library, book, &deleted),
+        )
     }),
     ("found covers", |s, o| {
         let request = ApplyCoversRequest {
@@ -523,7 +557,7 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
         run(begin_undo_delete(o, s.undo(&s.deleted)))
     }),
     ("reader: new highlight", |s, o| {
-        s.in_reader(o, |backend, library, book| {
+        s.in_reader(o, Touched::highlight_in_reader, |backend, library, book| {
             let new = NewHighlight {
                 chapter: 0,
                 start: 200,
@@ -536,13 +570,15 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
     }),
     ("reader: delete of highlight 1", |s, o| {
         let id = s.highlights[0].id.clone();
-        s.in_reader(o, move |backend, library, book| {
-            backend.delete_highlight(library, book, &id)
-        })
+        s.in_reader(
+            o,
+            Touched::highlight_in_reader,
+            move |backend, library, book| backend.delete_highlight(library, book, &id),
+        )
     }),
     ("reader: new bookmark", |s, o| {
         let chapter = s.chapter.clone();
-        s.in_reader(o, move |backend, library, book| {
+        s.in_reader(o, Touched::bookmark, move |backend, library, book| {
             let place = ReadingPosition {
                 chapter,
                 offset: 60,
@@ -552,7 +588,7 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
     }),
     ("reader: removed bookmark", |s, o| {
         let id = s.bookmark.clone();
-        s.in_reader(o, move |backend, library, book| {
+        s.in_reader(o, Touched::bookmark, move |backend, library, book| {
             backend.remove_bookmark(library, book, &id)
         })
     }),
@@ -610,33 +646,26 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
         run(o.begin_change(touched, move |backend| remove_book(backend, &target)))
     }),
     ("options of the Kobo", |_, o| {
-        let request = DeviceOptionsRequest {
-            key: Some(KOBO.into()),
-            options: DeviceOptions {
-                merge: false,
-                ..DeviceOptions::default()
-            },
-        };
-        run(begin_device_option(o, request))
+        device_options(o, Some(KOBO), |options| options.merge = false)
+    }),
+    ("other options of the Kobo", |_, o| {
+        device_options(o, Some(KOBO), |options| {
+            options.skip_finished_when_reopened = true
+        })
     }),
     ("options of each device", |_, o| {
-        let request = DeviceOptionsRequest {
-            key: None,
-            options: DeviceOptions {
-                skip_finished_when_reopened: true,
-                ..DeviceOptions::default()
-            },
-        };
-        run(begin_device_option(o, request))
+        device_options(o, None, |options| {
+            options.skip_finished_when_reopened = true
+        })
+    }),
+    ("other options of each device", |_, o| {
+        device_options(o, None, |options| options.merge = false)
     }),
     ("fields of Library health", |_, o| {
-        let mut state = ViewState::default();
-        state.library.current = Some(LibraryId("any".into()));
-        state.health.health = Some(health::LibraryHealth::default());
-        let request = state.toggle_health_field(o, DetailField::Cover).unwrap();
-        Box::new(move |backend| {
-            let _ = ryn_view::health::actions::save_health_fields(backend, &request);
-        })
+        health_field(o, DetailField::Cover)
+    }),
+    ("other fields of Library health", |_, o| {
+        health_field(o, DetailField::Publisher)
     }),
     ("rating", |s, o| s.field(o, BookChange::Rating(Some(4)))),
     ("status", |s, o| {

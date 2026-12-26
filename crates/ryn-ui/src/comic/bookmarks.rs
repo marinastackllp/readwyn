@@ -81,7 +81,7 @@ impl ComicView {
         cx: &mut Context<Self>,
     ) {
         let library = self.state.source.library();
-        let touched = library.map(|of| Touched::mark_in_reader(of, self.state.comic.book));
+        let touched = library.map(|of| Touched::bookmark(of, self.state.comic.book));
         let store = open_stores(cx).begin_in_turn(touched.unwrap_or_default(), work);
         background::run_past_close(
             &self.backend,

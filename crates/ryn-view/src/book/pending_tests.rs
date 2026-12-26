@@ -532,7 +532,7 @@ fn the_end_sends_each_open_change_one_time() {
         }
         // The app ends its window two times.
         for _ in 0..2 {
-            stores.take_at_end().run(&records);
+            stores.run_each(&records);
         }
         let sent = || {
             let mut calls = records.0.lock().unwrap().clone();
@@ -566,7 +566,7 @@ fn the_end_sends_the_second_change_whose_call_began_after_the_reply_of_the_first
     let reply = super::super::actions::send_field_change(&records, &first);
     let applied = state.apply_field_change(&first, reply);
     assert!(matches!(applied, FieldChangeApplied::Next(_)));
-    stores.take_at_end().run(&records);
+    stores.run_each(&records);
     let calls = records.0.lock().unwrap();
     assert_eq!(*calls, ["rating 1 Some(3)", "rating 1 Some(4)"]);
 }

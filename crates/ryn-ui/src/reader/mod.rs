@@ -637,8 +637,19 @@ impl ReaderView {
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
         closed: impl FnOnce(T) -> Option<Change> + 'static,
     ) {
+        self.store_mark(cx, Touched::highlight_in_reader, work, done, closed);
+    }
+
+    fn store_mark<T: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        touched: fn(&LibraryId, BookId) -> Touched,
+        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+        closed: impl FnOnce(T) -> Option<Change> + 'static,
+    ) {
         let library = self.model.doc.source.library();
-        let touched = library.map(|of| Touched::mark_in_reader(of, self.model.doc.book.book));
+        let touched = library.map(|of| touched(of, self.model.doc.book.book));
         let store = open_stores(cx).begin_in_turn(touched.unwrap_or_default(), work);
         self.store_past_close(cx, store, done, closed);
     }
