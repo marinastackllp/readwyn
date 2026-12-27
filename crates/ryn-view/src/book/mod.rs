@@ -4,6 +4,7 @@ pub mod dialog;
 pub mod highlights;
 mod loading;
 pub mod pending;
+pub mod picked_colours;
 pub mod send_progress;
 pub mod share;
 pub mod state;

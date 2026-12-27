@@ -14,6 +14,7 @@ mod device_write_back_skips_firmware_updates;
 mod fake;
 mod files_book_file_drops_terminal_extensions;
 mod files_thumbnail_body_limit;
+mod highlight_quick_changes;
 mod offline_queue_stays_from_an_impostor;
 mod offline_queue_stays_from_an_upper_case_impostor;
 mod offline_word_keeps_the_date_of_its_save;

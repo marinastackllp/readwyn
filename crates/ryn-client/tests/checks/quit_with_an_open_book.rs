@@ -22,11 +22,11 @@ use ryn_view::store_order::StoreTurn;
 
 const WAIT: Duration = Duration::from_secs(30);
 
-struct Computer {
+pub struct Computer {
     _dir: tempfile::TempDir,
     paths: Paths,
-    server: Arc<Server>,
-    client: Client,
+    pub server: Arc<Server>,
+    pub client: Client,
 }
 
 fn serve(core: &Arc<Core>, paths: &Paths, port: u16) -> Arc<Server> {
@@ -120,13 +120,13 @@ impl Computer {
 }
 
 #[derive(Debug, Clone, Copy)]
-enum Kind {
+pub enum Kind {
     Book,
     Comic,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum LibraryOf {
+pub enum LibraryOf {
     This,
     Another,
     AnotherAway,
@@ -203,17 +203,17 @@ impl Open {
     }
 }
 
-struct Reading {
-    here: Computer,
+pub struct Reading {
+    pub here: Computer,
     other: Option<Computer>,
     of: LibraryOf,
-    library: LibraryId,
-    book: BookId,
+    pub library: LibraryId,
+    pub book: BookId,
     open: Open,
 }
 
 impl Reading {
-    fn start(kind: Kind, of: LibraryOf) -> Reading {
+    pub fn start(kind: Kind, of: LibraryOf) -> Reading {
         let here = Computer::new();
         let other = (of != LibraryOf::This).then(Computer::new);
         let (library, book) = other.as_ref().unwrap_or(&here).add(kind);
@@ -233,7 +233,7 @@ impl Reading {
         }
     }
 
-    fn holder(&self) -> &Computer {
+    pub fn holder(&self) -> &Computer {
         self.other.as_ref().unwrap_or(&self.here)
     }
 
@@ -245,7 +245,7 @@ impl Reading {
         }
     }
 
-    fn other_goes_away(&self) -> Option<u16> {
+    pub fn other_goes_away(&self) -> Option<u16> {
         let other = self.other.as_ref()?;
         (self.of == LibraryOf::AnotherAway).then(|| {
             let port = other.server.tcp_address().unwrap().port();
@@ -254,7 +254,7 @@ impl Reading {
         })
     }
 
-    fn come_back(&mut self, port: Option<u16>) {
+    pub fn come_back(&mut self, port: Option<u16>) {
         if let (Some(port), Some(other)) = (port, &mut self.other) {
             other.server = serve(&other.server.core().clone(), &other.paths, port);
             let connection = self.here.client.check_connection().unwrap();

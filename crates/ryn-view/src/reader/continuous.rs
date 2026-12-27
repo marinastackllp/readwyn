@@ -130,7 +130,7 @@ impl ReaderModel {
             return Reach::Shown;
         }
         let spread = self.place.spread;
-        if spread.chapter != chapter || spread.page == usize::MAX {
+        if self.place.target.is_some() || spread.chapter != chapter || spread.page == usize::MAX {
             return Reach::Go;
         }
         if start == spread.page.saturating_add(per) {
