@@ -98,9 +98,9 @@ pub use book_files::{
 };
 pub use book_link::BookLink;
 pub use book_sources::{
-    BookEntry, BookList, BookListFault, BookListState, BookQueue, BookQueueControl, BookQueueState,
-    BookQueueStop, BookSource, BookSourceCover, FileHash, MAX_BOOK_LIST_ENTRIES, QueuedBook,
-    QueuedBookKey, QueuedBookState, SourceFile,
+    BookEntry, BookList, BookListFault, BookListState, BookQueue, BookQueueControl, BookQueueFault,
+    BookQueueLibrary, BookQueueState, BookQueueStop, BookSource, BookSourceCover, FileHash,
+    MAX_BOOK_LIST_ENTRIES, QueuedBook, QueuedBookKey, QueuedBookState, SourceFile,
 };
 pub use calls::Backend;
 #[cfg(feature = "test-support")]
