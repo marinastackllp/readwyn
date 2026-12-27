@@ -11,7 +11,7 @@ use ryn_text::text;
 use super::flow::{Column, Place};
 use super::folio;
 use super::geometry::Geometry;
-use super::layout::Measure;
+use super::layout::{Measure, Need};
 use super::model::{
     KeptFor, LayoutKey, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration,
 };
@@ -471,10 +471,17 @@ impl ReaderModel {
         direction: Direction,
         measure: Option<&dyn Measure>,
     ) -> Option<SpreadRef> {
-        if self.place.target.is_some()
-            && self.pages.layouts.contains_key(&self.place.spread.chapter)
+        let here = self.place.spread.chapter;
+        if let Some(offset) = self.place.target
+            && self.pages.layouts.contains_key(&here)
         {
-            self.place.target = None;
+            if let Some(measure) = measure {
+                self.lay_out(here, Need::Offset(offset), None, measure);
+            }
+            self.reach_target();
+            if self.place.target.is_some() {
+                return None;
+            }
         }
         if direction == Direction::Forward
             && let Some(measure) = measure
@@ -645,8 +652,9 @@ impl ReaderModel {
             self.doc.settings.margins,
         ) || settings.view != self.doc.settings.view;
         if relayout {
-            if let Some(offset) = self.opening_offset().or_else(|| self.kept_offset()) {
-                self.place.target = Some(offset);
+            self.reach_target();
+            if self.place.target.is_none() {
+                self.place.target = self.opening_offset().or_else(|| self.kept_offset());
             }
             self.place.scroll_y = 0.0;
             self.place.anchor = None;
@@ -719,8 +727,22 @@ impl ReaderModel {
                 .chapters
                 .get(self.place.spread.chapter as usize)?
                 .clone(),
-            offset: self.current_offset()?,
+            offset: match self.place.target {
+                Some(offset) => self.awaited_offset(offset)?,
+                None => self.current_offset()?,
+            },
         })
+    }
+
+    /// The place of a jump that waits for its layout. The place of a book that just opened is
+    /// stored already, and an offset outside the chapter is no place in it.
+    fn awaited_offset(&self, offset: u32) -> Option<u32> {
+        let chapter = self.place.spread.chapter;
+        let length = self.doc.chapter_length(chapter);
+        let is_place = self.place.opening != Some((chapter, offset))
+            && self.place.awaited_highlight.is_none()
+            && (offset == 0 || offset < length);
+        is_place.then_some(offset)
     }
 
     fn book_end(&self) -> Option<(u32, usize, u32)> {
@@ -734,6 +756,7 @@ impl ReaderModel {
         if self.place.back_to.is_some() && self.place.kept_for == KeptFor::Look {
             return None;
         }
+        self.reach_target();
         let position = self.spread_position()?;
         if self.place.saved.as_ref() == Some(&position) {
             return None;
@@ -968,3 +991,7 @@ mod note_wash_tests;
 #[cfg(test)]
 #[path = "place_jump_to_the_end_tests.rs"]
 mod jump_to_the_end_tests;
+
+#[cfg(test)]
+#[path = "place_jump_before_a_frame_tests.rs"]
+mod jump_before_a_frame_tests;

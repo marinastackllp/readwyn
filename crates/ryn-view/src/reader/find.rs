@@ -583,6 +583,10 @@ impl ReaderModel {
         if self.scrolls() {
             return false;
         }
+        self.reach_target();
+        if self.place.target.is_some() {
+            return false;
+        }
         let per = self.pages.pages_per_spread();
         let here = self.place.spread;
         self.lay_out(here.chapter, spread_need(here, per), None, measure);
@@ -669,16 +673,19 @@ impl ReaderModel {
         if self.place.keeps_first(why) {
             return None;
         }
+        let here = self.place.kept_place(why, || self.current_offset());
+        self.reach_target();
         let stays = if self.scrolls() {
             self.column_stays(chapter, offset)
         } else {
-            self.spread_holds(chapter, offset, self.pages.pages_per_spread())
+            self.place.target.is_none()
+                && self.spread_holds(chapter, offset, self.pages.pages_per_spread())
         };
         if stays {
             return None;
         }
         self.place.kept_heard = self.shows_voice();
-        self.place.back_to = self.place.kept_place(why, || self.current_offset());
+        self.place.back_to = here;
         self.place.kept_for = why;
         self.back_item()
     }

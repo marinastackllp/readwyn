@@ -309,7 +309,7 @@ impl ReaderModel {
     }
 
     pub fn begin_toggle_bookmark(&mut self) -> Option<BookmarkToggle> {
-        if self.doc.private || self.marks.bookmark_busy {
+        if self.doc.private || self.marks.bookmark_busy || self.place.target.is_some() {
             return None;
         }
         let shown = self.shown_bookmarks();
