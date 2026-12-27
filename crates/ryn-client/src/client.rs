@@ -2205,10 +2205,10 @@ impl Client {
                 // Before the first page turn: the thread below can fail or end late.
                 if wired.is_some()
                     && let Some(seen) = seen
-                    && let place @ Some(_) = reader.position.as_ref()
+                    && let Some(place) = &reader.position
                 {
                     let place = (place, seen);
-                    self.offline.remember_server_position(library, book, place);
+                    self.offline.remember_opened_position(library, book, place);
                 }
                 self.offline.opened_on_server(library, book, reading);
                 if let Some(wired) = wired {

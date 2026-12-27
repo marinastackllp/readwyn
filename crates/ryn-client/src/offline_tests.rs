@@ -813,7 +813,6 @@ fn an_answer_that_is_older_than_a_page_turn_replaces_no_place_and_the_copy_is_re
         WaitedAndWent,
         NotOnTheDisk,
         OfAnotherProcess,
-        OfALaterAnswer,
         OfAReaderThatOpened,
     }
     for turn in [
@@ -822,7 +821,6 @@ fn an_answer_that_is_older_than_a_page_turn_replaces_no_place_and_the_copy_is_re
         Turn::WaitedAndWent,
         Turn::NotOnTheDisk,
         Turn::OfAnotherProcess,
-        Turn::OfALaterAnswer,
         Turn::OfAReaderThatOpened,
     ] {
         // `None`: the library held the book as finished.
@@ -845,7 +843,6 @@ fn an_answer_that_is_older_than_a_page_turn_replaces_no_place_and_the_copy_is_re
                 Turn::OfAnotherProcess => {
                     offline(dir.path()).remember_position(library, book, &place(63));
                 }
-                Turn::OfALaterAnswer => library_gives(&app, Some(&place(63))),
                 Turn::OfAReaderThatOpened => {
                     opened(&app);
                     newest = Some(1);
@@ -883,24 +880,91 @@ fn a_page_turn_that_waits_at_the_question_makes_the_answer_old() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn a_page_turn_is_in_the_queue_before_it_makes_an_answer_old() {
+fn a_question_during_a_page_turn_waits_until_the_turn_is_in_the_queue() {
     let dir = tempfile::tempdir().unwrap();
     let (app, ..) = settled_at_a_place(dir.path());
-    let asks = || app.place_changes_of(&library(), BookId(1));
-    let before = asks();
     thread::scope(|scope| {
         let queue = app.queue.lock();
         let turns = scope.spawn(|| app.queue_position(&library(), BookId(1), &place(63)));
-        thread::sleep(Duration::from_millis(200));
-        assert_eq!(place_of_the_copy(&app), Some(1));
-        let copies = app.details.lock();
-        let now = copies[&(library(), BookId(1))].place_changes;
-        assert_eq!(Some(now), before);
-        drop(copies);
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        while place_of_the_copy(&app) == Some(1) {
+            assert!(std::time::Instant::now() < end, "the page turn");
+            thread::sleep(Duration::from_millis(5));
+        }
+        thread::sleep(Duration::from_millis(100));
+        let holds_the_place = app.details.try_lock().is_none();
         drop(queue);
         turns.join().unwrap().unwrap();
+        assert!(holds_the_place);
     });
-    assert_eq!(place_of_the_copy(&app), Some(63));
+}
+
+/// In both orders, with the older and the newer place in each.
+#[cfg(target_os = "linux")]
+#[test]
+fn two_answers_of_the_library_at_the_same_time_leave_the_place_of_the_open_or_of_the_last() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Read {
+        /// The list, the check, the page of the book, the thread of the reader, and "available
+        /// offline".
+        Place,
+        Open,
+    }
+    use Read::{Open, Place};
+    for reads in [(Place, Place), (Place, Open), (Open, Place), (Open, Open)] {
+        for places in [(2, 80), (80, 2), (2, 2)] {
+            let dir = tempfile::tempdir().unwrap();
+            let (app, ..) = settled_at_a_place(dir.path());
+            let (library, book) = (&library(), BookId(1));
+            let seen = app.place_changes_of(library, book).unwrap();
+            for (read, offset) in [(reads.0, places.0), (reads.1, places.1)] {
+                if read == Open {
+                    app.remember_opened_position(library, book, (&place(offset), seen));
+                    opened(&app);
+                } else {
+                    let place = place(offset);
+                    app.remember_server_position(library, book, (Some(&place), seen));
+                }
+            }
+            app.reader_closed(library, book);
+            let case = format!("{reads:?} {places:?}");
+            let is_last = reads != (Open, Place);
+            let newest = if is_last { places.1 } else { places.0 };
+            assert_eq!(place_of_the_copy(&app), Some(newest), "{case}");
+            let is_settled = is_last && places.0 == places.1;
+            assert_eq!(!app.needs_place(library, book), is_settled, "{case}");
+
+            library_gives(&app, Some(&place(80)));
+            assert_eq!(place_of_the_copy(&app), Some(80), "{case}");
+            assert!(!app.needs_place(library, book), "{case}");
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_third_answer_does_not_settle_a_copy_after_two_that_differ() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, ..) = settled_at_a_place(dir.path());
+    let seen = app.place_changes_of(&library(), BookId(1)).unwrap();
+    for offset in [80, 2, 2] {
+        let answer = (Some(&place(offset)), seen);
+        app.remember_server_position(&library(), BookId(1), answer);
+    }
+    assert!(app.needs_place(&library(), BookId(1)));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_answer_that_passes_the_write_of_a_waiting_place_goes_into_the_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, folder, _) = settled_at_a_place(dir.path());
+    without_rights_to_delete(&folder, || library_gives(&app, Some(&place(2))));
+    let seen = app.place_changes_of(&library(), BookId(1)).unwrap();
+    app.write_unwritten();
+    app.remember_server_position(&library(), BookId(1), (Some(&place(80)), seen));
+    assert_eq!(place_of_the_copy(&offline(dir.path())), Some(80));
+    assert_eq!(app.unsettled_copies(), []);
 }
 
 #[cfg(target_os = "linux")]
@@ -965,9 +1029,12 @@ fn the_place_of_the_open_goes_only_into_a_copy_without_a_place() {
     let (_, detail) = kept_with_a_highlight(&app);
     let seen = app.changes_of(&library(), BookId(1));
     app.remember_detail(&library(), (&detail, seen));
+    let seen = app.place_changes_of(&library(), BookId(1)).unwrap();
     first(1);
     first(2);
     assert_eq!(place_of_the_copy(&app), Some(1));
+    assert!(app.needs_place(&library(), BookId(1)));
+    app.remember_server_position(&library(), BookId(1), (Some(&place(3)), seen));
     assert!(app.needs_place(&library(), BookId(1)));
 }
 

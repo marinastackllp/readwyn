@@ -6721,17 +6721,19 @@ fn a_late_answer_to_an_open_reader_replaces_no_page_turn() {
     }
 }
 
+/// Each asks the library for the reading place, and the test can wait for its end.
+const PLACE_READS: [fn(&Mac, &LibraryId, BookId); 3] = [
+    |b, library, _| drop(listed(b, library, &BookQuery::default())),
+    |b, library, book| drop(b.client.book(library, book).unwrap()),
+    |b, library, book| {
+        let kept = b.client.set_available_offline(library, book, true);
+        kept.unwrap();
+    },
+];
+
 #[test]
 fn a_late_answer_that_passes_a_whole_reading_replaces_no_page_turn() {
-    let reads: [fn(&Mac, &LibraryId, BookId); 3] = [
-        |b, library, _| drop(listed(b, library, &BookQuery::default())),
-        |b, library, book| drop(b.client.book(library, book).unwrap()),
-        |b, library, book| {
-            let kept = b.client.set_available_offline(library, book, true);
-            kept.unwrap();
-        },
-    ];
-    for (way, read) in reads.into_iter().enumerate() {
+    for (way, read) in PLACE_READS.into_iter().enumerate() {
         let (a, b, relay, library, book) = kept_at_a_place();
         turn_to(&a, &library, book, 2);
         let (asks, goes_on) = hold_a_place(&a, &relay);
@@ -6775,6 +6777,57 @@ fn a_late_answer_to_the_open_of_a_book_replaces_no_page_turn() {
         assert_eq!(place_file(&b, &library, book), Some(63));
         drop(goes_on);
     });
+}
+
+/// The connection goes before the thread of the reader has its answer.
+#[test]
+fn an_answer_that_passes_the_open_of_a_book_leaves_the_place_that_the_user_saw() {
+    for (way, read) in PLACE_READS.into_iter().enumerate() {
+        for comes_before_the_open in [true, false] {
+            let case = format!("{way}, before the open: {comes_before_the_open}");
+            let (a, b, relay, library, book) = kept_at_a_place();
+            turn_to(&a, &library, book, 2);
+            let (asks, goes_on) = hold_a_place(&a, &relay);
+            std::thread::scope(|scope| {
+                let late = scope.spawn(|| read(&b, &library, book));
+                asks();
+                wait_until("the late answer", || relay.late.lock().unwrap().is_none());
+                turn_to(&a, &library, book, 80);
+                let (opens, open_goes_on) = hold_an_answer(&a, &relay, |call| {
+                    matches!(call, ryn_protocol::wire::Call::OpenReader { .. })
+                });
+                let open = scope.spawn(|| b.client.open_reader(&library, book).unwrap());
+                opens();
+                wait_until("the late open", || relay.late.lock().unwrap().is_none());
+                let mut answer = Some((late, goes_on));
+                let mut let_the_answer_come = || {
+                    let (late, goes_on) = answer.take().unwrap();
+                    drop(goes_on);
+                    late.join().unwrap();
+                };
+                if comes_before_the_open {
+                    let_the_answer_come();
+                }
+                let (asks, reader_goes_on) = hold_a_place(&a, &relay);
+                drop(open_goes_on);
+                let shown = open.join().unwrap().position;
+                assert_eq!(shown.map(|place| place.offset), Some(80), "{case}");
+                asks();
+                if !comes_before_the_open {
+                    let_the_answer_come();
+                }
+                assert_eq!(place_file(&b, &library, book), Some(80), "{case}");
+                relay.cut_open_connections();
+                drop(reader_goes_on);
+            });
+            b.client.close_reader(&library, book).unwrap();
+            let next = opens_at(&b, &library, book).unwrap() + 1;
+            turn_to(&b, &library, book, next);
+            relay.open();
+            b.client.check_connection().unwrap();
+            assert_eq!(opens_at(&a, &library, book), Some(81), "{case}");
+        }
+    }
 }
 
 #[cfg(unix)]
