@@ -69,6 +69,7 @@ resvg = { version = "0.45", default-features = false }
 ryn-add = { path = "crates/ryn-add" }
 ryn-api = { path = "crates/ryn-api" }
 ryn-assets = { path = "crates/ryn-assets" }
+ryn-book-sources = { path = "crates/ryn-book-sources" }
 ryn-cli = { path = "crates/ryn-cli" }
 ryn-client = { path = "crates/ryn-client" }
 ryn-convert = { path = "crates/ryn-convert" }

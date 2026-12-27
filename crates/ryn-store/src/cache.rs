@@ -900,18 +900,17 @@ impl Cache {
     }
 
     pub fn book_with_blob(&self, blob: &BlobRef) -> Result<Option<BookId>, StoreError> {
-        Ok(self
-            .conn
-            .query_row(
-                "SELECT f.book FROM formats f JOIN books b ON b.id = f.book
-                 WHERE f.blob = ?1 AND b.removed = 0
-                 UNION ALL
-                 SELECT c.book FROM conversions c JOIN books b ON b.id = c.book
-                 WHERE c.blob = ?1 AND b.removed = 0
-                 LIMIT 1",
-                [blob.file_name()],
-                |r| book_id(r, 0),
-            )
+        // Cached: the page of a book source asks for each book of its list.
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT f.book FROM formats f JOIN books b ON b.id = f.book
+             WHERE f.blob = ?1 AND b.removed = 0
+             UNION ALL
+             SELECT c.book FROM conversions c JOIN books b ON b.id = c.book
+             WHERE c.blob = ?1 AND b.removed = 0
+             LIMIT 1",
+        )?;
+        Ok(stmt
+            .query_row([blob.file_name()], |r| book_id(r, 0))
             .optional()?)
     }
 

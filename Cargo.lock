@@ -7219,6 +7219,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "ryn-book-sources"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "parking_lot",
+ "ryn-api",
+ "ryn-covers",
+ "ryn-fixtures",
+ "ryn-formats",
+ "ryn-hash",
+ "ryn-host",
+ "ryn-http",
+ "ryn-knobs",
+ "ryn-parse",
+ "ryn-store",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
 name = "ryn-book-styles"
 version = "0.1.0"
 dependencies = [
@@ -7368,6 +7390,7 @@ dependencies = [
  "ryn-add",
  "ryn-api",
  "ryn-assets",
+ "ryn-book-sources",
  "ryn-convert",
  "ryn-covers",
  "ryn-details",
@@ -7422,6 +7445,7 @@ dependencies = [
  "image",
  "jpeg-decoder",
  "libc",
+ "log",
  "parking_lot",
  "png 0.18.1",
  "ryn-api",

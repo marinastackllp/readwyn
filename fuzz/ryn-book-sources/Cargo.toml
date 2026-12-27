@@ -1,0 +1,19 @@
+[package]
+name = "ryn-book-sources-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ryn-book-sources = { path = "../../crates/ryn-book-sources" }
+
+[[bin]]
+name = "book_list_read"
+path = "fuzz_targets/book_list_read.rs"
+test = false
+doc = false
+bench = false

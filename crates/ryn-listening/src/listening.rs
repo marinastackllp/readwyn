@@ -39,6 +39,7 @@ const SPEEDS: &str = "speeds.json";
 
 #[derive(Default)]
 pub struct Listening {
+    speech: ryn_speech::Speech,
     downloads: Arc<Mutex<HashMap<String, PackJob>>>,
     active: Mutex<Option<Active>>,
     /// Changes only under the lock `active`.
@@ -292,6 +293,13 @@ fn speeds(folder: &Path) -> BTreeMap<Engine, f32> {
 }
 
 impl Listening {
+    pub fn new(speaker: Arc<dyn ryn_speech::Speaker>) -> Listening {
+        Listening {
+            speech: ryn_speech::Speech::new(speaker),
+            ..Listening::default()
+        }
+    }
+
     pub fn has_narration(&self, detail: &ryn_api::BookDetail) -> bool {
         detail
             .reading_epub()
@@ -1100,9 +1108,21 @@ pub fn speech_tag(voice: Option<&str>, language: Option<&str>) -> Option<String>
 type TermVoice = Option<(&'static str, Box<dyn Synth>)>;
 
 impl Listening {
+    pub fn begin_speech(&self) -> Turn<'_> {
+        self.speech.begin(|| self.end_term_clip())
+    }
+
+    pub fn stop_term_speech(&self) {
+        self.speech.stop(|| self.end_term_clip());
+    }
+
+    pub fn varieties(&self, language: &str) -> Vec<String> {
+        self.speech.varieties(language)
+    }
+
     /// Call it only from `Speech::begin` and `Speech::stop`, which hold the turn: without it, the
     /// clip of a newer speech could go.
-    pub fn end_term_clip(&self) {
+    fn end_term_clip(&self) {
         // With one output for both (tests), the clips of listening stay.
         if let Some(out) = self.speech_output.opened()
             && out.queued().iter().any(|id| *id > u64::MAX / 2)

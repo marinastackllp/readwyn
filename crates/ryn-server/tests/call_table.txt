@@ -85,6 +85,7 @@ Guest false {"call":"reader_book","library":"l","book":1}
 Guest false {"call":"reader_chapter","library":"l","book":1,"index":3}
 Guest false {"call":"close_reader","library":"l","book":1}
 Guest false {"call":"book_with_file","library":"l","file":"s"}
+Admin false {"call":"books_with_files","library":"l","files":["0000000000000000000000000000000000000000000000000000000000000000"]}
 Reading false {"call":"open_position","library":"l","book":1}
 Guest false {"call":"open_comic","library":"l","book":1}
 Guest false {"call":"open_comic","library":"l","book":1,"private":true}

@@ -1576,6 +1576,43 @@ impl Library3dCalls for Wired {
     }
 }
 
+impl BookSourceCalls for Wired {
+    ryn_api::area_calls!(BookSourceCalls, wired_calls);
+
+    fn book_sources(&self) -> ApiResult<Vec<ryn_api::BookSource>> {
+        not_here()
+    }
+
+    fn book_list(&self, _source: &str) -> ApiResult<ryn_api::BookList> {
+        not_here()
+    }
+
+    fn book_source_cover(
+        &self,
+        _source: &str,
+        _cover: &ryn_api::SourceFile,
+    ) -> ApiResult<Option<ryn_api::BookSourceCover>> {
+        not_here()
+    }
+
+    fn start_book_downloads(
+        &self,
+        _source: &str,
+        _books: &[ryn_api::BookEntry],
+        _library: &LibraryId,
+    ) -> ApiResult<()> {
+        not_here()
+    }
+
+    fn book_queue(&self) -> ApiResult<ryn_api::BookQueue> {
+        not_here()
+    }
+
+    fn control_book_queue(&self, _control: &ryn_api::BookQueueControl) -> ApiResult<()> {
+        not_here()
+    }
+}
+
 impl HealthCalls for Wired {
     ryn_api::area_calls!(HealthCalls, wired_calls);
 

@@ -281,18 +281,9 @@ pub fn notices_with(
     server: Option<&ServerVersion>,
 ) -> Vec<UpdateNotice> {
     let url = url();
-    // The client of the app sends https only. The test copy of a VM check
-    // ([`ryn_knobs::UPDATE_URL`]) is on plain http.
-    let app_http = host.http();
-    let plain;
-    let http: &dyn HttpClient = if url.to_ascii_lowercase().starts_with("http://") {
-        plain = ryn_http::UreqClient::allowing_plain_http();
-        &plain
-    } else {
-        app_http.as_ref()
-    };
+    let http = ryn_host::network::client_for(host.http(), &url);
     Check {
-        http,
+        http: http.as_ref(),
         paths: host.paths(),
         now,
         platform: Platform::current(),

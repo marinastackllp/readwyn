@@ -33,9 +33,13 @@ pub const PAGE_TURN_MS: Knob = Knob("RYN_PAGE_TURN_MS");
 /// A folder of `locales/` that wins over the choice and the system.
 pub const LANGUAGE: Knob = Knob("RYN_LANGUAGE");
 
-/// Another address of the update document. Only this one may be plain `http`, and only its document
-/// may name a download page on another host.
+/// Another address of the update document. Only this one and [`BOOK_LIST`] may be plain `http`, and
+/// only its document may name a download page on another host.
 pub const UPDATE_URL: Knob = Knob("READWYN_UPDATE_URL");
+
+/// Another address of the book list of Readwyn Classics. The books and the covers then come from
+/// `/books/<sha256>` of the same origin.
+pub const BOOK_LIST: Knob = Knob("READWYN_BOOK_LIST");
 
 /// The idle time of the command host in seconds.
 pub const HOST_IDLE: Knob = Knob("READWYN_HOST_IDLE");
@@ -103,10 +107,11 @@ pub const RENDER_DISTORTION: Knob = Knob("RENDER_DISTORTION");
 /// The softness of the lens.
 pub const RENDER_SOFTNESS: Knob = Knob("RENDER_SOFTNESS");
 
-pub const ALL: [Knob; 25] = [
+pub const ALL: [Knob; 26] = [
     PAGE_TURN_MS,
     LANGUAGE,
     UPDATE_URL,
+    BOOK_LIST,
     HOST_IDLE,
     HOST_HOLD_JOBS,
     TTS_PRONUNCIATION,

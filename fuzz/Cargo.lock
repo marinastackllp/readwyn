@@ -558,6 +558,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
+name = "core_maths"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "coreaudio-rs"
 version = "0.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1073,6 +1082,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "fontconfig-parser"
+version = "0.5.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbc773e24e02d4ddd8395fd30dc147524273a83e54e0f312d986ea30de5f5646"
+dependencies = [
+ "roxmltree",
+]
+
+[[package]]
+name = "fontdb"
+version = "0.23.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "457e789b3d1202543297a350643cf459f836cade38934e7a4cf6a39e7cde2905"
+dependencies = [
+ "fontconfig-parser",
+ "log",
+ "memmap2",
+ "slotmap",
+ "tinyvec",
+ "ttf-parser",
+]
+
+[[package]]
 name = "foreign-types"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1585,6 +1617,7 @@ dependencies = [
  "defmt",
  "jiff-core",
  "jiff-static",
+ "jiff-tzdb",
  "jiff-tzdb-platform",
  "log",
  "portable-atomic",
@@ -1946,6 +1979,15 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "memmap2"
+version = "0.9.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d1219ed1b7f229ee7104d281dd01d6802fe28bb6e95d292942c4daacdeb798c0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "memoffset"
@@ -3142,6 +3184,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "rustybuzz"
+version = "0.20.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3c7c96f8a08ee34eff8857b11b49b07d71d1c3f4e88f8a88d4c9e9f90b1702"
+dependencies = [
+ "bitflags 2.13.2",
+ "bytemuck",
+ "core_maths",
+ "log",
+ "smallvec",
+ "ttf-parser",
+ "unicode-bidi-mirroring",
+ "unicode-ccc",
+ "unicode-properties",
+ "unicode-script",
+]
+
+[[package]]
+name = "ryn-add"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "parking_lot",
+ "ryn-api",
+ "ryn-convert",
+ "ryn-formats",
+ "ryn-host",
+ "ryn-importer",
+ "ryn-match",
+ "ryn-parse",
+ "ryn-store",
+ "ryn-text",
+ "serde",
+]
+
+[[package]]
 name = "ryn-api"
 version = "0.1.0"
 dependencies = [
@@ -3156,7 +3234,53 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "time",
+ "unicode-normalization",
+ "url",
  "windows 0.61.3",
+]
+
+[[package]]
+name = "ryn-assets"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "parking_lot",
+ "ryn-api",
+ "ryn-formats",
+ "ryn-hash",
+ "ryn-host",
+ "ryn-http",
+ "ryn-library3d",
+ "ryn-text",
+]
+
+[[package]]
+name = "ryn-book-sources"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "parking_lot",
+ "ryn-api",
+ "ryn-covers",
+ "ryn-formats",
+ "ryn-hash",
+ "ryn-host",
+ "ryn-http",
+ "ryn-knobs",
+ "ryn-parse",
+ "ryn-store",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "ryn-book-sources-fuzz"
+version = "0.0.0"
+dependencies = [
+ "libfuzzer-sys",
+ "ryn-book-sources",
 ]
 
 [[package]]
@@ -3192,47 +3316,79 @@ dependencies = [
 name = "ryn-core"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
- "core-foundation 0.10.1",
- "hex",
- "image",
- "jiff",
- "keyring",
- "libc",
  "log",
- "objc2",
- "objc2-foundation",
- "oo7",
  "parking_lot",
- "png 0.18.1",
+ "ryn-add",
  "ryn-api",
- "ryn-convert",
+ "ryn-assets",
+ "ryn-book-sources",
+ "ryn-covers",
+ "ryn-details",
  "ryn-device",
+ "ryn-device-sync",
  "ryn-dict",
  "ryn-formats",
  "ryn-hash",
+ "ryn-health",
+ "ryn-host",
  "ryn-http",
  "ryn-importer",
- "ryn-kindle",
- "ryn-knobs",
- "ryn-kobo",
+ "ryn-library-list",
  "ryn-library3d",
+ "ryn-listening",
  "ryn-metadata",
  "ryn-mtp",
+ "ryn-omnibus",
  "ryn-parse",
+ "ryn-platform",
  "ryn-reader",
- "ryn-search",
+ "ryn-reading",
+ "ryn-secrets",
  "ryn-speech",
+ "ryn-spines",
+ "ryn-stats",
  "ryn-store",
  "ryn-sync",
+ "ryn-sync-services",
  "ryn-text",
  "ryn-tts",
+ "ryn-words",
  "serde",
  "serde_json",
- "sha2",
- "unicode-normalization",
  "uuid",
- "windows 0.61.3",
+]
+
+[[package]]
+name = "ryn-covers"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "log",
+ "parking_lot",
+ "ryn-api",
+ "ryn-formats",
+ "ryn-host",
+ "ryn-store",
+ "ryn-text",
+]
+
+[[package]]
+name = "ryn-details"
+version = "0.1.0"
+dependencies = [
+ "parking_lot",
+ "ryn-api",
+ "ryn-covers",
+ "ryn-formats",
+ "ryn-hash",
+ "ryn-host",
+ "ryn-http",
+ "ryn-metadata",
+ "ryn-parse",
+ "ryn-speech",
+ "ryn-store",
+ "ryn-text",
+ "ryn-tts",
 ]
 
 [[package]]
@@ -3244,14 +3400,42 @@ dependencies = [
  "libc",
  "parking_lot",
  "roxmltree",
+ "rusqlite",
  "ryn-api",
  "ryn-hash",
  "ryn-parse",
+ "ryn-search",
  "serde",
  "serde_json",
  "sha1",
+ "tempfile",
  "thiserror 2.0.21",
  "unicode-normalization",
+ "windows 0.61.3",
+]
+
+[[package]]
+name = "ryn-device-sync"
+version = "0.1.0"
+dependencies = [
+ "core-foundation 0.10.1",
+ "log",
+ "parking_lot",
+ "ryn-api",
+ "ryn-convert",
+ "ryn-covers",
+ "ryn-device",
+ "ryn-formats",
+ "ryn-host",
+ "ryn-importer",
+ "ryn-kindle",
+ "ryn-kobo",
+ "ryn-mtp",
+ "ryn-parse",
+ "ryn-reader",
+ "ryn-store",
+ "ryn-text",
+ "uuid",
  "windows 0.61.3",
 ]
 
@@ -3268,9 +3452,11 @@ dependencies = [
  "ryn-api",
  "ryn-http",
  "ryn-parse",
+ "ryn-search",
  "ryn-text",
  "serde",
  "serde_json",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -3287,10 +3473,15 @@ dependencies = [
 name = "ryn-fixtures"
 version = "0.1.0"
 dependencies = [
+ "aes",
+ "cbc",
+ "flate2",
  "jpeg-encoder",
+ "md-5",
  "rusqlite",
  "ryn-knobs",
  "ryn-parse",
+ "sha2",
  "tempfile",
  "zip",
 ]
@@ -3306,6 +3497,8 @@ dependencies = [
  "gif",
  "image",
  "jpeg-decoder",
+ "libc",
+ "log",
  "md-5",
  "parking_lot",
  "png 0.18.1",
@@ -3324,6 +3517,7 @@ dependencies = [
  "thiserror 2.0.21",
  "unicode-normalization",
  "usvg",
+ "windows 0.61.3",
  "zip",
 ]
 
@@ -3345,6 +3539,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "ryn-health"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "parking_lot",
+ "ryn-api",
+ "ryn-covers",
+ "ryn-formats",
+ "ryn-host",
+ "ryn-importer",
+ "ryn-match",
+ "ryn-store",
+ "ryn-text",
+]
+
+[[package]]
+name = "ryn-host"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "jiff",
+ "log",
+ "objc2",
+ "objc2-foundation",
+ "parking_lot",
+ "ryn-api",
+ "ryn-convert",
+ "ryn-device",
+ "ryn-formats",
+ "ryn-http",
+ "ryn-parse",
+ "ryn-speech",
+ "ryn-store",
+ "ryn-text",
+ "serde",
+ "serde_json",
+ "sha2",
+ "windows 0.61.3",
+]
+
+[[package]]
 name = "ryn-http"
 version = "0.1.0"
 dependencies = [
@@ -3362,6 +3597,7 @@ version = "0.1.0"
 dependencies = [
  "rusqlite",
  "ryn-api",
+ "ryn-device",
  "ryn-formats",
  "ryn-parse",
  "ryn-store",
@@ -3388,6 +3624,7 @@ dependencies = [
  "sha1",
  "thiserror 2.0.21",
  "unicode-normalization",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -3435,12 +3672,58 @@ dependencies = [
 ]
 
 [[package]]
+name = "ryn-library-list"
+version = "0.1.0"
+dependencies = [
+ "parking_lot",
+ "ryn-api",
+ "ryn-covers",
+ "ryn-host",
+ "ryn-store",
+ "ryn-text",
+ "uuid",
+]
+
+[[package]]
 name = "ryn-library3d"
 version = "0.1.0"
 dependencies = [
  "ryn-api",
  "ryn-hash",
  "ryn-search",
+ "ryn-text",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "ryn-listening"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "parking_lot",
+ "ryn-api",
+ "ryn-formats",
+ "ryn-host",
+ "ryn-http",
+ "ryn-parse",
+ "ryn-speech",
+ "ryn-text",
+ "ryn-tts",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ryn-match"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "ryn-api",
+ "ryn-formats",
+ "ryn-hash",
+ "ryn-host",
+ "ryn-parse",
+ "ryn-store",
  "ryn-text",
  "unicode-normalization",
 ]
@@ -3474,6 +3757,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -3506,8 +3790,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "ryn-omnibus"
+version = "0.1.0"
+dependencies = [
+ "ryn-api",
+ "ryn-convert",
+ "ryn-formats",
+ "ryn-host",
+ "ryn-store",
+ "ryn-text",
+ "uuid",
+]
+
+[[package]]
 name = "ryn-parse"
 version = "0.1.0"
+
+[[package]]
+name = "ryn-platform"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "libc",
+ "log",
+ "objc2",
+ "objc2-foundation",
+ "parking_lot",
+ "ryn-api",
+ "ryn-host",
+ "ryn-http",
+ "ryn-knobs",
+ "ryn-text",
+ "serde",
+ "serde_json",
+ "windows 0.61.3",
+]
 
 [[package]]
 name = "ryn-protocol"
@@ -3554,11 +3871,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "ryn-reading"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "parking_lot",
+ "ryn-api",
+ "ryn-formats",
+ "ryn-host",
+ "ryn-parse",
+ "ryn-reader",
+ "ryn-search",
+ "ryn-store",
+ "ryn-text",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "ryn-search"
 version = "0.1.0"
 dependencies = [
  "ryn-parse",
  "unicode-normalization",
+]
+
+[[package]]
+name = "ryn-secrets"
+version = "0.1.0"
+dependencies = [
+ "keyring",
+ "log",
+ "oo7",
+ "parking_lot",
+ "ryn-api",
+ "ryn-host",
+ "ryn-text",
+ "security-framework 3.7.0",
+ "serde_json",
+ "windows 0.61.3",
 ]
 
 [[package]]
@@ -3574,6 +3926,7 @@ dependencies = [
  "rustls",
  "ryn-api",
  "ryn-core",
+ "ryn-covers",
  "ryn-device",
  "ryn-formats",
  "ryn-hash",
@@ -3619,6 +3972,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "ryn-spines"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "parking_lot",
+ "png 0.18.1",
+ "ryn-api",
+ "ryn-covers",
+ "ryn-formats",
+ "ryn-hash",
+ "ryn-host",
+ "ryn-library3d",
+ "ryn-store",
+ "ryn-text",
+]
+
+[[package]]
+name = "ryn-stats"
+version = "0.1.0"
+dependencies = [
+ "parking_lot",
+ "ryn-api",
+ "ryn-covers",
+ "ryn-host",
+ "ryn-library3d",
+ "ryn-store",
+]
+
+[[package]]
 name = "ryn-store"
 version = "0.1.0"
 dependencies = [
@@ -3626,6 +4008,7 @@ dependencies = [
  "hex",
  "rusqlite",
  "ryn-api",
+ "ryn-hash",
  "ryn-parse",
  "ryn-search",
  "serde",
@@ -3672,6 +4055,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ryn-sync-services"
+version = "0.1.0"
+dependencies = [
+ "parking_lot",
+ "ryn-api",
+ "ryn-host",
+ "ryn-http",
+ "ryn-match",
+ "ryn-secrets",
+ "ryn-store",
+ "ryn-sync",
+ "ryn-text",
+ "serde_json",
+]
+
+[[package]]
 name = "ryn-test-rules"
 version = "0.1.0"
 
@@ -3705,12 +4104,29 @@ dependencies = [
  "ryn-api",
  "ryn-hash",
  "ryn-knobs",
+ "ryn-parse",
  "ryn-text",
  "safetensors",
  "serde",
  "serde_json",
  "sha2",
+ "unicode-normalization",
  "windows 0.61.3",
+]
+
+[[package]]
+name = "ryn-words"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "parking_lot",
+ "ryn-api",
+ "ryn-covers",
+ "ryn-dict",
+ "ryn-host",
+ "ryn-http",
+ "ryn-store",
+ "ryn-text",
 ]
 
 [[package]]
@@ -3976,6 +4392,15 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "slotmap"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdd58c3c93c3d278ca835519292445cb4b0d4dc59ccfdf7ceadaab3f8aeb4038"
+dependencies = [
+ "version_check",
+]
 
 [[package]]
 name = "smallvec"
@@ -4458,6 +4883,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
+dependencies = [
+ "core_maths",
+]
+
+[[package]]
 name = "type-map"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4514,6 +4948,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5"
 
 [[package]]
+name = "unicode-bidi-mirroring"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5dfa6e8c60bb66d49db113e0125ee8711b7647b5579dc7f5f19c42357ed039fe"
+
+[[package]]
+name = "unicode-ccc"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce61d488bcdc9bc8b5d1772c404828b17fc481c0a582b5581e95fb233aef503e"
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4529,10 +4975,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "unicode-properties"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7df058c713841ad818f1dc5d3fd88063241cc61f49f5fbea4b951e8cf5a8d71d"
+
+[[package]]
+name = "unicode-script"
+version = "0.5.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "383ad40bb927465ec0ce7720e033cb4ca06912855fc35db31b5755d0de75b1ee"
+
+[[package]]
 name = "unicode-segmentation"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
+
+[[package]]
+name = "unicode-vo"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1d386ff53b415b7fe27b50bb44679e2cc4660272694b7b6f3326d8480823a94"
 
 [[package]]
 name = "unicode-width"
@@ -4601,16 +5065,21 @@ dependencies = [
  "base64 0.22.1",
  "data-url",
  "flate2",
+ "fontdb",
  "imagesize",
  "kurbo",
  "log",
  "pico-args",
  "roxmltree",
+ "rustybuzz",
  "simplecss",
  "siphasher",
  "strict-num",
  "svgtypes",
  "tiny-skia-path",
+ "unicode-bidi",
+ "unicode-script",
+ "unicode-vo",
  "xmlwriter",
 ]
 

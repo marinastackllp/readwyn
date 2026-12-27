@@ -52,7 +52,9 @@ impl DetailCalls for Core {
         source: &CoverSource,
     ) -> ApiResult<CoverImage> {
         match source {
-            CoverSource::File(path) => covers::checked_image(&read_cover_file(path)?),
+            CoverSource::File(path) => {
+                covers::checked_image(&covers::read_image_file(path, "cover")?)
+            }
             CoverSource::Pasted(bytes) => covers::checked_image(bytes),
             CoverSource::BookFile => details::book_file_cover(&self.book(library, book)?),
             CoverSource::Fetch { query } => {
@@ -74,7 +76,7 @@ impl DetailCalls for Core {
     ) -> ApiResult<ryn_api::SpinePreview> {
         match source {
             ryn_api::SpineSource::File(path) => {
-                spines::checked_spine(&read_image_file(path, "spine")?)
+                spines::checked_spine(&covers::read_image_file(path, "spine")?)
             }
             ryn_api::SpineSource::Pasted(bytes) => spines::checked_spine(bytes),
             ryn_api::SpineSource::BookFile => spines::spine_of_files(&self.book(library, book)?),

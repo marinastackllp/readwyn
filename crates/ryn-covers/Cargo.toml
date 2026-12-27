@@ -6,6 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+log.workspace = true
 ryn-api.workspace = true
 ryn-formats.workspace = true
 ryn-host.workspace = true

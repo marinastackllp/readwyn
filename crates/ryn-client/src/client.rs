@@ -3486,6 +3486,43 @@ impl Library3dCalls for Client {
     }
 }
 
+impl BookSourceCalls for Client {
+    ryn_api::area_calls!(BookSourceCalls, client_calls);
+
+    fn book_sources(&self) -> ApiResult<Vec<ryn_api::BookSource>> {
+        self.local.book_sources()
+    }
+
+    fn book_list(&self, source: &str) -> ApiResult<ryn_api::BookList> {
+        self.local.book_list(source)
+    }
+
+    fn book_source_cover(
+        &self,
+        source: &str,
+        cover: &ryn_api::SourceFile,
+    ) -> ApiResult<Option<ryn_api::BookSourceCover>> {
+        self.local.book_source_cover(source, cover)
+    }
+
+    fn start_book_downloads(
+        &self,
+        source: &str,
+        books: &[ryn_api::BookEntry],
+        library: &LibraryId,
+    ) -> ApiResult<()> {
+        self.local.start_book_downloads(source, books, library)
+    }
+
+    fn book_queue(&self) -> ApiResult<ryn_api::BookQueue> {
+        self.local.book_queue()
+    }
+
+    fn control_book_queue(&self, control: &ryn_api::BookQueueControl) -> ApiResult<()> {
+        self.local.control_book_queue(control)
+    }
+}
+
 impl HealthCalls for Client {
     ryn_api::area_calls!(HealthCalls, client_calls);
 

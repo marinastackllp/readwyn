@@ -10,7 +10,7 @@ fn an_image_file_without_access_is_refused_with_its_clean_name() {
         &path,
         std::io::Error::from(std::io::ErrorKind::PermissionDenied),
     );
-    let name = open_file::name_of(&path);
+    let name = name_of(&path);
     assert_eq!(
         error.message,
         text!("core-open-no-access", name = name.as_str())
