@@ -6,6 +6,9 @@ mod notice;
 mod screen;
 mod tile;
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gpui::{App, FocusHandle, ListAlignment, ListState, ScrollHandle, Task, px};
 
 pub(crate) use notice::notice_look;
@@ -43,6 +46,8 @@ pub(crate) struct SourcesDesk {
     pub focus: Option<SourceFocus>,
     pub waits_for_books: bool,
     pub handles: SourceHandles,
+    /// In the last frame, the buttons of the head were under its words, at the left edge.
+    pub controls_under: Rc<Cell<bool>>,
     pub opening: bool,
     pub said: Option<(u64, String)>,
     pub question: bool,
@@ -82,6 +87,7 @@ impl SourcesDesk {
                 page_action: cx.focus_handle().tab_stop(true),
                 question: cx.focus_handle(),
             },
+            controls_under: Rc::default(),
             opening: false,
             said: None,
             question: false,

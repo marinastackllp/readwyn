@@ -181,6 +181,8 @@ impl LibraryWindow {
                         .mb(px(2.)),
                 )
             });
+        let under = self.sources.controls_under.clone();
+        let menu_open = self.desk.menu == Some(Menu::SourceGenre);
         let controls = self.source_books_show().then(|| {
             div()
                 .flex()
@@ -203,6 +205,16 @@ impl LibraryWindow {
             .children(self.render_source_notice(t, cx))
             .child(
                 div()
+                    .on_children_prepainted(move |parts, window, _| {
+                        let [words, controls] = parts[..] else {
+                            return;
+                        };
+                        let now = controls.top() >= words.bottom();
+                        // The window ignores a refresh while it draws.
+                        if under.replace(now) != now && menu_open {
+                            window.on_next_frame(|window, _| window.refresh());
+                        }
+                    })
                     .flex()
                     .flex_wrap()
                     .items_center()
@@ -239,7 +251,9 @@ impl LibraryWindow {
                 cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_menu(Menu::SourceGenre, cx)),
             );
         let menu = open.then(|| self.render_genre_menu(t, window, cx));
-        self.anchor(button, menu, GENRE_MENU_TOP, true)
+        // At the left edge of the page the menu has no room to its left.
+        let right = !self.sources.controls_under.get();
+        self.anchor(button, menu, GENRE_MENU_TOP, right)
     }
 
     fn render_download_shown(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {

@@ -250,6 +250,24 @@ fn the_menu_of_the_genres_filters_and_keeps_the_focus() {
 }
 
 #[test]
+fn the_menu_of_the_genres_lines_up_with_its_button() {
+    for (text, under) in [(LargerText::Off, false), (LargerText::Percent200, true)] {
+        let mut cx = TestAppContext::single();
+        let (_view, vcx) = open_source(&mut cx, sample(), text, 1280., 800.);
+        assert!(press_to(vcx, "shift-tab", 4, Role::Button, "Genre"));
+        press(vcx, "down");
+        let button = source_bounds(vcx, "source-genre").expect("the button");
+        let menu = source_bounds(vcx, "source-genre-menu").expect("the menu");
+        let apart = if under {
+            f(menu.left() - button.left())
+        } else {
+            f(menu.right() - button.right())
+        };
+        assert!(apart.abs() < 1., "{text:?}: {menu:?} and {button:?}");
+    }
+}
+
+#[test]
 fn the_menu_key_opens_the_menu_of_the_focused_book() {
     let mut cx = TestAppContext::single();
     let fake = sample();
