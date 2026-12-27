@@ -20,6 +20,7 @@ const CLEAR_CLI_LIMIT: Duration = Duration::from_secs(30);
 
 pub struct System {
     folders: Folders,
+    variables: Vec<(&'static str, String)>,
     child: Option<Child>,
     app: Option<App>,
     language: String,
@@ -42,6 +43,7 @@ impl System {
                 cache: data.join("Library/Caches/readwyn"),
                 downloads: home.join("Downloads"),
             },
+            variables: Vec::new(),
             child: None,
             app: None,
             language: language.to_owned(),
@@ -148,10 +150,15 @@ impl Desktop for System {
         }
     }
 
+    fn set_variable(&mut self, name: &'static str, value: String) {
+        self.variables.push((name, value));
+    }
+
     fn start(&mut self, log: &Path) -> Result<()> {
         let log = File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
         let child = Command::new(APP)
             .env("READWYN_LOG", "debug")
+            .envs(self.variables.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log)

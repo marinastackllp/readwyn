@@ -174,6 +174,7 @@ pub fn run(
         unexpected: None,
         device: None,
         server: None,
+        source: None,
         network: None,
         started: start,
     };
@@ -235,6 +236,7 @@ struct Runner<'a> {
     unexpected: Option<String>,
     device: Option<Device>,
     server: Option<crate::server::Server>,
+    source: Option<crate::book_source::Source>,
     network: Option<Network>,
     started: Instant,
 }
@@ -476,6 +478,12 @@ impl Runner<'_> {
         if let Some(server) = &journey.server {
             self.server = Some(crate::server::start(server).map_err(machine)?);
         }
+        if let Some(section) = &journey.book_source {
+            let source = crate::book_source::Source::start(section).map_err(machine)?;
+            self.desktop
+                .set_variable(ryn_knobs::BOOK_LIST.name(), source.list_address());
+            self.source = Some(source);
+        }
         if journey
             .steps
             .iter()
@@ -636,6 +644,10 @@ impl Runner<'_> {
             }
             Verb::CutNetwork {} => self.network()?.cut().map_err(machine)?,
             Verb::RestoreNetwork {} => self.network()?.restore().map_err(machine)?,
+            Verb::BookServer(order) => {
+                let source = self.source.as_mut().ok_or("the journey has no source")?;
+                source.order(order).map_err(machine)?
+            }
         })
     }
 
@@ -1301,6 +1313,17 @@ impl Runner<'_> {
                     "{path}: {}",
                     holds(&json, expect, &self.saved, &self.language)?
                 ))
+            }
+            Check::BookSource(holds) => {
+                let books = self.cli_json(&["books".to_owned()], record)?;
+                let books = books["books"].as_array().ok_or("no list of the books")?;
+                let titles = books.iter().map(|book| {
+                    let title = book["title"].as_str().unwrap_or_default();
+                    title.to_owned()
+                });
+                let titles: Vec<String> = titles.collect();
+                let source = self.source.as_ref().ok_or("the journey has no source")?;
+                Ok(source.check(holds, &titles, &self.desktop.folders().app)?)
             }
             Check::DeviceSql { sql, expect } => {
                 let device = self.device.as_mut().ok_or("the journey has no device")?;

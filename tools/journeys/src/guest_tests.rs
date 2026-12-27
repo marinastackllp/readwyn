@@ -152,6 +152,8 @@ impl Desktop for Fake {
         Ok(())
     }
 
+    fn set_variable(&mut self, _name: &'static str, _value: String) {}
+
     fn start(&mut self, log: &Path) -> Result<()> {
         self.running = true;
         self.exit_status = None;
@@ -528,6 +530,7 @@ fn runner_of(desktop: &mut dyn Desktop) -> Runner<'_> {
         server: None,
         network: None,
         started: Instant::now(),
+        source: None,
     }
 }
 

@@ -7761,6 +7761,7 @@ dependencies = [
  "ryn-hash",
  "ryn-incus",
  "ryn-kindle",
+ "ryn-knobs",
  "ryn-kobo",
  "ryn-land",
  "ryn-parse",

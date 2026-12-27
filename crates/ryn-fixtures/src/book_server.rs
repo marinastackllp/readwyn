@@ -3,13 +3,17 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use ryn_http::{Download, HttpClient, HttpError, Request, Response, UreqClient};
 
 const SOURCE: &str = "https://downloads.readwyn.com";
+
+/// The time between two pieces of a file that comes slowly.
+const PIECE_TIME: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServerFault {
@@ -32,6 +36,35 @@ struct State {
     files: HashMap<String, Vec<u8>>,
     faults: HashMap<String, ServerFault>,
     asked: Vec<Asked>,
+    away: bool,
+    /// The bytes of a file in a second.
+    pace: Option<usize>,
+    limit: Option<RateLimit>,
+}
+
+/// After more than `requests` within `period`, each answer of a period is 429.
+struct RateLimit {
+    requests: usize,
+    period: Duration,
+    times: Vec<Instant>,
+    blocked: Option<Instant>,
+}
+
+impl RateLimit {
+    fn refuses(&mut self, now: Instant) -> bool {
+        if self
+            .blocked
+            .is_some_and(|since| now.duration_since(since) < self.period)
+        {
+            return true;
+        }
+        self.times
+            .retain(|time| now.duration_since(*time) < self.period);
+        self.times.push(now);
+        let refuses = self.times.len() > self.requests;
+        self.blocked = refuses.then_some(now);
+        refuses
+    }
 }
 
 #[derive(Default)]
@@ -41,8 +74,9 @@ struct Shared {
 }
 
 pub struct BookServer {
-    address: String,
+    address: SocketAddr,
     shared: Arc<Shared>,
+    listens: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Default for BookServer {
@@ -54,16 +88,67 @@ impl Default for BookServer {
 impl BookServer {
     pub fn new() -> BookServer {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = format!("http://{}", listener.local_addr().unwrap());
-        let shared = Arc::new(Shared::default());
-        let served = shared.clone();
-        std::thread::spawn(move || {
+        let server = BookServer {
+            address: listener.local_addr().unwrap(),
+            shared: Arc::default(),
+            listens: Mutex::default(),
+        };
+        server.listen(listener);
+        server
+    }
+
+    fn listen(&self, listener: TcpListener) {
+        let served = self.shared.clone();
+        let thread = std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
+                if served.state.lock().unwrap().away {
+                    return;
+                }
                 let shared = served.clone();
                 std::thread::spawn(move || shared.answer(stream));
             }
         });
-        BookServer { address, shared }
+        *self.listens.lock().unwrap() = Some(thread);
+    }
+
+    /// `http://127.0.0.1:PORT`
+    pub fn address(&self) -> String {
+        format!("http://{}", self.address)
+    }
+
+    /// No connection opens after it, and each file on its way ends in the middle.
+    pub fn go_away(&self) {
+        self.shared.state.lock().unwrap().away = true;
+        let Some(thread) = self.listens.lock().unwrap().take() else {
+            return;
+        };
+        // The thread looks at `away` only after a connection.
+        let _ = TcpStream::connect(self.address);
+        let _ = thread.join();
+    }
+
+    /// At the same address.
+    pub fn come_back(&self) {
+        if self.listens.lock().unwrap().is_some() {
+            return;
+        }
+        self.shared.state.lock().unwrap().away = false;
+        self.listen(TcpListener::bind(self.address).unwrap());
+    }
+
+    /// The bytes of each file in a second, also of a file on its way. `None`: no limit.
+    pub fn pace(&self, bytes: Option<usize>) {
+        self.shared.state.lock().unwrap().pace = bytes;
+    }
+
+    /// As the rate limiting rule of `downloads.readwyn.com`, which counts the files of `/books/`.
+    pub fn limit_requests(&self, requests: usize, period: Duration) {
+        self.shared.state.lock().unwrap().limit = Some(RateLimit {
+            requests,
+            period,
+            times: Vec::new(),
+            blocked: None,
+        });
     }
 
     /// `path`: for example `/books/<sha256>`.
@@ -89,7 +174,7 @@ impl BookServer {
     /// Sends each request for the source of the books to this server.
     pub fn client(&self) -> Arc<dyn HttpClient> {
         Arc::new(ToServer {
-            address: self.address.clone(),
+            address: self.address(),
             http: UreqClient::allowing_plain_http(),
         })
     }
@@ -113,9 +198,16 @@ impl Shared {
                 path: path.clone(),
                 from,
             });
+            let limit = state.limit.as_mut().filter(|_| path.starts_with("/books/"));
+            let busy = limit.is_some_and(|limit| limit.refuses(Instant::now()));
+            let fault = state.faults.get(&path).copied();
             (
                 state.files.get(&path).cloned(),
-                state.faults.get(&path).copied(),
+                if busy {
+                    Some(ServerFault::Status(429))
+                } else {
+                    fault
+                },
             )
         };
         let (status, range, body) = match (file, fault, from) {
@@ -140,8 +232,7 @@ impl Shared {
             _ => body.len(),
         };
         let _ = stream.write_all(head.as_bytes());
-        let _ = stream.write_all(&body[..cut]);
-        let _ = stream.flush();
+        self.send(&mut stream, &body[..cut]);
         if matches!(fault, Some(ServerFault::Hold(_))) {
             let state = self.state.lock().unwrap();
             let held = |state: &mut State| state.faults.contains_key(&path);
@@ -151,9 +242,31 @@ impl Shared {
                 .wait_timeout_while(state, Duration::from_secs(60), held)
                 .unwrap();
             drop(state);
-            let _ = stream.write_all(&body[cut..]);
+            self.send(&mut stream, &body[cut..]);
         }
         let _ = stream.shutdown(Shutdown::Write);
+    }
+
+    fn send(&self, stream: &mut TcpStream, mut bytes: &[u8]) {
+        while !bytes.is_empty() {
+            let (away, pace) = {
+                let state = self.state.lock().unwrap();
+                (state.away, state.pace)
+            };
+            if away {
+                return;
+            }
+            let pieces = PIECE_TIME.as_millis() as usize;
+            let piece = pace.map_or(1 << 16, |pace| (pace * pieces / 1000).max(1));
+            let (now, rest) = bytes.split_at(piece.min(bytes.len()));
+            if stream.write_all(now).is_err() {
+                return;
+            }
+            bytes = rest;
+            if pace.is_some() {
+                std::thread::sleep(PIECE_TIME);
+            }
+        }
     }
 }
 
@@ -184,3 +297,7 @@ impl HttpClient for ToServer {
         self.http.download(&self.here(request))
     }
 }
+
+#[cfg(test)]
+#[path = "book_server_tests.rs"]
+mod tests;

@@ -10,7 +10,7 @@ Open these files first:
 - `tools/journeys/src/journey.rs`: the format of a journey file.
 - `tools/journeys/src/host.rs`: the build, the VM, and the records in `target/journeys/`. `batch.rs` splits a macOS run into holds of the VM.
 - `tools/journeys/src/guest.rs`: the steps in the VM. `desktop.rs` and `desktop/` drive each system; `tools/ax-probe` reads the accessibility tree.
-- `tools/journeys/src/faults/`, `device/`, and `server.rs`: the fault runs, the e-reader, and the other computer.
+- `tools/journeys/src/faults/`, `device/`, `server.rs`, and `book_source.rs`: the fault runs, the e-reader, the other computer, and the server of a book source.
 
 `tools/land-tool/src/journey.rs` runs the journey `gate` of a landing.
 
@@ -25,6 +25,7 @@ The strangers are not journeys: they are agents that use the app in a VM as new 
 ## Rules for the app
 
 - Never add a test hook to the app for a journey. `ryn-journeys` uses only what the shipping build gives a user: the accessibility tree, the keys and the pointer, the open dialog of the system, `readwyn-cli`, and the saved files. It sets no developer variable that changes the behaviour of the app, such as `RYN_LANGUAGE` or `READWYN_HOST_IDLE`.
+- One exception: a journey with the section `book_source` tests the page of a book source, and the shipping build reads only the real list. For such a journey the runner builds the app with the feature `knobs` and sets `READWYN_BOOK_LIST` to its own book server in the VM. Set no other variable. Do not add the section to a journey that does not test the page.
 - If a journey cannot find a control because the control has no accessibility role or name, repair the app. Give the control its role and name in a separate commit with a test. Do not work around the gap in the journey file or in `tools/journeys`.
 
 ## Write the steps
@@ -32,6 +33,7 @@ The strangers are not journeys: they are agents that use the app in a VM as new 
 - If a journey changes a value on the screen, save the shown value, and compare it after the app ends with `equals_saved` in a `cli` or `file` check. The screen alone does not prove that the app saved the change.
 - If a step saves a value that the app updates later, such as the percent in the reader footer, its target must also name the state of the value, such as the page. Otherwise the step can save the old value.
 - Wait only for a change that the step always causes. A larger text size can leave the page line of the reader unchanged, or change only its total. So change the text size on page 1, and after a page turn wait for another page number (`unlike` with a hole), not for another page line.
+- `for_each_book` writes its steps again for each book of a range. A journey has 600 seconds, so keep these steps few, and use the keyboard.
 - If a step presses "Add books" in an empty library, first see `library-welcome-import`. While the library loads, its toolbar shows another "Add books", which the welcome page then replaces.
 
 ## Accept a new journey

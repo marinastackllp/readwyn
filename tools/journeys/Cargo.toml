@@ -29,14 +29,13 @@ ryn-kindle.workspace = true
 ryn-formats.workspace = true
 zip.workspace = true
 ryn-parse.workspace = true
+ryn-hash.workspace = true
+ryn-knobs.workspace = true
+tempfile.workspace = true
 ryn-land.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 png.workspace = true
-
-[dev-dependencies]
-ryn-hash.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

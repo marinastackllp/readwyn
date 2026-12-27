@@ -43,6 +43,9 @@ pub trait Desktop {
 
     fn finish(&mut self) {}
 
+    /// For each later start of the app.
+    fn set_variable(&mut self, name: &'static str, value: String);
+
     fn start(&mut self, log: &Path) -> Result<()>;
 
     fn running(&mut self) -> bool;

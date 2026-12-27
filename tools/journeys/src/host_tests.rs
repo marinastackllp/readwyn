@@ -292,14 +292,42 @@ fn the_programs_of_the_other_computer_go_beside_the_guest() {
     let programs: Vec<&str> = GUEST_PROGRAMS.iter().map(|(_, p)| *p).collect();
     assert_eq!(programs, ["ryn-journeys", "ryn-server", "ryn-check"]);
     assert_eq!(
-        mac_guest_builds(),
+        mac_guest_builds(&GUEST_PROGRAMS),
         "cargo build --release -p ryn-journeys --bin ryn-journeys >&2; \
          cargo build --release -p ryn-headless --bin ryn-server >&2; \
          cargo build --release -p ryn-client --bin ryn-check >&2"
     );
-    let install = mac_install_script();
+    let install = mac_install_script(&GUEST_PROGRAMS);
     assert!(install.contains("for program in ryn-journeys ryn-server ryn-check; do"));
     assert!(install.contains("cp target/release/$program"));
+}
+
+#[test]
+fn only_a_journey_with_a_book_source_gets_the_check_build_and_the_publishing_tool() {
+    let journey = |section: &str| {
+        let text = format!(r#"{{"id": "x", "about": "", {section} "steps": []}}"#);
+        let journey: Journey = serde_json::from_str(&text).unwrap();
+        (journey, PathBuf::new())
+    };
+    let ships = journey("");
+    let check = journey(r#""book_source": {"books": 3},"#);
+    assert_eq!(
+        AppBuild::each_of(std::slice::from_ref(&ships)),
+        [AppBuild::Ships]
+    );
+    assert_eq!(guest_programs(std::slice::from_ref(&ships)), GUEST_PROGRAMS);
+    let both = [check.clone(), ships, check];
+    assert_eq!(AppBuild::each_of(&both), [AppBuild::Ships, AppBuild::Check]);
+    let publish = ("ryn-publish-books", "ryn-publish-books");
+    assert_eq!(guest_programs(&both).last(), Some(&publish));
+
+    assert_eq!(AppBuild::Ships.cargo_args(), [""; 0]);
+    assert_eq!(AppBuild::Check.cargo_args(), ["--features", "knobs"]);
+    assert_ne!(AppBuild::Ships.linux_root(), AppBuild::Check.linux_root());
+    let linux = linux_app_script(AppBuild::Check);
+    assert!(linux.contains("tar -xzf /tmp/journeys-root-check.tgz -C /"));
+    let mac = mac_app_script(AppBuild::Check);
+    assert!(mac.contains("ditto target/dist-knobs/Readwyn.app /Applications/Readwyn.app"));
 }
 
 #[test]
