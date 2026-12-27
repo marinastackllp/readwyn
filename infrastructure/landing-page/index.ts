@@ -107,7 +107,12 @@ new cloudflare.Ruleset("downloads-cache", {
         action: "set_cache_settings",
         actionParameters: {
             cache: true,
-            edgeTtl: { mode: "override_origin", default: year },
+            // An error is no file: without this, the cache keeps a 404 for a year too.
+            edgeTtl: {
+                mode: "override_origin",
+                default: year,
+                statusCodeTtls: [{ statusCodeRange: { from: 400 }, value: -1 }],
+            },
             browserTtl: { mode: "override_origin", default: year },
         },
     }],
