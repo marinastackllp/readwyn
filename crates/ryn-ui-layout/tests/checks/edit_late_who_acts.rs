@@ -1,15 +1,16 @@
 use std::time::Duration;
 
-use crate::common;
 use crate::edit_after_a_write::begin_write;
 use crate::edit_again_after_a_save::{TheLibrary, open_edit, open_page_of, save};
 use crate::edit_late_open::*;
+use crate::{common, library_series};
 
 use common::*;
 use gpui::accesskit::{Action, ActionRequest, TreeId};
 use gpui::{
     AppContext as _, Context, Entity, EntityInputHandler as _, FocusHandle, IntoElement, Modifiers,
-    MouseButton, Render, Role, TestAppContext, VisualTestContext, Window, div, prelude::*,
+    MouseButton, Pixels, Point, Render, Role, TestAppContext, VisualTestContext, Window, div,
+    prelude::*,
 };
 use ryn_api::*;
 use ryn_ui::input::{self, TextInput};
@@ -331,6 +332,122 @@ fn a_late_sheet_waits_until_no_button_of_the_mouse_is_down() {
         assert_eq!(v.state.shown_book_tab(), BookTab::Highlights);
     });
     assert!(sheet_is_open(&view, vcx));
+}
+
+/// The icon or the padding on the left, the top edge, and the right part.
+fn beside_the_text(vcx: &mut VisualTestContext, name: &'static str) -> [Point<Pixels>; 4] {
+    let area = bounds(vcx, name);
+    let middle = area.center();
+    [
+        gpui::point(area.left() + gpui::px(14.), middle.y),
+        gpui::point(area.left() + gpui::px(4.), middle.y),
+        gpui::point(middle.x, area.top() + gpui::px(3.)),
+        gpui::point(area.right() - gpui::px(6.), middle.y),
+    ]
+}
+
+type Typed = fn(&TheLibrary, &Entity<LibraryWindow>, &mut VisualTestContext) -> Option<String>;
+
+#[test]
+fn a_press_beside_the_text_of_a_field_goes_to_the_field_and_ends_a_late_sheet() {
+    let fields: [(&str, Act, Typed); 2] = [
+        ("library-search", over_the_library, |_, view, vcx| {
+            Some(view.read_with(vcx, |v, cx| v.search_text(cx)))
+        }),
+        (
+            "book-review",
+            |_, _| {},
+            |library, view, vcx| {
+                update(view, vcx, |v, _, cx| v.save_review(cx));
+                library.book_now().review
+            },
+        ),
+    ];
+    for (name, go, typed) in fields {
+        for (index, asks) in (0..4).flat_map(|index| [(index, false), (index, true)]) {
+            let what = format!("{name}, place {index}, with a request: {asks}");
+            let mut cx = TestAppContext::single();
+            let (library, view, vcx) = page_with_the_review(&mut cx);
+            go(&view, vcx);
+            let writing = begin_write(&view, vcx, 1);
+            if asks {
+                press(vcx, &shortcut("cmd-e"));
+            }
+            let at = beside_the_text(vcx, name)[index];
+            vcx.simulate_click(at, Modifiers::none());
+            end_of_the_write(&library, vcx, writing);
+            assert!(!sheet_is_open(&view, vcx), "{what}");
+            vcx.simulate_input("mid");
+            settle(vcx);
+            let typed = typed(&library, &view, vcx).unwrap_or_default();
+            assert!(typed.contains("mid"), "{what}: {typed:?}");
+        }
+    }
+}
+
+#[test]
+fn a_press_beside_the_text_of_the_search_of_a_page_goes_to_the_search_once() {
+    let pages: [Act; 2] = [
+        |view, vcx| update(view, vcx, |v, _, cx| v.select_book(BookId(1), cx)),
+        |view, vcx| {
+            update(view, vcx, |v, _, cx| {
+                v.open_series(library_series::SERIES, cx)
+            })
+        },
+    ];
+    for (index, page) in pages.into_iter().enumerate() {
+        let mut cx = TestAppContext::single();
+        let mut fake = library_series::grouped_library(3);
+        fake.series_page = library_series::page();
+        let (view, vcx) = open_with(&mut cx, fake);
+        page(&view, vcx);
+        settle(vcx);
+        let text = place_of(vcx, Role::TextInput, "Search");
+        let icon = gpui::point(text.x - gpui::px(20.), text.y);
+        vcx.simulate_click(icon, Modifiers::none());
+        settle(vcx);
+        let by_user = vcx.update(|window, _| window.focus_by_user());
+        assert!(by_user.is_some(), "{index}");
+        vcx.simulate_input("mid");
+        let typed = view.read_with(vcx, |v, cx| v.search_text(cx));
+        assert_eq!(typed, "mid", "{index}");
+    }
+}
+
+#[test]
+fn a_late_sheet_ends_if_the_user_clears_the_search() {
+    let clears: [Act; 3] = [
+        |_, vcx| {
+            let at = place_of(vcx, Role::Button, "Clear search");
+            vcx.simulate_click(at, Modifiers::none());
+        },
+        |_, vcx| {
+            let on_it = |role, name: &str| role == Role::Button && name == "Clear search";
+            assert!(move_to(vcx, "shift-tab", 60, on_it), "{:?}", focused(vcx));
+            press(vcx, "enter");
+        },
+        |_, vcx| {
+            let nodes = tree(vcx);
+            let (id, _) = find_with_id(&nodes, Role::Button, "Clear search").expect("the button");
+            a11y_press(vcx, id);
+        },
+    ];
+    for (index, clear) in clears.into_iter().enumerate() {
+        let mut cx = TestAppContext::single();
+        let (library, view, vcx) = open_page_of(&mut cx);
+        find_the_book(&view, vcx);
+        let writing = begin_write(&view, vcx, 1);
+        press(vcx, &shortcut("cmd-e"));
+        clear(&view, vcx);
+        end_of_the_write(&library, vcx, writing);
+        assert!(!sheet_is_open(&view, vcx), "{index}");
+        vcx.simulate_input("Mid");
+        assert_eq!(
+            view.read_with(vcx, |v, cx| v.search_text(cx)),
+            "Mid",
+            "{index}"
+        );
+    }
 }
 
 struct TakesTheFocus {

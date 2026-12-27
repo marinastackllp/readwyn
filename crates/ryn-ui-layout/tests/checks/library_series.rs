@@ -7,7 +7,7 @@ use ryn_api::*;
 use ryn_ui::window::Menu;
 use ryn_view::state::{FacetKind, Layout, Screen};
 
-const SERIES: &str = "Chronicles of Barsetshire";
+pub const SERIES: &str = "Chronicles of Barsetshire";
 
 fn series_row(id: u64, books: u64) -> BookRow {
     let rows: Vec<BookRow> = (0..books)
@@ -30,13 +30,13 @@ fn series_row(id: u64, books: u64) -> BookRow {
     head
 }
 
-fn grouped_library(books: u64) -> Fake {
+pub fn grouped_library(books: u64) -> Fake {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.rows.push(series_row(10, books));
     fake
 }
 
-fn page() -> SeriesPage {
+pub fn page() -> SeriesPage {
     let book = |id, title: &str, number: f64, finished| SeriesPlace::Book {
         number,
         row: row(id, title, &["Anthony Trollope"]),
