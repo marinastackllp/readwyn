@@ -245,8 +245,7 @@ impl Reading {
         }
     }
 
-    /// The other computer goes away. The result gives the port for its return.
-    fn leave(&self) -> Option<u16> {
+    fn other_goes_away(&self) -> Option<u16> {
         let other = self.other.as_ref()?;
         (self.of == LibraryOf::AnotherAway).then(|| {
             let port = other.server.tcp_address().unwrap().port();
@@ -290,7 +289,7 @@ fn each_reading(check: fn(&str, Reading)) {
 #[test]
 fn the_end_of_the_app_stores_a_place_whose_store_failed_in_each_library() {
     each_reading(|what, mut reading| {
-        let port = reading.leave();
+        let port = reading.other_goes_away();
         let (turn, request) = reading.open.turn_page();
         reading.while_no_store_works(|| {
             let stored = turn.store(|| save_position(&reading.here.client, &request));
@@ -324,7 +323,7 @@ impl ryn_api::PartialBackend for Slow<'_> {
 #[test]
 fn the_end_of_the_app_waits_for_the_store_of_a_place_that_runs_in_each_library() {
     each_reading(|what, mut reading| {
-        let port = reading.leave();
+        let port = reading.other_goes_away();
         let (turn, request) = reading.open.turn_page();
         let ((runs, running), (go, wait)) = (channel(), channel());
         let (over, is_over) = channel();
