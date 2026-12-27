@@ -4910,7 +4910,7 @@
   "BookSourcesBookMenu.dc.html": {
    "x": 2048,
    "y": 19620,
-   "w": 1152,
+   "w": 1232,
    "h": 716,
    "title": "Readwyn Classics · the menu of a book",
    "expand": "fill",
@@ -4918,7 +4918,7 @@
    "page": "library"
   },
   "BookSourcesGenreMenu.dc.html": {
-   "x": 3280,
+   "x": 3360,
    "y": 19620,
    "w": 1280,
    "h": 800,
@@ -4928,7 +4928,7 @@
    "page": "library"
   },
   "BookSourcesGenre.dc.html": {
-   "x": 4640,
+   "x": 4720,
    "y": 19620,
    "w": 1280,
    "h": 800,
