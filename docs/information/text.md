@@ -18,6 +18,7 @@ For the place of a failure on the screen, read `docs/information/interface.md`, 
 
 - The owner decided that agents write and review the 12 translations in `locales/`, and that no person reads a translation before its release. Do not wait for a human reviewer.
 - The owner decided that readwyn.com and the store listings (such as `macos/store/en-US/`) are in English only. Do not translate them when the app gets a language.
+- The page of the books that Readwyn makes has the name "Readwyn Classics" (the owner, 2026-12-27). The UI never uses "free" as its name or in a headline: only the message `book-sources-free` says that the books are free.
 
 ## Code that uses a text
 

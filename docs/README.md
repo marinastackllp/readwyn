@@ -31,7 +31,7 @@ This file is the index of `docs/`. The folder `docs/information/` holds only wha
 
 ## Books, reading, and e-readers
 
-- `docs/information/conversion.md`: read it if you change the conversion of MOBI, AZW3, EPUB 2, or PDF, the merge or split of books, the library view, book details, covers, duplicates, or the sync with Goodreads and other reading services.
+- `docs/information/conversion.md`: read it if you change the conversion of MOBI, AZW3, EPUB 2, or PDF, the merge or split of books, the library view, book details, covers, duplicates, the download of books from Readwyn Classics, or the sync with Goodreads and other reading services.
 - `docs/information/reader.md`: read it if you change the reader, its layout, book styles (CSS), the find, maths, comics, dictionaries and Look Up, My Words, the reading time, the stats, or year in review.
 - `docs/information/listening.md`: read it if you change Listen, the audiobooks, a voice or its download, the text that a voice speaks, espeak-ng, ONNX Runtime, or `tools/tts-check`.
 - `docs/information/3d-library.md`: read it if you change the 3D library: its rooms, furniture, books, spines, assets, movement, or realism scores, or the renderer and its Metal and WGSL shaders.
