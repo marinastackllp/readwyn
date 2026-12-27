@@ -177,6 +177,7 @@ fn kept(stores: &[Store], quit: u64, ends_first: bool) -> Kept {
         last_end: None,
         switches: 0,
         left: None,
+        detail_writes: DetailWrites::default(),
     };
     let after =
         |switches| -> Option<Arc<dyn ChosenServer>> { Some(Arc::new(AfterSwitches(switches))) };
@@ -690,4 +691,53 @@ fn a_change_that_waits_keeps_its_server_without_a_choice_of_the_user() {
     list.end(0, now);
     assert_eq!(list.next(0, RunBy::Call, now, after(1).as_ref()), Ok(0));
     assert_eq!(called(list.begin(0, RunBy::Call, now).unwrap()), Some(0));
+}
+
+struct Quiet;
+
+impl ryn_api::PartialBackend for Quiet {}
+
+#[test]
+fn a_store_of_the_details_of_a_book_is_a_write_of_them_from_its_click_until_its_end() {
+    let library = LibraryId("home".into());
+    let book = BookId(1);
+    let picks = [FieldPick {
+        book,
+        field: DetailField::Isbn,
+    }];
+    let fixes = [FixChange {
+        book,
+        title: String::new(),
+        field: FixField::Title,
+        before: String::new(),
+        after: String::new(),
+        authors: Vec::new(),
+        series: None,
+    }];
+    for (what, touched, writes_details) in [
+        ("a cover", Touched::covers(&library, &[book]), true),
+        (
+            "found details",
+            Touched::found_details(&library, &picks),
+            true,
+        ),
+        ("a fix", Touched::fixes(&library, &fixes), true),
+        ("a voice", Touched::voice(&library, book), true),
+        ("a merge", Touched::whole_books(&library, [book]), true),
+        ("a bookmark", Touched::mark(&library, book), false),
+    ] {
+        for is_dropped in [true, false] {
+            let stores = OpenStores::default();
+            let writes = stores.detail_writes();
+            let store = stores.begin_change_without_limit(touched.clone(), |_| ());
+            assert_eq!(writes.runs(book), writes_details, "{what}");
+            assert!(!writes.runs(BookId(2)), "{what}");
+            if is_dropped {
+                store.drop_if_not_begun();
+            } else {
+                store.run(&Quiet);
+            }
+            assert!(!writes.runs(book), "{what}, dropped: {is_dropped}");
+        }
+    }
 }

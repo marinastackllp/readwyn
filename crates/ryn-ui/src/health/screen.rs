@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use ryn_api::health::{
     AddAction, Check, CheckFix, DetailField, DuplicateBook, DuplicateGroup, Finding, FixRequest,
     MatchStrength,
@@ -7,6 +9,8 @@ use ryn_view::health::{
     MergeSheet, SaveFieldsRequest, TallerCover,
 };
 
+use crate::window::late::{AskedAt, LateEdit};
+use ryn_view::book::BookTarget;
 use ryn_view::health::actions;
 
 use crate::window::prelude::*;
@@ -385,18 +389,29 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let at = Rc::new(self.asked_at(window, cx));
+        self.desk.late_edit = Some(LateEdit {
+            at: at.clone(),
+            open: None,
+        });
         match from {
-            view::EditFrom::Plain => self.open_edit_for(book, window, cx, |_, _, _| {}),
+            view::EditFrom::Plain => self.open_edit_for(book, at, window, cx, |_, _, _| {}),
             view::EditFrom::FetchMetadata => {
-                self.open_edit_for(book, window, cx, |view, window, cx| {
+                self.open_edit_for(book, at, window, cx, |view, window, cx| {
                     view.fetch_into_edit(window, cx)
                 })
             }
-            view::EditFrom::FetchCover => self.fetch_taller_cover(book, window, cx),
+            view::EditFrom::FetchCover => self.fetch_taller_cover(book, at, window, cx),
         }
     }
 
-    fn fetch_taller_cover(&mut self, book: BookId, window: &mut Window, cx: &mut Context<Self>) {
+    fn fetch_taller_cover(
+        &mut self,
+        book: BookId,
+        at: Rc<AskedAt>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(library) = self.library() else {
             return;
         };
@@ -412,7 +427,7 @@ impl LibraryWindow {
             },
             move |view, image, window, cx| match view.state.apply_taller_cover(&library, image) {
                 TallerCover::Edit { image, from } => {
-                    view.open_edit_for(book, window, cx, move |view, _, cx| {
+                    view.open_edit_for(book, at, window, cx, move |view, _, cx| {
                         view.set_cover(Some(image), from, cx)
                     });
                 }
@@ -425,6 +440,7 @@ impl LibraryWindow {
     fn open_edit_for(
         &mut self,
         book: BookId,
+        at: Rc<AskedAt>,
         window: &mut Window,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -432,21 +448,65 @@ impl LibraryWindow {
         let Some(library) = self.library() else {
             return;
         };
+        let asked = self.state.book.detail_writes.ask();
+        self.load_edit_for(BookTarget { library, book }, (asked, at), window, cx, then);
+    }
+
+    fn load_edit_for(
+        &mut self,
+        of: BookTarget,
+        (asked, at): (u64, Rc<AskedAt>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let writes = self.state.book.detail_writes.clone();
+        if writes.runs(of.book) {
+            cx.spawn_in(window, async move |this, cx| {
+                writes.ended(of.book).await;
+                let _ = this.update_in(cx, |view, window, cx| {
+                    view.load_edit_for(of, (asked, at), window, cx, then)
+                });
+            })
+            .detach();
+            return;
+        }
+        let began = writes.now();
+        let to_load = of.clone();
         self.call_in(
             None,
             window,
             cx,
-            {
-                let library = library.clone();
-                move |backend| ryn_view::health::actions::open_edit_for(backend, &library, book)
+            move |backend| {
+                let BookTarget { library, book } = to_load;
+                let detail = ryn_view::health::actions::open_edit_for(backend, &library, book)?;
+                Ok((detail, ryn_view::edit::writes::why_only_a_copy(backend)))
             },
-            move |view, detail, window, cx| {
-                if !view.state.apply_edit_for(&library, view.edit_open()) {
+            move |view, (detail, only_a_copy), _, cx| {
+                if !view.state.apply_edit_for(&of.library, view.edit_open()) {
                     return;
                 }
-                view.open_edit_of(&detail, window, cx);
-                view.show_edit_more(cx);
-                then(view, window, cx);
+                let loaded = view
+                    .state
+                    .time_of_details(&of, began, only_a_copy.is_some());
+                let request = (asked, at.clone());
+                let open = move |view: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                    if writes.is_old(of.book, loaded, asked) {
+                        match only_a_copy {
+                            Some(why) => view.error(why, cx),
+                            None => view.load_edit_for(of, request, window, cx, then),
+                        }
+                        return;
+                    }
+                    view.open_edit_of(&detail, window, cx);
+                    view.show_edit_more(cx);
+                    then(view, window, cx);
+                };
+                let late = view.desk.late_edit.as_mut();
+                if let Some(late) = late.filter(|late| Rc::ptr_eq(&late.at, &at)) {
+                    late.open = Some(Box::new(open));
+                    cx.notify();
+                }
             },
         );
     }

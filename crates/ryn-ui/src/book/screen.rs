@@ -178,7 +178,8 @@ pub(crate) struct BookScreen {
     pub(crate) action_focus: FocusHandle,
     pub(crate) focus_action: bool,
     pub(crate) after_focus: Option<AfterFocus>,
-    pub(crate) edit_waiting: Option<BookId>,
+    pub(crate) edit_waiting: Option<crate::edit::sheet::EditWait>,
+    pub(crate) edit_waits_for_write: Option<(BookId, Task<()>)>,
     pub(crate) held: Held,
     pub(crate) focus_books: bool,
     pub(crate) audiobook_poll: Task<()>,
@@ -232,6 +233,7 @@ impl BookScreen {
             focus_action: false,
             after_focus: None,
             edit_waiting: None,
+            edit_waits_for_write: None,
             held: Held::No,
             focus_books: false,
             audiobook_poll: Task::ready(()),
@@ -304,6 +306,7 @@ impl LibraryWindow {
                 cx.listener(|this, _: &MouseDownEvent, window, cx| {
                     this.go(Screen::Library, cx);
                     this.focus_search(window, cx);
+                    window.prevent_default();
                 }),
             )
             .child(self.search_box(t, SEARCH_WIDTH, focused));
@@ -1098,6 +1101,7 @@ impl LibraryWindow {
                         )
                         .cursor_pointer()
                         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            crate::input::count_field_act(window, cx);
                             this.set_book_tab(BookTab::Details, window, cx);
                             this.focus_progress_later(window, cx);
                         })),

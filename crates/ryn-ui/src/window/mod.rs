@@ -30,6 +30,7 @@ pub(crate) use crate::ui::{self, Kind, Size, TextStyled, c};
 
 pub(crate) mod cover_stack;
 mod desk;
+pub(crate) mod late;
 pub(crate) mod prelude;
 pub(crate) mod quit;
 pub(crate) mod sidebar;
@@ -167,6 +168,7 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> LibraryWindow {
+        let backend = crate::shared::watched(backend, cx);
         crate::shared::set_backend(backend.clone(), cx);
         crate::fonts::load_from(backend.clone(), cx);
         let inputs = WindowInputs::new(cx);
@@ -254,10 +256,11 @@ impl LibraryWindow {
         }));
         subscriptions
             .push(cx.observe_window_appearance(window, |_, _, cx| theme::follow_system(cx)));
-        let state = ViewState {
+        let mut state = ViewState {
             appearance: theme::appearance(cx),
             ..ViewState::default()
         };
+        state.book.detail_writes = open_stores(cx).detail_writes();
         let mut view = LibraryWindow {
             backend,
             chrome: crate::chrome::Chrome::default(),
@@ -887,7 +890,6 @@ impl LibraryWindow {
         top: TopLayers,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.open_held_edit(window, cx);
         self.set_focus_home(window, cx);
         let rail = f32::from(window.viewport_size().width) < RAIL_BELOW;
         if !rail {
@@ -910,6 +912,13 @@ impl LibraryWindow {
             .collect();
         crate::menus::show_libraries(names, cx);
         let sheets = self.render_sheets(t, window, cx);
+        // A change in a frame asks for no new frame.
+        if self.book.edit_waiting.is_some() || self.desk.late_edit.is_some() {
+            let covered = sheets.any_open();
+            cx.defer_in(window, move |this, window, cx| {
+                this.open_late_edits(covered, window, cx)
+            });
+        }
         let backdrop = self.menu_backdrop(cx);
         let library_menu = self.render_library_menu(t, cx);
         self.focus_eject_offer(sheets.any_open(), window, cx);
@@ -968,6 +977,7 @@ impl LibraryWindow {
             .child(self.render_screen_status())
             .child(top.drop_listeners)
             .children(edges)
+            .child(self.watch_the_mouse_buttons(cx))
             .into_any_element()
     }
 

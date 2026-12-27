@@ -198,7 +198,10 @@ impl LibraryWindow {
             .text_size(px(16.))
             .line_height(px(27.))
             .cursor_text()
-            .on_mouse_down(MouseButton::Left, move |_, window, _| window.focus(&focus))
+            .on_mouse_down(MouseButton::Left, move |_, window, _| {
+                window.focus(&focus);
+                window.prevent_default();
+            })
             .child(div().flex_1().min_w_0().child(self.inputs.review.clone()))
     }
 

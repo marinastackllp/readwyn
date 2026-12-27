@@ -1,5 +1,6 @@
 use crate::book::held::Held;
 use crate::book::screen::AfterFocus;
+use crate::edit::sheet::EditWait;
 use crate::window::prelude::*;
 use gpui::{KeyDownEvent, Modifiers};
 use ryn_api::BookId;
@@ -125,7 +126,9 @@ impl LibraryWindow {
             ryn_view::state::BookOpen::Away => self.book_not_available(book, cx),
             ryn_view::state::BookOpen::Open => {
                 self.state.hold_book_menu(book);
-                self.book.edit_waiting = Some(book);
+                let asked = self.state.book.detail_writes.ask();
+                self.book.edit_waiting =
+                    Some(EditWait::with_page(book, asked, self.asked_at(window, cx)));
                 self.load_detail(book, cx);
                 cx.notify();
             }

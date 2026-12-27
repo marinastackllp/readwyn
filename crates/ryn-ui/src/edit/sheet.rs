@@ -29,6 +29,7 @@ mod spine;
 mod voice;
 pub(crate) use names::AuthorMenu;
 use names::{Leaving, Names};
+pub(crate) use open::{EditStart, EditWait};
 
 actions!(readwyn_edit, [EditDetails, ChooseCover, PasteCover]);
 
@@ -442,11 +443,7 @@ impl LibraryWindow {
     }
 
     pub fn change_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_edit(window, cx);
-        if let Some(edit) = &mut self.edit {
-            edit.section_only = true;
-        }
-        self.show_section_menu(cx);
+        self.open_edit_at(EditStart::Section, window, cx);
     }
 
     fn close_section_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -701,10 +698,11 @@ impl LibraryWindow {
     }
 
     pub fn fetch_into_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.edit.is_none() {
-            self.open_edit(window, cx);
+        if self.edit.is_some() {
+            self.lookup_metadata(cx);
+        } else {
+            self.open_edit_at(EditStart::Metadata, window, cx);
         }
-        self.lookup_metadata(cx);
     }
 
     fn lookup_metadata(&mut self, cx: &mut Context<Self>) {

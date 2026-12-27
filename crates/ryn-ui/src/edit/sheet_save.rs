@@ -1,4 +1,5 @@
 use ryn_view::edit::EditSave;
+use ryn_view::edit::writes::Written;
 
 use super::*;
 
@@ -54,12 +55,18 @@ impl LibraryWindow {
         // can open another one.
         let asked = edit.focus.clone();
         self.desk.menu = None;
+        // The user can close the sheet and open it again before the call begins.
+        let writing = Written::Books(vec![request.book]);
+        let writing = self.state.book.detail_writes.begin(writing);
         let count = request.count;
         let default_number = request.default_number.clone();
         self.call_result(
             Some(text!("edit-saving")),
             cx,
-            move |backend| actions::save_edit_now(backend, &request),
+            move |backend| {
+                let _writing = writing;
+                actions::save_edit_now(backend, &request)
+            },
             move |view, result, cx| {
                 let sheet = view.edit.as_mut().filter(|edit| edit.focus == asked);
                 let shows = sheet.is_some();

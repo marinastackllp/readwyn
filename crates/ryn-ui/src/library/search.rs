@@ -43,7 +43,10 @@ impl LibraryWindow {
             .debug_selector(|| "library-search".into())
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, window, cx| this.focus_search(window, cx)),
+                cx.listener(|this, _: &MouseDownEvent, window, cx| {
+                    this.focus_search(window, cx);
+                    window.prevent_default();
+                }),
             )
             .relative()
             .w_full()
@@ -89,7 +92,10 @@ impl LibraryWindow {
                                 .into()
                         })
                         .child(icon(Icon::Close, 12., c(colors.icon)))
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_search(cx))),
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.clear_search(cx);
+                            this.focus_search(window, cx);
+                        })),
                 ),
             None => field.child(ui::kbd(t, "⌘K")),
         };

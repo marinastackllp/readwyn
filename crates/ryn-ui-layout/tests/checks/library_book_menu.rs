@@ -13,7 +13,7 @@ use ryn_api::*;
 use ryn_ui::window::{LibraryMenu, LibraryWindow, Menu, MenuSpot};
 use ryn_view::state::{BookTab, Layout, Screen};
 
-fn right_click(vcx: &mut VisualTestContext, at: Point<Pixels>) {
+pub fn right_click(vcx: &mut VisualTestContext, at: Point<Pixels>) {
     vcx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
     vcx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
     settle(vcx);

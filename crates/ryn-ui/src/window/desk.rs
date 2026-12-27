@@ -105,6 +105,8 @@ pub struct LibraryDesk {
     pub(crate) goodreads_folder: Option<std::path::PathBuf>,
     pub(crate) search_room: crate::library::toolbar::SearchRooms,
     pub(crate) held: Vec<HeldEntry>,
+    pub(crate) late_edit: Option<super::late::LateEdit>,
+    pub(crate) mouse_down: Vec<gpui::MouseButton>,
 }
 
 pub(crate) type HeldRun = Box<dyn FnOnce(&dyn ryn_api::Backend) -> ryn_api::ApiResult<()> + Send>;

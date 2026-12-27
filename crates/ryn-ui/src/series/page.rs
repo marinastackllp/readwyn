@@ -342,6 +342,7 @@ impl LibraryWindow {
                 cx.listener(|this, _: &MouseDownEvent, window, cx| {
                     this.go(Screen::Library, cx);
                     this.focus_search(window, cx);
+                    window.prevent_default();
                 }),
             )
             .child(self.search_box(t, crate::library::grid::SEARCH_WIDTH, focused));

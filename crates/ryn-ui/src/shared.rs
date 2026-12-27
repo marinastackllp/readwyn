@@ -3,6 +3,7 @@ use std::sync::Arc;
 use gpui::{App, AppContext, Entity, EventEmitter, Global};
 use ryn_api::{Appearance, Backend, Connection, DeviceInfo, LibraryId, ReaderSettings};
 use ryn_view::book::picked_colours::PickedColours;
+use ryn_view::edit::watched::WatchedBackend;
 use ryn_view::open_stores::OpenStores;
 use ryn_view::reader::source::{DeletedHighlight, UndoHighlight};
 use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
@@ -138,8 +139,14 @@ struct AppBackend(Arc<dyn Backend>);
 
 impl Global for AppBackend {}
 
+pub(crate) fn watched(backend: Arc<dyn Backend>, cx: &mut App) -> Arc<dyn Backend> {
+    let writes = open_stores(cx).detail_writes();
+    Arc::new(WatchedBackend::new(backend, writes))
+}
+
 pub fn set_backend(backend: Arc<dyn Backend>, cx: &mut App) {
     if !cx.has_global::<AppBackend>() {
+        let backend = watched(backend, cx);
         cx.set_global(AppBackend(backend));
     }
 }

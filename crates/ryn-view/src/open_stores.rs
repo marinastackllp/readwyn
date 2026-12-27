@@ -10,6 +10,7 @@ use ryn_api::{ApiResult, Backend, BookId, HighlightChange, LibraryId, Script};
 
 use crate::book::BookField;
 use crate::book::state::BookTarget;
+use crate::edit::writes::{DetailWrites, Writing, Written};
 use crate::import::quit::STORES_WAIT;
 
 type Work = Box<dyn FnOnce(&dyn Backend) + Send>;
@@ -57,6 +58,37 @@ impl Thing {
             | (Thing::Found(DetailField::Cover), Thing::Cover)
             | (Thing::Field(BookField::Shelf(_)), Thing::EachShelf) => true,
             _ => self == other,
+        }
+    }
+
+    fn is_in_edit_details(&self) -> bool {
+        match self {
+            Thing::Cover | Thing::Found(_) | Thing::Fix(_) | Thing::Voice | Thing::WholeBook => {
+                true
+            }
+            Thing::Field(_)
+            | Thing::Highlight(_)
+            | Thing::HighlightColour(_)
+            | Thing::HighlightNote(_)
+            | Thing::Mark
+            | Thing::NotDuplicates
+            | Thing::Finding(_)
+            | Thing::EachShelf
+            | Thing::Word(_)
+            | Thing::HealthFields
+            | Thing::DeviceName(_)
+            | Thing::DeviceOptions(_)
+            | Thing::Service(_)
+            | Thing::Fonts
+            | Thing::ListenSpeed
+            | Thing::Audiobook
+            | Thing::LibraryNames
+            | Thing::Language
+            | Thing::ScriptFont(_)
+            | Thing::Speech
+            | Thing::Materials
+            | Thing::FolderAccess
+            | Thing::Server => false,
         }
     }
 
@@ -283,6 +315,12 @@ impl Touched {
         self.library == older.library && older.things().all(is_written)
     }
 
+    fn writes_details(&self) -> Written {
+        let books = self.of_books.iter();
+        let books = books.filter(|(_, things)| things.iter().any(Thing::is_in_edit_details));
+        Written::Books(books.map(|(book, _)| *book).collect())
+    }
+
     fn is_of_fields(&self) -> bool {
         let mut things = self.things().peekable();
         things.peek().is_some() && things.all(|(_, thing)| matches!(thing, Thing::Field(_)))
@@ -320,6 +358,8 @@ struct Open {
     is_let_go: bool,
     /// Where its calls go. `None`: no run asked for it yet, and no switch passed it.
     server: Option<Arc<dyn ChosenServer>>,
+    /// The store can wait for an older one before its call marks the write.
+    _writing: Writing,
 }
 
 impl Open {
@@ -363,6 +403,7 @@ struct List {
     switches: usize,
     /// The server that the windows still show during a switch: a new change is for it.
     left: Option<Arc<dyn ChosenServer>>,
+    detail_writes: DetailWrites,
 }
 
 struct Begun {
@@ -374,6 +415,7 @@ struct Begun {
 impl List {
     fn push(&mut self, touched: Touched, at_end: AtEnd, work: Work) -> u64 {
         let is_of_fields = touched.is_of_fields();
+        let writing = self.detail_writes.begin(touched.writes_details());
         let older = self
             .open
             .iter()
@@ -397,6 +439,7 @@ impl List {
             asked_at: None,
             is_let_go: false,
             server: self.left.clone(),
+            _writing: writing,
         });
         self.last_id += 1;
         self.last_id - 1
@@ -611,11 +654,16 @@ impl OpenStores {
             last_end: None,
             switches: 0,
             left: None,
+            detail_writes: DetailWrites::default(),
         };
         OpenStores(Arc::new(Shared {
             list: Mutex::new(list),
             changed: Condvar::new(),
         }))
+    }
+
+    pub fn detail_writes(&self) -> DetailWrites {
+        self.0.list.lock().detail_writes.clone()
     }
 
     pub fn begin<T: Send + 'static>(

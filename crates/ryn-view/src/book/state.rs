@@ -43,6 +43,10 @@ pub struct BookState {
     /// The first load that read the book after a change of its highlights: an earlier load can hold
     /// an old note.
     pub(crate) highlights_fresh_from: HashMap<BookId, u64>,
+    pub detail_writes: crate::edit::writes::DetailWrites,
+    /// When the load of `detail` began, in the time of `detail_writes`.
+    pub(crate) detail_loaded: u64,
+    pub(crate) details_read: HashMap<(LibraryId, BookId), u64>,
     pub(crate) reloads_asked: Asks,
     pub(crate) held_menu: Option<BookTarget>,
     pub(crate) unconfirmed: super::pending::UnconfirmedFields,
@@ -107,6 +111,8 @@ pub struct BookTarget {
 pub struct DetailRequest {
     pub target: BookTarget,
     pub seq: u64,
+    /// In the time of `BookState::detail_writes`.
+    pub began: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -516,6 +522,7 @@ impl ViewState {
         Some(DetailRequest {
             target: BookTarget { library, book },
             seq: self.book.ask_detail(book),
+            began: self.book.detail_writes.now(),
         })
     }
 
