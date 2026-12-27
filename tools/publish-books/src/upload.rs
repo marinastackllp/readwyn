@@ -37,7 +37,6 @@ fn read_file(layout: &Layout, out: &Path, file: &SourceFile) -> Result<Vec<u8>, 
     Ok(bytes)
 }
 
-/// The entries of OUT, if each file of each entry is there and right.
 pub fn read_out(layout: &Layout, out: &Path) -> Result<Vec<BookEntry>, String> {
     let path = layout.list_path(out);
     let failed = |why: String| format!("{}: {why}", path.display());
@@ -151,7 +150,6 @@ impl Upload<'_> {
         }))
     }
 
-    /// Gives the number of the entries that need each flag.
     fn say_changes(
         &self,
         live: Option<&Live>,

@@ -238,7 +238,6 @@ fn cover_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
-/// An ID has only lowercase letters, digits, and `-`.
 fn entry_id(identifier: &str) -> String {
     let lower = identifier.to_ascii_lowercase();
     let name = lower.strip_prefix("urn:uuid:").unwrap_or(&lower);

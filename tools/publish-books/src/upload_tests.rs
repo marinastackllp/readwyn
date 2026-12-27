@@ -14,7 +14,6 @@ struct Run {
     waits: Vec<Duration>,
 }
 
-/// With the flags that a new or corrected book needs.
 fn upload(server: &FakeServer, folder: &Folder, today: &str) -> Run {
     upload_with(server, folder, today, &[ADD, CHANGE])
 }
