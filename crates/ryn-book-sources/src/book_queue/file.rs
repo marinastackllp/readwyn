@@ -76,7 +76,8 @@ pub(crate) struct QueueFile {
     /// The length after the last write of the whole queue.
     whole: u64,
     appended: u64,
-    /// A line did not reach the file.
+    /// The next change writes the whole queue: a line did not reach the file, or there is no file.
+    /// The name of a new file is safe only after a sync of the folder.
     behind: bool,
     _lock: File,
 }
@@ -106,7 +107,7 @@ impl QueueFile {
             path: folder.queue(),
             whole: 0,
             appended: 0,
-            behind: false,
+            behind: true,
             _lock: lock,
         };
         let saved = file.read()?;
@@ -158,7 +159,7 @@ impl QueueFile {
 
     /// A full disk refuses a new file, but it can remove this one.
     pub(crate) fn remove(&mut self) -> ApiResult<()> {
-        self.behind = false;
+        self.behind = true;
         self.whole = 0;
         self.appended = 0;
         match ryn_api::fs_temp::remove(&self.path) {
@@ -186,15 +187,20 @@ fn read_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
         Err(e) => return Err(e),
     };
     let mut bytes = Vec::new();
-    file.take(MAX_FILE_BYTES).read_to_end(&mut bytes)?;
+    file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        return Err(io::Error::from(io::ErrorKind::FileTooLarge));
+    }
     Ok(Some(bytes))
 }
 
 /// `true`: a line is damaged. The other lines count. The last line can be a write that the end of
-/// the process cut off, and that is no damage.
+/// the process cut off, and that is no damage. After a damaged line, a number can be the one of
+/// another book: such a line does not count, and the worst result is a book that comes again.
 fn replay(bytes: &[u8]) -> (Saved, bool) {
     let mut saved = Saved::default();
     let mut damaged = false;
+    let mut numbers = true;
     for line in bytes.split_inclusive(|byte| *byte == b'\n') {
         if line.trim_ascii().is_empty() {
             continue;
@@ -203,8 +209,16 @@ fn replay(bytes: &[u8]) -> (Saved, bool) {
             .ok()
             .filter(Change::is_valid);
         match change {
-            Some(change) => saved.apply(change),
-            None => damaged |= line.ends_with(b"\n"),
+            Some(change) => {
+                numbers |= matches!(change, Change::Whole(_));
+                if numbers || !change.has_numbers() {
+                    saved.apply(change);
+                }
+            }
+            None => {
+                numbers = false;
+                damaged |= line.ends_with(b"\n");
+            }
         }
     }
     (saved, damaged)

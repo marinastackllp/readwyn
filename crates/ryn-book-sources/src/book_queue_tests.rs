@@ -16,6 +16,8 @@ struct Shelves {
     faults: Mutex<VecDeque<(LibraryId, LibraryFault)>>,
     /// Runs after the library has the book, and before the queue knows it.
     after_add: Mutex<Option<Hook>>,
+    /// In place of the usual name of each library.
+    name: Mutex<Option<String>>,
 }
 
 impl Shelves {
@@ -32,9 +34,10 @@ impl Shelves {
 
 impl QueueLibraries for Shelves {
     fn place(&self, library: &LibraryId) -> ApiResult<LibraryPlace> {
+        let name = self.name.lock().clone();
         Ok(LibraryPlace {
             id: library.clone(),
-            name: format!("{library} library"),
+            name: name.unwrap_or_else(|| format!("{library} library")),
             computer: None,
         })
     }
@@ -848,4 +851,48 @@ fn the_time_left_comes_from_the_speed_of_this_run() {
     assert_eq!(ago(10).seconds_left(1_000, 10_000), None, "no speed");
     let left = ago(10).seconds_left(2_000, 10_000).unwrap();
     assert!((80..=82).contains(&left), "{left}");
+}
+
+/// Without this, the next start takes the line of the "Download" for a damaged one.
+#[test]
+fn the_next_start_keeps_the_queue_of_a_library_with_any_name() {
+    let names = [
+        (
+            "\u{200f}\u{5e1}\u{5e4}\u{5e8}\u{5d9}\u{5dd}".to_owned(),
+            "\u{5e1}\u{5e4}\u{5e8}\u{5d9}\u{5dd}",
+        ),
+        ("Old\tbooks\u{200b} ".to_owned(), "Old books"),
+        ("a".repeat(5_000), &"a".repeat(1_990)),
+        ("\u{200b}".to_owned(), "home"),
+    ];
+    for (name, shown) in names {
+        let first = server(&[1]);
+        first.fail(&path_of(1), ServerFault::Hold(10));
+        let app = App::new(&first);
+        *app.shelves.name.lock() = Some(name);
+        app.download(&[1]);
+        app.wait_held(10);
+        let next = app.next_start(&server(&[1]));
+        let end = next.wait_end();
+        assert_eq!(end.added(), 1);
+        assert!(end.libraries[0].name.starts_with(shown), "{end:?}");
+        next.has_books(&home(), &[1]);
+    }
+}
+
+/// The window asks for the queue again and again.
+#[test]
+fn a_file_without_a_queue_goes_away_at_its_first_read() {
+    for bytes in [&b""[..], b"{\"continued\":1}\n", b"\"continued\"\n"] {
+        let app = App::new(&server(&[]));
+        std::fs::create_dir_all(app.folder()).unwrap();
+        std::fs::write(app.folder().join("queue.jsonl"), bytes).unwrap();
+        for _ in 0..3 {
+            assert_eq!(app.queue(), BookQueue::default());
+        }
+        let names = std::fs::read_dir(app.folder()).unwrap().flatten();
+        let names: Vec<_> = names.map(|e| e.file_name()).collect();
+        assert!(!names.iter().any(|name| name == "queue.jsonl"), "{names:?}");
+        assert!(names.len() <= 2, "one damaged file and the lock: {names:?}");
+    }
 }

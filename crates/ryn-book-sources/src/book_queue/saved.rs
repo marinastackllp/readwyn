@@ -10,7 +10,7 @@ use ryn_api::{
 use ryn_parse::clean::clean_value;
 use serde::{Deserialize, Serialize};
 
-use crate::book_queue::libraries::{LibraryComputer, LibraryPlace};
+use crate::book_queue::libraries::{LibraryComputer, LibraryPlace, MAX_NAME_BYTES};
 use crate::list;
 
 /// The place of a book in the order of the downloads.
@@ -18,8 +18,6 @@ pub(crate) type Serial = u64;
 
 /// Far more than one person has. Each change looks through them.
 pub(crate) const MAX_LIBRARIES: usize = 256;
-/// Names of libraries and of computers, and the IDs of both.
-const MAX_NAME_BYTES: usize = 2_000;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "Plain", into = "Plain")]
@@ -153,6 +151,14 @@ impl Change {
             }
             _ => true,
         }
+    }
+
+    /// The change names a book by its number, which comes from the changes before it.
+    pub(crate) fn has_numbers(&self) -> bool {
+        matches!(
+            self,
+            Change::Added(_) | Change::Failed { .. } | Change::Again(_) | Change::TakenOut(_)
+        )
     }
 }
 

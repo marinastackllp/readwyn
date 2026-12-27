@@ -263,7 +263,11 @@ impl dyn BookSourcesHost + '_ {
         ryn_host::config::make_folder(folder.path())?;
         match QueueFile::open(&folder)? {
             Opened::Busy => Ok((live, true)),
-            Opened::Queue(file, saved) => {
+            Opened::Queue(mut file, saved) => {
+                // Without this, each look at the queue reads the file again.
+                if saved.state() == BookQueueState::Idle {
+                    file.remove()?;
+                }
                 let opened = Live {
                     file,
                     folder,
@@ -311,7 +315,12 @@ impl dyn BookSourcesHost + '_ {
         if books.is_empty() {
             return Ok(());
         }
-        let place = self.libraries()?.place(library)?;
+        let place = self.libraries()?.place(library)?.with_clean_names();
+        let asked = Change::Asked { place, books };
+        if !asked.is_valid() {
+            // Not UI text: an error for developers: the next start could not read the line.
+            return Err(ApiError::invalid("the ID of the library is not valid"));
+        }
         let (mut held, busy) = self.live(true)?;
         let Some(live) = held.as_mut().filter(|_| !busy) else {
             return Err(ApiError::other(text!("core-download-cannot-start")));
@@ -320,7 +329,7 @@ impl dyn BookSourcesHost + '_ {
             // Not UI text: an error for developers: far more libraries than a person has.
             return Err(ApiError::invalid("too many libraries in one queue"));
         }
-        let asked = live.change_if_written(Change::Asked { place, books });
+        let asked = live.change_if_written(asked);
         if asked.is_err() && !live.works && live.saved.state() == BookQueueState::Idle {
             *held = None;
         }
@@ -386,7 +395,10 @@ impl dyn BookSourcesHost + '_ {
                 live.sweep();
                 changed
             }
-            BookQueueControl::EndShown => live.change(Change::EndShown),
+            BookQueueControl::EndShown => match state {
+                BookQueueState::Ended { .. } => live.change(Change::EndShown),
+                _ => Ok(()),
+            },
         };
         if live.saved.state() == BookQueueState::Idle && !live.works {
             *held = None;

@@ -1,6 +1,8 @@
 use std::path::Path;
 
 use ryn_api::{ApiResult, LibraryId};
+use ryn_parse::clean::clean_value;
+use ryn_parse::cut::{CUT_MARK, cut_text};
 use serde::{Deserialize, Serialize};
 
 /// Where a library is. The window can show the libraries of another computer later.
@@ -17,6 +19,24 @@ pub struct LibraryComputer {
     /// The ID of its Readwyn server.
     pub id: String,
     pub name: String,
+}
+
+/// Names of libraries and of computers, and the IDs of both.
+pub(crate) const MAX_NAME_BYTES: usize = 2_000;
+
+impl LibraryPlace {
+    /// A library and a computer can have any name, and the file of the queue takes only clean ones.
+    pub(crate) fn with_clean_names(mut self) -> LibraryPlace {
+        let clean = |name: &str, id: &str| {
+            let name = cut_text(name, MAX_NAME_BYTES - CUT_MARK.len_utf8());
+            clean_value(&name).unwrap_or_else(|| id.to_owned())
+        };
+        self.name = clean(&self.name, &self.id.0);
+        if let Some(computer) = &mut self.computer {
+            computer.name = clean(&computer.name, &computer.id);
+        }
+        self
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -64,7 +64,9 @@ fn the_next_start_reads_each_change() {
 fn a_line_that_the_end_of_the_process_cut_off_loses_only_itself() {
     let home = Home::new();
     let (whole, _) = home.write(vec![asked(&[1, 2]), Change::Added(1)]);
-    let first = whole.iter().position(|b| *b == b'\n').unwrap() + 1;
+    // The first line is the empty queue before the first change.
+    let lines = whole.split_inclusive(|b| *b == b'\n');
+    let first = lines.take(2).map(<[u8]>::len).sum();
     let mut expected = Saved::default();
     expected.apply(asked(&[1, 2]));
     for end in first..whole.len() - 1 {
@@ -88,6 +90,73 @@ fn a_damaged_line_stays_beside_the_queue_and_the_other_lines_count() {
     bytes.extend_from_slice(b"{\"added\":\"no number\"}\n");
     assert_eq!(home.read(&bytes), saved);
     assert_eq!(home.set_aside(), [bytes]);
+}
+
+/// The numbers of the books after a damaged line can be those of other books.
+#[test]
+fn a_damaged_line_never_takes_another_book_out_of_the_queue() {
+    let home = Home::new();
+    let (bytes, _) = home.write(vec![
+        asked(&[1]),
+        asked(&[2]),
+        asked(&[3]),
+        Change::Added(2),
+        Change::TakenOut(1),
+    ]);
+    let text = String::from_utf8(bytes).unwrap();
+    let mut lines: Vec<&str> = text.lines().collect();
+    assert!(lines[2].contains("sample-2"));
+    lines[2] = "{\"asked\"";
+    let saved = home.read(format!("{}\n", lines.join("\n")).as_bytes());
+    let left: Vec<&str> = saved.unfinished().map(|(_, b)| b.entry.as_str()).collect();
+    assert_eq!(left, ["sample-1", "sample-3"]);
+}
+
+/// A new name in a folder survives a power loss only after a sync of the folder.
+#[test]
+fn the_first_line_of_a_queue_goes_through_a_replace() {
+    let home = Home::new();
+    let (mut file, mut saved) = home.open();
+    for _ in 0..2 {
+        file.write(&asked(&[1]), &saved).unwrap();
+        saved.apply(asked(&[1]));
+        let text = fs::read_to_string(home.folder.queue()).unwrap();
+        assert!(text.starts_with("{\"whole\""), "{text}");
+        file.remove().unwrap();
+        saved = Saved::default();
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_next_line_also_brings_a_change_that_a_full_disk_refused() {
+    let home = Home::new();
+    let (mut file, mut saved) = home.open();
+    file.write(&asked(&[1, 2]), &saved).unwrap();
+    saved.apply(asked(&[1, 2]));
+    let (path, kept) = (home.folder.queue(), home.folder.0.join("kept"));
+    fs::rename(&path, &kept).unwrap();
+    std::os::unix::fs::symlink("/dev/full", &path).unwrap();
+    assert!(file.write(&Change::Added(1), &saved).is_err());
+    saved.apply(Change::Added(1));
+    fs::rename(&kept, &path).unwrap();
+    let stopped = Change::Stopped(BookQueueStop::User);
+    file.write(&stopped, &saved).unwrap();
+    saved.apply(stopped);
+    drop(file);
+    assert_eq!(home.open().1, saved);
+}
+
+#[test]
+fn sec_a_file_over_the_limit_is_refused_and_stays() {
+    let home = Home::new();
+    let file = fs::File::create(home.folder.queue()).unwrap();
+    file.set_len(MAX_FILE_BYTES + 1).unwrap();
+    assert!(QueueFile::open(&home.folder).is_err());
+    assert_eq!(
+        fs::metadata(home.folder.queue()).unwrap().len(),
+        MAX_FILE_BYTES + 1
+    );
 }
 
 #[test]
