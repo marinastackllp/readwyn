@@ -453,7 +453,7 @@ impl ReaderModel {
         true
     }
 
-    pub(super) fn spread_start_offset(&self, spread: SpreadRef) -> Option<u32> {
+    fn spread_start_offset(&self, spread: SpreadRef) -> Option<u32> {
         let layout = self.pages.layouts.get(&spread.chapter)?;
         let page = if spread.page == usize::MAX {
             if !layout.complete {

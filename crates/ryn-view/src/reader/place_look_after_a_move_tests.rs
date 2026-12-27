@@ -1,8 +1,11 @@
 use super::jump_before_a_frame_tests::{
     ENDS, Stored, VIEWS, at, at_quit, geometry_of, place, reading,
 };
-use super::jump_to_the_end_tests::{frame, model, turn};
+use std::sync::Arc;
+
+use super::jump_to_the_end_tests::{frame, layout, model, turn};
 use super::*;
+use crate::reader::layout::{ChapterLayout, Page};
 
 type Move = fn(&mut ReaderModel);
 
@@ -90,23 +93,22 @@ fn a_look_without_a_move_stores_nothing() {
     }
 }
 
+fn opened(view: ReadingView, stored: Stored) -> ReaderModel {
+    let settings = ReaderSettings {
+        view,
+        ..ReaderSettings::default()
+    };
+    let position = stored.map(|(chapter, offset)| ReadingPosition { chapter, offset });
+    let ReaderDoc { source, book, .. } = model(settings, 300.0).doc;
+    let book = ryn_api::ReaderBook { position, ..book };
+    ReaderModel::new(source, book, settings)
+}
+
 #[test]
 fn a_look_in_a_book_that_just_opened_stores_nothing() {
     for view in VIEWS {
         for stored in [None, at("c0.xhtml", 45)] {
-            let position = stored.map(|(chapter, offset)| ReadingPosition { chapter, offset });
-            let model = model(
-                ReaderSettings {
-                    view,
-                    ..ReaderSettings::default()
-                },
-                300.0,
-            );
-            let book = ryn_api::ReaderBook {
-                position,
-                ..model.doc.book
-            };
-            let mut model = ReaderModel::new(model.doc.source, book, model.doc.settings);
+            let mut model = opened(view, stored);
             assert_eq!(look(&mut model, 1, 5), None, "{view:?}");
             assert_eq!(at_quit(&mut model), None, "{view:?}");
         }
@@ -228,13 +230,199 @@ fn a_look_soon_after_a_turn_into_a_chapter_without_a_layout_stores_its_start() {
     }
 }
 
-#[test]
-fn a_look_during_a_turn_back_into_a_chapter_without_a_layout_keeps_the_page_before_it() {
-    let mut model = reading(ReadingView::Pages);
+/// The chapter before the one that shows has no layout, or a layout of its first pages only.
+fn before_chapter_1(view: ReadingView, first_pages: Option<u32>) -> ReaderModel {
+    let mut model = reading(view);
     model.go_to(1, 5);
-    model.reach_target();
+    let stored = frame(&mut model, geometry_of(view)).expect("the place in chapter 1");
+    model.position_stored(&stored);
     model.pages.layouts.remove(&0);
+    if let Some(pages) = first_pages {
+        let mut part = ChapterLayout::clone(&layout(pages * 10, 300.0));
+        part.complete = false;
+        model.pages.layouts.insert(0, Arc::new(part));
+    }
+    model
+}
+
+fn turned_back(first_pages: Option<u32>, has_ended: bool) -> ReaderModel {
+    let mut model = before_chapter_1(ReadingView::Pages, first_pages);
     begin_turn(&mut model, Direction::Backward);
-    assert_eq!(look(&mut model, 1, 25), at("c1.xhtml", 0));
-    assert_eq!(model.place.back_to, Some((1, 0)));
+    if has_ended {
+        assert!(model.finish_turn());
+        assert_eq!(model.place.spread.page, usize::MAX);
+    }
+    model
+}
+
+const TURNS_BACK: [(Option<u32>, bool); 4] = [
+    (None, true),
+    (None, false),
+    (Some(3), true),
+    (Some(3), false),
+];
+
+fn whole_layout_comes(model: &mut ReaderModel) {
+    model.pages.layouts.insert(0, layout(100, 300.0));
+}
+
+#[test]
+fn a_look_after_a_turn_back_before_the_layout_stores_the_end_of_the_chapter() {
+    let pages = geometry_of(ReadingView::Pages);
+    for (part, has_ended) in TURNS_BACK {
+        for end in ENDS {
+            for (frames, layout_comes) in [(0, false), (1, false), (1, true)] {
+                let what = format!("{part:?}, {has_ended}, {frames}, {layout_comes}");
+                let mut model = turned_back(part, has_ended);
+                let kept = model.keep_place(KeptFor::Look, 1, 25);
+                assert!(kept.back.is_some(), "{what}: the reader says it");
+                let save = kept.save.map(|save| save.position);
+                assert_eq!(place(save), at("c0.xhtml", 99), "{what}");
+                model.go_to(1, 25);
+                if layout_comes {
+                    whole_layout_comes(&mut model);
+                }
+                for _ in 0..frames {
+                    assert_eq!(frame(&mut model, pages), None, "{what}");
+                    assert!(model.back_item().is_some(), "{what}: the way back");
+                }
+                assert_eq!(end(&mut model), at("c0.xhtml", 99), "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_way_back_to_a_turn_before_the_layout_shows_the_last_page_of_the_chapter() {
+    let picture = Page {
+        start: 100,
+        end: 100,
+        ..Page::default()
+    };
+    for (part, has_ended) in TURNS_BACK {
+        for (last_page, start) in [(None, 80), (Some(picture.clone()), 100)] {
+            for end in ENDS {
+                let mut model = turned_back(part, has_ended);
+                look(&mut model, 1, 25);
+                frame(&mut model, geometry_of(ReadingView::Pages));
+                end_store(&mut model);
+                let (chapter, offset) = model.place.back_to.take().expect("a kept place");
+                model.go_to(chapter, offset);
+                assert_eq!(end(&mut model), None, "the place is stored already");
+
+                model.pages.closed = false;
+                let mut whole = ChapterLayout::clone(&layout(100, 300.0));
+                whole.pages.extend(last_page.clone().map(Arc::new));
+                model.pages.layouts.insert(0, Arc::new(whole));
+                let stored = frame(&mut model, geometry_of(ReadingView::Pages));
+                assert_eq!(place(stored), at("c0.xhtml", start));
+                assert!(model.next_spread().is_some_and(|next| next.chapter == 1));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_second_look_after_a_turn_back_before_the_layout_keeps_the_first_place() {
+    for (part, has_ended) in TURNS_BACK {
+        let mut model = turned_back(part, has_ended);
+        look(&mut model, 1, 25);
+        frame(&mut model, geometry_of(ReadingView::Pages));
+        end_store(&mut model);
+        assert_eq!(look(&mut model, 1, 5), None);
+        frame(&mut model, geometry_of(ReadingView::Pages));
+        assert_eq!(model.place.back_to, Some((0, 100)));
+
+        begin_turn(&mut model, Direction::Backward);
+        model.finish_turn();
+        model.settle_back();
+        assert_eq!(model.place.back_to, Some((0, 100)), "no layout shows it");
+        assert_eq!(look(&mut model, 1, 25), None);
+        assert_eq!(at_quit(&mut model), None);
+    }
+}
+
+#[test]
+fn a_look_into_the_chapter_of_a_turn_back_before_its_layout_keeps_the_end_of_the_chapter() {
+    for (part, has_ended) in TURNS_BACK {
+        let mut model = turned_back(part, has_ended);
+        assert_eq!(look(&mut model, 0, 5), at("c0.xhtml", 99));
+        assert_eq!(model.place.back_to, Some((0, 100)));
+        whole_layout_comes(&mut model);
+        assert_eq!(frame(&mut model, geometry_of(ReadingView::Pages)), None);
+        assert_eq!(at_quit(&mut model), at("c0.xhtml", 99));
+    }
+}
+
+#[test]
+fn a_look_after_a_turn_back_into_a_chapter_without_text_stores_its_start() {
+    let mut model = turned_back(None, true);
+    model.doc.book.chapter_lengths[0] = 0;
+    assert_eq!(look(&mut model, 1, 25), at("c0.xhtml", 0));
+    assert_eq!(model.place.back_to, Some((0, 0)));
+}
+
+#[test]
+fn a_look_after_a_turn_back_and_a_new_view_stores_the_end_of_the_chapter() {
+    let mut model = turned_back(None, true);
+    model.use_settings(ReaderSettings {
+        view: ReadingView::Scroll,
+        ..model.doc.settings
+    });
+    assert_eq!(look(&mut model, 1, 25), at("c0.xhtml", 99));
+    assert_eq!(model.place.back_to, Some((0, 100)));
+    assert_eq!(at_quit(&mut model), at("c0.xhtml", 99));
+}
+
+#[test]
+fn a_look_after_a_scroll_back_to_a_chapter_without_a_layout_keeps_the_line_that_shows() {
+    for part in [None, Some(3)] {
+        let mut model = before_chapter_1(ReadingView::Scroll, part);
+        model.scroll_by(-3000.0);
+        let shown = model.current_offset().expect("a line that shows");
+        assert_eq!(model.place.spread.chapter, 1);
+        look(&mut model, 1, 25);
+        assert_eq!(model.place.back_to, Some((1, shown)));
+        assert_eq!(at_quit(&mut model), at("c1.xhtml", shown));
+    }
+}
+
+#[test]
+fn a_look_in_a_book_that_just_opened_at_the_end_of_a_chapter_stores_nothing() {
+    for view in VIEWS {
+        for offset in [99, 100] {
+            for has_layout in [false, true] {
+                let mut model = opened(view, at("c0.xhtml", offset));
+                if has_layout {
+                    model.pages.geometry = Some(geometry_of(view));
+                    whole_layout_comes(&mut model);
+                    model.pages.layouts.insert(1, layout(40, 300.0));
+                }
+                assert_eq!(look(&mut model, 1, 25), None, "{view:?}: {offset}");
+                assert_eq!(model.place.back_to, Some((0, offset)), "{view:?}");
+                assert_eq!(at_quit(&mut model), None, "{view:?}: {offset}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_jump_after_a_turn_back_before_the_layout_offers_the_way_back() {
+    let mut model = turned_back(None, true);
+    let kept = model.keep_place(KeptFor::Jump, 1, 25);
+    assert!(kept.back.is_some() && kept.save.is_none());
+    model.go_to(1, 25);
+    let stored = frame(&mut model, geometry_of(ReadingView::Pages));
+    assert_eq!(place(stored), at("c1.xhtml", 20));
+    assert_eq!(model.place.back_to, Some((0, 100)));
+}
+
+#[test]
+fn a_look_below_the_top_of_a_column_that_lost_its_layout_stores_no_wrong_line() {
+    let mut model = before_chapter_1(ReadingView::Scroll, None);
+    assert!(model.scroll_by(-50.0));
+    assert!(model.place.spread.page == 0 && model.place.scroll_y > 0.0);
+    model.pages.layouts.remove(&1);
+    assert_eq!(look(&mut model, 0, 5), None);
+    assert_eq!(at_quit(&mut model), None);
 }

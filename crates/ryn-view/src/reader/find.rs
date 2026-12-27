@@ -8,7 +8,7 @@ use ryn_text::text;
 
 use super::footer::BackItem;
 use super::layout::Measure;
-use super::model::{KeptFor, ReaderModel, ReaderPlace};
+use super::model::{KeptFor, ReaderModel, ReaderPlace, SpreadRef};
 use super::pages::spread_need;
 use super::place::PositionRequest;
 use super::source::Source;
@@ -506,7 +506,7 @@ impl ReaderModel {
             return false;
         };
         let first = self.place.spread.page;
-        let last = first + pages_per_spread - 1;
+        let last = first.saturating_add(pages_per_spread - 1);
         let (Some(start), Some(end)) = (
             layout.pages.get(first),
             layout.pages.get(last).or(layout.pages.last()),
@@ -679,13 +679,16 @@ impl ReaderModel {
     pub fn keep_place(&mut self, why: KeptFor, chapter: u32, offset: u32) -> Kept {
         let keeps_first = self.place.keeps_first(why);
         if why == KeptFor::Look && !keeps_first {
-            self.finish_turn_to_a_place();
+            self.finish_turn();
         }
         self.place.kept_jump = Some((chapter, offset));
         if keeps_first {
             return Kept::default();
         }
-        let here = self.place.kept_place(why, || self.current_offset());
+        let here = self.place.kept_place(why, || {
+            self.current_offset()
+                .or_else(|| self.end_of_chapter_without_layout())
+        });
         let save = match why {
             KeptFor::Look => self.save_before_look(here),
             KeptFor::Jump => None,
@@ -709,25 +712,27 @@ impl ReaderModel {
         }
     }
 
-    /// The last page of a chapter without a whole layout has no offset: a look from there would keep
-    /// no place, and its match would become the stored position.
-    fn finish_turn_to_a_place(&mut self) {
-        let to = self.place.turn_target();
-        if to.is_some_and(|to| to.page != usize::MAX || self.spread_start_offset(to).is_some()) {
-            self.finish_turn();
-        }
+    /// Without a place to keep, the match would become the stored position.
+    fn end_of_chapter_without_layout(&self) -> Option<u32> {
+        let SpreadRef { chapter, page } = self.place.spread;
+        (page == usize::MAX).then(|| self.doc.chapter_length(chapter))
     }
 
     fn save_before_look(&mut self, here: Option<(u32, u32)>) -> Option<PositionRequest> {
-        // Without `moved_in`, a book that just opened would store its start.
-        let turned_before_layout = !self.scrolls()
+        // Without `moved_in`, a book that just opened would store its start. Below the top of a page
+        // in the view Scroll, `here` is not the line that showed.
+        let turned_before_layout = self.place.scroll_y == 0.0
             && self.place.moved_in.is_some()
             && self.place.target.is_none()
             && self.current_offset().is_none();
         if !turned_before_layout {
             return self.save_position_request();
         }
-        self.place.target = here.map(|(_, offset)| offset);
+        // The end of a chapter is no place in it for `awaited_offset`.
+        self.place.target = here.map(|(chapter, offset)| {
+            let last = self.doc.chapter_length(chapter).saturating_sub(1);
+            offset.min(last)
+        });
         let save = self.save_position_request();
         self.place.target = None;
         save
