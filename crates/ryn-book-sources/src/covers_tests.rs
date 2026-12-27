@@ -113,6 +113,14 @@ fn after_too_many_requests_the_app_waits() {
 }
 
 #[test]
+fn the_folder_is_trimmed_once_for_each_part_of_its_limit() {
+    let requests = CoverRequests::default();
+    assert!(!requests.trim_is_due(TRIM_AFTER_BYTES - 1));
+    assert!(requests.trim_is_due(1));
+    assert!(!requests.trim_is_due(1));
+}
+
+#[test]
 fn the_folder_of_the_covers_stays_under_its_limit() {
     let sources = TestSources::new();
     let folder = sources.host.paths.book_source_folder(SOURCE).join("covers");

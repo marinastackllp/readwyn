@@ -31,6 +31,18 @@ pub(crate) struct CoverRequests {
     written_since_trim: Mutex<u64>,
 }
 
+impl CoverRequests {
+    fn trim_is_due(&self, written: u64) -> bool {
+        let mut since_trim = self.written_since_trim.lock();
+        *since_trim += written;
+        let due = *since_trim >= TRIM_AFTER_BYTES;
+        if due {
+            *since_trim = 0;
+        }
+        due
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum CoverFault {
     #[error("the size of the file is not the size in the entry, or it is past the limit")]
@@ -105,10 +117,7 @@ pub(crate) fn cover(
         log::warn!("the cover {} is not kept: {e}", cover.sha256.as_str());
         return None;
     }
-    let mut written = requests.written_since_trim.lock();
-    *written += cover.size;
-    if *written >= TRIM_AFTER_BYTES {
-        *written = 0;
+    if requests.trim_is_due(cover.size) {
         trim(&folder, MAX_KEPT_BYTES);
     }
     Some(fresh)
