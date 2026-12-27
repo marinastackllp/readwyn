@@ -141,7 +141,7 @@ fn a_copy_keeps_each_value_that_a_guest_does_not_get_and_takes_each_other_one() 
             wanted.row.percent_read = new.row.percent_read;
             wanted.row.last_read = new.row.last_read;
             wanted.bookmarks = new.bookmarks.clone();
-            wanted.comic = new.comic.clone();
+            wanted.comic = new.comic;
         }
         if sees.rating {
             wanted.row.rating = new.row.rating;
