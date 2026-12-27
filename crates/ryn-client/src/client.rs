@@ -104,7 +104,6 @@ pub struct Client {
     /// Take it before `choice`.
     asking: Mutex<()>,
     pub(crate) offline: Arc<Offline>,
-    /// A thread of [`Client::settle_copies`] runs.
     settling: Arc<AtomicBool>,
     device_copies: Mutex<Vec<PreviewCopy>>,
     preview_mount: Mutex<Option<PathBuf>>,

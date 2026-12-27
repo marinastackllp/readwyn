@@ -61,7 +61,7 @@ struct CopyState {
     /// The count of the changes that the copies of the book got.
     changes: u64,
     /// This process read the details from the library, and the files took them and each later
-    /// change.
+    /// change. No change came during the read: it would keep the older notes of the files.
     is_settled: bool,
 }
 
@@ -414,7 +414,7 @@ impl Offline {
         let key = (library.clone(), detail.row.id);
         let copy = copies.entry(key).or_default();
         let detail = &self.with_newer_notes(copy, library, (detail, seen));
-        copy.is_settled = self.remember_screen_detail(library, detail);
+        copy.is_settled = self.remember_screen_detail(library, detail) && copy.changes == seen;
         if let Some(dir) = self.book_dir(library, detail.row.id) {
             let file = dir.join("detail.json");
             if self
@@ -569,7 +569,7 @@ impl Offline {
         if !for_reader || kept {
             let _ = ryn_api::fs_retry::remove_file(&dir.join("for-reader"));
         }
-        copy.is_settled = self.remember_screen_detail(library, detail);
+        copy.is_settled = self.remember_screen_detail(library, detail) && copy.changes == seen;
         Ok(())
     }
 

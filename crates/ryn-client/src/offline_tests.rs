@@ -617,6 +617,17 @@ fn kept_with_a_highlight(offline: &Offline) -> (PathBuf, BookDetail) {
 }
 
 #[cfg(target_os = "linux")]
+fn after_a_new_start(dir: &Path) -> Offline {
+    let app = offline(dir);
+    app.remember_libraries(&[LibraryInfo {
+        id: library(),
+        name: "Library".into(),
+        data_folder: PathBuf::new(),
+    }]);
+    app
+}
+
+#[cfg(target_os = "linux")]
 fn send_note(offline: &Offline, text: &str) {
     let note = Some(text.to_owned());
     let change = Queued::Update {
@@ -704,12 +715,7 @@ fn a_change_that_a_removed_copy_did_not_take_does_not_make_the_copy_again() {
 fn a_copy_is_unsettled_until_this_process_reads_it_and_after_a_failed_write() {
     let dir = tempfile::tempdir().unwrap();
     let (folder, detail) = kept_with_a_highlight(&offline(dir.path()));
-    let app = offline(dir.path());
-    app.remember_libraries(&[LibraryInfo {
-        id: library(),
-        name: "Library".into(),
-        data_folder: PathBuf::new(),
-    }]);
+    let app = after_a_new_start(dir.path());
     let copy = (library(), BookId(1));
     let unsettled = [copy.clone()];
     let read_again = || {
@@ -722,13 +728,48 @@ fn a_copy_is_unsettled_until_this_process_reads_it_and_after_a_failed_write() {
     assert_eq!(app.unsettled_copies(), []);
     send_note(&app, "one");
     assert_eq!(app.unsettled_copies(), []);
-    without_rights_to_delete(&folder, || {
-        send_note(&app, "one two");
-        read_again();
-    });
+    without_rights_to_delete(&folder, || send_note(&app, "one two"));
     assert_eq!(app.unsettled_copies(), unsettled);
     read_again();
     assert_eq!(app.unsettled_copies(), []);
+    send_note(&app, "three");
+    without_rights_to_delete(&folder, read_again);
+    assert_eq!(app.unsettled_copies(), unsettled);
+    read_again();
+    assert_eq!(app.unsettled_copies(), []);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_that_changed_during_the_read_of_its_details_is_read_again() {
+    for is_kept_again in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, mut detail) = kept_with_a_highlight(&offline(dir.path()));
+        let app = after_a_new_start(dir.path());
+        detail.annotations[0].note = Some("Of the library".into());
+        let epub = dir.path().join("emma.epub");
+        let take = |seen| {
+            if is_kept_again {
+                let read = (&detail, seen);
+                app.keep_book(&library(), read, &epub, false).unwrap();
+            } else {
+                app.remember_detail(&library(), (&detail, seen));
+            }
+        };
+
+        let seen = app.changes_of(&library(), BookId(1));
+        let mut other = detail.annotations[0].clone();
+        other.id = "h2".into();
+        app.keep_sent_highlight(&library(), BookId(1), &other);
+        take(seen);
+        assert_eq!(note_of_the_copy(&app), None);
+        let unsettled = app.unsettled_copies();
+        assert_eq!(unsettled, [(library(), BookId(1))], "{is_kept_again}");
+
+        take(app.changes_of(&library(), BookId(1)));
+        assert_eq!(note_of_the_copy(&app).as_deref(), Some("Of the library"));
+        assert_eq!(app.unsettled_copies(), [], "{is_kept_again}");
+    }
 }
 
 #[test]
