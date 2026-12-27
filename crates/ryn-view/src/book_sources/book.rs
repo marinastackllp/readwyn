@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ryn_api::server::download_size_label;
 use ryn_api::{
@@ -261,12 +261,16 @@ impl ViewState {
         for (id, state) in &queued {
             states.insert((*id).clone(), *state);
         }
+        let busy: HashSet<&String> = queued
+            .iter()
+            .filter(|(_, state)| !state.can_download())
+            .map(|(id, _)| *id)
+            .collect();
         let sources = &self.book_sources;
         for entry in sources.entries().iter().chain(sources.open.as_ref()) {
-            let busy = queued
-                .iter()
-                .any(|(id, state)| **id == entry.id && !state.can_download());
-            if let Some(book) = sources.owned_book(entry).filter(|_| !busy) {
+            if let Some(book) = sources.owned_book(entry)
+                && !busy.contains(&entry.id)
+            {
                 states.insert(entry.id.clone(), EntryState::Owned(book));
             }
         }

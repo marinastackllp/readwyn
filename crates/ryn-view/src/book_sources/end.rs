@@ -1,4 +1,6 @@
-use ryn_api::{BookQueue, BookQueueState};
+use std::collections::HashSet;
+
+use ryn_api::{BookQueue, BookQueueState, QueuedBook, QueuedBookState};
 use ryn_text::{join_sentences, text};
 
 use super::queue::{Numbers, fault_text, stop_spoken};
@@ -141,13 +143,22 @@ impl ViewState {
         if now == was || now == 0 {
             return false;
         }
-        let left = before.books.iter().filter(|book| {
-            book.library == library
-                && !matches!(book.state, ryn_api::QueuedBookState::Failed(_))
-                && !sources.queue.books.iter().any(|b| b.key() == book.key())
+        let here = |book: &&QueuedBook| book.library == library;
+        let stay: HashSet<(&str, &str)> = sources
+            .queue
+            .books
+            .iter()
+            .filter(here)
+            .map(|book| (book.source.as_str(), book.entry.as_str()))
+            .collect();
+        let left = before.books.iter().filter(here).filter(|book| {
+            !matches!(book.state, QueuedBookState::Failed(_))
+                && !stay.contains(&(book.source.as_str(), book.entry.as_str()))
         });
         let left: Vec<String> = left.map(|book| book.entry.clone()).collect();
         sources.arriving.extend(left);
+        // An answer from before the arrival does not have these books.
+        sources.files_asks.end_all();
         true
     }
 }

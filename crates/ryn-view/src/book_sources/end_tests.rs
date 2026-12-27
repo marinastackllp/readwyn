@@ -163,3 +163,43 @@ fn a_book_that_the_user_took_out_is_at_rest_at_once() {
     assert!(!applied.arrived);
     assert_eq!(state.entry_state(HARBOUR), EntryState::Rest);
 }
+
+#[test]
+fn an_answer_from_before_the_arrival_does_not_offer_the_book_again() {
+    let mut state = page();
+    look(&mut state, queue(BookQueueState::Running));
+    let early = state.source_files_request().expect("a request");
+    let mut next = queue(BookQueueState::Running);
+    next.books.remove(0);
+    next.libraries[0].added = 4;
+    look(&mut state, next);
+    assert!(!state.apply_source_files(&early, Default::default()));
+    assert_eq!(
+        state.entry_state(CLOCKS),
+        EntryState::Present { share: 1.0 }
+    );
+}
+
+/// The window does these steps on its own thread, twice in each second of a download.
+#[test]
+fn the_largest_list_and_a_queue_with_each_of_its_books_stay_quick() {
+    const COUNT: usize = ryn_api::MAX_BOOK_LIST_ENTRIES;
+    let mut state = page();
+    let books = (0..COUNT).map(|n| entry(n, &format!("book-{n}"), "A book", &["Mystery"], 1));
+    let seq = state.book_sources.list_request();
+    let list = list(ryn_api::BookListState::Fresh, books.collect());
+    state.apply_book_list(seq, Ok(list));
+    let waits = ryn_api::QueuedBookState::Waiting;
+    let mut all = queue(BookQueueState::Running);
+    all.books = (0..COUNT)
+        .map(|n| queued(&format!("book-{n}"), "A book", waits))
+        .collect();
+    let mut next = all.clone();
+    next.books.remove(0);
+    next.libraries[0].added += 1;
+    let start = std::time::Instant::now();
+    look(&mut state, all);
+    assert!(look(&mut state, next).arrived);
+    let took = start.elapsed();
+    assert!(took.as_secs_f32() < 2.0, "{took:?}");
+}

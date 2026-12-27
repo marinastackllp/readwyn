@@ -338,13 +338,14 @@ impl LibraryWindow {
     }
 
     pub(super) fn download_selected(&mut self, cx: &mut Context<Self>) {
-        let first = self.state.selected_entries().into_iter().next();
-        let books = self.state.selected_to_download();
+        let first = self.state.selected_entries().next();
+        let first = first.map(|entry| entry.id.clone());
+        let books = self.state.selected_to_download().cloned().collect();
         let Some(request) = self.state.start_request(books) else {
             return;
         };
         self.state.book_sources.selection.clear();
-        self.sources.cursor = first.map(|entry| entry.id);
+        self.sources.cursor = first;
         self.sources.focus = Some(SourceFocus::Books);
         self.send_queue_request(request, |_, _| {}, cx);
     }
@@ -366,7 +367,7 @@ impl LibraryWindow {
 
     pub(super) fn download_shown(&mut self, cx: &mut Context<Self>) {
         self.cancel_download_question(cx);
-        let books = self.state.shown_to_download();
+        let books = self.state.shown_to_download().cloned().collect();
         if let Some(request) = self.state.start_request(books) {
             self.send_queue_request(
                 request,

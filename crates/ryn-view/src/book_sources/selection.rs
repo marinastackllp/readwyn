@@ -23,33 +23,30 @@ pub struct DownloadQuestion {
     pub download: String,
 }
 
-fn size_of(books: &[BookEntry]) -> String {
+fn size_of(books: &[&BookEntry]) -> String {
     download_size_label(books.iter().map(|book| book.epub.size).sum())
 }
 
+/// The bar and the head count the books in each frame, so nothing here clones an entry.
 impl ViewState {
-    fn to_download<'a>(&self, books: impl Iterator<Item = &'a BookEntry>) -> Vec<BookEntry> {
-        books
-            .filter(|book| self.entry_state(&book.id).can_download())
-            .cloned()
-            .collect()
+    fn can_download(&self, book: &BookEntry) -> bool {
+        self.entry_state(&book.id).can_download()
     }
 
-    pub fn selected_entries(&self) -> Vec<BookEntry> {
+    pub fn selected_entries(&self) -> impl Iterator<Item = &BookEntry> {
         let sources = &self.book_sources;
         sources
             .shown_entries()
             .filter(|entry| sources.selection.contains(&entry.id))
-            .cloned()
-            .collect()
     }
 
-    pub fn selected_to_download(&self) -> Vec<BookEntry> {
-        self.to_download(self.selected_entries().iter())
+    pub fn selected_to_download(&self) -> impl Iterator<Item = &BookEntry> {
+        self.selected_entries()
+            .filter(|book| self.can_download(book))
     }
 
     pub fn source_selection_bar(&self) -> Option<SelectionBar> {
-        let selected = self.selected_entries();
+        let selected: Vec<&BookEntry> = self.selected_entries().collect();
         let count = selected.len();
         if count == 0 {
             return None;
@@ -59,9 +56,10 @@ impl ViewState {
             shown = grouped(count as u64),
             count = count
         );
-        let books = self.selected_to_download();
+        let books: Vec<&BookEntry> = self.selected_to_download().collect();
         let size = size_of(&books);
-        let owned = |entry: &BookEntry| matches!(self.entry_state(&entry.id), EntryState::Owned(_));
+        let owned =
+            |entry: &&BookEntry| matches!(self.entry_state(&entry.id), EntryState::Owned(_));
         let (words, download) = if books.is_empty() {
             let words = if selected.iter().all(owned) {
                 text!(
@@ -97,7 +95,7 @@ impl ViewState {
 
     /// "Download all…". `None`: no book is left to download.
     pub fn download_shown_label(&self) -> Option<String> {
-        let count = self.shown_to_download().len();
+        let count = self.shown_to_download().count();
         (count > 0).then(|| {
             if self.book_sources.genre.is_none() {
                 text!("book-sources-download-all").to_owned()
@@ -111,12 +109,14 @@ impl ViewState {
         })
     }
 
-    pub fn shown_to_download(&self) -> Vec<BookEntry> {
-        self.to_download(self.book_sources.shown_entries())
+    pub fn shown_to_download(&self) -> impl Iterator<Item = &BookEntry> {
+        self.book_sources
+            .shown_entries()
+            .filter(|book| self.can_download(book))
     }
 
     pub fn download_question(&self) -> Option<DownloadQuestion> {
-        let books = self.shown_to_download();
+        let books: Vec<&BookEntry> = self.shown_to_download().collect();
         let count = books.len();
         if count == 0 {
             return None;
