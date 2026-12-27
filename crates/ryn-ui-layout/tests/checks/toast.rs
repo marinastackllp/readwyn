@@ -11,9 +11,17 @@ use ryn_ui::LibraryWindow;
 use ryn_view::state::Screen;
 
 fn toast(message: &str) -> (gpui::Bounds<gpui::Pixels>, gpui::Bounds<gpui::Pixels>) {
+    toast_in(message, 1280., 800.)
+}
+
+fn toast_in(
+    message: &str,
+    width: f32,
+    height: f32,
+) -> (gpui::Bounds<gpui::Pixels>, gpui::Bounds<gpui::Pixels>) {
     let mut cx = TestAppContext::single();
     let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), width, height);
     let message = message.to_owned();
     update(&view, vcx, move |v, _, cx| {
         v.state.notices.message = Some(message);
@@ -32,6 +40,20 @@ fn a_long_message_wraps_inside_the_toast() {
     assert!(text.right() <= toast.right(), "{text:?} in {toast:?}");
     assert!(text.bottom() <= toast.bottom(), "{text:?} in {toast:?}");
     assert!(f(toast.size.height) >= 2. * 20. + 20., "{toast:?}");
+}
+
+/// 1280 × 800 with Larger text at 200 % leaves the content 640 × 400 with the rail.
+#[test]
+fn a_long_message_keeps_a_margin_at_each_side_of_a_narrow_window() {
+    let (toast, text) = toast_in(
+        "The download stopped: the disk is full. Make space on the disk. 3 of 12 books are in Home library.",
+        640.,
+        400.,
+    );
+    let rail = ryn_ui::window::sidebar_width(640.);
+    assert!(f(toast.left()) >= rail + 16., "{toast:?} beside {rail}");
+    assert!(f(toast.right()) <= 640. - 16., "{toast:?}");
+    assert!(text.bottom() <= toast.bottom(), "{text:?} in {toast:?}");
 }
 
 #[test]

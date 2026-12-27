@@ -690,6 +690,7 @@ impl LibraryWindow {
                     window.viewport_size().width,
                 ))))
                 .right_0()
+                .px(px(16.))
                 .flex()
                 .flex_col()
                 .gap(px(crate::window::toast_stack::TOAST_GAP))
