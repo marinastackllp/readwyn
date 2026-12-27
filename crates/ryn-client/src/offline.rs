@@ -1431,8 +1431,13 @@ impl Offline {
         }
     }
 
+    /// The books that open again have no server: only the server of now can open them.
+    pub(crate) fn send_queue(&self, backend: &dyn Backend) -> ApiResult<()> {
+        self.flush_with(&|change, mark, id_of| send(backend, change, mark, id_of))
+    }
+
     pub fn flush(&self, backend: &dyn Backend) -> ApiResult<()> {
-        self.flush_with(&|change, mark, id_of| send(backend, change, mark, id_of))?;
+        self.send_queue(backend)?;
         // The reading starts again on the server, so the time after the reconnect counts and the
         // gap does not.
         // A book stays in `reopen` until it opened: a second drop right after the flush must not

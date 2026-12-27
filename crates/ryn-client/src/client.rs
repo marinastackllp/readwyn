@@ -1009,7 +1009,11 @@ impl Client {
     fn flush_offline(&self) -> ApiResult<()> {
         match self.remote_wired() {
             Some(wired) => {
-                let result = self.offline.flush(wired.as_ref());
+                let result = if self.change_state_of(&wired, |_| ()).is_some() {
+                    self.offline.flush(wired.as_ref())
+                } else {
+                    self.offline.send_queue(wired.as_ref())
+                };
                 self.note(&wired, &result);
                 self.change_state_of(&wired, |state| {
                     state.message = flush_message(state.message.take(), &result);
@@ -2889,7 +2893,8 @@ impl ServerCalls for Client {
             return self.take_back_from_agent();
         }
         self.restored()?;
-        if self.remote_wired().is_some() {
+        // The server of now: the change can come after a switch, and it concerns this computer.
+        if self.remote.read().is_some() {
             return Err(ApiError::invalid(text!(
                 "client-choose-this-mac-for-server"
             )));
