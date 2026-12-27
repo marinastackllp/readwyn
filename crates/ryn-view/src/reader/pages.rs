@@ -321,43 +321,7 @@ impl ReaderModel {
                 None,
                 measure,
             );
-            if let Some(layout) = self.pages.layouts.get(&self.place.spread.chapter)
-                && (layout.complete
-                    || layout.page_for_offset(offset) + 1 < layout.pages.len()
-                    || layout.pages.last().is_some_and(|p| p.end > offset))
-            {
-                let page = layout.page_for_offset(offset);
-                self.place.spread.page = page - page % per;
-                self.place.target = None;
-                // A new layout can leave the caret outside the pages that show. After a jump the
-                // caret stays: Say All reads on from there.
-                let spread = self.place.spread.page;
-                if self.place.relaid.is_some()
-                    && let Some((chapter, caret)) = self.place.a11y_caret
-                    && chapter == self.place.spread.chapter
-                    && !(spread..spread.saturating_add(per))
-                        .contains(&layout.page_for_offset(caret))
-                {
-                    self.place.a11y_caret =
-                        layout.pages.get(spread).map(|first| (chapter, first.start));
-                }
-                self.place.anchor = Some(offset);
-                // The start of the spread of the stored place counts as stored, so the reader
-                // stores no new place before a move.
-                let chapter = self
-                    .doc
-                    .book
-                    .chapters
-                    .get(self.place.spread.chapter as usize);
-                let stored = self
-                    .place
-                    .saved
-                    .as_ref()
-                    .is_some_and(|s| Some(&s.chapter) == chapter && s.offset == offset);
-                if stored {
-                    self.place.saved = self.spread_position();
-                }
-            }
+            self.reach_in_spread(per);
         }
         if self.place.target.is_none() {
             self.lay_out(
@@ -389,6 +353,59 @@ impl ReaderModel {
             self.place.spread.page -= self.place.spread.page % geometry.pages;
         }
         self.follow_spread_pages(per);
+    }
+
+    /// Until the next frame, the spread of a jump is the first page of its chapter. An action that
+    /// uses or stores the place of now calls this first. If `target` stays, no layout holds it.
+    pub(super) fn reach_target(&mut self) {
+        if !self.scrolls() {
+            self.reach_in_spread(self.pages.pages_per_spread());
+        } else if self.place.target.is_some() {
+            self.reach_in_column();
+            if let Some(geometry) = self.pages.geometry
+                && self.place.target.is_none()
+            {
+                self.fill_view(geometry.view_height);
+            }
+        }
+    }
+
+    fn reach_in_spread(&mut self, per: usize) {
+        let Some(offset) = self.place.target else {
+            return;
+        };
+        let chapter = self.place.spread.chapter;
+        let Some(layout) = self.pages.layouts.get(&chapter) else {
+            return;
+        };
+        if !layout.reaches(offset) {
+            return;
+        }
+        let page = layout.page_for_offset(offset);
+        let spread = page - page % per;
+        self.place.spread.page = spread;
+        self.place.target = None;
+        // A new layout can leave the caret outside the pages that show. After a jump the caret
+        // stays: Say All reads on from there.
+        if self.place.relaid.is_some()
+            && let Some((caret_chapter, caret)) = self.place.a11y_caret
+            && caret_chapter == chapter
+            && !(spread..spread.saturating_add(per)).contains(&layout.page_for_offset(caret))
+        {
+            self.place.a11y_caret = layout.pages.get(spread).map(|first| (chapter, first.start));
+        }
+        self.place.anchor = Some(offset);
+        // The start of the spread of the stored place counts as stored, so the reader stores no new
+        // place before a move.
+        let path = self.doc.book.chapters.get(chapter as usize);
+        let stored = self
+            .place
+            .saved
+            .as_ref()
+            .is_some_and(|s| Some(&s.chapter) == path && s.offset == offset);
+        if stored {
+            self.place.saved = self.spread_position();
+        }
     }
 
     /// The contents panel can make one page of a spread of two and keep the layout key.

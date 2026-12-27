@@ -616,24 +616,11 @@ impl ReaderModel {
         if let Some(offset) = self.place.target {
             let chapter = self.place.spread.chapter;
             self.lay_out(chapter, Need::Offset(offset), None, measure);
-            if let Some(layout) = self.pages.layouts.get(&chapter)
-                && (layout.complete
-                    || layout.page_for_offset(offset) + 1 < layout.pages.len()
-                    || layout.pages.last().is_some_and(|p| p.end > offset))
-                && let Some(place) = self.column().place_of(chapter, offset)
-            {
-                self.set_column_place(place);
-                self.place.anchor = Some(offset);
-                self.place.target = None;
-            }
+            self.reach_in_column();
         }
         if self.place.target.is_none() {
             self.fill_column(height, measure);
-            let filled = self.column().filled(self.column_place(), height);
-            if filled.chapter != self.place.spread.chapter {
-                self.place.anchor = None;
-            }
-            self.set_column_place(filled);
+            self.fill_view(height);
         }
         let strips = self
             .column()
@@ -642,6 +629,28 @@ impl ReaderModel {
             self.place.column_chapters = (first.chapter, last.chapter);
         }
         self.forget_far_chapters();
+    }
+
+    pub(super) fn reach_in_column(&mut self) {
+        let chapter = self.place.spread.chapter;
+        if let Some(offset) = self.place.target
+            && let Some(layout) = self.pages.layouts.get(&chapter)
+            && layout.reaches(offset)
+            && let Some(place) = self.column().place_of(chapter, offset)
+        {
+            self.set_column_place(place);
+            self.place.anchor = Some(offset);
+            self.place.target = None;
+        }
+    }
+
+    /// The end of the column stays at the end of the view.
+    pub(super) fn fill_view(&mut self, height: f32) {
+        let filled = self.column().filled(self.column_place(), height);
+        if filled.chapter != self.place.spread.chapter {
+            self.place.anchor = None;
+        }
+        self.set_column_place(filled);
     }
 
     /// A chapter gets shorter when a note goes: its last line then takes the top of the view.

@@ -587,6 +587,13 @@ impl ChapterLayout {
         self.complete || pages_have(&self.pages, need)
     }
 
+    /// More pages of the chapter do not move `offset` to a later page.
+    pub fn reaches(&self, offset: u32) -> bool {
+        self.complete
+            || self.page_for_offset(offset) + 1 < self.pages.len()
+            || self.pages.last().is_some_and(|p| p.end > offset)
+    }
+
     pub fn page_for_offset(&self, offset: u32) -> usize {
         let after = page_holding(self.pages.iter().map(|p| p.start), offset);
         let reached = self.pages.get(after).map_or(0, |p| p.start);
