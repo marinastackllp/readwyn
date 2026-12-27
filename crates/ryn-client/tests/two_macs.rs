@@ -5878,13 +5878,14 @@ fn keeps_its_notes_as_a_guest(
 ) {
     let id = highlighted(&b, library, book).id;
     noted(a, library, book, &id, (None, OLDER));
-    let reader = b.client.open_reader(library, book).unwrap();
+    // An open book on the other Mac would make its copy again, with the newer EPUB.
+    let reader = a.client.open_reader(library, book).unwrap();
     let place = ReadingPosition {
         chapter: reader.chapters[0].clone(),
         offset: 3,
     };
-    b.client.add_bookmark(library, book, &place).unwrap();
-    b.client.close_reader(library, book).unwrap();
+    a.client.add_bookmark(library, book, &place).unwrap();
+    a.client.close_reader(library, book).unwrap();
     b.client.libraries().unwrap();
     b.client.set_available_offline(library, book, true).unwrap();
     let kept = kept_dir(&b, library, book);
@@ -5915,6 +5916,7 @@ fn keeps_its_notes_as_a_guest(
     a.client.set_mac_level(&mac, Level::Reading).unwrap();
     b.client.check_connection().unwrap();
     wait_for_note(&kept, &id, NEWER);
+    assert_eq!(copy().files, before.files);
     assert_eq!(copy().bookmarks, before.bookmarks);
 }
 
