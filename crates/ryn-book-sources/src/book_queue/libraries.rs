@@ -52,10 +52,14 @@ pub enum LibraryFault {
     Refused,
 }
 
-/// The libraries of this computer and of the computer that the window shows. Each call can wait
-/// for the network.
+/// The libraries of this computer and of the computer that the window shows. Each call but
+/// [`QueueLibraries::in_reach`] can wait for the network.
 pub trait QueueLibraries: Send + Sync {
     fn place(&self, library: &LibraryId) -> ApiResult<LibraryPlace>;
+
+    /// Reads only what is in memory: the window asks for the queue again and again. `false`: the
+    /// connection to the computer of the library is gone, or the window shows another computer.
+    fn in_reach(&self, at: &LibraryPlace) -> bool;
 
     /// The library holds a file only once, so the queue can call it again after an add whose end it
     /// does not know: a library that has the file already is no fault.

@@ -611,6 +611,12 @@ impl Client {
         Some(shown.wired.clone())
     }
 
+    pub(crate) fn is_connected_to(&self, server_id: &str) -> bool {
+        let remote = self.remote.read();
+        let shown = remote.as_ref().is_some_and(|r| r.server_id == server_id);
+        shown && self.state.lock().state == LinkState::Connected
+    }
+
     fn place_now(&self) -> Place {
         let remote = self.remote.read();
         remote.as_ref().map_or_else(Place::default, |remote| Place {

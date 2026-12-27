@@ -417,6 +417,34 @@ fn the_queue_keeps_its_library_if_the_window_shows_another_computer() {
     assert_eq!(stopped.libraries[0].name, "Home library");
     here.has(&own, &books);
     there.has(&library, &[]);
+
+    // The window shows the other computer again.
+    here.client.connect_to(&there.address()).unwrap();
+    let end = here.wait_end();
+    assert_eq!((end.added(), end.failed().count()), (2, 0));
+    there.has(&library, &books);
+}
+
+#[test]
+fn the_queue_goes_on_when_the_other_computer_answers_again() {
+    let source = BookServer::new();
+    let books = books(&source, 1);
+    let there = Computer::new("There", &source);
+    let here = Computer::new("Here", &source);
+    let library = there.library("Home library");
+    let road = Road::to(there.address());
+    here.pair_with(&there, &road.address);
+    source.fail(&path_of(&books[0]), ServerFault::Hold(10));
+    here.download(&books, &library);
+    here.wait("held", |queue| queue.done == 10);
+    road.close();
+    source.mend();
+    here.wait_stop(BookQueueStop::LibraryOutOfReach);
+    road.open();
+    // The window reads its library every few seconds.
+    here.wait("in reach", |_| here.client.libraries().is_ok());
+    here.wait_end();
+    there.has(&library, &books);
 }
 
 #[test]

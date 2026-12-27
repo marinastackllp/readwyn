@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use ryn_api::fault::io_error;
 use ryn_api::{ApiError, ApiResult, FileHash, Timestamp};
 use ryn_host::config::Paths;
+use ryn_host::downloads::{file_len, part_of};
 
 use super::saved::{Change, Saved, SavedBook};
 
@@ -47,6 +48,18 @@ impl QueueFolder {
         let title = ryn_parse::cut::cut_text(&book.title, MAX_FILE_NAME_BYTES);
         let name = ryn_device::files::sanitize_component(&title);
         format!("{}/{name}.epub", book.epub.sha256.as_str())
+    }
+
+    /// The bytes of the book that are on this computer.
+    pub(crate) fn arrived(&self, book: &SavedBook) -> u64 {
+        let path = self.0.join(self.book(book));
+        let whole = file_len(&path);
+        let arrived = if whole > 0 {
+            whole
+        } else {
+            file_len(&part_of(&path))
+        };
+        arrived.min(book.epub.size)
     }
 
     pub(crate) fn remove_files(&self, file: &FileHash) {

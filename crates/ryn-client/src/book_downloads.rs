@@ -84,6 +84,7 @@ fn fault_of(error: &ApiError, other_computer: bool) -> Option<LibraryFault> {
 
 impl QueueLibraries for Client {
     fn place(&self, library: &LibraryId) -> ApiResult<LibraryPlace> {
+        self.restored()?;
         let wired = self.remote_wired();
         let computer = match &wired {
             None => None,
@@ -94,7 +95,8 @@ impl QueueLibraries for Client {
                 Some(LibraryComputer { id, name })
             }
         };
-        let libraries = self.libraries()?;
+        // The window can switch to another computer between two reads.
+        let libraries = self.lib_at(wired, |b: &dyn Backend| b.libraries())?;
         let info = libraries.into_iter().find(|info| info.id == *library);
         let info = info.ok_or_else(|| {
             // Not UI text: an error for developers: the window has the ID from `libraries`.
@@ -105,6 +107,11 @@ impl QueueLibraries for Client {
             name: info.name,
             computer,
         })
+    }
+
+    fn in_reach(&self, at: &LibraryPlace) -> bool {
+        let computer = at.computer.as_ref();
+        computer.is_none_or(|computer| self.is_connected_to(&computer.id))
     }
 
     fn add_new_book(&self, at: &LibraryPlace, file: &Path) -> Result<(), LibraryFault> {

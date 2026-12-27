@@ -94,6 +94,14 @@ impl SavedBook {
             library: self.library.clone(),
         }
     }
+
+    /// Another title is no other book.
+    pub(crate) fn is_same_download(&self, other: &SavedBook) -> bool {
+        self.epub == other.epub
+            && self.library == other.library
+            && self.entry == other.entry
+            && self.source == other.source
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -369,9 +377,8 @@ impl Saved {
         }
     }
 
-    /// `present` is the state of the book that the worker holds.
+    /// `present` is the state of the first unfinished book.
     pub(crate) fn shown(&self, present: Option<(Serial, QueuedBookState)>) -> BookQueue {
-        let present = present.filter(|_| self.state == BookQueueState::Running);
         let mut total = self.arrived;
         let mut used: HashSet<&LibraryId> = HashSet::new();
         let books = self.books.iter().map(|(serial, book)| {

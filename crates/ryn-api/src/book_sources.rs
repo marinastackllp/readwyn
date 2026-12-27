@@ -144,8 +144,8 @@ impl BookQueue {
         })
     }
 
-    /// The book that downloads or goes to its library, else the next one. A stop by a fault is
-    /// about the library of this book.
+    /// The book that downloads or goes to its library, else the next one. In a stopped queue, it
+    /// keeps its bytes. A stop by a fault is about the library of this book.
     pub fn present(&self) -> Option<&QueuedBook> {
         let of = |wanted: fn(&QueuedBookState) -> bool| {
             self.books.iter().find(move |book| wanted(&book.state))
@@ -203,6 +203,8 @@ pub enum BookQueueStop {
     DiskError,
     /// The source does not answer, or the connection to it was lost.
     NoNetwork,
+    /// The window shows another computer, or the computer of the library does not answer. The queue
+    /// goes on by itself when that computer is in reach again.
     LibraryOutOfReach,
     /// The computer of the library is almost out of space.
     LibraryDiskFull,

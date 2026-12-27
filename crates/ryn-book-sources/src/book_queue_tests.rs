@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 use ryn_api::{BookQueueLibrary, QueuedBookKey};
 use ryn_fixtures::book_server::{Asked, BookServer, ServerFault};
@@ -14,10 +15,12 @@ type Hook = Box<dyn FnOnce() + Send>;
 struct Shelves {
     books: Mutex<Vec<(LibraryId, String, Vec<u8>)>>,
     faults: Mutex<VecDeque<(LibraryId, LibraryFault)>>,
+    before_add: Mutex<Option<Hook>>,
     /// Runs after the library has the book, and before the queue knows it.
     after_add: Mutex<Option<Hook>>,
     /// In place of the usual name of each library.
     name: Mutex<Option<String>>,
+    away: AtomicBool,
 }
 
 impl Shelves {
@@ -42,7 +45,17 @@ impl QueueLibraries for Shelves {
         })
     }
 
+    fn in_reach(&self, _at: &LibraryPlace) -> bool {
+        !self.away.load(Ordering::SeqCst)
+    }
+
     fn add_new_book(&self, at: &LibraryPlace, file: &Path) -> Result<(), LibraryFault> {
+        if let Some(hook) = self.before_add.lock().take() {
+            hook();
+        }
+        if !self.in_reach(at) {
+            return Err(LibraryFault::OutOfReach);
+        }
         let mut faults = self.faults.lock();
         if let Some(found) = faults.iter().position(|(library, _)| *library == at.id) {
             return Err(faults.remove(found).unwrap().1);
@@ -60,6 +73,17 @@ impl QueueLibraries for Shelves {
         }
         Ok(())
     }
+}
+
+/// The add tells the first channel that it is there, and waits for the second one.
+fn held_at(at: &Mutex<Option<Hook>>) -> (Receiver<()>, Sender<()>) {
+    let (is_there, there) = channel();
+    let (goes_on, waits) = channel();
+    *at.lock() = Some(Box::new(move || {
+        is_there.send(()).unwrap();
+        let _ = waits.recv();
+    }));
+    (there, goes_on)
 }
 
 /// One start of the app.
@@ -202,6 +226,13 @@ impl App {
         });
     }
 
+    fn wait_no_worker(&self) {
+        self.wait("without a worker", |_| {
+            let live = self.sources.fields.queue.0.live.lock();
+            live.as_ref().is_none_or(|live| !live.works)
+        });
+    }
+
     fn has_no_files(&self) {
         let left: Vec<_> = std::fs::read_dir(self.folder())
             .unwrap()
@@ -292,16 +323,7 @@ fn a_full_disk_stops_the_queue_and_continue_brings_the_book() {
     app.wait_held(0);
     app.control(BookQueueControl::Stop);
     server.mend();
-    app.wait("idle", |_| {
-        app.sources
-            .fields
-            .queue
-            .0
-            .live
-            .lock()
-            .as_ref()
-            .is_some_and(|live| !live.works)
-    });
+    app.wait_no_worker();
     let _ = std::fs::remove_file(&part);
     std::os::unix::fs::symlink("/dev/full", &part).unwrap();
     app.control(BookQueueControl::Continue);
@@ -483,15 +505,18 @@ fn a_stop_of_the_user_holds_at_the_next_start_and_continue_goes_on() {
     app.control(BookQueueControl::Stop);
     let stopped = app.queue();
     assert_eq!(stopped.state, BookQueueState::Stopped(BookQueueStop::User));
-    assert_eq!(state_of(&stopped, 1), Some(QueuedBookState::Waiting));
+    let part = QueuedBookState::Downloading {
+        done: 65_536,
+        total: 200_000,
+    };
+    assert_eq!(state_of(&stopped, 1), Some(part));
+    assert_eq!(state_of(&stopped, 2), Some(QueuedBookState::Waiting));
+    assert_eq!((stopped.done, stopped.total), (65_536, 400_000));
 
     let server = server(&[1, 2]);
     let next = app.next_start(&server);
-    assert_eq!(
-        next.queue().state,
-        BookQueueState::Stopped(BookQueueStop::User)
-    );
-    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(next.queue(), stopped);
+    next.wait_no_worker();
     assert_eq!(server.asked(), []);
     next.control(BookQueueControl::Continue);
     next.wait_end();
@@ -559,6 +584,7 @@ fn a_library_out_of_reach_stops_the_queue_and_keeps_the_book() {
         app.download(&[1, 2]);
         let stopped = app.wait_stop(reason);
         assert_eq!((stopped.books.len(), failed(&stopped)), (2, vec![]));
+        assert_eq!(stopped.done, 200_000, "the book is here");
         app.control(BookQueueControl::Continue);
         app.wait_end();
         app.has_books(&home(), &[1, 2]);
@@ -659,9 +685,7 @@ fn cancel_empties_the_queue_and_deletes_the_part() {
     app.control(BookQueueControl::DismissAll);
     assert_eq!(app.queue(), BookQueue::default());
     server.mend();
-    app.wait("without a worker", |_| {
-        app.sources.fields.queue.0.live.lock().is_none()
-    });
+    app.wait_no_worker();
     app.has_no_files();
     app.has_books(&home(), &[]);
     assert_eq!(server.asked().len(), 1);
@@ -669,6 +693,50 @@ fn cancel_empties_the_queue_and_deletes_the_part() {
     app.download(&[2]);
     app.wait_end();
     app.has_books(&home(), &[2]);
+}
+
+#[test]
+fn cancel_of_a_stopped_queue_deletes_the_part() {
+    let server = server(&[1]);
+    server.fail(&path_of(1), ServerFault::Cut(70_000));
+    let app = App::new(&server);
+    app.download(&[1]);
+    app.wait_stop(BookQueueStop::NoNetwork);
+    app.wait_no_worker();
+    assert!(app.part(1).exists());
+    app.control(BookQueueControl::DismissAll);
+    app.has_no_files();
+}
+
+#[test]
+fn a_book_that_goes_to_its_library_now_does_not_leave_the_queue() {
+    let server = server(&[1]);
+    let app = App::new(&server);
+    let (begun, goes_on) = held_at(&app.shelves.before_add);
+    app.download(&[1]);
+    begun.recv().unwrap();
+    app.control(BookQueueControl::Dismiss(key(1)));
+    assert_eq!(state_of(&app.queue(), 1), Some(QueuedBookState::Adding));
+    goes_on.send(()).unwrap();
+    assert_eq!(app.wait_end().added(), 1);
+    app.has_books(&home(), &[1]);
+}
+
+#[test]
+fn a_stop_of_the_user_stays_one_if_the_add_fails_after_it() {
+    let server = server(&[1]);
+    let app = App::new(&server);
+    let (begun, goes_on) = held_at(&app.shelves.before_add);
+    app.shelves.fail(&home(), LibraryFault::OutOfReach);
+    app.download(&[1]);
+    begun.recv().unwrap();
+    app.control(BookQueueControl::Stop);
+    goes_on.send(()).unwrap();
+    app.wait_no_worker();
+    assert_eq!(
+        app.queue().state,
+        BookQueueState::Stopped(BookQueueStop::User)
+    );
 }
 
 #[test]
@@ -758,7 +826,7 @@ fn a_process_without_the_window_never_runs_the_queue() {
             .start_downloads(SOURCE, &[book(1)], &home())
             .is_err()
     );
-    std::thread::sleep(Duration::from_millis(50));
+    assert!(command.fields.queue.0.live.lock().is_none());
     assert_eq!(server.asked().len(), asked);
 }
 
@@ -841,6 +909,23 @@ fn a_long_queue_writes_little_and_asks_for_one_book_at_a_time() {
     assert!(after < asked + u64::from(MANY) * 30, "{asked} then {after}");
 }
 
+/// They would make the speed too high.
+#[test]
+fn the_bytes_of_an_earlier_run_do_not_count_for_the_speed() {
+    let server = server(&[1]);
+    server.fail(&path_of(1), ServerFault::Cut(70_000));
+    let app = App::new(&server);
+    app.download(&[1]);
+    app.wait_stop(BookQueueStop::NoNetwork);
+    app.wait_no_worker();
+    server.fail(&path_of(1), ServerFault::Hold(10));
+    app.control(BookQueueControl::Continue);
+    app.wait_held(70_010);
+    let live = app.sources.fields.queue.0.live.lock();
+    let speed = live.as_ref().and_then(|live| live.speed.as_ref());
+    assert_eq!(speed.unwrap().from, 70_000);
+}
+
 #[test]
 fn the_time_left_comes_from_the_speed_of_this_run() {
     let ago = |seconds| Speed {
@@ -878,6 +963,79 @@ fn the_next_start_keeps_the_queue_of_a_library_with_any_name() {
         assert!(end.libraries[0].name.starts_with(shown), "{end:?}");
         next.has_books(&home(), &[1]);
     }
+}
+
+#[test]
+fn a_corrected_book_replaces_the_one_that_downloads_now() {
+    let server = server(&[1, 5]);
+    server.fail(&path_of(1), ServerFault::Hold(65_536));
+    let app = App::new(&server);
+    app.download(&[1]);
+    app.wait_held(65_536);
+    let corrected = BookEntry {
+        epub: book(5).epub,
+        ..book(1)
+    };
+    let sources = app.sources.sources();
+    sources
+        .start_downloads(SOURCE, &[corrected], &home())
+        .unwrap();
+    server.mend();
+    let end = app.wait_end();
+    assert_eq!((end.added(), end.done, end.total), (1, 200_000, 200_000));
+    app.has_books(&home(), &[5]);
+    assert!(!app.part(1).parent().unwrap().exists());
+}
+
+/// The user cancels while a book goes to its library, and asks for another one: it gets the same
+/// number in the queue.
+#[test]
+fn a_book_after_a_cancel_is_not_the_one_that_goes_to_its_library() {
+    let server = server(&[1, 2]);
+    let app = App::new(&server);
+    let (added, goes_on) = held_at(&app.shelves.after_add);
+    app.download(&[1]);
+    added.recv().unwrap();
+    app.control(BookQueueControl::DismissAll);
+    app.download(&[2]);
+    assert_eq!(state_of(&app.queue(), 2), Some(QueuedBookState::Waiting));
+    app.control(BookQueueControl::Dismiss(key(2)));
+    assert_eq!(app.queue(), BookQueue::default());
+    goes_on.send(()).unwrap();
+    app.wait_no_worker();
+    app.has_books(&home(), &[1]);
+    app.has_no_files();
+}
+
+#[test]
+fn the_queue_goes_on_when_its_library_is_in_reach_again() {
+    let server = server(&[1, 2]);
+    let app = App::new(&server);
+    app.shelves.away.store(true, Ordering::SeqCst);
+    app.download(&[1, 2]);
+    app.wait_stop(BookQueueStop::LibraryOutOfReach);
+    app.shelves.away.store(false, Ordering::SeqCst);
+    app.wait_end();
+    app.has_books(&home(), &[1, 2]);
+    assert_eq!(server.asked().len(), 2);
+}
+
+/// Each try could fail at once: only a library that was away and came back starts one.
+#[test]
+fn a_library_that_stays_in_reach_and_fails_gets_no_try_after_try() {
+    let server = server(&[1]);
+    let app = App::new(&server);
+    app.shelves.fail(&home(), LibraryFault::OutOfReach);
+    app.download(&[1]);
+    app.wait_stop(BookQueueStop::LibraryOutOfReach);
+    for _ in 0..10 {
+        let state = app.queue().state;
+        assert_eq!(
+            state,
+            BookQueueState::Stopped(BookQueueStop::LibraryOutOfReach)
+        );
+    }
+    app.has_books(&home(), &[]);
 }
 
 /// The window asks for the queue again and again.

@@ -55,11 +55,14 @@ struct Live {
     works: bool,
     present: Option<Present>,
     speed: Option<Speed>,
+    /// The queue waits for a library that was out of reach at the last look.
+    away: bool,
 }
 
+/// What the worker holds.
 struct Present {
     serial: Serial,
-    file: FileHash,
+    book: SavedBook,
     job: Job,
     adding: bool,
 }
@@ -85,21 +88,43 @@ enum Outcome {
     Library(LibraryFault),
 }
 
+impl Present {
+    fn state(&self) -> QueuedBookState {
+        if self.adding {
+            return QueuedBookState::Adding;
+        }
+        let done = match &*self.job.state.lock() {
+            DictionaryState::Downloading { done, .. } | DictionaryState::Finishing { done, .. } => {
+                *done
+            }
+            _ => 0,
+        };
+        let total = self.book.epub.size;
+        QueuedBookState::Downloading { done, total }
+    }
+}
+
 impl Live {
+    /// `None` also if the user took the book out, or asked for a corrected file: its number can be
+    /// the one of another book now.
+    fn held(&self) -> Option<&Present> {
+        self.present.as_ref().filter(|present| {
+            let book = self.saved.book(present.serial);
+            book.is_some_and(|book| book.is_same_download(&present.book))
+        })
+    }
+
+    /// In a stopped queue, the present book keeps its bytes.
     fn shown(&self) -> BookQueue {
-        let present = self.present.as_ref().map(|present| {
-            let size = self.saved.book(present.serial).map_or(0, |b| b.epub.size);
-            let done = match &*present.job.state.lock() {
-                DictionaryState::Downloading { done, .. }
-                | DictionaryState::Finishing { done, .. } => *done,
-                _ => 0,
+        let held = self.held().map(|held| (held.serial, held.state()));
+        let present = held.or_else(|| {
+            let stopped = matches!(self.saved.state(), BookQueueState::Stopped(_));
+            let (serial, book) = self.saved.next().filter(|_| stopped)?;
+            let state = QueuedBookState::Downloading {
+                done: self.folder.arrived(book),
+                total: book.epub.size,
             };
-            let state = if present.adding {
-                QueuedBookState::Adding
-            } else {
-                QueuedBookState::Downloading { done, total: size }
-            };
-            (present.serial, state)
+            Some((serial, state))
         });
         let mut queue = self.saved.shown(present);
         if queue.state == BookQueueState::Running {
@@ -144,9 +169,20 @@ impl Live {
         }
     }
 
+    /// The queue goes on by itself only after its library was away: a library that is in reach and
+    /// fails would get one try after another.
+    fn is_back(&mut self, app: &dyn QueueLibraries) -> bool {
+        let waits = BookQueueState::Stopped(BookQueueStop::LibraryOutOfReach);
+        let next = self.saved.next().filter(|_| self.saved.state() == waits);
+        let place = next.and_then(|(_, book)| self.saved.place(&book.library));
+        let in_reach = place.map(|at| app.in_reach(at));
+        let was_away = std::mem::replace(&mut self.away, in_reach == Some(false));
+        was_away && in_reach == Some(true)
+    }
+
     /// The files that a book of the queue needs, and the one that the worker writes now.
     fn sweep(&self) {
-        let present = self.present.iter().map(|present| &present.file);
+        let present = self.present.iter().map(|present| &present.book.epub.sha256);
         let kept: HashSet<&FileHash> = self
             .saved
             .files()
@@ -157,20 +193,17 @@ impl Live {
     }
 
     fn remove_unneeded(&self, file: &FileHash) {
-        let held = self.present.as_ref().is_some_and(|p| p.file == *file);
+        let present = self.present.as_ref();
+        let held = present.is_some_and(|p| p.book.epub.sha256 == *file);
         if !held && !self.saved.files().any(|needed| needed.sha256 == *file) {
             self.folder.remove_files(file);
         }
     }
 
     fn end(&mut self, work: &Work, outcome: Outcome) {
+        let held = self.held().is_some();
         self.present = None;
-        // The user can have taken the book out, or asked for a corrected file.
-        let holds = self
-            .saved
-            .book(work.serial)
-            .is_some_and(|book| book.epub == work.book.epub && book.key() == work.book.key());
-        if holds {
+        if held {
             match outcome {
                 Outcome::Added => self.log_change(Change::Added(work.serial)),
                 Outcome::Interrupted => {}
@@ -275,6 +308,7 @@ impl dyn BookSourcesHost + '_ {
                     works: false,
                     present: None,
                     speed: None,
+                    away: false,
                 };
                 opened.sweep();
                 if new || opened.saved.state() != BookQueueState::Idle {
@@ -330,6 +364,10 @@ impl dyn BookSourcesHost + '_ {
             return Err(ApiError::invalid("too many libraries in one queue"));
         }
         let asked = live.change_if_written(asked);
+        if live.held().is_none() {
+            // A corrected file replaced the one that downloads now.
+            live.interrupt();
+        }
         if asked.is_err() && !live.works && live.saved.state() == BookQueueState::Idle {
             *held = None;
         }
@@ -338,10 +376,15 @@ impl dyn BookSourcesHost + '_ {
     }
 
     pub fn queue(&self) -> ApiResult<BookQueue> {
-        if self.shared().libraries().is_none() {
+        let Some(app) = self.shared().libraries() else {
             return Ok(BookQueue::default());
-        }
+        };
         let (mut live, _) = self.live(false)?;
+        if let Some(live) = live.as_mut()
+            && live.is_back(&*app)
+        {
+            live.log_change(Change::Continued);
+        }
         // At the start of the app, the last process can still have had the queue.
         self.work(&mut live)?;
         Ok(live.as_ref().map(Live::shown).unwrap_or_default())
@@ -430,7 +473,7 @@ impl dyn BookSourcesHost + '_ {
 
 impl Live {
     fn take_out(&mut self, serial: Serial) -> ApiResult<()> {
-        let present = self.present.as_ref().filter(|p| p.serial == serial);
+        let present = self.held().filter(|p| p.serial == serial);
         // Its library has it in a moment.
         if present.is_some_and(|present| present.adding) {
             return Ok(());
@@ -500,7 +543,7 @@ impl Worker {
         };
         live.present = Some(Present {
             serial: work.serial,
-            file: work.book.epub.sha256.clone(),
+            book: work.book.clone(),
             job: work.job.clone(),
             adding: false,
         });
@@ -545,7 +588,7 @@ impl Worker {
         let part = downloads::part_of(&self.folder.path().join(&file.name));
         let mut went_on = downloads::file_len(&part) > 0;
         loop {
-            self.start_speed(downloads::file_len(&part));
+            self.start_speed(self.folder.arrived(&work.book));
             let end = downloads::transfer_or_cause(
                 http.as_ref(),
                 std::slice::from_ref(&file),
