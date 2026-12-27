@@ -964,6 +964,11 @@ pub struct Window {
     pub(crate) activation_observers: SubscriberSet<(), AnyObserver>,
     pub(crate) focus: Option<FocusId>,
     focus_enabled: bool,
+    /// Readwyn: an act of the user runs now (`Window::in_user_act`).
+    user_acts: bool,
+    /// Readwyn: how often the user moved the focus, and the handle of the last time
+    /// (`Window::focus_by_user`).
+    user_focus: (u64, Option<FocusId>),
     /// Readwyn: the eased wheel scrolls in progress, by scroll container.
     wheel_scrolls: FxHashMap<usize, wheel_scroll::WheelScroll>,
     /// Readwyn: whether a frame callback steps the wheel scrolls.
@@ -1482,6 +1487,8 @@ impl Window {
             activation_observers: SubscriberSet::new(),
             focus: None,
             focus_enabled: true,
+            user_acts: false,
+            user_focus: (0, None),
             wheel_scrolls: FxHashMap::default(),
             wheel_scroll_scheduled: false,
             pending_input: None,
@@ -1639,13 +1646,38 @@ impl Window {
 
     /// Move focus to the element associated with the given [`FocusHandle`].
     pub fn focus(&mut self, handle: &FocusHandle) {
-        if !self.focus_enabled || self.focus == Some(handle.id) {
+        if !self.focus_enabled {
+            return;
+        }
+        // Readwyn: a press in the element that has the focus is also an act of the user.
+        if self.user_acts {
+            self.user_focus = (self.user_focus.0 + 1, Some(handle.id));
+        } else if self.focus != Some(handle.id) {
+            self.user_focus.1 = None;
+        }
+        if self.focus == Some(handle.id) {
             return;
         }
 
         self.focus = Some(handle.id);
         self.clear_pending_keystrokes();
         self.refresh();
+    }
+
+    /// Readwyn: a number for the act of the user that gave the element its focus: a click,
+    /// a key, an action, or an act of a screen reader. Each such act has a new number.
+    /// `None` if the app moved the focus itself: in a frame, after a timer, or at a reply.
+    pub fn focus_by_user(&self) -> Option<u64> {
+        let (acts, handle) = self.user_focus;
+        (handle.is_some() && handle == self.focus).then_some(acts)
+    }
+
+    /// Readwyn: runs `act` as an act of the user, for `Window::focus_by_user`.
+    fn in_user_act<R>(&mut self, act: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = mem::replace(&mut self.user_acts, true);
+        let result = act(self);
+        self.user_acts = outer;
+        result
     }
 
     /// Remove focus from all elements within this context's window.
@@ -1772,7 +1804,9 @@ impl Window {
             window
                 .update(cx, |_, window, cx| {
                     let node_id = window.focus_node_id_in_rendered_frame(focus_id);
-                    window.dispatch_action_on_node(node_id, action.as_ref(), cx);
+                    window.in_user_act(|window| {
+                        window.dispatch_action_on_node(node_id, action.as_ref(), cx)
+                    });
                 })
                 .log_err();
         })
@@ -2219,6 +2253,8 @@ impl Window {
     /// the contents of the new [`Scene`], use [`Self::present`].
     #[profiling::function]
     pub fn draw(&mut self, cx: &mut App) -> ArenaClearNeeded {
+        // Readwyn: a key first draws a frame that waits, and that frame is no act of the user.
+        let user_acts = mem::take(&mut self.user_acts);
         self.invalidate_entities();
         cx.entities.clear_accessed();
         debug_assert!(self.rendered_entity_stack.is_empty());
@@ -2328,6 +2364,7 @@ impl Window {
         self.refreshing = false;
         self.invalidator.set_phase(DrawPhase::None);
         self.needs_present.set(true);
+        self.user_acts = user_acts;
 
         ArenaClearNeeded
     }
@@ -4133,9 +4170,9 @@ impl Window {
         };
 
         if let Some(any_mouse_event) = event.mouse_event() {
-            self.dispatch_mouse_event(any_mouse_event, cx);
+            self.in_user_act(|window| window.dispatch_mouse_event(any_mouse_event, cx));
         } else if let Some(any_key_event) = event.keyboard_event() {
-            self.dispatch_key_event(any_key_event, cx);
+            self.in_user_act(|window| window.dispatch_key_event(any_key_event, cx));
         }
 
         DispatchEventResult {
@@ -4291,7 +4328,7 @@ impl Window {
                         .flush_dispatch(currently_pending.keystrokes, &dispatch_path);
 
                     window.pending_input_changed(cx);
-                    window.replay_pending_input(to_replay, cx)
+                    window.in_user_act(|window| window.replay_pending_input(to_replay, cx))
                 })
                 .log_err();
             }));

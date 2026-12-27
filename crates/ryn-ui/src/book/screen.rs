@@ -1100,6 +1100,7 @@ impl LibraryWindow {
                         )
                         .cursor_pointer()
                         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            crate::input::count_field_act(window, cx);
                             this.set_book_tab(BookTab::Details, window, cx);
                             this.focus_progress_later(window, cx);
                         })),

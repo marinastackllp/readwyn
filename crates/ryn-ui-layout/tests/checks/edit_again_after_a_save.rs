@@ -90,9 +90,11 @@ impl PartialBackend for TheLibrary {
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
         Ok(vec![library("home", "Home library")])
     }
-    fn list_books(&self, _: &LibraryId, _: &BookQuery) -> ApiResult<Vec<BookRow>> {
+    fn list_books(&self, _: &LibraryId, query: &BookQuery) -> ApiResult<Vec<BookRow>> {
         let books = self.books.lock().unwrap();
-        Ok(books.iter().map(|book| book.row.clone()).collect())
+        let text = query.filter.text.as_deref().unwrap_or_default();
+        let found = books.iter().filter(|book| book.row.title.contains(text));
+        Ok(found.map(|book| book.row.clone()).collect())
     }
     fn facets(&self, _: &LibraryId) -> ApiResult<Facets> {
         Ok(Facets::default())

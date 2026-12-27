@@ -977,7 +977,7 @@ impl LibraryWindow {
             .child(self.render_screen_status())
             .child(top.drop_listeners)
             .children(edges)
-            .child(self.watch_the_mouse_button(cx))
+            .child(self.watch_the_mouse_buttons(cx))
             .into_any_element()
     }
 

@@ -16,8 +16,6 @@ pub(crate) const MESSAGE_SHOWN_FOR: Duration = Duration::from_secs(5);
 
 impl LibraryWindow {
     pub fn focus_search(&self, window: &mut Window, cx: &App) {
-        let asked = &self.desk.searches_asked;
-        asked.set(asked.get() + 1);
         window.focus(&self.inputs.search.focus_handle(cx));
     }
 

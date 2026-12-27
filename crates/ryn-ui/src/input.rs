@@ -1,5 +1,6 @@
 //! Adapted from the `input` example of GPUI (Apache-2.0, Zed Industries).
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use gpui::{
@@ -272,28 +273,31 @@ struct DrawnFocus(Option<WeakEntity<TextInput>>);
 
 impl Global for DrawnFocus {}
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct FocusedField {
-    focus: FocusHandle,
-    text: SharedString,
-    menu: bool,
+pub(crate) fn is_in_a_field(window: &Window, cx: &App) -> bool {
+    let drawn = cx.try_global::<DrawnFocus>().and_then(|d| d.0.as_ref());
+    drawn.and_then(WeakEntity::upgrade).is_some_and(|input| {
+        let input = input.read(cx);
+        input.focus_handle.is_focused(window) && !input.read_only
+    })
 }
 
-impl From<&TextInput> for FocusedField {
-    fn from(input: &TextInput) -> Self {
-        FocusedField {
-            focus: input.focus_handle.clone(),
-            text: input.content.clone(),
-            menu: input.menu.is_some(),
-        }
-    }
+#[derive(Default)]
+struct FieldActs(HashMap<gpui::WindowId, u64>);
+
+impl Global for FieldActs {}
+
+/// How often the user, and not the app, changed the text of a field of the window or asked for a
+/// field.
+pub(crate) fn field_acts(window: &Window, cx: &App) -> u64 {
+    let acts = cx.try_global::<FieldActs>();
+    let of_window = acts.and_then(|acts| acts.0.get(&window.window_handle().window_id()));
+    of_window.map_or(0, |count| *count)
 }
 
-/// The field with the focus, if the user can type in it.
-pub(crate) fn focused_field(window: &Window, cx: &App) -> Option<FocusedField> {
-    let input = cx.try_global::<DrawnFocus>()?.0.as_ref()?.upgrade()?;
-    let input = input.read(cx);
-    (input.focus_handle.is_focused(window) && !input.read_only).then(|| input.into())
+/// Call it at a click that asks for a field if the app moves the focus to the field only later.
+pub(crate) fn count_field_act(window: &Window, cx: &mut App) {
+    let id = window.window_handle().window_id();
+    *cx.default_global::<FieldActs>().0.entry(id).or_default() += 1;
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
@@ -503,7 +507,9 @@ impl TextInput {
         cx.notify();
     }
 
-    fn changed(&mut self, cx: &mut Context<Self>) {
+    /// Each change of the text by the user comes here, and no change by the app.
+    fn changed(&mut self, window: &Window, cx: &mut Context<Self>) {
+        count_field_act(window, cx);
         self.caret_ends_row = false;
         cx.emit(InputEvent::Changed(self.content.to_string()));
         cx.notify();
@@ -1232,7 +1238,7 @@ impl EntityInputHandler for TextInput {
         &mut self,
         range_utf16: Option<Range<usize>>,
         new_text: &str,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let own_step = std::mem::take(&mut self.own_step);
@@ -1263,7 +1269,7 @@ impl EntityInputHandler for TextInput {
         self.selection_reversed = false;
         self.marked_range.take();
         self.goal_x = None;
-        self.changed(cx);
+        self.changed(window, cx);
     }
 
     fn replace_and_mark_text_in_range(
@@ -1271,7 +1277,7 @@ impl EntityInputHandler for TextInput {
         range_utf16: Option<Range<usize>>,
         new_text: &str,
         new_selected_range_utf16: Option<Range<usize>>,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.read_only {
@@ -1299,7 +1305,7 @@ impl EntityInputHandler for TextInput {
         self.marked_range = marked_range;
         self.selected_range = selected_range;
         self.selection_reversed = false;
-        self.changed(cx);
+        self.changed(window, cx);
     }
 
     fn bounds_for_range(

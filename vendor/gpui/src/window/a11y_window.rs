@@ -139,9 +139,9 @@ impl Window {
         self.next_frame.a11y.caret_at(key, character);
     }
 
-    /// Does what an assistive technology asks, as if its adapter asked it. For tests.
+    /// Does what an assistive technology asks, as if its adapter asked it. Public for tests.
     pub fn a11y_perform(&mut self, request: ActionRequest, cx: &mut App) {
-        self.a11y_act(request, cx);
+        self.in_user_act(|window| window.a11y_act(request, cx));
     }
 
     /// Readwyn: the paint of a `Deferred` element reached its place: the deferred draw
@@ -251,7 +251,7 @@ impl Window {
             self.refresh();
         }
         for request in self.a11y_shared.take_requests() {
-            self.a11y_act(request, cx);
+            self.a11y_perform(request, cx);
         }
     }
 

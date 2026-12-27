@@ -105,25 +105,25 @@ impl TextInput {
         self.marked_range.is_none() && range.is_empty() && new_text.is_empty()
     }
 
-    pub(super) fn undo(&mut self, _: &Undo, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn undo(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(before) = self.history.undo(self.snapshot()) {
-            self.restore(before, cx);
+            self.restore(before, window, cx);
         }
     }
 
-    pub(super) fn redo(&mut self, _: &Redo, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn redo(&mut self, _: &Redo, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(after) = self.history.redo(self.snapshot()) {
-            self.restore(after, cx);
+            self.restore(after, window, cx);
         }
     }
 
-    fn restore(&mut self, step: Snapshot, cx: &mut Context<Self>) {
+    fn restore(&mut self, step: Snapshot, window: &Window, cx: &mut Context<Self>) {
         self.selected_range = kept_range(&step.text, step.selection);
         self.content = step.text.into();
         self.selection_reversed = false;
         self.marked_range = None;
         self.goal_x = None;
-        self.changed(cx);
+        self.changed(window, cx);
     }
 }
 

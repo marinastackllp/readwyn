@@ -18,13 +18,13 @@ use ryn_view::edit::writes::{DetailWrites, Writing};
 use ryn_view::health::EditFrom;
 use ryn_view::state::{BookTab, Screen};
 
-fn end_of_the_write(library: &TheLibrary, vcx: &mut VisualTestContext, writing: Writing) {
+pub fn end_of_the_write(library: &TheLibrary, vcx: &mut VisualTestContext, writing: Writing) {
     library.write(BookId(1), |detail| detail.tags.push("tea".into()));
     drop(writing);
     settle(vcx);
 }
 
-fn sheet_is_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool {
+pub fn sheet_is_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool {
     view.read_with(vcx, |v, _| v.edit_open())
 }
 
@@ -94,24 +94,24 @@ fn click_on_a_bare_place(vcx: &mut VisualTestContext) {
     vcx.simulate_click(bare_place(), Modifiers::none());
 }
 
-fn mouse_down(vcx: &mut VisualTestContext, at: Point<Pixels>) {
+pub fn mouse_down(vcx: &mut VisualTestContext, at: Point<Pixels>) {
     vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     settle(vcx);
 }
 
 /// Without `settle`, which draws a frame that the app did not ask for.
-fn mouse_up(vcx: &mut VisualTestContext, at: Point<Pixels>) {
+pub fn mouse_up(vcx: &mut VisualTestContext, at: Point<Pixels>) {
     vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
 }
 
-fn place_of(vcx: &mut VisualTestContext, role: Role, name: &str) -> Point<Pixels> {
+pub fn place_of(vcx: &mut VisualTestContext, role: Role, name: &str) -> Point<Pixels> {
     let nodes = tree(vcx);
     let (id, _) = find_with_id(&nodes, role, name).expect(name);
     let (x, y) = placed(&nodes, id).expect(name);
     gpui::point(gpui::px(x as f32 + 5.), gpui::px(y as f32 + 5.))
 }
 
-fn key_down(vcx: &mut VisualTestContext, key: &str, is_held: bool) {
+pub fn key_down(vcx: &mut VisualTestContext, key: &str, is_held: bool) {
     let keystroke = Keystroke::parse(key).unwrap();
     vcx.update(|window, cx| {
         let down = KeyDownEvent { keystroke, is_held };
@@ -129,7 +129,7 @@ struct Way {
     opens_at_once: bool,
 }
 
-fn over_the_library(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn over_the_library(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| v.go(Screen::Library, cx));
     assert!(tab_to(vcx, "Middlemarch", 60), "{:?}", focused(vcx));
 }
@@ -539,7 +539,7 @@ fn a_found_cover_waits_for_the_release_of_the_mouse_and_is_not_lost() {
 
 const ITEMS: [&str; 2] = ["Edit details", "Fetch details"];
 
-fn open_menu_of_a_library_book(
+pub fn open_menu_of_a_library_book(
     cx: &mut TestAppContext,
 ) -> (
     Arc<TheLibrary>,
@@ -557,7 +557,7 @@ fn is_on_the_item(vcx: &mut VisualTestContext, item: &str) -> bool {
     focused(vcx).is_some_and(|(role, name)| role == Role::MenuItem && name.starts_with(item))
 }
 
-fn choose_with_the_keys(vcx: &mut VisualTestContext, item: &str) {
+pub fn choose_with_the_keys(vcx: &mut VisualTestContext, item: &str) {
     for _ in 0..30 {
         if is_on_the_item(vcx, item) {
             press(vcx, "enter");
@@ -760,14 +760,15 @@ fn a_late_sheet_opens_over_a_text_that_the_user_can_only_read() {
     let writing = begin_write(&view, vcx, 1);
     press(vcx, &shortcut("cmd-e"));
     let quote = view.read_with(vcx, |v, _| v.annotation_input(0).expect("the quote"));
-    update(&view, vcx, |_, window, cx| {
-        window.focus(&quote.focus_handle(cx))
-    });
+    let at = bounds(vcx, "quote 0").center();
+    vcx.simulate_click(at, Modifiers::none());
+    settle(vcx);
+    assert!(vcx.update(|window, cx| quote.focus_handle(cx).is_focused(window)));
     end_of_the_write(&library, vcx, writing);
     assert!(sheet_is_open(&view, vcx));
 }
 
-fn page_with_the_review(
+pub fn page_with_the_review(
     cx: &mut TestAppContext,
 ) -> (
     Arc<TheLibrary>,
@@ -911,11 +912,10 @@ fn a_late_sheet_of_library_health_ends_if_the_user_was_in_a_field_before_the_rep
         update(&view, vcx, |v, window, cx| {
             v.edit_from_health(BookId(1), from, window, cx)
         });
-        update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
-        update(&view, vcx, |_, window, cx| {
-            window.blur();
-            cx.notify();
-        });
+        press(vcx, "tab");
+        press(vcx, &shortcut("cmd-f"));
+        assert!(on_a_field(vcx), "{:?}", focused(vcx));
+        update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
         end_of_the_write(&library, vcx, writing);
         assert!(!sheet_is_open(&view, vcx), "{from:?}");
     }
