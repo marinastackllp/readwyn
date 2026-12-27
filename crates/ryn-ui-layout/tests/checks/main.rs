@@ -33,6 +33,7 @@ mod first_run_reader_settings;
 mod health;
 mod health_failed_fetch;
 mod health_run_of_each_library;
+mod highlight_quick_changes;
 mod import;
 mod import_into_library;
 mod import_over_a_sheet;
