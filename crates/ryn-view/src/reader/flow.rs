@@ -644,7 +644,6 @@ impl ReaderModel {
         }
     }
 
-    /// The end of the column stays at the end of the view.
     pub(super) fn fill_view(&mut self, height: f32) {
         let filled = self.column().filled(self.column_place(), height);
         if filled.chapter != self.place.spread.chapter {

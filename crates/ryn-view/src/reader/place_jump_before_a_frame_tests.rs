@@ -8,7 +8,6 @@ use crate::reader::geometry;
 use crate::reader::layout::ChapterLayout;
 use ryn_api::{Bookmark, ReaderBook, Timestamp};
 
-/// The chapter and the offset.
 type Stored = Option<(String, u32)>;
 
 const VIEWS: [ReadingView; 2] = [ReadingView::Pages, ReadingView::Scroll];
@@ -27,7 +26,6 @@ fn geometry_of(view: ReadingView) -> Geometry {
     }
 }
 
-/// The place of the first chapter at offset 20 is stored.
 fn reading(view: ReadingView) -> ReaderModel {
     let mut model = model(settings(view), 300.0);
     model.go_to(0, 20);
