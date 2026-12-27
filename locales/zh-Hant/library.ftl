@@ -4,6 +4,7 @@ library-add-books-more = 更多加入書籍的方式
 library-add-choose-files = 選擇檔案⋯
 library-add-import-calibre = 從 calibre 匯入⋯
 library-add-import-goodreads = 從 Goodreads 匯入⋯
+library-browse-source = 瀏覽 { $source }
 library-menu-open = 打開
 library-loading = 正在載入⋯
 library-enter-3d = 進入 3D 書庫
