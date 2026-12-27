@@ -40,6 +40,8 @@ book-sources-download-genre = { $count ->
 
 ### What a screen reader hears.
 
+# A title that has no full stop, before a sentence: "No books yet."
+book-sources-sentence = { $title }.
 # After the choice of a genre: "6 of 120 books".
 book-sources-genre-spoken = { $count ->
     [one] { $shown } of 1 book

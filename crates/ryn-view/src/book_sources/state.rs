@@ -8,17 +8,21 @@ use ryn_api::{
 use ryn_text::text;
 
 use super::actions::FilesRequest;
+use super::queue::sentence;
 use super::{EntryState, Notice, SourceCovers};
 use crate::asks::Asks;
 use crate::format::grouped;
 use crate::many::Selection;
 use crate::state::{Screen, ViewState};
 
+/// The names of the genres come from the server, and the menu draws each of its items.
+const MAX_GENRES: usize = 100;
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ShownList {
     /// The newest first, then in the order of the titles.
     pub entries: Vec<BookEntry>,
-    /// In the order of the alphabet, with the number of their books.
+    /// The largest ones in the order of the alphabet, with the number of their books.
     pub genres: Vec<(String, usize)>,
     pub fault: Option<BookListFault>,
     pub arrived: Option<Timestamp>,
@@ -39,6 +43,12 @@ impl ShownList {
             for genre in own {
                 *genres.entry((genre.to_lowercase(), genre)).or_default() += 1;
             }
+        }
+        let mut genres: Vec<_> = genres.into_iter().collect();
+        if genres.len() > MAX_GENRES {
+            genres.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+            genres.truncate(MAX_GENRES);
+            genres.sort();
         }
         let genres = genres
             .into_iter()
@@ -218,8 +228,8 @@ impl BookSourcesState {
 
     /// The list of the last run, while the server answers.
     pub fn apply_kept_list(&mut self, seq: u64, kept: Option<Vec<BookEntry>>) -> bool {
-        let Some(entries) = kept.filter(|_| self.list.is_none() && self.list_asks.is_latest(seq))
-        else {
+        let waits = self.list.is_none() && self.list_asks.is_latest(seq);
+        let Some(entries) = kept.filter(|kept| waits && !kept.is_empty()) else {
             return false;
         };
         self.asked = Asked::Silent;
@@ -310,13 +320,12 @@ impl BookSourcesState {
         match self.place() {
             ListPlace::Loading | ListPlace::Books => None,
             ListPlace::Empty => Some(ryn_text::join_sentences([
-                format!("{}.", text!("book-sources-empty")),
+                sentence(text!("book-sources-empty")),
                 text!("book-sources-empty-line").to_owned(),
             ])),
-            ListPlace::Missing { title, line, .. } => Some(ryn_text::join_sentences([
-                format!("{title}."),
-                line.to_owned(),
-            ])),
+            ListPlace::Missing { title, line, .. } => {
+                Some(ryn_text::join_sentences([sentence(title), line.to_owned()]))
+            }
         }
     }
 

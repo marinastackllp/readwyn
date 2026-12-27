@@ -86,6 +86,11 @@ pub struct Notice {
     pub spoken: String,
 }
 
+/// A title before a sentence of a screen reader.
+pub(super) fn sentence(title: &str) -> String {
+    text!("book-sources-sentence", title = title)
+}
+
 impl Notice {
     pub(super) fn of_list(title: &str, line: String, offline: bool) -> Notice {
         let again = NoticeButton::new(
@@ -101,7 +106,7 @@ impl Notice {
             },
             title: title.to_owned(),
             now: None,
-            spoken: join_sentences([format!("{title}."), line.clone()]),
+            spoken: join_sentences([sentence(title), line.clone()]),
             line,
             share: None,
             buttons: vec![again],
@@ -427,7 +432,7 @@ fn stopped_notice(queue: &BookQueue, stop: BookQueueStop) -> Notice {
         ),
     };
     let title = match texts.kind {
-        NoticeKind::Stopped => format!("{}.", texts.title),
+        NoticeKind::Stopped => sentence(&texts.title),
         _ => texts.title.clone(),
     };
     Notice {
@@ -506,7 +511,7 @@ fn failed_notice(queue: &BookQueue) -> Option<Notice> {
     };
     Some(Notice {
         kind: NoticeKind::Failed,
-        spoken: join_sentences([format!("{title}."), line.clone()]),
+        spoken: join_sentences([sentence(&title), line.clone()]),
         title,
         now: None,
         line,

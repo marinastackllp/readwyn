@@ -217,3 +217,26 @@ fn a_user_who_leaves_loses_the_genre_the_selection_and_the_book() {
     assert!(sources.selection.is_empty());
     assert_eq!(sources.shown_count(), 4);
 }
+
+#[test]
+fn an_empty_kept_list_is_no_news_about_the_books() {
+    let mut state = empty_page();
+    let seq = state.book_sources.list_request();
+    assert!(!state.apply_kept_book_list(seq, Some(Vec::new())));
+    assert_eq!(state.book_sources.place(), ListPlace::Loading);
+}
+
+#[test]
+fn the_menu_of_the_genres_has_the_largest_ones_of_a_hostile_list() {
+    let mut books = entries();
+    for n in 0..5_000 {
+        let genre = format!("A{n}");
+        books.push(entry(10 + n, &format!("b{n}"), "B", &[&genre], 1));
+    }
+    let list = ShownList::new(books);
+    assert_eq!(list.genres.len(), MAX_GENRES);
+    for (genre, count) in [("Adventure", 2), ("Mystery", 2)] {
+        assert!(list.genres.contains(&(genre.to_owned(), count)));
+    }
+    assert!(list.genres.is_sorted());
+}
