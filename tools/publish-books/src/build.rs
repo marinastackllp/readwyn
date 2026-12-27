@@ -44,6 +44,7 @@ fn stopped<E: fmt::Display>(path: &Path) -> impl FnOnce(E) -> BuildError {
 }
 
 pub fn build(layout: &Layout, list: &Path, out: &Path) -> Result<Vec<BookEntry>, BuildError> {
+    refuse_a_checkout(out)?;
     // First: after a failed build, `upload` must not find the list of an older one.
     let list_path = layout.list_path(out);
     match fs::remove_file(&list_path) {
@@ -93,6 +94,19 @@ pub fn build(layout: &Layout, list: &Path, out: &Path) -> Result<Vec<BookEntry>,
     remove_old_files(layout, out, &entries)?;
     write(&list_path, &bytes)?;
     Ok(entries)
+}
+
+/// The files of OUT have no extension, so a commit of them into a public repository is easy to
+/// miss.
+fn refuse_a_checkout(out: &Path) -> Result<(), BuildError> {
+    let full = std::path::absolute(out).map_err(stopped(out))?;
+    match full.ancestors().find(|dir| dir.join(".git").exists()) {
+        Some(dir) => Err(stopped(out)(format!(
+            "it is in the git checkout {}: choose another folder",
+            dir.display()
+        ))),
+        None => Ok(()),
+    }
 }
 
 fn write(path: &Path, bytes: &[u8]) -> Result<(), BuildError> {

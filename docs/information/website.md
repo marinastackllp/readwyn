@@ -87,12 +87,11 @@ To publish a book list of Readwyn Classics:
 
 1. Get the word of the owner. A new or corrected book, and a removed entry, each need it.
 2. Write a text file LIST with the absolute path of one EPUB file on each line. LIST names all books of the source, not only the new ones: an entry that LIST does not name leaves the book list.
-3. Run `cargo run --release -p ryn-publish-books -- build LIST OUT`. OUT is a folder outside the repository.
-4. On the Mac of the owner, run `cargo run --release -p ryn-publish-books -- upload OUT`. If the command stops, run it again: it uploads only the files that the bucket does not have. If the new list removes entries on purpose, add `--remove-entries`.
+3. Run `cargo run --release -p ryn-publish-books -- build LIST OUT`. OUT is a folder outside each git checkout.
+4. On the Mac of the owner, run `cargo run --release -p ryn-publish-books -- upload OUT`. It prints the added, the changed, and the removed entries, and stops before the first upload. Compare them with the word of the owner. Then run it again with the flags that it names (`--add-entries`, `--change-entries`, `--remove-entries`). If the command stops later, run it again: it uploads only the files that the bucket does not have.
 
 - Each field of an entry comes from the EPUB file. To correct a field, correct the EPUB file. The year comes from `dc:date`, which must be the year of the first publication of the work and not of the e-book. Without `dc:date`, `build` prints a note and the entry has no year.
 - The ID of an entry comes from the unique identifier of the EPUB file. A corrected file must keep that identifier. If it does not, the app shows it as a new book, and the entry gets a new `added` day.
-- Do not open an address `/books/<sha256>` before its file is in the bucket. The cache rule of `/books/` has no exception for an error, so the server can keep the answer 404 for a year.
 - `upload` deletes no file of the bucket. A file that no entry names any more stays there.
 
 To add a source:

@@ -24,7 +24,7 @@ fn the_access_comes_from_the_stack() {
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     };
     write(
-        "#!/bin/sh\n[ \"$1 $2 $3 $4\" = \"-C infrastructure/landing-page config get\" ] || exit 1\necho \"value-of-$5\"\n",
+        "#!/bin/sh\n[ \"$1 $2 $3 $4 $6 $7\" = \"-C infrastructure/landing-page config get --stack prod\" ] || exit 1\necho \"value-of-$5\"\n",
     );
     let access = of_the_stack(repo.path()).unwrap();
     assert_eq!(access.account, "value-of-accountId");

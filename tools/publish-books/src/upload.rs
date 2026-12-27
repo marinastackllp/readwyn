@@ -21,6 +21,10 @@ const COVER_TYPE: &str = "image/jpeg";
 /// A cache can hold the older book list for 5 minutes.
 const LIST_WAIT: Duration = Duration::from_secs(6 * 60);
 
+pub const ADD: &str = "--add-entries";
+pub const CHANGE: &str = "--change-entries";
+pub const REMOVE: &str = "--remove-entries";
+
 fn read_file(layout: &Layout, out: &Path, file: &SourceFile) -> Result<Vec<u8>, String> {
     let path = layout.file_path(out, &file.sha256);
     let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -59,7 +63,9 @@ pub struct Upload<'a> {
     pub clock: &'a dyn PaceClock,
     /// `YYYY-MM-DD`.
     pub today: String,
-    pub may_remove: bool,
+    /// Which of [`ADD`], [`CHANGE`], and [`REMOVE`] the caller gave. Nobody can take back a book
+    /// that a reader downloaded, so a wrong OUT must not publish one.
+    pub flags: Vec<&'static str>,
 }
 
 struct Live {
@@ -88,19 +94,22 @@ impl Upload<'_> {
         }
         let bytes = list::write_list(&entries).map_err(|e| e.to_string())?;
 
-        let removed = self.say_changes(live.as_ref(), &before, &entries, say);
-        if live.as_ref().is_some_and(|live| live.damaged) && !self.may_remove {
-            return Err(
-                "the app cannot read all of the book list on the server. To replace it, \
-                        run `upload` with --remove-entries."
-                    .to_owned(),
-            );
-        }
-        if removed > 0 && !self.may_remove {
+        let changes = self.say_changes(live.as_ref(), &before, &entries, say);
+        if live.as_ref().is_some_and(|live| live.damaged) && !self.flags.contains(&REMOVE) {
             return Err(format!(
-                "this list removes {removed} of {} entries. If that is right, run `upload` with \
-                 --remove-entries.",
-                before.len()
+                "the app cannot read all of the book list on the server. To replace it, run \
+                 `upload` with {REMOVE}."
+            ));
+        }
+        let missing: Vec<&str> = changes
+            .into_iter()
+            .filter(|(number, flag)| *number > 0 && !self.flags.contains(flag))
+            .map(|(_, flag)| flag)
+            .collect();
+        if !missing.is_empty() {
+            return Err(format!(
+                "nothing is uploaded. If the changes above are right, add {} to the command.",
+                missing.join(" ")
             ));
         }
 
@@ -142,14 +151,14 @@ impl Upload<'_> {
         }))
     }
 
-    /// Gives the number of the removed entries.
+    /// Gives the number of the entries that need each flag.
     fn say_changes(
         &self,
         live: Option<&Live>,
         before: &HashMap<&str, &BookEntry>,
         entries: &[BookEntry],
         say: &mut dyn FnMut(String),
-    ) -> usize {
+    ) -> [(usize, &'static str); 3] {
         let (mut added, mut changed) = (0, 0);
         for entry in entries {
             match before.get(entry.id.as_str()) {
@@ -180,7 +189,7 @@ impl Upload<'_> {
             "{added} added, {changed} changed, {removed} removed, {} the same",
             entries.len() - added - changed
         ));
-        removed
+        [(added, ADD), (changed, CHANGE), (removed, REMOVE)]
     }
 
     fn upload_files(
@@ -197,8 +206,7 @@ impl Upload<'_> {
         if files.is_empty() {
             return Ok(());
         }
-        // Never ask the download server whether it has a file: it could keep the answer "no" for
-        // the year of its cache rule.
+        // Not from the download server: its cache could keep the answer "no".
         let known = self.bucket.list(&self.layout.files_prefix())?;
         let is_known = |key: &str, file: &SourceFile, kind: &str| {
             known

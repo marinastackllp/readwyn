@@ -159,6 +159,17 @@ fn a_new_build_is_the_same_as_one_in_an_empty_folder() {
 }
 
 #[test]
+fn no_book_goes_into_a_git_checkout() {
+    let folder = Folder::new();
+    let book = folder.book("a.epub", &sample(1, "The Tin Harbour"));
+    // A worktree has a file `.git`, and a clone has a folder.
+    folder.file(".git", b"gitdir: x");
+    let error = folder.build(&[book]).unwrap_err();
+    assert!(error.contains("git checkout"), "{error}");
+    assert!(!folder.out().exists());
+}
+
+#[test]
 fn a_file_of_another_program_in_the_folder_stays() {
     let folder = Folder::new();
     let books = folder.out().join("books");

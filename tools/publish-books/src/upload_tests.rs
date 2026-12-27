@@ -14,7 +14,12 @@ struct Run {
     waits: Vec<Duration>,
 }
 
-fn upload(server: &FakeServer, folder: &Folder, today: &str, may_remove: bool) -> Run {
+/// With the flags that a new or corrected book needs.
+fn upload(server: &FakeServer, folder: &Folder, today: &str) -> Run {
+    upload_with(server, folder, today, &[ADD, CHANGE])
+}
+
+fn upload_with(server: &FakeServer, folder: &Folder, today: &str, flags: &[&'static str]) -> Run {
     let layout = Layout::of_the_app().unwrap();
     let clock = FakePaceClock::default();
     let bucket = Bucket::new(server, &clock, Access::new(ACCOUNT, TOKEN).unwrap());
@@ -26,7 +31,7 @@ fn upload(server: &FakeServer, folder: &Folder, today: &str, may_remove: bool) -
             web: server,
             clock: &clock,
             today: today.to_owned(),
-            may_remove,
+            flags: flags.to_vec(),
         };
         upload.run(&folder.out(), entries, &mut |line| {
             said.push_str(&line);
@@ -57,7 +62,7 @@ fn live(server: &FakeServer) -> Vec<BookEntry> {
 fn the_files_come_first_with_their_types_and_the_list_comes_last() {
     let (server, folder) = (FakeServer::default(), Folder::new());
     let built = folder.build(&two_books(&folder)).unwrap();
-    let run = upload(&server, &folder, "2027-02-03", false);
+    let run = upload(&server, &folder, "2027-02-03");
     run.result.unwrap();
 
     let puts = server.keys_of(Method::Put);
@@ -86,9 +91,7 @@ fn the_files_come_first_with_their_types_and_the_list_comes_last() {
 fn no_file_is_asked_from_the_download_server_before_it_is_stored() {
     let (server, folder) = (FakeServer::default(), Folder::new());
     folder.build(&two_books(&folder)).unwrap();
-    upload(&server, &folder, "2027-02-03", false)
-        .result
-        .unwrap();
+    upload(&server, &folder, "2027-02-03").result.unwrap();
     let mut stored = Vec::new();
     for request in server.requests.lock().iter() {
         let key = request.url.rsplit('/').next().unwrap().to_owned();
@@ -104,7 +107,7 @@ fn no_file_is_asked_from_the_download_server_before_it_is_stored() {
 fn a_list_with_no_entry_goes_to_an_empty_server() {
     let (server, folder) = (FakeServer::default(), Folder::new());
     folder.build(&[]).unwrap();
-    let run = upload(&server, &folder, "2027-02-03", false);
+    let run = upload(&server, &folder, "2027-02-03");
     run.result.unwrap();
     assert_eq!(live(&server), []);
     assert_eq!(server.keys_of(Method::Put), [format!("api {LIST}")]);
@@ -116,9 +119,7 @@ fn a_known_book_keeps_its_day_and_its_file_does_not_upload_again() {
     let (server, folder) = (FakeServer::default(), Folder::new());
     let [first, second] = two_books(&folder);
     folder.build(&[first, second.clone()]).unwrap();
-    upload(&server, &folder, "2027-02-03", false)
-        .result
-        .unwrap();
+    upload(&server, &folder, "2027-02-03").result.unwrap();
     server.requests.lock().clear();
 
     let mut corrected = sample(1, "The Tin Harbour");
@@ -126,7 +127,7 @@ fn a_known_book_keeps_its_day_and_its_file_does_not_upload_again() {
     let corrected = folder.book("a2.epub", &corrected);
     let third = folder.book("c.epub", &sample(3, "A Lamp for the Ferry"));
     folder.build(&[corrected, second, third]).unwrap();
-    let run = upload(&server, &folder, "2027-03-04", false);
+    let run = upload(&server, &folder, "2027-03-04");
     run.result.unwrap();
 
     let days: Vec<String> = live(&server).into_iter().map(|e| e.added).collect();
@@ -148,11 +149,9 @@ fn a_known_book_keeps_its_day_and_its_file_does_not_upload_again() {
 fn the_same_list_again_changes_nothing_on_the_server() {
     let (server, folder) = (FakeServer::default(), Folder::new());
     folder.build(&two_books(&folder)).unwrap();
-    upload(&server, &folder, "2027-02-03", false)
-        .result
-        .unwrap();
+    upload(&server, &folder, "2027-02-03").result.unwrap();
     server.requests.lock().clear();
-    let run = upload(&server, &folder, "2027-03-04", false);
+    let run = upload(&server, &folder, "2027-03-04");
     run.result.unwrap();
     assert_eq!(server.keys_of(Method::Put), Vec::<String>::new());
     assert!(run.said.contains("already the same"));
@@ -166,9 +165,7 @@ fn a_file_that_the_server_loses_or_changes_stops_the_upload_before_the_list() {
         let built = folder.build(&two_books(&folder)).unwrap();
         let faulty = if lose { &server.lost } else { &server.wrong };
         faulty.lock().push(key(&built[0]));
-        let error = upload(&server, &folder, "2027-02-03", false)
-            .result
-            .unwrap_err();
+        let error = upload(&server, &folder, "2027-02-03").result.unwrap_err();
         assert!(error.contains(built[0].epub.sha256.as_str()), "{error}");
         assert!(!server.objects.lock().contains_key(LIST));
     }
@@ -179,16 +176,14 @@ fn a_file_that_was_on_the_server_is_checked_too() {
     let (server, folder) = (FakeServer::default(), Folder::new());
     let books = two_books(&folder);
     let built = folder.build(&books[..1]).unwrap();
-    upload(&server, &folder, "2027-02-03", false)
-        .result
-        .unwrap();
+    upload(&server, &folder, "2027-02-03").result.unwrap();
     let before = server.objects.lock()[LIST].bytes.clone();
     server
         .wrong
         .lock()
         .push(format!("books/{}", built[0].cover.sha256.as_str()));
     folder.build(&books).unwrap();
-    let run = upload(&server, &folder, "2027-02-04", false);
+    let run = upload(&server, &folder, "2027-02-04");
     assert!(run.result.unwrap_err().contains("another file"));
     assert_eq!(server.objects.lock()[LIST].bytes, before);
 }
@@ -198,7 +193,7 @@ fn a_busy_download_server_gets_the_request_again() {
     let (server, folder) = (FakeServer::default(), Folder::new());
     folder.build(&two_books(&folder)).unwrap();
     *server.next_downloads.lock() = vec![Response::new(429, ""), Response::new(429, "")];
-    let run = upload(&server, &folder, "2027-02-03", false);
+    let run = upload(&server, &folder, "2027-02-03");
     run.result.unwrap();
     assert_eq!(run.waits, [PAUSE, PAUSE]);
 }
@@ -208,20 +203,48 @@ fn entries_leave_the_list_only_with_the_flag() {
     let (server, folder) = (FakeServer::default(), Folder::new());
     let books = two_books(&folder);
     folder.build(&books).unwrap();
-    upload(&server, &folder, "2027-02-03", false)
-        .result
-        .unwrap();
+    upload(&server, &folder, "2027-02-03").result.unwrap();
     for left in [&books[..1], &[]] {
         folder.build(left).unwrap();
         server.requests.lock().clear();
-        let run = upload(&server, &folder, "2027-02-04", false);
-        assert!(run.result.unwrap_err().contains("--remove-entries"));
+        let run = upload(&server, &folder, "2027-02-04");
+        assert!(run.result.unwrap_err().contains(REMOVE));
         assert!(run.said.contains("removed: \"The Salt Road\""));
         assert_eq!(server.keys_of(Method::Put), Vec::<String>::new());
         assert_eq!(live(&server).len(), 2);
     }
-    upload(&server, &folder, "2027-02-04", true).result.unwrap();
+    upload_with(&server, &folder, "2027-02-04", &[ADD, REMOVE])
+        .result
+        .unwrap();
     assert_eq!(live(&server), []);
+}
+
+#[test]
+fn an_entry_is_published_or_changed_only_with_its_flag() {
+    let (server, folder) = (FakeServer::default(), Folder::new());
+    let first = folder.book("a.epub", &sample(1, "The Tin Harbour"));
+    let refused = |flags: &[&'static str], needed: &str, said: &str| {
+        server.requests.lock().clear();
+        let run = upload_with(&server, &folder, "2027-02-03", flags);
+        let error = run.result.unwrap_err();
+        assert!(error.contains(needed), "{error}");
+        assert!(run.said.contains(said), "{}", run.said);
+        assert_eq!(server.keys_of(Method::Put), Vec::<String>::new());
+    };
+    folder.build(&[first]).unwrap();
+    refused(&[], ADD, "added: \"The Tin Harbour\"");
+    refused(&[CHANGE, REMOVE], ADD, "1 added, 0 changed, 0 removed");
+    upload_with(&server, &folder, "2027-02-03", &[ADD])
+        .result
+        .unwrap();
+
+    let mut corrected = sample(1, "The Tin Harbour");
+    corrected.chapters[0].push("A corrected paragraph.".to_owned());
+    folder.build(&[folder.book("b.epub", &corrected)]).unwrap();
+    refused(&[ADD, REMOVE], CHANGE, "changed: \"The Tin Harbour\"");
+    upload_with(&server, &folder, "2027-02-03", &[CHANGE])
+        .result
+        .unwrap();
 }
 
 #[test]
@@ -230,11 +253,13 @@ fn a_live_list_that_the_app_cannot_read_needs_the_flag() {
     folder.build(&two_books(&folder)).unwrap();
     for damaged in ["no list", r#"{"version":1,"entries":[{"id":"a"}]}"#] {
         server.store(LIST, damaged.as_bytes());
-        let run = upload(&server, &folder, "2027-02-03", false);
+        let run = upload(&server, &folder, "2027-02-03");
         assert!(run.result.unwrap_err().contains("--remove-entries"));
         assert_eq!(server.objects.lock()[LIST].bytes, damaged.as_bytes());
     }
-    upload(&server, &folder, "2027-02-03", true).result.unwrap();
+    upload_with(&server, &folder, "2027-02-03", &[ADD, REMOVE])
+        .result
+        .unwrap();
     assert_eq!(live(&server).len(), 2);
 }
 
@@ -245,16 +270,10 @@ fn a_damaged_file_in_the_folder_stops_before_the_first_request() {
     let layout = Layout::of_the_app().unwrap();
     let path = layout.file_path(&folder.out(), &built[1].cover.sha256);
     fs::write(&path, "damaged").unwrap();
-    let error = upload(&server, &folder, "2027-02-03", false)
-        .result
-        .unwrap_err();
+    let error = upload(&server, &folder, "2027-02-03").result.unwrap_err();
     assert!(error.contains("the content is not that of its name"));
     fs::remove_file(&path).unwrap();
-    assert!(
-        upload(&server, &folder, "2027-02-03", false)
-            .result
-            .is_err()
-    );
+    assert!(upload(&server, &folder, "2027-02-03").result.is_err());
     assert_eq!(server.requests.lock().len(), 0);
 }
 
@@ -263,13 +282,11 @@ fn the_last_step_waits_until_the_server_gives_the_new_list() {
     let (server, folder) = (FakeServer::default(), Folder::new());
     folder.build(&[]).unwrap();
     *server.next_downloads.lock() = vec![Response::ok("the older list"); 3];
-    let run = upload(&server, &folder, "2027-02-03", false);
+    let run = upload(&server, &folder, "2027-02-03");
     run.result.unwrap();
     assert_eq!(run.waits.len(), 3);
 
     *server.next_downloads.lock() = vec![Response::ok("the older list"); 100];
-    let error = upload(&server, &folder, "2027-02-03", false)
-        .result
-        .unwrap_err();
+    let error = upload(&server, &folder, "2027-02-03").result.unwrap_err();
     assert!(error.contains("another book list"), "{error}");
 }

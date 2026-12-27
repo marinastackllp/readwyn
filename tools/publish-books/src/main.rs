@@ -19,8 +19,8 @@ use ryn_http::{SystemPaceClock, UreqClient};
 
 use crate::layout::Layout;
 
-const USAGE: &str =
-    "usage: ryn-publish-books build LIST OUT | ryn-publish-books upload OUT [--remove-entries]";
+const USAGE: &str = "usage: ryn-publish-books build LIST OUT | ryn-publish-books upload OUT [--add-entries] \
+     [--change-entries] [--remove-entries]";
 
 /// For the upload of an EPUB file of some 50 MB on a slow line.
 const REQUEST_LIMIT: Duration = Duration::from_secs(15 * 60);
@@ -34,7 +34,7 @@ fn run_build(list: &Path, out: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn run_upload(out: &Path, may_remove: bool) -> Result<(), String> {
+fn run_upload(out: &Path, flags: Vec<&'static str>) -> Result<(), String> {
     let layout = Layout::of_the_app()?;
     let entries = upload::read_out(&layout, out)?;
     let access = access::of_the_stack(&ryn_test_rules::tree::tool_root())?;
@@ -46,9 +46,19 @@ fn run_upload(out: &Path, may_remove: bool) -> Result<(), String> {
         web: &http,
         clock: &SystemPaceClock,
         today: ryn_api::Timestamp::now().date_string(),
-        may_remove,
+        flags,
     };
     upload.run(out, entries, &mut |line| println!("{line}"))
+}
+
+fn flags_of(args: &[&str]) -> Result<Vec<&'static str>, String> {
+    let known = |arg: &&str| {
+        [upload::ADD, upload::CHANGE, upload::REMOVE]
+            .into_iter()
+            .find(|flag| flag == arg)
+            .ok_or_else(|| USAGE.to_owned())
+    };
+    args.iter().map(known).collect()
 }
 
 fn main() -> ExitCode {
@@ -56,9 +66,8 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args.as_slice() {
         ["build", list, out] => run_build(Path::new(list), Path::new(out)),
-        ["upload", out] => run_upload(Path::new(out), false),
-        ["upload", out, "--remove-entries"] | ["upload", "--remove-entries", out] => {
-            run_upload(Path::new(out), true)
+        ["upload", out, flags @ ..] if !out.starts_with('-') => {
+            flags_of(flags).and_then(|flags| run_upload(Path::new(out), flags))
         }
         _ => Err(USAGE.to_owned()),
     };

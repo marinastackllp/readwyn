@@ -42,7 +42,8 @@ pub fn of_the_stack(repo: &Path) -> Result<Access, String> {
 fn config(repo: &Path, name: &str) -> Result<String, String> {
     let mut command = Command::new(repo.join("infrastructure/pulumi"));
     command
-        .args(["-C", "infrastructure/landing-page", "config", "get", name])
+        .args(["-C", "infrastructure/landing-page"])
+        .args(["config", "get", name, "--stack", "prod"])
         .current_dir(repo);
     let failed = |why: String| format!("infrastructure/pulumi gives no `{name}`: {why}");
     let finished =
