@@ -167,6 +167,7 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> LibraryWindow {
+        let backend = crate::shared::watched(backend, cx);
         crate::shared::set_backend(backend.clone(), cx);
         crate::fonts::load_from(backend.clone(), cx);
         let inputs = WindowInputs::new(cx);
@@ -254,10 +255,11 @@ impl LibraryWindow {
         }));
         subscriptions
             .push(cx.observe_window_appearance(window, |_, _, cx| theme::follow_system(cx)));
-        let state = ViewState {
+        let mut state = ViewState {
             appearance: theme::appearance(cx),
             ..ViewState::default()
         };
+        state.book.detail_writes = open_stores(cx).detail_writes();
         let mut view = LibraryWindow {
             backend,
             chrome: crate::chrome::Chrome::default(),

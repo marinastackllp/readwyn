@@ -126,7 +126,8 @@ impl LibraryWindow {
             ryn_view::state::BookOpen::Away => self.book_not_available(book, cx),
             ryn_view::state::BookOpen::Open => {
                 self.state.hold_book_menu(book);
-                self.book.edit_waiting = Some(EditWait::with_page(book));
+                let asked = self.state.book.detail_writes.ask();
+                self.book.edit_waiting = Some(EditWait::with_page(book, asked));
                 self.load_detail(book, cx);
                 cx.notify();
             }

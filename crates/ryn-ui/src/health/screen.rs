@@ -7,6 +7,7 @@ use ryn_view::health::{
     MergeSheet, SaveFieldsRequest, TallerCover,
 };
 
+use ryn_view::book::BookTarget;
 use ryn_view::health::actions;
 
 use crate::window::prelude::*;
@@ -432,25 +433,52 @@ impl LibraryWindow {
         let Some(library) = self.library() else {
             return;
         };
+        let asked = self.state.book.detail_writes.ask();
+        self.load_edit_for(BookTarget { library, book }, asked, window, cx, then);
+    }
+
+    fn load_edit_for(
+        &mut self,
+        of: BookTarget,
+        asked: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let writes = self.state.book.detail_writes.clone();
+        if writes.runs(of.book) {
+            cx.spawn_in(window, async move |this, cx| {
+                writes.ended(of.book).await;
+                let _ = this.update_in(cx, |view, window, cx| {
+                    view.load_edit_for(of, asked, window, cx, then)
+                });
+            })
+            .detach();
+            return;
+        }
+        let began = writes.now();
+        let to_load = of.clone();
         self.call_in(
             None,
             window,
             cx,
-            {
-                let library = library.clone();
-                move |backend| {
-                    let detail = ryn_view::health::actions::open_edit_for(backend, &library, book)?;
-                    Ok((detail, ryn_view::edit::saves::why_only_a_copy(backend)))
-                }
+            move |backend| {
+                let BookTarget { library, book } = to_load;
+                let detail = ryn_view::health::actions::open_edit_for(backend, &library, book)?;
+                Ok((detail, ryn_view::edit::writes::why_only_a_copy(backend)))
             },
             move |view, (detail, only_a_copy), window, cx| {
-                if !view.state.apply_edit_for(&library, view.edit_open()) {
+                if !view.state.apply_edit_for(&of.library, view.edit_open()) {
                     return;
                 }
-                if let Some(why) = only_a_copy
-                    && view.state.shows_old_details(book)
-                {
-                    view.error(why, cx);
+                let loaded = view
+                    .state
+                    .time_of_details(&of, began, only_a_copy.is_some());
+                if writes.is_old(of.book, loaded, asked) {
+                    match only_a_copy {
+                        Some(why) => view.error(why, cx),
+                        None => view.load_edit_for(of, asked, window, cx, then),
+                    }
                     return;
                 }
                 view.open_edit_of(&detail, window, cx);

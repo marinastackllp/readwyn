@@ -556,14 +556,11 @@ impl LibraryWindow {
         sheet.saving = true;
         let asked = sheet.focus.clone();
         self.desk.menu = None;
-        let (library, books) = (request.library.clone(), request.books.clone());
-        self.state.begin_details_save(&library, &books);
         self.call_result(
             Some(text!("many-saving")),
             cx,
             move |backend| ryn_view::many::actions::save_many_now(backend, &request),
             move |view, result, cx| {
-                view.details_save_ended(&library, &books, &result, cx);
                 let sheet = view.many.sheet.as_mut().filter(|s| s.focus == asked);
                 let shows = sheet.is_some();
                 if let Some(sheet) = sheet {

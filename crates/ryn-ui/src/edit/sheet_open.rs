@@ -16,15 +16,17 @@ pub(crate) struct EditWait {
     screen: Screen,
     start: EditStart,
     with_page: bool,
+    asked: u64,
 }
 
 impl EditWait {
-    pub(crate) fn with_page(book: BookId) -> Self {
+    pub(crate) fn with_page(book: BookId, asked: u64) -> Self {
         EditWait {
             book,
             screen: Screen::Library,
             start: EditStart::Fields,
             with_page: true,
+            asked,
         }
     }
 }
@@ -65,17 +67,28 @@ impl LibraryWindow {
         if self.an_edit_sheet_is_open() {
             return;
         }
-        if self.state.shows_old_details(book) {
+        let asked = self.state.book.detail_writes.ask();
+        if self.state.shows_old_details(book, asked) {
             self.book.edit_waiting = Some(EditWait {
                 book,
                 screen: self.state.screen,
                 start,
                 with_page: false,
+                asked,
             });
-            self.load_detail(book, cx);
             cx.notify();
             return;
         }
+        self.open_edit_with(detail, start, window, cx);
+    }
+
+    fn open_edit_with(
+        &mut self,
+        detail: &BookDetail,
+        start: EditStart,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.open_edit_of(detail, window, cx);
         match start {
             EditStart::Fields => {}
@@ -98,7 +111,8 @@ impl LibraryWindow {
             self.book.edit_waiting = None;
             return;
         }
-        if self.state.shows_old_details(book) {
+        if self.state.shows_old_details(book, wait.asked) {
+            self.load_for_waiting_edit(book, cx);
             return;
         }
         let Some(detail) = self.state.held_menu_detail(book).cloned() else {
@@ -112,33 +126,40 @@ impl LibraryWindow {
             self.book.focus_action = false;
             self.book.held = Held::Open;
         }
-        self.open_edit_of_page(&detail, wait.start, window, cx);
+        self.open_edit_with(&detail, wait.start, window, cx);
+    }
+
+    /// Each frame of the wait calls it, and the end of a load or of a write draws a frame.
+    fn load_for_waiting_edit(&mut self, book: BookId, cx: &mut Context<Self>) {
+        let writes = self.state.book.detail_writes.clone();
+        if !writes.runs(book) {
+            if !self.state.book.detail_loads(book) {
+                self.load_detail(book, cx);
+            }
+        } else if (self.book.edit_waits_for_write.as_ref()).is_none_or(|(of, _)| *of != book) {
+            let task = cx.spawn(async move |this, cx| {
+                writes.ended(book).await;
+                let _ = this.update(cx, |view, cx| {
+                    view.book.edit_waits_for_write = None;
+                    cx.notify();
+                });
+            });
+            self.book.edit_waits_for_write = Some((book, task));
+        }
     }
 
     /// Call it after a load that did not bring the details of the library. True if a sheet waited
     /// for them.
     pub(crate) fn end_edit_wait(&mut self, book: BookId) -> bool {
-        let ends = self.state.shows_old_details(book) && !self.state.book.detail_loads(book);
+        let book_state = &self.state.book;
+        if book_state.detail_loads(book) || book_state.detail_writes.runs(book) {
+            return false;
+        }
+        let state = &self.state;
         self.book
             .edit_waiting
-            .take_if(|wait| ends && wait.book == book)
+            .take_if(|wait| wait.book == book && state.shows_old_details(book, wait.asked))
             .is_some()
-    }
-
-    /// The load of a sheet that waits can have begun before the end of the save.
-    pub(crate) fn details_save_ended<T>(
-        &mut self,
-        library: &LibraryId,
-        books: &[BookId],
-        result: &ApiResult<T>,
-        cx: &mut Context<Self>,
-    ) {
-        self.state.end_details_save(library, books, result);
-        if let Some(wait) = self.book.edit_waiting
-            && self.state.shows_old_details(wait.book)
-        {
-            self.load_detail(wait.book, cx);
-        }
     }
 
     pub fn edit_from_reader(&mut self, cx: &mut Context<Self>) {

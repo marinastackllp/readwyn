@@ -663,7 +663,7 @@ impl LibraryWindow {
             cx,
             move |backend| {
                 let detail = ryn_view::book::actions::load_detail(backend, &request);
-                (detail, ryn_view::edit::saves::why_only_a_copy(backend))
+                (detail, ryn_view::edit::writes::why_only_a_copy(backend))
             },
             move |view, (detail, only_a_copy): (ApiResult<Option<BookDetail>>, _), cx| {
                 let detail = match detail {
@@ -686,10 +686,11 @@ impl LibraryWindow {
                     DetailLoaded::Ignored => {}
                     DetailLoaded::BackToLibrary => view.back_to_library(cx),
                     DetailLoaded::Stored { highlights } => {
-                        match only_a_copy {
-                            None => view.state.details_read(&asked),
-                            Some(why) if view.end_edit_wait(book) => view.error(why, cx),
-                            Some(_) => {}
+                        view.state.page_took_details(&asked, only_a_copy.is_some());
+                        if let Some(why) = only_a_copy
+                            && view.end_edit_wait(book)
+                        {
+                            view.error(why, cx);
                         }
                         view.detail_came(book);
                         let Some(detail) = view.state.book.detail.clone() else {

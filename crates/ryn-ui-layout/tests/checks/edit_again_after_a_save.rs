@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use common::*;
 use gpui::{Entity, Role, TestAppContext, VisualTestContext};
+use ryn_api::health::{BookMerge, FieldPick, FixChange};
 use ryn_api::*;
 use ryn_ui::window::{LibraryWindow, Menu};
 use ryn_view::edit::{EditForm, Field};
@@ -12,9 +13,11 @@ use ryn_view::many::ManyField;
 use ryn_view::state::Screen;
 
 const AWAY: &str = "The study is away.";
+pub const FOUND: &str = "/covers/found.jpg";
+pub const NEW: &str = "/covers/new.jpg";
 
 #[derive(Default)]
-enum Load {
+pub enum Load {
     #[default]
     Answers,
     Fails,
@@ -23,7 +26,7 @@ enum Load {
 }
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
-enum Save {
+pub enum Save {
     #[default]
     Answers,
     LosesItsAnswer,
@@ -31,28 +34,45 @@ enum Save {
 }
 
 #[derive(Default)]
-struct TheLibrary {
-    books: Mutex<Vec<BookDetail>>,
+pub struct TheLibrary {
+    pub jobs: Mutex<Vec<Job>>,
+    pub books: Mutex<Vec<BookDetail>>,
     load: Mutex<Load>,
     save: Mutex<Save>,
     lookups: Mutex<u32>,
+    pub book_loads: Mutex<u32>,
+    /// The next load read the book already when it runs this.
+    pub during_load: DuringCall,
     /// The next save stores its values when all other work is done.
     slow_save: SlowCall,
 }
 
+fn set_cover(detail: &mut BookDetail, path: &str) {
+    detail.row.cover_path = Some(path.into());
+    detail.row.thumb_path = Some(path.into());
+}
+
 impl TheLibrary {
-    fn book_now(&self) -> BookDetail {
+    pub fn book_now(&self) -> BookDetail {
         self.books.lock().unwrap()[0].clone()
     }
 
-    fn loads(&self, load: Load) {
+    pub fn loads(&self, load: Load) {
         *self.load.lock().unwrap() = load;
     }
 
-    fn edit(&self, book: BookId, edit: &BookEdit) {
+    pub fn write(&self, book: BookId, change: impl FnOnce(&mut BookDetail)) {
+        let mut books = self.books.lock().unwrap();
+        change(books.iter_mut().find(|d| d.row.id == book).unwrap());
+    }
+
+    pub fn edit(&self, book: BookId, edit: &BookEdit) {
         let mut books = self.books.lock().unwrap();
         let detail = books.iter_mut().find(|d| d.row.id == book).unwrap();
         let edit = edit.clone();
+        if let Some(Some(_)) = edit.cover {
+            set_cover(detail, NEW);
+        }
         let row = &mut detail.row;
         row.title = edit.title.unwrap_or_else(|| row.title.clone());
         row.authors = edit.authors.unwrap_or_else(|| row.authors.clone());
@@ -91,9 +111,14 @@ impl PartialBackend for TheLibrary {
             Load::Fails => return Err(ApiError::other("the load failed")),
             Load::Copy(copy) => return Ok(copy.as_ref().clone()),
         }
-        let books = self.books.lock().unwrap();
-        let found = books.iter().find(|detail| detail.row.id == book);
-        found.cloned().ok_or_else(|| ApiError::not_found("no book"))
+        *self.book_loads.lock().unwrap() += 1;
+        let books = self.books.lock().unwrap().clone();
+        let during = self.during_load.lock().unwrap().take();
+        if let Some(during) = during {
+            during();
+        }
+        let found = books.into_iter().find(|detail| detail.row.id == book);
+        found.ok_or_else(|| ApiError::not_found("no book"))
     }
     fn edit_details(&self, _: &LibraryId, book: BookId, edit: &BookEdit) -> ApiResult<EditReport> {
         let slow = self.slow_save.lock().unwrap().take();
@@ -111,6 +136,44 @@ impl PartialBackend for TheLibrary {
         Ok(EditReport {
             changed_fields: vec!["title".into()],
         })
+    }
+    fn jobs(&self) -> ApiResult<Vec<Job>> {
+        Ok(self.jobs.lock().unwrap().clone())
+    }
+    fn fetch_metadata(&self, _: &LibraryId, book: BookId) -> ApiResult<FetchReport> {
+        self.write(book, |detail| detail.genres.push("Classics".into()));
+        Ok(FetchReport {
+            changed_fields: vec!["genres".into()],
+            ..FetchReport::default()
+        })
+    }
+    fn apply_fix(&self, _: &LibraryId, changes: &[FixChange]) -> ApiResult<()> {
+        for change in changes {
+            self.write(change.book, |detail| {
+                detail.row.authors.clone_from(&change.authors)
+            });
+        }
+        Ok(())
+    }
+    fn merge_duplicates(&self, _: &LibraryId, merge: &BookMerge) -> ApiResult<()> {
+        self.write(merge.keep, |detail| detail.tags.push("tea".into()));
+        let mut books = self.books.lock().unwrap();
+        books.retain(|detail| !merge.others.contains(&detail.row.id));
+        Ok(())
+    }
+    fn apply_found_details(&self, _: JobId, picks: &[FieldPick]) -> ApiResult<u32> {
+        let mut books: Vec<BookId> = picks.iter().map(|pick| pick.book).collect();
+        books.dedup();
+        for book in books {
+            self.write(book, |detail| detail.genres.push("Classics".into()));
+        }
+        Ok(picks.len() as u32)
+    }
+    fn apply_found_covers(&self, _: JobId, books: &[BookId]) -> ApiResult<u32> {
+        for book in books {
+            self.write(*book, |detail| set_cover(detail, FOUND));
+        }
+        Ok(books.len() as u32)
     }
     fn books_details(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<BooksDetails> {
         let mut details = self.books.lock().unwrap().clone();
@@ -146,7 +209,7 @@ impl PartialBackend for TheLibrary {
     }
 }
 
-fn open_page_of(
+pub fn open_page_of(
     cx: &mut TestAppContext,
 ) -> (
     Arc<TheLibrary>,
@@ -188,14 +251,14 @@ fn change(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, change: Cha
 }
 
 /// The save ends, and the page did not load the book again yet.
-fn save(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn save(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     view.update_in(vcx, |v, window, cx| v.save_edit(window, cx));
     while view.read_with(vcx, |v, _| v.edit_open()) {
         assert!(vcx.executor().tick(), "the save does not end");
     }
 }
 
-fn open_edit(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn open_edit(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, window, cx| v.open_edit(window, cx));
 }
 
@@ -259,14 +322,17 @@ fn a_sheet_that_opens_directly_after_a_save_keeps_the_saved_values() {
     }
 }
 
-fn add_tag(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, tag: &'static str) {
+pub fn add_tag(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, tag: &'static str) {
     view.update_in(vcx, |v, _, cx| {
         add(v.edit_form_mut().expect("the sheet"), Field::Tags, tag);
         v.edit_changed(cx);
     });
 }
 
-fn tags_of_the_sheet(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
+pub fn tags_of_the_sheet(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+) -> Option<String> {
     view.read_with(vcx, |v, _| v.edit_form().map(|f| f.values.tags.join(", ")))
 }
 

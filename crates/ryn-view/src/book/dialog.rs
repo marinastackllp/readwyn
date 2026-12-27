@@ -15,8 +15,8 @@ pub struct HighlightsDialog {
 pub struct AnnotationsRequest {
     pub target: BookTarget,
     pub seq: u64,
-    /// The last load of the details that began before this one.
-    pub details_asked: u64,
+    /// In the time of `BookState::detail_writes`.
+    pub began: u64,
 }
 
 /// The window can show another book or library when the store ends, so the note keeps its `target`.
@@ -191,7 +191,7 @@ impl ViewState {
         Some(AnnotationsRequest {
             target,
             seq: self.book.reloads_asked.ask(),
-            details_asked: self.book.details_asked,
+            began: self.book.detail_writes.now(),
         })
     }
 
@@ -218,9 +218,7 @@ impl ViewState {
             }
             None => false,
         };
-        self.book
-            .detail_saves
-            .show_older(&asked.target, asked.details_asked);
+        self.book.detail_loaded = self.book.detail_loaded.min(asked.began);
         let notebook_books = self.apply_annotations(detail, book);
         AnnotationsReloaded {
             rebuild,
