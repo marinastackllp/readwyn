@@ -26,9 +26,9 @@ impl LibraryWindow {
         let Some(level) = self.state.server.ask_for_next_level_request() else {
             return;
         };
-        self.call(
-            None,
+        self.store_change(
             cx,
+            Touched::default(),
             move |backend| ryn_view::server::actions::ask_for_next_level(backend, level),
             |view, connection, cx| view.set_connection(connection, cx),
         );
@@ -330,20 +330,25 @@ impl LibraryWindow {
 
     pub(crate) fn use_this_mac(&mut self, cx: &mut Context<Self>) {
         let held = self.held_before_switch(cx);
-        self.call(
-            None,
-            cx,
-            move |backend| held.run_then(backend, ryn_view::server::actions::use_this_mac),
-            |view, connection, cx| {
-                let said = view.state.server.leaves_another_device(&connection);
-                view.set_connection(connection, cx);
-                if said {
-                    view.desk.announcement =
-                        Some(ryn_text::text!("server-showing-this-device-libraries"));
-                    cx.notify();
-                }
-            },
-        );
+        let store = shared::open_stores(cx).begin_switch(move |backend| {
+            held.run_then(backend, ryn_view::server::actions::use_this_mac)
+        });
+        self.store_result(None, cx, store, |view, switched, cx| {
+            switched.show(|connection| view.show_this_mac(connection, cx));
+        });
+    }
+
+    fn show_this_mac(&mut self, connection: ApiResult<Connection>, cx: &mut Context<Self>) {
+        let connection = match connection {
+            Ok(connection) => connection,
+            Err(error) => return self.state.notices.error(error.message),
+        };
+        let said = self.state.server.leaves_another_device(&connection);
+        self.set_connection(connection, cx);
+        if said {
+            self.desk.announcement = Some(ryn_text::text!("server-showing-this-device-libraries"));
+            cx.notify();
+        }
     }
 
     pub(crate) fn answer_request(

@@ -514,6 +514,9 @@ const SETTINGS: &[(&str, Begin<Settings>)] = &[
             backend.download_library_3d_materials("nook")
         }))
     }),
+    ("removed 3D materials", |_, o| {
+        run(begin_confirmed(o, ConfirmCall::RemoveMaterials))
+    }),
     ("closed offer of a language", |_, o| {
         Settings::of_nothing(o, |backend| backend.close_language_offer("fr"))
     }),
@@ -549,6 +552,11 @@ const SETTINGS: &[(&str, Begin<Settings>)] = &[
             backend.set_service_key(GOODREADS, &ServiceKey { key, secret })
         }))
     }),
+    ("removed key of Goodreads", |_, o| {
+        run(o.begin_change(Touched::service(GOODREADS), |backend| {
+            backend.remove_service_key(GOODREADS)
+        }))
+    }),
     ("language of the app", |_, o| {
         run(o.begin_change(Touched::language(), |backend| {
             backend.set_language(Some("de"))
@@ -563,6 +571,13 @@ const SETTINGS: &[(&str, Begin<Settings>)] = &[
         run(
             o.begin_change(Touched::script_font(Script::Tamil), |backend| {
                 backend.set_script_font_use(Script::Tamil, ScriptFontUse::System)
+            }),
+        )
+    }),
+    ("font of Readwyn for the same script", |_, o| {
+        run(
+            o.begin_change(Touched::script_font(Script::Tamil), |backend| {
+                backend.set_script_font_use(Script::Tamil, ScriptFontUse::Readwyn)
             }),
         )
     }),
@@ -891,6 +906,7 @@ counts_calls! {
     fn set_appearance(Appearance) -> ();
     fn set_library_3d_settings(&Library3dSettings) -> ();
     fn download_library_3d_materials(&str) -> ();
+    fn remove_library_3d_materials() -> ();
     fn close_language_offer(&str) -> ();
     fn close_year_review_card(&LibraryId, i32) -> ();
     fn dismiss_update(UpdateKind, &str) -> ();
@@ -898,6 +914,7 @@ counts_calls! {
     fn finish_connect(&str) -> ();
     fn disconnect_service(&str) -> ();
     fn set_service_key(&str, &ServiceKey) -> ();
+    fn remove_service_key(&str) -> ();
     fn set_language(Option<&str>) -> ();
     fn set_script_font_use(Script, ScriptFontUse) -> ();
     fn set_on_device_connect(OnDeviceConnect) -> ();
@@ -1120,12 +1137,14 @@ fn wrong_pairs<S: State>(pairs: &[Pair<S>]) -> Vec<String> {
 }
 
 /// They take back what no change before them did, or add what is there.
-const NO_CHANGE: [&str; 5] = [
+const NO_CHANGE: [&str; 7] = [
     "undo of not duplicates",
     "shown finding of book 1",
     "narration of book 1",
     "added font",
     "disconnected Goodreads",
+    "removed key of Goodreads",
+    "removed 3D materials",
 ];
 
 fn that_change_nothing<S: State>(changes: &'static [(&str, Begin<S>)]) -> Vec<&'static str> {

@@ -550,19 +550,3 @@ fn the_end_of_the_app_stores_a_choice_of_a_voice_that_did_not_run() {
         ),
     ]);
 }
-
-/// The change belongs to the server of now: after the choice of another server, it would go to
-/// that one.
-#[test]
-fn the_end_of_the_app_leaves_the_server_after_each_other_change() {
-    for _ in 0..20 {
-        let stored = stored_at_the_end(
-            |v, _, cx| {
-                v.use_this_mac(cx);
-                v.set_on_connect(OnDeviceConnect::ShowSync, cx);
-            },
-            true,
-        );
-        assert_eq!(stored, ["on connect ShowSync", "this computer"]);
-    }
-}

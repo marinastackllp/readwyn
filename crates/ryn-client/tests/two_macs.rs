@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    Annotation, AudiobookState, BookEdit, BookId, BookQuery, Connection, CoverSource, ErrorKind,
-    FacetKind, FileOpening, Filter, HighlightChange, HighlightColor, ImportInto, Job, JobId,
-    JobState, Level, LibraryId, LinkState, NewHighlight, PendingChanges, ReaderSettings,
+    Annotation, AudiobookState, Backend, BookEdit, BookId, BookQuery, Connection, CoverSource,
+    ErrorKind, FacetKind, FileOpening, Filter, HighlightChange, HighlightColor, ImportInto, Job,
+    JobId, JobState, Level, LibraryId, LinkState, NewHighlight, PendingChanges, ReaderSettings,
     ReadingPosition, ReadingStatus, SortKey, SpineSource, StatusFilter, Target, UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
@@ -15,6 +15,7 @@ use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, SecretStore, Services};
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
+use ryn_view::open_stores::{OpenStores, Touched};
 use ryn_view::reader::model::ReaderModel;
 use ryn_view::reader::source::Source;
 
@@ -1346,6 +1347,87 @@ fn a_call_that_fails_after_the_user_left_the_other_mac_changes_no_state() {
             Connection::this_mac("Mac B")
         );
     }
+}
+
+/// `change` waits for an older one, `switch` passes it, and `then` runs before `change` goes on.
+fn change_passed_by_a_switch(
+    client: &Client,
+    change: impl FnOnce(&dyn Backend) -> ryn_api::ApiResult<()> + Send + 'static,
+    switch: impl FnOnce(&dyn Backend) -> ryn_api::ApiResult<Connection> + Send + 'static,
+    then: impl FnOnce(),
+) {
+    let stores = OpenStores::default();
+    let (ends, end) = std::sync::mpsc::channel::<()>();
+    let older = stores.begin_change(Touched::library_names(), move |_| end.recv());
+    let waits = stores.begin_change(Touched::library_names(), change);
+    let switch = stores.begin_switch(switch);
+    std::thread::scope(|scope| {
+        scope.spawn(|| older.run(client));
+        let changed = scope.spawn(|| waits.run(client));
+        let switched = switch.run(client).unwrap();
+        switched.show(|connection| connection.unwrap());
+        then();
+        drop(ends);
+        changed.join().unwrap().unwrap().unwrap();
+    });
+}
+
+fn new_libraries(client: &Client) -> Vec<String> {
+    let libraries = client.libraries().unwrap().into_iter();
+    let names = libraries.map(|library| library.name);
+    names.filter(|name| name != "My library").collect()
+}
+
+#[test]
+fn a_change_that_a_switch_passes_goes_to_the_mac_that_the_user_saw() {
+    let new_library = |name| move |backend: &dyn Backend| backend.create_library(name).map(drop);
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Admin);
+    let this_mac = |backend: &dyn Backend| backend.use_this_mac();
+    change_passed_by_a_switch(&b.client, new_library("Of A"), this_mac, || ());
+    assert_eq!(new_libraries(&a.client), ["Of A"]);
+    assert_eq!(new_libraries(&b.client), [""; 0]);
+
+    let address = a.address();
+    let other_mac = move |backend: &dyn Backend| backend.connect_to(&address);
+    change_passed_by_a_switch(&b.client, new_library("Of B"), other_mac, || ());
+    assert_eq!(new_libraries(&b.client), ["Of A"], "Mac B shows Mac A");
+    b.client.use_this_mac().unwrap();
+    assert_eq!(new_libraries(&b.client), ["Of B"]);
+}
+
+#[test]
+fn a_change_that_a_switch_passes_waits_in_the_queue_of_the_mac_that_is_away() {
+    let a = Mac::new("Mac A");
+    let (library, book) = a.library_with_books();
+    let b = Mac::new("Mac B");
+    let relay = Relay::before(&a);
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    b.client.connect_to(&relay.address).unwrap();
+    b.client.pair_with_code(&code.code).unwrap();
+    let before = status_of(&a, &library, book);
+    let stopped = Some(ReadingStatus::DidNotFinish);
+    assert_ne!(before, stopped);
+    let of = library.clone();
+    change_passed_by_a_switch(
+        &b.client,
+        move |backend| backend.set_status(&of, book, stopped),
+        |backend| backend.use_this_mac(),
+        || relay.cut_open_connections(),
+    );
+    assert_eq!(status_of(&a, &library, book), before);
+    assert_eq!(
+        b.client.pending_changes().unwrap(),
+        PendingChanges::default()
+    );
+    assert_eq!(
+        b.client.connection().unwrap(),
+        Connection::this_mac("Mac B")
+    );
+    relay.open();
+    b.client.connect_to(&relay.address).unwrap();
+    assert_eq!(status_of(&a, &library, book), stopped);
 }
 
 #[test]

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use parking_lot::{Mutex, MutexGuard, RwLock};
 use ryn_api::calls::*;
 use ryn_api::fault::is_file_fault;
+use ryn_api::server::ChosenServer;
 use ryn_api::*;
 use ryn_core::{Core, SecretStore};
 use ryn_protocol::keys::HybridKey;
@@ -15,6 +16,7 @@ use ryn_protocol::wire::{Greeting, MacStatus, Standing};
 use ryn_server::{LibraryLock, Server};
 use serde::{Deserialize, Serialize};
 
+use crate::chosen_server::{self, Kept};
 use crate::conn::{
     Asked, Endpoint, Failure, Identity, KeyCheck, Link, PairedKey, Pinned, Pool, only, pin_check,
 };
@@ -538,6 +540,9 @@ impl Client {
     }
 
     fn remote_wired(&self) -> Option<Arc<Wired>> {
+        if let Some(kept) = chosen_server::kept() {
+            return kept.wired;
+        }
         self.remote.read().as_ref().map(|r| r.wired.clone())
     }
 
@@ -3185,6 +3190,17 @@ impl ServerCalls for Client {
                 Ok(self.state.lock().clone())
             }
         }
+    }
+
+    fn chosen_server(&self) -> Option<Arc<dyn ChosenServer>> {
+        let remote = self.remote.read();
+        Some(Arc::new(remote.as_ref().map_or_else(
+            Kept::default,
+            |remote| Kept {
+                wired: Some(remote.wired.clone()),
+                offline: Some(self.offline.folder_of(&remote.server_id)),
+            },
+        )))
     }
 
     fn ask_for_level(&self, level: Level) -> ApiResult<Connection> {

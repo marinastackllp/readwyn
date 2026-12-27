@@ -1816,6 +1816,10 @@ pub(super) fn one_column(window: &Window) -> bool {
 mod quit_stores_a_choice_tests;
 
 #[cfg(test)]
+#[path = "switch_keeps_the_server_of_a_change_tests.rs"]
+mod switch_keeps_the_server_of_a_change_tests;
+
+#[cfg(test)]
 #[path = "reload_tests.rs"]
 mod reload_tests;
 
