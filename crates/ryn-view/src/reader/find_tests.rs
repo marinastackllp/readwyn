@@ -348,16 +348,16 @@ fn a_jump_keeps_the_first_place_and_a_search_after_it_keeps_the_page_of_the_jump
         .pages
         .layouts
         .insert(0, laid_out(&[(0, 10), (10, 20), (20, 30)]));
-    assert!(model.keep_place(KeptFor::Jump, 1, 40).is_some());
+    assert!(model.keep_place(KeptFor::Jump, 1, 40).back.is_some());
     assert_eq!(model.place.back_to, Some((0, 0)));
     model.place.spread.page = 1;
-    assert!(model.keep_place(KeptFor::Jump, 1, 60).is_none());
+    assert!(model.keep_place(KeptFor::Jump, 1, 60).back.is_none());
     assert_eq!(model.place.back_to, Some((0, 0)));
-    assert!(model.keep_place(KeptFor::Look, 1, 60).is_some());
+    assert!(model.keep_place(KeptFor::Look, 1, 60).back.is_some());
     assert_eq!(model.place.back_to, Some((0, 10)));
     assert_eq!(model.place.kept_for, KeptFor::Look);
     model.place.spread.page = 2;
-    assert!(model.keep_place(KeptFor::Jump, 1, 60).is_none());
+    assert!(model.keep_place(KeptFor::Jump, 1, 60).back.is_none());
     assert_eq!(model.place.back_to, Some((0, 10)));
     assert_eq!(model.place.kept_for, KeptFor::Look);
 }
@@ -503,7 +503,7 @@ fn a_kept_place_is_heard_once_the_voice_reads_over_it() {
         .layouts
         .insert(0, laid_out(&[(0, 10), (10, 20), (20, 30)]));
     model.place.spread.page = 1;
-    assert!(model.keep_place(KeptFor::Look, 1, 40).is_some());
+    assert!(model.keep_place(KeptFor::Look, 1, 40).back.is_some());
     for elsewhere in [voice(None, 12), voice(Some(2), 6), voice(Some(14), 16)] {
         model.voice_read_on(&elsewhere);
         model.end_heard_place();

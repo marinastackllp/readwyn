@@ -3,9 +3,10 @@ use std::sync::Mutex;
 use crate::common;
 
 use common::*;
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Context, Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_ui::reader::ReaderView;
 use ryn_view::reader::find::Find;
 use ryn_view::reader::geometry::{FOOTER_HEIGHT, TOOLBAR_HEIGHT};
 
@@ -401,4 +402,36 @@ fn a_row_of_the_contents_under_the_view_offers_the_way_back() {
     rest(vcx);
     assert_eq!(offset(&view, vcx), 0);
     assert_eq!(back_place(&view, vcx), None);
+}
+
+type Look = fn(&mut ReaderView, &mut Context<ReaderView>);
+
+#[test]
+fn a_look_before_the_column_rests_stores_the_place_that_it_keeps() {
+    const LOOKS: [(&str, Look); 3] = [
+        ("the next match", |r, cx| r.step_match(true, cx)),
+        ("a link", |r, cx| r.follow_link(&LinkTarget::default(), cx)),
+        ("a search from outside", |r, cx| {
+            r.start_find("some", Some((0, 0)), false, cx)
+        }),
+    ];
+    for (what, look) in LOOKS {
+        let mut cx = TestAppContext::single();
+        let fake = fake();
+        let positions = fake.positions.clone();
+        let (view, vcx) = open_book(&mut cx, fake);
+        find(&view, vcx, &[0]);
+        swipe(vcx, -2_000.);
+        let place = offset(&view, vcx);
+        let last = || positions.lock().unwrap().last().map(|p| p.offset);
+        assert_eq!(last(), Some(0), "{what}: the column still moves");
+        update_reader(&view, vcx, |r, _, cx| look(r, cx));
+        assert_eq!(back_place(&view, vcx), Some((0, place)), "{what}");
+        assert_eq!(last(), Some(place), "{what}");
+        rest(vcx);
+        assert_eq!(last(), Some(place), "{what}: the look stores no place");
+        update_reader(&view, vcx, |r, _, cx| r.stay_here(cx));
+        rest(vcx);
+        assert_eq!(last(), Some(0), "{what}: the look is the new place");
+    }
 }

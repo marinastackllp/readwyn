@@ -995,3 +995,7 @@ mod jump_to_the_end_tests;
 #[cfg(test)]
 #[path = "place_jump_before_a_frame_tests.rs"]
 mod jump_before_a_frame_tests;
+
+#[cfg(test)]
+#[path = "place_look_after_a_move_tests.rs"]
+mod look_after_a_move_tests;

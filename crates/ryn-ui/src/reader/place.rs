@@ -271,7 +271,7 @@ impl ReaderView {
         }
     }
 
-    fn store_position(&mut self, request: PositionRequest, cx: &mut Context<Self>) {
+    pub(super) fn store_position(&mut self, request: PositionRequest, cx: &mut Context<Self>) {
         let position = request.position.clone();
         let turn = self.model.place.order.next();
         let stored = turn.clone();
@@ -432,7 +432,7 @@ impl ReaderView {
     }
 
     pub(super) fn jump_from_link(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
-        if let Some(kept) = self.keep_place(chapter, offset) {
+        if let Some(kept) = self.keep_place(chapter, offset, cx) {
             self.model.say(kept);
         }
         self.go_to(chapter, offset, cx);

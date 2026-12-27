@@ -117,7 +117,7 @@ impl ReaderView {
         self.find_ui.focus_find = list;
         self.run_find(query, cx);
         if let Some((chapter, offset)) = at {
-            if let Some(kept) = self.keep_place(chapter, offset) {
+            if let Some(kept) = self.keep_place(chapter, offset, cx) {
                 self.model.say(kept);
             }
             self.go_to(chapter, offset, cx);
@@ -193,7 +193,7 @@ impl ReaderView {
                     view.reset_find_list(Some(row));
                 }
                 if let Some((chapter, start)) = applied.show {
-                    if let Some(kept) = view.keep_place(chapter, start) {
+                    if let Some(kept) = view.keep_place(chapter, start, cx) {
                         view.model.say(kept);
                     }
                     view.go_to_match(chapter, start, cx);
@@ -215,7 +215,7 @@ impl ReaderView {
             return;
         };
         self.find_ui.list_target = Some(index);
-        let kept = self.keep_place(chapter, start);
+        let kept = self.keep_place(chapter, start, cx);
         let shown = first
             .then(|| self.model.find.as_ref().and_then(|f| f.spoken_current()))
             .flatten();
@@ -232,13 +232,22 @@ impl ReaderView {
         self.model.place.a11y_caret = Some((chapter, start));
     }
 
-    pub(super) fn keep_place(&mut self, chapter: u32, offset: u32) -> Option<String> {
-        let back = self.model.keep_place(KeptFor::Look, chapter, offset)?;
+    pub(super) fn keep_place(
+        &mut self,
+        chapter: u32,
+        offset: u32,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let kept = self.model.keep_place(KeptFor::Look, chapter, offset);
+        if let Some(request) = kept.save {
+            self.store_position(request, cx);
+        }
+        let back = kept.back?;
         Some(text!("reader-back-kept", place = back.place.as_str()))
     }
 
     pub(super) fn jump_to(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
-        if let Some(back) = self.model.keep_place(KeptFor::Jump, chapter, offset) {
+        if let Some(back) = self.model.keep_place(KeptFor::Jump, chapter, offset).back {
             self.model.say(text!(
                 "reader-back-offered",
                 place = back.place.as_str(),
