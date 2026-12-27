@@ -1185,7 +1185,8 @@ fn settle_pointer(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, screen
         return;
     }
     let _ = cx.update_window(window.into(), |_, window, cx| {
-        let spot = pointer_spot(screen, window.viewport_size());
+        // An event of the platform has the points of the window, not of the zoomed content.
+        let spot = pointer_spot(screen, window.viewport_size()) * window.zoom();
         window.dispatch_event(
             gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
                 position: spot,
