@@ -15,8 +15,8 @@ pub use covers::{CoverFault, check_cover};
 use std::collections::BTreeMap;
 
 use ryn_api::{
-    ApiError, ApiResult, BookId, BookList, BookSource, BookSourceCover, FileHash, LibraryId,
-    MAX_BOOK_LIST_ENTRIES, SourceFile,
+    ApiError, ApiResult, BookEntry, BookId, BookList, BookSource, BookSourceCover, FileHash,
+    LibraryId, MAX_BOOK_LIST_ENTRIES, SourceFile,
 };
 use ryn_host::Host;
 use ryn_store::BlobRef;
@@ -41,6 +41,10 @@ impl dyn BookSourcesHost + '_ {
         let source = sources::find(source)?;
         let lists = &self.book_sources_fields().lists;
         Ok(kept::book_list(self, lists, &source))
+    }
+
+    pub fn kept_book_list(&self, source: &str) -> ApiResult<Option<Vec<BookEntry>>> {
+        Ok(kept::kept_book_list(self, &sources::find(source)?))
     }
 
     pub fn cover(&self, source: &str, cover: &SourceFile) -> ApiResult<Option<BookSourceCover>> {

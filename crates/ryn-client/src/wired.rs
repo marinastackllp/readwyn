@@ -1601,6 +1601,10 @@ impl BookSourceCalls for Wired {
         not_here()
     }
 
+    fn kept_book_list(&self, _source: &str) -> ApiResult<Option<Vec<ryn_api::BookEntry>>> {
+        not_here()
+    }
+
     fn book_source_cover(
         &self,
         _source: &str,

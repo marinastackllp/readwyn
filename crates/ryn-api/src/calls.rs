@@ -885,6 +885,9 @@ BookSourceCalls {
         /// Asks the server of the source at each call: only its page calls it. A lost connection is
         /// a state of the list, not an error.
         fn book_list(&self, source: &str) -> ApiResult<BookList>;
+        /// The entries of the last good list on this computer. It asks no server, so the page shows
+        /// them while [`Self::book_list`] waits for the answer.
+        fn kept_book_list(&self, source: &str) -> ApiResult<Option<Vec<BookEntry>>> = Ok(None);
         /// `None`: there is no cover now, and a later call can find it.
         fn book_source_cover(
             &self,

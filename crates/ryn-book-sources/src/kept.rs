@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
-use ryn_api::{BookEntry, BookList, BookListFault, BookListState};
+use ryn_api::{BookEntry, BookList, BookListFault, BookListState, Timestamp};
 use ryn_http::Request;
 
 use crate::list::{MAX_LIST_BYTES, ReadList, read_list};
@@ -61,22 +61,35 @@ pub(crate) fn book_list(
     source: &Source,
 ) -> BookList {
     let file = list_file(host, source);
-    let list = |entries, state| BookList {
+    let list = |entries, state, arrived| BookList {
         source: source.id().to_owned(),
         entries,
         state,
+        arrived,
     };
     let question = lists.ask();
     match fetch(host, source) {
         Ok((bytes, entries)) => {
             lists.keep(host, source, question, &bytes, &entries);
-            list(entries, BookListState::Fresh)
+            list(entries, BookListState::Fresh, Some(Timestamp::now()))
         }
         Err(fault) => match kept_entries(&file) {
-            Some(entries) => list(entries, BookListState::Kept(fault)),
-            None => list(Vec::new(), BookListState::Missing(fault)),
+            Some(entries) => list(entries, BookListState::Kept(fault), arrived(&file)),
+            None => list(Vec::new(), BookListState::Missing(fault), None),
         },
     }
+}
+
+pub(crate) fn kept_book_list(
+    host: &dyn BookSourcesHost,
+    source: &Source,
+) -> Option<Vec<BookEntry>> {
+    kept_entries(&list_file(host, source))
+}
+
+/// A list without a change is not written again, so this is the day of its last change.
+fn arrived(file: &Path) -> Option<Timestamp> {
+    ryn_host::timestamp(std::fs::metadata(file).ok()?.modified().ok()?)
 }
 
 fn fetch(
