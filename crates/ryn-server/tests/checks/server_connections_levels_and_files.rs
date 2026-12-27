@@ -376,3 +376,27 @@ fn mut_an_open_catalogue_connection_gets_503_after_readwyn_server_turns_off() {
     assert_eq!(env.server.opds_address(), Some(address));
     assert_eq!(read_status(&mut stream, &ask), Some(503));
 }
+
+#[test]
+fn a_build_that_does_not_know_what_a_guest_sees_is_refused() {
+    let env = env(false);
+    let (mut mine, theirs) = UnixStream::pair().unwrap();
+    let server = env.server.clone();
+    std::thread::spawn(move || {
+        let read = theirs.try_clone().unwrap();
+        server.serve(read, theirs, Peer::Local { same_user: true });
+    });
+    // The last protocol whose details of a book do not name the values that a guest does not get.
+    let hello = Hello {
+        protocol: 5,
+        ..Default::default()
+    };
+    write_frame(&mut mine, &hello, &[]).unwrap();
+    let _ = read_frame::<Greeting>(&mut mine).unwrap();
+    let _ = write_frame(&mut mine, &Opening::Local, &[]);
+    let (admission, _) = read_frame::<Admission>(&mut mine).unwrap();
+    assert!(
+        matches!(admission, Admission::Refused { .. }),
+        "{admission:?}"
+    );
+}

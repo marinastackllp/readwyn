@@ -300,6 +300,7 @@ pub(crate) fn stress_detail(
         spine: None,
         file_spine: false,
         narrated: false,
+        guest_sees: None,
         row: row.clone(),
         description: Some(format!("<p>{text}</p>\n\n<p>{text}</p>")),
         publisher: Some("Penguin Classics, an imprint of Penguin Books Limited".into()),

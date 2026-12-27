@@ -88,3 +88,65 @@ fn sec_a_filter_on_a_hidden_value_matches_no_book() {
     };
     assert_eq!(GuestSees::ALL.filter(&marked, &[]), None);
 }
+
+fn all_values(n: u32) -> BookDetail {
+    serde_json::from_value(serde_json::json!({
+        "row": {
+            "id": 1, "title": "Emma", "authors": ["Jane Austen"], "series": null,
+            "status": if n == 1 { "currently_reading" } else { "read" },
+            "shelves": [], "rating": n, "percent_read": n, "last_read": n, "date_added": 0,
+            "languages": [], "formats": [], "cover_path": null,
+            "highlights": n, "notes": n, "reviewed": n == 1,
+        },
+        "identifiers": {}, "genres": [], "tags": [], "files": [], "extra": {},
+        "review": format!("Review {n}"), "review_spoilers": n == 1,
+        "service_reviews": [{ "service": "s", "name": format!("Name {n}"), "updated": n }],
+        "service_progress": [{
+            "service": "s", "currently_reading": n == 1, "last_sent": null,
+        }],
+        "reads": [{ "number": n, "started": n, "finished": null, "outcome": "finished" }],
+        "annotations": [{
+            "id": format!("a{n}"), "source": "mac", "kind": "highlight", "color": "yellow",
+            "text": "Fear.", "chapter_progress": 0.0,
+        }],
+        "bookmarks": [{
+            "id": format!("b{n}"), "position": { "chapter": "one", "offset": n },
+            "title": null, "text": "Fear.", "created": 0,
+        }],
+        "time_spent_seconds": n, "rest_of_book_estimate_seconds": n, "time_left_seconds": n,
+        "comic": { "pages": 9, "page": n, "direction": "left-to-right" },
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_copy_keeps_each_value_that_a_guest_does_not_get_and_takes_each_other_one() {
+    for bits in 0..8 {
+        let sees = GuestSees {
+            status: bits & 1 != 0,
+            progress: bits & 2 != 0,
+            rating: bits & 4 != 0,
+        };
+        let (known, new) = (all_values(2), all_values(1));
+        let answer = sees.detail(new.clone());
+        assert_eq!(answer.guest_sees, Some(sees));
+        let copy = sees.with_known(answer.clone(), &known);
+
+        let mut wanted = known.clone();
+        wanted.guest_sees = Some(sees);
+        if sees.status {
+            wanted.row.status = new.row.status;
+        }
+        if sees.progress {
+            wanted.row.percent_read = new.row.percent_read;
+            wanted.row.last_read = new.row.last_read;
+            wanted.bookmarks = new.bookmarks.clone();
+            wanted.comic = new.comic;
+        }
+        if sees.rating {
+            wanted.row.rating = new.row.rating;
+        }
+        assert_eq!(copy, wanted, "{sees:?}");
+        assert_eq!(sees.detail(copy), answer, "{sees:?}");
+    }
+}

@@ -34,6 +34,7 @@ fn detail(row: BookRow) -> BookDetail {
         spine: None,
         file_spine: false,
         narrated: false,
+        guest_sees: None,
         row,
         description: None,
         publisher: None,
