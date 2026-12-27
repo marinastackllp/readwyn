@@ -353,3 +353,62 @@ fn a_download_makes_its_folder_after_it_takes_the_lock() {
     assert_eq!(thread.join().expect("join"), Ok(End::Done));
     assert!(folder.join("a.bin").is_file());
 }
+
+struct Lost;
+
+impl ryn_http::HttpClient for Lost {
+    fn send(&self, _request: &Request) -> Result<Response, HttpError> {
+        Err(HttpError::Transport("no route".to_owned()))
+    }
+}
+
+/// The queue of the book downloads decides by the cause if it goes on with the next book.
+#[test]
+fn each_failure_of_a_download_has_its_cause() {
+    let cause = |http: &dyn ryn_http::HttpClient| {
+        let dir = tempfile::tempdir().expect("dir");
+        let file = Wanted {
+            name: "a.bin".to_owned(),
+            url: "https://example.test/a".to_owned(),
+            size: 8,
+            sha256: ryn_hash::sha256_hex(b"the data"),
+        };
+        let end = transfer_or_cause(http, &[file], dir.path(), &job(), &WORDS);
+        end.expect_err("a failure").cause
+    };
+    assert_eq!(cause(&Lost), Cause::Network);
+    assert_eq!(cause(&Status(500)), Cause::Network);
+    assert_eq!(cause(&Status(404)), Cause::Gone);
+    assert_eq!(cause(&Status(410)), Cause::Gone);
+    assert_eq!(cause(&Sends(b"the date".to_vec())), Cause::OtherFile);
+    assert_eq!(cause(&Sends(b"the".to_vec())), Cause::OtherFile);
+    assert_eq!(
+        cause(&Sends(b"the data and more".to_vec())),
+        Cause::OtherFile
+    );
+    assert_eq!(cause(&Sends(b"<!DOCTYPE html>".to_vec())), Cause::Network);
+}
+
+struct Status(u16);
+
+impl ryn_http::HttpClient for Status {
+    fn send(&self, _request: &Request) -> Result<Response, HttpError> {
+        Ok(Response::new(self.0, Vec::new()))
+    }
+}
+
+#[test]
+fn a_file_that_the_disk_does_not_take_has_the_disk_as_its_cause() {
+    let dir = tempfile::tempdir().expect("dir");
+    let folder = dir.path().join("readwyn").join("Voices").join("pack");
+    let file = Wanted {
+        name: "a.bin".to_owned(),
+        url: "https://example.test/a".to_owned(),
+        size: 8,
+        sha256: ryn_hash::sha256_hex(b"the data"),
+    };
+    let sends = Sends(b"the data".to_vec());
+    let end = transfer_or_cause(&sends, &[file], &folder, &job(), &WORDS);
+    let cause = end.expect_err("a failure").cause;
+    assert_eq!(cause, Cause::Disk(Some(Fault::FolderGone)));
+}

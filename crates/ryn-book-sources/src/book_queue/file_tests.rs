@@ -1,0 +1,212 @@
+use std::time::Instant;
+
+use ryn_api::{BookQueueState, BookQueueStop};
+
+use super::super::saved::tests::asked;
+use super::*;
+
+struct Home {
+    _dir: tempfile::TempDir,
+    folder: QueueFolder,
+}
+
+impl Home {
+    fn new() -> Home {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = QueueFolder(dir.path().to_owned());
+        Home { _dir: dir, folder }
+    }
+
+    fn open(&self) -> (QueueFile, Saved) {
+        match QueueFile::open(&self.folder).unwrap() {
+            Opened::Queue(file, saved) => (file, saved),
+            Opened::Busy => panic!("another process has the queue"),
+        }
+    }
+
+    /// The file of these changes.
+    fn write(&self, changes: Vec<Change>) -> (Vec<u8>, Saved) {
+        let (mut file, mut saved) = self.open();
+        for change in changes {
+            file.write(&change, &saved).unwrap();
+            saved.apply(change);
+        }
+        (fs::read(self.folder.queue()).unwrap(), saved)
+    }
+
+    fn read(&self, bytes: &[u8]) -> Saved {
+        fs::write(self.folder.queue(), bytes).unwrap();
+        self.open().1
+    }
+
+    fn set_aside(&self) -> Vec<Vec<u8>> {
+        fs::read_dir(&self.folder.0)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains("damaged"))
+            .map(|e| fs::read(e.path()).unwrap())
+            .collect()
+    }
+}
+
+#[test]
+fn the_next_start_reads_each_change() {
+    let home = Home::new();
+    let (_, saved) = home.write(vec![
+        asked(&[1, 2, 3]),
+        Change::Added(1),
+        Change::Stopped(BookQueueStop::User),
+    ]);
+    assert_eq!(home.open().1, saved);
+}
+
+#[test]
+fn a_line_that_the_end_of_the_process_cut_off_loses_only_itself() {
+    let home = Home::new();
+    let (whole, _) = home.write(vec![asked(&[1, 2]), Change::Added(1)]);
+    let first = whole.iter().position(|b| *b == b'\n').unwrap() + 1;
+    let mut expected = Saved::default();
+    expected.apply(asked(&[1, 2]));
+    for end in first..whole.len() - 1 {
+        assert_eq!(home.read(&whole[..end]), expected, "{end}");
+    }
+    assert!(home.set_aside().is_empty());
+
+    // The next line does not join the cut one.
+    let (mut file, mut saved) = home.open();
+    let change = Change::Added(2);
+    file.write(&change, &saved).unwrap();
+    saved.apply(change);
+    drop(file);
+    assert_eq!(home.open().1, saved);
+}
+
+#[test]
+fn a_damaged_line_stays_beside_the_queue_and_the_other_lines_count() {
+    let home = Home::new();
+    let (mut bytes, saved) = home.write(vec![asked(&[1, 2])]);
+    bytes.extend_from_slice(b"{\"added\":\"no number\"}\n");
+    assert_eq!(home.read(&bytes), saved);
+    assert_eq!(home.set_aside(), [bytes]);
+}
+
+#[test]
+fn a_file_that_does_not_read_stays_as_it_is() {
+    let home = Home::new();
+    fs::create_dir(home.folder.queue()).unwrap();
+    assert!(QueueFile::open(&home.folder).is_err());
+    assert!(home.folder.queue().is_dir());
+}
+
+#[test]
+fn a_long_queue_is_written_again_before_it_grows_without_end() {
+    let home = Home::new();
+    let (mut file, mut saved) = home.open();
+    for _ in 0..5_000 {
+        for change in [Change::Stopped(BookQueueStop::User), asked(&[1, 2])] {
+            file.write(&change, &saved).unwrap();
+            saved.apply(change);
+        }
+    }
+    let length = fs::metadata(home.folder.queue()).unwrap().len();
+    assert!(length < 3 * MIN_AGAIN_BYTES, "{length}");
+    drop(file);
+    assert_eq!(home.open().1, saved);
+}
+
+fn is_sound(saved: &Saved) {
+    let waits = saved.next().is_some();
+    match saved.state() {
+        BookQueueState::Running | BookQueueState::Stopped(_) => assert!(waits),
+        BookQueueState::Idle | BookQueueState::Ended { .. } => assert!(!waits),
+    }
+    for file in saved.files() {
+        assert_eq!(file.sha256.as_str().len(), 64);
+    }
+    if let Some((_, book)) = saved.next() {
+        assert!(saved.place(&book.library).is_some());
+    }
+}
+
+#[test]
+fn sec_a_hostile_file_of_the_queue_gives_a_sound_queue() {
+    let (line, _) = Home::new().write(vec![asked(&[1])]);
+    let line = String::from_utf8(line).unwrap();
+    let (whole, _) = {
+        let home = Home::new();
+        let (mut file, mut saved) = home.open();
+        saved.apply(asked(&[1, 2]));
+        file.behind = true;
+        file.write(&Change::Continued, &saved).unwrap();
+        (fs::read_to_string(home.folder.queue()).unwrap(), ())
+    };
+    let hash = crate::support::entry(1).epub.sha256.as_str().to_owned();
+    let deep = "[".repeat(200_000);
+    let hostile = [
+        "\0\0\0\0".to_owned(),
+        deep,
+        "null\n{}\n[]\n\"continued\"\n\"end-shown\"\n".to_owned(),
+        line.replace(&hash, "../../../outside"),
+        line.replace("sample-1", "../../outside"),
+        line.replace("Sample Book 1", "a\\u0000b\\u202e"),
+        line.replace("\"size\":1", "\"size\":18446744073709551615"),
+        line.replace("Home library", &"a".repeat(3_000)),
+        line.replace("\"waiting\"", "{\"failed\":\"library-gone\"}"),
+        whole.replace("\"running\"", "\"idle\""),
+        whole.replace("\"running\"", "{\"ended\":{\"shown\":true}}"),
+        whole.replace("{\"1\":", "{\"18446744073709551615\":"),
+        whole.replace("\"id\":\"home\"", "\"id\":\"other\""),
+        format!("{whole}{{\"again\":[1,1,1,99]}}\n{{\"added\":99}}\n{{\"taken-out\":0}}\n"),
+    ];
+    for text in hostile {
+        let home = Home::new();
+        let saved = home.read(text.as_bytes());
+        is_sound(&saved);
+        for file in saved.files() {
+            assert!(file.size < 1 << 40, "{}", &text[..text.len().min(300)]);
+        }
+        for (_, book) in saved.unfinished() {
+            let path = home.folder.book(book);
+            assert_eq!(path.matches('/').count(), 1, "{path}");
+            assert!(!path.contains(".."), "{path}");
+        }
+        // The queue still takes a book.
+        let (mut file, mut saved) = home.open();
+        file.write(&asked(&[3]), &saved).unwrap();
+        saved.apply(asked(&[3]));
+        is_sound(&saved);
+    }
+}
+
+#[test]
+fn sec_each_changed_byte_of_the_file_gives_a_sound_queue() {
+    let (bytes, _) = Home::new().write(vec![
+        asked(&[1, 2]),
+        Change::Added(1),
+        Change::Stopped(BookQueueStop::DiskFull),
+    ]);
+    for at in 0..bytes.len() {
+        for byte in [b'0', b'"', b'}', b'\n', 0xff] {
+            let mut changed = bytes.clone();
+            changed[at] = byte;
+            is_sound(&replay(&changed).0);
+        }
+    }
+}
+
+#[test]
+fn sec_a_large_hostile_file_takes_little_time() {
+    let mut text = Vec::new();
+    let mut line = line_of(&asked(&[1, 2, 3])).unwrap();
+    for n in 0..40_000 {
+        let id = format!("sample-{n}");
+        let own = String::from_utf8(line.clone()).unwrap();
+        text.extend(own.replace("sample-1", &id).into_bytes());
+        text.extend(b"{\"failed\":{\"books\":[1,2,3],\"fault\":\"library-gone\"}}\n");
+    }
+    line.clear();
+    let start = Instant::now();
+    is_sound(&replay(&text).0);
+    let time = start.elapsed();
+    assert!(time.as_secs() < 20, "{time:?}");
+}

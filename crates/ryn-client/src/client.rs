@@ -452,7 +452,7 @@ impl Client {
 
     /// Only a try of the user reads a locked store of secrets again ([`Client::restored_now`]):
     /// each read can ask for the password, and the window calls the client every few seconds.
-    fn restored(&self) -> ApiResult<()> {
+    pub(crate) fn restored(&self) -> ApiResult<()> {
         let unrestored = self.unrestored.lock();
         match unrestored.as_ref() {
             Some(error) if error.message == text!("core-secret-store-failed") => {
@@ -591,11 +591,24 @@ impl Client {
         self.remote_wired().is_some() || self.in_process().is_none()
     }
 
-    fn remote_wired(&self) -> Option<Arc<Wired>> {
+    pub(crate) fn remote_wired(&self) -> Option<Arc<Wired>> {
         if let Some(kept) = chosen_server::kept() {
             return kept.wired;
         }
         self.remote.read().as_ref().map(|r| r.wired.clone())
+    }
+
+    /// The other computer with its server ID and its name.
+    pub(crate) fn computer_of(&self, wired: &Arc<Wired>) -> Option<(String, String)> {
+        let remote = self.remote.read();
+        let shown = remote.as_ref().filter(|r| Arc::ptr_eq(&r.wired, wired))?;
+        Some((shown.server_id.clone(), shown.server_name.clone()))
+    }
+
+    pub(crate) fn wired_of(&self, server_id: &str) -> Option<Arc<Wired>> {
+        let remote = self.remote.read();
+        let shown = remote.as_ref().filter(|r| r.server_id == server_id)?;
+        Some(shown.wired.clone())
     }
 
     fn place_now(&self) -> Place {
@@ -623,9 +636,18 @@ impl Client {
 
     fn lib<T>(&self, f: impl Fn(&dyn Backend) -> ApiResult<T>) -> ApiResult<T> {
         self.restored()?;
+        self.lib_at(self.remote_wired(), f)
+    }
+
+    /// `None`: the libraries of this computer.
+    pub(crate) fn lib_at<T>(
+        &self,
+        remote: Option<Arc<Wired>>,
+        f: impl Fn(&dyn Backend) -> ApiResult<T>,
+    ) -> ApiResult<T> {
         // Read the kind of the host and the backend in one lock: a switch can come between two
         // reads.
-        let (remote, socket, backend) = match self.remote_wired() {
+        let (remote, socket, backend) = match remote {
             Some(wired) => (Some(wired.clone()), false, wired as Arc<dyn Backend>),
             None => {
                 let host = self.host.read();
@@ -743,7 +765,7 @@ impl Client {
             .map(|_| change(&mut self.state.lock()))
     }
 
-    fn note<T>(&self, wired: &Arc<Wired>, result: &ApiResult<T>) {
+    pub(crate) fn note<T>(&self, wired: &Arc<Wired>, result: &ApiResult<T>) {
         match result {
             Ok(_) => {
                 self.change_state_of(wired, |state| {

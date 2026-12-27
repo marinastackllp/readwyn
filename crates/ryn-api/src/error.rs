@@ -24,6 +24,8 @@ pub enum ErrorMark {
     LibrariesClosed,
     UnknownCall,
     FileDoesNotParse,
+    /// The computer of the library takes no more files.
+    AlmostOutOfSpace,
     #[serde(other)]
     Unknown,
 }

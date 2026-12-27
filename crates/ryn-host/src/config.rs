@@ -248,6 +248,12 @@ impl Paths {
         self.cache_root.join("Book sources").join(source)
     }
 
+    /// Not in the cache: the queue of the user would go with it.
+    pub fn book_downloads_folder(&self) -> PathBuf {
+        // Not UI text: the name of a folder.
+        self.app_support.join("Book downloads")
+    }
+
     pub fn cache_file(&self, library: &LibraryId) -> PathBuf {
         self.cache_root.join(&library.0).join("index.db")
     }

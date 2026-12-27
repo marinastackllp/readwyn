@@ -257,6 +257,20 @@ impl Wired {
         Ok(sent)
     }
 
+    /// As `add_reviewed` with one new book, but the error of the upload keeps its kind and its mark.
+    pub(crate) fn add_new_book(&self, library: &LibraryId, file: &Path) -> ApiResult<AddReport> {
+        let upload = self.start_upload(library, 1);
+        let path = self.upload(file)?;
+        drop(upload);
+        self.call(Call::AddReviewed {
+            library: library.clone(),
+            choices: vec![ryn_api::health::AddChoice {
+                path,
+                action: ryn_api::health::AddAction::NewBook,
+            }],
+        })
+    }
+
     fn localize_rows(&self, rows: &mut [BookRow]) {
         if let Some(cache) = &self.files {
             cache.localize_rows(&self.pool, rows);

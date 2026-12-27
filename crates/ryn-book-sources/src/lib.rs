@@ -9,6 +9,7 @@ mod kept;
 pub mod list;
 pub mod sources;
 
+pub use book_queue::libraries::{LibraryComputer, LibraryFault, LibraryPlace, QueueLibraries};
 pub use covers::{CoverFault, check_cover};
 
 use std::collections::BTreeMap;
@@ -24,6 +25,7 @@ use ryn_store::BlobRef;
 pub struct BookSourcesFields {
     lists: kept::KeptLists,
     covers: covers::CoverRequests,
+    queue: book_queue::QueueFields,
 }
 
 pub trait BookSourcesHost: Host {
