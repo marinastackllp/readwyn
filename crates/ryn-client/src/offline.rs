@@ -67,17 +67,22 @@ struct CopyState {
     /// The files as this process last wrote or saw them. [`Offline::copy_state`] finds the write of
     /// another process with it.
     written: Written,
-    /// This process read the notes of the library, and the files took them and each later change.
-    is_settled: bool,
+    /// This process read the details of the library, and the files took them and each later change.
+    has_details: bool,
+    /// The same for the reading place.
+    has_place: bool,
 }
 
 type CopyStates = HashMap<(LibraryId, BookId), CopyState>;
 
-/// The details that a file did not take, for example on a full disk.
+/// The bytes of a file. `None`: no file.
+type Content = Option<Vec<u8>>;
+
+/// The change that a file of a copy did not take, for example on a full disk.
 struct Unwritten {
-    /// The bytes of the file at the failed write. Other bytes are a later write of another process.
-    over: Vec<u8>,
-    detail: BookDetail,
+    /// The file at the failed write. Another content is a later write of another process.
+    over: Content,
+    new: Content,
 }
 
 pub struct Offline {
@@ -86,7 +91,7 @@ pub struct Offline {
     open: Mutex<Option<OpenCopy>>,
     queue: Mutex<()>,
     flushing: Mutex<()>,
-    /// Each write of a file of details holds it.
+    /// Each write of the details or the reading place of a copy holds it.
     details: Mutex<CopyStates>,
     unwritten: Mutex<HashMap<PathBuf, Unwritten>>,
     writes: Writes,
@@ -117,13 +122,6 @@ impl Writes {
 
 fn io(path: &Path, error: std::io::Error) -> ApiError {
     ryn_api::fault::io_error(path, &error)
-}
-
-fn remove_copy(dir: &Path) -> ApiResult<()> {
-    match ryn_api::fs_retry::remove_dir_all(dir) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(io(dir, error)),
-        _ => Ok(()),
-    }
 }
 
 fn temp_folders(dir: &Path) -> Vec<PathBuf> {
@@ -196,6 +194,10 @@ fn mark_of(line: &str) -> Option<String> {
     serde_json::from_str::<Mark>(line).ok().map(|mark| mark.n)
 }
 
+fn to_json(value: &impl Serialize) -> ApiResult<Vec<u8>> {
+    serde_json::to_vec(value).map_err(|e| ApiError::other(e.to_string()))
+}
+
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
@@ -264,57 +266,73 @@ impl Offline {
     }
 
     fn write_json(&self, path: &Path, value: &impl Serialize) -> ApiResult<()> {
+        self.write_bytes(path, &to_json(value)?)
+    }
+
+    fn write_bytes(&self, path: &Path, bytes: &[u8]) -> ApiResult<()> {
         let parent = path.parent().unwrap_or(self.root.as_path());
-        let json = serde_json::to_vec(value).map_err(|e| ApiError::other(e.to_string()))?;
-        if fs::read(path).is_ok_and(|old| old == json) {
+        if fs::read(path).is_ok_and(|old| old == bytes) {
             return Ok(());
         }
         self.make_folder(parent)?;
-        ryn_api::fs_temp::replace(path, &json).map_err(|e| io(path, e))
+        ryn_api::fs_temp::replace(path, bytes).map_err(|e| io(path, e))
     }
 
-    fn read_detail(&self, file: &Path) -> Option<BookDetail> {
-        let bytes = fs::read(file).ok()?;
-        if let Some(unwritten) = self.unwritten.lock().get(file)
-            && unwritten.over == bytes
-        {
-            return Some(unwritten.detail.clone());
-        }
-        serde_json::from_slice(&bytes).ok()
-    }
-
-    fn write_detail(&self, file: &Path, detail: &BookDetail) -> ApiResult<()> {
-        let over = fs::read(file);
-        let written = self.write_json(file, detail);
-        let mut unwritten = self.unwritten.lock();
-        match over {
-            Ok(over) if written.is_err() => {
-                let detail = detail.clone();
-                unwritten.insert(file.to_owned(), Unwritten { over, detail });
+    /// A file on a disk that left is an error, not `None`.
+    fn on_disk(&self, file: &Path) -> std::io::Result<Content> {
+        match fs::read(file) {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound && !self.app_folder_gone() =>
+            {
+                Ok(None)
             }
-            _ => drop(unwritten.remove(file)),
+            read => read.map(Some),
+        }
+    }
+
+    /// Each read of the details or the reading place of a copy.
+    fn read_file<T: for<'de> Deserialize<'de>>(&self, file: &Path) -> Option<T> {
+        let on_disk = self.on_disk(file).ok()?;
+        let content = match self.unwritten.lock().get(file) {
+            Some(unwritten) if unwritten.over == on_disk => unwritten.new.clone(),
+            _ => on_disk,
+        };
+        serde_json::from_slice(&content?).ok()
+    }
+
+    /// Each write of the details or the reading place of a copy.
+    fn write_file(&self, file: &Path, new: Option<&impl Serialize>) -> ApiResult<()> {
+        let new = new.map(to_json).transpose()?;
+        let over = self.on_disk(file);
+        let written = self.put(file, new.as_deref());
+        let mut unwritten = self.unwritten.lock();
+        if written.is_ok() {
+            unwritten.remove(file);
+        } else if let Ok(over) = over {
+            unwritten.insert(file.to_owned(), Unwritten { over, new });
         }
         written
+    }
+
+    fn put(&self, file: &Path, content: Option<&[u8]>) -> ApiResult<()> {
+        if let Some(bytes) = content {
+            return self.write_bytes(file, bytes);
+        }
+        match ryn_api::fs_retry::remove_file(file) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(io(file, error)),
+            _ => Ok(()),
+        }
     }
 
     /// Without a wait between two calls, a full disk gets one try after the other.
     pub fn write_unwritten(&self) {
         let _writing = self.details.lock();
         self.unwritten.lock().retain(|file, unwritten| {
-            let is_done = match fs::read(file) {
-                Ok(bytes) if bytes == unwritten.over => {
-                    self.write_json(file, &unwritten.detail).is_ok()
-                }
-                Ok(_) => true,
-                Err(_) => self.is_gone(file),
+            let Ok(on_disk) = self.on_disk(file) else {
+                return true;
             };
-            !is_done
+            on_disk == unwritten.over && self.put(file, unwritten.new.as_deref()).is_err()
         });
-    }
-
-    /// A file on a disk that left is not gone.
-    fn is_gone(&self, file: &Path) -> bool {
-        matches!(file.try_exists(), Ok(false)) && !self.app_folder_gone()
     }
 
     fn dir(&self) -> Option<PathBuf> {
@@ -431,27 +449,30 @@ impl Offline {
         let copy = self.copy_state(&mut copies, library, book);
         let is_older = copy.changes != seen;
         let [kept, screen] = self.detail_files(library, book).map(|file| {
-            let old = file.as_ref().and_then(|file| self.read_detail(file));
+            let old: Option<BookDetail> = file.as_ref().and_then(|file| self.read_file(file));
             (file, old)
         });
         let write = |file: Option<PathBuf>, detail: &BookDetail| {
-            file.is_some_and(|file| self.write_detail(&file, detail).is_ok())
+            file.is_some_and(|file| self.write_file(&file, Some(detail)).is_ok())
         };
         let known = screen.1.as_ref().or(kept.1.as_ref());
         let is_screen_written = write(screen.0, &with_known(detail, is_older, known));
         let is_kept_written = match kept {
             (file, Some(old)) => {
                 let new = with_known(detail, is_older, Some(&old));
+                copy.has_place &= !reading_changed(&old, &new);
                 if epub_hashes(&old) == epub_hashes(detail) {
                     write(file, &new)
                 } else {
                     write(file, &with_notes_of(old, &new))
                 }
             }
-            (file, None) => file.is_some_and(|file| self.is_gone(&file)),
+            (file, None) => file.is_some_and(|file| matches!(self.on_disk(&file), Ok(None))),
         };
         let is_whole = detail.guest_sees.is_none() && !is_older;
-        copy.is_settled = is_whole && is_kept_written && is_screen_written;
+        copy.has_details = is_whole && is_kept_written && is_screen_written;
+        // The copy of a comic holds no reading place.
+        copy.has_place |= detail.is_comic();
         copy.written = self.written(library, book);
     }
 
@@ -481,13 +502,15 @@ impl Offline {
         if copy.written != written {
             copy.written = written;
             copy.changes += 1;
-            copy.is_settled = false;
+            copy.has_details = false;
+            copy.has_place = false;
         }
         copy
     }
 
-    /// The copies whose files can have older details than the library: a write failed, or this
-    /// process did not read the details yet. An earlier process could not write down its fault.
+    /// The copies whose files can have older details or an older reading place than the library: a
+    /// write failed, or this process did not read them yet. An earlier process could not write down
+    /// its fault.
     pub fn unsettled_copies(&self) -> Vec<(LibraryId, BookId)> {
         let libraries = self.libraries().unwrap_or_default();
         let mut copies: Vec<_> = libraries
@@ -502,7 +525,7 @@ impl Offline {
         let mut states = self.details.lock();
         copies.retain(|(library, book)| {
             let copy = self.copy_state(&mut states, library, *book);
-            !copy.is_settled
+            !copy.has_details || !copy.has_place
         });
         copies
     }
@@ -524,11 +547,11 @@ impl Offline {
         if !dir.join("book.epub").is_file() {
             return None;
         }
-        self.read_detail(&dir.join("detail.json"))
+        self.read_file(&dir.join("detail.json"))
     }
 
     pub fn detail(&self, library: &LibraryId, book: BookId) -> Option<BookDetail> {
-        self.read_detail(&self.screen_detail_file(library, book)?)
+        self.read_file(&self.screen_detail_file(library, book)?)
     }
 
     pub fn row(&self, library: &LibraryId, book: BookId) -> Option<BookRow> {
@@ -600,21 +623,36 @@ impl Offline {
         let is_whole = detail.guest_sees.is_none() && !is_older;
         let known = self.detail(library, detail.row.id);
         let detail = &with_known(detail, is_older, known.as_ref());
-        copy.is_settled = false;
-        self.write_detail(&dir.join("detail.json"), detail)?;
+        copy.has_details = false;
+        self.write_file(&dir.join("detail.json"), Some(detail))?;
         if !for_reader || kept {
             let _ = ryn_api::fs_retry::remove_file(&dir.join("for-reader"));
         }
         let screen = self.screen_detail_file(library, detail.row.id);
-        let is_written = screen.is_some_and(|file| self.write_detail(&file, detail).is_ok());
-        copy.is_settled = is_whole && is_written;
+        let is_written = screen.is_some_and(|file| self.write_file(&file, Some(detail)).is_ok());
+        copy.has_details = is_whole && is_written;
         copy.written = self.written(library, detail.row.id);
+        Ok(())
+    }
+
+    /// Its waiting changes go with it: they must not make its folder again.
+    fn remove_copy(&self, dir: &Path) -> ApiResult<()> {
+        let _writing = self.details.lock();
+        match ryn_api::fs_retry::remove_dir_all(dir) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(io(dir, error));
+            }
+            _ => {}
+        }
+        self.unwritten
+            .lock()
+            .retain(|file, _| !file.starts_with(dir));
         Ok(())
     }
 
     pub fn forget_book(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
         if let Some(dir) = self.book_dir(library, book) {
-            remove_copy(&dir)?;
+            self.remove_copy(&dir)?;
         }
         Ok(())
     }
@@ -623,7 +661,7 @@ impl Offline {
         if let Some(dir) = self.book_dir(library, book)
             && dir.join("for-reader").exists()
         {
-            let _ = ryn_api::fs_retry::remove_dir_all(&dir);
+            let _ = self.remove_copy(&dir);
         }
     }
 
@@ -681,7 +719,7 @@ impl Offline {
 
     pub fn forget_all_kept(&self) -> ApiResult<()> {
         for dir in self.kept_dirs() {
-            remove_copy(&dir)?;
+            self.remove_copy(&dir)?;
         }
         Ok(())
     }
@@ -704,8 +742,8 @@ impl Offline {
         if !file.is_file() {
             return Err(unavailable());
         }
-        let detail = self
-            .read_detail(&dir.join("detail.json"))
+        let detail: BookDetail = self
+            .read_file(&dir.join("detail.json"))
             .ok_or_else(unavailable)?;
         let images = images_dir(&dir, &detail);
         let doc =
@@ -719,7 +757,7 @@ impl Offline {
         // A copy that was made while a page turn waits has no `position.json`.
         let position = self
             .queued_position(library, book)
-            .or_else(|| read_json(&dir.join("position.json")));
+            .or_else(|| self.place(library, book));
         let mut reader = ReaderBook {
             opened_from_device: None,
             book,
@@ -1029,9 +1067,7 @@ impl Offline {
         book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<()> {
-        if let Some(dir) = self.book_dir(library, book) {
-            let _ = self.write_json(&dir.join("position.json"), position);
-        }
+        self.write_place(library, book, Some(position), false);
         self.close_on_server(library, book)?;
         self.push(&Queued::Position {
             library: library.clone(),
@@ -1106,12 +1142,37 @@ impl Offline {
     }
 
     pub fn remember_position(&self, library: &LibraryId, book: BookId, position: &ReadingPosition) {
-        if let Some(dir) = self
-            .book_dir(library, book)
-            .filter(|d| d.join("book.epub").is_file())
-        {
-            let _ = self.write_json(&dir.join("position.json"), position);
+        if self.book_file(library, book).is_some() {
+            self.write_place(library, book, Some(position), true);
         }
+    }
+
+    /// `is_in_library`: the library has `place` too. A page turn that waits can lose against it.
+    fn write_place(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        place: Option<&ReadingPosition>,
+        is_in_library: bool,
+    ) {
+        let Some(dir) = self.book_dir(library, book) else {
+            return;
+        };
+        let mut copies = self.details.lock();
+        let is_written = self.write_file(&dir.join("position.json"), place).is_ok();
+        let copy = self.copy_state(&mut copies, library, book);
+        copy.has_place = is_written && (is_in_library || copy.has_place);
+    }
+
+    pub fn place(&self, library: &LibraryId, book: BookId) -> Option<ReadingPosition> {
+        self.read_file(&self.book_dir(library, book)?.join("position.json"))
+    }
+
+    /// The reading place of the copy can be older than that of the library.
+    pub fn needs_place(&self, library: &LibraryId, book: BookId) -> bool {
+        let mut copies = self.details.lock();
+        self.book_file(library, book).is_some()
+            && !self.copy_state(&mut copies, library, book).has_place
     }
 
     /// A page turn that waits is newer. A queue that does not read can hold one.
@@ -1132,13 +1193,8 @@ impl Offline {
         if page_waits {
             return;
         }
-        match position {
-            Some(position) => self.remember_position(library, book, position),
-            None => {
-                if let Some(dir) = self.book_dir(library, book) {
-                    let _ = ryn_api::fs_retry::remove_file(&dir.join("position.json"));
-                }
-            }
+        if self.book_file(library, book).is_some() {
+            self.write_place(library, book, position, true);
         }
     }
 
@@ -1514,7 +1570,7 @@ impl Offline {
         if shown.iter().any(|new| notes.iter().all(|a| a.id != new.id)) {
             // Another computer made it: only a read of the details gives it to the copy.
             let mut copies = self.details.lock();
-            self.copy_state(&mut copies, library, book).is_settled = false;
+            self.copy_state(&mut copies, library, book).has_details = false;
         }
         if !notes.iter().any(|a| now(a).is_some()) {
             return;
@@ -1541,7 +1597,7 @@ impl Offline {
         let mut copies = self.details.lock();
         let copy = self.copy_state(&mut copies, library, book);
         if seen.is_some_and(|seen| seen != copy.changes) {
-            copy.is_settled = false;
+            copy.has_details = false;
             return;
         }
         copy.changes += 1;
@@ -1556,14 +1612,14 @@ impl Offline {
         change: impl Fn(&mut BookDetail),
     ) {
         for file in self.detail_files(library, book).into_iter().flatten() {
-            let is_changed = match self.read_detail(&file) {
+            let is_changed = match self.read_file::<BookDetail>(&file) {
                 Some(mut detail) => {
                     change(&mut detail);
-                    self.write_detail(&file, &detail).is_ok()
+                    self.write_file(&file, Some(&detail)).is_ok()
                 }
-                None => self.is_gone(&file),
+                None => matches!(self.on_disk(&file), Ok(None)),
             };
-            copy.is_settled &= is_changed;
+            copy.has_details &= is_changed;
         }
         copy.written = self.written(library, book);
     }
@@ -1870,6 +1926,17 @@ fn reading_hash(detail: &BookDetail) -> String {
 fn images_dir(dir: &Path, detail: &BookDetail) -> PathBuf {
     let key = ryn_hash::sha256_hex(epub_hashes(detail).join(" ").as_bytes());
     dir.join(format!("images-{}", &key[..16]))
+}
+
+pub(crate) fn row_reading_changed(kept: &BookRow, row: &BookRow) -> bool {
+    kept.percent_read != row.percent_read
+        || kept.last_read != row.last_read
+        || kept.status != row.status
+}
+
+fn reading_changed(kept: &BookDetail, detail: &BookDetail) -> bool {
+    row_reading_changed(&kept.row, &detail.row)
+        || kept.time_spent_seconds != detail.time_spent_seconds
 }
 
 /// What a read does not hold replaces nothing. `is_older`: the copy got a change during the read.
