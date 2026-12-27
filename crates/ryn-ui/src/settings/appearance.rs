@@ -188,6 +188,7 @@ impl SettingsWindow {
         let turn = shared::store_orders(cx).appearance.next();
         let store = shared::appearance_store(cx);
         self.save(
+            Touched::default(),
             turn,
             cx,
             move |backend| store.set(backend, appearance),

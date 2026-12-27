@@ -16,11 +16,13 @@ use ryn_api::{
     ApiResult, Appearance, Backend, Connection, DeviceOptions, KindleContentType, Level, LibraryId,
     ReaderSettings, ServerStatus,
 };
+use ryn_view::open_stores::Touched;
 use ryn_view::settings::actions as settings_actions;
 use ryn_view::settings::devices::{MacKind, mac_kind};
 use ryn_view::settings::state::{
-    self, Confirm, ConfirmRun, Confirmed, Editing, NameSave, NameSaved, Reload, SettingsEscape,
-    SettingsList, SettingsState, SharedChange, Tab, TabLoad, TickLoad, confirm_text,
+    self, Confirm, ConfirmCall, ConfirmRun, Confirmed, Editing, NameSave, NameSaved, Reload,
+    SettingsEscape, SettingsList, SettingsState, SharedChange, Tab, TabLoad, TickLoad,
+    confirm_text,
 };
 
 use crate::assets::{Icon, icon};
@@ -953,9 +955,10 @@ impl SettingsWindow {
             Editing::Ereader(_) => SettingsList::Ereaders,
             Editing::Library(_) | Editing::NewLibrary => SettingsList::Libraries,
         };
-        self.change(
+        let store = settings_actions::begin_save_name(&shared::open_stores(cx), request);
+        self.run_store(
+            store,
             cx,
-            move |backend| Ok(settings_actions::save_name(backend, &request)),
             move |view, saved: ApiResult<NameSaved>, cx| match saved {
                 Ok(saved) => view.run_reload(saved.reload(), cx),
                 Err(error) => {
@@ -984,13 +987,16 @@ impl SettingsWindow {
         match run {
             ConfirmRun::Disconnect => self.use_this_mac(cx),
             ConfirmRun::ForgetServer(id) => self.forget_server(id, cx),
-            ConfirmRun::Call(call) => self.change(
-                cx,
-                move |backend| settings_actions::confirmed(backend, &call),
-                |view, done: Confirmed, cx| view.run_reload(done.reload(), cx),
-            ),
+            ConfirmRun::Call(call) => self.run_confirmed(call, cx),
         }
         cx.notify();
+    }
+
+    fn run_confirmed(&mut self, call: ConfirmCall, cx: &mut Context<Self>) {
+        let store = settings_actions::begin_confirmed(&shared::open_stores(cx), call);
+        self.run_store(store, cx, |view, done: Confirmed, cx| {
+            view.run_reload(done.reload(), cx)
+        });
     }
 
     fn render_toolbar(
@@ -1805,6 +1811,10 @@ mod tests;
 pub(super) fn one_column(window: &Window) -> bool {
     f32::from(window.viewport_size().width) < ONE_COLUMN_BELOW
 }
+#[cfg(test)]
+#[path = "quit_stores_a_choice_tests.rs"]
+mod quit_stores_a_choice_tests;
+
 #[cfg(test)]
 #[path = "reload_tests.rs"]
 mod reload_tests;

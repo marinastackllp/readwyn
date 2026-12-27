@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use parking_lot::{Condvar, Mutex, MutexGuard};
 use ryn_api::health::{Check, DetailField, FieldPick, FixChange, FixField};
-use ryn_api::{ApiResult, Backend, BookId, HighlightChange, LibraryId};
+use ryn_api::{ApiResult, Backend, BookId, HighlightChange, LibraryId, Script};
 
 use crate::book::BookField;
 use crate::book::state::BookTarget;
@@ -36,6 +36,13 @@ enum Thing {
     Fonts,
     ListenSpeed,
     Audiobook,
+    LibraryNames,
+    Language,
+    ScriptFont(Script),
+    Speech,
+    Materials,
+    FolderAccess,
+    Server,
 }
 
 impl Thing {
@@ -57,7 +64,16 @@ impl Thing {
     }
 
     fn is_written_by(&self, newer: &Thing) -> bool {
-        let is_one_value = !matches!(newer, Thing::WholeBook | Thing::EachShelf | Thing::Fonts);
+        let is_one_value = !matches!(
+            newer,
+            Thing::WholeBook
+                | Thing::EachShelf
+                | Thing::Fonts
+                | Thing::LibraryNames
+                | Thing::Speech
+                | Thing::FolderAccess
+                | Thing::Server
+        );
         is_one_value && self.is_part_of(newer)
     }
 }
@@ -196,6 +212,42 @@ impl Touched {
         Self::of_books(library, [(book, Thing::Audiobook)])
     }
 
+    pub fn forgotten_device(key: &str) -> Self {
+        let options = Thing::DeviceOptions(Some(key.into()));
+        Self::of_app(vec![Thing::DeviceName(key.into()), options])
+    }
+
+    /// Also a new library and a deleted one: no two libraries have the same name.
+    pub fn library_names() -> Self {
+        Self::of_app(vec![Thing::LibraryNames])
+    }
+
+    pub fn language() -> Self {
+        Self::of_app(vec![Thing::Language])
+    }
+
+    pub fn script_font(script: Script) -> Self {
+        Self::of_app(vec![Thing::ScriptFont(script)])
+    }
+
+    /// The languages of the voices, and the voice of each one.
+    pub fn speech() -> Self {
+        Self::of_app(vec![Thing::Speech])
+    }
+
+    pub fn materials() -> Self {
+        Self::of_app(vec![Thing::Materials])
+    }
+
+    pub fn folder_access() -> Self {
+        Self::of_app(vec![Thing::FolderAccess])
+    }
+
+    /// The settings of the server of this computer, its devices, and its reader apps.
+    pub fn server() -> Self {
+        Self::of_app(vec![Thing::Server])
+    }
+
     fn things(&self) -> impl Iterator<Item = (Option<BookId>, &Thing)> {
         let of_books = self.of_books.iter();
         let of_books = of_books.flat_map(|(book, all)| all.iter().map(|one| (Some(*book), one)));
@@ -240,8 +292,12 @@ impl Touched {
 #[derive(Clone, Copy, PartialEq)]
 enum AtEnd {
     InTurn,
-    Beside { has_limit: bool },
+    Beside {
+        has_limit: bool,
+    },
     Last,
+    /// After each other change: these are for the server that the app leaves.
+    Switch,
 }
 
 enum State {
@@ -272,7 +328,7 @@ impl Open {
     fn has_limit(&self) -> bool {
         matches!(
             self.at_end,
-            AtEnd::InTurn | AtEnd::Beside { has_limit: true }
+            AtEnd::InTurn | AtEnd::Beside { has_limit: true } | AtEnd::Switch
         )
     }
 }
@@ -338,7 +394,8 @@ impl List {
     }
 
     fn hold(older: &Open, newer: &Open, by: RunBy) -> Option<Hold> {
-        let in_turn = older.at_end == AtEnd::InTurn && newer.at_end == AtEnd::InTurn;
+        let in_turn = matches!(newer.at_end, AtEnd::InTurn | AtEnd::Switch);
+        let in_turn = in_turn && older.at_end == newer.at_end;
         let hold = newer.waits_for.iter().find(|one| one.id == older.id);
         let in_turn = (by == RunBy::End && in_turn).then_some(Hold::UntilItHangs);
         hold.map(|older| older.hold).or(in_turn)
@@ -371,8 +428,12 @@ impl List {
         if newer.at_end == AtEnd::Last {
             // A removal makes an older change of the same books fail.
             let holds = |open: &Open| !open.has_limit() && open.touched.is_of_fields();
-            let others = |open: &Open| open.at_end != AtEnd::Last;
+            let others = |open: &Open| !matches!(open.at_end, AtEnd::Last | AtEnd::Switch);
             starts = self.quiet_at(others, holds, now)?;
+        }
+        if newer.at_end == AtEnd::Switch && self.last_end.is_some() {
+            let others = |open: &Open| open.at_end != AtEnd::Switch;
+            starts = self.quiet_at(others, |open| !open.has_limit(), now)?;
         }
         for (older, hangs) in self.open[..at].iter().zip(self.hang_at()) {
             match Self::hold(older, newer, by) {
@@ -473,7 +534,8 @@ impl List {
             let mut written = ended.waits_for.iter().filter(|one| one.is_written_again);
             older.is_let_go |= written.any(|one| one.id == older.id);
         }
-        if patience == self.limit && ended.at_end != AtEnd::Last {
+        let is_after_the_others = matches!(ended.at_end, AtEnd::Last | AtEnd::Switch);
+        if patience == self.limit && !is_after_the_others {
             self.last_end = self.last_end.map(|_| now);
         }
     }
@@ -550,6 +612,14 @@ impl OpenStores {
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
     ) -> OpenStore<T> {
         self.push(touched, AtEnd::Last, work)
+    }
+
+    /// The choice of the server whose libraries the app shows.
+    pub fn begin_switch<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+    ) -> OpenStore<T> {
+        self.push(Touched::default(), AtEnd::Switch, work)
     }
 
     fn push<T: Send + 'static>(

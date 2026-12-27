@@ -25,6 +25,8 @@ enum Kind {
     Rating,
     Merge,
     HeldRemoval,
+    Server,
+    Switch,
 }
 
 use Kind::*;
@@ -51,7 +53,8 @@ impl Store {
             books.iter().map(|book| BookId(u64::from(*book))).collect()
         };
         match self.kind {
-            Place => Touched::default(),
+            Place | Switch => Touched::default(),
+            Server => Touched::server(),
             Mark => Touched::mark(&library, BookId(1)),
             Colour(id) | ReaderColour(id) => edit(id, HighlightChange::color(HighlightColor::Blue)),
             Note(id) => edit(id, HighlightChange::note(Some("a note".into()))),
@@ -79,11 +82,12 @@ impl Store {
     fn at_end(&self) -> AtEnd {
         match self.kind {
             Place | Mark | ReaderColour(_) | ReaderDelete(_) => AtEnd::InTurn,
-            Speed | Status | Words(_) | Fonts => AtEnd::Beside { has_limit: true },
+            Speed | Status | Words(_) | Fonts | Server => AtEnd::Beside { has_limit: true },
             Colour(_) | Note(_) | Delete(_) | Covers(_) | Details(_) | Voice | Rating | Merge => {
                 AtEnd::Beside { has_limit: false }
             }
             HeldRemoval => AtEnd::Last,
+            Switch => AtEnd::Switch,
         }
     }
 
@@ -101,7 +105,8 @@ impl Store {
             Speed => vec![(1, "speed")],
             Status => vec![(1, "status")],
             Rating => vec![(1, "rating")],
-            Place | Mark | Merge | HeldRemoval => Vec::new(),
+            Server => vec![(1, "server"), (2, "server")],
+            Place | Mark | Merge | HeldRemoval | Switch => Vec::new(),
         }
     }
 
@@ -110,10 +115,10 @@ impl Store {
         older.values().iter().any(|value| values.contains(value))
     }
 
-    /// The font can be one of many.
+    /// The font can be one of many, and so can the setting of the server.
     fn writes_each_value_of(&self, older: &Store) -> bool {
         let values = self.values();
-        self.kind != Fonts
+        !matches!(self.kind, Fonts | Server)
             && !older.values().is_empty()
             && older.values().iter().all(|value| values.contains(value))
     }
@@ -363,7 +368,7 @@ fn kept_before(stores: &[Store], quit: u64) -> Kept {
     }
 }
 
-const KINDS: [Kind; 23] = [
+const KINDS: [Kind; 25] = [
     Place,
     Mark,
     ReaderColour(1),
@@ -387,6 +392,8 @@ const KINDS: [Kind; 23] = [
     Rating,
     Merge,
     HeldRemoval,
+    Server,
+    Switch,
 ];
 
 const FAST: Option<u64> = Some(100);
@@ -444,10 +451,14 @@ fn check(stores: &[Store], quit: u64) {
             let was_kept = before.stored.contains(&at);
             let is_needless = stores.iter().any(is_over) && is_written_again(at);
             let mut older = stores[..at].iter();
-            let waited = has_a_third || older.any(|older| store.may_write_a_value_of(older));
+            let waited = has_a_third
+                || store.kind == Switch
+                || older.any(|older| store.may_write_a_value_of(older));
             let is_past_the_limit = is_over(store) && !has_no_limit && waited;
+            // A change without a limit still runs, so the app is open.
+            let is_not_yet = store.kind == Switch && after.ended.is_none();
             assert!(
-                !was_kept || is_needless || is_past_the_limit,
+                !was_kept || is_needless || is_past_the_limit || is_not_yet,
                 "lost {at}: {}",
                 text()
             );
@@ -471,7 +482,7 @@ fn check(stores: &[Store], quit: u64) {
         let holds_the_end = |store: &Store| {
             let has_limit = matches!(
                 store.at_end(),
-                AtEnd::Beside { has_limit: true } | AtEnd::InTurn
+                AtEnd::Beside { has_limit: true } | AtEnd::InTurn | AtEnd::Switch
             );
             store.takes.is_none() && !has_limit
         };
@@ -566,4 +577,44 @@ fn many_changes_that_hang_add_no_limit_each_to_the_end() {
         assert_eq!(ends(1), LIMIT);
         assert!(ends(20) < 71_000, "{kind:?}: {}", ends(20));
     }
+}
+
+#[test]
+fn the_end_chooses_another_server_after_each_other_change() {
+    let ends = |kinds: &[Kind]| {
+        let store = |kind: &Kind| Store {
+            kind: *kind,
+            takes: SLOW,
+            call: None,
+        };
+        let stores: Vec<_> = kinds.iter().map(store).collect();
+        kept(&case(&stores).unwrap(), 0, false).stored
+    };
+    for kind in KINDS.into_iter().filter(|kind| *kind != Switch) {
+        assert_eq!(ends(&[Switch, kind]).last(), Some(&0), "{kind:?}");
+    }
+    assert_eq!(ends(&[Switch, Switch]), [0, 1]);
+    assert_eq!(ends(&[Switch, Rating, Switch]), [1, 0, 2]);
+}
+
+#[test]
+fn a_change_that_hangs_does_not_keep_the_choice_of_a_server_from_the_end() {
+    let store = |kind, takes| Store {
+        kind,
+        takes,
+        call: None,
+    };
+    let kept = kept(&[store(Switch, FAST), store(Place, NEVER)], 0, false);
+    assert_eq!(kept.stored, [0]);
+}
+
+#[test]
+fn a_choice_of_a_server_waits_for_no_change_while_the_app_goes_on() {
+    let store = |kind, takes, call| Store {
+        kind,
+        takes,
+        call: Some(call),
+    };
+    let stores = [store(Rating, SLOW, 0), store(Switch, FAST, 1_000)];
+    assert_eq!(kept(&stores, 45_000, false).stored, [1, 0]);
 }

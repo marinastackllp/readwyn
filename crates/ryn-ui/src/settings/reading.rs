@@ -655,6 +655,7 @@ impl SettingsWindow {
         shared::publish(Change::Reader(settings), cx);
         let turn = shared::store_orders(cx).reader.next();
         self.save(
+            Touched::default(),
             turn,
             cx,
             move |backend| actions::set_reader(backend, settings),
@@ -813,7 +814,7 @@ impl SettingsWindow {
                         .on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| {
                                 let name = name.clone();
-                                this.change(
+                                this.call(
                                     cx,
                                     move |backend| {
                                         actions::stop_dictionary_download(backend, &name)
@@ -862,7 +863,7 @@ impl SettingsWindow {
 
     fn download_dictionary(&mut self, name: String, again: bool, cx: &mut Context<Self>) {
         let tried = name.clone();
-        self.change(
+        self.call(
             cx,
             move |backend| actions::download_dictionary(backend, &name),
             move |view, (), cx| {
@@ -883,6 +884,7 @@ impl SettingsWindow {
         };
         let turn = shared::store_orders(cx).dictionaries.next();
         self.store(
+            Touched::default(),
             turn,
             cx,
             move |backend| actions::move_dictionary(backend, &names),

@@ -45,27 +45,37 @@ pub fn stop_pack(
     load_speak(backend, picker_language)
 }
 
-pub fn remove_pack(
+pub fn begin_remove_pack(stores: &OpenStores, pack: String) -> OpenStore<ApiResult<()>> {
+    stores.begin_change(Touched::default(), move |backend| {
+        backend.remove_voice_pack(&pack)
+    })
+}
+
+pub fn begin_choose_voice(
+    stores: &OpenStores,
+    language: String,
+    voice: String,
+) -> OpenStore<ApiResult<()>> {
+    stores.begin_change(Touched::speech(), move |backend| {
+        backend.set_language_voice(&language, Some(&voice))
+    })
+}
+
+pub fn begin_add_language(stores: &OpenStores, language: String) -> OpenStore<ApiResult<()>> {
+    stores.begin_change(Touched::speech(), move |backend| {
+        backend.add_speak_language(&language)
+    })
+}
+
+/// The read can wait for the libraries of another computer, so it is not a part of the store: the
+/// end of the app does not wait for it.
+pub fn speak_after(
     backend: &dyn Backend,
-    pack: &str,
+    store: &OpenStore<ApiResult<()>>,
     picker_language: Option<&str>,
 ) -> ApiResult<SpeakSettings> {
-    backend.remove_voice_pack(pack)?;
+    store.store(backend)?;
     load_speak(backend, picker_language)
-}
-
-pub fn choose_voice(
-    backend: &dyn Backend,
-    language: &str,
-    voice: Option<&str>,
-) -> ApiResult<SpeakSettings> {
-    backend.set_language_voice(language, voice)?;
-    load_speak(backend, Some(language))
-}
-
-pub fn add_language(backend: &dyn Backend, language: &str) -> ApiResult<SpeakSettings> {
-    backend.add_speak_language(language)?;
-    load_speak(backend, None)
 }
 
 pub fn play_sample(backend: &dyn Backend, voice: &str) -> ApiResult<()> {
