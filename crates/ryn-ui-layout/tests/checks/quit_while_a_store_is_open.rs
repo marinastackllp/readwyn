@@ -307,6 +307,20 @@ fn the_end_of_the_app_stores_the_place_of_a_page_turn_that_did_not_run() {
             "c.xhtml",
         ),
         (
+            "a book with a link followed soon after a jump",
+            |cx| {
+                let fake = middlemarch();
+                let stored = places(&fake);
+                let (view, vcx) = open_with_highlights(cx, fake, Vec::new());
+                in_reader(&view, vcx, |r, cx| {
+                    r.go_to(0, 12000, cx);
+                    r.follow_link(&LinkTarget::default(), cx);
+                });
+                (view, vcx, stored)
+            },
+            "c.xhtml",
+        ),
+        (
             "a comic that closed",
             |cx| {
                 let book = comic(ReadingDirection::LeftToRight);

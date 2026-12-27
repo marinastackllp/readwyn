@@ -10,6 +10,7 @@ use super::footer::BackItem;
 use super::layout::Measure;
 use super::model::{KeptFor, ReaderModel, ReaderPlace};
 use super::pages::spread_need;
+use super::place::PositionRequest;
 use super::source::Source;
 use crate::listen::reader::NewPlace;
 
@@ -666,14 +667,29 @@ impl ReaderModel {
     }
 }
 
+/// The caller stores `save` at once: until the look ends, no later request gives this place.
+#[derive(Debug, Default)]
+pub struct Kept {
+    pub back: Option<BackItem>,
+    pub save: Option<PositionRequest>,
+}
+
 impl ReaderModel {
     /// In the view Scroll, the column moves also to a line that is in the view already.
-    pub fn keep_place(&mut self, why: KeptFor, chapter: u32, offset: u32) -> Option<BackItem> {
+    pub fn keep_place(&mut self, why: KeptFor, chapter: u32, offset: u32) -> Kept {
+        let keeps_first = self.place.keeps_first(why);
+        if why == KeptFor::Look && !keeps_first {
+            self.finish_turn_to_a_place();
+        }
         self.place.kept_jump = Some((chapter, offset));
-        if self.place.keeps_first(why) {
-            return None;
+        if keeps_first {
+            return Kept::default();
         }
         let here = self.place.kept_place(why, || self.current_offset());
+        let save = match why {
+            KeptFor::Look => self.save_before_look(here),
+            KeptFor::Jump => None,
+        };
         self.reach_target();
         let stays = if self.scrolls() {
             self.column_stays(chapter, offset)
@@ -682,12 +698,39 @@ impl ReaderModel {
                 && self.spread_holds(chapter, offset, self.pages.pages_per_spread())
         };
         if stays {
-            return None;
+            return Kept { back: None, save };
         }
         self.place.kept_heard = self.shows_voice();
         self.place.back_to = here;
         self.place.kept_for = why;
-        self.back_item()
+        Kept {
+            back: self.back_item(),
+            save,
+        }
+    }
+
+    /// The last page of a chapter without a whole layout has no offset: a look from there would keep
+    /// no place, and its match would become the stored position.
+    fn finish_turn_to_a_place(&mut self) {
+        let to = self.place.turn_target();
+        if to.is_some_and(|to| to.page != usize::MAX || self.spread_start_offset(to).is_some()) {
+            self.finish_turn();
+        }
+    }
+
+    fn save_before_look(&mut self, here: Option<(u32, u32)>) -> Option<PositionRequest> {
+        // Without `moved_in`, a book that just opened would store its start.
+        let turned_before_layout = !self.scrolls()
+            && self.place.moved_in.is_some()
+            && self.place.target.is_none()
+            && self.current_offset().is_none();
+        if !turned_before_layout {
+            return self.save_position_request();
+        }
+        self.place.target = here.map(|(_, offset)| offset);
+        let save = self.save_position_request();
+        self.place.target = None;
+        save
     }
 }
 

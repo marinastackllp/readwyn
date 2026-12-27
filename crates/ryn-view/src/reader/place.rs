@@ -453,7 +453,7 @@ impl ReaderModel {
         true
     }
 
-    fn spread_start_offset(&self, spread: SpreadRef) -> Option<u32> {
+    pub(super) fn spread_start_offset(&self, spread: SpreadRef) -> Option<u32> {
         let layout = self.pages.layouts.get(&spread.chapter)?;
         let page = if spread.page == usize::MAX {
             if !layout.complete {
@@ -995,3 +995,7 @@ mod jump_to_the_end_tests;
 #[cfg(test)]
 #[path = "place_jump_before_a_frame_tests.rs"]
 mod jump_before_a_frame_tests;
+
+#[cfg(test)]
+#[path = "place_look_after_a_move_tests.rs"]
+mod look_after_a_move_tests;
