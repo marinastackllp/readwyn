@@ -1,6 +1,6 @@
 # The website readwyn.com
 
-Read this file if you change a page of the website, the manual, a blog post, the acknowledgements, or the hosting.
+Read this file if you change a page of the website, the manual, a blog post, the acknowledgements, or the hosting, or if you publish a book list or add a source of books.
 
 The website is a static Zola site in `site/`. `site/templates/` holds the pages: `landing.html`, `features.html`, `download.html`, and the templates of the manual and the blog. `site/content/help/` holds the manual, `site/content/blog/` the blog posts, `site/data/` the tables that the pages read, and `site/static/js/` the scripts. `site/config.toml` holds the settings.
 
@@ -78,6 +78,30 @@ These rules apply to the pages in `site/content/help/`.
 - `files_url` in `site/config.toml` stays empty until the packages of a release are in the R2 bucket. Then set it by hand to the output `downloadsUrl` of `infrastructure/landing-page`, without a slash at the end. No script does this step, and until then the download page shows "Not yet available".
 - The Cloudflare token of `infrastructure/landing-page` is the secret `cloudflare:apiToken` of the stack (`../pulumi config set --secret`). A replacement token needs these edit permissions: on the account, Cloudflare Pages and Workers R2 Storage; on the zone `readwyn.com`, DNS, single redirects (dynamic redirects), Cache Rules, and Zone WAF (for the rate limit). It also needs Zone Read.
 - Cloudflare has no API that gives its Pages GitHub app access to a repository. Before `infrastructure/landing-page` can make a Pages project for a repository, a person must authorize the app in the Cloudflare dashboard (Workers & Pages, Create, Pages, Connect to Git), select the repository, and leave the dialog before it creates a project.
+
+## The sources of books and their book lists
+
+The app downloads books from its sources (`crates/ryn-book-sources/src/sources.rs`). A source has a book list on a server. The book list of Readwyn Classics is `/book-lists/readwyn-classics.json` on `downloads.readwyn.com`, and its EPUB files and covers are `/books/<sha256>`.
+
+To publish a book list of Readwyn Classics:
+
+1. Get the word of the owner. A new or corrected book, and a removed entry, each need it.
+2. Write a text file LIST with the absolute path of one EPUB file on each line. LIST names all books of the source, not only the new ones: an entry that LIST does not name leaves the book list.
+3. Run `cargo run --release -p ryn-publish-books -- build LIST OUT`. OUT is a folder outside the repository.
+4. On the Mac of the owner, run `cargo run --release -p ryn-publish-books -- upload OUT`. If the command stops, run it again: it uploads only the files that the bucket does not have. If the new list removes entries on purpose, add `--remove-entries`.
+
+- Each field of an entry comes from the EPUB file. To correct a field, correct the EPUB file. The year comes from `dc:date`, which must be the year of the first publication of the work and not of the e-book. Without `dc:date`, `build` prints a note and the entry has no year.
+- The ID of an entry comes from the unique identifier of the EPUB file. A corrected file must keep that identifier. If it does not, the app shows it as a new book, and the entry gets a new `added` day.
+- Do not open an address `/books/<sha256>` before its file is in the bucket. The cache rule of `/books/` has no exception for an error, so the server can keep the answer 404 for a year.
+- `upload` deletes no file of the bucket. A file that no entry names any more stays there.
+
+To add a source:
+
+1. Add a row to `crates/ryn-book-sources/src/sources.rs`. Never change the `id` of a row later: the cache and the saved queue of each user hold it.
+2. If the book list of the source has another format, add a reader beside `crates/ryn-book-sources/src/list.rs`. Pass each entry through `check_entry`.
+3. Ask the owner for a new name of the page: with one source, the page has the name of that source and shows no choice of sources.
+4. Name the host of the source in `site/content/privacy.md`.
+5. If the files of the source are on `downloads.readwyn.com` in another folder than `/books/`, add that folder to `hashedPaths` in `infrastructure/landing-page/index.ts`.
 
 ## Move readwyn.com to another GitHub repository
 

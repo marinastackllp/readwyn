@@ -100,6 +100,7 @@ The job of each crate of the workspace. `docs/information/architecture.md`, "The
 | `ryn-land` | `tools/land-tool` | `ryn-land`: the only way to `main`. |
 | `ryn-repair` | `tools/repair-tool` | `ryn-repair`: the detectors and the findings of the repair loop (`.claude/skills/repair/SKILL.md`). |
 | `ryn-book-styles` | `tools/book-styles` | `book-styles`: a page of Readwyn and a page of the browser, side by side, for each chapter of the books of `corpus/book-styles.json`. |
+| `ryn-publish-books` | `tools/publish-books` | Makes the book list of Readwyn Classics with its files (`build`), and publishes them on the download server (`upload`). |
 
 ## The features
 

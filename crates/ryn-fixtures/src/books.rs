@@ -7,7 +7,11 @@ use crate::huff;
 #[derive(Debug, Clone)]
 pub struct BookSpec {
     pub title: String,
+    pub subtitle: Option<String>,
     pub authors: Vec<String>,
+    pub translators: Vec<String>,
+    /// The unique identifier of the EPUB file, if it is not the same as in the other fixtures.
+    pub identifier: Option<String>,
     pub language: String,
     pub isbn: Option<String>,
     pub description: Option<String>,
@@ -31,7 +35,10 @@ impl BookSpec {
     pub fn new(title: &str, author: &str) -> BookSpec {
         BookSpec {
             title: title.to_owned(),
+            subtitle: None,
             authors: vec![author.to_owned()],
+            translators: Vec::new(),
+            identifier: None,
             language: "en".to_owned(),
             isbn: None,
             description: None,
@@ -214,11 +221,27 @@ pub fn epub(spec: &BookSpec) -> Vec<u8> {
             escape::quoted(author)
         ));
     }
+    if let Some(subtitle) = &spec.subtitle {
+        metadata.push_str(&format!(
+            "    <dc:title id=\"subtitle\">{}</dc:title>\n    <meta refines=\"#subtitle\" property=\"title-type\">subtitle</meta>\n",
+            escape::quoted(subtitle)
+        ));
+    }
+    for translator in &spec.translators {
+        metadata.push_str(&format!(
+            "    <dc:contributor opf:role=\"trl\">{}</dc:contributor>\n",
+            escape::quoted(translator)
+        ));
+    }
     metadata.push_str(&format!(
         "    <dc:language>{}</dc:language>\n",
         spec.language
     ));
-    metadata.push_str("    <dc:identifier id=\"uid\">urn:uuid:00000000-0000-4000-8000-000000000000</dc:identifier>\n");
+    let identifier = spec.identifier.as_deref();
+    metadata.push_str(&format!(
+        "    <dc:identifier id=\"uid\">{}</dc:identifier>\n",
+        escape::quoted(identifier.unwrap_or("urn:uuid:00000000-0000-4000-8000-000000000000"))
+    ));
     if let Some(isbn) = &spec.isbn {
         metadata.push_str(&format!(
             "    <dc:identifier opf:scheme=\"ISBN\">{isbn}</dc:identifier>\n"

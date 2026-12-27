@@ -4,6 +4,7 @@ use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::Path;
 
 use ryn_api::SeriesRef;
+use ryn_parse::clean::clean_value;
 use ryn_parse::percent;
 use zip::ZipArchive;
 use zip::result::ZipError;
@@ -148,6 +149,45 @@ impl ReadBudget {
             self.left -= bytes;
         }
     }
+}
+
+/// The values that the `meta` elements of EPUB 3 give to other elements, by the ID of the element
+/// and the property in lowercase.
+struct Refines(HashMap<(String, String), Vec<String>>);
+
+impl Refines {
+    fn of(elements: &[&Element]) -> Refines {
+        let mut refines: HashMap<(String, String), Vec<String>> = HashMap::new();
+        for e in elements {
+            if e.name == "meta"
+                && let (Some(target), Some(property)) = (e.attr("refines"), e.attr("property"))
+            {
+                let id = target.trim().trim_start_matches('#').to_owned();
+                let property = property.trim().to_ascii_lowercase();
+                refines.entry((id, property)).or_default().push(e.text());
+            }
+        }
+        Refines(refines)
+    }
+
+    fn all(&self, e: &Element, property: &str) -> &[String] {
+        e.attr("id")
+            .and_then(|id| self.0.get(&(id.to_owned(), property.to_owned())))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn first(&self, e: &Element, property: &str) -> Option<&str> {
+        self.all(e, property).first().map(String::as_str)
+    }
+}
+
+/// What the package file tells of the work, and the library does not keep.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkDetails {
+    /// The unique identifier of the package. It stays the same in a corrected file.
+    pub identifier: Option<String>,
+    pub subtitle: Option<String>,
+    pub translators: Vec<String>,
 }
 
 /// `href` is the full path inside the archive.
@@ -469,31 +509,54 @@ impl Book {
         self.package_metadata().cleaned().languages
     }
 
+    pub fn work_details(&self) -> WorkDetails {
+        let empty = Element::default();
+        let elements = self.opf.find("metadata").unwrap_or(&empty).descendants();
+        let refines = Refines::of(&elements);
+        let named = |name: &'static str| elements.iter().copied().filter(move |e| e.name == name);
+        let unique = self
+            .opf
+            .find("package")
+            .and_then(|package| package.attr("unique-identifier"));
+        let is_translator = |e: &Element| {
+            let names_translator = |role: &str| role.trim().eq_ignore_ascii_case("trl");
+            e.attr("role").is_some_and(names_translator)
+                || refines.all(e, "role").iter().any(|r| names_translator(r))
+        };
+        let mut translators: Vec<String> = Vec::new();
+        let mut seen: HashSet<String> = HashSet::new();
+        for e in elements
+            .iter()
+            .filter(|e| matches!(e.name.as_str(), "contributor" | "creator"))
+            .filter(|e| is_translator(e))
+        {
+            if translators.len() >= MAX_METADATA_LIST {
+                break;
+            }
+            if let Some(name) = clean_value(&e.text())
+                && seen.insert(name.clone())
+            {
+                translators.push(name);
+            }
+        }
+        WorkDetails {
+            identifier: named("identifier")
+                .find(|e| unique.is_some() && e.attr("id") == unique)
+                .and_then(|e| clean_value(&e.text())),
+            subtitle: named("title")
+                .filter(|e| refines.first(e, "title-type") == Some("subtitle"))
+                .find_map(|e| clean_value(&e.text())),
+            translators: ryn_parse::names::shown_authors(translators),
+        }
+    }
+
     fn package_metadata(&self) -> EmbeddedMetadata {
         let empty = Element::default();
         let metadata = self.opf.find("metadata").unwrap_or(&empty);
         let elements = metadata.descendants();
         let names_author = |role: &str| role.trim().eq_ignore_ascii_case("aut");
-        let mut refines: HashMap<(String, String), String> = HashMap::new();
-        let mut author_roles: HashMap<String, bool> = HashMap::new();
-        for e in &elements {
-            if e.name == "meta"
-                && let (Some(target), Some(property)) = (e.attr("refines"), e.attr("property"))
-            {
-                let id = target.trim().trim_start_matches('#').to_owned();
-                let property = property.trim().to_ascii_lowercase();
-                if property == "role" {
-                    *author_roles.entry(id.clone()).or_default() |= names_author(&e.text());
-                }
-                refines.entry((id, property)).or_insert_with(|| e.text());
-            }
-        }
-        let refined = |e: &Element, property: &str| {
-            let id = e.attr("id")?;
-            refines
-                .get(&(id.to_owned(), property.to_owned()))
-                .map(String::as_str)
-        };
+        let refines = Refines::of(&elements);
+        let refined = |e: &Element, property: &str| refines.first(e, property);
         let named = |name: &'static str| elements.iter().copied().filter(move |e| e.name == name);
         let texts = |name: &'static str| -> Vec<String> {
             let mut out: Vec<String> = Vec::new();
@@ -521,10 +584,10 @@ impl Book {
             .map(|e| {
                 let is_author = match e.attr("role") {
                     Some(role) => names_author(role),
-                    None => e
-                        .attr("id")
-                        .and_then(|id| author_roles.get(id).copied())
-                        .unwrap_or(true),
+                    None => match refines.all(e, "role") {
+                        [] => true,
+                        roles => roles.iter().any(|role| names_author(role)),
+                    },
                 };
                 (e.text(), is_author)
             })
@@ -1034,3 +1097,11 @@ mod epub_read_faults_tests;
 #[cfg(test)]
 #[path = "epub_backslash_names_tests.rs"]
 mod epub_backslash_names_tests;
+
+#[cfg(test)]
+#[path = "epub_work_details_tests.rs"]
+mod epub_work_details_tests;
+
+#[cfg(test)]
+#[path = "epub_work_details_clean_text_tests.rs"]
+mod epub_work_details_clean_text_tests;

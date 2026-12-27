@@ -91,7 +91,10 @@ new cloudflare.R2CustomDomain("downloads", {
 });
 
 // A file never changes at its address, so the cache keeps it for a year.
-const hashedPaths = `starts_with(http.request.uri.path, "/library3d/") or starts_with(http.request.uri.path, "/icons/") or starts_with(http.request.uri.path, "/fonts/")`;
+// The book lists (`/book-lists/`) change at their addresses, so they are not here.
+const hashedPaths = ["library3d", "icons", "fonts", "books"]
+    .map((folder) => `starts_with(http.request.uri.path, "/${folder}/")`)
+    .join(" or ");
 const year = 365 * 24 * 60 * 60;
 new cloudflare.Ruleset("downloads-cache", {
     zoneId,
@@ -99,7 +102,7 @@ new cloudflare.Ruleset("downloads-cache", {
     kind: "zone",
     phase: "http_request_cache_settings",
     rules: [{
-        description: "The materials of the 3D library, the accent icons, and the fonts: cached for a year",
+        description: "The materials of the 3D library, the accent icons, the fonts, and the books with their covers: cached for a year",
         expression: `(http.host eq "${downloadsHost}" and (${hashedPaths}))`,
         action: "set_cache_settings",
         actionParameters: {
@@ -112,15 +115,15 @@ new cloudflare.Ruleset("downloads-cache", {
 
 // The Free plan counts only in periods of 10 s, matches only on the path, and has one rate limiting
 // rule.
-// The largest tier is about 300 files: the app waits 10 s after a 429 and asks again, at most 3
-// times for a file (`BUSY_TRIES`).
+// The largest tier of the 3D library is about 300 files: the app waits 10 s after a 429 and asks
+// again, at most 3 times for a file (`BUSY_TRIES`).
 new cloudflare.Ruleset("downloads-rate-limit", {
     zoneId,
     name: "Rate limiting rules of readwyn.com",
     kind: "zone",
     phase: "http_ratelimit",
     rules: [{
-        description: "The materials of the 3D library, the accent icons, and the fonts: 100 requests in 10 s for each address",
+        description: "The materials of the 3D library, the accent icons, the fonts, and the books with their covers: 100 requests in 10 s for each address",
         expression: `(${hashedPaths})`,
         action: "block",
         ratelimit: {
