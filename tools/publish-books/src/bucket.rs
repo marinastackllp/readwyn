@@ -60,7 +60,8 @@ impl<'a> Bucket<'a> {
             let fault = match self.http.send(&request) {
                 Ok(response) if response.is_success() => return Ok(response),
                 Ok(response) => {
-                    let fault = format!("HTTP {}{}", response.status, messages(&response.body));
+                    let fault =
+                        format!("HTTP {}{}", response.status, self.messages(&response.body));
                     if !is_temporary(response.status) {
                         return Err(self.failed(what, &fault));
                     }
@@ -87,7 +88,10 @@ impl<'a> Bucket<'a> {
         if answer["success"] == Value::Bool(true) {
             Ok(answer)
         } else {
-            Err(self.failed(what, &format!("no success{}", messages(&response.body))))
+            Err(self.failed(
+                what,
+                &format!("no success{}", self.messages(&response.body)),
+            ))
         }
     }
 
@@ -149,17 +153,19 @@ impl<'a> Bucket<'a> {
         let response = self.send(key, request)?;
         self.answer(key, &response).map(|_| ())
     }
-}
 
-fn messages(body: &[u8]) -> String {
-    let answer: Value = serde_json::from_slice(body).unwrap_or_default();
-    let errors = answer["errors"].as_array().map_or(&[][..], Vec::as_slice);
-    errors
-        .iter()
-        .filter_map(|error| error["message"].as_str())
-        .filter_map(ryn_parse::clean::clean_value)
-        .map(|message| format!(", {}", ryn_parse::cut::cut_text(&message, 300)))
-        .collect()
+    fn messages(&self, body: &[u8]) -> String {
+        let answer: Value = serde_json::from_slice(body).unwrap_or_default();
+        let errors = answer["errors"].as_array().map_or(&[][..], Vec::as_slice);
+        errors
+            .iter()
+            .filter_map(|error| error["message"].as_str())
+            .filter_map(ryn_parse::clean::clean_value)
+            // Before the cut: a part of the token would stay.
+            .map(|message| self.access.hidden_in(&message))
+            .map(|message| format!(", {}", ryn_parse::cut::cut_text(&message, 300)))
+            .collect()
+    }
 }
 
 #[cfg(test)]

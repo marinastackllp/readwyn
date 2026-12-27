@@ -74,6 +74,20 @@ fn sec_no_message_holds_the_token_or_the_account() {
 }
 
 #[test]
+fn sec_a_message_that_is_cut_holds_no_part_of_the_token() {
+    let server = FakeServer::default();
+    let clock = FakePaceClock::default();
+    let bucket = Bucket::new(&server, &clock, access());
+    for before in 280..300 {
+        let words = "x".repeat(before);
+        let body = format!(r#"{{"success":false,"errors":[{{"message":"{words}{TOKEN}"}}]}}"#);
+        *server.next_api.lock() = vec![Response::new(400, body)];
+        let error = bucket.list("books/").unwrap_err();
+        assert!(!error.contains(&TOKEN[..3]), "{error}");
+    }
+}
+
+#[test]
 fn an_answer_in_another_form_is_an_error() {
     let server = FakeServer::default();
     let clock = FakePaceClock::default();
