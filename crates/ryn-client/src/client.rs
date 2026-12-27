@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::{Mutex, MutexGuard, RwLock};
@@ -19,7 +20,7 @@ use crate::conn::{
     Asked, Endpoint, Failure, Identity, KeyCheck, Link, PairedKey, Pinned, Pool, only, pin_check,
 };
 use crate::device::{BookFiles, DeviceCopy};
-use crate::offline::{Offline, OpenReading, Queued, highlight_change};
+use crate::offline::{Offline, OpenReading, Queued, highlight_change, refuses};
 use crate::waiting_notes::WaitingNotes;
 use crate::wired::Wired;
 
@@ -103,6 +104,8 @@ pub struct Client {
     /// Take it before `choice`.
     asking: Mutex<()>,
     pub(crate) offline: Arc<Offline>,
+    /// A thread of [`Client::settle_copies`] runs.
+    settling: Arc<AtomicBool>,
     device_copies: Mutex<Vec<PreviewCopy>>,
     preview_mount: Mutex<Option<PathBuf>>,
     unrestored: Mutex<Option<ApiError>>,
@@ -254,6 +257,37 @@ fn keep_shown_fields(stored: &mut Annotation, shown: &Annotation, waiting: &Queu
     }
 }
 
+fn settle(offline: &Offline, wired: &Wired, copies: &[(LibraryId, BookId)]) {
+    for (library, book) in copies {
+        // The copy can go meanwhile, and the client can change to another server.
+        let Some(kept) = offline.copy_detail(library, *book) else {
+            continue;
+        };
+        let seen = offline.changes_of(library, *book);
+        match wired.book(library, *book) {
+            Ok(detail) => {
+                offline.remember_detail(library, (&detail, seen));
+                if reading_changed(&kept, &detail) {
+                    follow_reading(offline, wired, library, &detail);
+                }
+            }
+            Err(error) if error.kind == ErrorKind::Network => return,
+            Err(error) if refuses(&error) => offline.settle_refused(library, *book),
+            Err(_) => {}
+        }
+    }
+}
+
+fn follow_reading(offline: &Offline, wired: &Wired, library: &LibraryId, detail: &BookDetail) {
+    let book = detail.row.id;
+    if detail.is_comic() || offline.is_reading(library, book) {
+        return;
+    }
+    if let Ok(position) = wired.open_position(library, book) {
+        offline.remember_server_position(library, book, position.as_ref());
+    }
+}
+
 fn row_reading_changed(kept: &BookRow, row: &BookRow) -> bool {
     kept.percent_read != row.percent_read
         || kept.last_read != row.last_read
@@ -292,6 +326,7 @@ impl Client {
             pending: Mutex::new(None),
             asking: Mutex::new(()),
             offline,
+            settling: Arc::default(),
             device_copies: Mutex::new(Vec::new()),
             preview_mount: Mutex::new(None),
             unrestored: Mutex::new(None),
@@ -1046,7 +1081,7 @@ impl Client {
                         .is_some_and(|kept| reading_changed(&kept, &detail));
                     self.offline.remember_detail(library, (&detail, seen));
                     if changed {
-                        self.follow_reading(&wired, library, &detail);
+                        follow_reading(&self.offline, &wired, library, &detail);
                     }
                 }
                 Ok(detail)
@@ -1058,14 +1093,24 @@ impl Client {
         }
     }
 
-    fn follow_reading(&self, wired: &Wired, library: &LibraryId, detail: &BookDetail) {
-        let book = detail.row.id;
-        if detail.is_comic() || self.offline.is_reading(library, book) {
+    /// In a thread: a slow connection must not hold the list of the books at the start.
+    fn settle_copies(&self, wired: &Arc<Wired>) {
+        // Not UI text: the name of a thread.
+        const SETTLE_THREAD: &str = "ryn-settle-copies";
+        let copies = self.offline.unsettled_copies();
+        if copies.is_empty() || self.settling.swap(true, Ordering::SeqCst) {
             return;
         }
-        if let Ok(position) = wired.open_position(library, book) {
-            self.offline
-                .remember_server_position(library, book, position.as_ref());
+        let (offline, wired) = (self.offline.clone(), wired.clone());
+        let settling = self.settling.clone();
+        let started = std::thread::Builder::new()
+            .name(SETTLE_THREAD.into())
+            .spawn(move || {
+                settle(&offline, &wired, &copies);
+                settling.store(false, Ordering::SeqCst);
+            });
+        if started.is_err() {
+            self.settling.store(false, Ordering::SeqCst);
         }
     }
 
@@ -1624,9 +1669,10 @@ impl BookCalls for Client {
                         let seen = self.offline.changes_of(library, row.id);
                         if changed && let Ok(detail) = wired.book(library, row.id) {
                             self.offline.remember_detail(library, (&detail, seen));
-                            self.follow_reading(&wired, library, &detail);
+                            follow_reading(&self.offline, &wired, library, &detail);
                         }
                     }
+                    self.settle_copies(&wired);
                 }
                 Ok(rows)
             }
@@ -2356,7 +2402,7 @@ impl ReaderCalls for Client {
             && let Some(wired) = self.remote_wired()
             && let Some(copy) = self.offline.copy_detail(library, book)
         {
-            self.follow_reading(&wired, library, &copy);
+            follow_reading(&self.offline, &wired, library, &copy);
         }
         match result {
             Err(error) if error.kind == ErrorKind::Network => Ok(()),
@@ -3095,7 +3141,7 @@ impl ServerCalls for Client {
 
     fn check_connection(&self) -> ApiResult<Connection> {
         self.restored_now()?;
-        // The window checks at an interval, so a full disk gets no try without a wait.
+        // The window waits between two checks.
         self.offline.write_unwritten();
         let host_down = match &*self.host.read() {
             Host::Socket(wired) => wired
@@ -3183,6 +3229,9 @@ impl ServerCalls for Client {
             _ => {
                 if self.refresh_standing() {
                     let _ = self.flush_offline();
+                    if let Some(wired) = self.remote_wired() {
+                        self.settle_copies(&wired);
+                    }
                 }
                 Ok(self.state.lock().clone())
             }
@@ -3280,7 +3329,7 @@ impl OfflineCalls for Client {
         let file = reading_file(&wired, library, &detail)?;
         self.offline
             .keep_book(library, (&detail, seen), &file, false)?;
-        self.follow_reading(&wired, library, &detail);
+        follow_reading(&self.offline, &wired, library, &detail);
         Ok(())
     }
 

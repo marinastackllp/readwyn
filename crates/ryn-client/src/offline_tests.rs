@@ -563,7 +563,7 @@ fn a_lost_page_turn_or_status_keeps_its_mark_in_the_queue_with_a_time() {
 fn without_rights_to_delete<T: Send>(folder: &Path, call: impl FnOnce() -> T + Send) -> T {
     use std::os::unix::fs::PermissionsExt as _;
     let set_mode = |mode| fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
-    set_mode(0o500);
+    set_mode(0o555);
     // The superuser deletes in each folder, so its thread takes the rights of the user "nobody".
     // SAFETY: setfsuid has no preconditions, and it changes only the calling thread.
     let nobody = || unsafe { libc::setfsuid(65_534) };
@@ -599,6 +599,9 @@ fn a_kept_book_that_cannot_be_deleted_gives_the_fault_and_stays_in_the_list() {
 
 #[cfg(target_os = "linux")]
 fn kept_with_a_highlight(offline: &Offline) -> (PathBuf, BookDetail) {
+    use std::os::unix::fs::PermissionsExt as _;
+    // The user "nobody" of `without_rights_to_delete` reads the files.
+    fs::set_permissions(&offline.root, fs::Permissions::from_mode(0o755)).unwrap();
     let mut detail: BookDetail = serde_json::from_value(serde_json::json!({
         "row": row(1, "Emma", &["Jane Austen"], None),
         "identifiers": {}, "genres": [], "tags": [], "reads": [],
@@ -640,42 +643,46 @@ fn note_of_the_copy(offline: &Offline) -> Option<String> {
 fn a_copy_that_took_no_write_shows_each_sent_note_and_takes_them_later() {
     let dir = tempfile::tempdir().unwrap();
     let app = offline(dir.path());
-    let (folder, _) = kept_with_a_highlight(&app);
+    let (folder, detail) = kept_with_a_highlight(&app);
     let on_disk = || note_of_the_copy(&offline(dir.path()));
 
     without_rights_to_delete(&folder, || {
         send_note(&app, "one");
         send_note(&app, "one two");
         app.write_unwritten();
+        assert_eq!(note_of_the_copy(&app).as_deref(), Some("one two"));
     });
     assert_eq!(on_disk(), None, "precondition: the write failed");
-    assert_eq!(note_of_the_copy(&app).as_deref(), Some("one two"));
-
     app.write_unwritten();
     assert_eq!(on_disk().as_deref(), Some("one two"));
+    assert!(app.unwritten.lock().is_empty());
+
+    let mut of_the_library = detail;
+    of_the_library.annotations[0].note = Some("Of the library".into());
+    without_rights_to_delete(&folder, || {
+        let seen = app.changes_of(&library(), BookId(1));
+        app.remember_detail(&library(), (&of_the_library, seen));
+        assert_eq!(note_of_the_copy(&app).as_deref(), Some("Of the library"));
+    });
     send_note(&app, "three");
     assert_eq!(on_disk().as_deref(), Some("three"));
-    assert!(app.unwritten.lock().is_empty());
 }
 
 #[cfg(target_os = "linux")]
 #[test]
-fn details_of_the_server_that_the_copy_did_not_take_replace_the_older_changes() {
+fn a_change_that_a_copy_did_not_take_replaces_no_later_write_of_another_process() {
     let dir = tempfile::tempdir().unwrap();
     let app = offline(dir.path());
-    let (folder, mut detail) = kept_with_a_highlight(&app);
-    detail.annotations[0].note = Some("Of the server".into());
+    let (folder, _) = kept_with_a_highlight(&app);
+    without_rights_to_delete(&folder, || send_note(&app, "one"));
 
-    without_rights_to_delete(&folder, || {
-        send_note(&app, "one");
-        let changes = app.details.lock();
-        let _ = app.replace_detail(&folder.join("detail.json"), &detail);
-        drop(changes);
-    });
-    assert_eq!(note_of_the_copy(&app).as_deref(), Some("Of the server"));
-    app.write_unwritten();
-    let on_disk = note_of_the_copy(&offline(dir.path()));
-    assert_eq!(on_disk.as_deref(), Some("Of the server"));
+    let other = offline(dir.path());
+    send_note(&other, "of the other process");
+    for _ in 0..2 {
+        let shown = note_of_the_copy(&app);
+        assert_eq!(shown.as_deref(), Some("of the other process"));
+        app.write_unwritten();
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -683,18 +690,45 @@ fn details_of_the_server_that_the_copy_did_not_take_replace_the_older_changes() 
 fn a_change_that_a_removed_copy_did_not_take_does_not_make_the_copy_again() {
     let dir = tempfile::tempdir().unwrap();
     let app = offline(dir.path());
-    let (folder, detail) = kept_with_a_highlight(&app);
+    let (folder, _) = kept_with_a_highlight(&app);
     without_rights_to_delete(&folder, || send_note(&app, "one"));
 
     app.forget_book(&library(), BookId(1)).unwrap();
     app.write_unwritten();
     assert!(!folder.exists());
     assert!(app.unwritten.lock().is_empty());
-    let epub = dir.path().join("emma.epub");
-    let seen = app.changes_of(&library(), BookId(1));
-    app.keep_book(&library(), (&detail, seen), &epub, false)
-        .unwrap();
-    assert_eq!(note_of_the_copy(&app), None);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_is_unsettled_until_this_process_reads_it_and_after_a_failed_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let (folder, detail) = kept_with_a_highlight(&offline(dir.path()));
+    let app = offline(dir.path());
+    app.remember_libraries(&[LibraryInfo {
+        id: library(),
+        name: "Library".into(),
+        data_folder: PathBuf::new(),
+    }]);
+    let copy = (library(), BookId(1));
+    let unsettled = [copy.clone()];
+    let read_again = || {
+        let seen = app.changes_of(&copy.0, copy.1);
+        app.remember_detail(&copy.0, (&detail, seen));
+    };
+
+    assert_eq!(app.unsettled_copies(), unsettled);
+    read_again();
+    assert_eq!(app.unsettled_copies(), []);
+    send_note(&app, "one");
+    assert_eq!(app.unsettled_copies(), []);
+    without_rights_to_delete(&folder, || {
+        send_note(&app, "one two");
+        read_again();
+    });
+    assert_eq!(app.unsettled_copies(), unsettled);
+    read_again();
+    assert_eq!(app.unsettled_copies(), []);
 }
 
 #[test]

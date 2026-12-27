@@ -5702,7 +5702,7 @@ fn a_note_that_only_a_chapter_showed_is_in_the_offline_copy() {
     assert_eq!(page_of(&a, &library, book, &id).note, wanted);
 }
 
-/// As a full disk: no file in the folder `Offline` can change.
+/// As a full disk: the folder `Offline` takes no new file, and no file of it can be replaced.
 #[cfg(unix)]
 fn close_offline_folder(mac: &Mac, is_closed: bool) {
     use std::os::unix::fs::PermissionsExt as _;
@@ -5765,7 +5765,71 @@ fn a_note_saved_while_the_disk_is_full_is_in_the_offline_copy() {
 #[cfg(unix)]
 #[test]
 fn a_note_saved_while_the_disk_was_full_is_in_the_offline_copy_after_a_new_start() {
-    let (_a, mut b, relay, library, book, id) = behind_a_relay();
+    for (is_free_before_the_quit, starts_with_the_list) in
+        [(true, false), (false, true), (false, false)]
+    {
+        let (a, mut b, relay, library, book, id) = behind_a_relay();
+        noted(&a, &library, book, &id, (None, OLDER));
+        b.client.libraries().unwrap();
+        b.client
+            .set_available_offline(&library, book, true)
+            .unwrap();
+        close_offline_folder(&b, true);
+        if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
+            ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+            return;
+        }
+        noted(&b, &library, book, &id, (Some(OLDER), "one"));
+        if is_free_before_the_quit {
+            close_offline_folder(&b, false);
+            // Offline: only this computer can complete the write.
+            relay.cut_open_connections();
+            b.client.check_connection().unwrap();
+        }
+        b.reopen_app();
+        close_offline_folder(&b, false);
+        if !is_free_before_the_quit {
+            if starts_with_the_list {
+                let all = BookQuery::default();
+                b.client.list_books(&library, &all).unwrap();
+            } else {
+                b.client.check_connection().unwrap();
+            }
+            wait_for_note(&kept_dir(&b, &library, book), &id, "one");
+            relay.cut_open_connections();
+        }
+
+        let mut page = NotePage::open(&b, &library, book);
+        page.save(|field| format!("{field} two"));
+        relay.open();
+        b.client.check_connection().unwrap();
+        let on_a = page_of(&a, &library, book, &id).note;
+        assert_eq!(on_a.as_deref(), Some("one two"));
+    }
+}
+
+#[cfg(unix)]
+fn wait_for_note(kept: &Path, id: &str, note: &str) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let bytes = std::fs::read(kept.join("detail.json")).unwrap();
+        let detail: ryn_api::BookDetail = serde_json::from_slice(&bytes).unwrap();
+        let shown = detail.into_highlight(id).unwrap().note;
+        if shown.as_deref() == Some(note) {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < end,
+            "the offline copy still has the note {shown:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_change_that_waited_for_the_disk_replaces_no_newer_note_in_the_offline_copy() {
+    let (a, b, relay, library, book, id) = behind_a_relay();
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
@@ -5774,15 +5838,28 @@ fn a_note_saved_while_the_disk_was_full_is_in_the_offline_copy_after_a_new_start
         ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
         return;
     }
-    noted(&b, &library, book, &id, (None, "one"));
-    b.client.check_connection().unwrap();
+    noted(&b, &library, book, &id, (None, OLDER));
     close_offline_folder(&b, false);
-    b.client.check_connection().unwrap();
+    noted(&a, &library, book, &id, (Some(OLDER), NEWER));
+    // As `readwyn-cli`: a second client of the same app folder.
+    let core = b.server.core().clone();
+    let identity = Identity {
+        mac_id: core.device_id().to_owned(),
+        mac_name: b.name.clone(),
+    };
+    let host = Host::InProcess(b.server.clone());
+    let second = Client::new(core, host, identity, b.secrets.clone(), Arc::new(NoAgent));
+    second.book(&library, book).unwrap();
+    wait_for_note(&kept_dir(&b, &library, book), &id, NEWER);
 
+    // Offline: the library cannot repair the copy.
     relay.cut_open_connections();
-    b.reopen_app();
-    let shown = page_of(&b, &library, book, &id).note;
-    assert_eq!(shown.as_deref(), Some("one"));
+    b.client.check_connection().unwrap();
+    wait_for_note(&kept_dir(&b, &library, book), &id, NEWER);
+    assert_eq!(
+        page_of(&b, &library, book, &id).note.as_deref(),
+        Some(NEWER)
+    );
 }
 
 #[test]
