@@ -117,23 +117,7 @@ impl SettingsWindow {
                     )
                     .build(t)
                     .on_click(cx.listener(
-                        move |this, _: &ClickEvent, _, cx| {
-                            let sid = sid.clone();
-                            let asked = sid.clone();
-                            this.change(
-                                cx,
-                                move |backend| Ok(settings_actions::finish_connect(backend, &sid)),
-                                move |view, finished: ApiResult<()>, cx| {
-                                    if let Err(error) = finished {
-                                        view.state.apply_finish_connect_failed(&asked, error);
-                                        return;
-                                    }
-                                    view.state.apply_finish_connect();
-                                    view.load_services(cx);
-                                    shared::publish(Change::Services, cx);
-                                },
-                            );
-                        },
+                        move |this, _: &ClickEvent, _, cx| this.finish_connect(sid.clone(), cx),
                     ))
                 }
                 state::ServiceStep::NotConnected => {
@@ -155,7 +139,7 @@ impl SettingsWindow {
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
                             let sid = sid.clone();
-                            this.change(
+                            this.call(
                                 cx,
                                 move |backend| settings_actions::begin_connect(backend, sid),
                                 |view, (sid, start), cx| {
@@ -180,5 +164,23 @@ impl SettingsWindow {
             );
         }
         services
+    }
+
+    pub(super) fn finish_connect(&mut self, service: String, cx: &mut Context<Self>) {
+        let asked = service.clone();
+        self.change(
+            Touched::service(&service),
+            cx,
+            move |backend| Ok(settings_actions::finish_connect(backend, &service)),
+            move |view, finished: ApiResult<()>, cx| {
+                if let Err(error) = finished {
+                    view.state.apply_finish_connect_failed(&asked, error);
+                    return;
+                }
+                view.state.apply_finish_connect();
+                view.load_services(cx);
+                shared::publish(Change::Services, cx);
+            },
+        );
     }
 }

@@ -1378,7 +1378,7 @@ impl LibraryWindow {
             let Some(folder) = folders.pop() else { return };
             view.store_change(
                 cx,
-                Touched::default(),
+                Touched::folder_access(),
                 move |backend| {
                     ryn_view::sync::actions::choose_device_access(backend, &folder, &mount)
                 },

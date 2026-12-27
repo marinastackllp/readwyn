@@ -55,7 +55,9 @@
 //! ```
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use crate::server::ChosenServer;
 use crate::*;
 
 #[macro_export]
@@ -788,6 +790,8 @@ ServerCalls {
         fn use_this_mac(&self) -> ApiResult<Connection>;
         fn forget_server(&self, server_id: &str) -> ApiResult<Connection>;
         fn check_connection(&self) -> ApiResult<Connection> = self.connection();
+        /// `None`: the libraries never move to another server.
+        fn chosen_server(&self) -> Option<Arc<dyn ChosenServer>> = None;
         fn ask_for_level(&self, level: Level) -> ApiResult<Connection>;
         fn answer_access_request(
             &self,

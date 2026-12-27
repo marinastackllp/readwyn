@@ -6,6 +6,7 @@ use ryn_api::fault::Fault;
 use ryn_core::config::Paths;
 use ryn_core::{MemorySecrets, Services};
 use ryn_store::StepClock;
+use ryn_view::open_stores::{OpenStore, OpenStores, Touched};
 
 const SERVER: &str = "0123456789abcdef0123456789abcdef";
 const ADDRESS: &str = "127.0.0.1:1";
@@ -283,6 +284,99 @@ fn a_key_that_does_not_read_stops_each_call_until_it_reads() {
     let connection = client.connection().unwrap();
     assert_eq!(connection.target, the_other_mac());
     assert_eq!(connection.state, LinkState::Connected);
+}
+
+fn new_library(stores: &OpenStores, name: &'static str) -> OpenStore<ApiResult<LibraryInfo>> {
+    stores.begin_change(Touched::library_names(), move |backend| {
+        backend.create_library(name)
+    })
+}
+
+/// A change waits for an older one from before `then` until after it.
+fn change_that_waits(client: &Client, then: impl FnOnce(&OpenStores)) -> ApiError {
+    let stores = OpenStores::default();
+    let (ends, end) = std::sync::mpsc::channel::<()>();
+    let (began, begins) = std::sync::mpsc::channel();
+    let older = stores.begin_change(Touched::library_names(), move |_| {
+        began.send(()).unwrap();
+        end.recv()
+    });
+    std::thread::scope(|scope| {
+        scope.spawn(|| older.run(client));
+        begins.recv().unwrap();
+        let waits = new_library(&stores, "Kids");
+        let changed = scope.spawn(move || waits.run(client));
+        // Without this time, the change can ask for its server only after `then`.
+        std::thread::sleep(Duration::from_millis(100));
+        then(&stores);
+        drop(ends);
+        changed.join().unwrap().unwrap().unwrap_err()
+    })
+}
+
+fn use_this_mac(stores: &OpenStores, client: &Client) {
+    let switched = stores.begin_switch(|backend| backend.use_this_mac());
+    let switched = switched.run(client).unwrap();
+    switched.show(|connection| assert_eq!(connection.unwrap().target, Target::ThisMac));
+}
+
+/// The key of the other Mac does not read at the start.
+fn each_unread_key(check: impl Fn(&Mac, &Client, &AtomicBool)) {
+    let faults: [fn(&HeldSecrets) -> &AtomicBool; 2] = [|s| &s.held, |s| &s.locked];
+    for fault in faults {
+        let mac = Mac::new();
+        let secrets = Arc::new(HeldSecrets::default());
+        mac.choose_the_other_mac(secrets.as_ref());
+        fault(&secrets).store(true, Ordering::SeqCst);
+        let client = mac.start(secrets.clone());
+        check(&mac, &client, fault(&secrets));
+    }
+}
+
+#[test]
+fn a_change_that_starts_when_the_key_reads_again_goes_to_the_other_mac() {
+    let mac = Mac::new();
+    let secrets = Arc::new(HeldSecrets::default());
+    mac.choose_the_other_mac(secrets.as_ref());
+    secrets.held.store(true, Ordering::SeqCst);
+    let client = mac.start(secrets.clone());
+    let stores = OpenStores::default();
+    let error = new_library(&stores, "Kids").run(&client).unwrap();
+    assert_eq!(error.unwrap_err().message, Fault::FileInUse.message());
+    secrets.held.store(false, Ordering::SeqCst);
+    let error = new_library(&stores, "Kids").run(&client).unwrap();
+    assert_eq!(error.unwrap_err().kind, ErrorKind::Network);
+    assert_eq!(mac.libraries(), ["Here"]);
+}
+
+#[test]
+fn a_change_that_waits_while_the_key_reads_again_goes_to_the_other_mac() {
+    for switches in [false, true] {
+        each_unread_key(|mac, client, fault| {
+            let error = change_that_waits(client, |stores| {
+                fault.store(false, Ordering::SeqCst);
+                assert_eq!(client.check_connection().unwrap().target, the_other_mac());
+                if switches {
+                    use_this_mac(stores, client);
+                }
+            });
+            assert_eq!(error.kind, ErrorKind::Network, "then this Mac: {switches}");
+            assert_eq!(mac.libraries(), ["Here"]);
+        });
+    }
+}
+
+#[test]
+fn a_change_of_a_connection_that_never_read_does_not_go_to_this_mac() {
+    each_unread_key(|mac, client, _| {
+        let unread = client.connection().unwrap_err().message;
+        let error = change_that_waits(client, |stores| use_this_mac(stores, client));
+        assert_eq!(error.message, unread);
+        assert_eq!(mac.libraries(), ["Here"]);
+        let stores = OpenStores::default();
+        new_library(&stores, "Kids").run(client).unwrap().unwrap();
+        assert_eq!(mac.libraries(), ["Here", "Kids"]);
+    });
 }
 
 #[test]

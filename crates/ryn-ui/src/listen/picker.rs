@@ -12,12 +12,14 @@ use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::{PickerGroup, PickerRow, RowAction};
 use ryn_view::listen::picker::{PickerBook, VoicePicker};
 use ryn_view::listen::sample::Sample;
+use ryn_view::open_stores::OpenStore;
 use ryn_view::reader::source::Notice;
 
 use crate::assets::{Icon, icon};
 use crate::background;
 use crate::job_notice;
 use crate::reader::source::toast_box;
+use crate::shared::open_stores;
 use crate::sheet;
 use crate::theme::Theme;
 use crate::ui::{self, Kind, Size, TextStyled, c, list, list_row, row_text};
@@ -139,6 +141,22 @@ impl VoicePickerSheet {
             cx.notify();
         })
         .detach();
+    }
+
+    pub(crate) fn remove_asked_pack(&mut self, cx: &mut Context<Self>) {
+        if let Some(pack) = self.picker.confirm_removal() {
+            let store = listen::begin_remove_pack(&open_stores(cx), pack);
+            self.speak_store(store, cx);
+        }
+        cx.notify();
+    }
+
+    fn speak_store(&mut self, store: OpenStore<ApiResult<()>>, cx: &mut Context<Self>) {
+        self.speak_call(
+            cx,
+            move |backend, shown| listen::speak_after(backend, &store, Some(shown)),
+            true,
+        );
     }
 
     fn poll_speak(&mut self, cx: &mut Context<Self>) {
@@ -306,16 +324,7 @@ impl VoicePickerSheet {
                     .text_color(c(t.colors.negative))
                     .on_click(cx.listener(|sheet, _: &ClickEvent, _, cx| {
                         cx.stop_propagation();
-                        if let Some(pack) = sheet.picker.confirm_removal() {
-                            sheet.speak_call(
-                                cx,
-                                move |backend, shown| {
-                                    listen::remove_pack(backend, &pack, Some(shown))
-                                },
-                                true,
-                            );
-                        }
-                        cx.notify();
+                        sheet.remove_asked_pack(cx);
                     })),
                 ),
             RowAction::Remove(pack) => {
@@ -427,13 +436,11 @@ impl VoicePickerSheet {
             .child(rows)
     }
 
-    fn choose(&mut self, voice: String, cx: &mut Context<Self>) {
+    pub(crate) fn choose(&mut self, voice: String, cx: &mut Context<Self>) {
         self.picker.point_at(&voice);
-        self.speak_call(
-            cx,
-            move |backend, language| listen::choose_voice(backend, language, Some(&voice)),
-            true,
-        );
+        let language = self.picker.language.clone();
+        let store = listen::begin_choose_voice(&open_stores(cx), language, voice);
+        self.speak_store(store, cx);
         cx.notify();
     }
 

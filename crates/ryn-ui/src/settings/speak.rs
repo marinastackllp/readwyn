@@ -109,12 +109,7 @@ impl SettingsWindow {
                     ui::menu_command(t, ("speak-language", index), &name).on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
                             this.menu = None;
-                            let language = language.clone();
-                            this.change(
-                                cx,
-                                move |backend| listen::add_language(backend, &language),
-                                |view, speak, _| view.state.apply_speak(speak),
-                            );
+                            this.add_speak_language(language.clone(), cx);
                         },
                     )),
                 );
@@ -234,10 +229,19 @@ impl SettingsWindow {
         )
     }
 
+    pub(super) fn add_speak_language(&mut self, language: String, cx: &mut Context<Self>) {
+        let store = listen::begin_add_language(&shared::open_stores(cx), language);
+        self.call(
+            cx,
+            move |backend| listen::speak_after(backend, &store, None),
+            |view, speak, _| view.state.apply_speak(speak),
+        );
+    }
+
     fn play_sample(&mut self, voice: String, cx: &mut Context<Self>) {
         match self.state.speak_sample.toggle(&voice) {
-            Sample::Stop => self.change(cx, listen::stop_sample, |_, (), _| {}),
-            Sample::Play(run) => self.change(
+            Sample::Stop => self.call(cx, listen::stop_sample, |_, (), _| {}),
+            Sample::Play(run) => self.call(
                 cx,
                 move |backend| Ok(listen::play_sample(backend, &voice)),
                 move |view, result, _| {
@@ -262,7 +266,7 @@ impl SettingsWindow {
                 .min_w(px(84.))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let pack = pack.clone();
-                    this.change(
+                    this.call(
                         cx,
                         move |backend| listen::download_pack(backend, &pack, None),
                         |view, speak, _| view.state.apply_speak(speak),
@@ -274,7 +278,7 @@ impl SettingsWindow {
                     .min_w(px(84.))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let pack = pack.clone();
-                        this.change(
+                        this.call(
                             cx,
                             move |backend| listen::stop_pack(backend, &pack, None),
                             |view, speak, _| view.state.apply_speak(speak),

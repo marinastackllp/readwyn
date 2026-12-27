@@ -25,6 +25,8 @@ enum Kind {
     Rating,
     Merge,
     HeldRemoval,
+    Server,
+    Switch,
 }
 
 use Kind::*;
@@ -51,7 +53,8 @@ impl Store {
             books.iter().map(|book| BookId(u64::from(*book))).collect()
         };
         match self.kind {
-            Place => Touched::default(),
+            Place | Switch => Touched::default(),
+            Server => Touched::server(),
             Mark => Touched::mark(&library, BookId(1)),
             Colour(id) | ReaderColour(id) => edit(id, HighlightChange::color(HighlightColor::Blue)),
             Note(id) => edit(id, HighlightChange::note(Some("a note".into()))),
@@ -79,11 +82,12 @@ impl Store {
     fn at_end(&self) -> AtEnd {
         match self.kind {
             Place | Mark | ReaderColour(_) | ReaderDelete(_) => AtEnd::InTurn,
-            Speed | Status | Words(_) | Fonts => AtEnd::Beside { has_limit: true },
+            Speed | Status | Words(_) | Fonts | Server => AtEnd::Beside { has_limit: true },
             Colour(_) | Note(_) | Delete(_) | Covers(_) | Details(_) | Voice | Rating | Merge => {
                 AtEnd::Beside { has_limit: false }
             }
             HeldRemoval => AtEnd::Last,
+            Switch => AtEnd::Switch,
         }
     }
 
@@ -101,7 +105,8 @@ impl Store {
             Speed => vec![(1, "speed")],
             Status => vec![(1, "status")],
             Rating => vec![(1, "rating")],
-            Place | Mark | Merge | HeldRemoval => Vec::new(),
+            Server => vec![(1, "server"), (2, "server")],
+            Place | Mark | Merge | HeldRemoval | Switch => Vec::new(),
         }
     }
 
@@ -110,10 +115,10 @@ impl Store {
         older.values().iter().any(|value| values.contains(value))
     }
 
-    /// The font can be one of many.
+    /// The font can be one of many, and so can the setting of the server.
     fn writes_each_value_of(&self, older: &Store) -> bool {
         let values = self.values();
-        self.kind != Fonts
+        !matches!(self.kind, Fonts | Server)
             && !older.values().is_empty()
             && older.values().iter().all(|value| values.contains(value))
     }
@@ -124,6 +129,28 @@ impl Store {
 struct Kept {
     stored: Vec<usize>,
     ended: Option<u64>,
+    /// Each begun change that got another server than the one that the user saw.
+    astray: Vec<usize>,
+}
+
+thread_local! {
+    static CALLED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+struct AfterSwitches(usize);
+
+impl ChosenServer for AfterSwitches {
+    fn run(&self, work: Box<dyn FnOnce() + '_>) {
+        CALLED.set(Some(self.0));
+        work();
+        CALLED.set(None);
+    }
+}
+
+fn called(begun: Begun) -> Option<usize> {
+    let mut called = None;
+    begun.server?.run(Box::new(|| called = CALLED.get()));
+    called
 }
 
 struct Busy {
@@ -148,7 +175,12 @@ fn kept(stores: &[Store], quit: u64, ends_first: bool) -> Kept {
         last_id: 0,
         limit: Duration::from_millis(LIMIT),
         last_end: None,
+        switches: 0,
+        left: None,
     };
+    let after =
+        |switches| -> Option<Arc<dyn ChosenServer>> { Some(Arc::new(AfterSwitches(switches))) };
+    let (mut switched, mut switched_before_quit) = (0, 0);
     let is_held = |store: &&Store| store.at_end() == AtEnd::Last;
     for store in stores.iter().filter(|store| !is_held(store)) {
         push(&mut list, store);
@@ -162,9 +194,14 @@ fn kept(stores: &[Store], quit: u64, ends_first: bool) -> Kept {
             let ended = busy.remove(one).store;
             list.end(ended as u64, at(now));
             kept.stored.push(ended);
+            if stores[ended].kind == Switch {
+                switched += 1;
+                list.show_switch(after(switched));
+            }
         }
         if now == quit {
             list.last_end = Some(at(now));
+            switched_before_quit = switched;
             for store in stores.iter().filter(is_held) {
                 push(&mut list, store);
             }
@@ -197,11 +234,19 @@ fn kept(stores: &[Store], quit: u64, ends_first: bool) -> Kept {
                 let Some(position) = list.position(store as u64) else {
                     continue;
                 };
-                match list.next(position, by, at(now)) {
+                match list.next(position, by, at(now), after(switched).as_ref()) {
                     Err(until) => wakes.push(until.map(time)),
                     Ok(next) => {
-                        let (id, _) = list.begin(next, by, at(now)).unwrap();
-                        let store = id as usize;
+                        let begun = list.begin(next, by, at(now)).unwrap();
+                        let store = begun.id as usize;
+                        let seen = match stores[store].kind {
+                            Switch => None,
+                            HeldRemoval => Some(switched_before_quit),
+                            _ => Some(0),
+                        };
+                        if called(begun) != seen {
+                            kept.astray.push(store);
+                        }
                         let until = stores[store].takes.map(|takes| now + takes);
                         busy.push(Busy {
                             actor,
@@ -363,7 +408,7 @@ fn kept_before(stores: &[Store], quit: u64) -> Kept {
     }
 }
 
-const KINDS: [Kind; 23] = [
+const KINDS: [Kind; 25] = [
     Place,
     Mark,
     ReaderColour(1),
@@ -387,6 +432,8 @@ const KINDS: [Kind; 23] = [
     Rating,
     Merge,
     HeldRemoval,
+    Server,
+    Switch,
 ];
 
 const FAST: Option<u64> = Some(100);
@@ -430,6 +477,7 @@ fn check(stores: &[Store], quit: u64) {
     for ends_first in [false, true] {
         let after = kept(stores, quit, ends_first);
         let text = || format!("{stores:?}, quit at {quit}: before {before:?}, after {after:?}");
+        assert!(after.astray.is_empty(), "{}", text());
         let is_over = |store: &Store| store.takes >= OVER_THE_LIMIT;
         let is_written_again = |older: usize| {
             let mut newer = after.stored.iter().filter(|newer| **newer > older);
@@ -471,7 +519,7 @@ fn check(stores: &[Store], quit: u64) {
         let holds_the_end = |store: &Store| {
             let has_limit = matches!(
                 store.at_end(),
-                AtEnd::Beside { has_limit: true } | AtEnd::InTurn
+                AtEnd::Beside { has_limit: true } | AtEnd::InTurn | AtEnd::Switch
             );
             store.takes.is_none() && !has_limit
         };
@@ -566,4 +614,80 @@ fn many_changes_that_hang_add_no_limit_each_to_the_end() {
         assert_eq!(ends(1), LIMIT);
         assert!(ends(20) < 71_000, "{kind:?}: {}", ends(20));
     }
+}
+
+fn stores(changes: &[(Kind, Option<u64>, Option<u64>)]) -> Vec<Store> {
+    let store = |(kind, takes, call): &(Kind, Option<u64>, Option<u64>)| Store {
+        kind: *kind,
+        takes: *takes,
+        call: *call,
+    };
+    changes.iter().map(store).collect()
+}
+
+#[test]
+fn a_change_that_waits_goes_to_the_server_that_the_switch_leaves() {
+    for kind in KINDS
+        .into_iter()
+        .filter(|kind| !matches!(kind, HeldRemoval | Switch))
+    {
+        for quit in [500, 3_000, 45_000] {
+            let changes = stores(&[
+                (kind, SLOW, Some(0)),
+                (kind, FAST, Some(1)),
+                (Switch, FAST, Some(200)),
+            ]);
+            let kept = kept(&changes, quit, false);
+            assert_eq!(kept.astray, [0; 0], "{kind:?}, quit at {quit}");
+            assert_eq!(kept.stored.len(), 3, "{kind:?}, quit at {quit}");
+        }
+    }
+}
+
+#[test]
+fn the_end_keeps_the_order_of_two_switches() {
+    for kind in KINDS.into_iter().filter(|kind| *kind != Switch) {
+        let changes = stores(&[
+            (Switch, SLOW, None),
+            (kind, SLOW, None),
+            (Switch, FAST, None),
+        ]);
+        let changes = match kind {
+            HeldRemoval => vec![changes[0], changes[2], changes[1]],
+            _ => changes,
+        };
+        let stored = kept(&changes, 0, false).stored;
+        let switches: Vec<_> = stored
+            .into_iter()
+            .filter(|at| changes[*at].kind == Switch)
+            .collect();
+        assert!(switches.is_sorted() && switches.len() == 2, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_choice_of_a_server_waits_for_no_change() {
+    let changes = stores(&[(Rating, SLOW, Some(0)), (Switch, FAST, Some(1_000))]);
+    for quit in [2, 45_000] {
+        assert_eq!(kept(&changes, quit, false).stored, [1, 0]);
+    }
+}
+
+/// Another computer can accept a request while the app only looks at it.
+#[test]
+fn a_change_that_waits_keeps_its_server_without_a_choice_of_the_user() {
+    let stores = OpenStores::default();
+    let mut list = stores.0.list.lock();
+    for _ in 0..2 {
+        list.push(Touched::speech(), AtEnd::InTurn, Box::new(|_| {}));
+    }
+    let after =
+        |switches| -> Option<Arc<dyn ChosenServer>> { Some(Arc::new(AfterSwitches(switches))) };
+    let now = Instant::now();
+    assert_eq!(list.next(0, RunBy::Call, now, after(0).as_ref()), Ok(0));
+    list.begin(0, RunBy::Call, now).unwrap();
+    assert!(list.next(1, RunBy::Call, now, after(0).as_ref()).is_err());
+    list.end(0, now);
+    assert_eq!(list.next(0, RunBy::Call, now, after(1).as_ref()), Ok(0));
+    assert_eq!(called(list.begin(0, RunBy::Call, now).unwrap()), Some(0));
 }
