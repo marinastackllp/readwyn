@@ -106,6 +106,7 @@ pub struct LibraryDesk {
     pub(crate) search_room: crate::library::toolbar::SearchRooms,
     pub(crate) held: Vec<HeldEntry>,
     pub(crate) late_edit: Option<super::late::LateEdit>,
+    pub(crate) mouse_is_down: bool,
     /// The search also takes the focus that no other control has.
     pub(crate) searches_asked: std::cell::Cell<u64>,
 }

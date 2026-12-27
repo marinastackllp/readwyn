@@ -8,8 +8,8 @@ use crate::{common, health};
 
 use common::*;
 use gpui::{
-    Entity, Focusable, KeyDownEvent, Keystroke, Modifiers, PlatformInput, Role, TestAppContext,
-    VisualTestContext,
+    Entity, Focusable, KeyDownEvent, Keystroke, Modifiers, MouseButton, Pixels, PlatformInput,
+    Point, Role, TestAppContext, VisualTestContext,
 };
 use ryn_api::health::{Check, FixRequest};
 use ryn_api::*;
@@ -86,9 +86,29 @@ fn a_book_of_the_library_that_waits_for_its_sheet_does_not_take_the_text_of_the_
     });
 }
 
+fn bare_place() -> Point<Pixels> {
+    gpui::point(gpui::px(1270.), gpui::px(790.))
+}
+
 fn click_on_a_bare_place(vcx: &mut VisualTestContext) {
-    let bare = gpui::point(gpui::px(1270.), gpui::px(790.));
-    vcx.simulate_click(bare, Modifiers::none());
+    vcx.simulate_click(bare_place(), Modifiers::none());
+}
+
+fn mouse_down(vcx: &mut VisualTestContext, at: Point<Pixels>) {
+    vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    settle(vcx);
+}
+
+/// Without `settle`, which draws a frame that the app did not ask for.
+fn mouse_up(vcx: &mut VisualTestContext, at: Point<Pixels>) {
+    vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+}
+
+fn place_of(vcx: &mut VisualTestContext, role: Role, name: &str) -> Point<Pixels> {
+    let nodes = tree(vcx);
+    let (id, _) = find_with_id(&nodes, role, name).expect(name);
+    let (x, y) = placed(&nodes, id).expect(name);
+    gpui::point(gpui::px(x as f32 + 5.), gpui::px(y as f32 + 5.))
 }
 
 fn key_down(vcx: &mut VisualTestContext, key: &str, is_held: bool) {
@@ -255,19 +275,8 @@ fn a_late_sheet_opens_after_the_app_moved_the_focus() {
 }
 
 #[test]
-fn a_late_sheet_waits_until_the_user_leaves_what_came_after_the_request() {
-    let covers: [(&str, Option<Screen>, Do, Do); 5] = [
-        (
-            "the search",
-            None,
-            |view, vcx| update(view, vcx, |v, window, cx| v.focus_search(window, cx)),
-            |view, vcx| {
-                update(view, vcx, |_, window, cx| {
-                    window.blur();
-                    cx.notify();
-                })
-            },
-        ),
+fn a_late_sheet_opens_only_if_what_came_after_the_request_closed_before_its_details_came() {
+    let covers: [(&str, Option<Screen>, Do, Do); 4] = [
         (
             "More of the page",
             Some(Screen::Book),
@@ -317,21 +326,30 @@ fn a_late_sheet_waits_until_the_user_leaves_what_came_after_the_request() {
             if only.is_some_and(|only| only != screen) {
                 continue;
             }
-            let mut cx = TestAppContext::single();
-            let (library, view, vcx) = open_page_of(&mut cx);
-            if what == "the sidebar of a narrow window" {
-                vcx.simulate_resize(gpui::size(gpui::px(700.), gpui::px(800.)));
+            for closes_first in [true, false] {
+                let mut cx = TestAppContext::single();
+                let (library, view, vcx) = open_page_of(&mut cx);
+                if what == "the sidebar of a narrow window" {
+                    vcx.simulate_resize(gpui::size(gpui::px(700.), gpui::px(800.)));
+                }
+                update(&view, vcx, |v, _, cx| v.go(screen, cx));
+                let writing = begin_write(&view, vcx, 1);
+                update(&view, vcx, open);
+                begin(&view, vcx);
+                if closes_first {
+                    end(&view, vcx);
+                    settle(vcx);
+                    end_of_the_write(&library, vcx, writing);
+                } else {
+                    end_of_the_write(&library, vcx, writing);
+                    assert!(!sheet_is_open(&view, vcx), "{open_from}: {what}");
+                    end(&view, vcx);
+                    settle(vcx);
+                }
+                let shown = tags_of_the_sheet(&view, vcx);
+                let wanted = closes_first.then_some("sea, tea");
+                assert_eq!(shown.as_deref(), wanted, "{open_from}: {what}");
             }
-            update(&view, vcx, |v, _, cx| v.go(screen, cx));
-            let writing = begin_write(&view, vcx, 1);
-            update(&view, vcx, open);
-            begin(&view, vcx);
-            end_of_the_write(&library, vcx, writing);
-            assert!(!sheet_is_open(&view, vcx), "{open_from}: {what}");
-            end(&view, vcx);
-            settle(vcx);
-            let shown = tags_of_the_sheet(&view, vcx);
-            assert_eq!(shown.as_deref(), Some("sea, tea"), "{open_from}: {what}");
         }
     }
 }
@@ -372,16 +390,15 @@ fn a_found_cover_that_waits_never_goes_to_the_book_of_another_library() {
     let mut cx = TestAppContext::single();
     let (_library, view, vcx) = open_page_of(&mut cx);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    mouse_down(vcx, bare_place());
     update(&view, vcx, |v, window, cx| {
-        v.edit_from_health(BookId(1), EditFrom::FetchCover, window, cx);
-        v.focus_search(window, cx);
+        v.edit_from_health(BookId(1), EditFrom::FetchCover, window, cx)
     });
-    update(&view, vcx, |v, window, cx| {
+    update(&view, vcx, |v, _, cx| {
         v.select_library(LibraryId("work".into()), cx);
         v.state.screen = Screen::Health;
-        window.blur();
     });
-    settle(vcx);
+    mouse_up(vcx, bare_place());
     assert!(!sheet_is_open(&view, vcx));
 }
 
@@ -419,32 +436,36 @@ fn a_late_sheet_opens_after_the_user_closed_a_menu_that_did_not_ask_for_it() {
 
 #[test]
 fn a_late_sheet_does_not_open_after_the_sheet_of_many_books() {
-    let mut cx = TestAppContext::single();
-    let (library, view, vcx) = open_page_of(&mut cx);
-    over_the_library(&view, vcx);
-    let writing = begin_write(&view, vcx, 1);
-    press(vcx, &shortcut("cmd-e"));
-    update(&view, vcx, |v, _, cx| {
-        v.state.selection.toggle(BookId(1));
-        v.state.selection.toggle(BookId(2));
-        v.open_edit_many(cx);
-    });
-    assert!(view.read_with(vcx, |v, _| v.many_form().is_some()));
-    end_of_the_write(&library, vcx, writing);
-    update(&view, vcx, |v, window, cx| v.cancel_many(window, cx));
-    assert!(view.read_with(vcx, |v, _| v.many_form().is_none()));
-    assert!(!sheet_is_open(&view, vcx));
+    for write_ends_first in [true, false] {
+        let mut cx = TestAppContext::single();
+        let (library, view, vcx) = open_page_of(&mut cx);
+        over_the_library(&view, vcx);
+        let mut writing = Some(begin_write(&view, vcx, 1));
+        press(vcx, &shortcut("cmd-e"));
+        update(&view, vcx, |v, _, cx| {
+            v.state.selection.toggle(BookId(1));
+            v.state.selection.toggle(BookId(2));
+            v.open_edit_many(cx);
+        });
+        assert!(view.read_with(vcx, |v, _| v.many_form().is_some()));
+        if write_ends_first {
+            end_of_the_write(&library, vcx, writing.take().unwrap());
+        }
+        update(&view, vcx, |v, window, cx| v.cancel_many(window, cx));
+        assert!(view.read_with(vcx, |v, _| v.many_form().is_none()));
+        if let Some(writing) = writing {
+            end_of_the_write(&library, vcx, writing);
+        }
+        assert!(!sheet_is_open(&view, vcx), "{write_ends_first}");
+    }
 }
 
 #[test]
-fn a_late_sheet_waits_while_the_user_starts_a_search_of_the_library() {
+fn a_late_sheet_ends_if_the_user_starts_a_search_of_the_library() {
     let starts: [Do; 2] = [
         |_, vcx| press(vcx, &shortcut("cmd-f")),
         |_, vcx| {
-            let nodes = tree(vcx);
-            let (id, _) = find_with_id(&nodes, Role::TextInput, "Search").expect("the search");
-            let (x, y) = placed(&nodes, id).expect("its place");
-            let at = gpui::point(gpui::px(x as f32 + 5.), gpui::px(y as f32 + 5.));
+            let at = place_of(vcx, Role::TextInput, "Search");
             vcx.simulate_click(at, Modifiers::none());
         },
     ];
@@ -462,7 +483,7 @@ fn a_late_sheet_waits_while_the_user_starts_a_search_of_the_library() {
 }
 
 #[test]
-fn a_late_sheet_waits_for_the_end_of_the_menu_of_the_text_field() {
+fn a_late_sheet_ends_if_the_user_opens_the_menu_of_the_text_field() {
     let mut cx = TestAppContext::single();
     let (library, view, vcx) = open_page_of(&mut cx);
     update(&view, vcx, |v, window, cx| {
@@ -478,7 +499,7 @@ fn a_late_sheet_waits_for_the_end_of_the_menu_of_the_text_field() {
     let text = bounds(vcx, "book-review").origin + gpui::point(gpui::px(20.), gpui::px(20.));
     vcx.simulate_click(text, Modifiers::none());
     settle(vcx);
-    assert!(sheet_is_open(&view, vcx));
+    assert!(!sheet_is_open(&view, vcx));
 }
 
 #[test]
@@ -499,21 +520,19 @@ fn a_sheet_that_waits_does_not_open_beside_an_alert_of_the_same_frame() {
 }
 
 #[test]
-fn a_found_cover_waits_for_the_end_of_the_typing_and_is_not_lost() {
+fn a_found_cover_waits_for_the_release_of_the_mouse_and_is_not_lost() {
     let mut cx = TestAppContext::single();
     let (_library, view, vcx) = open_page_of(&mut cx);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
-    view.update_in(vcx, |v, window, cx| {
-        v.edit_from_health(BookId(1), EditFrom::FetchCover, window, cx);
-        v.focus_search(window, cx);
+    let writing = begin_write(&view, vcx, 1);
+    update(&view, vcx, |v, window, cx| {
+        v.edit_from_health(BookId(1), EditFrom::FetchCover, window, cx)
     });
+    mouse_down(vcx, bare_place());
+    drop(writing);
     settle(vcx);
     assert!(!sheet_is_open(&view, vcx));
-    update(&view, vcx, |_, window, cx| {
-        window.blur();
-        cx.notify();
-    });
-    settle(vcx);
+    mouse_up(vcx, bare_place());
     let line = view.read_with(vcx, |v, _| v.edit_form().and_then(|form| form.cover_line()));
     assert!(line.is_some_and(|line| line.starts_with("New cover")));
 }
@@ -686,15 +705,29 @@ fn the_menu_closes_in_the_frame_that_shows_the_sheet() {
 }
 
 #[test]
-fn a_late_sheet_waits_until_the_submenu_that_the_user_opened_closes() {
+fn a_late_sheet_ends_if_its_details_come_while_the_user_is_in_a_submenu() {
     let mut cx = TestAppContext::single();
     let (library, view, vcx) = open_menu_of_a_library_book(&mut cx);
     let writing = begin_write(&view, vcx, 1);
     choose_with_the_keys(vcx, ITEMS[0]);
     update(&view, vcx, |v, _, cx| v.open_more_status(cx));
     end_of_the_write(&library, vcx, writing);
-    assert!(!sheet_is_open(&view, vcx));
     press(vcx, "left");
+    assert!(!sheet_is_open(&view, vcx));
+}
+
+#[test]
+fn a_late_sheet_opens_if_only_the_pointer_opened_a_submenu() {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_menu_of_a_library_book(&mut cx);
+    let writing = begin_write(&view, vcx, 1);
+    choose_with_the_keys(vcx, ITEMS[0]);
+    let status = bounds(vcx, "more-status").center();
+    vcx.simulate_mouse_move(status, None, Modifiers::none());
+    vcx.executor().advance_clock(Duration::from_secs(1));
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.more_submenu_bounds().is_some()));
+    end_of_the_write(&library, vcx, writing);
     assert!(sheet_is_open(&view, vcx));
 }
 
@@ -732,4 +765,180 @@ fn a_late_sheet_opens_over_a_text_that_the_user_can_only_read() {
     });
     end_of_the_write(&library, vcx, writing);
     assert!(sheet_is_open(&view, vcx));
+}
+
+fn page_with_the_review(
+    cx: &mut TestAppContext,
+) -> (
+    Arc<TheLibrary>,
+    Entity<LibraryWindow>,
+    &mut VisualTestContext,
+) {
+    let (library, view, vcx) = open_page_of(cx);
+    library.write(BookId(1), |detail| detail.review = Some("A ".into()));
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    update(&view, vcx, |v, window, cx| {
+        v.set_book_tab(BookTab::Review, window, cx)
+    });
+    (library, view, vcx)
+}
+
+struct Click {
+    what: &'static str,
+    at: fn(&mut VisualTestContext) -> Point<Pixels>,
+    is_done: fn(&Entity<LibraryWindow>, &mut VisualTestContext) -> bool,
+    /// The user stays where a sheet of the book can open.
+    stays: bool,
+}
+
+const CLICKS: [Click; 3] = [
+    Click {
+        what: "the tab Highlights",
+        at: |vcx| place_of(vcx, Role::Tab, "Highlights"),
+        is_done: |view, vcx| {
+            view.read_with(vcx, |v, _| v.state.shown_book_tab() == BookTab::Highlights)
+        },
+        stays: true,
+    },
+    Click {
+        what: "Share review",
+        at: |vcx| bounds(vcx, "book-review-share").center(),
+        is_done: |_, vcx| names_of_role(vcx, Role::Dialog) == ["Share your review"],
+        stays: false,
+    },
+    Click {
+        what: "Library",
+        at: |vcx| place_of(vcx, Role::Button, "Library"),
+        is_done: |view, vcx| view.read_with(vcx, |v, _| v.state.screen == Screen::Library),
+        stays: false,
+    },
+];
+
+#[test]
+fn a_late_sheet_takes_no_click_after_the_user_typed_in_a_field() {
+    for click in CLICKS {
+        for write_ends_first in [true, false] {
+            let what = format!("{}, the write ends first: {write_ends_first}", click.what);
+            let mut cx = TestAppContext::single();
+            let (library, view, vcx) = page_with_the_review(&mut cx);
+            let mut writing = Some(begin_write(&view, vcx, 1));
+            open_edit(&view, vcx);
+            update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+            vcx.simulate_input("A fine book");
+            if write_ends_first {
+                end_of_the_write(&library, vcx, writing.take().unwrap());
+            }
+            let at = (click.at)(vcx);
+            mouse_down(vcx, at);
+            assert!(!sheet_is_open(&view, vcx), "{what}: the press");
+            mouse_up(vcx, at);
+            assert!((click.is_done)(&view, vcx), "{what}");
+            if let Some(writing) = writing {
+                end_of_the_write(&library, vcx, writing);
+            }
+            assert!(!sheet_is_open(&view, vcx), "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_late_sheet_takes_no_key_after_the_user_typed_in_a_field() {
+    for key in ["space", "enter"] {
+        for write_ends_first in [true, false] {
+            let what = format!("{key}, the write ends first: {write_ends_first}");
+            let mut cx = TestAppContext::single();
+            let (library, view, vcx) = page_with_the_review(&mut cx);
+            let mut writing = Some(begin_write(&view, vcx, 1));
+            open_edit(&view, vcx);
+            update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+            vcx.simulate_input("A fine book");
+            if write_ends_first {
+                end_of_the_write(&library, vcx, writing.take().unwrap());
+            }
+            press(vcx, "tab");
+            let spoilers = Some((Role::CheckBox, "Contains spoilers".to_owned()));
+            assert_eq!(focused(vcx), spoilers, "{what}");
+            press(vcx, key);
+            assert_eq!(focused(vcx), spoilers, "{what}");
+            if let Some(writing) = writing {
+                end_of_the_write(&library, vcx, writing);
+            }
+            assert!(!sheet_is_open(&view, vcx), "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_click_during_which_the_write_ends_still_goes_to_its_control() {
+    for click in CLICKS {
+        let mut cx = TestAppContext::single();
+        let (library, view, vcx) = page_with_the_review(&mut cx);
+        let writing = begin_write(&view, vcx, 1);
+        open_edit(&view, vcx);
+        let at = (click.at)(vcx);
+        mouse_down(vcx, at);
+        end_of_the_write(&library, vcx, writing);
+        assert!(!sheet_is_open(&view, vcx), "{}: the press", click.what);
+        mouse_up(vcx, at);
+        assert_eq!(sheet_is_open(&view, vcx), click.stays, "{}", click.what);
+        update(&view, vcx, |v, window, cx| v.close_edit(window, cx));
+        assert!((click.is_done)(&view, vcx), "{}", click.what);
+    }
+}
+
+#[test]
+fn a_late_sheet_opens_if_the_window_never_gets_the_release_of_the_mouse() {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
+    let writing = begin_write(&view, vcx, 1);
+    open_edit(&view, vcx);
+    mouse_down(vcx, bare_place());
+    end_of_the_write(&library, vcx, writing);
+    vcx.simulate_mouse_move(bare_place(), MouseButton::Left, Modifiers::none());
+    settle(vcx);
+    assert!(!sheet_is_open(&view, vcx));
+    vcx.simulate_mouse_move(bare_place(), None, Modifiers::none());
+    assert!(sheet_is_open(&view, vcx));
+}
+
+#[test]
+fn a_late_sheet_of_library_health_ends_if_the_user_was_in_a_field_before_the_reply() {
+    for from in [EditFrom::Plain, EditFrom::FetchCover] {
+        let mut cx = TestAppContext::single();
+        let (library, view, vcx) = open_page_of(&mut cx);
+        update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+        let writing = begin_write(&view, vcx, 1);
+        update(&view, vcx, |v, window, cx| {
+            v.edit_from_health(BookId(1), from, window, cx)
+        });
+        update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+        update(&view, vcx, |_, window, cx| {
+            window.blur();
+            cx.notify();
+        });
+        end_of_the_write(&library, vcx, writing);
+        assert!(!sheet_is_open(&view, vcx), "{from:?}");
+    }
+}
+
+#[test]
+fn library_health_opens_only_the_sheet_that_the_user_asked_for_last() {
+    let mut cx = TestAppContext::single();
+    let (library, view, vcx) = open_page_of(&mut cx);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    let [first, last] = [1, 2].map(|book| {
+        let writing = begin_write(&view, vcx, book);
+        update(&view, vcx, |v, window, cx| {
+            v.edit_from_health(BookId(book), EditFrom::Plain, window, cx)
+        });
+        writing
+    });
+    end_of_the_write(&library, vcx, first);
+    assert!(!sheet_is_open(&view, vcx));
+    drop(last);
+    settle(vcx);
+    let title = view.read_with(vcx, |v, _| {
+        v.edit_form().map(|form| form.values.title.clone())
+    });
+    assert_eq!(title.as_deref(), Some("Persuasion"));
 }

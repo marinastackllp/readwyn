@@ -113,16 +113,16 @@ impl LibraryWindow {
             return;
         };
         let book = wait.book;
-        let late = self.late(&wait.at, covered, window, cx);
+        let is_old = self.state.shows_old_details(book, wait.asked);
+        let late = self.late(&wait.at, !is_old, covered, window, cx);
         if late == Late::Ends || self.state.book.selected != Some(book) {
             self.book.edit_waiting = None;
             return;
         }
-        if late == Late::Waits {
-            return;
-        }
-        if self.state.shows_old_details(book, wait.asked) {
+        if is_old {
             self.load_for_waiting_edit(book, cx);
+        }
+        if late == Late::Waits {
             return;
         }
         let Some(detail) = self.state.held_menu_detail(book).cloned() else {

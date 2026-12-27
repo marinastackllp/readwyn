@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use ryn_api::health::{
     AddAction, Check, CheckFix, DetailField, DuplicateBook, DuplicateGroup, Finding, FixRequest,
     MatchStrength,
@@ -387,7 +389,11 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let at = self.asked_at(window, cx);
+        let at = Rc::new(self.asked_at(window, cx));
+        self.desk.late_edit = Some(LateEdit {
+            at: at.clone(),
+            open: None,
+        });
         match from {
             view::EditFrom::Plain => self.open_edit_for(book, at, window, cx, |_, _, _| {}),
             view::EditFrom::FetchMetadata => {
@@ -402,7 +408,7 @@ impl LibraryWindow {
     fn fetch_taller_cover(
         &mut self,
         book: BookId,
-        at: AskedAt,
+        at: Rc<AskedAt>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -434,7 +440,7 @@ impl LibraryWindow {
     fn open_edit_for(
         &mut self,
         book: BookId,
-        at: AskedAt,
+        at: Rc<AskedAt>,
         window: &mut Window,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -449,7 +455,7 @@ impl LibraryWindow {
     fn load_edit_for(
         &mut self,
         of: BookTarget,
-        (asked, at): (u64, AskedAt),
+        (asked, at): (u64, Rc<AskedAt>),
         window: &mut Window,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -496,11 +502,11 @@ impl LibraryWindow {
                     view.show_edit_more(cx);
                     then(view, window, cx);
                 };
-                view.desk.late_edit = Some(LateEdit {
-                    at,
-                    open: Box::new(open),
-                });
-                cx.notify();
+                let late = view.desk.late_edit.as_mut();
+                if let Some(late) = late.filter(|late| Rc::ptr_eq(&late.at, &at)) {
+                    late.open = Some(Box::new(open));
+                    cx.notify();
+                }
             },
         );
     }
