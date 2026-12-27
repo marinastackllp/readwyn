@@ -7422,6 +7422,7 @@ dependencies = [
  "image",
  "jpeg-decoder",
  "libc",
+ "log",
  "parking_lot",
  "png 0.18.1",
  "ryn-api",

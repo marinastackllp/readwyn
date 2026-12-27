@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 use ryn_api::conversion::ConversionFailure;
+use ryn_api::file_name::name_of;
 use ryn_api::language_code::code_of_name;
 use ryn_api::{
     ApiError, ApiResult, Backend, BookId, BookMatch, BookSearch, ComicBook, ErrorKind, FileContent,
@@ -17,7 +18,7 @@ use ryn_formats::Protection;
 use ryn_formats::comic::ZipPages;
 use ryn_host::config::io_error;
 use ryn_host::convert::Outcome;
-use ryn_parse::clean::{clean_text, clean_value};
+use ryn_parse::clean::clean_value;
 use ryn_reader::ReaderDoc;
 use ryn_store::{BlobRef, StoreError};
 
@@ -140,18 +141,6 @@ struct Entry {
 pub(crate) struct OpenFiles {
     open: Mutex<HashMap<FileId, Arc<Entry>>>,
     next: AtomicU64,
-}
-
-pub fn name_of(path: &Path) -> String {
-    match path.file_name() {
-        Some(name) => {
-            let name = name.to_string_lossy();
-            clean_value(&name)
-                .filter(|clean| clean != "." && clean != "..")
-                .unwrap_or_else(|| name.into_owned())
-        }
-        None => clean_text(&path.display().to_string()),
-    }
 }
 
 /// In bytes: a longer name does not fit ext4 or APFS, so the copy gets a cut name. Windows counts
