@@ -71,7 +71,8 @@ const NO_DETAILS: &str = "
     ask_for_level answer_access_request pending_changes take_refused_books set_available_offline
     offline_books offline_storage remove_offline_books send_queued reading_stats year_review
     year_review_card close_year_review_card library_3d_settings set_library_3d_settings
-    library_3d_books library_3d_materials download_library_3d_materials
+    books_with_files book_sources book_list book_source_cover start_book_downloads book_queue
+    control_book_queue library_3d_books library_3d_materials download_library_3d_materials
     stop_library_3d_materials_download remove_library_3d_materials start_health_fetch
     start_fetch_details check_library_files set_not_duplicates undo_not_duplicates
     ignore_finding set_health_fields merge_books split_outline split_book library_health

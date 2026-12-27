@@ -191,6 +191,7 @@ pub struct Core {
     words_fields: ryn_words::WordsFields,
     listening: listening::Listening,
     assets_fields: ryn_assets::AssetsFields,
+    book_sources_fields: ryn_book_sources::BookSourcesFields,
     device_sync_fields: ryn_device_sync::DeviceSyncFields,
     details_fields: ryn_details::DetailsFields,
     spines_fields: ryn_spines::SpinesFields,
@@ -313,6 +314,7 @@ impl Core {
             words_fields: ryn_words::WordsFields::default(),
             listening,
             assets_fields: ryn_assets::AssetsFields::default(),
+            book_sources_fields: ryn_book_sources::BookSourcesFields::default(),
             device_sync_fields: ryn_device_sync::DeviceSyncFields::new(
                 mtp,
                 Arc::new(eject::system_eject),

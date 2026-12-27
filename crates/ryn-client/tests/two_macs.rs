@@ -6,9 +6,10 @@ use std::sync::Arc;
 use ryn_api::calls::*;
 use ryn_api::{
     Annotation, AudiobookState, Backend, BookEdit, BookId, BookQuery, Connection, CoverSource,
-    ErrorKind, FacetKind, FileOpening, Filter, HighlightChange, HighlightColor, ImportInto, Job,
-    JobId, JobState, Level, LibraryId, LinkState, NewHighlight, PendingChanges, ReaderSettings,
-    ReadingPosition, ReadingStatus, SortKey, SpineSource, StatusFilter, Target, UpdateKind,
+    ErrorKind, FacetKind, FileHash, FileOpening, Filter, HighlightChange, HighlightColor,
+    ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight, PendingChanges,
+    ReaderSettings, ReadingPosition, ReadingStatus, SortKey, SpineSource, StatusFilter, Target,
+    UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
@@ -6907,4 +6908,33 @@ fn a_page_turn_that_waited_behind_a_change_gives_way_to_a_newer_one_of_another_m
     wait_until("the newer place", || {
         place_file(&b, &library, book) == Some(80)
     });
+}
+
+#[test]
+fn an_admin_device_learns_which_files_are_books_of_the_library() {
+    let (a, b) = (Mac::new("Studio"), Mac::new("MacBook"));
+    let (library, _) = a.library_with_books();
+    let file = epub(a.paths.home.parent().unwrap(), "Sample Ledger");
+    let hash = |bytes: &[u8]| FileHash::new(&ryn_hash::sha256_hex(bytes)).unwrap();
+    let known = hash(&std::fs::read(&file).unwrap());
+    let unknown = hash(b"a file of no library");
+    let added = a.client.add_books(&library, &[file]).unwrap().added;
+
+    b.pair_with(&a, Level::Admin);
+    let files = [unknown, known.clone()];
+    let books = b.client.books_with_files(&library, &files).unwrap();
+    assert_eq!(books, std::collections::BTreeMap::from([(known, added[0])]));
+
+    a.client.remove_book(&library, added[0]).unwrap();
+    let books = b.client.books_with_files(&library, &files).unwrap();
+    assert!(books.is_empty(), "{books:?}");
+}
+
+#[test]
+fn a_reading_device_gets_no_answer_about_the_files() {
+    let (a, b) = (Mac::new("Studio"), Mac::new("MacBook"));
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let error = b.client.books_with_files(&library, &[]).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Forbidden);
 }

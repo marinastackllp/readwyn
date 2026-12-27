@@ -128,6 +128,7 @@ enum Part {
 const CORE_SPLIT: &[(&str, Part)] = &[
     ("ryn-add", Part::Area),
     ("ryn-assets", Part::Area),
+    ("ryn-book-sources", Part::Area),
     ("ryn-covers", Part::Base),
     ("ryn-details", Part::Area),
     ("ryn-device-sync", Part::Area),

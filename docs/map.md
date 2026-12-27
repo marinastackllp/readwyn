@@ -12,6 +12,7 @@ The job of each crate of the workspace. `docs/information/architecture.md`, "The
 | `ryn-api` | `crates/ryn-api` | The public API of the business logic. |
 | `ryn-app` | `crates/ryn-app` | The Readwyn app. |
 | `ryn-assets` | `crates/ryn-assets` | The downloads of the assets of the app: the fonts of the scripts, the fonts of the reader, the accent icons, and the materials of the 3D library. |
+| `ryn-book-sources` | `crates/ryn-book-sources` | The sources of books that the app can download, for example Readwyn Classics: the table of the sources, their book lists and covers, and the queue of the downloads. |
 | `ryn-cli` | `crates/ryn-cli` | `readwyn-cli`: the command-line program of the Readwyn app. |
 | `ryn-cli-launcher` | `crates/ryn-cli-launcher` | `readwyn-cli.exe`: runs `readwyn --cli ARGS` with the terminal of this program. |
 | `ryn-client` | `crates/ryn-client` | The app's side of Readwyn server. |

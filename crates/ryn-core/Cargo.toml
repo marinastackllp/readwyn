@@ -11,6 +11,7 @@ log.workspace = true
 ryn-add.workspace = true
 ryn-api.workspace = true
 ryn-assets.workspace = true
+ryn-book-sources.workspace = true
 ryn-text.workspace = true
 ryn-covers.workspace = true
 ryn-details.workspace = true

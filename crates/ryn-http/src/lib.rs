@@ -486,8 +486,7 @@ impl Default for UreqClient {
 }
 
 impl UreqClient {
-    /// Only for the tests with a server on this computer, and for the test copy of the update
-    /// document (`READWYN_UPDATE_URL`).
+    /// Only for `ryn_host::network::client_for`, and for the tests with a server on this computer.
     pub fn allowing_plain_http() -> UreqClient {
         UreqClient::build(false, DOWNLOAD_STALL)
     }

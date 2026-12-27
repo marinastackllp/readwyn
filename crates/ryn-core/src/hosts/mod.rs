@@ -8,6 +8,7 @@ use crate::config::Paths;
 use crate::{Core, LibrarySlot, StoreLock};
 
 mod add;
+mod book_sources;
 mod details;
 mod device_sync;
 mod health;

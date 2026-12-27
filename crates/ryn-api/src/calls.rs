@@ -869,6 +869,40 @@ Library3dCalls {
     }
 }
 
+BookSourceCalls {
+    plain {
+        Admin lib BooksWithFiles
+        fn books_with_files(
+            &self,
+            library: by_ref LibraryId,
+            files: list FileHash,
+        ) -> ApiResult<std::collections::BTreeMap<FileHash, BookId>> = Ok(std::collections::BTreeMap::new());
+    }
+    // The queue and the cache of the lists are on the computer of the user, also if the library is
+    // on another computer.
+    special {
+        fn book_sources(&self) -> ApiResult<Vec<BookSource>> = Ok(Vec::new());
+        /// Asks the server of the source at each call: only its page calls it. A lost connection is
+        /// a state of the list, not an error.
+        fn book_list(&self, source: &str) -> ApiResult<BookList>;
+        /// `None`: there is no cover now, and a later call can find it.
+        fn book_source_cover(
+            &self,
+            source: &str,
+            cover: &SourceFile,
+        ) -> ApiResult<Option<BookSourceCover>> = Ok(None);
+        /// A book that the queue already holds for this library stays once.
+        fn start_book_downloads(
+            &self,
+            source: &str,
+            books: &[BookEntry],
+            library: &LibraryId,
+        ) -> ApiResult<()>;
+        fn book_queue(&self) -> ApiResult<BookQueue> = Ok(BookQueue::default());
+        fn control_book_queue(&self, control: &BookQueueControl) -> ApiResult<()> = Ok(());
+    }
+}
+
 HealthCalls {
     plain {
         Admin lib StartHealthFetch
@@ -1075,6 +1109,9 @@ macro_rules! select_area {
         $crate::plain_of!($cb $body);
     };
     (Library3dCalls $cb:ident Library3dCalls $body:tt $($rest:tt)*) => {
+        $crate::plain_of!($cb $body);
+    };
+    (BookSourceCalls $cb:ident BookSourceCalls $body:tt $($rest:tt)*) => {
         $crate::plain_of!($cb $body);
     };
     (HealthCalls $cb:ident HealthCalls $body:tt $($rest:tt)*) => {

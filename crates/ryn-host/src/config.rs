@@ -243,6 +243,11 @@ impl Paths {
         self.cache_root.join("3D light")
     }
 
+    pub fn book_source_folder(&self, source: &str) -> PathBuf {
+        // Not UI text: the name of a folder.
+        self.cache_root.join("Book sources").join(source)
+    }
+
     pub fn cache_file(&self, library: &LibraryId) -> PathBuf {
         self.cache_root.join(&library.0).join("index.db")
     }
