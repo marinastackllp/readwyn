@@ -10,6 +10,9 @@ use crate::many::bar::BOOKS_BOTTOM;
 use crate::window::prelude::*;
 
 const HEAD_GAP: f32 = 20.;
+/// The part of a gap that belongs to the line under it. The ring, the circle, and the ground of a
+/// tile go over the cover, and the list cuts all that is not in the line.
+const TILE_ROOM: f32 = 12.;
 const HEAD_TEXT: f32 = 300.;
 const PLACE_LINE: f32 = 380.;
 const GENRE_MENU_TOP: f32 = 38.;
@@ -397,7 +400,10 @@ impl LibraryWindow {
             view.update(cx, |this, cx| {
                 let t = theme::active(cx);
                 match item.checked_sub(1) {
-                    None => this.render_source_head(t, window, cx).into_any_element(),
+                    None => this
+                        .render_source_head(t, window, cx)
+                        .pb(px(HEAD_GAP - TILE_ROOM))
+                        .into_any_element(),
                     Some(line) => {
                         let last = item + 1 == items;
                         this.render_source_line(t, line * columns, tile, last, window, cx)
@@ -444,7 +450,8 @@ impl LibraryWindow {
         }
         div()
             .px(px(BODY_PAD_X))
-            .when(!last, |d| d.pb(px(ROW_GAP)))
+            .pt(px(TILE_ROOM))
+            .when(!last, |d| d.pb(px(ROW_GAP - TILE_ROOM)))
             .child(tiles)
             .into_any_element()
     }

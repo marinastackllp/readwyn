@@ -428,6 +428,28 @@ fn a_long_list_draws_and_asks_only_what_shows() {
     assert!(source_bounds(vcx, "source-head").is_some());
 }
 
+/// 12 px: `TILE_ROOM` of the page.
+#[test]
+fn a_line_that_the_keys_bring_to_the_top_shows_the_ring_of_its_tile() {
+    let mut cx = TestAppContext::single();
+    let fake = with_source(two_books(), many());
+    let (_view, vcx) = open_source(&mut cx, fake, LargerText::Off, 1280., 800.);
+    let top = f(source_bounds(vcx, "source-header")
+        .expect("the header")
+        .bottom());
+    press(vcx, "end");
+    for _ in 0..6 {
+        press(vcx, "up");
+        let name = focus_name(vcx);
+        let number = name.trim_start_matches("Book ").split(',').next().unwrap();
+        let tile = source_bounds(vcx, &format!("source-tile b{number}")).expect("the tile");
+        assert!(
+            f(tile.top()) >= top + 12.,
+            "{name}: {tile:?} under the header at {top}"
+        );
+    }
+}
+
 #[test]
 fn a_long_description_opens_and_closes() {
     let mut cx = TestAppContext::single();

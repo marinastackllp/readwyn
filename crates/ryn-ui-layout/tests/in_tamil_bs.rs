@@ -133,9 +133,10 @@ fn the_last_books_end_over_the_bar_of_the_selection() {
         let bar = bounds(vcx, "selection-bar");
         let top = bounds(vcx, "source-books").top();
         let over = f(last.bottom()) <= f(bar.top()) - 8. + 0.5;
-        let higher = f(last.size.height) > f(bar.top()) - f(top) - 8.;
+        // 12 px: `TILE_ROOM` of the page.
+        let higher = f(last.size.height) + 12. > f(bar.top()) - f(top) - 8.;
         assert!(
-            over || (higher && (f(last.top()) - f(top)).abs() < 1.),
+            over || (higher && (f(last.top()) - f(top) - 12.).abs() < 1.),
             "{larger:?} {width}x{height}: the last book {last:?} ends 8 px over the bar {bar:?}"
         );
     }
