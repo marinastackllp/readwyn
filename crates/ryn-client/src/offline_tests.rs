@@ -1082,19 +1082,22 @@ fn an_answer_that_passes_the_write_of_a_waiting_place_goes_into_the_copy() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_page_turn_that_only_the_queue_took_leaves_the_copy_unsettled() {
-    let dir = tempfile::tempdir().unwrap();
-    let (app, folder, _) = settled_at_a_place(dir.path());
-    let turn_to = |offset| {
-        let turned = app.queue_position(&library(), BookId(1), &place(offset));
+    for is_on_disk in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, folder, _) = settled_at_a_place(dir.path());
+        // The user "nobody" of `without_rights_to_delete` writes the queue.
+        let all = std::os::unix::fs::PermissionsExt::from_mode(0o777);
+        fs::set_permissions(app.dir().unwrap(), all).unwrap();
+        let turns = || app.queue_position(&library(), BookId(1), &place(63));
+        let turned = if is_on_disk {
+            turns()
+        } else {
+            without_rights_to_delete(&folder, turns)
+        };
         turned.unwrap();
-        !app.unsettled_copies().is_empty()
-    };
-    // The user "nobody" of `without_rights_to_delete` writes the queue.
-    let all = std::os::unix::fs::PermissionsExt::from_mode(0o777);
-    fs::set_permissions(app.dir().unwrap(), all).unwrap();
-    assert!(!turn_to(62));
-    assert!(without_rights_to_delete(&folder, || turn_to(63)));
-    assert_eq!(place_of_the_copy(&app), Some(63));
+        assert_eq!(app.unsettled_copies().is_empty(), is_on_disk);
+        assert_eq!(place_of_the_copy(&app), Some(63));
+    }
 }
 
 #[cfg(target_os = "linux")]
