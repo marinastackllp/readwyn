@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use common::*;
 use gpui::{Entity, Role, TestAppContext, VisualTestContext};
-use ryn_api::health::{BookMerge, FieldPick, FixChange};
+use ryn_api::health::*;
 use ryn_api::*;
 use ryn_ui::window::{LibraryWindow, Menu};
 use ryn_view::edit::{EditForm, Field};
@@ -196,6 +196,30 @@ impl PartialBackend for TheLibrary {
         Ok(BooksEditReport {
             books_changed: count,
             records: count,
+        })
+    }
+    fn library_health(&self, _: &LibraryId) -> ApiResult<LibraryHealth> {
+        let checks = Check::ALL.iter().map(|check| CheckCount {
+            check: *check,
+            count: 1,
+            ignored: 0,
+        });
+        Ok(LibraryHealth {
+            checks: checks.collect(),
+            ..LibraryHealth::default()
+        })
+    }
+    fn health_findings(&self, _: &LibraryId, check: Check) -> ApiResult<Findings> {
+        Ok(Findings {
+            check,
+            findings: vec![Finding {
+                row: self.book_now().row,
+                detail: "330 × 500".into(),
+            }],
+            total: 1,
+            ignored: 0,
+            settled: 0,
+            ignored_findings: Vec::new(),
         })
     }
     fn set_review(&self, _: &LibraryId, book: BookId, review: Option<String>) -> ApiResult<()> {

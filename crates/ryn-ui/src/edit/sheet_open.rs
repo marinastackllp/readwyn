@@ -2,7 +2,7 @@ use ryn_view::edit::EditTarget;
 
 use super::*;
 use crate::book::held::Held;
-use crate::window::late::AskedAt;
+use crate::window::late::{AskedAt, Late};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EditStart {
@@ -103,13 +103,22 @@ impl LibraryWindow {
         }
     }
 
-    pub(crate) fn open_waiting_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_waiting_edit(
+        &mut self,
+        covered: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(wait) = self.book.edit_waiting.clone() else {
             return;
         };
         let book = wait.book;
-        if !self.is_still_at(&wait.at, window, cx) {
+        let late = self.late(&wait.at, covered, window, cx);
+        if late == Late::Ends || self.state.book.selected != Some(book) {
             self.book.edit_waiting = None;
+            return;
+        }
+        if late == Late::Waits {
             return;
         }
         if self.state.shows_old_details(book, wait.asked) {

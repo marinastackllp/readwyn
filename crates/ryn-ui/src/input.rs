@@ -267,6 +267,35 @@ struct SelectionOwner(Option<WeakEntity<TextInput>>);
 
 impl Global for SelectionOwner {}
 
+#[derive(Default)]
+struct DrawnFocus(Option<WeakEntity<TextInput>>);
+
+impl Global for DrawnFocus {}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FocusedField {
+    focus: FocusHandle,
+    text: SharedString,
+    menu: bool,
+}
+
+impl From<&TextInput> for FocusedField {
+    fn from(input: &TextInput) -> Self {
+        FocusedField {
+            focus: input.focus_handle.clone(),
+            text: input.content.clone(),
+            menu: input.menu.is_some(),
+        }
+    }
+}
+
+/// The field with the focus, if the user can type in it.
+pub(crate) fn focused_field(window: &Window, cx: &App) -> Option<FocusedField> {
+    let input = cx.try_global::<DrawnFocus>()?.0.as_ref()?.upgrade()?;
+    let input = input.read(cx);
+    (input.focus_handle.is_focused(window) && !input.read_only).then(|| input.into())
+}
+
 impl EventEmitter<InputEvent> for TextInput {}
 
 impl TextInput {
@@ -1789,7 +1818,9 @@ impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.palette = theme::active(cx);
         let focused = self.focus_handle.is_focused(window);
-        if !focused {
+        if focused {
+            cx.set_global(DrawnFocus(Some(cx.entity().downgrade())));
+        } else {
             self.end_composition();
         }
         // A field in a top bar keeps its presses: the bar does not move the window.

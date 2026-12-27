@@ -7,7 +7,7 @@ use ryn_view::health::{
     MergeSheet, SaveFieldsRequest, TallerCover,
 };
 
-use crate::window::late::AskedAt;
+use crate::window::late::{AskedAt, LateEdit};
 use ryn_view::book::BookTarget;
 use ryn_view::health::actions;
 
@@ -476,25 +476,31 @@ impl LibraryWindow {
                 let detail = ryn_view::health::actions::open_edit_for(backend, &library, book)?;
                 Ok((detail, ryn_view::edit::writes::why_only_a_copy(backend)))
             },
-            move |view, (detail, only_a_copy), window, cx| {
-                if !view.is_still_at(&at, window, cx)
-                    || !view.state.apply_edit_for(&of.library, view.edit_open())
-                {
+            move |view, (detail, only_a_copy), _, cx| {
+                if !view.state.apply_edit_for(&of.library, view.edit_open()) {
                     return;
                 }
                 let loaded = view
                     .state
                     .time_of_details(&of, began, only_a_copy.is_some());
-                if writes.is_old(of.book, loaded, asked) {
-                    match only_a_copy {
-                        Some(why) => view.error(why, cx),
-                        None => view.load_edit_for(of, (asked, at), window, cx, then),
+                let request = (asked, at.clone());
+                let open = move |view: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                    if writes.is_old(of.book, loaded, asked) {
+                        match only_a_copy {
+                            Some(why) => view.error(why, cx),
+                            None => view.load_edit_for(of, request, window, cx, then),
+                        }
+                        return;
                     }
-                    return;
-                }
-                view.open_edit_of(&detail, window, cx);
-                view.show_edit_more(cx);
-                then(view, window, cx);
+                    view.open_edit_of(&detail, window, cx);
+                    view.show_edit_more(cx);
+                    then(view, window, cx);
+                };
+                view.desk.late_edit = Some(LateEdit {
+                    at,
+                    open: Box::new(open),
+                });
+                cx.notify();
             },
         );
     }

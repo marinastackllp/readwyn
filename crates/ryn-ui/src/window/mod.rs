@@ -189,7 +189,6 @@ impl LibraryWindow {
                 },
             ),
             Self::drop_escape(window, cx),
-            Self::count_keys(cx),
             Self::omnibus_focus_lost(window, cx),
             cx.subscribe(
                 &inputs.search,
@@ -913,10 +912,11 @@ impl LibraryWindow {
             .collect();
         crate::menus::show_libraries(names, cx);
         let sheets = self.render_sheets(t, window, cx);
-        // An alert of this frame takes the focus in it, and a change in a frame asks for no new frame.
-        if self.book.edit_waiting.is_some() {
-            cx.defer_in(window, |this, window, cx| {
-                this.open_waiting_edit(window, cx)
+        // A change in a frame asks for no new frame.
+        if self.book.edit_waiting.is_some() || self.desk.late_edit.is_some() {
+            let covered = sheets.any_open();
+            cx.defer_in(window, move |this, window, cx| {
+                this.open_late_edits(covered, window, cx)
             });
         }
         let backdrop = self.menu_backdrop(cx);
@@ -976,7 +976,6 @@ impl LibraryWindow {
             .children(toast)
             .child(self.render_screen_status())
             .child(top.drop_listeners)
-            .child(self.count_presses(cx))
             .children(edges)
             .into_any_element()
     }
