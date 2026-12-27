@@ -1,6 +1,9 @@
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
+use parking_lot::Mutex;
 use ryn_api::{BookEntry, BookList, BookListFault, BookListState};
 use ryn_http::Request;
 
@@ -14,20 +17,59 @@ fn list_file(host: &dyn BookSourcesHost, source: &Source) -> PathBuf {
         .join("list.json")
 }
 
-pub(crate) fn book_list(host: &dyn BookSourcesHost, source: &Source) -> BookList {
+#[derive(Default)]
+pub(crate) struct KeptLists {
+    asked: AtomicU64,
+    /// The question whose answer each source keeps. The lock covers the write and the sweep, so that
+    /// a late answer does not remove the covers of a newer list.
+    kept: Mutex<HashMap<&'static str, u64>>,
+}
+
+impl KeptLists {
+    fn ask(&self) -> u64 {
+        self.asked.fetch_add(1, Ordering::Relaxed)
+    }
+
+    fn keep(
+        &self,
+        host: &dyn BookSourcesHost,
+        source: &Source,
+        question: u64,
+        bytes: &[u8],
+        entries: &[BookEntry],
+    ) {
+        let mut kept = self.kept.lock();
+        if kept
+            .get(source.id())
+            .is_some_and(|newest| *newest > question)
+        {
+            return;
+        }
+        kept.insert(source.id(), question);
+        ryn_api::fs_temp::sweep(&host.paths().book_source_folder(source.id()));
+        match ryn_host::config::write_cache_if_changed(&list_file(host, source), bytes) {
+            Ok(_) => covers::sweep(host, source, entries),
+            // The older list stays in the file, and it still needs its covers.
+            Err(e) => log::warn!("the book list of {} is not kept: {e}", source.id()),
+        }
+    }
+}
+
+pub(crate) fn book_list(
+    host: &dyn BookSourcesHost,
+    lists: &KeptLists,
+    source: &Source,
+) -> BookList {
     let file = list_file(host, source);
     let list = |entries, state| BookList {
         source: source.id().to_owned(),
         entries,
         state,
     };
+    let question = lists.ask();
     match fetch(host, source) {
         Ok((bytes, entries)) => {
-            match ryn_host::config::write_cache_if_changed(&file, &bytes) {
-                Ok(_) => covers::sweep(host, source, &entries),
-                // The older list stays in the file, and it still needs its covers.
-                Err(e) => log::warn!("the book list of {} is not kept: {e}", source.id()),
-            }
+            lists.keep(host, source, question, &bytes, &entries);
             list(entries, BookListState::Fresh)
         }
         Err(fault) => match kept_entries(&file) {

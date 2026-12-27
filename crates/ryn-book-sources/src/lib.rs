@@ -22,6 +22,7 @@ use ryn_store::BlobRef;
 
 #[derive(Default)]
 pub struct BookSourcesFields {
+    lists: kept::KeptLists,
     covers: covers::CoverRequests,
 }
 
@@ -35,7 +36,9 @@ impl dyn BookSourcesHost + '_ {
     }
 
     pub fn book_list(&self, source: &str) -> ApiResult<BookList> {
-        Ok(kept::book_list(self, &sources::find(source)?))
+        let source = sources::find(source)?;
+        let lists = &self.book_sources_fields().lists;
+        Ok(kept::book_list(self, lists, &source))
     }
 
     pub fn cover(&self, source: &str, cover: &SourceFile) -> ApiResult<Option<BookSourceCover>> {

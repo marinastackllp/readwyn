@@ -1,4 +1,4 @@
-use ryn_http::{HttpError, Method, NetFault, Response};
+use ryn_http::{HttpError, Method, NetFault, Redirects, Response};
 
 use super::*;
 use crate::list::write_list;
@@ -37,7 +37,11 @@ fn each_call_asks_the_server_again() {
     assert_eq!(read(&sources), (vec![entry(1)], BookListState::Fresh));
     let requests = sources.http().requests();
     assert_eq!(requests.len(), 2);
-    assert!(requests.iter().all(|r| r.url == LIST));
+    for request in requests {
+        assert_eq!(request.url, LIST);
+        assert_eq!(request.redirects, Redirects::Within(Vec::new()));
+        assert_eq!(request.limit, MAX_LIST_BYTES);
+    }
 }
 
 #[test]
@@ -78,6 +82,39 @@ fn a_bad_answer_does_not_replace_the_kept_list() {
             "{answer:?}"
         );
     }
+}
+
+#[test]
+fn a_late_answer_does_not_replace_the_list_of_a_newer_question() {
+    let sources = TestSources::new();
+    let source = crate::sources::find(SOURCE).unwrap();
+    let covers = sources.host.paths.book_source_folder(SOURCE).join("covers");
+    std::fs::create_dir_all(&covers).unwrap();
+    let cover = covers.join(format!("{}.jpg", entry(2).cover.sha256.as_str()));
+    std::fs::write(&cover, cover_bytes(2)).unwrap();
+
+    let lists = &sources.fields.lists;
+    let (older, newer) = (lists.ask(), lists.ask());
+    for (question, entries) in [(newer, vec![entry(2)]), (older, vec![entry(1)])] {
+        let bytes = write_list(&entries).unwrap();
+        lists.keep(sources.sources(), &source, question, &bytes, &entries);
+    }
+    assert!(cover.exists());
+    lose_the_connection(&sources);
+    let kept = BookListState::Kept(BookListFault::NoConnection);
+    assert_eq!(read(&sources), (vec![entry(2)], kept));
+}
+
+#[test]
+fn a_write_that_an_ended_process_left_goes_with_the_next_list() {
+    let sources = TestSources::new();
+    let file = kept_file(&sources);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let stopped = file.with_file_name(".list.json.99999999-1a.tmp");
+    std::fs::write(&stopped, "half a list").unwrap();
+    serve(&sources, &[entry(1)]);
+    read(&sources);
+    assert!(!stopped.exists());
 }
 
 #[test]
@@ -185,7 +222,7 @@ fn a_server_on_this_computer_serves_a_whole_test_source() {
     ]);
     let list = format!("{origin}/lists/test.json");
     let source = &crate::sources::all_with(Some(&list))[0];
-    let read = book_list(sources.sources(), source);
+    let read = book_list(sources.sources(), &sources.fields.lists, source);
     assert_eq!(read.state, BookListState::Fresh);
     assert_eq!(read.entries, [entry(1)]);
     let shown = covers::cover(sources.sources(), &sources.fields.covers, source, &cover);
