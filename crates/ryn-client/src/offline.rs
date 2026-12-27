@@ -57,19 +57,21 @@ pub struct OpenReading {
     pub chapter_lengths: Vec<u32>,
 }
 
-/// The time of the last write and the length of each file of the details of a book.
-type Written = [Option<(SystemTime, u64)>; 2];
+/// The time of the last write and the length of a file.
+type Written = Option<(SystemTime, u64)>;
 
 #[derive(Default)]
 struct CopyState {
     /// The count of the changes that the copies of the book got, also from another process.
     changes: u64,
-    /// The files as this process last wrote or saw them. [`Offline::copy_state`] finds the write of
-    /// another process with it.
-    written: Written,
+    /// The files of the details as this process last wrote or saw them. [`Offline::copy_state`] finds
+    /// the write of another process with it.
+    written: [Written; 2],
     /// This process read the details of the library, and the files took them and each later change.
     has_details: bool,
-    /// The same for the reading place.
+    /// The same three for the reading place. A page turn must not make a read of the details old.
+    place_changes: u64,
+    place_written: Written,
     has_place: bool,
 }
 
@@ -482,11 +484,12 @@ impl Offline {
         [kept.map(|dir| dir.join("detail.json")), screen]
     }
 
-    fn written(&self, library: &LibraryId, book: BookId) -> Written {
-        self.detail_files(library, book).map(|file| {
-            let meta = fs::metadata(file?).ok()?;
-            Some((meta.modified().ok()?, meta.len()))
-        })
+    fn written(&self, library: &LibraryId, book: BookId) -> [Written; 2] {
+        self.detail_files(library, book).map(written_at)
+    }
+
+    fn place_file(&self, library: &LibraryId, book: BookId) -> Option<PathBuf> {
+        Some(self.book_dir(library, book)?.join("position.json"))
     }
 
     /// Each use of the state of a copy starts here. Another process, a removed copy, and the folder
@@ -503,6 +506,12 @@ impl Offline {
             copy.written = written;
             copy.changes += 1;
             copy.has_details = false;
+            copy.has_place = false;
+        }
+        let place_written = written_at(self.place_file(library, book));
+        if copy.place_written != place_written {
+            copy.place_written = place_written;
+            copy.place_changes += 1;
             copy.has_place = false;
         }
         copy
@@ -525,7 +534,7 @@ impl Offline {
         let mut states = self.details.lock();
         copies.retain(|(library, book)| {
             let copy = self.copy_state(&mut states, library, *book);
-            !copy.has_details || !copy.has_place
+            !copy.has_details || !(copy.has_place || self.is_reading(library, *book))
         });
         copies
     }
@@ -1067,14 +1076,19 @@ impl Offline {
         book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<()> {
-        self.write_place(library, book, Some(position), false);
-        self.close_on_server(library, book)?;
-        self.push(&Queued::Position {
-            library: library.clone(),
-            book,
-            position: position.clone(),
-            at: Some(ryn_api::Timestamp::now()),
-        })
+        let queued = self.close_on_server(library, book).and_then(|()| {
+            self.push(&Queued::Position {
+                library: library.clone(),
+                book,
+                position: position.clone(),
+                at: Some(ryn_api::Timestamp::now()),
+            })
+        });
+        // After the queue: `place_changes_of` reads the count first and then the queue.
+        let mut copies = self.details.lock();
+        let copy = self.copy_state(&mut copies, library, book);
+        self.write_place(copy, library, book, Some(position));
+        queued
     }
 
     fn close_on_server(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
@@ -1099,6 +1113,10 @@ impl Offline {
     }
 
     pub fn opened_on_server(&self, library: &LibraryId, book: BookId, reading: OpenReading) {
+        // The answer to an earlier read of the place can be older than the reader.
+        let mut copies = self.details.lock();
+        self.copy_state(&mut copies, library, book).place_changes += 1;
+        drop(copies);
         let key = (library.clone(), book);
         self.closed.lock().remove(&key);
         self.reopen.lock().remove(&key);
@@ -1143,62 +1161,94 @@ impl Offline {
 
     pub fn remember_position(&self, library: &LibraryId, book: BookId, position: &ReadingPosition) {
         if self.book_file(library, book).is_some() {
-            self.write_place(library, book, Some(position), true);
+            let mut copies = self.details.lock();
+            let copy = self.copy_state(&mut copies, library, book);
+            copy.has_place = self.write_place(copy, library, book, Some(position));
         }
     }
 
-    /// `is_in_library`: the library has `place` too. A page turn that waits can lose against it.
-    fn write_place(
+    /// The library did not say if it has a newer place than `position`.
+    pub fn remember_first_position(
         &self,
         library: &LibraryId,
         book: BookId,
-        place: Option<&ReadingPosition>,
-        is_in_library: bool,
+        position: &ReadingPosition,
     ) {
-        let Some(dir) = self.book_dir(library, book) else {
-            return;
-        };
         let mut copies = self.details.lock();
-        let is_written = self.write_file(&dir.join("position.json"), place).is_ok();
         let copy = self.copy_state(&mut copies, library, book);
-        copy.has_place = is_written && (is_in_library || copy.has_place);
+        if self.book_file(library, book).is_some() && self.place(library, book).is_none() {
+            self.write_place(copy, library, book, Some(position));
+        }
+    }
+
+    /// The caller sets `has_place` if the library has `place` too.
+    fn write_place(
+        &self,
+        copy: &mut CopyState,
+        library: &LibraryId,
+        book: BookId,
+        place: Option<&ReadingPosition>,
+    ) -> bool {
+        let Some(file) = self.place_file(library, book) else {
+            return false;
+        };
+        let is_written = self.write_file(&file, place).is_ok();
+        copy.place_changes += 1;
+        copy.place_written = written_at(Some(file));
+        copy.has_place &= is_written;
+        is_written
     }
 
     pub fn place(&self, library: &LibraryId, book: BookId) -> Option<ReadingPosition> {
-        self.read_file(&self.book_dir(library, book)?.join("position.json"))
+        self.read_file(&self.place_file(library, book)?)
     }
 
-    /// The reading place of the copy can be older than that of the library.
+    /// The reading place of the copy can be older than that of the library. While the book is open,
+    /// its reader moves the place.
     pub fn needs_place(&self, library: &LibraryId, book: BookId) -> bool {
         let mut copies = self.details.lock();
         self.book_file(library, book).is_some()
+            && !self.is_reading(library, book)
             && !self.copy_state(&mut copies, library, book).has_place
     }
 
-    /// A page turn that waits is newer. A queue that does not read can hold one.
-    /// `None`: a finished book, which opens at the start.
+    /// As [`Offline::changes_of`], for the reading place. `None`: a page turn waits, and an answer of
+    /// the library can be older, also if the queue goes before the answer comes.
+    pub fn place_changes_of(&self, library: &LibraryId, book: BookId) -> Option<u64> {
+        let mut copies = self.details.lock();
+        let changes = self.copy_state(&mut copies, library, book).place_changes;
+        drop(copies);
+        (!self.page_waits(library, book)).then_some(changes)
+    }
+
+    /// A queue that does not read can hold a page turn.
+    fn page_waits(&self, library: &LibraryId, book: BookId) -> bool {
+        self.read_queued().map_or(true, |queued| {
+            queued.iter().any(|change| {
+                matches!(change, Queued::Position { .. }) && change.book() == (library, book)
+            })
+        })
+    }
+
+    /// `None` for the position: a finished book, which opens at the start.
+    /// `seen`: nothing, if the place of the copy changed after it.
     pub fn remember_server_position(
         &self,
         library: &LibraryId,
         book: BookId,
-        position: Option<&ReadingPosition>,
+        (position, seen): (Option<&ReadingPosition>, u64),
     ) {
-        let Ok(queued) = self.read_queued() else {
-            return;
-        };
-        let page_waits = queued.iter().any(|change| {
-            matches!(change, Queued::Position { library: l, book: b, .. }
-                if l == library && *b == book)
-        });
-        if page_waits {
+        if self.book_file(library, book).is_none() {
             return;
         }
-        if self.book_file(library, book).is_some() {
-            self.write_place(library, book, position, true);
-        }
+        let page_waits = self.page_waits(library, book);
+        let mut copies = self.details.lock();
+        let copy = self.copy_state(&mut copies, library, book);
+        let is_newest = !page_waits && copy.place_changes == seen;
+        copy.has_place = is_newest && self.write_place(copy, library, book, position);
     }
 
-    pub fn is_reading(&self, library: &LibraryId, book: BookId) -> bool {
+    fn is_reading(&self, library: &LibraryId, book: BookId) -> bool {
         self.reading.lock().contains_key(&(library.clone(), book))
     }
 
@@ -1838,6 +1888,11 @@ impl Offline {
         lines.retain(|line| !sent.contains(line));
         self.write_lines(file, &lines)
     }
+}
+
+fn written_at(file: Option<PathBuf>) -> Written {
+    let meta = fs::metadata(file?).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
 }
 
 fn changes_of(lines: &[String]) -> Vec<Queued> {

@@ -632,7 +632,17 @@ fn after_a_new_start(dir: &Path) -> Offline {
 fn read_copy(offline: &Offline, detail: &BookDetail) {
     let seen = offline.changes_of(&library(), BookId(1));
     offline.remember_detail(&library(), (detail, seen));
-    offline.remember_server_position(&library(), BookId(1), Some(&place(1)));
+    library_gives(offline, Some(&place(1)));
+}
+
+#[cfg(target_os = "linux")]
+fn library_gives(offline: &Offline, place: Option<&ReadingPosition>) {
+    let now = {
+        let mut copies = offline.details.lock();
+        let copy = offline.copy_state(&mut copies, &library(), BookId(1));
+        copy.place_changes
+    };
+    offline.remember_server_position(&library(), BookId(1), (place, now));
 }
 
 #[cfg(target_os = "linux")]
@@ -661,7 +671,7 @@ fn a_copy_that_took_no_reading_place_shows_the_newest_one_and_takes_it_later() {
             let (folder, detail) = kept_with_a_highlight(&offline(dir.path()));
             let app = after_a_new_start(dir.path());
             app.remember_detail(&library(), (&detail, app.changes_of(&library(), BookId(1))));
-            app.remember_server_position(&library(), BookId(1), before.as_ref());
+            library_gives(&app, before.as_ref());
             assert_eq!(app.unsettled_copies(), []);
             let on_disk = || place_of_the_copy(&offline(dir.path()));
             let old = before.as_ref().map(|place| place.offset);
@@ -676,8 +686,8 @@ fn a_copy_that_took_no_reading_place_shows_the_newest_one_and_takes_it_later() {
                 match way {
                     0 => app.remember_position(library, book, &place(63)),
                     1 => app.queue_position(library, book, &place(63)).unwrap(),
-                    2 => app.remember_server_position(library, book, Some(&place(63))),
-                    _ => app.remember_server_position(library, book, None),
+                    2 => library_gives(&app, Some(&place(63))),
+                    _ => library_gives(&app, None),
                 }
                 app.write_unwritten();
             });
@@ -691,7 +701,7 @@ fn a_copy_that_took_no_reading_place_shows_the_newest_one_and_takes_it_later() {
             app.write_unwritten();
             assert_eq!(on_disk(), new, "{way}");
             assert!(app.unwritten.lock().is_empty());
-            app.remember_server_position(&library(), BookId(1), Some(&place(1)));
+            library_gives(&app, Some(&place(1)));
             // The page turn of the queue is newer.
             assert_eq!(on_disk(), Some(if way == 1 { 63 } else { 1 }));
         }
@@ -766,6 +776,199 @@ fn a_copy_needs_the_place_of_the_library_after_a_new_start_and_a_change_of_its_r
     app.forget_book(&library(), BookId(1)).unwrap();
     read(&detail);
     assert!(!needs_place(), "a book without a copy has no place here");
+}
+
+#[cfg(target_os = "linux")]
+fn settled_at_a_place(dir: &Path) -> (Offline, PathBuf, BookDetail) {
+    let (folder, detail) = kept_with_a_highlight(&offline(dir));
+    let app = after_a_new_start(dir);
+    read_copy(&app, &detail);
+    assert_eq!(app.unsettled_copies(), []);
+    (app, folder, detail)
+}
+
+#[cfg(target_os = "linux")]
+fn send_all(offline: &Offline) {
+    let sent = offline.flush_with(&|_, _, _| Ok((None, ChangedNote::default())));
+    sent.unwrap();
+}
+
+#[cfg(target_os = "linux")]
+fn opened(offline: &Offline) {
+    let reading = OpenReading {
+        comic: false,
+        private: false,
+        chapter_lengths: Vec::new(),
+    };
+    offline.opened_on_server(&library(), BookId(1), reading);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_answer_that_is_older_than_a_page_turn_replaces_no_place_and_the_copy_is_read_again() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Turn {
+        InTheLibrary,
+        Waits,
+        WaitedAndWent,
+        NotOnTheDisk,
+        OfAnotherProcess,
+        OfALaterAnswer,
+        OfAReaderThatOpened,
+    }
+    for turn in [
+        Turn::InTheLibrary,
+        Turn::Waits,
+        Turn::WaitedAndWent,
+        Turn::NotOnTheDisk,
+        Turn::OfAnotherProcess,
+        Turn::OfALaterAnswer,
+        Turn::OfAReaderThatOpened,
+    ] {
+        // `None`: the library held the book as finished.
+        for old in [None, Some(place(2))] {
+            let dir = tempfile::tempdir().unwrap();
+            let (app, folder, _) = settled_at_a_place(dir.path());
+            let (library, book) = (&library(), BookId(1));
+            let seen = app.place_changes_of(library, book).unwrap();
+            let mut newest = Some(63);
+            match turn {
+                Turn::InTheLibrary => app.remember_position(library, book, &place(63)),
+                Turn::Waits => app.queue_position(library, book, &place(63)).unwrap(),
+                Turn::WaitedAndWent => {
+                    app.queue_position(library, book, &place(63)).unwrap();
+                    send_all(&app);
+                }
+                Turn::NotOnTheDisk => without_rights_to_delete(&folder, || {
+                    app.remember_position(library, book, &place(63));
+                }),
+                Turn::OfAnotherProcess => {
+                    offline(dir.path()).remember_position(library, book, &place(63));
+                }
+                Turn::OfALaterAnswer => library_gives(&app, Some(&place(63))),
+                Turn::OfAReaderThatOpened => {
+                    opened(&app);
+                    newest = Some(1);
+                }
+            }
+            app.remember_server_position(library, book, (old.as_ref(), seen));
+            assert_eq!(place_of_the_copy(&app), newest, "{turn:?}");
+
+            app.reader_closed(library, book);
+            app.write_unwritten();
+            let copy = [(library.clone(), book)];
+            assert_eq!(app.unsettled_copies(), copy, "{turn:?}");
+            assert!(app.needs_place(library, book), "{turn:?}");
+            send_all(&app);
+            let seen = app.place_changes_of(library, book).unwrap();
+            app.remember_server_position(library, book, (Some(&place(80)), seen));
+            assert_eq!(place_of_the_copy(&app), Some(80), "{turn:?}");
+            assert_eq!(app.unsettled_copies(), [], "{turn:?}");
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_page_turn_that_waits_at_the_question_makes_the_answer_old() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, ..) = settled_at_a_place(dir.path());
+    let asks = || app.place_changes_of(&library(), BookId(1));
+    app.queue_position(&library(), BookId(1), &place(63))
+        .unwrap();
+    assert_eq!(asks(), None, "the queue can go before the answer comes");
+    send_all(&app);
+    assert!(asks().is_some());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_page_turn_is_in_the_queue_before_it_makes_an_answer_old() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, ..) = settled_at_a_place(dir.path());
+    let asks = || app.place_changes_of(&library(), BookId(1));
+    let before = asks();
+    thread::scope(|scope| {
+        let queue = app.queue.lock();
+        let turns = scope.spawn(|| app.queue_position(&library(), BookId(1), &place(63)));
+        thread::sleep(Duration::from_millis(200));
+        assert_eq!(place_of_the_copy(&app), Some(1));
+        let copies = app.details.lock();
+        let now = copies[&(library(), BookId(1))].place_changes;
+        assert_eq!(Some(now), before);
+        drop(copies);
+        drop(queue);
+        turns.join().unwrap().unwrap();
+    });
+    assert_eq!(place_of_the_copy(&app), Some(63));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_page_turn_that_only_the_queue_took_leaves_the_copy_unsettled() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, folder, _) = settled_at_a_place(dir.path());
+    let turn_to = |offset| {
+        let turned = app.queue_position(&library(), BookId(1), &place(offset));
+        turned.unwrap();
+        !app.unsettled_copies().is_empty()
+    };
+    // The user "nobody" of `without_rights_to_delete` writes the queue.
+    let all = std::os::unix::fs::PermissionsExt::from_mode(0o777);
+    fs::set_permissions(app.dir().unwrap(), all).unwrap();
+    assert!(!turn_to(62));
+    assert!(without_rights_to_delete(&folder, || turn_to(63)));
+    assert_eq!(place_of_the_copy(&app), Some(63));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_page_turn_makes_no_read_of_the_details_old() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _, mut detail) = settled_at_a_place(dir.path());
+    let seen = app.changes_of(&library(), BookId(1));
+    app.remember_position(&library(), BookId(1), &place(62));
+    app.queue_position(&library(), BookId(1), &place(63))
+        .unwrap();
+    detail.annotations[0].note = Some("Of another computer".into());
+    app.remember_detail(&library(), (&detail, seen));
+    let note = note_of_the_copy(&app);
+    assert_eq!(note.as_deref(), Some("Of another computer"));
+    assert_eq!(app.unsettled_copies(), []);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_open_book_reads_its_place_again_only_after_it_closes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _, mut detail) = settled_at_a_place(dir.path());
+    opened(&app);
+    detail.row.percent_read = Some(63.0);
+    let seen = app.changes_of(&library(), BookId(1));
+    app.remember_detail(&library(), (&detail, seen));
+    assert!(!app.needs_place(&library(), BookId(1)));
+    assert_eq!(app.unsettled_copies(), []);
+    app.reader_closed(&library(), BookId(1));
+    assert!(app.needs_place(&library(), BookId(1)));
+    assert_eq!(app.unsettled_copies(), [(library(), BookId(1))]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_place_of_the_open_goes_only_into_a_copy_without_a_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = after_a_new_start(dir.path());
+    let first = |offset| app.remember_first_position(&library(), BookId(1), &place(offset));
+    first(1);
+    let folder = app.book_dir(&library(), BookId(1)).unwrap();
+    assert!(!folder.exists(), "the copy went when the book closed");
+    let (_, detail) = kept_with_a_highlight(&app);
+    let seen = app.changes_of(&library(), BookId(1));
+    app.remember_detail(&library(), (&detail, seen));
+    first(1);
+    first(2);
+    assert_eq!(place_of_the_copy(&app), Some(1));
+    assert!(app.needs_place(&library(), BookId(1)));
 }
 
 #[cfg(target_os = "linux")]
@@ -893,7 +1096,7 @@ fn a_copy_that_changed_during_the_read_of_its_details_is_read_again() {
             } else {
                 app.remember_detail(&library(), (&detail, seen));
             }
-            app.remember_server_position(&library(), BookId(1), None);
+            library_gives(&app, None);
         };
 
         let seen = app.changes_of(&library(), BookId(1));

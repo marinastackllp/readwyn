@@ -286,17 +286,22 @@ fn take_detail(
     }
 }
 
-fn follow_reading(offline: &Offline, wired: &Wired, library: &LibraryId, detail: &BookDetail) {
+/// `true`: the library answered.
+fn follow_reading(
+    offline: &Offline,
+    wired: &Wired,
+    library: &LibraryId,
+    detail: &BookDetail,
+) -> bool {
     let book = detail.row.id;
-    if detail.is_comic() {
-        return;
-    }
-    // After the answer: a reader that opened meanwhile can have a newer place.
-    if let Ok(position) = wired.open_position(library, book)
-        && !offline.is_reading(library, book)
+    if !detail.is_comic()
+        && let Some(seen) = offline.place_changes_of(library, book)
+        && let Ok(position) = wired.open_position(library, book)
     {
-        offline.remember_server_position(library, book, position.as_ref());
+        offline.remember_server_position(library, book, (position.as_ref(), seen));
+        return true;
     }
+    false
 }
 
 impl Client {
@@ -2176,6 +2181,7 @@ impl Client {
         {
             return Ok(reader);
         }
+        let seen = self.offline.place_changes_of(library, book);
         let result = self.lib(|b| {
             if private {
                 b.open_reader_privately(library, book)
@@ -2195,12 +2201,17 @@ impl Client {
                     private,
                     chapter_lengths: reader.chapter_lengths.clone(),
                 };
+                let wired = self.remote_wired();
+                // Before the first page turn: the thread below can fail or end late.
+                if wired.is_some()
+                    && let Some(seen) = seen
+                    && let place @ Some(_) = reader.position.as_ref()
+                {
+                    let place = (place, seen);
+                    self.offline.remember_server_position(library, book, place);
+                }
                 self.offline.opened_on_server(library, book, reading);
-                if let Some(wired) = self.remote_wired() {
-                    // Before the first page turn: the thread below can fail or end late.
-                    if let Some(place) = &reader.position {
-                        self.offline.remember_position(library, book, place);
-                    }
+                if let Some(wired) = wired {
                     let offline = self.offline.clone();
                     let library = library.clone();
                     let position = reader.position.clone();
@@ -2218,15 +2229,11 @@ impl Client {
                                     .keep_book(&library, (&detail, seen), &file, true)
                                     .is_ok()
                             {
-                                // After the details: the reading can end meanwhile. Without an
-                                // answer, a place of the copy can be that of a later page turn.
-                                if let Ok(place) = wired.open_position(&library, book) {
-                                    let place = place.as_ref();
-                                    offline.remember_server_position(&library, book, place);
-                                } else if let Some(place) = position
-                                    && offline.place(&library, book).is_none()
+                                // After the details: the reading can end meanwhile.
+                                if !follow_reading(&offline, &wired, &library, &detail)
+                                    && let Some(place) = position
                                 {
-                                    offline.remember_position(&library, book, &place);
+                                    offline.remember_first_position(&library, book, &place);
                                 }
                             }
                         });
