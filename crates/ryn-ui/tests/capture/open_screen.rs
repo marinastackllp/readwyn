@@ -853,7 +853,7 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 .unwrap();
             }
         }
-        other if other.starts_with("library-language-offer") => {
+        other if other.contains("language-offer") => {
             wait_for(cx, window, "the offer of a language", |v, _| {
                 v.state.languages.setting.is_some()
             })

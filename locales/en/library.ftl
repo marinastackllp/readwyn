@@ -5,7 +5,7 @@
 library-title = Library
 library-add-books = Add books
 # The tooltip and the name for a screen reader of the small arrow beside "Add books": it
-# opens a menu with the two ways to add books (LibraryAddMenu.dc.html).
+# opens a menu with each way to add books (LibraryAddMenu.dc.html).
 library-add-books-more = More ways to add books
 # The first item of the menu of the arrow of "Add books": the dialog to choose book files.
 library-add-choose-files = Choose files…
@@ -13,6 +13,10 @@ library-add-choose-files = Choose files…
 library-add-import-calibre = Import from calibre…
 # The third item of the menu of the arrow of "Add books": the sheet "Import from Goodreads".
 library-add-import-goodreads = Import from Goodreads…
+# The last item of the menu of the arrow of "Add books", and the last way of the welcome page: it
+# opens the page of a source of books, not a dialog, so it has no "…". $source is its name,
+# "Readwyn Classics".
+library-browse-source = Browse { $source }
 # The first item of the menu of a book that a right click opens in the library: it opens
 # the page of the book (LibraryBookMenu.dc.html). The other items are the main button of
 # the page and the items of its "…" menu.

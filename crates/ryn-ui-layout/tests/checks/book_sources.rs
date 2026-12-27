@@ -61,6 +61,106 @@ fn the_controls_of_the_page_come_in_the_order_of_the_board() {
 }
 
 #[test]
+fn the_menu_of_add_books_opens_the_page() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(&mut cx, sample(), Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    click_on(vcx, "add-books-more");
+    let items = names_of_role(vcx, Role::MenuItem);
+    assert!(
+        items.contains(&"Browse Readwyn Classics".to_owned()),
+        "{items:?}"
+    );
+    let last = bounds(vcx, "add-browse-source");
+    assert!(last.top() > bounds(vcx, "add-import-goodreads").bottom());
+    click_on(vcx, "add-browse-source");
+    settle(vcx);
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.screen),
+        Screen::BookSources
+    );
+    assert_eq!(focus_name(vcx), "The Harbour at Wexley, by Edith Marlowe");
+}
+
+#[test]
+fn the_welcome_page_names_the_source_after_the_books_of_the_user() {
+    let mut cx = TestAppContext::single();
+    let fake = with_source(Fake::new(vec![]), source_entries());
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    let nodes = tree(vcx);
+    let way = nodes
+        .values()
+        .find(|n| n.role() == Role::Button && n.label() == Some("Browse Readwyn Classics"));
+    let line = way.and_then(|n| n.description());
+    assert_eq!(
+        line,
+        Some("Classic books in editions made by Readwyn. The books are free.")
+    );
+    assert!(bounds(vcx, "welcome-source").top() > bounds(vcx, "welcome-remote").bottom());
+    click_on(vcx, "welcome-source");
+    settle(vcx);
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.screen),
+        Screen::BookSources
+    );
+}
+
+#[test]
+fn a_server_without_a_source_shows_no_entry() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open(&mut cx, two_books(), Appearance::default(), 1280., 800.);
+    click_on(vcx, "add-books-more");
+    bounds(vcx, "add-import-goodreads");
+    assert!(vcx.debug_bounds("add-browse-source").is_none());
+}
+
+#[test]
+fn the_keys_reach_both_entries_and_open_the_page() {
+    const ENTRY: &str = "Browse Readwyn Classics";
+    let empty = with_source(Fake::new(vec![]), source_entries());
+    for (fake, role, key) in [
+        (sample(), Role::MenuItem, "down"),
+        (empty, Role::Button, "tab"),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        if role == Role::MenuItem {
+            let more = ryn_text::text!("library-add-books-more");
+            assert!(press_to(vcx, "tab", 40, Role::Button, more));
+            press(vcx, "enter");
+        }
+        assert!(press_to(vcx, key, 40, role, ENTRY), "{:?}", focused(vcx));
+        press(vcx, "enter");
+        settle(vcx);
+        let screen = view.read_with(vcx, |v, _| v.state.screen);
+        assert_eq!(screen, Screen::BookSources, "{role:?}");
+        assert_eq!(focus_name(vcx), "The Harbour at Wexley, by Edith Marlowe");
+    }
+}
+
+#[test]
+fn the_entry_for_a_library_of_another_computer_needs_admin() {
+    for (level, shows) in [(Level::Admin, true), (Level::Reading, false)] {
+        let mut cx = TestAppContext::single();
+        let mut fake = with_source(Fake::new(vec![]), source_entries());
+        fake.connection = Connection {
+            target: Target::AnotherMac {
+                address: "192.168.1.20:7313".into(),
+            },
+            state: LinkState::Connected,
+            level: Some(level),
+            ..Connection::this_mac("Sid’s iMac")
+        };
+        let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+        bounds(vcx, "welcome-remote");
+        let entry = vcx.debug_bounds("welcome-source");
+        assert_eq!(entry.is_some(), shows, "{level:?}");
+    }
+}
+
+#[test]
 fn the_controls_end_over_the_last_column() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = page(&mut cx);

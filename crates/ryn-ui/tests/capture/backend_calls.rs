@@ -1522,7 +1522,7 @@ impl ryn_api::PartialBackend for DesignBackend {
     }
     fn language_setting(&self) -> ApiResult<LanguageSetting> {
         let linux = cfg!(target_os = "linux");
-        let offer = self.screen.starts_with("library-language-offer");
+        let offer = self.screen.contains("language-offer");
         Ok(LanguageSetting {
             chosen: match self.screen.as_str() {
                 "settings-language-restart" if linux => Some("ta".into()),

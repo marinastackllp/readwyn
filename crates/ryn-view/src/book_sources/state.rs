@@ -406,6 +406,11 @@ impl ViewState {
         self.is_admin() && self.book_sources.source.is_some()
     }
 
+    pub fn offered_book_source(&self) -> Option<&str> {
+        let offered = self.can_open_book_source() && self.server.connection.can_add_books();
+        offered.then(|| self.book_sources.source_name())
+    }
+
     pub fn open_book_source(&mut self) {
         self.selection.clear();
         self.go(Screen::BookSources);

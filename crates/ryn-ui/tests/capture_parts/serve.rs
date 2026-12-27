@@ -45,7 +45,7 @@ fn read(control: &Path) -> Option<Control> {
 /// The language and the fonts of `capture_languages` hold for the whole process, and a font that
 /// the reader adds stays in its text system.
 fn own_process(screen: &str) -> bool {
-    screen.starts_with("library-language-offer")
+    screen.contains("language-offer")
         || screen.starts_with("reader-text-added")
         || matches!(screen, "han-forms" | "reader-script-offer")
 }

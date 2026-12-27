@@ -106,7 +106,7 @@ pub(crate) fn capture_languages(screen: &str) {
     if screen == "han-forms" {
         return;
     }
-    if screen.starts_with("library-language-offer") {
+    if screen.contains("language-offer") {
         ryn_text::set_language(ryn_text::Decision {
             language: "en".into(),
             wanted: "ta".into(),
