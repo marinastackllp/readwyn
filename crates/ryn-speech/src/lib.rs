@@ -173,6 +173,12 @@ impl Turn<'_> {
     }
 }
 
+impl Default for Speech {
+    fn default() -> Speech {
+        Speech::new(Arc::new(Silent))
+    }
+}
+
 impl Speech {
     pub fn new(speaker: Arc<dyn Speaker>) -> Speech {
         Speech {

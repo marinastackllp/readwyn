@@ -189,7 +189,6 @@ pub struct Core {
     stats_fields: stats::StatsFields,
     library_list_fields: ryn_library_list::LibraryListFields,
     words_fields: ryn_words::WordsFields,
-    speech: ryn_speech::Speech,
     listening: listening::Listening,
     assets_fields: ryn_assets::AssetsFields,
     device_sync_fields: ryn_device_sync::DeviceSyncFields,
@@ -284,7 +283,7 @@ impl Core {
         config::sweep_orphan_caches(&paths, &registry);
         let cache_root_there = paths.cache_root.is_dir();
         let sync_fields = ryn_sync_services::SyncFields::new(&services.sync_services);
-        let speech = ryn_speech::Speech::new(services.speaker.clone());
+        let listening = listening::Listening::new(services.speaker.clone());
         let access = access::sandboxed().then(|| {
             access::FolderAccess::new(
                 paths.app_support.join("access.json"),
@@ -312,8 +311,7 @@ impl Core {
             cache_root_seen: std::sync::atomic::AtomicBool::new(cache_root_there),
             library_list_fields: ryn_library_list::LibraryListFields::default(),
             words_fields: ryn_words::WordsFields::default(),
-            speech,
-            listening: listening::Listening::default(),
+            listening,
             assets_fields: ryn_assets::AssetsFields::default(),
             device_sync_fields: ryn_device_sync::DeviceSyncFields::new(
                 mtp,

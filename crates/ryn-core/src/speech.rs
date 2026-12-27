@@ -48,11 +48,11 @@ impl Core {
     }
 
     pub fn begin_speech(&self) -> Turn<'_> {
-        self.speech.begin(|| self.listening.end_term_clip())
+        self.listening.begin_speech()
     }
 
     pub(crate) fn stop_term_speech(&self) {
-        self.speech.stop(|| self.listening.end_term_clip());
+        self.listening.stop_term_speech();
     }
 
     pub(crate) fn ensure_voice(
@@ -82,7 +82,7 @@ impl Core {
 
     pub(crate) fn voice_varieties(&self, language: &str) -> Vec<String> {
         let code = language_code(language.split(['-', '_']).next().unwrap_or(language));
-        self.speech.varieties(&code)
+        self.listening.varieties(&code)
     }
 }
 
