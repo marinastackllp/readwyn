@@ -515,7 +515,7 @@ impl ReaderModel {
         };
         // The end of the last page of a chapter belongs to it: a book read to the end keeps that
         // place.
-        let at_end = last + 1 >= layout.pages.len();
+        let at_end = layout.complete && last + 1 >= layout.pages.len();
         start.start <= offset && (offset < end.end || at_end)
     }
 
@@ -719,22 +719,29 @@ impl ReaderModel {
     }
 
     fn save_before_look(&mut self, here: Option<(u32, u32)>) -> Option<PositionRequest> {
-        // Without `moved_in`, a book that just opened would store its start. Below the top of a page
-        // in the view Scroll, `here` is not the line that showed.
-        let turned_before_layout = self.place.scroll_y == 0.0
-            && self.place.moved_in.is_some()
-            && self.place.target.is_none()
-            && self.current_offset().is_none();
-        if !turned_before_layout {
+        self.reach_target();
+        let end = (
+            self.place.spread.chapter,
+            self.doc.chapter_length(self.place.spread.chapter),
+        );
+        let waits_at_end = match self.place.target {
+            Some(target) => (end.0, target) == end && self.place.opening != Some(end),
+            // Without `moved_in`, a book that just opened would store its start. Below the top of a
+            // page in the view Scroll, `here` is not the line that showed.
+            None => {
+                self.place.scroll_y == 0.0
+                    && self.place.moved_in.is_some()
+                    && self.current_offset().is_none()
+            }
+        };
+        if !waits_at_end {
             return self.save_position_request();
         }
         // The end of a chapter is no place in it for `awaited_offset`.
-        self.place.target = here.map(|(chapter, offset)| {
-            let last = self.doc.chapter_length(chapter).saturating_sub(1);
-            offset.min(last)
-        });
+        let last = here.map(|(_, offset)| offset.min(end.1.saturating_sub(1)));
+        let target = std::mem::replace(&mut self.place.target, last);
         let save = self.save_position_request();
-        self.place.target = None;
+        self.place.target = target;
         save
     }
 }

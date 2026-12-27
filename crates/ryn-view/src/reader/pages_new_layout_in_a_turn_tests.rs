@@ -5,9 +5,9 @@ use crate::reader::turn::Direction;
 use ryn_api::{ReaderBook, ReaderSettings, ReadingPosition, RenderBlock};
 
 const PARAGRAPHS: u32 = 120;
-const LENGTH: u32 = PARAGRAPHS * 20;
+pub(super) const LENGTH: u32 = PARAGRAPHS * 20;
 
-fn key(height: f32) -> LayoutKey {
+pub(super) fn key(height: f32) -> LayoutKey {
     LayoutKey {
         width: 100.0,
         height,
@@ -20,7 +20,7 @@ fn key(height: f32) -> LayoutKey {
     }
 }
 
-fn geometry(pages: usize) -> Geometry {
+pub(super) fn geometry(pages: usize) -> Geometry {
     Geometry {
         pages,
         left: 0.0,
@@ -37,14 +37,14 @@ fn geometry(pages: usize) -> Geometry {
     }
 }
 
-fn frame(model: &mut ReaderModel, height: f32, pages: usize) {
+pub(super) fn frame(model: &mut ReaderModel, height: f32, pages: usize) {
     let geometry = geometry(pages);
     model.pages.geometry = Some(geometry);
     model.use_layout_key(key(height));
     model.update_spread_layouts(geometry, &FakeMeasure);
 }
 
-fn opened(book: u64) -> ReaderModel {
+pub(super) fn opened(book: u64) -> ReaderModel {
     let mut model = ReaderModel::new(
         Source::Library(LibraryId("turn-in-a-new-layout".into())),
         ReaderBook {
