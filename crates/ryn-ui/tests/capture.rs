@@ -69,6 +69,8 @@ mod scripts;
 mod set_up;
 #[path = "capture/settings.rs"]
 mod settings_screens;
+#[path = "capture/book_sources.rs"]
+mod source_samples;
 #[path = "capture/sync.rs"]
 mod sync_samples;
 
@@ -136,7 +138,7 @@ fn holds_toast(screen: &str) -> bool {
             | "toast-stack"
             | "library-add-progress"
             | "library-remove-undo"
-    )
+    ) || source_samples::holds_error(screen)
 }
 
 fn no_device(screen: &str) -> bool {
@@ -629,6 +631,9 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
                     .unwrap();
             }
         }
+        other if source_samples::is_source_screen(other) => {
+            source_samples::open(cx, window, other).await
+        }
         other if other.starts_with("stats") => {
             wait_for(cx, window, "the stats", |v, _| {
                 v.state.stats.stats.is_some()
@@ -1080,6 +1085,14 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
                 window.resize(window_size);
             })
             .unwrap();
+        // On X11 a resize gives a wrong origin. A request of the same size gives the true one.
+        cx.background_executor()
+            .timer(Duration::from_millis(500))
+            .await;
+        window
+            .update(cx, |_, window, _| window.resize(window_size))
+            .unwrap();
+        source_samples::show_end(cx, window, &screen).await;
         if let Some(overlay) = overlay {
             let width = match larger {
                 ryn_api::LargerText::Percent175 => Some(694. * 1.75),
@@ -1142,7 +1155,7 @@ fn pointer_spot(screen: &str) -> gpui::Point<gpui::Pixels> {
     match screen {
         "library-on-device" => point(px(842.), px(224.)),
         "library-list-on-device" => point(px(1000.), px(486.)),
-        _ => point(px(-100.), px(-100.)),
+        _ => source_samples::pointer(screen).unwrap_or(point(px(-100.), px(-100.))),
     }
 }
 

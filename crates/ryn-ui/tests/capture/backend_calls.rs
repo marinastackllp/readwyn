@@ -66,7 +66,10 @@ impl ryn_api::PartialBackend for DesignBackend {
                 headless: true,
                 ..self.remote(LinkState::NeedsPairing, None)
             },
-            _ => Connection::this_mac("Sid’s iMac"),
+            screen => match source_samples::remote_level(screen) {
+                Some(level) => self.remote(LinkState::Connected, Some(level)),
+                None => Connection::this_mac("Sid’s iMac"),
+            },
         })
     }
 
@@ -502,6 +505,25 @@ impl ryn_api::PartialBackend for DesignBackend {
             books: 23,
             words: 32,
         })
+    }
+    fn book_sources(&self) -> ApiResult<Vec<BookSource>> {
+        Ok(source_samples::sources())
+    }
+    fn book_list(&self, _: &str) -> ApiResult<BookList> {
+        Ok(source_samples::list(&self.screen))
+    }
+    fn books_with_files(
+        &self,
+        _: &LibraryId,
+        files: &[FileHash],
+    ) -> ApiResult<BTreeMap<FileHash, BookId>> {
+        Ok(source_samples::files(&self.screen, files))
+    }
+    fn book_source_cover(&self, _: &str, cover: &SourceFile) -> ApiResult<Option<BookSourceCover>> {
+        Ok(source_samples::cover(&self.screen, cover))
+    }
+    fn book_queue(&self) -> ApiResult<BookQueue> {
+        Ok(source_samples::queue(&self.screen))
     }
     fn series_page(&self, _: &LibraryId, _: &str) -> ApiResult<SeriesPage> {
         Ok(series_samples::page(&self.screen))

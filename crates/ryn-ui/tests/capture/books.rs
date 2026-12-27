@@ -53,7 +53,7 @@ pub(crate) fn added_count(screen: &str) -> u32 {
     match screen {
         "added" => 2,
         "comic-import-error" => 1,
-        _ => 0,
+        _ => source_samples::added_books(screen),
     }
 }
 
@@ -96,6 +96,9 @@ pub(crate) fn rows_for(screen: &str) -> Vec<BookRow> {
     }
     if series_samples::is_series_screen(screen) {
         return series_samples::rows(screen);
+    }
+    if let Some(rows) = source_samples::library_rows(screen) {
+        return rows;
     }
     let mut rows = BOOKS
         .iter()

@@ -40,6 +40,21 @@ covers![
     ("A Wizard of Earthsea", "d7203c66357f55a865aa9793f8da7802"),
     ("The Tombs of Atuan", "c322025677e53f79d4bc27fc6216b822"),
     ("The Farthest Shore", "38749d7a631861f54fff513a6920f937"),
+    ("The Harbour at Wexley", "111c23bf3d9f9a52cb92d3d6cfff5b61"),
+    ("The Grammar of Rivers", "6e05d8c113ef401e111ea727af032d17"),
+    (
+        "The Voyage of the Constance, and of Those Who Sailed in Her",
+        "b15829b707918550711ca0078fa1f4a8"
+    ),
+    ("The Miller’s Orchards", "7de796f754d662bee9075ba9011c35c8"),
+    ("The Clocks of Lindau", "1aac497b3c0c6eee82aeacadec940848"),
+    ("Evenings at Thornby", "7af7840d5472e049eecdb82ed483f4a5"),
+    ("The Keeping of Bees", "e1635c2ece38a8e49fd773f2d056ff62"),
+    (
+        "Letters from the High Pass",
+        "ac7d9ff5235ee7d6a6720e9f8db44e5b"
+    ),
+    ("The Old Observatory", "2be4ec8eaba149b86ba6ca9e2a38c157"),
 ];
 
 fn folder() -> Option<&'static PathBuf> {
