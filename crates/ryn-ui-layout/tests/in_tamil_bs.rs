@@ -95,6 +95,12 @@ fn no_part_of_the_page_leaves_the_window_with_long_words() {
         });
         add("genres", outside(vcx));
         press(vcx, "escape");
+        let long = "W".repeat(200);
+        update(&view, vcx, |v, _, cx| {
+            v.choose_source_genre(Some(long.clone()), cx)
+        });
+        add("genre", outside(vcx));
+        update(&view, vcx, |v, _, cx| v.choose_source_genre(None, cx));
         for state in [
             BookQueueState::Running,
             BookQueueState::Stopped(BookQueueStop::NotAllowed),

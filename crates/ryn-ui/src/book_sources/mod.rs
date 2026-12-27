@@ -65,6 +65,8 @@ pub(crate) struct SourcesDesk {
     pub cover_timer: Task<()>,
     /// The requests to the queue on their way: an earlier look must not hide their result.
     pub sending: usize,
+    /// Books came into the library of the window, and it did not load again since then.
+    pub arrived: bool,
     pub fault_toast: Option<String>,
     /// The toast of a download that ended with a fault.
     pub end_toast: Option<String>,
@@ -104,6 +106,7 @@ impl SourcesDesk {
             drawn: Vec::new(),
             cover_timer: Task::ready(()),
             sending: 0,
+            arrived: false,
             fault_toast: None,
             end_toast: None,
             rail: false,

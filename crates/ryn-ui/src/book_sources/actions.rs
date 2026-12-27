@@ -97,7 +97,7 @@ impl LibraryWindow {
                     return;
                 };
                 view.sources.version += 1;
-                if let Some(said) = said {
+                if let Some(said) = said.filter(|_| view.state.screen == Screen::BookSources) {
                     view.say_source(said);
                 }
                 if load_files {
@@ -135,7 +135,7 @@ impl LibraryWindow {
 
     /// The first list is here, and the answer about the books of the library too.
     fn source_opened(&mut self) {
-        if !self.sources.opening {
+        if !self.sources.opening || self.state.screen != Screen::BookSources {
             return;
         }
         if let Some(words) = self.state.source_opened_spoken() {
@@ -190,6 +190,7 @@ impl LibraryWindow {
     pub(crate) fn watch_book_queue(&self, cx: &mut Context<Self>) -> Task<()> {
         let backend = self.backend.clone();
         cx.spawn(async move |this, cx| {
+            let mut tick: u32 = 0;
             loop {
                 crate::presence::shown(cx).await;
                 let asked = this.update(cx, |view, _| {
@@ -213,13 +214,26 @@ impl LibraryWindow {
                         break;
                     }
                 }
-                let Ok(runs) = this.read_with(cx, |view, _| view.state.queue_runs()) else {
+                let refresh = ryn_view::import::jobs_refresh_at(tick);
+                tick = tick.wrapping_add(1);
+                let Ok(runs) = this.update(cx, |view, cx| view.show_arrived(refresh, cx)) else {
                     break;
                 };
                 let wait = ryn_view::import::jobs_wait(runs);
                 cx.background_executor().timer(wait).await;
             }
         })
+    }
+
+    /// A refresh for each small book would load the whole library twice in a second. True: the
+    /// queue runs.
+    fn show_arrived(&mut self, refresh: bool, cx: &mut Context<Self>) -> bool {
+        let runs = self.state.queue_runs();
+        if self.sources.arrived && (refresh || !runs) {
+            self.sources.arrived = false;
+            self.refresh(cx);
+        }
+        runs
     }
 
     fn queue_came(&mut self, seq: u64, queue: BookQueue, cx: &mut Context<Self>) {
@@ -252,10 +266,7 @@ impl LibraryWindow {
             let shown = QueueRequest::Control(BookQueueControl::EndShown);
             self.send_queue_request(shown, |_, _| {}, cx);
         }
-        if applied.arrived {
-            self.refresh(cx);
-            self.load_source_files(cx);
-        }
+        self.sources.arrived |= applied.arrived;
         if applied.changed {
             cx.notify();
         }

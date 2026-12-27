@@ -13,6 +13,7 @@ const HEAD_GAP: f32 = 20.;
 const HEAD_TEXT: f32 = 300.;
 const PLACE_LINE: f32 = 380.;
 const GENRE_MENU_TOP: f32 = 38.;
+const GENRE_LABEL_MAX: f32 = 220.;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ListKey {
@@ -70,7 +71,8 @@ impl LibraryWindow {
         let loading = self.state.book_sources.place() == ListPlace::Loading;
         let notice = self.source_notice_has_button();
         let download = books && self.state.download_shown_label().is_some();
-        let bar = !self.state.book_sources.selection.is_empty();
+        let bar = self.state.source_selection_bar();
+        let bar_download = bar.as_ref().is_some_and(|bar| bar.download.is_some());
         let handles = &self.sources.handles;
         let focused = |handle: &FocusHandle| handle.is_focused(window);
         // The control with the focus went away: without this, the focus falls to the window.
@@ -78,7 +80,8 @@ impl LibraryWindow {
             || (!download && focused(&handles.download))
             || (!books && focused(&handles.genre))
             || focused(&handles.page_action)
-            || (!bar && (focused(&self.many.bar_focus) || focused(&self.many.clear_focus)));
+            || (!bar_download && focused(&self.many.bar_focus))
+            || (bar.is_none() && focused(&self.many.clear_focus));
         let back = focused(&handles.back);
         let wanted = match self.sources.focus.take() {
             Some(focus) => focus,
@@ -215,6 +218,8 @@ impl LibraryWindow {
         let open = self.desk.menu == Some(Menu::SourceGenre);
         let button = ui::button("source-genre", Kind::Normal)
             .label(sources.genre_label())
+            .spoken(sources.genre_label())
+            .label_max(GENRE_LABEL_MAX)
             .caret()
             .on(sources.genre.is_some())
             .menu_open(open)

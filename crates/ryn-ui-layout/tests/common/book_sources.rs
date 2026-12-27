@@ -12,6 +12,7 @@ pub struct SourceAnswers {
     pub started: Vec<(Vec<String>, LibraryId)>,
     pub controls: Vec<BookQueueControl>,
     pub lists_asked: usize,
+    pub files_asked: usize,
     pub covers_asked: Vec<FileHash>,
 }
 
@@ -43,13 +44,16 @@ impl FakeSource {
     }
 
     pub(super) fn files(&self, asked: &[FileHash]) -> ApiResult<BTreeMap<FileHash, BookId>> {
-        self.change(|a| match &a.files {
-            Some(files) => Ok(files
-                .iter()
-                .filter(|(hash, _)| asked.contains(hash))
-                .map(|(hash, book)| (hash.clone(), *book))
-                .collect()),
-            None => Err(ApiError::other("unknown call")),
+        self.change(|a| {
+            a.files_asked += 1;
+            match &a.files {
+                Some(files) => Ok(files
+                    .iter()
+                    .filter(|(hash, _)| asked.contains(hash))
+                    .map(|(hash, book)| (hash.clone(), *book))
+                    .collect()),
+                None => Err(ApiError::other("unknown call")),
+            }
         })
     }
 

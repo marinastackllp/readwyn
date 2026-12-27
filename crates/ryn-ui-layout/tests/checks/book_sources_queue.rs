@@ -211,3 +211,27 @@ fn the_end_shows_one_toast_and_the_window_takes_the_result() {
         "{said:?}"
     );
 }
+
+#[test]
+fn the_library_loads_again_for_a_group_of_books_that_arrive_quickly() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx, source) = page(&mut cx, book_queue(BookQueueState::Running));
+    let before = source.change(|a| a.files_asked);
+    for n in 0..12 {
+        source.change(|a| a.queue.libraries[0].added = 4 + n);
+        vcx.executor().advance_clock(Duration::from_millis(500));
+        vcx.run_until_parked();
+    }
+    let running = source.change(|a| a.files_asked) - before;
+    assert!((2..=8).contains(&running), "{running} questions");
+
+    source.change(|a| {
+        a.queue.books.clear();
+        a.queue.libraries[0].added = 25;
+        a.queue.state = BookQueueState::Ended { shown: false };
+    });
+    let before = source.change(|a| a.files_asked);
+    vcx.executor().advance_clock(Duration::from_millis(500));
+    vcx.run_until_parked();
+    assert!(source.change(|a| a.files_asked) > before, "the last books");
+}

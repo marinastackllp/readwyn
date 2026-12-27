@@ -453,3 +453,61 @@ fn a_genre_on_the_page_of_a_book_shows_its_books() {
     click_on(vcx, "source-book-genre 0");
     assert_eq!(focus_name(vcx), "Genre: Adventure");
 }
+
+#[test]
+fn an_answer_after_the_user_left_the_page_says_nothing() {
+    let mut cx = TestAppContext::single();
+    let fake = sample();
+    let missing = BookListState::Missing(BookListFault::NoConnection);
+    fake.source
+        .change(|a| a.list = Some(source_list(missing, Vec::new())));
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    update(&view, vcx, |v, _, cx| {
+        v.open_book_source(cx);
+        v.go(Screen::Stats, cx);
+    });
+    settle(vcx);
+    let said = live_statuses(vcx);
+    assert!(
+        !said.iter().any(|s| s.contains("load the books")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_switch_of_the_library_closes_the_question() {
+    let mut cx = TestAppContext::single();
+    let fake = sample();
+    let source = fake.source.clone();
+    let (view, vcx) = open_source(&mut cx, fake, LargerText::Off, 1280., 800.);
+    click_on(vcx, "source-download");
+    assert_eq!(focus_name(vcx), "Download 11 books");
+    update(&view, vcx, |v, _, cx| {
+        v.select_library(LibraryId("work".into()), cx)
+    });
+    settle(vcx);
+    assert!(!buttons(vcx).contains(&"Download 11 books".to_owned()));
+    assert!(source.started().is_empty());
+}
+
+#[test]
+fn the_focus_stays_in_the_page_if_the_button_of_the_selection_goes_away() {
+    let mut cx = TestAppContext::single();
+    let fake = sample();
+    let source = fake.source.clone();
+    let (view, vcx) = open_source(&mut cx, fake, LargerText::Off, 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.toggle_source_book("b1", cx));
+    assert!(press_to(vcx, "tab", 40, Role::Button, "Download · 1.8 MB"));
+    let mut queue = book_queue(BookQueueState::Running);
+    queue.books.truncate(2);
+    source.set_queue(queue);
+    settle(vcx);
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(6));
+    settle(vcx);
+    assert!(vcx.debug_bounds("selection-bar").is_some());
+    let focus = focus_name(vcx);
+    assert!(focus.starts_with("The Harbour at Wexley"), "{focus:?}");
+}

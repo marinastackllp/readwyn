@@ -232,6 +232,7 @@ impl LibraryWindow {
         self.edit = None;
         self.smart = None;
         self.book.share = None;
+        self.sources.question = false;
         self.leave_highlights(cx);
         self.stop_audiobook_sample(cx);
         if self.library3d.is_some() {
