@@ -151,33 +151,48 @@ impl ReadBudget {
     }
 }
 
-/// The values that the `meta` elements of EPUB 3 give to other elements, by the ID of the element
-/// and the property in lowercase.
-struct Refines(HashMap<(String, String), Vec<String>>);
+/// The values that the `meta` elements of EPUB 3 give to other elements, by the ID of the element.
+#[derive(Default)]
+struct Refines {
+    /// The first value of each property in lowercase.
+    first: HashMap<(String, String), String>,
+    /// In lowercase. Many elements can have one ID, and one ID can have many roles: a look at each
+    /// role for each element would take quadratic time.
+    roles: HashMap<String, HashSet<String>>,
+}
 
 impl Refines {
     fn of(elements: &[&Element]) -> Refines {
-        let mut refines: HashMap<(String, String), Vec<String>> = HashMap::new();
+        let mut refines = Refines::default();
         for e in elements {
             if e.name == "meta"
                 && let (Some(target), Some(property)) = (e.attr("refines"), e.attr("property"))
             {
                 let id = target.trim().trim_start_matches('#').to_owned();
                 let property = property.trim().to_ascii_lowercase();
-                refines.entry((id, property)).or_default().push(e.text());
+                if property == "role" {
+                    let role = e.text().trim().to_ascii_lowercase();
+                    refines.roles.entry(id.clone()).or_default().insert(role);
+                }
+                refines
+                    .first
+                    .entry((id, property))
+                    .or_insert_with(|| e.text());
             }
         }
-        Refines(refines)
-    }
-
-    fn all(&self, e: &Element, property: &str) -> &[String] {
-        e.attr("id")
-            .and_then(|id| self.0.get(&(id.to_owned(), property.to_owned())))
-            .map_or(&[], Vec::as_slice)
+        refines
     }
 
     fn first(&self, e: &Element, property: &str) -> Option<&str> {
-        self.all(e, property).first().map(String::as_str)
+        let id = e.attr("id")?;
+        self.first
+            .get(&(id.to_owned(), property.to_owned()))
+            .map(String::as_str)
+    }
+
+    /// `None`: no `meta` element gives a role to `e`.
+    fn has_role(&self, e: &Element, role: &str) -> Option<bool> {
+        Some(self.roles.get(e.attr("id")?)?.contains(role))
     }
 }
 
@@ -520,8 +535,7 @@ impl Book {
             .and_then(|package| package.attr("unique-identifier"));
         let is_translator = |e: &Element| {
             let names_translator = |role: &str| role.trim().eq_ignore_ascii_case("trl");
-            e.attr("role").is_some_and(names_translator)
-                || refines.all(e, "role").iter().any(|r| names_translator(r))
+            e.attr("role").is_some_and(names_translator) || refines.has_role(e, "trl") == Some(true)
         };
         let mut translators: Vec<String> = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();
@@ -584,10 +598,7 @@ impl Book {
             .map(|e| {
                 let is_author = match e.attr("role") {
                     Some(role) => names_author(role),
-                    None => match refines.all(e, "role") {
-                        [] => true,
-                        roles => roles.iter().any(|role| names_author(role)),
-                    },
+                    None => refines.has_role(e, "aut").unwrap_or(true),
                 };
                 (e.text(), is_author)
             })
