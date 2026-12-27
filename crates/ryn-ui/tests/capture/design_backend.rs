@@ -313,6 +313,7 @@ impl DesignBackend {
                 spine: None,
                 file_spine: false,
                 narrated: false,
+                guest_sees: None,
                 row: BookRow {
                     title: "PONNIYIN_SELVAN_V1".into(),
                     authors: vec!["Unknown".into()],
@@ -354,6 +355,7 @@ impl DesignBackend {
                 spine: None,
                 file_spine: self.screen == "edit-spine",
                 narrated: false,
+                guest_sees: None,
                 row: BookRow {
                     title: if fetched {
                         "Middlemarch"
@@ -406,6 +408,7 @@ impl DesignBackend {
             spine: None,
             file_spine: false,
             narrated: false,
+            guest_sees: None,
             row,
             description: Some(MIDDLEMARCH_DESCRIPTION.into()),
             publisher: Some("W. W. Norton".into()),

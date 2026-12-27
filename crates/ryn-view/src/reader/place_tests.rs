@@ -363,7 +363,7 @@ fn a_turn_forward_goes_to_the_next_spread_and_ends_the_selection() {
     let mut model = model(2);
     model.pages.layouts.insert(0, layout(3, true));
     model.marks.selection = Some(1..4);
-    model.place.target = Some(12);
+    model.place.target = Some(2);
     let to = model.turn_destination(Direction::Forward, None);
     assert_eq!(to, Some(spread(0, 1)));
     assert_eq!(model.place.target, None);

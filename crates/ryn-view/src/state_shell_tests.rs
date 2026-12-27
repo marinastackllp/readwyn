@@ -72,6 +72,7 @@ fn detail(readable: bool) -> BookDetail {
         spine: None,
         file_spine: false,
         narrated: false,
+        guest_sees: None,
     }
 }
 

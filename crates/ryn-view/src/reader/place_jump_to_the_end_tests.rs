@@ -53,7 +53,7 @@ fn line(start: u32, top: f32, height: f32) -> Line {
     }
 }
 
-fn layout(end: u32, height: f32) -> Arc<ChapterLayout> {
+pub(super) fn layout(end: u32, height: f32) -> Arc<ChapterLayout> {
     Arc::new(ChapterLayout {
         pages: (0..end / 10)
             .map(|p| {
@@ -74,7 +74,7 @@ fn layout(end: u32, height: f32) -> Arc<ChapterLayout> {
     })
 }
 
-struct NoMeasure;
+pub(super) struct NoMeasure;
 
 impl Measure for NoMeasure {
     fn width(&self, _: &str, _: FragmentFont, _: f32) -> f32 {
@@ -91,7 +91,7 @@ impl Measure for NoMeasure {
     }
 }
 
-fn model(settings: ReaderSettings, page_height: f32) -> ReaderModel {
+pub(super) fn model(settings: ReaderSettings, page_height: f32) -> ReaderModel {
     let mut model = ReaderModel::new(Source::Library(LibraryId("a".into())), book(), settings);
     model.pages.layouts.insert(0, layout(100, page_height));
     model.pages.layouts.insert(1, layout(40, page_height));
@@ -111,7 +111,7 @@ fn stored_percent(model: &mut ReaderModel) -> u64 {
     percent_at(&model.doc.book.chapter_lengths, chapter, stored.offset)
 }
 
-fn turn(model: &mut ReaderModel, direction: Direction) {
+pub(super) fn turn(model: &mut ReaderModel, direction: Direction) {
     let to = model
         .turn_destination(direction, None)
         .expect("a spread to turn to");
@@ -147,7 +147,7 @@ fn a_jump_to_the_last_spread_of_the_view_pages_is_not_the_end_of_the_book() {
     assert_eq!(stored_percent(&mut model), 100);
 }
 
-fn scroll_geometry() -> Geometry {
+pub(super) fn scroll_geometry() -> Geometry {
     Geometry {
         pages: 1,
         left: 0.0,
@@ -198,7 +198,7 @@ fn a_jump_to_the_end_of_the_column_is_not_the_end_of_the_book() {
     assert_eq!(stored_percent(&mut model), 100);
 }
 
-fn frame(model: &mut ReaderModel, geometry: Geometry) -> Option<ReadingPosition> {
+pub(super) fn frame(model: &mut ReaderModel, geometry: Geometry) -> Option<ReadingPosition> {
     model.pages.geometry = Some(geometry);
     if geometry.scroll {
         model.update_column(geometry, &NoMeasure);
