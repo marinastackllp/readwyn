@@ -598,7 +598,6 @@ impl Client {
         self.remote.read().as_ref().map(|r| r.wired.clone())
     }
 
-    /// The other computer with its server ID and its name.
     pub(crate) fn computer_of(&self, wired: &Arc<Wired>) -> Option<(String, String)> {
         let remote = self.remote.read();
         let shown = remote.as_ref().filter(|r| Arc::ptr_eq(&r.wired, wired))?;

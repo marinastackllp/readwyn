@@ -97,7 +97,6 @@ pub(crate) struct QueueFile {
 
 pub(crate) enum Opened {
     Queue(QueueFile, Saved),
-    /// Another process has the queue.
     Busy,
 }
 

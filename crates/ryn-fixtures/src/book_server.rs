@@ -77,7 +77,6 @@ impl BookServer {
         state.faults.insert(path.to_owned(), fault);
     }
 
-    /// Each file comes whole again.
     pub fn mend(&self) {
         self.shared.state.lock().unwrap().faults.clear();
         self.shared.mended.notify_all();

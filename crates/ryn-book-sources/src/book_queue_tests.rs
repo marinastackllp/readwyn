@@ -86,7 +86,6 @@ fn held_at(at: &Mutex<Option<Hook>>) -> (Receiver<()>, Sender<()>) {
     (there, goes_on)
 }
 
-/// One start of the app.
 struct App {
     sources: TestSources,
     shelves: Arc<Shelves>,
@@ -642,7 +641,6 @@ fn the_queue_holds_a_book_once_for_each_library() {
     app.download_to(&other, &[2]);
     assert_eq!(app.queue().books.len(), 3);
 
-    // The list has a corrected file of book 2 now.
     let corrected = BookEntry {
         epub: book(5).epub,
         ..book(2)
@@ -789,7 +787,6 @@ fn a_start_that_meets_the_ending_process_goes_on_when_that_one_is_gone() {
     let mut app = App::new(&server);
     app.download(&[1]);
     app.wait_held(10);
-    // The next start finds the lock held.
     let mut next = App::with(&server, app.shelves.clone());
     next.sources.host.paths = app.sources.host.paths.clone();
     next.control(BookQueueControl::AppStarted);

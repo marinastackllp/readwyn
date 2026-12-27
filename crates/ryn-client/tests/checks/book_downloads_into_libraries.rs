@@ -200,7 +200,6 @@ fn books(server: &BookServer, count: usize) -> Vec<Book> {
     (1..=count).map(book).collect()
 }
 
-/// The road between the two computers.
 struct Road {
     address: String,
     closed: Arc<AtomicBool>,
@@ -418,7 +417,6 @@ fn the_queue_keeps_its_library_if_the_window_shows_another_computer() {
     here.has(&own, &books);
     there.has(&library, &[]);
 
-    // The window shows the other computer again.
     here.client.connect_to(&there.address()).unwrap();
     let end = here.wait_end();
     assert_eq!((end.added(), end.failed().count()), (2, 0));

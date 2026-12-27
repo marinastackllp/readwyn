@@ -210,7 +210,6 @@ pub enum BookQueueStop {
     LibraryDiskFull,
     /// The user has no Admin access to the computer of the library any more.
     NotAllowed,
-    /// The library was deleted.
     LibraryGone,
 }
 

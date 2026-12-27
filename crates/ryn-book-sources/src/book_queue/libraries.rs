@@ -45,7 +45,6 @@ pub enum LibraryFault {
     OutOfReach,
     /// The disk of this computer is full.
     DiskFull,
-    /// The computer of the library is almost out of space.
     LibraryDiskFull,
     NotAllowed,
     Gone,

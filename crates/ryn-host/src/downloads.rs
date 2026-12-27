@@ -121,7 +121,6 @@ pub enum Cause {
     Network,
     /// The server does not have the file.
     Gone,
-    /// The server gave another file.
     OtherFile,
 }
 

@@ -26,7 +26,6 @@ use file::{Opened, QueueFile, QueueFolder};
 use libraries::{LibraryFault, LibraryPlace, QueueLibraries};
 use saved::{Change, Saved, SavedBook, SavedBookState, Serial};
 
-/// Before it, the speed says nothing.
 const SPEED_AFTER: Duration = Duration::from_secs(3);
 
 /// The queue shows no message of a download: the page has the words for each reason.
@@ -59,7 +58,6 @@ struct Live {
     away: bool,
 }
 
-/// What the worker holds.
 struct Present {
     serial: Serial,
     book: SavedBook,
@@ -114,7 +112,6 @@ impl Live {
         })
     }
 
-    /// In a stopped queue, the present book keeps its bytes.
     fn shown(&self) -> BookQueue {
         let held = self.held().map(|held| (held.serial, held.state()));
         let present = held.or_else(|| {

@@ -24,7 +24,6 @@ impl Home {
         }
     }
 
-    /// The file of these changes.
     fn write(&self, changes: Vec<Change>) -> (Vec<u8>, Saved) {
         let (mut file, mut saved) = self.open();
         for change in changes {
@@ -239,7 +238,6 @@ fn sec_a_hostile_file_of_the_queue_gives_a_sound_queue() {
             assert_eq!(path.matches('/').count(), 1, "{path}");
             assert!(!path.contains(".."), "{path}");
         }
-        // The queue still takes a book.
         let (mut file, mut saved) = home.open();
         file.write(&asked(&[3]), &saved).unwrap();
         saved.apply(asked(&[3]));
