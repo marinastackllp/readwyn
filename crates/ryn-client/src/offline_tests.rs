@@ -597,6 +597,106 @@ fn a_kept_book_that_cannot_be_deleted_gives_the_fault_and_stays_in_the_list() {
     forget().unwrap();
 }
 
+#[cfg(target_os = "linux")]
+fn kept_with_a_highlight(offline: &Offline) -> (PathBuf, BookDetail) {
+    let mut detail: BookDetail = serde_json::from_value(serde_json::json!({
+        "row": row(1, "Emma", &["Jane Austen"], None),
+        "identifiers": {}, "genres": [], "tags": [], "reads": [],
+        "annotations": [], "files": [], "extra": {},
+    }))
+    .unwrap();
+    highlight("h1").apply_to_highlights(&mut detail.annotations);
+    let epub = offline.root.join("emma.epub");
+    fs::write(&epub, b"epub").unwrap();
+    let kept = (&detail, 0);
+    offline.keep_book(&library(), kept, &epub, false).unwrap();
+    (offline.book_dir(&library(), BookId(1)).unwrap(), detail)
+}
+
+#[cfg(target_os = "linux")]
+fn send_note(offline: &Offline, text: &str) {
+    let note = Some(text.to_owned());
+    let change = Queued::Update {
+        library: library(),
+        book: BookId(1),
+        id: "h1".into(),
+        change: HighlightChange::note(note.clone()),
+    };
+    let now = ChangedNote {
+        before: None,
+        now: note,
+    };
+    offline.keep_sent(&change, &now);
+}
+
+#[cfg(target_os = "linux")]
+fn note_of_the_copy(offline: &Offline) -> Option<String> {
+    let copy = offline.copy_detail(&library(), BookId(1)).unwrap();
+    copy.into_highlight("h1").unwrap().note
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_that_took_no_write_shows_each_sent_note_and_takes_them_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = offline(dir.path());
+    let (folder, _) = kept_with_a_highlight(&app);
+    let on_disk = || note_of_the_copy(&offline(dir.path()));
+
+    without_rights_to_delete(&folder, || {
+        send_note(&app, "one");
+        send_note(&app, "one two");
+        app.write_unwritten();
+    });
+    assert_eq!(on_disk(), None, "precondition: the write failed");
+    assert_eq!(note_of_the_copy(&app).as_deref(), Some("one two"));
+
+    app.write_unwritten();
+    assert_eq!(on_disk().as_deref(), Some("one two"));
+    send_note(&app, "three");
+    assert_eq!(on_disk().as_deref(), Some("three"));
+    assert!(app.unwritten.lock().is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn details_of_the_server_that_the_copy_did_not_take_replace_the_older_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = offline(dir.path());
+    let (folder, mut detail) = kept_with_a_highlight(&app);
+    detail.annotations[0].note = Some("Of the server".into());
+
+    without_rights_to_delete(&folder, || {
+        send_note(&app, "one");
+        let changes = app.details.lock();
+        let _ = app.replace_detail(&folder.join("detail.json"), &detail);
+        drop(changes);
+    });
+    assert_eq!(note_of_the_copy(&app).as_deref(), Some("Of the server"));
+    app.write_unwritten();
+    let on_disk = note_of_the_copy(&offline(dir.path()));
+    assert_eq!(on_disk.as_deref(), Some("Of the server"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_change_that_a_removed_copy_did_not_take_does_not_make_the_copy_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = offline(dir.path());
+    let (folder, detail) = kept_with_a_highlight(&app);
+    without_rights_to_delete(&folder, || send_note(&app, "one"));
+
+    app.forget_book(&library(), BookId(1)).unwrap();
+    app.write_unwritten();
+    assert!(!folder.exists());
+    assert!(app.unwritten.lock().is_empty());
+    let epub = dir.path().join("emma.epub");
+    let seen = app.changes_of(&library(), BookId(1));
+    app.keep_book(&library(), (&detail, seen), &epub, false)
+        .unwrap();
+    assert_eq!(note_of_the_copy(&app), None);
+}
+
 #[test]
 fn the_count_of_the_waiting_changes_goes_down_with_each_sent_change() {
     let dir = tempfile::tempdir().unwrap();

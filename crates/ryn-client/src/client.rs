@@ -3095,6 +3095,8 @@ impl ServerCalls for Client {
 
     fn check_connection(&self) -> ApiResult<Connection> {
         self.restored_now()?;
+        // The window checks at an interval, so a full disk gets no try without a wait.
+        self.offline.write_unwritten();
         let host_down = match &*self.host.read() {
             Host::Socket(wired) => wired
                 .pool()

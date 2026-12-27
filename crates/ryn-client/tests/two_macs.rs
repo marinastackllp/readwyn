@@ -5702,6 +5702,89 @@ fn a_note_that_only_a_chapter_showed_is_in_the_offline_copy() {
     assert_eq!(page_of(&a, &library, book, &id).note, wanted);
 }
 
+/// As a full disk: no file in the folder `Offline` can change.
+#[cfg(unix)]
+fn close_offline_folder(mac: &Mac, is_closed: bool) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = if is_closed { 0o500 } else { 0o700 };
+    let mut folders = vec![mac.paths.app_support.join("Offline")];
+    while let Some(folder) = folders.pop() {
+        let inside = std::fs::read_dir(&folder).unwrap().flatten();
+        folders.extend(inside.map(|e| e.path()).filter(|path| path.is_dir()));
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_note_saved_while_the_disk_is_full_is_in_the_offline_copy() {
+    for ways in 0..8 {
+        let [loads_while_full, loads_after, loads_offline] = [1, 2, 4].map(|way| ways & way != 0);
+        let way = format!(
+            "loads while full: {loads_while_full}, after: {loads_after}, offline: {loads_offline}"
+        );
+        let (a, b, relay, library, book, id) = behind_a_relay();
+        noted(&a, &library, book, &id, (None, OLDER));
+        b.client
+            .set_available_offline(&library, book, true)
+            .unwrap();
+        let mut page = NotePage::open(&b, &library, book);
+        let load = |page: &mut NotePage, read| {
+            let chapter = b.client.reader_chapter(&library, book, 0).unwrap();
+            page.page.keep_chapter(0, read, chapter);
+        };
+
+        close_offline_folder(&b, true);
+        if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
+            ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+            return;
+        }
+        page.save(|_| "one".into());
+        if loads_while_full {
+            load(&mut page, 2);
+        }
+        close_offline_folder(&b, false);
+        if loads_after {
+            load(&mut page, 3);
+        }
+        relay.cut_open_connections();
+        if loads_offline {
+            load(&mut page, 4);
+        }
+        page.save(|field| format!("{field} two"));
+        load(&mut page, 5);
+        assert_eq!(page.note().as_deref(), Some("one two"), "{way}");
+        page.save(|field| format!("{field} three"));
+        relay.open();
+        b.client.check_connection().unwrap();
+        let on_a = page_of(&a, &library, book, &id).note;
+        assert_eq!(on_a.as_deref(), Some("one two three"), "{way}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_note_saved_while_the_disk_was_full_is_in_the_offline_copy_after_a_new_start() {
+    let (_a, mut b, relay, library, book, id) = behind_a_relay();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    close_offline_folder(&b, true);
+    if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+        return;
+    }
+    noted(&b, &library, book, &id, (None, "one"));
+    b.client.check_connection().unwrap();
+    close_offline_folder(&b, false);
+    b.client.check_connection().unwrap();
+
+    relay.cut_open_connections();
+    b.reopen_app();
+    let shown = page_of(&b, &library, book, &id).note;
+    assert_eq!(shown.as_deref(), Some("one"));
+}
+
 #[test]
 fn a_page_keeps_the_sent_note_after_the_offline_copy_goes() {
     let (a, b, relay, library, book, id) = behind_a_relay();
