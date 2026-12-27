@@ -46,25 +46,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The page and its sheet show in one frame. Otherwise the focus visits the window and the
-    /// first action of the page, and a screen reader says three moves for one key.
-    pub(crate) fn open_held_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(book) = self.book.edit_waiting else {
-            return;
-        };
-        if self.state.screen != Screen::Library || self.state.book.selected != Some(book) {
-            self.book.edit_waiting = None;
-            return;
-        }
-        let Some(detail) = self.state.held_menu_detail(book).cloned() else {
-            return;
-        };
-        self.show_book_page(book, |s| s.open_book(book), cx);
-        self.book.focus_action = false;
-        self.book.held = Held::Open;
-        self.open_edit_of(&detail, window, cx);
-    }
-
     /// Leaves the page in this frame, so that the focus never visits its first action.
     pub(crate) fn leave_held_page(&mut self, cx: &mut Context<Self>) -> bool {
         if self.book.held != Held::Open || self.reader.is_some() {

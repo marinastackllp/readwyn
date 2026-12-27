@@ -54,6 +54,8 @@ impl LibraryWindow {
         // can open another one.
         let asked = edit.focus.clone();
         self.desk.menu = None;
+        let (library, book) = (request.library.clone(), request.book);
+        self.state.begin_details_save(&library, &[book]);
         let count = request.count;
         let default_number = request.default_number.clone();
         self.call_result(
@@ -61,6 +63,7 @@ impl LibraryWindow {
             cx,
             move |backend| actions::save_edit_now(backend, &request),
             move |view, result, cx| {
+                view.details_save_ended(&library, &[book], &result, cx);
                 let sheet = view.edit.as_mut().filter(|edit| edit.focus == asked);
                 let shows = sheet.is_some();
                 if let Some(edit) = sheet {

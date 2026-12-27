@@ -887,7 +887,7 @@ impl LibraryWindow {
         top: TopLayers,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.open_held_edit(window, cx);
+        self.open_waiting_edit(window, cx);
         self.set_focus_home(window, cx);
         let rail = f32::from(window.viewport_size().width) < RAIL_BELOW;
         if !rail {

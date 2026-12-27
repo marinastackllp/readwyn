@@ -43,6 +43,7 @@ pub struct BookState {
     /// The first load that read the book after a change of its highlights: an earlier load can hold
     /// an old note.
     pub(crate) highlights_fresh_from: HashMap<BookId, u64>,
+    pub(crate) detail_saves: crate::edit::saves::DetailSaves,
     pub(crate) reloads_asked: Asks,
     pub(crate) held_menu: Option<BookTarget>,
     pub(crate) unconfirmed: super::pending::UnconfirmedFields,

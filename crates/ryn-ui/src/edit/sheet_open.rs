@@ -1,20 +1,143 @@
 use ryn_view::edit::EditTarget;
 
 use super::*;
+use crate::book::held::Held;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EditStart {
+    Fields,
+    Section,
+    Metadata,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EditWait {
+    book: BookId,
+    screen: Screen,
+    start: EditStart,
+    with_page: bool,
+}
+
+impl EditWait {
+    pub(crate) fn with_page(book: BookId) -> Self {
+        EditWait {
+            book,
+            screen: Screen::Library,
+            start: EditStart::Fields,
+            with_page: true,
+        }
+    }
+}
 
 impl LibraryWindow {
     pub fn open_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_edit_at(EditStart::Fields, window, cx);
+    }
+
+    pub(super) fn open_edit_at(
+        &mut self,
+        start: EditStart,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match self.state.edit_target() {
             Some(EditTarget::Many) => self.open_edit_many(cx),
-            Some(EditTarget::One(detail)) => self.open_edit_of(&detail, window, cx),
+            Some(EditTarget::One(detail)) => self.open_edit_of_page(&detail, start, window, cx),
             None => {
                 let detail = self
                     .open_menu_book()
                     .and_then(|book| self.state.held_menu_detail(book).cloned());
                 if let Some(detail) = detail {
-                    self.open_edit_of(&detail, window, cx);
+                    self.open_edit_of_page(&detail, start, window, cx);
                 }
             }
+        }
+    }
+
+    pub(crate) fn open_edit_of_page(
+        &mut self,
+        detail: &BookDetail,
+        start: EditStart,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let book = detail.row.id;
+        if self.an_edit_sheet_is_open() {
+            return;
+        }
+        if self.state.shows_old_details(book) {
+            self.book.edit_waiting = Some(EditWait {
+                book,
+                screen: self.state.screen,
+                start,
+                with_page: false,
+            });
+            self.load_detail(book, cx);
+            cx.notify();
+            return;
+        }
+        self.open_edit_of(detail, window, cx);
+        match start {
+            EditStart::Fields => {}
+            EditStart::Section => {
+                if let Some(edit) = &mut self.edit {
+                    edit.section_only = true;
+                }
+                self.show_section_menu(cx);
+            }
+            EditStart::Metadata => self.lookup_metadata(cx),
+        }
+    }
+
+    pub(crate) fn open_waiting_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(wait) = self.book.edit_waiting else {
+            return;
+        };
+        let book = wait.book;
+        if self.state.screen != wait.screen || self.state.book.selected != Some(book) {
+            self.book.edit_waiting = None;
+            return;
+        }
+        if self.state.shows_old_details(book) {
+            return;
+        }
+        let Some(detail) = self.state.held_menu_detail(book).cloned() else {
+            return;
+        };
+        self.book.edit_waiting = None;
+        // The page and its sheet show in one frame. Otherwise the focus visits the window and the
+        // first action of the page, and a screen reader says three moves for one key.
+        if wait.with_page {
+            self.show_book_page(book, |s| s.open_book(book), cx);
+            self.book.focus_action = false;
+            self.book.held = Held::Open;
+        }
+        self.open_edit_of_page(&detail, wait.start, window, cx);
+    }
+
+    /// Call it after a load that did not bring the details of the library. True if a sheet waited
+    /// for them.
+    pub(crate) fn end_edit_wait(&mut self, book: BookId) -> bool {
+        let ends = self.state.shows_old_details(book) && !self.state.book.detail_loads(book);
+        self.book
+            .edit_waiting
+            .take_if(|wait| ends && wait.book == book)
+            .is_some()
+    }
+
+    /// The load of a sheet that waits can have begun before the end of the save.
+    pub(crate) fn details_save_ended<T>(
+        &mut self,
+        library: &LibraryId,
+        books: &[BookId],
+        result: &ApiResult<T>,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.end_details_save(library, books, result);
+        if let Some(wait) = self.book.edit_waiting
+            && self.state.shows_old_details(wait.book)
+        {
+            self.load_detail(wait.book, cx);
         }
     }
 

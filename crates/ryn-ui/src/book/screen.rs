@@ -178,7 +178,7 @@ pub(crate) struct BookScreen {
     pub(crate) action_focus: FocusHandle,
     pub(crate) focus_action: bool,
     pub(crate) after_focus: Option<AfterFocus>,
-    pub(crate) edit_waiting: Option<BookId>,
+    pub(crate) edit_waiting: Option<crate::edit::sheet::EditWait>,
     pub(crate) held: Held,
     pub(crate) focus_books: bool,
     pub(crate) audiobook_poll: Task<()>,

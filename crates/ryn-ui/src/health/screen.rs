@@ -438,10 +438,19 @@ impl LibraryWindow {
             cx,
             {
                 let library = library.clone();
-                move |backend| ryn_view::health::actions::open_edit_for(backend, &library, book)
+                move |backend| {
+                    let detail = ryn_view::health::actions::open_edit_for(backend, &library, book)?;
+                    Ok((detail, ryn_view::edit::saves::why_only_a_copy(backend)))
+                }
             },
-            move |view, detail, window, cx| {
+            move |view, (detail, only_a_copy), window, cx| {
                 if !view.state.apply_edit_for(&library, view.edit_open()) {
+                    return;
+                }
+                if let Some(why) = only_a_copy
+                    && view.state.shows_old_details(book)
+                {
+                    view.error(why, cx);
                     return;
                 }
                 view.open_edit_of(&detail, window, cx);

@@ -21,6 +21,7 @@ mod comic;
 mod cover_rings;
 mod device_import;
 mod edit;
+mod edit_again_after_a_save;
 mod edit_key_in_a_sheet;
 mod edit_late_replies;
 mod edit_menu;

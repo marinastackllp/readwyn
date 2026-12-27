@@ -4,6 +4,7 @@ use ryn_view::book::{self as view, MoreAction};
 
 use super::screen::{AfterFocus, InPlace, MENU_MARGIN, status_dot};
 use super::submenus::MoreSub;
+use crate::edit::sheet::EditStart;
 use crate::window::prelude::*;
 
 #[derive(Clone, Copy)]
@@ -308,7 +309,7 @@ impl LibraryWindow {
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
             if in_place && let Some(detail) = this.state.book.detail.clone() {
                 close.run(this);
-                this.open_edit_of(&detail, window, cx);
+                this.open_edit_of_page(&detail, EditStart::Fields, window, cx);
             } else {
                 this.open_edit(window, cx)
             }
@@ -328,9 +329,10 @@ impl LibraryWindow {
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 if in_place && let Some(detail) = this.state.book.detail.clone() {
                     close.run(this);
-                    this.open_edit_of(&detail, window, cx);
+                    this.open_edit_of_page(&detail, EditStart::Metadata, window, cx);
+                } else {
+                    this.fetch_into_edit(window, cx)
                 }
-                this.fetch_into_edit(window, cx)
             }))
     }
 
