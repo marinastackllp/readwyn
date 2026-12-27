@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Readwyn Classics · one book with long texts</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- The longest texts. The title and the subtitle wrap and are never cut. A description shows six lines, then "More" (BookLongDescription.dc.html), which becomes "Less".
+     The names of the authors and of the translators are one list each, written as the language of the app writes a list. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+/* The window keeps its height, and the page scrolls. */
+.win{height:800px;min-height:800px;flex-wrap:nowrap;overflow:hidden}
+.win > .main{overflow:hidden}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Library.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 13 changes to review</small></div><button class="btn btn-sm btn-ic btn-plain ej" aria-label="Eject Kobo Clara 2E" title="Eject Kobo Clara 2E"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg></button></div>
+      <div style="display: flex; gap: 6px;"><a class="btn btn-sm" href="Sync.dc.html" style="flex: 1;">Review changes</a><a class="btn btn-sm btn-ic" href="LibraryDeviceMenu.dc.html" role="button" aria-haspopup="menu" aria-label="More for this device" title="More for this device"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></a></div>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+
+  <div class="main">
+    <div class="tb" style="padding-left: 20px;">
+      <a class="btn btn-plain" href="BookSources.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Readwyn Classics</a>
+    </div>
+
+    <div style="padding: 20px 40px 48px; display: flex; flex-wrap: wrap; gap: 44px; align-items: flex-start;">
+      <div style="flex: 0 1 240px; min-width: 180px; display: flex; flex-direction: column; gap: 14px;">
+        <div class="cover"><img src="/_blob/b15829b707918550711ca0078fa1f4a8" alt="The Voyage of the Constance, and of Those Who Sailed in Her cover"></div>
+      </div>
+
+      <div style="flex: 1 1 480px; min-width: 0; max-width: 720px; display: flex; flex-direction: column;">
+        <h1 class="btitle" style="margin: 4px 0 0; font-size: 42px; line-height: 48px;">The Voyage of the Constance, and of Those Who Sailed in Her</h1>
+        <span class="serif muted" style="margin-top: 6px; font-size: 18px; line-height: 26px;">With an Account of the Islands, the Weather, and the Trade of the Southern Ocean, Drawn from the Log of the Ship</span>
+        <span style="margin-top: 6px; font-size: 16px; line-height: 22px; font-weight: 500;">Elias Rudd, Harriet Rudd and Thomas Ellery Vaughan</span>
+        <span class="sm muted" style="margin-top: 6px;">Translated by Helen Ashdown and Ruth Hadley</span>
+        <span class="sm muted tnum" style="margin-top: 2px;">1838 · 212,700 words · English</span>
+        <div style="margin-top: 24px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+          <button class="btn btn-primary btn-lg"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>Download · 3.1 MB</button>
+        </div>
+        <p class="serif" style="margin: 28px 0 0; font-size: 16.5px; line-height: 28px; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden;">In the spring of 1821 the brig Constance leaves Bristol with a cargo of glass and eleven people who have never been to sea. The mate keeps two logs, one for the owners and one for himself. The first tells of fair winds. The second tells of a captain who does not sleep, a passenger who gives a false name, and an island that is on no chart. When the ship is lost, only the second log comes home, in the coat of a boy who will not say how he got it. Rudd wrote the book from the papers of his father, and his sister added the letters of the passengers after his death. The two accounts do not agree, and the book never tells the reader which of them to believe.</p>
+        <button class="btn btn-sm btn-link" style="align-self: flex-start; margin: 4px 0 0 -6px;">More</button>
+        <div style="margin-top: 24px; display: flex; flex-direction: column; gap: 10px;">
+          <span class="h3">Genres</span>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <a class="chip" href="BookSourcesGenre.dc.html">Adventure</a><a class="chip" href="BookSourcesGenre.dc.html">History</a><a class="chip" href="BookSourcesGenre.dc.html">Nature</a><a class="chip" href="BookSourcesGenre.dc.html">Biography</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

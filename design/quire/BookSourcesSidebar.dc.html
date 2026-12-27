@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Readwyn Classics · the queue in the sidebar</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- Each state of the section of the queue in the status card of the sidebar. The names over the sections are not part of the page.
+     - The section shows on each page without the notice of the queue. The page "Readwyn Classics" has the notice, so it shows no section.
+     - The section of a running queue is one button with the description "Opens Readwyn Classics". The description has no number, because a number that changes would be read again and again.
+     - If the window shows another library than the queue, or if the user may not see the page, the section of a running queue has "Stop" and is no button, and a stopped queue has "Cancel download" in place of "Show".
+     - If the library does not exist any more, "Cancel download" is the only button.
+     - The spoken names: "Stop the download", "Continue the download", "Show the download in Readwyn Classics".
+     - The buttons stand one under the other if a translation does not fit in one row. "Continue" stands above "Cancel download". -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+/* If a translation does not fit, the buttons of a section stand one under the other. */
+.dev .sec .acts{flex-wrap:wrap}
+.dev .sec .acts .btn{flex:1 1 auto}
+/* The section is one button. Under the pointer it takes the grey wash. */
+.dev .sec.go{text-decoration:none;color:var(--ink)}
+.dev .sec.go:hover{background:var(--hover)}
+.win{min-height:0}
+.cells{display:grid;grid-template-columns:repeat(4,211px);gap:28px 28px;padding:24px 28px 28px;background:var(--side);width:100%;box-sizing:border-box;align-items:start}
+.st{display:flex;flex-direction:column;gap:8px}
+.st > .xs{min-height:32px;display:flex;align-items:flex-end}
+.cells .dev{margin:0}
+</style>
+</helmet>
+<div class="win light">
+  <div class="cells">
+    <div class="st"><span class="xs muted">Runs</span>
+    <div class="dev stack">
+      <a class="sec go" href="BookSourcesRunning.dc.html" aria-label="Downloading books" aria-description="Opens Readwyn Classics.">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>Downloading books</div>
+        <div class="bar"><i style="width: 33%;"></i></div>
+        <span class="xs muted tnum" style="margin-top: -2px;">4 of 12 · about 1 min left</span>
+      </a>
+    </div></div>
+    <div class="st"><span class="xs muted">Runs, one book</span>
+    <div class="dev stack">
+      <a class="sec go" href="BookSourcesRunning.dc.html" aria-label="Downloading a book" aria-description="Opens Readwyn Classics.">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>Downloading a book</div>
+        <div class="bar"><i style="width: 58%;"></i></div>
+        <span class="xs muted tnum" style="margin-top: -2px;">About 1 min left</span>
+      </a>
+    </div></div>
+    <div class="st"><span class="xs muted">Runs, for a library that the window does not show</span>
+    <div class="dev stack">
+      <div class="sec">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>Downloading books</div>
+        <div class="bar"><i style="width: 33%;"></i></div>
+        <span class="xs muted tnum" style="margin-top: -2px;">4 of 12 to Home library · about 1 min left</span>
+        <div class="acts"><button class="btn btn-sm" aria-label="Stop the download">Stop</button></div>
+      </div>
+    </div></div>
+    <div class="st"><span class="xs muted">The user stopped it</span>
+    <div class="dev stack">
+      <div class="sec">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>The download stopped</div>
+        <span class="xs muted" style="margin-top: -4px;">9 books wait.</span>
+        <div class="acts"><a class="btn btn-sm" href="BookSourcesDiskFull.dc.html" aria-label="Show the download in Readwyn Classics">Show</a><button class="btn btn-sm" aria-label="Continue the download">Continue</button></div>
+      </div>
+    </div></div>
+    <div class="st"><span class="xs muted">The disk is full</span>
+    <div class="dev stack">
+      <div class="sec">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--warn);"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>The download stopped</div>
+        <span class="xs muted" style="margin-top: -4px;">The disk is full. 9 books wait.</span>
+        <div class="acts"><a class="btn btn-sm" href="BookSourcesDiskFull.dc.html" aria-label="Show the download in Readwyn Classics">Show</a><button class="btn btn-sm" aria-label="Continue the download">Continue</button></div>
+      </div>
+    </div></div>
+    <div class="st"><span class="xs muted">The computer refuses the folder of the downloads</span>
+    <div class="dev stack">
+      <div class="sec">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--warn);"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>The download stopped</div>
+        <span class="xs muted" style="margin-top: -4px;">Readwyn can’t write to the disk. 9 books wait.</span>
+        <div class="acts"><a class="btn btn-sm" href="BookSourcesDiskFull.dc.html" aria-label="Show the download in Readwyn Classics">Show</a><button class="btn btn-sm" aria-label="Continue the download">Continue</button></div>
+      </div>
+    </div></div>
+    <div class="st"><span class="xs muted">Out of reach</span>
+    <div class="dev stack">
+      <div class="sec">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--warn);"><path d="M2 6a9 9 0 0 1 12 0M4.5 8.7a5.5 5.5 0 0 1 7 0M7 11.3a2 2 0 0 1 2 0"/><path d="M2.5 2.5l11 11"/></svg>The download stopped</div>
+        <span class="xs muted" style="margin-top: -4px;">Can’t reach Sid’s iMac. 9 books wait.</span>
+        <div class="acts"><a class="btn btn-sm" href="BookSourcesDiskFull.dc.html" aria-label="Show the download in Readwyn Classics">Show</a><button class="btn btn-sm" aria-label="Continue the download">Continue</button></div>
+      </div>
+    </div></div>
+    <div class="st"><span class="xs muted">The connection was lost</span>
+    <div class="dev stack">
+      <div class="sec">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--warn);"><path d="M2 6a9 9 0 0 1 12 0M4.5 8.7a5.5 5.5 0 0 1 7 0M7 11.3a2 2 0 0 1 2 0"/><path d="M2.5 2.5l11 11"/></svg>The download stopped</div>
+        <span class="xs muted" style="margin-top: -4px;">The connection was lost. 9 books wait.</span>
+        <div class="acts"><a class="btn btn-sm" href="BookSourcesDiskFull.dc.html" aria-label="Show the download in Readwyn Classics">Show</a><button class="btn btn-sm" aria-label="Continue the download">Continue</button></div>
+      </div>
+    </div></div>
+    <div class="st"><span class="xs muted">No space on the other computer</span>
+    <div class="dev stack">
+      <div class="sec">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--warn);"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>The download stopped</div>
+        <span class="xs muted" style="margin-top: -4px;">Sid’s iMac is almost out of space. 9 books wait.</span>
+        <div class="acts"><a class="btn btn-sm" href="BookSourcesDiskFull.dc.html" aria-label="Show the download in Readwyn Classics">Show</a><button class="btn btn-sm" aria-label="Continue the download">Continue</button></div>
+      </div>
+    </div></div>
+    <div class="st"><span class="xs muted">No Admin access any more</span>
+    <div class="dev stack">
+      <div class="sec">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--warn);"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>The download stopped</div>
+        <span class="xs muted" style="margin-top: -4px;">You need Admin access to Sid’s iMac to add books. 9 books wait.</span>
+        <div class="acts"><button class="btn btn-sm" aria-label="Continue the download">Continue</button><button class="btn btn-sm">Cancel download</button></div>
+      </div>
+    </div></div>
+    <div class="st"><span class="xs muted">The library was deleted</span>
+    <div class="dev stack">
+      <div class="sec">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--warn);"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>The download stopped</div>
+        <span class="xs muted" style="margin-top: -4px;">Home library does not exist any more. 9 books did not download.</span>
+        <div class="acts"><button class="btn btn-sm">Cancel download</button></div>
+      </div>
+    </div></div>
+    <div class="st"><span class="xs muted">Stopped, for a library that the window does not show</span>
+    <div class="dev stack">
+      <div class="sec">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--warn);"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>The download stopped</div>
+        <span class="xs muted" style="margin-top: -4px;">The disk is full. 9 books wait for Home library.</span>
+        <div class="acts"><button class="btn btn-sm" aria-label="Continue the download">Continue</button><button class="btn btn-sm">Cancel download</button></div>
+      </div>
+    </div></div>
+    <div class="st"><span class="xs muted">A long translation</span>
+    <div class="dev stack">
+      <div class="sec">
+        <div class="sec-t"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--warn);"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>Der Download wurde angehalten</div>
+        <span class="xs muted" style="margin-top: -4px;">Die Festplatte ist voll. 9 Bücher warten.</span>
+        <div class="acts"><button class="btn btn-sm" aria-label="Continue the download">Fortsetzen</button><button class="btn btn-sm">Download abbrechen</button></div>
+      </div>
+    </div></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":988,"height":852}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

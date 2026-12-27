@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Readwyn Classics · “Download all…” asks first</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- "Download all…" and "Download 6 books…" always ask first, so a large download never starts by surprise. The number and the size count only the books that the library does not have and that do not wait already. The last sentence shows only if the library has some of them; with one, it is "The book that you have stays as it is."
+     Return presses "Download 118 books", Escape presses "Cancel". The focus starts on "Download 118 books". After the start, the focus goes to "Stop" of the notice; after "Cancel", it goes back to the button. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+/* The head of the page: the sentence and the count at the left, the controls at the right. If the sentence has less than 300 px, the controls go under it. */
+.src-h{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}
+.src-h .tx{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.src-c{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+/* The window keeps its height, and the page scrolls. */
+.win{height:800px;min-height:800px;flex-wrap:nowrap;overflow:hidden}
+.win > .main{overflow:hidden}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Library.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 13 changes to review</small></div><button class="btn btn-sm btn-ic btn-plain ej" aria-label="Eject Kobo Clara 2E" title="Eject Kobo Clara 2E"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg></button></div>
+      <div style="display: flex; gap: 6px;"><a class="btn btn-sm" href="Sync.dc.html" style="flex: 1;">Review changes</a><a class="btn btn-sm btn-ic" href="LibraryDeviceMenu.dc.html" role="button" aria-haspopup="menu" aria-label="More for this device" title="More for this device"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></a></div>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+
+  <div class="main">
+    <div class="tb">
+      <a class="btn btn-plain" href="Library.dc.html" style="margin-left: -10px; padding: 0 8px;" aria-label="Back to the library"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></a><h1 class="h1">Readwyn Classics</h1>
+    </div>
+    <div class="body" style="gap: 20px;">
+      <div class="src-h">
+        <div class="tx"><span>Classic books in editions made by Readwyn. <span class="muted">The books are free.</span></span><span class="sm muted tnum">120 books · 214 MB · 2 in Home library</span></div>
+        <div class="src-c">
+          <span style="position: relative; display: inline-flex;"><button class="btn" aria-haspopup="menu" aria-expanded="false" aria-label="Genre: All">Genre: All<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button></span>
+          <a class="btn" href="BookSourcesDownloadAll.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>Download all…</a>
+        </div>
+      </div>
+      <div class="grid">
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/111c23bf3d9f9a52cb92d3d6cfff5b61" alt="The Harbour at Wexley cover"></div><div class="bar none"></div><b>The Harbour at Wexley</b><span class="au">Edith Marlowe</span></a>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/6e05d8c113ef401e111ea727af032d17" alt="The Grammar of Rivers cover"></div><div class="bar none"></div><b>The Grammar of Rivers</b><span class="au">Isidore Lacombe</span></a>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/b15829b707918550711ca0078fa1f4a8" alt="The Voyage of the Constance, and of Those Who Sailed in Her cover"></div><div class="bar none"></div><b>The Voyage of the Constance, and of Those Who Sailed in Her</b><span class="au">Elias Rudd</span></a>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/e87d2c08db4842c22d454fbd703dd838" alt="Barchester Towers cover"></div><div class="bar none"></div><b>Barchester Towers</b><span class="au">Anthony Trollope</span></a>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/7de796f754d662bee9075ba9011c35c8" alt="The Miller’s Orchards cover"><span class="ondev" role="img" aria-label="In Home library" title="In Home library"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg></span></div><div class="bar none"></div><b>The Miller’s Orchards</b><span class="au">Agnes Fairweather</span></a>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/1aac497b3c0c6eee82aeacadec940848" alt="The Clocks of Lindau cover"></div><div class="bar none"></div><b>The Clocks of Lindau</b><span class="au">Konrad Weissmann</span></a>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/7af7840d5472e049eecdb82ed483f4a5" alt="Evenings at Thornby cover"></div><div class="bar none"></div><b>Evenings at Thornby</b><span class="au">Augustus Pell</span></a>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/e1635c2ece38a8e49fd773f2d056ff62" alt="The Keeping of Bees cover"></div><div class="bar none"></div><b>The Keeping of Bees</b><span class="au">Josiah Penhallow</span></a>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/ac7d9ff5235ee7d6a6720e9f8db44e5b" alt="Letters from the High Pass cover"></div><div class="bar none"></div><b>Letters from the High Pass</b><span class="au">Margaret Thornbury</span></a>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/2be4ec8eaba149b86ba6ca9e2a38c157" alt="The Old Observatory cover"></div><div class="bar none"></div><b>The Old Observatory</b><span class="au">Clara Winterbourne</span></a>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/a4d39055927b6c735802152afdaba8ea" alt="The Warden cover"></div><div class="bar none"></div><b>The Warden</b><span class="au">Anthony Trollope</span></a>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/f1f85e1cc102324f7c878796bd5f3220" alt="Doctor Thorne cover"></div><div class="bar none"></div><b>Doctor Thorne</b><span class="au">Anthony Trollope</span></a>
+      </div>
+    </div>
+  </div>
+  <div class="scrim mid">
+    <div class="alert" role="alertdialog" aria-label="Download 118 books?">
+      <span style="width: 52px; height: 52px; border-radius: 13px; display: grid; place-items: center; margin-bottom: 4px; background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="17" height="28" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+      <b style="font-weight: 600; font-size: 14px;">Download 118 books?</b>
+      <span class="sm muted">The download is 210 MB. Each book goes into Home library when it arrives. The 2 books that you have stay as they are.</span>
+      <div class="acts"><a class="btn btn-primary" href="BookSourcesRunning.dc.html">Download 118 books</a><a class="btn" href="BookSources.dc.html">Cancel</a></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
