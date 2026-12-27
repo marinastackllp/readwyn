@@ -243,7 +243,6 @@ impl Touched {
         Self::of_app(vec![Thing::FolderAccess])
     }
 
-    /// The settings of the server of this computer, its devices, and its reader apps.
     pub fn server() -> Self {
         Self::of_app(vec![Thing::Server])
     }

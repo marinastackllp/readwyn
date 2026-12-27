@@ -9,7 +9,6 @@ use ryn_api::{
 use super::*;
 use crate::LibraryWindow;
 
-/// It keeps each choice that reaches a store, in turn.
 #[derive(Default)]
 struct ThisMac {
     stored: Mutex<Vec<String>>,
@@ -225,7 +224,6 @@ impl PartialBackend for ThisMac {
 
 type Choice = fn(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>);
 
-/// The end comes before the store of the choice starts.
 fn stored_at_the_end(choice: Choice, quit: bool) -> Vec<String> {
     let mut cx = gpui::TestAppContext::single();
     let backend = Arc::new(ThisMac::default());
