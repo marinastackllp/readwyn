@@ -74,7 +74,7 @@ pub fn detail(row: BookRow) -> BookDetail {
         spine: None,
         file_spine: false,
         narrated: false,
-        for_guest: false,
+        guest_sees: None,
         row,
         description: Some("A short description.".into()),
         publisher: Some("Blackwood".into()),

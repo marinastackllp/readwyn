@@ -422,7 +422,7 @@ impl Offline {
         let book = detail.row.id;
         let mut copies = self.details.lock();
         let copy = self.copy_state(&mut copies, library, book);
-        let has_notes = !detail.for_guest && copy.changes == seen;
+        let is_older = copy.changes != seen;
         let [kept, screen] = self.detail_files(library, book).map(|file| {
             let old = file.as_ref().and_then(|file| self.read_detail(file));
             (file, old)
@@ -430,16 +430,21 @@ impl Offline {
         let write = |file: Option<PathBuf>, detail: &BookDetail| {
             file.is_some_and(|file| self.write_detail(&file, detail).is_ok())
         };
-        let own_notes = screen.1.as_ref().or(kept.1.as_ref());
-        let is_screen_written = write(screen.0, &with_own_notes(detail, has_notes, own_notes));
+        let known = screen.1.as_ref().or(kept.1.as_ref());
+        let is_screen_written = write(screen.0, &with_known(detail, is_older, known));
         let is_kept_written = match kept {
-            (file, Some(old)) if epub_hashes(&old) == epub_hashes(detail) => {
-                write(file, &with_own_notes(detail, has_notes, Some(&old)))
+            (file, Some(old)) => {
+                let new = with_known(detail, is_older, Some(&old));
+                if epub_hashes(&old) == epub_hashes(detail) {
+                    write(file, &new)
+                } else {
+                    write(file, &with_notes_of(old, &new))
+                }
             }
-            (file, Some(old)) => has_notes && write(file, &with_notes_of(old, detail)),
             (file, None) => file.is_some_and(|file| self.is_gone(&file)),
         };
-        copy.is_settled = has_notes && is_kept_written && is_screen_written;
+        let is_whole = detail.guest_sees.is_none() && !is_older;
+        copy.is_settled = is_whole && is_kept_written && is_screen_written;
         copy.written = self.written(library, book);
     }
 
@@ -584,9 +589,10 @@ impl Offline {
         }
         let mut copies = self.details.lock();
         let copy = self.copy_state(&mut copies, library, detail.row.id);
-        let has_notes = !detail.for_guest && copy.changes == seen;
-        let old = self.detail(library, detail.row.id);
-        let detail = &with_own_notes(detail, has_notes, old.as_ref());
+        let is_older = copy.changes != seen;
+        let is_whole = detail.guest_sees.is_none() && !is_older;
+        let known = self.detail(library, detail.row.id);
+        let detail = &with_known(detail, is_older, known.as_ref());
         copy.is_settled = false;
         self.write_detail(&dir.join("detail.json"), detail)?;
         if !for_reader || kept {
@@ -594,7 +600,7 @@ impl Offline {
         }
         let screen = self.screen_detail_file(library, detail.row.id);
         let is_written = screen.is_some_and(|file| self.write_detail(&file, detail).is_ok());
-        copy.is_settled = has_notes && is_written;
+        copy.is_settled = is_whole && is_written;
         copy.written = self.written(library, detail.row.id);
         Ok(())
     }
@@ -1854,14 +1860,20 @@ fn images_dir(dir: &Path, detail: &BookDetail) -> PathBuf {
     dir.join(format!("images-{}", &key[..16]))
 }
 
-/// Only a read that has the notes of the library replaces the notes of a file.
-fn with_own_notes(read: &BookDetail, has_notes: bool, file: Option<&BookDetail>) -> BookDetail {
+/// What a read does not hold replaces nothing. `is_older`: the copy got a change during the read.
+fn with_known(read: &BookDetail, is_older: bool, known: Option<&BookDetail>) -> BookDetail {
     let mut detail = read.clone();
-    if !has_notes && let Some(file) = file {
-        detail.annotations.clone_from(&file.annotations);
-        detail.bookmarks.clone_from(&file.bookmarks);
+    let Some(known) = known else {
+        return detail;
+    };
+    if is_older {
+        detail.annotations.clone_from(&known.annotations);
+        detail.bookmarks.clone_from(&known.bookmarks);
     }
-    detail
+    match read.guest_sees {
+        Some(sees) => sees.with_known(detail, known),
+        None => detail,
+    }
 }
 
 /// A known highlight or bookmark keeps its place: the place of the library is one in the newer EPUB.

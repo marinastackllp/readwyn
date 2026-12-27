@@ -264,8 +264,8 @@ fn settle(offline: &Offline, wired: &Wired, copies: &[(LibraryId, BookId)]) {
         };
         let seen = offline.changes_of(library, *book);
         match wired.book(library, *book) {
-            // No copy can take its notes now.
-            Ok(detail) if detail.for_guest => return,
+            // A guest gets no notes, so no read can settle a copy now.
+            Ok(detail) if detail.guest_sees.is_some() => return,
             Ok(detail) => {
                 offline.remember_detail(library, (&detail, seen));
                 if reading_changed(&kept, &detail) {
@@ -295,8 +295,10 @@ fn row_reading_changed(kept: &BookRow, row: &BookRow) -> bool {
 }
 
 fn reading_changed(kept: &BookDetail, detail: &BookDetail) -> bool {
-    row_reading_changed(&kept.row, &detail.row)
-        || kept.time_spent_seconds != detail.time_spent_seconds
+    // A guest gets no reading place.
+    detail.guest_sees.is_none()
+        && (row_reading_changed(&kept.row, &detail.row)
+            || kept.time_spent_seconds != detail.time_spent_seconds)
 }
 
 impl Client {
@@ -1661,11 +1663,15 @@ impl BookCalls for Client {
                 if let Some(wired) = self.remote_wired() {
                     self.offline.remember_rows(library, query, &rows);
                     let kept = self.offline.books(library);
+                    let sees = self.state.lock().sees();
                     for row in rows.iter().filter(|r| kept.binary_search(&r.id).is_ok()) {
-                        let changed = self
-                            .offline
-                            .copy_detail(library, row.id)
-                            .is_some_and(|copy| row_reading_changed(&copy.row, row));
+                        let changed =
+                            self.offline
+                                .copy_detail(library, row.id)
+                                .is_some_and(|mut copy| {
+                                    sees.row(&mut copy.row);
+                                    row_reading_changed(&copy.row, row)
+                                });
                         let seen = self.offline.changes_of(library, row.id);
                         if changed && let Ok(detail) = wired.book(library, row.id) {
                             self.offline.remember_detail(library, (&detail, seen));

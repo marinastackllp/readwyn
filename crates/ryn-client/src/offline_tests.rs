@@ -898,7 +898,7 @@ fn a_copy_is_read_again_after_each_sign_that_its_details_are_old() {
     settle();
     let mut for_guest = detail.clone();
     for_guest.annotations.clear();
-    for_guest.for_guest = true;
+    for_guest.guest_sees = Some(ryn_api::GuestSees::ALL);
     app.remember_detail(&library(), (&for_guest, seen()));
     assert!(is_unsettled(), "a guest gets no notes");
     let epub = dir.path().join("emma.epub");

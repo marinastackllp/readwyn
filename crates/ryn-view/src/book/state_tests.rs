@@ -1014,7 +1014,7 @@ fn an_audiobook_writes_the_automatic_voice_only_if_a_narration_hides_it() {
 fn an_audiobook_keeps_the_chosen_voice_that_is_not_downloaded_here() {
     let mut detail = BookDetail {
         narrated: true,
-        for_guest: false,
+        guest_sees: None,
         ..middlemarch()
     };
     detail.voice.chosen = Some("natural-emma".to_owned());

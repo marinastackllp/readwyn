@@ -2065,7 +2065,7 @@ impl Cache {
             spine,
             file_spine: false,
             narrated: false,
-            for_guest: false,
+            guest_sees: None,
             row,
             description,
             publisher,

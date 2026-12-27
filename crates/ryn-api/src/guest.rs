@@ -114,7 +114,7 @@ impl GuestSees {
     }
 
     pub fn detail(self, mut detail: BookDetail) -> BookDetail {
-        detail.for_guest = true;
+        detail.guest_sees = Some(self);
         self.row(&mut detail.row);
         detail.review = None;
         detail.review_spoilers = false;
@@ -131,6 +131,37 @@ impl GuestSees {
                 comic.page = 1;
             }
         }
+        detail
+    }
+
+    /// The reverse of [`GuestSees::detail`]: each value that it leaves out comes from `known`.
+    pub fn with_known(self, mut detail: BookDetail, known: &BookDetail) -> BookDetail {
+        if !self.status {
+            detail.row.status = known.row.status;
+        }
+        if !self.progress {
+            detail.row.percent_read = known.row.percent_read;
+            detail.row.last_read = known.row.last_read;
+            detail.bookmarks.clone_from(&known.bookmarks);
+            if let (Some(comic), Some(known)) = (&mut detail.comic, &known.comic) {
+                comic.page = known.page;
+            }
+        }
+        if !self.rating {
+            detail.row.rating = known.row.rating;
+        }
+        detail.row.reviewed = known.row.reviewed;
+        detail.row.highlights = known.row.highlights;
+        detail.row.notes = known.row.notes;
+        detail.review.clone_from(&known.review);
+        detail.review_spoilers = known.review_spoilers;
+        detail.service_reviews.clone_from(&known.service_reviews);
+        detail.service_progress.clone_from(&known.service_progress);
+        detail.reads.clone_from(&known.reads);
+        detail.annotations.clone_from(&known.annotations);
+        detail.time_spent_seconds = known.time_spent_seconds;
+        detail.rest_of_book_estimate_seconds = known.rest_of_book_estimate_seconds;
+        detail.time_left_seconds = known.time_left_seconds;
         detail
     }
 

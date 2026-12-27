@@ -5864,6 +5864,65 @@ fn an_offline_copy_keeps_its_notes_after_a_new_start_as_a_guest() {
 }
 
 #[test]
+fn an_offline_copy_keeps_its_reading_values_as_a_guest() {
+    let (a, b, _relay, library, _, _) = behind_a_relay();
+    let file = epub(&a.paths.home, "A book that somebody reads");
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let reader = a.client.open_reader(&library, book).unwrap();
+    let place = ReadingPosition {
+        chapter: reader.chapters[0].clone(),
+        offset: 9,
+    };
+    a.client
+        .set_reading_position(&library, book, &place)
+        .unwrap();
+    a.client.close_reader(&library, book).unwrap();
+    keeps_its_notes_as_a_guest(&a, b, &library, book, false);
+}
+
+#[test]
+fn an_offline_copy_takes_the_bookmarks_that_a_guest_sees() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    let relay = Relay::before(&a);
+    let code = a.client.new_pairing_code(Level::Guest).unwrap();
+    b.client.connect_to(&relay.address).unwrap();
+    b.client.pair_with_code(&code.code).unwrap();
+    let sees = ryn_api::GuestSees {
+        progress: true,
+        ..Default::default()
+    };
+    a.client.set_guest_sees(sees).unwrap();
+    let reader = a.client.open_reader(&library, book).unwrap();
+    let add = |offset| {
+        let place = ReadingPosition {
+            chapter: reader.chapters[0].clone(),
+            offset,
+        };
+        a.client.add_bookmark(&library, book, &place).unwrap()
+    };
+    let first = add(0);
+    b.client.open_reader(&library, book).unwrap();
+    b.client.book(&library, book).unwrap();
+    let copy = kept_dir(&b, &library, book).join("detail.json");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !copy.exists() {
+        assert!(std::time::Instant::now() < end, "no copy for the reader");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    let second = add(3);
+    a.client.remove_bookmark(&library, book, &first.id).unwrap();
+    let online = b.client.book(&library, book).unwrap().bookmarks;
+    assert_eq!(online, std::slice::from_ref(&second));
+    relay.cut_open_connections();
+    assert_eq!(b.client.book(&library, book).unwrap().bookmarks, online);
+    let reader = b.client.open_reader(&library, book).unwrap();
+    assert_eq!(reader.bookmarks, online);
+}
+
+#[test]
 fn an_offline_copy_with_an_older_epub_keeps_its_notes_and_places_as_a_guest() {
     let (a, b, _relay, library, book, _) = behind_a_relay();
     keeps_its_notes_as_a_guest(&a, b, &library, book, true);
@@ -5878,7 +5937,7 @@ fn keeps_its_notes_as_a_guest(
 ) {
     let id = highlighted(&b, library, book).id;
     noted(a, library, book, &id, (None, OLDER));
-    // An open book on the other Mac would make its copy again, with the newer EPUB.
+    // An open book on the other Mac would make its copy again in a thread.
     let reader = a.client.open_reader(library, book).unwrap();
     let place = ReadingPosition {
         chapter: reader.chapters[0].clone(),
@@ -5897,6 +5956,10 @@ fn keeps_its_notes_as_a_guest(
     }
     let before = copy();
     assert_eq!(before.bookmarks[0].position, place);
+    let reading_place = || std::fs::read(kept.join("position.json")).ok();
+    let place_before = reading_place();
+    let is_reading = before.row.percent_read.is_some() && !before.row.is_finished();
+    assert_eq!(place_before.is_some(), is_reading);
 
     let mac = a.client.connected_macs().unwrap().macs[0].id.clone();
     a.client.set_mac_level(&mac, Level::Guest).unwrap();
@@ -5909,8 +5972,12 @@ fn keeps_its_notes_as_a_guest(
         page.annotations.is_empty(),
         "the library gives a guest none"
     );
-    assert_eq!(copy().annotations, before.annotations);
-    assert_eq!(copy().bookmarks, before.bookmarks);
+    let after = ryn_api::BookDetail {
+        guest_sees: None,
+        ..copy()
+    };
+    assert_eq!(after, before);
+    assert_eq!(reading_place(), place_before);
 
     noted(a, library, book, &id, (Some(OLDER), NEWER));
     a.client.set_mac_level(&mac, Level::Reading).unwrap();

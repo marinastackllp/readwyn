@@ -374,9 +374,9 @@ pub struct BookDetail {
     pub file_spine: bool,
     #[serde(default)]
     pub narrated: bool,
-    /// The server left the highlights and the notes out, because it answered a guest.
+    /// The server answered a guest, and [`crate::GuestSees::detail`] left values out.
     #[serde(default)]
-    pub for_guest: bool,
+    pub guest_sees: Option<crate::GuestSees>,
 }
 
 impl BookDetail {
