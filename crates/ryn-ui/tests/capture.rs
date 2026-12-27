@@ -227,15 +227,23 @@ impl Request {
         };
         let accent: Accent = serde_json::from_value(serde_json::Value::String(accent.to_owned()))
             .unwrap_or_else(|_| panic!("unknown accent {accent}"));
-        let (screen, width) = match screen.split_once('@') {
-            Some((base, width)) => (
-                base.to_owned(),
-                Some(width.parse::<f32>().expect("a window width after @")),
-            ),
-            None => (screen, None),
+        let (screen, width, height) = match screen.split_once('@') {
+            Some((base, asked)) => {
+                let side = |text: &str| text.parse::<f32>().expect("WIDTH or WIDTHxHEIGHT after @");
+                let (width, height) = match asked.split_once('x') {
+                    Some((width, height)) => (width, Some(side(height))),
+                    None => (asked, None),
+                };
+                (base.to_owned(), Some(side(width)), height)
+            }
+            None => (screen, None, None),
         };
         let (screen, book_end) = match screen.strip_suffix("-end") {
-            Some(base) if base.starts_with("book-") || base.starts_with("comic-book") => {
+            Some(base)
+                if ["book-", "comic-book", "source-book"]
+                    .iter()
+                    .any(|page| base.starts_with(page)) =>
+            {
                 (base.to_owned(), true)
             }
             _ => (screen, false),
@@ -297,6 +305,9 @@ impl Request {
         };
         if let Some(width) = width {
             window_size.width = px(width);
+        }
+        if let Some(height) = height {
+            window_size.height = px(height);
         }
         Request {
             dark,
@@ -632,7 +643,7 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
             }
         }
         other if source_samples::is_source_screen(other) => {
-            source_samples::open(cx, window, other).await
+            source_samples::open(cx, window, other, book_end).await
         }
         other if other.starts_with("stats") => {
             wait_for(cx, window, "the stats", |v, _| {
@@ -1092,7 +1103,7 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
         window
             .update(cx, |_, window, _| window.resize(window_size))
             .unwrap();
-        source_samples::show_end(cx, window, &screen).await;
+        source_samples::show_place(cx, window, &screen, book_end).await;
         if let Some(overlay) = overlay {
             let width = match larger {
                 ryn_api::LargerText::Percent175 => Some(694. * 1.75),
@@ -1151,11 +1162,11 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
 
 /// The window manager can move the window under the resting pointer after GPUI saw it. GPUI then
 /// draws the hover of a wrong row or tile.
-fn pointer_spot(screen: &str) -> gpui::Point<gpui::Pixels> {
+fn pointer_spot(screen: &str, viewport: gpui::Size<gpui::Pixels>) -> gpui::Point<gpui::Pixels> {
     match screen {
         "library-on-device" => point(px(842.), px(224.)),
         "library-list-on-device" => point(px(1000.), px(486.)),
-        _ => source_samples::pointer(screen).unwrap_or(point(px(-100.), px(-100.))),
+        _ => source_samples::pointer(screen, viewport).unwrap_or(point(px(-100.), px(-100.))),
     }
 }
 
@@ -1173,8 +1184,8 @@ fn settle_pointer(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, screen
     if !library {
         return;
     }
-    let spot = pointer_spot(screen);
     let _ = cx.update_window(window.into(), |_, window, cx| {
+        let spot = pointer_spot(screen, window.viewport_size());
         window.dispatch_event(
             gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
                 position: spot,

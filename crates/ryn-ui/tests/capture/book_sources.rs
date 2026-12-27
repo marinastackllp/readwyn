@@ -46,10 +46,6 @@ pub(crate) fn is_source_screen(screen: &str) -> bool {
     screen.starts_with("source")
 }
 
-fn base(screen: &str) -> &str {
-    screen.strip_suffix("-narrow").unwrap_or(screen)
-}
-
 pub(crate) fn id(n: usize) -> String {
     format!("book-{n:03}")
 }
@@ -169,7 +165,6 @@ pub(crate) fn sources() -> Vec<BookSource> {
 
 pub(crate) fn list(screen: &str) -> BookList {
     use BookListFault::*;
-    let screen = base(screen);
     let kept = Timestamp::parse_rfc3339("2026-03-12T12:00:00Z");
     let (entries, state, arrived) = match screen {
         "source-empty" => (Vec::new(), BookListState::Fresh, None),
@@ -188,7 +183,7 @@ pub(crate) fn list(screen: &str) -> BookList {
 
 fn owned(screen: &str) -> Vec<usize> {
     let mut owned = vec![ORCHARDS, 13];
-    match (base(screen), added_count(screen)) {
+    match (screen, added_books(screen)) {
         ("source-few" | "source-genre", _) => owned = vec![ORCHARDS, 14],
         ("source-book-read" | "source-book-state-library", _) => owned = vec![ORCHARDS, CLOCKS],
         (_, 3) => owned.extend([HARBOUR, RIVERS, CONSTANCE]),
@@ -229,7 +224,6 @@ pub(crate) fn cover(screen: &str, cover: &SourceFile) -> Option<BookSourceCover>
 }
 
 pub(crate) fn added_books(screen: &str) -> u32 {
-    let screen = base(screen);
     match screen {
         "source-running"
         | "source-running-elsewhere"
@@ -360,7 +354,6 @@ fn queue_of(state: &str) -> BookQueue {
 }
 
 pub(crate) fn queue(screen: &str) -> BookQueue {
-    let screen = base(screen);
     if let Some(state) = screen
         .strip_prefix("source-notice-")
         .or_else(|| screen.strip_prefix("source-sidebar-"))
@@ -485,14 +478,32 @@ fn hovered_tile(screen: &str) -> Option<usize> {
     }
 }
 
+/// From this height, the first two lines of tiles show under a notice.
+const TWO_LINES: f32 = 800.;
+
+fn columns(viewport: gpui::Size<gpui::Pixels>) -> (usize, f32) {
+    let width = f32::from(viewport.width);
+    let room = width - ryn_ui::window::sidebar_width(width) - 56. + 24.;
+    let columns = (room / 160.).floor();
+    (columns as usize, room / columns)
+}
+
 /// The page has a notice in these screens.
-pub(crate) fn pointer(screen: &str) -> Option<gpui::Point<gpui::Pixels>> {
+pub(crate) fn pointer(
+    screen: &str,
+    viewport: gpui::Size<gpui::Pixels>,
+) -> Option<gpui::Point<gpui::Pixels>> {
     let place = hovered_tile(screen)? - 1;
-    let (column, line) = (place % 6, place / 6);
-    Some(point(
-        px(336. + 168.6 * column as f32),
-        px(300. + 320. * line as f32),
-    ))
+    let (columns, step) = columns(viewport);
+    let width = f32::from(viewport.width);
+    let left = ryn_ui::window::sidebar_width(width) + 28. + (step - 24.) / 2.;
+    let top = if f32::from(viewport.height) < TWO_LINES {
+        // `show_place` put the line at the top.
+        ryn_ui::window::TOOLBAR_HEIGHT + 60.
+    } else {
+        300. + 320. * (place / columns) as f32
+    };
+    Some(point(px(left + step * (place % columns) as f32), px(top)))
 }
 
 static MENUS: LazyLock<BTreeMap<&str, usize>> = LazyLock::new(|| {
@@ -506,8 +517,12 @@ static MENUS: LazyLock<BTreeMap<&str, usize>> = LazyLock::new(|| {
     ])
 });
 
-pub(crate) async fn open(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, screen: &str) {
-    let screen = base(screen);
+pub(crate) async fn open(
+    cx: &mut AsyncApp,
+    window: WindowHandle<LibraryWindow>,
+    screen: &str,
+    book_end: bool,
+) {
     wait_for(cx, window, "the sources", |v, _| {
         v.state.book_sources.source_id().is_some()
     })
@@ -563,12 +578,21 @@ pub(crate) async fn open(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>,
             }
         })
         .unwrap();
-    show_end(cx, window, screen).await;
+    show_place(cx, window, screen, book_end).await;
 }
 
 /// The boards of the selection show the end of the list. A new size of the window changes the place.
-pub(crate) async fn show_end(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, screen: &str) {
-    if screen != "source-select" {
+pub(crate) async fn show_place(
+    cx: &mut AsyncApp,
+    window: WindowHandle<LibraryWindow>,
+    screen: &str,
+    book_end: bool,
+) {
+    let menu = screen
+        .strip_prefix("source-menu-")
+        .map(|state| MENUS[state]);
+    let book = hovered_tile(screen).or(menu);
+    if book.is_none() && screen != "source-select" && !book_end {
         return;
     }
     for _ in 0..3 {
@@ -576,7 +600,17 @@ pub(crate) async fn show_end(cx: &mut AsyncApp, window: WindowHandle<LibraryWind
             .timer(Duration::from_millis(300))
             .await;
         window
-            .update(cx, |view, _, cx| view.scroll_source_to_end(cx))
+            .update(cx, |view, window, cx| {
+                let viewport = window.viewport_size();
+                match book {
+                    None if book_end => view.scroll_source_book_to_end(cx),
+                    None => view.scroll_source_to(usize::MAX, cx),
+                    Some(book) if f32::from(viewport.height) < TWO_LINES => {
+                        view.scroll_source_to((book - 1) / columns(viewport).0 + 1, cx)
+                    }
+                    Some(_) => {}
+                }
+            })
             .unwrap();
     }
 }

@@ -414,11 +414,17 @@ impl LibraryWindow {
         }
     }
 
-    pub fn scroll_source_to_end(&mut self, cx: &mut Context<Self>) {
+    /// An item after the last one gives the end.
+    pub fn scroll_source_to(&mut self, item: usize, cx: &mut Context<Self>) {
         self.sources.list.scroll_to(gpui::ListOffset {
-            item_ix: self.sources.list.item_count(),
+            item_ix: item,
             offset_in_item: px(0.),
         });
+        cx.notify();
+    }
+
+    pub fn scroll_source_book_to_end(&mut self, cx: &mut Context<Self>) {
+        self.sources.book_scroll.scroll_to_bottom();
         cx.notify();
     }
 
