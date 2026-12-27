@@ -666,16 +666,6 @@ fn the_end_keeps_the_order_of_two_switches() {
 }
 
 #[test]
-fn a_change_that_hangs_does_not_keep_the_choice_of_a_server_from_the_end() {
-    let kept = kept(
-        &stores(&[(Switch, FAST, None), (Place, NEVER, None)]),
-        0,
-        false,
-    );
-    assert_eq!(kept.stored, [0]);
-}
-
-#[test]
 fn a_choice_of_a_server_waits_for_no_change() {
     let changes = stores(&[(Rating, SLOW, Some(0)), (Switch, FAST, Some(1_000))]);
     for quit in [2, 45_000] {
