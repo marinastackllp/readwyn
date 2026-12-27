@@ -404,7 +404,6 @@ fn sec_a_download_stops_at_the_size_of_its_entry() {
     server.fail(&path_of(1), ServerFault::Hold(whole + 1));
     let app = App::new(&server);
     app.download(&[1, 2]);
-    // The queue goes on, although the rest never comes.
     let end = app.wait_end();
     assert_eq!(failed(&end), [(book(1).id, BookQueueFault::DamagedFile)]);
     app.has_books(&home(), &[2]);
@@ -479,7 +478,6 @@ fn the_next_start_doubles_no_book_after_an_end_of_the_app_during_an_add() {
     app.download(&[1]);
     app.wait_end();
 
-    // The library has the book, and the file of the queue does not know it.
     let next = App::with(&server, app.shelves.clone());
     copy_folder(at_add.path(), &next.folder());
     assert_eq!(state_of(&next.queue(), 1), Some(QueuedBookState::Waiting));
@@ -773,7 +771,6 @@ fn a_second_process_does_not_run_the_same_queue() {
     app.has_books(&home(), &[1]);
     assert_eq!(server.asked().len(), 1);
 
-    // The first app ends, and the second one can take the queue over.
     app.sources.fields = Default::default();
     second.download(&[2]);
     second.wait_end();
@@ -792,7 +789,6 @@ fn a_start_that_meets_the_ending_process_goes_on_when_that_one_is_gone() {
     next.control(BookQueueControl::AppStarted);
     assert_eq!(next.queue(), BookQueue::default());
 
-    // The first process ends in its download.
     let gone: Weak<Shelves> = Weak::new();
     app.sources.sources().set_queue_libraries(gone);
     app.sources.fields = Default::default();
@@ -906,7 +902,6 @@ fn a_long_queue_writes_little_and_asks_for_one_book_at_a_time() {
     assert!(after < asked + u64::from(MANY) * 30, "{asked} then {after}");
 }
 
-/// They would make the speed too high.
 #[test]
 fn the_bytes_of_an_earlier_run_do_not_count_for_the_speed() {
     let server = server(&[1]);
@@ -935,7 +930,6 @@ fn the_time_left_comes_from_the_speed_of_this_run() {
     assert!((80..=82).contains(&left), "{left}");
 }
 
-/// Without this, the next start takes the line of the "Download" for a damaged one.
 #[test]
 fn the_next_start_keeps_the_queue_of_a_library_with_any_name() {
     let names = [
@@ -1017,7 +1011,6 @@ fn the_queue_goes_on_when_its_library_is_in_reach_again() {
     assert_eq!(server.asked().len(), 2);
 }
 
-/// Each try could fail at once: only a library that was away and came back starts one.
 #[test]
 fn a_library_that_stays_in_reach_and_fails_gets_no_try_after_try() {
     let server = server(&[1]);
@@ -1035,7 +1028,6 @@ fn a_library_that_stays_in_reach_and_fails_gets_no_try_after_try() {
     app.has_books(&home(), &[]);
 }
 
-/// The window asks for the queue again and again.
 #[test]
 fn a_file_without_a_queue_goes_away_at_its_first_read() {
     for bytes in [&b""[..], b"{\"continued\":1}\n", b"\"continued\"\n"] {

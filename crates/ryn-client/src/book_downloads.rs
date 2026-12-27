@@ -16,14 +16,13 @@ use crate::client::Client;
 use crate::wired::Wired;
 
 impl Client {
-    /// Only the app calls it, once after its start. `readwyn-cli` must not start a download.
     pub fn start_book_downloads_of_last_run(self: &Arc<Self>) -> ApiResult<()> {
         let app: Weak<Client> = Arc::downgrade(self);
         self.local().set_queue_libraries(app);
         self.control_book_queue(&BookQueueControl::AppStarted)
     }
 
-    /// `None`: this computer. The window can show the libraries of another place now.
+    /// `None`: this computer.
     fn wired_at(&self, at: &LibraryPlace) -> Result<Option<Arc<Wired>>, LibraryFault> {
         let Some(computer) = &at.computer else {
             return Ok(None);
@@ -140,8 +139,7 @@ impl QueueLibraries for Client {
     }
 }
 
-/// `None`: the library has the book. A duplicate is the same file from an add whose end the queue
-/// did not see.
+/// `None`: the library has the book.
 fn refusal(report: &AddReport) -> Option<ApiError> {
     if !report.added.is_empty() || !report.duplicates.is_empty() {
         return None;

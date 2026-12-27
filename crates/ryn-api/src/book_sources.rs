@@ -114,19 +114,18 @@ pub struct BookSourceCover {
     pub height: u32,
 }
 
-/// The downloads that the user asked for, and the result of the last run until the window takes it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BookQueue {
     pub state: BookQueueState,
     /// In the order of the downloads. A book leaves the queue when its library has it.
     pub books: Vec<QueuedBook>,
-    /// Each library of this run, in the order of the first "Download".
+    /// In the order of the first "Download".
     pub libraries: Vec<BookQueueLibrary>,
     /// The bytes of the books that arrived, and of the part of the present book.
     pub done: u64,
     /// The bytes of each book of this run without the failed ones.
     pub total: u64,
-    /// For the whole queue. `None`: not known yet.
+    /// For the whole queue. `None`: not known, or the queue does not run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds_left: Option<u64>,
 }
@@ -144,8 +143,7 @@ impl BookQueue {
         })
     }
 
-    /// The book that downloads or goes to its library, else the next one. In a stopped queue, it
-    /// keeps its bytes. A stop by a fault is about the library of this book.
+    /// If a stop is about a library, it is the library of this book.
     pub fn present(&self) -> Option<&QueuedBook> {
         let of = |wanted: fn(&QueuedBookState) -> bool| {
             self.books.iter().find(move |book| wanted(&book.state))
@@ -180,15 +178,12 @@ pub struct BookQueueLibrary {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BookQueueState {
-    /// The queue is empty, and the window took the result of the last run.
     #[default]
     Idle,
     Running,
     Stopped(BookQueueStop),
-    /// Each book arrived or failed. It stays, also over a new start of the app, until
-    /// [`BookQueueControl::EndShown`] or [`BookQueueControl::DismissAll`].
+    /// Each book arrived or failed. The state survives a new start of the app.
     Ended {
-        /// The window showed the result ([`BookQueueControl::EndShown`]), and a book failed.
         shown: bool,
     },
 }
@@ -201,19 +196,19 @@ pub enum BookQueueStop {
     DiskFull,
     /// The system refuses the folder of the downloads for another reason than a full disk.
     DiskError,
-    /// The source does not answer, or the connection to it was lost.
+    /// Also if the server of the source answers with an error.
     NoNetwork,
-    /// The window shows another computer, or the computer of the library does not answer. The queue
-    /// goes on by itself when that computer is in reach again.
+    /// The computer or the disk of the library is away, or the window shows another computer. The
+    /// queue goes on by itself only when another computer is in reach again, not for a disk of this
+    /// computer.
     LibraryOutOfReach,
-    /// The computer of the library is almost out of space.
+    /// Also almost full: a server keeps 5 % of its disk free.
     LibraryDiskFull,
     /// The user has no Admin access to the computer of the library any more.
     NotAllowed,
     LibraryGone,
 }
 
-/// Why one book failed. The queue goes on with the next one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BookQueueFault {
@@ -230,7 +225,6 @@ pub enum BookQueueFault {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QueuedBook {
     pub source: String,
-    /// [`BookEntry::id`]
     pub entry: String,
     pub title: String,
     pub epub: SourceFile,
@@ -275,8 +269,6 @@ pub enum BookQueueControl {
     /// Takes one book out of the queue, with its partial file. A book that goes to its library now
     /// stays.
     Dismiss(QueuedBookKey),
-    /// Empties the queue, deletes the partial files, and forgets the result. The books that arrived
-    /// stay in their libraries.
     DismissAll,
     /// The window showed the result of a queue that [`BookQueueState::Ended`]. If no book failed,
     /// the queue is idle then. Else the failed books stay.

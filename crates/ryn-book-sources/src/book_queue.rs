@@ -1,4 +1,3 @@
-//! The queue of the downloads. One thread downloads one book at a time and gives it to its library.
 //! Each step is safe to repeat: a download goes on with its partial file, and a library holds a
 //! file only once. So the file of the queue needs no line for a step that began.
 
@@ -28,9 +27,8 @@ use saved::{Change, Saved, SavedBook, SavedBookState, Serial};
 
 const SPEED_AFTER: Duration = Duration::from_secs(3);
 
-/// The queue shows no message of a download: the page has the words for each reason.
 const WORDS: Words = Words {
-    // Not UI text: for the log.
+    // Not UI text: only for the log. The page has its own words for each reason.
     gone: || "the server does not have the file",
     what: "book",
     levels: 1,
@@ -43,7 +41,6 @@ pub(crate) struct QueueFields(Arc<Shared>);
 struct Shared {
     /// `None`: no call read the file yet, or the queue is empty. The lock of the file goes with it.
     live: Mutex<Option<Live>>,
-    /// Only the app sets it: the background server and `readwyn-cli` never run the queue.
     libraries: Mutex<Option<Weak<dyn QueueLibraries>>>,
 }
 
@@ -54,8 +51,7 @@ struct Live {
     works: bool,
     present: Option<Present>,
     speed: Option<Speed>,
-    /// The queue waits for a library that was out of reach at the last look.
-    away: bool,
+    library_was_away: bool,
 }
 
 struct Present {
@@ -79,7 +75,6 @@ struct Work {
 
 enum Outcome {
     Added,
-    /// The user stopped the queue, or took the book out.
     Interrupted,
     Failed(BookQueueFault),
     Stopped(BookQueueStop),
@@ -133,8 +128,8 @@ impl Live {
         queue
     }
 
-    /// The line comes before the change in memory. If it does not reach the file, the change counts
-    /// all the same, and the next line writes the whole queue again.
+    /// A change counts also if its line does not reach the file: the next line writes the whole
+    /// queue.
     fn change(&mut self, change: Change) -> ApiResult<()> {
         let written = self.file.write(&change, &self.saved);
         self.saved.apply(change);
@@ -173,11 +168,10 @@ impl Live {
         let next = self.saved.next().filter(|_| self.saved.state() == waits);
         let place = next.and_then(|(_, book)| self.saved.place(&book.library));
         let in_reach = place.map(|at| app.in_reach(at));
-        let was_away = std::mem::replace(&mut self.away, in_reach == Some(false));
+        let was_away = std::mem::replace(&mut self.library_was_away, in_reach == Some(false));
         was_away && in_reach == Some(true)
     }
 
-    /// The files that a book of the queue needs, and the one that the worker writes now.
     fn sweep(&self) {
         let present = self.present.iter().map(|present| &present.book.epub.sha256);
         let kept: HashSet<&FileHash> = self
@@ -264,7 +258,8 @@ impl Speed {
 }
 
 impl dyn BookSourcesHost + '_ {
-    /// Only for the process of the window, before its first call of the queue.
+    /// Only `ryn-app` causes this call: the background server and `readwyn-cli` must not run the
+    /// queue.
     pub fn set_queue_libraries(&self, libraries: Weak<dyn QueueLibraries>) {
         *self.shared().libraries.lock() = Some(libraries);
     }
@@ -280,7 +275,6 @@ impl dyn BookSourcesHost + '_ {
         })
     }
 
-    /// `None`: the queue is empty, or another process has it.
     fn live(&self, new: bool) -> ApiResult<(MutexGuard<'_, Option<Live>>, bool)> {
         let mut live = self.shared().live.lock();
         if live.is_some() {
@@ -305,7 +299,7 @@ impl dyn BookSourcesHost + '_ {
                     works: false,
                     present: None,
                     speed: None,
-                    away: false,
+                    library_was_away: false,
                 };
                 opened.sweep();
                 if new || opened.saved.state() != BookQueueState::Idle {

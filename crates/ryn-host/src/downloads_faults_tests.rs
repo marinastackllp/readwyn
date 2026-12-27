@@ -362,7 +362,6 @@ impl ryn_http::HttpClient for Lost {
     }
 }
 
-/// The queue of the book downloads decides by the cause if it goes on with the next book.
 #[test]
 fn each_failure_of_a_download_has_its_cause() {
     let cause = |http: &dyn ryn_http::HttpClient| {

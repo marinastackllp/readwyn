@@ -11,7 +11,6 @@ impl BookSourcesHost for Core {
 }
 
 impl Core {
-    /// The queue of the book downloads runs only in a process that calls it.
     pub fn set_queue_libraries(&self, libraries: Weak<dyn QueueLibraries>) {
         self.as_book_sources().set_queue_libraries(libraries);
     }

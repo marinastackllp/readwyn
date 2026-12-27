@@ -10,7 +10,7 @@ use ryn_api::{
 use ryn_parse::clean::clean_value;
 use serde::{Deserialize, Serialize};
 
-use crate::book_queue::libraries::{LibraryComputer, LibraryPlace, MAX_NAME_BYTES};
+use crate::book_queue::libraries::{LibraryComputer, LibraryPlace, MAX_NAME_OR_ID_BYTES};
 use crate::list;
 
 /// The place of a book in the order of the downloads.
@@ -120,7 +120,6 @@ pub(crate) struct SavedLibrary {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Change {
-    /// The first line of a file that was written again.
     Whole(Saved),
     Asked {
         place: LibraryPlace,
@@ -161,7 +160,6 @@ impl Change {
         }
     }
 
-    /// The change names a book by its number, which comes from the changes before it.
     pub(crate) fn has_numbers(&self) -> bool {
         matches!(
             self,
@@ -179,8 +177,9 @@ fn valid_book(book: &SavedBook) -> bool {
 }
 
 fn valid_place(place: &LibraryPlace) -> bool {
-    let valid =
-        |text: &str| text.len() <= MAX_NAME_BYTES && clean_value(text).as_deref() == Some(text);
+    let valid = |text: &str| {
+        text.len() <= MAX_NAME_OR_ID_BYTES && clean_value(text).as_deref() == Some(text)
+    };
     let computer = |c: &LibraryComputer| valid(&c.id) && valid(&c.name);
     valid(&place.id.0) && valid(&place.name) && place.computer.as_ref().is_none_or(computer)
 }
@@ -338,7 +337,6 @@ impl Saved {
         }
     }
 
-    /// A book that the queue holds already stays there once.
     fn ask(&mut self, book: SavedBook) {
         match self.serial(&book.key()) {
             // A corrected book replaces the old one in the list, and the server can lose the old
@@ -354,7 +352,6 @@ impl Saved {
         }
     }
 
-    /// After the window showed the result, the next run counts from 0.
     fn start_run(&mut self) {
         if self.state == (BookQueueState::Ended { shown: true }) {
             self.arrived = 0;
@@ -377,7 +374,6 @@ impl Saved {
         }
     }
 
-    /// `present` is the state of the first unfinished book.
     pub(crate) fn shown(&self, present: Option<(Serial, QueuedBookState)>) -> BookQueue {
         let mut total = self.arrived;
         let mut used: HashSet<&LibraryId> = HashSet::new();

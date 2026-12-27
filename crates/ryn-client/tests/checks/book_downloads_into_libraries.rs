@@ -261,7 +261,6 @@ fn the_books_go_to_a_library_of_this_computer_and_one_book_only_once() {
     let books = books(&source, 3);
     let here = Computer::new("Here", &source);
     let library = here.library("Home library");
-    // The library has the file of the first book already, as after an end of the app in an add.
     here.download(&books[..1], &library);
     here.wait_end();
     here.client
@@ -361,7 +360,6 @@ fn a_lost_answer_of_the_other_computer_doubles_no_book() {
     let library = there.library("Home library");
     let road = Arc::new(Road::to(there.address()));
     here.pair_with(&there, &road.address);
-    // The other computer gets the call, and its answer never comes.
     let cut = road.clone();
     let once = AtomicBool::new(true);
     there.server.watch_calls(move |call| {

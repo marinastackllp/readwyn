@@ -73,7 +73,6 @@ fn a_line_that_the_end_of_the_process_cut_off_loses_only_itself() {
     }
     assert!(home.set_aside().is_empty());
 
-    // The next line does not join the cut one.
     let (mut file, mut saved) = home.open();
     let change = Change::Added(2);
     file.write(&change, &saved).unwrap();
@@ -91,7 +90,6 @@ fn a_damaged_line_stays_beside_the_queue_and_the_other_lines_count() {
     assert_eq!(home.set_aside(), [bytes]);
 }
 
-/// The numbers of the books after a damaged line can be those of other books.
 #[test]
 fn a_damaged_line_never_takes_another_book_out_of_the_queue() {
     let home = Home::new();
@@ -111,7 +109,6 @@ fn a_damaged_line_never_takes_another_book_out_of_the_queue() {
     assert_eq!(left, ["sample-1", "sample-3"]);
 }
 
-/// A new name in a folder survives a power loss only after a sync of the folder.
 #[test]
 fn the_first_line_of_a_queue_goes_through_a_replace() {
     let home = Home::new();

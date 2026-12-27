@@ -263,8 +263,7 @@ fn create_temporary(temp: &Path, permissions: Option<&fs::Permissions>) -> io::R
     Ok(file)
 }
 
-/// A write that was cut off (a full disk, a power loss) can leave a last line without its `\n`: the
-/// new lines then start on a line of their own. If this write fails, the file keeps its old length.
+/// A write that was cut off (a full disk, a power loss) can leave a last line without its `\n`.
 pub fn append_lines(file: &Path, mut lines: Vec<u8>) -> io::Result<()> {
     // Not `append`: on Windows, `set_len` fails on a file opened to append.
     let mut f = fs::OpenOptions::new()

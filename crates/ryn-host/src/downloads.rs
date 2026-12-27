@@ -107,7 +107,6 @@ pub enum End {
     Stopped,
 }
 
-/// What a caller does next depends on the cause, and the message is for the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
     pub cause: Cause,
@@ -119,7 +118,6 @@ pub enum Cause {
     Disk(Option<Fault>),
     /// The server does not answer, answers with an error, or the connection was lost.
     Network,
-    /// The server does not have the file.
     Gone,
     OtherFile,
 }

@@ -1,6 +1,3 @@
-//! The folder of the downloads: the file of the queue, its lock, and the books that are not in
-//! their library yet.
-
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -15,7 +12,7 @@ use super::saved::{Change, Saved, SavedBook};
 
 /// More than ten thousand books with the longest titles.
 const MAX_WHOLE_BYTES: u64 = 32 * 1024 * 1024;
-/// The file is written again before it is twice as long, and one line is shorter than the whole.
+/// The whole, as many bytes of added lines, and one more line.
 const MAX_FILE_BYTES: u64 = 3 * MAX_WHOLE_BYTES;
 /// A small file is not worth the write.
 const MIN_AGAIN_BYTES: u64 = 64 * 1024;
@@ -50,7 +47,6 @@ impl QueueFolder {
         format!("{}/{name}.epub", book.epub.sha256.as_str())
     }
 
-    /// The bytes of the book that are on this computer.
     pub(crate) fn arrived(&self, book: &SavedBook) -> u64 {
         let path = self.0.join(self.book(book));
         let whole = file_len(&path);
@@ -83,10 +79,10 @@ impl QueueFolder {
     }
 }
 
-/// The open file of the queue. While it lives, no other process has the queue.
+/// While it lives, no other process has the queue.
 pub(crate) struct QueueFile {
     path: PathBuf,
-    /// The length after the last write of the whole queue.
+    /// The length of the last [`Change::Whole`] line that this process wrote, else 0.
     whole: u64,
     appended: u64,
     /// The next change writes the whole queue: a line did not reach the file, or there is no file.
@@ -206,9 +202,8 @@ fn read_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
-/// `true`: a line is damaged. The other lines count. The last line can be a write that the end of
-/// the process cut off, and that is no damage. After a damaged line, a number can be the one of
-/// another book: such a line does not count, and the worst result is a book that comes again.
+/// `true`: a line is damaged; a cut last line is no damage. After a damaged line, a number can be the
+/// one of another book: a change with numbers does not count until the next [`Change::Whole`].
 fn replay(bytes: &[u8]) -> (Saved, bool) {
     let mut saved = Saved::default();
     let mut damaged = false;

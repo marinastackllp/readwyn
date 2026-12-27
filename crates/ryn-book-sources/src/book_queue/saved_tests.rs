@@ -30,7 +30,6 @@ pub(crate) fn asked(books: &[u8]) -> Change {
 fn after(changes: Vec<Change>) -> Saved {
     let mut saved = Saved::default();
     for change in changes {
-        // Each change goes through the file.
         let json = serde_json::to_string(&change).unwrap();
         let read: Change = serde_json::from_str(&json).unwrap();
         assert!(read.is_valid(), "{json}");
