@@ -772,6 +772,136 @@ fn a_copy_that_changed_during_the_read_of_its_details_is_read_again() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_with_an_older_epub_takes_the_notes_and_keeps_their_places() {
+    let dir = tempfile::tempdir().unwrap();
+    let before = offline(dir.path());
+    let (folder, mut old) = kept_with_a_highlight(&before);
+    let bookmark = |id: &str, offset: u32| -> ryn_api::Bookmark {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "position": { "chapter": "one", "offset": offset },
+            "title": null, "text": "Fear.", "created": 0,
+        }))
+        .unwrap()
+    };
+    let with_epub = |detail: &mut BookDetail, hash: &str| {
+        detail.files = serde_json::from_value(serde_json::json!([{
+            "format": "epub", "path": "emma.epub", "content_hash": hash, "size": 4,
+            "original_name": null,
+        }]))
+        .unwrap();
+    };
+    let mut gone = old.annotations[0].clone();
+    gone.id = "gone".into();
+    old.annotations.push(gone);
+    old.bookmarks = vec![bookmark("b1", 5), bookmark("gone", 6)];
+    with_epub(&mut old, "older");
+    let seen = before.changes_of(&library(), BookId(1));
+    let epub = dir.path().join("emma.epub");
+    let kept = (&old, seen);
+    before.keep_book(&library(), kept, &epub, false).unwrap();
+
+    let mut new = old.clone();
+    with_epub(&mut new, "newer");
+    let moved = &mut new.annotations[0];
+    moved.note = Some("Of the library".into());
+    moved.color = HighlightColor::Blue;
+    moved.chapter_index = Some(7);
+    new.annotations[1].id = "h2".into();
+    new.bookmarks = vec![bookmark("b1", 900), bookmark("b2", 901)];
+    let app = after_a_new_start(dir.path());
+    let seen = app.changes_of(&library(), BookId(1));
+    app.remember_detail(&library(), (&new, seen));
+
+    let copy = offline(dir.path());
+    let copy = copy.copy_detail(&library(), BookId(1)).unwrap();
+    let ids: Vec<_> = copy.annotations.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(ids, ["h1", "h2"]);
+    let h1 = &copy.annotations[0];
+    assert_eq!(h1.note.as_deref(), Some("Of the library"));
+    assert_eq!(h1.color, HighlightColor::Blue);
+    assert_eq!(h1.chapter_index, Some(0), "the place in the older EPUB");
+    assert_eq!(copy.bookmarks, [bookmark("b1", 5), bookmark("b2", 901)]);
+    assert_eq!(copy.files, old.files, "the next keep replaces the EPUB");
+    assert_eq!(app.unsettled_copies(), []);
+
+    // Nobody can say what a file that does not read holds.
+    fs::write(folder.join("detail.json"), b"no details").unwrap();
+    let seen = app.changes_of(&library(), BookId(1));
+    app.remember_detail(&library(), (&new, seen));
+    assert_eq!(app.unsettled_copies(), [(library(), BookId(1))]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_that_another_process_changed_is_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, detail) = kept_with_a_highlight(&offline(dir.path()));
+    let app = after_a_new_start(dir.path());
+    let unsettled = [(library(), BookId(1))];
+    let seen = app.changes_of(&library(), BookId(1));
+    send_note(&offline(dir.path()), "of the other process");
+    app.remember_detail(&library(), (&detail, seen));
+    let note = note_of_the_copy(&app);
+    assert_eq!(note.as_deref(), Some("of the other process"));
+    assert_eq!(app.unsettled_copies(), unsettled);
+
+    let seen = app.changes_of(&library(), BookId(1));
+    app.remember_detail(&library(), (&detail, seen));
+    assert_eq!(app.unsettled_copies(), []);
+    send_note(&offline(dir.path()), "a later one of it");
+    assert_eq!(app.unsettled_copies(), unsettled);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_is_read_again_after_each_sign_that_its_details_are_old() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, mut detail) = kept_with_a_highlight(&offline(dir.path()));
+    let app = after_a_new_start(dir.path());
+    let seen = || app.changes_of(&library(), BookId(1));
+    let settle = || {
+        app.remember_detail(&library(), (&detail, seen()));
+        assert_eq!(app.unsettled_copies(), []);
+    };
+    let is_unsettled = || app.unsettled_copies() == [(library(), BookId(1))];
+    let shown = |id: &str, note: Option<&str>| PlacedHighlight {
+        id: id.into(),
+        start: 0,
+        end: 5,
+        color: HighlightColor::Yellow,
+        note: note.map(str::to_owned),
+    };
+    let remember_page = |shown: PlacedHighlight, seen| {
+        app.remember_notes(&library(), BookId(1), (&[shown], seen));
+    };
+
+    settle();
+    remember_page(shown("h1", None), seen());
+    assert!(!is_unsettled(), "the page shows what the copy has");
+    let old = seen();
+    send_note(&app, "one");
+    remember_page(shown("h1", Some("newer than the copy")), old);
+    assert!(is_unsettled(), "the copy did not take the note of the page");
+
+    settle();
+    remember_page(shown("of-another-computer", None), seen());
+    assert!(is_unsettled(), "the copy does not have the highlight");
+
+    settle();
+    app.set_server(Some("server"));
+    assert!(is_unsettled(), "the client connected again");
+
+    settle();
+    let older = seen();
+    settle();
+    detail.annotations[0].note = Some("Of an older read".into());
+    app.remember_detail(&library(), (&detail, older));
+    assert_eq!(note_of_the_copy(&app), None);
+    assert!(is_unsettled(), "a read that began before another one ended");
+}
+
 #[test]
 fn the_count_of_the_waiting_changes_goes_down_with_each_sent_change() {
     let dir = tempfile::tempdir().unwrap();

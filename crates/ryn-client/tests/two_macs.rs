@@ -5809,12 +5809,81 @@ fn a_note_saved_while_the_disk_was_full_is_in_the_offline_copy_after_a_new_start
 }
 
 #[cfg(unix)]
+#[test]
+fn a_note_saved_while_the_disk_was_full_is_in_a_copy_with_an_older_epub_after_a_new_start() {
+    let (a, mut b, relay, library, book, id) = behind_a_relay();
+    noted(&a, &library, book, &id, (None, OLDER));
+    b.client.libraries().unwrap();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    // The merge gives the book of the library the EPUB of the other book.
+    let other = epub(&a.paths.home, "Another file of it");
+    let other = a.client.add_books(&library, &[other]).unwrap().added[0];
+    let files = a.client.book(&library, other).unwrap().files;
+    let merge = ryn_api::health::BookMerge {
+        keep: book,
+        others: vec![other],
+        files: files.iter().map(|file| (file.format, other)).collect(),
+    };
+    a.client.merge_duplicates(&library, &merge).unwrap();
+    close_offline_folder(&b, true);
+    if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+        return;
+    }
+    noted(&b, &library, book, &id, (Some(OLDER), "one"));
+    b.reopen_app();
+    close_offline_folder(&b, false);
+    b.client.check_connection().unwrap();
+    wait_for_note(&kept_dir(&b, &library, book), &id, "one");
+    relay.cut_open_connections();
+
+    b.client.open_reader(&library, book).unwrap();
+    let shown = b.client.reader_chapter(&library, book, 0).unwrap();
+    let shown = shown.highlights.iter().find(|shown| shown.id == id);
+    let shown = shown.expect("the highlight at its place in the older EPUB");
+    assert_eq!(shown.note.as_deref(), Some("one"));
+    noted(&b, &library, book, &id, (Some("one"), "one two"));
+    relay.open();
+    b.client.check_connection().unwrap();
+    let on_a = page_of(&a, &library, book, &id).note;
+    assert_eq!(on_a.as_deref(), Some("one two"));
+}
+
+#[test]
+fn an_offline_copy_keeps_its_notes_while_the_mac_is_a_guest_and_gets_the_newer_ones_after() {
+    let (a, mut b, _relay, library, book, id) = behind_a_relay();
+    noted(&a, &library, book, &id, (None, OLDER));
+    b.client.libraries().unwrap();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let mac = a.client.connected_macs().unwrap().macs[0].id.clone();
+    let kept = kept_dir(&b, &library, book);
+
+    a.client.set_mac_level(&mac, Level::Guest).unwrap();
+    b.client.check_connection().unwrap();
+    b.reopen_app();
+    b.client.check_connection().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    wait_for_note(&kept, &id, OLDER);
+    // The page of the book has no notes for a guest, and the copy takes it.
+    let page = b.client.book(&library, book).unwrap();
+    assert!(page.annotations.is_empty());
+
+    noted(&a, &library, book, &id, (Some(OLDER), NEWER));
+    a.client.set_mac_level(&mac, Level::Reading).unwrap();
+    b.client.check_connection().unwrap();
+    wait_for_note(&kept, &id, NEWER);
+}
+
 fn wait_for_note(kept: &Path, id: &str, note: &str) {
     let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
     loop {
         let bytes = std::fs::read(kept.join("detail.json")).unwrap();
         let detail: ryn_api::BookDetail = serde_json::from_slice(&bytes).unwrap();
-        let shown = detail.into_highlight(id).unwrap().note;
+        let shown = detail.into_highlight(id).and_then(|shown| shown.note);
         if shown.as_deref() == Some(note) {
             return;
         }

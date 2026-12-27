@@ -51,6 +51,7 @@ filter = """
 | (binary_id(ryn-client::two_macs) & test(=a_change_that_waited_for_the_disk_replaces_no_newer_note_in_the_offline_copy))
 | (binary_id(ryn-client::two_macs) & test(=a_note_saved_while_the_disk_is_full_is_in_the_offline_copy))
 | (binary_id(ryn-client::two_macs) & test(=a_note_saved_while_the_disk_was_full_is_in_the_offline_copy_after_a_new_start))
+| (binary_id(ryn-client::two_macs) & test(=a_note_saved_while_the_disk_was_full_is_in_a_copy_with_an_older_epub_after_a_new_start))
 | (binary_id(ryn-client::two_macs) & test(=an_import_on_the_other_mac_passes_over_a_folder_that_does_not_open))
 | (binary_id(ryn-client::two_macs) & test(=an_import_on_the_other_mac_stops_at_a_book_folder_that_does_not_open))
 | (binary_id(ryn-core::checks) & test(=import_faults::an_import_of_a_book_file_without_permission_gives_its_message))

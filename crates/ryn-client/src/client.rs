@@ -20,7 +20,7 @@ use crate::conn::{
     Asked, Endpoint, Failure, Identity, KeyCheck, Link, PairedKey, Pinned, Pool, only, pin_check,
 };
 use crate::device::{BookFiles, DeviceCopy};
-use crate::offline::{Offline, OpenReading, Queued, highlight_change, refuses};
+use crate::offline::{Offline, OpenReading, Queued, highlight_change};
 use crate::waiting_notes::WaitingNotes;
 use crate::wired::Wired;
 
@@ -271,7 +271,6 @@ fn settle(offline: &Offline, wired: &Wired, copies: &[(LibraryId, BookId)]) {
                 }
             }
             Err(error) if error.kind == ErrorKind::Network => return,
-            Err(error) if refuses(&error) => offline.settle_refused(library, *book),
             Err(_) => {}
         }
     }
@@ -917,6 +916,7 @@ impl Client {
             before != state.level
         });
         if changed == Some(true) {
+            self.offline.unsettle_all();
             let _choice = self.choice.lock();
             let _ = self.save_connection();
         }
@@ -1096,6 +1096,10 @@ impl Client {
     fn settle_copies(&self, wired: &Arc<Wired>) {
         // Not UI text: the name of a thread.
         const SETTLE_THREAD: &str = "ryn-settle-copies";
+        if !self.state.lock().effective_level().can_save() {
+            // A guest gets no notes.
+            return;
+        }
         let copies = self.offline.unsettled_copies();
         if copies.is_empty() || self.settling.swap(true, Ordering::SeqCst) {
             return;
