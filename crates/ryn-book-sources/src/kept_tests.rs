@@ -85,6 +85,20 @@ fn a_bad_answer_does_not_replace_the_kept_list() {
 }
 
 #[test]
+fn a_list_without_one_valid_entry_does_not_replace_the_kept_list() {
+    let sources = TestSources::new();
+    serve(&sources, &[entry(1)]);
+    read(&sources);
+    let list = r#"{"version":1,"entries":[{"id":"sample-2"},{"id":"sample-3"}]}"#;
+    sources.http().on(Method::Get, LIST, Response::ok(list));
+    let kept = BookListState::Kept(BookListFault::BadAnswer);
+    assert_eq!(read(&sources), (vec![entry(1)], kept));
+    lose_the_connection(&sources);
+    let kept = BookListState::Kept(BookListFault::NoConnection);
+    assert_eq!(read(&sources), (vec![entry(1)], kept));
+}
+
+#[test]
 fn a_late_answer_does_not_replace_the_list_of_a_newer_question() {
     let sources = TestSources::new();
     let source = crate::sources::find(SOURCE).unwrap();

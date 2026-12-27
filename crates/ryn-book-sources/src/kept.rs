@@ -110,6 +110,9 @@ fn fetch(
             source.id(),
             left_out.len()
         );
+        if entries.is_empty() {
+            return Err(BookListFault::BadAnswer);
+        }
     }
     Ok((response.body, entries))
 }
