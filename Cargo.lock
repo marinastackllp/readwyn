@@ -8142,6 +8142,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "ryn-publish-books"
+version = "0.1.0"
+dependencies = [
+ "parking_lot",
+ "ryn-api",
+ "ryn-book-sources",
+ "ryn-covers",
+ "ryn-fixtures",
+ "ryn-formats",
+ "ryn-hash",
+ "ryn-http",
+ "ryn-knobs",
+ "ryn-parse",
+ "ryn-test-rules",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
 name = "ryn-quicklook"
 version = "0.1.0"
 dependencies = [

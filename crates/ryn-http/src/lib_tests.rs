@@ -219,6 +219,16 @@ fn sec_the_client_of_the_app_sends_https_only_and_follows_redirects_by_its_polic
 }
 
 #[test]
+fn only_a_client_for_large_uploads_has_a_longer_request() {
+    let limit = Duration::from_secs(900);
+    let client = UreqClient::with_request_limit(limit);
+    assert!(client.careful);
+    assert_eq!(client.agent.config().timeouts().global, Some(limit));
+    let app = UreqClient::default();
+    assert_eq!(app.agent.config().timeouts().global, Some(REQUEST_LIMIT));
+}
+
+#[test]
 fn sec_a_stalled_download_closes_its_connection() {
     use std::io::Write;
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

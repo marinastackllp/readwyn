@@ -190,3 +190,26 @@ fn the_ncx_is_the_one_that_the_spine_names() {
         );
     }
 }
+
+#[test]
+fn sec_many_creators_and_many_roles_of_one_id_take_linear_time() {
+    let creators = "<dc:creator id=\"a\">Ada</dc:creator>".repeat(60_000);
+    let roles = "<meta refines=\"#a\" property=\"role\">ill</meta>".repeat(60_000);
+    let opf = format!(
+        "<?xml version=\"1.0\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">{creators}{roles}</metadata><manifest/><spine/></package>"
+    );
+    let zip = crate::test_zip::stored_zip(&[("OPS/content.opf".to_owned(), opf.into_bytes())]);
+    let book = Book::from_bytes(zip).unwrap();
+    let (authors, translators) = ryn_test_rules::cpu::within(
+        std::time::Duration::from_secs(10),
+        "the roles of 60,000 creators",
+        move || {
+            (
+                book.package_metadata().authors,
+                book.work_details().translators,
+            )
+        },
+    );
+    assert_eq!(authors, ["Ada"]);
+    assert_eq!(translators, Vec::<String>::new());
+}

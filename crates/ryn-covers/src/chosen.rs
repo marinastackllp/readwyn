@@ -101,6 +101,31 @@ pub fn image_within(mut image: CoverImage, max: usize) -> ApiResult<CoverImage> 
     Ok(image)
 }
 
+/// `None`: the picture is narrower than `width`.
+pub fn jpeg_of_width(bytes: &[u8], width: u32) -> ApiResult<Option<CoverImage>> {
+    let invalid = || ApiError::invalid(text!("core-cover-not-image"));
+    let image = checked_image(bytes)?;
+    if width == 0 || image.width < width {
+        return Ok(None);
+    }
+    let full = ryn_formats::raster::decode_within(
+        &image.bytes,
+        crate::MAX_CHOSEN_COVER_PIXELS,
+        ryn_formats::MAX_DECODED_IMAGE_BYTES,
+    )
+    .ok_or_else(invalid)?;
+    let height = f64::from(image.height) * f64::from(width) / f64::from(image.width);
+    let height = (height.round() as u32).max(1);
+    let small = full.resize_exact(width, height, image::imageops::FilterType::Lanczos3);
+    Ok(Some(CoverImage {
+        bytes: jpeg_of(&small).ok_or_else(invalid)?,
+        extension: "jpg".to_owned(),
+        width,
+        height,
+        ..image
+    }))
+}
+
 fn jpeg_of(picture: &image::DynamicImage) -> Option<Vec<u8>> {
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, SCALED_JPEG_QUALITY)
@@ -130,3 +155,7 @@ mod chosen_cover_limits_tests;
 #[cfg(test)]
 #[path = "chosen_window_decodes_as_is_tests.rs"]
 mod window_decodes_as_is_tests;
+
+#[cfg(test)]
+#[path = "chosen_jpeg_of_width_tests.rs"]
+mod jpeg_of_width_tests;

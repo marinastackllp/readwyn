@@ -18,6 +18,8 @@ pub const BODY_LIMIT: u64 = 64 * 1024 * 1024;
 /// A download has no limit for the whole body: a dictionary of 500 MB on a slow line takes hours.
 pub const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
 
+const REQUEST_LIMIT: Duration = Duration::from_secs(30);
+
 /// One request follows no more redirects. A real answer redirects at most two or three times.
 pub const MAX_REDIRECTS: u32 = 5;
 
@@ -491,13 +493,23 @@ impl UreqClient {
         UreqClient::build(false, DOWNLOAD_STALL)
     }
 
-    /// The agents follow no redirect: [`UreqClient::follow`] checks each one.
+    /// For a program that uploads large files: `limit` holds for each whole request of
+    /// [`HttpClient::send`], with its body.
+    pub fn with_request_limit(limit: Duration) -> UreqClient {
+        UreqClient::build_with(true, DOWNLOAD_STALL, limit)
+    }
+
     pub fn build(https_only: bool, stall: Duration) -> UreqClient {
+        UreqClient::build_with(https_only, stall, REQUEST_LIMIT)
+    }
+
+    /// The agents follow no redirect: [`UreqClient::follow`] checks each one.
+    fn build_with(https_only: bool, stall: Duration, limit: Duration) -> UreqClient {
         let config = ureq::Agent::config_builder()
             .https_only(https_only)
             .max_redirects(0)
             .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(30)))
+            .timeout_global(Some(limit))
             .user_agent("readwyn/0.1")
             .tls_config(tls())
             .build();

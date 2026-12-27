@@ -48,7 +48,7 @@ This file is the index of `docs/`. The folder `docs/information/` holds only wha
 
 ## The website
 
-- `docs/information/website.md`: read it if you change readwyn.com: the landing page, the manual, a blog post, a claim about the app, the acknowledgements, the downloads, or the hosting on Cloudflare.
+- `docs/information/website.md`: read it if you change readwyn.com: the landing page, the manual, a blog post, a claim about the app, the acknowledgements, the downloads, or the hosting on Cloudflare, or if you publish a book list or add a source of books.
 
 ## Clean-room specifications
 
