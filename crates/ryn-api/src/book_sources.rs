@@ -199,8 +199,7 @@ pub enum BookQueueStop {
     /// Also if the server of the source answers with an error.
     NoNetwork,
     /// The computer or the disk of the library is away, or the window shows another computer. The
-    /// queue goes on by itself only when another computer is in reach again, not for a disk of this
-    /// computer.
+    /// queue goes on by itself only for a library of another computer.
     LibraryOutOfReach,
     /// Also almost full: a server keeps 5 % of its disk free.
     LibraryDiskFull,

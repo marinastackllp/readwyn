@@ -317,7 +317,13 @@ impl Saved {
                 self.end_if_done();
             }
             Change::TakenOut(serial) => {
+                let library = |saved: &Saved| saved.next().map(|(_, book)| book.library.clone());
+                let stopped_at = library(self);
                 self.remove(serial);
+                // The next library has no fault.
+                if self.stop_is_about_a_library() && library(self) != stopped_at {
+                    self.state = BookQueueState::Running;
+                }
                 self.end_if_done();
             }
             Change::Stopped(reason) => {
@@ -349,6 +355,22 @@ impl Saved {
                 self.push(book);
             }
             None => self.push(book),
+        }
+    }
+
+    fn stop_is_about_a_library(&self) -> bool {
+        match self.state {
+            BookQueueState::Stopped(reason) => match reason {
+                BookQueueStop::LibraryOutOfReach
+                | BookQueueStop::LibraryDiskFull
+                | BookQueueStop::NotAllowed
+                | BookQueueStop::LibraryGone => true,
+                BookQueueStop::User
+                | BookQueueStop::DiskFull
+                | BookQueueStop::DiskError
+                | BookQueueStop::NoNetwork => false,
+            },
+            _ => false,
         }
     }
 

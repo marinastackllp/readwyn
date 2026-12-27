@@ -20,6 +20,7 @@ pub struct LibraryComputer {
     pub name: String,
 }
 
+/// Of one name or ID. Some hundred characters in each script: no real name is as long.
 pub(crate) const MAX_NAME_OR_ID_BYTES: usize = 2_000;
 
 impl LibraryPlace {

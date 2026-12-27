@@ -999,6 +999,34 @@ fn a_book_after_a_cancel_is_not_the_one_that_goes_to_its_library() {
 }
 
 #[test]
+fn a_stop_about_a_library_ends_with_its_last_book() {
+    let faults = [
+        (LibraryFault::OutOfReach, BookQueueStop::LibraryOutOfReach),
+        (
+            LibraryFault::LibraryDiskFull,
+            BookQueueStop::LibraryDiskFull,
+        ),
+    ];
+    for (fault, reason) in faults {
+        let server = server(&[1, 2, 3]);
+        server.fail(&path_of(1), ServerFault::Hold(0));
+        let app = App::new(&server);
+        let other = LibraryId("other".to_owned());
+        app.shelves.fail(&home(), fault);
+        app.download(&[1, 2]);
+        app.download_to(&other, &[3]);
+        server.mend();
+        app.wait_stop(reason);
+        app.control(BookQueueControl::Dismiss(key(1)));
+        assert_eq!(app.queue().state, BookQueueState::Stopped(reason));
+        app.control(BookQueueControl::Dismiss(key(2)));
+        app.wait_end();
+        app.has_books(&home(), &[]);
+        app.has_books(&other, &[3]);
+    }
+}
+
+#[test]
 fn the_queue_goes_on_when_its_library_is_in_reach_again() {
     let server = server(&[1, 2]);
     let app = App::new(&server);
