@@ -107,6 +107,30 @@ pub enum End {
     Stopped,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    pub cause: Cause,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cause {
+    Disk(Option<Fault>),
+    /// The server does not answer, answers with an error, or the connection was lost.
+    Network,
+    Gone,
+    OtherFile,
+}
+
+impl Cause {
+    fn with(self, message: impl Into<String>) -> Failure {
+        Failure {
+            cause: self,
+            message: message.into(),
+        }
+    }
+}
+
 pub struct Words {
     pub gone: fn() -> &'static str,
     pub what: &'static str,
@@ -127,6 +151,18 @@ pub fn disk(path: &Path, error: &io::Error, words: impl FnOnce() -> String) -> S
 
 pub fn not_written(path: &Path) -> impl Fn(io::Error) -> String + '_ {
     move |e| disk(path, &e, || text!("core-download-not-written").to_owned())
+}
+
+fn disk_failure(path: &Path, error: &io::Error, words: impl FnOnce() -> String) -> Failure {
+    Cause::Disk(Fault::of_io(path, error)).with(disk(path, error, words))
+}
+
+fn not_stored(path: &Path) -> impl Fn(io::Error) -> Failure + '_ {
+    move |e| Cause::Disk(Fault::of_io(path, &e)).with(not_written(path)(e))
+}
+
+fn not_read(path: &Path, error: &io::Error) -> Failure {
+    disk_failure(path, error, || text!("core-download-not-read").to_owned())
 }
 
 pub const LOCK: &str = "download.lock";
@@ -195,10 +231,12 @@ pub(crate) fn hold_for_removal_within(
     }
 }
 
-fn not_whole(path: &Path) -> String {
+/// A lost connection is an error of the read. A body that ends too early without an error is a
+/// shorter file.
+fn not_whole(path: &Path) -> Failure {
     match fs::metadata(path) {
-        Err(e) => disk(path, &e, || text!("core-download-not-read").to_owned()),
-        Ok(_) => stopped(text!("core-download-lost")),
+        Err(e) => not_read(path, &e),
+        Ok(_) => Cause::OtherFile.with(stopped(text!("core-download-lost"))),
     }
 }
 
@@ -321,6 +359,17 @@ pub fn transfer(
     job: &Job,
     words_of: &Words,
 ) -> Result<End, String> {
+    transfer_or_cause(http, files, folder, job, words_of).map_err(|failure| failure.message)
+}
+
+/// The caller holds the lock of the download.
+pub fn transfer_or_cause(
+    http: &dyn ryn_http::HttpClient,
+    files: &[Wanted],
+    folder: &Path,
+    job: &Job,
+    words_of: &Words,
+) -> Result<End, Failure> {
     let total: u64 = files.iter().map(|f| f.size).sum();
     let started = Instant::now();
     let mut done: u64 = 0;
@@ -356,9 +405,7 @@ pub fn transfer(
                 }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => return Ok(End::Stopped),
                 Err(e) => {
-                    return Err(disk(&path, &e, || {
-                        text!("core-download-not-read").to_owned()
-                    }));
+                    return Err(not_read(&path, &e));
                 }
             }
         }
@@ -366,7 +413,10 @@ pub fn transfer(
             let levels = parent
                 .strip_prefix(folder)
                 .map_or(0, |inner| inner.components().count());
-            crate::config::make_folders(parent, levels).map_err(|e| e.message)?;
+            ryn_api::fs_temp::make_folders(parent, levels).map_err(|e| {
+                Cause::Disk(Fault::of_io(parent, &e))
+                    .with(crate::config::io_error(parent, e).message)
+            })?;
         }
         let part = part_of(&path);
         let mut kept = file_len(&part);
@@ -384,16 +434,16 @@ pub fn transfer(
                     // Not UI text: a header of HTTP.
                     request = request.header("Range", &format!("bytes={kept}-"));
                 }
-                let download = http
-                    .download(&request)
-                    .map_err(|_| stopped(text!("core-download-unreachable")))?;
+                let download = http.download(&request).map_err(|_| {
+                    Cause::Network.with(stopped(text!("core-download-unreachable")))
+                })?;
                 if job.stop.load(Ordering::SeqCst) {
                     return Ok(End::Stopped);
                 }
                 if download.status == 429 {
                     tries += 1;
                     if tries >= BUSY_TRIES {
-                        return Err(stopped(text!("core-download-busy")));
+                        return Err(Cause::Network.with(stopped(text!("core-download-busy"))));
                     }
                     if !pause(busy_wait(), &job.stop) {
                         return Ok(End::Stopped);
@@ -416,13 +466,15 @@ pub fn transfer(
                     kept = 0;
                     File::create(&part)
                 }
-                404 | 410 => return Err((words_of.gone)().to_owned()),
+                404 | 410 => return Err(Cause::Gone.with((words_of.gone)())),
                 status => {
                     log::warn!("a download: the server answered {status}");
-                    return Err(stopped(text!("core-download-server-answered")));
+                    return Err(
+                        Cause::Network.with(stopped(text!("core-download-server-answered")))
+                    );
                 }
             }
-            .map_err(not_written(&part))?;
+            .map_err(not_stored(&part))?;
             let limit = file.size;
             let mut first = kept == 0;
             let mut body = download.body;
@@ -431,7 +483,7 @@ pub fn transfer(
             loop {
                 let read = body.read(&mut buffer);
                 if job.stop.load(Ordering::SeqCst) {
-                    pending.flush(&mut out).map_err(not_written(&part))?;
+                    pending.flush(&mut out).map_err(not_stored(&part))?;
                     return Ok(End::Stopped);
                 }
                 let n = match read {
@@ -439,32 +491,32 @@ pub fn transfer(
                     Ok(n) => n,
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                     Err(_) => {
-                        pending.flush(&mut out).map_err(not_written(&part))?;
-                        return Err(stopped(text!("core-download-lost")));
+                        pending.flush(&mut out).map_err(not_stored(&part))?;
+                        return Err(Cause::Network.with(stopped(text!("core-download-lost"))));
                     }
                 };
                 if std::mem::take(&mut first) && ryn_http::is_web_page(&buffer[..n]) {
                     drop(out);
                     let _ = fs::remove_file(&part);
-                    return Err(Fault::NetworkPortal.message());
+                    return Err(Cause::Network.with(Fault::NetworkPortal.message()));
                 }
                 kept += n as u64;
                 if kept > limit {
                     drop(out);
                     let _ = fs::remove_file(&part);
-                    return Err(stopped(text!(
+                    return Err(Cause::OtherFile.with(stopped(text!(
                         "core-download-too-large",
                         what = words_of.what
-                    )));
+                    ))));
                 }
                 pending
                     .add(&buffer[..n], &mut out)
-                    .map_err(not_written(&part))?;
+                    .map_err(not_stored(&part))?;
                 done += n as u64;
                 show(done);
             }
-            pending.flush(&mut out).map_err(not_written(&part))?;
-            out.sync_all().map_err(not_written(&part))?;
+            pending.flush(&mut out).map_err(not_stored(&part))?;
+            out.sync_all().map_err(not_stored(&part))?;
         }
         if file_len(&part) != file.size {
             return Err(not_whole(&part));
@@ -474,13 +526,11 @@ pub fn transfer(
             Ok(hash) if hash == file.sha256 => {}
             Ok(_) => {
                 let _ = fs::remove_file(&part);
-                return Err(text!("core-download-not-expected").to_owned());
+                return Err(Cause::OtherFile.with(text!("core-download-not-expected")));
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => return Ok(End::Stopped),
             Err(e) => {
-                return Err(disk(&part, &e, || {
-                    text!("core-download-not-read").to_owned()
-                }));
+                return Err(not_read(&part, &e));
             }
         }
         ryn_api::fs_retry::rename(&part, &path)
@@ -488,7 +538,7 @@ pub fn transfer(
                 Some(parent) => ryn_api::fs_temp::sync_folder_checked(parent),
                 None => Ok(()),
             })
-            .map_err(|e| disk(&path, &e, || text!("core-download-not-kept").to_owned()))?;
+            .map_err(|e| disk_failure(&path, &e, || text!("core-download-not-kept").to_owned()))?;
         show(done);
     }
     Ok(End::Done)

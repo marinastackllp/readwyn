@@ -210,7 +210,8 @@ impl Server {
             return Err(ApiError::new(
                 ErrorKind::Io,
                 text!("server-almost-out-of-space", name = self.name.as_str()),
-            ));
+            )
+            .marked(ryn_api::ErrorMark::AlmostOutOfSpace));
         }
         *in_flight = in_flight.saturating_add(len);
         Ok(UploadSpace {

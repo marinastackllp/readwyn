@@ -6,6 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+ryn-http.workspace = true
 ryn-knobs.workspace = true
 ryn-parse.workspace = true
 aes.workspace = true

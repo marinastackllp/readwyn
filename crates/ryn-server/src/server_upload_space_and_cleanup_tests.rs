@@ -128,6 +128,7 @@ fn sec_an_upload_that_leaves_less_than_5_percent_free_is_refused() {
     match answer {
         Reply::Err(error) => {
             assert_eq!(error.message, "Mac A is almost out of space.");
+            assert_eq!(error.mark, Some(ryn_api::ErrorMark::AlmostOutOfSpace));
         }
         other => panic!("an upload into the reserve was stored: {other:?}"),
     }

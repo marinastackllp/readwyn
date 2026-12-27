@@ -209,7 +209,15 @@ pub fn check_entry(entry: BookEntry) -> Result<BookEntry, EntryFault> {
     })
 }
 
-fn is_id(id: &str) -> bool {
+pub(crate) fn is_title(text: &str) -> bool {
+    value("title", text, MAX_TITLE_BYTES).as_deref() == Ok(text)
+}
+
+pub(crate) fn is_epub(epub: &SourceFile) -> bool {
+    file("epub", epub.clone(), MAX_EPUB_BYTES).is_ok()
+}
+
+pub(crate) fn is_id(id: &str) -> bool {
     let in_id = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
     (1..=MAX_ID_BYTES).contains(&id.len()) && id.bytes().all(in_id)
 }

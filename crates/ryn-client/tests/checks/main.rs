@@ -1,3 +1,4 @@
+mod book_downloads_into_libraries;
 mod client_connect_gives_no_relayable_login;
 mod client_pairing_keeps_the_key_of_another_server;
 mod conn_bad_answer_names_the_server;

@@ -891,7 +891,8 @@ BookSourceCalls {
             source: &str,
             cover: &SourceFile,
         ) -> ApiResult<Option<BookSourceCover>> = Ok(None);
-        /// A book that the queue already holds for this library stays once.
+        /// Continues also a stopped queue. A book that the queue already holds for this library
+        /// stays there once, and a failed one gets a new try.
         fn start_book_downloads(
             &self,
             source: &str,

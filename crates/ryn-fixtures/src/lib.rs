@@ -1,5 +1,6 @@
 //! Synthetic test fixtures.
 
+pub mod book_server;
 pub mod books;
 pub mod calibre;
 pub mod claims;

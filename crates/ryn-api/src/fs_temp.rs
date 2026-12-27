@@ -263,6 +263,32 @@ fn create_temporary(temp: &Path, permissions: Option<&fs::Permissions>) -> io::R
     Ok(file)
 }
 
+/// A write that was cut off (a full disk, a power loss) can leave a last line without its `\n`.
+pub fn append_lines(file: &Path, mut lines: Vec<u8>) -> io::Result<()> {
+    // Not `append`: on Windows, `set_len` fails on a file opened to append.
+    let mut f = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(file)?;
+    let start = f.seek(io::SeekFrom::End(0))?;
+    if start > 0 {
+        let mut last = [0u8; 1];
+        f.seek(io::SeekFrom::End(-1))?;
+        f.read_exact(&mut last)?;
+        if last[0] != b'\n' {
+            lines.insert(0, b'\n');
+        }
+        f.seek(io::SeekFrom::End(0))?;
+    }
+    let written = f.write_all(&lines).and_then(|()| f.sync_data());
+    if written.is_err() {
+        let _ = f.set_len(start).and_then(|()| f.sync_data());
+    }
+    written
+}
+
 /// The sync of the folder keeps a power loss from bringing the file back. A step that records the
 /// removal (a log event) calls this first.
 pub fn remove(path: &Path) -> io::Result<()> {

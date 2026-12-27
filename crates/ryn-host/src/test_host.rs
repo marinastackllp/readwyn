@@ -22,6 +22,7 @@ pub struct TestHost {
     pub released: std::sync::atomic::AtomicBool,
     libraries: Mutex<BTreeMap<LibraryId, (LibraryInfo, Arc<LibrarySlot>)>>,
     store_hook: Mutex<Option<(usize, StoreHook)>>,
+    other_http: Mutex<Option<Arc<dyn ryn_http::HttpClient>>>,
     _home: tempfile::TempDir,
 }
 
@@ -42,8 +43,14 @@ impl TestHost {
             released: std::sync::atomic::AtomicBool::new(false),
             libraries: Mutex::new(BTreeMap::new()),
             store_hook: Mutex::new(None),
+            other_http: Mutex::new(None),
             _home: home,
         }
+    }
+
+    /// In place of `http`, for example a client of a server on this computer.
+    pub fn use_http(&self, http: Arc<dyn ryn_http::HttpClient>) {
+        *self.other_http.lock() = Some(http);
     }
 
     pub fn after_store_calls(&self, skip: usize, hook: impl FnOnce(&TestHost) + Send + 'static) {
@@ -96,7 +103,8 @@ impl Host for TestHost {
     }
 
     fn http(&self) -> Arc<dyn ryn_http::HttpClient> {
-        self.http.clone()
+        let other = self.other_http.lock().clone();
+        other.unwrap_or_else(|| self.http.clone())
     }
 
     fn owner(&self) -> &str {

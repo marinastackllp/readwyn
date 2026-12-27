@@ -5,7 +5,6 @@ use ryn_text::text;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -170,33 +169,6 @@ fn subfolders(dir: &Path) -> Vec<PathBuf> {
         .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
         .map(|entry| entry.path())
         .collect()
-}
-
-/// A write that was cut off (a full disk, a power loss) can leave a last line without its `\n`.
-fn append_lines(file: &Path, mut lines: Vec<u8>) -> std::io::Result<()> {
-    use std::io::{Read, Seek, SeekFrom};
-    // Not `append`: on Windows, `set_len` fails on a file opened to append.
-    let mut f = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(file)?;
-    let start = f.seek(SeekFrom::End(0))?;
-    if start > 0 {
-        let mut last = [0u8; 1];
-        f.seek(SeekFrom::End(-1))?;
-        f.read_exact(&mut last)?;
-        if last[0] != b'\n' {
-            lines.insert(0, b'\n');
-        }
-        f.seek(SeekFrom::End(0))?;
-    }
-    let written = f.write_all(&lines).and_then(|()| f.sync_data());
-    if written.is_err() {
-        let _ = f.set_len(start).and_then(|()| f.sync_data());
-    }
-    written
 }
 
 fn first_unsent(lines: &[String], sent_file: &Path) -> usize {
@@ -987,7 +959,7 @@ impl Offline {
             line.push(b'\n');
         }
         let new = !file.exists();
-        if let Err(error) = append_lines(&file, line) {
+        if let Err(error) = ryn_api::fs_temp::append_lines(&file, line) {
             if new {
                 let _ = ryn_api::fs_retry::remove_file(&file);
             }
@@ -1887,8 +1859,11 @@ impl Offline {
                         }
                         (Err(_), _) => {
                             let _guard = self.hold_queue(&file);
-                            append_lines(&refused_file, format!("{line}\n").into_bytes())
-                                .map_err(|e| io(&refused_file, e))?;
+                            ryn_api::fs_temp::append_lines(
+                                &refused_file,
+                                format!("{line}\n").into_bytes(),
+                            )
+                            .map_err(|e| io(&refused_file, e))?;
                         }
                         (Ok((Some(server_id), _)), Queued::Highlight { local_id, .. }) => {
                             // Before the change leaves the queue: if the app stops first, the next

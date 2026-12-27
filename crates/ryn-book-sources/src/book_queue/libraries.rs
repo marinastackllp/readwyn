@@ -1,0 +1,61 @@
+use std::path::Path;
+
+use ryn_api::{ApiResult, LibraryId};
+use ryn_parse::clean::clean_value;
+use ryn_parse::cut::{CUT_MARK, cut_text};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryPlace {
+    pub id: LibraryId,
+    pub name: String,
+    /// `None`: this computer.
+    pub computer: Option<LibraryComputer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryComputer {
+    /// The ID of its Readwyn server.
+    pub id: String,
+    pub name: String,
+}
+
+/// Of one name or ID. Some hundred characters in each script: no real name is as long.
+pub(crate) const MAX_NAME_OR_ID_BYTES: usize = 2_000;
+
+impl LibraryPlace {
+    /// A library and a computer can have any name, and the file of the queue takes only clean ones.
+    pub(crate) fn with_clean_names(mut self) -> LibraryPlace {
+        let clean = |name: &str, id: &str| {
+            let name = cut_text(name, MAX_NAME_OR_ID_BYTES - CUT_MARK.len_utf8());
+            clean_value(&name).unwrap_or_else(|| id.to_owned())
+        };
+        self.name = clean(&self.name, &self.id.0);
+        if let Some(computer) = &mut self.computer {
+            computer.name = clean(&computer.name, &computer.id);
+        }
+        self
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LibraryFault {
+    OutOfReach,
+    DiskFull,
+    LibraryDiskFull,
+    NotAllowed,
+    Gone,
+    Refused,
+}
+
+pub trait QueueLibraries: Send + Sync {
+    fn place(&self, library: &LibraryId) -> ApiResult<LibraryPlace>;
+
+    /// Reads only memory: the queue calls it under its lock. The other calls can wait for the
+    /// network.
+    fn in_reach(&self, at: &LibraryPlace) -> bool;
+
+    /// The queue can call it again after an add whose end it does not know: a library that has the
+    /// file already is no fault.
+    fn add_new_book(&self, at: &LibraryPlace, file: &Path) -> Result<(), LibraryFault>;
+}

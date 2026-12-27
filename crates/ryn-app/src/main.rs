@@ -88,7 +88,11 @@ fn main() {
     if let Err(error) = client.restart_server_of_another_build() {
         eprintln!("readwyn: {error}");
     }
-    ryn_ui::run(Arc::new(client), start_failure::fail);
+    let client = Arc::new(client);
+    if let Err(error) = client.start_book_downloads_of_last_run() {
+        log::warn!("the book downloads do not go on: {error}");
+    }
+    ryn_ui::run(client, start_failure::fail);
     #[cfg(target_os = "linux")]
     end_without_exit_handlers();
 }
