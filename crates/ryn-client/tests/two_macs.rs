@@ -6312,6 +6312,7 @@ fn turn_to(mac: &Mac, library: &LibraryId, book: BookId, offset: u32) {
     mac.client.close_reader(library, book).unwrap();
 }
 
+#[cfg(unix)]
 fn opens_at(mac: &Mac, library: &LibraryId, book: BookId) -> Option<u32> {
     let reader = mac.client.open_reader(library, book).unwrap();
     mac.client.close_reader(library, book).unwrap();

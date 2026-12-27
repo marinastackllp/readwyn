@@ -635,6 +635,7 @@ fn read_copy(offline: &Offline, detail: &BookDetail) {
     offline.remember_server_position(&library(), BookId(1), Some(&place(1)));
 }
 
+#[cfg(target_os = "linux")]
 fn place(offset: u32) -> ReadingPosition {
     ReadingPosition {
         chapter: "one".into(),
