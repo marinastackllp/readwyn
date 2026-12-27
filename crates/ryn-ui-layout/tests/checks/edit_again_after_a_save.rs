@@ -39,7 +39,7 @@ pub struct TheLibrary {
     pub books: Mutex<Vec<BookDetail>>,
     load: Mutex<Load>,
     save: Mutex<Save>,
-    lookups: Mutex<u32>,
+    pub lookups: Mutex<u32>,
     pub book_loads: Mutex<u32>,
     /// The next load read the book already when it runs this.
     pub during_load: DuringCall,
@@ -197,6 +197,20 @@ impl PartialBackend for TheLibrary {
             books_changed: count,
             records: count,
         })
+    }
+    fn set_review(&self, _: &LibraryId, book: BookId, review: Option<String>) -> ApiResult<()> {
+        self.write(book, |detail| detail.review = review);
+        Ok(())
+    }
+    fn fetch_taller_cover(&self, _: &LibraryId, _: BookId) -> ApiResult<Option<CoverImage>> {
+        Ok(Some(CoverImage {
+            bytes: vec![1],
+            extension: "jpg".into(),
+            width: 800,
+            height: 1200,
+            origin: CoverOrigin::Fetched("google".into()),
+            replaces: None,
+        }))
     }
     fn lookup_metadata(
         &self,
@@ -487,6 +501,8 @@ fn a_sheet_that_opens_while_a_save_runs_waits_for_the_end_of_the_save() {
         view.update_in(vcx, |v, window, cx| {
             v.save_edit(window, cx);
             v.close_edit(window, cx);
+        });
+        view.update_in(vcx, |v, window, cx| {
             v.open_edit(window, cx);
             assert!(!v.edit_open(), "the save still runs");
         });

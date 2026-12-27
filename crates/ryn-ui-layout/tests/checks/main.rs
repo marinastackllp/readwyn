@@ -24,6 +24,7 @@ mod edit;
 mod edit_after_a_write;
 mod edit_again_after_a_save;
 mod edit_key_in_a_sheet;
+mod edit_late_open;
 mod edit_late_replies;
 mod edit_menu;
 mod edit_paste_cover;

@@ -2,6 +2,7 @@ use ryn_view::edit::EditTarget;
 
 use super::*;
 use crate::book::held::Held;
+use crate::window::late::AskedAt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EditStart {
@@ -10,20 +11,20 @@ pub(crate) enum EditStart {
     Metadata,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) struct EditWait {
     book: BookId,
-    screen: Screen,
+    at: AskedAt,
     start: EditStart,
     with_page: bool,
     asked: u64,
 }
 
 impl EditWait {
-    pub(crate) fn with_page(book: BookId, asked: u64) -> Self {
+    pub(crate) fn with_page(book: BookId, asked: u64, at: AskedAt) -> Self {
         EditWait {
             book,
-            screen: Screen::Library,
+            at,
             start: EditStart::Fields,
             with_page: true,
             asked,
@@ -71,7 +72,7 @@ impl LibraryWindow {
         if self.state.shows_old_details(book, asked) {
             self.book.edit_waiting = Some(EditWait {
                 book,
-                screen: self.state.screen,
+                at: self.asked_at(window, cx),
                 start,
                 with_page: false,
                 asked,
@@ -103,11 +104,11 @@ impl LibraryWindow {
     }
 
     pub(crate) fn open_waiting_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(wait) = self.book.edit_waiting else {
+        let Some(wait) = self.book.edit_waiting.clone() else {
             return;
         };
         let book = wait.book;
-        if self.state.screen != wait.screen || self.state.book.selected != Some(book) {
+        if !self.is_still_at(&wait.at, window, cx) {
             self.book.edit_waiting = None;
             return;
         }

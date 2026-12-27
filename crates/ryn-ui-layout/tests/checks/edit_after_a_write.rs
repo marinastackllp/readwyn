@@ -1,5 +1,3 @@
-//! The sheet "Edit details" after another part of the app wrote the details of the book.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +17,7 @@ use ryn_view::edit::writes::{Writing, Written};
 use ryn_view::health::{EditFrom, HealthSheet, MergeSheet};
 use ryn_view::state::Screen;
 
-type Act = fn(&mut LibraryWindow, &mut Window, &mut Context<LibraryWindow>);
+pub type Act = fn(&mut LibraryWindow, &mut Window, &mut Context<LibraryWindow>);
 
 fn fix_the_author(v: &mut LibraryWindow, _: &mut Window, cx: &mut Context<LibraryWindow>) {
     v.open_fix(FixRequest::Case { book: None }, cx);
@@ -226,14 +224,18 @@ fn a_write_through_the_backend_of_the_app_makes_the_details_old() {
     assert!(is_old);
 }
 
-fn begin_write(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, book: u64) -> Writing {
+pub fn begin_write(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    book: u64,
+) -> Writing {
     view.read_with(vcx, |v, _| {
         let writes = &v.state.book.detail_writes;
         writes.begin(Written::Books(vec![BookId(book)]))
     })
 }
 
-const OPENS: [(&str, Screen, Act); 2] = [
+pub const OPENS: [(&str, Screen, Act); 2] = [
     ("the page", Screen::Book, |v, window, cx| {
         v.open_edit(window, cx)
     }),

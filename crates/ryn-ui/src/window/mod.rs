@@ -30,6 +30,7 @@ pub(crate) use crate::ui::{self, Kind, Size, TextStyled, c};
 
 pub(crate) mod cover_stack;
 mod desk;
+pub(crate) mod late;
 pub(crate) mod prelude;
 pub(crate) mod quit;
 pub(crate) mod sidebar;
@@ -188,6 +189,7 @@ impl LibraryWindow {
                 },
             ),
             Self::drop_escape(window, cx),
+            Self::count_keys(cx),
             Self::omnibus_focus_lost(window, cx),
             cx.subscribe(
                 &inputs.search,
@@ -889,7 +891,6 @@ impl LibraryWindow {
         top: TopLayers,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.open_waiting_edit(window, cx);
         self.set_focus_home(window, cx);
         let rail = f32::from(window.viewport_size().width) < RAIL_BELOW;
         if !rail {
@@ -912,6 +913,12 @@ impl LibraryWindow {
             .collect();
         crate::menus::show_libraries(names, cx);
         let sheets = self.render_sheets(t, window, cx);
+        // An alert of this frame takes the focus in it, and a change in a frame asks for no new frame.
+        if self.book.edit_waiting.is_some() {
+            cx.defer_in(window, |this, window, cx| {
+                this.open_waiting_edit(window, cx)
+            });
+        }
         let backdrop = self.menu_backdrop(cx);
         let library_menu = self.render_library_menu(t, cx);
         self.focus_eject_offer(sheets.any_open(), window, cx);
@@ -969,6 +976,7 @@ impl LibraryWindow {
             .children(toast)
             .child(self.render_screen_status())
             .child(top.drop_listeners)
+            .child(self.count_presses(cx))
             .children(edges)
             .into_any_element()
     }

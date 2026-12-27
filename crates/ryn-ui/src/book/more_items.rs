@@ -75,10 +75,8 @@ impl LibraryWindow {
                 MoreAction::AvailableOffline => {
                     m.child(self.available_offline_item(t, detail, close, cx))
                 }
-                MoreAction::EditDetails => m.child(self.edit_details_item(t, close, in_place, cx)),
-                MoreAction::FetchMetadata => {
-                    m.child(self.fetch_metadata_item(t, close, in_place, cx))
-                }
+                MoreAction::EditDetails => m.child(self.edit_details_item(t, in_place, cx)),
+                MoreAction::FetchMetadata => m.child(self.fetch_metadata_item(t, in_place, cx)),
                 MoreAction::CountWords => m.child(self.count_words_item(t, close, cx)),
                 MoreAction::Split => m.child(self.split_item(t, close, in_place, cx)),
                 MoreAction::CreateAudiobook => {
@@ -295,7 +293,6 @@ impl LibraryWindow {
     fn edit_details_item(
         &self,
         t: &Theme,
-        close: MoreClose,
         in_place: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -308,7 +305,6 @@ impl LibraryWindow {
         .build(t)
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
             if in_place && let Some(detail) = this.state.book.detail.clone() {
-                close.run(this);
                 this.open_edit_of_page(&detail, EditStart::Fields, window, cx);
             } else {
                 this.open_edit(window, cx)
@@ -319,7 +315,6 @@ impl LibraryWindow {
     fn fetch_metadata_item(
         &self,
         t: &Theme,
-        close: MoreClose,
         in_place: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -328,7 +323,6 @@ impl LibraryWindow {
             .build(t)
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 if in_place && let Some(detail) = this.state.book.detail.clone() {
-                    close.run(this);
                     this.open_edit_of_page(&detail, EditStart::Metadata, window, cx);
                 } else {
                     this.fetch_into_edit(window, cx)

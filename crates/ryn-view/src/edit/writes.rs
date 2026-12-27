@@ -164,7 +164,6 @@ impl ViewState {
         began
     }
 
-    /// Call it when the page took the details of a load.
     pub fn page_took_details(&mut self, asked: &DetailRequest, only_a_copy: bool) {
         self.book.detail_loaded = self.time_of_details(&asked.target, asked.began, only_a_copy);
     }

@@ -7,6 +7,7 @@ use ryn_view::health::{
     MergeSheet, SaveFieldsRequest, TallerCover,
 };
 
+use crate::window::late::AskedAt;
 use ryn_view::book::BookTarget;
 use ryn_view::health::actions;
 
@@ -386,18 +387,25 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let at = self.asked_at(window, cx);
         match from {
-            view::EditFrom::Plain => self.open_edit_for(book, window, cx, |_, _, _| {}),
+            view::EditFrom::Plain => self.open_edit_for(book, at, window, cx, |_, _, _| {}),
             view::EditFrom::FetchMetadata => {
-                self.open_edit_for(book, window, cx, |view, window, cx| {
+                self.open_edit_for(book, at, window, cx, |view, window, cx| {
                     view.fetch_into_edit(window, cx)
                 })
             }
-            view::EditFrom::FetchCover => self.fetch_taller_cover(book, window, cx),
+            view::EditFrom::FetchCover => self.fetch_taller_cover(book, at, window, cx),
         }
     }
 
-    fn fetch_taller_cover(&mut self, book: BookId, window: &mut Window, cx: &mut Context<Self>) {
+    fn fetch_taller_cover(
+        &mut self,
+        book: BookId,
+        at: AskedAt,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(library) = self.library() else {
             return;
         };
@@ -413,7 +421,7 @@ impl LibraryWindow {
             },
             move |view, image, window, cx| match view.state.apply_taller_cover(&library, image) {
                 TallerCover::Edit { image, from } => {
-                    view.open_edit_for(book, window, cx, move |view, _, cx| {
+                    view.open_edit_for(book, at, window, cx, move |view, _, cx| {
                         view.set_cover(Some(image), from, cx)
                     });
                 }
@@ -426,6 +434,7 @@ impl LibraryWindow {
     fn open_edit_for(
         &mut self,
         book: BookId,
+        at: AskedAt,
         window: &mut Window,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -434,13 +443,13 @@ impl LibraryWindow {
             return;
         };
         let asked = self.state.book.detail_writes.ask();
-        self.load_edit_for(BookTarget { library, book }, asked, window, cx, then);
+        self.load_edit_for(BookTarget { library, book }, (asked, at), window, cx, then);
     }
 
     fn load_edit_for(
         &mut self,
         of: BookTarget,
-        asked: u64,
+        (asked, at): (u64, AskedAt),
         window: &mut Window,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -450,7 +459,7 @@ impl LibraryWindow {
             cx.spawn_in(window, async move |this, cx| {
                 writes.ended(of.book).await;
                 let _ = this.update_in(cx, |view, window, cx| {
-                    view.load_edit_for(of, asked, window, cx, then)
+                    view.load_edit_for(of, (asked, at), window, cx, then)
                 });
             })
             .detach();
@@ -468,7 +477,9 @@ impl LibraryWindow {
                 Ok((detail, ryn_view::edit::writes::why_only_a_copy(backend)))
             },
             move |view, (detail, only_a_copy), window, cx| {
-                if !view.state.apply_edit_for(&of.library, view.edit_open()) {
+                if !view.is_still_at(&at, window, cx)
+                    || !view.state.apply_edit_for(&of.library, view.edit_open())
+                {
                     return;
                 }
                 let loaded = view
@@ -477,7 +488,7 @@ impl LibraryWindow {
                 if writes.is_old(of.book, loaded, asked) {
                     match only_a_copy {
                         Some(why) => view.error(why, cx),
-                        None => view.load_edit_for(of, asked, window, cx, then),
+                        None => view.load_edit_for(of, (asked, at), window, cx, then),
                     }
                     return;
                 }
