@@ -66,6 +66,7 @@ impl LibraryWindow {
             return;
         }
         match self.state.screen {
+            Screen::BookSources => self.source_menu_of_cursor(window, cx),
             Screen::Library if on_books => {
                 let Some(book) = self.desk.cursor_shown else {
                     return;
@@ -167,6 +168,7 @@ impl LibraryWindow {
             Screen::Book if self.reader.is_none() => {
                 self.open_reader_as(false, cx);
             }
+            Screen::BookSources => self.open_source_cursor(cx),
             _ => {}
         }
     }

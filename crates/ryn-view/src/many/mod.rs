@@ -1,3 +1,4 @@
+use std::borrow::Borrow;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -18,16 +19,26 @@ pub use state::{
     ManyDraft, SaveManyRequest, SelectionShelf, SelectionTarget, ShelfCheck, StatusChoice,
 };
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Selection {
-    books: BTreeSet<BookId>,
-    anchor: Option<BookId>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Selection<T: Ord = BookId> {
+    books: BTreeSet<T>,
+    anchor: Option<T>,
     merge_hint: bool,
 }
 
-impl Selection {
-    pub fn start_merge(&mut self, book: BookId) {
-        self.books = BTreeSet::from([book]);
+impl<T: Ord> Default for Selection<T> {
+    fn default() -> Self {
+        Selection {
+            books: BTreeSet::new(),
+            anchor: None,
+            merge_hint: false,
+        }
+    }
+}
+
+impl<T: Ord + Clone> Selection<T> {
+    pub fn start_merge(&mut self, book: T) {
+        self.books = BTreeSet::from([book.clone()]);
         self.anchor = Some(book);
         self.merge_hint = true;
     }
@@ -50,36 +61,37 @@ impl Selection {
         self.books.is_empty()
     }
 
-    pub fn contains(&self, book: BookId) -> bool {
-        self.books.contains(&book)
+    pub fn contains(&self, book: impl Borrow<T>) -> bool {
+        self.books.contains(book.borrow())
     }
 
-    pub fn toggle(&mut self, book: BookId) {
+    pub fn toggle(&mut self, book: T) {
         if !self.books.remove(&book) {
-            self.books.insert(book);
+            self.books.insert(book.clone());
         }
         self.anchor = Some(book);
         self.end_hint_at_two();
     }
 
-    pub fn extend_to(&mut self, book: BookId, rows: &[Vec<BookId>]) {
-        let at = |id: BookId| rows.iter().position(|row| row.contains(&id));
-        match (self.anchor.and_then(at), at(book)) {
+    pub fn extend_to(&mut self, book: T, rows: &[Vec<T>]) {
+        let at = |id: &T| rows.iter().position(|row| row.contains(id));
+        match (self.anchor.as_ref().and_then(at), at(&book)) {
             (Some(from), Some(to)) => {
                 let (a, b) = if from <= to { (from, to) } else { (to, from) };
-                self.books.extend(rows[a..=b].iter().flatten());
+                self.books.extend(rows[a..=b].iter().flatten().cloned());
             }
             (_, to) => {
-                self.books.insert(book);
-                self.books.extend(to.iter().flat_map(|&to| &rows[to]));
+                self.books.insert(book.clone());
+                self.books
+                    .extend(to.iter().flat_map(|&to| &rows[to]).cloned());
                 self.anchor = Some(book);
             }
         }
         self.end_hint_at_two();
     }
 
-    pub fn select_all(&mut self, order: &[BookId]) {
-        self.books.extend(order.iter().copied());
+    pub fn select_all(&mut self, order: &[T]) {
+        self.books.extend(order.iter().cloned());
         self.end_hint_at_two();
     }
 
@@ -89,18 +101,22 @@ impl Selection {
         self.merge_hint = false;
     }
 
-    pub fn retain(&mut self, keep: impl Fn(BookId) -> bool) {
-        self.books.retain(|b| keep(*b));
-        if self.anchor.is_some_and(|a| !self.books.contains(&a)) {
+    pub fn retain(&mut self, keep: impl Fn(&T) -> bool) {
+        self.books.retain(|b| keep(b));
+        if self
+            .anchor
+            .as_ref()
+            .is_some_and(|a| !self.books.contains(a))
+        {
             self.anchor = None;
         }
     }
 
-    pub fn in_order(&self, order: &[BookId]) -> Vec<BookId> {
+    pub fn in_order(&self, order: &[T]) -> Vec<T> {
         order
             .iter()
-            .copied()
             .filter(|b| self.books.contains(b))
+            .cloned()
             .collect()
     }
 }

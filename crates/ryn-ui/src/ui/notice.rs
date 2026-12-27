@@ -45,26 +45,29 @@ pub fn notice_strong_of(
     notice_with(t, kind, icon_name, (title, Title::Strong), text)
 }
 
-fn notice_with(
-    t: &Theme,
-    kind: NoticeKind,
-    icon_name: Icon,
-    (title, weight): (&str, Title),
-    text: &str,
-) -> Div {
+/// The box of a notice with its icon, for a text and buttons of its own.
+pub fn notice_shell(t: &Theme, kind: NoticeKind, icon_name: Icon) -> Div {
     let colors = &t.colors;
     let (fill, glyph) = match kind {
         NoticeKind::Plain => (colors.well, colors.icon),
         NoticeKind::Info => (colors.accent_wash, colors.accent_ink),
         NoticeKind::Warn => (colors.warn_wash, colors.warn),
     };
-    let mut d = div()
+    // The coloured kinds have an invisible border, so that the box keeps its height.
+    let edge = if kind == NoticeKind::Plain {
+        colors.line
+    } else {
+        fill
+    };
+    div()
         .flex()
         .items_start()
         .gap(px(12.))
         .px(px(14.))
         .py(px(12.))
         .rounded(px(12.))
+        .border_1()
+        .border_color(c(edge))
         .bg(c(fill))
         .text_size(px(13.5))
         .line_height(px(20.))
@@ -74,14 +77,16 @@ fn notice_with(
                 .flex_none()
                 .mt(px(1.))
                 .child(icon(icon_name, 16., c(glyph))),
-        );
-    // The coloured kinds have an invisible border, so that the box keeps its height.
-    let edge = if kind == NoticeKind::Plain {
-        colors.line
-    } else {
-        fill
-    };
-    d = d.border_1().border_color(c(edge));
+        )
+}
+
+fn notice_with(
+    t: &Theme,
+    kind: NoticeKind,
+    icon_name: Icon,
+    (title, weight): (&str, Title),
+    text: &str,
+) -> Div {
     let mut tx = div().flex_1().min_w_0().flex().flex_col();
     if !title.is_empty() {
         tx = tx.child(
@@ -95,11 +100,11 @@ fn notice_with(
             div()
                 .text_size(px(12.5))
                 .line_height(px(17.))
-                .text_color(c(colors.ink_2))
+                .text_color(c(t.colors.ink_2))
                 .child(text.to_owned()),
         );
     }
-    d.child(tx)
+    notice_shell(t, kind, icon_name).child(tx)
 }
 
 pub const ALERT_WIDTH: f32 = 300.;

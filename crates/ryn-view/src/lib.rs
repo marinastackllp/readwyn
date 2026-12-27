@@ -4,6 +4,7 @@
 
 pub mod asks;
 pub mod book;
+pub mod book_sources;
 pub mod comic;
 pub mod covers;
 pub mod crash;

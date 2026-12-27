@@ -1162,8 +1162,9 @@ fn walk_library_screens_in(
     if windows {
         cx.update(ryn_ui::chrome::simulate_windows);
     }
-    let mut fake = two_books();
+    let mut fake = with_source(two_books(), source_entries());
     fake.series_page = series_page();
+    let source = fake.source.clone();
     let mut appearance = Appearance::default();
     appearance.accessibility.larger_text = larger;
     let (view, vcx) = open(&mut cx, fake, appearance, width, height);
@@ -1221,6 +1222,32 @@ fn walk_library_screens_in(
         v.open_series("Chronicles of Barsetshire", cx)
     });
     add("Series", check(vcx));
+    update(&view, vcx, |v, _, cx| v.open_book_source(cx));
+    settle(vcx);
+    add("Source", check(vcx));
+    press(vcx, "secondary-a");
+    add("Source selection", check(vcx));
+    press(vcx, "escape");
+    source.set_queue(book_queue(BookQueueState::Running));
+    look_at_queue(vcx);
+    add("Source queue", check(vcx));
+    source.set_queue(book_queue(BookQueueState::Stopped(
+        BookQueueStop::NotAllowed,
+    )));
+    look_at_queue(vcx);
+    add("Source stopped queue", check(vcx));
+    update(&view, vcx, |v, _, cx| v.open_source_entry("b6", cx));
+    settle(vcx);
+    add("Source book", check(vcx));
+    update(&view, vcx, |v, _, cx| {
+        v.desk.sidebar_open = true;
+        cx.notify();
+    });
+    settle(vcx);
+    add("Sidebar with a stopped queue", check(vcx));
+    vcx.dispatch_action(ryn_ui::ui::CloseMenu);
+    source.set_queue(BookQueue::default());
+    look_at_queue(vcx);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     settle(vcx);
     add("Book", check(vcx));

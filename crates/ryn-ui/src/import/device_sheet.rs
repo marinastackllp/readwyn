@@ -31,7 +31,7 @@ impl LibraryWindow {
         };
         self.desk.menu = None;
         let request = form.request();
-        self.device_import = Some(DeviceImportSheet {
+        self.imports.device = Some(DeviceImportSheet {
             form,
             focus: cx.focus_handle(),
             rows: cx.focus_handle().tab_stop(true),
@@ -43,7 +43,7 @@ impl LibraryWindow {
             cx,
             move |backend| actions::list_device_books(backend, &request),
             move |view, reply, _| {
-                if let Some(sheet) = &mut view.device_import
+                if let Some(sheet) = &mut view.imports.device
                     && sheet.form.request() == asked
                 {
                     sheet.form.apply_list(reply);
@@ -53,18 +53,18 @@ impl LibraryWindow {
     }
 
     pub fn device_import_form_mut(&mut self) -> Option<&mut DeviceImportForm> {
-        self.device_import.as_mut().map(|sheet| &mut sheet.form)
+        self.imports.device.as_mut().map(|sheet| &mut sheet.form)
     }
 
     fn close_device_import(&mut self, cx: &mut Context<Self>) {
-        if self.device_import.take().is_some() {
+        if self.imports.device.take().is_some() {
             self.focus.focus_window = true;
             cx.notify();
         }
     }
 
     fn look_at_device_books(&mut self, shown: Range<usize>, cx: &mut Context<Self>) {
-        let Some(sheet) = &mut self.device_import else {
+        let Some(sheet) = &mut self.imports.device else {
             return;
         };
         let keys = sheet.form.looks_request(shown);
@@ -81,7 +81,7 @@ impl LibraryWindow {
                 (keys, reply)
             },
             move |view, (keys, reply), cx| {
-                if let Some(sheet) = &mut view.device_import
+                if let Some(sheet) = &mut view.imports.device
                     && sheet.form.request() == asked
                 {
                     sheet.form.apply_looks(&keys, reply.and_then(|reply| reply));
@@ -96,13 +96,14 @@ impl LibraryWindow {
     /// waits for.
     fn start_device_import(&mut self, cx: &mut Context<Self>) {
         let Some(request) = self
-            .device_import
+            .imports
+            .device
             .as_ref()
             .and_then(|s| s.form.start_request())
         else {
             return;
         };
-        self.device_import = None;
+        self.imports.device = None;
         self.focus.focus_window = true;
         self.state.begin_device_import(&request.library);
         let asked = request.clone();
@@ -170,7 +171,7 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let sheet = self.device_import.as_ref()?;
+        let sheet = self.imports.device.as_ref()?;
         let form = &sheet.form;
         let title = form.title();
         let subtitle = text!("import-device-subtitle");
@@ -320,7 +321,7 @@ impl LibraryWindow {
                         .child(form.chosen_line()),
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    if let Some(sheet) = &mut this.device_import {
+                    if let Some(sheet) = &mut this.imports.device {
                         sheet.form.toggle_all();
                         cx.notify();
                     }
@@ -333,7 +334,7 @@ impl LibraryWindow {
             cx.processor(move |view, range: Range<usize>, _, cx| {
                 view.look_at_device_books(range.clone(), cx);
                 let t = theme::active(cx);
-                let Some(sheet) = &view.device_import else {
+                let Some(sheet) = &view.imports.device else {
                     return Vec::new();
                 };
                 let cursor = sheet.form.cursor();
@@ -386,7 +387,7 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(sheet) = &mut self.device_import else {
+        let Some(sheet) = &mut self.imports.device else {
             return;
         };
         if event.keystroke.modifiers.modified()
@@ -404,7 +405,7 @@ impl LibraryWindow {
     }
 
     fn press_device_book(&mut self, at: usize, cx: &mut Context<Self>) {
-        if let Some(sheet) = &mut self.device_import {
+        if let Some(sheet) = &mut self.imports.device {
             sheet.form.press(at);
             cx.notify();
         }

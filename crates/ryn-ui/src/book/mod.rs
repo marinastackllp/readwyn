@@ -5,7 +5,7 @@ pub(crate) mod default_app;
 mod details;
 pub(crate) mod held;
 pub(crate) mod highlights;
-mod loading;
+pub(crate) mod loading;
 mod more_items;
 pub(crate) mod remove_device;
 mod review;

@@ -1,6 +1,7 @@
 use gpui::img;
 use ryn_api::ReviewTeaser;
 use ryn_text::text;
+use ryn_view::book_sources::{NoticeAction, QueueCard};
 use ryn_view::state::{CardSection, SyncPlace};
 
 use super::*;
@@ -366,11 +367,68 @@ impl LibraryWindow {
                 line,
                 note,
             } => import_section(sec, t, only, percent, [&title, &line, &note]),
+            CardSection::Downloads(queue) => self.queue_section(t, sec, &queue, cx),
             CardSection::Sending { title, line } => sec
                 .child(section_title(t, Icon::Upload, &title))
                 .child(section_line(t, &line).mt(px(-4.))),
             CardSection::Waiting { line } => waiting_section(sec, t, &line),
         }
+    }
+
+    fn queue_section(&self, t: &Theme, sec: Div, queue: &QueueCard, cx: &mut Context<Self>) -> Div {
+        let (look, glyph) = crate::book_sources::notice_look(queue.kind);
+        let ink = match look {
+            ui::NoticeKind::Warn => t.colors.warn,
+            _ => t.colors.icon,
+        };
+        // The page has the bar for a screen reader.
+        let bar = queue
+            .share
+            .map(|share| ui::meter_hidden(t, share * 100., 4.));
+        let top = if bar.is_some() { -2. } else { -4. };
+        let sec = sec
+            .debug_selector(|| "queue-section".into())
+            .child(section_title_in(glyph, ink, &queue.title))
+            .children(bar)
+            .child(section_line(t, &queue.line).tnum().mt(px(top)));
+        if let Some(opens) = &queue.opens {
+            let hover = t.colors.hover;
+            let button = sec
+                .id("queue-section")
+                .a11y(
+                    gpui::A11y::labeled(gpui::Role::Button, queue.title.clone())
+                        .description(opens.clone()),
+                )
+                .cursor_pointer()
+                .hover(move |s| s.bg(c(hover)))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.notice_action(NoticeAction::Show, cx)
+                }));
+            return div().child(button);
+        }
+        let buttons = queue.buttons.iter().enumerate().map(|(n, button)| {
+            let action = button.action;
+            let mut shown = ui::button(("queue-button", n), Kind::Normal)
+                .size(Size::Small)
+                .label(button.label)
+                .full_width();
+            if let Some(spoken) = &button.spoken {
+                shown = shown.spoken(spoken.clone());
+            }
+            shown
+                .build(t)
+                .debug_selector(move || format!("queue-button {n}"))
+                .flex_grow()
+                .flex_shrink()
+                // Two short names stand side by side. A long one takes a row.
+                .w_auto()
+                .flex_basis(gpui::auto())
+                .on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| this.notice_action(action, cx)),
+                )
+        });
+        let buttons: Vec<Stateful<Div>> = buttons.collect();
+        sec.child(div().flex().flex_wrap().gap(px(6.)).children(buttons))
     }
 
     fn answer_buttons(
@@ -995,6 +1053,10 @@ fn waiting_section(sec: Div, t: &Theme, line: &str) -> Div {
 }
 
 fn section_title(t: &Theme, glyph: Icon, text: &str) -> Div {
+    section_title_in(glyph, t.colors.icon, text)
+}
+
+fn section_title_in(glyph: Icon, ink: theme::Rgba, text: &str) -> Div {
     div()
         .flex()
         .items_center()
@@ -1002,7 +1064,7 @@ fn section_title(t: &Theme, glyph: Icon, text: &str) -> Div {
         .text_size(px(13.))
         .line_height(px(18.))
         .font_weight(FontWeight(600.))
-        .child(icon(glyph, 16., c(t.colors.icon)))
+        .child(icon(glyph, 16., c(ink)))
         .child(
             div()
                 .min_w_0()
@@ -1289,6 +1351,13 @@ impl LibraryWindow {
         let current = self.state.screen.sidebar_place();
         let counts = self.state.appearance.counts_in_sidebar;
         let notice = self.state.crash.report().is_some() || self.state.update_notice().is_some();
+        // The card of the sidebar is out of the view here.
+        let stopped = self.state.queue_has_fault() && !self.state.shows_queue_notice();
+        let mut spoken = gpui::A11y::labeled(gpui::Role::Button, text!("window-show-sidebar"))
+            .expanded(self.desk.sidebar_open);
+        if stopped {
+            spoken = spoken.description(text!("book-sources-rail-spoken"));
+        }
         let show = rail_item(
             t,
             "rail-sidebar",
@@ -1297,11 +1366,8 @@ impl LibraryWindow {
             text!("window-show-sidebar").to_owned(),
             false,
         )
-        .a11y(
-            gpui::A11y::labeled(gpui::Role::Button, text!("window-show-sidebar"))
-                .expanded(self.desk.sidebar_open),
-        )
-        .when(notice, |d| d.child(rail_dot(t)))
+        .a11y(spoken)
+        .when(notice || stopped, |d| d.child(rail_dot(t)))
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
             this.desk.sidebar_open = true;
             cx.notify();

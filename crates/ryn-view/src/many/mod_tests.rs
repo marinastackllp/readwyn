@@ -37,7 +37,7 @@ fn select_all_and_retain_follow_the_books_that_show() {
     let mut selection = Selection::default();
     selection.select_all(&ids(&[1, 2, 3]));
     assert_eq!(selection.len(), 3);
-    selection.retain(|b| b != BookId(2));
+    selection.retain(|b| *b != BookId(2));
     assert_eq!(selection.in_order(&ids(&[3, 2, 1])), ids(&[3, 1]));
 }
 

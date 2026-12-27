@@ -140,8 +140,12 @@ impl LibraryWindow {
             }
         }
         if let Some(book) = closed.detail {
-            self.book.focus_action = true;
-            self.load_detail(book, cx);
+            if self.state.screen == Screen::BookSources {
+                self.focus_source_after_reader();
+            } else {
+                self.book.focus_action = true;
+                self.load_detail(book, cx);
+            }
         }
         cx.notify();
     }

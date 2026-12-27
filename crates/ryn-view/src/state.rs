@@ -33,12 +33,16 @@ pub enum Screen {
     Stats,
     Health,
     Series,
+    /// The page of a source of books, for example "Readwyn Classics".
+    BookSources,
 }
 
 impl Screen {
     pub fn sidebar_place(self) -> Screen {
         match self {
-            Screen::Book | Screen::Library3d | Screen::Series => Screen::Library,
+            Screen::Book | Screen::Library3d | Screen::Series | Screen::BookSources => {
+                Screen::Library
+            }
             other => other,
         }
     }
@@ -70,6 +74,7 @@ pub struct ViewState {
     pub library: crate::library::LibraryState,
     pub book: crate::book::BookState,
     pub series: crate::series::SeriesState,
+    pub book_sources: crate::book_sources::BookSourcesState,
     pub notebook: crate::notebook::NotebookState,
     pub sync: crate::sync::SyncState,
     pub server: crate::server::ServerState,
@@ -117,6 +122,17 @@ pub struct Notices {
 impl Notices {
     pub fn info(&mut self, message: impl Into<String>) {
         self.give(message.into(), false);
+    }
+
+    /// The message shows after the present one. True: it shows now.
+    pub fn info_after(&mut self, message: impl Into<String>) -> bool {
+        let message = message.into();
+        if self.message.is_none() {
+            self.info(message);
+            return true;
+        }
+        self.covered.push(message);
+        false
     }
 
     pub fn error(&mut self, message: impl Into<String>) {
@@ -228,6 +244,7 @@ pub struct ScreenLoads {
     pub health: bool,
     pub library_3d: bool,
     pub series: bool,
+    pub book_list: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -335,6 +352,7 @@ impl ViewState {
             self.series.page = None;
             self.series.from_series = false;
             self.selection.clear();
+            self.forget_source_library();
             self.health.clear();
             self.notebook.clear_library();
             self.stats.card = None;
@@ -467,6 +485,9 @@ impl ViewState {
     }
 
     pub fn go(&mut self, screen: Screen) {
+        if self.screen == Screen::BookSources && screen != Screen::BookSources {
+            self.leave_book_source();
+        }
         self.screen = screen;
         self.book.close_alerts();
         self.book.picked = None;
@@ -484,6 +505,7 @@ impl ViewState {
             Screen::Stats => !self.shows_stats(),
             Screen::Health => !self.can_save(),
             Screen::Sync => sync_place(self) == SyncPlace::Hidden,
+            Screen::BookSources => !self.can_open_book_source(),
             _ => false,
         };
         if hidden {
@@ -515,6 +537,10 @@ impl ViewState {
             },
             Screen::Series => ScreenLoads {
                 series: true,
+                ..none
+            },
+            Screen::BookSources => ScreenLoads {
+                book_list: true,
                 ..none
             },
             Screen::Library | Screen::Book => none,
@@ -718,7 +744,7 @@ impl ViewState {
             self.book.selected = None;
             self.book.detail = None;
         }
-        self.selection.retain(|book| listed.contains(&book));
+        self.selection.retain(|book| listed.contains(book));
         self.library.rows = rows;
         // A list that the library answered before it stored a change holds the old value.
         self.book

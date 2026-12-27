@@ -6,7 +6,7 @@ use ryn_api::{
 };
 
 use crate::library::QueueFound;
-use crate::state::ViewState;
+use crate::state::{Screen, ViewState};
 use crate::sync::{DeviceOptionsApplied, EreadersChanged, EreadersReloaded};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -270,6 +270,9 @@ impl ViewState {
             self.forget_jobs_of_server();
         }
         self.end_only_offline();
+        if self.screen == Screen::BookSources && !self.is_admin() {
+            self.go(Screen::Library);
+        }
         Some(ConnectionFollowUp {
             load_list: sees_other || (follow_up.load_list && had_status),
             ..follow_up
@@ -285,7 +288,7 @@ impl ViewState {
             remote: connection.shows_another_mac(),
             away: connection.is_unreachable(),
             asks: self.server.has_waiting_requests(),
-            words: self.screen == crate::state::Screen::Notebook
+            words: self.screen == Screen::Notebook
                 && self.notebook_view() == crate::state::NotebookView::Words,
             library: self.library.current.clone(),
         }
@@ -312,10 +315,7 @@ impl ViewState {
         if waits {
             return VersionStep::Ignore;
         }
-        let load_detail = self
-            .book
-            .selected
-            .filter(|_| self.screen == crate::state::Screen::Book);
+        let load_detail = self.book.selected.filter(|_| self.screen == Screen::Book);
         VersionStep::Reload { load_detail }
     }
 
@@ -408,7 +408,7 @@ impl ViewState {
         let shown = self
             .book
             .selected
-            .filter(|book| self.screen == crate::state::Screen::Book && books.contains(book));
+            .filter(|book| self.screen == Screen::Book && books.contains(book));
         Some(shown)
     }
 

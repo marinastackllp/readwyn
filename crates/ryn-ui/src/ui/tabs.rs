@@ -267,7 +267,12 @@ pub fn round_chip(
     if let Some(dot) = dot {
         d = d.child(div().flex_none().size(px(9.)).rounded_full().bg(c(dot)));
     }
-    d.child(label.to_owned())
+    // A chip with a maximum width cuts its label.
+    d.child(
+        div()
+            .min_w_0()
+            .child(crate::fit::fit_text(label.to_owned(), 1)),
+    )
 }
 
 pub fn add_chip(t: &Theme, id: impl Into<ElementId>, label: &str) -> Stateful<Div> {

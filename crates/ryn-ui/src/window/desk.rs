@@ -38,6 +38,9 @@ pub enum Menu {
     Device,
     HighlightColour(usize),
     Library(LibraryMenu, MenuSpot),
+    SourceGenre,
+    /// The book is `SourcesDesk::menu_book`.
+    SourceBook(SourceMenuSpot),
 }
 
 #[derive(Debug, Clone)]
@@ -57,6 +60,13 @@ pub enum LibraryMenu {
 pub enum MenuSpot {
     Pointer(i32, i32),
     Book(BookId),
+}
+
+/// The place of the menu of a book on the page of a source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceMenuSpot {
+    Pointer(i32, i32),
+    Tile,
 }
 
 #[derive(Default)]
@@ -240,6 +250,7 @@ pub(crate) struct WindowWatches {
     pub(crate) _update_watch: Task<()>,
     pub(crate) _server_watch: Task<()>,
     pub(crate) _jobs_watch: Task<()>,
+    pub(crate) _book_queue_watch: Task<()>,
     pub(crate) _message_timer: Task<()>,
     pub(crate) _reader_subscription: Option<Subscription>,
     pub(crate) _comic_subscription: Option<Subscription>,

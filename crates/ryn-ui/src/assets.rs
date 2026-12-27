@@ -124,6 +124,9 @@ pub enum Icon {
     StarOutline,
     Progress,
     Submenu,
+    Stop,
+    Select,
+    Deselect,
 }
 
 macro_rules! icons {
@@ -270,6 +273,9 @@ icons!(
     StarOutline => "star-outline",
     Progress => "progress",
     Submenu => "submenu",
+    Stop => "stop",
+    Select => "select",
+    Deselect => "deselect",
 );
 
 pub fn icon(icon: Icon, size: f32, color: impl Into<Hsla>) -> Svg {

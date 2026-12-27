@@ -228,7 +228,7 @@ impl ViewState {
         self.library.rows_version += 1;
         let count = gone.len() as u32;
         self.library.facets.total = self.library.facets.total.saturating_sub(count);
-        self.selection.retain(|book| !gone.contains(&book));
+        self.selection.retain(|book| !gone.contains(book));
         if let Some(page) = self.series.page.as_mut() {
             page_without_books(page, gone);
         }
