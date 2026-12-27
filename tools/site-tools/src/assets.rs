@@ -111,6 +111,7 @@ pub const HELP_SCREENS: &[&str] = &[
     "shortcuts",
     "smart-shelf",
     "smart-shelf-edit",
+    "source-book",
     "split",
     "split-menu",
     "stats",

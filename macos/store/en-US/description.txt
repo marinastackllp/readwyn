@@ -33,4 +33,4 @@ YOUR OTHER MACS AND DEVICES
 • Reader apps on a phone or a tablet can browse and download your books over your home network (OPDS).
 
 PRIVATE BY DESIGN
-Readwyn has no account and no tracking. Your libraries stay on your Mac. Readwyn connects to the internet only for what you ask for: a metadata fetch, a download of a dictionary or a voice, or another device of yours.
+Readwyn has no account and no tracking. Your libraries stay on your Mac. Readwyn connects to the internet only for what you ask for: a metadata fetch, a download of a dictionary, a voice, artwork, or a book, a sync with Goodreads, or another device of yours.
