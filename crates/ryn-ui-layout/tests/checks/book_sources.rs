@@ -511,3 +511,15 @@ fn the_focus_stays_in_the_page_if_the_button_of_the_selection_goes_away() {
     let focus = focus_name(vcx);
     assert!(focus.starts_with("The Harbour at Wexley"), "{focus:?}");
 }
+
+#[test]
+fn a_window_that_never_opens_the_page_asks_for_no_list_and_no_cover() {
+    let mut cx = TestAppContext::single();
+    let fake = sample();
+    let source = fake.source.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    look_at_queue(vcx);
+    assert!(view.read_with(vcx, |v, _| v.state.can_open_book_source()));
+    let asked = source.change(|a| (a.lists_asked, a.covers_asked.len()));
+    assert_eq!(asked, (0, 0));
+}
