@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use ryn_api::health::BookMerge;
 use ryn_api::{ApiResult, BookId, ChangedNote, HighlightChange, HighlightColor, LibraryId};
 use ryn_view::book::actions::begin_highlight_edit;
+use ryn_view::book::picked_colours::PickedColours;
 use ryn_view::book::state::{BookTarget, NoteEdit};
 use ryn_view::book::{BookChange, BookField};
 use ryn_view::health::DuplicateMergeRequest;
@@ -164,7 +165,12 @@ fn changes_of_one_highlight(stores: &OpenStores) -> OpenStore<ApiResult<()>> {
             id: "one".into(),
             change: HighlightChange::color(colour),
         };
-        drop(begin_highlight_edit(stores, target.clone(), edit));
+        drop(begin_highlight_edit(
+            stores,
+            &PickedColours::default(),
+            target.clone(),
+            edit,
+        ));
     }
     let merge = BookMerge {
         keep: BookId(1),

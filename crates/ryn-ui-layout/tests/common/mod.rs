@@ -213,6 +213,7 @@ pub struct Fake {
     pub on_library_stats: OnCall,
     pub on_add_books: OnCall,
     pub on_open_reader: OnCall,
+    pub on_highlight_edit: OnCall,
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
@@ -410,6 +411,7 @@ impl Fake {
             on_library_stats: Arc::default(),
             on_add_books: Arc::default(),
             on_open_reader: Arc::default(),
+            on_highlight_edit: Arc::default(),
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
@@ -1585,6 +1587,7 @@ impl ryn_api::PartialBackend for Fake {
         if !self.stored_highlights {
             return unsupported();
         }
+        call_back(&self.on_highlight_edit);
         let refused = self.refused_note.lock().unwrap().clone();
         let note = change.note.clone().flatten().unwrap_or_default();
         if *self.update_fails.lock().unwrap() || refused.is_some_and(|text| note.contains(&text)) {

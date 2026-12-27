@@ -771,19 +771,26 @@ impl LibraryWindow {
     ) {
         self.desk.menu = None;
         cx.notify();
+        let Some(target) = self.state.highlight_target() else {
+            return;
+        };
+        let picked = crate::shared::picked_colours(cx);
         let edit = self
             .state
             .book
             .highlights
             .as_ref()
             .and_then(|shown| shown.annotations.get(index))
-            .and_then(|annotation| ryn_view::book::highlights::colour_edit(annotation, colour));
-        let (Some(edit), Some(target)) = (edit, self.state.highlight_target()) else {
+            .and_then(|annotation| {
+                let last = picked.last(&target, &annotation.id);
+                ryn_view::book::highlights::colour_edit(annotation, last, colour)
+            });
+        let Some(edit) = edit else {
             return;
         };
         let said = ryn_view::book::highlights::colour_saved(colour);
         let stores = open_stores(cx);
-        let store = ryn_view::book::actions::begin_highlight_edit(&stores, target, edit);
+        let store = ryn_view::book::actions::begin_highlight_edit(&stores, &picked, target, edit);
         self.store(None, cx, store, move |view, _, cx| {
             view.say_in_highlights(said, cx);
             view.reload_annotations(cx)

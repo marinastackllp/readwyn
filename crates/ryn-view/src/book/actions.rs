@@ -7,6 +7,7 @@ use ryn_api::{
 
 use super::dialog::AnnotationsRequest;
 use super::pending::{BookChange, FieldChangeRequest};
+use super::picked_colours::PickedColours;
 use super::state::{
     BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit, UndoDelete, VoiceNameRequest,
 };
@@ -166,12 +167,14 @@ pub fn save_annotation(
 
 pub fn begin_highlight_edit(
     stores: &OpenStores,
+    picked: &PickedColours,
     target: BookTarget,
     edit: NoteEdit,
 ) -> OpenStore<ApiResult<ryn_api::ChangedNote>> {
     let touched = Touched::highlight_edit(&target, &edit.id, &edit.change);
+    let pick = picked.begin(&target, &edit);
     stores.begin_change_without_limit(touched, move |backend| {
-        save_annotation(backend, &target, edit)
+        pick.store(|| save_annotation(backend, &target, edit))
     })
 }
 

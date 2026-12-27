@@ -36,7 +36,12 @@ impl ReaderView {
     }
 
     pub fn pick_color(&mut self, color: HighlightColor, cx: &mut Context<Self>) {
-        match self.model.marks.pick_color(color) {
+        let target = self.model.highlight_target();
+        let card = self.model.marks.popover.as_ref();
+        let last = target
+            .zip(card)
+            .and_then(|(target, card)| crate::shared::picked_colours(cx).last(&target, &card.id));
+        match self.model.marks.pick_color(color, last) {
             ColorPicked::Store(edit) => self.store_color(edit, color, cx),
             ColorPicked::Same => {}
             ColorPicked::NoPopover => {
@@ -272,10 +277,11 @@ impl ReaderView {
         };
         let id = edit.id.clone();
         let chapter = self.chapter_of(&id);
+        let pick = crate::shared::picked_colours(cx).begin(&target, &edit);
         self.call_past_close(
             cx,
             Touched::highlight_edit(&target, &edit.id, &edit.change),
-            move |backend| highlights::store_highlight(backend, &target, edit),
+            move |backend| pick.store(|| highlights::store_highlight(backend, &target, edit)),
             move |view, result, cx| {
                 match result {
                     Ok(_) => {

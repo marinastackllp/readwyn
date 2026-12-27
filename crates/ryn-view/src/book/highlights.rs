@@ -6,6 +6,7 @@ use ryn_api::{
 };
 
 use super::NoteEdit;
+use super::picked_colours::is_new_colour;
 use crate::notebook::NotebookState;
 use crate::notebook::state::{ExportRequest, HighlightSearch};
 use crate::reader::folio;
@@ -60,8 +61,13 @@ pub fn colour_label(colour: HighlightColor) -> String {
     ryn_text::text!("notebook-highlight-colour", colour = colour.label())
 }
 
-pub fn colour_edit(annotation: &Annotation, colour: HighlightColor) -> Option<NoteEdit> {
-    (annotation.color != colour).then(|| NoteEdit::color(annotation.id.clone(), colour))
+pub fn colour_edit(
+    annotation: &Annotation,
+    last: Option<HighlightColor>,
+    colour: HighlightColor,
+) -> Option<NoteEdit> {
+    is_new_colour(annotation.color, last, colour)
+        .then(|| NoteEdit::color(annotation.id.clone(), colour))
 }
 
 pub fn colour_saved(colour: HighlightColor) -> String {

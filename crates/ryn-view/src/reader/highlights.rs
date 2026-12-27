@@ -13,6 +13,7 @@ use super::model::{
     HighlightPopover, PendingHighlight, ReaderMarks, ReaderModel, ReaderPages, read_chapter,
 };
 use crate::book::actions::{delete_annotation, save_annotation};
+use crate::book::picked_colours::is_new_colour;
 use crate::book::{BookTarget, NoteEdit, UndoDelete};
 
 const SPOKEN_QUOTE: usize = 60;
@@ -495,12 +496,17 @@ impl ReaderMarks {
         self.selection.is_some()
     }
 
-    pub fn pick_color(&mut self, color: HighlightColor) -> ColorPicked {
+    /// `last`: the last pick of the user for the highlight of the card.
+    pub fn pick_color(
+        &mut self,
+        color: HighlightColor,
+        last: Option<HighlightColor>,
+    ) -> ColorPicked {
         self.new_color = color;
         let Some(popover) = &mut self.popover else {
             return ColorPicked::NoPopover;
         };
-        if popover.color == color {
+        if !is_new_colour(popover.color, last, color) {
             return ColorPicked::Same;
         }
         popover.color = color;

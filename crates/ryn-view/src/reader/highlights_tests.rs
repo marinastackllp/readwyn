@@ -168,7 +168,7 @@ fn a_new_colour_recolours_the_open_highlight_and_sends_only_the_colour() {
     let mut marks = marks();
     marks.popover = Some(popover(Some("kept")));
     assert_eq!(
-        marks.pick_color(HighlightColor::Blue),
+        marks.pick_color(HighlightColor::Blue, None),
         ColorPicked::Store(NoteEdit::color("h".into(), HighlightColor::Blue))
     );
     assert_eq!(marks.new_color, HighlightColor::Blue);
@@ -183,15 +183,32 @@ fn the_same_colour_stores_nothing() {
     let mut marks = marks();
     marks.new_color = HighlightColor::Pink;
     marks.popover = Some(popover(None));
-    assert_eq!(marks.pick_color(HighlightColor::Yellow), ColorPicked::Same);
+    assert_eq!(
+        marks.pick_color(HighlightColor::Yellow, None),
+        ColorPicked::Same
+    );
     assert_eq!(marks.new_color, HighlightColor::Yellow);
+}
+
+#[test]
+fn the_old_colour_of_a_card_that_opens_again_is_a_change_after_another_pick() {
+    let mut marks = marks();
+    marks.popover = Some(popover(None));
+    assert_eq!(
+        marks.pick_color(HighlightColor::Yellow, Some(HighlightColor::Pink)),
+        ColorPicked::Store(NoteEdit::color("h".into(), HighlightColor::Yellow))
+    );
+    assert_eq!(
+        marks.pick_color(HighlightColor::Yellow, Some(HighlightColor::Yellow)),
+        ColorPicked::Same
+    );
 }
 
 #[test]
 fn a_colour_without_a_popover_is_the_colour_of_the_next_highlight() {
     let mut marks = marks();
     assert_eq!(
-        marks.pick_color(HighlightColor::Green),
+        marks.pick_color(HighlightColor::Green, None),
         ColorPicked::NoPopover
     );
     assert_eq!(marks.new_color, HighlightColor::Green);
