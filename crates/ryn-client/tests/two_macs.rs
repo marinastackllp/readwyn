@@ -6261,14 +6261,7 @@ fn a_change_that_waited_for_the_disk_replaces_no_newer_note_in_the_offline_copy(
     noted(&b, &library, book, &id, (None, OLDER));
     close_offline_folder(&b, false);
     noted(&a, &library, book, &id, (Some(OLDER), NEWER));
-    // As `readwyn-cli`: a second client of the same app folder.
-    let core = b.server.core().clone();
-    let identity = Identity {
-        mac_id: core.device_id().to_owned(),
-        mac_name: b.name.clone(),
-    };
-    let host = Host::InProcess(b.server.clone());
-    let second = Client::new(core, host, identity, b.secrets.clone(), Arc::new(NoAgent));
+    let second = second_client(&b);
     second.book(&library, book).unwrap();
     wait_for_note(&kept_dir(&b, &library, book), &id, NEWER);
 
@@ -6777,6 +6770,59 @@ fn a_late_answer_to_the_open_of_a_book_replaces_no_page_turn() {
         assert_eq!(place_file(&b, &library, book), Some(63));
         drop(goes_on);
     });
+}
+
+/// As `readwyn-cli`: a second client of the same app folder.
+fn second_client(mac: &Mac) -> Client {
+    let core = mac.server.core().clone();
+    let identity = Identity {
+        mac_id: core.device_id().to_owned(),
+        mac_name: mac.name.clone(),
+    };
+    let host = Host::InProcess(mac.server.clone());
+    Client::new(core, host, identity, mac.secrets.clone(), Arc::new(NoAgent))
+}
+
+/// The connection goes before the next read.
+#[test]
+fn an_older_answer_of_a_second_client_does_not_hold_back_the_newer_place_of_the_app() {
+    for (way, read) in PLACE_READS.into_iter().enumerate() {
+        for second_turns in [false, true] {
+            let case = format!("{way}, the second client turns the page: {second_turns}");
+            let (a, b, relay, library, book) = kept_at_a_place();
+            turn_to(&a, &library, book, 2);
+            let second = second_client(&b);
+            let (asks, second_goes_on) = hold_a_place(&a, &relay);
+            std::thread::scope(|scope| {
+                let older = scope.spawn(|| drop(second.book(&library, book).unwrap()));
+                asks();
+                wait_until("the second client", || relay.late.lock().unwrap().is_none());
+                turn_to(&a, &library, book, 80);
+                let (asks, goes_on) = hold_a_place(&a, &relay);
+                let newer = scope.spawn(|| read(&b, &library, book));
+                asks();
+                wait_until("the app", || relay.late.lock().unwrap().is_none());
+                drop(second_goes_on);
+                older.join().unwrap();
+                assert_eq!(place_file(&b, &library, book), Some(2), "{case}");
+                if second_turns {
+                    let reader = a.client.reader_book(&library, book).unwrap();
+                    let turned = place_in(&reader, 63);
+                    let sent = second.set_reading_position(&library, book, &turned);
+                    sent.unwrap();
+                }
+                drop(goes_on);
+                newer.join().unwrap();
+            });
+            relay.cut_open_connections();
+            let kept = if second_turns { 63 } else { 80 };
+            assert_eq!(opens_at(&b, &library, book), Some(kept), "{case}");
+            turn_to(&b, &library, book, kept + 1);
+            relay.open();
+            b.client.check_connection().unwrap();
+            assert_eq!(opens_at(&a, &library, book), Some(kept + 1), "{case}");
+        }
+    }
 }
 
 /// The connection goes before the thread of the reader has its answer.

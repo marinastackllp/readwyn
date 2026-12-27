@@ -193,7 +193,7 @@ fn a_reading_that_did_not_open_again_opens_at_the_next_flush() {
         private: false,
         chapter_lengths: Vec::new(),
     };
-    offline.opened_on_server(&s.library, s.book, ebook);
+    offline.opened_on_server(&s.library, s.book, ebook, None);
     offline
         .queue_position(
             &s.library,

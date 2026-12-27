@@ -2203,14 +2203,10 @@ impl Client {
                 };
                 let wired = self.remote_wired();
                 // Before the first page turn: the thread below can fail or end late.
-                if wired.is_some()
-                    && let Some(seen) = seen
-                    && let Some(place) = &reader.position
-                {
-                    let place = (place, seen);
-                    self.offline.remember_opened_position(library, book, place);
-                }
-                self.offline.opened_on_server(library, book, reading);
+                let place = wired
+                    .as_ref()
+                    .and_then(|_| reader.position.as_ref().zip(seen));
+                self.offline.opened_on_server(library, book, reading, place);
                 if let Some(wired) = wired {
                     let offline = self.offline.clone();
                     let library = library.clone();
@@ -2267,7 +2263,7 @@ impl Client {
             private,
             chapter_lengths: Vec::new(),
         };
-        self.offline.opened_on_server(library, book, reading);
+        self.offline.opened_on_server(library, book, reading, None);
         Ok(comic)
     }
 }

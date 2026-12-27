@@ -794,13 +794,13 @@ fn send_all(offline: &Offline) {
 }
 
 #[cfg(target_os = "linux")]
-fn opened(offline: &Offline) {
+fn opened(offline: &Offline, place: Option<(&ReadingPosition, PlaceChanges)>) {
     let reading = OpenReading {
         comic: false,
         private: false,
         chapter_lengths: Vec::new(),
     };
-    offline.opened_on_server(&library(), BookId(1), reading);
+    offline.opened_on_server(&library(), BookId(1), reading, place);
 }
 
 #[cfg(target_os = "linux")]
@@ -813,6 +813,8 @@ fn an_answer_that_is_older_than_a_page_turn_replaces_no_place_and_the_copy_is_re
         WaitedAndWent,
         NotOnTheDisk,
         OfAnotherProcess,
+        OfAnotherProcessAndBack,
+        OfAnotherProcessThatAskedAgain,
         OfAReaderThatOpened,
     }
     for turn in [
@@ -821,6 +823,8 @@ fn an_answer_that_is_older_than_a_page_turn_replaces_no_place_and_the_copy_is_re
         Turn::WaitedAndWent,
         Turn::NotOnTheDisk,
         Turn::OfAnotherProcess,
+        Turn::OfAnotherProcessAndBack,
+        Turn::OfAnotherProcessThatAskedAgain,
         Turn::OfAReaderThatOpened,
     ] {
         // `None`: the library held the book as finished.
@@ -843,8 +847,19 @@ fn an_answer_that_is_older_than_a_page_turn_replaces_no_place_and_the_copy_is_re
                 Turn::OfAnotherProcess => {
                     offline(dir.path()).remember_position(library, book, &place(63));
                 }
+                Turn::OfAnotherProcessAndBack => {
+                    let other = offline(dir.path());
+                    other.remember_position(library, book, &place(63));
+                    other.remember_position(library, book, &place(1));
+                    newest = Some(1);
+                }
+                Turn::OfAnotherProcessThatAskedAgain => {
+                    let other = offline(dir.path());
+                    other.remember_position(library, book, &place(62));
+                    library_gives(&other, Some(&place(63)));
+                }
                 Turn::OfAReaderThatOpened => {
-                    opened(&app);
+                    opened(&app, None);
                     newest = Some(1);
                 }
             }
@@ -919,8 +934,7 @@ fn two_answers_of_the_library_at_the_same_time_leave_the_place_of_the_open_or_of
             let seen = app.place_changes_of(library, book).unwrap();
             for (read, offset) in [(reads.0, places.0), (reads.1, places.1)] {
                 if read == Open {
-                    app.remember_opened_position(library, book, (&place(offset), seen));
-                    opened(&app);
+                    opened(&app, Some((&place(offset), seen)));
                 } else {
                     let place = place(offset);
                     app.remember_server_position(library, book, (Some(&place), seen));
@@ -939,6 +953,104 @@ fn two_answers_of_the_library_at_the_same_time_leave_the_place_of_the_open_or_of
             assert!(!app.needs_place(library, book), "{case}");
         }
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_answers_of_two_processes_at_the_same_time_leave_the_last_place() {
+    for (first, last) in [(2, 80), (80, 2)] {
+        for app_is_last in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let (app, ..) = settled_at_a_place(dir.path());
+            // The file has the ID of a page turn, and no answer must count as a new one.
+            app.remember_position(&library(), BookId(1), &place(1));
+            let other = offline(dir.path());
+            let seen = |of: &Offline| of.place_changes_of(&library(), BookId(1)).unwrap();
+            let (of_app, of_other) = ((&app, seen(&app)), (&other, seen(&other)));
+            let order = if app_is_last {
+                [of_other, of_app]
+            } else {
+                [of_app, of_other]
+            };
+            for ((process, seen), offset) in order.into_iter().zip([first, last]) {
+                let answer = (Some(&place(offset)), seen);
+                process.remember_server_position(&library(), BookId(1), answer);
+            }
+            let case = format!("{first}, {last}, the app is last: {app_is_last}");
+            assert_eq!(place_of_the_copy(&app), Some(last), "{case}");
+            assert!(app.needs_place(&library(), BookId(1)), "{case}");
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_older_answer_that_waits_for_the_open_of_a_book_does_not_replace_its_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, ..) = settled_at_a_place(dir.path());
+    let seen = app.place_changes_of(&library(), BookId(1)).unwrap();
+    thread::scope(|scope| {
+        // The open stops at its first read of a file of the copy, when it holds the state.
+        let files = app.unwritten.lock();
+        scope.spawn(|| opened(&app, Some((&place(80), seen))));
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        while app.details.try_lock().is_some() {
+            assert!(std::time::Instant::now() < end, "the open");
+            thread::sleep(Duration::from_millis(5));
+        }
+        scope.spawn(|| {
+            let answer = (Some(&place(2)), seen);
+            app.remember_server_position(&library(), BookId(1), answer);
+        });
+        // A lock goes directly to a thread that waited for more than 1 ms.
+        thread::sleep(Duration::from_millis(100));
+        drop(files);
+    });
+    assert_eq!(place_of_the_copy(&app), Some(80));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_change_that_waits_for_the_removal_of_a_copy_does_not_make_its_folder_again() {
+    let changes: [fn(&Offline, PlaceChanges); 2] = [
+        |app, _| app.remember_position(&library(), BookId(1), &place(63)),
+        |app, seen| {
+            let answer = (Some(&place(63)), seen);
+            app.remember_server_position(&library(), BookId(1), answer);
+        },
+    ];
+    for change in changes {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, folder, _) = settled_at_a_place(dir.path());
+        let seen = app.place_changes_of(&library(), BookId(1)).unwrap();
+        thread::scope(|scope| {
+            let removal = app.details.lock();
+            let changed = scope.spawn(|| change(&app, seen));
+            thread::sleep(Duration::from_millis(100));
+            fs::remove_dir_all(&folder).unwrap();
+            drop(removal);
+            changed.join().unwrap();
+        });
+        assert!(!folder.exists());
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_book_that_the_user_keeps_while_its_reader_closes_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, folder, _) = settled_at_a_place(dir.path());
+    let marker = folder.join("for-reader");
+    fs::write(&marker, b"").unwrap();
+    thread::scope(|scope| {
+        let keeps = app.details.lock();
+        let closes = scope.spawn(|| app.forget_reader_copy(&library(), BookId(1)));
+        thread::sleep(Duration::from_millis(100));
+        fs::remove_file(&marker).unwrap();
+        drop(keeps);
+        closes.join().unwrap();
+    });
+    assert_eq!(app.books(&library()), [BookId(1)]);
 }
 
 #[cfg(target_os = "linux")]
@@ -1006,7 +1118,7 @@ fn a_page_turn_makes_no_read_of_the_details_old() {
 fn an_open_book_reads_its_place_again_only_after_it_closes() {
     let dir = tempfile::tempdir().unwrap();
     let (app, _, mut detail) = settled_at_a_place(dir.path());
-    opened(&app);
+    opened(&app, None);
     detail.row.percent_read = Some(63.0);
     let seen = app.changes_of(&library(), BookId(1));
     app.remember_detail(&library(), (&detail, seen));
