@@ -374,6 +374,9 @@ pub struct BookDetail {
     pub file_spine: bool,
     #[serde(default)]
     pub narrated: bool,
+    /// The server answered a guest, and [`crate::GuestSees::detail`] left values out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guest_sees: Option<crate::GuestSees>,
 }
 
 impl BookDetail {

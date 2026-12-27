@@ -192,7 +192,11 @@ struct Relay {
     road: Arc<std::sync::Mutex<Road>>,
     held: Arc<std::sync::Mutex<Vec<TcpStream>>>,
     passed: Arc<std::sync::Mutex<Vec<TcpStream>>>,
+    late: Late,
 }
+
+/// The next answer waits for it. The answers of the other connections pass.
+type Late = Arc<std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>>;
 
 impl Relay {
     fn before(mac: &Mac) -> Relay {
@@ -203,16 +207,18 @@ impl Relay {
             road: Arc::new(std::sync::Mutex::new(Road::Open)),
             held: Arc::default(),
             passed: Arc::default(),
+            late: Late::default(),
         };
         let (to, road, held) = (relay.to.clone(), relay.road.clone(), relay.held.clone());
         let passes = road.clone();
         let passed = relay.passed.clone();
+        let late = relay.late.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().map_while(Result::ok) {
                 match &*road.lock().unwrap() {
                     Road::Open | Road::AnswersLost => {
                         passed.lock().unwrap().push(stream.try_clone().unwrap());
-                        forward(stream, &to, &passes)
+                        forward(stream, &to, &passes, &late)
                     }
                     Road::Cut => drop(stream),
                     Road::Held(came) => {
@@ -254,21 +260,25 @@ impl Relay {
 
     fn release(&self) {
         for stream in self.held.lock().unwrap().drain(..) {
-            forward(stream, &self.to, &self.road);
+            forward(stream, &self.to, &self.road, &self.late);
         }
     }
 }
 
-fn forward(near: TcpStream, to: &str, road: &Arc<std::sync::Mutex<Road>>) {
+fn forward(near: TcpStream, to: &str, road: &Arc<std::sync::Mutex<Road>>, late: &Late) {
     let Ok(far) = TcpStream::connect(to) else {
         return;
     };
     let (near_read, far_read) = (near.try_clone().unwrap(), far.try_clone().unwrap());
     for (mut from, mut into, answers) in [(near_read, far, false), (far_read, near, true)] {
-        let road = road.clone();
+        let (road, late) = (road.clone(), late.clone());
         std::thread::spawn(move || {
             let mut bytes = [0; 8192];
             while let Ok(read @ 1..) = from.read(&mut bytes) {
+                let waits = answers.then(|| late.lock().unwrap().take()).flatten();
+                if let Some(end) = waits {
+                    let _ = end.recv();
+                }
                 let lost = answers && matches!(*road.lock().unwrap(), Road::AnswersLost);
                 if lost || into.write_all(&bytes[..read]).is_err() {
                     break;
@@ -3363,7 +3373,10 @@ fn undo(mac: &Mac, library: &LibraryId, book: BookId, deleted: &Annotation) {
 }
 
 fn behind_a_relay() -> (Mac, Mac, Relay, LibraryId, BookId, String) {
-    let a = Mac::new("Mac A");
+    behind_a_relay_of(Mac::new("Mac A"))
+}
+
+fn behind_a_relay_of(a: Mac) -> (Mac, Mac, Relay, LibraryId, BookId, String) {
     let b = Mac::new("Mac B");
     let (library, book) = a.library_with_books();
     let relay = Relay::before(&a);
@@ -5870,6 +5883,703 @@ fn a_note_that_only_a_chapter_showed_is_in_the_offline_copy() {
     relay.open();
     b.client.check_connection().unwrap();
     assert_eq!(page_of(&a, &library, book, &id).note, wanted);
+}
+
+/// As a full disk: the folder `Offline` takes no new file, and no file of it can be replaced.
+#[cfg(unix)]
+fn close_offline_folder(mac: &Mac, is_closed: bool) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = if is_closed { 0o500 } else { 0o700 };
+    let mut folders = vec![mac.paths.app_support.join("Offline")];
+    while let Some(folder) = folders.pop() {
+        let inside = std::fs::read_dir(&folder).unwrap().flatten();
+        folders.extend(inside.map(|e| e.path()).filter(|path| path.is_dir()));
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_note_saved_while_the_disk_is_full_is_in_the_offline_copy() {
+    for ways in 0..8 {
+        let [loads_while_full, loads_after, loads_offline] = [1, 2, 4].map(|way| ways & way != 0);
+        let way = format!(
+            "loads while full: {loads_while_full}, after: {loads_after}, offline: {loads_offline}"
+        );
+        let (a, b, relay, library, book, id) = behind_a_relay();
+        noted(&a, &library, book, &id, (None, OLDER));
+        b.client
+            .set_available_offline(&library, book, true)
+            .unwrap();
+        let mut page = NotePage::open(&b, &library, book);
+        let load = |page: &mut NotePage, read| {
+            let chapter = b.client.reader_chapter(&library, book, 0).unwrap();
+            page.page.keep_chapter(0, read, chapter);
+        };
+
+        close_offline_folder(&b, true);
+        if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
+            ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+            return;
+        }
+        page.save(|_| "one".into());
+        if loads_while_full {
+            load(&mut page, 2);
+        }
+        close_offline_folder(&b, false);
+        if loads_after {
+            load(&mut page, 3);
+        }
+        relay.cut_open_connections();
+        if loads_offline {
+            load(&mut page, 4);
+        }
+        page.save(|field| format!("{field} two"));
+        load(&mut page, 5);
+        assert_eq!(page.note().as_deref(), Some("one two"), "{way}");
+        page.save(|field| format!("{field} three"));
+        relay.open();
+        b.client.check_connection().unwrap();
+        let on_a = page_of(&a, &library, book, &id).note;
+        assert_eq!(on_a.as_deref(), Some("one two three"), "{way}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_note_saved_while_the_disk_was_full_is_in_the_offline_copy_after_a_new_start() {
+    for (is_free_before_the_quit, starts_with_the_list) in
+        [(true, false), (false, true), (false, false)]
+    {
+        let (a, mut b, relay, library, book, id) = behind_a_relay();
+        noted(&a, &library, book, &id, (None, OLDER));
+        b.client.libraries().unwrap();
+        b.client
+            .set_available_offline(&library, book, true)
+            .unwrap();
+        close_offline_folder(&b, true);
+        if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
+            ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+            return;
+        }
+        noted(&b, &library, book, &id, (Some(OLDER), "one"));
+        if is_free_before_the_quit {
+            close_offline_folder(&b, false);
+            // Offline: only this computer can complete the write.
+            relay.cut_open_connections();
+            b.client.check_connection().unwrap();
+        }
+        b.reopen_app();
+        close_offline_folder(&b, false);
+        if !is_free_before_the_quit {
+            if starts_with_the_list {
+                let all = BookQuery::default();
+                b.client.list_books(&library, &all).unwrap();
+            } else {
+                b.client.check_connection().unwrap();
+            }
+            wait_for_note(&kept_dir(&b, &library, book), &id, "one");
+            relay.cut_open_connections();
+        }
+
+        let mut page = NotePage::open(&b, &library, book);
+        page.save(|field| format!("{field} two"));
+        relay.open();
+        b.client.check_connection().unwrap();
+        let on_a = page_of(&a, &library, book, &id).note;
+        assert_eq!(on_a.as_deref(), Some("one two"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_note_that_waits_for_the_disk_reaches_its_copy_after_a_switch_to_another_mac() {
+    // The switch comes after the note, or the switch passes it.
+    for passes in [false, true] {
+        let (a, b, _relay, library, book, id) = behind_a_relay();
+        noted(&a, &library, book, &id, (None, OLDER));
+        b.client.libraries().unwrap();
+        b.client
+            .set_available_offline(&library, book, true)
+            .unwrap();
+        let kept = kept_dir(&b, &library, book);
+        let c = Mac::new("Mac C");
+        let code = c.client.new_pairing_code(Level::Reading).unwrap().code;
+        let address = c.address();
+        let to_c = move |backend: &dyn Backend| {
+            backend.connect_to(&address)?;
+            backend.pair_with_code(&code)
+        };
+        close_offline_folder(&b, true);
+        if std::fs::write(kept.join("probe"), b"").is_ok() {
+            ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+            return;
+        }
+        if passes {
+            let (library, id) = (library.clone(), id.clone());
+            let change = HighlightChange::note(Some(NEWER.to_owned())).over(Some(OLDER));
+            change_passed_by_a_switch(
+                &b.client,
+                move |backend| {
+                    backend
+                        .update_highlight(&library, book, &id, &change)
+                        .map(drop)
+                },
+                to_c,
+                || (),
+            );
+        } else {
+            noted(&b, &library, book, &id, (Some(OLDER), NEWER));
+            to_c(&b.client).unwrap();
+        }
+        assert_eq!(
+            page_of(&a, &library, book, &id).note.as_deref(),
+            Some(NEWER)
+        );
+        let copy = std::fs::read_to_string(kept.join("detail.json")).unwrap();
+        assert!(copy.contains(OLDER), "precondition: the write failed");
+
+        close_offline_folder(&b, false);
+        b.client.check_connection().unwrap();
+        wait_for_note(&kept, &id, NEWER);
+        let offline = b.paths.app_support.join("Offline");
+        for server in std::fs::read_dir(&offline).unwrap().flatten() {
+            let has_library = server.path().join(&library.0).exists();
+            assert_eq!(has_library, kept.starts_with(server.path()));
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_note_saved_while_the_disk_was_full_is_in_a_copy_with_an_older_epub_after_a_new_start() {
+    let (a, mut b, relay, library, book, id) = behind_a_relay();
+    noted(&a, &library, book, &id, (None, OLDER));
+    b.client.libraries().unwrap();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    take_epub_of_another_book(&a, &library, book);
+    close_offline_folder(&b, true);
+    if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+        return;
+    }
+    noted(&b, &library, book, &id, (Some(OLDER), "one"));
+    b.reopen_app();
+    close_offline_folder(&b, false);
+    b.client.check_connection().unwrap();
+    wait_for_note(&kept_dir(&b, &library, book), &id, "one");
+    relay.cut_open_connections();
+
+    b.client.open_reader(&library, book).unwrap();
+    let shown = b.client.reader_chapter(&library, book, 0).unwrap();
+    let shown = shown.highlights.iter().find(|shown| shown.id == id);
+    let shown = shown.expect("the highlight at its place in the older EPUB");
+    assert_eq!(shown.note.as_deref(), Some("one"));
+    noted(&b, &library, book, &id, (Some("one"), "one two"));
+    relay.open();
+    b.client.check_connection().unwrap();
+    let on_a = page_of(&a, &library, book, &id).note;
+    assert_eq!(on_a.as_deref(), Some("one two"));
+}
+
+fn take_epub_of_another_book(mac: &Mac, library: &LibraryId, book: BookId) {
+    let other = epub(&mac.paths.home, "Another file of it");
+    let other = mac.client.add_books(library, &[other]).unwrap().added[0];
+    let files = mac.client.book(library, other).unwrap().files;
+    let merge = ryn_api::health::BookMerge {
+        keep: book,
+        others: vec![other],
+        files: files.iter().map(|file| (file.format, other)).collect(),
+    };
+    mac.client.merge_duplicates(library, &merge).unwrap();
+}
+
+#[test]
+fn an_offline_copy_keeps_its_notes_after_a_new_start_as_a_guest() {
+    // The list shows a guest the same row of a book without reading values.
+    let (a, b, _relay, library, _, _) = behind_a_relay();
+    let file = epub(&a.paths.home, "A book that nobody began");
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    keeps_its_notes_as_a_guest(&a, b, &library, book, false);
+}
+
+#[test]
+fn an_offline_copy_keeps_its_reading_values_as_a_guest() {
+    let (a, b, _relay, library, _, _) = behind_a_relay();
+    let file = epub(&a.paths.home, "A book that somebody reads");
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let reader = a.client.open_reader(&library, book).unwrap();
+    let place = ReadingPosition {
+        chapter: reader.chapters[0].clone(),
+        offset: 9,
+    };
+    a.client
+        .set_reading_position(&library, book, &place)
+        .unwrap();
+    a.client.close_reader(&library, book).unwrap();
+    keeps_its_notes_as_a_guest(&a, b, &library, book, false);
+}
+
+#[test]
+fn an_offline_copy_takes_the_bookmarks_that_a_guest_sees() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    let relay = Relay::before(&a);
+    let code = a.client.new_pairing_code(Level::Guest).unwrap();
+    b.client.connect_to(&relay.address).unwrap();
+    b.client.pair_with_code(&code.code).unwrap();
+    let sees = ryn_api::GuestSees {
+        progress: true,
+        ..Default::default()
+    };
+    a.client.set_guest_sees(sees).unwrap();
+    let reader = a.client.open_reader(&library, book).unwrap();
+    let add = |offset| {
+        let place = ReadingPosition {
+            chapter: reader.chapters[0].clone(),
+            offset,
+        };
+        a.client.add_bookmark(&library, book, &place).unwrap()
+    };
+    let first = add(0);
+    b.client.open_reader(&library, book).unwrap();
+    b.client.book(&library, book).unwrap();
+    let copy = kept_dir(&b, &library, book).join("detail.json");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !copy.exists() {
+        assert!(std::time::Instant::now() < end, "no copy for the reader");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    let second = add(3);
+    a.client.remove_bookmark(&library, book, &first.id).unwrap();
+    let online = b.client.book(&library, book).unwrap().bookmarks;
+    assert_eq!(online, std::slice::from_ref(&second));
+    relay.cut_open_connections();
+    assert_eq!(b.client.book(&library, book).unwrap().bookmarks, online);
+    let reader = b.client.open_reader(&library, book).unwrap();
+    assert_eq!(reader.bookmarks, online);
+}
+
+#[test]
+fn an_offline_copy_with_an_older_epub_keeps_its_notes_and_places_as_a_guest() {
+    let (a, b, _relay, library, book, _) = behind_a_relay();
+    keeps_its_notes_as_a_guest(&a, b, &library, book, true);
+}
+
+fn keeps_its_notes_as_a_guest(
+    a: &Mac,
+    mut b: Mac,
+    library: &LibraryId,
+    book: BookId,
+    is_older_epub: bool,
+) {
+    let id = highlighted(&b, library, book).id;
+    noted(a, library, book, &id, (None, OLDER));
+    // An open book on the other Mac would make its copy again in a thread.
+    let reader = a.client.open_reader(library, book).unwrap();
+    let place = ReadingPosition {
+        chapter: reader.chapters[0].clone(),
+        offset: 3,
+    };
+    a.client.add_bookmark(library, book, &place).unwrap();
+    a.client.close_reader(library, book).unwrap();
+    b.client.libraries().unwrap();
+    b.client.set_available_offline(library, book, true).unwrap();
+    let kept = kept_dir(&b, library, book);
+    let copy = || -> ryn_api::BookDetail {
+        serde_json::from_slice(&std::fs::read(kept.join("detail.json")).unwrap()).unwrap()
+    };
+    if is_older_epub {
+        take_epub_of_another_book(a, library, book);
+    }
+    let before = copy();
+    assert_eq!(before.bookmarks[0].position, place);
+    let reading_place = || std::fs::read(kept.join("position.json")).ok();
+    let place_before = reading_place();
+    let is_reading = before.row.percent_read.is_some() && !before.row.is_finished();
+    assert_eq!(place_before.is_some(), is_reading);
+
+    let mac = a.client.connected_macs().unwrap().macs[0].id.clone();
+    a.client.set_mac_level(&mac, Level::Guest).unwrap();
+    // The new start knows only the level of before.
+    b.reopen_app();
+    b.client.list_books(library, &BookQuery::default()).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let page = b.client.book(library, book).unwrap();
+    assert!(
+        page.annotations.is_empty(),
+        "the library gives a guest none"
+    );
+    let after = ryn_api::BookDetail {
+        guest_sees: None,
+        ..copy()
+    };
+    assert_eq!(after, before);
+    assert_eq!(reading_place(), place_before);
+
+    noted(a, library, book, &id, (Some(OLDER), NEWER));
+    a.client.set_mac_level(&mac, Level::Reading).unwrap();
+    b.client.check_connection().unwrap();
+    wait_for_note(&kept, &id, NEWER);
+    assert_eq!(copy().files, before.files);
+    assert_eq!(copy().bookmarks, before.bookmarks);
+}
+
+fn wait_for_note(kept: &Path, id: &str, note: &str) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let bytes = std::fs::read(kept.join("detail.json")).unwrap();
+        let detail: ryn_api::BookDetail = serde_json::from_slice(&bytes).unwrap();
+        let shown = detail.into_highlight(id).and_then(|shown| shown.note);
+        if shown.as_deref() == Some(note) {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < end,
+            "the offline copy still has the note {shown:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_change_that_waited_for_the_disk_replaces_no_newer_note_in_the_offline_copy() {
+    let (a, b, relay, library, book, id) = behind_a_relay();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    close_offline_folder(&b, true);
+    if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+        return;
+    }
+    noted(&b, &library, book, &id, (None, OLDER));
+    close_offline_folder(&b, false);
+    noted(&a, &library, book, &id, (Some(OLDER), NEWER));
+    // As `readwyn-cli`: a second client of the same app folder.
+    let core = b.server.core().clone();
+    let identity = Identity {
+        mac_id: core.device_id().to_owned(),
+        mac_name: b.name.clone(),
+    };
+    let host = Host::InProcess(b.server.clone());
+    let second = Client::new(core, host, identity, b.secrets.clone(), Arc::new(NoAgent));
+    second.book(&library, book).unwrap();
+    wait_for_note(&kept_dir(&b, &library, book), &id, NEWER);
+
+    // Offline: the library cannot repair the copy.
+    relay.cut_open_connections();
+    b.client.check_connection().unwrap();
+    wait_for_note(&kept_dir(&b, &library, book), &id, NEWER);
+    assert_eq!(
+        page_of(&b, &library, book, &id).note.as_deref(),
+        Some(NEWER)
+    );
+}
+
+/// The place in a kept book. The clock of the library is in the past, so a page turn that waited in
+/// the queue is newer.
+#[cfg(unix)]
+fn kept_at_a_place() -> (Mac, Mac, Relay, LibraryId, BookId) {
+    let clock = || StepClock::at(1_700_000_000_000, 1000);
+    let a = Mac::with_core("Mac A", None, |paths, http| {
+        core_with_clock(paths, http, clock())
+    });
+    let (a, b, relay, library, book, _) = behind_a_relay_of(a);
+    turn_to(&a, &library, book, 1);
+    b.client.libraries().unwrap();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    assert_eq!(place_file(&b, &library, book), Some(1));
+    (a, b, relay, library, book)
+}
+
+fn turn_to(mac: &Mac, library: &LibraryId, book: BookId, offset: u32) {
+    let reader = mac.client.open_reader(library, book).unwrap();
+    let place = ReadingPosition {
+        chapter: reader.chapters[0].clone(),
+        offset,
+    };
+    mac.client
+        .set_reading_position(library, book, &place)
+        .unwrap();
+    mac.client.close_reader(library, book).unwrap();
+}
+
+#[cfg(unix)]
+fn opens_at(mac: &Mac, library: &LibraryId, book: BookId) -> Option<u32> {
+    let reader = mac.client.open_reader(library, book).unwrap();
+    mac.client.close_reader(library, book).unwrap();
+    reader.position.map(|place| place.offset)
+}
+
+fn place_file(b: &Mac, library: &LibraryId, book: BookId) -> Option<u32> {
+    let bytes = std::fs::read(kept_dir(b, library, book).join("position.json")).ok()?;
+    let place: ReadingPosition = serde_json::from_slice(&bytes).unwrap();
+    Some(place.offset)
+}
+
+fn wait_until(what: &str, mut is_so: impl FnMut() -> bool) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !is_so() {
+        assert!(std::time::Instant::now() < end, "{what}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_place_that_the_offline_copy_did_not_take_on_a_full_disk_replaces_no_newer_one() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Way {
+        List,
+        Page,
+        Reader,
+        OwnPageTurn,
+    }
+    for way in [Way::List, Way::Page, Way::Reader, Way::OwnPageTurn] {
+        for has_new_start in [false, true] {
+            let (a, mut b, relay, library, book) = kept_at_a_place();
+            close_offline_folder(&b, true);
+            if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
+                ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+                return;
+            }
+            if way != Way::OwnPageTurn {
+                turn_to(&a, &library, book, 63);
+            }
+            match way {
+                Way::List => drop(listed(&b, &library, &BookQuery::default())),
+                Way::Page => drop(b.client.book(&library, book).unwrap()),
+                Way::Reader => drop(b.client.open_reader(&library, book).unwrap()),
+                Way::OwnPageTurn => turn_to(&b, &library, book, 63),
+            }
+            let case = format!("{way:?}, new start: {has_new_start}");
+            if has_new_start {
+                b.reopen_app();
+                close_offline_folder(&b, false);
+                b.client.check_connection().unwrap();
+                wait_until(&case, || place_file(&b, &library, book) == Some(63));
+                relay.cut_open_connections();
+            } else {
+                // Offline: only this computer can complete the write.
+                relay.cut_open_connections();
+                wait_until(&case, || opens_at(&b, &library, book) == Some(63));
+                assert_eq!(place_file(&b, &library, book), Some(1), "{case}");
+                close_offline_folder(&b, false);
+                b.client.check_connection().unwrap();
+                assert_eq!(place_file(&b, &library, book), Some(63), "{case}");
+            }
+
+            let next = opens_at(&b, &library, book).unwrap() + 1;
+            turn_to(&b, &library, book, next);
+            relay.open();
+            b.client.check_connection().unwrap();
+            assert_eq!(opens_at(&a, &library, book), Some(64), "{case}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_finished_book_opens_at_its_start_after_its_copy_took_no_change_on_a_full_disk() {
+    let (a, b, relay, library, book) = kept_at_a_place();
+    close_offline_folder(&b, true);
+    if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
+        return;
+    }
+    a.client.record_progress(&library, book, 100.0).unwrap();
+    assert_eq!(a.client.open_position(&library, book).unwrap(), None);
+    listed(&b, &library, &BookQuery::default());
+    relay.cut_open_connections();
+    assert_eq!(opens_at(&b, &library, book), None);
+    assert_eq!(place_file(&b, &library, book), Some(1));
+    close_offline_folder(&b, false);
+    b.client.check_connection().unwrap();
+    assert_eq!(place_file(&b, &library, book), None);
+}
+
+/// The calls of a book, without the calls of `read`.
+fn calls_of_a_book(a: &Mac, read: impl Fn()) -> Vec<&'static str> {
+    use ryn_protocol::wire::Call;
+    let (called, calls) = std::sync::mpsc::channel();
+    a.server.watch_calls(move |call| {
+        let name = match call {
+            Call::Book { .. } => "book",
+            Call::OpenPosition { .. } => "place",
+            _ => return,
+        };
+        let _ = called.send(name);
+    });
+    read();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    a.server.watch_calls(|_| {});
+    calls.try_iter().collect()
+}
+
+#[test]
+fn a_kept_book_that_did_not_change_is_read_once_in_each_start_and_never_for_the_list_of_a_guest() {
+    let (a, mut b, _relay, library, book, _) = behind_a_relay();
+    let is_settled = |b: &Mac| {
+        let of_check = calls_of_a_book(&a, || drop(b.client.check_connection().unwrap()));
+        of_check.is_empty()
+    };
+    turn_to(&a, &library, book, 1);
+    b.client.libraries().unwrap();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    assert!(is_settled(&b));
+    b.reopen_app();
+    let first = calls_of_a_book(&a, || drop(b.client.check_connection().unwrap()));
+    assert_eq!(first, ["book", "place"]);
+    assert!(is_settled(&b));
+
+    let mac = a.client.connected_macs().unwrap().macs[0].id.clone();
+    a.client.set_mac_level(&mac, Level::Guest).unwrap();
+    b.client.check_connection().unwrap();
+    let all = BookQuery::default();
+    let of_the_list = calls_of_a_book(&a, || drop(listed(&b, &library, &all)));
+    assert!(of_the_list.is_empty(), "{of_the_list:?}");
+    a.client.set_guest_sees(ryn_api::GuestSees::ALL).unwrap();
+    turn_to(&a, &library, book, 63);
+    let of_the_page = calls_of_a_book(&a, || drop(b.client.book(&library, book).unwrap()));
+    assert_eq!(of_the_page, ["book"], "the server refuses the place");
+    assert_eq!(place_file(&b, &library, book), Some(1));
+
+    a.client.set_mac_level(&mac, Level::Reading).unwrap();
+    b.client.check_connection().unwrap();
+    wait_until("the place", || place_file(&b, &library, book) == Some(63));
+}
+
+/// The next place that Mac A gives waits until the sender goes. The function waits for the next call
+/// of a place.
+fn hold_a_place(a: &Mac, relay: &Relay) -> (impl Fn(), std::sync::mpsc::Sender<()>) {
+    let (asked, asks) = std::sync::mpsc::channel();
+    let (goes_on, waits) = std::sync::mpsc::channel::<()>();
+    let (late, waits) = (relay.late.clone(), std::sync::Mutex::new(Some(waits)));
+    a.server.watch_calls(move |call| {
+        if matches!(call, ryn_protocol::wire::Call::OpenPosition { .. }) {
+            if let Some(waits) = waits.lock().unwrap().take() {
+                *late.lock().unwrap() = Some(waits);
+            }
+            let _ = asked.send(());
+        }
+    });
+    let asks = move || {
+        let asked = asks.recv_timeout(std::time::Duration::from_secs(20));
+        asked.expect("a call of a place");
+    };
+    (asks, goes_on)
+}
+
+#[test]
+fn a_late_answer_of_a_check_replaces_no_page_turn_of_a_book_that_opened_meanwhile() {
+    let (a, mut b, relay, library, book, _) = behind_a_relay();
+    turn_to(&a, &library, book, 1);
+    b.client.libraries().unwrap();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    b.reopen_app();
+    let (asks, goes_on) = hold_a_place(&a, &relay);
+    b.client.check_connection().unwrap();
+    asks();
+    wait_until("the late answer", || relay.late.lock().unwrap().is_none());
+    let reader = b.client.open_reader(&library, book).unwrap();
+    asks();
+    // The copy of the reader has its place now, not after the page turn.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let place = ReadingPosition {
+        chapter: reader.chapters[0].clone(),
+        offset: 63,
+    };
+    b.client
+        .set_reading_position(&library, book, &place)
+        .unwrap();
+    assert_eq!(place_file(&b, &library, book), Some(63));
+    drop(goes_on);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(place_file(&b, &library, book), Some(63));
+}
+
+#[test]
+fn a_reader_whose_copy_loses_the_connection_leaves_the_newest_place_in_the_copy() {
+    for has_copy in [false, true] {
+        let (a, b, relay, library, book, _) = behind_a_relay();
+        turn_to(&a, &library, book, 1);
+        b.client.libraries().unwrap();
+        if has_copy {
+            b.client
+                .set_available_offline(&library, book, true)
+                .unwrap();
+        }
+        let (asks, goes_on) = hold_a_place(&a, &relay);
+        let reader = b.client.open_reader(&library, book).unwrap();
+        asks();
+        wait_until("the late answer", || relay.late.lock().unwrap().is_none());
+        if has_copy {
+            let place = ReadingPosition {
+                chapter: reader.chapters[0].clone(),
+                offset: 63,
+            };
+            b.client
+                .set_reading_position(&library, book, &place)
+                .unwrap();
+        }
+        relay.cut_open_connections();
+        drop(goes_on);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let newest = if has_copy { 63 } else { 1 };
+        assert_eq!(place_file(&b, &library, book), Some(newest));
+    }
+}
+
+#[test]
+fn a_copy_that_is_read_during_a_switch_stays_with_its_mac() {
+    let (a, mut b, _relay, library, book, id) = behind_a_relay();
+    noted(&a, &library, book, &id, (None, OLDER));
+    b.client.libraries().unwrap();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let kept = kept_dir(&b, &library, book);
+    noted(&a, &library, book, &id, (Some(OLDER), NEWER));
+    let c = Mac::new("Mac C");
+    b.reopen_app();
+
+    let (came, comes) = std::sync::mpsc::channel();
+    let (goes_on, go_on) = std::sync::mpsc::channel::<()>();
+    let go_on = std::sync::Mutex::new(go_on);
+    a.server.watch_calls(move |call| {
+        if matches!(call, ryn_protocol::wire::Call::Book { .. }) {
+            let _ = came.send(());
+            let _ = go_on.lock().unwrap().recv();
+        }
+    });
+    b.client.check_connection().unwrap();
+    comes
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("the read of the copy");
+    b.client.connect_to(&c.address()).unwrap();
+    let code = c.client.new_pairing_code(Level::Reading).unwrap().code;
+    let connection = b.client.pair_with_code(&code).unwrap();
+    assert_eq!(connection.name, "Mac C");
+    drop(goes_on);
+
+    wait_for_note(&kept, &id, NEWER);
+    let offline = b.paths.app_support.join("Offline");
+    for server in std::fs::read_dir(&offline).unwrap().flatten() {
+        let has_library = server.path().join(&library.0).exists();
+        assert_eq!(has_library, kept.starts_with(server.path()));
+    }
 }
 
 #[test]

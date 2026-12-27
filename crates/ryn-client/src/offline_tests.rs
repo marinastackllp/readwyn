@@ -563,7 +563,7 @@ fn a_lost_page_turn_or_status_keeps_its_mark_in_the_queue_with_a_time() {
 fn without_rights_to_delete<T: Send>(folder: &Path, call: impl FnOnce() -> T + Send) -> T {
     use std::os::unix::fs::PermissionsExt as _;
     let set_mode = |mode| fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
-    set_mode(0o500);
+    set_mode(0o555);
     // The superuser deletes in each folder, so its thread takes the rights of the user "nobody".
     // SAFETY: setfsuid has no preconditions, and it changes only the calling thread.
     let nobody = || unsafe { libc::setfsuid(65_534) };
@@ -595,6 +595,453 @@ fn a_kept_book_that_cannot_be_deleted_gives_the_fault_and_stays_in_the_list() {
     forget().unwrap();
     assert!(offline.books(&library()).is_empty());
     forget().unwrap();
+}
+
+#[cfg(target_os = "linux")]
+fn kept_with_a_highlight(offline: &Offline) -> (PathBuf, BookDetail) {
+    use std::os::unix::fs::PermissionsExt as _;
+    // The user "nobody" of `without_rights_to_delete` reads the files.
+    fs::set_permissions(&offline.root, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut detail: BookDetail = serde_json::from_value(serde_json::json!({
+        "row": row(1, "Emma", &["Jane Austen"], None),
+        "identifiers": {}, "genres": [], "tags": [], "reads": [],
+        "annotations": [], "files": [], "extra": {},
+    }))
+    .unwrap();
+    highlight("h1").apply_to_highlights(&mut detail.annotations);
+    let epub = offline.root.join("emma.epub");
+    fs::write(&epub, b"epub").unwrap();
+    let kept = (&detail, 0);
+    offline.keep_book(&library(), kept, &epub, false).unwrap();
+    (offline.book_dir(&library(), BookId(1)).unwrap(), detail)
+}
+
+#[cfg(target_os = "linux")]
+fn after_a_new_start(dir: &Path) -> Offline {
+    let app = offline(dir);
+    app.remember_libraries(&[LibraryInfo {
+        id: library(),
+        name: "Library".into(),
+        data_folder: PathBuf::new(),
+    }]);
+    app
+}
+
+/// As a read of the library: the details, then the reading place.
+#[cfg(target_os = "linux")]
+fn read_copy(offline: &Offline, detail: &BookDetail) {
+    let seen = offline.changes_of(&library(), BookId(1));
+    offline.remember_detail(&library(), (detail, seen));
+    offline.remember_server_position(&library(), BookId(1), Some(&place(1)));
+}
+
+#[cfg(target_os = "linux")]
+fn place(offset: u32) -> ReadingPosition {
+    ReadingPosition {
+        chapter: "one".into(),
+        offset,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn place_of_the_copy(offline: &Offline) -> Option<u32> {
+    let place = offline.place(&library(), BookId(1));
+    place.map(|place| place.offset)
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_that_took_no_reading_place_shows_the_newest_one_and_takes_it_later() {
+    // A page turn that the library took, one that waits in the queue, the place of another reader,
+    // and a finished book.
+    for way in 0..4 {
+        // A copy without a place gets its first one.
+        for before in [None, Some(place(1))] {
+            let dir = tempfile::tempdir().unwrap();
+            let (folder, detail) = kept_with_a_highlight(&offline(dir.path()));
+            let app = after_a_new_start(dir.path());
+            app.remember_detail(&library(), (&detail, app.changes_of(&library(), BookId(1))));
+            app.remember_server_position(&library(), BookId(1), before.as_ref());
+            assert_eq!(app.unsettled_copies(), []);
+            let on_disk = || place_of_the_copy(&offline(dir.path()));
+            let old = before.as_ref().map(|place| place.offset);
+            // The user "nobody" of `without_rights_to_delete` writes the queue.
+            let server = app.dir().unwrap();
+            let all = std::os::unix::fs::PermissionsExt::from_mode(0o777);
+            fs::set_permissions(server, all).unwrap();
+
+            without_rights_to_delete(&folder, || {
+                let (library, book) = (&library(), BookId(1));
+                app.remember_position(library, book, &place(62));
+                match way {
+                    0 => app.remember_position(library, book, &place(63)),
+                    1 => app.queue_position(library, book, &place(63)).unwrap(),
+                    2 => app.remember_server_position(library, book, Some(&place(63))),
+                    _ => app.remember_server_position(library, book, None),
+                }
+                app.write_unwritten();
+            });
+            let new = (way != 3).then_some(63);
+            assert_eq!(on_disk(), old, "precondition: the write failed");
+            assert_eq!(place_of_the_copy(&app), new, "{way}");
+            // A finished book without a place in its copy has nothing to write.
+            let is_unsettled = !app.unsettled_copies().is_empty();
+            assert_eq!(is_unsettled, way != 3 || before.is_some(), "{way}");
+
+            app.write_unwritten();
+            assert_eq!(on_disk(), new, "{way}");
+            assert!(app.unwritten.lock().is_empty());
+            app.remember_server_position(&library(), BookId(1), Some(&place(1)));
+            // The page turn of the queue is newer.
+            assert_eq!(on_disk(), Some(if way == 1 { 63 } else { 1 }));
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_removed_copy_takes_its_waiting_reading_place_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = offline(dir.path());
+    let (folder, detail) = kept_with_a_highlight(&app);
+    without_rights_to_delete(&folder, || {
+        app.remember_position(&library(), BookId(1), &place(63));
+    });
+    app.forget_book(&library(), BookId(1)).unwrap();
+    app.write_unwritten();
+    assert!(!folder.exists());
+
+    let seen = app.changes_of(&library(), BookId(1));
+    let epub = dir.path().join("emma.epub");
+    app.keep_book(&library(), (&detail, seen), &epub, false)
+        .unwrap();
+    assert_eq!(place_of_the_copy(&app), None);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_needs_the_place_of_the_library_after_a_new_start_and_a_change_of_its_reading_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, mut detail) = kept_with_a_highlight(&offline(dir.path()));
+    let app = after_a_new_start(dir.path());
+    let needs_place = || app.needs_place(&library(), BookId(1));
+    let read = |detail: &BookDetail| {
+        app.remember_detail(&library(), (detail, app.changes_of(&library(), BookId(1))));
+    };
+    read(&detail);
+    assert!(needs_place(), "another process can have failed to write it");
+    app.queue_position(&library(), BookId(1), &place(2))
+        .unwrap();
+    assert!(needs_place(), "the library can have a newer one");
+    app.remember_position(&library(), BookId(1), &place(3));
+    assert!(!needs_place(), "the library took the page turn");
+    let flushed = app.flush_with(&|_, _, _| Ok((None, ChangedNote::default())));
+    flushed.unwrap();
+    send_note(&offline(dir.path()), "of another process");
+    read(&detail);
+    assert!(needs_place(), "the other process can have failed too");
+    read_copy(&app, &detail);
+    read(&detail);
+    assert!(!needs_place());
+
+    let changes: [fn(&mut BookDetail); 4] = [
+        |detail| detail.row.percent_read = Some(63.0),
+        |detail| detail.row.last_read = Some(ryn_api::Timestamp::now()),
+        |detail| detail.row.status = Some(ReadingStatus::CurrentlyReading),
+        |detail| detail.time_spent_seconds = Some(60),
+    ];
+    for change in changes {
+        change(&mut detail);
+        read(&detail);
+        assert!(needs_place());
+        assert_eq!(app.unsettled_copies(), [(library(), BookId(1))]);
+        read_copy(&app, &detail);
+        assert!(!needs_place());
+    }
+    let mut comic = detail.clone();
+    comic.row.formats = vec![ryn_api::Format::Cbz];
+    comic.row.percent_read = Some(70.0);
+    read(&comic);
+    assert!(!needs_place(), "the copy of a comic holds no place");
+    app.forget_book(&library(), BookId(1)).unwrap();
+    read(&detail);
+    assert!(!needs_place(), "a book without a copy has no place here");
+}
+
+#[cfg(target_os = "linux")]
+fn send_note(offline: &Offline, text: &str) {
+    let note = Some(text.to_owned());
+    let change = Queued::Update {
+        library: library(),
+        book: BookId(1),
+        id: "h1".into(),
+        change: HighlightChange::note(note.clone()),
+    };
+    let now = ChangedNote {
+        before: None,
+        now: note,
+    };
+    offline.keep_sent(&change, &now);
+}
+
+#[cfg(target_os = "linux")]
+fn note_of_the_copy(offline: &Offline) -> Option<String> {
+    let copy = offline.copy_detail(&library(), BookId(1)).unwrap();
+    copy.into_highlight("h1").unwrap().note
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_that_took_no_write_shows_each_sent_note_and_takes_them_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = offline(dir.path());
+    let (folder, detail) = kept_with_a_highlight(&app);
+    let on_disk = || note_of_the_copy(&offline(dir.path()));
+
+    without_rights_to_delete(&folder, || {
+        send_note(&app, "one");
+        send_note(&app, "one two");
+        app.write_unwritten();
+        assert_eq!(note_of_the_copy(&app).as_deref(), Some("one two"));
+    });
+    assert_eq!(on_disk(), None, "precondition: the write failed");
+    app.write_unwritten();
+    assert_eq!(on_disk().as_deref(), Some("one two"));
+    assert!(app.unwritten.lock().is_empty());
+
+    let mut of_the_library = detail;
+    of_the_library.annotations[0].note = Some("Of the library".into());
+    without_rights_to_delete(&folder, || {
+        let seen = app.changes_of(&library(), BookId(1));
+        app.remember_detail(&library(), (&of_the_library, seen));
+        assert_eq!(note_of_the_copy(&app).as_deref(), Some("Of the library"));
+    });
+    send_note(&app, "three");
+    assert_eq!(on_disk().as_deref(), Some("three"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_change_that_a_copy_did_not_take_replaces_no_later_write_of_another_process() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = offline(dir.path());
+    let (folder, _) = kept_with_a_highlight(&app);
+    without_rights_to_delete(&folder, || send_note(&app, "one"));
+
+    let other = offline(dir.path());
+    send_note(&other, "of the other process");
+    for _ in 0..2 {
+        let shown = note_of_the_copy(&app);
+        assert_eq!(shown.as_deref(), Some("of the other process"));
+        app.write_unwritten();
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_change_that_a_removed_copy_did_not_take_does_not_make_the_copy_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = offline(dir.path());
+    let (folder, _) = kept_with_a_highlight(&app);
+    without_rights_to_delete(&folder, || send_note(&app, "one"));
+
+    app.forget_book(&library(), BookId(1)).unwrap();
+    app.write_unwritten();
+    assert!(!folder.exists());
+    assert!(app.unwritten.lock().is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_is_unsettled_until_this_process_reads_it_and_after_a_failed_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let (folder, detail) = kept_with_a_highlight(&offline(dir.path()));
+    let app = after_a_new_start(dir.path());
+    let copy = (library(), BookId(1));
+    let unsettled = [copy.clone()];
+    let read_again = || read_copy(&app, &detail);
+
+    assert_eq!(app.unsettled_copies(), unsettled);
+    read_again();
+    assert_eq!(app.unsettled_copies(), []);
+    send_note(&app, "one");
+    assert_eq!(app.unsettled_copies(), []);
+    without_rights_to_delete(&folder, || send_note(&app, "one two"));
+    assert_eq!(app.unsettled_copies(), unsettled);
+    read_again();
+    assert_eq!(app.unsettled_copies(), []);
+    send_note(&app, "three");
+    without_rights_to_delete(&folder, read_again);
+    assert_eq!(app.unsettled_copies(), unsettled);
+    read_again();
+    assert_eq!(app.unsettled_copies(), []);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_that_changed_during_the_read_of_its_details_is_read_again() {
+    for is_kept_again in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, mut detail) = kept_with_a_highlight(&offline(dir.path()));
+        let app = after_a_new_start(dir.path());
+        detail.annotations[0].note = Some("Of the library".into());
+        let epub = dir.path().join("emma.epub");
+        let take = |seen| {
+            if is_kept_again {
+                let read = (&detail, seen);
+                app.keep_book(&library(), read, &epub, false).unwrap();
+            } else {
+                app.remember_detail(&library(), (&detail, seen));
+            }
+            app.remember_server_position(&library(), BookId(1), None);
+        };
+
+        let seen = app.changes_of(&library(), BookId(1));
+        let mut other = detail.annotations[0].clone();
+        other.id = "h2".into();
+        app.keep_sent_highlight(&library(), BookId(1), &other);
+        take(seen);
+        assert_eq!(note_of_the_copy(&app), None);
+        let unsettled = app.unsettled_copies();
+        assert_eq!(unsettled, [(library(), BookId(1))], "{is_kept_again}");
+
+        take(app.changes_of(&library(), BookId(1)));
+        assert_eq!(note_of_the_copy(&app).as_deref(), Some("Of the library"));
+        assert_eq!(app.unsettled_copies(), [], "{is_kept_again}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_with_an_older_epub_takes_the_notes_and_keeps_their_places() {
+    let dir = tempfile::tempdir().unwrap();
+    let before = offline(dir.path());
+    let (folder, mut old) = kept_with_a_highlight(&before);
+    let bookmark = |id: &str, offset: u32| -> ryn_api::Bookmark {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "position": { "chapter": "one", "offset": offset },
+            "title": null, "text": "Fear.", "created": 0,
+        }))
+        .unwrap()
+    };
+    let with_epub = |detail: &mut BookDetail, hash: &str| {
+        detail.files = serde_json::from_value(serde_json::json!([{
+            "format": "epub", "path": "emma.epub", "content_hash": hash, "size": 4,
+            "original_name": null,
+        }]))
+        .unwrap();
+    };
+    let mut gone = old.annotations[0].clone();
+    gone.id = "gone".into();
+    old.annotations.push(gone);
+    old.bookmarks = vec![bookmark("b1", 5), bookmark("gone", 6)];
+    with_epub(&mut old, "older");
+    let seen = before.changes_of(&library(), BookId(1));
+    let epub = dir.path().join("emma.epub");
+    let kept = (&old, seen);
+    before.keep_book(&library(), kept, &epub, false).unwrap();
+
+    let mut new = old.clone();
+    with_epub(&mut new, "newer");
+    let moved = &mut new.annotations[0];
+    moved.note = Some("Of the library".into());
+    moved.color = HighlightColor::Blue;
+    moved.chapter_index = Some(7);
+    new.annotations[1].id = "h2".into();
+    new.bookmarks = vec![bookmark("b1", 900), bookmark("b2", 901)];
+    let app = after_a_new_start(dir.path());
+    read_copy(&app, &new);
+
+    let copy = offline(dir.path());
+    let copy = copy.copy_detail(&library(), BookId(1)).unwrap();
+    let ids: Vec<_> = copy.annotations.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(ids, ["h1", "h2"]);
+    let h1 = &copy.annotations[0];
+    assert_eq!(h1.note.as_deref(), Some("Of the library"));
+    assert_eq!(h1.color, HighlightColor::Blue);
+    assert_eq!(h1.chapter_index, Some(0), "the place in the older EPUB");
+    assert_eq!(copy.bookmarks, [bookmark("b1", 5), bookmark("b2", 901)]);
+    assert_eq!(copy.files, old.files, "the next keep replaces the EPUB");
+    assert_eq!(app.unsettled_copies(), []);
+
+    // Nobody can say what a file that does not read holds.
+    fs::write(folder.join("detail.json"), b"no details").unwrap();
+    read_copy(&app, &new);
+    assert_eq!(app.unsettled_copies(), [(library(), BookId(1))]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_that_another_process_changed_is_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, detail) = kept_with_a_highlight(&offline(dir.path()));
+    let app = after_a_new_start(dir.path());
+    let unsettled = [(library(), BookId(1))];
+    let seen = app.changes_of(&library(), BookId(1));
+    send_note(&offline(dir.path()), "of the other process");
+    app.remember_detail(&library(), (&detail, seen));
+    let note = note_of_the_copy(&app);
+    assert_eq!(note.as_deref(), Some("of the other process"));
+    assert_eq!(app.unsettled_copies(), unsettled);
+
+    read_copy(&app, &detail);
+    assert_eq!(app.unsettled_copies(), []);
+    send_note(&offline(dir.path()), "a later one of it");
+    assert_eq!(app.unsettled_copies(), unsettled);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_is_read_again_after_each_sign_that_its_details_are_old() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, detail) = kept_with_a_highlight(&offline(dir.path()));
+    let app = after_a_new_start(dir.path());
+    let seen = || app.changes_of(&library(), BookId(1));
+    let settle = || {
+        read_copy(&app, &detail);
+        assert_eq!(app.unsettled_copies(), []);
+    };
+    let is_unsettled = || app.unsettled_copies() == [(library(), BookId(1))];
+    let shown = |id: &str, note: Option<&str>| PlacedHighlight {
+        id: id.into(),
+        start: 0,
+        end: 5,
+        color: HighlightColor::Yellow,
+        note: note.map(str::to_owned),
+    };
+    let remember_page = |shown: PlacedHighlight, seen| {
+        app.remember_notes(&library(), BookId(1), (&[shown], seen));
+    };
+
+    settle();
+    remember_page(shown("h1", None), seen());
+    assert!(!is_unsettled(), "the page shows what the copy has");
+    let old = seen();
+    send_note(&app, "one");
+    remember_page(shown("h1", Some("newer than the copy")), old);
+    assert!(is_unsettled(), "the copy did not take the note of the page");
+
+    settle();
+    remember_page(shown("of-another-computer", None), seen());
+    assert!(is_unsettled(), "the copy does not have the highlight");
+
+    settle();
+    app.set_server(Some("other"));
+    kept_with_a_highlight(&app);
+    app.set_server(Some("server"));
+    assert!(is_unsettled(), "the copy of another server was settled");
+
+    settle();
+    let mut for_guest = detail.clone();
+    for_guest.annotations.clear();
+    for_guest.guest_sees = Some(ryn_api::GuestSees::ALL);
+    app.remember_detail(&library(), (&for_guest, seen()));
+    assert!(is_unsettled(), "a guest gets no notes");
+    let epub = dir.path().join("emma.epub");
+    let read = (&for_guest, seen());
+    app.keep_book(&library(), read, &epub, false).unwrap();
+    assert!(is_unsettled(), "a guest keeps the book again");
+    assert_eq!(note_of_the_copy(&app).as_deref(), None);
 }
 
 #[test]
