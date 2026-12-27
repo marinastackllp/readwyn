@@ -77,7 +77,7 @@ pub(crate) fn shell(t: &Theme, count: usize, words: String) -> Stateful<Div> {
                 .mr(px(10.))
                 .tnum()
                 .font_weight(FontWeight(600.))
-                .whitespace_nowrap()
+                .min_w_0()
                 .child(
                     div()
                         .a11y(gpui::A11y::new(gpui::Role::GenericContainer).live(gpui::Live::Off))

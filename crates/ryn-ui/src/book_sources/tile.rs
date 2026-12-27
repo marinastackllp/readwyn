@@ -141,10 +141,14 @@ impl LibraryWindow {
                     .font_weight(FontWeight(500.))
                     .child(crate::fit::fit_text(entry.title.clone(), 2)),
             )
-            .child(small_line(width, t.colors.ink_2, authors))
+            .child(small_lines(width, t.colors.ink_2, authors, 1))
             .when(matches!(state, EntryState::Failed(_)), |d| {
                 let words = text!("book-sources-not-downloaded").to_owned();
-                d.child(small_line(width, t.colors.ink_2, words))
+                let id = id.clone();
+                d.child(
+                    small_lines(width, t.colors.ink_2, words, 2)
+                        .debug_selector(move || format!("source-failed {id}")),
+                )
             })
             .when(picked || active, |d| {
                 d.child(self.source_corner(t, &id, picked, cx))
@@ -293,12 +297,12 @@ fn source_bar(t: &Theme, id: &SharedString, state: EntryState) -> Div {
         .debug_selector(move || format!("source-bar {id}"))
 }
 
-fn small_line(width: f32, ink: theme::Rgba, words: String) -> Div {
+fn small_lines(width: f32, ink: theme::Rgba, words: String, most: usize) -> Div {
     div()
         .w(px(width))
         .text_size(px(12.))
         .line_height(px(16.))
         .text_color(c(ink))
         .min_w_0()
-        .child(crate::fit::fit_text(words, 1))
+        .child(crate::fit::fit_text(words, most))
 }

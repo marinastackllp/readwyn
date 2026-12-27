@@ -423,6 +423,8 @@ impl LibraryWindow {
                 // Two short names stand side by side. A long one takes a row.
                 .w_auto()
                 .flex_basis(gpui::auto())
+                .min_w_0()
+                .max_w_full()
                 .on_click(
                     cx.listener(move |this, _: &ClickEvent, _, cx| this.notice_action(action, cx)),
                 )
