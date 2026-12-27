@@ -288,7 +288,8 @@ impl Column<'_> {
     }
 
     pub fn shows_line(&self, place: Place, height: f32, chapter: u32, offset: u32) -> bool {
-        let Some(layout) = self.layouts.get(&chapter) else {
+        let layout = self.layouts.get(&chapter);
+        let Some(layout) = layout.filter(|layout| layout.reaches(offset)) else {
             return false;
         };
         let index = layout.page_for_offset(offset);
@@ -571,7 +572,13 @@ impl ReaderModel {
             return false;
         };
         let column = self.column();
+        // Each place beyond the last line of a part of a layout would be that line.
         let jump = |chapter: u32, offset: u32| {
+            column
+                .layouts
+                .get(&chapter)?
+                .reaches(offset)
+                .then_some(())?;
             let place = column.place_of(chapter, offset)?;
             Some(column.filled(place, geometry.view_height))
         };

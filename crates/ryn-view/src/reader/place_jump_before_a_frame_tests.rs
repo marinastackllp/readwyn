@@ -8,9 +8,9 @@ use crate::reader::geometry;
 use crate::reader::layout::ChapterLayout;
 use ryn_api::{Bookmark, ReaderBook, Timestamp};
 
-type Stored = Option<(String, u32)>;
+pub(super) type Stored = Option<(String, u32)>;
 
-const VIEWS: [ReadingView; 2] = [ReadingView::Pages, ReadingView::Scroll];
+pub(super) const VIEWS: [ReadingView; 2] = [ReadingView::Pages, ReadingView::Scroll];
 
 fn settings(view: ReadingView) -> ReaderSettings {
     ReaderSettings {
@@ -19,14 +19,14 @@ fn settings(view: ReadingView) -> ReaderSettings {
     }
 }
 
-fn geometry_of(view: ReadingView) -> Geometry {
+pub(super) fn geometry_of(view: ReadingView) -> Geometry {
     match view {
         ReadingView::Scroll => scroll_geometry(),
         _ => geometry::geometry(1280.0, 700.0, &settings(view), false),
     }
 }
 
-fn reading(view: ReadingView) -> ReaderModel {
+pub(super) fn reading(view: ReadingView) -> ReaderModel {
     let mut model = model(settings(view), 300.0);
     model.go_to(0, 20);
     let stored = frame(&mut model, geometry_of(view)).expect("the first place");
@@ -35,15 +35,15 @@ fn reading(view: ReadingView) -> ReaderModel {
     model
 }
 
-fn place(position: Option<ReadingPosition>) -> Stored {
+pub(super) fn place(position: Option<ReadingPosition>) -> Stored {
     position.map(|position| (position.chapter, position.offset))
 }
 
-fn at(chapter: &str, offset: u32) -> Stored {
+pub(super) fn at(chapter: &str, offset: u32) -> Stored {
     Some((chapter.into(), offset))
 }
 
-fn at_quit(model: &mut ReaderModel) -> Stored {
+pub(super) fn at_quit(model: &mut ReaderModel) -> Stored {
     place(model.place_at_end().map(|last| last.place.position))
 }
 
@@ -57,7 +57,7 @@ fn at_close(model: &mut ReaderModel) -> Stored {
     )
 }
 
-const ENDS: [fn(&mut ReaderModel) -> Stored; 2] = [at_quit, at_close];
+pub(super) const ENDS: [fn(&mut ReaderModel) -> Stored; 2] = [at_quit, at_close];
 
 fn assert_stores(view: ReadingView, to: (u32, u32), expected: Stored) {
     for end in ENDS {
@@ -157,7 +157,7 @@ fn a_page_turn_before_the_frame_of_a_jump_starts_at_the_place_of_the_jump() {
 fn the_way_back_of_a_jump_stores_the_kept_place() {
     for view in VIEWS {
         let mut model = reading(view);
-        assert!(model.keep_place(KeptFor::Jump, 0, 65).is_some());
+        assert!(model.keep_place(KeptFor::Jump, 0, 65).back.is_some());
         model.go_to(0, 65);
         frame(&mut model, geometry_of(view)).expect("the place of the jump");
         let (chapter, offset) = model.place.back_to.take().expect("a kept place");
