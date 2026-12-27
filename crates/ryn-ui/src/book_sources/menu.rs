@@ -65,7 +65,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The menu key on the grid.
     pub(crate) fn source_menu_of_cursor(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.focus.books.is_focused(window)
             && let Some(id) = self.sources.cursor_shown.clone()
@@ -79,7 +78,6 @@ impl LibraryWindow {
             && self.sources.menu_book.as_deref() == Some(id)
     }
 
-    /// The menu at the pointer.
     pub(crate) fn render_source_menu(
         &self,
         t: &Theme,

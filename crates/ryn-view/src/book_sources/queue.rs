@@ -86,7 +86,6 @@ pub struct Notice {
     pub spoken: String,
 }
 
-/// A title before a sentence of a screen reader.
 pub(super) fn sentence(title: &str) -> String {
     text!("book-sources-sentence", title = title)
 }
@@ -408,7 +407,6 @@ pub(super) fn stop_words(queue: &BookQueue, stop: BookQueueStop) -> Option<Strin
     }
 }
 
-/// After "Stop" or a fault: the title and the line of the notice.
 pub(super) fn stop_spoken(queue: &BookQueue, stop: BookQueueStop) -> String {
     let notice = stopped_notice(queue, stop);
     notice.spoken
@@ -530,7 +528,6 @@ impl ViewState {
         self.book_sources.queue.state == BookQueueState::Running
     }
 
-    /// The queue stopped, and not by the user.
     pub fn queue_has_fault(&self) -> bool {
         matches!(self.book_sources.queue.state,
             BookQueueState::Stopped(stop) if stop != BookQueueStop::User)
@@ -541,7 +538,6 @@ impl ViewState {
         self.screen == Screen::BookSources && self.book_sources.open.is_none() && self.is_admin()
     }
 
-    /// The library of the present book is not the one of the window.
     fn queue_elsewhere(&self) -> bool {
         self.book_sources
             .queue

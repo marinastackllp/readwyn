@@ -145,7 +145,6 @@ impl LibraryWindow {
             ))
     }
 
-    /// The notice, the sentence, the number of the books, and the two controls.
     fn render_source_head(&self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let (words, free) = ryn_view::book_sources::about();
         let grey = words.rfind(&free).map(|at| {
@@ -461,14 +460,12 @@ impl LibraryWindow {
         self.sources.cursor_shown = shown;
     }
 
-    /// The item of the list with the book of the cursor.
     fn source_cursor_item(&self) -> Option<usize> {
         let id = self.sources.cursor_shown.as_deref()?;
         let place = self.state.book_sources.shown_place(id)?;
         Some(place / self.sources.columns.max(1) + 1)
     }
 
-    /// The room under the last line of books.
     fn source_books_bottom(&self) -> f32 {
         if self.state.book_sources.selection.is_empty() {
             BOOKS_BOTTOM

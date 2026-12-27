@@ -44,7 +44,6 @@ impl LibraryWindow {
             .a11y(self.source_tile_a11y(entry, &authors, picked, place))
             .when(cursor, |d| d.track_focus(&self.focus.books))
             .when(!cursor, |d| d.no_tab())
-            // The ring of the cursor goes around the cover.
             .focus_visible(|s| s)
             .debug_selector({
                 let id = id.clone();
@@ -240,7 +239,6 @@ impl LibraryWindow {
         )
     }
 
-    /// The circle that selects the book.
     fn source_corner(
         &self,
         t: &Theme,

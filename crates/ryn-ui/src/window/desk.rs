@@ -62,7 +62,6 @@ pub enum MenuSpot {
     Book(BookId),
 }
 
-/// The place of the menu of a book on the page of a source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceMenuSpot {
     Pointer(i32, i32),

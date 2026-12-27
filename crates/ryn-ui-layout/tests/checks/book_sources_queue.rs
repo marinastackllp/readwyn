@@ -21,7 +21,6 @@ fn page(
     (view, vcx, source)
 }
 
-/// The library, with a queue that runs or stopped.
 fn library_page(
     cx: &mut TestAppContext,
     queue: BookQueue,

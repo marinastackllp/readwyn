@@ -254,7 +254,6 @@ pub fn source_appearance(larger: LargerText) -> Appearance {
     appearance
 }
 
-/// The window with the page of the source.
 pub fn open_source(
     cx: &mut TestAppContext,
     fake: Fake,

@@ -6,7 +6,6 @@ use super::EntryState;
 use crate::format::grouped;
 use crate::state::ViewState;
 
-/// The bar of the selected books.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SelectionBar {
     pub count: usize,
@@ -15,7 +14,6 @@ pub struct SelectionBar {
     pub download: Option<String>,
 }
 
-/// The question of "Download all…".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadQuestion {
     pub title: String,

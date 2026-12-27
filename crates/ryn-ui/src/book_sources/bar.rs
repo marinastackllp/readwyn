@@ -47,7 +47,6 @@ impl LibraryWindow {
         Some(bar::over_books(bar.child(self.many.bar.keeper())))
     }
 
-    /// The question of "Download all…".
     pub(crate) fn render_source_question(
         &mut self,
         t: &Theme,

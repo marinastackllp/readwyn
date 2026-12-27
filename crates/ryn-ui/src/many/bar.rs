@@ -48,7 +48,6 @@ impl BarBounds {
     }
 }
 
-/// The toolbar of the selected books, with their live number.
 pub(crate) fn shell(t: &Theme, count: usize, words: String) -> Stateful<Div> {
     ui::menu_list(t, "selection-bar")
         .debug_selector(|| "selection-bar".into())

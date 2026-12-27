@@ -1402,7 +1402,6 @@ fn device_badge(t: &Theme, book: BookId, label: &str) -> Stateful<Div> {
     .debug_selector(move || format!("device-badge {}", book.0))
 }
 
-/// The disc at the foot of a cover.
 pub(crate) fn cover_badge(
     t: &Theme,
     id: impl Into<gpui::ElementId>,

@@ -178,7 +178,6 @@ pub fn one_book(state: BookQueueState, book: QueuedBookState) -> BookQueue {
     }
 }
 
-/// Each book arrived or failed.
 pub fn ended(added: u32, faults: &[BookQueueFault]) -> BookQueue {
     let titles = [
         (RIVERS, "The Grammar of Rivers"),

@@ -151,7 +151,6 @@ impl PageButton {
     }
 }
 
-/// What the page of a book shows around its button.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BookPage {
     pub button: PageButton,
@@ -234,7 +233,6 @@ impl ViewState {
         sources.states.get(id).copied().unwrap_or_default()
     }
 
-    /// The books of the queue that are for the library of the window.
     fn queued_here(&self) -> impl Iterator<Item = &QueuedBook> {
         let source = self.book_sources.source.as_ref().map(|source| &source.id);
         let library = self.window_library();

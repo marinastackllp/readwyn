@@ -63,17 +63,14 @@ impl ShownList {
     }
 }
 
-/// What the page has in the place of the grid.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ListPlace {
     Loading,
     Books,
-    /// The source has no book.
     Empty,
     Missing {
         title: &'static str,
         line: &'static str,
-        /// The list loads again now.
         trying: bool,
     },
 }
@@ -370,7 +367,6 @@ impl BookSourcesState {
         }
     }
 
-    /// After the choice of a genre.
     pub fn genre_spoken(&self) -> String {
         self.books_spoken()
     }
@@ -558,7 +554,6 @@ impl ViewState {
         })
     }
 
-    /// What a screen reader hears when the page opens.
     pub fn source_opened_spoken(&self) -> Option<String> {
         let sources = &self.book_sources;
         match sources.place() {

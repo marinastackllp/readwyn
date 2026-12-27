@@ -110,7 +110,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The books of the library that have a file of the list.
     pub(crate) fn load_source_files(&mut self, cx: &mut Context<Self>) {
         if self.state.screen != Screen::BookSources {
             return;
@@ -424,7 +423,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Open" of the menu bar.
     pub(crate) fn open_source_cursor(&mut self, cx: &mut Context<Self>) {
         if self.state.book_sources.open.is_none()
             && let Some(id) = self.sources.cursor_shown.clone()
@@ -433,7 +431,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The control that takes the focus from the window.
     pub(crate) fn source_focus_home(&self) -> &FocusHandle {
         let handles = &self.sources.handles;
         if self.state.book_sources.open.is_some() {
@@ -519,7 +516,6 @@ impl LibraryWindow {
         }
     }
 
-    /// "Back" of the page, and of the menu bar.
     pub(crate) fn back_from_source(&mut self, cx: &mut Context<Self>) {
         if self.state.book_sources.open.is_some() {
             self.close_source_book(cx);

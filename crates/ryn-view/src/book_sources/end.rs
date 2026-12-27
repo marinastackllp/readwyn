@@ -13,7 +13,6 @@ pub struct QueueEnd {
     pub is_error: bool,
 }
 
-/// What the window does after a look at the queue.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueueApplied {
     pub changed: bool,
@@ -24,7 +23,6 @@ pub struct QueueApplied {
     pub ends: Vec<QueueEnd>,
     /// Send `BookQueueControl::EndShown`.
     pub end_shown: bool,
-    /// Books arrived in the library of the window.
     pub arrived: bool,
 }
 

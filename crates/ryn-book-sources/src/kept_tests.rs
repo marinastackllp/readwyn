@@ -66,7 +66,6 @@ fn the_kept_list_needs_no_server_and_names_the_day_when_it_came() {
         .open(kept_file(&sources))
         .unwrap();
     file.set_modified(day).unwrap();
-    // The same list again is not a new list.
     read(&sources);
     lose_the_connection(&sources);
     let asked = sources.http().requests().len();

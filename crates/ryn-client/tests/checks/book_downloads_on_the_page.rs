@@ -22,7 +22,6 @@ const LIST: &str = "/book-lists/readwyn-classics.json";
 struct Window {
     computer: Computer,
     state: ViewState,
-    /// The messages at the ends of the downloads.
     ends: Vec<String>,
 }
 
@@ -146,7 +145,6 @@ impl Window {
         books.iter().map(state).collect()
     }
 
-    /// "Read" of each book opens the book with its title.
     fn reads(&self, books: &[Book]) {
         let library = self.state.library.current.clone().unwrap();
         let rows = self
@@ -286,7 +284,6 @@ fn stop_and_continue_of_the_page() {
     window.look_until("stopped", |window| {
         window.notice().unwrap().0 == NoticeKind::Stopped
     });
-    // The user leaves the page, and the sidebar has the queue.
     window.state.go(Screen::Library);
     let card = window.state.queue_card().unwrap();
     let actions: Vec<_> = card.buttons.iter().map(|button| button.action).collect();

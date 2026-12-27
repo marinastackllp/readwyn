@@ -18,11 +18,9 @@ pub(crate) use screen::ListKey;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SourceFocus {
     Books,
-    /// The first button of the notice.
     Notice,
     Genre,
     Download,
-    /// The large button on the page of a book.
     PageAction,
 }
 
@@ -39,7 +37,6 @@ pub(crate) struct SourcesDesk {
     /// The first item is the head of the page. Each other item is a line of the grid.
     pub list: ListState,
     pub list_key: Option<ListKey>,
-    /// Each new list of books has another number.
     pub version: u64,
     pub cursor: Option<String>,
     pub cursor_shown: Option<String>,
@@ -60,7 +57,6 @@ pub(crate) struct SourcesDesk {
     pub book_scroll: ScrollHandle,
     pub skeleton: bool,
     pub skeleton_timer: Task<()>,
-    /// The books of the drawn tiles, whose covers load.
     pub drawn: Vec<String>,
     pub cover_timer: Task<()>,
     /// The requests to the queue on their way: an earlier look must not hide their result.
@@ -68,7 +64,6 @@ pub(crate) struct SourcesDesk {
     /// Books came into the library of the window, and it did not load again since then.
     pub arrived: bool,
     pub fault_toast: Option<String>,
-    /// The toast of a download that ended with a fault.
     pub end_toast: Option<String>,
     /// The window has the rail, so the user sees no section of the sidebar.
     pub rail: bool,
