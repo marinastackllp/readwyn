@@ -277,7 +277,7 @@ fn a_page_turn_sent_online_whose_answer_was_lost_does_not_move_the_place_back() 
         private: false,
         chapter_lengths: Vec::new(),
     };
-    offline.opened_on_server(&library, book, ebook);
+    offline.opened_on_server(&library, book, ebook, None);
 
     let change = Queued::Position {
         library: library.clone(),
