@@ -61,7 +61,6 @@ impl Folder {
     }
 }
 
-/// Each file below `folder` with its content, by its path with `/`.
 pub fn tree(folder: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut files = BTreeMap::new();
     for entry in std::fs::read_dir(folder).unwrap() {
@@ -89,20 +88,15 @@ pub struct Stored {
     pub cache_control: String,
 }
 
-/// The API of Cloudflare and the download server over one bucket.
 #[derive(Default)]
 pub struct FakeServer {
     pub objects: Mutex<BTreeMap<String, Stored>>,
     pub requests: Mutex<Vec<Request>>,
-    /// The download server gives other bytes for these keys.
-    pub wrong: Mutex<Vec<String>>,
-    /// The API says that it stored an object with one of these keys, but it did not.
-    pub lost: Mutex<Vec<String>>,
-    /// The next answers of the download server.
+    pub wrong_bytes: Mutex<Vec<String>>,
+    pub lost_puts: Mutex<Vec<String>>,
     pub next_downloads: Mutex<Vec<Response>>,
-    /// The next answers of the API.
     pub next_api: Mutex<Vec<Response>>,
-    /// The objects on one page of the API. 0 is no limit.
+    /// 0 is no limit.
     pub page: usize,
 }
 
@@ -146,7 +140,7 @@ impl FakeServer {
                     content_type: header("Content-Type"),
                     cache_control: header("Cache-Control"),
                 };
-                if !self.lost.lock().contains(&key) {
+                if !self.lost_puts.lock().contains(&key) {
                     objects.insert(key, stored);
                 }
                 Response::ok(r#"{"success":true,"result":{}}"#)
@@ -189,7 +183,7 @@ impl FakeServer {
             return answer;
         }
         match self.objects.lock().get(key) {
-            Some(_) if self.wrong.lock().iter().any(|wrong| wrong == key) => {
+            Some(_) if self.wrong_bytes.lock().iter().any(|wrong| wrong == key) => {
                 Response::ok("another file")
             }
             Some(stored) => Response::ok(stored.bytes.clone()),

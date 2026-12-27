@@ -1,5 +1,3 @@
-//! The objects of the R2 bucket over the API of Cloudflare.
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -121,7 +119,6 @@ impl<'a> Bucket<'a> {
                 objects.insert(key.to_owned(), found);
             }
             let info = &answer["result_info"];
-            // A list with only a part of the objects would upload the others again.
             if info["is_truncated"] != Value::Bool(true) {
                 return Ok(objects);
             }

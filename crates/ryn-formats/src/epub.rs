@@ -151,13 +151,11 @@ impl ReadBudget {
     }
 }
 
-/// The values that the `meta` elements of EPUB 3 give to other elements, by the ID of the element.
 #[derive(Default)]
 struct Refines {
-    /// The first value of each property in lowercase.
+    /// By the ID of the element and the property in lowercase.
     first: HashMap<(String, String), String>,
-    /// In lowercase. Many elements can have one ID, and one ID can have many roles: a look at each
-    /// role for each element would take quadratic time.
+    /// In lowercase. A set, because a hostile file can give one ID to many elements and many roles.
     roles: HashMap<String, HashSet<String>>,
 }
 
@@ -196,10 +194,8 @@ impl Refines {
     }
 }
 
-/// What the package file tells of the work, and the library does not keep.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WorkDetails {
-    /// The unique identifier of the package. It stays the same in a corrected file.
     pub identifier: Option<String>,
     pub subtitle: Option<String>,
     pub translators: Vec<String>,

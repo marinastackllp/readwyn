@@ -162,7 +162,11 @@ fn a_file_that_the_server_loses_or_changes_stops_the_upload_before_the_list() {
     for lose in [true, false] {
         let (server, folder) = (FakeServer::default(), Folder::new());
         let built = folder.build(&two_books(&folder)).unwrap();
-        let faulty = if lose { &server.lost } else { &server.wrong };
+        let faulty = if lose {
+            &server.lost_puts
+        } else {
+            &server.wrong_bytes
+        };
         faulty.lock().push(key(&built[0]));
         let error = upload(&server, &folder, "2027-02-03").result.unwrap_err();
         assert!(error.contains(built[0].epub.sha256.as_str()), "{error}");
@@ -178,7 +182,7 @@ fn a_file_that_was_on_the_server_is_checked_too() {
     upload(&server, &folder, "2027-02-03").result.unwrap();
     let before = server.objects.lock()[LIST].bytes.clone();
     server
-        .wrong
+        .wrong_bytes
         .lock()
         .push(format!("books/{}", built[0].cover.sha256.as_str()));
     folder.build(&books).unwrap();

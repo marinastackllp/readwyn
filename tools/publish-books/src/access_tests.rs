@@ -15,14 +15,10 @@ fn the_values_lose_their_line_end_and_must_be_one_word() {
 #[cfg(unix)]
 #[test]
 fn the_access_comes_from_the_stack() {
-    use std::os::unix::fs::PermissionsExt;
     let repo = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(repo.path().join("infrastructure/landing-page")).unwrap();
+    std::fs::create_dir(repo.path().join("infrastructure")).unwrap();
     let script = repo.path().join("infrastructure/pulumi");
-    let write = |text: &str| {
-        std::fs::write(&script, text).unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    };
+    let write = |text: &str| ryn_test_rules::script::write(&script, text);
     write(
         "#!/bin/sh\n[ \"$1 $2 $3 $4 $6 $7\" = \"-C infrastructure/landing-page config get --stack prod\" ] || exit 1\necho \"value-of-$5\"\n",
     );

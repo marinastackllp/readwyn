@@ -6,8 +6,6 @@ use url::Url;
 
 const SOURCE: &str = "readwyn-classics";
 
-/// The keys of the objects in the bucket, which are also the paths in OUT. They come from the
-/// addresses that the app asks for.
 pub struct Layout {
     source: Source,
 }

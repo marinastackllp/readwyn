@@ -81,23 +81,23 @@ These rules apply to the pages in `site/content/help/`.
 
 ## The sources of books and their book lists
 
-The app downloads books from its sources (`crates/ryn-book-sources/src/sources.rs`). A source has a book list on a server. The book list of Readwyn Classics is `/book-lists/readwyn-classics.json` on `downloads.readwyn.com`, and its EPUB files and covers are `/books/<sha256>`.
+The app downloads books from the sources in `crates/ryn-book-sources/src/sources.rs`, which gives the address of each book list and of its files.
 
 To publish a book list of Readwyn Classics:
 
 1. Get the word of the owner. A new or corrected book, and a removed entry, each need it.
 2. Write a text file LIST with the absolute path of one EPUB file on each line. LIST names all books of the source, not only the new ones: an entry that LIST does not name leaves the book list.
-3. Run `cargo run --release -p ryn-publish-books -- build LIST OUT`. OUT is a folder outside each git checkout.
-4. On the Mac of the owner, run `cargo run --release -p ryn-publish-books -- upload OUT`. It prints the added, the changed, and the removed entries, and stops before the first upload. Compare them with the word of the owner. Then run it again with the flags that it names (`--add-entries`, `--change-entries`, `--remove-entries`). If the command stops later, run it again: it uploads only the files that the bucket does not have.
+3. Run `cargo run --release -p ryn-publish-books -- build LIST OUT`.
+4. On the Mac of the owner, run `cargo run --release -p ryn-publish-books -- upload OUT`. If an entry is new, changed, or removed, the command prints it and stops before the first upload. Compare the changes with the word of the owner, then run the command again with the flags that it names.
 
-- Each field of an entry comes from the EPUB file. To correct a field, correct the EPUB file. The year comes from `dc:date`, which must be the year of the first publication of the work and not of the e-book. Without `dc:date`, `build` prints a note and the entry has no year.
-- The ID of an entry comes from the unique identifier of the EPUB file. A corrected file must keep that identifier. If it does not, the app shows it as a new book, and the entry gets a new `added` day.
-- `upload` deletes no file of the bucket. A file that no entry names any more stays there.
+- To correct a field of an entry, correct the EPUB file. The year comes from `dc:date`, which must be the year of the first publication of the work and not of the e-book.
+- A corrected EPUB file must keep its unique identifier, because the ID of the entry comes from it. Otherwise the app shows it as a new book.
+- `upload` deletes nothing from the bucket: the files of a removed entry stay public at their addresses.
 
 To add a source:
 
 1. Add a row to `crates/ryn-book-sources/src/sources.rs`. Never change the `id` of a row later: the cache and the saved queue of each user hold it.
-2. If the book list of the source has another format, add a reader beside `crates/ryn-book-sources/src/list.rs`. Pass each entry through `check_entry`.
+2. If the book list of the source has another format, add a reader beside `crates/ryn-book-sources/src/list.rs` that passes each entry through `check_entry`.
 3. Ask the owner for a new name of the page: with one source, the page has the name of that source and shows no choice of sources.
 4. Name the host of the source in `site/content/privacy.md`.
 5. If the files of the source are on `downloads.readwyn.com` in another folder than `/books/`, add that folder to `hashedPaths` in `infrastructure/landing-page/index.ts`.

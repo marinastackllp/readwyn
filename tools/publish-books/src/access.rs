@@ -2,7 +2,6 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-/// Pulumi asks its server for the stack.
 const PULUMI_LIMIT: Duration = Duration::from_secs(120);
 
 /// It has no `Debug`, so that no message can hold the token.

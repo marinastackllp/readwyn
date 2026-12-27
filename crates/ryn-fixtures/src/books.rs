@@ -10,7 +10,6 @@ pub struct BookSpec {
     pub subtitle: Option<String>,
     pub authors: Vec<String>,
     pub translators: Vec<String>,
-    /// The unique identifier of the EPUB file, if it is not the same as in the other fixtures.
     pub identifier: Option<String>,
     pub language: String,
     pub isbn: Option<String>,

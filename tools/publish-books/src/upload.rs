@@ -57,7 +57,6 @@ pub fn read_out(layout: &Layout, out: &Path) -> Result<Vec<BookEntry>, String> {
 pub struct Upload<'a> {
     pub layout: &'a Layout,
     pub bucket: &'a Bucket<'a>,
-    /// The way of the app to the files, without the token.
     pub web: &'a dyn HttpClient,
     pub clock: &'a dyn PaceClock,
     /// `YYYY-MM-DD`.
@@ -204,7 +203,6 @@ impl Upload<'_> {
         if files.is_empty() {
             return Ok(());
         }
-        // Not from the download server: its cache could keep the answer "no".
         let known = self.bucket.list(&self.layout.files_prefix())?;
         let is_known = |key: &str, file: &SourceFile, kind: &str| {
             known
