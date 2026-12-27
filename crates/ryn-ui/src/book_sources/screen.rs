@@ -219,6 +219,7 @@ impl LibraryWindow {
             .label_max(GENRE_LABEL_MAX)
             .caret()
             .on(sources.genre.is_some())
+            .pressed(open)
             .menu_open(open)
             .build(t)
             .debug_selector(|| "source-genre".into())
