@@ -44,6 +44,8 @@ trait Adapter {
     fn update(&mut self, update: TreeUpdate) -> bool;
     /// Tells the adapter whether the window has the focus of the system.
     fn focus(&mut self, focused: bool);
+    /// Tells the adapter where the window is on the screen, in physical pixels.
+    fn place(&mut self, place: Rect);
 }
 
 impl Adapter for accesskit_unix::Adapter {
@@ -58,6 +60,10 @@ impl Adapter for accesskit_unix::Adapter {
 
     fn focus(&mut self, focused: bool) {
         self.update_window_focus_state(focused);
+    }
+
+    fn place(&mut self, place: Rect) {
+        self.set_root_window_bounds(place, place);
     }
 }
 
@@ -95,19 +101,39 @@ impl WindowFocus {
 }
 
 /// The adapter of one window, after `install`.
-#[derive(Default)]
-pub(crate) struct LinuxA11y {
-    adapter: Option<accesskit_unix::Adapter>,
+pub(crate) struct LinuxA11y<A = accesskit_unix::Adapter> {
+    adapter: Option<A>,
     focus: WindowFocus,
+    place: Option<Rect>,
+}
+
+impl<A> Default for LinuxA11y<A> {
+    fn default() -> Self {
+        LinuxA11y {
+            adapter: None,
+            focus: WindowFocus::default(),
+            place: None,
+        }
+    }
 }
 
 impl LinuxA11y {
     pub(crate) fn install(&mut self, link: A11yLink) {
-        self.adapter = Some(accesskit_unix::Adapter::new(
+        self.start(accesskit_unix::Adapter::new(
             Activation(link.clone()),
             Actions(link.clone()),
             Deactivation(link),
         ));
+    }
+}
+
+#[allow(private_bounds)]
+impl<A: Adapter> LinuxA11y<A> {
+    fn start(&mut self, mut adapter: A) {
+        if let Some(place) = self.place {
+            adapter.place(place);
+        }
+        self.adapter = Some(adapter);
     }
 
     pub(crate) fn update(&mut self, update: TreeUpdate) {
@@ -123,12 +149,13 @@ impl LinuxA11y {
         }
     }
 
-    /// The bounds of the window on the screen, in physical pixels: `outer` with the
-    /// decorations, `inner` without them.
-    #[allow(dead_code)]
-    pub(crate) fn set_bounds(&mut self, outer: Rect, inner: Rect) {
+    /// The window on the screen, in physical pixels. The tree has its origin at the origin of the
+    /// window, so a tool that clicks on a node, or that asks which node is under the pointer,
+    /// needs this place. Only X11 tells it.
+    pub(crate) fn window_place(&mut self, place: Rect) {
+        self.place = Some(place);
         if let Some(adapter) = self.adapter.as_mut() {
-            adapter.set_root_window_bounds(outer, inner);
+            adapter.place(place);
         }
     }
 }
@@ -148,9 +175,14 @@ mod tests {
         tree: bool,
         focused: bool,
         events: Vec<&'static str>,
+        places: Vec<Rect>,
     }
 
     impl Adapter for Fake {
+        fn place(&mut self, place: Rect) {
+            self.places.push(place);
+        }
+
         fn update(&mut self, _update: TreeUpdate) -> bool {
             if self.asked {
                 self.tree = true;
@@ -224,5 +256,18 @@ mod tests {
         fake.asked = true;
         focus.update(&mut fake, tree());
         assert_eq!(fake.events, ["window:activate"]);
+    }
+
+    /// Without the place, a click of an assistive tool on a control landed as far from it as the
+    /// window is from the corner of the screen.
+    #[test]
+    fn the_adapter_knows_the_place_of_the_window_from_its_start() {
+        let mut window = LinuxA11y::<Fake>::default();
+        let first = Rect::new(31., 47., 1247., 767.);
+        window.window_place(first);
+        window.start(Fake::default());
+        let moved = Rect::new(100., 60., 1316., 780.);
+        window.window_place(moved);
+        assert_eq!(window.adapter.unwrap().places, [first, moved]);
     }
 }
