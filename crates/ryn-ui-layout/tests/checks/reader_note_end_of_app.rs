@@ -157,6 +157,27 @@ fn a_note_whose_store_did_not_end_is_stored_before_the_app_ends() {
 }
 
 #[test]
+fn a_note_that_a_press_beside_the_editor_saves_is_stored_before_the_app_ends() {
+    for quit in [true, false] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx, computer) = Computer::start(&mut cx);
+        type_note(&computer, &view, vcx, TYPED);
+        let spread = bounds(vcx, "reader-spread");
+        let beside = gpui::point(spread.right() - gpui::px(4.), spread.center().y);
+        let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader"));
+        // Not `simulate_click`: it waits for the store.
+        reader.update_in(vcx, |r, window, cx| r.mouse_down(beside, window, cx));
+        let is_open = reader.read_with(vcx, |r, _| r.model.marks.popover.is_some());
+        assert!(!is_open, "the press closes the editor");
+        drop(reader);
+        assert_eq!(computer.note(), None, "the store must not have run yet");
+        end(quit, view, vcx);
+        assert_eq!(computer.note().as_deref(), Some(TYPED), "quit: {quit}");
+        assert!(computer.waiting().is_empty(), "quit: {quit}");
+    }
+}
+
+#[test]
 fn a_text_that_the_user_took_back_is_not_stored_at_the_end() {
     for back in ["Stored", ""] {
         for close_book in [true, false] {
