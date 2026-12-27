@@ -392,7 +392,7 @@ impl SettingsWindow {
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let job = job.id;
-                    this.change(
+                    this.call(
                         cx,
                         move |backend| settings_actions::stop_job(backend, job),
                         |view, (), cx| view.load_jobs(cx),
@@ -564,17 +564,9 @@ impl SettingsWindow {
                         return;
                     }
                     let folder = folder.clone();
-                    this.change(
+                    this.change_command_line_folders(
+                        move |backend| command_line::remove_folder(backend, &folder),
                         cx,
-                        move |backend| Ok(command_line::remove_folder(backend, &folder)),
-                        |view, reply, cx| {
-                            if let Some(message) =
-                                view.state.command_line.apply_folders_reply(reply)
-                            {
-                                view.state.message = Some(message);
-                            }
-                            cx.notify();
-                        },
                     );
                 }));
                 folders = folders.child(
@@ -625,21 +617,29 @@ impl SettingsWindow {
                 }
             };
             let Some(folder) = folder else { return };
-            view.change(
+            view.change_command_line_folders(
+                move |backend| ryn_view::settings::command_line::allow_folder(backend, &folder),
                 cx,
-                move |backend| {
-                    Ok(ryn_view::settings::command_line::allow_folder(
-                        backend, &folder,
-                    ))
-                },
-                |view, reply, cx| {
-                    if let Some(message) = view.state.command_line.apply_folders_reply(reply) {
-                        view.state.message = Some(message);
-                    }
-                    cx.notify();
-                },
             );
         });
+    }
+
+    pub(super) fn change_command_line_folders(
+        &mut self,
+        work: impl FnOnce(&dyn Backend) -> ApiResult<Vec<std::path::PathBuf>> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.change(
+            Touched::folder_access(),
+            cx,
+            move |backend| Ok(work(backend)),
+            |view, reply, cx| {
+                if let Some(message) = view.state.command_line.apply_folders_reply(reply) {
+                    view.state.message = Some(message);
+                }
+                cx.notify();
+            },
+        );
     }
 
     fn command_line_group(&mut self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
@@ -690,7 +690,7 @@ impl SettingsWindow {
                         cx.notify();
                         // The reply carries its error, so the group leaves "Installing…" also when
                         // the install fails.
-                        this.change(
+                        this.call(
                             cx,
                             |backend| Ok(command_line::install(backend)),
                             |view, reply, _| {
@@ -736,7 +736,7 @@ impl SettingsWindow {
     }
 
     fn compact(&mut self, library: LibraryId, cx: &mut Context<Self>) {
-        self.change(
+        self.call(
             cx,
             move |backend| settings_actions::compact(backend, &library),
             |view, job, cx| {
@@ -818,6 +818,7 @@ impl SettingsWindow {
         };
         let turn = shared::store_orders(cx).libraries.next();
         self.store(
+            Touched::default(),
             turn,
             cx,
             move |backend| settings_actions::set_library_order(backend, &order),

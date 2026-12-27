@@ -315,6 +315,7 @@ impl SettingsWindow {
         self.state.on_connect = action;
         let turn = shared::store_orders(cx).on_connect.next();
         self.save(
+            Touched::default(),
             turn,
             cx,
             move |backend| settings_actions::set_on_device_connect(backend, action),
@@ -331,6 +332,7 @@ impl SettingsWindow {
         self.state.device_options = options;
         let turn = shared::store_orders(cx).device_options.next();
         self.save(
+            Touched::device_options(None),
             turn,
             cx,
             move |backend| settings_actions::set_device_options(backend, options),
@@ -428,7 +430,7 @@ impl SettingsWindow {
                 )
                 .build(t)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.change(
+                    this.call(
                         cx,
                         settings_actions::device_backups_folder,
                         |_, folder, cx| cx.open_with_system(&folder),
@@ -549,7 +551,7 @@ impl SettingsWindow {
         };
         window.focus(&self.focus);
         let asked = request.clone();
-        self.change(
+        self.call(
             cx,
             move |backend| Ok(backups::restore(backend, &asked)),
             move |view, reply, cx| {

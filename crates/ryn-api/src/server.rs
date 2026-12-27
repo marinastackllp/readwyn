@@ -9,6 +9,14 @@ pub const DEFAULT_PORT: u16 = 7313;
 
 pub const RETRY_SECONDS: u64 = 30;
 
+/// The server that has the libraries at the time of [`ServerCalls::chosen_server`].
+///
+/// [`ServerCalls::chosen_server`]: crate::calls::ServerCalls::chosen_server
+pub trait ChosenServer: Send + Sync {
+    /// Each call that `work` makes on this thread goes to this server, also after a switch.
+    fn run(&self, work: Box<dyn FnOnce() + '_>);
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServerLink {
     Server,

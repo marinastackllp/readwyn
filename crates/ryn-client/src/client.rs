@@ -2,13 +2,14 @@ use ryn_text::text;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use parking_lot::{Mutex, MutexGuard, RwLock};
 use ryn_api::calls::*;
 use ryn_api::fault::is_file_fault;
+use ryn_api::server::ChosenServer;
 use ryn_api::*;
 use ryn_core::{Core, SecretStore};
 use ryn_protocol::keys::HybridKey;
@@ -16,6 +17,7 @@ use ryn_protocol::wire::{Greeting, MacStatus, Standing};
 use ryn_server::{LibraryLock, Server};
 use serde::{Deserialize, Serialize};
 
+use crate::chosen_server::{self, Kept, Place, Unread};
 use crate::conn::{
     Asked, Endpoint, Failure, Identity, KeyCheck, Link, PairedKey, Pinned, Pool, only, pin_check,
 };
@@ -108,6 +110,8 @@ pub struct Client {
     device_copies: Mutex<Vec<PreviewCopy>>,
     preview_mount: Mutex<Option<PathBuf>>,
     unrestored: Mutex<Option<ApiError>>,
+    /// Not in `unrestored`: a read of the key can hold that lock while the user types a password.
+    unread: RwLock<Option<Arc<Unread>>>,
     copy_name_limit: std::sync::atomic::AtomicUsize,
     host_finder: Mutex<Option<HostFinder>>,
     pub(crate) waiting_notes: WaitingNotes,
@@ -258,7 +262,7 @@ fn keep_shown_fields(stored: &mut Annotation, shown: &Annotation, waiting: &Queu
 
 fn settle(offline: &Offline, wired: &Wired, copies: &[(LibraryId, BookId)]) {
     for (library, book) in copies {
-        // The copy can go meanwhile, and the client can change to another server.
+        // The copy can go meanwhile.
         let Some(kept) = offline.copy_detail(library, *book) else {
             continue;
         };
@@ -332,11 +336,16 @@ impl Client {
             device_copies: Mutex::new(Vec::new()),
             preview_mount: Mutex::new(None),
             unrestored: Mutex::new(None),
+            unread: RwLock::new(None),
             copy_name_limit: std::sync::atomic::AtomicUsize::new(ryn_device::files::MAX_NAME_BYTES),
             host_finder: Mutex::new(None),
             waiting_notes,
         };
         if let Err(error) = client.restore() {
+            *client.unread.write() = Some(Arc::new(Unread {
+                error: error.clone(),
+                place: OnceLock::new(),
+            }));
             *client.unrestored.lock() = Some(error);
         }
         client
@@ -447,9 +456,12 @@ impl Client {
     fn restored(&self) -> ApiResult<()> {
         let unrestored = self.unrestored.lock();
         match unrestored.as_ref() {
-            Some(error) if error.message == text!("core-secret-store-failed") => Err(error.clone()),
-            _ => self.restore_again(unrestored),
+            Some(error) if error.message == text!("core-secret-store-failed") => {
+                return Err(error.clone());
+            }
+            _ => self.restore_again(unrestored)?,
         }
+        chosen_server::is_known()
     }
 
     fn restored_now(&self) -> ApiResult<()> {
@@ -462,6 +474,12 @@ impl Client {
         }
         let result = self.restore();
         *unrestored = result.as_ref().err().cloned();
+        if result.is_ok() {
+            let place = self.place_now();
+            if let Some(unread) = self.unread.write().take() {
+                let _ = unread.place.set(place);
+            }
+        }
         result
     }
 
@@ -575,7 +593,18 @@ impl Client {
     }
 
     fn remote_wired(&self) -> Option<Arc<Wired>> {
+        if let Some(kept) = chosen_server::kept() {
+            return kept.wired;
+        }
         self.remote.read().as_ref().map(|r| r.wired.clone())
+    }
+
+    fn place_now(&self) -> Place {
+        let remote = self.remote.read();
+        remote.as_ref().map_or_else(Place::default, |remote| Place {
+            wired: Some(remote.wired.clone()),
+            offline: Some(self.offline.folder_of(&remote.server_id)),
+        })
     }
 
     fn local_jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
@@ -1017,7 +1046,11 @@ impl Client {
     fn flush_offline(&self) -> ApiResult<()> {
         match self.remote_wired() {
             Some(wired) => {
-                let result = self.offline.flush(wired.as_ref());
+                let result = if self.change_state_of(&wired, |_| ()).is_some() {
+                    self.offline.flush(wired.as_ref())
+                } else {
+                    self.offline.send_queue(wired.as_ref())
+                };
                 self.note(&wired, &result);
                 self.change_state_of(&wired, |state| {
                     state.message = flush_message(state.message.take(), &result);
@@ -1096,19 +1129,24 @@ impl Client {
     }
 
     /// In a thread: a slow connection must not hold the list of the books at the start.
-    fn settle_copies(&self, wired: &Arc<Wired>) {
+    fn settle_copies(&self) {
         // Not UI text: the name of a thread.
         const SETTLE_THREAD: &str = "ryn-settle-copies";
+        let place = chosen_server::kept().unwrap_or_else(|| self.place_now());
+        let Some(wired) = place.wired.clone() else {
+            return;
+        };
         let copies = self.offline.unsettled_copies();
         if copies.is_empty() || self.settling.swap(true, Ordering::SeqCst) {
             return;
         }
-        let (offline, wired) = (self.offline.clone(), wired.clone());
+        let offline = self.offline.clone();
         let settling = self.settling.clone();
         let started = std::thread::Builder::new()
             .name(SETTLE_THREAD.into())
             .spawn(move || {
-                settle(&offline, &wired, &copies);
+                // Also after a switch, the answers go to the folder of their server.
+                Kept::Known(place).run(Box::new(|| settle(&offline, &wired, &copies)));
                 settling.store(false, Ordering::SeqCst);
             });
         if started.is_err() {
@@ -1678,7 +1716,7 @@ impl BookCalls for Client {
                             follow_reading(&self.offline, &wired, library, &detail);
                         }
                     }
-                    self.settle_copies(&wired);
+                    self.settle_copies();
                 }
                 Ok(rows)
             }
@@ -2912,7 +2950,8 @@ impl ServerCalls for Client {
             return self.take_back_from_agent();
         }
         self.restored()?;
-        if self.remote_wired().is_some() {
+        // The server of now: the change can come after a switch, and it concerns this computer.
+        if self.remote.read().is_some() {
             return Err(ApiError::invalid(text!(
                 "client-choose-this-mac-for-server"
             )));
@@ -3117,6 +3156,7 @@ impl ServerCalls for Client {
         *self.pending.lock() = None;
         let connection = self.set_state(connection);
         *unrestored = None;
+        *self.unread.write() = None;
         Ok(connection)
     }
 
@@ -3235,13 +3275,17 @@ impl ServerCalls for Client {
             _ => {
                 if self.refresh_standing() {
                     let _ = self.flush_offline();
-                    if let Some(wired) = self.remote_wired() {
-                        self.settle_copies(&wired);
-                    }
+                    self.settle_copies();
                 }
                 Ok(self.state.lock().clone())
             }
         }
+    }
+
+    fn chosen_server(&self) -> Option<Arc<dyn ChosenServer>> {
+        let unread = self.unread.read().clone();
+        let kept = unread.map_or_else(|| Kept::Known(self.place_now()), Kept::Unread);
+        Some(Arc::new(kept))
     }
 
     fn ask_for_level(&self, level: Level) -> ApiResult<Connection> {

@@ -6,10 +6,12 @@ use parking_lot::Mutex;
 use ryn_api::devices::{KnownDevice, OnDeviceConnect};
 use ryn_api::{
     Accent, ApiError, ApiResult, Appearance, AuthStart, Backend, ConnectedMacs, Connection,
-    DeviceOptions, DictionaryInfo, ErrorKind, Job, JobId, Library3dSettings, LibraryId,
-    LibraryInfo, LibraryStats, OfflineBooks, PendingChanges, ReaderSettings, ServerStatus,
-    ServiceInfo, StoredFonts,
+    DamagedFile, DeviceOptions, DictionaryInfo, ErrorKind, Job, JobId, Library3dSettings,
+    LibraryId, LibraryInfo, LibraryStats, OfflineBooks, PendingChanges, ReaderSettings,
+    ServerStatus, ServiceInfo, StoredFonts,
 };
+
+use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 use super::state::{ConfirmCall, Confirmed, Editing, NameRequest, NameSaved};
 
@@ -169,6 +171,34 @@ pub fn save_name(backend: &dyn Backend, request: &NameRequest) -> ApiResult<Name
             .rename_device(key, Some(&request.name))
             .map(|()| NameSaved::Ereader),
     }
+}
+
+pub fn begin_save_name(
+    stores: &OpenStores,
+    request: NameRequest,
+) -> OpenStore<ApiResult<ApiResult<NameSaved>>> {
+    let touched = match &request.editing {
+        Editing::Library(_) | Editing::NewLibrary => Touched::library_names(),
+        Editing::Ereader(key) => Touched::device_name(key),
+    };
+    stores.begin_change(touched, move |backend| Ok(save_name(backend, &request)))
+}
+
+pub fn begin_confirmed(stores: &OpenStores, call: ConfirmCall) -> OpenStore<ApiResult<Confirmed>> {
+    let touched = match &call {
+        ConfirmCall::RemoveDevice(_) | ConfirmCall::RemoveReaderApp(_) => Touched::server(),
+        ConfirmCall::ForgetEreader(key) => Touched::forgotten_device(key),
+        ConfirmCall::DisconnectService(id) => Touched::service(id),
+        ConfirmCall::RemoveMaterials => Touched::materials(),
+        ConfirmCall::RemoveScriptFont(script) => Touched::script_font(*script),
+        ConfirmCall::DeleteLibrary(_) => Touched::library_names(),
+        ConfirmCall::ResetDamagedFile(DamagedFile::FolderAccess) => Touched::folder_access(),
+        ConfirmCall::ResetDamagedFile(_) => Touched::server(),
+        ConfirmCall::RemoveDictionary(_)
+        | ConfirmCall::RemoveVoicePack(_)
+        | ConfirmCall::RemoveOffline => Touched::default(),
+    };
+    stores.begin_change(touched, move |backend| confirmed(backend, &call))
 }
 
 pub fn confirmed(backend: &dyn Backend, call: &ConfirmCall) -> ApiResult<Confirmed> {

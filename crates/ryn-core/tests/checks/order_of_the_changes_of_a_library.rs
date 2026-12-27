@@ -25,7 +25,7 @@ use ryn_view::health::actions::{
 };
 use ryn_view::health::fetch::SaveDetailsRequest;
 use ryn_view::health::{ApplyFixRequest, DuplicateMergeRequest, NotDuplicatesRequest};
-use ryn_view::listen::actions::begin_voice_of_book;
+use ryn_view::listen::actions::{begin_add_language, begin_choose_voice, begin_voice_of_book};
 use ryn_view::many::actions::{begin_selection_shelf, begin_selection_status, remove_selection};
 use ryn_view::many::state::SelectionTarget;
 use ryn_view::notebook::actions::begin_remove_words;
@@ -33,6 +33,8 @@ use ryn_view::open_stores::{OpenStore, OpenStores, Touched};
 use ryn_view::reader::lookup::{SavedWordRequest, begin_toggle_saved_word};
 use ryn_view::reader::place::{BookClose, CloseRequest};
 use ryn_view::reader::source::Source;
+use ryn_view::settings::actions::{begin_confirmed, begin_save_name};
+use ryn_view::settings::state::{ConfirmCall, Editing, NameRequest};
 use ryn_view::smart::actions::{
     begin_delete_shelf, begin_delete_smart_shelf, begin_rename_shelf, begin_save_smart_shelf,
 };
@@ -298,12 +300,14 @@ impl Setup {
 
 struct Settings {
     library: LibraryId,
+    other_library: LibraryId,
     font: u64,
     font_file: PathBuf,
     crash: CrashReport,
     reader: StoreOrder,
     appearance: StoreOrder,
     library_3d: StoreOrder,
+    libraries: StoreOrder,
 }
 
 impl Settings {
@@ -314,6 +318,12 @@ impl Settings {
         }
         core.rename_device(KOBO, None).unwrap();
         core.disconnect_service(GOODREADS).unwrap();
+        core.remove_service_key(GOODREADS).unwrap();
+        for library in core.libraries().unwrap() {
+            if library.id != app.empty {
+                core.delete_library(&library.id).unwrap();
+            }
+        }
         let _ = std::fs::remove_file(paths.settings_file());
         let folder = paths.crash_reports_folder();
         let _ = std::fs::remove_dir_all(&folder);
@@ -323,12 +333,14 @@ impl Settings {
         core.begin_connect(GOODREADS).unwrap();
         Settings {
             library: app.empty.clone(),
+            other_library: core.create_library("Other").unwrap().id,
             font: core.add_reader_font(&app.font).unwrap().font.id,
             font_file: app.font.clone(),
             crash: CrashReport { path },
             reader: StoreOrder::default(),
             appearance: StoreOrder::default(),
             library_3d: StoreOrder::default(),
+            libraries: StoreOrder::default(),
         }
     }
 
@@ -339,6 +351,11 @@ impl Settings {
     ) -> Run {
         let turn = order.next();
         Self::of_nothing(stores, move |backend| turn.store(|| work(backend)))
+    }
+
+    fn name(stores: &OpenStores, editing: Editing, name: &str) -> Run {
+        let name = name.into();
+        run(begin_save_name(stores, NameRequest { editing, name }))
     }
 
     fn of_nothing(
@@ -493,7 +510,12 @@ const SETTINGS: &[(&str, Begin<Settings>)] = &[
         })
     }),
     ("answer about the 3D materials", |_, o| {
-        Settings::of_nothing(o, |backend| backend.download_library_3d_materials("nook"))
+        run(o.begin_change(Touched::materials(), |backend| {
+            backend.download_library_3d_materials("nook")
+        }))
+    }),
+    ("removed 3D materials", |_, o| {
+        run(begin_confirmed(o, ConfirmCall::RemoveMaterials))
     }),
     ("closed offer of a language", |_, o| {
         Settings::of_nothing(o, |backend| backend.close_language_offer("fr"))
@@ -523,6 +545,81 @@ const SETTINGS: &[(&str, Begin<Settings>)] = &[
         run(o.begin_change(Touched::service(GOODREADS), |backend| {
             backend.disconnect_service(GOODREADS)
         }))
+    }),
+    ("key of Goodreads", |_, o| {
+        run(o.begin_change(Touched::service(GOODREADS), |backend| {
+            let (key, secret) = ("key".into(), "secret".into());
+            backend.set_service_key(GOODREADS, &ServiceKey { key, secret })
+        }))
+    }),
+    ("removed key of Goodreads", |_, o| {
+        run(o.begin_change(Touched::service(GOODREADS), |backend| {
+            backend.remove_service_key(GOODREADS)
+        }))
+    }),
+    ("language of the app", |_, o| {
+        run(o.begin_change(Touched::language(), |backend| {
+            backend.set_language(Some("de"))
+        }))
+    }),
+    ("another language of the app", |_, o| {
+        run(o.begin_change(Touched::language(), |backend| {
+            backend.set_language(Some("fr"))
+        }))
+    }),
+    ("font of the system", |_, o| {
+        run(
+            o.begin_change(Touched::script_font(Script::Tamil), |backend| {
+                backend.set_script_font_use(Script::Tamil, ScriptFontUse::System)
+            }),
+        )
+    }),
+    ("font of Readwyn for the same script", |_, o| {
+        run(
+            o.begin_change(Touched::script_font(Script::Tamil), |backend| {
+                backend.set_script_font_use(Script::Tamil, ScriptFontUse::Readwyn)
+            }),
+        )
+    }),
+    ("font of the system for another script", |_, o| {
+        run(
+            o.begin_change(Touched::script_font(Script::Korean), |backend| {
+                backend.set_script_font_use(Script::Korean, ScriptFontUse::System)
+            }),
+        )
+    }),
+    ("sync of a connected device", |_, o| {
+        Settings::of_nothing(o, |backend| {
+            backend.set_on_device_connect(OnDeviceConnect::ShowSync)
+        })
+    }),
+    ("voice of English", |_, o| {
+        run(begin_choose_voice(o, "en".into(), "natural-emma".into()))
+    }),
+    ("another voice of English", |_, o| {
+        run(begin_choose_voice(o, "en".into(), "natural-george".into()))
+    }),
+    ("added language of the voices", |_, o| {
+        run(begin_add_language(o, "de".into()))
+    }),
+    ("another added language of the voices", |_, o| {
+        run(begin_add_language(o, "fr".into()))
+    }),
+    ("new library", |_, o| {
+        Settings::name(o, Editing::NewLibrary, "New")
+    }),
+    ("renamed library", |s, o| {
+        Settings::name(o, Editing::Library(s.other_library.clone()), "New")
+    }),
+    ("deleted library", |s, o| {
+        let library = s.other_library.clone();
+        run(begin_confirmed(o, ConfirmCall::DeleteLibrary(library)))
+    }),
+    ("order of the libraries", |s, o| {
+        let order = [s.other_library.clone(), s.library.clone()];
+        Settings::in_order(&s.libraries, o, move |backend| {
+            backend.set_library_order(&order)
+        })
     }),
 ];
 
@@ -809,12 +906,24 @@ counts_calls! {
     fn set_appearance(Appearance) -> ();
     fn set_library_3d_settings(&Library3dSettings) -> ();
     fn download_library_3d_materials(&str) -> ();
+    fn remove_library_3d_materials() -> ();
     fn close_language_offer(&str) -> ();
     fn close_year_review_card(&LibraryId, i32) -> ();
     fn dismiss_update(UpdateKind, &str) -> ();
     fn dismiss_crash_report(&CrashReport) -> ();
     fn finish_connect(&str) -> ();
     fn disconnect_service(&str) -> ();
+    fn set_service_key(&str, &ServiceKey) -> ();
+    fn remove_service_key(&str) -> ();
+    fn set_language(Option<&str>) -> ();
+    fn set_script_font_use(Script, ScriptFontUse) -> ();
+    fn set_on_device_connect(OnDeviceConnect) -> ();
+    fn set_language_voice(&str, Option<&str>) -> ();
+    fn add_speak_language(&str) -> ();
+    fn create_library(&str) -> LibraryInfo;
+    fn rename_library(&LibraryId, &str) -> LibraryInfo;
+    fn delete_library(&LibraryId) -> ();
+    fn set_library_order(&[LibraryId]) -> ();
     fn set_books_shelf(&LibraryId, &[BookId], &str, bool) -> ();
     fn set_reading_position(&LibraryId, BookId, &ReadingPosition) -> ();
 }
@@ -930,9 +1039,12 @@ impl State for Settings {
         let fonts: Vec<_> = fonts.iter().map(|font| font.id).collect();
         let devices = core.known_devices().unwrap();
         let devices: Vec<_> = devices.iter().map(|device| &device.custom_name).collect();
-        let connected = core.services().unwrap()[0].connected;
+        let goodreads = &core.services().unwrap()[0];
+        let goodreads = (goodreads.connected, goodreads.developer_key);
+        let libraries = core.libraries().unwrap();
+        let libraries: Vec<_> = libraries.iter().map(|library| &library.name).collect();
         let crash = core.crash_report().unwrap();
-        let rest = format!("{fonts:?} {devices:?} {connected} {crash:?}");
+        let rest = format!("{fonts:?} {devices:?} {goodreads:?} {libraries:?} {crash:?}");
         vec![file.to_string(), rest]
     }
 
@@ -1025,12 +1137,14 @@ fn wrong_pairs<S: State>(pairs: &[Pair<S>]) -> Vec<String> {
 }
 
 /// They take back what no change before them did, or add what is there.
-const NO_CHANGE: [&str; 5] = [
+const NO_CHANGE: [&str; 7] = [
     "undo of not duplicates",
     "shown finding of book 1",
     "narration of book 1",
     "added font",
     "disconnected Goodreads",
+    "removed key of Goodreads",
+    "removed 3D materials",
 ];
 
 fn that_change_nothing<S: State>(changes: &'static [(&str, Begin<S>)]) -> Vec<&'static str> {

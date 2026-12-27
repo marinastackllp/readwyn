@@ -4,6 +4,7 @@ use gpui::{
 };
 use ryn_api::{Script, ScriptFontUse};
 use ryn_view::languages::{FontAction, FontRow, LanguageRow, actions};
+use ryn_view::open_stores::Touched;
 use ryn_view::settings::state::Confirm;
 
 use super::{Rows, SettingsWindow, list, list_row, row_text, small_button};
@@ -186,7 +187,7 @@ impl SettingsWindow {
                 .build(t)
                 .min_w(px(84.))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.change(
+                    this.call(
                         cx,
                         move |backend| actions::stop(backend, script),
                         |view, (), cx| view.load_languages(cx),
@@ -318,13 +319,14 @@ impl SettingsWindow {
         );
     }
 
-    fn choose_language(&mut self, language: Option<String>, cx: &mut Context<Self>) {
+    pub(super) fn choose_language(&mut self, language: Option<String>, cx: &mut Context<Self>) {
         let request = self
             .state
             .languages
             .choose(language, &ryn_text::languages());
         cx.notify();
         self.change(
+            Touched::language(),
             cx,
             move |backend| actions::choose(backend, &request),
             |_, (), cx| publish(Change::Languages, cx),
@@ -332,15 +334,21 @@ impl SettingsWindow {
     }
 
     fn download_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
-        self.change(
+        self.call(
             cx,
             move |backend| actions::download(backend, script),
             |_, (), cx| publish(Change::Languages, cx),
         );
     }
 
-    fn set_script_font_use(&mut self, script: Script, used: ScriptFontUse, cx: &mut Context<Self>) {
+    pub(super) fn set_script_font_use(
+        &mut self,
+        script: Script,
+        used: ScriptFontUse,
+        cx: &mut Context<Self>,
+    ) {
         self.change(
+            Touched::script_font(script),
             cx,
             move |backend| actions::set_use(backend, script, used),
             |view, (), cx| {
@@ -350,7 +358,7 @@ impl SettingsWindow {
         );
     }
 
-    fn remove_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
+    pub(super) fn remove_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
         let question = self.state.languages.ask_remove(
             script,
             ryn_text::language(),
@@ -367,6 +375,7 @@ impl SettingsWindow {
                 cx,
             ),
             None => self.change(
+                Touched::script_font(script),
                 cx,
                 move |backend| actions::remove(backend, script),
                 |view, (), cx| view.load_languages(cx),

@@ -85,12 +85,14 @@ impl SettingsWindow {
         );
     }
 
-    fn reader_app_call(
+    pub(super) fn reader_app_call(
         &mut self,
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.change(cx, work, |view, (), cx| view.load_reader_apps(cx));
+        self.change(Touched::server(), cx, work, |view, (), cx| {
+            view.load_reader_apps(cx)
+        });
     }
 
     fn save_reader_app_port(&mut self, cx: &mut Context<Self>) {
@@ -136,7 +138,8 @@ impl SettingsWindow {
             return;
         };
         self.opds.state.add_error = None;
-        self.change(
+        // The end of the app does not wait for it: nobody would see the password of the reader app.
+        self.call(
             cx,
             move |backend| Ok(actions::add_reader_app(backend, &request)),
             |view, added, cx| match added {

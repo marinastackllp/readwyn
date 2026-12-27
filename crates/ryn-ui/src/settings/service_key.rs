@@ -103,19 +103,21 @@ impl SettingsWindow {
         cx.notify();
         let service = request.service.clone();
         self.change(
+            Touched::service(&service),
             cx,
             move |backend| Ok(actions::save_service_key(backend, &request)),
             move |view, reply, cx| view.apply_service_key(service, reply, cx),
         );
     }
 
-    fn remove_service_key(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn remove_service_key(&mut self, cx: &mut Context<Self>) {
         let Some(request) = self.state.service_key.remove_request() else {
             return;
         };
         cx.notify();
         let service = request.service.clone();
         self.change(
+            Touched::service(&service),
             cx,
             move |backend| Ok(actions::remove_service_key(backend, &request)),
             move |view, reply, cx| view.apply_service_key(service, reply, cx),

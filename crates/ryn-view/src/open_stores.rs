@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use parking_lot::{Condvar, Mutex, MutexGuard};
 use ryn_api::health::{Check, DetailField, FieldPick, FixChange, FixField};
-use ryn_api::{ApiResult, Backend, BookId, HighlightChange, LibraryId};
+use ryn_api::server::ChosenServer;
+use ryn_api::{ApiResult, Backend, BookId, HighlightChange, LibraryId, Script};
 
 use crate::book::BookField;
 use crate::book::state::BookTarget;
@@ -36,6 +37,13 @@ enum Thing {
     Fonts,
     ListenSpeed,
     Audiobook,
+    LibraryNames,
+    Language,
+    ScriptFont(Script),
+    Speech,
+    Materials,
+    FolderAccess,
+    Server,
 }
 
 impl Thing {
@@ -57,7 +65,16 @@ impl Thing {
     }
 
     fn is_written_by(&self, newer: &Thing) -> bool {
-        let is_one_value = !matches!(newer, Thing::WholeBook | Thing::EachShelf | Thing::Fonts);
+        let is_one_value = !matches!(
+            newer,
+            Thing::WholeBook
+                | Thing::EachShelf
+                | Thing::Fonts
+                | Thing::LibraryNames
+                | Thing::Speech
+                | Thing::FolderAccess
+                | Thing::Server
+        );
         is_one_value && self.is_part_of(newer)
     }
 }
@@ -196,6 +213,41 @@ impl Touched {
         Self::of_books(library, [(book, Thing::Audiobook)])
     }
 
+    pub fn forgotten_device(key: &str) -> Self {
+        let options = Thing::DeviceOptions(Some(key.into()));
+        Self::of_app(vec![Thing::DeviceName(key.into()), options])
+    }
+
+    /// Also a new library and a deleted one: no two libraries have the same name.
+    pub fn library_names() -> Self {
+        Self::of_app(vec![Thing::LibraryNames])
+    }
+
+    pub fn language() -> Self {
+        Self::of_app(vec![Thing::Language])
+    }
+
+    pub fn script_font(script: Script) -> Self {
+        Self::of_app(vec![Thing::ScriptFont(script)])
+    }
+
+    /// The languages of the voices, and the voice of each one.
+    pub fn speech() -> Self {
+        Self::of_app(vec![Thing::Speech])
+    }
+
+    pub fn materials() -> Self {
+        Self::of_app(vec![Thing::Materials])
+    }
+
+    pub fn folder_access() -> Self {
+        Self::of_app(vec![Thing::FolderAccess])
+    }
+
+    pub fn server() -> Self {
+        Self::of_app(vec![Thing::Server])
+    }
+
     fn things(&self) -> impl Iterator<Item = (Option<BookId>, &Thing)> {
         let of_books = self.of_books.iter();
         let of_books = of_books.flat_map(|(book, all)| all.iter().map(|one| (Some(*book), one)));
@@ -240,8 +292,12 @@ impl Touched {
 #[derive(Clone, Copy, PartialEq)]
 enum AtEnd {
     InTurn,
-    Beside { has_limit: bool },
+    Beside {
+        has_limit: bool,
+    },
     Last,
+    /// In turn with the other choices of a server.
+    Switch,
 }
 
 enum State {
@@ -262,6 +318,8 @@ struct Open {
     asked_at: Option<Instant>,
     /// The end of the app does not wait for it.
     is_let_go: bool,
+    /// Where its calls go. `None`: no run asked for it yet, and no switch passed it.
+    server: Option<Arc<dyn ChosenServer>>,
 }
 
 impl Open {
@@ -272,7 +330,7 @@ impl Open {
     fn has_limit(&self) -> bool {
         matches!(
             self.at_end,
-            AtEnd::InTurn | AtEnd::Beside { has_limit: true }
+            AtEnd::InTurn | AtEnd::Beside { has_limit: true } | AtEnd::Switch
         )
     }
 }
@@ -301,6 +359,16 @@ struct List {
     limit: Duration,
     /// `None`: the app does not end.
     last_end: Option<Instant>,
+    /// The switches that began and that no window shows yet.
+    switches: usize,
+    /// The server that the windows still show during a switch: a new change is for it.
+    left: Option<Arc<dyn ChosenServer>>,
+}
+
+struct Begun {
+    id: u64,
+    work: Work,
+    server: Option<Arc<dyn ChosenServer>>,
 }
 
 impl List {
@@ -328,6 +396,7 @@ impl List {
             state: State::Waits(work),
             asked_at: None,
             is_let_go: false,
+            server: self.left.clone(),
         });
         self.last_id += 1;
         self.last_id - 1
@@ -338,7 +407,8 @@ impl List {
     }
 
     fn hold(older: &Open, newer: &Open, by: RunBy) -> Option<Hold> {
-        let in_turn = older.at_end == AtEnd::InTurn && newer.at_end == AtEnd::InTurn;
+        let in_turn = matches!(newer.at_end, AtEnd::InTurn | AtEnd::Switch);
+        let in_turn = in_turn && older.at_end == newer.at_end;
         let hold = newer.waits_for.iter().find(|one| one.id == older.id);
         let in_turn = (by == RunBy::End && in_turn).then_some(Hold::UntilItHangs);
         hold.map(|older| older.hold).or(in_turn)
@@ -371,7 +441,7 @@ impl List {
         if newer.at_end == AtEnd::Last {
             // A removal makes an older change of the same books fail.
             let holds = |open: &Open| !open.has_limit() && open.touched.is_of_fields();
-            let others = |open: &Open| open.at_end != AtEnd::Last;
+            let others = |open: &Open| !matches!(open.at_end, AtEnd::Last | AtEnd::Switch);
             starts = self.quiet_at(others, holds, now)?;
         }
         for (older, hangs) in self.open[..at].iter().zip(self.hang_at()) {
@@ -414,9 +484,26 @@ impl List {
         self.quiet_at(|_| true, |open| !open.has_limit(), now)
     }
 
-    /// The store that a run of `at` must begin now, or the time to look again.
-    fn next(&mut self, at: usize, by: RunBy, now: Instant) -> Result<usize, Option<Instant>> {
+    fn keep_server(&mut self, at: usize, server: Option<&Arc<dyn ChosenServer>>) {
+        let open = &mut self.open[at];
+        if open.at_end == AtEnd::Switch || open.server.is_none() {
+            open.server = server.cloned();
+        }
+    }
+
+    /// The store that a run of `at` must begin now, or the time to look again. `server` has the
+    /// libraries now.
+    fn next(
+        &mut self,
+        at: usize,
+        by: RunBy,
+        now: Instant,
+        server: Option<&Arc<dyn ChosenServer>>,
+    ) -> Result<usize, Option<Instant>> {
         self.open[at].asked_at.get_or_insert(now);
+        if self.open[at].waits() {
+            self.keep_server(at, server);
+        }
         let mut needed = vec![false; at + 1];
         needed[at] = true;
         if by == RunBy::Call {
@@ -430,7 +517,10 @@ impl List {
         let mut wakes: Option<Instant> = None;
         for one in (0..=at).filter(|one| needed[*one] && self.open[*one].waits()) {
             match self.starts_at(one, by, now) {
-                Some(starts) if starts <= now => return Ok(one),
+                Some(starts) if starts <= now => {
+                    self.keep_server(one, server);
+                    return Ok(one);
+                }
                 Some(starts) => wakes = Some(wakes.map_or(starts, |wakes| wakes.min(starts))),
                 None => {}
             }
@@ -438,7 +528,7 @@ impl List {
         Err(wakes)
     }
 
-    fn begin(&mut self, at: usize, by: RunBy, now: Instant) -> Option<(u64, Work)> {
+    fn begin(&mut self, at: usize, by: RunBy, now: Instant) -> Option<Begun> {
         let (older, newer) = self.open.split_at_mut(at);
         let newer = &mut newer[0];
         let mut patience = self.limit;
@@ -455,10 +545,23 @@ impl List {
                 .asked_at
                 .map_or(Duration::ZERO, |asked| (now - asked).min(self.limit * 2)),
         };
-        match std::mem::replace(&mut newer.state, runs) {
-            State::Waits(work) => Some((newer.id, work)),
-            State::Runs { .. } => None,
+        let State::Waits(work) = std::mem::replace(&mut newer.state, runs) else {
+            return None;
+        };
+        let (id, mut server) = (newer.id, newer.server.take());
+        if newer.at_end == AtEnd::Switch {
+            self.switches += 1;
+            self.left = self.left.take().or(server.take());
+            for open in self.open.iter_mut().filter(|open| open.waits()) {
+                open.server = open.server.take().or_else(|| self.left.clone());
+            }
         }
+        Some(Begun { id, work, server })
+    }
+
+    fn show_switch(&mut self, after: Option<Arc<dyn ChosenServer>>) {
+        self.switches -= 1;
+        self.left = after.filter(|_| self.switches > 0);
     }
 
     fn end(&mut self, id: u64, now: Instant) {
@@ -506,6 +609,8 @@ impl OpenStores {
             last_id: 0,
             limit,
             last_end: None,
+            switches: 0,
+            left: None,
         };
         OpenStores(Arc::new(Shared {
             list: Mutex::new(list),
@@ -550,6 +655,27 @@ impl OpenStores {
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
     ) -> OpenStore<T> {
         self.push(touched, AtEnd::Last, work)
+    }
+
+    /// The choice of the server whose libraries the app shows. It waits for no change: a change that
+    /// waits goes to the server that the app leaves.
+    pub fn begin_switch<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+    ) -> OpenStore<Switched<T>> {
+        let stores = Arc::downgrade(&self.0);
+        self.push(Touched::default(), AtEnd::Switch, move |backend| {
+            let mut unshown = Unshown {
+                stores,
+                after: None,
+            };
+            let reply = work(backend);
+            unshown.after = backend.chosen_server();
+            Switched {
+                reply,
+                _unshown: unshown,
+            }
+        })
     }
 
     fn push<T: Send + 'static>(
@@ -625,21 +751,49 @@ impl OpenStores {
         let mut list = self.0.list.lock();
         while let Some(at) = list.position(id) {
             let now = Instant::now();
-            match list.next(at, by, now) {
+            match list.next(at, by, now, backend.chosen_server().as_ref()) {
                 Err(wakes) => self.wait(&mut list, wakes),
                 Ok(next) => {
-                    if let Some((id, work)) = list.begin(next, by, now) {
+                    if let Some(Begun { id, work, server }) = list.begin(next, by, now) {
                         self.0.changed.notify_all();
                         MutexGuard::unlocked(&mut list, || {
                             let _ends = Ends {
                                 id,
                                 shared: &self.0,
                             };
-                            work(backend);
+                            match server {
+                                Some(server) => server.run(Box::new(|| work(backend))),
+                                None => work(backend),
+                            }
                         });
                     }
                 }
             }
+        }
+    }
+}
+
+pub struct Switched<T> {
+    reply: T,
+    _unshown: Unshown,
+}
+
+impl<T> Switched<T> {
+    /// `show` shows the new server in the windows: a later change is for that server.
+    pub fn show<R>(self, show: impl FnOnce(T) -> R) -> R {
+        show(self.reply)
+    }
+}
+
+struct Unshown {
+    stores: Weak<Shared>,
+    after: Option<Arc<dyn ChosenServer>>,
+}
+
+impl Drop for Unshown {
+    fn drop(&mut self) {
+        if let Some(stores) = self.stores.upgrade() {
+            stores.list.lock().show_switch(self.after.take());
         }
     }
 }
