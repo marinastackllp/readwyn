@@ -75,6 +75,7 @@ fn detail(title: &str) -> BookDetail {
         spine: None,
         file_spine: false,
         narrated: false,
+        for_guest: false,
     }
 }
 

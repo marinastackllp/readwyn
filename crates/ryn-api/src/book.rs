@@ -374,6 +374,9 @@ pub struct BookDetail {
     pub file_spine: bool,
     #[serde(default)]
     pub narrated: bool,
+    /// The server left the highlights and the notes out, because it answered a guest.
+    #[serde(default)]
+    pub for_guest: bool,
 }
 
 impl BookDetail {

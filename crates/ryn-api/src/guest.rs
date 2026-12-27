@@ -114,6 +114,7 @@ impl GuestSees {
     }
 
     pub fn detail(self, mut detail: BookDetail) -> BookDetail {
+        detail.for_guest = true;
         self.row(&mut detail.row);
         detail.review = None;
         detail.review_spoilers = false;

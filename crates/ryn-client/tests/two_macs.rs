@@ -5817,16 +5817,7 @@ fn a_note_saved_while_the_disk_was_full_is_in_a_copy_with_an_older_epub_after_a_
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
-    // The merge gives the book of the library the EPUB of the other book.
-    let other = epub(&a.paths.home, "Another file of it");
-    let other = a.client.add_books(&library, &[other]).unwrap().added[0];
-    let files = a.client.book(&library, other).unwrap().files;
-    let merge = ryn_api::health::BookMerge {
-        keep: book,
-        others: vec![other],
-        files: files.iter().map(|file| (file.format, other)).collect(),
-    };
-    a.client.merge_duplicates(&library, &merge).unwrap();
+    take_epub_of_another_book(&a, &library, book);
     close_offline_folder(&b, true);
     if std::fs::write(offline_server(&b).join("probe"), b"").is_ok() {
         ryn_test_rules::skip("the test runs as the superuser, who writes in each folder");
@@ -5851,31 +5842,80 @@ fn a_note_saved_while_the_disk_was_full_is_in_a_copy_with_an_older_epub_after_a_
     assert_eq!(on_a.as_deref(), Some("one two"));
 }
 
+fn take_epub_of_another_book(mac: &Mac, library: &LibraryId, book: BookId) {
+    let other = epub(&mac.paths.home, "Another file of it");
+    let other = mac.client.add_books(library, &[other]).unwrap().added[0];
+    let files = mac.client.book(library, other).unwrap().files;
+    let merge = ryn_api::health::BookMerge {
+        keep: book,
+        others: vec![other],
+        files: files.iter().map(|file| (file.format, other)).collect(),
+    };
+    mac.client.merge_duplicates(library, &merge).unwrap();
+}
+
 #[test]
-fn an_offline_copy_keeps_its_notes_while_the_mac_is_a_guest_and_gets_the_newer_ones_after() {
-    let (a, mut b, _relay, library, book, id) = behind_a_relay();
-    noted(&a, &library, book, &id, (None, OLDER));
+fn an_offline_copy_keeps_its_notes_after_a_new_start_as_a_guest() {
+    // The list shows a guest the same row of a book without reading values.
+    let (a, b, _relay, library, _, _) = behind_a_relay();
+    let file = epub(&a.paths.home, "A book that nobody began");
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    keeps_its_notes_as_a_guest(&a, b, &library, book, false);
+}
+
+#[test]
+fn an_offline_copy_with_an_older_epub_keeps_its_notes_and_places_as_a_guest() {
+    let (a, b, _relay, library, book, _) = behind_a_relay();
+    keeps_its_notes_as_a_guest(&a, b, &library, book, true);
+}
+
+fn keeps_its_notes_as_a_guest(
+    a: &Mac,
+    mut b: Mac,
+    library: &LibraryId,
+    book: BookId,
+    is_older_epub: bool,
+) {
+    let id = highlighted(&b, library, book).id;
+    noted(a, library, book, &id, (None, OLDER));
+    let reader = b.client.open_reader(library, book).unwrap();
+    let place = ReadingPosition {
+        chapter: reader.chapters[0].clone(),
+        offset: 3,
+    };
+    b.client.add_bookmark(library, book, &place).unwrap();
+    b.client.close_reader(library, book).unwrap();
     b.client.libraries().unwrap();
-    b.client
-        .set_available_offline(&library, book, true)
-        .unwrap();
+    b.client.set_available_offline(library, book, true).unwrap();
+    let kept = kept_dir(&b, library, book);
+    let copy = || -> ryn_api::BookDetail {
+        serde_json::from_slice(&std::fs::read(kept.join("detail.json")).unwrap()).unwrap()
+    };
+    if is_older_epub {
+        take_epub_of_another_book(a, library, book);
+    }
+    let before = copy();
+    assert_eq!(before.bookmarks[0].position, place);
+
     let mac = a.client.connected_macs().unwrap().macs[0].id.clone();
-    let kept = kept_dir(&b, &library, book);
-
     a.client.set_mac_level(&mac, Level::Guest).unwrap();
-    b.client.check_connection().unwrap();
+    // The new start knows only the level of before.
     b.reopen_app();
-    b.client.check_connection().unwrap();
+    b.client.list_books(library, &BookQuery::default()).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(300));
-    wait_for_note(&kept, &id, OLDER);
-    // The page of the book has no notes for a guest, and the copy takes it.
-    let page = b.client.book(&library, book).unwrap();
-    assert!(page.annotations.is_empty());
+    let page = b.client.book(library, book).unwrap();
+    assert!(
+        page.annotations.is_empty(),
+        "the library gives a guest none"
+    );
+    assert_eq!(copy().annotations, before.annotations);
+    assert_eq!(copy().bookmarks, before.bookmarks);
 
-    noted(&a, &library, book, &id, (Some(OLDER), NEWER));
+    noted(a, library, book, &id, (Some(OLDER), NEWER));
     a.client.set_mac_level(&mac, Level::Reading).unwrap();
     b.client.check_connection().unwrap();
     wait_for_note(&kept, &id, NEWER);
+    assert_eq!(copy().bookmarks, before.bookmarks);
 }
 
 fn wait_for_note(kept: &Path, id: &str, note: &str) {

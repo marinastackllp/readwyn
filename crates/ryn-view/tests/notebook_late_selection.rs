@@ -91,6 +91,7 @@ fn detail(note: Option<String>) -> BookDetail {
         spine: None,
         file_spine: false,
         narrated: false,
+        for_guest: false,
     }
 }
 

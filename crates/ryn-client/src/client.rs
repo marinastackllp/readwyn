@@ -264,6 +264,8 @@ fn settle(offline: &Offline, wired: &Wired, copies: &[(LibraryId, BookId)]) {
         };
         let seen = offline.changes_of(library, *book);
         match wired.book(library, *book) {
+            // No copy can take its notes now.
+            Ok(detail) if detail.for_guest => return,
             Ok(detail) => {
                 offline.remember_detail(library, (&detail, seen));
                 if reading_changed(&kept, &detail) {
@@ -916,7 +918,6 @@ impl Client {
             before != state.level
         });
         if changed == Some(true) {
-            self.offline.unsettle_all();
             let _choice = self.choice.lock();
             let _ = self.save_connection();
         }
@@ -1096,10 +1097,6 @@ impl Client {
     fn settle_copies(&self, wired: &Arc<Wired>) {
         // Not UI text: the name of a thread.
         const SETTLE_THREAD: &str = "ryn-settle-copies";
-        if !self.state.lock().effective_level().can_save() {
-            // A guest gets no notes.
-            return;
-        }
         let copies = self.offline.unsettled_copies();
         if copies.is_empty() || self.settling.swap(true, Ordering::SeqCst) {
             return;

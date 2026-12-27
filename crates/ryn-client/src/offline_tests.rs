@@ -858,7 +858,7 @@ fn a_copy_that_another_process_changed_is_read_again() {
 #[test]
 fn a_copy_is_read_again_after_each_sign_that_its_details_are_old() {
     let dir = tempfile::tempdir().unwrap();
-    let (_, mut detail) = kept_with_a_highlight(&offline(dir.path()));
+    let (_, detail) = kept_with_a_highlight(&offline(dir.path()));
     let app = after_a_new_start(dir.path());
     let seen = || app.changes_of(&library(), BookId(1));
     let settle = || {
@@ -890,16 +890,22 @@ fn a_copy_is_read_again_after_each_sign_that_its_details_are_old() {
     assert!(is_unsettled(), "the copy does not have the highlight");
 
     settle();
+    app.set_server(Some("other"));
+    kept_with_a_highlight(&app);
     app.set_server(Some("server"));
-    assert!(is_unsettled(), "the client connected again");
+    assert!(is_unsettled(), "the copy of another server was settled");
 
     settle();
-    let older = seen();
-    settle();
-    detail.annotations[0].note = Some("Of an older read".into());
-    app.remember_detail(&library(), (&detail, older));
-    assert_eq!(note_of_the_copy(&app), None);
-    assert!(is_unsettled(), "a read that began before another one ended");
+    let mut for_guest = detail.clone();
+    for_guest.annotations.clear();
+    for_guest.for_guest = true;
+    app.remember_detail(&library(), (&for_guest, seen()));
+    assert!(is_unsettled(), "a guest gets no notes");
+    let epub = dir.path().join("emma.epub");
+    let read = (&for_guest, seen());
+    app.keep_book(&library(), read, &epub, false).unwrap();
+    assert!(is_unsettled(), "a guest keeps the book again");
+    assert_eq!(note_of_the_copy(&app).as_deref(), None);
 }
 
 #[test]

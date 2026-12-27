@@ -64,11 +64,10 @@ type Written = [Option<(SystemTime, u64)>; 2];
 struct CopyState {
     /// The count of the changes that the copies of the book got, also from another process.
     changes: u64,
-    /// The files after the last write of this process. [`Offline::copy_state`] finds the write of
+    /// The files as this process last wrote or saw them. [`Offline::copy_state`] finds the write of
     /// another process with it.
     written: Written,
-    /// This process read the details from the library, and the files took them and each later
-    /// change. No change came during the read: it would keep the older notes of the files.
+    /// This process read the notes of the library, and the files took them and each later change.
     is_settled: bool,
 }
 
@@ -229,7 +228,6 @@ impl Offline {
         }
         *self.server.lock() = dir;
         *self.open.lock() = None;
-        self.unsettle_all();
     }
 
     pub fn sweep_all(&self) {
@@ -424,27 +422,24 @@ impl Offline {
         let book = detail.row.id;
         let mut copies = self.details.lock();
         let copy = self.copy_state(&mut copies, library, book);
-        let detail = self.with_newer_notes(copy, library, (detail, seen));
-        let [kept, screen] = self.detail_files(library, book);
-        let write = |file: Option<&PathBuf>, detail| {
-            file.is_some_and(|file| self.write_detail(file, detail).is_ok())
+        let has_notes = !detail.for_guest && copy.changes == seen;
+        let [kept, screen] = self.detail_files(library, book).map(|file| {
+            let old = file.as_ref().and_then(|file| self.read_detail(file));
+            (file, old)
+        });
+        let write = |file: Option<PathBuf>, detail: &BookDetail| {
+            file.is_some_and(|file| self.write_detail(&file, detail).is_ok())
         };
-        let is_screen_written = write(screen.as_ref(), &detail);
-        let is_kept_written = match kept.as_ref().and_then(|file| self.read_detail(file)) {
-            Some(old) if epub_hashes(&old) != epub_hashes(&detail) => {
-                write(kept.as_ref(), &with_notes_of(old, &detail))
+        let own_notes = screen.1.as_ref().or(kept.1.as_ref());
+        let is_screen_written = write(screen.0, &with_own_notes(detail, has_notes, own_notes));
+        let is_kept_written = match kept {
+            (file, Some(old)) if epub_hashes(&old) == epub_hashes(detail) => {
+                write(file, &with_own_notes(detail, has_notes, Some(&old)))
             }
-            Some(_) => write(kept.as_ref(), &detail),
-            None => kept.is_some_and(|file| self.is_gone(&file)),
+            (file, Some(old)) => has_notes && write(file, &with_notes_of(old, detail)),
+            (file, None) => file.is_some_and(|file| self.is_gone(&file)),
         };
-        let is_settled = is_screen_written && is_kept_written && copy.changes == seen;
-        self.end_read(copy, library, book, is_settled);
-    }
-
-    /// Another read that runs can be older than this one.
-    fn end_read(&self, copy: &mut CopyState, library: &LibraryId, book: BookId, is_settled: bool) {
-        copy.changes += 1;
-        copy.is_settled = is_settled;
+        copy.is_settled = has_notes && is_kept_written && is_screen_written;
         copy.written = self.written(library, book);
     }
 
@@ -479,14 +474,6 @@ impl Offline {
         copy
     }
 
-    /// The server or the level of access changed. A guest gets no notes, so each earlier read is old.
-    pub fn unsettle_all(&self) {
-        for copy in self.details.lock().values_mut() {
-            copy.changes += 1;
-            copy.is_settled = false;
-        }
-    }
-
     /// The copies whose files can have older details than the library: a write failed, or this
     /// process did not read the details yet. An earlier process could not write down its fault.
     pub fn unsettled_copies(&self) -> Vec<(LibraryId, BookId)> {
@@ -513,22 +500,6 @@ impl Offline {
     pub fn changes_of(&self, library: &LibraryId, book: BookId) -> u64 {
         let mut copies = self.details.lock();
         self.copy_state(&mut copies, library, book).changes
-    }
-
-    fn with_newer_notes(
-        &self,
-        copy: &CopyState,
-        library: &LibraryId,
-        (detail, seen): (&BookDetail, u64),
-    ) -> BookDetail {
-        let mut detail = detail.clone();
-        if copy.changes != seen
-            && let Some(newer) = self.detail(library, detail.row.id)
-        {
-            detail.annotations = newer.annotations;
-            detail.bookmarks = newer.bookmarks;
-        }
-        detail
     }
 
     fn screen_detail_file(&self, library: &LibraryId, book: BookId) -> Option<PathBuf> {
@@ -613,7 +584,9 @@ impl Offline {
         }
         let mut copies = self.details.lock();
         let copy = self.copy_state(&mut copies, library, detail.row.id);
-        let detail = &self.with_newer_notes(copy, library, (detail, seen));
+        let has_notes = !detail.for_guest && copy.changes == seen;
+        let old = self.detail(library, detail.row.id);
+        let detail = &with_own_notes(detail, has_notes, old.as_ref());
         copy.is_settled = false;
         self.write_detail(&dir.join("detail.json"), detail)?;
         if !for_reader || kept {
@@ -621,8 +594,8 @@ impl Offline {
         }
         let screen = self.screen_detail_file(library, detail.row.id);
         let is_written = screen.is_some_and(|file| self.write_detail(&file, detail).is_ok());
-        let is_settled = is_written && copy.changes == seen;
-        self.end_read(copy, library, detail.row.id, is_settled);
+        copy.is_settled = has_notes && is_written;
+        copy.written = self.written(library, detail.row.id);
         Ok(())
     }
 
@@ -1879,6 +1852,16 @@ fn reading_hash(detail: &BookDetail) -> String {
 fn images_dir(dir: &Path, detail: &BookDetail) -> PathBuf {
     let key = ryn_hash::sha256_hex(epub_hashes(detail).join(" ").as_bytes());
     dir.join(format!("images-{}", &key[..16]))
+}
+
+/// Only a read that has the notes of the library replaces the notes of a file.
+fn with_own_notes(read: &BookDetail, has_notes: bool, file: Option<&BookDetail>) -> BookDetail {
+    let mut detail = read.clone();
+    if !has_notes && let Some(file) = file {
+        detail.annotations.clone_from(&file.annotations);
+        detail.bookmarks.clone_from(&file.bookmarks);
+    }
+    detail
 }
 
 /// A known highlight or bookmark keeps its place: the place of the library is one in the newer EPUB.
