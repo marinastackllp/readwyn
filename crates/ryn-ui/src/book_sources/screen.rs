@@ -53,7 +53,6 @@ impl LibraryWindow {
             .into_any_element()
     }
 
-    /// The width of the grid, and its columns with the width of a tile.
     fn source_columns(&self, window: &Window) -> (usize, f32) {
         let viewport = f32::from(window.viewport_size().width);
         let width = viewport - crate::window::sidebar_width(viewport) - 2. * BODY_PAD_X;
@@ -65,7 +64,6 @@ impl LibraryWindow {
         grid_columns(width, min)
     }
 
-    /// True: the books take the focus now.
     fn take_source_focus(&mut self, window: &mut Window) -> bool {
         let books = self.source_books_show();
         let loading = self.state.book_sources.place() == ListPlace::Loading;
@@ -497,7 +495,7 @@ impl LibraryWindow {
         }
     }
 
-    /// Only the tile of the cursor is a tab stop: if it is not drawn, the books have no tab stop.
+    /// As `cursor_to_drawn_book` of the library.
     fn source_cursor_to_drawn_book(&mut self) {
         let Some(item) = self.source_cursor_item() else {
             return;
@@ -522,8 +520,7 @@ impl LibraryWindow {
         }
     }
 
-    /// As `said_selection` of the library: a change of the selection keeps the description, so
-    /// that Orca does not read all of it again.
+    /// As `said_selection` of the library.
     fn said_source_selection(&self, window: &Window) -> Option<(String, bool)> {
         let book = self.sources.cursor_shown.clone()?;
         if !self.focus.books.is_focused(window) {

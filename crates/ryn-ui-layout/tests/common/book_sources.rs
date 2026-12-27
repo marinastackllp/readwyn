@@ -1,6 +1,5 @@
 use super::*;
 
-/// What the server of a source and the queue answer. A test changes it while the page shows.
 #[derive(Default)]
 pub struct SourceAnswers {
     pub sources: Vec<BookSource>,
@@ -61,7 +60,6 @@ impl FakeSource {
         self.change(|a| a.covers_asked.push(cover.sha256.clone()));
     }
 
-    /// The first book downloads at once. The result of a queue is for a test to set.
     pub(super) fn start(&self, source: &str, books: &[BookEntry], library: &LibraryId) {
         self.change(|a| {
             let ids = books.iter().map(|book| book.id.clone()).collect();
@@ -215,7 +213,6 @@ pub fn queued_book(n: usize, title: &str, state: QueuedBookState) -> QueuedBook 
     }
 }
 
-/// "Downloading 4 of 12 books": three arrived, "The Clocks of Lindau" downloads, and eight wait.
 pub fn book_queue(state: BookQueueState) -> BookQueue {
     let part = QueuedBookState::Downloading {
         done: 1_044_000,

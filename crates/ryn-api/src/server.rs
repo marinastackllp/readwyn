@@ -667,7 +667,6 @@ impl SizeUnit {
         }
     }
 
-    /// The number has a tenth if it is less than `tenths_below`.
     fn number(self, bytes: u64, tenths_below: f64) -> String {
         let value = bytes as f64 / self.bytes();
         if self == SizeUnit::Kb || value >= tenths_below {

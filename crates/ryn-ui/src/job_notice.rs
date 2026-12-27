@@ -90,7 +90,6 @@ pub fn running(
         })
 }
 
-/// The headline and the present book, and the place of the headline.
 pub fn running_line(headline: &str, now: Option<&str>) -> (String, std::ops::Range<usize>) {
     use ryn_api::text_units::dots_after_words;
     let range = 0..dots_after_words(headline).len();

@@ -282,7 +282,7 @@ impl LibraryWindow {
     }
 }
 
-/// The part of the file that is here. Its place is always free, so that no tile moves.
+/// Its place is always free, so that no tile moves.
 fn source_bar(t: &Theme, id: &SharedString, state: EntryState) -> Div {
     let bar = match state {
         EntryState::Present { share } => ui::meter_hidden(t, share * 100., 4.),

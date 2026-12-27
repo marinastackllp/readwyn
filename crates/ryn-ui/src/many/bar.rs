@@ -116,7 +116,6 @@ pub(crate) fn over_books(bar: impl IntoElement) -> Div {
         .child(bar)
 }
 
-/// Left, Right, Home, and End in the toolbar, from `first` to `last`.
 pub(crate) fn bar_key(
     event: &gpui::KeyDownEvent,
     first: &FocusHandle,

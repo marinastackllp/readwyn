@@ -1,5 +1,3 @@
-//! The page of a source of books with long words, at each size of the window.
-
 mod common;
 
 use common::*;
@@ -9,7 +7,6 @@ use ryn_api::*;
 
 const LONG: &str = "வாசிப்பாளர்களுக்கான தேர்ந்தெடுக்கப்பட்ட செவ்வியல் புத்தகங்கள்";
 
-/// Larger text at 200 % leaves 640 × 400 of the window of 1280 × 800.
 const SIZES: [(LargerText, f32, f32); 3] = [
     (LargerText::Off, 1280., 800.),
     (LargerText::Off, 960., 640.),
@@ -23,7 +20,6 @@ fn in_tamil() {
     });
 }
 
-/// The controls and the words that are cut at the left or at the right of the window.
 fn outside(vcx: &mut gpui::VisualTestContext) -> Vec<String> {
     let nodes = tree(vcx);
     let window = nodes.values().find(|n| n.role() == Role::Window);
@@ -137,7 +133,6 @@ fn the_last_books_end_over_the_bar_of_the_selection() {
         let bar = bounds(vcx, "selection-bar");
         let top = bounds(vcx, "source-books").top();
         let over = f(last.bottom()) <= f(bar.top()) - 8. + 0.5;
-        // A tile that is higher than the room shows its top.
         let higher = f(last.size.height) > f(bar.top()) - f(top) - 8.;
         assert!(
             over || (higher && (f(last.top()) - f(top)).abs() < 1.),

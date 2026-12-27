@@ -17,7 +17,6 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // Each control of the grid is away, and the button of the page changes its action.
         let handles = &self.sources.handles;
         let gone = [
             &handles.notice,
@@ -145,7 +144,6 @@ impl LibraryWindow {
                 .min_w_0()
                 .text_color(c(ink))
                 .child(words);
-            // They are the description of the button.
             if page.described {
                 line.a11y_hidden()
             } else {

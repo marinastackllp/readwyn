@@ -193,7 +193,6 @@ fn the_selection_works_with_the_pointer_and_with_the_keys() {
         view.read_with(vcx, |v, _| v.state.book_sources.selection.len())
     };
     assert_eq!(count(&view, vcx), 4);
-    // The library has one of the four.
     let shown = buttons(vcx);
     assert!(
         shown.contains(&"Download 3 books · 5.4 MB".to_owned()),
@@ -413,7 +412,6 @@ fn a_long_list_draws_and_asks_only_what_shows() {
     assert!(drawn(vcx) <= 36, "{} tiles", drawn(vcx));
     let asked = source.change(|a| a.covers_asked.len());
     assert!((6..=36).contains(&asked), "{asked} covers");
-    // The server gave no cover: a new frame does not ask again.
     for _ in 0..5 {
         settle(vcx);
     }

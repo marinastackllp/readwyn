@@ -116,7 +116,6 @@ fn the_sidebar_shows_the_queue_on_the_other_pages() {
         Screen::BookSources
     );
     assert!(starting(&tree(vcx), Role::Button, "Downloading books").is_none());
-    // The page of one book has no notice, so the section shows.
     click_on(vcx, "source-cover b6");
     assert!(starting(&tree(vcx), Role::Button, "Downloading books").is_some());
 }

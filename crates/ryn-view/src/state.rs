@@ -33,7 +33,6 @@ pub enum Screen {
     Stats,
     Health,
     Series,
-    /// The page of a source of books, for example "Readwyn Classics".
     BookSources,
 }
 

@@ -71,12 +71,10 @@ impl NoticeButton {
     }
 }
 
-/// The notice over the head of the page. One shows at a time: the queue goes before the list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Notice {
     pub kind: NoticeKind,
     pub title: String,
-    /// The present book, in grey after the title.
     pub now: Option<String>,
     pub line: String,
     /// The part of the whole queue that is here, from 0 to 1.
@@ -118,7 +116,6 @@ impl Notice {
     }
 }
 
-/// The section of the downloads in the sidebar.
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueueCard {
     pub kind: NoticeKind,
@@ -203,7 +200,6 @@ impl StopTexts {
     }
 }
 
-/// The reason of one book, after its title or alone.
 pub(super) fn fault_text(
     fault: BookQueueFault,
     title: Option<&str>,
@@ -249,7 +245,6 @@ pub(super) fn fault_text(
     }
 }
 
-/// The numbers of a queue: "Downloading 4 of 12 books" has the place 4 and the count 12.
 pub(super) struct Numbers {
     pub added: usize,
     pub failed: usize,
@@ -342,7 +337,6 @@ pub(super) fn bytes_line(done: u64, total: u64) -> String {
     )
 }
 
-/// "3 of 12 books are in Home library."
 fn arrived_line(queue: &BookQueue, numbers: &Numbers) -> String {
     let library = queue.libraries.first().map_or("", |library| &library.name);
     if let ([book], 1) = (queue.books.as_slice(), numbers.count) {
@@ -391,7 +385,6 @@ fn present_library(queue: &BookQueue) -> Option<&BookQueueLibrary> {
     queue.library(&queue.present()?.library)
 }
 
-/// What stands beside "Continue" on the page of a book.
 pub(super) fn stop_words(queue: &BookQueue, stop: BookQueueStop) -> Option<String> {
     let texts = StopTexts::new(stop, present_library(queue));
     match texts.reason {
@@ -611,7 +604,6 @@ impl ViewState {
         })
     }
 
-    /// `None` on the page with the notice, and if no download runs or waits.
     pub fn queue_card(&self) -> Option<QueueCard> {
         if self.shows_queue_notice() {
             return None;
@@ -704,8 +696,6 @@ impl ViewState {
         }
     }
 
-    /// The request of a button of the notice or of the sidebar. `None`: it asks nothing of the
-    /// queue.
     pub fn notice_request(&mut self, action: NoticeAction) -> Option<QueueRequest> {
         let control = match action {
             NoticeAction::Stop => BookQueueControl::Stop,

@@ -1444,7 +1444,6 @@ pub(crate) fn pick_badge(t: &Theme) -> Div {
         )
 }
 
-/// The place of the mark at the corner of a tile, with its ring in the colour of the window.
 pub(crate) fn corner_badge(t: &Theme) -> Div {
     div()
         .absolute()

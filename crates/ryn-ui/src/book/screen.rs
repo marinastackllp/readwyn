@@ -91,7 +91,6 @@ fn device_action_under(window: &Window, t: &Theme, files: &[DeviceFile], width: 
     })
 }
 
-/// A menu beside a tile, at its top. `at_left`: the window has no room at the right.
 pub(crate) fn menu_beside(
     element: impl IntoElement,
     menu: impl IntoElement,
@@ -134,7 +133,6 @@ fn description_is_long(window: &Window, detail: &BookDetail, width: f32) -> bool
         .is_some_and(|description| text_is_long(window, &plain_text(description), width))
 }
 
-/// The description of a book on its page, in full or in its first lines.
 pub(crate) fn description_text(text: String, whole: bool) -> Div {
     let shown = div()
         .debug_selector(|| "book-description".into())
@@ -148,7 +146,6 @@ pub(crate) fn description_text(text: String, whole: bool) -> Div {
     }
 }
 
-/// The description does not fit in its first lines.
 pub(crate) fn text_is_long(window: &Window, text: &str, width: f32) -> bool {
     let mut measure =
         |line: &str| ui::text_width(window, line, crate::theme::BOOK_FACE, 16.5, 400.);

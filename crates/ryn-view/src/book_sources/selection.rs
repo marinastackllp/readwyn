@@ -91,7 +91,6 @@ impl ViewState {
         })
     }
 
-    /// "Download all…". `None`: no book is left to download.
     pub fn download_shown_label(&self) -> Option<String> {
         let count = self.shown_to_download().count();
         (count > 0).then(|| {

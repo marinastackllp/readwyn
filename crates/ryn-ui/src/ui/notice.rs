@@ -45,7 +45,6 @@ pub fn notice_strong_of(
     notice_with(t, kind, icon_name, (title, Title::Strong), text)
 }
 
-/// The box of a notice with its icon, for a text and buttons of its own.
 pub fn notice_shell(t: &Theme, kind: NoticeKind, icon_name: Icon) -> Div {
     let colors = &t.colors;
     let (fill, glyph) = match kind {

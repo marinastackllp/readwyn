@@ -186,7 +186,6 @@ pub(crate) fn list(screen: &str) -> BookList {
     }
 }
 
-/// The books of the source that the library has: two, and the ones that the queue added.
 fn owned(screen: &str) -> Vec<usize> {
     let mut owned = vec![ORCHARDS, 13];
     match (base(screen), added_count(screen)) {
@@ -229,7 +228,6 @@ pub(crate) fn cover(screen: &str, cover: &SourceFile) -> Option<BookSourceCover>
     })
 }
 
-/// The books that the library got from the queue.
 pub(crate) fn added_books(screen: &str) -> u32 {
     let screen = base(screen);
     match screen {
@@ -270,7 +268,7 @@ fn home(added: u32) -> BookQueueLibrary {
     }
 }
 
-/// "Downloading 4 of 12 books": the books that wait are below the ones of the board.
+/// The books that wait are below the ones of the board.
 fn twelve(state: BookQueueState) -> BookQueue {
     let mut books = vec![queued(CLOCKS, PART)];
     books.extend((101..=108).map(|n| queued(n, QueuedBookState::Waiting)));
@@ -308,7 +306,6 @@ fn failed(count: usize, added: u32, fault: BookQueueFault) -> BookQueue {
     }
 }
 
-/// The queue of a library that the window does not show.
 fn other_library(mut queue: BookQueue) -> BookQueue {
     let other = LibraryId("other".into());
     queue
@@ -328,7 +325,6 @@ fn on_imac(mut queue: BookQueue) -> BookQueue {
     queue
 }
 
-/// The states of the notices and of the section in the sidebar, by the end of the screen name.
 fn queue_of(state: &str) -> BookQueue {
     use BookQueueFault::*;
     use BookQueueState::{Running, Stopped};
@@ -411,7 +407,6 @@ pub(crate) fn queue(screen: &str) -> BookQueue {
     }
 }
 
-/// "Sid’s iMac" has the library, and the user may add books there or not.
 pub(crate) fn remote_level(screen: &str) -> Option<Level> {
     match screen {
         "source-out-of-reach" | "source-sidebar-out-of-reach" | "source-sidebar-imac-full" => {
@@ -429,7 +424,6 @@ pub(crate) fn holds_error(screen: &str) -> bool {
     )
 }
 
-/// The library while the queue runs on another page.
 pub(crate) fn library_rows(screen: &str) -> Option<Vec<BookRow>> {
     let newest = match screen {
         "source-running-elsewhere" | "source-stopped-elsewhere" => [CONSTANCE, RIVERS, HARBOUR],
@@ -491,7 +485,7 @@ fn hovered_tile(screen: &str) -> Option<usize> {
     }
 }
 
-/// The pointer rests on the cover of a tile. The page has a notice in these screens.
+/// The page has a notice in these screens.
 pub(crate) fn pointer(screen: &str) -> Option<gpui::Point<gpui::Pixels>> {
     let place = hovered_tile(screen)? - 1;
     let (column, line) = (place % 6, place / 6);

@@ -31,13 +31,11 @@ const TOO_MANY_REQUESTS: u16 = 429;
 #[derive(Default)]
 pub(crate) struct CoverRequests {
     busy_until: Mutex<Option<Instant>>,
-    /// The requests of the last pause.
     asked: Mutex<Vec<Instant>>,
     written_since_trim: Mutex<u64>,
 }
 
 impl CoverRequests {
-    /// False: the server would refuse the request, and the window asks again later.
     fn may_ask(&self) -> bool {
         if (self.busy_until.lock()).is_some_and(|until| Instant::now() < until) {
             return false;

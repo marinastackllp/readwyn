@@ -1,6 +1,3 @@
-//! The page of a source of books ("Readwyn Classics"): its grid, the page of one of its books, and
-//! the notice of the downloads. The state is `ryn_view::book_sources`.
-
 mod actions;
 mod bar;
 mod book;
@@ -14,7 +11,6 @@ use gpui::{App, FocusHandle, ListAlignment, ListState, ScrollHandle, Task, px};
 pub(crate) use notice::notice_look;
 pub(crate) use screen::ListKey;
 
-/// What takes the focus in the next frame. If it does not show, the books take it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SourceFocus {
     Books,
@@ -41,15 +37,12 @@ pub(crate) struct SourcesDesk {
     pub cursor: Option<String>,
     pub cursor_shown: Option<String>,
     pub columns: usize,
-    /// The book with the focus, and whether it was selected when the focus came to it.
     pub said_selected: Option<(String, bool)>,
     pub hovered: Option<String>,
     pub menu_book: Option<String>,
     pub focus: Option<SourceFocus>,
-    /// "Back" has the focus until the first list comes.
     pub waits_for_books: bool,
     pub handles: SourceHandles,
-    /// The status that says the page waits for the list and for the books of the library.
     pub opening: bool,
     pub said: Option<(u64, String)>,
     pub question: bool,
@@ -61,11 +54,9 @@ pub(crate) struct SourcesDesk {
     pub cover_timer: Task<()>,
     /// The requests to the queue on their way: an earlier look must not hide their result.
     pub sending: usize,
-    /// Books came into the library of the window, and it did not load again since then.
     pub arrived: bool,
     pub fault_toast: Option<String>,
     pub end_toast: Option<String>,
-    /// The window has the rail, so the user sees no section of the sidebar.
     pub rail: bool,
 }
 

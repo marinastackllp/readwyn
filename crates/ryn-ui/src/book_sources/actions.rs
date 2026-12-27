@@ -224,8 +224,7 @@ impl LibraryWindow {
         })
     }
 
-    /// A refresh for each small book would load the whole library twice in a second. True: the
-    /// queue runs.
+    /// A refresh for each small book would load the whole library twice in a second.
     fn show_arrived(&mut self, refresh: bool, cx: &mut Context<Self>) -> bool {
         let runs = self.state.queue_runs();
         if self.sources.arrived && (refresh || !runs) {
@@ -505,7 +504,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Escape: the page of a book, then the selection, then the library.
     pub(crate) fn escape_from_source(&mut self, cx: &mut Context<Self>) {
         if self.state.book_sources.open.is_some() {
             self.close_source_book(cx);
@@ -530,7 +528,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// After the reader that "Read" opened.
     pub(crate) fn focus_source_after_reader(&mut self) {
         self.sources.focus = Some(if self.state.book_sources.open.is_some() {
             SourceFocus::PageAction

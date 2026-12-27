@@ -7,7 +7,6 @@ use super::tile::action_icon;
 use crate::window::prelude::*;
 
 const GENRE_MENU_WIDTH: f32 = 240.;
-/// The room of the window over and under the menu of the genres.
 const GENRE_MENU_ROOM: f32 = 160.;
 const BOOK_MENU_WIDTH: f32 = 220.;
 
@@ -183,7 +182,6 @@ impl LibraryWindow {
     }
 }
 
-/// The menu of one book. Only the menu of the keyboard has a heading.
 #[derive(IntoElement)]
 struct SourceBookMenu {
     frame: Stateful<Div>,

@@ -86,7 +86,6 @@ pub fn libraries() -> Vec<LibraryInfo> {
         .collect()
 }
 
-/// The page with four books, and no answer yet about the files of the library.
 pub fn page() -> ViewState {
     let mut state = ViewState::default();
     state.set_libraries(libraries());
@@ -126,7 +125,6 @@ pub const PART: QueuedBookState = QueuedBookState::Downloading {
     total: 1_800_000,
 };
 
-/// "Downloading 4 of 12 books": three arrived, one downloads, and eight wait.
 pub fn queue(state: BookQueueState) -> BookQueue {
     let mut books = vec![queued(CLOCKS, "The Clocks of Lindau", PART)];
     books.push(queued(
@@ -209,7 +207,6 @@ pub fn now() -> Timestamp {
     Timestamp::now()
 }
 
-/// The window shows another computer, where the user can read and not add books.
 pub fn reads_only() -> Connection {
     Connection {
         target: Target::AnotherMac {

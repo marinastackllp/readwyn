@@ -16,7 +16,6 @@ pub struct QueueEnd {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueueApplied {
     pub changed: bool,
-    /// The start, the stop, or the failed books, for a screen reader.
     pub said: Option<String>,
     /// The queue stopped by a fault now: the words for a window without the sidebar.
     pub fault: Option<String>,
@@ -76,7 +75,6 @@ fn end_with_fault(queue: &BookQueue) -> Option<QueueEnd> {
 }
 
 impl ViewState {
-    /// `covered`: a reader is over the window. The words and the toasts then wait until it closes.
     pub fn apply_book_queue(&mut self, seq: u64, queue: BookQueue, covered: bool) -> QueueApplied {
         if !self.book_sources.queue_asks.is_latest(seq) {
             return QueueApplied::default();

@@ -13,7 +13,6 @@ use crate::book::join_and;
 use crate::format::{grouped, language_name};
 use crate::state::ViewState;
 
-/// A book of the list, for the library of the window.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub enum EntryState {
     #[default]
@@ -32,7 +31,6 @@ pub enum EntryAction {
     Download,
     Read(BookId),
     TryAgain,
-    /// "Don't download"
     Skip,
 }
 
@@ -104,7 +102,6 @@ impl EntryMenuItem {
     }
 }
 
-/// The large button on the page of a book.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageButton {
     Act(EntryAction),
@@ -154,7 +151,6 @@ impl PageButton {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BookPage {
     pub button: PageButton,
-    /// "Don't download", beside "Continue".
     pub second: Option<PageButton>,
     pub words: Option<String>,
     /// The words are the description of the button, but not if they change all the time.
@@ -176,7 +172,6 @@ impl BookPage {
     }
 }
 
-/// "1874 · 96,400 words · English"
 pub fn entry_facts(entry: &BookEntry) -> String {
     let year = entry.year.map(|year| {
         if year < 0 {
@@ -275,7 +270,7 @@ impl ViewState {
         self.book_sources.states = states;
     }
 
-    /// The description of a tile. It has no percent.
+    /// It has no percent: a new description makes Orca read all of it again.
     pub fn entry_described(&self, id: &str) -> Option<String> {
         match self.entry_state(id) {
             EntryState::Rest => None,
@@ -293,8 +288,6 @@ impl ViewState {
         }
     }
 
-    /// All that a screen reader says after the name of a tile, as for a book of the library.
-    /// `place` is the place of the book and the number of the books that show.
     pub fn entry_item_description(
         &self,
         id: &str,
@@ -418,7 +411,6 @@ impl ViewState {
         })
     }
 
-    /// `None` for "Read", and for a book that is not there any more.
     pub fn entry_request(&mut self, id: &str, action: EntryAction) -> Option<QueueRequest> {
         let entry = self.book_sources.entry(id)?.clone();
         let queued = self.queued_here().find(|book| book.entry == id);

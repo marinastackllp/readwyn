@@ -8,7 +8,6 @@ use crate::window::prelude::*;
 const TEXT_WIDTH: f32 = 260.;
 const METER_WIDTH: f32 = 520.;
 
-/// The look of the notice, and its icon. The section of the sidebar has the same icon.
 pub(crate) fn notice_look(kind: NoticeKind) -> (ui::NoticeKind, Icon) {
     match kind {
         NoticeKind::Running => (ui::NoticeKind::Info, Icon::Download),
@@ -21,8 +20,6 @@ pub(crate) fn notice_look(kind: NoticeKind) -> (ui::NoticeKind, Icon) {
 }
 
 impl LibraryWindow {
-    /// A button has the focus handle of the notice now: the first one, or "Try again" of a page
-    /// without a list.
     pub(super) fn source_notice_has_button(&self) -> bool {
         matches!(self.state.book_sources.place(), ListPlace::Missing { .. })
             || self.state.source_notice(Timestamp::now()).is_some()

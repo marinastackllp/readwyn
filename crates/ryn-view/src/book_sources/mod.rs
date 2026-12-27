@@ -1,6 +1,3 @@
-//! The page of a source of books, for example "Readwyn Classics", and the queue of the downloads.
-//! An entry has the ID of its book list ([`ryn_api::BookEntry::id`]).
-
 pub mod actions;
 mod book;
 mod covers;

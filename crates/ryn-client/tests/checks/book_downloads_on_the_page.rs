@@ -1,5 +1,3 @@
-//! The page of the source of books over the real client: the page state asks, the calls answer.
-
 use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
@@ -18,7 +16,6 @@ use super::book_downloads_into_libraries::{Book, Computer, Road, SOURCE, books, 
 
 const LIST: &str = "/book-lists/readwyn-classics.json";
 
-/// A window without its drawing.
 struct Window {
     computer: Computer,
     state: ViewState,

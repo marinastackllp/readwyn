@@ -3,7 +3,6 @@ use std::time::{Duration, Instant};
 
 use ryn_api::{BookEntry, BookSourceCover, FileHash, SourceFile};
 
-/// The server takes 100 requests in 10 seconds from one computer.
 const AT_ONCE: usize = 6;
 /// Longer than the pause of the calls after an answer "too many requests".
 pub const COVER_AGAIN: Duration = Duration::from_secs(15);
@@ -16,8 +15,7 @@ enum Cover {
     Failed { tries: u32, at: Instant },
 }
 
-/// The covers of the tiles that the window drew. The key is the file, because a corrected book has
-/// another cover.
+/// The key is the file, because a corrected book has another cover.
 #[derive(Debug, Clone, Default)]
 pub struct SourceCovers {
     covers: HashMap<FileHash, Cover>,
@@ -43,7 +41,6 @@ impl SourceCovers {
         }
     }
 
-    /// The covers to load now, of the books that the window draws, in their order.
     pub fn requests<'a>(
         &mut self,
         drawn: impl IntoIterator<Item = &'a BookEntry>,
@@ -79,7 +76,6 @@ impl SourceCovers {
         self.covers.insert(file.clone(), cover);
     }
 
-    /// When a cover of these books is due again.
     pub fn next_try<'a>(
         &self,
         drawn: impl IntoIterator<Item = &'a BookEntry>,

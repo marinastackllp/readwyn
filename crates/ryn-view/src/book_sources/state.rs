@@ -20,9 +20,7 @@ const MAX_GENRES: usize = 100;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ShownList {
-    /// The newest first, then in the order of the titles.
     pub entries: Vec<BookEntry>,
-    /// The largest ones in the order of the alphabet, with the number of their books.
     pub genres: Vec<(String, usize)>,
     pub fault: Option<BookListFault>,
     pub arrived: Option<Timestamp>,
@@ -79,7 +77,6 @@ pub enum ListPlace {
 pub enum ListLoad {
     Stale,
     Shown {
-        /// What a screen reader hears after "Try again".
         said: Option<String>,
         load_files: bool,
     },
@@ -111,7 +108,6 @@ pub struct BookSourcesState {
     pub(super) states: HashMap<String, EntryState>,
     /// The marks of the failed books after "Dismiss", until the user leaves the page.
     pub(super) marks: HashMap<String, BookQueueFault>,
-    /// Books that left the queue for the library: the answer about the files is on its way.
     pub(super) arriving: HashSet<String>,
     /// The state whose words or toasts the user got.
     pub(super) told: BookQueueState,
@@ -122,7 +118,6 @@ pub struct BookSourcesState {
 }
 
 impl BookSourcesState {
-    /// The answer of an earlier look cannot replace the one of a later request.
     pub fn ask_queue(&mut self) -> u64 {
         self.queue_asks.ask()
     }
@@ -144,7 +139,6 @@ impl BookSourcesState {
         self.list_asks.ask()
     }
 
-    /// `None` while an earlier try runs.
     pub fn try_again_request(&mut self) -> Option<u64> {
         if self.loads() {
             return None;
@@ -223,7 +217,6 @@ impl BookSourcesState {
         self.follow_genre();
     }
 
-    /// The list of the last run, while the server answers.
     pub fn apply_kept_list(&mut self, seq: u64, kept: Option<Vec<BookEntry>>) -> bool {
         let waits = self.list.is_none() && self.list_asks.is_latest(seq);
         let Some(entries) = kept.filter(|kept| waits && !kept.is_empty()) else {
@@ -397,7 +390,6 @@ pub fn about() -> (String, String) {
     (text!("book-sources-about", free = free.as_str()), free)
 }
 
-/// The year only if it is another one: "12 March", "12 March 2025".
 fn list_date(at: Timestamp, now: Timestamp) -> String {
     let day =
         |at: Timestamp| ryn_api::stats::Day::from_epoch_days(at.local_day(ryn_api::local_offset));
@@ -419,7 +411,6 @@ impl ViewState {
         self.go(Screen::BookSources);
     }
 
-    /// The failed books lose their marks, and each genre shows again.
     pub(crate) fn leave_book_source(&mut self) {
         let sources = &mut self.book_sources;
         sources.open = None;
@@ -440,7 +431,6 @@ impl ViewState {
         found
     }
 
-    /// Back from the page of a book. The ID of the book takes the focus.
     pub fn close_source_book(&mut self) -> Option<String> {
         self.book_sources.open.take().map(|entry| entry.id)
     }
@@ -457,8 +447,6 @@ impl ViewState {
         shown
     }
 
-    /// `None`: no library, no list, or a library that cannot answer now. The answer of before
-    /// stays then.
     pub fn source_files_request(&mut self) -> Option<FilesRequest> {
         if self.unreachable() || !self.is_admin() {
             return None;
@@ -496,7 +484,6 @@ impl ViewState {
         true
     }
 
-    /// The books of another library have other files and other downloads.
     pub(crate) fn forget_source_library(&mut self) {
         let sources = &mut self.book_sources;
         sources.owned = None;
@@ -519,7 +506,6 @@ impl ViewState {
             .map_or("", |library| &library.name)
     }
 
-    /// "120 books · 214 MB · 2 in Home library". `None` before the list, and for an empty one.
     pub fn source_count_line(&self) -> Option<String> {
         let sources = &self.book_sources;
         if sources.place() != ListPlace::Books {
