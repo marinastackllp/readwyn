@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Readwyn Classics · the states of the button of one book</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- The place of "Download" on the page of one book (BookSourcesBook.dc.html), in each state. The names at the left are not part of the page.
+     - "Don’t download" takes this book out of the queue. "Stop" and "Continue" act on the whole queue, as in the notice of BookSourcesRunning.dc.html; a book that waits in a stopped queue has both "Continue" and "Don’t download".
+     - "Continue" has only the reason beside it: "The disk is full. Make space on the disk.", "Readwyn can’t write to the disk.", "Can’t reach Sid’s iMac.", "The connection was lost.", "Sid’s iMac is almost out of space. Make space there.", "You need Admin access to Sid’s iMac to add books.". After "Stop" of the user, it has "9 books wait.", or nothing for one book. If the library does not exist any more, the button is "Cancel download" with "Home library does not exist any more."
+     - "Waits for 3 other books"; with one, "Waits for 1 other book".
+     - If the book failed: "The file arrived damaged.", "The server does not have the file.", or "Home library did not accept the file."
+     - The words beside a button are the description of the button for a screen reader. The percent is not in it: the bar has it.
+     - Each new state keeps the focus on the button that takes the place of the old one. The start, the end, and a fault are a live status. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.win{min-height:0}
+.ars{width:100%;padding:12px 32px;display:flex;flex-direction:column}
+.ar{display:flex;align-items:center;gap:24px;padding:14px 0}
+.ar + .ar{border-top:1px solid var(--line)}
+.ar .cap{flex:0 0 150px}
+.ar .a{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.ar .pr{display:flex;align-items:center;gap:12px}
+.ar .pr .bar{width:200px;flex:none}
+</style>
+</helmet>
+<div class="win light">
+  <div class="ars">
+    <div class="ar"><span class="sm muted cap">At rest</span><div class="a"><button class="btn btn-primary btn-lg"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>Download · 1.8 MB</button></div></div>
+    <div class="ar"><span class="sm muted cap">Waits in the queue</span><div class="a"><button class="btn btn-lg" style="font-size: 13.5px; font-weight: 500;" aria-label="Don’t download The Clocks of Lindau">Don’t download</button><span class="sm muted tnum">Waits for 3 other books</span></div></div>
+    <div class="ar"><span class="sm muted cap">Downloads now</span><div class="a"><button class="btn btn-lg" style="font-size: 13.5px; font-weight: 500;" aria-label="Stop the download">Stop</button><span class="pr"><span class="bar"><i style="width: 58%;"></i></span><span class="sm muted tnum">1.0 of 1.8 MB</span></span></div></div>
+    <div class="ar"><span class="sm muted cap">The present book, and the queue stopped</span><div class="a"><button class="btn btn-primary btn-lg" aria-label="Continue the download">Continue</button><span class="sm muted">The disk is full. Make space on the disk.</span></div></div>
+    <div class="ar"><span class="sm muted cap">Waits, and the queue stopped</span><div class="a"><button class="btn btn-primary btn-lg" aria-label="Continue the download">Continue</button><button class="btn btn-lg" style="font-size: 13.5px; font-weight: 500;" aria-label="Don’t download The Clocks of Lindau">Don’t download</button><span class="sm muted">The disk is full. Make space on the disk.</span></div></div>
+    <div class="ar"><span class="sm muted cap">The book failed</span><div class="a"><button class="btn btn-primary btn-lg" aria-label="Try again to download The Clocks of Lindau"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>Try again</button><span class="sm neg">The file arrived damaged.</span></div></div>
+    <div class="ar"><span class="sm muted cap">In the library</span><div class="a"><a class="btn btn-primary btn-lg" href="Reader.dc.html" aria-label="Read The Clocks of Lindau"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg>Read</a></div></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":944,"height":507}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

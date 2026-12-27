@@ -127,7 +127,7 @@ impl LibraryWindow {
     }
 }
 
-pub(super) fn cover_column(cover_width: f32) -> Div {
+pub(crate) fn cover_column(cover_width: f32) -> Div {
     div()
         .w(px(cover_width))
         .flex_none()
@@ -144,14 +144,23 @@ pub(super) fn book_cover(
 ) -> AnyElement {
     let author = ryn_text::join_list(&row.authors);
     let picture = ryn_view::covers::picture(row);
-    let cover = div()
+    page_cover(t, picture, (&row.title, &author), cover_width, cache).into_any_element()
+}
+
+pub(crate) fn page_cover(
+    t: &Theme,
+    picture: Option<&PathBuf>,
+    (title, author): (&str, &str),
+    cover_width: f32,
+    cache: &Entity<RecentImages>,
+) -> Div {
+    div()
         .debug_selector(|| "book-cover".into())
         .relative()
         .child(ui::cover_in(t, picture, cover_width, false, cache))
         .when(picture.is_none(), |d| {
-            d.child(ui::blank_cover_words(t, cover_width, &row.title, &author).a11y_hidden())
-        });
-    cover.into_any_element()
+            d.child(ui::blank_cover_words(t, cover_width, title, author).a11y_hidden())
+        })
 }
 
 impl LibraryWindow {
@@ -180,7 +189,7 @@ pub(super) fn book_head(t: &Theme, row: &BookRow) -> Div {
 
 /// A definite width: a `flex_1` with a `max_w` is measured with its text on one line and then
 /// clamped, so the column would be too short for its wrapped text.
-pub(super) fn main_column(layout: BookLayout) -> Div {
+pub(crate) fn main_column(layout: BookLayout) -> Div {
     div()
         .w(px(layout.columns.1))
         .flex_none()
@@ -189,7 +198,7 @@ pub(super) fn main_column(layout: BookLayout) -> Div {
         .flex_col()
 }
 
-pub(super) fn book_page(layout: BookLayout, side: Div, head_beside: Option<Div>, main: Div) -> Div {
+pub(crate) fn book_page(layout: BookLayout, side: Div, head_beside: Option<Div>, main: Div) -> Div {
     if let Some(head) = head_beside {
         return div()
             .flex()

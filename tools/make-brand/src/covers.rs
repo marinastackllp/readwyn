@@ -49,7 +49,7 @@ pub struct Cover {
 const TROLLOPE: &[&str] = &["Anthony Trollope"];
 const LE_GUIN: &[&str] = &["Ursula K. Le Guin"];
 
-pub const COVERS: [Cover; 19] = [
+pub const COVERS: [Cover; 28] = [
     Cover {
         id: "9b44e71b3afd349252d784403214dea6",
         title: &["Middlemarch"],
@@ -201,6 +201,78 @@ pub const COVERS: [Cover; 19] = [
         ground: "#0e5560",
         ink: "#f2e6c9",
         art: Art::Island,
+    },
+    Cover {
+        id: "111c23bf3d9f9a52cb92d3d6cfff5b61",
+        title: &["The Harbour", "at Wexley"],
+        author: &["Edith Marlowe"],
+        ground: "#f0e4d2",
+        ink: "#23506b",
+        art: Art::Bars,
+    },
+    Cover {
+        id: "1aac497b3c0c6eee82aeacadec940848",
+        title: &["The Clocks", "of Lindau"],
+        author: &["Konrad Weissmann"],
+        ground: "#2c2a4a",
+        ink: "#e8b98a",
+        art: Art::Rings,
+    },
+    Cover {
+        id: "ac7d9ff5235ee7d6a6720e9f8db44e5b",
+        title: &["Letters from", "the High Pass"],
+        author: &["Margaret Thornbury"],
+        ground: "#7a3b2e",
+        ink: "#f6d9a8",
+        art: Art::Rays,
+    },
+    Cover {
+        id: "e1635c2ece38a8e49fd773f2d056ff62",
+        title: &["The Keeping", "of Bees"],
+        author: &["Josiah Penhallow"],
+        ground: "#e6b84c",
+        ink: "#3a2a14",
+        art: Art::Dots,
+    },
+    Cover {
+        id: "b15829b707918550711ca0078fa1f4a8",
+        title: &["The Voyage of", "the Constance"],
+        author: &["Elias Rudd"],
+        ground: "#17414a",
+        ink: "#cfe6df",
+        art: Art::Waves,
+    },
+    Cover {
+        id: "2be4ec8eaba149b86ba6ca9e2a38c157",
+        title: &["The Old", "Observatory"],
+        author: &["Clara Winterbourne"],
+        ground: "#1b2440",
+        ink: "#dfe6f5",
+        art: Art::Stars,
+    },
+    Cover {
+        id: "7de796f754d662bee9075ba9011c35c8",
+        title: &["The Miller’s", "Orchards"],
+        author: &["Agnes Fairweather"],
+        ground: "#dfe7d2",
+        ink: "#7a2f2a",
+        art: Art::Discs,
+    },
+    Cover {
+        id: "7af7840d5472e049eecdb82ed483f4a5",
+        title: &["Evenings", "at Thornby"],
+        author: &["Augustus Pell"],
+        ground: "#3a2340",
+        ink: "#efe1c8",
+        art: Art::Moon,
+    },
+    Cover {
+        id: "6e05d8c113ef401e111ea727af032d17",
+        title: &["The Grammar", "of Rivers"],
+        author: &["Isidore Lacombe"],
+        ground: "#cfdfe3",
+        ink: "#1f4a5c",
+        art: Art::Arches,
     },
 ];
 

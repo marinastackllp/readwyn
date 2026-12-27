@@ -55,6 +55,28 @@ fn a_lost_connection_gives_the_kept_list() {
 }
 
 #[test]
+fn the_kept_list_needs_no_server_and_names_the_day_when_it_came() {
+    let sources = TestSources::new();
+    assert_eq!(sources.sources().kept_book_list(SOURCE).unwrap(), None);
+    serve(&sources, &[entry(1)]);
+    read(&sources);
+    let day = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_773_316_800);
+    let file = std::fs::File::options()
+        .write(true)
+        .open(kept_file(&sources))
+        .unwrap();
+    file.set_modified(day).unwrap();
+    read(&sources);
+    lose_the_connection(&sources);
+    let asked = sources.http().requests().len();
+    let kept = sources.sources().kept_book_list(SOURCE).unwrap();
+    assert_eq!(kept, Some(vec![entry(1)]));
+    assert_eq!(sources.http().requests().len(), asked);
+    let list = sources.sources().book_list(SOURCE).unwrap();
+    assert_eq!(list.arrived, Some(Timestamp(1_773_316_800_000)));
+}
+
+#[test]
 fn a_first_call_without_a_connection_has_no_list() {
     let sources = TestSources::new();
     lose_the_connection(&sources);

@@ -23,15 +23,32 @@ const TRIM_AFTER_BYTES: u64 = 32 * 1024 * 1024;
 /// The server counts the requests of 10 seconds.
 const BUSY_PAUSE: Duration = Duration::from_secs(10);
 
+/// The server takes 100 requests in a pause from one address. The list and the books need some too.
+const REQUESTS_IN_A_PAUSE: usize = 80;
+
 const TOO_MANY_REQUESTS: u16 = 429;
 
 #[derive(Default)]
 pub(crate) struct CoverRequests {
     busy_until: Mutex<Option<Instant>>,
+    asked: Mutex<Vec<Instant>>,
     written_since_trim: Mutex<u64>,
 }
 
 impl CoverRequests {
+    fn may_ask(&self) -> bool {
+        if (self.busy_until.lock()).is_some_and(|until| Instant::now() < until) {
+            return false;
+        }
+        let mut asked = self.asked.lock();
+        asked.retain(|at| at.elapsed() < BUSY_PAUSE);
+        let free = asked.len() < REQUESTS_IN_A_PAUSE;
+        if free {
+            asked.push(Instant::now());
+        }
+        free
+    }
+
     fn trim_is_due(&self, written: u64) -> bool {
         let mut since_trim = self.written_since_trim.lock();
         *since_trim += written;
@@ -129,12 +146,7 @@ fn fetch(
     source: &Source,
     cover: &SourceFile,
 ) -> Option<Vec<u8>> {
-    if !(1..=MAX_COVER_BYTES).contains(&cover.size)
-        || requests
-            .busy_until
-            .lock()
-            .is_some_and(|until| Instant::now() < until)
-    {
+    if !(1..=MAX_COVER_BYTES).contains(&cover.size) || !requests.may_ask() {
         return None;
     }
     let url = source.file_url(&cover.sha256);

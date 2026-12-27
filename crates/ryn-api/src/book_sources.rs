@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::LibraryId;
+use crate::{LibraryId, Timestamp};
 
 /// The most entries of one book list, and the most files of one question about them: far more than
 /// a real list has.
@@ -87,6 +87,9 @@ pub struct BookList {
     pub source: String,
     pub entries: Vec<BookEntry>,
     pub state: BookListState,
+    /// When this computer got these entries. `None` if it has no list, or cannot tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arrived: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

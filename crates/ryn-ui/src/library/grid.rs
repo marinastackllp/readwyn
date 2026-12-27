@@ -1391,11 +1391,28 @@ pub(super) fn kept_title(t: &Theme, id: BookId, title: crate::fit::FitText, icon
 }
 
 fn device_badge(t: &Theme, book: BookId, label: &str) -> Stateful<Div> {
+    let ink = t.colors.positive;
+    cover_badge(
+        t,
+        ("device-badge", book.0 as usize),
+        Icon::Device,
+        ink,
+        label,
+    )
+    .debug_selector(move || format!("device-badge {}", book.0))
+}
+
+pub(crate) fn cover_badge(
+    t: &Theme,
+    id: impl Into<gpui::ElementId>,
+    glyph: Icon,
+    ink: theme::Rgba,
+    label: &str,
+) -> Stateful<Div> {
     let colors = &t.colors;
     let tip: SharedString = label.to_owned().into();
     div()
-        .id(("device-badge", book.0 as usize))
-        .debug_selector(move || format!("device-badge {}", book.0))
+        .id(id)
         .a11y(gpui::A11y::labeled(gpui::Role::Image, label.to_owned()))
         .tooltip(move |_, cx| cx.new(|_| ui::Tooltip(tip.clone())).into())
         .absolute()
@@ -1408,22 +1425,13 @@ fn device_badge(t: &Theme, book: BookId, label: &str) -> Stateful<Div> {
         .flex()
         .items_center()
         .justify_center()
-        .child(icon(Icon::Device, 12., c(colors.positive)))
+        .child(icon(glyph, 12., c(ink)))
 }
 
 pub(crate) fn pick_badge(t: &Theme) -> Div {
     let colors = &t.colors;
-    div()
+    corner_badge(t)
         .debug_selector(|| "pick-badge".into())
-        .absolute()
-        .top(px(-9.))
-        .right(px(-9.))
-        .size(px(26.))
-        .rounded_full()
-        .bg(c(colors.win))
-        .flex()
-        .items_center()
-        .justify_center()
         .child(
             div()
                 .size(px(22.))
@@ -1434,6 +1442,19 @@ pub(crate) fn pick_badge(t: &Theme) -> Div {
                 .justify_center()
                 .child(icon(Icon::Check, 12., c(colors.on_accent))),
         )
+}
+
+pub(crate) fn corner_badge(t: &Theme) -> Div {
+    div()
+        .absolute()
+        .top(px(-9.))
+        .right(px(-9.))
+        .size(px(26.))
+        .rounded_full()
+        .bg(c(t.colors.win))
+        .flex()
+        .items_center()
+        .justify_center()
 }
 
 fn cover_strip(t: &Theme, id: BookId, strip: CoverStrip) -> Div {

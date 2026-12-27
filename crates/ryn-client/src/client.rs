@@ -3524,6 +3524,10 @@ impl BookSourceCalls for Client {
         self.local.book_list(source)
     }
 
+    fn kept_book_list(&self, source: &str) -> ApiResult<Option<Vec<ryn_api::BookEntry>>> {
+        self.local.kept_book_list(source)
+    }
+
     fn book_source_cover(
         &self,
         source: &str,

@@ -508,6 +508,7 @@ pub(crate) fn set_up_screen(
             if other.starts_with("reader-opened")
                 || other.starts_with("comic-opened")
                 || other == "library-file-error" => {}
+        other if source_samples::is_source_screen(other) => {}
         other => panic!("unknown screen {other}"),
     }
 }

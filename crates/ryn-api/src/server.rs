@@ -643,28 +643,73 @@ impl OfflineBooks {
     }
 }
 
-pub fn size_label(bytes: u64) -> String {
-    const KB: f64 = 1000.0;
-    let bytes = bytes as f64;
-    let (value, gb) = if bytes < 100.0 * KB {
-        // Finder rounds a small file up to 1 KB.
-        let value = ((bytes / KB).round() as u64).max(1);
-        return ryn_text::text!("server-size-kb", value = value.to_string());
-    } else if bytes < KB * KB * KB {
-        (bytes / (KB * KB), false)
-    } else {
-        (bytes / (KB * KB * KB), true)
-    };
-    let value = if value < 10.0 {
-        format!("{value:.1}")
-    } else {
-        format!("{value:.0}")
-    };
-    if gb {
-        ryn_text::text!("server-size-gb", value = value)
-    } else {
-        ryn_text::text!("server-size-mb", value = value)
+#[derive(Clone, Copy, PartialEq)]
+enum SizeUnit {
+    Kb,
+    Mb,
+    Gb,
+}
+
+impl SizeUnit {
+    fn of(bytes: u64) -> SizeUnit {
+        match bytes {
+            0..100_000 => SizeUnit::Kb,
+            100_000..1_000_000_000 => SizeUnit::Mb,
+            _ => SizeUnit::Gb,
+        }
     }
+
+    fn bytes(self) -> f64 {
+        match self {
+            SizeUnit::Kb => 1e3,
+            SizeUnit::Mb => 1e6,
+            SizeUnit::Gb => 1e9,
+        }
+    }
+
+    fn number(self, bytes: u64, tenths_below: f64) -> String {
+        let value = bytes as f64 / self.bytes();
+        if self == SizeUnit::Kb || value >= tenths_below {
+            format!("{:.0}", value.round())
+        } else {
+            format!("{value:.1}")
+        }
+    }
+
+    fn label(self, value: String) -> String {
+        match self {
+            SizeUnit::Kb => ryn_text::text!("server-size-kb", value = value),
+            SizeUnit::Mb => ryn_text::text!("server-size-mb", value = value),
+            SizeUnit::Gb => ryn_text::text!("server-size-gb", value = value),
+        }
+    }
+}
+
+fn size_label_with(bytes: u64, tenths_below: f64) -> String {
+    let unit = SizeUnit::of(bytes);
+    // Finder rounds a small file up to 1 KB.
+    let bytes = if unit == SizeUnit::Kb {
+        bytes.max(1_000)
+    } else {
+        bytes
+    };
+    unit.label(unit.number(bytes, tenths_below))
+}
+
+pub fn size_label(bytes: u64) -> String {
+    size_label_with(bytes, 10.0)
+}
+
+const DOWNLOAD_TENTHS_BELOW: f64 = 100.0;
+
+/// With a tenth up to 100, so that the user sees a download move.
+pub fn download_size_label(bytes: u64) -> String {
+    size_label_with(bytes, DOWNLOAD_TENTHS_BELOW)
+}
+
+/// The number of `done` in the unit of the label of `total`: "7.4" for "22.8 MB".
+pub fn download_size_done(done: u64, total: u64) -> String {
+    SizeUnit::of(total).number(done.min(total), DOWNLOAD_TENTHS_BELOW)
 }
 
 /// A translation can join the value and the unit with a no-break space (Polish: "40\u{a0}MB"), so

@@ -13,11 +13,13 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
 mod a11y;
+mod book_sources;
 mod fixtures;
 mod keys;
 mod windows;
 
 pub use a11y::*;
+pub use book_sources::*;
 pub use fixtures::*;
 pub use keys::*;
 pub use windows::*;
@@ -361,6 +363,7 @@ pub struct Fake {
     pub jobs_stopped: Shared<JobId>,
     pub library_stats_fail: bool,
     pub sandboxed: bool,
+    pub source: FakeSource,
 }
 
 impl Fake {
@@ -550,6 +553,7 @@ impl Fake {
             jobs_stopped: Arc::default(),
             library_stats_fail: false,
             sandboxed: false,
+            source: FakeSource::default(),
             opening: Arc::default(),
             files: Arc::default(),
             add_answer: Arc::default(),
@@ -1021,6 +1025,42 @@ impl ryn_api::PartialBackend for Fake {
                 .collect());
         }
         Ok(self.rows.clone())
+    }
+    fn book_sources(&self) -> ApiResult<Vec<BookSource>> {
+        Ok(self.source.change(|a| a.sources.clone()))
+    }
+    fn book_list(&self, _: &str) -> ApiResult<BookList> {
+        self.source.list()
+    }
+    fn kept_book_list(&self, _: &str) -> ApiResult<Option<Vec<BookEntry>>> {
+        Ok(self.source.change(|a| a.kept.clone()))
+    }
+    fn books_with_files(
+        &self,
+        _: &LibraryId,
+        files: &[FileHash],
+    ) -> ApiResult<BTreeMap<FileHash, BookId>> {
+        self.source.files(files)
+    }
+    fn book_source_cover(&self, _: &str, cover: &SourceFile) -> ApiResult<Option<BookSourceCover>> {
+        self.source.cover(cover);
+        Ok(None)
+    }
+    fn start_book_downloads(
+        &self,
+        source: &str,
+        books: &[BookEntry],
+        library: &LibraryId,
+    ) -> ApiResult<()> {
+        self.source.start(source, books, library);
+        Ok(())
+    }
+    fn book_queue(&self) -> ApiResult<BookQueue> {
+        Ok(self.source.change(|a| a.queue.clone()))
+    }
+    fn control_book_queue(&self, control: &BookQueueControl) -> ApiResult<()> {
+        self.source.control(control);
+        Ok(())
     }
     fn series_page(&self, _: &LibraryId, _: &str) -> ApiResult<SeriesPage> {
         Ok(self.series_page.clone())

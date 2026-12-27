@@ -66,6 +66,7 @@ pub struct Button {
     icon_ink: Option<Rgba>,
     joined: Option<Joined>,
     spoken: Option<SharedString>,
+    label_max: Option<f32>,
 }
 
 pub fn small_button(id: impl Into<ElementId>, kind: Kind, label: &str) -> Button {
@@ -92,6 +93,7 @@ pub fn button(id: impl Into<ElementId>, kind: Kind) -> Button {
         icon_ink: None,
         joined: None,
         spoken: None,
+        label_max: None,
     }
 }
 
@@ -150,6 +152,13 @@ impl Button {
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// For a name that no text of the app limits. A longer label ends with "…", so give
+    /// [`Button::spoken`] too.
+    pub fn label_max(mut self, width: f32) -> Self {
+        self.label_max = Some(width);
         self
     }
 
@@ -372,7 +381,13 @@ impl Button {
                     let text = wrapping_label(div()).child(label);
                     b.child(if spoken { text.a11y_hidden() } else { text })
                 }
-                (false, true) => b.child(div().a11y_hidden().child(label)),
+                (false, true) => {
+                    let text = div().a11y_hidden();
+                    b.child(match self.label_max {
+                        Some(width) => text.max_w(px(width)).child(crate::fit::fit_text(label, 1)),
+                        None => text.child(label),
+                    })
+                }
                 (false, false) => b.child(label),
             };
         }

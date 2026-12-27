@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Readwyn Classics · every notice</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- Each notice over the head of the page "Readwyn Classics". The names over the notices are not part of the page. One notice shows at a time: the queue goes before the list.
+     - A title with a reason has the reason after a colon. The line under it gives what the user can do and what arrived. No text repeats the name of a button.
+     - A reason of a book has two forms, as two texts for the translator: after the title of a book ("The Grammar of Rivers: the file arrived damaged.") and alone ("The file arrived damaged."). The reasons: the file arrived damaged; the server does not have the file; Home library did not accept the file; Home library does not exist any more; you need Admin access to Sid’s iMac to add books. The last two are reasons of a book only if the queue goes on with books of other libraries.
+     - If the queue has books for more than one library, the line names no library: "3 of 12 books downloaded.", and after a fault "The Grammar of Rivers: the file arrived damaged. The other 11 books downloaded."
+     - The spoken names: "Stop the download", "Continue the download", "Try again to download The Grammar of Rivers", "Try again to download 3 books".
+     - "Try again" of the list reads the list again. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+/* If the text of a notice has less than 260 px beside its buttons, the buttons go under it. */
+.notice .nb{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 16px}
+.notice .nb .tx{flex:1 1 260px}
+.notice .acts{display:flex;flex-wrap:wrap;gap:8px}
+.win{min-height:0}
+.cells{display:grid;grid-template-columns:repeat(2,712px);gap:20px 32px;padding:24px 32px 32px;align-items:start}
+.st{display:flex;flex-direction:column;gap:6px}
+</style>
+</helmet>
+<div class="win light">
+  <div class="cells">
+    <div class="st"><span class="xs muted">The queue runs</span>
+      <div class="notice info">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>
+        <div class="nb"><div class="tx" style="gap: 8px;"><span><b style="font-weight: 600;">Downloading 4 of 12 books</b> <span class="muted">· now: The Clocks of Lindau</span></span><div class="bar" role="progressbar" aria-label="Downloading 4 of 12 books" aria-valuenow="33" aria-valuemin="0" aria-valuemax="100" style="max-width: 520px;"><i style="width: 33%;"></i></div><span class="sm muted tnum">7.4 of 22.8 MB · about 1 min left</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Stop the download">Stop</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">Runs, one book</span>
+      <div class="notice info">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>
+        <div class="nb"><div class="tx" style="gap: 8px;"><span><b style="font-weight: 600;">Downloading The Clocks of Lindau</b></span><div class="bar" role="progressbar" aria-label="Downloading The Clocks of Lindau" aria-valuenow="58" aria-valuemin="0" aria-valuemax="100" style="max-width: 520px;"><i style="width: 58%;"></i></div><span class="sm muted tnum">1.0 of 1.8 MB · about 1 min left</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Stop the download">Stop</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">Runs, for a library that the window does not show</span>
+      <div class="notice info">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>
+        <div class="nb"><div class="tx" style="gap: 8px;"><span><b style="font-weight: 600;">Downloading 4 of 12 books to Home library</b> <span class="muted">· now: The Clocks of Lindau</span></span><div class="bar" role="progressbar" aria-label="Downloading 4 of 12 books to Home library" aria-valuenow="33" aria-valuemin="0" aria-valuemax="100" style="max-width: 520px;"><i style="width: 33%;"></i></div><span class="sm muted tnum">7.4 of 22.8 MB · about 1 min left</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Stop the download">Stop</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">Runs, a book failed</span>
+      <div class="notice info">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>
+        <div class="nb"><div class="tx" style="gap: 8px;"><span><b style="font-weight: 600;">Downloading 4 of 12 books</b> <span class="muted">· now: The Clocks of Lindau</span></span><div class="bar" role="progressbar" aria-label="Downloading 4 of 12 books" aria-valuenow="33" aria-valuemin="0" aria-valuemax="100" style="max-width: 520px;"><i style="width: 33%;"></i></div><span class="sm muted tnum">1 not downloaded · 7.4 of 22.8 MB · about 1 min left</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Stop the download">Stop</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">The user stopped it</span>
+      <div class="notice">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">The download stopped</b></span><span class="sm muted tnum">3 of 12 books are in Home library. 9 books wait.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Continue the download">Continue</button><button class="btn btn-sm btn-plain">Cancel download</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">Stopped, one book</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">The download stopped: the disk is full.</b></span><span class="sm muted tnum">Make space on the disk. The Clocks of Lindau is not in Home library yet.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Continue the download">Continue</button><button class="btn btn-sm btn-plain">Cancel download</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">The disk is full</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">The download stopped: the disk is full.</b></span><span class="sm muted tnum">Make space on the disk. 3 of 12 books are in Home library.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Continue the download">Continue</button><button class="btn btn-sm btn-plain">Cancel download</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">The computer refuses the folder of the downloads</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">The download stopped: Readwyn can’t write to the disk.</b></span><span class="sm muted tnum">3 of 12 books are in Home library.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Continue the download">Continue</button><button class="btn btn-sm btn-plain">Cancel download</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">Out of reach</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6a9 9 0 0 1 12 0M4.5 8.7a5.5 5.5 0 0 1 7 0M7 11.3a2 2 0 0 1 2 0"/><path d="M2.5 2.5l11 11"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">The download stopped: can’t reach Sid’s iMac.</b></span><span class="sm muted tnum">3 of 12 books are in Home library.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Continue the download">Continue</button><button class="btn btn-sm btn-plain">Cancel download</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">The connection was lost</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6a9 9 0 0 1 12 0M4.5 8.7a5.5 5.5 0 0 1 7 0M7 11.3a2 2 0 0 1 2 0"/><path d="M2.5 2.5l11 11"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">The download stopped: the connection was lost.</b></span><span class="sm muted tnum">3 of 12 books are in Home library.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Continue the download">Continue</button><button class="btn btn-sm btn-plain">Cancel download</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">No space on the other computer</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">The download stopped: Sid’s iMac is almost out of space.</b></span><span class="sm muted tnum">Make space there. 3 of 12 books are in Home library.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Continue the download">Continue</button><button class="btn btn-sm btn-plain">Cancel download</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">No Admin access any more</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">The download stopped: you need Admin access to Sid’s iMac to add books.</b></span><span class="sm muted tnum">3 of 12 books are in Home library.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Continue the download">Continue</button><button class="btn btn-sm btn-plain">Cancel download</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">The library was deleted</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">The download stopped: Home library does not exist any more.</b></span><span class="sm muted tnum">9 books did not download.</span></div>
+        <div class="acts"><button class="btn btn-sm">Cancel download</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">A book failed</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">1 of 12 books did not download</b></span><span class="sm muted tnum">The Grammar of Rivers: the file arrived damaged. The other 11 books are in Home library.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Try again to download The Grammar of Rivers">Try again</button><button class="btn btn-sm btn-plain btn-ic" aria-label="Dismiss" title="Dismiss"><svg style="color: var(--icon);" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">Failed, one book</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">The Grammar of Rivers did not download</b></span><span class="sm muted tnum">The file arrived damaged.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Try again to download The Grammar of Rivers">Try again</button><button class="btn btn-sm btn-plain btn-ic" aria-label="Dismiss" title="Dismiss"><svg style="color: var(--icon);" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">Several books failed</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">3 of 12 books did not download</b></span><span class="sm muted tnum">The Grammar of Rivers: the server does not have the file. The other 9 books are in Home library.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Try again to download 3 books">Try again</button><button class="btn btn-sm btn-plain btn-ic" aria-label="Dismiss" title="Dismiss"><svg style="color: var(--icon);" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">All books failed</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">None of the 12 books downloaded</b></span><span class="sm muted tnum">The Grammar of Rivers: Home library did not accept the file.</span></div>
+        <div class="acts"><button class="btn btn-sm" aria-label="Try again to download 12 books">Try again</button><button class="btn btn-sm btn-plain btn-ic" aria-label="Dismiss" title="Dismiss"><svg style="color: var(--icon);" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">No connection, with the kept list</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6a9 9 0 0 1 12 0M4.5 8.7a5.5 5.5 0 0 1 7 0M7 11.3a2 2 0 0 1 2 0"/><path d="M2.5 2.5l11 11"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">No connection</b></span><span class="sm muted tnum">This is the list from 12 March. To download a book, connect to the internet.</span></div>
+        <div class="acts"><button class="btn btn-sm">Try again</button></div></div>
+      </div>
+    </div>
+    <div class="st"><span class="xs muted">The server gives no good list, with the kept list</span>
+      <div class="notice warn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg>
+        <div class="nb"><div class="tx" style="gap: 2px;"><span><b style="font-weight: 600;">Can’t load the new list</b></span><span class="sm muted tnum">This is the list from 12 March. Try again later.</span></div>
+        <div class="acts"><button class="btn btn-sm">Try again</button></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1520,"height":1173}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -517,6 +517,10 @@ pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
     } else {
         text!("library-book-opens-page").to_owned()
     });
+    join_facts(parts)
+}
+
+pub(crate) fn join_facts(parts: Vec<String>) -> String {
     let mut parts = parts.into_iter();
     let first = parts.next().unwrap_or_default();
     parts.fold(first, |all, part| {

@@ -49,7 +49,7 @@ pub use crate::edit::sheet::{EDIT_CONTEXT, EditDetails};
 pub(crate) use desk::{
     EjectFrom, Library3dHost, WindowFocus, WindowInputs, WindowLists, WindowSession, WindowWatches,
 };
-pub use desk::{LibraryDesk, LibraryMenu, Menu, MenuSpot};
+pub use desk::{LibraryDesk, LibraryMenu, Menu, MenuSpot, SourceMenuSpot};
 
 pub const REVIEW_CARD_CHECK: Duration = Duration::from_secs(15 * 60);
 
@@ -146,8 +146,8 @@ pub struct LibraryWindow {
     pub(crate) omnibus: crate::omnibus::sheet::OmnibusState,
     pub(crate) book: crate::book::screen::BookScreen,
     pub(crate) notebook: crate::notebook::screen::NotebookScreen,
-    pub(crate) import: Option<crate::import::sheet::ImportSheet>,
-    pub(crate) device_import: Option<crate::import::device_sheet::DeviceImportSheet>,
+    pub(crate) sources: crate::book_sources::SourcesDesk,
+    pub(crate) imports: crate::import::ImportSheets,
     pub(crate) smart: Option<crate::smart::sheet::SmartSheet>,
     pub intro: Option<crate::intro::IntroSheet>,
 }
@@ -308,6 +308,7 @@ impl LibraryWindow {
                 _update_watch: Task::ready(()),
                 _server_watch: Task::ready(()),
                 _jobs_watch: Task::ready(()),
+                _book_queue_watch: Task::ready(()),
                 _message_timer: Task::ready(()),
                 _reader_subscription: None,
                 _comic_subscription: None,
@@ -359,8 +360,8 @@ impl LibraryWindow {
             omnibus: crate::omnibus::sheet::OmnibusState::new(),
             book: crate::book::screen::BookScreen::new(cx),
             notebook: crate::notebook::screen::NotebookScreen::new(cx),
-            import: None,
-            device_import: None,
+            sources: crate::book_sources::SourcesDesk::new(cx),
+            imports: Default::default(),
             smart: None,
             intro: None,
         };
@@ -369,6 +370,8 @@ impl LibraryWindow {
         view.watches._update_watch = view.watch_updates(cx);
         view.watches._server_watch = view.watch_server(window, cx);
         view.watches._jobs_watch = view.watch_jobs(cx);
+        view.watches._book_queue_watch = view.watch_book_queue(cx);
+        view.load_book_sources(cx);
         view.load_crash_report(cx);
         view.load_languages(cx);
         view.reload_libraries(cx);
@@ -549,6 +552,10 @@ impl LibraryWindow {
         let Some(loads) = self.state.screen_loads(screen) else {
             return;
         };
+        if loads.book_list {
+            self.open_book_source(cx);
+            return;
+        }
         self.stop_word_speech(cx);
         self.nav(cx, |s| s.go(screen));
         if loads.highlights
@@ -757,6 +764,7 @@ struct Sheets {
     merge: Option<AnyElement>,
     split: Option<AnyElement>,
     remove_selection: Option<AnyElement>,
+    source_question: Option<AnyElement>,
     book_alert: Option<AnyElement>,
     audiobook_alert: Option<AnyElement>,
     discard: Option<AnyElement>,
@@ -782,6 +790,7 @@ impl Sheets {
             || self.merge.is_some()
             || self.split.is_some()
             || self.remove_selection.is_some()
+            || self.source_question.is_some()
             || self.book_alert.is_some()
             || self.audiobook_alert.is_some()
             || self.quit_alert.is_some()
@@ -863,6 +872,7 @@ impl LibraryWindow {
             merge: self.render_merge(t, window, cx),
             split: self.render_split(t, window, cx),
             remove_selection: self.render_remove_selection(t, cx),
+            source_question: self.render_source_question(t, window, cx),
             book_alert: self.render_book_alert(t, window, cx),
             audiobook_alert: self.render_audiobook_alert(t, cx),
             discard: self
@@ -895,6 +905,7 @@ impl LibraryWindow {
         if !rail {
             self.desk.sidebar_open = false;
         }
+        self.sources.rail = rail;
         let sidebar = if rail {
             self.render_rail(t, cx)
         } else {
@@ -920,7 +931,9 @@ impl LibraryWindow {
             });
         }
         let backdrop = self.menu_backdrop(cx);
-        let library_menu = self.render_library_menu(t, cx);
+        let library_menu = self
+            .render_library_menu(t, cx)
+            .or_else(|| self.render_source_menu(t, cx));
         self.focus_eject_offer(sheets.any_open(), window, cx);
         let toast = self.render_toast_over(t, window, sheets.any_open(), cx);
         let body = &t.text.body;
@@ -957,6 +970,7 @@ impl LibraryWindow {
             .children(sheets.merge)
             .children(sheets.split)
             .children(sheets.remove_selection)
+            .children(sheets.source_question)
             .children(sheets.book_alert)
             .children(sheets.audiobook_alert)
             .children(sheets.audiobook_voice)
@@ -1002,6 +1016,7 @@ impl LibraryWindow {
             Screen::Health => self.render_health(t, window, cx),
             Screen::Library3d => self.render_library(t, window, cx),
             Screen::Series => self.render_series(t, window, cx),
+            Screen::BookSources => self.render_book_source(t, window, cx),
         }
     }
 
@@ -1080,6 +1095,8 @@ fn with_go_actions(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
     root.on_action(cx.listener(|this, _: &crate::menus::GoBack, _, cx| {
         if this.state.screen == Screen::Book {
             this.leave_book_page(cx);
+        } else if this.state.screen == Screen::BookSources {
+            this.back_from_source(cx);
         } else {
             this.back_to_library(cx);
         }

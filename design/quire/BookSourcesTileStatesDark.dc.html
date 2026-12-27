@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Readwyn Classics · the states of a book in the grid, dark</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- BookSourcesTileStates.dc.html in the dark theme. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.tile.hv .cover{transform:translateY(-3px);box-shadow:0 0 0 2px var(--win),0 0 0 4px var(--ctrl-line),var(--sh-cover)}
+.tile.pick::before{content:"";position:absolute;inset:-8px;border-radius:12px;background:var(--sel)}
+.tile.pick > *{position:relative}
+.tile .pk{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;box-shadow:0 0 0 2px var(--win);z-index:2}
+/* A book that is not selected, under the pointer, with the focus, or while other books are selected. */
+.tile .pk.off{background:var(--panel);box-shadow:0 0 0 2px var(--win),inset 0 0 0 1.5px var(--ctrl-line)}
+.cover .ondev.bad{color:var(--negative)}
+.win{min-height:0}
+.cells{display:grid;grid-template-columns:repeat(5,145px);gap:36px 32px;padding:28px 32px 32px}
+.st{display:flex;flex-direction:column;gap:14px}
+.st > .xs{min-height:32px;display:flex;align-items:flex-end}
+/* The window keeps its height, and the page scrolls. */
+.win{height:800px;min-height:800px;flex-wrap:nowrap;overflow:hidden}
+.win > .main{overflow:hidden}
+</style>
+</helmet>
+<div class="win dark">
+  <div class="cells">
+      <div class="st"><span class="xs muted">At rest, or waits in the queue</span>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/111c23bf3d9f9a52cb92d3d6cfff5b61" alt="The Harbour at Wexley cover"></div><div class="bar none"></div><b>The Harbour at Wexley</b><span class="au">Edith Marlowe</span></a>
+      </div>
+      <div class="st"><span class="xs muted">Under the pointer, or with the focus</span>
+        <a class="tile hv" href="BookSourcesBook.dc.html"><span class="pk off" aria-hidden="true"></span><div class="cover"><img src="/_blob/111c23bf3d9f9a52cb92d3d6cfff5b61" alt="The Harbour at Wexley cover"><button class="btn btn-sm btn-primary send" aria-label="Download The Harbour at Wexley"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7l3.2 3.2L11.2 7"/><path d="M3 13.5h10"/></svg>Download</button></div><div class="bar none"></div><b>The Harbour at Wexley</b><span class="au">Edith Marlowe</span></a>
+      </div>
+      <div class="st"><span class="xs muted">Selected</span>
+        <a class="tile pick" href="BookSourcesBook.dc.html" aria-selected="true"><span class="pk" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><div class="cover"><img src="/_blob/111c23bf3d9f9a52cb92d3d6cfff5b61" alt="The Harbour at Wexley cover"></div><div class="bar none"></div><b>The Harbour at Wexley</b><span class="au">Edith Marlowe</span></a>
+      </div>
+      <div class="st"><span class="xs muted">Waits in the queue, under the pointer</span>
+        <a class="tile hv" href="BookSourcesBook.dc.html"><span class="pk off" aria-hidden="true"></span><div class="cover"><img src="/_blob/1aac497b3c0c6eee82aeacadec940848" alt="The Clocks of Lindau cover"><button class="btn btn-sm send" aria-label="Don’t download The Clocks of Lindau">Don’t download</button></div><div class="bar none"></div><b>The Clocks of Lindau</b><span class="au">Konrad Weissmann</span></a>
+      </div>
+      <div class="st"><span class="xs muted">Downloads now</span>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/1aac497b3c0c6eee82aeacadec940848" alt="The Clocks of Lindau cover"></div><div class="bar"><i style="width: 58%;"></i></div><b>The Clocks of Lindau</b><span class="au">Konrad Weissmann</span></a>
+      </div>
+      <div class="st"><span class="xs muted">Not downloaded</span>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/6e05d8c113ef401e111ea727af032d17" alt="The Grammar of Rivers cover"><span class="ondev bad" role="img" aria-label="Not downloaded" title="Not downloaded"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.3 11.2H1.7z"/><path d="M8 6.5v3.2M8 11.6v.2"/></svg></span></div><div class="bar none"></div><b>The Grammar of Rivers</b><span class="au">Isidore Lacombe</span><span class="au">Not downloaded</span></a>
+      </div>
+      <div class="st"><span class="xs muted">Not downloaded, under the pointer</span>
+        <a class="tile hv" href="BookSourcesBook.dc.html"><span class="pk off" aria-hidden="true"></span><div class="cover"><img src="/_blob/6e05d8c113ef401e111ea727af032d17" alt="The Grammar of Rivers cover"><button class="btn btn-sm btn-primary send" aria-label="Try again to download The Grammar of Rivers"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>Try again</button></div><div class="bar none"></div><b>The Grammar of Rivers</b><span class="au">Isidore Lacombe</span><span class="au">Not downloaded</span></a>
+      </div>
+      <div class="st"><span class="xs muted">In the library</span>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover"><img src="/_blob/7de796f754d662bee9075ba9011c35c8" alt="The Miller’s Orchards cover"><span class="ondev" role="img" aria-label="In Home library" title="In Home library"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg></span></div><div class="bar none"></div><b>The Miller’s Orchards</b><span class="au">Agnes Fairweather</span></a>
+      </div>
+      <div class="st"><span class="xs muted">In the library, under the pointer</span>
+        <a class="tile hv" href="BookSourcesBook.dc.html"><span class="pk off" aria-hidden="true"></span><div class="cover"><img src="/_blob/7de796f754d662bee9075ba9011c35c8" alt="The Miller’s Orchards cover"><button class="btn btn-sm btn-primary send" aria-label="Read The Miller’s Orchards"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg>Read</button></div><div class="bar none"></div><b>The Miller’s Orchards</b><span class="au">Agnes Fairweather</span></a>
+      </div>
+      <div class="st"><span class="xs muted">The cover did not load yet</span>
+        <a class="tile" href="BookSourcesBook.dc.html"><div class="cover blank"><span class="bt">Letters from the High Pass</span><span class="ba">Margaret Thornbury</span></div><div class="bar none"></div><b>Letters from the High Pass</b><span class="au">Margaret Thornbury</span></a>
+      </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":944,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

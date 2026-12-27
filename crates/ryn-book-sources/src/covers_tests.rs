@@ -113,6 +113,26 @@ fn after_too_many_requests_the_app_waits() {
 }
 
 #[test]
+fn a_quick_look_at_many_covers_stays_under_the_limit_of_the_server() {
+    let sources = TestSources::new();
+    let cover = |n: usize| SourceFile {
+        sha256: FileHash::new(&format!("{n:064x}")).unwrap(),
+        size: 10,
+    };
+    for n in 0..200 {
+        ask(&sources, &cover(n));
+    }
+    assert_eq!(sources.http().requests().len(), REQUESTS_IN_A_PAUSE);
+
+    let long_ago = Instant::now().checked_sub(BUSY_PAUSE).unwrap();
+    sources.fields.covers.asked.lock()[..10].fill(long_ago);
+    for n in 200..300 {
+        ask(&sources, &cover(n));
+    }
+    assert_eq!(sources.http().requests().len(), REQUESTS_IN_A_PAUSE + 10);
+}
+
+#[test]
 fn the_folder_is_trimmed_once_for_each_part_of_its_limit() {
     let requests = CoverRequests::default();
     assert!(!requests.trim_is_due(TRIM_AFTER_BYTES - 1));

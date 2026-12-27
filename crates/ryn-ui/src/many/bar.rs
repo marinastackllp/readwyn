@@ -1,7 +1,8 @@
-use gpui::{AnyElement, Div, IntoElement, Styled};
+use ryn_text::text;
 
 use super::sheet::{BAR_BOTTOM, BAR_HEIGHT, BAR_MENU_ABOVE};
-use crate::window::{LibraryWindow, Measured};
+use crate::window::Measured;
+use crate::window::prelude::*;
 
 pub(crate) const MENU_GAP: f32 = 8.0;
 pub(crate) const BOOKS_BOTTOM: f32 = 48.0;
@@ -45,6 +46,92 @@ impl BarBounds {
         .left_0()
         .size_full()
     }
+}
+
+pub(crate) fn shell(t: &Theme, count: usize, words: String) -> Stateful<Div> {
+    ui::menu_list(t, "selection-bar")
+        .debug_selector(|| "selection-bar".into())
+        .a11y(gpui::A11y::labeled(
+            gpui::Role::Toolbar,
+            ryn_view::many::bar_spoken(count),
+        ))
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap(px(6.))
+        .py(px(8.))
+        .pl(px(16.))
+        .pr(px(8.))
+        .rounded(px(12.))
+        // Each count is a node of its own, so a screen reader hears it change. The text in it
+        // is not live: else it is spoken again.
+        .child(
+            div()
+                .id(("selection-count", count))
+                .debug_selector(|| "selection-count".into())
+                .a11y(
+                    gpui::A11y::new(gpui::Role::Status)
+                        .label(words.clone())
+                        .live(gpui::Live::Polite),
+                )
+                .mr(px(10.))
+                .tnum()
+                .font_weight(FontWeight(600.))
+                .whitespace_nowrap()
+                .child(
+                    div()
+                        .a11y(gpui::A11y::new(gpui::Role::GenericContainer).live(gpui::Live::Off))
+                        .child(words),
+                ),
+        )
+}
+
+pub(crate) fn rule(t: &Theme) -> Div {
+    div()
+        .flex_none()
+        .w(px(1.))
+        .h(px(20.))
+        .mx(px(4.))
+        .bg(c(t.colors.line))
+}
+
+pub(crate) fn clear_button(t: &Theme, focus: &FocusHandle) -> Stateful<Div> {
+    ui::button("selection-clear", Kind::Ghost)
+        .size(Size::Small)
+        .label(text!("many-bar-clear"))
+        .build(t)
+        .track_focus(focus)
+        .child(ui::kbd(t, text!("many-key-esc")).ml(px(2.)))
+}
+
+pub(crate) fn over_books(bar: impl IntoElement) -> Div {
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom(px(BAR_BOTTOM))
+        .px(px(24.))
+        .flex()
+        .justify_center()
+        .child(bar)
+}
+
+pub(crate) fn bar_key(
+    event: &gpui::KeyDownEvent,
+    first: &FocusHandle,
+    last: &FocusHandle,
+    window: &mut Window,
+) -> bool {
+    match event.keystroke.key.as_str() {
+        "left" if !first.is_focused(window) => window.focus_prev(),
+        "right" if !last.is_focused(window) => window.focus_next(),
+        "left" | "right" => {}
+        "home" => window.focus(first),
+        "end" => window.focus(last),
+        _ => return false,
+    }
+    window.set_focus_visible(true);
+    true
 }
 
 impl LibraryWindow {

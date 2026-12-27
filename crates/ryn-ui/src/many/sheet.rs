@@ -85,7 +85,7 @@ pub(crate) struct ManyState {
     status_said: Option<(usize, String)>,
     status_said_count: usize,
     status_said_timer: Task<()>,
-    clear_focus: FocusHandle,
+    pub(crate) clear_focus: FocusHandle,
     pub(crate) bar: super::bar::BarBounds,
 }
 
@@ -184,6 +184,10 @@ impl LibraryWindow {
     }
 
     pub fn select_all_books(&mut self, cx: &mut Context<Self>) {
+        if self.state.screen == Screen::BookSources {
+            self.select_all_source_books(cx);
+            return;
+        }
         if self.state.screen != Screen::Library || self.many.sheet.is_some() {
             return;
         }
@@ -198,6 +202,8 @@ impl LibraryWindow {
             self.desk.menu = None;
         } else if self.state.screen == Screen::Book {
             self.leave_book_page(cx);
+        } else if self.state.screen == Screen::BookSources {
+            self.escape_from_source(cx);
         } else {
             self.drop_selection(cx);
         }
@@ -710,20 +716,8 @@ impl LibraryWindow {
         if self.desk.menu.is_some() || event.keystroke.modifiers.modified() {
             return false;
         }
-        let first = self.many.bar_focus.clone();
-        let last = self
-            .bar_last(self.state.is_admin(), self.state.can_save())
-            .clone();
-        match event.keystroke.key.as_str() {
-            "left" if !first.is_focused(window) => window.focus_prev(),
-            "right" if !last.is_focused(window) => window.focus_next(),
-            "left" | "right" => {}
-            "home" => window.focus(&first),
-            "end" => window.focus(&last),
-            _ => return false,
-        }
-        window.set_focus_visible(true);
-        true
+        let last = self.bar_last(self.state.is_admin(), self.state.can_save());
+        super::bar::bar_key(event, &self.many.bar_focus, last, window)
     }
 
     pub(crate) fn render_selection_bar(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
@@ -736,12 +730,7 @@ impl LibraryWindow {
         let admin = self.state.is_admin() && hint.is_none();
         let reads = self.state.can_save() && hint.is_none();
         let menu = self.desk.menu;
-        let mut bar = ui::menu_list(t, "selection-bar")
-            .debug_selector(|| "selection-bar".into())
-            .a11y(gpui::A11y::labeled(
-                gpui::Role::Toolbar,
-                ryn_view::many::bar_spoken(count),
-            ))
+        let mut bar = super::bar::shell(t, count, ryn_view::many::bar_label(count))
             .on_action(
                 cx.listener(|this, _: &ClearSelection, _, cx| this.drop_selection_from_bar(cx)),
             )
@@ -750,38 +739,7 @@ impl LibraryWindow {
                     cx.stop_propagation();
                     cx.notify();
                 }
-            }))
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap(px(6.))
-            .py(px(8.))
-            .pl(px(16.))
-            .pr(px(8.))
-            .rounded(px(12.))
-            // Each count is a node of its own, so a screen reader hears it change. The text in it
-            // is not live: else it is spoken again.
-            .child(
-                div()
-                    .id(("selection-count", count))
-                    .debug_selector(|| "selection-count".into())
-                    .a11y(
-                        gpui::A11y::new(gpui::Role::Status)
-                            .label(ryn_view::many::bar_label(count))
-                            .live(gpui::Live::Polite),
-                    )
-                    .mr(px(10.))
-                    .tnum()
-                    .font_weight(FontWeight(600.))
-                    .whitespace_nowrap()
-                    .child(
-                        div()
-                            .a11y(
-                                gpui::A11y::new(gpui::Role::GenericContainer).live(gpui::Live::Off),
-                            )
-                            .child(ryn_view::many::bar_label(count)),
-                    ),
-            );
+            }));
         if let Some(hint) = hint {
             bar = bar.child(
                 div()
@@ -853,39 +811,15 @@ impl LibraryWindow {
                     })),
             );
         }
-        bar = bar
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(1.))
-                    .h(px(20.))
-                    .mx(px(4.))
-                    .bg(c(colors.line)),
-            )
-            .child(
-                ui::button("selection-clear", Kind::Ghost)
-                    .size(Size::Small)
-                    .label(text!("many-bar-clear"))
-                    .build(t)
-                    .track_focus(self.bar_last(admin, reads))
-                    .child(ui::kbd(t, text!("many-key-esc")).ml(px(2.)))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.desk.menu = None;
-                        this.drop_selection_from_bar(cx);
-                    })),
-            );
-        let bar = bar.child(self.many.bar.keeper());
-        Some(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom(px(BAR_BOTTOM))
-                .px(px(24.))
-                .flex()
-                .justify_center()
-                .child(bar),
-        )
+        bar = bar.child(super::bar::rule(t)).child(
+            super::bar::clear_button(t, self.bar_last(admin, reads)).on_click(cx.listener(
+                |this, _: &ClickEvent, _, cx| {
+                    this.desk.menu = None;
+                    this.drop_selection_from_bar(cx);
+                },
+            )),
+        );
+        Some(super::bar::over_books(bar.child(self.many.bar.keeper())))
     }
 
     fn selection_status_menu(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {

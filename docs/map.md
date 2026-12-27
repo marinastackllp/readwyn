@@ -109,6 +109,7 @@ Each row gives a name of a top-level module that two or more of `ryn-api` (the t
 | Feature | `ryn-api` | `ryn-core` | `ryn-view` | `ryn-ui` | Text | Documents |
 |---|---|---|---|---|---|---|
 | book | `crates/ryn-api/src/book.rs` | | `crates/ryn-view/src/book/` | `crates/ryn-ui/src/book/` | `locales/en/book.ftl` | |
+| book_sources | `crates/ryn-api/src/book_sources.rs` | | `crates/ryn-view/src/book_sources/` | `crates/ryn-ui/src/book_sources/` | | |
 | calls | `crates/ryn-api/src/calls.rs` | `crates/ryn-core/src/calls/` | | | | |
 | comic | `crates/ryn-api/src/comic.rs` | | `crates/ryn-view/src/comic/` | `crates/ryn-ui/src/comic/` | `locales/en/comic.ftl` | |
 | command_line | `crates/ryn-api/src/command_line.rs` | `crates/ryn-platform/src/command_line.rs` | | | | |

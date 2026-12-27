@@ -167,6 +167,16 @@ pub fn menu_item(t: &Theme, id: impl Into<ElementId>, text: &str, chosen: bool) 
     menu_item_with(t, id, text, None, 1, chosen)
 }
 
+pub fn menu_item_counted(
+    t: &Theme,
+    id: impl Into<ElementId>,
+    text: &str,
+    count: String,
+    chosen: bool,
+) -> Stateful<Div> {
+    menu_item_with(t, id, text, Some(count), 1, chosen)
+}
+
 pub fn menu_command(t: &Theme, id: impl Into<ElementId>, text: &str) -> Stateful<Div> {
     menu_item_with(t, id, text, None, 1, false).a11y(A11y::new(Role::MenuItem))
 }

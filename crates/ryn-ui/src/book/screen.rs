@@ -16,8 +16,8 @@ const MAIN_MIN: f32 = 480.0;
 const MAIN_MAX: f32 = 720.0;
 const GAP: f32 = 44.0;
 const PAD_X: f32 = 40.0;
-const PAD_TOP: f32 = 20.0;
-const PAD_BOTTOM: f32 = 48.0;
+pub(crate) const PAD_TOP: f32 = 20.0;
+pub(crate) const PAD_BOTTOM: f32 = 48.0;
 const SEARCH_WIDTH: f32 = 300.0;
 pub(super) const REVIEW_DELAY: Duration = Duration::from_millis(1000);
 pub(super) const REVIEW_RETRY: Duration = Duration::from_secs(ryn_api::server::RETRY_SECONDS);
@@ -91,11 +91,62 @@ fn device_action_under(window: &Window, t: &Theme, files: &[DeviceFile], width: 
     })
 }
 
-fn description_is_long(window: &Window, detail: &BookDetail, width: f32) -> bool {
-    let Some(description) = &detail.description else {
-        return false;
+pub(crate) fn menu_beside(
+    element: impl IntoElement,
+    menu: impl IntoElement,
+    left: f32,
+    top: f32,
+    at_left: bool,
+) -> AnyElement {
+    let spot = div().absolute().top(px(top)).size_0();
+    let spot = if at_left {
+        spot.left(px(-8.))
+    } else {
+        spot.left(px(left))
     };
-    let text = plain_text(description);
+    div()
+        .relative()
+        .flex_none()
+        .child(element)
+        .child(
+            spot.child(
+                deferred(
+                    anchored()
+                        .anchor(if at_left {
+                            Corner::TopRight
+                        } else {
+                            Corner::TopLeft
+                        })
+                        .snap_to_window_with_margin(px(8.))
+                        .child(menu),
+                )
+                .with_priority(2),
+            ),
+        )
+        .into_any_element()
+}
+
+fn description_is_long(window: &Window, detail: &BookDetail, width: f32) -> bool {
+    detail
+        .description
+        .as_ref()
+        .is_some_and(|description| text_is_long(window, &plain_text(description), width))
+}
+
+pub(crate) fn description_text(text: String, whole: bool) -> Div {
+    let shown = div()
+        .debug_selector(|| "book-description".into())
+        .font_family(crate::theme::BOOK_FACE)
+        .text_size(px(16.5))
+        .line_height(px(28.));
+    if whole {
+        shown.child(text)
+    } else {
+        shown.child(crate::fit::fit_text(text, DESCRIPTION_LINES))
+    }
+}
+
+pub(crate) fn text_is_long(window: &Window, text: &str, width: f32) -> bool {
     let mut measure =
         |line: &str| ui::text_width(window, line, crate::theme::BOOK_FACE, 16.5, 400.);
     let mut lines = 0;
@@ -985,32 +1036,7 @@ impl LibraryWindow {
             return element.into_any_element();
         };
         let menu = self.more_menu(t, &detail, true, cx);
-        let spot = div().absolute().top(px(top)).size_0();
-        let spot = if at_left {
-            spot.left(px(-8.))
-        } else {
-            spot.left(px(left))
-        };
-        div()
-            .relative()
-            .flex_none()
-            .child(element)
-            .child(
-                spot.child(
-                    deferred(
-                        anchored()
-                            .anchor(if at_left {
-                                Corner::TopRight
-                            } else {
-                                Corner::TopLeft
-                            })
-                            .snap_to_window_with_margin(px(8.))
-                            .child(menu),
-                    )
-                    .with_priority(2),
-                ),
-            )
-            .into_any_element()
+        menu_beside(element, menu, left, top, at_left)
     }
 
     pub(super) fn reveal_book_file(&mut self, cx: &mut Context<Self>) {
@@ -1261,17 +1287,7 @@ impl LibraryWindow {
         if let Some(description) = &detail.description {
             let text = plain_text(description);
             let open = self.book.description_open == Some(row.id);
-            let shown = div()
-                .debug_selector(|| "book-description".into())
-                .mt(px(20.))
-                .font_family(crate::theme::BOOK_FACE)
-                .text_size(px(16.5))
-                .line_height(px(28.));
-            d = d.child(if long_description && !open {
-                shown.child(crate::fit::fit_text(text, DESCRIPTION_LINES))
-            } else {
-                shown.child(text)
-            });
+            d = d.child(description_text(text, open || !long_description).mt(px(20.)));
             if long_description {
                 let book = row.id;
                 let more = ui::button("book-description-more", Kind::Link)

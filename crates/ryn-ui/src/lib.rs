@@ -15,6 +15,7 @@ pub mod app_icon;
 pub mod assets;
 mod background;
 pub mod book;
+pub mod book_sources;
 mod card_image;
 mod chooser_answer;
 pub mod chrome;

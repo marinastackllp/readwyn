@@ -127,7 +127,14 @@ impl DesignBackend {
                 412 + added
             },
             statuses: vec![
-                (ReadingStatus::ToRead, 124 + added),
+                (
+                    ReadingStatus::ToRead,
+                    124 + if source_samples::is_source_screen(&self.screen) {
+                        0
+                    } else {
+                        added
+                    },
+                ),
                 (ReadingStatus::NextUp, 4),
                 (ReadingStatus::CurrentlyReading, 3),
                 (ReadingStatus::Read, 241),

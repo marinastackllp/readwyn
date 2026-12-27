@@ -19,16 +19,16 @@ use ryn_protocol::wire::Call;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
 
-const SOURCE: &str = "readwyn-classics";
+pub(super) const SOURCE: &str = "readwyn-classics";
 
-struct Computer {
+pub(super) struct Computer {
     dir: tempfile::TempDir,
     server: Arc<Server>,
-    client: Arc<Client>,
+    pub(super) client: Arc<Client>,
 }
 
 impl Computer {
-    fn new(name: &str, books: &BookServer) -> Computer {
+    pub(super) fn new(name: &str, books: &BookServer) -> Computer {
         let dir = tempfile::tempdir().unwrap();
         ServerConfig {
             enabled: true,
@@ -84,14 +84,14 @@ impl Computer {
         self.client.create_library(name).unwrap().id
     }
 
-    fn pair_with(&self, other: &Computer, address: &str) {
+    pub(super) fn pair_with(&self, other: &Computer, address: &str) {
         let code = other.client.new_pairing_code(Level::Admin).unwrap();
         self.client.connect_to(address).unwrap();
         let connection = self.client.pair_with_code(&code.code).unwrap();
         assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
     }
 
-    fn address(&self) -> String {
+    pub(super) fn address(&self) -> String {
         self.server.tcp_address().unwrap().to_string()
     }
 
@@ -155,24 +155,24 @@ fn paths_of(dir: &tempfile::TempDir) -> Paths {
     Paths::for_home(&dir.path().join("home"))
 }
 
-struct Book {
-    entry: BookEntry,
+pub(super) struct Book {
+    pub(super) entry: BookEntry,
     bytes: Vec<u8>,
 }
 
-fn file_of(bytes: &[u8]) -> SourceFile {
+pub(super) fn file_of(bytes: &[u8]) -> SourceFile {
     SourceFile {
         sha256: FileHash::new(&ryn_hash::sha256_hex(bytes)).unwrap(),
         size: bytes.len() as u64,
     }
 }
 
-fn path_of(book: &Book) -> String {
+pub(super) fn path_of(book: &Book) -> String {
     format!("/books/{}", book.entry.epub.sha256.as_str())
 }
 
 /// The titles are in the order of the alphabet.
-fn books(server: &BookServer, count: usize) -> Vec<Book> {
+pub(super) fn books(server: &BookServer, count: usize) -> Vec<Book> {
     let book = |n: usize| {
         let title = format!("Sample Book {n}");
         let mut spec = ryn_fixtures::BookSpec::new(&title, "Ann Author");
@@ -200,14 +200,14 @@ fn books(server: &BookServer, count: usize) -> Vec<Book> {
     (1..=count).map(book).collect()
 }
 
-struct Road {
-    address: String,
+pub(super) struct Road {
+    pub(super) address: String,
     closed: Arc<AtomicBool>,
     streams: Arc<Mutex<Vec<TcpStream>>>,
 }
 
 impl Road {
-    fn to(server: String) -> Road {
+    pub(super) fn to(server: String) -> Road {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let road = Road {
             address: listener.local_addr().unwrap().to_string(),
@@ -230,14 +230,14 @@ impl Road {
         road
     }
 
-    fn close(&self) {
+    pub(super) fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
         for stream in self.streams.lock().unwrap().drain(..) {
             let _ = stream.shutdown(Shutdown::Both);
         }
     }
 
-    fn open(&self) {
+    pub(super) fn open(&self) {
         self.closed.store(false, Ordering::SeqCst);
     }
 }

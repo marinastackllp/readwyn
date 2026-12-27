@@ -22,7 +22,7 @@ pub fn sync_place(state: &ViewState) -> SyncPlace {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum CardSection {
     Request {
         id: String,
@@ -63,6 +63,7 @@ pub enum CardSection {
         line: String,
         note: String,
     },
+    Downloads(crate::book_sources::QueueCard),
     Sending {
         title: String,
         line: String,
@@ -104,6 +105,7 @@ pub fn card_sections(state: &ViewState) -> Vec<CardSection> {
             note: crate::library::import_card_line(job),
         });
     }
+    sections.extend(state.queue_card().map(CardSection::Downloads));
     let pending = &state.library.extras.pending;
     if remote && !pending.is_empty() {
         let name = &state.server.connection.name;

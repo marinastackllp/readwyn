@@ -74,7 +74,7 @@ impl LibraryWindow {
             return;
         }
         self.desk.menu = None;
-        if self.import.as_ref().is_some_and(|s| s.form.starting) {
+        if self.imports.books.as_ref().is_some_and(|s| s.form.starting) {
             cx.notify();
             return;
         }
@@ -94,7 +94,7 @@ impl LibraryWindow {
         })
         .detach();
         let scan_now = form.scans_at_open(source.as_deref());
-        self.import = Some(ImportSheet {
+        self.imports.books = Some(ImportSheet {
             form,
             name,
             focus: cx.focus_handle(),
@@ -111,7 +111,7 @@ impl LibraryWindow {
     }
 
     fn scan_import(&mut self, source: Option<PathBuf>, cx: &mut Context<Self>) {
-        let Some(sheet) = &mut self.import else {
+        let Some(sheet) = &mut self.imports.books else {
             return;
         };
         sheet.form.begin_scan(source.clone());
@@ -121,7 +121,7 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::import::actions::scan_import(backend, source),
             move |view, scan, cx| {
-                let Some(sheet) = &mut view.import else {
+                let Some(sheet) = &mut view.imports.books else {
                     return;
                 };
                 match sheet.form.apply_scan(scan, asked.as_deref()) {
@@ -151,7 +151,7 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::import::actions::count_libraries(backend, libraries),
             |view, libraries, cx| {
-                if let Some(sheet) = &mut view.import {
+                if let Some(sheet) = &mut view.imports.books {
                     sheet.form.apply_libraries(libraries);
                     view.compare_import_books(cx);
                     cx.notify();
@@ -161,7 +161,7 @@ impl LibraryWindow {
     }
 
     fn compare_import_books(&mut self, cx: &mut Context<Self>) {
-        let Some(sheet) = &mut self.import else {
+        let Some(sheet) = &mut self.imports.books else {
             return;
         };
         if let Some(request) = sheet.form.compare_request() {
@@ -176,7 +176,7 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::import::actions::compare_books(backend, request),
             move |view, reply, cx| {
-                if let Some(sheet) = &mut view.import
+                if let Some(sheet) = &mut view.imports.books
                     && sheet.form.apply_compare(asked, reply)
                 {
                     sheet.books.scroll_to_item(0, ScrollStrategy::Top);
@@ -187,7 +187,7 @@ impl LibraryWindow {
     }
 
     pub(crate) fn choose_import_folder(&mut self, cx: &mut Context<Self>) {
-        if let Some(sheet) = &mut self.import {
+        if let Some(sheet) = &mut self.imports.books {
             sheet.form.left_for_chooser = true;
             cx.notify();
         }
@@ -217,7 +217,7 @@ impl LibraryWindow {
                 move |backend| ryn_view::import::actions::choose_import_folder(backend, &remember),
                 |_, (), _| {},
             );
-            if view.import.is_some() {
+            if view.imports.books.is_some() {
                 view.scan_import(Some(folder), cx);
             } else {
                 view.open_import(Some(folder), cx);
@@ -226,7 +226,7 @@ impl LibraryWindow {
     }
 
     pub(crate) fn close_import(&mut self, cx: &mut Context<Self>) {
-        let Some(sheet) = self.import.take() else {
+        let Some(sheet) = self.imports.books.take() else {
             return;
         };
         if sheet.form.starting {
@@ -241,7 +241,7 @@ impl LibraryWindow {
     }
 
     fn set_import_into(&mut self, into: Option<LibraryId>, cx: &mut Context<Self>) {
-        let Some(sheet) = &mut self.import else {
+        let Some(sheet) = &mut self.imports.books else {
             return;
         };
         if sheet.form.into == into && sheet.form.compare_error.is_none() {
@@ -254,14 +254,14 @@ impl LibraryWindow {
     }
 
     fn toggle_import_book(&mut self, book: BookId, cx: &mut Context<Self>) {
-        if let Some(sheet) = &mut self.import {
+        if let Some(sheet) = &mut self.imports.books {
             sheet.form.toggle(book);
             cx.notify();
         }
     }
 
     fn start_import(&mut self, cx: &mut Context<Self>) {
-        let Some(sheet) = &self.import else {
+        let Some(sheet) = &self.imports.books else {
             return;
         };
         let typed = sheet.name.read(cx).text();
@@ -276,7 +276,7 @@ impl LibraryWindow {
         if !stays && self.asks_before_switch(cx) {
             return;
         }
-        let Some(sheet) = &mut self.import else {
+        let Some(sheet) = &mut self.imports.books else {
             return;
         };
         sheet.form.starting = true;
@@ -295,7 +295,7 @@ impl LibraryWindow {
                 })
             },
             move |view, reply: ApiResult<Job>, cx| {
-                let sheet = view.import.as_mut();
+                let sheet = view.imports.books.as_mut();
                 let Some(sheet) = sheet.filter(|s| s.name.entity_id() == started) else {
                     // The ID of the job can be the ID of another job on another device.
                     if let Ok(job) = reply
@@ -313,7 +313,7 @@ impl LibraryWindow {
                         return;
                     }
                 };
-                view.import = None;
+                view.imports.books = None;
                 view.focus.focus_window = true;
                 // The import can start over a sheet of the library that shows. Over the new
                 // library, "Delete shelf" or "Save" of that sheet would act on the wrong library.
@@ -434,7 +434,7 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if let Some(sheet) = &mut self.import
+        if let Some(sheet) = &mut self.imports.books
             && sheet.focus_now
             && sheet.form.takes_first_focus()
         {
@@ -447,7 +447,7 @@ impl LibraryWindow {
                 window.focus(&sheet.name.focus_handle(cx));
             }
         }
-        let sheet = self.import.as_ref()?;
+        let sheet = self.imports.books.as_ref()?;
         let colors = &t.colors;
         // The dialog says the title and the subtitle. If the head is not hidden, Orca reads the
         // whole sheet as one run when it opens.
@@ -788,7 +788,7 @@ impl LibraryWindow {
                     if name_focus.is_focused(window) {
                         return;
                     }
-                    let Some(sheet) = &this.import else {
+                    let Some(sheet) = &this.imports.books else {
                         return;
                     };
                     let targets: Vec<Option<LibraryId>> = std::iter::once(None)
@@ -890,7 +890,7 @@ impl LibraryWindow {
     }
 
     pub fn import_form_mut(&mut self) -> Option<&mut ImportForm> {
-        self.import.as_mut().map(|s| &mut s.form)
+        self.imports.books.as_mut().map(|s| &mut s.form)
     }
 
     fn import_books(&self, t: &Theme, sheet: &ImportSheet, cx: &mut Context<Self>) -> Div {
@@ -930,7 +930,7 @@ impl LibraryWindow {
             count,
             cx.processor(|view, range: Range<usize>, _, cx| {
                 let t = theme::active(cx);
-                let Some(sheet) = &view.import else {
+                let Some(sheet) = &view.imports.books else {
                     return Vec::new();
                 };
                 let mut items = book_items(&sheet.form);

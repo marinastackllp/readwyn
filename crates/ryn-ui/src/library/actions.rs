@@ -188,6 +188,7 @@ impl LibraryWindow {
                 if follow_up.load_series {
                     view.load_series(cx);
                 }
+                view.load_source_files(cx);
                 if follow_up.open_search_result {
                     view.open_search_result(None, cx);
                 }
@@ -231,6 +232,7 @@ impl LibraryWindow {
         self.edit = None;
         self.smart = None;
         self.book.share = None;
+        self.sources.question = false;
         self.leave_highlights(cx);
         self.stop_audiobook_sample(cx);
         if self.library3d.is_some() {
@@ -247,6 +249,7 @@ impl LibraryWindow {
             || self.book.share.is_some()
             || self.many.sheet.is_some()
             || self.many.remove
+            || self.sources.question
             || self.omnibus.merge.is_some()
             || self.omnibus.split.is_some()
     }
@@ -255,7 +258,7 @@ impl LibraryWindow {
         self.library().as_ref() == Some(library)
             && self.reader.is_none()
             && self.comic.is_none()
-            && self.import.is_none()
+            && self.imports.books.is_none()
             && self.intro.is_none()
             && !self.state.shows_sheet_over_screen()
             && !self.shows_window_sheet()

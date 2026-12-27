@@ -980,12 +980,14 @@ fn a_file_of_a_device_opens_through_fs_open() {
     );
 }
 
-const CASE_CHANGES: [(&str, usize); 16] = [
+const CASE_CHANGES: [(&str, usize); 17] = [
     ("crates/ryn-ui/src/book/default_app.rs", 2),
     ("crates/ryn-ui/src/keys.rs", 1),
     ("crates/ryn-ui/src/settings/reading_services.rs", 1),
     ("crates/ryn-ui/src/sync/screen.rs", 1),
     ("crates/ryn-ui/src/theme/mod.rs", 1),
+    // The order of the titles and of the genres.
+    ("crates/ryn-view/src/book_sources/state.rs", 2),
     ("crates/ryn-view/src/edit/mod.rs", 1),
     ("crates/ryn-view/src/format.rs", 1),
     ("crates/ryn-view/src/library/state.rs", 8),

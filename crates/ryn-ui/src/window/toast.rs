@@ -9,6 +9,7 @@ const KEYS_STATUS_KEY: u64 = 0x6b65_7973_0000_0000;
 const REMOTE_STATUS_KEY: u64 = 0x7265_6d6f_7465_0000;
 const PAIR_STATUS_KEY: u64 = 0x7061_6972_0000_0000;
 const OPENED_STATUS_KEY: u64 = 0x6f70_656e_6564_0000;
+const SOURCE_STATUS_KEY: u64 = 0x736f_7572_6365_0000;
 
 pub(crate) type Measured = std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>;
 
@@ -34,7 +35,7 @@ impl LibraryWindow {
             Screen::Stats => Some((3, ryn_text::text!("window-place-stats"))),
             Screen::Health => Some((4, ryn_text::text!("window-place-health"))),
             Screen::Sync => Some((5, ryn_text::text!("window-place-sync"))),
-            Screen::Book | Screen::Series => None,
+            Screen::Book | Screen::Series | Screen::BookSources => None,
         };
         let status = div().absolute().size_0();
         let status = match name {
@@ -86,6 +87,14 @@ impl LibraryWindow {
                     .key(OPENED_STATUS_KEY.wrapping_add(*seq)),
             )
         });
+        let source = self.sources.said.as_ref().map(|(seq, words)| {
+            div().a11y(
+                gpui::A11y::new(gpui::Role::Status)
+                    .label(words.clone())
+                    .live(gpui::Live::Polite)
+                    .key(SOURCE_STATUS_KEY.wrapping_add(*seq)),
+            )
+        });
         status
             .children(self.desk.announcement.map(|words| {
                 div().a11y(
@@ -99,6 +108,7 @@ impl LibraryWindow {
             .children(remote)
             .children(request)
             .children(opened)
+            .children(source)
     }
 
     pub(crate) fn say_window_keys(&mut self, cx: &mut Context<Self>) {
@@ -123,14 +133,16 @@ impl LibraryWindow {
                 search = search.as_str(),
                 settings = settings.as_str()
             ),
-            Screen::Library | Screen::Library3d | Screen::Series => ryn_text::text!(
-                "window-keys-spoken",
-                back = back.as_str(),
-                menu = crate::keys::label("⇧F10").as_str(),
-                search = search.as_str(),
-                add = crate::keys::label("⌘O").as_str(),
-                settings = settings.as_str()
-            ),
+            Screen::Library | Screen::Library3d | Screen::Series | Screen::BookSources => {
+                ryn_text::text!(
+                    "window-keys-spoken",
+                    back = back.as_str(),
+                    menu = crate::keys::label("⇧F10").as_str(),
+                    search = search.as_str(),
+                    add = crate::keys::label("⌘O").as_str(),
+                    settings = settings.as_str()
+                )
+            }
         }
     }
 
@@ -281,6 +293,8 @@ impl LibraryWindow {
             window.set_focus_home(&self.focus.welcome, &[&self.focus.main, &search]);
         } else if self.state.screen == Screen::Library {
             window.set_focus_home(&search, &[&self.focus.main, &self.focus.welcome]);
+        } else if self.state.screen == Screen::BookSources {
+            window.set_focus_home(self.source_focus_home(), &[&self.focus.main]);
         }
     }
 
@@ -380,7 +394,7 @@ impl LibraryWindow {
         }
     }
 
-    fn under_reader(&self) -> bool {
+    pub(crate) fn under_reader(&self) -> bool {
         self.reader.is_some() || self.comic.is_some()
     }
 
@@ -661,10 +675,10 @@ impl LibraryWindow {
         if held.is_empty() && message.is_none() {
             return None;
         }
-        let bar = self
-            .state
-            .selection_bar_count()
-            .map(|_| self.many.bar.height());
+        let selecting = self.state.selection_bar_count().is_some()
+            || (self.state.screen == Screen::BookSources
+                && !self.state.book_sources.selection.is_empty());
+        let bar = selecting.then(|| self.many.bar.height());
         let spot = match toast_spot(over_sheet, bar) {
             ToastSpot::Top(top) => div().top(px(top)),
             ToastSpot::Bottom(bottom) => div().bottom(px(bottom)),
@@ -676,6 +690,7 @@ impl LibraryWindow {
                     window.viewport_size().width,
                 ))))
                 .right_0()
+                .px(px(16.))
                 .flex()
                 .flex_col()
                 .gap(px(crate::window::toast_stack::TOAST_GAP))

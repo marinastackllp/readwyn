@@ -24,6 +24,10 @@ impl BookSourceCalls for Core {
         self.as_book_sources().book_list(source)
     }
 
+    fn kept_book_list(&self, source: &str) -> ApiResult<Option<Vec<BookEntry>>> {
+        self.as_book_sources().kept_book_list(source)
+    }
+
     fn book_source_cover(
         &self,
         source: &str,

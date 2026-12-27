@@ -222,6 +222,19 @@ fn the_books_kept_offline_show_their_count_and_size() {
 }
 
 #[test]
+fn the_size_of_a_download_keeps_a_tenth_up_to_100() {
+    let labels = [1_800_000, 11_400_000, 99_900_000, 214_000_000, 12_400];
+    assert_eq!(
+        labels.map(download_size_label),
+        ["1.8 MB", "11.4 MB", "99.9 MB", "214 MB", "12 KB"]
+    );
+    assert_eq!(size_label(11_400_000), "11 MB");
+    assert_eq!(download_size_done(7_400_000, 22_800_000), "7.4");
+    assert_eq!(download_size_done(40_000, 1_800_000), "0.0");
+    assert_eq!(download_size_done(900_000_000, 2_000_000_000), "0.9");
+}
+
+#[test]
 fn a_size_label_splits_into_its_value_and_its_unit() {
     assert_eq!(size_value_and_unit("40 MB"), Some(("40", "MB")));
     assert_eq!(size_value_and_unit("40\u{a0}MB"), Some(("40", "MB")));

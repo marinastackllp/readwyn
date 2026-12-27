@@ -4836,6 +4836,456 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "settings"
+  },
+  "BookSources.dc.html": {
+   "x": 0,
+   "y": 18720,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesDark.dc.html": {
+   "x": 1360,
+   "y": 18720,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesSmall.dc.html": {
+   "x": 2720,
+   "y": 18720,
+   "w": 960,
+   "h": 640,
+   "title": "Readwyn Classics · 960 × 640",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesLarger200.dc.html": {
+   "x": 3760,
+   "y": 18720,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · Larger text 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesFew.dc.html": {
+   "x": 5120,
+   "y": 18720,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · three books",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesTileStates.dc.html": {
+   "x": 0,
+   "y": 19620,
+   "w": 944,
+   "h": 800,
+   "title": "Readwyn Classics · the states of a book in the grid",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesTileStatesDark.dc.html": {
+   "x": 1024,
+   "y": 19620,
+   "w": 944,
+   "h": 800,
+   "title": "Readwyn Classics · the states of a book in the grid, dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesBookMenu.dc.html": {
+   "x": 2048,
+   "y": 19620,
+   "w": 1232,
+   "h": 716,
+   "title": "Readwyn Classics · the menu of a book",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesGenreMenu.dc.html": {
+   "x": 3360,
+   "y": 19620,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · the menu of the genres",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesGenre.dc.html": {
+   "x": 4720,
+   "y": 19620,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · one genre",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesSelect.dc.html": {
+   "x": 0,
+   "y": 20520,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · several books selected",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesSelectDark.dc.html": {
+   "x": 1360,
+   "y": 20520,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · several books selected, dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesSelectLarger200.dc.html": {
+   "x": 2720,
+   "y": 20520,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · several books selected, Larger text 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesDownloadAll.dc.html": {
+   "x": 4080,
+   "y": 20520,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · “Download all…” asks first",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesRunning.dc.html": {
+   "x": 0,
+   "y": 21420,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · the queue runs",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesRunningDark.dc.html": {
+   "x": 1360,
+   "y": 21420,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · the queue runs, dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesRunningSmall.dc.html": {
+   "x": 2720,
+   "y": 21420,
+   "w": 960,
+   "h": 640,
+   "title": "Readwyn Classics · the queue runs, 960 × 640",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesRunningLarger200.dc.html": {
+   "x": 3760,
+   "y": 21420,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · the queue runs, Larger text 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesRunningElsewhere.dc.html": {
+   "x": 5120,
+   "y": 21420,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the queue of Readwyn Classics runs",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesStopped.dc.html": {
+   "x": 0,
+   "y": 22320,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · the user stopped the queue",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesDiskFull.dc.html": {
+   "x": 1360,
+   "y": 22320,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · the queue stopped: the disk is full",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesDiskFullDark.dc.html": {
+   "x": 2720,
+   "y": 22320,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · the queue stopped: the disk is full, dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesDiskFullLarger200.dc.html": {
+   "x": 4080,
+   "y": 22320,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · the queue stopped: the disk is full, Larger text 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesOutOfReach.dc.html": {
+   "x": 5440,
+   "y": 22320,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · the queue stopped: the library is out of reach",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesStoppedElsewhere.dc.html": {
+   "x": 6800,
+   "y": 22320,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the queue of Readwyn Classics stopped",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesStoppedElsewhereLarger200.dc.html": {
+   "x": 8160,
+   "y": 22320,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the queue of Readwyn Classics stopped, Larger text 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesFailed.dc.html": {
+   "x": 0,
+   "y": 23220,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · a book did not download",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesFailedDark.dc.html": {
+   "x": 1360,
+   "y": 23220,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · a book did not download, dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesFailedElsewhere.dc.html": {
+   "x": 2720,
+   "y": 23220,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the queue of Readwyn Classics ended, a book failed",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesNotices.dc.html": {
+   "x": 0,
+   "y": 24120,
+   "w": 1520,
+   "h": 1173,
+   "title": "Readwyn Classics · every notice",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesSidebar.dc.html": {
+   "x": 1600,
+   "y": 24120,
+   "w": 988,
+   "h": 852,
+   "title": "Readwyn Classics · the queue in the sidebar",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesEmpty.dc.html": {
+   "x": 0,
+   "y": 25393,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · no book yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesEmptyDark.dc.html": {
+   "x": 1360,
+   "y": 25393,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · no book yet, dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesEmptySmall.dc.html": {
+   "x": 2720,
+   "y": 25393,
+   "w": 960,
+   "h": 640,
+   "title": "Readwyn Classics · no book yet, 960 × 640",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesEmptyLarger200.dc.html": {
+   "x": 3760,
+   "y": 25393,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · no book yet, Larger text 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesLoading.dc.html": {
+   "x": 5120,
+   "y": 25393,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · loading",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesOffline.dc.html": {
+   "x": 6480,
+   "y": 25393,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · no connection, with the kept list",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesOfflineNoList.dc.html": {
+   "x": 7840,
+   "y": 25393,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · no connection, no kept list",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesBook.dc.html": {
+   "x": 0,
+   "y": 26293,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · one book",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesBookDark.dc.html": {
+   "x": 1360,
+   "y": 26293,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · one book, dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesBookSmall.dc.html": {
+   "x": 2720,
+   "y": 26293,
+   "w": 960,
+   "h": 640,
+   "title": "Readwyn Classics · one book, 960 × 640",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesBookLarger200.dc.html": {
+   "x": 3760,
+   "y": 26293,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · one book, Larger text 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesBookRead.dc.html": {
+   "x": 5120,
+   "y": 26293,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · a book that the library has",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesBookLong.dc.html": {
+   "x": 6480,
+   "y": 26293,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn Classics · one book with long texts",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookSourcesBookStates.dc.html": {
+   "x": 7840,
+   "y": 26293,
+   "w": 944,
+   "h": 507,
+   "title": "Readwyn Classics · the states of the button of one book",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
   }
  },
  "order": [
@@ -5211,7 +5661,52 @@
   "HealthMissingSearchAgain.dc.html",
   "ImportDuplicatesOtherLibrary.dc.html",
   "LibraryAddedList.dc.html",
-  "SettingsLibrariesDeleteUnread.dc.html"
+  "SettingsLibrariesDeleteUnread.dc.html",
+  "BookSources.dc.html",
+  "BookSourcesDark.dc.html",
+  "BookSourcesSmall.dc.html",
+  "BookSourcesLarger200.dc.html",
+  "BookSourcesFew.dc.html",
+  "BookSourcesTileStates.dc.html",
+  "BookSourcesTileStatesDark.dc.html",
+  "BookSourcesBookMenu.dc.html",
+  "BookSourcesGenreMenu.dc.html",
+  "BookSourcesGenre.dc.html",
+  "BookSourcesSelect.dc.html",
+  "BookSourcesSelectDark.dc.html",
+  "BookSourcesSelectLarger200.dc.html",
+  "BookSourcesDownloadAll.dc.html",
+  "BookSourcesRunning.dc.html",
+  "BookSourcesRunningDark.dc.html",
+  "BookSourcesRunningSmall.dc.html",
+  "BookSourcesRunningLarger200.dc.html",
+  "BookSourcesRunningElsewhere.dc.html",
+  "BookSourcesStopped.dc.html",
+  "BookSourcesDiskFull.dc.html",
+  "BookSourcesDiskFullDark.dc.html",
+  "BookSourcesDiskFullLarger200.dc.html",
+  "BookSourcesOutOfReach.dc.html",
+  "BookSourcesStoppedElsewhere.dc.html",
+  "BookSourcesStoppedElsewhereLarger200.dc.html",
+  "BookSourcesFailed.dc.html",
+  "BookSourcesFailedDark.dc.html",
+  "BookSourcesFailedElsewhere.dc.html",
+  "BookSourcesNotices.dc.html",
+  "BookSourcesSidebar.dc.html",
+  "BookSourcesEmpty.dc.html",
+  "BookSourcesEmptyDark.dc.html",
+  "BookSourcesEmptySmall.dc.html",
+  "BookSourcesEmptyLarger200.dc.html",
+  "BookSourcesLoading.dc.html",
+  "BookSourcesOffline.dc.html",
+  "BookSourcesOfflineNoList.dc.html",
+  "BookSourcesBook.dc.html",
+  "BookSourcesBookDark.dc.html",
+  "BookSourcesBookSmall.dc.html",
+  "BookSourcesBookLarger200.dc.html",
+  "BookSourcesBookRead.dc.html",
+  "BookSourcesBookLong.dc.html",
+  "BookSourcesBookStates.dc.html"
  ],
  "notes": {
   "foundations": {
@@ -5369,6 +5864,14 @@
    "text": "On Windows every screen is the Linux board with these changes: the caption buttons of Windows 11 at the right end of the top bar (minimize, maximize, close; 46 x 32 px, Close red under the pointer; Settings and About have Close only), the notification area in place of the system tray, \"for Windows\" in the tagline, and no card of a new version (the Microsoft Store updates the app). The toast of a request is a Windows toast with Allow and Deny.",
    "page": "linux",
    "color": "blue"
+  },
+  "lt-readwyn-classics": {
+   "x": 0,
+   "y": 18420,
+   "text": "Readwyn Classics",
+   "kind": "title1",
+   "maxW": 2640,
+   "page": "library"
   }
  },
  "designSystems": []
