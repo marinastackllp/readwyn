@@ -2,10 +2,12 @@ use std::sync::atomic::Ordering;
 
 use gpui::Context;
 use ryn_api::{ApiResult, Backend};
+use ryn_view::open_stores::{OpenStore, Touched};
 use ryn_view::store_order::StoreTurn;
 
 use super::SettingsWindow;
 use crate::background;
+use crate::shared::open_stores;
 
 pub(super) type Load = (
     &'static str,
@@ -55,7 +57,9 @@ impl SettingsWindow {
         self.polling = false;
     }
 
-    pub(super) fn change<T: Send + 'static>(
+    /// The end of the app does not wait for it: a change that the user makes goes to
+    /// [`Self::change`].
+    pub(super) fn call<T: Send + 'static>(
         &mut self,
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
@@ -72,9 +76,38 @@ impl SettingsWindow {
         .detach();
     }
 
+    pub(super) fn change<T: Send + 'static>(
+        &mut self,
+        touched: Touched,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        let store = open_stores(cx).begin_change(touched, work);
+        self.run_store(store, cx, done);
+    }
+
+    pub(super) fn run_store<T: Send + 'static>(
+        &mut self,
+        store: OpenStore<ApiResult<T>>,
+        cx: &mut Context<Self>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        self.call(
+            cx,
+            move |backend| store.run(backend).transpose(),
+            move |view, reply, cx| {
+                if let Some(value) = reply {
+                    done(view, value, cx);
+                }
+            },
+        );
+    }
+
     /// A newer store holds this choice too, so only the newest one shows its error.
     pub(super) fn store(
         &mut self,
+        touched: Touched,
         turn: StoreTurn,
         cx: &mut Context<Self>,
         store: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
@@ -82,6 +115,7 @@ impl SettingsWindow {
     ) {
         let order = turn.clone();
         self.change(
+            touched,
             cx,
             move |backend| Ok(order.store(|| store(backend))),
             move |view, stored, cx| {
@@ -97,13 +131,14 @@ impl SettingsWindow {
 
     pub(super) fn save(
         &mut self,
+        touched: Touched,
         turn: StoreTurn,
         cx: &mut Context<Self>,
         store: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
         let saved = turn.clone();
-        self.store(turn, cx, store, move |view, cx| {
+        self.store(touched, turn, cx, store, move |view, cx| {
             if saved.is_newest() {
                 view.note_applied();
             }

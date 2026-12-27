@@ -15,7 +15,7 @@ impl Library3dView {
             let work = move |backend: &dyn Backend| {
                 ryn_view::library3d::actions::download_materials(backend, tier)
             };
-            let store = crate::shared::open_stores(cx).begin_change(Touched::default(), work);
+            let store = crate::shared::open_stores(cx).begin_change(Touched::materials(), work);
             background::run(
                 &self.backend,
                 cx,

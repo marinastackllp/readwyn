@@ -4,6 +4,7 @@ use gpui::{
 use ryn_api::{Library3dSettings, LibraryId};
 use ryn_library3d::Tier;
 use ryn_view::library3d::state;
+use ryn_view::open_stores::Touched;
 use ryn_view::settings::actions as settings_actions;
 use ryn_view::settings::state::{
     Confirm, ConfirmCall, MaterialsLine, look_speed_note, materials_line, materials_note,
@@ -137,7 +138,7 @@ impl SettingsWindow {
                     .build(t)
                     .min_w(px(84.))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.change(cx, settings_actions::stop_materials, |view, (), cx| {
+                        this.call(cx, settings_actions::stop_materials, |view, (), cx| {
                             view.load_materials(cx)
                         });
                     })),
@@ -156,13 +157,7 @@ impl SettingsWindow {
                     )
                     .build(t)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.change(
-                            cx,
-                            |backend| {
-                                settings_actions::confirmed(backend, &ConfirmCall::RemoveMaterials)
-                            },
-                            |view, done, cx| view.run_reload(done.reload(), cx),
-                        );
+                        this.run_confirmed(ConfirmCall::RemoveMaterials, cx);
                     })),
                 ),
             MaterialsLine::Error(text) => div()
@@ -199,6 +194,7 @@ impl SettingsWindow {
         shared::publish(Change::Library3d(settings.clone()), cx);
         let turn = shared::store_orders(cx).library3d.next();
         self.save(
+            Touched::default(),
             turn,
             cx,
             move |backend| settings_actions::set_library3d(backend, &settings),

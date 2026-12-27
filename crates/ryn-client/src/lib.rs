@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
+mod chosen_server;
 pub mod client;
 pub mod conn;
 pub mod device;

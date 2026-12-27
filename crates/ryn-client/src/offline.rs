@@ -193,8 +193,12 @@ impl Offline {
         }
     }
 
+    pub(crate) fn folder_of(&self, server: &str) -> PathBuf {
+        self.root.join(ryn_api::id_folder_name(server))
+    }
+
     pub fn set_server(&self, server: Option<&str>) {
-        let dir = server.map(|s| self.root.join(ryn_api::id_folder_name(s)));
+        let dir = server.map(|server| self.folder_of(server));
         if let Some(dir) = &dir {
             for folder in temp_folders(dir) {
                 ryn_api::fs_temp::sweep(&folder);
@@ -244,6 +248,9 @@ impl Offline {
     }
 
     fn dir(&self) -> Option<PathBuf> {
+        if let Some(kept) = crate::chosen_server::kept() {
+            return kept.offline;
+        }
         self.server.lock().clone()
     }
 
@@ -1424,8 +1431,13 @@ impl Offline {
         }
     }
 
+    /// The books that open again have no server: only the server of now can open them.
+    pub(crate) fn send_queue(&self, backend: &dyn Backend) -> ApiResult<()> {
+        self.flush_with(&|change, mark, id_of| send(backend, change, mark, id_of))
+    }
+
     pub fn flush(&self, backend: &dyn Backend) -> ApiResult<()> {
-        self.flush_with(&|change, mark, id_of| send(backend, change, mark, id_of))?;
+        self.send_queue(backend)?;
         // The reading starts again on the server, so the time after the reconnect counts and the
         // gap does not.
         // A book stays in `reopen` until it opened: a second drop right after the flush must not

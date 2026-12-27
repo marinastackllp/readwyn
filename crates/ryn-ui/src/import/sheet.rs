@@ -213,7 +213,7 @@ impl LibraryWindow {
             let remember = folder.clone();
             view.store_change(
                 cx,
-                Touched::default(),
+                Touched::folder_access(),
                 move |backend| ryn_view::import::actions::choose_import_folder(backend, &remember),
                 |_, (), _| {},
             );

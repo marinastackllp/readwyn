@@ -130,6 +130,10 @@ impl ServerCalls for Core {
         self.connection()
     }
 
+    fn chosen_server(&self) -> Option<Arc<dyn ryn_api::server::ChosenServer>> {
+        None
+    }
+
     fn ask_for_level(&self, _level: ryn_api::Level) -> ApiResult<ryn_api::Connection> {
         no_server()
     }

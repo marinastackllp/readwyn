@@ -3,6 +3,7 @@ use ryn_view::settings::devices as actions;
 use ryn_view::settings::devices::{AnswerFocus, Answered};
 
 use super::*;
+use crate::background;
 
 const PAIR_SHEET: f32 = 520.0;
 
@@ -640,9 +641,9 @@ impl SettingsWindow {
                         ui::button("ask-to-pair", Kind::Link)
                             .label(actions::ask_to_pair_label(&name))
                             .build(t)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.connection_call(actions::ask_to_pair, cx)
-                            })),
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.ask_to_pair(cx)),
+                            ),
                     ),
             )
     }
@@ -738,7 +739,7 @@ impl SettingsWindow {
                 )
                 .build(t)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.connection_call(actions::check_connection, cx)
+                    this.call(cx, actions::check_connection, Self::connection_changed)
                 })),
             );
         }
@@ -812,11 +813,9 @@ impl SettingsWindow {
             if link {
                 button = button.ml(px(-6.));
             }
-            body = body.child(
-                button.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.connection_call(move |backend| actions::ask_for_level(backend, next), cx)
-                })),
-            );
+            body = body.child(button.on_click(
+                cx.listener(move |this, _: &ClickEvent, _, cx| this.ask_for_level(next, cx)),
+            ));
         }
         body
     }
@@ -1490,12 +1489,12 @@ impl SettingsWindow {
         m.into_any_element()
     }
 
-    fn server_call(
+    pub(super) fn server_call(
         &mut self,
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.change(cx, work, |view, (), cx| {
+        self.change(Touched::server(), cx, work, |view, (), cx| {
             view.note_applied();
             view.load_devices(cx);
             shared::publish(Change::Server, cx);
@@ -1507,9 +1506,10 @@ impl SettingsWindow {
         self.answer_moved = false;
     }
 
-    fn switch_server(&mut self, on: bool, cx: &mut Context<Self>) {
+    pub(super) fn switch_server(&mut self, on: bool, cx: &mut Context<Self>) {
         self.state.begin_server_switch(on);
         self.change(
+            Touched::server(),
             cx,
             move |backend| Ok(actions::set_server_enabled(backend, on)),
             |view, result, cx| {
@@ -1526,12 +1526,13 @@ impl SettingsWindow {
 
     /// The list loads again also when the server refuses the answer: another request replaced the
     /// shown one.
-    fn answer_call(
+    pub(super) fn answer_call(
         &mut self,
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
         self.change(
+            Touched::server(),
             cx,
             move |backend| Ok(work(backend)),
             |view, answer, cx| {
@@ -1542,12 +1543,35 @@ impl SettingsWindow {
         );
     }
 
-    fn connection_call(
+    fn switch(
         &mut self,
-        work: impl FnOnce(&dyn Backend) -> ApiResult<Connection> + Send + 'static,
         cx: &mut Context<Self>,
+        work: impl FnOnce(&dyn Backend) -> ApiResult<Connection> + Send + 'static,
+        done: impl FnOnce(&mut Self, Option<Connection>, &mut Context<Self>) + 'static,
     ) {
-        self.change(cx, work, Self::connection_changed);
+        self.state.message = None;
+        cx.notify();
+        let store = shared::open_stores(cx).begin_switch(work);
+        background::run_past_close(
+            &self.backend,
+            cx,
+            store,
+            |_| true,
+            move |view, switched, cx| {
+                switched.show(|connection| {
+                    let connection = view.take_result(connection);
+                    done(view, connection, cx);
+                    cx.notify();
+                });
+            },
+            |switched| switched.show(|connection| connection.ok().map(Change::Connection)),
+        );
+    }
+
+    fn switched(&mut self, connection: Option<Connection>, cx: &mut Context<Self>) {
+        if let Some(connection) = connection {
+            self.connection_changed(connection, cx);
+        }
     }
 
     fn connection_changed(&mut self, connection: Connection, cx: &mut Context<Self>) {
@@ -1565,14 +1589,12 @@ impl SettingsWindow {
         }
         self.state.running_connects += 1;
         let held = crate::held_before_switch(cx);
-        self.change(
+        self.switch(
             cx,
-            move |backend| Ok(held.run_then(backend, |b| actions::connect_to(b, &address))),
-            |view, result, cx| {
+            move |backend| held.run_then(backend, |b| actions::connect_to(b, &address)),
+            |view, connection, cx| {
                 view.state.running_connects -= 1;
-                if let Some(connection) = view.take_result(result) {
-                    view.connection_changed(connection, cx);
-                }
+                view.switched(connection, cx);
             },
         );
     }
@@ -1588,20 +1610,35 @@ impl SettingsWindow {
         self.code_input
             .update(cx, |input, cx| input.set_text("", cx));
         let held = crate::held_before_switch(cx);
-        self.change(
+        self.switch(
             cx,
-            move |backend| Ok(held.run_then(backend, |b| actions::pair_with_code(b, &code))),
-            |view, result, cx| {
+            move |backend| held.run_then(backend, |b| actions::pair_with_code(b, &code)),
+            |view, connection, cx| {
                 view.state.pairing_runs = false;
-                if let Some(connection) = view.take_result(result) {
-                    view.connection_changed(connection, cx);
-                }
+                view.switched(connection, cx);
             },
         );
     }
 
+    pub(super) fn ask_to_pair(&mut self, cx: &mut Context<Self>) {
+        self.switch(cx, actions::ask_to_pair, Self::switched);
+    }
+
+    pub(super) fn ask_for_level(&mut self, level: Level, cx: &mut Context<Self>) {
+        self.change(
+            Touched::default(),
+            cx,
+            move |backend| actions::ask_for_level(backend, level),
+            Self::connection_changed,
+        );
+    }
+
     pub(super) fn forget_server(&mut self, id: String, cx: &mut Context<Self>) {
-        self.connection_call(move |backend| actions::forget_server(backend, &id), cx);
+        self.switch(
+            cx,
+            move |backend| actions::forget_server(backend, &id),
+            Self::switched,
+        );
     }
 
     fn choose_this_mac(&mut self, cx: &mut Context<Self>) {
@@ -1619,12 +1656,13 @@ impl SettingsWindow {
         self.state.choosing_another = false;
         let unread = self.state.connection_unread();
         let held = crate::held_before_switch(cx);
-        self.change(
+        self.switch(
             cx,
             move |backend| held.run_then(backend, actions::use_this_mac),
             move |view, connection, cx| {
-                view.connection_changed(connection, cx);
-                if unread {
+                let is_done = connection.is_some();
+                view.switched(connection, cx);
+                if unread && is_done {
                     shared::publish(Change::Libraries, cx);
                 }
             },
@@ -1643,7 +1681,7 @@ impl SettingsWindow {
     pub fn open_pairing(&mut self, level: Level, cx: &mut Context<Self>) {
         self.menu = None;
         self.state.begin_pairing(level);
-        self.change(
+        self.call(
             cx,
             move |backend| actions::new_pairing_code(backend, level),
             |view, code, cx| {
