@@ -1,5 +1,3 @@
-//! The user changes one highlight again while the library still stores the change before.
-
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
@@ -12,6 +10,7 @@ use ryn_api::{
 };
 use ryn_client::Client;
 use ryn_view::book::actions::{begin_delete_shown, begin_highlight_edit, undo_delete};
+use ryn_view::book::picked_colours::PickedColours;
 use ryn_view::book::state::{BookTarget, NoteEdit, UndoDelete};
 use ryn_view::open_stores::OpenStores;
 
@@ -19,7 +18,6 @@ use crate::quit_with_an_open_book::{Kind, LibraryOf, Reading};
 
 const WAIT: Duration = Duration::from_secs(30);
 
-/// The first colour waits for the go.
 struct Slow<'a> {
     client: &'a Client,
     runs: Sender<()>,
@@ -82,12 +80,13 @@ fn a_slow_colour_and_then(of: LibraryOf, deletes: bool) {
     let port = reading.other_goes_away();
 
     let stores = OpenStores::default();
+    let picked = PickedColours::default();
     let colour = |colour| {
         let edit = NoteEdit {
             id: made.id.clone(),
             change: HighlightChange::color(colour),
         };
-        begin_highlight_edit(&stores, target.clone(), edit)
+        begin_highlight_edit(&stores, &picked, target.clone(), edit)
     };
     let older = colour(Pink);
     let newer: Box<dyn FnOnce(&Slow) + Send> = if deletes {

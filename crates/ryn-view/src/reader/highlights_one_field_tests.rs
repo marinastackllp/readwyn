@@ -77,7 +77,7 @@ fn a_new_colour_keeps_the_note_that_another_mac_wrote() {
         "Read this again: it explains the whole ending.",
         HighlightColor::Yellow,
     );
-    let ColorPicked::Store(edit) = reader.marks.pick_color(HighlightColor::Pink) else {
+    let ColorPicked::Store(edit) = reader.marks.pick_color(HighlightColor::Pink, None) else {
         panic!("the colour of the highlight changes");
     };
     let target = reader.highlight_target().expect("a book of a library");

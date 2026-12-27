@@ -33,11 +33,22 @@ fn the_colour_button_says_the_colour_of_its_highlight() {
 #[test]
 fn a_new_colour_changes_only_the_colour_and_the_same_colour_changes_nothing() {
     let yellow = highlight(HighlightColor::Yellow);
-    assert_eq!(colour_edit(&yellow, HighlightColor::Yellow), None);
-    let edit = colour_edit(&yellow, HighlightColor::Pink).expect("an edit");
+    assert_eq!(colour_edit(&yellow, None, HighlightColor::Yellow), None);
+    let edit = colour_edit(&yellow, None, HighlightColor::Pink).expect("an edit");
     assert_eq!(edit.id, "tea");
     assert_eq!(edit.change, HighlightChange::color(HighlightColor::Pink));
     assert_eq!(edit.change.note, None, "the note stays as it is stored");
+}
+
+#[test]
+fn the_shown_colour_is_a_change_after_a_pick_of_another_colour() {
+    let yellow = highlight(HighlightColor::Yellow);
+    let back = |last| colour_edit(&yellow, Some(last), HighlightColor::Yellow);
+    assert_eq!(
+        back(HighlightColor::Pink),
+        Some(NoteEdit::color("tea".into(), HighlightColor::Yellow))
+    );
+    assert_eq!(back(HighlightColor::Yellow), None);
 }
 
 #[test]

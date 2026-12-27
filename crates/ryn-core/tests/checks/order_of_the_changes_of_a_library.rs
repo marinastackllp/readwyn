@@ -16,6 +16,7 @@ use ryn_view::book::BookChange;
 use ryn_view::book::actions::{
     begin_delete_shown, begin_highlight_edit, begin_undo_delete, remove_book, send_field_change,
 };
+use ryn_view::book::picked_colours::PickedColours;
 use ryn_view::book::state::{BookTarget, NoteEdit, UndoDelete};
 use ryn_view::covers::ApplyCoversRequest;
 use ryn_view::covers::actions::begin_replace_covers;
@@ -140,6 +141,7 @@ impl Setup {
         let id = self.highlights[of].id.clone();
         run(begin_highlight_edit(
             stores,
+            &PickedColours::default(),
             self.target(),
             NoteEdit { id, change },
         ))
