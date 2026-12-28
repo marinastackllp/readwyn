@@ -141,6 +141,7 @@ impl Columns {
             },
             exclusive_shelf: shelves.custom_exclusive,
             review_cut: false,
+            read_count: 0,
             updated_at: None,
         };
         Some(ExportBook {

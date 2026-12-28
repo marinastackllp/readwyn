@@ -191,6 +191,7 @@ pub(crate) fn set_up_screen(
         | "sync-mtp-no-storage" => view.go(Screen::Sync, cx),
         "service-review"
         | "service-review-from"
+        | "service-review-edition"
         | "service-review-none"
         | "service-review-none-left-out"
         | "service-review-none-left-out-long"

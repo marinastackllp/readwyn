@@ -582,6 +582,9 @@ sync-service-review-to = { -brand-name } → { $service }
 sync-service-review-from = { $service } → { -brand-name }
 sync-service-review-not-on-service = Not on { $service } yet
 sync-service-review-removed-on-service = Removed from { $service }
+# The line of a book whose Goodreads ID names one edition while the account has another edition of
+# the same work (SyncServiceReviewEdition.dc.html). The change below it is "Update · Edition".
+sync-service-review-other-edition = Another edition is on { $service }
 # $date is a short date: "20 Nov".
 sync-service-review-changed-on = changed on { $service } on { $date }
 sync-service-review-ticked-changes = { $on } of { $all ->
@@ -607,6 +610,9 @@ sync-service-review-review-date = { $service } dates a new or changed review wit
 # The warning under a changed review of which the library has only the start: the service gives
 # only the first 300 characters. “Import from Goodreads” is import-goodreads-title.
 sync-service-review-long-review = { $service } has more of this review than { -brand-name }. If you send this change, the rest of the review on { $service } will be lost. “Import from Goodreads” brings the full text.
+# The warning under "Update · Edition" of a book that the user reads or read: the old edition on the
+# service keeps what the switch cannot move.
+sync-service-review-leaves-reads = { $service } keeps earlier reads and progress updates with the old edition. Only the last read moves to the new one.
 sync-service-review-fetching = Reading your { $service } shelves…
 sync-service-review-fetching-note = { $service } takes one request a second, so a large library takes some time.
 sync-service-review-nothing = Nothing to sync
@@ -619,12 +625,17 @@ sync-service-review-no-match = { $count ->
 } could not be matched on { $service }.
 sync-service-review-done = Done
 # The fields of a change in the review: "Update · Rating".
+sync-service-field-edition = Edition
 sync-service-field-status = Status
 sync-service-field-shelf = Shelf
 sync-service-field-rating = Rating
 sync-service-field-review = Review
 sync-service-field-spoilers = Spoilers
 sync-service-field-date-read = Date read
+# The old and the new edition of "Update · Edition" if both have the same title. $id is the number
+# of the edition on the service, for an edition without an ISBN.
+sync-service-edition-isbn = { $title } · ISBN { $isbn }
+sync-service-edition-id = { $title } · ID { $id }
 sync-service-spoilers-yes = Contains spoilers
 sync-service-spoilers-no = No spoilers
 # After a sync with a reading service: the ticked books that changed after the review.

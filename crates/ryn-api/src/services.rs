@@ -100,9 +100,20 @@ pub enum ServiceLeftReason {
     Failed(String),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceEdition {
+    pub id: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isbn: Option<String>,
+}
+
 /// `read_at` is a date: midnight UTC.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ServiceBookState {
+    /// Only in a [`ServiceChange`] that switches the edition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<ServiceEdition>,
     pub status: Option<crate::ReadingStatus>,
     /// Sorted and without duplicates.
     pub shelves: Vec<String>,
@@ -116,6 +127,7 @@ pub struct ServiceBookState {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ServiceField {
+    Edition,
     Status,
     Shelf(String),
     Rating,
@@ -127,6 +139,9 @@ pub enum ServiceField {
 impl ServiceBookState {
     pub fn fields_that_differ(&self, other: &ServiceBookState) -> Vec<ServiceField> {
         let mut out = Vec::new();
+        if !self.same(other, &ServiceField::Edition) {
+            out.push(ServiceField::Edition);
+        }
         if self.status != other.status {
             out.push(ServiceField::Status);
         }
@@ -155,7 +170,9 @@ impl ServiceBookState {
     }
 
     pub fn same(&self, other: &ServiceBookState, field: &ServiceField) -> bool {
+        let edition = |state: &ServiceBookState| state.edition.as_ref().map(|e| e.id.clone());
         match field {
+            ServiceField::Edition => edition(self) == edition(other),
             ServiceField::Status => self.status == other.status,
             ServiceField::Shelf(name) => self.has_shelf(name) == other.has_shelf(name),
             ServiceField::Rating => self.rating == other.rating,
@@ -195,6 +212,7 @@ impl ServiceBookState {
 
     pub fn take(&mut self, field: &ServiceField, from: &ServiceBookState) {
         match field {
+            ServiceField::Edition => self.edition = from.edition.clone(),
             ServiceField::Status => self.status = from.status,
             ServiceField::Shelf(name) => {
                 self.shelves.retain(|s| !same_shelf(s, name));
@@ -348,6 +366,8 @@ pub struct ServiceChange {
     /// The service has a longer review than the library, and `to_service` replaces it.
     #[serde(default)]
     pub cuts_review: bool,
+    #[serde(default)]
+    pub leaves_reads: bool,
 }
 
 impl ServiceChange {

@@ -688,3 +688,41 @@ fn live_9_white_space_of_a_review_and_the_shelf_counts() {
     let back = the_book(&service, &credentials, &id).expect("on a shelf");
     print_book(&back);
 }
+
+#[test]
+#[ignore = "on request, a live service: sends requests to Goodreads and moves one book of the account to another edition and back"]
+fn live_10_switch_of_the_edition_and_back() {
+    let service = service(&http());
+    let credentials = credentials();
+    let isbn = new_book_isbn();
+    let to = service
+        .find_remote_id(&credentials, &isbn)
+        .expect("isbn_to_id")
+        .expect("Goodreads knows the ISBN");
+    let work = service
+        .work_ids(&credentials, std::slice::from_ref(&to))
+        .expect("work_ids")
+        .remove(&to)
+        .expect("the edition has a work");
+    let entry = service
+        .fetch_library(&credentials)
+        .expect("fetch_library")
+        .into_iter()
+        .find(|b| b.work_id.as_ref() == Some(&work) && b.remote_id != to)
+        .expect("put another edition of the ISBN on a shelf first");
+    print_book(&entry);
+    println!("{:?}", service.edition(&credentials, &to).expect("edition"));
+    service
+        .switch_edition(&credentials, &entry, &to)
+        .expect("switch");
+    let moved = the_book(&service, &credentials, &to).expect("the new edition is on a shelf");
+    print_book(&moved);
+    let old = the_book(&service, &credentials, &entry.remote_id);
+    let back = service.switch_edition(&credentials, &moved, &entry.remote_id);
+    assert!(old.is_none(), "the old edition left the shelves");
+    assert_eq!(moved.review_id, entry.review_id);
+    assert_eq!(moved.state, entry.state);
+    back.expect("switch back");
+    let back = the_book(&service, &credentials, &entry.remote_id).expect("on a shelf");
+    assert_eq!(back.state, entry.state);
+}

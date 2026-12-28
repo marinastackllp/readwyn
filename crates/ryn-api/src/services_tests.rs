@@ -33,6 +33,7 @@ fn each_shelf_is_a_field_of_its_own() {
 #[test]
 fn the_fields_come_in_the_order_of_the_review() {
     let after = ServiceBookState {
+        edition: None,
         status: Some(ReadingStatus::Read),
         shelves: vec!["owned".into()],
         rating: Some(6),
@@ -120,6 +121,7 @@ fn linked_gives_the_fields_of_the_link_or_the_field_alone() {
         unpicked: Vec::new(),
         removed: false,
         cuts_review: false,
+        leaves_reads: false,
     };
     assert_eq!(
         change.linked(ServiceDirection::ToService, &ServiceField::DateRead),

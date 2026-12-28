@@ -339,6 +339,7 @@ fn the_base_and_the_last_progress_sent_of_a_service_read_back() {
         ryn_store::ServiceBase::new(
             "4242",
             ryn_api::ServiceBookState {
+                edition: None,
                 status: Some(ryn_api::ReadingStatus::CurrentlyReading),
                 shelves: vec!["owned".into(), "to-lend".into()],
                 rating: Some(8),
