@@ -14,6 +14,7 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::comic::ComicEvent;
 use ryn_ui::reader::ReaderEvent;
+use ryn_view::reader::source::Source;
 
 type View = Entity<LibraryWindow>;
 type Prepare = fn(&mut Fake);
@@ -128,8 +129,9 @@ fn a_reader_that_closes_while_the_added_book_opens_gives_its_place_to_the_librar
     assert_eq!(*positions.lock().unwrap(), [place]);
 }
 
+/// The process of a closed window goes on, and so does its add. A quit does not wait for the add.
 #[test]
-fn the_end_of_the_app_during_the_add_gives_the_place_to_the_library() {
+fn an_add_that_outlives_its_window_stores_the_place_and_a_quit_does_not_run_the_add() {
     for is_comic in [false, true] {
         for closes in [false, true] {
             for quit in [false, true] {
@@ -145,8 +147,9 @@ fn the_end_of_the_app_during_the_add_gives_the_place_to_the_library() {
                 assert!(files.lock().unwrap().is_empty(), "the add did not run yet");
                 end(quit, view, vcx);
                 let what = format!("comic: {is_comic}, closes: {closes}, quit: {quit}");
-                assert_eq!(files.lock().unwrap().len(), 1, "{what}");
-                assert_eq!(*positions.lock().unwrap(), [place], "{what}");
+                let (adds, places) = if quit { (0, vec![]) } else { (1, vec![place]) };
+                assert_eq!(files.lock().unwrap().len(), adds, "{what}");
+                assert_eq!(*positions.lock().unwrap(), places, "{what}");
             }
         }
     }
@@ -251,7 +254,8 @@ fn a_file_that_opens_again_during_its_add_shows_and_keeps_its_place() {
     for is_comic in [false, true] {
         for closes_again in [false, true] {
             let mut cx = TestAppContext::single();
-            let fake = file_outside(is_comic);
+            let mut fake = file_outside(is_comic);
+            fake.keeps_places = true;
             let (adds, positions) = (fake.on_add_books.clone(), fake.positions.clone());
             let (view, vcx) = read_on(&mut cx, fake);
             let place = shown_place(&view, vcx);
@@ -268,8 +272,44 @@ fn a_file_that_opens_again_during_its_add_shows_and_keeps_its_place() {
                 assert_eq!(shown_place(&view, vcx), place, "comic: {is_comic}");
             }
             let what = format!("comic: {is_comic}, closes again: {closes_again}");
-            assert_eq!(*positions.lock().unwrap(), [place], "{what}");
+            let stored = positions.lock().unwrap();
+            assert_eq!(stored.last(), Some(&place), "{what}");
+            assert!(stored.iter().all(|one| *one == place), "{what}: {stored:?}");
         }
+    }
+}
+
+#[test]
+fn a_file_that_opens_again_during_the_store_of_its_place_stays_at_its_newer_page() {
+    for is_comic in [false, true] {
+        let mut cx = TestAppContext::single();
+        let mut fake = file_outside(is_comic);
+        fake.keeps_places = true;
+        let (stores, positions) = (fake.on_store_place.clone(), fake.positions.clone());
+        let (view, vcx) = read_on(&mut cx, fake);
+        let first = shown_place(&view, vcx);
+        let steps: Vec<Act> = vec![
+            Box::new(|v, cx| open_path(v, FRANKENSTEIN, cx)),
+            Box::new(|_, cx| cx.notify()),
+            Box::new(turn_page),
+        ];
+        act_in_steps_during(&stores, &view, vcx, steps);
+        view.update(vcx, add_to_home);
+        view.update(vcx, back);
+        vcx.run_until_parked();
+        let last = shown_place(&view, vcx);
+        assert!(last.offset > first.offset, "{last:?} is after {first:?}");
+        view.read_with(vcx, |v, cx| match (&v.reader, &v.comic) {
+            (Some(reader), _) => assert!(reader.read(cx).model.shows_book(&home(), BookId(1))),
+            (_, comic) => {
+                let comic = comic.as_ref().expect("the comic is open");
+                assert!(comic.read(cx).state.source == Source::Library(home()));
+            }
+        });
+        update(&view, vcx, |v, _, cx| back(v, cx));
+        let stored = positions.lock().unwrap();
+        assert_eq!(stored.first(), Some(&first), "comic: {is_comic}");
+        assert_eq!(stored.last(), Some(&last), "comic: {is_comic}");
     }
 }
 

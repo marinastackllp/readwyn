@@ -338,7 +338,8 @@ impl ComicState {
     fn leave_add(&self) -> Option<PlaceInAddedBook> {
         let file = self.file.as_ref().filter(|file| file.adding)?;
         let mut comic = self.comic.clone();
-        comic.position = comic.position_to_save(self.page, self.saved.as_ref());
+        let has_moved = self.page > 0 || self.saved.is_some() || file.place.left().is_some();
+        comic.position = has_moved.then(|| comic.position_of(self.page));
         file.place.leave(FileContent::Comic(comic))
     }
 
@@ -469,7 +470,14 @@ impl ComicState {
             return false;
         }
         self.source = Source::Library(library);
-        self.spent_file = self.file.take().map(|file| file.id);
+        if let Some(file) = self.file.take() {
+            self.spent_file = Some(file.id);
+            self.order = file.place.attached();
+            // The library can have the place where an earlier reader left the file: the first page
+            // replaces it too.
+            let is_back = self.page == 0 && file.place.left().is_some() && !private;
+            self.unstored = is_back.then(|| comic.position_of(self.page));
+        }
         self.private = private;
         self.saved = comic.position.clone();
         self.comic = comic;

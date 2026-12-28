@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use ryn_api::{
     AddReport, BookId, BookLink, ComicBook, FileContent, FileId, FileOpening, LibraryId, OpenFile,
-    ReaderBook, ReaderSettings,
+    ReaderBook, ReaderSettings, ReadingPosition,
 };
 
 use self::place::PlaceOfAdd;
@@ -56,7 +56,7 @@ pub struct RunningAdd {
 impl RunningAdd {
     fn file_to_show_again(&self) -> OpenFile {
         let mut file = self.file.clone();
-        if let Some(left) = self.place.show() {
+        if let Some(left) = self.place.left() {
             file.content = left;
         }
         file
@@ -180,6 +180,7 @@ pub struct AttachRequest {
     pub library: LibraryId,
     pub book: BookId,
     pub comic: bool,
+    pub place: PlaceOfAdd,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -193,6 +194,15 @@ pub struct AttachAnswer {
 pub enum Attached {
     Book(ReaderBook),
     Comic(ComicBook),
+}
+
+impl Attached {
+    fn position_mut(&mut self) -> &mut Option<ReadingPosition> {
+        match self {
+            Attached::Book(book) => &mut book.position,
+            Attached::Comic(comic) => &mut comic.position,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

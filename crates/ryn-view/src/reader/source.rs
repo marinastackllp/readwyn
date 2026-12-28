@@ -342,7 +342,10 @@ impl ReaderModel {
             return false;
         }
         self.doc.source = Source::Library(library);
-        self.doc.spent_file = self.doc.file.take().map(|file| file.id);
+        if let Some(file) = self.doc.file.take() {
+            self.doc.spent_file = Some(file.id);
+            self.place.order = file.place.attached();
+        }
         self.doc.private = private;
         self.place.saved = book.position.clone();
         self.doc.book.book = book.book;

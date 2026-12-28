@@ -7,6 +7,7 @@ use super::{
     AttachAnswer, AttachRequest, Attached, FileAdded, OpenFileAnswer, OpenFileRequest, file_added,
 };
 use crate::book::BookTarget;
+use crate::open_stores::OpenStores;
 use crate::reader::source::AddTarget;
 
 pub fn add_targets(
@@ -68,32 +69,37 @@ pub struct AddedFile {
     pub place: ApiResult<()>,
 }
 
-/// The end of the app waits only for this work: it also stores the place.
 pub fn add_reader_file(
     backend: &dyn Backend,
     library: &LibraryId,
     copy: PathBuf,
+    stores: &OpenStores,
     place: &PlaceOfAdd,
 ) -> ApiResult<Result<AddedFile, String>> {
     let added = backend.add_books(library, &[copy]);
-    Ok(with_place(backend, library, added, place))
+    Ok(with_place(backend, library, added, stores, place))
 }
 
+/// The end of the app waits for the store of the place, but not for the add.
 pub(crate) fn with_place(
     backend: &dyn Backend,
     library: &LibraryId,
     added: ApiResult<AddReport>,
+    stores: &OpenStores,
     place: &PlaceOfAdd,
 ) -> Result<AddedFile, String> {
     let report = added.map_err(|e| e.message)?;
     let left = match file_added(&report) {
-        FileAdded::Attach(book) => place.added(BookTarget {
-            library: library.clone(),
-            book,
-        }),
+        FileAdded::Attach(book) => {
+            let target = BookTarget {
+                library: library.clone(),
+                book,
+            };
+            place.added(target, report.added.contains(&book))
+        }
         FileAdded::Failed(_) | FileAdded::Review => None,
     };
-    let place = left.map_or(Ok(()), |left| left.store(backend));
+    let place = left.map_or(Ok(()), |left| left.begin(stores).store(backend));
     Ok(AddedFile { report, place })
 }
 
@@ -102,25 +108,27 @@ pub fn attach_reader(
     request: &AttachRequest,
 ) -> ApiResult<Result<AttachAnswer, String>> {
     // An unknown progress counts as progress: the page of the file must not replace it.
-    let has_progress = backend
-        .book(&request.library, request.book)
-        .ok()
-        .is_none_or(|detail| has_progress(&detail));
+    let detail = backend.book(&request.library, request.book);
+    let has_progress = detail.map_or(true, |detail| has_progress(&detail));
     let opened = if request.comic {
-        backend
-            .open_comic(&request.library, request.book)
-            .map(Attached::Comic)
+        let comic = backend.open_comic(&request.library, request.book);
+        comic.map(Attached::Comic)
     } else {
-        backend
-            .open_reader(&request.library, request.book)
-            .map(Attached::Book)
+        let book = backend.open_reader(&request.library, request.book);
+        book.map(Attached::Book)
     };
-    Ok(opened
-        .map(|opened| AttachAnswer {
+    let answer = opened.map(|mut opened| {
+        let position = opened.position_mut();
+        let is_own = request.place.has_stored(position.as_ref());
+        if is_own {
+            *position = None;
+        }
+        AttachAnswer {
             opened,
-            has_progress,
-        })
-        .map_err(|e| e.message))
+            has_progress: has_progress && !is_own,
+        }
+    });
+    Ok(answer.map_err(|e| e.message))
 }
 
 pub fn close_copy(backend: &dyn Backend, file: FileId) -> ApiResult<()> {

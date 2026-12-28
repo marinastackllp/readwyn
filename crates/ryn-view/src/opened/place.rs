@@ -1,22 +1,43 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_api::{ApiResult, Backend, ComicBook, FileContent, ReaderBook, ReadingPosition};
+use ryn_api::reading_place::percent_at;
+use ryn_api::{
+    ApiResult, Backend, BookDetail, ComicBook, ErrorKind, FileContent, ReaderBook, ReadingPosition,
+    comic_percent,
+};
 
 use crate::book::BookTarget;
-use crate::reader::place::{PositionRequest, save_position};
+use crate::open_stores::{OpenStore, OpenStores};
+use crate::reader::place::{PositionRequest, change_of_place, save_position};
+use crate::store_order::StoreOrder;
 
 /// The place in a file whose add runs. The reader closes before or after the library has the book:
 /// the later of [`Self::leave`] and [`Self::added`] gives the place to store.
 #[derive(Debug, Clone, Default)]
-pub struct PlaceOfAdd(Arc<Mutex<Add>>);
+pub struct PlaceOfAdd(Arc<Shared>);
+
+#[derive(Debug, Default)]
+struct Shared {
+    add: Mutex<Add>,
+    /// The lock of `add` never waits for the backend: the main thread takes it.
+    order: StoreOrder,
+}
 
 #[derive(Debug, Default)]
 struct Add {
     stores_place: bool,
-    is_shown: bool,
+    book: Option<AddedBook>,
     left: Option<FileContent>,
-    book: Option<BookTarget>,
+    given: Option<ReadingPosition>,
+    stored: Vec<FileContent>,
+}
+
+#[derive(Debug, Clone)]
+struct AddedBook {
+    target: BookTarget,
+    /// The library did not have the book before the add.
+    is_new: bool,
 }
 
 impl PartialEq for PlaceOfAdd {
@@ -29,55 +50,166 @@ impl Eq for PlaceOfAdd {}
 
 impl PlaceOfAdd {
     pub fn begin(&self, stores_place: bool) {
-        *self.0.lock() = Add {
+        *self.0.add.lock() = Add {
             stores_place,
-            is_shown: true,
             ..Add::default()
         };
     }
 
-    pub fn show(&self) -> Option<FileContent> {
-        let mut add = self.0.lock();
-        add.is_shown = true;
-        add.left.clone()
+    pub fn left(&self) -> Option<FileContent> {
+        self.0.add.lock().left.clone()
     }
 
     /// `file` has the place that the reader leaves. Without one, an earlier place stays.
     pub fn leave(&self, file: FileContent) -> Option<PlaceInAddedBook> {
-        let mut add = self.0.lock();
-        add.is_shown = false;
         if position_in(&file).is_some() {
-            add.left = Some(file);
+            self.0.add.lock().left = Some(file);
         }
-        add.take_place()
+        self.give()
     }
 
-    pub fn added(&self, book: BookTarget) -> Option<PlaceInAddedBook> {
-        let mut add = self.0.lock();
-        add.book = Some(book);
-        add.take_place()
+    pub fn added(&self, target: BookTarget, is_new: bool) -> Option<PlaceInAddedBook> {
+        self.0.add.lock().book = Some(AddedBook { target, is_new });
+        self.give()
+    }
+
+    /// At a quit, a reader leaves its file two times: the same place goes only one time.
+    fn give(&self) -> Option<PlaceInAddedBook> {
+        let mut add = self.0.add.lock();
+        let position = position_in(add.left.as_ref()?)?.clone();
+        let BookTarget { library, book } = add.book.as_ref()?.target.clone();
+        if !add.stores_place || add.given.as_ref() == Some(&position) {
+            return None;
+        }
+        add.given = Some(position.clone());
+        Some(PlaceInAddedBook {
+            place: PositionRequest {
+                library,
+                book,
+                position,
+            },
+            of: self.clone(),
+        })
+    }
+
+    /// The reader stores its place itself from now on. Its stores take the order of this place, so
+    /// that a store that still runs here does not end after a newer one.
+    pub fn attached(&self) -> StoreOrder {
+        self.0.add.lock().stores_place = false;
+        self.0.order.clone()
+    }
+
+    /// The stores that wait for one that runs all take the newest place.
+    fn store(&self, backend: &dyn Backend) -> ApiResult<()> {
+        self.0.order.hold(|| {
+            let (book, left, stored) = {
+                let add = self.0.add.lock();
+                let (Some(book), Some(left), true) = (&add.book, &add.left, add.stores_place)
+                else {
+                    return Ok(());
+                };
+                (book.clone(), left.clone(), add.stored.last().cloned())
+            };
+            if stored.as_ref().and_then(position_in) == position_in(&left) {
+                return Ok(());
+            }
+            let result = store_place(backend, &book, &left, stored.as_ref());
+            let mut add = self.0.add.lock();
+            match result {
+                Ok(true) => add.stored.push(left),
+                Ok(false) => {}
+                Err(_) => add.given = None,
+            }
+            result.map(drop)
+        })
+    }
+
+    /// True for a place that the library gave and that comes from this add: the file can be past it.
+    pub(super) fn has_stored(&self, position: Option<&ReadingPosition>) -> bool {
+        self.0.order.hold(|| {
+            let add = self.0.add.lock();
+            add.stored
+                .iter()
+                .any(|stored| is_place_of(stored, position))
+        })
     }
 }
 
-impl Add {
-    /// One time for an add: at a quit, a reader leaves its file two times.
-    fn take_place(&mut self) -> Option<PlaceInAddedBook> {
-        if !self.stores_place || self.is_shown {
-            return None;
-        }
-        let (Some(BookTarget { library, book }), Some(file)) = (&self.book, &self.left) else {
-            return None;
-        };
-        let place = PlaceInAddedBook {
-            place: PositionRequest {
-                library: library.clone(),
-                book: *book,
-                position: position_in(file)?.clone(),
+/// False if the library has a place of its own, or if the book has another text.
+fn store_place(
+    backend: &dyn Backend,
+    book: &AddedBook,
+    left: &FileContent,
+    stored: Option<&FileContent>,
+) -> ApiResult<bool> {
+    let Some(position) = position_in(left) else {
+        return Ok(false);
+    };
+    let takes = match takes_place(backend, &book.target, left, stored) {
+        // The offline queue still takes the place.
+        Err(error) if book.is_new && error.kind == ErrorKind::Network => true,
+        takes => takes?,
+    };
+    if takes {
+        let BookTarget { library, book } = book.target.clone();
+        save_position(
+            backend,
+            &PositionRequest {
+                library,
+                book,
+                position: position.clone(),
             },
-            file: file.clone(),
-        };
-        self.stores_place = false;
-        Some(place)
+        )?;
+    }
+    Ok(takes)
+}
+
+fn takes_place(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    left: &FileContent,
+    stored: Option<&FileContent>,
+) -> ApiResult<bool> {
+    let BookTarget { library, book } = target;
+    let detail = backend.book(library, *book)?;
+    let is_own = |position: Option<&ReadingPosition>| {
+        stored.is_some_and(|stored| is_place_of(stored, position))
+    };
+    Ok(match left {
+        FileContent::Comic(file) if detail.is_comic() => {
+            let comic = backend.comic_book(library, *book)?;
+            is_own(comic.position.as_ref())
+                || !has_progress(&detail) && comic_takes_place_of(&comic, file)
+        }
+        FileContent::Book(file) if !detail.is_comic() => {
+            let book = backend.reader_book(library, *book)?;
+            is_own(book.position.as_ref())
+                || !has_progress(&detail) && book_takes_place_of(&book, file)
+        }
+        _ => false,
+    })
+}
+
+/// A book that is read to its end opens without a place.
+fn is_place_of(stored: &FileContent, position: Option<&ReadingPosition>) -> bool {
+    match position {
+        Some(position) => position_in(stored) == Some(position),
+        None => is_at_end(stored),
+    }
+}
+
+fn is_at_end(file: &FileContent) -> bool {
+    match file {
+        FileContent::Book(book) => book.position.as_ref().is_some_and(|position| {
+            let chapter = book.chapters.iter().position(|c| *c == position.chapter);
+            chapter.is_some_and(|chapter| {
+                percent_at(&book.chapter_lengths, chapter as u32, position.offset) >= 100
+            })
+        }),
+        FileContent::Comic(comic) => {
+            let page = comic.page_of(comic.position.as_ref());
+            comic_percent(page, comic.pages.len()).is_some_and(|percent| percent >= 100.0)
+        }
     }
 }
 
@@ -88,36 +220,24 @@ fn position_in(file: &FileContent) -> Option<&ReadingPosition> {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaceInAddedBook {
     pub(crate) place: PositionRequest,
-    file: FileContent,
+    of: PlaceOfAdd,
 }
 
 impl PlaceInAddedBook {
-    /// The library can have had the book before the add: its own place stays.
+    pub fn begin(self, stores: &OpenStores) -> OpenStore<ApiResult<()>> {
+        let place = change_of_place(&self.place.library, self.place.book);
+        stores.begin_change(place, move |backend| self.store(backend))
+    }
+
     pub fn store(&self, backend: &dyn Backend) -> ApiResult<()> {
-        let PositionRequest { library, book, .. } = &self.place;
-        let detail = backend.book(library, *book)?;
-        let is_free = match &self.file {
-            _ if has_progress(&detail) => false,
-            FileContent::Comic(file) if detail.is_comic() => {
-                comic_takes_place_of(&backend.comic_book(library, *book)?, file)
-            }
-            FileContent::Book(file) if !detail.is_comic() => {
-                book_takes_place_of(&backend.reader_book(library, *book)?, file)
-            }
-            _ => false,
-        };
-        if is_free {
-            save_position(backend, &self.place)
-        } else {
-            Ok(())
-        }
+        self.of.store(backend)
     }
 }
 
-pub(super) fn has_progress(detail: &ryn_api::BookDetail) -> bool {
+pub(super) fn has_progress(detail: &BookDetail) -> bool {
     detail.row.percent_read.is_some_and(|p| p > 0.0)
 }
 

@@ -7,6 +7,7 @@ use ryn_api::{
     Timestamp,
 };
 use ryn_view::health::AddReviewStep;
+use ryn_view::open_stores::OpenStores;
 use ryn_view::opened::place::PlaceOfAdd;
 use ryn_view::opened::{FileAdded, OpenFileStart};
 use ryn_view::state::ViewState;
@@ -123,6 +124,7 @@ fn a_switch_of_the_library_keeps_the_review_that_waits_and_the_review_that_shows
         &backend,
         &classics(),
         PathBuf::from(EMMA),
+        &OpenStores::default(),
         &PlaceOfAdd::default(),
     )
     .expect("the call works")
@@ -189,6 +191,7 @@ fn the_review_of_add_books_does_not_go_into_the_library_of_the_readers_file() {
         &backend,
         &classics(),
         PathBuf::from(EMMA),
+        &OpenStores::default(),
         &PlaceOfAdd::default(),
     )
     .expect("the call works")
@@ -246,6 +249,7 @@ fn press_add(state: &mut ViewState, backend: &TwoLibraries) {
                 backend,
                 &library,
                 &choices,
+                &OpenStores::default(),
                 &PlaceOfAdd::default(),
             )
             .expect("the call works")

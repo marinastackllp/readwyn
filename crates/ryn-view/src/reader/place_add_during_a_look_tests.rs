@@ -151,7 +151,7 @@ fn a_reader_that_ends_during_an_add_gives_the_place_that_shows_or_that_a_look_ke
                     frame(&mut model, geometry_of(view));
                 }
                 assert_eq!(end(&mut model), None, "no library has the file");
-                let stored = add.added(added_book()).map(|added| added.place);
+                let stored = add.added(added_book(), true).map(|added| added.place);
                 let stored = stored.expect("the place");
                 assert_eq!((stored.library, stored.book), (home(), BookId(44)));
                 let what = format!("{view:?}, looks: {looks}");
@@ -166,7 +166,7 @@ fn the_end_of_the_app_after_the_add_stores_the_place_of_a_file_that_still_shows(
     for view in VIEWS {
         let (mut model, add) = adding(view, true);
         model.go_to(0, 60);
-        assert_eq!(add.added(added_book()), None, "the reader is open");
+        assert_eq!(add.added(added_book(), true), None, "the reader is open");
         assert_eq!(at_quit(&mut model), at("c0.xhtml", 60), "{view:?}");
         assert_eq!(at_quit(&mut model), None, "{view:?}: one time");
     }
@@ -178,6 +178,6 @@ fn a_reader_that_ends_during_an_add_for_private_reading_gives_no_place() {
         let (mut model, add) = adding(ReadingView::Pages, false);
         model.go_to(0, 60);
         assert_eq!(end(&mut model), None);
-        assert_eq!(add.added(added_book()), None);
+        assert_eq!(add.added(added_book(), true), None);
     }
 }

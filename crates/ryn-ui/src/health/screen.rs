@@ -532,16 +532,23 @@ impl LibraryWindow {
             return;
         };
         let (file, target) = (file.id, library.clone());
-        let store = open_stores(cx).begin_change(Touched::default(), move |backend| {
-            ryn_view::health::actions::apply_file_review(backend, &target, &choices, &place)
-        });
-        self.store(None, cx, store, move |view, added, cx| match added {
-            Ok(AddedFile { report, place }) => {
-                view.reader_review_done(file, library, Some(&report), cx);
-                view.say_place_not_stored(place, cx);
-            }
-            Err(message) => view.add_failed(file, &message, cx),
-        });
+        let stores = open_stores(cx);
+        self.call(
+            None,
+            cx,
+            move |backend| {
+                ryn_view::health::actions::apply_file_review(
+                    backend, &target, &choices, &stores, &place,
+                )
+            },
+            move |view, added, cx| match added {
+                Ok(AddedFile { report, place }) => {
+                    view.reader_review_done(file, library, Some(&report), cx);
+                    view.say_place_not_stored(place, cx);
+                }
+                Err(message) => view.add_failed(file, &message, cx),
+            },
+        );
     }
 
     pub fn apply_add_review(&mut self, cx: &mut Context<Self>) {

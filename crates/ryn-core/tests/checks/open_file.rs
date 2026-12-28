@@ -10,8 +10,10 @@ use ryn_api::{
 };
 use ryn_fixtures::locked_pdf::{self, Cipher, Lock};
 use ryn_fixtures::{BookSpec, MobiCompression, books};
-use ryn_view::opened::actions::add_reader_file;
+use ryn_view::open_stores::OpenStores;
+use ryn_view::opened::actions::{add_reader_file, attach_reader};
 use ryn_view::opened::place::PlaceOfAdd;
+use ryn_view::opened::{AttachRequest, Attached};
 use support::{Env, record_count};
 
 fn spec(title: &str) -> BookSpec {
@@ -624,7 +626,13 @@ fn an_add_stores_the_place_of_a_reader_that_closed_before_its_end() {
             of_add.begin(true);
             let left = of_add.leave(left_at(file.content.clone(), place));
             assert_eq!(left, None, "the library does not have the file yet");
-            let added = add_reader_file(&env.core, library, file.copy.clone(), &of_add);
+            let added = add_reader_file(
+                &env.core,
+                library,
+                file.copy.clone(),
+                &OpenStores::default(),
+                &of_add,
+            );
             let added = added.unwrap().unwrap();
             assert_eq!(added.place, Ok(()));
             let duplicates = added.report.duplicates.iter().map(|(_, book)| *book);
@@ -644,5 +652,70 @@ fn an_add_stores_the_place_of_a_reader_that_closed_before_its_end() {
         };
         assert_eq!(add(&home, &earlier), Some(book), "the same file again");
         assert_eq!(stored_place(&env, &home, book), Some(place), "{name}");
+    }
+}
+
+#[test]
+fn the_last_place_of_a_file_that_opens_again_after_its_add_replaces_only_its_own_place() {
+    let comic = books::cbz("Panels", "Ann Author", 6);
+    for (name, bytes) in [
+        ("frankenstein.epub", epub_bytes("Frankenstein")),
+        ("panels.cbz", comic),
+    ] {
+        let env = Env::new();
+        let home = env.core.create_library("Home").unwrap().id;
+        let file = outside(env.core.open_file(&env.file(name, &bytes), None).unwrap());
+        // The places from the first to the last one. A book at its last place is read.
+        let places: Vec<ReadingPosition> = match &file.content {
+            FileContent::Book(book) => (0..=4)
+                .map(|part| ReadingPosition {
+                    chapter: book.chapters.last().unwrap().clone(),
+                    offset: book.chapter_lengths.last().unwrap() * part / 4,
+                })
+                .collect(),
+            FileContent::Comic(comic) => [1, 2, 3, 4, 5].map(|at| comic.position_of(at)).into(),
+        };
+        let of_add = PlaceOfAdd::default();
+        of_add.begin(true);
+        of_add.leave(left_at(file.content.clone(), &places[1]));
+        let stores = OpenStores::default();
+        let added = add_reader_file(&env.core, &home, file.copy.clone(), &stores, &of_add);
+        let added = added.unwrap().unwrap();
+        assert_eq!(added.place, Ok(()));
+        let book = added.report.added[0];
+        let request = AttachRequest {
+            library: home.clone(),
+            book,
+            comic: matches!(file.content, FileContent::Comic(_)),
+            place: of_add.clone(),
+        };
+        let is_in_place = || {
+            let answer = attach_reader(&env.core, &request).unwrap().unwrap();
+            env.core.close_reader(&home, book).unwrap();
+            let position = match answer.opened {
+                Attached::Book(book) => book.position,
+                Attached::Comic(comic) => comic.position,
+            };
+            !answer.has_progress && position.is_none()
+        };
+        for at in [1, 3, 4, 2] {
+            if let Some(left) = of_add.leave(left_at(file.content.clone(), &places[at])) {
+                assert_eq!(left.store(&env.core), Ok(()));
+            }
+            let is_read = env.core.book(&home, book).unwrap().row.read_to_end();
+            assert_eq!(is_read, at == 4, "{name}, {at}");
+            let place = (!is_read).then(|| places[at].clone());
+            assert_eq!(stored_place(&env, &home, book), place, "{name}, {at}");
+            assert!(is_in_place(), "{name}, {at}");
+        }
+
+        env.core
+            .set_reading_position(&home, book, &places[0])
+            .unwrap();
+        assert!(!is_in_place(), "{name}: another reader moved the place");
+        let left = of_add.leave(left_at(file.content.clone(), &places[1]));
+        assert_eq!(left.expect("a place").store(&env.core), Ok(()));
+        let place = stored_place(&env, &home, book);
+        assert_eq!(place.as_ref(), Some(&places[0]), "{name}");
     }
 }

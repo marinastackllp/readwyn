@@ -42,11 +42,11 @@ fn offset(place: Option<PlaceInAddedBook>) -> Option<u32> {
 fn the_later_of_the_close_and_the_add_gives_the_place_one_time() {
     let place = started(true);
     assert_eq!(offset(place.leave(file(Some(30)))), None);
-    assert_eq!(offset(place.added(target())), Some(30));
+    assert_eq!(offset(place.added(target(), true)), Some(30));
     assert_eq!(offset(place.leave(file(Some(30)))), None);
 
     let place = started(true);
-    assert_eq!(offset(place.added(target())), None, "the file shows");
+    assert_eq!(offset(place.added(target(), true)), None, "the file shows");
     assert_eq!(offset(place.leave(file(Some(30)))), Some(30));
     assert_eq!(offset(place.leave(file(Some(30)))), None);
 }
@@ -55,27 +55,27 @@ fn the_later_of_the_close_and_the_add_gives_the_place_one_time() {
 fn an_add_for_private_reading_gives_no_place() {
     let place = started(false);
     assert_eq!(offset(place.leave(file(Some(30)))), None);
-    assert_eq!(offset(place.added(target())), None);
+    assert_eq!(offset(place.added(target(), true)), None);
 }
 
 #[test]
 fn a_file_that_shows_again_gives_its_last_place() {
-    for (last, stored) in [(Some(50), 50), (None, 30)] {
+    for last in [Some(50), None] {
         let place = started(true);
         place.leave(file(Some(30)));
-        assert_eq!(place.show(), Some(file(Some(30))));
-        assert_eq!(offset(place.added(target())), None, "the file shows");
-        assert_eq!(offset(place.leave(file(last))), Some(stored));
+        assert_eq!(place.left(), Some(file(Some(30))));
+        assert_eq!(offset(place.added(target(), true)), Some(30));
+        assert_eq!(offset(place.leave(file(last))), last);
     }
 }
 
 #[test]
 fn a_new_add_forgets_the_book_and_the_place_of_the_add_before() {
     let place = started(true);
-    place.added(target());
+    place.added(target(), true);
     place.begin(true);
     assert_eq!(offset(place.leave(file(Some(30)))), None);
     place.begin(true);
     assert_eq!(offset(place.leave(file(None))), None);
-    assert_eq!(offset(place.added(target())), None);
+    assert_eq!(offset(place.added(target(), true)), None);
 }

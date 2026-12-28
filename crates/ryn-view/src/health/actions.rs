@@ -121,10 +121,11 @@ pub fn apply_file_review(
     backend: &dyn Backend,
     library: &LibraryId,
     choices: &[AddChoice],
+    stores: &OpenStores,
     place: &PlaceOfAdd,
 ) -> ApiResult<Result<AddedFile, String>> {
     let added = backend.add_reviewed(library, choices);
-    Ok(with_place(backend, library, added, place))
+    Ok(with_place(backend, library, added, stores, place))
 }
 
 pub fn start_health_fetch(

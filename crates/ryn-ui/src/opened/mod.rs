@@ -267,19 +267,26 @@ impl LibraryWindow {
         };
         let target = library.clone();
         let held = self.held_before_add(&library, cx);
-        let store = open_stores(cx).begin_change(Touched::default(), move |backend| {
-            held.run_then(backend, |backend| {
-                ryn_view::opened::actions::add_reader_file(backend, &target, file.copy, &place)
-            })
-        });
-        let file = file.id;
-        self.store(None, cx, store, move |view, added, cx| match added {
-            Ok(AddedFile { report, place }) => {
-                view.reader_file_added(file, library, report, cx);
-                view.say_place_not_stored(place, cx);
-            }
-            Err(message) => view.add_failed(file, &message, cx),
-        });
+        let stores = open_stores(cx);
+        let (file, copy) = (file.id, file.copy);
+        self.call(
+            None,
+            cx,
+            move |backend| {
+                held.run_then(backend, |backend| {
+                    ryn_view::opened::actions::add_reader_file(
+                        backend, &target, copy, &stores, &place,
+                    )
+                })
+            },
+            move |view, added, cx| match added {
+                Ok(AddedFile { report, place }) => {
+                    view.reader_file_added(file, library, report, cx);
+                    view.say_place_not_stored(place, cx);
+                }
+                Err(message) => view.add_failed(file, &message, cx),
+            },
+        );
     }
 
     pub(crate) fn add_failed(&mut self, file: FileId, reason: &str, cx: &mut Context<Self>) {
@@ -336,10 +343,12 @@ impl LibraryWindow {
             self.added_without_reader(file, &library, cx);
             return;
         }
+        let add = self.state.book.opens.running_add(file);
         let request = AttachRequest {
             library: library.clone(),
             book,
             comic: self.comic.is_some(),
+            place: add.map(|add| add.place.clone()).unwrap_or_default(),
         };
         self.call(
             None,

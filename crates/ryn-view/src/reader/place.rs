@@ -91,7 +91,7 @@ pub struct PositionRequest {
     pub position: ReadingPosition,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloseRequest {
     pub source: Source,
     pub book: BookId,
@@ -143,7 +143,7 @@ impl LastPlace {
     }
 }
 
-fn change_of_place(library: &LibraryId, book: BookId) -> Touched {
+pub(crate) fn change_of_place(library: &LibraryId, book: BookId) -> Touched {
     Touched::fields(
         library,
         [book],
