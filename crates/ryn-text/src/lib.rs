@@ -35,7 +35,9 @@ pub const SYSTEM: &str = if cfg!(target_os = "macos") {
 pub struct Texts {
     language: String,
     bundles: Vec<FluentBundle<FluentResource>>,
-    plain: HashMap<String, String>,
+    /// The text of a message without arguments, made at its first use. `None`: the message has no
+    /// such text.
+    plain: HashMap<String, OnceLock<Option<String>>>,
     errors: Vec<String>,
 }
 
@@ -43,6 +45,7 @@ impl Texts {
     pub fn from_sources(sources: &[(&str, &[(&str, &str)])], chain: &[&str]) -> Texts {
         let mut bundles = Vec::new();
         let mut errors = Vec::new();
+        let mut plain = HashMap::new();
         for language in chain {
             let Some((_, files)) = sources.iter().find(|(name, _)| name == language) else {
                 continue;
@@ -60,6 +63,11 @@ impl Texts {
                         resource
                     }
                 };
+                for id in message_ids(&resource) {
+                    if !plain.contains_key(id) {
+                        plain.insert(id.to_owned(), OnceLock::new());
+                    }
+                }
                 if let Err(found) = bundle.add_resource(resource) {
                     for error in found {
                         errors.push(format!("{language}/{file}: {error:?}"));
@@ -68,31 +76,16 @@ impl Texts {
             }
             bundles.push(bundle);
         }
-        let mut texts = Texts {
+        Texts {
             language: chain
                 .first()
                 .copied()
                 .unwrap_or(DEFAULT_LANGUAGE)
                 .to_owned(),
             bundles,
-            plain: HashMap::new(),
+            plain,
             errors,
-        };
-        let ids: Vec<String> = sources
-            .iter()
-            .filter(|(name, _)| chain.contains(name))
-            .flat_map(|(_, files)| files.iter())
-            .flat_map(|(_, source)| message_ids(source))
-            .collect();
-        for id in ids {
-            if texts.plain.contains_key(&id) {
-                continue;
-            }
-            if let Some(text) = texts.format(&id, &[]) {
-                texts.plain.insert(id, text);
-            }
         }
-        texts
     }
 
     pub fn language(&self) -> &str {
@@ -100,7 +93,9 @@ impl Texts {
     }
 
     pub fn message<'a>(&'a self, id: &'a str) -> &'a str {
-        self.plain.get(id).map_or(id, String::as_str)
+        let text = self.plain.get(id);
+        let text = text.map(|text| text.get_or_init(|| self.format(id, &[])));
+        text.and_then(Option::as_deref).unwrap_or(id)
     }
 
     pub fn message_with(&self, id: &str, args: &[(&str, Arg<'_>)]) -> String {
@@ -131,17 +126,11 @@ impl Texts {
     }
 }
 
-fn message_ids(source: &str) -> Vec<String> {
-    let resource = match FluentResource::try_new(source.to_owned()) {
-        Ok(resource) | Err((resource, _)) => resource,
-    };
-    resource
-        .entries()
-        .filter_map(|entry| match entry {
-            fluent_syntax::ast::Entry::Message(message) => Some(message.id.name.to_owned()),
-            _ => None,
-        })
-        .collect()
+fn message_ids(resource: &FluentResource) -> impl Iterator<Item = &str> {
+    resource.entries().filter_map(|entry| match entry {
+        fluent_syntax::ast::Entry::Message(message) => Some(message.id.name),
+        _ => None,
+    })
 }
 
 pub fn chars_before_font(script: Script) -> std::collections::BTreeSet<char> {

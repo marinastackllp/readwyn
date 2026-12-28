@@ -57,7 +57,7 @@ const SCANNED: [&str; 46] = [
 
 const DECLARING: [&str; 1] = ["tools/language-declarations/src"];
 
-const LIST: &str = include_str!("text_in_code.txt");
+const LIST: &str = include_str!("../text_in_code.txt");
 
 const DEVELOPER_TEXT: [&str; 34] = [
     "panic!",
