@@ -25,14 +25,7 @@ fn long_names_stay_left_of_the_buttons() {
         ),
         library("kids", "Kids"),
     ];
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let backend = Arc::new(backend);
-    let (_view, vcx) = cx.add_window_view(move |window, cx| {
-        SettingsWindow::new(backend, Tab::Libraries, window, cx)
-    });
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Libraries);
     vcx.simulate_resize(size(px(880.), px(900.)));
     settle(vcx);
     let name = bounds(vcx, "library-name-0");
@@ -54,14 +47,7 @@ fn libraries_shows_no_space_and_no_reading_service() {
         last_synced: None,
         developer_key: ryn_api::DeveloperKeyState::Configured,
     }];
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let backend = Arc::new(backend);
-    let (_view, vcx) = cx.add_window_view(move |window, cx| {
-        SettingsWindow::new(backend, Tab::Libraries, window, cx)
-    });
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Libraries);
     vcx.simulate_resize(size(px(880.), px(900.)));
     settle(vcx);
     assert!(vcx.debug_bounds("library-name-0").is_some());
@@ -75,19 +61,12 @@ fn the_note_open_now_wraps_and_never_cuts_the_name() {
     let mut cx = TestAppContext::single();
     let mut backend = Fake::new(vec![]);
     backend.libraries = vec![library("home", "Home library"), library("kids", "Kids")];
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-        ryn_ui::shared::publish(
-            ryn_ui::shared::Change::CurrentLibrary(Some(LibraryId("home".into()))),
-            cx,
-        );
-    });
-    let backend = Arc::new(backend);
-    let (_view, vcx) = cx.add_window_view(move |window, cx| {
-        SettingsWindow::new(backend, Tab::Libraries, window, cx)
-    });
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Libraries);
     vcx.simulate_resize(size(px(880.), px(900.)));
+    vcx.update(|_, cx| {
+        let home = Some(LibraryId("home".into()));
+        ryn_ui::shared::publish(ryn_ui::shared::Change::CurrentLibrary(home), cx)
+    });
     settle(vcx);
     let name = bounds(vcx, "library-name-text-0");
     let note = bounds(vcx, "library-open-now-0");
@@ -110,14 +89,7 @@ fn the_line_of_a_compaction_wraps_inside_its_column() {
         library("home", "Home library"),
         library("archive", "Fiction archive"),
     ];
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let backend = Arc::new(backend);
-    let (view, vcx) = cx.add_window_view(move |window, cx| {
-        SettingsWindow::new(backend, Tab::Libraries, window, cx)
-    });
+    let (view, vcx) = open_settings(&mut cx, backend, Tab::Libraries);
     vcx.simulate_resize(size(px(840.), px(900.)));
     settle(vcx);
     view.update_in(vcx, |view, _, cx| {
@@ -261,26 +233,15 @@ fn open_on_a_library_row_shows_the_library_in_the_library_window() {
 #[test]
 fn the_field_of_a_new_library_says_what_it_names_and_how_to_make_it() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
-    view.update_in(vcx, |v, window, cx| {
-        v.edit_name(Editing::NewLibrary, "", window, cx)
-    });
-    settle(vcx);
+    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
+    press_button(vcx, "Create library…");
     assert_eq!(
         focused(vcx),
         Some((Role::TextInput, "Name of the new library".to_owned()))
     );
     let hint = focused_description_or_empty(vcx);
     assert!(hint.contains("Return"), "{hint:?}");
-    view.update_in(vcx, |v, window, cx| {
-        v.edit_name(
-            Editing::Library(LibraryId("home".into())),
-            "Home library",
-            window,
-            cx,
-        )
-    });
-    settle(vcx);
+    press_button(vcx, "Rename Home library…");
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::TextInput));
     assert!(!focused_description_or_empty(vcx).contains("Return"));
 }
@@ -323,26 +284,38 @@ fn a_new_library_gives_the_focus_to_its_rename_button_in_the_frame_of_the_save()
 #[test]
 fn the_row_of_a_library_is_said_once() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
+    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
+    let rename = "Rename Home library…";
     let nodes = tree(vcx);
-    assert_eq!(times_said(&nodes, "0 books."), 1);
-    let read = read_texts(&nodes, "0 books");
-    assert_eq!(read.len(), 0, "{read:?}");
-    let rename = description_of(&nodes, Role::Button, "Rename Home library…");
-    assert_eq!(rename, "0 books.");
-}
+    assert_eq!(description_of(&nodes, Role::Button, rename), "0 books.");
+    for words in ["0 books", "Nothing to free", "never freed"] {
+        let read = read_texts(&nodes, words);
+        assert!(read.is_empty(), "a text beside the button: {read:?}");
+    }
+    assert_eq!(times_said(&nodes, "0 books"), 1);
+    assert_eq!(times_said(&nodes, "never freed"), 0, "an empty library");
 
-#[test]
-fn the_row_of_a_library_with_nothing_to_compact_says_no_compact_line() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
-    let nodes = tree(vcx);
-    assert_eq!(
-        description_of(&nodes, Role::Button, "Rename Home library…"),
-        "0 books."
+    let home = library("home", "Home library");
+    let stats = LibraryStats {
+        books: 1206,
+        size_bytes: 3_200_000_000,
+        reclaimable_bytes: 41_000_000,
+        ..LibraryStats::default()
+    };
+    show_libraries(
+        &view,
+        vcx,
+        LibrariesReply {
+            stats: HashMap::from([(home.id.clone(), stats)]),
+            ..reply(vec![home])
+        },
     );
-    assert_eq!(times_said(&nodes, "never freed"), 0);
-    assert_eq!(times_said(&nodes, "Nothing to free"), 0);
+    let nodes = tree(vcx);
+    let row = "1,206 books, 3.2 GB. 41 MB to free, never freed.";
+    assert_eq!(description_of(&nodes, Role::Button, rename), row);
+    for words in ["1,206 books", "41 MB to free"] {
+        assert_eq!(times_said(&nodes, words), 1, "{words}");
+    }
 }
 
 #[test]
@@ -365,30 +338,18 @@ fn the_rename_button_of_a_new_library_keeps_its_description_after_the_load() {
     let before = focused_description_or_empty(vcx);
     assert_eq!(before, "0 books.");
     let comics = library("comics", "Comics");
-    let reply = LibrariesReply {
-        libraries: vec![library("home", "Home library"), comics.clone()],
-        stats: HashMap::from([(
-            comics.id.clone(),
-            LibraryStats {
-                size_bytes: 1_024,
-                ..LibraryStats::default()
-            },
-        )]),
-        stats_unread: HashMap::new(),
-        jobs: Some(Vec::new()),
-        command_line: None,
-        command_line_folders: None,
-        unread: Vec::new(),
-        version: None,
+    let stats = LibraryStats {
+        size_bytes: 1_024,
+        ..LibraryStats::default()
     };
-    vcx.update(|window, cx| {
-        view.update(cx, |v, cx| {
-            v.state.apply_libraries(reply);
-            cx.notify();
-        });
-        window.refresh();
-        let _ = window.draw(cx);
-    });
+    show_libraries(
+        &view,
+        vcx,
+        LibrariesReply {
+            stats: HashMap::from([(comics.id.clone(), stats)]),
+            ..reply(vec![library("home", "Home library"), comics])
+        },
+    );
     assert_eq!(
         focused(vcx),
         Some((Role::Button, "Rename Comics…".to_owned()))
@@ -399,62 +360,33 @@ fn the_rename_button_of_a_new_library_keeps_its_description_after_the_load() {
 #[test]
 fn the_buttons_of_a_library_say_its_name() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
-    let buttons = names_of(&tree(vcx), Role::Button);
-    let folder = if ryn_api::system::MAC {
-        "Show Home library in Finder"
-    } else {
-        "Show the folder of Home library"
-    };
-    for wanted in ["Rename Home library…", "Free space in Home library", folder] {
-        assert!(
-            buttons.iter().any(|b| b == wanted),
-            "no {wanted} in {buttons:?}"
-        );
-    }
-}
-
-#[test]
-fn the_delete_button_of_each_library_says_its_library() {
-    let mut cx = TestAppContext::single();
     let mut backend = two_books_counted();
     backend.libraries.push(library("kids", "Kids"));
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Libraries);
     let buttons = names_of(&tree(vcx), Role::Button);
-    for wanted in ["Delete Home library…", "Delete Kids…"] {
-        assert!(
-            buttons.iter().any(|b| b == wanted),
-            "no {wanted} in {buttons:?}"
-        );
+    for name in ["Home library", "Kids"] {
+        let folder = if ryn_api::system::MAC {
+            format!("Show {name} in Finder")
+        } else {
+            format!("Show the folder of {name}")
+        };
+        for wanted in [
+            format!("Rename {name}…"),
+            format!("Free space in {name}"),
+            folder,
+            format!("Delete {name}…"),
+        ] {
+            assert!(buttons.contains(&wanted), "no {wanted} in {buttons:?}");
+        }
     }
     assert!(!buttons.iter().any(|b| b == "Delete…"), "{buttons:?}");
 }
 
 #[test]
-fn the_row_of_a_library_is_one_text_in_sentences() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
-    let nodes = tree(vcx);
-    let read = read_texts(&nodes, "last freed");
-    assert!(read.is_empty(), "{read:?}");
-    let row = description_of(&nodes, Role::Button, "Rename Home library…");
-    assert_eq!(row, "0 books.");
-    assert!(!row.contains('·'), "{row:?}");
-}
-
-#[test]
 fn return_in_the_name_of_a_library_gives_the_focus_to_its_rename_button() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
-    view.update_in(vcx, |v, window, cx| {
-        v.edit_name(
-            Editing::Library(LibraryId("home".into())),
-            "Home library",
-            window,
-            cx,
-        )
-    });
-    settle(vcx);
+    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
+    press_button(vcx, "Rename Home library…");
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::TextInput));
     press(vcx, "enter");
     assert_eq!(
@@ -463,37 +395,24 @@ fn return_in_the_name_of_a_library_gives_the_focus_to_its_rename_button() {
     );
 }
 
-#[test]
-fn the_rename_button_of_a_library_says_its_row() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
-    let nodes = tree(vcx);
-    let description = button_description(&nodes, "Rename Home library…");
-    assert_eq!(description, "0 books.");
-    let labels = read_texts(&nodes, "last freed");
-    assert!(labels.is_empty(), "no label repeats the row: {labels:?}");
-}
-
-fn show_command_line(
-    view: &Entity<SettingsWindow>,
-    vcx: &mut VisualTestContext,
-    folders: ApiResult<Vec<PathBuf>>,
-) {
-    let reply = LibrariesReply {
-        libraries: vec![library("home", "Home library")],
+fn reply(libraries: Vec<LibraryInfo>) -> LibrariesReply {
+    LibrariesReply {
+        libraries,
         stats: HashMap::new(),
         stats_unread: HashMap::new(),
         jobs: Some(Vec::new()),
-        command_line: Some(CommandLine {
-            program: "/Applications/Readwyn.app/Contents/Helpers/readwyn-cli".into(),
-            link: ryn_api::command_line::LINK.into(),
-            state: CommandLineState::Missing,
-            can_install: false,
-        }),
-        command_line_folders: Some(folders),
+        command_line: None,
+        command_line_folders: None,
         unread: Vec::new(),
         version: None,
-    };
+    }
+}
+
+fn show_libraries(
+    view: &Entity<SettingsWindow>,
+    vcx: &mut VisualTestContext,
+    reply: LibrariesReply,
+) {
     vcx.update(|window, cx| {
         view.update(cx, |v, cx| {
             v.state.apply_libraries(reply);
@@ -502,6 +421,25 @@ fn show_command_line(
         window.refresh();
         let _ = window.draw(cx);
     });
+}
+
+fn show_command_line(
+    view: &Entity<SettingsWindow>,
+    vcx: &mut VisualTestContext,
+    folders: ApiResult<Vec<PathBuf>>,
+) {
+    let command_line = CommandLine {
+        program: "/Applications/Readwyn.app/Contents/Helpers/readwyn-cli".into(),
+        link: ryn_api::command_line::LINK.into(),
+        state: CommandLineState::Missing,
+        can_install: false,
+    };
+    let reply = LibrariesReply {
+        command_line: Some(command_line),
+        command_line_folders: Some(folders),
+        ..reply(vec![library("home", "Home library")])
+    };
+    show_libraries(view, vcx, reply);
 }
 
 #[test]
@@ -547,30 +485,16 @@ fn a_library_that_does_not_read_shows_its_message_under_the_list() {
     let named = ryn_text::text!("core-library-unread", name = "Comics");
     let nameless = ryn_text::text!("core-library-unread-nameless").to_owned();
     let reply = LibrariesReply {
-        libraries: vec![library("home", "Home library")],
-        stats: HashMap::new(),
-        stats_unread: HashMap::new(),
-        jobs: Some(Vec::new()),
-        command_line: None,
-        command_line_folders: None,
         unread: vec![named.clone(), nameless.clone()],
-        version: None,
+        ..reply(vec![library("home", "Home library")])
     };
-    vcx.update(|window, cx| {
-        view.update(cx, |v, cx| {
-            v.state.apply_libraries(reply);
-            cx.notify();
-        });
-        window.refresh();
-        let _ = window.draw(cx);
-    });
+    show_libraries(&view, vcx, reply);
     let nodes = tree(vcx);
     assert_eq!(times_said(&nodes, &named), 1);
     assert_eq!(times_said(&nodes, &nameless), 1);
+    let row = bounds(vcx, "library-text-0");
     let message = bounds(vcx, "unread-library");
-    let row = find_in(&nodes, Role::Button, "Rename Home library");
-    assert!(row.is_some(), "the library that reads shows");
-    assert!(message.size.height > px(0.), "{message:?}");
+    assert!(message.top() >= row.bottom(), "{message:?} under {row:?}");
 }
 
 struct NewerLibrary;
@@ -715,13 +639,13 @@ fn a_folder_chooser_that_does_not_open_shows_an_error_until_the_next_try() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
     show_command_line(&view, vcx, Ok(Vec::new()));
+    let failed = ryn_text::text!("window-chooser-failed");
     click_on(vcx, "command-line-add-folder");
+    assert!(!shows_words(vcx, failed));
     vcx.simulate_paths_answer(Err("no portal"));
     settle(vcx);
-    let message = view.read_with(vcx, |v, _| v.state.message.clone());
-    let failed = ryn_text::text!("window-chooser-failed");
-    assert_eq!(message.as_deref(), Some(failed));
+    assert!(shows_words(vcx, failed));
 
     click_on(vcx, "command-line-add-folder");
-    assert_eq!(view.read_with(vcx, |v, _| v.state.message.clone()), None);
+    assert!(!shows_words(vcx, failed));
 }

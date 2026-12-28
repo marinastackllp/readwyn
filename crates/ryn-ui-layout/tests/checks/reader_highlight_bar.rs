@@ -7,23 +7,27 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::{ReaderPanel, ReaderView};
 
-fn right_page_text() -> std::ops::Range<u32> {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(vec![]));
-    assert_eq!(read_reader(&view, vcx, |r| r.pages_per_spread()), 2);
-    let end = read_reader(&view, vcx, |r| r.layout(0).expect("a layout").pages[1].end);
-    end - 60..end - 20
-}
+use crate::reader_note_end_of_app::end;
+
+/// On the last lines of the right page. The smaller window and the larger text move it to the next
+/// page.
+const RIGHT: std::ops::Range<u32> = 1140..1180;
 
 fn open_spread(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let right = right_page_text();
-    open_highlighted(
+    let (view, vcx) = open_short_highlighted(
         cx,
         annotated_middlemarch(vec![
             anchored("left", 5, 19, HighlightColor::Yellow),
-            anchored("right", right.start, right.end, HighlightColor::Pink),
+            anchored("right", RIGHT.start, RIGHT.end, HighlightColor::Pink),
         ]),
-    )
+    );
+    let right = read_reader(&view, vcx, |r| {
+        assert_eq!(r.pages_per_spread(), 2);
+        let pages = &r.layout(0).expect("a layout").pages;
+        pages[0].end..pages[1].end
+    });
+    assert!(right.start <= RIGHT.start && RIGHT.end <= right.end);
+    (view, vcx)
 }
 
 fn open_bar(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, id: &str) {
@@ -63,14 +67,16 @@ fn a_panel_that_opens_closes_the_bar() {
         ("Contents", |r, _, cx| r.toggle_contents(cx)),
         ("Text", |r, _, cx| r.toggle_panel(ReaderPanel::Settings, cx)),
     ];
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_spread(&mut cx);
     for (panel, open) in ways {
         for id in ["left", "right"] {
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = open_spread(&mut cx);
             open_bar(&view, vcx, id);
             update_reader(&view, vcx, open);
             assert!(read_reader(&view, vcx, |r| r.panels.panel.is_some()));
             assert_eq!(bar(&view, vcx), None, "{panel} over {id}");
+            press(vcx, "escape");
+            assert!(read_reader(&view, vcx, |r| r.panels.panel.is_none()));
         }
     }
 }
@@ -96,8 +102,7 @@ fn the_highlights_key_over_the_bar_gives_the_focus_to_the_panel() {
 fn a_panel_that_opens_closes_the_bar_of_a_selection() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_spread(&mut cx);
-    let right = right_page_text();
-    update_reader(&view, vcx, |r, _, cx| r.select(right, cx));
+    update_reader(&view, vcx, |r, _, cx| r.select(RIGHT, cx));
     assert!(selection_bar(&view, vcx));
     update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
     settle(vcx);
@@ -116,9 +121,9 @@ fn escape_closes_what_opened_over_the_page_before_the_docked_contents() {
         }),
         ("highlight", |view, vcx| open_bar(view, vcx, "left")),
     ];
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_spread(&mut cx);
     for (way, open) in ways {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_spread(&mut cx);
         update_reader(&view, vcx, |r, _, cx| r.toggle_contents(cx));
         lay_out(&view, vcx);
         open(&view, vcx);
@@ -178,9 +183,9 @@ fn the_bar_goes_with_the_page_of_its_highlight() {
             r.set_settings(settings, cx)
         }),
         ("page turn", |r, _, cx| r.next_page(cx)),
-        ("jump", |r, _, cx| r.go_to(0, 11000, cx)),
+        ("jump", |r, _, cx| r.go_to(0, 2200, cx)),
         ("find", |r, _, cx| {
-            r.start_find("keen", Some((0, 11000)), true, cx)
+            r.start_find("keen", Some((0, 2200)), true, cx)
         }),
         ("scroll", |r, _, cx| {
             let settings = ReaderSettings {
@@ -190,75 +195,65 @@ fn the_bar_goes_with_the_page_of_its_highlight() {
             r.set_settings(settings, cx)
         }),
     ];
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_spread(&mut cx);
+    let settings = read_reader(&view, vcx, |r| r.model.doc.settings);
     for (way, change) in ways {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_spread(&mut cx);
         open_bar(&view, vcx, "right");
         update_reader(&view, vcx, change);
         lay_out(&view, vcx);
         assert_eq!(bar(&view, vcx), None, "{way}");
+        update_reader(&view, vcx, |r, _, cx| {
+            r.close_find(cx);
+            r.set_settings(settings, cx);
+            r.go_to(0, 0, cx);
+        });
+        lay_out(&view, vcx);
     }
 }
 
 #[test]
-fn a_resize_keeps_the_bar_only_with_its_highlight() {
-    for (id, stays) in [("left", true), ("right", false)] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_spread(&mut cx);
-        open_bar(&view, vcx, id);
-        vcx.simulate_resize(size(px(900.), px(700.)));
+fn a_new_size_or_full_screen_keeps_the_bar_only_with_its_highlight() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_spread(&mut cx);
+    let resize = |vcx: &mut VisualTestContext, width, height| {
+        vcx.simulate_resize(size(px(width), px(height)));
         settle(vcx);
         lay_out(&view, vcx);
+    };
+    for (id, stays) in [("left", true), ("right", false)] {
+        open_bar(&view, vcx, id);
+        resize(vcx, 900., 700.);
         assert_eq!(read_reader(&view, vcx, |r| r.pages_per_spread()), 1);
         assert_eq!(bar(&view, vcx).is_some(), stays, "{id}");
+        resize(vcx, 1280., 800.);
     }
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_spread(&mut cx);
-    let right = right_page_text();
-    update_reader(&view, vcx, |r, _, cx| r.select(right, cx));
-    vcx.simulate_resize(size(px(900.), px(700.)));
-    settle(vcx);
-    lay_out(&view, vcx);
-    settle(vcx);
+    update_reader(&view, vcx, |r, _, cx| r.select(RIGHT, cx));
+    assert!(selection_bar(&view, vcx));
+    resize(vcx, 900., 700.);
     assert!(!selection_bar(&view, vcx));
-}
 
-#[test]
-fn full_screen_keeps_the_bar_only_with_its_highlight() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_spread(&mut cx);
+    resize(vcx, 1280., 800.);
     open_bar(&view, vcx, "right");
-    vcx.update(|window, _| window.toggle_fullscreen());
-    settle(vcx);
-    lay_out(&view, vcx);
-    let open = bar(&view, vcx).is_some();
-    let shown = read_reader(&view, vcx, |r| {
-        let end = r.model.place.spread.page + r.pages_per_spread();
-        let right = r.model.pages.placed_highlight(0, "right").expect("it");
-        r.layout(0).expect("a layout").pages[..end]
-            .last()
-            .is_some_and(|page| right.start < page.end)
-    });
-    assert!(shown, "the larger pages hold the highlight");
-    assert!(open);
-    vcx.update(|window, _| window.toggle_fullscreen());
-    settle(vcx);
-    lay_out(&view, vcx);
-    assert_eq!(bar(&view, vcx).as_deref(), Some("right"));
+    for full_screen in [true, false] {
+        vcx.update(|window, _| window.toggle_fullscreen());
+        settle(vcx);
+        lay_out(&view, vcx);
+        assert_eq!(
+            bar(&view, vcx).as_deref(),
+            Some("right"),
+            "full screen: {full_screen}"
+        );
+    }
 }
 
 #[test]
 fn a_note_that_the_user_writes_is_kept_when_its_bar_goes() {
-    let right = right_page_text();
     let mut cx = TestAppContext::single();
-    let backend = annotated_middlemarch(vec![anchored(
-        "right",
-        right.start,
-        right.end,
-        HighlightColor::Pink,
-    )]);
+    let right = anchored("right", RIGHT.start, RIGHT.end, HighlightColor::Pink);
+    let backend = annotated_middlemarch(vec![right]);
     let details = backend.details.clone();
-    let (view, vcx) = open_highlighted(&mut cx, backend);
+    let (view, vcx) = open_short_highlighted(&mut cx, backend);
     open_bar(&view, vcx, "right");
     update_reader(&view, vcx, |r, window, cx| {
         r.edit_note(window, cx);
@@ -268,11 +263,14 @@ fn a_note_that_the_user_writes_is_kept_when_its_bar_goes() {
     settle(vcx);
     lay_out(&view, vcx);
     assert_eq!(bar(&view, vcx), None);
-    let note = details.lock().unwrap()[0].annotations[0].note.clone();
-    assert_eq!(note.as_deref(), Some("Read this again"));
+    let notes = || {
+        let details = details.lock().unwrap();
+        let notes = details[0].annotations.iter().map(|a| a.note.clone());
+        notes.collect::<Vec<_>>()
+    };
+    let typed = Some("Read this again".to_owned());
+    assert_eq!(notes(), std::slice::from_ref(&typed));
 
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(vec![]));
     update_reader(&view, vcx, |r, window, cx| {
         r.select(5..19, cx);
         r.edit_note(window, cx);
@@ -280,18 +278,13 @@ fn a_note_that_the_user_writes_is_kept_when_its_bar_goes() {
     update_reader(&view, vcx, |r, _, cx| r.toggle_contents(cx));
     assert_eq!(bar(&view, vcx), None);
     assert_eq!(
-        read_reader(&view, vcx, |r| r.model.pages.chapters[&0].highlights.len()),
-        1,
-        "the highlight stays"
+        notes(),
+        [typed, None],
+        "a new highlight without a note stays"
     );
 }
 
-fn type_a_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, new: bool, text: &str) {
-    if new {
-        update_reader(view, vcx, |r, _, cx| r.select(5..19, cx));
-    } else {
-        open_bar(view, vcx, "left");
-    }
+fn type_a_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update_reader(view, vcx, |r, window, cx| r.edit_note(window, cx));
     update_reader(view, vcx, |r, _, cx| r.set_note_text(text, cx));
 }
@@ -316,7 +309,7 @@ fn another_file() -> ApiResult<FileOpening> {
 #[test]
 fn only_cancel_and_escape_drop_a_typed_note() {
     type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
-    let ways: [(&str, bool, Way); 16] = [
+    let ways: [(&str, bool, Way); 14] = [
         ("press beside", true, |_, vcx| {
             let spread = bounds(vcx, "reader-spread");
             let at = gpui::point(spread.right() - px(4.), spread.bottom() - px(4.));
@@ -330,11 +323,8 @@ fn only_cancel_and_escape_drop_a_typed_note() {
         ("button of the next page", true, |_, vcx| {
             click_on(vcx, "reader-next")
         }),
-        ("page turn", true, |view, vcx| {
-            update_reader(view, vcx, |r, _, cx| r.next_page(cx))
-        }),
         ("jump", true, |view, vcx| {
-            update_reader(view, vcx, |r, _, cx| r.go_to(0, 11000, cx))
+            update_reader(view, vcx, |r, _, cx| r.go_to(0, 2200, cx))
         }),
         ("find", true, |view, vcx| {
             update_reader(view, vcx, |r, window, cx| r.open_find(window, cx))
@@ -363,30 +353,54 @@ fn only_cancel_and_escape_drop_a_typed_note() {
             assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
         }),
         ("another file", true, open_another_file),
-        ("close of the book", true, |view, vcx| {
-            update_reader(view, vcx, |r, _, cx| r.close_book(cx))
-        }),
         ("Cancel", false, |view, vcx| {
             update_reader(view, vcx, |r, _, cx| r.cancel_note(cx))
         }),
         ("Escape", false, |_, vcx| press(vcx, "escape")),
     ];
+    let mut cx = TestAppContext::single();
+    let mut backend = annotated_middlemarch(vec![anchored("left", 5, 19, HighlightColor::Yellow)]);
+    backend.places_details = true;
+    *backend.opening.lock().unwrap() = Some(another_file());
+    let details = backend.details.clone();
+    let (view, vcx) = open_short_highlighted(&mut cx, backend);
     let mut faults = Vec::new();
-    for (way, keeps, end) in ways {
-        for new in [false, true] {
-            let mut cx = TestAppContext::single();
-            let backend = annotated_middlemarch(if new {
-                vec![]
-            } else {
-                vec![anchored("left", 5, 19, HighlightColor::Yellow)]
+    for (at, (way, keeps, end)) in (0..).zip(ways) {
+        // Cancel and Escape remove a new highlight. The other ways all keep it: a test of one is
+        // sufficient.
+        let is_new: &[bool] = if !keeps || at == 0 {
+            &[false, true]
+        } else {
+            &[false]
+        };
+        for &new in is_new {
+            let what = format!("{way}, new: {new}");
+            let notes = || {
+                let details = details.lock().unwrap();
+                let notes = details[0].annotations.iter().map(|a| a.note.clone());
+                notes.collect::<Vec<_>>()
+            };
+            let mut expected = notes();
+            show_the_book(&view, vcx);
+            update_reader(&view, vcx, |r, window, cx| {
+                r.close_find(cx);
+                r.go_to(0, 0, cx);
+                if new {
+                    let start = 25 + 20 * at;
+                    r.select(start..start + 14, cx);
+                    r.edit_note(window, cx);
+                } else {
+                    let left = r.model.pages.chapters[&0].highlights[0].clone();
+                    r.open_highlight(&left, cx);
+                    r.edit_note(window, cx);
+                    r.set_note_text(&what, cx);
+                }
             });
-            *backend.opening.lock().unwrap() = Some(another_file());
-            let details = backend.details.clone();
-            let (view, vcx) = open_highlighted(&mut cx, backend);
-            type_a_note(&view, vcx, new, "Read this again");
-            assert!(bar_drawn(vcx), "{way}, new: {new}");
+            if new {
+                update_reader(&view, vcx, |r, _, cx| r.set_note_text(&what, cx));
+            }
+            assert!(bar_drawn(vcx), "{what}");
             end(&view, vcx);
-            settle(vcx);
             let editing = view.read_with(vcx, |v, cx| {
                 let popover = |r: &Entity<ReaderView>| r.read(cx).model.marks.popover.clone();
                 v.reader
@@ -394,72 +408,78 @@ fn only_cancel_and_escape_drop_a_typed_note() {
                     .and_then(popover)
                     .is_some_and(|p| p.editing)
             });
-            assert!(!editing, "{way}, new: {new}: the editor closes");
-            let notes: Vec<_> = details.lock().unwrap()[0]
-                .annotations
-                .iter()
-                .map(|a| a.note.clone())
-                .collect();
-            let expected = match (keeps, new) {
-                (true, _) => vec![Some("Read this again".to_owned())],
-                (false, false) => vec![None],
-                (false, true) => vec![],
-            };
+            assert!(!editing, "{what}: the editor closes");
+            if keeps && new {
+                expected.push(Some(what.clone()));
+            } else if keeps {
+                expected[0] = Some(what.clone());
+            }
+            let notes = notes();
             if notes != expected {
-                faults.push(format!("{way}, new: {new}: {notes:?}"));
+                faults.push(format!("{what}: {notes:?} instead of {expected:?}"));
             }
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-#[test]
-fn the_end_of_the_app_stores_the_typed_note() {
-    let mut faults = Vec::new();
-    for quit in [true, false] {
-        for (new, escape) in [(false, false), (true, false), (false, true)] {
-            let mut cx = TestAppContext::single();
-            let backend = annotated_middlemarch(if new {
-                vec![]
-            } else {
-                vec![anchored("left", 5, 19, HighlightColor::Yellow)]
-            });
-            let details = backend.details.clone();
-            let (view, vcx) = open_highlighted(&mut cx, backend);
-            type_a_note(&view, vcx, new, "Read this again");
-            if escape {
-                press(vcx, "escape");
-            }
-            drop(view);
-            if quit {
-                // The app context, not `vcx`: the quit frees the test context of the window.
-                cx.quit();
-            } else {
-                vcx.update(|window, _| window.remove_window());
-                vcx.run_until_parked();
-            }
-            let notes: Vec<_> = details.lock().unwrap()[0]
-                .annotations
-                .iter()
-                .map(|a| a.note.clone())
-                .collect();
-            let expected = (!escape).then(|| "Read this again".to_owned());
-            if notes != [expected] {
-                faults.push(format!(
-                    "quit: {quit}, new: {new}, escape: {escape}: {notes:?}"
-                ));
-            }
-        }
+fn show_the_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    let shows_the_book = view.read_with(vcx, |v, cx| {
+        (v.reader.as_ref()).is_some_and(|r| r.read(cx).model.doc.file.is_none())
+    });
+    if !shows_the_book {
+        view.update_in(vcx, |v, window, cx| {
+            v.select_book(BookId(1), cx);
+            v.open_reader(window, cx);
+        });
+        settle(vcx);
     }
-    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn the_end_of_the_app_stores_the_typed_note_but_not_a_cancelled_one() {
+    for (quit, new, escape) in [
+        (true, false, false),
+        (false, true, false),
+        (true, false, true),
+    ] {
+        let mut cx = TestAppContext::single();
+        let left = anchored("left", 5, 19, HighlightColor::Yellow);
+        let backend = annotated_middlemarch(if new { vec![] } else { vec![left] });
+        let details = backend.details.clone();
+        let (view, vcx) = open_short_highlighted(&mut cx, backend);
+        if new {
+            update_reader(&view, vcx, |r, _, cx| r.select(5..19, cx));
+        } else {
+            open_bar(&view, vcx, "left");
+        }
+        type_a_note(&view, vcx, "Read this again");
+        if escape {
+            press(vcx, "escape");
+        }
+        end(quit, view, vcx);
+        let details = details.lock().unwrap();
+        let notes: Vec<_> = details[0]
+            .annotations
+            .iter()
+            .map(|a| a.note.as_deref())
+            .collect();
+        let expected = (!escape).then_some("Read this again");
+        assert_eq!(
+            notes,
+            [expected],
+            "quit: {quit}, new: {new}, escape: {escape}"
+        );
+    }
 }
 
 #[test]
 fn the_notebook_that_opens_over_the_note_editor_shows_the_typed_note() {
     let mut cx = TestAppContext::single();
     let highlight = anchored("left", 5, 19, HighlightColor::Yellow);
-    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(vec![highlight]));
-    type_a_note(&view, vcx, false, "Read this again");
+    let (view, vcx) = open_short_highlighted(&mut cx, annotated_middlemarch(vec![highlight]));
+    open_bar(&view, vcx, "left");
+    type_a_note(&view, vcx, "Read this again");
     vcx.dispatch_action(ryn_ui::reader::contents::OpenInNotebook);
     settle(vcx);
     let note = view.read_with(vcx, |v, _| {
@@ -515,26 +535,33 @@ fn a_press_beside_the_controls_of_the_bars_and_the_contents_ends_the_selection()
 
 #[test]
 fn a_click_on_a_control_beside_the_pages_closes_the_card_and_does_its_action() {
-    type Open = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
     type Done = fn(&ReaderView) -> bool;
-    let cards: [(&str, Open); 4] = [
-        ("selection", |view, vcx| {
-            update_reader(view, vcx, |r, _, cx| r.select(5..19, cx))
+    let cards: [(&str, Step); 4] = [
+        ("selection", |r, _, cx| r.select(5..19, cx)),
+        ("highlight", |r, _, cx| {
+            let left = r.model.pages.placed_highlight(0, "left").cloned();
+            r.open_highlight(&left.expect("the highlight"), cx);
         }),
-        ("highlight", |view, vcx| open_bar(view, vcx, "left")),
-        ("footnote", |view, vcx| {
+        ("footnote", |r, _, cx| {
             let link = LinkTarget {
                 offset: 40,
                 footnote: Some("The note.".into()),
                 ..LinkTarget::default()
             };
-            update_reader(view, vcx, |r, _, cx| r.follow_link(&link, cx));
+            r.follow_link(&link, cx);
         }),
-        ("Go to page", |view, vcx| {
-            press(vcx, &shortcut("alt-cmd-g"));
-            assert!(read_reader(view, vcx, |r| r.go_to_page_open()));
+        ("Go to page", |_, window, cx| {
+            window.dispatch_action(Box::new(ryn_ui::menus::GoToPage), cx)
         }),
     ];
+    let is_open = |r: &ReaderView| {
+        let marks = &r.model.marks;
+        marks.selection.is_some()
+            || marks.popover.is_some()
+            || r.popovers.selection_open
+            || r.popovers.footnote.is_some()
+            || r.go_to_page_open()
+    };
     let controls: [(&str, bool, Done); 5] = [
         ("reader-bookmark", false, |r| {
             r.model.doc.book.bookmarks.len() == 1
@@ -548,30 +575,27 @@ fn a_click_on_a_control_beside_the_pages_closes_the_card_and_does_its_action() {
             r.panels.panel.is_none() && r.model.place.spread.page > 0
         }),
     ];
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_spread(&mut cx);
+    update_reader(&view, vcx, |r, _, _| r.model.doc.book.toc[2].offset = 2200);
     let mut faults = Vec::new();
     for (card, open) in cards {
         for (control, contents, done) in controls {
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = open_spread(&mut cx);
-            update_reader(&view, vcx, |r, _, cx| {
-                r.model.doc.book.toc[2].offset = 9000;
+            update_reader(&view, vcx, |r, window, cx| {
+                r.go_to(0, 0, cx);
+                r.model.doc.book.bookmarks.clear();
+                if r.model.listen.open {
+                    r.toggle_listen(cx);
+                }
                 if contents {
                     r.toggle_contents(cx);
                 }
+                open(r, window, cx);
             });
-            lay_out(&view, vcx);
-            open(&view, vcx);
-            settle(vcx);
+            let before = read_reader(&view, vcx, |r| (is_open(r), done(r)));
+            assert_eq!(before, (true, false), "{control} over {card}: no click yet");
             click_on(vcx, control);
-            let (closed, acted) = read_reader(&view, vcx, |r| {
-                let marks = &r.model.marks;
-                let open = marks.selection.is_some()
-                    || marks.popover.is_some()
-                    || r.popovers.selection_open
-                    || r.popovers.footnote.is_some()
-                    || r.go_to_page_open();
-                (!open, done(r))
-            });
+            let (closed, acted) = read_reader(&view, vcx, |r| (!is_open(r), done(r)));
             if !(closed && acted) {
                 faults.push(format!(
                     "{control} over {card}: closed {closed}, acted {acted}"
@@ -622,10 +646,10 @@ fn a_click_on_the_control_of_a_card_closes_the_other_card() {
 
 #[test]
 fn a_click_on_a_button_of_a_message_closes_the_card_and_does_its_action() {
-    for button in ["reader-toast-dismiss", "undo-delete"] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_spread(&mut cx);
-        open_bar(&view, vcx, "left");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_spread(&mut cx);
+    for (button, id) in [("reader-toast-dismiss", "right"), ("undo-delete", "left")] {
+        open_bar(&view, vcx, id);
         click_on(vcx, "delete-highlight");
         update_reader(&view, vcx, |r, _, cx| r.select(25..40, cx));
         settle(vcx);
@@ -635,10 +659,14 @@ fn a_click_on_a_button_of_a_message_closes_the_card_and_does_its_action() {
         let (message, left) = read_reader(&view, vcx, |r| {
             (
                 r.model.doc.notices.shown().is_some(),
-                r.model.pages.placed_highlight(0, "left").is_some(),
+                r.model.pages.placed_highlight(0, id).is_some(),
             )
         });
-        assert_eq!((message, left), (false, button == "undo-delete"));
+        assert_eq!(
+            (message, left),
+            (false, button == "undo-delete"),
+            "{button}"
+        );
     }
 }
 

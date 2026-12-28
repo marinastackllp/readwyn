@@ -1,36 +1,13 @@
 use crate::common::*;
-use gpui::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::state::{NotebookView, Screen};
 
-fn tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "ta",
-        "the texts of this process are Tamil"
-    );
-}
-
-fn drawn(text: &str, size: f32) -> f32 {
-    text.chars().count() as f32 * 0.6 * size
-}
-
-fn inside(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
-    f(inner.left()) + 0.5 >= f(outer.left())
-        && f(inner.right()) <= f(outer.right()) + 0.5
-        && f(inner.top()) + 0.5 >= f(outer.top())
-        && f(inner.bottom()) <= f(outer.bottom()) + 0.5
-}
-
-fn middlemarch_notes() -> Fake {
+fn middlemarch_notes(highlights: u32, notes: u32) -> Fake {
     let mut row = row(1, "Middlemarch", &["George Eliot"]);
-    row.highlights = 14;
-    row.notes = 3;
+    row.highlights = highlights;
+    row.notes = notes;
     let mut detail = detail(row);
     let mut mark = highlight("a", "As it is, the quickest of us walk about well wadded.");
     mark.page = Some(PageNumber::Print("196".into()));
@@ -42,7 +19,7 @@ fn notebook(
     cx: &mut TestAppContext,
     fake: Fake,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    tamil();
+    in_language("ta");
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
     settle(vcx);
@@ -53,7 +30,7 @@ fn notebook(
 fn the_buttons_of_a_note_stay_together_beside_the_hint() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
-    let (view, vcx) = notebook(&mut cx, middlemarch_notes());
+    let (view, vcx) = notebook(&mut cx, middlemarch_notes(14, 3));
     update(&view, vcx, |v, w, cx| v.edit_annotation(0, w, cx));
     settle(vcx);
     let editor = bounds(vcx, "note-editor 0");
@@ -78,16 +55,16 @@ fn the_buttons_of_a_note_stay_together_beside_the_hint() {
 fn the_count_line_of_a_book_shows_whole() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = notebook(&mut cx, middlemarch_notes());
-    let words = ryn_view::notebook::book_line(14, 3);
+    let (_view, vcx) = notebook(&mut cx, middlemarch_notes(1234, 567));
+    let words = ryn_view::notebook::book_line(1234, 567);
     let line = bounds(vcx, "book-item-line");
     let item = bounds(vcx, "notebook-book 1");
     let books = bounds(vcx, "notebook-books");
     assert!(
-        f(line.size.width) >= drawn(&words, 12.) - 0.5,
+        f(line.size.width) >= width_of(&words, 12.) - 0.5,
         "{line:?} holds “{words}”"
     );
-    assert!(inside(item, books), "{item:?} in {books:?}");
+    assert!(is_inside(item, books), "{item:?} in {books:?}");
     assert!(
         f(line.right()) <= f(item.right()) - 8. + 0.5,
         "{line:?} in {item:?}"
@@ -98,11 +75,11 @@ fn the_count_line_of_a_book_shows_whole() {
 fn the_search_field_of_the_notebook_holds_its_placeholder() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = notebook(&mut cx, middlemarch_notes());
+    let (_view, vcx) = notebook(&mut cx, middlemarch_notes(14, 3));
     let words = ryn_text::text!("notebook-search-highlights");
     let field = bounds(vcx, "notebook-search");
     assert!(
-        f(field.size.width) >= drawn(words, 13.5) + 42. - 0.5,
+        f(field.size.width) >= width_of(words, 13.5) + 42. - 0.5,
         "{field:?} holds “{words}”"
     );
     assert!(f(field.right()) <= 1280., "{field:?} in the window");
@@ -112,7 +89,7 @@ fn the_search_field_of_the_notebook_holds_its_placeholder() {
 fn the_line_of_all_words_shows_whole() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
-    let mut fake = middlemarch_notes();
+    let mut fake = middlemarch_notes(14, 3);
     let book = WordBook {
         library: LibraryId("home".into()),
         book: BookId(1),
@@ -144,7 +121,7 @@ fn the_line_of_all_words_shows_whole() {
     let words = ryn_view::notebook::all_words_line(32);
     let books = bounds(vcx, "notebook-books");
     assert!(
-        f(books.size.width) >= drawn(&words, 12.) + 83. - 0.5,
+        f(books.size.width) >= width_of(&words, 12.) + 83. - 0.5,
         "{books:?} holds “{words}”"
     );
 }
@@ -152,21 +129,23 @@ fn the_line_of_all_words_shows_whole() {
 #[test]
 fn the_book_title_of_the_reader_bar_keeps_its_room() {
     ryn_test_rules::own_process!();
-    tamil();
-    for width in [1280., 1100.] {
-        let mut cx = TestAppContext::single();
-        let chapter = chapter(PROSE, 40, vec![]);
-        let mut book = reader_book("Middlemarch", &chapter, 1);
-        book.toc[0].title =
-            "Book II · Chapter 20 · In which Dorothea, newly married, finds Rome a city of visible history"
-                .into();
-        let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-        let (_view, vcx) = open_reader(&mut cx, fake, book, chapter, width, 800.);
+    in_language("ta");
+    let mut cx = TestAppContext::single();
+    let chapter = chapter(PROSE, 40, vec![]);
+    let mut book = reader_book("Middlemarch", &chapter, 1);
+    book.toc[0].title =
+        "Book II · Chapter 20 · In which Dorothea, newly married, finds Rome a city of visible history"
+            .into();
+    let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    let (_view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
+    for width in [1100., 1280.] {
+        vcx.simulate_resize(size(px(width), px(800.)));
+        settle(vcx);
         let title = bounds(vcx, "reader-title");
         let chapter = bounds(vcx, "reader-chapter");
         let contents = bounds(vcx, "reader-contents");
         assert!(
-            f(title.size.width) >= drawn("Middlemarch", 13.5) - 0.5,
+            f(title.size.width) >= width_of("Middlemarch", 13.5) - 0.5,
             "{width} px: the title {title:?} is whole"
         );
         assert!(
@@ -195,7 +174,7 @@ fn comic_reader(
     cx: &mut TestAppContext,
     width: f32,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    tamil();
+    in_language("ta");
     let mut row = row(1, "The Lantern Keeper", &["Mira Okafor"]);
     row.formats = vec![Format::Cbz];
     let mut detail = detail(row);
@@ -230,27 +209,39 @@ fn comic_reader(
 #[test]
 fn the_comic_title_of_the_comic_bar_keeps_its_room() {
     ryn_test_rules::own_process!();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = comic_reader(&mut cx, 900.);
+    let mut with_series = 0;
     for (width, private) in [(900., false), (1280., true), (1280., false)] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = comic_reader(&mut cx, width);
+        vcx.simulate_resize(size(px(width), px(800.)));
         update_comic(&view, vcx, |c, cx| {
-            c.state.private = private;
-            if private {
+            if private != c.state.private {
                 c.toggle_bookmarks(cx);
             }
+            c.state.private = private;
             cx.notify();
         });
+        let back = bounds(vcx, "comic-close");
         let title = bounds(vcx, "comic-title");
         let fit = bounds(vcx, "comic-fit-page");
-        let least = drawn("The Lantern Keeper #1", 13.5).min(160.);
+        let least = width_of("The Lantern Keeper #1", 13.5).min(160.);
         assert!(
             f(title.size.width) >= least - 0.5,
             "{width} px, private {private}: the title {title:?} keeps {least} px"
         );
+        assert!(
+            f(title.right()) <= f(fit.left()),
+            "{width} px: the title {title:?} before {fit:?}"
+        );
         if let Some(series) = vcx.debug_bounds("comic-series") {
+            with_series += 1;
             assert!(
                 f(series.left()) >= f(title.right()) && f(series.right()) <= f(fit.left()),
                 "{width} px: the series title {series:?} between {title:?} and {fit:?}"
+            );
+            assert!(
+                f(series.left()) >= f(back.right()),
+                "{width} px: the series title {series:?} after {back:?}"
             );
             assert!(
                 f(series.size.width) >= 100. - 0.5,
@@ -265,4 +256,5 @@ fn the_comic_title_of_the_comic_bar_keeps_its_room() {
             );
         }
     }
+    assert!(with_series > 0, "the title of the series shows at a width");
 }

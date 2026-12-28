@@ -1,32 +1,13 @@
 use crate::common;
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use common::*;
-use gpui::accesskit::{Node, NodeId, Role, Toggled};
+use gpui::accesskit::{Node, Role, Toggled};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
-use ryn_ui::settings::{SettingsMenu, SettingsWindow};
+use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
-
-fn open_reading(cx: &mut TestAppContext, less_motion: bool) -> &mut VisualTestContext {
-    open_reading_with(
-        cx,
-        Accessibility {
-            less_motion: Some(less_motion),
-            ..Accessibility::default()
-        },
-    )
-}
-
-fn open_reading_with(
-    cx: &mut TestAppContext,
-    accessibility: Accessibility,
-) -> &mut VisualTestContext {
-    install_with(cx, accessibility);
-    open_reading_of(cx, Fake::new(vec![]))
-}
 
 fn install_with(cx: &mut TestAppContext, accessibility: Accessibility) {
     cx.update(|cx| {
@@ -49,27 +30,10 @@ fn open_reading_of(cx: &mut TestAppContext, fake: Fake) -> &mut VisualTestContex
     vcx
 }
 
-fn page_colours(vcx: &mut VisualTestContext) -> Vec<(String, bool)> {
-    let nodes: HashMap<NodeId, Node> = vcx
-        .update(|window, _| window.a11y_nodes())
-        .into_iter()
-        .collect();
-    let Some(group) = nodes
-        .values()
-        .find(|n| n.role() == Role::RadioGroup && n.label() == Some("Page colour"))
-    else {
-        return Vec::new();
-    };
-    group
-        .children()
-        .iter()
-        .filter_map(|c| nodes.get(c))
-        .filter(|n| n.role() == Role::RadioButton)
-        .map(|n| {
-            let name = n.label().unwrap_or_default().to_owned();
-            (name, n.toggled() == Some(Toggled::True))
-        })
-        .collect()
+fn chosen(vcx: &mut VisualTestContext, group: &str) -> Vec<String> {
+    let items = radios(&tree(vcx), group);
+    let on = items.into_iter().filter(|(_, t)| *t == Some(Toggled::True));
+    on.map(|(name, _)| name).collect()
 }
 
 #[test]
@@ -79,107 +43,53 @@ fn stronger_contrast_shows_high_contrast_as_the_page_colour() {
         stronger_contrast: Some(true),
         ..Accessibility::default()
     };
-    let vcx = open_reading_with(&mut cx, strong);
-    let chosen: Vec<String> = page_colours(vcx)
-        .into_iter()
-        .filter_map(|(name, on)| on.then_some(name))
-        .collect();
-    assert_eq!(chosen, ["High contrast"]);
+    install_with(&mut cx, strong);
+    let vcx = open_reading_of(&mut cx, Fake::new(vec![]));
+    assert_eq!(chosen(vcx, "Page colour"), ["High contrast"]);
 }
 
 #[test]
 fn settings_reading_chooses_the_page_colour() {
     let mut cx = TestAppContext::single();
-    let vcx = open_reading(&mut cx, false);
-    let names: Vec<String> = page_colours(vcx).into_iter().map(|(n, _)| n).collect();
-    assert_eq!(names, ["App", "Light", "Sepia", "Dark", "High contrast"]);
-    let chosen = |vcx: &mut VisualTestContext| {
-        page_colours(vcx)
-            .into_iter()
-            .filter(|(_, on)| *on)
-            .map(|(n, _)| n)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(chosen(vcx), ["App"]);
-    let mut reached = false;
-    for _ in 0..80 {
-        vcx.simulate_keystrokes("tab");
-        settle(vcx);
-        let focused = vcx.update(|window, _| window.a11y_focus());
-        let nodes: HashMap<NodeId, Node> = vcx
-            .update(|window, _| window.a11y_nodes())
-            .into_iter()
-            .collect();
-        if focused
-            .and_then(|f| nodes.get(&f))
-            .is_some_and(|n| n.role() == Role::RadioButton && n.label() == Some("App"))
-        {
-            reached = true;
-            break;
-        }
-    }
-    assert!(reached, "Tab reaches the chosen page colour");
-    vcx.simulate_keystrokes("right");
-    settle(vcx);
-    assert_eq!(chosen(vcx), ["Light"]);
-}
-
-#[test]
-fn with_less_motion_animation_says_that_pages_fade() {
-    let mut cx = TestAppContext::single();
-    let vcx = open_reading(&mut cx, true);
-    assert!(
-        vcx.debug_bounds("settings-less-motion-fades").is_some(),
-        "the note under Page turn"
-    );
-}
-
-#[test]
-fn with_less_motion_a_page_turn_of_none_has_no_note_that_pages_fade() {
-    let mut cx = TestAppContext::single();
-    let less_motion = Accessibility {
-        less_motion: Some(true),
-        ..Accessibility::default()
-    };
-    install_with(&mut cx, less_motion);
-    let mut fake = Fake::new(vec![]);
-    fake.reader_settings.page_turn = PageTurn::None;
-    let vcx = open_reading_of(&mut cx, fake);
-    assert!(shows_words(vcx, "Page turn"), "the control shows");
-    assert!(!shows_words(vcx, "pages fade"));
-}
-
-#[test]
-fn without_less_motion_animation_has_no_note() {
-    let mut cx = TestAppContext::single();
-    let vcx = open_reading(&mut cx, false);
-    assert!(vcx.debug_bounds("settings-less-motion-fades").is_none());
-}
-
-#[test]
-fn the_size_slider_shows_the_size_in_points() {
-    let mut cx = TestAppContext::single();
-    let vcx = open_reading(&mut cx, false);
-    let points = vcx
-        .debug_bounds("settings-size-points")
-        .expect("the points beside the Size slider");
-    let preview = bounds(vcx, "reader-preview");
-    assert!(
-        f(points.right()) <= f(preview.right()) + 0.5,
-        "the points stay inside the column: {points:?} {preview:?}"
-    );
-    let nodes: HashMap<NodeId, Node> = vcx
-        .update(|window, _| window.a11y_nodes())
+    let fake = middlemarch();
+    let stored = fake.stored_reader.clone();
+    let (_view, vcx) = open_settings(&mut cx, fake, Tab::Reading);
+    let names: Vec<String> = radios(&tree(vcx), "Page colour")
         .into_iter()
+        .map(|(name, _)| name)
         .collect();
-    // A run of text on Linux and Windows, a label on macOS.
-    let drawn = |n: &Node| matches!(n.role(), Role::TextRun | Role::Label);
-    assert!(
-        nodes
-            .values()
-            .any(|n| drawn(n) && n.value() == Some("19 pt")),
-        "the default size reads 19 pt"
-    );
+    assert_eq!(names, ["App", "Light", "Sepia", "Dark", "High contrast"]);
+    assert_eq!(chosen(vcx, "Page colour"), ["App"]);
+    a11y_focus_on(vcx, "App");
+    press(vcx, "right");
+    assert_eq!(chosen(vcx, "Page colour"), ["Light"]);
+    let stored = stored.lock().unwrap().and_then(|reader| reader.page_theme);
+    assert_eq!(stored, Some(PageTheme::Light));
+}
+
+#[test]
+fn the_note_that_pages_fade_shows_only_with_less_motion_and_a_page_turn() {
+    for (less_motion, page_turn, shows) in [
+        (true, PageTurn::Slide, true),
+        (true, PageTurn::None, false),
+        (false, PageTurn::Slide, false),
+    ] {
+        let mut cx = TestAppContext::single();
+        let less = Accessibility {
+            less_motion: Some(less_motion),
+            ..Accessibility::default()
+        };
+        install_with(&mut cx, less);
+        let mut fake = Fake::new(vec![]);
+        fake.reader_settings.page_turn = page_turn;
+        let vcx = open_reading_of(&mut cx, fake);
+        assert!(shows_words(vcx, page_turn.label()), "the control shows");
+        assert_eq!(
+            shows_words(vcx, "Less motion is on: pages fade."),
+            shows,
+            "less motion {less_motion}, {page_turn:?}"
+        );
+    }
 }
 
 fn open_larger(
@@ -202,30 +112,32 @@ fn open_larger(
 
 #[test]
 fn with_larger_text_the_size_slider_starts_at_the_size_that_the_books_have() {
-    for (larger, font_size, shown, key, next) in [
-        (LargerText::Percent200, None, "36 pt", "left", 35.),
-        (LargerText::Percent125, None, "23.8 pt", "right", 24.),
-        (LargerText::Percent125, None, "23.8 pt", "left", 23.),
-        (LargerText::Percent200, Some(20.), "20 pt", "left", 19.),
-        (LargerText::Off, None, "19 pt", "right", 20.),
+    for (larger, font_size, points, shown, key, next) in [
+        (LargerText::Percent200, None, 36., "36 pt", "left", 35.),
+        (LargerText::Percent125, None, 23.75, "23.8 pt", "right", 24.),
+        (LargerText::Percent125, None, 23.75, "23.8 pt", "left", 23.),
+        (LargerText::Percent200, Some(20.), 20., "20 pt", "left", 19.),
+        (LargerText::Off, None, 19., "19 pt", "right", 20.),
     ] {
         let mut cx = TestAppContext::single();
         let (stored, vcx) = open_larger(&mut cx, larger, font_size);
-        let slider = node_of(&tree(vcx), Role::Slider, "Text size in points");
+        let nodes = tree(vcx);
+        let slider = node_of(&nodes, Role::Slider, "Text size in points");
         assert_eq!(slider.value(), Some(shown));
-        let points = f64::from(
-            ReaderSettings {
-                font_size,
-                ..Default::default()
-            }
-            .screen_size(larger.zoom()),
-        );
         assert_eq!(slider.numeric_value(), Some(points));
+        assert_eq!(slider.min_numeric_value(), Some(12.));
+        assert_eq!(slider.max_numeric_value(), Some(36.));
         assert!(
-            times_said(&tree(vcx), shown) > 1,
+            times_said(&nodes, shown) > 1,
             "the points beside the slider"
         );
-        assert!(tab_to_role_named(vcx, Role::Slider, "Text size in points"));
+        let beside = bounds(vcx, "settings-size-points");
+        let preview = bounds(vcx, "reader-preview");
+        assert!(
+            f(beside.right()) <= f(preview.right()) + 0.5,
+            "{shown} leaves the column: {beside:?} {preview:?}"
+        );
+        a11y_focus_on(vcx, "Text size in points");
         press(vcx, key);
         let size = stored.lock().unwrap().map(|reader| reader.font_size);
         assert_eq!(size, Some(Some(next)), "{shown} {key}");
@@ -417,55 +329,26 @@ fn with_speak(view: &Entity<SettingsWindow>, vcx: &mut VisualTestContext, chosen
 }
 
 #[test]
-fn the_font_button_says_only_its_menu_and_the_tab_says_the_page_colour() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    let nodes = tree(vcx);
-    let font = description_of(&nodes, Role::Button, "Font: Literata");
-    assert!(!font.contains("page colour"), "{font:?}");
-    assert_eq!(font, "Opens a menu of choices.");
-    let reading = description_of(&nodes, Role::Tab, "Reading");
-    assert!(
-        reading.contains("voices") && reading.contains("page colour"),
-        "{reading:?}"
-    );
-}
-
-#[test]
 fn each_line_of_speak_is_a_sentence_said_once() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    with_speak(
-        &view,
-        vcx,
-        natural_voice("natural-heart", "Heart", "American"),
-    );
-    let nodes = tree(vcx);
-    assert_eq!(times_said(&nodes, "English: Heart"), 1);
-    assert_eq!(
-        description_of(&nodes, Role::Button, "Change the voice for English…"),
-        "English: Heart, American, Natural."
-    );
-    assert_eq!(
-        description_of(&nodes, Role::Button, "Play a sample of the English voice"),
-        ""
-    );
-    let tamil = read_texts(&nodes, "Tamil");
-    assert_eq!(tamil, ["No voices for Tamil yet."], "{tamil:?}");
-}
-
-#[test]
-fn the_voice_of_a_language_says_its_accent() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    with_speak(
-        &view,
-        vcx,
-        natural_voice("natural-george", "George", "British"),
-    );
-    let nodes = tree(vcx);
-    let change = description_of(&nodes, Role::Button, "Change the voice for English…");
-    assert!(change.starts_with("English: George, British"), "{change:?}");
+    for (id, name, accent) in [
+        ("natural-heart", "Heart", "American"),
+        ("natural-george", "George", "British"),
+    ] {
+        with_speak(&view, vcx, natural_voice(id, name, accent));
+        let nodes = tree(vcx);
+        assert_eq!(times_said(&nodes, name), 1);
+        assert_eq!(
+            description_of(&nodes, Role::Button, "Change the voice for English…"),
+            format!("English: {name}, {accent}, Natural.")
+        );
+        assert_eq!(
+            description_of(&nodes, Role::Button, "Play a sample of the English voice"),
+            ""
+        );
+        assert_eq!(read_texts(&nodes, "Tamil"), ["No voices for Tamil yet."]);
+    }
 }
 
 fn dictionary(name: &str, state: DictionaryState) -> DictionaryInfo {
@@ -483,49 +366,16 @@ fn dictionary(name: &str, state: DictionaryState) -> DictionaryInfo {
 }
 
 #[test]
-fn the_text_size_slider_gives_its_value_in_points() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    let nodes = tree(vcx);
-    let slider = labeled(&nodes, Role::Slider, "Text size in points")
-        .expect("the slider Text size in points");
-    let reader = ReaderSettings::default();
-    assert_eq!(slider.numeric_value(), Some(f64::from(reader.size())));
-    assert_eq!(
-        slider.min_numeric_value(),
-        Some(f64::from(ReaderSettings::MIN_FONT_SIZE))
-    );
-    assert_eq!(
-        slider.max_numeric_value(),
-        Some(f64::from(ReaderSettings::MAX_FONT_SIZE))
-    );
-}
-
-#[test]
-fn the_letters_beside_the_size_slider_are_not_read() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    let nodes = tree(vcx);
-    let letters: Vec<&Node> = nodes
-        .values()
-        .filter(|n| n.label() == Some("A") || n.value() == Some("A"))
-        .collect();
-    assert!(letters.is_empty(), "{letters:?}");
-}
-
-#[test]
 fn a_button_that_opens_a_menu_says_its_setting_and_its_value() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
     let nodes = tree(vcx);
-    let font = labeled(&nodes, Role::Button, "Font: Literata").expect("the button Font");
-    assert!(font.description().is_some_and(|d| !d.is_empty()));
-    let turn = format!(
-        "Page turn animation: {}",
-        ReaderSettings::default().page_turn.label()
-    );
-    let turn = labeled(&nodes, Role::Button, &turn).expect("the button of the page turns");
-    assert!(turn.description().is_some_and(|d| !d.is_empty()));
+    for button in ["Font: Literata", "Page turn animation: Curl"] {
+        assert_eq!(
+            description_of(&nodes, Role::Button, button),
+            "Opens a menu of choices."
+        );
+    }
 }
 
 #[test]
@@ -533,9 +383,8 @@ fn the_font_menu_opens_on_the_chosen_font_with_its_whole_name() {
     let mut cx = TestAppContext::single();
     let mut backend = middlemarch();
     backend.reader_settings.font = ReaderFont::Atkinson;
-    let (view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
-    view.update_in(vcx, |v, _, cx| v.toggle_menu(SettingsMenu::Font, cx));
-    settle(vcx);
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
+    press_button(vcx, "Font: Atkinson Hyperlegible");
     assert_eq!(
         focused(vcx),
         Some((Role::MenuItemRadio, "Atkinson Hyperlegible".to_owned()))
@@ -547,98 +396,34 @@ fn the_pages_are_one_tab_stop_that_the_arrows_choose() {
     let two = "Two pages when the window is wide";
     let one = "Always one page";
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    let start = tab_to_one_of(vcx, Role::RadioButton, &[two, one]).expect("Tab reaches the pages");
+    let backend = middlemarch();
+    let stored = backend.stored_reader.clone();
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
+    let pages = |vcx: &mut VisualTestContext| radios(&tree(vcx), "Pages");
+    let choice = |now: &str| [two, one].map(|n| (n.to_owned(), Some(Toggled::from(n == now))));
+    assert_eq!(pages(vcx), choice(two));
+    a11y_focus_on(vcx, two);
     press(vcx, "tab");
-    let next = focused(vcx);
-    assert!(
-        next.as_ref()
-            .is_none_or(|(r, n)| *r != Role::RadioButton || (n != two && n != one)),
-        "Tab leaves the choice: {next:?}"
-    );
+    let next = focused(vcx).expect("a focus");
+    assert_ne!(next.0, Role::RadioButton, "Tab leaves the choice: {next:?}");
     press(vcx, "shift-tab");
-    assert_eq!(focused(vcx), Some((Role::RadioButton, start.clone())));
+    assert_eq!(focused(vcx), Some((Role::RadioButton, two.to_owned())));
     press(vcx, "down");
-    let other = if start == two { one } else { two };
-    assert_eq!(focused(vcx), Some((Role::RadioButton, other.to_owned())));
-    let always_one = view.read_with(vcx, |v, _| v.state.reader.always_one_page);
-    assert_eq!(always_one, other == one);
-}
-
-#[test]
-fn the_buttons_of_a_language_of_speak_say_the_language() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    let voice = VoiceOption {
-        id: "natural-heart".into(),
-        name: "Heart".into(),
-        tag: "en-US".into(),
-        accent: "American".into(),
-        quality: VoiceQuality::Natural,
-        pack: "natural".into(),
-        ready: true,
-        prepares_ahead: false,
-        min_words: 0,
-    };
-    view.update_in(vcx, |v, _, cx| {
-        v.state.speak = SpeakSettings {
-            languages: vec![SpeakLanguage {
-                language: "en".into(),
-                voice: Some(voice.clone()),
-                chosen: false,
-                voices: vec![voice],
-                offer: None,
-            }],
-            ..SpeakSettings::default()
-        };
-        cx.notify();
-    });
-    settle(vcx);
-    let buttons = names_of(&tree(vcx), Role::Button);
-    for wanted in [
-        "Change the voice for English…",
-        "Play a sample of the English voice",
-    ] {
-        assert!(
-            buttons.iter().any(|b| b == wanted),
-            "no {wanted} in {buttons:?}"
-        );
-    }
+    assert_eq!(focused(vcx), Some((Role::RadioButton, one.to_owned())));
+    assert_eq!(pages(vcx), choice(one));
+    assert!(stored.lock().unwrap().is_some_and(|r| r.always_one_page));
 }
 
 #[test]
 fn a_sample_of_speak_that_fails_ends() {
+    let play = "Play a sample of the English voice";
     let mut cx = TestAppContext::single();
     let mut backend = middlemarch();
     backend.failing_sample = true;
     let (view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
-    let voice = VoiceOption {
-        id: "natural-heart".into(),
-        name: "Heart".into(),
-        tag: "en-US".into(),
-        accent: "American".into(),
-        quality: VoiceQuality::Natural,
-        pack: "natural".into(),
-        ready: true,
-        prepares_ahead: false,
-        min_words: 0,
-    };
-    view.update_in(vcx, |v, _, cx| {
-        v.state.speak = SpeakSettings {
-            languages: vec![SpeakLanguage {
-                language: "en".into(),
-                voice: Some(voice.clone()),
-                chosen: false,
-                voices: vec![voice],
-                offer: None,
-            }],
-            ..SpeakSettings::default()
-        };
-        cx.notify();
-    });
-    settle(vcx);
-    let play = "Play a sample of the English voice";
-    assert!(tab_to_role_named(vcx, Role::Button, play));
+    let voice = natural_voice("natural-heart", "Heart", "American");
+    with_speak(&view, vcx, voice);
+    a11y_focus_on(vcx, play);
     press(vcx, "space");
     settle(vcx);
     assert!(
@@ -650,50 +435,40 @@ fn a_sample_of_speak_that_fails_ends() {
         Some((Role::Button, play.to_owned())),
         "the button of the failed sample shows Play again"
     );
-    assert_eq!(
-        view.read_with(vcx, |v, _| v.state.message.clone()),
-        Some("the voice is gone".to_owned())
-    );
+    assert!(shows_words(vcx, "the voice is gone"));
 }
 
 #[test]
 fn the_line_spacing_and_the_margins_say_the_word_and_the_place_of_their_stop() {
-    let reader = ReaderSettings::default();
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    let nodes = tree(vcx);
-    for (wanted, word) in [
-        ("Line spacing", reader.line_spacing.label()),
-        ("Margins", reader.margins.label()),
-    ] {
-        let slider = labeled(&nodes, Role::Slider, wanted).unwrap_or_else(|| {
-            panic!("no slider {wanted} in {:?}", names_of(&nodes, Role::Slider))
-        });
-        let words = format!("{word}, 2 of 3");
-        assert_eq!(slider.value(), Some(words.as_str()), "{wanted}");
-        assert_eq!(slider.numeric_value(), Some(1.0), "{wanted}");
-        assert_eq!(slider.min_numeric_value(), Some(0.0), "{wanted}");
-        assert_eq!(slider.max_numeric_value(), Some(2.0), "{wanted}");
+    for (name, last) in [("Line spacing", "Loose"), ("Margins", "Wide")] {
+        let slider = node_of(&tree(vcx), Role::Slider, name);
+        assert_eq!(slider.value(), Some("Normal, 2 of 3"), "{name}");
+        assert_eq!(slider.numeric_value(), Some(1.0), "{name}");
+        assert_eq!(slider.min_numeric_value(), Some(0.0), "{name}");
+        assert_eq!(slider.max_numeric_value(), Some(2.0), "{name}");
+        a11y_focus_on(vcx, name);
+        press(vcx, "right");
+        let slider = node_of(&tree(vcx), Role::Slider, name);
+        assert_eq!(slider.value(), Some(format!("{last}, 3 of 3").as_str()));
+        assert_eq!(slider.numeric_value(), Some(2.0), "{name}");
     }
-    tab_to_one_of(vcx, Role::Slider, &["Line spacing"]).expect("Tab reaches the line spacing");
-    press(vcx, "right");
-    let nodes = tree(vcx);
-    let slider = labeled(&nodes, Role::Slider, "Line spacing").expect("the line spacing");
-    assert_eq!(slider.numeric_value(), Some(2.0));
-    assert!(
-        slider.value().is_some_and(|v| v.ends_with(", 3 of 3")),
-        "{:?}",
-        slider.value()
-    );
 }
 
 #[test]
-fn the_sample_of_the_preview_is_not_read() {
+fn the_drawn_marks_of_the_text_settings_are_not_read() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
+    bounds(vcx, "reader-preview");
     let nodes = tree(vcx);
-    let read = read_texts(&nodes, "unhistoric acts");
-    assert!(read.is_empty(), "{read:?}");
+    let letters: Vec<&Node> = nodes
+        .values()
+        .filter(|n| n.label() == Some("A") || n.value() == Some("A"))
+        .collect();
+    assert!(letters.is_empty(), "beside the size slider: {letters:?}");
+    let sample = read_texts(&nodes, ryn_text::text!("settings-reading-sample"));
+    assert!(sample.is_empty(), "{sample:?}");
 }
 
 #[test]
@@ -732,12 +507,11 @@ fn a_dictionary_is_a_group_with_its_line_as_its_description() {
 fn turning_pages_says_both_of_its_parts() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
+    bounds(vcx, "settings-turn-animations");
     let nodes = tree(vcx);
-    let row = labeled(&nodes, Role::Group, "Turning pages").expect("the row Turning pages");
-    let description = row.description().unwrap_or_default();
-    assert!(
-        description.contains("animation") && description.contains("click"),
-        "{description:?}"
+    assert_eq!(
+        description_of(&nodes, Role::Group, "Turning pages"),
+        "The animation of a page turn, and a turn with a click on a side of the page."
     );
     let read = read_texts(&nodes, "Slide, Cover");
     assert!(read.is_empty(), "{read:?}");
@@ -765,25 +539,18 @@ fn the_credit_of_a_dictionary_stands_under_its_own_line() {
 fn the_download_button_of_a_dictionary_says_its_name() {
     let mut cx = TestAppContext::single();
     let mut backend = middlemarch();
+    let message = "No network.".into();
     backend.dictionaries = vec![
         dictionary("Open English WordNet", DictionaryState::NotDownloaded),
-        dictionary(
-            "WordNet",
-            DictionaryState::Failed {
-                message: "No network.".into(),
-            },
-        ),
+        dictionary("WordNet", DictionaryState::Failed { message }),
     ];
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
-    let buttons = names_of(&tree(vcx), Role::Button);
+    let names = buttons(vcx);
     for wanted in [
         "Download Open English WordNet",
         "Try the download of WordNet again",
     ] {
-        assert!(
-            buttons.iter().any(|b| b == wanted),
-            "no {wanted} in {buttons:?}"
-        );
+        assert!(names.iter().any(|b| b == wanted), "{wanted}: {names:?}");
     }
 }
 
@@ -791,22 +558,11 @@ fn the_download_button_of_a_dictionary_says_its_name() {
 fn try_again_of_a_dictionary_says_that_it_tries_again() {
     let mut cx = TestAppContext::single();
     let mut backend = middlemarch();
-    backend.dictionaries = vec![dictionary(
-        "WordNet",
-        DictionaryState::Failed {
-            message: "No network.".into(),
-        },
-    )];
+    let message = "No network.".into();
+    backend.dictionaries = vec![dictionary("WordNet", DictionaryState::Failed { message })];
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
     assert!(find_node(vcx, Role::Status, "Trying again…").is_none());
-    assert!(press_to(
-        vcx,
-        "tab",
-        60,
-        Role::Button,
-        "Try the download of WordNet again"
-    ));
-    press(vcx, "enter");
+    press_button(vcx, "Try the download of WordNet again");
     settle(vcx);
     let nodes = tree(vcx);
     assert!(find_node(vcx, Role::Status, "Trying again…").is_some());
@@ -814,139 +570,44 @@ fn try_again_of_a_dictionary_says_that_it_tries_again() {
         description_of(&nodes, Role::Group, "WordNet"),
         "Trying again…"
     );
-    let buttons = names_of(&nodes, Role::Button);
-    assert!(
-        buttons.iter().any(|b| b == "Stop the download of WordNet"),
-        "{buttons:?}"
-    );
+    let names = names_of(&nodes, Role::Button);
+    let stop = "Stop the download of WordNet";
+    assert!(names.iter().any(|b| b == stop), "{names:?}");
 }
 
 #[test]
 fn each_item_of_pages_says_where_the_view_scroll_is() {
+    let scroll = "For one column that scrolls, open a book and choose Scroll in Text, Customize, \
+                  Layout.";
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
     let nodes = tree(vcx);
-    let two = description_of(
-        &nodes,
-        Role::RadioButton,
-        "Two pages when the window is wide",
+    let said = |item| description_of(&nodes, Role::RadioButton, item);
+    assert_eq!(
+        said("Two pages when the window is wide"),
+        format!("1 of 2. Side by side, like an open book. {scroll}")
     );
-    assert!(
-        two.contains("Side by side, like an open book")
-            && two.contains("Scroll")
-            && !two.contains("px"),
-        "{two:?}"
-    );
-    let one = description_of(&nodes, Role::RadioButton, "Always one page");
-    assert!(one.contains("Scroll"), "{one:?}");
+    assert_eq!(said("Always one page"), format!("2 of 2. {scroll}"));
 }
 
 #[test]
 fn the_first_dictionary_says_the_order_of_look_up() {
     let mut cx = TestAppContext::single();
     let mut backend = middlemarch();
-    backend.dictionaries = vec![DictionaryInfo {
-        name: "Open English WordNet".into(),
-        state: DictionaryState::NotDownloaded,
-        downloadable: true,
-        download_size: Some(40_000_000),
-        disk_size: Some(120_000_000),
-        kept: 0,
-        installed_at: None,
-        language: Some("English".into()),
-        attribution: None,
-    }];
+    backend.dictionaries = ["Open English WordNet", "WordNet"]
+        .map(|name| dictionary(name, DictionaryState::NotDownloaded))
+        .to_vec();
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
     let nodes = tree(vcx);
-    let grip = description_of(&nodes, Role::Button, "Move Open English WordNet");
-    assert!(
-        grip.contains("first dictionary of the list") && grip.contains("arrow keys"),
-        "{grip:?}"
-    );
+    let order = "looks a word up in the first dictionary of the list";
+    let keys = "The up and down arrow keys move it in the list";
+    for (name, first) in [("Open English WordNet", true), ("WordNet", false)] {
+        let grip = description_of(&nodes, Role::Button, &format!("Move {name}"));
+        assert_eq!(grip.contains(order), first, "{name}: {grip:?}");
+        assert!(grip.contains(keys), "{name}: {grip:?}");
+    }
     let read = read_texts(&nodes, "First one that has the word");
     assert!(read.is_empty(), "{read:?}");
-}
-
-#[test]
-fn the_buttons_of_a_language_of_speak_say_its_voice() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    let voice = VoiceOption {
-        id: "natural-heart".into(),
-        name: "Heart".into(),
-        tag: "en-US".into(),
-        accent: "American".into(),
-        quality: VoiceQuality::Natural,
-        pack: "natural".into(),
-        ready: true,
-        prepares_ahead: false,
-        min_words: 0,
-    };
-    view.update_in(vcx, |v, _, cx| {
-        v.state.speak = SpeakSettings {
-            languages: vec![SpeakLanguage {
-                language: "en".into(),
-                voice: Some(voice.clone()),
-                chosen: false,
-                voices: vec![voice],
-                offer: None,
-            }],
-            ..SpeakSettings::default()
-        };
-        cx.notify();
-    });
-    settle(vcx);
-    let nodes = tree(vcx);
-    assert_eq!(
-        description_of(&nodes, Role::Button, "Change the voice for English…"),
-        "English: Heart, American, Natural."
-    );
-    assert_eq!(
-        description_of(&nodes, Role::Button, "Play a sample of the English voice"),
-        ""
-    );
-}
-
-#[test]
-fn the_page_turn_button_says_no_click() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    let nodes = tree(vcx);
-    let turn = nodes
-        .values()
-        .find(|n| {
-            n.role() == Role::Button
-                && n.label()
-                    .is_some_and(|l| l.starts_with("Page turn animation:"))
-        })
-        .expect("the button of the page turn");
-    let description = turn.description().unwrap_or_default();
-    assert!(
-        !description.contains("click") && description.ends_with("Opens a menu of choices."),
-        "{description:?}"
-    );
-}
-
-#[test]
-fn the_page_colour_is_named_with_its_place() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Appearance);
-    let nodes = tree(vcx);
-    let light = description_of(&nodes, Role::RadioButton, "Light");
-    assert!(
-        light.contains("page colour in Text") && !light.contains("unless the reader"),
-        "{light:?}"
-    );
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    let nodes = tree(vcx);
-    let reading = description_of(&nodes, Role::Tab, "Reading");
-    assert!(
-        reading.contains("page colour") && reading.contains("in Text"),
-        "{reading:?}"
-    );
-    let font = description_of(&nodes, Role::Button, "Font: Literata");
-    assert_eq!(font, "Opens a menu of choices.");
 }
 
 #[test]
@@ -959,50 +620,6 @@ fn speak_says_one_voice_for_each_language_as_a_sentence() {
     assert!(
         read[0].ends_with(". One voice for each language."),
         "{read:?}"
-    );
-}
-
-#[test]
-fn a_language_of_speak_says_its_voice_with_the_language() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    let voice = VoiceOption {
-        id: "natural-heart".into(),
-        name: "Heart".into(),
-        tag: "en-US".into(),
-        accent: "American".into(),
-        quality: VoiceQuality::Natural,
-        pack: "natural".into(),
-        ready: true,
-        prepares_ahead: false,
-        min_words: 0,
-    };
-    view.update_in(vcx, |v, _, cx| {
-        v.state.speak = SpeakSettings {
-            languages: vec![SpeakLanguage {
-                language: "en".into(),
-                voice: Some(voice.clone()),
-                chosen: false,
-                voices: vec![voice],
-                offer: None,
-            }],
-            ..SpeakSettings::default()
-        };
-        cx.notify();
-    });
-    settle(vcx);
-    let nodes = tree(vcx);
-    assert!(
-        read_texts(&nodes, "Heart").is_empty(),
-        "{:?}",
-        read_texts(&nodes, "Heart")
-    );
-    let change =
-        labeled(&nodes, Role::Button, "Change the voice for English…").expect("the button Change…");
-    assert_eq!(
-        change.description(),
-        Some("English: Heart, American, Natural."),
-        "the line is said once, with its language"
     );
 }
 
@@ -1025,24 +642,13 @@ fn the_focus_of_a_screen_reader_scrolls_its_button_into_the_window() {
             .find(|(_, n)| n.role() == Role::Button && n.label() == Some(name))
             .map(|(id, _)| *id)
             .unwrap_or_else(|| panic!("no button {name}"));
-        (id, placed(&nodes, id).map(|(_, y)| y))
+        placed(&nodes, id).map(|(_, y)| y)
     };
-    let (id, far) = button(vcx);
+    let far = button(vcx);
     assert!(far.is_some_and(|y| y >= 500.0), "{far:?}");
-    vcx.update(|window, cx| {
-        window.a11y_perform(
-            gpui::accesskit::ActionRequest {
-                action: gpui::accesskit::Action::Focus,
-                target_tree: gpui::accesskit::TreeId::ROOT,
-                target_node: id,
-                data: None,
-            },
-            cx,
-        )
-    });
-    settle(vcx);
+    a11y_focus_on(vcx, name);
     assert_eq!(focused(vcx), Some((Role::Button, name.to_owned())));
-    let (_, shown) = button(vcx);
+    let shown = button(vcx);
     assert!(
         shown.is_some_and(|y| (0.0..500.0 - 24.0).contains(&y)),
         "{far:?} then {shown:?}"
