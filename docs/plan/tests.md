@@ -18,6 +18,7 @@ Open questions: none
 - The audit has no pilot. It continues until each test is audited and good.
 - A test that only restates the code is not a good test.
 - The aim is not to delete and create all tests again. Each test is audited and made good, tests are merged where needed, and the speed is raised to the targets. A single test can be deleted or written again if it needs it.
+- The work of this plan can hold 9 leases of the pool `readwyn-linux` at one time. For this plan, up to 9 workers can each run `cargo` in their own work container. This is an exception to the limit of 4 workers in `docs/information/process.md`, "Run a workflow of agents".
 
 The rule "each check keeps its own test file" (`docs/information/build-and-test.md`, "Decisions of the owner") stays. A module of a test program costs little time. Only a file that is its own test program costs much.
 
@@ -160,7 +161,7 @@ Done if: a test over the limit and a new test program each make the gate fail.
 
 ### 4. Audit each test and make it good
 
-Do these steps for one module at a time. Each module is one landing. Modules of different crates can run at the same time.
+Do these steps for one module at a time. Each module is one landing. Up to 9 modules can run at the same time, each in its own git worktree with its own lease. Two modules that run at the same time share no test file and no shared setup. If a module is done, release its lease.
 
 1. Plant the faults: the mutants of the production code of the module, and the repaired faults of the past. Run all tests that cover the module against each fault without a stop at the first failure. The result is the catch list of each test.
 2. Read each test with its production code, and answer the 9 questions. Write one record for each test: its name, its promise, the source of its expected result, its level, its CPU time, its catch list, the answers, and one verdict. The verdicts are **keep**, **improve**, **merge**, **rewrite**, and **delete**. The verdict "improve" names each question with the answer "no" and the work that repairs it. Choose "rewrite" only if a repair costs more than a new test. Choose "delete" only if the test protects no promise, or if it cannot be made good. The record gives the reason for both.
@@ -192,7 +193,7 @@ Done if: the targets hold for 20 landings in a row, and the numbers come from `t
 ## Risks
 
 - A mutant is a small change of code. Some real faults are not like a mutant, for example a wrong order of two events. The repaired faults of the past cover a part of this gap. The journeys cover another part.
-- The runs against the planted faults use much CPU time. Run them for one module at a time, and not beside a quiet run.
+- The runs against the planted faults use much CPU time. Run them for one module at a time in each work container. Before a quiet run, stop the other work of this plan, and check that no other session builds or tests.
 - Agents change the tests while the audit runs. If a test changed after its record, audit it again.
 
 ## Not part of this plan
