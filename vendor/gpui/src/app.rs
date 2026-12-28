@@ -596,6 +596,9 @@ pub struct App {
     #[cfg(any(test, feature = "test-support", debug_assertions))]
     pub(crate) name: Option<&'static str>,
     quitting: bool,
+    /// Readwyn: the tests draw a frame after the tasks that are ready, not after each task.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) draws_later: bool,
 }
 
 impl App {
@@ -668,6 +671,8 @@ impl App {
                 #[cfg(any(feature = "inspector", debug_assertions))]
                 inspector_element_registry: InspectorElementRegistry::default(),
                 quitting: false,
+                #[cfg(any(test, feature = "test-support"))]
+                draws_later: false,
 
                 #[cfg(any(test, feature = "test-support", debug_assertions))]
                 name: None,
@@ -1206,6 +1211,12 @@ impl App {
     /// Called at the end of [`App::update`] to complete any side effects
     /// such as notifying observers, emitting events, etc. Effects can themselves
     /// cause effects, so we continue looping until all effects are processed.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn has_window_to_draw(&self) -> bool {
+        let mut windows = self.windows.values().filter_map(|window| window.as_deref());
+        windows.any(|window| window.invalidator.is_dirty())
+    }
+
     fn flush_effects(&mut self) {
         loop {
             self.release_dropped_entities();
@@ -1248,7 +1259,8 @@ impl App {
                     .values()
                     .filter_map(|window| {
                         let window = window.as_deref()?;
-                        window.invalidator.is_dirty().then_some(window.handle)
+                        let draws = window.invalidator.is_dirty() && !self.draws_later;
+                        draws.then_some(window.handle)
                     })
                     .collect::<Vec<_>>()
                 {
