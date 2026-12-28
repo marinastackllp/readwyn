@@ -1,13 +1,18 @@
+use std::rc::Rc;
+
 use gpui::Modifiers;
 use ryn_api::ReadingStatus;
 use ryn_text::text;
+use ryn_view::edit::writes::Written;
 use ryn_view::edit::{AuthorChoice, AuthorField, AuthorPicked, SectionItem};
+use ryn_view::many::state::{ManyDraft, SelectionTarget};
 use ryn_view::many::{
     ManyField, ManyForm, ManyText, Mode, Selection, SelectionShelf, ShelfCheck, Was,
 };
 
 use crate::edit::sheet::AuthorMenu;
 use crate::ui::OptionalChild;
+use crate::window::late::AskedAt;
 use crate::window::prelude::*;
 
 actions!(readwyn_many, [ClearSelection]);
@@ -287,26 +292,58 @@ impl LibraryWindow {
         }
     }
 
-    pub fn open_edit_many(&mut self, cx: &mut Context<Self>) {
+    pub fn open_edit_many(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.an_edit_sheet_is_open() {
             return;
         }
-        let Some((target, draft)) = self.state.open_edit_many_request() else {
+        let Some(request) = self.state.open_edit_many_request() else {
             return;
         };
-        self.desk.menu = None;
-        self.call(
-            Some(text!("many-reading")),
-            cx,
-            move |backend| ryn_view::many::actions::open_edit_many(backend, &target, draft),
-            move |view, (draft, shared), cx| {
-                if let Some(form) = view.state.apply_open_edit_many(draft, shared)
-                    && !view.an_edit_sheet_is_open()
-                {
-                    view_open_sheet(view, form, cx);
-                }
-            },
-        );
+        let asked = self.state.book.detail_writes.ask();
+        let at = self.ask_late_edit(window, cx);
+        self.load_edit_many(request, (asked, at), window, cx);
+    }
+
+    fn load_edit_many(
+        &mut self,
+        (target, draft): (SelectionTarget, ManyDraft),
+        (asked, at): (u64, Rc<AskedAt>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.after_the_writes(target.books.clone(), window, cx, move |view, window, cx| {
+            if !view.waits_for_late_edit(&at) {
+                return;
+            }
+            let writes = view.state.book.detail_writes.clone();
+            let began = writes.now();
+            let to_load = (target.clone(), draft.clone());
+            view.call_in(
+                Some(text!("many-reading")),
+                window,
+                cx,
+                move |backend| {
+                    let (target, draft) = to_load;
+                    ryn_view::many::actions::open_edit_many(backend, &target, draft)
+                },
+                move |view, (loaded, shared), _, cx| {
+                    let request = (asked, at.clone());
+                    let open =
+                        move |view: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                            let mut books = target.books.iter();
+                            if books.any(|book| writes.is_old(*book, began, asked)) {
+                                view.load_edit_many((target, draft), request, window, cx);
+                                return;
+                            }
+                            view.drop_late_edits();
+                            if let Some(form) = view.state.apply_open_edit_many(loaded, shared) {
+                                view_open_sheet(view, form, cx);
+                            }
+                        };
+                    view.open_late_edit(&at, open, cx);
+                },
+            );
+        });
     }
 
     fn many_input(
@@ -562,10 +599,16 @@ impl LibraryWindow {
         sheet.saving = true;
         let asked = sheet.focus.clone();
         self.desk.menu = None;
+        // The user can open a sheet for these books again before the call begins.
+        let writing = Written::Books(request.books.clone());
+        let writing = self.state.book.detail_writes.begin(writing);
         self.call_result(
             Some(text!("many-saving")),
             cx,
-            move |backend| ryn_view::many::actions::save_many_now(backend, &request),
+            move |backend| {
+                let _writing = writing;
+                ryn_view::many::actions::save_many_now(backend, &request)
+            },
             move |view, result, cx| {
                 let sheet = view.many.sheet.as_mut().filter(|s| s.focus == asked);
                 let shows = sheet.is_some();
@@ -756,7 +799,9 @@ impl LibraryWindow {
                     .label(text!("many-bar-edit"))
                     .build(t)
                     .track_focus(&self.many.bar_focus)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_edit_many(cx))),
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.open_edit_many(window, cx)
+                    })),
             );
         }
         if reads {
