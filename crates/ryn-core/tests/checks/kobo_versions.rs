@@ -259,22 +259,8 @@ fn without_the_file_of_the_device_version_the_chapters_match_by_their_text() {
             Some("The spice must flow."),
         ]
     );
-    for (_, place) in places.iter().flatten_places() {
+    for place in places.iter().filter_map(|(_, place)| place.as_ref()) {
         assert!(place.0.starts_with("OEBPS/text/chapter"), "{}", place.0);
-    }
-}
-
-trait FlattenPlaces<'a> {
-    fn flatten_places(self) -> Vec<(&'a String, &'a Place)>;
-}
-
-impl<'a, I> FlattenPlaces<'a> for I
-where
-    I: Iterator<Item = &'a (String, Option<Place>)>,
-{
-    fn flatten_places(self) -> Vec<(&'a String, &'a Place)> {
-        self.filter_map(|(id, p)| p.as_ref().map(|p| (id, p)))
-            .collect()
     }
 }
 
