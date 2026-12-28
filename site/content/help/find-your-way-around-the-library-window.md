@@ -17,7 +17,7 @@ The library window is the main window of Readwyn. Read this when you have your f
 6. Click the name of the library at the top of the sidebar ("My library" at first) to switch to another library or to make a new one.
 7. Click "Settings" at the foot of the sidebar to open Settings, or press ⌘, on a Mac, Ctrl+, on Windows and Linux.
 
-{{<plate screen="library" alt="The library window: the sidebar with the library name, Library, Notebook, Stats, Clean up, Sync, the card of an e-reader, and Settings; at the right, the search field, Add books, the status tabs, Filter, Sort, and the covers." caption="The library window, with the sidebar at the left." system="help" w={1280} h={800} />}}
+{{<plate screen="library" alt="The library window: the sidebar with the library name, Library, Notebook, Stats, Clean up, Sync, Readwyn Classics, the card of an e-reader, and Settings; at the right, the search field, Add books, the status tabs, Filter, Sort, and the covers." caption="The library window, with the sidebar at the left." system="help" w={1280} h={800} />}}
 
 ## The top of the library
 
