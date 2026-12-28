@@ -261,6 +261,13 @@ impl ReaderPlace {
         self.turn.is_some()
     }
 
+    pub fn turn_is_over(&self) -> bool {
+        self.frozen_turn.is_none()
+            && self
+                .turn
+                .is_some_and(|turn| turn.started.elapsed() >= turn.duration)
+    }
+
     pub fn turn_target(&self) -> Option<SpreadRef> {
         self.turn.map(|t| t.to)
     }

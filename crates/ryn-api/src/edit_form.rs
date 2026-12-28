@@ -203,10 +203,15 @@ impl EditValues {
         }
         if changed(EditField::Authors) {
             edit.authors = Some(v.authors.clone());
+            edit.seen.authors = Some(stored.authors.clone());
         }
         if changed(EditField::Series) || changed(EditField::Number) {
-            let index = parse_series_index(&v.number)?.unwrap_or(1.0);
-            edit.series = Some(text(&v.series).map(|name| SeriesRef { name, index }));
+            let series = |of: &EditValues| -> Result<Option<SeriesRef>, String> {
+                let index = parse_series_index(&of.number)?.unwrap_or(1.0);
+                Ok(text(&of.series).map(|name| SeriesRef { name, index }))
+            };
+            edit.series = Some(series(v)?);
+            edit.seen.series = series(stored).ok().flatten();
         }
         if changed(EditField::Publisher) {
             edit.publisher = Some(text(&v.publisher));
@@ -225,9 +230,11 @@ impl EditValues {
         }
         if changed(EditField::Genres) {
             edit.genres = Some(v.genres.clone());
+            edit.seen.genres = Some(stored.genres.clone());
         }
         if changed(EditField::Tags) {
             edit.tags = Some(v.tags.clone());
+            edit.seen.tags = Some(stored.tags.clone());
         }
         if changed(EditField::Section) {
             edit.section = Some(v.section);
