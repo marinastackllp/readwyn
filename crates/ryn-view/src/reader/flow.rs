@@ -561,9 +561,12 @@ impl ReaderModel {
         self.leave_kept_jump();
         self.set_column_place(moved);
         self.place.anchor = None;
+        self.place.opening = None;
         self.place.jumped = false;
+        self.place.moved_on = true;
         self.place.end = None;
         self.place.moved_in = Some(self.shown_in());
+        self.keep_end_of_book();
         true
     }
 

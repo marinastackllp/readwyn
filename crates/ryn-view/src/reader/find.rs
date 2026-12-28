@@ -522,20 +522,17 @@ impl ReaderModel {
     /// In the view Scroll, a jump by a few lines leaves the line of the kept place in the view, so
     /// the place ends only after another move of the column.
     pub fn settle_back(&mut self) {
-        let came_by_look = std::mem::take(&mut self.place.came_by_look)
-            && self.place.kept_jump.is_some()
-            && self.place.kept_for == KeptFor::Look;
+        let moved_on = std::mem::take(&mut self.place.moved_on);
         let Some((chapter, offset)) = self.place.back_to else {
             return;
         };
-        let is_back = self.shows_place(chapter, offset);
         let shows_line = self.scrolls()
             && self.place.kept_jump.is_none()
             && self.spread_holds(chapter, offset, self.pages.pages_per_spread());
-        if is_back && came_by_look {
-            self.place.end = self.place.end.or(self.place.kept_end);
-        }
-        if is_back || shows_line {
+        if shows_line || self.shows_place(chapter, offset) {
+            if !moved_on && self.place.kept_for == KeptFor::Look {
+                self.place.end = self.place.end.or(self.place.kept_end);
+            }
             self.place.end_back();
         }
     }
@@ -688,7 +685,7 @@ impl ReaderModel {
             self.finish_turn();
         }
         self.place.kept_jump = Some((chapter, offset));
-        self.place.came_by_look = why == KeptFor::Look;
+        self.place.moved_on = why == KeptFor::Jump;
         if keeps_first {
             return Kept::default();
         }
@@ -705,7 +702,8 @@ impl ReaderModel {
             return Kept { back: None, save };
         }
         self.place.kept_heard = self.shows_voice();
-        self.place.kept_end = self.read_end();
+        self.keep_end_of_book();
+        self.place.kept_end = self.place.end;
         self.place.back_to = here;
         self.place.kept_for = why;
         Kept {
@@ -749,6 +747,7 @@ impl ReaderModel {
             None => {
                 self.place.scroll_y == 0.0
                     && self.place.moved_in.is_some()
+                    && self.place.opening.is_none()
                     && self.current_offset().is_none()
             }
         };

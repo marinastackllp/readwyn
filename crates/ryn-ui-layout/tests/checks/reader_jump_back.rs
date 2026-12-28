@@ -12,22 +12,26 @@ type Jump = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
 
 type Stored = Arc<Mutex<Vec<ReadingPosition>>>;
 
+fn bookmark(offset: u32) -> Bookmark {
+    Bookmark {
+        id: "far".into(),
+        position: ReadingPosition {
+            chapter: "c.xhtml".into(),
+            offset,
+        },
+        title: Some("Chapter 1".into()),
+        text: "Some discouragement".into(),
+        created: Timestamp::now(),
+    }
+}
+
 fn open_book(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext, Stored) {
     let fake = annotated_middlemarch(vec![anchored("far", 12000, 12040, HighlightColor::Pink)]);
     let stored = fake.positions.clone();
     let (view, vcx) = open_highlighted(cx, fake);
     update_reader(&view, vcx, |r, _, _| {
         r.model.doc.book.toc[1].offset = 12000;
-        r.model.doc.book.bookmarks = vec![Bookmark {
-            id: "far".into(),
-            position: ReadingPosition {
-                chapter: "c.xhtml".into(),
-                offset: 12000,
-            },
-            title: Some("Chapter 1".into()),
-            text: "Some discouragement".into(),
-            created: Timestamp::now(),
-        }];
+        r.model.doc.book.bookmarks = vec![bookmark(12000)];
     });
     (view, vcx, stored)
 }
@@ -180,6 +184,78 @@ fn a_jump_to_the_last_page_without_back_does_not_read_the_book() {
     assert_eq!(page(&view, vcx), last_page);
     assert!(percent(&view, vcx) < 100);
     assert_ne!(last(&positions), end);
+}
+
+fn search_match(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, offset: u32) {
+    update_reader(view, vcx, |r, _, cx| {
+        r.start_find("faintness", Some((0, offset)), false, cx)
+    });
+    settle(vcx);
+}
+
+fn bookmark_jump(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, offset: u32) {
+    update_reader(view, vcx, |r, _, cx| {
+        r.model.doc.book.bookmarks = vec![bookmark(offset)];
+        r.open_bookmark("far", cx)
+    });
+    settle(vcx);
+}
+
+type Go = fn(&Entity<LibraryWindow>, &mut VisualTestContext, u32);
+
+#[test]
+fn a_wider_window_that_shows_the_last_page_keeps_the_end_after_a_search_only() {
+    for (what, go, reads) in [
+        ("a search", search_match as Go, true),
+        ("a jump", bookmark_jump, false),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx, positions) = open_book(&mut cx);
+        vcx.simulate_resize(size(px(700.), px(800.)));
+        settle(vcx);
+        let end = read_to_the_end(&view, vcx, &positions);
+        let last_page = read_reader(&view, vcx, |r| r.current_offset()).expect("a page");
+        go(&view, vcx, last_page - 1);
+        assert!(way_back(vcx).is_some(), "{what}");
+        assert!(percent(&view, vcx) < 100, "{what}");
+        assert_eq!(last(&positions) == end, reads, "{what}");
+        vcx.simulate_resize(size(px(1280.), px(800.)));
+        settle(vcx);
+        assert_eq!(way_back(vcx), None, "{what}: the last page shows");
+        assert_eq!(percent(&view, vcx) == 100, reads, "{what}");
+        assert_eq!(last(&positions) == end, reads, "{what}");
+    }
+}
+
+#[test]
+fn a_book_of_one_spread_stays_at_its_end_after_a_search_and_a_jump() {
+    for view_of_pages in [ReadingView::Pages, ReadingView::Scroll] {
+        for (what, go) in [("a search", search_match as Go), ("a jump", bookmark_jump)] {
+            let what = format!("{view_of_pages:?}, {what}");
+            let mut cx = TestAppContext::single();
+            let text = "Some discouragement, some faintness of heart at the new real future.";
+            let chapter = chapter(text, 3, vec![]);
+            let book = reader_book("A letter", &chapter, 0);
+            let fake = middlemarch();
+            let positions = fake.positions.clone();
+            let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
+            update_reader(&view, vcx, |r, _, cx| {
+                let settings = ReaderSettings {
+                    view: view_of_pages,
+                    ..r.model.doc.settings
+                };
+                r.set_settings(settings, cx)
+            });
+            settle(vcx);
+            assert_eq!(percent(&view, vcx), 100, "{what}: the book opens");
+            let end = last(&positions);
+            go(&view, vcx, 27);
+            assert_eq!(way_back(vcx), None, "{what}");
+            assert_eq!(percent(&view, vcx), 100, "{what}");
+            assert!(end.is_some(), "{what}");
+            assert_eq!(last(&positions), end, "{what}");
+        }
+    }
 }
 
 #[test]

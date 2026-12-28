@@ -342,7 +342,9 @@ impl ReaderModel {
                 if self.place.jumped {
                     return self.column().offset(self.column_place());
                 }
-                return layout.pages.last().map(|p| p.end);
+                if self.at_end_of_book() {
+                    return layout.pages.last().map(|p| p.end);
+                }
             }
             return self
                 .place
@@ -424,33 +426,19 @@ impl ReaderModel {
     }
 
     pub fn at_end_of_book(&self) -> bool {
-        self.place.end.is_some() || (!self.place.jumped && self.at_last_spread())
-    }
-
-    pub(super) fn read_end(&mut self) -> Option<u32> {
-        self.keep_end_of_book();
-        self.place.end.or_else(|| self.opened_at_end())
-    }
-
-    /// A finished book opens at its end as a jump: the spread that shows starts before the end.
-    fn opened_at_end(&self) -> Option<u32> {
-        let (chapter, offset) = self
-            .place
-            .opening
-            .filter(|_| self.place.moved_in.is_none())?;
-        let (last, end) = self.end_of_book(true);
-        (chapter == last && offset >= end).then_some(offset)
+        let moved_here = || {
+            let moved_in = self.place.moved_in;
+            !self.place.jumped && moved_in.is_none_or(|layout| layout == self.shown_in())
+        };
+        self.place.end.is_some() || (moved_here() && self.at_last_spread())
     }
 
     pub(super) fn shown_in(&self) -> (Option<Geometry>, Option<LayoutKey>) {
         (self.pages.geometry, self.pages.layout_key)
     }
 
-    fn keep_end_of_book(&mut self) {
-        if self.place.end.is_none()
-            && self.place.moved_in == Some(self.shown_in())
-            && self.at_end_of_book()
-        {
+    pub(super) fn keep_end_of_book(&mut self) {
+        if self.place.end.is_none() && self.at_end_of_book() {
             self.place.end = self.book_end().map(|(_, _, end)| end);
         }
     }
@@ -464,6 +452,7 @@ impl ReaderModel {
         self.place.anchor = None;
         self.place.jumped = false;
         self.place.kept_jump = None;
+        self.place.moved_on = true;
         self.place.end = None;
         self.place.moved_in = Some(self.shown_in());
         self.resolve_last_spread();
@@ -590,7 +579,10 @@ impl ReaderModel {
 
     pub fn settle(&mut self, scroll: bool) -> bool {
         self.keep_end_of_book();
-        let page = (self.place.spread, self.at_last_spread());
+        let shown_in = self.shown_in();
+        let same = self.place.moved_in.is_none_or(|layout| layout == shown_in);
+        self.place.moved_in = Some(if same { shown_in } else { (None, None) });
+        let page = (self.place.spread, self.at_end_of_book());
         if !scroll || self.place.settled_page != Some(page) {
             self.place.settled_page = Some(page);
             return true;
@@ -835,10 +827,11 @@ impl ReaderModel {
     pub fn go_to(&mut self, chapter: u32, offset: u32) {
         if self.place.kept_jump != Some((chapter, offset)) {
             self.leave_kept_jump();
+            self.place.moved_on = true;
         }
-        let end = self
-            .read_end()
-            .filter(|_| self.shows_place(chapter, offset));
+        self.keep_end_of_book();
+        let end = self.place.end;
+        let end = end.filter(|_| self.shows_place(chapter, offset));
         self.place.turn = None;
         self.marks.end_selection();
         self.place.go_to(chapter, offset);
@@ -1037,3 +1030,7 @@ mod add_during_a_look_tests;
 #[cfg(test)]
 #[path = "place_back_to_the_end_tests.rs"]
 mod back_to_the_end_tests;
+
+#[cfg(test)]
+#[path = "place_end_of_book_rule_tests.rs"]
+mod end_of_book_rule_tests;

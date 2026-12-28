@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ryn_api::reading_place::share_at;
 use ryn_api::{
     ApiResult, DictionaryInfo, FileId, HighlightColor, PageTurn, ReaderBook, ReaderSettings,
     ReadingPosition, RenderChapter, TimeLeft,
@@ -116,7 +117,7 @@ pub struct ReaderPlace {
     pub kept_end: Option<u32>,
     pub kept_for: KeptFor,
     pub kept_jump: Option<(u32, u32)>,
-    pub came_by_look: bool,
+    pub moved_on: bool,
     pub kept_heard: bool,
     pub kept_for_add: Option<ReadingPosition>,
     pub time_left: Option<TimeLeft>,
@@ -205,6 +206,9 @@ impl ReaderModel {
         let start = at.or_else(|| book.position.clone());
         let chapter = start_chapter(&book, start.as_ref());
         let target = start.as_ref().map(|position| position.offset);
+        let end = start
+            .as_ref()
+            .and_then(|place| end_of_finished(&book, place));
         let part_labels: Vec<Option<String>> = (0..book.chapters.len() as u32)
             .map(|chapter| folio::part_label(&book.toc, chapter))
             .collect();
@@ -277,7 +281,7 @@ impl ReaderModel {
                 kept_end: None,
                 kept_for: KeptFor::Look,
                 kept_jump: None,
-                came_by_look: false,
+                moved_on: false,
                 kept_heard: false,
                 kept_for_add: None,
                 time_left: None,
@@ -292,7 +296,7 @@ impl ReaderModel {
                 relaid: None,
                 opening: target.map(|offset| (chapter, offset)),
                 jumped: target.is_some(),
-                end: None,
+                end,
                 moved_in: None,
             },
             marks: ReaderMarks {
@@ -477,6 +481,13 @@ pub fn start_chapter(book: &ReaderBook, place: Option<&ReadingPosition>) -> u32 
     place.map_or(0, |position| {
         book.chapter_index(&position.chapter).unwrap_or(0) as u32
     })
+}
+
+fn end_of_finished(book: &ReaderBook, place: &ReadingPosition) -> Option<u32> {
+    let chapter = book.chapter_index(&place.chapter)?;
+    let finished = chapter + 1 == book.chapters.len()
+        && share_at(&book.chapter_lengths, chapter as u32, place.offset) >= 1.0;
+    finished.then_some(place.offset)
 }
 
 pub fn read_chapter(
