@@ -161,6 +161,12 @@ impl SyncService for Shelves {
     ) -> Result<(), SyncError> {
         panic!("the read of the shelves does not call this")
     }
+    fn switch_edition(&self, _: &Credentials, _: &RemoteBook, _: &str) -> Result<(), SyncError> {
+        Err(SyncError::Status(
+            500,
+            "no test switches an edition here".to_owned(),
+        ))
+    }
     fn send_progress(&self, _: &Credentials, _: &str, _: u8) -> Result<(), SyncError> {
         panic!("the read of the shelves does not call this")
     }
@@ -188,6 +194,7 @@ fn book(id: &str, status: ReadingStatus, shelves: &[&str], at: i64) -> RemoteBoo
         },
         exclusive_shelf: None,
         review_cut: false,
+        read_count: 0,
         updated_at: Some(Timestamp(at)),
     }
 }

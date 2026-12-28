@@ -23,6 +23,7 @@ Nothing goes to Goodreads before you click "Sync". If nothing differs, the sheet
 ## What the sync carries
 
 - The status, the shelves, the rating, the review with its spoiler flag, and the date read.
+- The edition, if you have another edition of the book on Goodreads. See "Switch the edition on Goodreads" below.
 - Not the progress. To send the progress of one book, see [Send your reading progress to Goodreads](@/help/send-your-reading-progress-to-goodreads.md). The review lists the books with the status "Reading" whose progress differs from the last progress sent, under "Progress · not part of the sync".
 - Only an exclusive Goodreads shelf sets the status, for example "read" or "currently-reading". A normal shelf with a name like a status, for example "next-up", is left out: the sync neither sets the status from it nor brings it in as a shelf, and it stays on Goodreads.
 - A status goes to Goodreads only if your account has an exclusive shelf with its name. Goodreads always has "to-read", "currently-reading", and "read". For "Next up" and "Did not finish", make the exclusive shelves "next-up" and "did-not-finish" on goodreads.com. Without them, the book keeps its status in Readwyn and its shelf on Goodreads.
@@ -62,11 +63,19 @@ Readwyn uses the Goodreads ID of the book. A book without one, but with reading 
 
 If such a book has no ISBN, or Goodreads does not know its ISBN, the sync cannot match it and does not send it. The review of the sync gives the number of these books, for example "12 books could not be matched on Goodreads." To match a book, correct its ISBN in "Edit details", or [fetch its details](@/help/fetch-the-details-of-a-book-from-the-internet.md): they can bring its Goodreads ID.
 
-The ISBN can find another edition of a book that is already on your Goodreads shelves. Readwyn then uses the edition on your shelves, and the review shows the changes to that edition. It does not add a second edition. If no shelf has an edition of the book, Readwyn uses the edition that the ISBN finds.
+The Goodreads ID or the ISBN can name another edition of a book that is already on your Goodreads shelves. Readwyn then uses the edition on your shelves, and the review shows the changes to that edition. It does not add a second edition. If two books in your library have the Goodreads IDs of two editions, each one keeps its own edition, and the sync adds the edition that is not on your shelves yet. If no shelf has an edition of the book, Readwyn uses the edition that the ISBN finds.
 
 If two books in your library, such as two editions, are one book on Goodreads, only one of them syncs. The other one shows under "Left out".
 
 Readwyn does not remove the second editions that an earlier sync added. Remove them on goodreads.com.
+
+## Switch the edition on Goodreads
+
+If the Goodreads ID of a book names one edition and your shelves have another one, the review says "Another edition is on Goodreads" and shows the change "Update · Edition". With its tick, the sync moves your Goodreads entry to the edition of the Goodreads ID. The entry keeps its status, shelves, rating, review, the day that you added it, and the dates of the last read. Without the tick, the entry stays on its edition, and the other changes go to it.
+
+Goodreads keeps earlier reads and progress updates with the old edition, and Readwyn cannot move them. The review warns you for a book with a read on Goodreads. The change starts without a tick if you read the book now, if it has more than one read, or if the book synced before and Goodreads kept the other edition. If you switch back to the old edition on Goodreads, the earlier reads and progress updates show again.
+
+To see or change the Goodreads ID of a book, open "Edit details". A book without a Goodreads ID gets no such change: Readwyn links it to the edition on your shelves.
 
 ## Why a sync takes time
 

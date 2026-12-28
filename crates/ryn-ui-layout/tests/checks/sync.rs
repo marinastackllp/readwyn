@@ -1390,6 +1390,7 @@ fn a_click_ticks_a_change_of_the_book_after_a_book_with_17_changes() {
         unpicked: Vec::new(),
         removed: false,
         cuts_review: false,
+        leaves_reads: false,
     };
     let shelves = ServiceBookState {
         shelves: (0..17).map(|n| format!("shelf-{n:02}")).collect(),

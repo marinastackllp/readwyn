@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use ryn_api::{
     BookId, BookRow, ChangeKind, GoodreadsImportPreview, ImportFoundBy, ImportLeftReason,
-    ImportNotImported, LibraryId, ServiceBookState, ServiceChange, ServiceDirection, ServiceField,
-    ServiceLeftOut, ServiceLeftReason, ServiceProgressNote, ServiceSyncPreview, ServiceSyncReport,
-    Timestamp, same_review_on_service,
+    ImportNotImported, LibraryId, ServiceBookState, ServiceChange, ServiceDirection,
+    ServiceEdition, ServiceField, ServiceLeftOut, ServiceLeftReason, ServiceProgressNote,
+    ServiceSyncPreview, ServiceSyncReport, Timestamp, same_review_on_service,
 };
 
 use super::RowContent;
@@ -457,6 +457,14 @@ impl ServiceReview {
                 "sync-service-review-not-on-service",
                 service = self.name.as_str()
             ));
+        } else if change
+            .direction(self.tab.direction())
+            .is_some_and(|d| d.after.edition.is_some())
+        {
+            parts.push(ryn_text::text!(
+                "sync-service-review-other-edition",
+                service = self.name.as_str()
+            ));
         }
         parts.push(super::changes_text(rows.len() as u32));
         if self.tab == ServiceTab::FromService
@@ -805,6 +813,15 @@ impl ServiceReview {
                     service = self.name.as_str()
                 ));
             }
+            if note
+                && change.leaves_reads
+                && let Some(row) = rows.iter_mut().find(|r| r.key == ServiceField::Edition)
+            {
+                row.warning = Some(ryn_text::text!(
+                    "sync-service-review-leaves-reads",
+                    service = self.name.as_str()
+                ));
+            }
             return rows;
         };
         for row in &mut rows {
@@ -954,6 +971,15 @@ fn row(
 ) -> Option<ServiceChangeRow> {
     let status = |s: ryn_api::ReadingStatus| s.label().to_owned();
     let (kind, name, content) = match field {
+        ServiceField::Edition => {
+            let (old, new) = edition_names(before.edition.as_ref()?, after.edition.as_ref()?);
+            value_change(
+                ryn_text::text!("sync-service-field-edition"),
+                Some(old),
+                Some(new),
+                false,
+            )?
+        }
         ServiceField::Status => value_change(
             ryn_text::text!("sync-service-field-status"),
             before.status.map(status),
@@ -1030,6 +1056,25 @@ fn row(
         link,
         warning: None,
     })
+}
+
+fn edition_names(old: &ServiceEdition, new: &ServiceEdition) -> (String, String) {
+    if old.title != new.title {
+        return (old.title.clone(), new.title.clone());
+    }
+    let name = |edition: &ServiceEdition| match &edition.isbn {
+        Some(isbn) if old.isbn != new.isbn => ryn_text::text!(
+            "sync-service-edition-isbn",
+            title = edition.title.as_str(),
+            isbn = isbn.as_str()
+        ),
+        _ => ryn_text::text!(
+            "sync-service-edition-id",
+            title = edition.title.as_str(),
+            id = edition.id.as_str()
+        ),
+    };
+    (name(old), name(new))
 }
 
 fn value_change(

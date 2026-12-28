@@ -73,6 +73,12 @@ impl SyncService for FakeService {
         Ok(Vec::new())
     }
 
+    fn switch_edition(&self, _: &Credentials, _: &RemoteBook, _: &str) -> Result<(), SyncError> {
+        Err(SyncError::Status(
+            500,
+            "no test switches an edition here".to_owned(),
+        ))
+    }
     fn send_progress(
         &self,
         _: &ryn_sync::Credentials,
@@ -136,6 +142,7 @@ fn remote(remote_id: &str) -> RemoteBook {
         state: BookState::default(),
         exclusive_shelf: None,
         review_cut: false,
+        read_count: 0,
         updated_at: Some(Timestamp(100)),
     }
 }
@@ -226,7 +233,10 @@ fn fix_a_remote_id_on_the_users_shelves_needs_no_lookup() {
 #[test]
 fn a_ticked_book_takes_the_remote_id_of_its_review_without_a_second_lookup() {
     let fake = Arc::new(FakeService::new(Some("678")));
-    let known = HashMap::from([(BookId(1), "999".to_owned())]);
+    let known = Known {
+        ids: HashMap::from([(BookId(1), "999".to_owned())]),
+        ..Known::default()
+    };
     let mut left_out = Vec::new();
     let planned = plan_books(
         fake.as_ref(),
@@ -254,7 +264,7 @@ fn a_change_that_differs_from_the_ticked_change_is_not_sent() {
             &credentials(),
             candidates,
             &[],
-            &HashMap::new(),
+            &Known::default(),
             &mut left_out,
         )
     };
@@ -286,7 +296,7 @@ fn a_change_without_a_tick_is_not_sent_and_counts() {
         &credentials(),
         vec![candidate(Some("12345"), None)],
         &[],
-        &HashMap::new(),
+        &Known::default(),
         &mut left_out,
     );
     let mut report = ServiceSyncReport::default();
@@ -312,7 +322,7 @@ fn a_push_that_fails_names_its_book_and_the_reason() {
         &credentials(),
         vec![book],
         &[],
-        &HashMap::new(),
+        &Known::default(),
         &mut left_out,
     );
     let chosen: Vec<_> = planned.iter().filter_map(|p| p.change.clone()).collect();
