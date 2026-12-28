@@ -128,7 +128,7 @@ impl PartialBackend for KoreanFont {
 }
 
 #[test]
-fn the_arrow_keys_choose_the_font_of_a_script() {
+fn the_arrow_keys_and_a_click_choose_the_font_of_a_script() {
     ryn_test_rules::own_process!();
     in_english_for_tamil();
     let mut cx = TestAppContext::single();
@@ -154,6 +154,10 @@ fn the_arrow_keys_choose_the_font_of_a_script() {
         let now = Some((Role::RadioButton, name.to_owned()));
         assert_eq!(focused(vcx), now, "{key}");
     }
+    let nodes = tree(vcx);
+    let (readwyn, _) = find_with_id(&nodes, Role::RadioButton, "Readwyn font").unwrap();
+    a11y_press(vcx, readwyn);
+    assert_eq!(*backend.used.lock().unwrap(), Some(ScriptFontUse::Readwyn));
 }
 
 fn shape(shapes: &mut Shapes, text: &str, vcx: &mut VisualTestContext) {
@@ -330,7 +334,7 @@ fn space_presses_not_now_in_the_offer_of_the_reader_and_keeps_the_page() {
     lay_out(&view, vcx);
     assert!(find_node(vcx, Role::Dialog, "This book is in Japanese").is_some());
     let spread = read_reader(&view, vcx, |r| r.model.place.spread);
-    assert!(tab_to_node(vcx, (Role::Button, "Not now"), 60));
+    a11y_focus_on(vcx, "Not now");
     press(vcx, "space");
     assert_eq!(read_reader(&view, vcx, |r| r.model.place.spread), spread);
     assert!(find_node(vcx, Role::Dialog, "This book is in Japanese").is_none());

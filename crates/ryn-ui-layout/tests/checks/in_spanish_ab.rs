@@ -6,18 +6,6 @@ use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
 
-fn in_spanish() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "es".to_owned(),
-        wanted: "es".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "es",
-        "the texts of this process are Spanish"
-    );
-}
-
 fn date(day: &str) -> Timestamp {
     Timestamp::parse_rfc3339(&format!("{day}T12:00:00Z")).unwrap()
 }
@@ -25,7 +13,7 @@ fn date(day: &str) -> Timestamp {
 #[test]
 fn the_buttons_of_a_library_go_under_a_text_column_that_gets_too_narrow() {
     ryn_test_rules::own_process!();
-    in_spanish();
+    in_language("es");
     let mut cx = TestAppContext::single();
     let mut backend = Fake::new(vec![]);
     backend.libraries = vec![
@@ -91,21 +79,24 @@ fn the_buttons_of_a_library_go_under_a_text_column_that_gets_too_narrow() {
         ("library-text-1", "library-rename-1"),
         ("library-text-2", "library-rename-2"),
     ];
-    let mut beside = 0;
-    for width in (860..=1240).step_by(20) {
-        vcx.simulate_resize(size(px(width as f32), px(900.)));
+    let mut beside = Vec::new();
+    for width in [860., 900., 940., 980., 1000., 1020., 1240.] {
+        vcx.simulate_resize(size(px(width), px(900.)));
         settle(vcx);
         for (text, rename) in rows {
             let (text, rename) = (bounds(vcx, text), bounds(vcx, rename));
             if f(rename.top()) >= f(text.bottom()) {
                 continue;
             }
-            beside += 1;
+            beside.push(width);
             assert!(
                 f(text.size.width) >= 128. - 0.5,
                 "a window of {width} px: the column {text:?} beside {rename:?}"
             );
         }
     }
-    assert!(beside > 0, "a row keeps its buttons beside its text");
+    assert!(
+        !beside.contains(&860.) && beside.contains(&1240.),
+        "the buttons are under the text in a narrow window and beside it in a wide window: {beside:?}"
+    );
 }

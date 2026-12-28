@@ -316,10 +316,34 @@ pub fn open_highlighted(
 
 pub fn open_with_highlights(
     cx: &mut TestAppContext,
-    mut backend: Fake,
+    backend: Fake,
     highlights: Vec<PlacedHighlight>,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, highlights);
+    open_and_lay_out(cx, backend, chapter(PROSE, 40, highlights))
+}
+
+/// [`open_highlighted`] with a chapter of five pages: its layout costs a tenth.
+pub fn open_short_highlighted(
+    cx: &mut TestAppContext,
+    backend: Fake,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let placed = backend.placed_details();
+    open_short_with_highlights(cx, backend, placed)
+}
+
+pub fn open_short_with_highlights(
+    cx: &mut TestAppContext,
+    backend: Fake,
+    highlights: Vec<PlacedHighlight>,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    open_and_lay_out(cx, backend, chapter(PROSE, 10, highlights))
+}
+
+fn open_and_lay_out(
+    cx: &mut TestAppContext,
+    mut backend: Fake,
+    chapter: RenderChapter,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let book = reader_book("Middlemarch", &chapter, 3);
     backend.reader_settings.page_turn = PageTurn::None;
     let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);

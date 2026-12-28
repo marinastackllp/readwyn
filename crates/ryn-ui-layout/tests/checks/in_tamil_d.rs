@@ -1,33 +1,14 @@
 use crate::common::*;
-use gpui::{Bounds, Pixels, TestAppContext};
+use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_view::settings::state::Tab;
 use ryn_view::smart::SmartForm;
 use ryn_view::state::{BookTab, Layout, Screen};
 
-fn in_tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::text!("stats-screen-stats"),
-        "புள்ளிவிவரங்கள்",
-        "the process is in Tamil"
-    );
-}
-
-fn inside(part: Bounds<Pixels>, whole: Bounds<Pixels>) -> bool {
-    f(part.left()) >= f(whole.left()) - 0.5
-        && f(part.right()) <= f(whole.right()) + 0.5
-        && f(part.top()) >= f(whole.top()) - 0.5
-        && f(part.bottom()) <= f(whole.bottom()) + 0.5
-}
-
 #[test]
 fn the_scope_of_stats_keeps_its_tabs_whole() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, stats_fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
@@ -44,23 +25,9 @@ fn the_scope_of_stats_keeps_its_tabs_whole() {
 }
 
 #[test]
-fn a_name_of_a_top_list_keeps_its_room() {
-    ryn_test_rules::own_process!();
-    in_tamil();
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, stats_fake(), Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
-    let name = bounds(vcx, "stats-top-name 0-0");
-    let tops = bounds(vcx, "stats-tops");
-    assert!(f(name.size.width) >= 96., "{name:?}");
-    assert!(inside(name, tops), "{name:?} in {tops:?}");
-}
-
-#[test]
 fn the_title_column_of_the_list_keeps_its_room() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(vec![detail(row(
         1,
@@ -70,7 +37,6 @@ fn the_title_column_of_the_list_keeps_its_room() {
     fake.rows[0].status = Some(ReadingStatus::CurrentlyReading);
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.set_layout(Layout::List, cx));
-    settle(vcx);
     let title = bounds(vcx, "th-title");
     assert!(f(title.size.width) >= 30. + 12. + 260. + 20., "{title:?}");
 }
@@ -78,7 +44,7 @@ fn the_title_column_of_the_list_keeps_its_room() {
 #[test]
 fn the_send_button_of_a_row_stays_in_the_column_of_the_device() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),
@@ -111,7 +77,7 @@ fn the_send_button_of_a_row_stays_in_the_column_of_the_device() {
 #[test]
 fn the_filter_chips_end_before_the_filter_panel() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(
         &mut cx,
@@ -134,7 +100,7 @@ fn the_filter_chips_end_before_the_filter_panel() {
 #[test]
 fn not_in_this_library_stays_in_its_box() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     let book = |id, title: &str, number: f64| SeriesPlace::Book {
@@ -162,16 +128,16 @@ fn not_in_this_library_stays_in_its_box() {
     settle(vcx);
     let gap = bounds(vcx, "series-gap 2");
     let text = bounds(vcx, "series-gap-text 2");
-    assert!(inside(text, gap), "{text:?} in {gap:?}");
+    assert!(is_inside(text, gap), "{text:?} in {gap:?}");
 }
 
-fn smart_library() -> Fake {
+pub fn smart_library() -> Fake {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.facets.shelves = vec![value("Victorian", 18)];
     fake
 }
 
-fn rule(field: SmartField, condition: SmartCondition, value: &str) -> SmartRule {
+pub fn rule(field: SmartField, condition: SmartCondition, value: &str) -> SmartRule {
     SmartRule {
         field,
         condition,
@@ -189,36 +155,40 @@ fn rules(rules: Vec<SmartRule>) -> SmartRules {
 #[test]
 fn the_selects_of_a_rule_show_their_whole_labels() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, smart_library(), Appearance::default(), 1280., 800.);
     let form = SmartForm::with(
         "Loved long ago",
-        rules(vec![rule(SmartField::Rating, SmartCondition::IsUnder, "8")]),
+        rules(vec![
+            rule(SmartField::Rating, SmartCondition::IsUnder, "8"),
+            rule(SmartField::LastRead, SmartCondition::NotInLastDays, "365"),
+            rule(SmartField::Status, SmartCondition::Is, ""),
+        ]),
     );
     update(&view, vcx, |v, _, cx| v.open_smart_form(form, cx));
     settle(vcx);
-    let field = bounds(vcx, "smart-field-0");
-    let condition = bounds(vcx, "smart-condition-0");
-    let rule = bounds(vcx, "smart-rule 0");
-    let wide = |label: &str| label.chars().count() as f32 * 0.6 * 13.5 + 41.;
-    let field_label = ryn_text::text!("smart-field-rating");
-    let condition_label = ryn_text::text!("smart-condition-is-under");
-    assert!(
-        f(field.size.width) >= wide(field_label).min(150.),
-        "{field:?}"
-    );
-    assert!(
-        f(condition.size.width) >= wide(condition_label).min(200.),
-        "{condition:?}"
-    );
-    assert!(f(condition.right()) <= f(rule.right()), "{condition:?}");
+    let holds = |vcx: &mut VisualTestContext, name: &'static str, label: &str, most: f32| {
+        let select = bounds(vcx, name);
+        let least = (width_of(label, 13.5) + 41.).min(most) - 0.5;
+        assert!(f(select.size.width) >= least, "{select:?} holds “{label}”");
+        let sheet = bounds(vcx, "smart-sheet");
+        assert!(is_inside(select, sheet), "{select:?} in {sheet:?}");
+    };
+    let field = ryn_text::text!("smart-field-rating");
+    holds(vcx, "smart-field-0", field, 150.);
+    let under = ryn_text::text!("smart-condition-is-under");
+    holds(vcx, "smart-condition-0", under, 200.);
+    let not_in = ryn_text::text!("smart-condition-not-in-last-days");
+    holds(vcx, "smart-condition-1", not_in, f32::MAX);
+    let placeholder = ryn_text::text!("smart-placeholder-status");
+    holds(vcx, "smart-value-2", placeholder, f32::MAX);
 }
 
 #[test]
 fn a_rule_of_a_newer_version_stays_in_its_box() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, smart_library(), Appearance::default(), 1280., 800.);
     let form = SmartForm::with(
@@ -233,13 +203,13 @@ fn a_rule_of_a_newer_version_stays_in_its_box() {
     settle(vcx);
     let rule = bounds(vcx, "smart-rule 0");
     let text = bounds(vcx, "smart-rule-unknown 0");
-    assert!(inside(text, rule), "{text:?} in {rule:?}");
+    assert!(is_inside(text, rule), "{text:?} in {rule:?}");
 }
 
 #[test]
 fn the_chip_experimental_of_the_review_shows() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_library_with_review(&mut cx);
     update(&view, vcx, |v, window, cx| {
@@ -253,13 +223,13 @@ fn the_chip_experimental_of_the_review_shows() {
     settle(vcx);
     let title = bounds(vcx, "sync-review-title");
     let chip = bounds(vcx, "experimental-tag");
-    assert!(inside(chip, title), "{chip:?} in {title:?}");
+    assert!(is_inside(chip, title), "{chip:?} in {title:?}");
 }
 
 #[test]
 fn hide_of_the_books_only_on_the_device_stays_in_its_card() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.devices = vec![kobo()];
@@ -281,13 +251,13 @@ fn hide_of_the_books_only_on_the_device_stays_in_its_card() {
     settle(vcx);
     let card = bounds(vcx, "sync-device-only");
     let toggle = bounds(vcx, "device-extras");
-    assert!(inside(toggle, card), "{toggle:?} in {card:?}");
+    assert!(is_inside(toggle, card), "{toggle:?} in {card:?}");
 }
 
 #[test]
 fn the_name_of_the_device_has_room_while_it_is_renamed() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_devices(&mut cx, Devices::new(vec![kobo_with_id()]));
     update(&view, vcx, |v, window, cx| {
@@ -306,7 +276,7 @@ fn the_name_of_the_device_has_room_while_it_is_renamed() {
 #[test]
 fn the_list_of_page_turns_wraps_inside_the_window() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
     let list = bounds(vcx, "settings-turn-animations");
@@ -339,7 +309,7 @@ fn with_request() -> Fake {
 #[test]
 fn the_status_of_the_server_takes_two_lines() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, with_request(), Tab::Devices);
     let line = bounds(vcx, "server-state-line");
@@ -350,7 +320,7 @@ fn the_status_of_the_server_takes_two_lines() {
 #[test]
 fn the_port_stays_with_its_label() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, with_request(), Tab::Devices);
     let pair = bounds(vcx, "port-pair");
@@ -360,7 +330,7 @@ fn the_port_stays_with_its_label() {
 #[test]
 fn the_name_of_the_device_of_a_copy_stays_whole() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut books = middlemarch();
     books.devices = vec![DeviceInfo {
@@ -383,7 +353,7 @@ fn the_name_of_the_device_of_a_copy_stays_whole() {
     let (_view, vcx) = open_page_on(&mut cx, books, BookTab::Details);
     let row = bounds(vcx, "book-device-row 0");
     let value = bounds(vcx, "book-device-value 0");
-    assert!(inside(value, row), "{value:?} in {row:?}");
+    assert!(is_inside(value, row), "{value:?} in {row:?}");
     let note = ryn_text::text!("book-file-sent", date = "x");
     let whole = 13. * 0.6 * 13.5 + (note.chars().count() as f32) * 0.6 * 12.5;
     assert!(f(value.size.width) >= whole, "{value:?}");

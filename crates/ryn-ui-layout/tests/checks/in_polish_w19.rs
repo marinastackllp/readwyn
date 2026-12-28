@@ -3,26 +3,10 @@ use gpui::TestAppContext;
 use ryn_api::*;
 use ryn_text::text;
 
-fn in_polish() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "pl".to_owned(),
-        wanted: "pl".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "pl",
-        "the texts of this process are Polish"
-    );
-}
-
-fn width_of(text: &str, size: f32) -> f32 {
-    text.chars().count() as f32 * 0.6 * size
-}
-
 #[test]
 fn a_long_path_of_the_settings_takes_a_row_over_listen_and_save() {
     ryn_test_rules::own_process!();
-    in_polish();
+    in_language("pl");
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 40, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);

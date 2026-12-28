@@ -39,12 +39,12 @@ fn listen(
     fake.reader_settings.page_turn = PageTurn::None;
     let voice = fake.listening.clone();
     let (view, vcx) = open_reader(cx, fake, book, chapter, 700., 440.);
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     let pages = read_reader(&view, vcx, |r| r.model.pages.pages_per_spread());
     assert_eq!(pages, 1, "one page shows");
     reads(&voice, 0, 0..1);
     update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     (view, vcx, voice)
 }
 
@@ -97,7 +97,7 @@ fn the_page_follows_the_voice_past_two_picture_pages_of_a_chapter() {
     assert_eq!(shown(&view, vcx), (0, 0..49));
     for word in [50..51, 52..55] {
         reads(&voice, 0, word);
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         assert_eq!(shown(&view, vcx), (0, 50..99));
     }
 }
@@ -111,7 +111,7 @@ fn the_page_follows_the_voice_past_a_picture_page_at_the_end_of_a_chapter() {
     assert_eq!(picture_pages(&view, vcx), [false, true]);
     for word in [0..1, 2..5] {
         reads(&voice, 1, word);
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         assert_eq!(shown(&view, vcx), (1, 0..99));
     }
 }
@@ -126,16 +126,16 @@ fn the_page_follows_the_voice_past_a_picture_page_at_the_start_of_a_chapter() {
     assert_eq!(shown(&view, vcx), (0, 0..99));
     for word in [0..1, 2..5] {
         reads(&voice, 1, word);
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         assert_eq!(shown(&view, vcx), (1, 0..99));
     }
     update_reader(&view, vcx, |r, _, cx| r.previous_page(cx));
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     assert_eq!(shown(&view, vcx), (1, 0..0));
     reads(&voice, 1, 0..1);
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     click_on(vcx, "listen-back-to-voice");
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     assert_eq!(shown(&view, vcx), (1, 0..99));
 }
 
@@ -155,7 +155,7 @@ fn the_page_follows_the_voice_past_a_picture_page_with_no_space_around_the_pictu
     assert_eq!(picture_pages(&view, vcx), [false, true, false]);
     for word in [49..53, 54..56] {
         reads_in(&voice, 0, 49..73, word);
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         assert_eq!(shown(&view, vcx), (0, 49..73));
     }
 }
@@ -171,7 +171,7 @@ fn the_page_follows_a_narrated_sentence_that_starts_with_the_space_between_two_p
     assert_eq!(second.start, first.end + 1, "a space is between the pages");
     for sentence in [first.end..second.start + 9, second.start + 9..second.end] {
         reads_in(&voice, 0, sentence.clone(), sentence);
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         assert_eq!(shown(&view, vcx), (0, second.clone()));
     }
 }

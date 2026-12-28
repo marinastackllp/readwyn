@@ -1,27 +1,11 @@
 use crate::common::*;
-use gpui::{TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
-use ryn_text::text;
+use ryn_ui::LibraryWindow;
 use ryn_view::state::BookTab;
 
-fn in_tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-    assert_eq!(
-        text!("stats-screen-stats"),
-        "புள்ளிவிவரங்கள்",
-        "the process is in Tamil"
-    );
-}
-
-fn width_of(text: &str, size: f32) -> f32 {
-    text.chars().count() as f32 * 0.6 * size
-}
-
 fn audiobook_voice_sheet(cx: &mut TestAppContext, width: f32) -> &mut VisualTestContext {
-    in_tamil();
+    in_language("ta");
     let (view, vcx) = open(
         cx,
         Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]),
@@ -71,9 +55,11 @@ fn audiobook_voice_sheet(cx: &mut TestAppContext, width: f32) -> &mut VisualTest
 fn the_note_of_the_audiobook_voice_sheet_keeps_each_step_of_the_path_whole() {
     ryn_test_rules::own_process!();
     let widest = width_of("அமைப்புகள்\u{a0}›", 12.5);
-    for width in [1280., 640., 560., 520.] {
-        let mut cx = TestAppContext::single();
-        let vcx = audiobook_voice_sheet(&mut cx, width);
+    let mut cx = TestAppContext::single();
+    let vcx = audiobook_voice_sheet(&mut cx, 1280.);
+    for width in [520., 560., 640., 1280.] {
+        vcx.simulate_resize(size(px(width), px(800.)));
+        settle(vcx);
         let sheet = bounds(vcx, "audiobook-voice");
         let note = bounds(vcx, "audiobook-voice-other");
         let cancel = bounds(vcx, "audiobook-voice-cancel");
@@ -101,34 +87,34 @@ fn the_note_of_the_audiobook_voice_sheet_keeps_each_step_of_the_path_whole() {
 fn details_at_end(
     cx: &mut TestAppContext,
     detail: BookDetail,
-    width: f32,
-) -> &mut VisualTestContext {
-    in_tamil();
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    in_language("ta");
     let (view, vcx) = open(
         cx,
         Fake::new(vec![detail]),
         Appearance::default(),
-        width,
+        960.,
         800.,
     );
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, w, cx| {
         v.set_book_tab(BookTab::Details, w, cx)
     });
-    update(&view, vcx, |v, _, _| v.scroll_book_to_end());
-    settle(vcx);
-    vcx
+    (view, vcx)
 }
 
 #[test]
 fn the_separator_dot_of_a_note_of_the_details_stays_on_the_line_of_the_value() {
     ryn_test_rules::own_process!();
     let mut wrapped = 0;
+    let mut cx = TestAppContext::single();
+    let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
+    book.origin = BookOrigin::Calibre { book: 412 };
+    let (view, vcx) = details_at_end(&mut cx, book);
     for width in [960., 1100., 1280., 1600.] {
-        let mut cx = TestAppContext::single();
-        let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
-        book.origin = BookOrigin::Calibre { book: 412 };
-        let vcx = details_at_end(&mut cx, book, width);
+        vcx.simulate_resize(size(px(width), px(800.)));
+        update(&view, vcx, |v, _, _| v.scroll_book_to_end());
+        settle(vcx);
         let value = bounds(vcx, "book-in-library-value");
         let dot = bounds(vcx, "book-in-library-dot");
         let note = bounds(vcx, "book-in-library-note");

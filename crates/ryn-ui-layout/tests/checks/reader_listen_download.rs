@@ -82,7 +82,7 @@ fn offer_of(
     let (view, vcx) = open_reader(cx, fake, book, chapter, WIDTH, HEIGHT);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update_reader(&view, vcx, |r, _, cx| listen(r, cx));
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     assert!(find_node(vcx, Role::Button, "Not now").is_some());
     (view, vcx, offer)
 }
@@ -108,14 +108,14 @@ fn the_offer_follows_a_download_of_the_voice_picker_and_then_listens() {
         };
         assert!(matches!(state(id), DictionaryState::Downloading { .. }));
         click_on(vcx, "speak-picker-done");
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         assert!(find_node(vcx, Role::Button, "Stop").is_some(), "{id}");
         assert!(find_node(vcx, Role::Button, "Not now").is_none(), "{id}");
 
         for pack in packs.lock().unwrap().iter_mut().filter(|p| p.id == id) {
             pack.state = DictionaryState::Ready;
         }
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         let bar = read_reader(&view, vcx, |r| r.model.listen.bar_shows());
         assert!(bar, "{id}: listening starts when the voice is ready");
     }
@@ -126,7 +126,7 @@ fn a_picker_that_closes_with_no_download_leaves_the_offer() {
     let mut cx = TestAppContext::single();
     let (_view, vcx, _offer) = picker_of_the_offer(&mut cx);
     click_on(vcx, "speak-picker-done");
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     assert!(find_node(vcx, Role::Button, "Not now").is_some());
 }
 
@@ -150,7 +150,7 @@ fn listen_from_here_starts_at_the_word_after_the_download_of_a_voice() {
             a11y_press(vcx, download);
             offer.finish_downloads();
         }
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         assert!(read_reader(&view, vcx, |r| r.model.listen.bar_shows()));
         let listens = offer.listens.lock().unwrap();
         let asked: Vec<_> = listens.iter().map(|l| (l.from.offset, l.word)).collect();
@@ -183,7 +183,7 @@ fn the_picker_shows_the_voices_of_a_book_whose_language_no_library_has() {
     let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update_reader(&view, vcx, |r, _, cx| r.open_voice_picker(cx));
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     assert!(find_node(vcx, Role::Dialog, "French voices").is_some());
     assert!(find_node(vcx, Role::RadioButton, "Siwis, France").is_some());
 
@@ -191,7 +191,7 @@ fn the_picker_shows_the_voices_of_a_book_whose_language_no_library_has() {
     let (download, _) =
         find_with_id(&nodes, Role::Button, "Download Siwis").expect("the download of the voice");
     a11y_press(vcx, download);
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     assert!(find_node(vcx, Role::RadioButton, "Siwis, France").is_some());
     assert!(find_node(vcx, Role::Button, "Stop").is_some());
 }
@@ -226,9 +226,9 @@ fn the_picker_over_the_reader_names_the_voice_that_reads_the_book_now() {
     let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     update_reader(&view, vcx, |r, _, cx| r.open_voice_picker(cx));
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     let note =
         |vcx: &mut VisualTestContext| description_of(&tree(vcx), Role::Dialog, "English voices");
     let narrated = note(vcx);
@@ -241,7 +241,7 @@ fn the_picker_over_the_reader_names_the_voice_that_reads_the_book_now() {
             voice: Some(voice.clone()),
             ..playing.clone()
         });
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         note(vcx)
     };
     let other = read_by(&emma);
