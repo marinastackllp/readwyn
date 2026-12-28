@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod place;
 
 use std::path::PathBuf;
 
@@ -7,6 +8,7 @@ use ryn_api::{
     ReaderBook, ReaderSettings,
 };
 
+use self::place::PlaceOfAdd;
 use crate::reader::open::ReaderOpens;
 use crate::reader::source::{self, AddTarget};
 use crate::state::{Screen, ViewState};
@@ -48,9 +50,18 @@ pub struct OpenFileAnswer {
 pub struct RunningAdd {
     pub file: OpenFile,
     pub targets: Vec<AddTarget>,
+    pub place: PlaceOfAdd,
 }
 
 impl RunningAdd {
+    fn file_to_show_again(&self) -> OpenFile {
+        let mut file = self.file.clone();
+        if let Some(left) = self.place.show() {
+            file.content = left;
+        }
+        file
+    }
+
     pub fn failed_text(&self, reason: &str) -> String {
         let title = match &self.file.content {
             FileContent::Book(book) => &book.title,
@@ -110,7 +121,7 @@ impl OpenFileAnswer {
             },
             Ok(FileOpening::AlreadyOpen(file)) => match opens.running_add(file) {
                 Some(add) if unshown.is_some() && !late => FileOpened::Outside {
-                    file: Box::new(add.file.clone()),
+                    file: Box::new(add.file_to_show_again()),
                     targets: add.targets.clone(),
                     settings: self.settings,
                     adding: true,

@@ -7,6 +7,7 @@ use ryn_api::{
     Timestamp,
 };
 use ryn_view::health::AddReviewStep;
+use ryn_view::opened::place::PlaceOfAdd;
 use ryn_view::opened::{FileAdded, OpenFileStart};
 use ryn_view::state::ViewState;
 
@@ -118,10 +119,15 @@ fn at_home() -> ViewState {
 fn a_switch_of_the_library_keeps_the_review_that_waits_and_the_review_that_shows() {
     let backend = TwoLibraries::default();
     let mut state = at_home();
-    let file_add =
-        ryn_view::opened::actions::add_reader_file(&backend, &classics(), PathBuf::from(EMMA))
-            .expect("the call works")
-            .expect("the add works");
+    let file_add = ryn_view::opened::actions::add_reader_file(
+        &backend,
+        &classics(),
+        PathBuf::from(EMMA),
+        &PlaceOfAdd::default(),
+    )
+    .expect("the call works")
+    .expect("the add works")
+    .report;
     state.apply_file_added(classics(), &file_add, true);
     let home_add =
         ryn_view::import::actions::add_files_then(&backend, &home(), &[PathBuf::from(PERSUASION)])
@@ -179,10 +185,15 @@ fn the_review_of_add_books_does_not_go_into_the_library_of_the_readers_file() {
         "the file opens: {start:?}"
     );
 
-    let file_add =
-        ryn_view::opened::actions::add_reader_file(&backend, &classics(), PathBuf::from(EMMA))
-            .expect("the call works")
-            .expect("the add works");
+    let file_add = ryn_view::opened::actions::add_reader_file(
+        &backend,
+        &classics(),
+        PathBuf::from(EMMA),
+        &PlaceOfAdd::default(),
+    )
+    .expect("the call works")
+    .expect("the add works")
+    .report;
     assert_eq!(
         state.apply_file_added(classics(), &file_add, true),
         FileAdded::Review
@@ -231,9 +242,14 @@ fn the_review_of_add_books_does_not_go_into_the_library_of_the_readers_file() {
 fn press_add(state: &mut ViewState, backend: &TwoLibraries) {
     match state.add_review_step() {
         AddReviewStep::File { library, choices } => {
-            ryn_view::health::actions::apply_file_review(backend, &library, &choices)
-                .expect("the call works")
-                .expect("the add works");
+            ryn_view::health::actions::apply_file_review(
+                backend,
+                &library,
+                &choices,
+                &PlaceOfAdd::default(),
+            )
+            .expect("the call works")
+            .expect("the add works");
         }
         AddReviewStep::Books { library, choices } => {
             ryn_view::health::actions::apply_add_review(backend, &library, &choices)

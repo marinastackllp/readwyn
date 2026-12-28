@@ -58,6 +58,7 @@ impl Book {
                         book: self.id,
                         adding: false,
                         spent: None,
+                        added: None,
                         position: Some(ReadingPosition {
                             chapter: self.chapter.clone(),
                             offset,

@@ -10,6 +10,8 @@ use ryn_api::{
 };
 use ryn_fixtures::locked_pdf::{self, Cipher, Lock};
 use ryn_fixtures::{BookSpec, MobiCompression, books};
+use ryn_view::opened::actions::add_reader_file;
+use ryn_view::opened::place::PlaceOfAdd;
 use support::{Env, record_count};
 
 fn spec(title: &str) -> BookSpec {
@@ -582,4 +584,65 @@ fn a_file_with_a_long_name_that_is_not_utf_8_opens_and_adds() {
     assert!(copy.ends_with("\u{fffd}.epub"), "{copy}");
     let book = add(&env, &home, &file.copy);
     assert_eq!(env.core.book(&home, book).unwrap().row.title, "Persuasion");
+}
+
+fn left_at(mut content: FileContent, place: &ReadingPosition) -> FileContent {
+    match &mut content {
+        FileContent::Book(book) => book.position = Some(place.clone()),
+        FileContent::Comic(comic) => comic.position = Some(place.clone()),
+    }
+    content
+}
+
+fn stored_place(env: &Env, library: &LibraryId, book: BookId) -> Option<ReadingPosition> {
+    if env.core.book(library, book).unwrap().is_comic() {
+        env.core.comic_book(library, book).unwrap().position
+    } else {
+        env.core.reader_book(library, book).unwrap().position
+    }
+}
+
+#[test]
+fn an_add_stores_the_place_of_a_reader_that_closed_before_its_end() {
+    let comic = books::cbz("Panels", "Ann Author", 4);
+    for (name, bytes) in [
+        ("frankenstein.epub", epub_bytes("Frankenstein")),
+        ("panels.cbz", comic),
+    ] {
+        let env = Env::new();
+        let home = env.core.create_library("Home").unwrap().id;
+        let file = outside(env.core.open_file(&env.file(name, &bytes), None).unwrap());
+        let place = match &file.content {
+            FileContent::Book(book) => ReadingPosition {
+                chapter: book.chapters[0].clone(),
+                offset: book.chapter_lengths[0] / 2,
+            },
+            FileContent::Comic(comic) => comic.position_of(2),
+        };
+        let add = |library: &LibraryId, place: &ReadingPosition| {
+            let of_add = PlaceOfAdd::default();
+            of_add.begin(true);
+            let left = of_add.leave(left_at(file.content.clone(), place));
+            assert_eq!(left, None, "the library does not have the file yet");
+            let added = add_reader_file(&env.core, library, file.copy.clone(), &of_add);
+            let added = added.unwrap().unwrap();
+            assert_eq!(added.place, Ok(()));
+            let duplicates = added.report.duplicates.iter().map(|(_, book)| *book);
+            added.report.added.iter().copied().chain(duplicates).next()
+        };
+        let book = add(&home, &place).expect("the book");
+        assert_eq!(stored_place(&env, &home, book), Some(place.clone()));
+        let progress = env.core.book(&home, book).unwrap().row.percent_read;
+        assert!(
+            progress.is_some_and(|percent| percent > 0.0),
+            "{progress:?}"
+        );
+
+        let earlier = ReadingPosition {
+            offset: 1,
+            ..place.clone()
+        };
+        assert_eq!(add(&home, &earlier), Some(book), "the same file again");
+        assert_eq!(stored_place(&env, &home, book), Some(place), "{name}");
+    }
 }

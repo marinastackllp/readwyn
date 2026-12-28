@@ -831,6 +831,7 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
                 book: s.books[0],
                 adding: false,
                 spent: None,
+                added: None,
                 position: Some(ReadingPosition {
                     chapter: s.chapter.clone(),
                     offset: 60,

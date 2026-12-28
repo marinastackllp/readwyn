@@ -11,6 +11,8 @@ use super::{
     NotDuplicatesRequest, SaveFieldsRequest,
 };
 use crate::open_stores::{OpenStore, OpenStores, Touched};
+use crate::opened::actions::{AddedFile, with_place};
+use crate::opened::place::PlaceOfAdd;
 
 pub fn load_health(backend: &dyn Backend, library: &LibraryId) -> ApiResult<LibraryHealth> {
     backend.library_health(library)
@@ -119,10 +121,10 @@ pub fn apply_file_review(
     backend: &dyn Backend,
     library: &LibraryId,
     choices: &[AddChoice],
-) -> ApiResult<Result<AddReport, String>> {
-    Ok(backend
-        .add_reviewed(library, choices)
-        .map_err(|e| e.message))
+    place: &PlaceOfAdd,
+) -> ApiResult<Result<AddedFile, String>> {
+    let added = backend.add_reviewed(library, choices);
+    Ok(with_place(backend, library, added, place))
 }
 
 pub fn start_health_fetch(

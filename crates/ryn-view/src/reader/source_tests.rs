@@ -34,10 +34,11 @@ fn reader_of_file() -> ReaderModel {
 
 #[test]
 fn a_file_outside_every_library_reads_privately_with_its_bar() {
-    let model = reader_of_file();
+    let file = file();
+    let model = ReaderModel::for_file(file.clone(), book(2), ReaderSettings::default());
     assert_eq!(model.doc.source, Source::File(FileId(3)));
     assert!(model.doc.private);
-    assert_eq!(model.doc.file, Some(file()));
+    assert_eq!(model.doc.file, Some(file));
 }
 
 #[test]

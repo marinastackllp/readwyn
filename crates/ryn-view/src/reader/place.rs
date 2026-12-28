@@ -2,8 +2,8 @@ use std::time::Instant;
 
 use ryn_api::reading_place::share_at;
 use ryn_api::{
-    ApiResult, Backend, BookId, FileId, LibraryId, LinkTarget, PageTurn, ReaderSettings,
-    ReadingPosition, ReadingView, TimeLeft,
+    ApiResult, Backend, BookId, FileContent, FileId, LibraryId, LinkTarget, PageTurn,
+    ReaderSettings, ReadingPosition, ReadingView, TimeLeft,
 };
 
 use ryn_text::text;
@@ -21,6 +21,7 @@ use super::turn::Direction;
 use super::unsaved::NoteStore;
 use crate::book::BookField;
 use crate::open_stores::{OpenStore, OpenStores, Touched};
+use crate::opened::place::PlaceInAddedBook;
 use crate::store_order::{StoreOrder, StoreTurn};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,7 +91,7 @@ pub struct PositionRequest {
     pub position: ReadingPosition,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CloseRequest {
     pub source: Source,
     pub book: BookId,
@@ -98,23 +99,33 @@ pub struct CloseRequest {
     pub adding: bool,
     pub spent: Option<FileId>,
     pub position: Option<ReadingPosition>,
+    /// The library took the file before the reader left it, and the reader does not read from the
+    /// library yet.
+    pub added: Option<PlaceInAddedBook>,
 }
 
 impl CloseRequest {
     pub(crate) fn last_place(self, order: &StoreOrder) -> Option<LastPlace> {
-        let place = PositionRequest {
-            library: self.source.library()?.clone(),
-            book: self.book,
-            position: self.position?,
+        let place = match &self.added {
+            Some(added) => added.place.clone(),
+            None => PositionRequest {
+                library: self.source.library()?.clone(),
+                book: self.book,
+                position: self.position?,
+            },
         };
-        let turn = order.next();
-        Some(LastPlace { place, turn })
+        Some(LastPlace {
+            place,
+            added: self.added,
+            turn: order.next(),
+        })
     }
 }
 
 #[derive(Debug, Clone)]
 pub struct LastPlace {
     pub(crate) place: PositionRequest,
+    added: Option<PlaceInAddedBook>,
     turn: StoreTurn,
 }
 
@@ -125,7 +136,10 @@ impl LastPlace {
     }
 
     pub fn store(&self, backend: &dyn Backend) -> ApiResult<()> {
-        self.turn.store(|| save_position(backend, &self.place))
+        self.turn.store(|| match &self.added {
+            Some(added) => added.store(backend),
+            None => save_position(backend, &self.place),
+        })
     }
 }
 
@@ -154,8 +168,13 @@ impl BookClose {
     pub fn begin(mut self, stores: &OpenStores) -> ClosingBook {
         let note = self.note.take();
         let note_store = note.clone().map(|note| note.begin(stores));
-        let library = self.close.source.library();
-        let place = library.map(|library| change_of_place(library, self.close.book));
+        let place = match &self.close.added {
+            Some(added) => Some(change_of_place(&added.place.library, added.place.book)),
+            None => {
+                let library = self.close.source.library();
+                library.map(|library| change_of_place(library, self.close.book))
+            }
+        };
         let work = move |backend: &dyn Backend| {
             if let Some(note) = &note_store {
                 let _ = note.run(backend);
@@ -176,6 +195,7 @@ impl BookClose {
             save: None,
             close: CloseRequest {
                 position: None,
+                added: None,
                 ..self.close
             },
             ..self
@@ -206,8 +226,9 @@ fn close_book(backend: &dyn Backend, request: CloseRequest) -> ApiResult<()> {
     if let Some(file) = request.spent {
         let _ = backend.close_file(file);
     }
-    let stored = match (request.source.library(), request.position) {
-        (Some(library), Some(position)) => {
+    let stored = match (request.source.library(), request.position, request.added) {
+        (_, _, Some(added)) => added.store(backend),
+        (Some(library), Some(position), None) => {
             backend.set_reading_position(library, request.book, &position)
         }
         _ => Ok(()),
@@ -223,9 +244,10 @@ pub fn finish_close(backend: &dyn Backend, close: &BookClose) -> ApiResult<()> {
         let turned_to = close.save.as_ref();
         let saved = turned_to.map_or(Ok(()), |save| save_position(backend, save));
         let closed = close_book(backend, close.close.clone());
-        match close.close.position {
-            Some(_) => closed,
-            None => saved,
+        if close.close.position.is_some() || close.close.added.is_some() {
+            closed
+        } else {
+            saved
         }
     })
 }
@@ -755,13 +777,25 @@ impl ReaderModel {
         Some((chapter, layout.pages.len() - 1, last.end))
     }
 
+    fn place_to_store(&mut self) -> Option<ReadingPosition> {
+        if self.place.back_to.is_some() && self.place.kept_for == KeptFor::Look {
+            return self.place.kept_for_add.take();
+        }
+        self.reach_target();
+        self.spread_position()
+    }
+
+    fn leave_add(&mut self) -> Option<PlaceInAddedBook> {
+        if !self.doc.is_adding() {
+            return None;
+        }
+        let mut book = self.doc.book.clone();
+        book.position = self.place_to_store();
+        self.doc.file.as_ref()?.place.leave(FileContent::Book(book))
+    }
+
     fn unsaved_position(&mut self) -> Option<ReadingPosition> {
-        let position = if self.place.back_to.is_some() && self.place.kept_for == KeptFor::Look {
-            self.place.kept_for_add.take()?
-        } else {
-            self.reach_target();
-            self.spread_position()?
-        };
+        let position = self.place_to_store()?;
         if self.place.saved.as_ref() == Some(&position) {
             return None;
         }
@@ -782,6 +816,7 @@ impl ReaderModel {
             adding: self.doc.is_adding(),
             spent: self.doc.spent_file,
             position,
+            added: self.leave_add(),
         }
     }
 

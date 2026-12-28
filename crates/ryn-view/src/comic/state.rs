@@ -10,6 +10,7 @@ use ryn_api::{
 use super::bookmarks::ComicMarks;
 use super::layout::{self, Fit, Spread};
 use crate::opened::RunningAdd;
+use crate::opened::place::{PlaceInAddedBook, comic_takes_place_of};
 use crate::reader::folio;
 use crate::reader::geometry::TWO_PAGE_WIDTH;
 use crate::reader::place::{CloseRequest, LastPlace};
@@ -330,7 +331,15 @@ impl ComicState {
             adding: self.file.as_ref().is_some_and(|file| file.adding),
             position: self.unsaved_position().or_else(|| self.unstored.clone()),
             spent: self.spent_file,
+            added: self.leave_add(),
         }
+    }
+
+    fn leave_add(&self) -> Option<PlaceInAddedBook> {
+        let file = self.file.as_ref().filter(|file| file.adding)?;
+        let mut comic = self.comic.clone();
+        comic.position = comic.position_to_save(self.page, self.saved.as_ref());
+        file.place.leave(FileContent::Comic(comic))
     }
 
     pub fn place_at_end(&mut self) -> Option<LastPlace> {
@@ -456,7 +465,7 @@ impl ComicState {
     /// False if the book has a stored place: the page of the file must not overwrite it. The front
     /// end then opens the comic anew.
     pub fn attach(&mut self, library: LibraryId, comic: ComicBook, private: bool) -> bool {
-        if comic.pages != self.comic.pages || comic.position.is_some() {
+        if !comic_takes_place_of(&comic, &self.comic) {
             return false;
         }
         self.source = Source::Library(library);

@@ -1370,6 +1370,21 @@ impl ryn_api::PartialBackend for Fake {
             ..reader.clone()
         })
     }
+    fn reader_book(&self, _: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        let (reader, _) = self
+            .reader
+            .as_ref()
+            .ok_or_else(|| ApiError::other("no reader book"))?;
+        Ok(ReaderBook {
+            book,
+            ..reader.clone()
+        })
+    }
+    fn comic_book(&self, _: &LibraryId, _: BookId) -> ApiResult<ComicBook> {
+        self.comic
+            .clone()
+            .ok_or_else(|| ApiError::other("no comic"))
+    }
     fn set_reader_page_starts(&self, _: &LibraryId, book: BookId, _: &PageStarts) -> ApiResult<()> {
         self.kept_page_starts.lock().unwrap().push(book);
         Ok(())

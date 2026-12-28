@@ -173,6 +173,7 @@ fn a_close_stores_the_place_and_drops_the_copy_of_an_added_file() {
         CloseRequest {
             source: Source::Library(library()),
             book: BookId(7),
+            added: None,
             position: Some(place(3)),
             adding: false,
             spent: Some(FileId(4)),

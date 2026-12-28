@@ -2,7 +2,11 @@ use std::path::PathBuf;
 
 use ryn_api::{AddReport, ApiError, ApiResult, Backend, FileId, FileOpening, LibraryId};
 
-use super::{AttachAnswer, AttachRequest, Attached, OpenFileAnswer, OpenFileRequest};
+use super::place::{PlaceOfAdd, has_progress};
+use super::{
+    AttachAnswer, AttachRequest, Attached, FileAdded, OpenFileAnswer, OpenFileRequest, file_added,
+};
+use crate::book::BookTarget;
 use crate::reader::source::AddTarget;
 
 pub fn add_targets(
@@ -58,12 +62,39 @@ pub fn check_link_library(backend: &dyn Backend, library: &LibraryId) -> ApiResu
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct AddedFile {
+    pub report: AddReport,
+    pub place: ApiResult<()>,
+}
+
+/// The end of the app waits only for this work: it also stores the place.
 pub fn add_reader_file(
     backend: &dyn Backend,
     library: &LibraryId,
     copy: PathBuf,
-) -> ApiResult<Result<AddReport, String>> {
-    Ok(backend.add_books(library, &[copy]).map_err(|e| e.message))
+    place: &PlaceOfAdd,
+) -> ApiResult<Result<AddedFile, String>> {
+    let added = backend.add_books(library, &[copy]);
+    Ok(with_place(backend, library, added, place))
+}
+
+pub(crate) fn with_place(
+    backend: &dyn Backend,
+    library: &LibraryId,
+    added: ApiResult<AddReport>,
+    place: &PlaceOfAdd,
+) -> Result<AddedFile, String> {
+    let report = added.map_err(|e| e.message)?;
+    let left = match file_added(&report) {
+        FileAdded::Attach(book) => place.added(BookTarget {
+            library: library.clone(),
+            book,
+        }),
+        FileAdded::Failed(_) | FileAdded::Review => None,
+    };
+    let place = left.map_or(Ok(()), |left| left.store(backend));
+    Ok(AddedFile { report, place })
 }
 
 pub fn attach_reader(
@@ -74,7 +105,7 @@ pub fn attach_reader(
     let has_progress = backend
         .book(&request.library, request.book)
         .ok()
-        .is_none_or(|detail| detail.row.percent_read.is_some_and(|p| p > 0.0));
+        .is_none_or(|detail| has_progress(&detail));
     let opened = if request.comic {
         backend
             .open_comic(&request.library, request.book)
