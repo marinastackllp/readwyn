@@ -5810,8 +5810,10 @@ fn a_short_connection_between_two_offline_saves_leaves_the_page_and_the_library_
                 page.page.keep_chapter(0, read, chapter);
             }
         };
-        noted(&a, &library, book, &id, (None, NEWER));
+        // Only after the cut: the thread that keeps the copy would else show this note to the user,
+        // who then replaces it.
         relay.cut_open_connections();
+        noted(&a, &library, book, &id, (None, NEWER));
         page.save(|_| "one".into());
         load(&mut page, 2);
         if is_open {
