@@ -62,6 +62,15 @@ fn an_edit_with_the_seen_names_keeps_the_changes_of_both() {
             &["sea", "tea"],
         ),
         (&[], &["a"], &["b"], &["b", "a"]),
+        (&["a"], &["d", "a"], &["a", "c"], &["d", "a", "c"]),
+        (&["a", "b"], &["d", "a", "b"], &["a"], &["d", "a"]),
+        (&["a"], &["d"], &["a", "c"], &["d", "c"]),
+        (
+            &["a", "b", "c"],
+            &["c", "a", "b"],
+            &["b", "a", "c", "d"],
+            &["c", "a", "b", "d"],
+        ),
     ] {
         let seen = list(seen);
         let result = merged_names(Some(&seen), list(wanted), &list(current));

@@ -276,12 +276,14 @@ fn merged_names(seen: Option<&[String]>, wanted: Vec<String>, current: &[String]
     let of_the_user = wanted
         .iter()
         .filter(|name| current.contains(name) || !seen.contains(name));
-    let kept = wanted.iter().filter(|name| seen.contains(name));
-    let same_order = kept.eq(seen.iter().filter(|name| wanted.contains(name)));
-    let merged: Vec<String> = if same_order {
-        of_the_store.chain(of_the_user).cloned().collect()
-    } else {
+    let kept = seen.iter().filter(|name| wanted.contains(name));
+    let added = wanted.iter().filter(|name| !seen.contains(name));
+    let replaced_all = !seen.is_empty() && kept.clone().next().is_none();
+    let user_set_the_order = replaced_all || !wanted.iter().eq(kept.chain(added));
+    let merged: Vec<String> = if user_set_the_order {
         of_the_user.chain(of_the_store).cloned().collect()
+    } else {
+        of_the_store.chain(of_the_user).cloned().collect()
     };
     names(&merged)
 }

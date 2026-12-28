@@ -124,6 +124,54 @@ fn a_save_keeps_the_additions_and_the_removals_of_both_computers_in_each_list() 
 }
 
 #[test]
+fn the_order_of_the_authors_that_the_user_set_stays() {
+    for (first, of_the_other, in_the_sheet, wanted) in [
+        (
+            &["Smith"][..],
+            &["Smith", "Clark"][..],
+            &["Jones", "Smith"][..],
+            &["Jones", "Smith", "Clark"][..],
+        ),
+        (
+            &["Smith", "Clark"],
+            &["Smith"],
+            &["Jones", "Smith", "Clark"],
+            &["Jones", "Smith"],
+        ),
+        (
+            &["Smth"],
+            &["Smth", "Clark"],
+            &["Smith"],
+            &["Smith", "Clark"],
+        ),
+        (
+            &["Smith", "Clark", "Jones"],
+            &["Clark", "Smith", "Jones"],
+            &["Jones", "Smith", "Clark"],
+            &["Jones", "Smith", "Clark"],
+        ),
+    ] {
+        let authors = |list| BookEdit {
+            authors: Some(names(list)),
+            ..BookEdit::default()
+        };
+        for when in BOTH {
+            let shared = Shared::with(&authors(first));
+            let saved = shared.save_on_b(when, &authors(of_the_other), |form| {
+                for index in (0..first.len()).rev() {
+                    form.remove_name(&Field::Authors, index);
+                }
+                for name in in_the_sheet {
+                    form.add_name(&Field::Authors, name);
+                }
+            });
+            let case = format!("{first:?} to {in_the_sheet:?} over {of_the_other:?}, {when:?}");
+            assert_eq!(saved.row.authors, wanted, "{case}");
+        }
+    }
+}
+
+#[test]
 fn a_new_number_keeps_the_series_that_another_computer_corrected() {
     for when in BOTH {
         let shared = Shared::with(&BookEdit {
