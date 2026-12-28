@@ -70,18 +70,14 @@ impl LibraryWindow {
         let unsaved = crate::shared::unsaved_notes(cx);
         for note in Self::end_editors(editors, &unsaved) {
             let target = note.target.clone();
-            self.call_result(
-                None,
-                cx,
-                move |backend| note.run(backend),
-                move |view, result, cx| match result {
-                    Ok(stored) => {
-                        view.show_stored_note(stored.as_ref(), cx);
-                        view.typed_note_stored(&target, cx);
-                    }
-                    Err(error) => view.state.notices.error(error.message),
-                },
-            );
+            let store = note.begin(&open_stores(cx));
+            self.store_result(None, cx, store, move |view, result, cx| match result {
+                Ok(stored) => {
+                    view.show_stored_note(stored.as_ref(), cx);
+                    view.typed_note_stored(&target, cx);
+                }
+                Err(error) => view.state.notices.error(error.message),
+            });
         }
     }
 

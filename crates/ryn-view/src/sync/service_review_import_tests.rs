@@ -21,6 +21,7 @@ fn change(book: u64, before: ServiceBookState, after: ServiceBookState) -> Servi
         unpicked: Vec::new(),
         removed: false,
         cuts_review: false,
+        leaves_reads: false,
     }
 }
 

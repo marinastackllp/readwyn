@@ -8,6 +8,7 @@ use super::highlights::store_highlight;
 use super::model::{ReaderMarks, ReaderModel};
 use crate::book::actions::flush_review;
 use crate::book::{BookTarget, NoteEdit, ReviewSave};
+use crate::open_stores::{OpenStore, OpenStores, Touched};
 
 mod quit_check;
 
@@ -456,6 +457,11 @@ impl NoteStore {
     pub fn over_page(mut self, shown: Option<String>) -> Self {
         self.shown = Some(shown);
         self
+    }
+
+    pub fn begin(self, stores: &OpenStores) -> OpenStore<ApiResult<Option<WaitingNote>>> {
+        let touched = Touched::highlight_edit(&self.target, &self.edit.id, &self.edit.change);
+        stores.begin_change(touched, move |backend| self.run(backend))
     }
 
     /// Gives the note as the library has it now, if the library took the text in this run. It also

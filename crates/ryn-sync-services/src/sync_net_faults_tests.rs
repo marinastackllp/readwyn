@@ -112,6 +112,12 @@ impl SyncService for SlowService {
         Ok(Vec::new())
     }
 
+    fn switch_edition(&self, _: &Credentials, _: &RemoteBook, _: &str) -> Result<(), SyncError> {
+        Err(SyncError::Status(
+            500,
+            "no test switches an edition here".to_owned(),
+        ))
+    }
     fn send_progress(
         &self,
         _: &ryn_sync::Credentials,

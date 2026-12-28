@@ -1280,6 +1280,7 @@ impl Cache {
                     Ok(ServiceBase {
                         account: r.get(6)?,
                         state: ServiceBookState {
+                            edition: None,
                             status: r.get::<_, Option<String>>(0)?.and_then(|s| s.parse().ok()),
                             shelves: serde_json::from_str(&shelves).unwrap_or_default(),
                             rating: r

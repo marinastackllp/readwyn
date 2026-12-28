@@ -25,6 +25,7 @@ enum Page {
 enum Change {
     Colour(HighlightColor),
     Note(&'static str),
+    NoteWithoutSave(&'static str),
     Delete,
     Undo,
     CloseCard,
@@ -51,7 +52,7 @@ const FEW: usize = 4;
 
 /// The rounds, and for each one the changes and what the library keeps after it. No round starts
 /// with the colour that the round before it left.
-const CASES: [(usize, Case); 7] = [
+const CASES: [(usize, Case); 9] = [
     (EACH_ORDER, |round| {
         let (first, last) = [(Pink, Blue), (Green, Yellow)][round % 2];
         (vec![Colour(first), Colour(last)], vec![(last, None)])
@@ -78,7 +79,19 @@ const CASES: [(usize, Case); 7] = [
         let kept = vec![(colour, Some(note.to_owned()))];
         (vec![Note(note), Colour(colour)], kept)
     }),
+    (EACH_ORDER, |round| {
+        let note = ["tea", "gulls"][round % 2];
+        let kept = vec![(Yellow, Some(note.to_owned()))];
+        (vec![Note(note), Delete, Undo], kept)
+    }),
+    (EACH_ORDER, |_| (vec![Note("tea"), Delete], Vec::new())),
 ];
+
+const CASES_OF_THE_CLOSE: [(usize, Case); 1] = [(EACH_ORDER, |round| {
+    let note = ["tea", "gulls"][round % 2];
+    let kept = vec![(Yellow, Some(note.to_owned()))];
+    (vec![NoteWithoutSave(note), Delete, Undo], kept)
+})];
 
 const CASES_OF_THE_CARD: [(usize, Case); 2] = [
     (FEW, |_| {
@@ -101,10 +114,12 @@ fn in_reader(view: &View, vcx: &mut VisualTestContext, change: Change) {
         }
         match change {
             Colour(colour) => r.pick_color(colour, cx),
-            Note(text) => {
+            Note(text) | NoteWithoutSave(text) => {
                 r.edit_note(window, cx);
                 r.set_note_text(text, cx);
-                r.save_note(cx);
+                if matches!(change, Note(_)) {
+                    r.save_note(cx);
+                }
             }
             Delete => r.delete_highlight(cx),
             Undo => r.undo_delete(cx),
@@ -125,7 +140,9 @@ fn in_window(view: &View, vcx: &mut VisualTestContext, change: Change) {
         }
         Delete => v.delete_annotation(0, cx),
         Undo => v.undo_delete(cx),
-        CloseCard | AwaitStore => unreachable!("{change:?} is no change of the page"),
+        NoteWithoutSave(_) | CloseCard | AwaitStore => {
+            unreachable!("{change:?} is no change of the page")
+        }
     });
 }
 
@@ -239,9 +256,12 @@ fn wrong_at_the_end(page: Page, how: End, case: Case) -> Option<String> {
 
 fn check(page: Page) {
     let mut wrong = Vec::new();
-    let of_card = CASES_OF_THE_CARD.into_iter();
-    let of_card = of_card.filter(|_| page == Page::Reader);
-    for (rounds, case) in CASES.into_iter().chain(of_card) {
+    let of_page: &[_] = match page {
+        Page::Reader => &CASES_OF_THE_CARD,
+        Page::ReaderThenTab => &CASES_OF_THE_CLOSE,
+        Page::Tab | Page::Notebook => &[],
+    };
+    for &(rounds, case) in CASES.iter().chain(of_page) {
         let deletes_for_good = case(0).1.is_empty();
         if !deletes_for_good {
             wrong.extend(wrong_while_the_app_runs(page, false, rounds, case));

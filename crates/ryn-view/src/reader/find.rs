@@ -735,14 +735,24 @@ impl ReaderModel {
             }
         };
         if !waits_at_end {
-            return self.save_position_request();
+            return self.save_kept_place();
         }
         // The end of a chapter is no place in it for `awaited_offset`.
         let last = here.map(|(_, offset)| offset.min(end.1.saturating_sub(1)));
         let target = std::mem::replace(&mut self.place.target, last);
-        let save = self.save_position_request();
+        let save = self.save_kept_place();
         self.place.target = target;
         save
+    }
+
+    fn save_kept_place(&mut self) -> Option<PositionRequest> {
+        self.place.kept_for_add = None;
+        if self.doc.source.library().is_none() {
+            self.reach_target();
+            self.place.kept_for_add = self.spread_position();
+            return None;
+        }
+        self.save_position_request()
     }
 }
 

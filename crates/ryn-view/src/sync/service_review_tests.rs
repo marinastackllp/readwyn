@@ -35,6 +35,7 @@ fn to_service(
         unpicked: Vec::new(),
         removed: false,
         cuts_review: false,
+        leaves_reads: false,
     }
 }
 
@@ -53,6 +54,7 @@ fn from_service(book: u64, before: ServiceBookState, after: ServiceBookState) ->
         unpicked: Vec::new(),
         removed: false,
         cuts_review: false,
+        leaves_reads: false,
     }
 }
 
@@ -1000,4 +1002,89 @@ fn a_book_removed_on_the_service_starts_unticked_in_both_tabs() {
         "Removed from Goodreads · 1 change · not ticked"
     );
     assert!(view.sync.service_sync_request().is_none());
+}
+
+fn switch_of(old: (&str, Option<&str>), new: (&str, Option<&str>)) -> ServiceChange {
+    let with = |id: &str, (title, isbn): (&str, Option<&str>)| ServiceBookState {
+        edition: Some(ryn_api::ServiceEdition {
+            id: id.to_owned(),
+            title: title.to_owned(),
+            isbn: isbn.map(str::to_owned),
+        }),
+        ..state(Some(ReadingStatus::ToRead), None)
+    };
+    ServiceChange {
+        book: BookId(1),
+        title: "Dune".to_owned(),
+        remote_id: "200".to_owned(),
+        to_service: Some(ServiceStateChange {
+            before: Some(with("100", old)),
+            after: with("200", new),
+        }),
+        from_service: None,
+        remote_updated: None,
+        links: Vec::new(),
+        unpicked: Vec::new(),
+        removed: false,
+        cuts_review: false,
+        leaves_reads: true,
+    }
+}
+
+#[test]
+fn a_switch_of_the_edition_names_both_editions() {
+    let names = |old, new| {
+        let rows = rows(&switch_of(old, new), ServiceTab::ToService);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].kind, ChangeKind::Update);
+        match rows[0].content.clone() {
+            RowContent::Values { old, new, .. } => (old, new),
+            other => panic!("{other:?}"),
+        }
+    };
+    let pair = |old: &str, new: &str| (old.to_owned(), new.to_owned());
+    assert_eq!(
+        names(("Dune", None), ("Dune: Deluxe", None)),
+        pair("Dune", "Dune: Deluxe")
+    );
+    assert_eq!(
+        names(("Dune", Some("9780340839935")), ("Dune", None)),
+        pair("Dune · ISBN 9780340839935", "Dune · ID 200")
+    );
+    assert_eq!(
+        names(("Dune", None), ("Dune", None)),
+        pair("Dune · ID 100", "Dune · ID 200")
+    );
+}
+
+#[test]
+fn a_switch_that_leaves_reads_behind_warns_in_the_review() {
+    let change = switch_of(("Dune", None), ("Dune: Deluxe", None));
+    let mut review = ServiceReview::new(
+        LibraryId("home".to_owned()),
+        "goodreads".to_owned(),
+        "Goodreads".to_owned(),
+        1,
+    );
+    review.show(
+        ServiceSyncPreview {
+            changes: vec![change.clone()],
+            ..ServiceSyncPreview::default()
+        },
+        Vec::new(),
+    );
+    let warning = |change: &ServiceChange| {
+        let rows = review.change_rows(change, ServiceTab::ToService, true);
+        rows[0].warning.clone()
+    };
+    let words = ryn_text::text!("sync-service-review-leaves-reads", service = "Goodreads");
+    assert_eq!(warning(&change), Some(words));
+    let quiet = ServiceChange {
+        leaves_reads: false,
+        ..change.clone()
+    };
+    assert_eq!(warning(&quiet), None);
+    let line = review.group_summary(&change, Timestamp(0));
+    let other = ryn_text::text!("sync-service-review-other-edition", service = "Goodreads");
+    assert!(line.starts_with(&other), "{line}");
 }

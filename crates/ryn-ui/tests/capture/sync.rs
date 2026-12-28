@@ -613,6 +613,57 @@ pub(crate) fn kindle_collections_report() -> SyncReport {
 
 const PERSUASION_START: &str = "Quiet, sad, then not sad at all. Anne waits eight years for a man who is too proud to ask again, and Austen makes every one of them count. The walk to Winthrop, the concert in Bath, the room at the White Hart: each scene brings the two of them one step closer, and nobody but Anne sees it. The letter";
 
+pub(crate) fn service_review_edition_sample() -> ServiceSyncPreview {
+    use ryn_api::{ServiceDirection, ServiceEdition, ServiceField};
+    let change = |book: u64, title: &str, old: (&str, &str), new: (&str, &str), reads: bool| {
+        let with = |id: &str, (title, isbn): (&str, &str)| ServiceBookState {
+            edition: Some(ServiceEdition {
+                id: id.into(),
+                title: title.into(),
+                isbn: Some(isbn.into()),
+            }),
+            status: Some(ReadingStatus::Read),
+            ..ServiceBookState::default()
+        };
+        let unpicked = (ServiceDirection::ToService, ServiceField::Edition);
+        ServiceChange {
+            book: BookId(book),
+            title: title.into(),
+            remote_id: "200".into(),
+            to_service: Some(ServiceStateChange {
+                before: Some(with("100", old)),
+                after: with("200", new),
+            }),
+            from_service: None,
+            remote_updated: None,
+            links: Vec::new(),
+            unpicked: reads.then_some(unpicked).into_iter().collect(),
+            removed: false,
+            cuts_review: false,
+            leaves_reads: reads,
+        }
+    };
+    ServiceSyncPreview {
+        changes: vec![
+            change(
+                1,
+                "Middlemarch",
+                ("Middlemarch", "9780141439549"),
+                ("Middlemarch: The Complete Edition", "9780199536757"),
+                false,
+            ),
+            change(
+                4,
+                "Persuasion",
+                ("Persuasion", "9780141439686"),
+                ("Persuasion", "9780199535552"),
+                true,
+            ),
+        ],
+        ..ServiceSyncPreview::default()
+    }
+}
+
 pub(crate) fn service_review_sample() -> ServiceSyncPreview {
     use ryn_api::{ServiceDirection, ServiceField, ServiceLink};
     const DAY: i64 = 86_400_000;
@@ -652,6 +703,7 @@ pub(crate) fn service_review_sample() -> ServiceSyncPreview {
             unpicked,
             removed: false,
             cuts_review: false,
+            leaves_reads: false,
         }
     };
     let status_with_date = |direction| ServiceLink {
@@ -830,6 +882,7 @@ pub(crate) fn goodreads_import_sample(nothing: bool) -> GoodreadsImportPreview {
             unpicked: Vec::new(),
             removed: false,
             cuts_review: false,
+            leaves_reads: false,
         };
     let link = |fields: [ServiceField; 2]| ServiceLink {
         direction: ServiceDirection::FromService,

@@ -61,6 +61,12 @@ impl SyncService for Lost {
     fn fetch_library(&self, _credentials: &Credentials) -> Result<Vec<RemoteBook>, SyncError> {
         Ok(Vec::new())
     }
+    fn switch_edition(&self, _: &Credentials, _: &RemoteBook, _: &str) -> Result<(), SyncError> {
+        Err(SyncError::Status(
+            500,
+            "no test switches an edition here".to_owned(),
+        ))
+    }
     fn send_progress(
         &self,
         _: &ryn_sync::Credentials,
@@ -135,7 +141,7 @@ fn a_book_whose_isbn_search_loses_the_connection_is_left_out_with_the_message_of
         &credentials,
         vec![candidate],
         &[],
-        &HashMap::new(),
+        &Known::default(),
         &mut left_out,
     );
     assert!(planned.is_empty());
@@ -156,7 +162,7 @@ fn a_push_that_loses_the_connection_names_its_book_with_the_message_of_the_fault
         &credentials(),
         vec![dune()],
         &[],
-        &HashMap::new(),
+        &Known::default(),
         &mut left_out,
     );
     let chosen: Vec<_> = planned.iter().filter_map(|p| p.change.clone()).collect();

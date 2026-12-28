@@ -20,6 +20,7 @@ fn remote(started: &str, read: &str, updated: &str) -> RemoteBook {
         },
         exclusive_shelf: None,
         review_cut: false,
+        read_count: 0,
         updated_at: Some(at(updated)),
     }
 }

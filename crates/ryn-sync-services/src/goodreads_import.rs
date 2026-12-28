@@ -276,6 +276,7 @@ fn find(library: &Books<'_>, book: &RemoteBook) -> Match {
 
 fn shown(state: &BookState) -> ServiceBookState {
     ServiceBookState {
+        edition: None,
         status: state.status,
         shelves: state.shelves.clone(),
         rating: state.rating,
@@ -370,6 +371,7 @@ pub(crate) fn change_of(candidate: &Candidate, row: &ExportBook) -> Option<Servi
             .collect(),
         removed: false,
         cuts_review: false,
+        leaves_reads: false,
     })
 }
 

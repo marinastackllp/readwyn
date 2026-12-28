@@ -157,6 +157,7 @@ mod sync_book_file_chooses_no_remote_book;
 mod sync_corrected_identifier;
 mod sync_first_keeps_highlights_that_do_not_read;
 mod sync_review_list_bounds;
+mod sync_switch_edition;
 mod two_way;
 mod updates;
 mod word_sync;

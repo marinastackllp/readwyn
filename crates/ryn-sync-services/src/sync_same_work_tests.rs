@@ -7,6 +7,8 @@ pub(super) struct FakeService {
     works_fail: Option<u16>,
     asked: Mutex<Vec<Vec<String>>>,
     pub(super) pushed: Mutex<Vec<(String, Option<ReadingStatus>)>>,
+    switched: Mutex<Vec<(String, String)>>,
+    push_fails: bool,
 }
 
 impl FakeService {
@@ -20,6 +22,8 @@ impl FakeService {
             works_fail: None,
             asked: Mutex::new(Vec::new()),
             pushed: Mutex::new(Vec::new()),
+            switched: Mutex::new(Vec::new()),
+            push_fails: false,
         }
     }
 
@@ -83,8 +87,28 @@ impl SyncService for FakeService {
         _: Option<&RemoteBook>,
         local: &BookState,
     ) -> Result<(), SyncError> {
+        if self.push_fails {
+            return Err(SyncError::Status(500, "down".to_owned()));
+        }
         let push = (remote_id.to_owned(), local.status);
         self.pushed.lock().unwrap().push(push);
+        Ok(())
+    }
+    fn edition(&self, _: &Credentials, id: &str) -> Result<Option<ServiceEdition>, SyncError> {
+        Ok(Some(ServiceEdition {
+            id: id.to_owned(),
+            title: format!("Edition {id}"),
+            isbn: None,
+        }))
+    }
+    fn switch_edition(
+        &self,
+        _: &Credentials,
+        entry: &RemoteBook,
+        to: &str,
+    ) -> Result<(), SyncError> {
+        let switch = (entry.remote_id.clone(), to.to_owned());
+        self.switched.lock().unwrap().push(switch);
         Ok(())
     }
     fn send_progress(&self, _: &Credentials, _: &str, _: u8) -> Result<(), SyncError> {
@@ -133,6 +157,7 @@ fn on_a_shelf(remote_id: &str, work_id: Option<&str>) -> RemoteBook {
         },
         exclusive_shelf: None,
         review_cut: false,
+        read_count: 0,
         updated_at: Some(Timestamp(100)),
     }
 }
@@ -147,7 +172,7 @@ fn plan<'a>(
         &credentials(),
         vec![edition_b_in_the_library()],
         remote,
-        &HashMap::new(),
+        &Known::default(),
         left_out,
     )
 }
@@ -309,7 +334,7 @@ fn of_two_copies_the_copy_with_reading_data_syncs() {
         &credentials(),
         vec![copy(1, BookState::default()), copy(2, rated)],
         &remote,
-        &HashMap::new(),
+        &Known::default(),
         &mut left_out,
     );
     let books: Vec<BookId> = planned.iter().map(|p| p.candidate.book).collect();
@@ -351,7 +376,7 @@ fn a_copy_that_synced_without_reading_data_keeps_no_other_copy_out() {
             &credentials(),
             candidates,
             remote,
-            &HashMap::new(),
+            &Known::default(),
             &mut Vec::new(),
         );
         let books: Vec<BookId> = planned.iter().map(|p| p.candidate.book).collect();
@@ -388,11 +413,245 @@ fn the_preview_counts_the_books_with_reading_data_that_the_service_does_not_have
         &credentials(),
         candidates,
         &[],
-        &HashMap::new(),
+        &Known::default(),
         &mut left_out,
     );
     let found = preview(&planned, left_out, with_data);
     assert_eq!(found.changes.len(), 1);
     assert!(found.left_out.is_empty(), "{:?}", found.left_out);
     assert_eq!(found.unmatched, 2);
+}
+
+fn with_the_id_of_edition_b(local: BookState) -> Candidate {
+    Candidate {
+        remote_id: Some("200".to_owned()),
+        local,
+        ..edition_b_in_the_library()
+    }
+}
+
+fn only(status: ReadingStatus) -> BookState {
+    BookState {
+        status: Some(status),
+        ..BookState::default()
+    }
+}
+
+fn to_read_on_a_shelf() -> RemoteBook {
+    RemoteBook {
+        state: only(ReadingStatus::ToRead),
+        ..on_a_shelf("100", Some("7"))
+    }
+}
+
+fn plan_one<'a>(
+    service: &FakeService,
+    candidate: Candidate,
+    remote: &'a [RemoteBook],
+) -> Vec<Planned<'a>> {
+    let mut left_out = Vec::new();
+    let planned = plan_books(
+        service,
+        &credentials(),
+        vec![candidate],
+        remote,
+        &Known::default(),
+        &mut left_out,
+    );
+    assert!(left_out.is_empty(), "{left_out:?}");
+    planned
+}
+
+fn edition_is_ticked(change: &ServiceChange) -> bool {
+    change.is_picked(ServiceDirection::ToService, &ServiceField::Edition)
+}
+
+#[test]
+fn a_book_with_the_id_of_another_edition_offers_the_switch_and_adds_no_book() {
+    let fake = FakeService::new(None, &[("200", "7")]);
+    let remote = [to_read_on_a_shelf()];
+    let candidate = with_the_id_of_edition_b(only(ReadingStatus::ToRead));
+    let planned = plan_one(&fake, candidate, &remote);
+    let change = planned[0].change.as_ref().unwrap();
+    assert_eq!(
+        change.fields(ServiceDirection::ToService),
+        [ServiceField::Edition]
+    );
+    assert_eq!(change.fields(ServiceDirection::FromService), []);
+    let to = change.to_service.as_ref().unwrap();
+    let edition = |state: &ServiceBookState| state.edition.clone().map(|e| (e.id, e.title));
+    assert_eq!(
+        to.before.as_ref().and_then(edition),
+        Some(("100".to_owned(), "Piranesi".to_owned()))
+    );
+    assert_eq!(
+        edition(&to.after),
+        Some(("200".to_owned(), "Edition 200".to_owned()))
+    );
+    assert!(edition_is_ticked(change));
+    assert!(!change.leaves_reads);
+}
+
+#[test]
+fn the_ticked_switch_moves_the_entry_and_the_other_changes_go_to_the_new_edition() {
+    let fake = Arc::new(FakeService::new(None, &[("200", "7")]));
+    let service: Arc<dyn SyncService> = fake.clone();
+    let mut errors = Vec::new();
+    let outcomes = exchange_all(
+        &service,
+        &credentials(),
+        vec![with_the_id_of_edition_b(only(ReadingStatus::Read))],
+        &[to_read_on_a_shelf()],
+        &mut errors,
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+    let switch = ("100".to_owned(), "200".to_owned());
+    assert_eq!(*fake.switched.lock().unwrap(), [switch]);
+    let push = ("200".to_owned(), Some(ReadingStatus::Read));
+    assert_eq!(*fake.pushed.lock().unwrap(), [push]);
+    assert_eq!(outcomes[0].remote_id.as_deref(), Some("200"));
+    let base = outcomes[0].base.as_ref().unwrap();
+    assert_eq!(base.status, Some(ReadingStatus::Read));
+    assert_eq!(base.edition, None);
+    assert!(outcomes[0].complete);
+}
+
+fn exchange_with(
+    fake: &Arc<FakeService>,
+    remote: &[RemoteBook],
+    fields: &[ServiceField],
+) -> (Vec<Outcome>, ServiceSyncReport) {
+    let service: Arc<dyn SyncService> = fake.clone();
+    let candidate = with_the_id_of_edition_b(only(ReadingStatus::Read));
+    let planned = plan_one(fake, candidate, remote);
+    let change = planned[0].change.as_ref().unwrap();
+    let chosen = vec![change.only(fields, &[]).unwrap()];
+    let mut report = ServiceSyncReport::default();
+    let outcomes = exchange(&service, &credentials(), planned, &chosen, &mut report);
+    (outcomes, report)
+}
+
+#[test]
+fn without_the_tick_of_the_switch_the_changes_go_to_the_edition_on_the_shelf() {
+    let fake = Arc::new(FakeService::new(None, &[("200", "7")]));
+    let remote = [to_read_on_a_shelf()];
+    let (outcomes, report) = exchange_with(&fake, &remote, &[ServiceField::Status]);
+    assert_eq!(*fake.switched.lock().unwrap(), []);
+    let push = ("100".to_owned(), Some(ReadingStatus::Read));
+    assert_eq!(*fake.pushed.lock().unwrap(), [push]);
+    assert_eq!(outcomes[0].remote_id.as_deref(), Some("200"));
+    assert_eq!(report.unticked, 1);
+    let mut copy = copy_of(&remote);
+    copy_after_pushes(&mut copy, &outcomes);
+    assert_eq!(copy.books.len(), 1);
+    assert_eq!(copy.books[0].remote_id, "100");
+    assert_eq!(copy.books[0].state.status, Some(ReadingStatus::Read));
+}
+
+fn copy_of(books: &[RemoteBook]) -> RemoteCopy {
+    RemoteCopy {
+        account: "1".to_owned(),
+        books: books.to_vec(),
+        shelf_counts: Default::default(),
+        full_read_at: Timestamp(0),
+        read_at: Timestamp(0),
+    }
+}
+
+#[test]
+fn a_switch_stays_done_if_the_other_changes_fail_after_it() {
+    let mut fake = FakeService::new(None, &[("200", "7")]);
+    fake.push_fails = true;
+    let fake = Arc::new(fake);
+    let remote = [to_read_on_a_shelf()];
+    let both = [ServiceField::Edition, ServiceField::Status];
+    let (outcomes, report) = exchange_with(&fake, &remote, &both);
+    let to = |change: &ServiceChange| change.fields(ServiceDirection::ToService);
+    let done = outcomes[0].done.as_ref().unwrap();
+    assert_eq!(to(done), [ServiceField::Edition]);
+    assert_eq!(report.left_out.len(), 1);
+    assert_eq!(to(&report.left_out[0].change), [ServiceField::Status]);
+    assert!(!outcomes[0].complete);
+    let mut copy = copy_of(&remote);
+    copy_after_pushes(&mut copy, &outcomes);
+    assert_eq!(copy.books.len(), 1);
+    assert_eq!(copy.books[0].remote_id, "200");
+    assert_eq!(copy.books[0].state.status, Some(ReadingStatus::ToRead));
+}
+
+#[test]
+fn a_switch_that_hides_reads_says_so_and_starts_without_a_tick() {
+    let shelved = |status, read_count| RemoteBook {
+        state: only(status),
+        read_count,
+        ..on_a_shelf("100", Some("7"))
+    };
+    for (status, reads, warns, ticked) in [
+        (ReadingStatus::ToRead, 0, false, true),
+        (ReadingStatus::Read, 0, false, true),
+        (ReadingStatus::Read, 1, true, true),
+        (ReadingStatus::Read, 2, true, false),
+        (ReadingStatus::CurrentlyReading, 1, true, false),
+    ] {
+        let fake = FakeService::new(None, &[("200", "7")]);
+        let remote = [shelved(status, reads)];
+        let planned = plan_one(&fake, with_the_id_of_edition_b(only(status)), &remote);
+        let change = planned[0].change.as_ref().unwrap();
+        assert_eq!(change.leaves_reads, warns, "{status:?} {reads}");
+        assert_eq!(edition_is_ticked(change), ticked, "{status:?} {reads}");
+    }
+}
+
+#[test]
+fn an_edition_that_the_user_switched_on_the_service_is_no_removed_book() {
+    let fake = FakeService::new(None, &[("200", "7")]);
+    let remote = [to_read_on_a_shelf()];
+    let state = only(ReadingStatus::ToRead);
+    let synced = Candidate {
+        last_synced: Some(Timestamp(150)),
+        base: Some(ServiceBase::new("", state.shown())),
+        ..with_the_id_of_edition_b(state)
+    };
+    let planned = plan_one(&fake, synced, &remote);
+    let change = planned[0].change.as_ref().unwrap();
+    assert!(!change.removed);
+    assert!(!edition_is_ticked(change));
+}
+
+#[test]
+fn no_switch_is_offered_for_an_edition_that_another_book_of_the_library_has() {
+    let fake = FakeService::new(None, &[("200", "7")]);
+    let (first, shelved) = edition_a_in_the_library(ReadingStatus::Read);
+    let second = with_the_id_of_edition_b(only(ReadingStatus::Read));
+    let remote = [shelved];
+    let planned = plan_books(
+        &fake,
+        &credentials(),
+        vec![second, first],
+        &remote,
+        &Known::default(),
+        &mut Vec::new(),
+    );
+    let of_second = planned.iter().find(|p| p.remote_id == "200").unwrap();
+    assert!(of_second.remote_book.is_none());
+    let to = of_second.change.as_ref().unwrap().to_service.as_ref();
+    assert!(to.unwrap().after.edition.is_none());
+}
+
+#[test]
+fn a_fault_of_the_question_of_the_works_leaves_a_book_with_an_id_out() {
+    let mut fake = FakeService::new(None, &[]);
+    fake.works_fail = Some(500);
+    let mut left_out = Vec::new();
+    let remote = [to_read_on_a_shelf()];
+    let planned = plan_books(
+        &fake,
+        &credentials(),
+        vec![with_the_id_of_edition_b(only(ReadingStatus::Read))],
+        &remote,
+        &Known::default(),
+        &mut left_out,
+    );
+    assert!(planned.is_empty());
+    assert_eq!(left_out.len(), 1);
 }

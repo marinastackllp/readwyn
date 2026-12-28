@@ -115,6 +115,7 @@ pub struct ReaderPlace {
     pub kept_for: KeptFor,
     pub kept_jump: Option<(u32, u32)>,
     pub kept_heard: bool,
+    pub kept_for_add: Option<ReadingPosition>,
     pub time_left: Option<TimeLeft>,
     pub time_left_for: Option<ReadingPosition>,
     /// `None`: the start of the spread. VoiceOver ends its reading when the caret of the focused
@@ -273,6 +274,7 @@ impl ReaderModel {
                 kept_for: KeptFor::Look,
                 kept_jump: None,
                 kept_heard: false,
+                kept_for_add: None,
                 time_left: None,
                 time_left_for: None,
                 // Orca reads the line of this place, not the top of the page.
