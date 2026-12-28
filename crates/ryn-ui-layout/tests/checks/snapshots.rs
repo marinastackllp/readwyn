@@ -1,6 +1,3 @@
-//! A tree holds the words, the roles, and the states of a screen. Each test names the board that
-//! gives its words, and checks by name the sizes that the tree does not hold.
-//!
 //! Linux only: the text of a shortcut and the window controls change the tree on the other systems.
 
 #![cfg(target_os = "linux")]
@@ -70,7 +67,6 @@ fn write_node(nodes: &HashMap<NodeId, Node>, id: NodeId, depth: usize, text: &mu
     }
 }
 
-/// The box of the topmost node with these words.
 fn place(vcx: &mut VisualTestContext, role: Role, words: &str) -> Rect {
     tree(vcx)
         .values()

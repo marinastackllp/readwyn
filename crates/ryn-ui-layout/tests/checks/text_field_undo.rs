@@ -8,7 +8,7 @@ use gpui::{
 use ryn_api::BookId;
 use ryn_ui::input::TextInput;
 
-/// More than the steps that the field keeps, which are 100.
+/// Must be more than `MOST_STEPS`.
 const REPEATS: usize = 120;
 
 fn typed<'a>(

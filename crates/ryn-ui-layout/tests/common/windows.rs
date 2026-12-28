@@ -348,7 +348,6 @@ pub fn tab_into_middlemarch(vcx: &mut VisualTestContext) {
     settle(vcx);
 }
 
-/// Down in the empty search, which needs fewer frames than Tab from the start of the window.
 pub fn focus_first_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, window, cx| v.focus_search(window, cx));
     press(vcx, "down");

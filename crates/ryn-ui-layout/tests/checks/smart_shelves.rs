@@ -126,7 +126,6 @@ fn a_rule_has_the_columns_of_the_board() {
     assert_eq!(f(rule.left()), f(sheet.left()) + 24.);
     assert_eq!(f(rule.size.width), 592.);
     assert_eq!(f(rule.size.height), 32.);
-    // `150px 130px minmax(0,1fr) 28px` with a gap of 8 px.
     let nodes = tree(vcx);
     let columns = [
         ("Rule 1, field", 0., 150.),

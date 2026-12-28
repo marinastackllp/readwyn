@@ -284,7 +284,7 @@ fn the_search_says_its_result_after_a_pause_in_the_typing() {
     assert!(moved.is_some(), "said after Down: {moved:?}");
 }
 
-/// The window shows three lines of the grid, and `BOOKS` make more than `FAR` and three lines.
+/// Makes more lines of the grid than `FAR` and the three that the window shows.
 const BOOKS: u64 = 60;
 const FAR: usize = 6;
 
@@ -310,6 +310,7 @@ fn top_line(
 fn a_new_list_of_books_starts_at_its_top() {
     type Change =
         fn(&mut ryn_ui::window::LibraryWindow, &mut gpui::Context<ryn_ui::window::LibraryWindow>);
+    // The tab comes before the search: a search looks in the books of every status.
     let changes: [(&str, Change); 5] = [
         ("a status tab", |v, cx| {
             v.set_status_tab(Some(StatusFilter::Is(ReadingStatus::Read)), cx)
@@ -321,7 +322,6 @@ fn a_new_list_of_books_starts_at_its_top() {
             v.select_library(LibraryId("work".into()), cx)
         }),
     ];
-    // The tab comes before the search: a search looks in the books of every status.
     let mut cx = TestAppContext::single();
     let mut books = Fake::new(numbered_books(BOOKS));
     books.libraries = vec![library("home", "Home library"), library("work", "Work")];
