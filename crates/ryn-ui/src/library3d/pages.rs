@@ -247,12 +247,6 @@ impl Library3dView {
             .push((slot as u32, Some(pages.open_pages())));
     }
 
-    pub fn has_renderer(&self) -> bool {
-        self.gpu
-            .try_borrow()
-            .is_ok_and(|gpu| gpu.renderer.is_some())
-    }
-
     pub(super) fn pages_ready(&self, slot: usize) -> bool {
         let Ok(gpu) = self.gpu.try_borrow() else {
             return false;

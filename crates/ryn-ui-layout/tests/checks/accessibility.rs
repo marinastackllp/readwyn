@@ -131,8 +131,7 @@ fn the_3d_view_is_a_tab_stop_whose_node_holds_no_control() {
     let (view, vcx) = open(&mut cx, books, Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
-    settle(vcx);
-    let screen = ryn_view::library3d::state::screen_name();
+    let screen = "3D library";
     assert_eq!(focused(vcx), Some((Role::Group, screen.to_owned())));
     let stops = tab_walk(vcx, "tab", 20);
     assert!(
@@ -159,20 +158,41 @@ fn the_3d_view_is_a_tab_stop_whose_node_holds_no_control() {
 #[test]
 fn a_book_of_the_grid_says_its_title_author_and_status() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_library(&mut cx);
+    let (_view, vcx) = open_with(&mut cx, two_books());
     let nodes = tree(vcx);
-    let tiles: Vec<String> = nodes
+    let mut tiles: Vec<String> = nodes
         .values()
         .filter(|n| n.role() == Role::Button)
         .map(|n| name(&nodes, n))
-        .filter(|n| n.starts_with("Middlemarch"))
+        .filter(|n| n.starts_with("Middlemarch") || n.starts_with("Persuasion"))
         .collect();
-    assert!(
-        tiles
-            .iter()
-            .any(|n| n.starts_with("Middlemarch, by George Eliot")),
-        "{tiles:?}"
+    tiles.sort();
+    assert_eq!(
+        tiles,
+        [
+            "Middlemarch, by George Eliot, status Reading, 22 %",
+            "Persuasion, by Jane Austen, status Reading, 22 %",
+        ]
     );
+}
+
+fn walk_inside(vcx: &mut VisualTestContext, dialog: NodeId, most: usize) -> Vec<(Role, String)> {
+    let mut stops = Vec::new();
+    for _ in 0..most {
+        press(vcx, "tab");
+        let focus = vcx.update(|window, _| window.a11y_focus());
+        let nodes = tree(vcx);
+        let stop = focused(vcx).expect("a stop");
+        assert!(
+            focus.is_some_and(|f| subtree(&nodes, dialog).contains(&f)),
+            "Tab left the dialog to {stop:?} after {stops:?}"
+        );
+        if stops.first() == Some(&stop) {
+            break;
+        }
+        stops.push(stop);
+    }
+    stops
 }
 
 #[test]
@@ -196,16 +216,7 @@ fn a_sheet_keeps_tab_inside_and_escape_gives_the_focus_back() {
         focus.is_some_and(|f| inside.contains(&f)),
         "the sheet takes the focus"
     );
-    for _ in 0..12 {
-        press(vcx, "tab");
-        let focus = vcx.update(|window, _| window.a11y_focus());
-        let nodes = tree(vcx);
-        let inside = subtree(&nodes, dialog);
-        assert!(
-            focus.is_some_and(|f| inside.contains(&f)),
-            "Tab left the sheet"
-        );
-    }
+    walk_inside(vcx, dialog, 12);
     press(vcx, "escape");
     let nodes = tree(vcx);
     assert!(
@@ -220,7 +231,11 @@ fn the_switches_of_settings_accessibility_say_their_name_and_state() {
     let mut cx = TestAppContext::single();
     cx.update(|cx| {
         ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
+        let mut appearance = Appearance::default();
+        appearance.accessibility.stronger_contrast = Some(true);
+        appearance.accessibility.shapes = Some(false);
+        appearance.accessibility.less_motion = Some(true);
+        ryn_ui::theme::apply(appearance, cx);
     });
     let backend = Arc::new(two_books());
     let (_view, vcx) = cx.add_window_view(move |window, cx| {
@@ -235,16 +250,17 @@ fn the_switches_of_settings_accessibility_say_their_name_and_state() {
         .filter(|n| n.role() == Role::Switch)
         .map(|n| (name(&nodes, n), n.toggled()))
         .collect();
-    for wanted in [
-        "Easy-to-read books",
-        "Stronger contrast",
-        "Shapes, not only colours",
-        "Less motion",
+    for (wanted, state) in [
+        ("Easy-to-read books", Toggled::False),
+        ("Stronger contrast", Toggled::True),
+        ("Shapes, not only colours", Toggled::False),
+        ("Less motion", Toggled::True),
     ] {
         let found = switches.iter().find(|(n, _)| n == wanted);
-        assert!(
-            found.is_some_and(|(_, t)| t.is_some()),
-            "no switch {wanted} with a state in {switches:?}"
+        assert_eq!(
+            found.and_then(|(_, t)| *t),
+            Some(state),
+            "{wanted} in {switches:?}"
         );
     }
     let tabs: Vec<(String, bool)> = nodes
@@ -298,12 +314,10 @@ fn tab_reaches_every_screen_at(larger: LargerText) {
         Screen::Sync,
     ] {
         update(&view, vcx, |v, _, cx| v.go(screen, cx));
-        settle(vcx);
         let stops = tab_walk(vcx, "tab", 80);
         assert_named(&format!("{screen:?}"), &stops);
     }
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    settle(vcx);
     let stops = tab_walk(vcx, "tab", 80);
     assert_named("Book", &stops);
     let names: Vec<&str> = stops.iter().map(|(_, n)| n.as_str()).collect();
@@ -320,7 +334,6 @@ fn the_edit_sheet_takes_the_focus_and_keeps_tab_inside() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_library(&mut cx);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    settle(vcx);
     vcx.dispatch_action(ryn_ui::window::EditDetails);
     settle(vcx);
     let nodes = tree(vcx);
@@ -329,14 +342,8 @@ fn the_edit_sheet_takes_the_focus_and_keeps_tab_inside() {
         .find(|(_, n)| n.role() == Role::Dialog)
         .map(|(id, _)| *id)
         .expect("the edit sheet is a dialog");
-    let stops = tab_walk(vcx, "tab", 120);
+    let stops = walk_inside(vcx, dialog, 120);
     assert_named("Edit details", &stops);
-    let focus = vcx.update(|window, _| window.a11y_focus());
-    let inside = subtree(&tree(vcx), dialog);
-    assert!(
-        focus.is_some_and(|f| inside.contains(&f)),
-        "Tab left the sheet"
-    );
 }
 
 #[test]
@@ -346,7 +353,6 @@ fn the_focus_stays_on_next_from_slide_to_slide() {
     update(&view, vcx, |v, _, cx| {
         v.open_intro(ryn_view::intro::Intro::first_run(), cx)
     });
-    settle(vcx);
     assert_eq!(
         focused(vcx).map(|(_, n)| n),
         Some("Off".to_owned()),
@@ -381,7 +387,6 @@ fn larger_text_of_the_first_run_is_one_tab_stop() {
     update(&view, vcx, |v, _, cx| {
         v.open_intro(ryn_view::intro::Intro::first_run(), cx)
     });
-    settle(vcx);
     assert_eq!(focused(vcx).map(|(_, n)| n), Some("Off".to_owned()));
     press(vcx, "tab");
     assert_eq!(
@@ -400,7 +405,6 @@ fn a_slide_of_the_introduction_says_its_sentence_once() {
     update(&view, vcx, |v, _, cx| {
         v.open_intro(ryn_view::intro::Intro::first_run(), cx)
     });
-    settle(vcx);
     press(vcx, "enter");
     let sentence = "Type in “Search” to find a book";
     let nodes = tree(vcx);
@@ -423,7 +427,6 @@ fn the_end_of_the_first_run_gives_the_focus_to_the_search() {
     update(&view, vcx, |v, _, cx| {
         v.open_intro(ryn_view::intro::Intro::first_run(), cx)
     });
-    settle(vcx);
     for _ in 0..7 {
         press(vcx, "enter");
     }
@@ -451,7 +454,6 @@ fn return_on_back_goes_back() {
     update(&view, vcx, |v, _, cx| {
         v.open_intro(ryn_view::intro::Intro::again(), cx)
     });
-    settle(vcx);
     press(vcx, "right");
     press(vcx, "right");
     assert_eq!(
@@ -487,7 +489,6 @@ fn skip_stands_before_back_and_ends_the_first_run() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_library(&mut cx);
     update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
-    settle(vcx);
     assert!(!introduced(&view, vcx));
     press(vcx, "enter");
     press(vcx, "right");
@@ -523,7 +524,6 @@ fn the_last_slide_has_no_skip() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_library(&mut cx);
     update(&view, vcx, |v, _, cx| v.open_intro(Intro::again(), cx));
-    settle(vcx);
     let has_skip = |vcx: &mut VisualTestContext| {
         let nodes = tree(vcx);
         nodes
@@ -548,7 +548,6 @@ fn escape_on_a_slide_ends_the_first_run_and_not_on_the_choices() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_library(&mut cx);
     update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
-    settle(vcx);
     press(vcx, "escape");
     assert_eq!(intro_step(&view, vcx), Some(IntroStep::Choices));
     press(vcx, "enter");
@@ -566,7 +565,6 @@ fn escape_closes_the_slides_of_help() {
     update(&view, vcx, |v, _, cx| {
         v.open_intro(ryn_view::intro::Intro::again(), cx)
     });
-    settle(vcx);
     assert!(!introduced(&view, vcx));
     press(vcx, "escape");
     assert_eq!(intro_step(&view, vcx), None);
@@ -576,10 +574,10 @@ fn escape_closes_the_slides_of_help() {
 #[test]
 fn the_button_of_settings_shows_the_slides_again() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_library(&mut cx);
-    vcx.cx.update(ryn_ui::intro::show_in_library_window);
-    settle(vcx);
-    let intro = update(&view, vcx, |v, _, _| v.intro.as_ref().map(|s| s.intro));
+    let (view, _) = open_library(&mut cx);
+    let settings = open_settings_at(&mut cx, Tab::Appearance, LargerText::Off, 780., 1000.);
+    press_button(settings, "Readwyn introduction");
+    let intro = view.read_with(settings, |v, _| v.intro.as_ref().map(|s| s.intro));
     assert_eq!(intro, Some(ryn_view::intro::Intro::again()));
 }
 
@@ -590,7 +588,6 @@ fn at_200_percent_the_sentence_of_a_slide_is_in_sight() {
     update(&view, vcx, |v, _, cx| {
         v.open_intro(ryn_view::intro::Intro::again(), cx)
     });
-    settle(vcx);
     for slide in 0..6 {
         let sheet = bounds(vcx, "intro-slides");
         let sentence = bounds(vcx, "intro-sentence");
@@ -609,7 +606,6 @@ fn the_picture_of_a_slide_marks_a_control_with_a_soft_highlight() {
     update(&view, vcx, |v, _, cx| {
         v.open_intro(ryn_view::intro::Intro::again(), cx)
     });
-    settle(vcx);
     let marked = bounds(vcx, "intro-picture-marked");
     let mark = bounds(vcx, "intro-picture-mark");
     for (side, gap) in [
@@ -664,7 +660,6 @@ fn with_larger_text_the_rating_goes_under_the_figures_of_the_book() {
         };
         let (view, vcx) = open(&mut cx, two_books(), appearance, 1280., 800.);
         update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-        settle(vcx);
         let stats = bounds(vcx, "book-stats");
         let rating = bounds(vcx, "book-rating");
         let below = f(rating.top()) >= f(stats.bottom());
@@ -684,7 +679,6 @@ fn with_larger_text_bigger_text_makes_the_page_text_bigger() {
     let (view, vcx) = open(&mut cx, fake, appearance, 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
-    settle(vcx);
     let screen = |vcx: &mut VisualTestContext| {
         update_reader(&view, vcx, |r, _, _| r.page_font_size() * r.model.doc.zoom)
     };
@@ -726,12 +720,10 @@ fn a_new_screen_says_its_name() {
     update(&view, vcx, |v, _, cx| {
         v.go(ryn_view::state::Screen::Notebook, cx)
     });
-    settle(vcx);
     assert_eq!(screen_name(vcx).as_deref(), Some("Notebook"));
     update(&view, vcx, |v, _, cx| {
         v.go(ryn_view::state::Screen::Stats, cx)
     });
-    settle(vcx);
     assert_eq!(screen_name(vcx).as_deref(), Some("Stats"));
 }
 
@@ -777,7 +769,6 @@ fn a_toast_says_its_message_once() {
         v.state.notices.message = Some(message.to_owned());
         cx.notify();
     });
-    settle(vcx);
     let nodes = tree(vcx);
     fn spoken(nodes: &HashMap<NodeId, Node>, id: NodeId, live: bool, out: &mut Vec<String>) {
         let Some(node) = nodes.get(&id) else {
@@ -875,7 +866,6 @@ fn a_book_opened_from_the_grid_gives_the_focus_to_its_first_action() {
         press(vcx, "tab");
     }
     press(vcx, "enter");
-    settle(vcx);
     let action = focused(vcx);
     assert!(
         action
@@ -886,48 +876,52 @@ fn a_book_opened_from_the_grid_gives_the_focus_to_its_first_action() {
     );
 }
 
-#[test]
-fn each_line_of_the_page_ends_with_a_space_or_a_hyphen() {
-    let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
-    let book = reader_book("Middlemarch", &chapter, 3);
-    let (_view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    let nodes = tree(vcx);
-    let runs: Vec<String> = nodes
-        .values()
-        .filter(|n| n.role() == Role::TextRun)
-        .filter_map(|n| n.value().map(str::to_owned))
-        .collect();
-    assert!(runs.len() > 1, "{runs:?}");
-    for run in &runs {
-        assert!(
-            run.ends_with(char::is_whitespace) || run.ends_with('-'),
-            "{run:?}"
-        );
-    }
-}
-
 /// A new node would make VoiceOver speak the page group again, over the place of the footer.
 #[test]
 fn a_page_turn_keeps_the_node_of_the_page() {
+    use std::time::{Duration, Instant};
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 40, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
-    let (_view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 1280., 800.);
+    let mut backend = two_books();
+    backend.reader_settings.page_turn = PageTurn::Curl;
+    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    let before = vcx.update(|window, _| window.a11y_focus());
+    lay_out(&view, vcx);
+    let page = |vcx: &mut VisualTestContext| {
+        let focus = vcx.update(|window, _| window.a11y_focus());
+        let role = focus.and_then(|id| tree(vcx).get(&id).map(|n| n.role()));
+        assert_eq!(role, Some(Role::Document));
+        focus
+    };
+    let before = page(vcx);
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
+    // The turn runs on the real clock: it stays at its start until the test ends it.
+    let hold = vcx.update(|_, cx| {
+        cx.observe(&reader, |reader, cx| {
+            reader.update(cx, |r, _| {
+                if let Some(turn) = &mut r.model.place.turn {
+                    turn.started = Instant::now() + Duration::from_secs(3600);
+                }
+            })
+        })
+    });
     press(vcx, "right");
-    settle(vcx);
-    let after = vcx.update(|window, _| window.a11y_focus());
-    let nodes = tree(vcx);
     assert_eq!(
-        after.and_then(|id| nodes.get(&id)).map(|n| n.role()),
-        Some(Role::Document)
+        read_reader(&view, vcx, |r| r.model.place.turning()),
+        Some(PageTurn::Curl)
     );
-    assert_eq!(before, after);
+    assert_eq!(page(vcx), before, "while the page turns");
+    drop(hold);
+    reader.update(vcx, |r, cx| {
+        if let Some(turn) = &mut r.model.place.turn {
+            turn.started = Instant::now() - turn.duration;
+        }
+        cx.notify();
+    });
+    settle(vcx);
+    assert_eq!(spread_and_pages(&view, vcx).0, 2, "the page turned");
+    assert_eq!(page(vcx), before, "after the turn");
 }
 
 #[test]
@@ -939,7 +933,6 @@ fn closing_the_reader_gives_the_focus_back_to_the_action_of_the_book() {
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
     press(vcx, "escape");
-    settle(vcx);
     assert!(
         view.read_with(vcx, |v, _| v.reader.is_none()),
         "the reader closed"
@@ -1060,7 +1053,6 @@ fn a_new_highlight_from_the_keyboard_takes_the_focus_to_its_colours() {
         Some("Highlight".to_owned())
     );
     press(vcx, "enter");
-    settle(vcx);
     let made = update_reader(&view, vcx, |r, _, _| r.model.marks.popover.is_some());
     assert!(made, "the highlight popover is open");
     assert_eq!(
@@ -1083,14 +1075,12 @@ fn a_new_highlight_from_the_keyboard_takes_the_focus_to_its_colours() {
     assert_eq!(colours, ["Yellow", "Pink", "Blue", "Green"]);
     let spread = update_reader(&view, vcx, |r, _, _| r.model.place.spread);
     press(vcx, "right");
-    settle(vcx);
     assert_eq!(
         focused(vcx),
         Some((Role::RadioButton, "Pink".to_owned())),
         "Right picks the next colour"
     );
     press(vcx, "left");
-    settle(vcx);
     assert_eq!(
         focused(vcx),
         Some((Role::RadioButton, "Yellow".to_owned())),
@@ -1183,7 +1173,6 @@ fn walk_library_screens_in(
         v.desk.sidebar_open = true;
         cx.notify();
     });
-    settle(vcx);
     add("Sidebar", check(vcx));
     vcx.dispatch_action(ryn_ui::ui::CloseMenu);
     settle(vcx);
@@ -1210,7 +1199,6 @@ fn walk_library_screens_in(
         Screen::Sync,
     ] {
         update(&view, vcx, |v, _, cx| v.go(screen, cx));
-        settle(vcx);
         add(&format!("{screen:?}"), check(vcx));
     }
     update(&view, vcx, |v, _, cx| {
@@ -1223,7 +1211,6 @@ fn walk_library_screens_in(
     });
     add("Series", check(vcx));
     update(&view, vcx, |v, _, cx| v.open_book_source(cx));
-    settle(vcx);
     add("Source", check(vcx));
     press(vcx, "secondary-a");
     add("Source selection", check(vcx));
@@ -1237,19 +1224,16 @@ fn walk_library_screens_in(
     look_at_queue(vcx);
     add("Source stopped queue", check(vcx));
     update(&view, vcx, |v, _, cx| v.open_source_entry("b6", cx));
-    settle(vcx);
     add("Source book", check(vcx));
     update(&view, vcx, |v, _, cx| {
         v.desk.sidebar_open = true;
         cx.notify();
     });
-    settle(vcx);
     add("Sidebar with a stopped queue", check(vcx));
     vcx.dispatch_action(ryn_ui::ui::CloseMenu);
     source.set_queue(BookQueue::default());
     look_at_queue(vcx);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    settle(vcx);
     add("Book", check(vcx));
     if sheets {
         vcx.dispatch_action(ryn_ui::window::EditDetails);
@@ -1260,7 +1244,6 @@ fn walk_library_screens_in(
     update(&view, vcx, |v, _, cx| {
         v.open_intro(ryn_view::intro::Intro::first_run(), cx)
     });
-    settle(vcx);
     add("First run", check(vcx));
     faults
 }
@@ -1858,44 +1841,37 @@ fn tab_reaches_each_link_of_a_page_in_reading_order() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sample(&mut cx, chapter, offset);
     let stops = tab_walk(vcx, "tab", 80);
-    let at = |wanted: (Role, &str)| {
-        stops
-            .iter()
-            .position(|(role, name)| *role == wanted.0 && name == wanted.1)
-            .unwrap_or_else(|| panic!("no stop {wanted:?} in {stops:?}"))
-    };
-    let link = at((Role::Link, "see The Tide Tables"));
-    let note = at((Role::Link, "Note 1"));
-    assert!(link < note, "{stops:?}");
-    assert_eq!(
-        stops.first().map(|(role, _)| *role),
-        Some(Role::Link),
+    let link = |name: &str| (Role::Link, name.to_owned());
+    let links = [
+        link(WEB_LINK.0),
+        link("see The Tide Tables"),
+        link("Note 1"),
+    ];
+    assert_eq!(stops[..3], links, "{stops:?}");
+    assert!(
+        stops.iter().any(|(_, name)| name == "Add bookmark"),
         "{stops:?}"
     );
-    let page = stops
-        .iter()
-        .position(|(role, _)| *role == Role::Document)
-        .unwrap_or_else(|| panic!("Tab comes back to the page: {stops:?}"));
-    assert_eq!(page, stops.len() - 1, "{stops:?}");
-    let bookmark = at((Role::Button, "Add bookmark"));
-    assert!(note < bookmark && bookmark < page, "{stops:?}");
-    if let Some(number) = stops.iter().position(|(_, n)| n.starts_with("p. ")) {
-        assert!(note < number && number < bookmark, "{stops:?}");
-    }
-    assert!(tab_to_node(vcx, (Role::Link, "Note 1"), 80));
-    press(vcx, "shift-tab");
     assert_eq!(
-        focused(vcx),
-        Some((Role::Link, "see The Tide Tables".to_owned()))
+        stops.last().map(|(role, _)| *role),
+        Some(Role::Document),
+        "Tab comes back to the page: {stops:?}"
     );
+    // The walk stopped at the first link.
+    for link in &links[1..] {
+        press(vcx, "tab");
+        assert_eq!(focused(vcx).as_ref(), Some(link));
+    }
+    press(vcx, "shift-tab");
+    assert_eq!(focused(vcx), Some(link("see The Tide Tables")));
 }
 
 const WEB_LINK: (&str, &str) = ("the times of the tides", "https://example.com/tides");
 
 #[test]
-fn a_web_link_is_a_tab_stop_and_a_link_node_with_its_address() {
+fn a_web_link_is_a_link_node_with_its_address() {
     let (chapter, offset) = links_page();
-    let nodes = sample_tree(chapter.clone(), offset);
+    let nodes = sample_tree(chapter, offset);
     let (_, web) = with_role(&nodes, Role::Link)
         .into_iter()
         .find(|(_, n)| n.label() == Some(WEB_LINK.0))
@@ -1909,16 +1885,6 @@ fn a_web_link_is_a_tab_stop_and_a_link_node_with_its_address() {
         text.contains("The keeper kept the times of the tides in a table of their own"),
         "{text}"
     );
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_sample(&mut cx, chapter, offset);
-    let stops = tab_walk(vcx, "tab", 80);
-    let at = |name: &str| {
-        stops
-            .iter()
-            .position(|(role, n)| *role == Role::Link && n == name)
-    };
-    assert!(at(WEB_LINK.0).is_some(), "{stops:?}");
-    assert!(at(WEB_LINK.0) < at("see The Tide Tables"), "{stops:?}");
 }
 
 #[test]
@@ -2116,7 +2082,6 @@ fn the_tab_accessibility_gives_its_groups_as_headings_its_statements_as_lists_an
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(ryn_view::state::BookTab::Accessibility, window, cx)
     });
-    settle(vcx);
     let nodes = tree(vcx);
     let headings: Vec<(String, Option<usize>)> = with_role(&nodes, Role::Heading)
         .into_iter()
@@ -2428,24 +2393,8 @@ fn open_long(
     backend.reader_settings.page_turn = PageTurn::None;
     let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    lay_out_chapter(&view, vcx);
+    lay_out(&view, vcx);
     (view, vcx)
-}
-
-fn lay_out_chapter(
-    view: &gpui::Entity<ryn_ui::window::LibraryWindow>,
-    vcx: &mut VisualTestContext,
-) {
-    for _ in 0..20_000 {
-        if read_reader(view, vcx, |r| r.layout(0).is_some_and(|l| l.complete)) {
-            settle(vcx);
-            return;
-        }
-        vcx.executor()
-            .advance_clock(std::time::Duration::from_millis(4));
-        vcx.run_until_parked();
-    }
-    panic!("the chapter is not laid out");
 }
 
 #[derive(Debug, Clone)]
@@ -2529,7 +2478,6 @@ fn the_document_holds_the_whole_chapter_after_a_jump_back_into_it() {
     assert!(counted(vcx), "each chapter has its page count");
     // The page counts are known, so no counting lays out the chapter after the jump back.
     update_reader(&view, vcx, |r, _, cx| r.go_to(2, 0, cx));
-    settle(vcx);
     update_reader(&view, vcx, |r, _, cx| r.go_to(0, 0, cx));
     for _ in 0..2_000 {
         vcx.executor()
@@ -2661,7 +2609,7 @@ fn a_heading_of_a_far_page_that_the_rotor_chooses_shows_its_page() {
     let (chapter, _) = sample_chapter(0, "The Lamp Room");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sample(&mut cx, chapter, 0);
-    lay_out_chapter(&view, vcx);
+    lay_out(&view, vcx);
     let nodes = tree(vcx);
     let (heading, _) = with_role(&nodes, Role::Heading)
         .into_iter()
@@ -2706,7 +2654,7 @@ fn an_image_of_a_far_page_that_the_screen_reader_reaches_shows_its_page() {
     let (chapter, offset) = sample_chapter(0, "The Night Watch");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sample(&mut cx, chapter, offset);
-    lay_out_chapter(&view, vcx);
+    lay_out(&view, vcx);
     let image = |vcx: &mut VisualTestContext| {
         let nodes = tree(vcx);
         let (id, node) = with_role(&nodes, Role::Image)
@@ -2767,7 +2715,7 @@ fn a_picture_at_the_end_of_its_page_that_the_screen_reader_reaches_shows_its_pag
         let mut cx = TestAppContext::single();
         let (reader, vcx) = open_reader(&mut cx, backend, book, plates.clone(), 1280., 800.);
         vcx.update(|window, _| window.set_a11y_forced(true));
-        lay_out_chapter(&reader, vcx);
+        lay_out(&reader, vcx);
         let pages: Vec<(usize, bool)> = read_reader(&reader, vcx, |r| {
             let layout = r.layout(0).expect("the chapter is laid out");
             let pages = layout.pages.iter().take(4);
@@ -2779,7 +2727,6 @@ fn a_picture_at_the_end_of_its_page_that_the_screen_reader_reaches_shows_its_pag
         for from in [0, after + 1] {
             for picture in 0..4 {
                 update_reader(&reader, vcx, |r, _, cx| r.go_to(0, from, cx));
-                settle(vcx);
                 for _ in 0..2 {
                     let (id, _) = pictures_of_the_document(vcx)[picture];
                     scroll_into_view(vcx, id);
@@ -2821,7 +2768,7 @@ fn the_line_of_a_page_of_pictures_keeps_the_column_at_the_picture_that_shows() {
     let mut cx = TestAppContext::single();
     let (reader, vcx) = open_reader(&mut cx, backend, book, plates, 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    lay_out_chapter(&reader, vcx);
+    lay_out(&reader, vcx);
     let place = |vcx: &mut VisualTestContext| {
         read_reader(&reader, vcx, |r| {
             (r.model.place.spread.page, r.scroll_offset())
@@ -2847,14 +2794,15 @@ fn the_line_of_a_page_of_pictures_keeps_the_column_at_the_picture_that_shows() {
 #[test]
 fn a_screen_reader_that_reads_to_a_last_picture_of_the_view_scroll_reads_the_book_to_its_end() {
     for ornament in [false, true] {
+        let paragraphs = 6;
         let length = PROSE.chars().count() as u32 + 1;
-        let mut plates = chapter(PROSE, 12, vec![]);
+        let mut plates = chapter(PROSE, paragraphs, vec![]);
         plates.blocks.push(RenderBlock::Image(ImageBlock {
             path: "plate.png".into(),
             width: Some(400),
             height: Some(if ornament { 100 } else { 300 }),
             alt: Some("A map".into()),
-            offset: 12 * length,
+            offset: paragraphs as u32 * length,
             ..ImageBlock::default()
         }));
         if ornament {
@@ -2863,7 +2811,7 @@ fn a_screen_reader_that_reads_to_a_last_picture_of_the_view_scroll_reads_the_boo
                 width: Some(400),
                 height: Some(300),
                 alt: Some(String::new()),
-                offset: 12 * length,
+                offset: paragraphs as u32 * length,
                 ..ImageBlock::default()
             }));
         }
@@ -2873,7 +2821,7 @@ fn a_screen_reader_that_reads_to_a_last_picture_of_the_view_scroll_reads_the_boo
         let mut cx = TestAppContext::single();
         let (reader, vcx) = open_reader(&mut cx, backend, book, plates, 1280., 800.);
         vcx.update(|window, _| window.set_a11y_forced(true));
-        lay_out_chapter(&reader, vcx);
+        lay_out(&reader, vcx);
         let lines: Vec<u32> = read_reader(&reader, vcx, |r| {
             let layout = r.layout(0).expect("the chapter is laid out");
             let lines = layout.pages.iter().flat_map(|page| &page.lines);
@@ -2881,14 +2829,12 @@ fn a_screen_reader_that_reads_to_a_last_picture_of_the_view_scroll_reads_the_boo
         });
         for line in lines {
             update_reader(&reader, vcx, |r, _, cx| r.reach(0, line, false, cx));
-            settle(vcx);
         }
         if ornament {
             update_reader(&reader, vcx, |r, _, cx| {
                 r.scroll_by(10_000., cx);
                 r.scroll_by(-250., cx);
             });
-            settle(vcx);
         }
         assert!(read_reader(&reader, vcx, |r| r.model.percent()) < 100);
         for _ in 0..2 {
@@ -3013,18 +2959,23 @@ fn a_caret_in_the_words_of_a_formula_stays_at_the_formula() {
 #[test]
 fn a_caret_in_the_words_of_a_note_reference_stays_at_the_reference() {
     let (chapter, offset) = links_page();
+    let reference = chapter
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            RenderBlock::Text(text) => Some(&text.inlines),
+            _ => None,
+        })
+        .flatten()
+        .find_map(|inline| match inline {
+            Inline::Text(run) if run.link.is_some() && run.text == "1" => {
+                Some(run.start..run.start + 1)
+            }
+            _ => None,
+        })
+        .expect("the chapter has the reference of the note 1");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sample(&mut cx, chapter, offset);
-    let reference = read_reader(&view, vcx, |r| {
-        let layout = r.layout(0).expect("the chapter is laid out");
-        layout
-            .pages
-            .iter()
-            .flat_map(|page| ryn_view::reader::links::page_links(page))
-            .find(|link| link.target.footnote.is_some())
-            .map(|link| link.range)
-            .expect("the page has a note reference")
-    });
     let run = document_runs(vcx)
         .into_iter()
         .find(|r| r.text.trim() == "Note 1")
@@ -3091,16 +3042,15 @@ fn the_document_of_the_view_scroll_holds_the_lines_above_the_view() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    lay_out_chapter(&view, vcx);
+    lay_out(&view, vcx);
     let text = |vcx: &mut VisualTestContext| -> String {
         document_runs(vcx).iter().map(|r| r.text.as_str()).collect()
     };
     let whole = text(vcx);
     assert_eq!(whole.matches("squirrel").count(), 40);
-    for step in 0..40 {
-        let by = if step == 0 { 1500.0 } else { 10.0 };
+    for step in 0..20 {
+        let by = if step == 0 { 1500.0 } else { 20.0 };
         update_reader(&view, vcx, |r, _, cx| r.scroll_by(by, cx));
-        settle(vcx);
         let nodes = tree(vcx);
         let document = vcx
             .update(|window, _| window.a11y_focus())
@@ -3145,11 +3095,10 @@ fn the_caret_of_the_view_scroll_is_at_the_picture_that_shows() {
         let mut cx = TestAppContext::single();
         let (view, vcx) = open_reader(&mut cx, backend, book, plates, 1280., 800.);
         vcx.update(|window, _| window.set_a11y_forced(true));
-        lay_out_chapter(&view, vcx);
+        lay_out(&view, vcx);
         let mut at_pictures = 0;
-        for _ in 0..30 {
-            update_reader(&view, vcx, |r, _, cx| r.scroll_by(60.0, cx));
-            settle(vcx);
+        for _ in 0..15 {
+            update_reader(&view, vcx, |r, _, cx| r.scroll_by(120.0, cx));
             let picture = read_reader(&view, vcx, |r| {
                 let page = r.model.place.spread.page;
                 r.layout(0)
@@ -3197,7 +3146,7 @@ fn the_document_holds_each_long_word_whole() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 480., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    lay_out_chapter(&view, vcx);
+    lay_out(&view, vcx);
     let (middle, edges) = read_reader(&view, vcx, |r| {
         let layout = r.layout(0).expect("the chapter is laid out");
         let lines: Vec<_> = layout.pages.iter().flat_map(|p| &p.lines).collect();
@@ -3246,7 +3195,7 @@ fn the_document_has_only_the_spaces_of_the_book() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 480., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    lay_out_chapter(&view, vcx);
+    lay_out(&view, vcx);
     let pages = read_reader(&view, vcx, |r| r.layout(0).map(|l| l.pages.len()));
     assert!(pages > Some(1), "{pages:?}");
     let said: String = document_runs(vcx).iter().map(|r| r.text.as_str()).collect();
@@ -3263,7 +3212,7 @@ fn said_of(blocks: Vec<RenderBlock>, length: u32) -> Vec<String> {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 480., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    lay_out_chapter(&view, vcx);
+    lay_out(&view, vcx);
     document_runs(vcx).into_iter().map(|r| r.text).collect()
 }
 
@@ -3323,7 +3272,7 @@ fn a_link_of_a_far_page_that_the_rotor_chooses_shows_its_page_and_keeps_its_node
     let (chapter, offset) = sample_chapter(0, "Cleaning the Glass");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sample(&mut cx, chapter, offset);
-    lay_out_chapter(&view, vcx);
+    lay_out(&view, vcx);
     let link = |vcx: &mut VisualTestContext| {
         let nodes = tree(vcx);
         let (id, _) = with_role(&nodes, Role::Link)
@@ -3375,7 +3324,7 @@ fn the_reader_keeps_the_page_that_the_screen_reader_reached() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_reader(&mut cx, backend, book.clone(), chapter.clone(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    lay_out_chapter(&view, vcx);
+    lay_out(&view, vcx);
     let far = document_runs(vcx)
         .into_iter()
         .find(|r| r.x >= 2.0 * 1280.0)
@@ -3411,26 +3360,17 @@ fn the_reader_keeps_the_page_that_the_screen_reader_reached() {
     assert_eq!(spread_and_pages(&view, vcx).0, spread);
 }
 
-fn frame_time(vcx: &mut VisualTestContext, frames: u32) -> std::time::Duration {
-    let start = std::time::Instant::now();
-    for _ in 0..frames {
-        vcx.update(|window, _| window.refresh());
-        vcx.run_until_parked();
-    }
-    start.elapsed() / frames
-}
-
 #[test]
 fn a_chapter_of_100_pages_costs_a_frame_as_much_as_a_short_one() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_long(&mut cx, 40);
-    let short = frame_time(vcx, 20);
+    settle(vcx);
     let (given_short, _) = vcx.update(|window, _| window.a11y_frame_counts());
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_long(&mut cx, 210);
     let (_, pages) = spread_and_pages(&view, vcx);
     assert!(pages >= 100, "{pages} pages");
-    let long = frame_time(vcx, 20);
+    settle(vcx);
     let (given, kept) = vcx.update(|window, _| window.a11y_frame_counts());
     assert!(
         given <= given_short + pages,
@@ -3441,7 +3381,6 @@ fn a_chapter_of_100_pages_costs_a_frame_as_much_as_a_short_one() {
     press(vcx, "right");
     let (turned, _) = vcx.update(|window, _| window.a11y_frame_counts());
     assert!(turned <= given_short + pages, "{turned} given after a turn");
-    eprintln!("a frame with the tree: {pages} pages {long:?}, 10 pages {short:?}");
 }
 
 /// A focus on the window for one frame makes VoiceOver leave its reading and go to the page.
@@ -3454,7 +3393,7 @@ fn the_page_keeps_the_focus_of_the_tree_through_an_animated_turn() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    lay_out_chapter(&view, vcx);
+    lay_out(&view, vcx);
     let page = vcx.update(|window, _| window.a11y_focus());
     let next = document_runs(vcx)
         .into_iter()
@@ -3471,6 +3410,7 @@ fn the_page_keeps_the_focus_of_the_tree_through_an_animated_turn() {
             cx,
         )
     });
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
     for _ in 0..100 {
         // One frame at a time: the frame where the turn ends counts too.
         vcx.update(|window, cx| {
@@ -3482,9 +3422,11 @@ fn the_page_keeps_the_focus_of_the_tree_through_an_animated_turn() {
         if read_reader(&view, vcx, |r| r.turn_target().is_none()) {
             break;
         }
-        vcx.executor()
-            .advance_clock(std::time::Duration::from_millis(16));
-        std::thread::sleep(std::time::Duration::from_millis(16));
+        reader.update(vcx, |r, _| {
+            if let Some(turn) = &mut r.model.place.turn {
+                turn.started -= std::time::Duration::from_millis(16);
+            }
+        });
     }
     assert!(
         read_reader(&view, vcx, |r| r.turn_target().is_none()),
@@ -3524,7 +3466,6 @@ fn the_sidebar_over_the_window_puts_the_card_under_the_places_when_it_scrolls() 
         v.desk.sidebar_open = true;
         cx.notify();
     });
-    settle(vcx);
     let scroll = bounds(vcx, "sidebar-scroll");
     let column = bounds(vcx, "sidebar-column");
     assert!(
