@@ -406,9 +406,16 @@ impl ViewState {
         self.is_admin() && self.book_sources.source.is_some()
     }
 
+    /// The name of the source as a place of the sidebar. The place stays while the library is out
+    /// of reach.
+    pub fn source_place(&self) -> Option<&str> {
+        self.can_open_book_source()
+            .then(|| self.book_sources.source_name())
+    }
+
     pub fn offered_book_source(&self) -> Option<&str> {
-        let offered = self.can_open_book_source() && self.server.connection.can_add_books();
-        offered.then(|| self.book_sources.source_name())
+        self.source_place()
+            .filter(|_| self.server.connection.can_add_books())
     }
 
     pub fn open_book_source(&mut self) {

@@ -36,6 +36,7 @@ actions!(
         GoStats,
         GoHealth,
         GoSync,
+        GoBookSource,
         GoToPage,
         Minimize,
         Zoom,
@@ -159,7 +160,15 @@ fn in_active_window(cx: &mut App, act: fn(&mut Window, &mut App)) {
     });
 }
 
-pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
+/// The names in the menus that come from the state of the library window.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MenuNames {
+    pub libraries: Vec<String>,
+    /// `None`: the user cannot open the page of a source of books.
+    pub source: Option<String>,
+}
+
+pub fn menus_with(names: &MenuNames) -> Vec<Menu> {
     let mut view = vec![
         larger_text_menu(),
         MenuItem::separator(),
@@ -182,6 +191,28 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
             EnterLibrary3d,
         ));
     }
+    let mut go = vec![
+        MenuItem::action(text!("menus-back"), GoBack),
+        MenuItem::separator(),
+        MenuItem::action(text!("menus-library"), GoLibrary),
+        MenuItem::action(text!("menus-notebook"), GoNotebook),
+        MenuItem::action(text!("menus-stats"), GoStats),
+        MenuItem::action(text!("menus-library-health"), GoHealth),
+        MenuItem::action(text!("menus-sync"), GoSync),
+    ];
+    if let Some(source) = &names.source {
+        go.push(MenuItem::action(source.clone(), GoBookSource));
+    }
+    go.extend([
+        MenuItem::separator(),
+        MenuItem::action(text!("menus-next-page"), NextPage),
+        MenuItem::action(text!("menus-previous-page"), PreviousPage),
+        MenuItem::action(text!("menus-line-down"), LineDown),
+        MenuItem::action(text!("menus-line-up"), LineUp),
+        MenuItem::action(text!("menus-start-of-the-book"), StartOfBook),
+        MenuItem::action(text!("menus-end-of-the-book"), EndOfBook),
+        MenuItem::action(text!("menus-go-to-page"), GoToPage),
+    ]);
     vec![
         Menu {
             name: text!("menus-menu-app").into(),
@@ -208,7 +239,8 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
                 MenuItem::Submenu(Menu {
                     name: text!("menus-menu-libraries").into(),
                     role: None,
-                    items: libraries
+                    items: names
+                        .libraries
                         .iter()
                         .enumerate()
                         .filter_map(|(i, name)| {
@@ -283,23 +315,7 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
         Menu {
             name: text!("menus-menu-go").into(),
             role: None,
-            items: vec![
-                MenuItem::action(text!("menus-back"), GoBack),
-                MenuItem::separator(),
-                MenuItem::action(text!("menus-library"), GoLibrary),
-                MenuItem::action(text!("menus-notebook"), GoNotebook),
-                MenuItem::action(text!("menus-stats"), GoStats),
-                MenuItem::action(text!("menus-library-health"), GoHealth),
-                MenuItem::action(text!("menus-sync"), GoSync),
-                MenuItem::separator(),
-                MenuItem::action(text!("menus-next-page"), NextPage),
-                MenuItem::action(text!("menus-previous-page"), PreviousPage),
-                MenuItem::action(text!("menus-line-down"), LineDown),
-                MenuItem::action(text!("menus-line-up"), LineUp),
-                MenuItem::action(text!("menus-start-of-the-book"), StartOfBook),
-                MenuItem::action(text!("menus-end-of-the-book"), EndOfBook),
-                MenuItem::action(text!("menus-go-to-page"), GoToPage),
-            ],
+            items: go,
         },
         Menu {
             name: text!("menus-menu-window").into(),
@@ -332,30 +348,24 @@ fn help_items() -> Vec<MenuItem> {
 }
 
 pub fn menus() -> Vec<Menu> {
-    menus_with(&[])
+    menus_with(&MenuNames::default())
 }
 
 pub fn shown(cx: &App) -> Vec<Menu> {
-    let names = cx
-        .try_global::<MenuLibraries>()
-        .map(|shown| shown.0.clone())
-        .unwrap_or_default();
-    menus_with(&names)
+    match cx.try_global::<MenuNames>() {
+        Some(names) => menus_with(names),
+        None => menus(),
+    }
 }
 
-struct MenuLibraries(Vec<String>);
+impl gpui::Global for MenuNames {}
 
-impl gpui::Global for MenuLibraries {}
-
-pub fn show_libraries(names: Vec<String>, cx: &mut App) {
-    if cx
-        .try_global::<MenuLibraries>()
-        .is_some_and(|shown| shown.0 == names)
-    {
+pub fn show_names(names: MenuNames, cx: &mut App) {
+    if cx.try_global::<MenuNames>() == Some(&names) {
         return;
     }
     cx.set_menus(menus_with(&names));
-    cx.set_global(MenuLibraries(names));
+    cx.set_global(names);
 }
 
 fn install_larger_text(cx: &mut App) {
