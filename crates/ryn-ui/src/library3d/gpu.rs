@@ -21,6 +21,8 @@ use ryn_render3d::{
 use ryn_scene3d::Light;
 use ryn_view::library3d::state;
 
+use super::Drawing;
+
 #[cfg(target_os = "macos")]
 pub type Target = CVPixelBuffer;
 #[cfg(not(target_os = "macos"))]
@@ -237,6 +239,10 @@ pub(crate) fn fonts() -> SpineFonts {
 }
 
 impl Gpu {
+    pub(super) fn set_drawing(&mut self, drawing: Option<Drawing>) {
+        (self.scene, self.texts) = drawing.map(|d| (d.scene, d.texts)).unzip();
+    }
+
     #[cfg(target_os = "macos")]
     pub fn next_buffer(&mut self, width: u32, height: u32) -> Option<CVPixelBuffer> {
         if self

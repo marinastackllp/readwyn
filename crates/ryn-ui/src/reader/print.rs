@@ -2,6 +2,7 @@
 //! the paper of the book by the print.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui::{App, Context, Window};
@@ -13,7 +14,7 @@ use crate::theme::{self, Theme};
 
 /// In pixels. A page covers about 700 pixels of the seated view at 5K: with more, the text stays
 /// sharp.
-pub const PRINT_HEIGHT: usize = 1536;
+pub static PRINT_HEIGHT: AtomicUsize = AtomicUsize::new(1536);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PrintedSpread {
@@ -41,10 +42,8 @@ pub struct Print {
 
 pub fn page_size(leaf: [f32; 2]) -> (usize, usize) {
     let aspect = (leaf[0] / leaf[1].max(1.0)).clamp(0.3, 1.5);
-    (
-        (PRINT_HEIGHT as f32 * aspect).round() as usize,
-        PRINT_HEIGHT,
-    )
+    let height = PRINT_HEIGHT.load(Ordering::Relaxed);
+    ((height as f32 * aspect).round() as usize, height)
 }
 
 pub fn print_look(look: PageLook, theme: &'static Theme) -> PageLook {

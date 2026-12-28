@@ -15,7 +15,7 @@ struct RedRising {
 impl RedRising {
     fn new(chapters: &[&[&str]]) -> RedRising {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.core.create_library("Library").unwrap().id;
         let mut spec = ryn_fixtures::books::BookSpec::new("Red Rising", "Pierce Brown");
         spec.chapters = chapters
             .iter()
@@ -108,6 +108,12 @@ fn the_new_words_of_a_highlight_come_in_and_its_note_of_the_library_stays() {
     let highlight = red_rising.highlight("I live");
     assert_eq!(highlight.text, long);
     assert_eq!(highlight.note.as_deref(), Some("Eo's dream."));
+    let detail = red_rising.env.core.book(&red_rising.lib, red_rising.book);
+    assert_eq!(
+        detail.unwrap().annotations.len(),
+        1,
+        "the old words are gone"
+    );
 }
 
 #[test]
@@ -134,64 +140,58 @@ fn a_highlight_with_a_note_of_only_the_library_gets_its_place() {
 const ACROSS: &str = "Hope is a dangerous thing. It ends here.";
 
 /// The Kindle drops the space between two paragraphs.
-#[track_caller]
-fn marks_the_words_of_the_epub(written: Option<&str>, later: &[(&str, &str, &str)]) {
-    let red_rising = RedRising::new(&[
-        &[
-            "Break the chains.",
-            "Hope is a dangerous thing.",
-            "It ends here.",
-        ],
-        &[
-            "Hope is a dangerous thing.",
-            "It ends here.",
-            "Live for more.",
-        ],
-    ]);
-    let first = (
-        "Highlight",
-        "10-11",
-        "Hope is a dangerous thing.It ends here.",
-    );
-    red_rising.sync(&[first]);
-    assert_eq!(red_rising.highlight("Hope").anchor, None, "no place yet");
-    if let Some(note) = written {
-        red_rising.write_note("Hope", note);
-    }
-
-    red_rising.sync(&[&[first], later].concat());
-
-    let highlight = red_rising.highlight("Hope");
-    assert!(
-        highlight.anchor.is_some(),
-        "the second sync found the place"
-    );
-    assert_eq!(
-        red_rising.marked(&highlight.id, 0).as_deref(),
-        Some(ACROSS),
-        "the reader marks the highlight {highlight:?}"
-    );
-    assert_eq!(highlight.text, ACROSS);
-}
-
 #[test]
 fn a_highlight_that_a_later_sync_places_shows_in_the_reader() {
-    marks_the_words_of_the_epub(None, &[("Highlight", "2-2", "Break the chains.")]);
-}
-
-#[test]
-fn a_highlight_that_a_later_sync_places_beside_its_kept_note_shows_in_the_reader() {
-    let later = [("Highlight", "2-2", "Break the chains.")];
-    marks_the_words_of_the_epub(Some("Cassius."), &later);
-}
-
-#[test]
-fn a_highlight_that_a_later_sync_places_with_a_new_note_shows_in_the_reader() {
-    let later = [
-        ("Note", "11", "Cassius."),
-        ("Highlight", "2-2", "Break the chains."),
+    let chains = ("Highlight", "2-2", "Break the chains.");
+    let note = ("Note", "11", "Cassius.");
+    type Clippings<'a> = &'a [(&'a str, &'a str, &'a str)];
+    let cassius = Some("Cassius.");
+    let cases: [(&str, Option<&str>, Clippings, Option<&str>); 3] = [
+        ("without a note", None, &[chains], None),
+        ("with a note of the library", cassius, &[chains], cassius),
+        (
+            "with a new note of the Kindle",
+            None,
+            &[note, chains],
+            cassius,
+        ),
     ];
-    marks_the_words_of_the_epub(None, &later);
+    for (case, written, later, note) in cases {
+        let red_rising = RedRising::new(&[
+            &[
+                "Break the chains.",
+                "Hope is a dangerous thing.",
+                "It ends here.",
+            ],
+            &[
+                "Hope is a dangerous thing.",
+                "It ends here.",
+                "Live for more.",
+            ],
+        ]);
+        let first = (
+            "Highlight",
+            "10-11",
+            "Hope is a dangerous thing.It ends here.",
+        );
+        red_rising.sync(&[first]);
+        assert_eq!(red_rising.highlight("Hope").anchor, None, "{case}");
+        if let Some(note) = written {
+            red_rising.write_note("Hope", note);
+        }
+
+        red_rising.sync(&[&[first], later].concat());
+
+        let highlight = red_rising.highlight("Hope");
+        assert!(highlight.anchor.is_some(), "{case}: no place");
+        assert_eq!(
+            red_rising.marked(&highlight.id, 0).as_deref(),
+            Some(ACROSS),
+            "{case}: the reader marks the highlight {highlight:?}"
+        );
+        assert_eq!(highlight.text, ACROSS, "{case}");
+        assert_eq!(highlight.note.as_deref(), note, "{case}");
+    }
 }
 
 const FEAR: &str = "I must not fear. Fear is the mind-killer.";
