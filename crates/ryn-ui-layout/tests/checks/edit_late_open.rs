@@ -86,7 +86,7 @@ fn a_book_of_the_library_that_waits_for_its_sheet_does_not_take_the_text_of_the_
     });
 }
 
-fn bare_place() -> Point<Pixels> {
+pub fn bare_place() -> Point<Pixels> {
     gpui::point(gpui::px(1270.), gpui::px(790.))
 }
 
@@ -145,26 +145,28 @@ fn to_a_finding(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, butto
     assert!(move_to(vcx, "tab", 90, on_it), "{:?}", focused(vcx));
 }
 
+type Step = fn(&mut VisualTestContext, &str);
+
+pub const HARMLESS_STEPS: [(&str, Step); 5] = [
+    ("nothing", |_, _| {}),
+    ("the held key", |vcx, key| {
+        key_down(vcx, key, true);
+        key_down(vcx, key, true);
+    }),
+    ("the held key of X11", |vcx, key| {
+        key_down(vcx, key, false);
+        key_down(vcx, key, false);
+    }),
+    ("the key Down", |vcx, _| key_down(vcx, "down", false)),
+    ("a click on a bare place", |vcx, _| {
+        click_on_a_bare_place(vcx)
+    }),
+];
+
 fn opens_after_each_harmless_step(way: &Way) {
-    type Step = fn(&mut VisualTestContext, &str);
-    let steps: [(&str, Step); 5] = [
-        ("nothing", |_, _| {}),
-        ("the held key", |vcx, key| {
-            key_down(vcx, key, true);
-            key_down(vcx, key, true);
-        }),
-        ("the held key of X11", |vcx, key| {
-            key_down(vcx, key, false);
-            key_down(vcx, key, false);
-        }),
-        ("the key Down", |vcx, _| key_down(vcx, "down", false)),
-        ("a click on a bare place", |vcx, _| {
-            click_on_a_bare_place(vcx)
-        }),
-    ];
     let mut lost = Vec::new();
     let key = shortcut(way.key);
-    for (what, step) in steps {
+    for (what, step) in HARMLESS_STEPS {
         for writes in [true, false] {
             if (way.in_a_menu && what == "a click on a bare place")
                 || (way.opens_at_once && !writes)
@@ -439,13 +441,16 @@ fn a_late_sheet_does_not_open_after_the_sheet_of_many_books() {
     for write_ends_first in [true, false] {
         let mut cx = TestAppContext::single();
         let (library, view, vcx) = open_page_of(&mut cx);
+        let third = detail(row(3, "Emma", &["Jane Austen"]));
+        library.books.lock().unwrap().push(third);
+        update(&view, vcx, |v, _, cx| v.refresh(cx));
         over_the_library(&view, vcx);
         let mut writing = Some(begin_write(&view, vcx, 1));
         press(vcx, &shortcut("cmd-e"));
-        update(&view, vcx, |v, _, cx| {
-            v.state.selection.toggle(BookId(1));
+        update(&view, vcx, |v, window, cx| {
             v.state.selection.toggle(BookId(2));
-            v.open_edit_many(cx);
+            v.state.selection.toggle(BookId(3));
+            v.open_edit_many(window, cx);
         });
         assert!(view.read_with(vcx, |v, _| v.many_form().is_some()));
         if write_ends_first {

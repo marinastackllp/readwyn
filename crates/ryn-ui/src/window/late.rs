@@ -5,6 +5,7 @@ use gpui::{DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEv
 use super::desk::Menu;
 use super::prelude::*;
 use crate::book::submenus::MoreSub;
+use crate::edit::sheet::EditWait;
 use crate::input::{field_acts, is_in_a_field};
 
 /// If the sheet opened at the moment when the user leaves a field or closes a layer, it would take
@@ -60,6 +61,69 @@ impl LibraryWindow {
             field_acts: field_acts(window, cx),
             focus_by_user: window.focus_by_user(),
         }
+    }
+
+    /// The request that the user makes last wins.
+    pub(crate) fn ask_late_edit(&mut self, window: &Window, cx: &App) -> Rc<AskedAt> {
+        self.drop_late_edits();
+        let at = Rc::new(self.asked_at(window, cx));
+        self.desk.late_edit = Some(LateEdit {
+            at: at.clone(),
+            open: None,
+        });
+        at
+    }
+
+    pub(crate) fn wait_for_edit(&mut self, wait: EditWait) {
+        self.drop_late_edits();
+        self.book.edit_waiting = Some(wait);
+    }
+
+    pub(crate) fn drop_late_edits(&mut self) {
+        self.book.edit_waiting = None;
+        self.desk.late_edit = None;
+    }
+
+    pub(crate) fn waits_for_late_edit(&self, at: &Rc<AskedAt>) -> bool {
+        let edit = self.desk.late_edit.as_ref();
+        edit.is_some_and(|edit| Rc::ptr_eq(&edit.at, at))
+    }
+
+    /// Call it with the reply. A request that ended opens nothing.
+    pub(crate) fn open_late_edit(
+        &mut self,
+        at: &Rc<AskedAt>,
+        open: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.waits_for_late_edit(at) {
+            self.desk.late_edit = Some(LateEdit {
+                at: at.clone(),
+                open: Some(Box::new(open)),
+            });
+            cx.notify();
+        }
+    }
+
+    /// `then` runs at once if no write of this app to one of the books runs.
+    pub(crate) fn after_the_writes(
+        &mut self,
+        books: Vec<BookId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let writes = self.state.book.detail_writes.clone();
+        let Some(written) = books.iter().copied().find(|book| writes.runs(*book)) else {
+            return then(self, window, cx);
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            writes.ended(written).await;
+            let _ = this.update_in(cx, |view, window, cx| {
+                view.after_the_writes(books, window, cx, then)
+            });
+        })
+        .detach();
     }
 
     /// Each frame of the wait calls it: a field that the user left again leaves no trace. `ready`:

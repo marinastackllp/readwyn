@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use ryn_api::{
@@ -262,11 +262,23 @@ impl ViewState {
         ))
     }
 
+    /// `None` if the user went on to another library or to other books.
     pub fn apply_open_edit_many(&self, draft: ManyDraft, shared: BooksDetails) -> Option<ManyForm> {
-        if self.library.current.as_ref() != Some(&draft.library) {
+        if self.library.current.as_ref() != Some(&draft.library)
+            || !self.still_selects(&draft.books)
+        {
             return None;
         }
         Some(draft.apply_open_edit_many(shared))
+    }
+
+    /// A refresh drops a book that left the list from the selection. That is no act of the user.
+    fn still_selects(&self, asked: &[BookId]) -> bool {
+        let asked: HashSet<BookId> = asked.iter().copied().collect();
+        let removed = self.library.removing.hidden(self.library.current.as_ref());
+        let mut listed = ryn_api::book_rows(&self.library.rows).filter(|r| self.row_visible(r.id));
+        asked.is_disjoint(&removed)
+            && listed.all(|row| self.selection.contains(row.id) == asked.contains(&row.id))
     }
 
     pub fn remove_selection_request(&mut self) -> Option<SelectionTarget> {

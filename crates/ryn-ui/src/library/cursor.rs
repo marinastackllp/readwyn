@@ -128,8 +128,8 @@ impl LibraryWindow {
             ryn_view::state::BookOpen::Open => {
                 self.state.hold_book_menu(book);
                 let asked = self.state.book.detail_writes.ask();
-                self.book.edit_waiting =
-                    Some(EditWait::with_page(book, asked, self.asked_at(window, cx)));
+                let at = self.asked_at(window, cx);
+                self.wait_for_edit(EditWait::with_page(book, asked, at));
                 self.load_detail(book, cx);
                 cx.notify();
             }
