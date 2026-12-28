@@ -6,18 +6,10 @@ use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
 
-fn in_german() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "de".to_owned(),
-        wanted: "de".to_owned(),
-    });
-    assert_eq!(ryn_text::language(), "de", "the process is in German");
-}
-
 #[test]
 fn the_separator_dot_of_open_now_stays_on_the_line_of_the_name() {
     ryn_test_rules::own_process!();
-    in_german();
+    in_language("de");
     for width in [880., 700.] {
         let mut cx = TestAppContext::single();
         let mut backend = Fake::new(vec![]);

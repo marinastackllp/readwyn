@@ -1,43 +1,15 @@
 use crate::common::*;
-use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext};
+use crate::in_tamil_c::middlemarch_reader;
+use gpui::TestAppContext;
 use ryn_api::*;
 use ryn_view::state::{BookTab, Screen};
-
-fn tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "ta",
-        "the texts of this process are Tamil"
-    );
-}
-
-fn middlemarch_reader(
-    cx: &mut TestAppContext,
-) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext) {
-    tamil();
-    let chapter = chapter(PROSE, 40, vec![]);
-    let book = reader_book("Middlemarch", &chapter, 3);
-    let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    open_reader(cx, fake, book, chapter, 1280., 800.)
-}
-
-fn inside(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
-    f(inner.left()) + 0.5 >= f(outer.left())
-        && f(inner.right()) <= f(outer.right()) + 0.5
-        && f(inner.top()) + 0.5 >= f(outer.top())
-        && f(inner.bottom()) <= f(outer.bottom()) + 0.5
-}
 
 #[test]
 fn the_offer_of_a_voice_leaves_the_line_of_the_footer_clear() {
     ryn_test_rules::own_process!();
     use ryn_view::listen::reader::ListenOffer;
     let mut cx = TestAppContext::single();
-    let (view, vcx) = middlemarch_reader(&mut cx);
+    let (view, vcx) = middlemarch_reader(&mut cx, 1280.);
     update_reader(&view, vcx, |r, _, cx| {
         let listen = &mut r.model.listen;
         listen.open = true;
@@ -66,10 +38,10 @@ fn the_offer_of_a_voice_leaves_the_line_of_the_footer_clear() {
 }
 
 #[test]
-fn the_line_of_a_missing_font_keeps_the_padding_of_its_tile() {
+fn the_font_tiles_hold_their_text_and_keep_their_padding() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
-    let (view, vcx) = middlemarch_reader(&mut cx);
+    let (view, vcx) = middlemarch_reader(&mut cx, 1280.);
     update_reader(&view, vcx, |r, _, cx| {
         r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx);
         r.open_customize(Some(ryn_ui::reader::text::TextRow::Font), cx);
@@ -84,7 +56,7 @@ fn the_line_of_a_missing_font_keeps_the_padding_of_its_tile() {
             continue;
         };
         missing += 1;
-        assert!(inside(line, tile), "font {n}: {line:?} in {tile:?}");
+        assert!(is_inside(line, tile), "font {n}: {line:?} in {tile:?}");
         assert!(
             f(line.top()) + 0.5 >= f(tile.top()) + 5.,
             "font {n}: {line:?} keeps the padding of {tile:?}"
@@ -95,12 +67,19 @@ fn the_line_of_a_missing_font_keeps_the_padding_of_its_tile() {
         );
     }
     assert!(missing > 0, "a font is missing on the computer of the test");
+    let add = bounds(vcx, "reader-font-add");
+    let words = ryn_text::text!("reader-text-add-font");
+    let lines = (width_of(words, 11.5) / (f(add.size.width) - 12.)).ceil();
+    assert!(
+        f(add.size.height) >= 22. + lines * 16.,
+        "{add:?} holds “{words}”"
+    );
 }
 
 #[test]
 fn the_export_menu_holds_each_file_name_on_one_line() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(
         &mut cx,
@@ -122,7 +101,7 @@ fn the_export_menu_holds_each_file_name_on_one_line() {
     let detail = detail(row(1, "Middlemarch", &["George Eliot"]));
     for format in ExportFormat::ALL {
         let name = ryn_view::book::highlights::export_file_name(&detail, format);
-        let line = drawn(&name, 12.);
+        let line = width_of(&name, 12.);
         assert!(line <= ryn_ui::ui::SECOND_LINE_MAX, "{line}");
         assert!(
             f(menu.size.width) >= 5. + 10. + 16. + 10. + line + 10. + 5. - 0.5,
@@ -131,14 +110,10 @@ fn the_export_menu_holds_each_file_name_on_one_line() {
     }
 }
 
-fn drawn(text: &str, size: f32) -> f32 {
-    text.chars().count() as f32 * 0.6 * size
-}
-
 #[test]
 fn the_line_of_the_streak_keeps_its_dot_after_a_word() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut fake = stats_fake();
     let mut stats = october();
@@ -166,7 +141,7 @@ fn the_line_of_the_streak_keeps_its_dot_after_a_word() {
 #[test]
 fn english_has_a_name_of_its_own_in_the_chips_of_the_languages() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     for code in ["eng", "en"] {
         assert_eq!(ryn_view::format::own_language_name(code), "English");
     }

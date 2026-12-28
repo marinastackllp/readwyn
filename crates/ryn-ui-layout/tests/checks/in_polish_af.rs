@@ -7,22 +7,6 @@ use ryn_text::text;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
 
-fn in_polish() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "pl".to_owned(),
-        wanted: "pl".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "pl",
-        "the texts of this process are Polish"
-    );
-}
-
-fn width_of(text: &str, size: f32) -> f32 {
-    text.chars().count() as f32 * 0.6 * size
-}
-
 fn across(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
     f(inner.left()) + 0.5 >= f(outer.left()) && f(inner.right()) <= f(outer.right()) + 0.5
 }
@@ -30,7 +14,7 @@ fn across(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
 #[test]
 fn a_style_name_wider_than_its_tile_gets_smaller_and_stays_whole() {
     ryn_test_rules::own_process!();
-    in_polish();
+    in_language("pl");
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 40, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
@@ -64,7 +48,7 @@ fn a_style_name_wider_than_its_tile_gets_smaller_and_stays_whole() {
 #[test]
 fn a_tracked_kicker_breaks_only_after_a_space() {
     ryn_test_rules::own_process!();
-    in_polish();
+    in_language("pl");
     let cx = TestAppContext::single();
     let kicker = ryn_ui::theme::KICKER;
     let set = kicker.set(text!("stats-rules-your-fastest-finish"));
@@ -108,7 +92,7 @@ fn a_tracked_kicker_breaks_only_after_a_space() {
 #[test]
 fn the_label_of_the_page_turn_menu_keeps_its_words() {
     ryn_test_rules::own_process!();
-    in_polish();
+    in_language("pl");
     let mut cx = TestAppContext::single();
     cx.update(|cx| {
         ryn_ui::install(cx);

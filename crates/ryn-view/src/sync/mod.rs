@@ -1602,6 +1602,9 @@ mod panic_tests;
 #[path = "mod_review_words_tests.rs"]
 mod review_words_tests;
 #[cfg(test)]
+#[path = "mod_sides_agree_tests.rs"]
+mod sides_agree_tests;
+#[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
 #[cfg(test)]

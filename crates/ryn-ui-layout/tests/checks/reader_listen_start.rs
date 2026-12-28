@@ -195,9 +195,9 @@ fn listen_here_in_another_chapter(
 
     let (view, vcx) = open_reader(cx, fake, book, chapter, WIDTH, HEIGHT);
     update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     update_reader(&view, vcx, |r, _, cx| r.go_to(3, 0, cx));
-    rest(vcx);
+    let_the_voice_go_on(vcx);
 
     let shown = Arc::new(Mutex::new(Vec::new()));
     let seen = shown.clone();
@@ -211,7 +211,7 @@ fn listen_here_in_another_chapter(
     *slow.lock().unwrap() = Some(vcx.executor());
     failures.lock().unwrap().insert(3, u32::from(!loads));
     click_on(vcx, "listen-from-page");
-    rest(vcx);
+    let_the_voice_go_on(vcx);
 
     let asked = controls.lock().unwrap().clone();
     assert!(matches!(&asked[..], [ListenControl::Seek(to)] if to.chapter == "c3.xhtml"));
@@ -262,15 +262,15 @@ fn a_book_without_a_language_has_the_english_voices_in_the_voice_menu_and_in_the
     let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     let voices = read_reader(&view, vcx, |r| r.model.listen.voices.len());
     click_on(vcx, "listen-voice");
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     let heart = find_node(vcx, Role::MenuItemRadio, "Heart, American, Natural");
     let nodes = tree(vcx);
     let (more, _) = find_with_id(&nodes, Role::MenuItem, "Voices…").expect("Voices… in the menu");
     a11y_press(vcx, more);
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     let picker = find_node(vcx, Role::Dialog, "English voices");
     assert_eq!(
         (voices, heart.is_some(), picker.is_some()),

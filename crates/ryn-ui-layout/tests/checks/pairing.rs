@@ -1,10 +1,12 @@
 use crate::common;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use common::*;
+use gpui::accesskit::Role;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
-use ryn_api::{Appearance, Connection, LargerText, LinkState, Target};
+use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
@@ -27,8 +29,22 @@ fn needs_pairing(state: LinkState, message: Option<&str>) -> Connection {
     }
 }
 
-fn code_entry(cx: &mut TestAppContext) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
-    settings_with(cx, needs_pairing(LinkState::NeedsPairing, None))
+fn settings_of(
+    cx: &mut TestAppContext,
+    backend: Arc<dyn Backend>,
+    tab: Tab,
+    (width, height): (f32, f32),
+) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let (view, vcx) =
+        cx.add_window_view(move |window, cx| SettingsWindow::new(backend, tab, window, cx));
+    vcx.simulate_resize(size(px(width), px(height)));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    (view, vcx)
 }
 
 fn settings_with(
@@ -37,35 +53,47 @@ fn settings_with(
 ) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
     let mut backend = Fake::new(vec![]);
     backend.connection = connection;
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let backend = Arc::new(backend);
-    let (view, vcx) = cx
-        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Devices, window, cx));
-    vcx.simulate_resize(size(px(780.), px(900.)));
-    settle(vcx);
-    (view, vcx)
+    settings_of(cx, Arc::new(backend), Tab::Devices, (780., 900.))
 }
 
-fn typed(view: &Entity<SettingsWindow>, vcx: &mut VisualTestContext) -> String {
-    view.read_with(vcx, |v, cx| v.typed_pairing_code(cx))
+fn settings_over(
+    cx: &mut TestAppContext,
+    backend: impl Backend + 'static,
+) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
+    settings_of(cx, Arc::new(backend), Tab::Devices, (1280., 1080.))
+}
+
+fn typed(vcx: &mut VisualTestContext) -> Option<String> {
+    let field = node_named(vcx, Role::TextInput, "Pairing code").expect("the code field");
+    field.value().map(str::to_owned)
+}
+
+fn shown(vcx: &mut VisualTestContext) -> String {
+    let nodes = tree(vcx);
+    let words: Vec<String> = nodes.values().map(|n| name(&nodes, n)).collect();
+    words.join("\n").replace(['\u{2060}', '\u{200A}'], "")
 }
 
 #[test]
 fn the_code_field_takes_the_digits_as_soon_as_it_shows() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = code_entry(&mut cx);
-    vcx.simulate_input("48");
-    settle(vcx);
-    assert_eq!(typed(&view, vcx), "48");
+    let removed = "Mac A removed this Mac. Pair again.";
+    for (state, message) in [
+        (LinkState::NeedsPairing, None),
+        (LinkState::Removed, Some(removed)),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (_, vcx) = settings_with(&mut cx, needs_pairing(state.clone(), message));
+        bounds(vcx, "pairing-code-box 0");
+        vcx.simulate_input("48");
+        settle(vcx);
+        assert_eq!(typed(vcx).as_deref(), Some("48"), "{state:?}");
+    }
 }
 
 #[test]
 fn a_click_on_the_middle_of_a_box_puts_the_keys_in_the_code_field() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = code_entry(&mut cx);
+    let (_, vcx) = settings_with(&mut cx, needs_pairing(LinkState::NeedsPairing, None));
     vcx.update(|window, _| window.blur());
     settle(vcx);
     let box_ = bounds(vcx, "pairing-code-box 2");
@@ -73,101 +101,65 @@ fn a_click_on_the_middle_of_a_box_puts_the_keys_in_the_code_field() {
     settle(vcx);
     vcx.simulate_input("7");
     settle(vcx);
-    assert_eq!(typed(&view, vcx), "7");
+    assert_eq!(typed(vcx).as_deref(), Some("7"));
 }
 
 #[test]
-fn a_removed_mac_types_the_code_to_pair_again() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = settings_with(
-        &mut cx,
-        needs_pairing(
-            LinkState::Removed,
-            Some("Mac A removed this Mac. Pair again."),
+fn only_an_app_that_must_pair_again_opens_settings_at_other_devices() {
+    for (connection, opened) in [
+        (Connection::this_mac("Sid’s iMac"), None),
+        (
+            needs_pairing(LinkState::NeedsPairing, None),
+            Some(Tab::Devices),
         ),
-    );
-    bounds(vcx, "pairing-code-box 0");
-    vcx.simulate_input("31");
-    settle(vcx);
-    assert_eq!(typed(&view, vcx), "31");
-}
-
-#[test]
-fn an_app_that_must_pair_again_opens_settings_at_other_devices() {
-    let mut cx = TestAppContext::single();
-    let mut backend = Fake::new(vec![]);
-    backend.connection = needs_pairing(LinkState::NeedsPairing, None);
-    let (_, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
-    let tab = vcx.update(|_, cx| {
-        ryn_ui::settings::window(cx).map(|handle| handle.read_with(cx, |v, _| v.tab).unwrap())
-    });
-    assert_eq!(tab, Some(Tab::Devices));
-}
-
-#[test]
-fn an_app_on_this_mac_opens_no_settings() {
-    let mut cx = TestAppContext::single();
-    let (_, vcx) = open(
-        &mut cx,
-        Fake::new(vec![]),
-        Appearance::default(),
-        1280.,
-        800.,
-    );
-    assert!(vcx.update(|_, cx| ryn_ui::settings::window(cx).is_none()));
+    ] {
+        let state = connection.state.clone();
+        let mut cx = TestAppContext::single();
+        let mut backend = Fake::new(vec![]);
+        backend.connection = connection;
+        let (_, vcx) = open_with(&mut cx, backend);
+        let tab = vcx.update(|_, cx| {
+            ryn_ui::settings::window(cx).map(|handle| handle.read_with(cx, |v, _| v.tab).unwrap())
+        });
+        assert_eq!(tab, opened, "{state:?}");
+    }
 }
 
 pub fn server_with_request(backend: &mut Fake) {
-    backend.server = Some(ryn_api::ServerStatus {
+    backend.server = Some(ServerStatus {
         enabled: true,
         running: true,
         name: "Sid’s iMac".into(),
-        listen: ryn_api::ListenAddress::Network("192.168.1.20".into()),
+        listen: ListenAddress::Network("192.168.1.20".into()),
         port: 7313,
         addresses: vec!["192.168.1.20:7313".into()],
         requests: 1,
-        ..ryn_api::ServerStatus::default()
+        ..ServerStatus::default()
     });
-    backend.macs.lock().unwrap().requests = vec![ryn_api::PairRequest {
+    backend.macs.lock().unwrap().requests = vec![PairRequest {
         id: "macbook-air".into(),
         name: "Sid’s MacBook Air".into(),
         address: "192.168.1.31".into(),
         number: "731054".into(),
-        at: ryn_api::Timestamp(0),
+        at: Timestamp(0),
     }];
 }
 
 struct Asked {
-    status: ryn_api::ServerStatus,
-    requests: Arc<std::sync::atomic::AtomicU32>,
+    status: ServerStatus,
+    requests: Arc<AtomicU32>,
 }
 
-impl ryn_api::PartialBackend for Asked {
-    fn connection(&self) -> ryn_api::ApiResult<Connection> {
+impl PartialBackend for Asked {
+    fn connection(&self) -> ApiResult<Connection> {
         Ok(Connection::this_mac("Sid’s iMac"))
     }
-    fn server_status(&self) -> ryn_api::ApiResult<ryn_api::ServerStatus> {
-        Ok(ryn_api::ServerStatus {
-            requests: self.requests.load(std::sync::atomic::Ordering::SeqCst),
+    fn server_status(&self) -> ApiResult<ServerStatus> {
+        Ok(ServerStatus {
+            requests: self.requests.load(Ordering::SeqCst),
             ..self.status.clone()
         })
     }
-}
-
-fn settings_over(
-    cx: &mut TestAppContext,
-    backend: Fake,
-) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let backend = Arc::new(backend);
-    let (view, vcx) = cx
-        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Devices, window, cx));
-    vcx.simulate_resize(size(px(1280.), px(1080.)));
-    settle(vcx);
-    (view, vcx)
 }
 
 #[test]
@@ -175,20 +167,17 @@ fn a_mac_that_waits_for_allow_shows_the_pairing_number_and_cancel() {
     let mut cx = TestAppContext::single();
     let mut connection = needs_pairing(LinkState::Waiting, None);
     connection.pairing_number = Some("731054".into());
-    let (view, vcx) = settings_with(&mut cx, connection);
+    let (_, vcx) = settings_with(&mut cx, connection);
     let well = bounds(vcx, "waiting-well");
     let number = bounds(vcx, "waiting-number");
     let cancel = bounds(vcx, "cancel-waiting");
     assert!(well.contains(&number.center()) && well.contains(&cancel.center()));
     assert!(number.bottom() <= cancel.top());
     assert!(vcx.debug_bounds("pairing-code-box 0").is_none());
-    assert_eq!(
-        view.read_with(vcx, |v, _| v.state.connection.waiting_number()),
-        Some((
-            "731 054".to_owned(),
-            "Allow only if Mac A shows the same number.".to_owned()
-        ))
-    );
+    let words = shown(vcx);
+    assert!(words.contains("731 054"), "{words}");
+    let same = "Allow only if Mac A shows the same number.";
+    assert!(words.contains(same), "{words}");
 }
 
 #[test]
@@ -202,6 +191,9 @@ fn a_request_in_settings_shows_its_pairing_number() {
     let allow = bounds(vcx, "request-allow 0");
     assert!(row.contains(&number.center()));
     assert!(number.right() <= allow.left());
+    let said = description_of_named(vcx, Role::Button, "Allow Sid’s MacBook Air");
+    let said = said.unwrap_or_default();
+    assert!(said.contains("731 054"), "Allow says {said:?}");
 }
 
 #[test]
@@ -212,14 +204,13 @@ fn a_server_with_another_key_says_that_nothing_went_to_it() {
         Some("This is not the Mac A that this Mac paired with."),
     );
     connection.sent_nothing = true;
-    let (view, vcx) = settings_with(&mut cx, connection);
+    let (_, vcx) = settings_with(&mut cx, connection);
     let message = bounds(vcx, "address-message");
     let note = bounds(vcx, "address-note");
     assert!(message.bottom() <= note.top());
-    assert_eq!(
-        view.read_with(vcx, |v, _| v.state.connection.message_note()),
-        Some("Readwyn closed the connection and sent nothing to it.")
-    );
+    let words = shown(vcx);
+    let nothing = "Readwyn closed the connection and sent nothing to it.";
+    assert!(words.contains(nothing), "{words}");
     assert!(vcx.debug_bounds("pairing-code-box 0").is_none());
 }
 
@@ -235,44 +226,28 @@ fn forget_asks_first_and_then_shows_the_code_entry() {
     let mut backend = Fake::new(vec![]);
     backend.connection = connection;
     let forgotten = backend.forgotten.clone();
-    let (view, vcx) = settings_over(&mut cx, backend);
+    let (_, vcx) = settings_over(&mut cx, backend);
     let note = bounds(vcx, "address-note");
     let forget = bounds(vcx, "forget-server");
     assert!(note.bottom() < forget.top());
     assert!((f(forget.left()) - f(note.left())).abs() < 0.5);
-    vcx.simulate_click(forget.center(), Modifiers::none());
-    settle(vcx);
-    assert_eq!(
-        view.read_with(vcx, |v, _| v.state.confirm.clone()),
-        Some(ryn_view::settings::state::Confirm::ForgetServer {
-            id: "a".into(),
-            name: "Mac A".into()
-        })
-    );
-    let cancel = bounds(vcx, "confirm-cancel");
-    vcx.simulate_click(cancel.center(), Modifiers::none());
-    settle(vcx);
-    assert!(view.read_with(vcx, |v, _| v.state.confirm.is_none()));
+
+    click_on(vcx, "forget-server");
+    let words = shown(vcx);
+    assert!(words.contains("Forget “Mac A”?"), "{words}");
+    click_on(vcx, "confirm-cancel");
+    let words = shown(vcx);
+    assert!(!words.contains("Forget “Mac A”?"), "{words}");
     assert!(forgotten.lock().unwrap().is_empty());
-    let forget = bounds(vcx, "forget-server");
-    vcx.simulate_click(forget.center(), Modifiers::none());
-    settle(vcx);
-    let go = bounds(vcx, "confirm-go");
-    vcx.simulate_click(go.center(), Modifiers::none());
-    settle(vcx);
+
+    click_on(vcx, "forget-server");
+    click_on(vcx, "confirm-go");
     assert_eq!(*forgotten.lock().unwrap(), vec!["a".to_owned()]);
-    assert_eq!(
-        view.read_with(vcx, |v, _| v.state.connection.state.clone()),
-        LinkState::NeedsPairing
-    );
     bounds(vcx, "pairing-code-box 0");
-    let (pin, note) = view.read_with(vcx, |v, _| {
-        (
-            v.state.connection.refused_pin.clone(),
-            v.state.connection.message_note(),
-        )
-    });
-    assert_eq!((pin, note), (None, None));
+    let words = shown(vcx);
+    for gone in ["sent nothing to it", "Forget"] {
+        assert!(!words.contains(gone), "{gone:?} still shows: {words}");
+    }
 }
 
 #[test]
@@ -312,7 +287,7 @@ fn the_sheet_after_too_many_wrong_codes_strikes_the_code_and_makes_a_new_one() {
     backend.macs.lock().unwrap().codes_closed = true;
     let made = backend.codes_made.clone();
     let (view, vcx) = settings_over(&mut cx, backend);
-    view.update(vcx, |v, cx| v.open_pairing(ryn_api::Level::Reading, cx));
+    view.update(vcx, |v, cx| v.open_pairing(Level::Reading, cx));
     settle(vcx);
     let closed = bounds(vcx, "pairing-code-closed");
     let message = bounds(vcx, "pairing-code-message");
@@ -330,28 +305,45 @@ fn the_sheet_after_too_many_wrong_codes_strikes_the_code_and_makes_a_new_one() {
     bounds(vcx, "pairing-code");
 }
 
+struct FirstCodeExpired {
+    made: AtomicU32,
+}
+
+impl PartialBackend for FirstCodeExpired {
+    fn connection(&self) -> ApiResult<Connection> {
+        Ok(Connection::this_mac("Sid’s iMac"))
+    }
+    fn new_pairing_code(&self, level: Level) -> ApiResult<PairingCode> {
+        let first = self.made.fetch_add(1, Ordering::SeqCst) == 0;
+        Ok(PairingCode {
+            code: if first { "482913" } else { "731054" }.into(),
+            level,
+            expires: Timestamp(if first { 0 } else { i64::MAX }),
+            name: "Sid’s iMac".into(),
+            addresses: vec!["192.168.1.20:7313".into()],
+        })
+    }
+}
+
 #[test]
 fn the_sheet_strikes_a_code_that_expired_and_makes_a_new_one() {
     let mut cx = TestAppContext::single();
-    let mut backend = Fake::new(vec![]);
-    server_with_request(&mut backend);
+    let backend = FirstCodeExpired {
+        made: AtomicU32::new(0),
+    };
     let (view, vcx) = settings_over(&mut cx, backend);
-    view.update(vcx, |v, cx| v.open_pairing(ryn_api::Level::Reading, cx));
-    settle(vcx);
-    bounds(vcx, "pairing-code");
-    view.update(vcx, |v, _| {
-        v.state.pairing.as_mut().unwrap().expires = ryn_api::Timestamp::now();
-    });
-    vcx.executor()
-        .advance_clock(std::time::Duration::from_secs(1));
+    view.update(vcx, |v, cx| v.open_pairing(Level::Reading, cx));
     settle(vcx);
     bounds(vcx, "pairing-code-closed");
     bounds(vcx, "pairing-foot-closed");
-    let new_code = bounds(vcx, "pairing-new-code");
-    vcx.simulate_click(new_code.center(), Modifiers::none());
-    settle(vcx);
-    let expires = view.read_with(vcx, |v, _| v.state.pairing.as_ref().unwrap().expires);
-    assert!(expires > ryn_api::Timestamp::now());
+    let words = shown(vcx);
+    let expired = "This code has expired. Make a new code.";
+    assert!(words.contains(expired), "{words}");
+    click_on(vcx, "pairing-new-code");
+    bounds(vcx, "pairing-code");
+    let words = shown(vcx);
+    assert!(words.contains("731 054"), "{words}");
+    assert!(!words.contains(expired), "{words}");
 }
 
 #[test]
@@ -360,23 +352,17 @@ fn the_tab_other_devices_has_its_dot_while_a_request_waits_and_another_tab_shows
     let mut backend = Fake::new(vec![]);
     server_with_request(&mut backend);
     let waiting = backend.server.clone().unwrap();
-    let requests = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let requests = Arc::new(AtomicU32::new(0));
     let backend = Arc::new(Asked {
         status: waiting,
         requests: requests.clone(),
     });
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let (view, vcx) = cx
-        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Reading, window, cx));
-    vcx.simulate_resize(size(px(1280.), px(1080.)));
-    settle(vcx);
+    let (view, vcx) = settings_of(&mut cx, backend, Tab::Reading, (1280., 1080.));
     assert!(vcx.debug_bounds("settings-tab-waiting").is_none());
     let mut after = |count| {
-        requests.store(count, std::sync::atomic::Ordering::SeqCst);
+        requests.store(count, Ordering::SeqCst);
         crate::settings_appearance::wait(vcx, 3_000);
+        // `debug_bounds` keeps an element that a later frame does not draw.
         let drawn = vcx.debug_bounds("settings-tab-waiting").is_some();
         (drawn, view.read_with(vcx, |v, _| v.state.devices_waiting()))
     };
@@ -389,13 +375,15 @@ fn the_status_card_shows_the_pairing_number_of_a_request() {
     let mut cx = TestAppContext::single();
     let mut backend = Fake::new(vec![]);
     server_with_request(&mut backend);
-    let (_, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+    let (_, vcx) = open_with(&mut cx, backend);
     vcx.executor()
         .advance_clock(std::time::Duration::from_secs(3));
     settle(vcx);
     let card = bounds(vcx, "status-card");
     let number = bounds(vcx, "request-number");
     assert!(card.contains(&number.center()));
+    let words = shown(vcx);
+    assert!(words.contains("731 054"), "{words}");
 }
 
 fn library_with_requests<'a>(
@@ -411,7 +399,7 @@ fn library_with_requests<'a>(
         let request = macs.requests[0].clone();
         macs.requests = requests
             .iter()
-            .map(|id| ryn_api::PairRequest {
+            .map(|id| PairRequest {
                 id: (*id).into(),
                 ..request.clone()
             })
@@ -420,6 +408,7 @@ fn library_with_requests<'a>(
     let mut appearance = Appearance::default();
     appearance.accessibility.larger_text = larger;
     let (view, vcx) = open(cx, backend, appearance, width, height);
+    vcx.update(|window, _| window.set_a11y_forced(true));
     vcx.executor()
         .advance_clock(std::time::Duration::from_secs(3));
     settle(vcx);
@@ -444,51 +433,38 @@ fn scroll_sidebar_to_its_end(vcx: &mut VisualTestContext) {
 }
 
 #[test]
-fn a_click_on_allow_answers_a_request_in_the_low_layout_of_larger_text() {
-    let mut cx = TestAppContext::single();
-    let backend = Fake::new(vec![]);
-    let answered = backend.requests_answered.clone();
-    let (_, vcx) = library_with_requests(
-        &mut cx,
-        backend,
-        &["laptop"],
-        LargerText::Percent150,
-        (1280., 800.),
-    );
-    scroll_sidebar_to_its_end(vcx);
-    let allow = in_window(vcx, "allow-laptop");
-    vcx.simulate_click(allow, Modifiers::none());
-    settle(vcx);
-    assert_eq!(
-        *answered.lock().unwrap(),
-        [("laptop".to_owned(), true, ryn_api::Level::Reading)]
-    );
-}
-
-#[test]
-fn a_click_on_allow_answers_the_second_request_in_the_least_window() {
-    let mut cx = TestAppContext::single();
-    let backend = Fake::new(vec![]);
-    let answered = backend.requests_answered.clone();
-    let (_, vcx) = library_with_requests(
-        &mut cx,
-        backend,
-        &["laptop", "phone"],
-        LargerText::Off,
-        (960., 640.),
-    );
-    scroll_sidebar_to_its_end(vcx);
-    click_on(vcx, "allow-phone");
-    assert_eq!(
-        *answered.lock().unwrap(),
-        [("phone".to_owned(), true, ryn_api::Level::Reading)]
-    );
+fn a_click_on_allow_answers_the_last_request_in_a_low_window() {
+    let least = (960., 640.);
+    for (requests, larger, window, allow) in [
+        (
+            ["laptop"].as_slice(),
+            LargerText::Percent150,
+            (1280., 800.),
+            "allow-laptop",
+        ),
+        (&["laptop", "phone"], LargerText::Off, least, "allow-phone"),
+    ] {
+        let mut cx = TestAppContext::single();
+        let backend = Fake::new(vec![]);
+        let answered = backend.requests_answered.clone();
+        let (_, vcx) = library_with_requests(&mut cx, backend, requests, larger, window);
+        scroll_sidebar_to_its_end(vcx);
+        let at = in_window(vcx, allow);
+        vcx.simulate_click(at, Modifiers::none());
+        settle(vcx);
+        let last = requests[requests.len() - 1].to_owned();
+        assert_eq!(
+            *answered.lock().unwrap(),
+            [(last, true, Level::Reading)],
+            "{allow} at {window:?} with {larger:?}"
+        );
+    }
 }
 
 #[test]
 fn the_menu_of_the_device_opens_under_two_requests() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = library_with_requests(
+    let (_, vcx) = library_with_requests(
         &mut cx,
         kobo_fake(),
         &["laptop", "phone"],
@@ -497,25 +473,7 @@ fn the_menu_of_the_device_opens_under_two_requests() {
     );
     scroll_sidebar_to_its_end(vcx);
     click_on(vcx, "device-more");
-    assert_eq!(
-        view.read_with(vcx, |v, _| v.desk.menu),
-        Some(ryn_ui::window::Menu::Device)
-    );
-}
-
-#[test]
-fn the_two_options_of_show_libraries_from_touch_while_this_mac_is_chosen() {
-    let mut cx = TestAppContext::single();
-    let mut backend = Fake::new(vec![]);
-    server_with_request(&mut backend);
-    let (_, vcx) = settings_over(&mut cx, backend);
-    let this_mac = bounds(vcx, "from-this-mac");
-    let another = bounds(vcx, "from-another");
-    assert_eq!(
-        f(another.top()),
-        f(this_mac.bottom()),
-        "{this_mac:?} {another:?}"
-    );
+    assert_eq!(names_of_role(vcx, Role::Menu), ["Kobo Clara 2E"]);
 }
 
 #[test]
@@ -552,25 +510,31 @@ fn two_requests_that_come_together_are_both_said() {
 }
 
 #[test]
-fn another_device_stands_6_px_under_this_mac_while_it_is_chosen() {
-    let mut cx = TestAppContext::single();
-    let mut connection = needs_pairing(LinkState::Waiting, None);
-    connection.pairing_number = Some("731054".into());
-    let (_, vcx) = settings_with(&mut cx, connection);
-    let this_mac = bounds(vcx, "from-this-mac");
-    let another = bounds(vcx, "from-another");
-    assert_eq!(
-        f(another.top()) - f(this_mac.bottom()),
-        6.,
-        "{this_mac:?} {another:?}"
-    );
+fn another_device_touches_this_mac_and_stands_6_px_under_it_while_it_is_chosen() {
+    let mut waiting = needs_pairing(LinkState::Waiting, None);
+    waiting.pairing_number = Some("731054".into());
+    for (connection, gap) in [(Connection::this_mac("Sid’s iMac"), 0.), (waiting, 6.)] {
+        let state = connection.state.clone();
+        let mut cx = TestAppContext::single();
+        let mut backend = Fake::new(vec![]);
+        server_with_request(&mut backend);
+        backend.connection = connection;
+        let (_, vcx) = settings_over(&mut cx, backend);
+        let this_mac = bounds(vcx, "from-this-mac");
+        let another = bounds(vcx, "from-another");
+        assert_eq!(
+            f(another.top()) - f(this_mac.bottom()),
+            gap,
+            "{state:?}: {this_mac:?} {another:?}"
+        );
+    }
 }
 
 #[test]
 fn your_access_at_the_admin_level_wraps_in_the_column_of_the_form() {
     let mut cx = TestAppContext::single();
     let mut connection = needs_pairing(LinkState::Connected, None);
-    connection.level = Some(ryn_api::Level::Admin);
+    connection.level = Some(Level::Admin);
     let (_, vcx) = settings_with(&mut cx, connection);
     let column = bounds(vcx, "your-access");
     let text = bounds(vcx, "your-access-text");
@@ -591,7 +555,7 @@ fn the_caution_of_the_admin_level_wraps_inside_the_menu() {
     server_with_request(&mut backend);
     let (view, vcx) = settings_over(&mut cx, backend);
     view.update(vcx, |v, cx| {
-        v.open_pairing(ryn_api::Level::Reading, cx);
+        v.open_pairing(Level::Reading, cx);
         v.toggle_menu(ryn_ui::settings::SettingsMenu::PairLevel, cx);
     });
     settle(vcx);
@@ -610,7 +574,7 @@ fn the_open_menu_of_it_can_ends_near_the_foot_of_the_sheet() {
     let mut backend = Fake::new(vec![]);
     server_with_request(&mut backend);
     let (view, vcx) = settings_over(&mut cx, backend);
-    view.update(vcx, |v, cx| v.open_pairing(ryn_api::Level::Reading, cx));
+    view.update(vcx, |v, cx| v.open_pairing(Level::Reading, cx));
     settle(vcx);
     let closed = bounds(vcx, "pairing-sheet");
     view.update(vcx, |v, cx| {
@@ -621,7 +585,8 @@ fn the_open_menu_of_it_can_ends_near_the_foot_of_the_sheet() {
     let menu = bounds(vcx, "level-menu");
     assert_eq!(
         f(sheet.size.height) - f(closed.size.height),
-        138.,
+        // The empty block of the board and its gap (`design/quire/PairCode.dc.html`).
+        120. + 18.,
         "{closed:?} {sheet:?}"
     );
     // The font of the tests is wider than the font of the app, so the menu is taller than on the
@@ -638,10 +603,9 @@ fn the_level_button_of_the_pairing_sheet_says_that_its_menu_is_open() {
     let mut backend = Fake::new(vec![]);
     server_with_request(&mut backend);
     let (view, vcx) = settings_over(&mut cx, backend);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    view.update(vcx, |v, cx| v.open_pairing(ryn_api::Level::Reading, cx));
+    view.update(vcx, |v, cx| v.open_pairing(Level::Reading, cx));
     settle(vcx);
-    let level = ryn_api::Level::Reading.label();
+    let level = Level::Reading.label();
     assert_eq!(button_expanded(vcx, level), Some(false));
     view.update(vcx, |v, cx| {
         v.toggle_menu(ryn_ui::settings::SettingsMenu::PairLevel, cx)
@@ -654,13 +618,13 @@ struct RefusesCodes {
     codes: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
-impl ryn_api::PartialBackend for RefusesCodes {
-    fn connection(&self) -> ryn_api::ApiResult<Connection> {
+impl PartialBackend for RefusesCodes {
+    fn connection(&self) -> ApiResult<Connection> {
         Ok(needs_pairing(LinkState::NeedsPairing, None))
     }
-    fn pair_with_code(&self, code: &str) -> ryn_api::ApiResult<Connection> {
+    fn pair_with_code(&self, code: &str) -> ApiResult<Connection> {
         self.codes.lock().unwrap().push(code.to_owned());
-        Err(ryn_api::ApiError::other("The code is not right."))
+        Err(ApiError::other("The code is not right."))
     }
 }
 
@@ -668,17 +632,10 @@ impl ryn_api::PartialBackend for RefusesCodes {
 fn return_after_the_sixth_digit_starts_no_second_pairing() {
     let mut cx = TestAppContext::single();
     let codes = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let backend = Arc::new(RefusesCodes {
+    let backend = RefusesCodes {
         codes: codes.clone(),
-    });
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let (_view, vcx) = cx
-        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Devices, window, cx));
-    vcx.simulate_resize(size(px(780.), px(900.)));
-    settle(vcx);
+    };
+    let (_view, vcx) = settings_over(&mut cx, backend);
     // The test runs the call of the backend only after the last key of one `simulate_keystrokes`.
     vcx.simulate_keystrokes("4 8 2 9 1 3 enter");
     settle(vcx);

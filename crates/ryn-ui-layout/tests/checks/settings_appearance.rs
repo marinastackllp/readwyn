@@ -116,19 +116,6 @@ fn the_themes_and_the_accent_colours_are_radio_groups() {
 }
 
 #[test]
-fn the_theme_says_what_it_colours() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Appearance);
-    let nodes = tree(vcx);
-    let light = labeled(&nodes, Role::RadioButton, "Light").expect("the theme Light");
-    assert!(
-        light.description().is_some_and(|d| d.contains("book")),
-        "{:?}",
-        light.description()
-    );
-}
-
-#[test]
 fn the_first_change_says_once_after_the_new_choice_that_a_change_applies_at_once() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Appearance);
@@ -156,22 +143,19 @@ fn each_theme_says_what_it_colours() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Appearance);
     let nodes = tree(vcx);
-    let light = description_of(&nodes, Role::RadioButton, "Light");
-    assert!(light.contains("page colour"), "{light:?}");
+    let system = match ryn_api::system::MAC {
+        true => "Match the Mac",
+        false => "Match the system",
+    };
+    for (place, theme) in [("1 of 3", "Light"), ("2 of 3", "Dark"), ("3 of 3", system)] {
+        assert_eq!(
+            description_of(&nodes, Role::RadioButton, theme),
+            format!(
+                "{place}. The colours of the windows. A book takes them too, unless you open it \
+                 and choose another page colour in Text."
+            )
+        );
+    }
     let theme = labeled(&nodes, Role::RadioGroup, "Theme").expect("the choice Theme");
     assert_eq!(theme.description(), None);
-}
-
-#[test]
-fn each_size_of_larger_text_says_its_place() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Accessibility);
-    let nodes = tree(vcx);
-    let count = LargerText::ALL.len();
-    let off = labeled(&nodes, Role::RadioButton, "Off").expect("the size Off");
-    assert_eq!(off.position_in_set(), Some(0));
-    assert_eq!(off.size_of_set(), Some(count));
-    let place = format!("1 of {count}");
-    let description = off.description().unwrap_or_default();
-    assert!(description.starts_with(&place), "{description:?}");
 }

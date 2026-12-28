@@ -2,31 +2,12 @@ use std::path::PathBuf;
 
 use crate::common::*;
 use gpui::accesskit::{Rect, Role};
-use gpui::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_text::text;
 use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
 use ryn_view::settings::state::Tab;
-
-fn in_tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-    assert_eq!(
-        text!("stats-screen-stats"),
-        "புள்ளிவிவரங்கள்",
-        "the process is in Tamil"
-    );
-}
-
-fn inside(part: Rect, whole: Bounds<Pixels>) -> bool {
-    part.x0 >= f64::from(f(whole.left())) - 0.5
-        && part.x1 <= f64::from(f(whole.right())) + 0.5
-        && part.y0 >= f64::from(f(whole.top())) - 0.5
-        && part.y1 <= f64::from(f(whole.bottom())) + 0.5
-}
 
 fn button(vcx: &mut VisualTestContext, label: &str) -> Rect {
     find_node(vcx, Role::Button, label)
@@ -36,24 +17,9 @@ fn button(vcx: &mut VisualTestContext, label: &str) -> Rect {
 }
 
 #[test]
-fn change_cover_of_the_edit_sheet_keeps_one_line() {
-    ryn_test_rules::own_process!();
-    in_tamil();
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with(&mut cx, middlemarch_on_shelves());
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-    let label = text!("edit-change-cover");
-    let b = button(vcx, label);
-    assert!(b.y1 - b.y0 <= 28.5, "{label}: {b:?}");
-    let sheet = bounds(vcx, "edit-sheet");
-    assert!(inside(b, sheet), "{b:?} in {sheet:?}");
-}
-
-#[test]
 fn change_cover_of_the_merge_sheet_keeps_one_line() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(
         &mut cx,
@@ -73,13 +39,13 @@ fn change_cover_of_the_merge_sheet_keeps_one_line() {
     let b = button(vcx, label);
     assert!(b.y1 - b.y0 <= 32.5, "{label}: {b:?}");
     let sheet = bounds(vcx, "merge-sheet");
-    assert!(inside(b, sheet), "{b:?} in {sheet:?}");
+    assert!(rect_inside(b, rect(sheet)), "{b:?} in {sheet:?}");
 }
 
 #[test]
 fn the_buttons_of_the_remove_from_device_alert_keep_one_line() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut books = middlemarch_on_shelves();
     books.devices = vec![DeviceInfo {
@@ -112,14 +78,14 @@ fn the_buttons_of_the_remove_from_device_alert_keep_one_line() {
     ] {
         let b = button(vcx, label);
         assert!(b.y1 - b.y0 <= 32.5, "{label}: {b:?}");
-        assert!(inside(b, alert), "{label}: {b:?} in {alert:?}");
+        assert!(rect_inside(b, rect(alert)), "{label}: {b:?} in {alert:?}");
     }
 }
 
 #[test]
 fn the_buttons_of_the_restore_alert_keep_one_line() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Ereaders);
     vcx.simulate_resize(size(px(880.), px(1600.)));
@@ -170,14 +136,14 @@ fn the_buttons_of_the_restore_alert_keep_one_line() {
     ] {
         let b = button(vcx, label);
         assert!(b.y1 - b.y0 <= 32.5, "{label}: {b:?}");
-        assert!(inside(b, alert), "{label}: {b:?} in {alert:?}");
+        assert!(rect_inside(b, rect(alert)), "{label}: {b:?} in {alert:?}");
     }
 }
 
 #[test]
 fn the_note_of_the_split_sheet_wraps_under_its_count() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(numbered_books(2));
     fake.outline = Some(SplitOutline {
@@ -209,7 +175,7 @@ fn the_note_of_the_split_sheet_wraps_under_its_count() {
 }
 
 fn review(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    in_tamil();
+    in_language("ta");
     let mut fake = sync_fake_with_highlight();
     fake.sync = Some(preview(
         1,

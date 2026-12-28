@@ -2,37 +2,16 @@ use std::path::PathBuf;
 
 use crate::common::*;
 use gpui::accesskit::Role;
-use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext};
+use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_text::text;
 use ryn_ui::window::{Menu, MenuSpot};
 use ryn_view::state::{Layout, NotebookView, Screen};
 
-fn tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-}
-
-fn width_of(text: &str, size: f32) -> f32 {
-    text.chars().count() as f32 * 0.6 * size
-}
-
-fn drawn(vcx: &mut VisualTestContext, name: &'static str) -> Bounds<Pixels> {
-    vcx.debug_bounds(name)
-        .unwrap_or_else(|| panic!("no element `{name}` was drawn"))
-}
-
-fn named(vcx: &mut VisualTestContext, name: String) -> Bounds<Pixels> {
-    vcx.debug_bounds(Box::leak(name.into_boxed_str()))
-        .expect("the element is drawn")
-}
-
 #[test]
 fn the_menu_of_a_book_shows_its_last_item_in_the_window() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_library_with_kobo(&mut cx, kobo_counts_fake());
     settle(vcx);
@@ -40,7 +19,7 @@ fn the_menu_of_a_book_shows_its_last_item_in_the_window() {
         v.open_book_menu(BookId(1), MenuSpot::Pointer(400, 300), cx)
     });
     settle(vcx);
-    let menu = drawn(vcx, "library-book-menu");
+    let menu = bounds(vcx, "library-book-menu");
     assert!(f(menu.bottom()) <= 800., "{menu:?}");
     let line = width_of(text!("book-fetch-metadata-line"), 12.);
     assert!(line <= ryn_ui::ui::SECOND_LINE_MAX, "{line}");
@@ -64,14 +43,14 @@ fn the_menu_of_a_book_shows_its_last_item_in_the_window() {
 #[test]
 fn the_eject_button_stays_on_the_row_of_the_name_of_the_device() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_library_with_kobo(&mut cx, kobo_counts_fake());
     settle(vcx);
-    let name = drawn(vcx, "device-name");
-    let line = drawn(vcx, "device-line");
-    let eject = drawn(vcx, "device-eject");
-    let head = drawn(vcx, "device-card-head");
+    let name = bounds(vcx, "device-name");
+    let line = bounds(vcx, "device-line");
+    let eject = bounds(vcx, "device-eject");
+    let head = bounds(vcx, "device-card-head");
     assert!(
         f(eject.top()) < f(line.bottom()),
         "{eject:?} on a row of its own under {line:?}"
@@ -100,7 +79,7 @@ fn the_eject_button_stays_on_the_row_of_the_name_of_the_device() {
 #[test]
 fn the_libraries_menu_holds_its_action_at_its_drawn_size() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.libraries = vec![library("home", "Home library"), library("kids", "Kids")];
@@ -124,44 +103,22 @@ fn the_libraries_menu_holds_its_action_at_its_drawn_size() {
         v.toggle_menu(Menu::Libraries, cx);
     });
     settle(vcx);
-    let menu = drawn(vcx, "libraries-menu");
+    let menu = bounds(vcx, "libraries-menu");
     let label = text!("window-use-libraries-here");
     let needed = 5. + 10. + 16. + 10. + width_of(label, 13.5) + 10. + 5.;
     assert!(
         f(menu.size.width) >= needed.min(460.) - 0.5,
         "{menu:?}: {needed} px for {label:?}"
     );
-}
-
-fn guest(cx: &mut TestAppContext) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext) {
-    tamil();
-    let mut fake = middlemarch_on_shelves();
-    fake.connection = Connection {
-        target: Target::AnotherMac {
-            address: "192.168.1.20:7461".into(),
-        },
-        state: LinkState::Connected,
-        name: "Sid’s iMac".into(),
-        level: Some(Level::Guest),
-        message: None,
-        asked_for: None,
-        headless: false,
-        pairing_number: None,
-        sent_nothing: false,
-        refused_pin: None,
-        guest_sees: Default::default(),
-    };
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 1400.);
-    settle(vcx);
-    (view, vcx)
+    assert!(f(menu.right()) <= 1280., "{menu:?} in the window");
 }
 
 #[test]
 fn the_heading_of_the_guest_card_breaks_no_word() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = guest(&mut cx);
-    let heading = drawn(vcx, "guest-heading");
+    let (_view, vcx) = crate::in_tamil_b::guest(&mut cx);
+    let heading = bounds(vcx, "guest-heading");
     let widest = text!("window-guest-private")
         .split_whitespace()
         .map(|word| width_of(word, 13.))
@@ -170,15 +127,15 @@ fn the_heading_of_the_guest_card_breaks_no_word() {
         f(heading.size.width) >= widest - 0.5,
         "{heading:?} narrower than a word of {widest} px"
     );
-    let card = drawn(vcx, "role-card");
-    let badge = drawn(vcx, "guest-badge");
+    let card = bounds(vcx, "role-card");
+    let badge = bounds(vcx, "guest-badge");
     assert!(f(badge.right()) <= f(card.right()), "{badge:?} in {card:?}");
 }
 
 fn sample_list(
     cx: &mut TestAppContext,
 ) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext) {
-    tamil();
+    in_language("ta");
     use ReadingStatus::*;
     let books = [
         ("Middlemarch", "George Eliot", CurrentlyReading),
@@ -234,14 +191,14 @@ fn the_titles_of_the_list_keep_their_room() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = sample_list(&mut cx);
     let whole = |title: &str| width_of(title, 13.).min(260.) - 0.5;
-    let klara = named(vcx, "list-title 4".to_owned());
+    let klara = bounds(vcx, "list-title 4");
     assert!(
         f(klara.size.width) >= whole("Klara and the Sun"),
         "\"Klara and the Sun\" is cut: {klara:?}"
     );
     let long = "Tomorrow, and Tomorrow, and Tomorrow";
-    let drawn = named(vcx, "list-title 2".to_owned());
-    let device = named(vcx, "row-on-device 1".to_owned());
+    let drawn = bounds(vcx, "list-title 2");
+    let device = bounds(vcx, "row-on-device 1");
     assert!(
         f(drawn.size.width) >= whole(long) || f(drawn.right()) >= f(device.left()) - 20. - 1.,
         "{long:?} is cut before the end of its column: {drawn:?} {device:?}"
@@ -297,7 +254,7 @@ fn three_words() -> Fake {
 #[test]
 fn the_closed_words_keep_the_width_of_the_column_beside_an_open_entry() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, three_words(), Appearance::default(), 1280., 870.);
     update(&view, vcx, |v, _, cx| {
@@ -309,15 +266,15 @@ fn the_closed_words_keep_the_width_of_the_column_beside_an_open_entry() {
         v.toggle_word_group("perfunctory", cx)
     });
     settle(vcx);
-    let column = drawn(vcx, "notebook-column");
+    let column = bounds(vcx, "notebook-column");
     for index in 0..3 {
-        let head = named(vcx, format!("word-head {index}"));
+        let head = bounds(vcx, leak(format!("word-head {index}")));
         assert!(
             f(head.right()) >= f(column.right()) - 1.,
             "word {index}: {head:?} in {column:?}"
         );
     }
-    let date = named(vcx, "word-date forlorn".to_owned());
+    let date = bounds(vcx, "word-date forlorn");
     assert!(
         f(date.right()) >= f(column.right()) - 80.,
         "{date:?} in {column:?}"
