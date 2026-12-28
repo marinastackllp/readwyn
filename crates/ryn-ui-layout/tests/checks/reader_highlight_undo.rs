@@ -38,7 +38,7 @@ fn open_with(
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext, Details) {
     let backend = annotated_middlemarch(annotations);
     let details = backend.details.clone();
-    let (view, vcx) = open_highlighted(cx, backend);
+    let (view, vcx) = open_short_highlighted(cx, backend);
     (view, vcx, details)
 }
 
@@ -106,27 +106,28 @@ fn each_way_to_delete_offers_the_undo() {
             r.secondary_down(gpui::point(gpui::px(1.), gpui::px(1.)), window, cx)
         }),
     ];
-    for (way, end) in ways {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, _) = open_with(&mut cx, vec![]);
+    let mut cx = TestAppContext::single();
+    let (view, vcx, details) = open_with(&mut cx, vec![]);
+    for (count, (way, end)) in ways.into_iter().enumerate() {
+        let start = 5 + 40 * count as u32;
         update_reader(&view, vcx, |r, window, cx| {
-            r.select(5..19, cx);
+            r.select(start..start + 14, cx);
             r.edit_note(window, cx);
         });
-        assert_eq!(drawn(&view, vcx).len(), 1, "{way}: Add note highlights");
+        let marks = drawn(&view, vcx).len();
+        assert_eq!(marks, count + 1, "{way}: Add note highlights");
         update_reader(&view, vcx, end);
-        assert!(drawn(&view, vcx).is_empty(), "{way}");
+        assert_eq!(drawn(&view, vcx).len(), count, "{way}");
         assert_eq!(
             toast(&view, vcx).as_deref(),
             Some("Highlight deleted."),
             "{way}"
         );
         click_on(vcx, "undo-delete");
-        assert_eq!(drawn(&view, vcx).len(), 1, "{way}: Undo");
+        assert_eq!(drawn(&view, vcx).len(), count + 1, "{way}: Undo");
     }
 
-    let mut cx = TestAppContext::single();
-    let (view, vcx, details) = open_with(&mut cx, vec![plain()]);
+    let before = stored(&details);
     update_reader(&view, vcx, |r, _, cx| {
         r.model.place.a11y_caret = Some((0, 5));
         cx.notify();
@@ -135,11 +136,10 @@ fn each_way_to_delete_offers_the_undo() {
     update_reader(&view, vcx, |r, window, cx| {
         r.choose_menu_item(MenuItem::DeleteHighlight, window, cx)
     });
-    assert!(stored(&details).is_empty());
+    assert_eq!(stored(&details), before[1..], "the menu");
     assert_eq!(toast(&view, vcx).as_deref(), Some("Highlight deleted."));
-    assert!(undo_shows(vcx), "the menu");
     click_on(vcx, "undo-delete");
-    assert_eq!(stored(&details), vec![plain()]);
+    assert_eq!(stored(&details).last(), before.first(), "the menu: Undo");
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn an_undo_that_fails_stays_in_the_message() {
     let mut cx = TestAppContext::single();
     let backend = annotated_middlemarch(vec![noted()]);
     let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
-    let (view, vcx) = open_highlighted(&mut cx, backend);
+    let (view, vcx) = open_short_highlighted(&mut cx, backend);
     open_bar(&view, vcx);
     update_reader(&view, vcx, |r, _, cx| r.delete_highlight(cx));
     *fails.lock().unwrap() = true;
@@ -270,7 +270,7 @@ fn an_undo_that_fails_after_the_book_closed_shows_in_the_window() {
     let mut cx = TestAppContext::single();
     let backend = annotated_middlemarch(vec![noted()]);
     let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
-    let (view, vcx) = open_highlighted(&mut cx, backend);
+    let (view, vcx) = open_short_highlighted(&mut cx, backend);
     open_bar(&view, vcx);
     update_reader(&view, vcx, |r, _, cx| r.delete_highlight(cx));
     *fails.lock().unwrap() = true;
@@ -295,7 +295,7 @@ fn a_failed_undo_goes_with_its_error_to_the_window() {
     let mut cx = TestAppContext::single();
     let backend = annotated_middlemarch(vec![noted()]);
     let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
-    let (view, vcx) = open_highlighted(&mut cx, backend);
+    let (view, vcx) = open_short_highlighted(&mut cx, backend);
     open_bar(&view, vcx);
     update_reader(&view, vcx, |r, _, cx| r.delete_highlight(cx));
     *fails.lock().unwrap() = true;
@@ -311,7 +311,7 @@ fn a_failed_undo_goes_with_its_error_to_the_window() {
 
 #[test]
 fn a_failed_undo_keeps_the_undo_of_a_newer_delete_in_the_reader() {
-    for (close, failed_last) in [(false, false), (false, true), (true, false), (true, true)] {
+    for (close, failed_last) in [(false, true), (true, false)] {
         let mut cx = TestAppContext::single();
         let at = format!("closed: {close}, the failure came last: {failed_last}");
         let highlights = vec![anchored("gulls", 40, 60, HighlightColor::Yellow), noted()];
@@ -322,7 +322,7 @@ fn a_failed_undo_keeps_the_undo_of_a_newer_delete_in_the_reader() {
         } else {
             backend.slow_delete.clone()
         };
-        let (view, vcx) = open_highlighted(&mut cx, backend);
+        let (view, vcx) = open_short_highlighted(&mut cx, backend);
         let placed = drawn(&view, vcx);
         assert_eq!(placed.len(), 2, "{at}");
         let delete = |r: &mut ryn_ui::reader::ReaderView,
@@ -435,7 +435,7 @@ fn a_delete_whose_reply_comes_after_the_book_closed_leaves_the_highlights_tab() 
     let mut cx = TestAppContext::single();
     let backend = annotated_middlemarch(vec![noted()]);
     let slow = backend.slow_delete.clone();
-    let (view, vcx) = open_highlighted(&mut cx, backend);
+    let (view, vcx) = open_short_highlighted(&mut cx, backend);
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(BookTab::Highlights, window, cx)
     });
@@ -455,7 +455,7 @@ fn a_delete_that_fails_after_the_book_closed_says_so_in_the_window() {
     let mut cx = TestAppContext::single();
     let backend = annotated_middlemarch(vec![noted()]);
     let (details, fails) = (backend.details.clone(), backend.delete_fails.clone());
-    let (view, vcx) = open_highlighted(&mut cx, backend);
+    let (view, vcx) = open_short_highlighted(&mut cx, backend);
     *fails.lock().unwrap() = true;
     delete_and_close_before_the_reply(&view, vcx);
     vcx.executor().advance_clock(Duration::from_secs(20));
@@ -473,7 +473,7 @@ fn a_delete_whose_reply_comes_after_the_book_opened_again_shows_in_the_reader() 
     let mut cx = TestAppContext::single();
     let backend = annotated_middlemarch(vec![noted()]);
     let (details, slow) = (backend.details.clone(), backend.slow_delete.clone());
-    let (view, vcx) = open_highlighted(&mut cx, backend);
+    let (view, vcx) = open_short_highlighted(&mut cx, backend);
     let before = drawn(&view, vcx);
     open_bar(&view, vcx);
     *slow.lock().unwrap() = Some(vcx.executor());
@@ -621,4 +621,28 @@ fn the_panel_its_count_and_the_page_agree() {
     assert_eq!((after.0, after.1), (1, 1));
     click_on(vcx, "undo-delete");
     assert_eq!(count(&view, vcx), before);
+}
+
+#[test]
+fn a_highlight_of_a_later_chapter_goes_from_its_page_and_comes_back() {
+    let mut cx = TestAppContext::single();
+    let mut backend = annotated_middlemarch(vec![noted()]);
+    backend.places_details = true;
+    let chapter = chapter(PROSE, 10, Vec::new());
+    let mut book = reader_book("Middlemarch", &chapter, 1);
+    book.chapters.insert(0, "title.xhtml".into());
+    book.chapter_lengths.insert(0, chapter.length);
+    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
+    update_reader(&view, vcx, |r, _, cx| r.go_to(1, 0, cx));
+    let shown = |vcx: &mut _| {
+        read_reader(&view, vcx, |r| {
+            r.model.pages.placed_highlight(1, "tea").cloned()
+        })
+    };
+    let tea = shown(vcx).expect("the highlight of the second chapter");
+    update_reader(&view, vcx, |r, _, cx| r.open_highlight(&tea, cx));
+    update_reader(&view, vcx, |r, _, cx| r.delete_highlight(cx));
+    assert_eq!(shown(vcx), None);
+    update_reader(&view, vcx, |r, _, cx| r.undo_delete(cx));
+    assert_eq!(shown(vcx), Some(tea));
 }

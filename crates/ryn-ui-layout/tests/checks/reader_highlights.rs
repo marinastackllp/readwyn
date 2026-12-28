@@ -35,7 +35,10 @@ fn the_highlights_key_opens_the_tab_and_return_opens_the_highlight() {
     );
     assert_eq!(
         row.description(),
-        Some(ryn_text::text!("reader-highlight-row-keys"))
+        Some(
+            "Up and Down go from highlight to highlight. Return shows the highlight on its page, \
+             with its colours, its note, Copy, and Delete."
+        )
     );
     press(vcx, "down");
     assert!(
@@ -66,7 +69,7 @@ fn the_highlights_key_opens_the_tab_and_return_opens_the_highlight() {
 }
 
 #[test]
-fn the_tab_opens_on_the_highlight_at_the_reading_place() {
+fn the_tab_opens_on_the_highlight_at_the_reading_place_and_contents_opens_on_that_tab_again() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(two_highlights()));
     update_reader(&view, vcx, |r, _, cx| r.go_to(0, 11000, cx));
@@ -89,7 +92,7 @@ fn the_tab_opens_on_the_highlight_at_the_reading_place() {
 #[test]
 fn the_empty_tab_says_how_to_make_a_highlight() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(Vec::new()));
+    let (view, vcx) = open_short_highlighted(&mut cx, annotated_middlemarch(Vec::new()));
     update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
     settle(vcx);
     assert!(vcx.debug_bounds("highlight-none").is_some());
@@ -105,23 +108,24 @@ fn the_empty_tab_says_how_to_make_a_highlight() {
 
 #[test]
 fn a_tab_whose_highlights_are_not_in_this_copy_says_so_and_keeps_its_buttons() {
-    for (annotations, says, export) in [
+    let two = ["kobo", "kindle"].map(|source| highlight(source, "Chapter 1"));
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two.into());
+    let details = backend.details.clone();
+    let (view, vcx) = open_highlighted(&mut cx, backend);
+    for (count, says, export) in [
         (
-            vec![
-                highlight("kobo", "Chapter 1"),
-                highlight("kindle", "Chapter 1"),
-            ],
+            2,
             "This copy does not have your 2 highlights",
             "Export 2 highlights",
         ),
         (
-            vec![highlight("kobo", "Chapter 1")],
+            1,
             "This copy does not have your highlight",
             "Export 1 highlight",
         ),
     ] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(annotations));
+        details.lock().unwrap()[0].annotations.truncate(count);
         update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
         settle(vcx);
         let tab = focused_node(vcx).expect("the focus");
@@ -130,10 +134,12 @@ fn a_tab_whose_highlights_are_not_in_this_copy_says_so_and_keeps_its_buttons() {
         assert!(vcx.debug_bounds("highlight-none").is_none());
         assert!(vcx.debug_bounds("highlights-not-in-copy").is_some());
         assert!(find_node(vcx, Role::Button, export).is_some());
-        click_on(vcx, "reader-highlights-open-in-notebook");
-        let screen = view.read_with(vcx, |v, _| v.state.screen);
-        assert_eq!(screen, Screen::Notebook);
+        update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
     }
+    update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
+    click_on(vcx, "reader-highlights-open-in-notebook");
+    let screen = view.read_with(vcx, |v, _| v.state.screen);
+    assert_eq!(screen, Screen::Notebook);
 }
 
 #[test]
@@ -164,7 +170,7 @@ fn a_tab_whose_highlights_did_not_load_says_so_and_tries_again() {
 #[test]
 fn a_new_highlight_comes_into_the_open_tab() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(Vec::new()));
+    let (view, vcx) = open_short_highlighted(&mut cx, annotated_middlemarch(Vec::new()));
     update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
     assert!(vcx.debug_bounds("highlight-none").is_some());
     update_reader(&view, vcx, |r, _, cx| {
@@ -222,7 +228,7 @@ fn a_row_shows_the_highlight_where_this_file_has_it() {
 }
 
 #[test]
-fn the_arrow_keys_reach_the_tab_highlights() {
+fn the_arrow_keys_and_home_and_end_go_from_tab_to_tab_of_the_contents() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(two_highlights()));
     update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
@@ -231,41 +237,12 @@ fn the_arrow_keys_reach_the_tab_highlights() {
         "Shift+Tab goes from the rows to the tabs"
     );
     assert_eq!(focused(vcx).map(|(r, _)| r), Some(Role::Tab));
-    press(vcx, "left");
-    assert_eq!(
-        read_reader(&view, vcx, |r| r.panels.contents_tab),
-        ContentsTab::Bookmarks
-    );
-    assert!(
-        focused(vcx).is_some_and(|(r, n)| r == Role::Tab && n.starts_with("Bookmarks")),
-        "{:?}",
-        focused(vcx)
-    );
-    press(vcx, "right");
-    assert_eq!(
-        read_reader(&view, vcx, |r| r.panels.contents_tab),
-        ContentsTab::Highlights
-    );
-    press(vcx, "right");
-    assert_eq!(
-        read_reader(&view, vcx, |r| r.panels.contents_tab),
-        ContentsTab::Contents,
-        "the last tab goes round to the first"
-    );
-}
-
-#[test]
-fn home_and_end_show_the_first_and_the_last_tab_of_the_contents() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(two_highlights()));
-    update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
-    assert!(
-        key_to(vcx, "shift-tab", "Highlights", 4),
-        "Shift+Tab goes from the rows to the tabs"
-    );
     for (key, tab, name) in [
-        ("home", ContentsTab::Contents, "Contents"),
+        ("left", ContentsTab::Bookmarks, "Bookmarks"),
+        ("right", ContentsTab::Highlights, "Highlights"),
+        ("right", ContentsTab::Contents, "Contents"),
         ("end", ContentsTab::Highlights, "Highlights"),
+        ("home", ContentsTab::Contents, "Contents"),
     ] {
         press(vcx, key);
         assert_eq!(
@@ -275,7 +252,7 @@ fn home_and_end_show_the_first_and_the_last_tab_of_the_contents() {
         );
         assert!(
             focused(vcx).is_some_and(|(r, n)| r == Role::Tab && n.starts_with(name)),
-            "{:?}",
+            "{key}: {:?}",
             focused(vcx)
         );
     }
@@ -359,7 +336,7 @@ fn the_note_editor_says_that_the_colours_are_before_the_note() {
         color: HighlightColor::Yellow,
         note: None,
     };
-    let (view, vcx) = open_with_highlights(&mut cx, two_books(), vec![highlight.clone()]);
+    let (view, vcx) = open_short_with_highlights(&mut cx, two_books(), vec![highlight.clone()]);
     update_reader(&view, vcx, |r, window, cx| {
         r.open_highlight(&highlight, cx);
         r.edit_note(window, cx);
@@ -385,7 +362,7 @@ fn the_highlight_dialog_keeps_tab_and_its_colours_are_one_stop() {
         color: HighlightColor::Yellow,
         note: None,
     };
-    let chapter = chapter(PROSE, 40, vec![placed.clone()]);
+    let chapter = chapter(PROSE, 10, vec![placed.clone()]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let (view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
@@ -409,13 +386,13 @@ fn the_highlight_dialog_keeps_tab_and_its_colours_are_one_stop() {
             seen.push(name);
         }
     }
-    assert_eq!(seen, vec![HighlightColor::Yellow.label().to_owned()]);
+    assert_eq!(seen, ["Yellow"]);
 }
 
 #[test]
 fn a_new_highlight_and_a_saved_note_are_said() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, 10, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut backend = two_books();
     backend.stored_highlights = true;
@@ -456,7 +433,7 @@ fn a_highlight_says_its_colour_in_its_menu_and_after_a_change() {
         color: HighlightColor::Yellow,
         note: None,
     };
-    let chapter = chapter(PROSE, 40, vec![placed.clone()]);
+    let chapter = chapter(PROSE, 10, vec![placed.clone()]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let mut backend = two_books();
     backend.stored_highlights = true;
@@ -472,7 +449,8 @@ fn a_highlight_says_its_colour_in_its_menu_and_after_a_change() {
     let menu = nodes.values().find(|n| n.role() == Role::Menu);
     let label = menu.and_then(|n| n.label()).unwrap_or_default().to_owned();
     assert!(
-        label.starts_with("Yellow highlight, no note: “discouragement"),
+        label.starts_with("Yellow highlight, no note: “discouragement")
+            && !label.ends_with("no note"),
         "{label:?}"
     );
     assert!(labeled(&nodes, Role::MenuItem, "Add note or change the colour").is_some());
@@ -494,7 +472,7 @@ fn a_highlight_says_its_colour_in_its_menu_and_after_a_change() {
 #[test]
 fn a_click_in_the_margin_beside_a_highlight_turns_the_page() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with_highlights(&mut cx, middlemarch(), Vec::new());
+    let (view, vcx) = open_short_with_highlights(&mut cx, middlemarch(), Vec::new());
     let (between_words, margin) = update_reader(&view, vcx, |r, _, cx| {
         let page = r.layout(0).expect("a layout").pages[1].clone();
         let (first, line, last) = (&page.lines[0], &page.lines[1], &page.lines[2]);
@@ -560,6 +538,10 @@ fn a_failed_change_of_the_colour_can_be_made_again_in_the_same_popover() {
         r.pick_color(HighlightColor::Green, cx);
     });
     assert_eq!(colour(vcx), Some(HighlightColor::Yellow));
+    assert_eq!(
+        names_of_role(vcx, Role::Alert),
+        ["The other computer is offline."]
+    );
     *fails.lock().unwrap() = false;
     update_reader(&view, vcx, |r, _, cx| {
         r.pick_color(HighlightColor::Green, cx)
@@ -571,12 +553,7 @@ fn a_failed_change_of_the_colour_can_be_made_again_in_the_same_popover() {
 
 #[test]
 fn the_popover_of_a_new_highlight_stays_closed_over_what_opened_before_its_store_answered() {
-    type Open = fn(
-        &mut ryn_ui::reader::ReaderView,
-        &mut gpui::Window,
-        &mut gpui::Context<ryn_ui::reader::ReaderView>,
-    );
-    let ways: [(&str, Open); 4] = [
+    let ways: [(&str, Act); 4] = [
         ("the menu of another highlight", |r, _, cx| {
             r.open_word_menu_at(210, (300., 300.), cx)
         }),
@@ -596,17 +573,21 @@ fn the_popover_of_a_new_highlight_stays_closed_over_what_opened_before_its_store
         ("the find bar", |r, window, cx| r.open_find(window, cx)),
     ];
     let mut beside = Vec::new();
-    for (way, open) in ways {
-        let mut cx = TestAppContext::single();
-        let backend = annotated_middlemarch(two_highlights());
-        let made = backend.new_highlights.clone();
-        let (view, vcx) = open_highlighted(&mut cx, backend);
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two_highlights());
+    let made = backend.new_highlights.clone();
+    let (view, vcx) = open_highlighted(&mut cx, backend);
+    for (count, (way, open)) in (1..).zip(ways) {
         update_reader(&view, vcx, |r, window, cx| {
-            r.select(5..19, cx);
+            if r.panels.panel.is_some() {
+                r.toggle_panel(ReaderPanel::Settings, cx);
+            }
+            let start = 20 * count as u32;
+            r.select(start..start + 14, cx);
             r.pick_color(HighlightColor::Green, cx);
             open(r, window, cx);
         });
-        assert_eq!(made.lock().unwrap().len(), 1, "{way}");
+        assert_eq!(made.lock().unwrap().len(), count, "{way}");
         read_reader(&view, vcx, |r| {
             let other = r.popovers.word_menu.is_some()
                 || r.popovers.footnote.is_some()
@@ -635,7 +616,7 @@ fn placed(note: Option<&str>) -> PlacedHighlight {
 fn the_highlight_dialog_says_that_escape_keeps_the_highlight() {
     let mut cx = TestAppContext::single();
     let highlight = placed(None);
-    let (view, vcx) = open_with_highlights(&mut cx, two_books(), vec![highlight.clone()]);
+    let (view, vcx) = open_short_with_highlights(&mut cx, two_books(), vec![highlight.clone()]);
     update_reader(&view, vcx, |r, _, cx| r.open_highlight(&highlight, cx));
     settle(vcx);
     let nodes = tree(vcx);
@@ -653,7 +634,7 @@ fn the_highlight_dialog_says_that_escape_keeps_the_highlight() {
 fn cancel_and_save_note_say_that_the_colour_is_kept_already() {
     let mut cx = TestAppContext::single();
     let highlight = placed(None);
-    let (view, vcx) = open_with_highlights(&mut cx, two_books(), vec![highlight.clone()]);
+    let (view, vcx) = open_short_with_highlights(&mut cx, two_books(), vec![highlight.clone()]);
     update_reader(&view, vcx, |r, window, cx| {
         r.open_highlight(&highlight, cx);
         r.edit_note(window, cx);
@@ -677,7 +658,7 @@ fn highlight_in_the_menu_gives_the_focus_to_the_dialog_without_the_page_between(
     let mut cx = TestAppContext::single();
     let mut backend = two_books();
     backend.stored_highlights = true;
-    let (view, vcx) = open_with_highlights(&mut cx, backend, Vec::new());
+    let (view, vcx) = open_short_with_highlights(&mut cx, backend, Vec::new());
     update_reader(&view, vcx, |r, _, cx| {
         r.model.place.a11y_caret = Some((0, 5));
         cx.notify();
@@ -717,7 +698,7 @@ fn highlight_in_the_menu_gives_the_focus_to_the_dialog_without_the_page_between(
 #[test]
 fn the_menu_of_a_highlight_says_its_note() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_with_highlights(
+    let (view, vcx) = open_short_with_highlights(
         &mut cx,
         two_books(),
         vec![placed(Some("Ask about the tea"))],
@@ -741,38 +722,9 @@ fn the_menu_of_a_highlight_says_its_note() {
     );
 }
 
-#[test]
-fn the_menu_of_a_highlight_without_a_note_does_not_end_with_no_note() {
-    let mut cx = TestAppContext::single();
-    let highlight = PlacedHighlight {
-        id: "h".into(),
-        start: 5,
-        end: 19,
-        color: HighlightColor::Green,
-        note: None,
-    };
-    let (view, vcx) = open_with_highlights(&mut cx, two_books(), vec![highlight]);
-    update_reader(&view, vcx, |r, _, cx| {
-        r.model.place.a11y_caret = Some((0, 5));
-        cx.notify();
-    });
-    press(vcx, "shift-f10");
-    let nodes = tree(vcx);
-    let menu = nodes
-        .values()
-        .find(|n| n.role() == Role::Menu)
-        .and_then(|n| n.label())
-        .unwrap_or_default()
-        .to_owned();
-    assert!(
-        menu.starts_with("Green highlight, no note: “discouragement") && !menu.ends_with("no note"),
-        "{menu:?}"
-    );
-}
+type Act = fn(&mut ReaderView, &mut Window, &mut Context<ReaderView>);
 
-type Store = fn(&mut ReaderView, &mut Window, &mut Context<ReaderView>);
-
-const STORES: [(&str, Store, &str); 3] = [
+const STORES: [(&str, Act, &str); 3] = [
     (
         "a new highlight",
         |r, _, cx| {
@@ -800,37 +752,45 @@ const STORES: [(&str, Store, &str); 3] = [
     ),
 ];
 
-fn store_and_close_before_the_reply(store: Store, fails: bool) -> (Option<String>, bool) {
+type Shown = (&'static str, Option<String>, bool);
+
+fn store_and_close_before_the_reply(fails: bool) -> [Shown; 3] {
     let mut cx = TestAppContext::single();
-    let backend = annotated_middlemarch(two_highlights());
+    let mut backend = annotated_middlemarch(two_highlights());
+    backend.places_details = true;
     *backend.create_fails.lock().unwrap() = fails;
     *backend.update_fails.lock().unwrap() = fails;
     let details = backend.details.clone();
+    let stored = || details.lock().unwrap()[0].annotations.clone();
     let (view, vcx) = open_highlighted(&mut cx, backend);
-    update_reader(&view, vcx, |r, window, cx| {
-        store(r, window, cx);
-        r.close_book(cx);
-    });
-    vcx.executor().advance_clock(Duration::from_secs(20));
-    settle(vcx);
-    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
-    let alert = find_node(vcx, Role::Alert, "").and_then(|n| n.label().map(str::to_owned));
-    let changed = details.lock().unwrap()[0].annotations != two_highlights();
-    (alert, changed)
+    STORES.map(|(what, store, _)| {
+        let before = stored();
+        if view.read_with(vcx, |v, _| v.reader.is_none()) {
+            update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+        }
+        update_reader(&view, vcx, |r, window, cx| {
+            store(r, window, cx);
+            r.close_book(cx);
+        });
+        vcx.executor().advance_clock(Duration::from_secs(20));
+        settle(vcx);
+        assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+        let alert = find_node(vcx, Role::Alert, "").and_then(|n| n.label().map(str::to_owned));
+        if alert.is_some() {
+            click_on(vcx, "toast-dismiss");
+        }
+        (what, alert, stored() != before)
+    })
 }
 
 #[test]
 fn a_highlight_whose_store_fails_after_the_book_closed_says_so_in_the_window() {
-    let shown =
-        STORES.map(|(what, store, _)| (what, store_and_close_before_the_reply(store, true)));
-    let expected = STORES.map(|(what, _, message)| (what, (Some(message.to_owned()), false)));
-    assert_eq!(shown, expected);
+    let expected = STORES.map(|(what, _, message)| (what, Some(message.to_owned()), false));
+    assert_eq!(store_and_close_before_the_reply(true), expected);
 }
 
 #[test]
 fn a_highlight_that_is_stored_after_the_book_closed_shows_no_message() {
-    for (what, store, _) in STORES {
-        let shown = store_and_close_before_the_reply(store, false);
-        assert_eq!(shown, (None, true), "{what}");
-    }
+    let expected = STORES.map(|(what, _, _)| (what, None, true));
+    assert_eq!(store_and_close_before_the_reply(false), expected);
 }
