@@ -44,7 +44,7 @@ fn kobo_percent(database: &Path) -> i64 {
 #[test]
 fn a_failed_restore_of_the_oldest_kobo_backup_keeps_it() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let mut book = KoboBook::new("Books/A - B.kepub.epub", "B", "A");
     book.chapters = vec![("OEBPS/ch1.xhtml".into(), Some("One".into()))];
     write_device(&env.kobo(), &[book]);
@@ -62,18 +62,12 @@ fn a_failed_restore_of_the_oldest_kobo_backup_keeps_it() {
         fs::copy(&database, folder.join("KoboReader.sqlite")).unwrap();
     });
 
-    let other = Connection::open(&database).unwrap();
-    other
-        .query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0))
-        .unwrap();
-    set_percent(&other, 80);
-    other
-        .execute_batch("BEGIN; SELECT count(*) FROM content;")
-        .unwrap();
+    set_percent(&Connection::open(&database).unwrap(), 80);
+    let fault = ryn_device::files::test_faults::fail_new_files_in(&env.kobo().join(".kobo"));
     env.core
         .restore_device_backup(&env.kobo(), &name_of(&oldest))
         .unwrap_err();
-    drop(other);
+    drop(fault);
     assert_eq!(kobo_percent(&database), 80, "the Kobo keeps its database");
     assert!(
         oldest.join("KoboReader.sqlite").is_file(),
@@ -89,7 +83,7 @@ fn a_failed_restore_of_the_oldest_kobo_backup_keeps_it() {
 #[test]
 fn a_failed_restore_of_the_oldest_backup_of_an_mtp_kindle_keeps_it() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.core.create_library("Home").unwrap().id;
     let band = Band::Kindle5_17_1;
     let device = env.dir.path().join("mtp");
     fixtures::write_device(band, &device).unwrap();

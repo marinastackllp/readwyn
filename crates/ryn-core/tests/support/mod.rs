@@ -7,6 +7,7 @@ use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId, SyncChoices, SyncDirection, SyncPreview, SyncReport, Timestamp};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
+use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, write_calibre_device_files, write_device};
 use ryn_http::FakeHttp;
 use ryn_store::Clock;
 use ryn_store::StepClock;
@@ -162,6 +163,36 @@ impl Env {
 
     pub fn kobo(&self) -> PathBuf {
         self.paths.mount_roots[0].join("KOBOeReader")
+    }
+
+    pub fn kobo_db(&self) -> rusqlite::Connection {
+        rusqlite::Connection::open(self.kobo().join(".kobo/KoboReader.sqlite")).unwrap()
+    }
+
+    /// The Kobo holds `books`, and calibre put Dune of the standard library at `dune`.
+    pub fn kobo_with_dune(&self, dune: &str, books: &[KoboBook]) {
+        write_device(&self.kobo(), books);
+        let entry = CalibreDeviceEntry {
+            lpath: dune.into(),
+            uuid: Some("00000000-0000-4000-8000-000000000001".into()),
+            application_id: Some(1),
+            title: "Dune".into(),
+            authors: vec![],
+        };
+        write_calibre_device_files(&self.kobo(), "main", &[entry]);
+    }
+
+    pub fn kindle(&self) -> PathBuf {
+        self.paths.mount_roots[0].join("Kindle")
+    }
+
+    pub fn only_shelves(&self, lib: &LibraryId, book: BookId, shelves: &[&str]) {
+        for old in self.core.book(lib, book).unwrap().row.shelves {
+            self.core.set_shelf(lib, book, &old, false).unwrap();
+        }
+        for shelf in shelves {
+            self.core.set_shelf(lib, book, shelf, true).unwrap();
+        }
     }
 
     pub fn preview(&self, lib: &LibraryId, direction: SyncDirection) -> SyncPreview {

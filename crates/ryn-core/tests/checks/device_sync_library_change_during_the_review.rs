@@ -4,12 +4,11 @@ use ryn_api::{
     ApiResult, BookId, BookRow, HighlightChange, LibraryId, ReadingStatus, SyncAction, SyncChoices,
     SyncDirection, SyncField, SyncItem, SyncPreview, SyncReport, SyncRow,
 };
-use ryn_fixtures::kobo::{
-    CalibreDeviceEntry, KoboBook, KoboHighlight, write_calibre_device_files, write_device,
-};
+use ryn_fixtures::kobo::{KoboBook, KoboHighlight};
 
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "Frank Herbert/Dune - Frank Herbert.kepub.epub";
+const OUT_OF_DATE: &str = "This preview is out of date. Open the sync again.";
 const FEAR: &str = "fear";
 const MINE: &str = "My own note, written after the review opened";
 
@@ -32,22 +31,13 @@ fn dune_with_highlight() -> KoboBook {
 
 fn library_and_kobo(book: KoboBook) -> (Env, LibraryId) {
     let env = Env::new();
-    let lib = env.imported();
-    write_device(&env.kobo(), &[book]);
-    let entry = CalibreDeviceEntry {
-        lpath: DUNE_PATH.into(),
-        uuid: Some("00000000-0000-4000-8000-000000000001".into()),
-        application_id: Some(1),
-        title: "Dune".into(),
-        authors: vec![],
-    };
-    write_calibre_device_files(&env.kobo(), "main", &[entry]);
+    let lib = env.imported_books(&[DUNE]);
+    env.kobo_with_dune(DUNE_PATH, &[book]);
     (env, lib)
 }
 
 fn on_kobo(env: &Env, sql: &str) {
-    let db = rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap();
-    assert_eq!(db.execute(sql, []).unwrap(), 1, "{sql}");
+    assert_eq!(env.kobo_db().execute(sql, []).unwrap(), 1, "{sql}");
 }
 
 fn note_on_kobo(env: &Env) {
@@ -88,10 +78,7 @@ fn apply(
 #[track_caller]
 fn out_of_date(applied: ApiResult<SyncReport>) {
     let message = applied.map_err(|error| error.message);
-    assert_eq!(
-        message,
-        Err(ryn_text::text!("core-sync-out-of-date").to_owned())
-    );
+    assert_eq!(message, Err(OUT_OF_DATE.to_owned()));
 }
 
 fn notes(env: &Env, lib: &LibraryId) -> Vec<(String, Option<String>)> {
@@ -205,31 +192,23 @@ fn value_stays<V: PartialEq + std::fmt::Debug>(
 
     let applied = apply(&env, &lib, &preview, true, |r| is_field(r, field));
 
-    assert_eq!(of_dune(), changed);
+    assert_eq!(of_dune(), changed, "{field:?}");
     out_of_date(applied);
 }
 
 #[test]
-fn a_rating_set_after_the_review_stays() {
+fn a_reading_value_changed_after_the_review_stays() {
     value_stays(
         SyncField::Rating,
         // 3 stars become 3¼ stars: the review shows both as 3 stars.
         |env, lib| env.core.set_rating(lib, DUNE, Some(13)).unwrap(),
         |row| row.rating,
     );
-}
-
-#[test]
-fn progress_made_after_the_review_stays() {
     value_stays(
         SyncField::Progress,
         |env, lib| env.core.record_progress(lib, DUNE, 70.0).unwrap(),
         |row| row.percent_read,
     );
-}
-
-#[test]
-fn a_status_set_after_the_review_stays() {
     value_stays(
         SyncField::Status,
         |env, lib| {

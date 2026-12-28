@@ -61,7 +61,7 @@ fn kindle_with_dune(env: &Env) -> PathBuf {
             },
         ],
     ));
-    let mount = env.paths.mount_roots[0].join("Kindle");
+    let mount = env.kindle();
     write_kindle(&mount, &[dune]);
     mount
 }
@@ -70,7 +70,7 @@ fn kindle_with_dune(env: &Env) -> PathBuf {
 fn a_first_sync_from_an_e_reader_is_one_append() {
     // The clock of the tests moves on at each reading, so each append has its own time.
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let mount = kindle_with_dune(&env);
     let before = records(&env, &lib).len();
     env.sync_at(&lib, &mount, SyncDirection::FromDevice);

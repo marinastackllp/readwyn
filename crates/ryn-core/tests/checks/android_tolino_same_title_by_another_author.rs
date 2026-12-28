@@ -12,7 +12,7 @@ const MARKED: &str = "Emma Woodhouse drove a Mini Cooper to the village.";
 
 fn the_other_emma_stays(authors: &[&str]) {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA]);
     let mount = env.paths.mount_roots[0].join("tolino");
     fs::create_dir_all(mount.join(".tolino/cover_images")).unwrap();
     fs::create_dir_all(mount.join("Books")).unwrap();
@@ -56,7 +56,10 @@ fn the_other_emma_stays(authors: &[&str]) {
         fs::read(mount.join(OTHER_EMMA)).unwrap() == other,
         "the send of the library book wrote over the book of the other author"
     );
-    assert!(added.is_empty(), "highlights of another book: {added:?}");
+    assert!(
+        added.is_empty(),
+        "highlights of another book ({authors:?}): {added:?}"
+    );
     let contents = env.core.device_books(&lib).unwrap();
     assert_eq!(contents.in_library, [EMMA], "{contents:?}");
     assert_eq!(contents.not_in_library.len(), 1, "{contents:?}");
@@ -67,12 +70,9 @@ fn the_other_emma_stays(authors: &[&str]) {
 }
 
 #[test]
-fn the_list_of_calibre_names_the_other_author() {
+fn a_book_of_the_same_title_by_another_author_stays_and_gives_no_highlight() {
     the_other_emma_stays(&["Alexander McCall Smith"]);
-}
-
-#[test]
-fn the_list_of_calibre_has_no_author_and_the_epub_names_the_other_author() {
+    // The list of calibre names no author, so the EPUB file names the author.
     the_other_emma_stays(&[]);
     the_other_emma_stays(&[""]);
 }

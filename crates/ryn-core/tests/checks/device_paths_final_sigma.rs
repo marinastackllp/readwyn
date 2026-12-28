@@ -48,7 +48,7 @@ fn two_titles_that_end_in_a_sigma_in_one_send_get_two_files_on_the_kobo() {
 fn a_second_send_of_a_title_that_ends_in_a_sigma_keeps_the_first_file_on_the_kindle() {
     let env = Env::new();
     let (lib, [first, second]) = two_titles(&env);
-    let kindle = env.paths.mount_roots[0].join("Kindle");
+    let kindle = env.kindle();
     write_kindle(&kindle, &[]);
 
     let report = env.core.send_to_device(&lib, &[first]).unwrap();
