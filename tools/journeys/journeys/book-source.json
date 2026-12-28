@@ -1,0 +1,795 @@
+{
+  "id": "book-source",
+  "about": "Open the page of a source of books from the welcome page and from the menu of Add books: an empty list, then a list of 3 books, then one of 104, with the same start of the app. Download one book, a selection, and all books, read while they arrive, and open each of the 104 books in the reader. The library has each book once, with the file of the list.",
+  "book_source": {
+    "books": 104
+  },
+  "steps": [
+    {
+      "name": "publish an empty list",
+      "book_server": {
+        "publish": 0
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "see the introduction closed: a press while it closes does nothing",
+      "gone": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "see the empty library",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "library-welcome-import"
+        }
+      }
+    },
+    {
+      "name": "open the page from the welcome page",
+      "click": {
+        "role": "button",
+        "name": {
+          "id": "library-browse-source",
+          "args": {
+            "source": "Readwyn Classics"
+          },
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "see that no book is there yet",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "book-sources-empty-line"
+        }
+      }
+    },
+    {
+      "name": "publish 3 books",
+      "book_server": {
+        "publish": 3
+      }
+    },
+    {
+      "name": "go back to the welcome page",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "open the page again",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-browse-source",
+          "args": {
+            "source": "Readwyn Classics"
+          },
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "see 3 books",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "book-sources-count",
+          "args": {
+            "count": "3",
+            "shown": "3",
+            "size": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "open the page of a book",
+      "click": {
+        "role": "button",
+        "name": {
+          "id": "format-book-spoken-by",
+          "args": {
+            "title": "The Amber Almanac",
+            "authors": "Ada Sample"
+          }
+        }
+      }
+    },
+    {
+      "name": "download one book",
+      "click": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-download-size-spoken",
+          "args": {
+            "title": "The Amber Almanac",
+            "size": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "see Read in the place of Download",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-read-spoken",
+          "args": {
+            "title": "The Amber Almanac"
+          }
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "read the book",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-read-spoken",
+          "args": {
+            "title": "The Amber Almanac"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the pages",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "see its text",
+      "select": {
+        "keys": "shift-down",
+        "text": {
+          "text": "Here begins The Amber Almanac.",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "close the reader",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-back-book-spoken",
+          "args": {
+            "title": "The Amber Almanac"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the page of the book again",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-read-spoken",
+          "args": {
+            "title": "The Amber Almanac"
+          }
+        }
+      }
+    },
+    {
+      "name": "go back to the books",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see the books again",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "format-book-spoken-by",
+          "args": {
+            "title": "The Amber Almanac",
+            "authors": "Ada Sample"
+          }
+        }
+      }
+    },
+    {
+      "name": "go to the library",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see 1 book in the library",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "1",
+                "shown": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "publish 104 books",
+      "book_server": {
+        "publish": 104
+      }
+    },
+    {
+      "name": "open the menu of Add books",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books-more"
+        }
+      }
+    },
+    {
+      "name": "open the page from the menu",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "library-browse-source",
+          "args": {
+            "source": "Readwyn Classics"
+          }
+        }
+      }
+    },
+    {
+      "name": "see 104 books and 1 in the library",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "book-sources-count-owned",
+          "args": {
+            "line": {
+              "id": "book-sources-count",
+              "args": {
+                "count": "104",
+                "shown": "104",
+                "size": "*"
+              }
+            },
+            "owned": "1",
+            "library": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "go to The Amber Clockmaker",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "open the menu of The Amber Clockmaker",
+      "key": {
+        "keys": "shift-f10"
+      }
+    },
+    {
+      "name": "select The Amber Clockmaker",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-sources-select"
+        }
+      }
+    },
+    {
+      "name": "see 1 selected",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "book-sources-selected",
+          "args": {
+            "count": "1",
+            "shown": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "go to The Amber Compass",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "open the menu of The Amber Compass",
+      "key": {
+        "keys": "shift-f10"
+      }
+    },
+    {
+      "name": "select The Amber Compass",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-sources-select"
+        }
+      }
+    },
+    {
+      "name": "see 2 selected",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "book-sources-selected",
+          "args": {
+            "count": "2",
+            "shown": "2"
+          }
+        }
+      }
+    },
+    {
+      "name": "download the selection",
+      "click": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-download-size",
+          "args": {
+            "size": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "see 2 books added",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "book-sources-added",
+          "args": {
+            "count": "2",
+            "shown": "2",
+            "library": "*"
+          }
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "see 3 books in the library",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "book-sources-count-owned",
+          "args": {
+            "line": {
+              "id": "book-sources-count",
+              "args": {
+                "count": "104",
+                "shown": "104",
+                "size": "*"
+              }
+            },
+            "owned": "3",
+            "library": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "the files come slowly",
+      "book_server": {
+        "pace": 150000
+      }
+    },
+    {
+      "name": "ask for all books",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-download-all"
+        }
+      }
+    },
+    {
+      "name": "see the question",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "book-sources-ask-title",
+          "args": {
+            "count": "101",
+            "shown": "101"
+          }
+        }
+      }
+    },
+    {
+      "name": "download all books",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-ask-download",
+          "args": {
+            "count": "101",
+            "shown": "101"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the download",
+      "see": {
+        "role": "group",
+        "name": {
+          "id": "book-sources-running",
+          "args": {
+            "place": "#",
+            "shown": "101",
+            "count": "101"
+          }
+        },
+        "keep": {
+          "place": "place"
+        }
+      }
+    },
+    {
+      "name": "see the next books of the download",
+      "see": {
+        "role": "group",
+        "name": {
+          "id": "book-sources-running",
+          "args": {
+            "place": "#",
+            "shown": "101",
+            "count": "101"
+          }
+        },
+        "unlike": {
+          "place": "place"
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "go to the library while books arrive",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "open a book while books arrive",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Amber Clockmaker",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "read it while books arrive",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": "The Amber Clockmaker"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the pages while books arrive",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "see the text while books arrive",
+      "select": {
+        "keys": "shift-down",
+        "text": {
+          "text": "Here begins The Amber Clockmaker.",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "the files come at full speed",
+      "book_server": {
+        "full_speed": {}
+      }
+    },
+    {
+      "name": "close the reader while books arrive",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-back-book-spoken",
+          "args": {
+            "title": "The Amber Clockmaker"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the page of the book in the library",
+      "see": {
+        "role": "button",
+        "name": {
+          "any": [
+            {
+              "id": "book-action-continue-spoken",
+              "args": {
+                "title": "The Amber Clockmaker"
+              }
+            },
+            {
+              "id": "book-action-read-spoken",
+              "args": {
+                "title": "The Amber Clockmaker"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "close the page of the book",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see all books added",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "book-sources-added",
+          "args": {
+            "count": "101",
+            "shown": "101",
+            "library": "*"
+          }
+        }
+      },
+      "limit": 180
+    },
+    {
+      "name": "see 104 books in the library",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "104",
+                "shown": "104"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the menu of Add books again",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books-more"
+        }
+      }
+    },
+    {
+      "name": "open the page from the menu again",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "library-browse-source",
+          "args": {
+            "source": "Readwyn Classics"
+          }
+        }
+      }
+    },
+    {
+      "name": "see each of the 104 books in the library",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "book-sources-count-owned",
+          "args": {
+            "line": {
+              "id": "book-sources-count",
+              "args": {
+                "count": "104",
+                "shown": "104",
+                "size": "*"
+              }
+            },
+            "owned": "104",
+            "library": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "see no download left",
+      "gone": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-download-all"
+        }
+      }
+    },
+    {
+      "for_each_book": {
+        "from": 1,
+        "to": 104,
+        "steps": [
+          {
+            "name": "open the page",
+            "key": {
+              "keys": "return"
+            }
+          },
+          {
+            "name": "see Read",
+            "see": {
+              "role": "button",
+              "name": {
+                "id": "book-sources-read-spoken",
+                "args": {
+                  "title": "{title}"
+                }
+              }
+            }
+          },
+          {
+            "name": "open the reader",
+            "key": {
+              "keys": "return"
+            }
+          },
+          {
+            "name": "see the pages",
+            "see": {
+              "role": "button",
+              "name": {
+                "id": "reader-page-line",
+                "args": {
+                  "page": "#",
+                  "total": "#"
+                }
+              }
+            }
+          },
+          {
+            "name": "see the text",
+            "select": {
+              "keys": "shift-down",
+              "text": {
+                "text": "{first-words}",
+                "part": true
+              }
+            }
+          },
+          {
+            "name": "close the reader",
+            "press": {
+              "role": "button",
+              "name": {
+                "id": "reader-back-book-spoken",
+                "args": {
+                  "title": "{title}"
+                }
+              }
+            }
+          },
+          {
+            "name": "see the page again",
+            "see": {
+              "role": "button",
+              "name": {
+                "id": "book-sources-read-spoken",
+                "args": {
+                  "title": "{title}"
+                }
+              }
+            }
+          },
+          {
+            "name": "go back",
+            "key": {
+              "keys": "escape"
+            }
+          },
+          {
+            "name": "see the books",
+            "see": {
+              "role": "button",
+              "name": {
+                "id": "format-book-spoken-by",
+                "args": {
+                  "title": "{title}",
+                  "authors": "Ada Sample"
+                }
+              }
+            }
+          },
+          {
+            "name": "go to the next book",
+            "key": {
+              "keys": "right"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "book_source": {
+            "books": 104
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ]
+}
