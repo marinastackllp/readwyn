@@ -1,3 +1,4 @@
+#[allow(dead_code)]
 #[path = "../capture_parts/readwyn_fonts.rs"]
 mod readwyn_fonts;
 

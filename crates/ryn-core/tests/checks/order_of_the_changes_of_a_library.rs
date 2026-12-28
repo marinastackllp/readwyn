@@ -1097,10 +1097,8 @@ fn newer_waits_for_older<S>(state: &S, older: Begin<S>, newer: Begin<S>) -> bool
     library.0.into_inner() == 2
 }
 
-/// Groups of changes in which no change waits for another. Each two changes that do not wait are
-/// together in a group. Each group runs in its order and in the reverse order, so one group checks
-/// all its pairs with two libraries. A change cannot hide the wrong order of two others: a change
-/// that replaces their result gives its own result in one of the two orders only.
+/// Each two changes that can go `together` share a group. A group cannot hide a wrong order: a
+/// change that replaces the result of two others does so in one of the two orders only.
 fn groups(count: usize, together: impl Fn(usize, usize) -> bool) -> Vec<Vec<usize>> {
     let all = (0..count).flat_map(|one| (one + 1..count).map(move |other| (one, other)));
     let mut left: BTreeSet<_> = all.filter(|(one, other)| together(*one, *other)).collect();
@@ -1230,7 +1228,7 @@ fn check_pairs<S: State>(changes: Changes<S>) {
 
 #[test]
 fn each_two_changes_that_do_not_wait_are_in_a_group() {
-    let together = |one: usize, other: usize| (one + other) % 3 != 0;
+    let together = |one: usize, other: usize| !(one + other).is_multiple_of(3);
     let groups = groups(9, together);
     for one in 0..9 {
         for other in one + 1..9 {

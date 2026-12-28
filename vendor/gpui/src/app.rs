@@ -1208,15 +1208,15 @@ impl App {
         self.pending_effects.push_back(effect);
     }
 
-    /// Called at the end of [`App::update`] to complete any side effects
-    /// such as notifying observers, emitting events, etc. Effects can themselves
-    /// cause effects, so we continue looping until all effects are processed.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn has_window_to_draw(&self) -> bool {
         let mut windows = self.windows.values().filter_map(|window| window.as_deref());
         windows.any(|window| window.invalidator.is_dirty())
     }
 
+    /// Called at the end of [`App::update`] to complete any side effects
+    /// such as notifying observers, emitting events, etc. Effects can themselves
+    /// cause effects, so we continue looping until all effects are processed.
     fn flush_effects(&mut self) {
         loop {
             self.release_dropped_entities();

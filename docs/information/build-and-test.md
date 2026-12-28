@@ -8,7 +8,7 @@ The workspace holds the crates of the app in `crates/` and the tools in `tools/`
 
 The gate is `tools/land` (`tools/land-tool/`). `tools/land-tool/src/daily.rs` lists the daily set: the tests that run each day instead of in the gate. `tools/repo-rules/tests/` checks rules of the repository, and `tools/test-rules/src/lib.rs` has the helpers for skips and time budgets.
 
-The hardening tests of a crate are in `crates/<crate>/tests/checks/`. The fuzz targets are in `fuzz/<crate>/`, and `tools/fuzz` runs them. `.cargo/mutants.toml` configures cargo-mutants.
+The fuzz targets are in `fuzz/<crate>/`, and `tools/fuzz` runs them. `.cargo/mutants.toml` configures cargo-mutants.
 
 Before you run a `tools/readwyn-linux box` command, read `docs/information/vm-rules.md`, "Leases" and "Work containers and `incus`".
 
@@ -75,13 +75,13 @@ If several tests are examples of one rule with the same setup, write one test wi
 `tools/land` gives each test of the gate 2 s of CPU time, child processes included. `tools/test-cpu` measures a test that is over the limit a second time, because a loaded server also raises the CPU time. If the test is over the limit again, it fails.
 
 - Make the test cheaper: a smaller input, a lower level, a cheaper setup, or fewer draws of the window. If its promise needs more time, move it to the daily set under the rule of "The gate or the daily set".
-- `tools/test-cpu.over` names the tests that were over the limit before the limit started. Remove the line of a test that you made cheaper. Do not add a line.
+- `tools/test-cpu.over` names the old tests that have no limit. Remove the line of a test that you made cheaper. Do not add a line.
 - `tools/readwyn-linux box cargo nextest run ...` writes the CPU time, the clock time, and the result of each test to `target/test-cpu.tsv` in the work container.
 
 ## Write a test: its file and its name
 
 - Put a test of the public interface of a crate into the one test program of the crate: a module `<module>_<what_it_checks>.rs` that `crates/<crate>/tests/checks/main.rs` includes. Do not add a new file directly in `tests/`: each such file compiles and links as a program of its own, and `tools/repo-rules/tests/checks/manifests.rs` refuses it. If the test needs private items, put it in `<stem>_<what_it_checks>_tests.rs` beside the code.
-- If a test changes a value of its whole process, such as `TZ`, the language (`ryn_text::set_language`), or an added font, write `ryn_test_rules::own_process!();` as its first line. `cargo nextest` gives each test a process of its own, but `cargo test` runs the tests of a program as threads of one process. The macro then runs the test again in a child process. It cannot be used with `#[should_panic]`.
+- If a test changes a value of its whole process, such as `TZ`, the language (`ryn_text::set_language`), or an added font (`add_font_files`), write `ryn_test_rules::own_process!();` as its first line: under `cargo test`, the tests of a program share one process. Do not use the macro with `#[should_panic]`.
 - If a test counts allocated bytes with its own `#[global_allocator]`, put it alone in a separate file of `crates/<crate>/tests/`, not in `tests/checks/`. Other tests in the same process would change the count.
 - Start the name of a hardening test with its purpose: `sec_` proves a security rule, `mut_` fails under a mutant that no earlier test caught, and `fuzz_` covers an input that fuzzing found or a place that it made suspect. A regression test of an ordinary fix does not use these prefixes.
 - If you repair a panic that real input can cause, add a test of that input in `<module>_panic_tests.rs` beside the module. No check asks for this test.
@@ -101,7 +101,7 @@ If several tests are examples of one rule with the same setup, write one test wi
 ## Run mutants
 
 - To run only some mutants of a crate that has `tests/checks/`, use cargo-mutants 27.1.0: `cargo mutants -p <crate> --re '<regex of the mutant name, no line numbers>' -j 3 --baseline skip --cargo-test-arg=--lib --cargo-test-arg=--test --cargo-test-arg=checks`. Only the unit tests and the `checks` binary run.
-- Tests of `ryn-server` cover modules of `ryn-protocol`. If you run mutants of `ryn-protocol`, add `--test-package ryn-protocol --test-package ryn-server`. 
+- Tests of `ryn-server` cover modules of `ryn-protocol`. If you run mutants of `ryn-protocol`, add `--test-package ryn-protocol --test-package ryn-server`.
 - cargo-mutants 27.1.0 ignores `exclude_re`, `--exclude-re`, and `--re` for its "delete field ... from struct" mutants. An entry in `.cargo/mutants.toml` cannot silence one: remove the struct field from the expression if it only repeats the default value. A run with `--re` can also list such mutants that you did not select.
 - On macOS, `cargo mutants` reports each mutant of Linux-only code as missed, because that code is not compiled there. Judge such a mutant on Linux: in a copy of the source, apply its diff from `cargo mutants --list --json --diff`, run `TEST_ARGS=<filter> tools/readwyn-linux test aarch64 -p CRATE --lib`, and revert the diff.
 

@@ -41,7 +41,6 @@ Each new control or action also needs `docs/information/accessibility.md`. A new
 ## Write a layout test
 
 - In a layout test, `debug_bounds` still returns the bounds of an element that only an earlier frame drew, because GPUI does not empty that map between frames. If a test must prove that an element is gone, assert on the view state or on the accessibility tree, not on `debug_bounds` alone.
-- If a layout test adds a reader font (`add_font_files`), start the test with `own_process!`, as the tests of `crates/ryn-ui-layout/tests/checks/reader_fonts.rs` do. `ryn_ui::fonts` holds an added font until the process ends. The new tile shifts the Text panel in the tests that run in parallel, and their clicks miss.
 
 ## Show a failure
 

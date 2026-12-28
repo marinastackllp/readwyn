@@ -156,7 +156,6 @@ pub fn wrap_end(text: &str, fits: &mut dyn FnMut(usize) -> bool) -> usize {
 /// The layout rounds both edges of the box to whole pixels, so the box can be up to 1 px narrower
 /// than its widest line.
 /// A text that then fits on fewer lines than the layout gave it keeps the lines of the exact width.
-/// `count` gives the number of lines at a width.
 pub fn width_of_paint(width: f32, layout_lines: usize, count: &mut dyn FnMut(f32) -> usize) -> f32 {
     if count(width + 1.0) < layout_lines {
         width
@@ -292,7 +291,6 @@ fn width_of(window: &Window, style: &TextStyle, text: &str) -> f32 {
     f32::from(shape(window, style, &text.to_owned().into()).width)
 }
 
-/// A frame measures each text several times, and most texts stay from frame to frame.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct LinesKey {
     text: SharedString,
@@ -308,6 +306,7 @@ struct Lines {
     widest: Pixels,
 }
 
+/// A frame measures each text several times, and most texts stay from frame to frame.
 #[derive(Default)]
 struct LinesCache {
     new: HashMap<LinesKey, Rc<Lines>>,
@@ -315,8 +314,6 @@ struct LinesCache {
 }
 
 impl LinesCache {
-    /// The cache drops the texts of old screens: at the limit, only the texts that a frame still
-    /// asks for move on.
     const LIMIT: usize = 2_000;
 
     fn get(&mut self, key: &LinesKey) -> Option<Rc<Lines>> {
@@ -340,7 +337,7 @@ thread_local! {
     static LINES: RefCell<LinesCache> = RefCell::default();
 }
 
-/// The lines in the width, or in the width of the widest word.
+/// `width` is `None`: the width of the widest word.
 fn lines_in(
     window: &Window,
     style: &TextStyle,

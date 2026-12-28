@@ -1,8 +1,7 @@
 #!/bin/bash
 # Runs one test for nextest (`.config/nextest.toml`) and measures its CPU time, child processes
 # included. The load of the machine changes the clock time of a test much more than its CPU time.
-# RYN_TEST_CPU: the folder that gets one line for each test. RYN_TEST_CPU_LIMIT: the limit in ms. A
-# test over it runs one time more, and fails if it is over it again.
+# RYN_TEST_CPU: the folder that gets one line for each test. RYN_TEST_CPU_LIMIT: the limit in ms.
 [[ -n "${RYN_TEST_CPU:-}" ]] || exec "$@"
 
 # No two tests that run at one time have the same slot.

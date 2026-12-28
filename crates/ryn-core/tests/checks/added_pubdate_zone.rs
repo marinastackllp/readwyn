@@ -1,4 +1,4 @@
-//! The test sets `TZ` of its process, and the time zone of the system is read once.
+//! The time zone of the system is read once in a process.
 
 use std::path::PathBuf;
 

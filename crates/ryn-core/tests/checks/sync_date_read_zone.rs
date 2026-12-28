@@ -1,6 +1,3 @@
-//! This test stays outside `crates/ryn-core/tests/checks/main.rs`: it sets `TZ` of its process, and
-//! the time zone of the system is read once.
-
 use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, ReadingStatus};
@@ -79,7 +76,7 @@ fn fake_goodreads(env: &Env) {
 #[test]
 fn goodreads_gets_the_date_of_my_day_not_the_utc_date() {
     ryn_test_rules::own_process!();
-    // This test binary has this one test, so nothing reads the time zone before.
+    // Nothing read the time zone of the process before.
     unsafe { std::env::set_var("TZ", "Australia/Sydney") };
 
     let clock = StepClock::at(NEW_YEARS_MORNING_IN_SYDNEY, 1);

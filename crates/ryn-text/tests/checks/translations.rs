@@ -1,5 +1,5 @@
-//! Read the list of the stale and the missing messages with `cargo test -p ryn-text --test
-//! translations -- --nocapture`.
+//! Read the list of the stale and the missing messages with `cargo test -p ryn-text --test checks
+//! translations:: -- --nocapture`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

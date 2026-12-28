@@ -35,8 +35,7 @@ pub const SYSTEM: &str = if cfg!(target_os = "macos") {
 pub struct Texts {
     language: String,
     bundles: Vec<FluentBundle<FluentResource>>,
-    /// The text of a message without arguments, made at its first use. `None`: the message has no
-    /// such text.
+    /// `None`: the message has no text without arguments.
     plain: HashMap<String, OnceLock<Option<String>>>,
     errors: Vec<String>,
 }

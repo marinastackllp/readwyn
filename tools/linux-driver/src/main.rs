@@ -413,9 +413,8 @@ pub fn ignored_excludes(listed: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// `box` makes no build that ships. At its first TLS connection, each process of AWS-LC measures the
-/// jitter of the CPU for its random numbers, and that is 40 % of the CPU time of a test of two Macs.
-/// Without it, AWS-LC takes them from the kernel.
+/// `box` makes no build that ships. Without this, AWS-LC measures the jitter of the CPU in each
+/// process: 40 % of the CPU time of a test of two Macs.
 const NO_JITTER: &str = "AWS_LC_SYS_NO_JITTER_ENTROPY=1";
 
 /// Mode 1777: the profile `container` starts some tests as the user `nobody`.
@@ -447,7 +446,6 @@ fn container_script(words: &[String], private: &str) -> String {
 /// its link.
 const LINKS: &str = "while [ -d $TMPDIR ]; do pgrep -xc rust-lld; sleep 0.5; done > $TMPDIR/links";
 
-/// The last run of the tests stays in the container, with one line for each test.
 const REPORT: &str = "awk '{ all += $1 } END { printf \"links: %d s\\n\", all / 2 }' $TMPDIR/links >&2; \
      cat $RYN_TEST_CPU/tests-* > target/test-cpu.tsv 2>/dev/null";
 

@@ -1,8 +1,8 @@
 //! `RYN_GOODREADS_KEY_FILE` and `RYN_GOODREADS_SECRET_FILE` are files with the developer key and
 //! its secret. `RYN_GOODREADS_LIVE_DIR` is a folder outside the repository: it gets the tokens of
 //! the account. Use an account for tests.
-//! Run one test at a time, with `--ignored --exact <test> --nocapture`, in the order of their
-//! numbers. After `live_1_begin_auth`, allow the access on the page that it prints.
+//! Run one test at a time, with `--ignored --exact goodreads_live::<test> --nocapture`, in the order
+//! of their numbers. After `live_1_begin_auth`, allow the access on the page that it prints.
 
 use std::path::PathBuf;
 use std::sync::Arc;

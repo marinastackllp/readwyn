@@ -1,8 +1,5 @@
-//! The test programs of a crate. Each program compiles and links on its own.
-
-/// The faults of the test files directly in `tests/` of one member. `files` holds the path of each
-/// Rust file of the member, relative to its folder. `harness` tells if a target of that name has
-/// the harness of Rust.
+/// `files` holds paths relative to the folder of the member. `harness` tells if a target has the
+/// harness of Rust.
 pub fn faults(
     member: &str,
     files: &[String],
