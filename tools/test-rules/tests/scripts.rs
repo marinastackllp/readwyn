@@ -99,15 +99,28 @@ fn a_script_that_starts_a_tool_names_its_own_checkout() {
 
 #[cfg(target_os = "linux")]
 fn measured(limit: Option<&str>, over: &str, loops: u32, status: u32) -> (Option<i32>, String) {
+    measured_under_load("0.00", limit, over, loops, status)
+}
+
+#[cfg(target_os = "linux")]
+fn measured_under_load(
+    load: &str,
+    limit: Option<&str>,
+    over: &str,
+    loops: u32,
+    status: u32,
+) -> (Option<i32>, String) {
     let root = tree::source_tree().expect("the tree of the tests");
     let dir = tempfile::tempdir().unwrap();
     script::copy(&root.join("tools/test-cpu"), &dir.path().join("test-cpu"));
     std::fs::write(dir.path().join("test-cpu.over"), over).unwrap();
+    std::fs::write(dir.path().join("load"), format!("{load} 0.00 0.00 1/1 1\n")).unwrap();
     let work = format!("i=0; while [ $i -lt {loops} ]; do i=$((i+1)); done; exit {status}");
     let mut command = Command::new(dir.path().join("test-cpu"));
     command
         .args(["sh", "-c", &work])
         .env("RYN_TEST_CPU", dir.path())
+        .env("RYN_TEST_LOAD", dir.path().join("load"))
         .env("NEXTEST_BINARY_ID", "ryn-core::checks")
         .env("NEXTEST_TEST_NAME", "one::test")
         .env("NEXTEST_TEST_GLOBAL_SLOT", "3")
@@ -132,6 +145,13 @@ fn a_test_over_the_cpu_limit_fails_with_its_time_and_the_limit() {
     let (status, text) = measured(Some("5"), "", SOME_WORK, 0);
     assert_eq!(status, Some(1), "{text}");
     assert!(text.contains("the limit is 5 ms"), "{text}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_loaded_server_raises_the_cpu_limit() {
+    let (status, text) = measured_under_load("1000000.00", Some("5"), "", SOME_WORK, 0);
+    assert_eq!(status, Some(0), "{text}");
 }
 
 #[cfg(target_os = "linux")]
