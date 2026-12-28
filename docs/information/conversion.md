@@ -45,7 +45,7 @@ An edit of the details never changes a book file: `docs/information/storage.md`,
 
 - A downloaded book is an ordinary book, and no part of the library treats it in another way. If the user downloads a work that the library has from another place, the app adds a second book and does not ask.
 - A new book list never changes, updates, or removes a book of a library.
-- The app asks a source for its list and its covers only while the user has its page open, and for a book only while the queue holds it. `site/content/privacy.md` and the manual promise this, so never load a list at the start of the app or on a schedule.
+- The app asks a source for its list and its covers only while the user has its page open, and for a book only while the queue holds it. The manual promises this, so never load a list at the start of the app or on a schedule.
 
 ## Goodreads and other reading services
 

@@ -1,0 +1,201 @@
+use std::sync::Mutex;
+
+use gpui::Entity;
+use ryn_api::{Inline, ListenState, ListenStatus, ReadingPosition, RenderBlock, StyledRun};
+
+use super::*;
+
+const CHAPTERS: u32 = 5;
+const PARAGRAPHS: u32 = 12;
+const WORDS: u32 = 60;
+const PARAGRAPH: u32 = WORDS * 5;
+const LENGTH: u32 = PARAGRAPHS * PARAGRAPH;
+
+fn path_of(chapter: u32) -> String {
+    format!("c{chapter}.xhtml")
+}
+
+#[derive(Default)]
+struct Reads {
+    voice: Mutex<ListenState>,
+    stored: Mutex<Option<ReadingPosition>>,
+}
+
+impl ryn_api::PartialBackend for Reads {
+    fn reader_chapter(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        index: u32,
+    ) -> ApiResult<ryn_api::RenderChapter> {
+        let paragraph = |n: u32| {
+            let run = StyledRun {
+                text: "word ".repeat(WORDS as usize),
+                start: n * PARAGRAPH,
+                ..Default::default()
+            };
+            RenderBlock::Text(ryn_api::TextBlock {
+                scale: 1.0,
+                inlines: vec![Inline::Text(run)],
+                ..Default::default()
+            })
+        };
+        Ok(ryn_api::RenderChapter {
+            index,
+            path: path_of(index),
+            blocks: (0..PARAGRAPHS).map(paragraph).collect(),
+            length: LENGTH,
+            ..Default::default()
+        })
+    }
+
+    fn listen_state(&self) -> ApiResult<ListenState> {
+        Ok(self.voice.lock().unwrap().clone())
+    }
+
+    fn set_reading_position(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        position: &ReadingPosition,
+    ) -> ApiResult<()> {
+        *self.stored.lock().unwrap() = Some(position.clone());
+        Ok(())
+    }
+}
+
+struct Screen {
+    reader: Entity<ReaderView>,
+    is_covered: bool,
+}
+
+impl Render for Screen {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let reader = (!self.is_covered).then(|| self.reader.clone());
+        div().size_full().children(reader)
+    }
+}
+
+fn opened(
+    cx: &mut gpui::TestAppContext,
+    backend: Arc<Reads>,
+    settings: ReaderSettings,
+) -> (Entity<Screen>, &mut gpui::VisualTestContext) {
+    let book = ReaderBook {
+        opened_from_device: None,
+        book: BookId(7),
+        title: "A book".into(),
+        chapters: (0..CHAPTERS).map(path_of).collect(),
+        chapter_lengths: vec![LENGTH; CHAPTERS as usize],
+        toc: vec![],
+        position: None,
+        language: None,
+        bookmarks: vec![],
+    };
+    cx.update(|cx| {
+        crate::install(cx);
+        theme::apply(ryn_api::Appearance::default(), cx);
+    });
+    let (screen, vcx) = cx.add_window_view(move |_, cx| Screen {
+        reader: cx.new(|cx| ReaderView::new(backend, LibraryId("a".into()), book, settings, cx)),
+        is_covered: false,
+    });
+    for _ in 0..4 {
+        vcx.run_until_parked();
+        vcx.simulate_next_frame();
+        vcx.update(|window, _| window.refresh());
+    }
+    vcx.run_until_parked();
+    (screen, vcx)
+}
+
+fn speak(backend: &Reads, chapter: u32, word: u32) {
+    let start = word * 5;
+    *backend.voice.lock().unwrap() = ListenState {
+        status: ListenStatus::Playing,
+        chapter,
+        start,
+        end: start + 4,
+        ..ListenState::default()
+    };
+}
+
+/// A turn measures the real clock, which `advance_clock` does not move.
+fn hear(reader: &Entity<ReaderView>, cx: &mut gpui::VisualTestContext) {
+    cx.executor().advance_clock(POLL);
+    cx.run_until_parked();
+    reader.update(cx, |reader, _| {
+        if let Some(turn) = &mut reader.model.place.turn {
+            turn.started -= turn.duration;
+        }
+    });
+    cx.executor().advance_clock(POLL);
+    cx.run_until_parked();
+}
+
+fn the_place_follows_the_voice(cx: &mut gpui::TestAppContext, settings: ReaderSettings) {
+    let backend = Arc::new(Reads::default());
+    let (screen, cx) = opened(cx, backend.clone(), settings);
+    let reader = screen.read_with(cx, |screen, _| screen.reader.clone());
+    speak(&backend, 0, 0);
+    reader.update(cx, |reader, cx| {
+        reader.model.listen.begin_open();
+        reader.model.listen.state = backend.voice.lock().unwrap().clone();
+        reader.poll_listening(cx);
+    });
+    hear(&reader, cx);
+    screen.update(cx, |screen, cx| {
+        screen.is_covered = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for chapter in 0..CHAPTERS {
+        for word in (0..PARAGRAPHS * WORDS).step_by(10) {
+            speak(&backend, chapter, word);
+            hear(&reader, cx);
+        }
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        let last = (chapter, LENGTH - 50..LENGTH - 46);
+        let stored = backend.stored.lock().unwrap().clone();
+        reader.read_with(cx, |reader, _| {
+            assert!(
+                reader.shows_sentence(last.0, &last.1),
+                "{settings:?}: the page does not show the voice in chapter {chapter}"
+            );
+            let shows = |place: &ReadingPosition| {
+                let mut shown = reader.shown_ranges().into_iter();
+                shown.any(|(of, range)| {
+                    path_of(of) == place.chapter
+                        && (range.start..=range.end).contains(&place.offset)
+                })
+            };
+            assert!(
+                stored.as_ref().is_some_and(shows),
+                "{settings:?}: the voice is in chapter {chapter}, the stored place is {stored:?}"
+            );
+        });
+    }
+}
+
+#[gpui::test]
+fn the_stored_place_follows_the_voice_in_a_covered_window(cx: &mut gpui::TestAppContext) {
+    for page_turn in [PageTurn::Curl, PageTurn::Slide, PageTurn::None] {
+        let settings = ReaderSettings {
+            page_turn,
+            ..ReaderSettings::default()
+        };
+        the_place_follows_the_voice(cx, settings);
+    }
+}
+
+#[gpui::test]
+fn the_stored_place_follows_the_voice_in_a_covered_window_that_scrolls(
+    cx: &mut gpui::TestAppContext,
+) {
+    let settings = ReaderSettings {
+        view: ReadingView::Scroll,
+        ..ReaderSettings::default()
+    };
+    the_place_follows_the_voice(cx, settings);
+}

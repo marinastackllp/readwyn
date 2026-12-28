@@ -10,7 +10,11 @@ fn find<'a>(groups: &'a [Group], menu: &str, command: &str) -> Option<&'a Shortc
 }
 
 fn app_groups(libraries: &[String]) -> Vec<Group> {
-    groups(&crate::menus::menus_with(libraries), &crate::key_bindings())
+    let names = crate::menus::MenuNames {
+        libraries: libraries.to_vec(),
+        ..crate::menus::MenuNames::default()
+    };
+    groups(&crate::menus::menus_with(&names), &crate::key_bindings())
 }
 
 #[test]
