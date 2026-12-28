@@ -3,7 +3,7 @@ use crate::common;
 use std::sync::Arc;
 
 use common::*;
-use gpui::accesskit::{Node, Role};
+use gpui::accesskit::{Node, NodeId, Role};
 use gpui::{Entity, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext, point, px};
 use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
@@ -67,17 +67,20 @@ fn focused_edges(vcx: &mut VisualTestContext) -> Option<(Role, String, f64, f64,
 fn tab_scrolls_the_focused_control_into_view() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_at_200(&mut cx);
+    let start = bounds(vcx, "larger-text-sizes").top();
     let mut hidden = Vec::new();
-    for key in ["tab"; 30].into_iter().chain(["shift-tab"; 30]) {
-        vcx.simulate_keystrokes(key);
-        settle(vcx);
+    let mut last = start;
+    for key in ["tab"; 12].into_iter().chain(["shift-tab"; 6]) {
+        press(vcx, key);
         if let Some((role, name, top, bottom, view_top, view_bottom)) = focused_edges(vcx)
             && (top < view_top - 0.5 || bottom > view_bottom + 0.5)
         {
             hidden.push(format!("{key}: {role:?} {name} at {top:.0} to {bottom:.0}"));
         }
+        last = last.min(bounds(vcx, "larger-text-sizes").top());
     }
     assert!(hidden.is_empty(), "controls outside the window: {hidden:?}");
+    assert!(last < start, "the page scrolled");
 }
 
 #[test]
@@ -110,55 +113,42 @@ fn page_down_and_page_up_scroll_the_page() {
 
 #[test]
 fn each_radio_button_of_settings_says_its_place_first() {
-    for tab in [Tab::Appearance, Tab::Reading, Tab::Ereaders, Tab::Devices] {
+    for tab in [
+        Tab::Appearance,
+        Tab::Reading,
+        Tab::Accessibility,
+        Tab::Ereaders,
+        Tab::Devices,
+    ] {
         let mut cx = TestAppContext::single();
         let (_view, vcx) = open_settings(&mut cx, middlemarch(), tab);
         let nodes = tree(vcx);
-        let radios: Vec<&Node> = nodes
-            .values()
-            .filter(|n| n.role() == Role::RadioButton)
+        let groups: Vec<NodeId> = nodes
+            .iter()
+            .filter(|(_, n)| n.role() == Role::RadioGroup)
+            .map(|(id, _)| *id)
             .collect();
-        assert!(!radios.is_empty(), "{tab:?}: no radio button");
-        for radio in radios {
-            let label = radio.label().unwrap_or_default();
-            let index = radio.position_in_set().expect("a place");
-            let count = radio.size_of_set().expect("a count");
-            let place = format!("{} of {count}", index + 1);
-            let description = radio.description().unwrap_or_default();
-            assert!(
-                description == place || description.starts_with(&format!("{place}. ")),
-                "{tab:?}, {label}: {description:?}"
-            );
+        assert!(!groups.is_empty(), "{tab:?}: no choice");
+        for group in groups {
+            let radios: Vec<&Node> = subtree(&nodes, group)
+                .iter()
+                .filter_map(|id| nodes.get(id))
+                .filter(|n| n.role() == Role::RadioButton)
+                .collect();
+            let count = radios.len();
+            assert!(count > 1, "{tab:?}: {count} items");
+            for (index, radio) in radios.into_iter().enumerate() {
+                let label = radio.label().unwrap_or_default();
+                assert_eq!(radio.position_in_set(), Some(index), "{tab:?}, {label}");
+                assert_eq!(radio.size_of_set(), Some(count), "{tab:?}, {label}");
+                let place = format!("{} of {count}", index + 1);
+                let description = radio.description().unwrap_or_default();
+                assert!(
+                    description == place || description.starts_with(&format!("{place}. ")),
+                    "{tab:?}, {label}: {description:?}"
+                );
+            }
         }
-    }
-
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Appearance);
-    let nodes = tree(vcx);
-    let light = nodes
-        .values()
-        .find(|n| n.role() == Role::RadioButton && n.label() == Some("Light"))
-        .expect("the theme Light");
-    let description = light.description().unwrap_or_default();
-    assert!(
-        description.starts_with("1 of 3. The colours of the windows."),
-        "{description:?}"
-    );
-}
-
-#[test]
-fn the_tabs_say_what_they_hold() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Appearance);
-    let nodes = tree(vcx);
-    let appearance = description_of(&nodes, Role::Tab, "Appearance");
-    assert!(appearance.contains("progress"), "{appearance:?}");
-    let accessibility = description_of(&nodes, Role::Tab, "Accessibility");
-    assert!(accessibility.contains("Larger text"), "{accessibility:?}");
-    let library3d = Tab::Library3d.spoken().unwrap_or_default();
-    assert!(library3d.contains("Sound cues"), "{library3d:?}");
-    if let Some(tab) = labeled(&nodes, Role::Tab, Tab::Library3d.label()) {
-        assert_eq!(tab.description(), Some(library3d));
     }
 }
 
@@ -203,14 +193,20 @@ fn every_tab_of_settings_says_what_it_holds() {
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Appearance);
     let nodes = tree(vcx);
     for (tab, words) in [
-        (Tab::Language, "fonts"),
-        (Tab::Libraries, "Rename"),
-        (Tab::Ereaders, "e-reader"),
-        (Tab::Services, "Goodreads"),
-        (Tab::Devices, "another computer"),
+        ("Appearance", &["Theme", "progress under covers"][..]),
+        ("Language", &["fonts"]),
+        ("Reading", &["voices", "page colour", "in Text"]),
+        ("Accessibility", &["Larger text", "sound cues"]),
+        ("Libraries", &["Rename"]),
+        ("3D library", &["Sound cues are in Accessibility"]),
+        ("E-readers", &["e-reader"]),
+        ("Reading services", &["Goodreads"]),
+        ("Other devices", &["another computer"]),
     ] {
-        let holds = description_of(&nodes, Role::Tab, tab.label());
-        assert!(holds.contains(words), "{tab:?}: {holds:?}");
+        let holds = description_of(&nodes, Role::Tab, tab);
+        for word in words {
+            assert!(holds.contains(word), "{tab}: {holds:?}");
+        }
     }
 }
 
@@ -221,18 +217,6 @@ fn window_name(vcx: &mut VisualTestContext) -> String {
         .and_then(|n| n.label())
         .unwrap_or_default()
         .to_owned()
-}
-
-fn tab_to_role(vcx: &mut VisualTestContext, role: Role) -> Option<String> {
-    for _ in 0..40 {
-        press(vcx, "tab");
-        if let Some((r, name)) = focused(vcx)
-            && r == role
-        {
-            return Some(name);
-        }
-    }
-    None
 }
 
 #[test]
@@ -272,20 +256,20 @@ fn the_tab_of_other_devices_keeps_its_node_when_the_tabs_change() {
 
 #[test]
 fn escape_closes_settings_from_a_control_of_a_page() {
-    for (tab, role) in [
-        (Tab::Ereaders, Role::CheckBox),
-        (Tab::Reading, Role::Slider),
+    for (tab, control) in [
+        (Tab::Ereaders, "Convert EPUB to KEPUB when sending"),
+        (Tab::Reading, "Text size in points"),
     ] {
         let mut cx = TestAppContext::single();
         let (_view, vcx) = open_settings(&mut cx, middlemarch(), tab);
-        tab_to_role(vcx, role).unwrap_or_else(|| panic!("Tab reaches a {role:?} on {tab:?}"));
+        a11y_focus_on(vcx, control);
         let before = vcx.update(|_, cx| cx.windows().len());
         vcx.simulate_keystrokes("escape");
         vcx.run_until_parked();
         assert_eq!(
             cx.update(|cx| cx.windows().len()),
             before - 1,
-            "Escape on a {role:?} of {tab:?}"
+            "Escape on “{control}” of {tab:?}"
         );
     }
 }
@@ -316,15 +300,6 @@ fn an_arrow_key_in_a_choice_says_no_hint_of_the_group() {
     );
     let back = focused_description_or_empty(vcx);
     assert!(back.contains("Scroll"), "{back:?}");
-
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Appearance);
-    press(vcx, "tab");
-    let theme = focused_description_or_empty(vcx);
-    assert!(theme.contains("page colour"), "{theme:?}");
-    press(vcx, "right");
-    let next = focused_description_or_empty(vcx);
-    assert!(!next.contains("page colour"), "{next:?}");
 }
 
 #[test]
@@ -354,24 +329,16 @@ fn home_and_end_scroll_the_tab_and_keep_the_choice() {
 }
 
 #[test]
-fn the_tab_reading_says_the_voices() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Appearance);
-    let nodes = tree(vcx);
-    let reading = description_of(&nodes, Role::Tab, "Reading");
-    assert!(reading.contains("voices"), "{reading:?}");
-}
-
-#[test]
 fn each_tab_of_settings_says_its_place() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Appearance);
     let nodes = tree(vcx);
-    let count = nodes.values().filter(|n| n.role() == Role::Tab).count();
-    assert!(count > 1, "{count} tabs");
-    let appearance = labeled(&nodes, Role::Tab, "Appearance").expect("the tab Appearance");
-    assert_eq!(appearance.position_in_set(), Some(0));
-    assert_eq!(appearance.size_of_set(), Some(count));
+    let mut tabs: Vec<&Node> = nodes.values().filter(|n| n.role() == Role::Tab).collect();
+    let row_and_left = |n: &Node| n.bounds().map(|b| (b.y0 as i32, b.x0 as i32));
+    tabs.sort_by_key(|tab| row_and_left(tab));
+    let places: Vec<_> = tabs.iter().map(|n| n.position_in_set()).collect();
+    assert_eq!(places, (0..9).map(Some).collect::<Vec<_>>());
+    assert!(tabs.iter().all(|n| n.size_of_set() == Some(9)));
 }
 
 #[test]

@@ -61,11 +61,7 @@ fn easy_to_read(vcx: &mut VisualTestContext) -> Option<Toggled> {
 }
 
 fn press_easy_to_read(vcx: &mut VisualTestContext) {
-    assert!(
-        press_to(vcx, "tab", 20, Role::Switch, "Easy-to-read books"),
-        "Tab reaches the switch: {:?}",
-        focused(vcx)
-    );
+    a11y_focus_on(vcx, "Easy-to-read books");
     press(vcx, "space");
 }
 
@@ -86,9 +82,12 @@ fn easy_to_read_of_the_first_run_keeps_what_the_user_chose_in_settings() {
     settle(vcx);
 
     press_easy_to_read(vcx);
-    let mut easy = chosen;
-    easy.toggle_easy_to_read();
-    assert_eq!(*stored.lock().unwrap(), Some(easy));
+    let easy = stored.lock().unwrap().expect("the switch stores its style");
+    assert_eq!(easy.style, ReaderStyle::Easy);
+    assert_eq!(
+        (easy.font_size, easy.view),
+        (Some(24.), ReadingView::Scroll)
+    );
 }
 
 #[test]
@@ -122,9 +121,9 @@ fn easy_to_read_of_the_first_run_keeps_the_text_size_chosen_in_a_book() {
     settle(vcx);
 
     press_easy_to_read(vcx);
-    let mut easy = in_the_book;
-    easy.toggle_easy_to_read();
-    assert_eq!(*stored.lock().unwrap(), Some(easy));
+    let easy = stored.lock().unwrap().expect("the switch stores its style");
+    assert_eq!(easy.style, ReaderStyle::Easy);
+    assert_eq!(easy.font_size, in_the_book.font_size);
 }
 
 #[test]

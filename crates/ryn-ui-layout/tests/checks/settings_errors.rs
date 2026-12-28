@@ -9,7 +9,7 @@ use gpui::accesskit::Role;
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
-use ryn_view::settings::state::{Editing, Tab};
+use ryn_view::settings::state::Tab;
 
 const ERROR: &str = "The disk is full.";
 
@@ -113,14 +113,12 @@ fn a_saved_appearance_choice_removes_the_error_of_the_choice_before_it() {
 #[test]
 fn a_rename_that_works_removes_the_error_of_the_rename_before_it() {
     let mut cx = TestAppContext::single();
-    let (disk, view, vcx) = open_full(&mut cx, Tab::Libraries);
+    let (disk, _view, vcx) = open_full(&mut cx, Tab::Libraries);
     let rename = |vcx: &mut VisualTestContext| {
-        view.update_in(vcx, |v, window, cx| {
-            let home = Editing::Library(LibraryId("home".into()));
-            v.edit_name(home, "Home", window, cx);
-            v.save_name("Novels".into(), cx);
-        });
-        settle(vcx);
+        press_button(vcx, "Rename ");
+        press(vcx, "secondary-a");
+        vcx.simulate_input("Novels");
+        press(vcx, "enter");
     };
     rename(vcx);
     assert!(shows_the_error(vcx));

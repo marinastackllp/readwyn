@@ -11,13 +11,6 @@ const SIZES: [(LargerText, f32, f32); 3] = [
     (LargerText::Percent200, 1280., 800.),
 ];
 
-fn in_tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-}
-
 fn outside(vcx: &mut gpui::VisualTestContext) -> Vec<String> {
     let nodes = tree(vcx);
     let window = nodes.values().find(|n| n.role() == Role::Window);
@@ -64,7 +57,7 @@ fn long_queue(state: BookQueueState) -> BookQueue {
 #[test]
 fn no_part_of_the_page_leaves_the_window_with_long_words() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut faults = Vec::new();
     for (larger, width, height) in SIZES {
         let mut cx = TestAppContext::single();
@@ -117,7 +110,7 @@ fn no_part_of_the_page_leaves_the_window_with_long_words() {
 #[test]
 fn the_last_books_end_over_the_bar_of_the_selection() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     for (larger, width, height) in SIZES {
         let mut cx = TestAppContext::single();
         let (_view, vcx) = open_source(&mut cx, long_source(), larger, width, height);
@@ -145,9 +138,9 @@ fn the_last_books_end_over_the_bar_of_the_selection() {
 #[test]
 fn the_words_of_a_selection_stay_in_their_bar() {
     ryn_test_rules::own_process!();
-    in_tamil();
-    for (larger, width, height) in SIZES {
-        for name in ["Home library", LONG] {
+    in_language("ta");
+    for (name, sizes) in [("Home library", &SIZES[..1]), (LONG, &SIZES[..])] {
+        for &(larger, width, height) in sizes {
             let mut cx = TestAppContext::single();
             let mut fake = two_books();
             fake.libraries[0].name = name.to_owned();
@@ -170,7 +163,7 @@ fn the_words_of_a_selection_stay_in_their_bar() {
 #[test]
 fn the_buttons_of_the_sidebar_stay_inside_their_card() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut fake = with_source(two_books(), source_entries());
     fake.libraries[0].name = "Home library".to_owned();
@@ -200,7 +193,7 @@ fn the_buttons_of_the_sidebar_stay_inside_their_card() {
 #[test]
 fn a_tile_shows_all_the_words_of_a_failed_book() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let fake = with_source(two_books(), source_entries());
     fake.source.set_queue(failed_queue());
@@ -212,4 +205,6 @@ fn a_tile_shows_all_the_words_of_a_failed_book() {
         32.,
         "the words need two lines: {words:?}"
     );
+    let whole = width_of(ryn_text::text!("book-sources-not-downloaded"), 12.);
+    assert!(whole <= 2. * f(words.size.width), "{whole} px in {words:?}");
 }

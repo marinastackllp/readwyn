@@ -1,10 +1,12 @@
 use crate::common;
 
 use common::*;
-use gpui::TestAppContext;
+use gpui::accesskit::Role;
+use gpui::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
 use ryn_api::health::*;
 use ryn_api::*;
-use ryn_view::health::{EditFrom, HealthTab};
+use ryn_ui::LibraryWindow;
+use ryn_view::health::{EditFrom, FixSheet, HealthSheet, HealthTab};
 use ryn_view::state::Screen;
 
 pub fn panel() -> Fake {
@@ -50,6 +52,16 @@ pub fn panel() -> Fake {
     fake
 }
 
+fn open_health(
+    cx: &mut TestAppContext,
+    fake: Fake,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open_with(cx, fake);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    settle(vcx);
+    (view, vcx)
+}
+
 #[test]
 fn the_panel_shows_each_duplicate_group_with_its_books_side_by_side() {
     let mut cx = TestAppContext::single();
@@ -72,7 +84,7 @@ fn a_check_lists_its_findings_and_ignore_for_this_book_reaches_the_backend() {
     let mut cx = TestAppContext::single();
     let fake = panel();
     let ignored = fake.ignored.clone();
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let (view, vcx) = open_with(&mut cx, fake);
     update(&view, vcx, |v, _, cx| {
         v.go(Screen::Health, cx);
         v.set_health_tab(HealthTab::Checks, cx);
@@ -88,9 +100,7 @@ fn a_check_lists_its_findings_and_ignore_for_this_book_reaches_the_backend() {
         "{finding:?}"
     );
     assert!(vcx.debug_bounds("health-check case").is_some());
-    update(&view, vcx, |v, _, cx| {
-        v.ignore_finding(BookId(3), Check::Case, cx)
-    });
+    press_button(vcx, "Ignore for this book");
     assert_eq!(*ignored.lock().unwrap(), vec![(BookId(3), Check::Case)]);
 }
 
@@ -159,7 +169,7 @@ fn the_review_of_add_books_stays_at_a_switch_and_names_its_library() {
     let main = focused(vcx);
     update(&view, vcx, |v, _, cx| v.open_add_review(&report, cx));
     settle(vcx);
-    let names = |vcx: &mut gpui::VisualTestContext| {
+    let names = |vcx: &mut VisualTestContext| {
         shows_words(
             vcx,
             "This file is for Home library. Choose what to do with this file.",
@@ -206,20 +216,20 @@ fn fetch_a_cover_without_a_taller_cover_says_so_and_loads_the_findings_again() {
     let mut cx = TestAppContext::single();
     let fake = small_cover();
     let asked = fake.taller_cover_asked.clone();
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| {
-        v.go(Screen::Health, cx);
-        v.set_health_tab(HealthTab::Checks, cx);
-        v.select_check(Check::SmallCover, cx);
-    });
-    update(&view, vcx, |v, window, cx| {
-        v.edit_from_health(BookId(1), EditFrom::FetchCover, window, cx)
-    });
+    let loads = fake.health_loads.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    checks_of(&view, vcx, Check::SmallCover);
+    let before = *loads.lock().unwrap();
+    press_button(vcx, "Fetch a cover");
     assert_eq!(*asked.lock().unwrap(), vec![BookId(1)]);
+    assert!(*loads.lock().unwrap() > before, "the findings load again");
     view.read_with(vcx, |v, _| {
         assert_eq!(
             v.state.notices.message.as_deref(),
-            Some(ryn_view::health::no_taller_cover())
+            Some(
+                "No taller cover on Open Library or Google Books. This book leaves Small cover \
+                 until its cover changes."
+            )
         );
         assert!(!v.edit_open());
         assert_eq!(v.state.screen, Screen::Health);
@@ -290,11 +300,7 @@ pub fn missing_details() -> Fake {
     fake
 }
 
-pub fn checks_of(
-    view: &gpui::Entity<ryn_ui::LibraryWindow>,
-    vcx: &mut gpui::VisualTestContext,
-    check: Check,
-) {
+pub fn checks_of(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, check: Check) {
     update(view, vcx, |v, _, cx| {
         v.go(Screen::Health, cx);
         v.set_health_tab(HealthTab::Checks, cx);
@@ -305,19 +311,16 @@ pub fn checks_of(
 #[test]
 fn a_fix_from_the_panel_opens_edit_details_over_the_panel() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(
-        &mut cx,
-        missing_details(),
-        Appearance::default(),
-        1280.,
-        800.,
-    );
+    let (view, vcx) = open_with(&mut cx, missing_details());
     checks_of(&view, vcx, Check::MissingDetails);
 
-    update(&view, vcx, |v, window, cx| {
-        v.edit_from_health(BookId(1), EditFrom::Plain, window, cx)
-    });
-    settle(vcx);
+    let nodes = tree(vcx);
+    let (edit_of_the_first, _) = nodes
+        .iter()
+        .filter(|(_, n)| n.role() == Role::Button && name(&nodes, n) == "Edit details")
+        .min_by(|(_, a), (_, b)| a.bounds().unwrap().y0.total_cmp(&b.bounds().unwrap().y0))
+        .expect("the button of the first finding");
+    a11y_press(vcx, *edit_of_the_first);
 
     view.read_with(vcx, |v, _| {
         assert!(v.edit_open());
@@ -338,7 +341,7 @@ fn saving_or_cancelling_edit_details_returns_to_the_same_check_with_its_findings
     let edits = fake.edits.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     checks_of(&view, vcx, Check::MissingDetails);
-    let edit = |vcx: &mut gpui::VisualTestContext| {
+    let edit = |vcx: &mut VisualTestContext| {
         update(&view, vcx, |v, window, cx| {
             v.edit_from_health(BookId(1), EditFrom::Plain, window, cx)
         });
@@ -378,30 +381,35 @@ fn saving_or_cancelling_edit_details_returns_to_the_same_check_with_its_findings
 #[test]
 fn the_heads_of_missing_details_and_small_cover_have_their_bulk_fetch() {
     let mut cx = TestAppContext::single();
-    let fake = missing_details();
+    let mut fake = missing_details();
+    fake.findings.extend(panel().findings);
+    fake.findings.extend(small_cover().findings);
+    for count in &mut fake.health.as_mut().unwrap().checks {
+        count.count = 1;
+    }
     let fetches = fake.health_fetches.clone();
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let (view, vcx) = open_with(&mut cx, fake);
+    for (check, button) in [
+        (Check::MissingDetails, Some("Fetch missing details…")),
+        (Check::Case, None),
+        (Check::SmallCover, Some("Find better covers…")),
+    ] {
+        checks_of(&view, vcx, check);
+        let shown = buttons(vcx);
+        for name in ["Fetch missing details…", "Find better covers…"] {
+            assert_eq!(
+                shown.iter().any(|b| b == name),
+                button == Some(name),
+                "{name} at the head of {check:?}: {shown:?}"
+            );
+        }
+    }
     checks_of(&view, vcx, Check::MissingDetails);
     let button = bounds(vcx, "health-fetch-details");
     let findings = bounds(vcx, "health-findings-column");
     assert!(f(button.right()) <= f(findings.right()) + 0.5, "{button:?}");
-
-    update(&view, vcx, |v, window, cx| {
-        v.start_health_fetch(Check::MissingDetails, window, cx)
-    });
-    settle(vcx);
+    press_button(vcx, "Fetch missing details");
     assert_eq!(*fetches.lock().unwrap(), vec![Check::MissingDetails]);
-
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, panel(), Appearance::default(), 1280., 800.);
-    checks_of(&view, vcx, Check::Case);
-    assert!(vcx.debug_bounds("health-fetch-details").is_none());
-    assert!(vcx.debug_bounds("health-fetch-covers").is_none());
-
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, small_cover(), Appearance::default(), 1280., 800.);
-    checks_of(&view, vcx, Check::SmallCover);
-    assert!(vcx.debug_bounds("health-fetch-covers").is_some());
 }
 
 pub fn found_details() -> ryn_view::health::fetch::FetchDetails {
@@ -446,13 +454,7 @@ pub fn found_details() -> ryn_view::health::fetch::FetchDetails {
 #[test]
 fn the_found_details_show_in_the_panel_and_their_review_ticks_each_field() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(
-        &mut cx,
-        missing_details(),
-        Appearance::default(),
-        1280.,
-        800.,
-    );
+    let (view, vcx) = open_with(&mut cx, missing_details());
     checks_of(&view, vcx, Check::MissingDetails);
     update(&view, vcx, |v, window, cx| {
         v.set_fetch_details(found_details(), window, cx)
@@ -464,19 +466,17 @@ fn the_found_details_show_in_the_panel_and_their_review_ticks_each_field() {
         "the notice is over the head"
     );
 
-    let mut run = found_details();
-    run.reviewing = true;
-    update(&view, vcx, |v, window, cx| {
-        v.set_fetch_details(run, window, cx)
-    });
-    let sheet = bounds(vcx, "details-sheet");
-    assert_eq!(f(sheet.size.width), 680.);
-    assert!(vcx.debug_bounds("details-field 1 description").is_some());
-    assert!(vcx.debug_bounds("details-field 1 ISBN").is_some());
-    view.read_with(vcx, |v, _| {
-        assert_eq!(v.state.details_here().unwrap().ticked().len(), 2);
-        assert_eq!(v.state.screen, Screen::Health);
-    });
+    press_button(vcx, "Review details");
+    assert_eq!(f(bounds(vcx, "details-sheet").size.width), 680.);
+    let ticked = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| v.state.details_here().unwrap().ticked().len())
+    };
+    assert_eq!(ticked(vcx), 2);
+    click_on(vcx, "details-field 1 ISBN");
+    assert_eq!(ticked(vcx), 1, "a click takes the tick of its field");
+    click_on(vcx, "details-field 1 description");
+    assert_eq!(ticked(vcx), 0);
+    view.read_with(vcx, |v, _| assert_eq!(v.state.screen, Screen::Health));
 }
 
 #[test]
@@ -511,18 +511,28 @@ fn the_note_of_the_files_read_stands_at_the_head_of_the_list_of_checks() {
     );
 }
 
-#[test]
-fn with_larger_text_at_150_the_list_of_checks_stacks_over_the_findings() {
-    let mut cx = TestAppContext::single();
+fn checks_with(
+    cx: &mut TestAppContext,
+    larger_text: LargerText,
+) -> (Bounds<Pixels>, Bounds<Pixels>, &mut VisualTestContext) {
     let mut appearance = Appearance::default();
-    appearance.accessibility.larger_text = LargerText::Percent150;
-    let (view, vcx) = open(&mut cx, panel(), appearance, 1280., 800.);
-    update(&view, vcx, |v, _, cx| {
-        v.go(Screen::Health, cx);
-        v.set_health_tab(HealthTab::Checks, cx);
-    });
+    appearance.accessibility.larger_text = larger_text;
+    let (view, vcx) = open(cx, panel(), appearance, 1280., 800.);
+    checks_of(&view, vcx, Check::Case);
     let list = bounds(vcx, "health-check-list");
     let finding = bounds(vcx, "health-finding 3");
+    (list, finding, vcx)
+}
+
+#[test]
+fn the_list_of_checks_stands_beside_the_findings_until_larger_text_is_150_percent() {
+    let mut cx = TestAppContext::single();
+    let (list, finding, _) = checks_with(&mut cx, LargerText::Percent125);
+    assert_eq!(f(list.size.width), 268.);
+    assert!(f(finding.left()) >= f(list.right()), "{finding:?}");
+
+    let mut cx = TestAppContext::single();
+    let (list, finding, vcx) = checks_with(&mut cx, LargerText::Percent150);
     assert!(f(list.size.width) > 268. + 300., "{list:?}");
     assert!(f(finding.top()) >= f(list.bottom()), "{finding:?} {list:?}");
     assert!(f(finding.size.width) >= 420. - 64., "{finding:?}");
@@ -535,27 +545,9 @@ fn with_larger_text_at_150_the_list_of_checks_stacks_over_the_findings() {
 }
 
 #[test]
-fn with_larger_text_at_125_the_list_of_checks_stays_beside_the_findings() {
-    let mut cx = TestAppContext::single();
-    let mut appearance = Appearance::default();
-    appearance.accessibility.larger_text = LargerText::Percent125;
-    let (view, vcx) = open(&mut cx, panel(), appearance, 1280., 800.);
-    update(&view, vcx, |v, _, cx| {
-        v.go(Screen::Health, cx);
-        v.set_health_tab(HealthTab::Checks, cx);
-    });
-    let list = bounds(vcx, "health-check-list");
-    assert_eq!(f(list.size.width), 268.);
-    let finding = bounds(vcx, "health-finding 3");
-    assert!(f(finding.left()) >= f(list.right()), "{finding:?}");
-}
-
-#[test]
 fn the_facts_of_a_duplicate_keep_the_margin_of_the_board_under_them() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, panel(), Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
-    settle(vcx);
+    let (_view, vcx) = open_health(&mut cx, panel());
     let group = bounds(vcx, "health-group 0");
     let facts = bounds(vcx, "health-facts 0 0");
     assert_eq!(
@@ -565,32 +557,44 @@ fn the_facts_of_a_duplicate_keep_the_margin_of_the_board_under_them() {
     );
 }
 
-#[test]
-fn the_merge_sheet_keeps_the_spacing_of_the_board() {
-    let mut cx = TestAppContext::single();
-    let mut fake = panel();
-    let file = |id: u64| MergeFile {
+fn merge_plan(files: &[(Format, u64)]) -> MergePlan {
+    let file = |id| MergeFile {
         book: BookId(id),
         size: 1_800_000,
         added: None,
     };
-    fake.merge_plan = Some(MergePlan {
+    MergePlan {
         keep: BookId(1),
-        formats: vec![MergeFormat {
-            format: Format::Epub,
-            files: vec![file(1), file(2)],
-        }],
+        formats: files
+            .iter()
+            .map(|(format, copies)| MergeFormat {
+                format: *format,
+                files: (1..=*copies).map(file).collect(),
+            })
+            .collect(),
         shelves: vec!["Victorian".into()],
         reads: 1,
         highlights: 3,
         identifiers: vec!["goodreads".into()],
         reading: Vec::new(),
-    });
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
-    settle(vcx);
-    update(&view, vcx, |v, _, cx| v.open_duplicate_merge(0, cx));
-    settle(vcx);
+    }
+}
+
+fn open_merge<'a>(
+    cx: &'a mut TestAppContext,
+    files: &[(Format, u64)],
+) -> (Entity<LibraryWindow>, &'a mut VisualTestContext) {
+    let mut fake = panel();
+    fake.merge_plan = Some(merge_plan(files));
+    let (view, vcx) = open_health(cx, fake);
+    press_button(vcx, "Combine copies");
+    (view, vcx)
+}
+
+#[test]
+fn the_merge_sheet_keeps_the_spacing_of_the_board() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_merge(&mut cx, &[(Format::Epub, 2)]);
     let line = bounds(vcx, "merge-format EPUB");
     assert_eq!(f(line.size.height), 8. + 17. + 2., "{line:?}");
     let first = bounds(vcx, "merge-gets 0");
@@ -600,86 +604,6 @@ fn the_merge_sheet_keeps_the_spacing_of_the_board() {
         22.,
         "{first:?} {second:?}"
     );
-}
-
-#[test]
-fn a_click_chooses_each_file_of_the_merge_sheet_with_many_copies() {
-    let mut cx = TestAppContext::single();
-    let mut fake = panel();
-    let files = |copies: u64| {
-        (1..=copies)
-            .map(|id| MergeFile {
-                book: BookId(id),
-                size: 1_800_000,
-                added: None,
-            })
-            .collect()
-    };
-    fake.merge_plan = Some(MergePlan {
-        keep: BookId(1),
-        formats: vec![
-            MergeFormat {
-                format: Format::Epub,
-                files: files(18),
-            },
-            MergeFormat {
-                format: Format::Mobi,
-                files: files(2),
-            },
-        ],
-        shelves: Vec::new(),
-        reads: 0,
-        highlights: 0,
-        identifiers: Vec::new(),
-        reading: Vec::new(),
-    });
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 2400.);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
-    settle(vcx);
-    update(&view, vcx, |v, _, cx| v.open_duplicate_merge(0, cx));
-    settle(vcx);
-    for (row, format, book) in [
-        ("merge-file EPUB 17", Format::Epub, 17),
-        ("merge-file EPUB 18", Format::Epub, 18),
-        ("merge-file MOBI 2", Format::Mobi, 2),
-        ("merge-file MOBI 1", Format::Mobi, 1),
-    ] {
-        click_on(vcx, row);
-        view.read_with(vcx, |v, _| {
-            let Some(ryn_view::health::HealthSheet::Merge(sheet)) = &v.state.health.sheet else {
-                panic!("the sheet is open");
-            };
-            assert_eq!(sheet.chosen(format), Some(BookId(book)), "{row}");
-        });
-    }
-}
-
-#[test]
-fn the_note_of_the_merge_sheet_wraps_and_combine_keeps_24_px_at_the_right() {
-    let mut cx = TestAppContext::single();
-    let mut fake = panel();
-    let file = |id: u64| MergeFile {
-        book: BookId(id),
-        size: 1_800_000,
-        added: None,
-    };
-    fake.merge_plan = Some(MergePlan {
-        keep: BookId(1),
-        formats: vec![MergeFormat {
-            format: Format::Epub,
-            files: vec![file(1), file(2)],
-        }],
-        shelves: vec!["Victorian".into()],
-        reads: 1,
-        highlights: 3,
-        identifiers: vec!["goodreads".into()],
-        reading: Vec::new(),
-    });
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
-    settle(vcx);
-    update(&view, vcx, |v, _, cx| v.open_duplicate_merge(0, cx));
-    settle(vcx);
     let sheet = bounds(vcx, "health-sheet-sheet");
     let note = bounds(vcx, "merge-note");
     let cancel = bounds(vcx, "merge-cancel");
@@ -698,14 +622,50 @@ fn the_note_of_the_merge_sheet_wraps_and_combine_keeps_24_px_at_the_right() {
 }
 
 #[test]
+fn a_click_chooses_each_file_of_the_merge_sheet_with_many_copies() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_merge(&mut cx, &[(Format::Epub, 18), (Format::Mobi, 2)]);
+    vcx.simulate_resize(size(px(1280.), px(2400.)));
+    settle(vcx);
+    for (row, epub, mobi) in [
+        ("merge-file EPUB 18", 18, 1),
+        ("merge-file MOBI 2", 18, 2),
+        ("merge-file EPUB 17", 17, 2),
+        ("merge-file MOBI 1", 17, 1),
+    ] {
+        click_on(vcx, row);
+        view.read_with(vcx, |v, _| {
+            let Some(HealthSheet::Merge(sheet)) = &v.state.health.sheet else {
+                panic!("the sheet is open");
+            };
+            assert_eq!(sheet.chosen(Format::Epub), Some(BookId(epub)), "{row}");
+            assert_eq!(sheet.chosen(Format::Mobi), Some(BookId(mobi)), "{row}");
+        });
+    }
+}
+
+fn show_fix(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    request: FixRequest,
+    preview: FixPreview,
+) {
+    update(view, vcx, |v, _, cx| {
+        v.state.health.sheet = Some(HealthSheet::Fix(FixSheet {
+            request,
+            preview: Some(preview),
+            unticked: Default::default(),
+        }));
+        cx.notify();
+    });
+    settle(vcx);
+}
+
+#[test]
 fn the_rows_of_a_fix_keep_the_columns_of_the_board() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, panel(), Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
-    settle(vcx);
+    let (view, vcx) = open_health(&mut cx, panel());
     let request = FixRequest::Case { book: None };
-    update(&view, vcx, |v, _, cx| v.open_fix(request.clone(), cx));
-    settle(vcx);
     let change = |title: &str, before: &str, after: &str| FixChange {
         book: BookId(3),
         title: title.into(),
@@ -727,17 +687,7 @@ fn the_rows_of_a_fix_keep_the_columns_of_the_board() {
         spellings: Vec::new(),
         keep: None,
     };
-    update(&view, vcx, move |v, _, cx| {
-        v.state.health.sheet = Some(ryn_view::health::HealthSheet::Fix(
-            ryn_view::health::FixSheet {
-                request,
-                preview: Some(preview),
-                unticked: Default::default(),
-            },
-        ));
-        cx.notify();
-    });
-    settle(vcx);
+    show_fix(&view, vcx, request, preview);
     let first = bounds(vcx, "fix-change 0");
     let second = bounds(vcx, "fix-change 1");
     assert_eq!(
@@ -752,39 +702,9 @@ fn the_rows_of_a_fix_keep_the_columns_of_the_board() {
 }
 
 #[test]
-fn the_chip_of_a_found_isbn_is_as_wide_as_its_text() {
+fn the_review_of_found_details_keeps_the_sizes_of_the_board() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(
-        &mut cx,
-        missing_details(),
-        Appearance::default(),
-        1280.,
-        800.,
-    );
-    checks_of(&view, vcx, Check::MissingDetails);
-    let mut run = found_details();
-    run.reviewing = true;
-    update(&view, vcx, |v, window, cx| {
-        v.set_fetch_details(run, window, cx)
-    });
-    let field = bounds(vcx, "details-field 1 ISBN");
-    let chip = bounds(vcx, "details-value 1 ISBN");
-    assert!(
-        f(chip.size.width) < 200.,
-        "{chip:?} in {field:?}: a 13-digit ISBN is about 100 px wide"
-    );
-}
-
-#[test]
-fn the_size_of_a_found_cover_is_at_the_top_of_its_thumbnail() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open(
-        &mut cx,
-        missing_details(),
-        Appearance::default(),
-        1280.,
-        800.,
-    );
+    let (view, vcx) = open_with(&mut cx, missing_details());
     checks_of(&view, vcx, Check::MissingDetails);
     let mut run = found_details();
     if let Some(found) = run.found.as_mut() {
@@ -815,17 +735,25 @@ fn the_size_of_a_found_cover_is_at_the_top_of_its_thumbnail() {
         f(value.size.height) > f(chip.size.height),
         "the thumbnail is taller than the chip: {chip:?} in {value:?}"
     );
+    let (first, second) = (
+        bounds(vcx, "details-field 1 description"),
+        bounds(vcx, "details-field 1 ISBN"),
+    );
+    assert_eq!(
+        f(second.top()) - f(first.bottom()),
+        6.,
+        "{first:?} {second:?}"
+    );
+    let isbn = bounds(vcx, "details-value 1 ISBN");
+    assert!(
+        f(isbn.size.width) < 200.,
+        "{isbn:?} in {second:?}: a 13-digit ISBN is about 100 px wide"
+    );
 }
 
 #[test]
 fn a_tall_merge_sheet_reaches_the_bottom_of_the_window() {
     let mut cx = TestAppContext::single();
-    let mut fake = panel();
-    let file = |id: u64| MergeFile {
-        book: BookId(id),
-        size: 1_800_000,
-        added: None,
-    };
     let formats = [
         Format::Epub,
         Format::Mobi,
@@ -835,26 +763,7 @@ fn a_tall_merge_sheet_reaches_the_bottom_of_the_window() {
         Format::Cb7,
         Format::Cbt,
     ];
-    fake.merge_plan = Some(MergePlan {
-        keep: BookId(1),
-        formats: formats
-            .into_iter()
-            .map(|format| MergeFormat {
-                format,
-                files: vec![file(1), file(2)],
-            })
-            .collect(),
-        shelves: vec!["Victorian".into()],
-        reads: 1,
-        highlights: 3,
-        identifiers: vec!["goodreads".into()],
-        reading: Vec::new(),
-    });
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
-    settle(vcx);
-    update(&view, vcx, |v, _, cx| v.open_duplicate_merge(0, cx));
-    settle(vcx);
+    let (_view, vcx) = open_merge(&mut cx, &formats.map(|format| (format, 2)));
     let sheet = bounds(vcx, "health-sheet-sheet");
     assert_eq!(f(sheet.top()), 52., "{sheet:?}");
     assert_eq!(f(sheet.bottom()), 800., "{sheet:?}");
@@ -863,15 +772,11 @@ fn a_tall_merge_sheet_reaches_the_bottom_of_the_window() {
 #[test]
 fn use_one_name_keeps_the_padding_of_the_board() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, panel(), Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
-    settle(vcx);
+    let (view, vcx) = open_health(&mut cx, panel());
     let request = FixRequest::OneName {
         book: BookId(1),
         keep: None,
     };
-    update(&view, vcx, |v, _, cx| v.open_fix(request.clone(), cx));
-    settle(vcx);
     let change = |title: &str| FixChange {
         book: BookId(1),
         title: title.into(),
@@ -893,17 +798,7 @@ fn use_one_name_keeps_the_padding_of_the_board() {
         ],
         keep: Some("J. R. R. Tolkien".into()),
     };
-    update(&view, vcx, move |v, _, cx| {
-        v.state.health.sheet = Some(ryn_view::health::HealthSheet::Fix(
-            ryn_view::health::FixSheet {
-                request,
-                preview: Some(preview),
-                unticked: Default::default(),
-            },
-        ));
-        cx.notify();
-    });
-    settle(vcx);
+    show_fix(&view, vcx, request, preview);
     let body = bounds(vcx, "fix-body");
     let pick = bounds(vcx, "fix-spellings");
     let first = bounds(vcx, "fix-change 0");
@@ -918,31 +813,6 @@ fn use_one_name_keeps_the_padding_of_the_board() {
 }
 
 #[test]
-fn the_found_fields_of_a_book_are_6_px_apart() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open(
-        &mut cx,
-        missing_details(),
-        Appearance::default(),
-        1280.,
-        800.,
-    );
-    checks_of(&view, vcx, Check::MissingDetails);
-    let mut run = found_details();
-    run.reviewing = true;
-    update(&view, vcx, |v, window, cx| {
-        v.set_fetch_details(run, window, cx)
-    });
-    let first = bounds(vcx, "details-field 1 description");
-    let second = bounds(vcx, "details-field 1 ISBN");
-    assert_eq!(
-        f(second.top()) - f(first.bottom()),
-        6.,
-        "{first:?} {second:?}"
-    );
-}
-
-#[test]
 fn show_ignored_lists_the_ignored_findings_and_show_again_reaches_the_backend() {
     let mut cx = TestAppContext::single();
     let mut fake = missing_details();
@@ -952,21 +822,17 @@ fn show_ignored_lists_the_ignored_findings_and_show_again_reaches_the_backend() 
         detail: "No genre".into(),
     }];
     let shown_again = fake.shown_again.clone();
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let (view, vcx) = open_with(&mut cx, fake);
     checks_of(&view, vcx, Check::MissingDetails);
     let toggle = bounds(vcx, "health-show-ignored");
     let last = bounds(vcx, "health-finding 2");
     assert!(f(toggle.top()) >= f(last.bottom()), "{toggle:?} {last:?}");
     assert!(vcx.debug_bounds("health-ignored-finding 3").is_none());
 
-    update(&view, vcx, |v, _, cx| v.toggle_ignored_findings(cx));
+    click_on(vcx, "health-show-ignored");
     let ignored = bounds(vcx, "health-ignored-finding 3");
     assert!(f(ignored.top()) >= f(toggle.bottom()), "{ignored:?}");
-    assert!(vcx.debug_bounds("health-show-again").is_some());
-    update(&view, vcx, |v, _, cx| {
-        v.show_finding_again(BookId(3), Check::MissingDetails, cx)
-    });
-    settle(vcx);
+    click_on(vcx, "health-show-again");
     assert_eq!(
         *shown_again.lock().unwrap(),
         vec![(BookId(3), Check::MissingDetails)]
@@ -978,19 +844,15 @@ fn not_duplicates_offers_undo_in_its_toast() {
     let mut cx = TestAppContext::single();
     let fake = panel();
     let undone = fake.undone_not_duplicates.clone();
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
-    update(&view, vcx, |v, _, cx| v.mark_not_duplicates(0, cx));
-    settle(vcx);
+    let (view, vcx) = open_health(&mut cx, fake);
+    press_button(vcx, "Not duplicates");
     view.read_with(vcx, |v, _| {
         assert_eq!(
             v.state.notices.message.as_deref(),
             Some("Marked as not duplicates.")
         );
     });
-    assert!(vcx.debug_bounds("undo-not-duplicates").is_some());
-    update(&view, vcx, |v, _, cx| v.undo_not_duplicates(cx));
-    settle(vcx);
+    click_on(vcx, "undo-not-duplicates");
     assert_eq!(*undone.lock().unwrap(), vec![vec![BookId(1), BookId(2)]]);
     view.read_with(vcx, |v, _| assert!(v.state.health.undo.is_none()));
 }
@@ -1033,11 +895,10 @@ fn a_double_click_on_combine_merges_once() {
     let mut cx = TestAppContext::single();
     let fake = panel();
     let (merges, fails) = (fake.health_merges.clone(), fake.saves_fail.clone());
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    let (view, vcx) = open_health(&mut cx, fake);
     update(&view, vcx, |v, _, cx| v.open_duplicate_merge(0, cx));
     *fails.lock().unwrap() = true;
-    let double_click = |vcx: &mut gpui::VisualTestContext| {
+    let double_click = |vcx: &mut VisualTestContext| {
         update(&view, vcx, |v, _, cx| {
             v.apply_merge(cx);
             v.apply_merge(cx);
@@ -1063,8 +924,7 @@ fn a_double_click_on_save_of_a_fix_saves_once() {
     let mut cx = TestAppContext::single();
     let fake = panel();
     let (fixes, fails) = (fake.health_fixes.clone(), fake.saves_fail.clone());
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    let (view, vcx) = open_health(&mut cx, fake);
     let preview = FixPreview {
         changes: vec![FixChange {
             book: BookId(3),
@@ -1077,17 +937,9 @@ fn a_double_click_on_save_of_a_fix_saves_once() {
         }],
         ..FixPreview::default()
     };
-    update(&view, vcx, |v, _, cx| {
-        v.open_fix(FixRequest::Case { book: None }, cx)
-    });
-    update(&view, vcx, |v, _, cx| {
-        if let Some(ryn_view::health::HealthSheet::Fix(sheet)) = &mut v.state.health.sheet {
-            sheet.preview = Some(preview);
-        }
-        cx.notify();
-    });
+    show_fix(&view, vcx, FixRequest::Case { book: None }, preview);
     *fails.lock().unwrap() = true;
-    let double_click = |vcx: &mut gpui::VisualTestContext| {
+    let double_click = |vcx: &mut VisualTestContext| {
         update(&view, vcx, |v, _, cx| {
             v.apply_fix(cx);
             v.apply_fix(cx);
@@ -1104,7 +956,7 @@ fn a_double_click_on_save_of_a_fix_saves_once() {
     });
 }
 
-fn assert_under(vcx: &mut gpui::VisualTestContext, above: &'static str, under: &'static str) {
+fn assert_under(vcx: &mut VisualTestContext, above: &'static str, under: &'static str) {
     let (above, under) = (bounds(vcx, above), bounds(vcx, under));
     assert!(above.bottom() < under.top(), "{above:?} {under:?}");
     assert!(
@@ -1136,20 +988,23 @@ fn each_copy_of_a_large_group_has_room_for_its_facts() {
         "merge-keep 5",
     ];
     let facts_least = 78. + 8. + 70.;
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_health(&mut cx, panel());
     for copies in [3, 4, 5, 6] {
-        let mut cx = TestAppContext::single();
-        let mut fake = panel();
-        let health = fake.health.as_mut().unwrap();
-        let book = health.duplicates[0].books[0].clone();
-        health.duplicates[0].books = (0..copies)
-            .map(|n| {
-                let mut book = book.clone();
-                book.row.id = BookId(n + 1);
-                book
-            })
-            .collect();
-        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-        update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+        update(&view, vcx, |v, _, cx| {
+            v.state.health.sheet = None;
+            let group = &mut v.state.health.health.as_mut().unwrap().duplicates[0];
+            let book = group.books[0].clone();
+            group.books = (0..copies)
+                .map(|n| {
+                    let mut book = book.clone();
+                    book.row.id = BookId(n + 1);
+                    book
+                })
+                .collect();
+            cx.notify();
+        });
+        settle(vcx);
         let group = bounds(vcx, "health-group 0");
         for name in &FACTS[..copies as usize] {
             let facts = bounds(vcx, name);

@@ -6,22 +6,10 @@ use gpui::{Modifiers, TestAppContext};
 use ryn_api::*;
 use ryn_view::state::BookTab;
 
-fn in_german() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "de".to_owned(),
-        wanted: "de".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "de",
-        "the texts of this process are German"
-    );
-}
-
 #[test]
 fn the_actions_of_an_audiobook_stay_in_the_cover_column() {
     ryn_test_rules::own_process!();
-    in_german();
+    in_language("de");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(
         &mut cx,
@@ -71,7 +59,7 @@ fn the_actions_of_an_audiobook_stay_in_the_cover_column() {
 #[test]
 fn the_send_button_over_a_cover_names_the_device() {
     ryn_test_rules::own_process!();
-    in_german();
+    in_language("de");
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),

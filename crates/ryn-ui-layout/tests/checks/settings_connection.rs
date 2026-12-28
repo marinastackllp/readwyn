@@ -60,10 +60,13 @@ fn guest_with(books: u32) -> Arc<Shown> {
 fn a_guest_sees_and_removes_the_books_that_are_still_kept_offline() {
     let mut cx = TestAppContext::single();
     let backend = guest_with(2);
-    let kept = backend.offline.lock().unwrap().line();
     let vcx = settings(&mut cx, backend.clone());
     assert_ne!(times_said(&tree(vcx), "Offline books"), 0);
-    assert_ne!(times_said(&tree(vcx), &kept), 0);
+    let kept = match ryn_api::system::MAC {
+        true => "2 books kept on this Mac · 3.6 MB",
+        false => "2 books kept on this computer · 3.6 MB",
+    };
+    assert_ne!(times_said(&tree(vcx), kept), 0);
     assert_eq!(times_said(&tree(vcx), "Available offline"), 0);
     press_button(vcx, "Remove all…");
     settle(vcx);
