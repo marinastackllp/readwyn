@@ -10,8 +10,15 @@ pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     name.into()
 }
 
-pub fn execute(database: &Path, change: &str) {
+/// No fixture lives longer than its test, so no write waits for the disk.
+pub(crate) fn open(database: &Path) -> rusqlite::Connection {
     let conn = rusqlite::Connection::open(database).unwrap();
+    conn.execute_batch("PRAGMA synchronous = OFF").unwrap();
+    conn
+}
+
+pub fn execute(database: &Path, change: &str) {
+    let conn = open(database);
     conn.execute_batch(change).unwrap();
 }
 
