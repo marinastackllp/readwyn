@@ -202,6 +202,24 @@ impl ReaderView {
         }
     }
 
+    /// The system draws no frame of a window that is covered, hidden, or minimized, and the voice
+    /// reads on there: this does the part of a frame that moves and stores the place.
+    pub(super) fn keep_place_without_frame(&mut self, cx: &mut Context<Self>) {
+        let measure = self.paint.measure.clone().map(|(_, _, _, measure)| measure);
+        let (Some(geometry), Some(measure)) = (self.model.pages.geometry, measure) else {
+            return;
+        };
+        if self.model.place.turn_is_over() {
+            self.finish_turn(cx);
+            cx.notify();
+        }
+        self.load_shown_chapters(geometry, cx);
+        measure.natural.set_between_frames(true);
+        self.lay_out_shown(geometry, measure.as_ref());
+        measure.natural.set_between_frames(false);
+        self.settle_place(geometry, cx);
+    }
+
     fn start_turn(&mut self, direction: Direction, moves_caret: bool, cx: &mut Context<Self>) {
         if self.scrolls() {
             self.scroll_page(direction, cx);

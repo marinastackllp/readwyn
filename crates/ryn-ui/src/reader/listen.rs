@@ -244,6 +244,7 @@ impl ReaderView {
             self.refresh_offer(cx);
             return true;
         }
+        self.keep_place_without_frame(cx);
         // A state from before a choice of the voice menu would give the voice chip the old voice
         // again.
         let mark = self.model.listen.poll_mark();
@@ -1225,3 +1226,7 @@ fn menu_anchor(chip: Stateful<Div>, menu: Option<AnyElement>) -> Div {
     }
     wrapper
 }
+
+#[cfg(test)]
+#[path = "listen_without_frames_tests.rs"]
+mod without_frames_tests;

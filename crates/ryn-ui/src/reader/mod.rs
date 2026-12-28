@@ -958,15 +958,7 @@ impl ReaderView {
     fn prepare_geometry(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Geometry {
         let geometry = self.area_geometry(window);
         self.model.pages.geometry = Some(geometry);
-        self.load_chapter(self.model.place.spread.chapter, cx);
-        if let Some(turn) = self.model.place.turn {
-            self.load_chapter(turn.to.chapter, cx);
-        }
-        if geometry.scroll {
-            for chapter in self.model.column_loads() {
-                self.load_chapter(chapter, cx);
-            }
-        }
+        self.load_shown_chapters(geometry, cx);
         let key_before = self.model.pages.layout_key;
         let per_before = self.model.pages.spread_pages;
         self.update_layouts(window, geometry);
@@ -1019,7 +1011,7 @@ impl ReaderView {
                     elapsed / turn.duration.as_secs_f32()
                 }
             });
-            if t >= 1.0 && self.model.place.frozen_turn.is_none() {
+            if self.model.place.turn_is_over() {
                 self.finish_turn(cx);
             } else {
                 frame = Some((
