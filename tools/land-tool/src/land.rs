@@ -74,6 +74,9 @@ pub const GATE: [(&str, &[&str]); 4] = [
     ),
 ];
 
+/// `docs/information/build-and-test.md`, "The CPU limit of a test".
+const TEST_CPU_LIMIT_MS: &str = "2000";
+
 struct Plan {
     name: &'static str,
     command: Command,
@@ -101,7 +104,9 @@ fn plans(variable: &str, name: &'static str, list: &[(&'static str, &[&str])]) -
             .collect()
     };
     for plan in &mut plans {
-        plan.command.env(ryn_test_rules::REQUIRE_ALL, "1");
+        plan.command
+            .env(ryn_test_rules::REQUIRE_ALL, "1")
+            .env(ryn_test_rules::TEST_CPU_LIMIT, TEST_CPU_LIMIT_MS);
     }
     plans
 }
@@ -127,9 +132,14 @@ fn run_steps(tree: &Git, logs: &Logs, plans: Vec<Plan>, stop: &AtomicBool) -> Ve
             stop,
         );
         let seconds = step::seconds(start);
-        let note = plan.injected.as_ref().map(|c| format!("injected: {c}"));
+        let text = std::fs::read_to_string(&log).unwrap_or_default();
+        let note = match &plan.injected {
+            Some(command) => Some(format!("injected: {command}")),
+            None => crate::times::note(&text),
+        };
         if end.passed() {
-            println!("  {} pass ({seconds} s)", plan.name);
+            let times = note.as_ref().map(|n| format!(": {n}")).unwrap_or_default();
+            println!("  {} pass ({seconds} s){times}", plan.name);
             checks.push(Check {
                 name: plan.name.to_owned(),
                 outcome: Outcome::Pass,

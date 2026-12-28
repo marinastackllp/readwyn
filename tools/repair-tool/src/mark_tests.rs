@@ -244,7 +244,7 @@ fn a_second_panic_also_in_a_spawned_thread_is_another_fault() {
 fn a_new_line_in_the_message_of_a_panic_is_another_fault() {
     let run = |faults: &str, after: &str| {
         lines(&format!(
-            "thread 't' (1) panicked at crates/ryn-ui/tests/boundary.rs:557:5:\n\
+            "thread 't' (1) panicked at crates/ryn-ui/tests/checks/boundary.rs:557:5:\n\
              use secondary():\n{faults}\n{after}"
         ))
     };
