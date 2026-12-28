@@ -13,11 +13,11 @@ The library window is the main window of Readwyn. Read this when you have your f
 2. Click a tab above the books to see the books of one reading status: "All", "Reading", "Next up", "To read", "Read", or "Did not finish".
 3. Click a cover to open the page of its book. With the keyboard, move between the books with the arrow keys and press Return (Enter on Windows and Linux).
 4. To go back to your books from the page of a book, click "Library" at the top left, or press ⌘[ on a Mac, Alt+← on Windows and Linux.
-5. Use the other places of the sidebar: "Notebook" for your highlights and saved words, "Stats" for your reading in numbers, "Clean up" to clean up the library, "Sync" for your e-reader, and "Readwyn Classics" to [download classic books](@/help/download-books-from-readwyn-classics.md).
+5. Use the other places of the sidebar: "Notebook" for your highlights and saved words, "Stats" for your reading in numbers, "Clean up" to clean up the library, and "Sync" for your e-reader.
 6. Click the name of the library at the top of the sidebar ("My library" at first) to switch to another library or to make a new one.
 7. Click "Settings" at the foot of the sidebar to open Settings, or press ⌘, on a Mac, Ctrl+, on Windows and Linux.
 
-{{<plate screen="library" alt="The library window: the sidebar with the library name, Library, Notebook, Stats, Clean up, Sync, Readwyn Classics, the card of an e-reader, and Settings; at the right, the search field, Add books, the status tabs, Filter, Sort, and the covers." caption="The library window, with the sidebar at the left." system="help" w={1280} h={800} />}}
+{{<plate screen="library" alt="The library window: the sidebar with the library name, Library, Notebook, Stats, Clean up, Sync, the card of an e-reader, and Settings; at the right, the search field, Add books, the status tabs, Filter, Sort, and the covers." caption="The library window, with the sidebar at the left." system="help" w={1280} h={800} />}}
 
 ## The top of the library
 
@@ -32,7 +32,7 @@ Above "Settings", the device card shows your e-reader. Without one, it says "No 
 
 ## The menu bar on a Mac, and Windows and Linux
 
-On a Mac, the Go menu has the places of the sidebar (Library, Notebook, Stats, Clean Up, Sync, Readwyn Classics), and File › Libraries lists your libraries (⌘1 to ⌘9). Windows and Linux have no menu bar: use the sidebar, and Ctrl+1 to Ctrl+9 for the libraries.
+On a Mac, the Go menu has the places of the sidebar (Library, Notebook, Stats, Clean Up, Sync), and File › Libraries lists your libraries (⌘1 to ⌘9). Windows and Linux have no menu bar: use the sidebar, and Ctrl+1 to Ctrl+9 for the libraries.
 
 ## With larger text
 

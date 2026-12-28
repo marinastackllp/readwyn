@@ -9,7 +9,7 @@ area = "adding-books"
 
 Readwyn Classics is a page of Readwyn with classic books in editions made by Readwyn. The books are free, and each book that you download goes into your library.
 
-1. Click "Readwyn Classics" in the sidebar. "Browse Readwyn Classics" on the welcome page of an empty library, and in the menu of the small arrow next to "Add books", opens the same page.
+1. Click the small arrow next to "Add books" at the top of the library, then click "Browse Readwyn Classics". The welcome page of an empty library has "Browse Readwyn Classics" too.
 2. To see the books of one genre, click "Genre: All" and choose the genre. The newest books come first.
 3. Click a cover to open the page of the book, with its description, its length, and the size of the download.
 4. Click "Download", for example "Download · 1.8 MB".
@@ -17,7 +17,7 @@ Readwyn Classics is a page of Readwyn with classic books in editions made by Rea
 
 {{<plate screen="source-book" alt="The page of the book The Clocks of Lindau in Readwyn Classics: the cover, the title, the author, the translator, the year, the length, the language, the button Download · 1.8 MB, the description, and two genres." caption="The page of a book, before the download." system="help" w={1280} h={800} />}}
 
-To go back to the covers, click "Readwyn Classics" in the sidebar again. You can also download from the page with the covers: point at a cover and click "Download", or right-click it to open its menu.
+You can also download from the page with the covers: point at a cover and click "Download", or right-click it to open its menu.
 
 ## Download several books or all books
 
@@ -37,7 +37,7 @@ Readwyn downloads one book after the other, and you can go on using it meanwhile
 ## The library that gets the books
 
 - The books go into the library that the window shows when you click "Download". They still go there if you [switch to another library](@/help/switch-to-another-library.md) of the same computer during the download.
-- If the window shows [the libraries of another computer](@/help/use-the-libraries-of-another-computer.md), this computer downloads the books and sends them to that computer. This needs the Admin level on that computer: without it, "Readwyn Classics" does not show in the sidebar.
+- If the window shows [the libraries of another computer](@/help/use-the-libraries-of-another-computer.md), this computer downloads the books and sends them to that computer. This needs the Admin level on that computer: without it, "Browse Readwyn Classics" does not show.
 - If that computer goes out of reach, or if you [go back to the libraries of this computer](@/help/go-back-to-the-libraries-of-this-computer.md), the download stops. It goes on by itself when the window shows the libraries of that computer again.
 
 ## After the download
