@@ -255,7 +255,6 @@ fn the_sidebar_highlights_library_for_a_book_the_3d_library_and_a_series() {
         Screen::Sync,
         Screen::Stats,
         Screen::Health,
-        Screen::BookSources,
     ] {
         assert_eq!(place.sidebar_place(), place);
     }

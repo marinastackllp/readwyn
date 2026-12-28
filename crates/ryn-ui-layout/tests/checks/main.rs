@@ -14,7 +14,6 @@ mod book_review_unsaved;
 mod book_send_again;
 mod book_share_shape_keys;
 mod book_sources;
-mod book_sources_place;
 mod book_sources_queue;
 mod bookmark_and_word_not_stored;
 mod chooser_that_fails;

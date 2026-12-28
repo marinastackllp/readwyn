@@ -111,10 +111,8 @@ fn the_menu_bar_has_the_menus_of_the_plan() {
 
 #[test]
 fn every_command_with_a_shortcut_is_in_a_menu() {
-    let in_menus = menu_actions(&menus::menus_with(&menus::MenuNames {
-        libraries: (1..=9).map(|i| format!("Library {i}")).collect(),
-        ..menus::MenuNames::default()
-    }));
+    let names: Vec<String> = (1..=9).map(|i| format!("Library {i}")).collect();
+    let in_menus = menu_actions(&menus::menus_with(&names));
     let mut bindings = Vec::new();
     bindings.extend(app_bindings());
     bindings.extend(menus::bindings());
