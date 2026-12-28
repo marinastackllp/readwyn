@@ -561,3 +561,32 @@ fn a_window_that_never_opens_the_page_asks_for_no_list_and_no_cover() {
     let asked = source.change(|a| (a.lists_asked, a.covers_asked.len()));
     assert_eq!(asked, (0, 0));
 }
+
+#[test]
+fn the_line_before_clear_stands_only_between_two_controls_of_a_row() {
+    for (larger, width, height, one_row) in [
+        (LargerText::Off, 1280., 800., true),
+        (LargerText::Percent200, 960., 640., false),
+    ] {
+        let mut cx = TestAppContext::single();
+        let fake = sample();
+        let all = (1..=12).map(|n| (source_file(n, 0).sha256, BookId(1)));
+        fake.source.change(|a| a.files = Some(all.collect()));
+        let (_view, vcx) = open_source(&mut cx, fake, larger, width, height);
+        press(vcx, "secondary-a");
+        settle(vcx);
+        let words = bounds(vcx, "selection-count");
+        let clear = bounds(vcx, "selection-clear");
+        assert_eq!(clear.top() < words.bottom(), one_row, "{words:?} {clear:?}");
+        let line = vcx.debug_bounds("selection-rule");
+        if one_row {
+            let line = line.expect("the line between the words and Clear");
+            assert!(words.right() < line.left() && line.right() < clear.left());
+            let off = f(line.center().y) - f(clear.center().y);
+            assert!(off.abs() < 1., "{line:?} {clear:?}");
+        } else {
+            assert_eq!(line, None, "no control stands before Clear in its row");
+            assert!((f(clear.left()) - f(words.left())).abs() < 1., "{clear:?}");
+        }
+    }
+}
