@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use ryn_api::{ServiceBookState, Timestamp};
+use ryn_api::{ServiceBookState, ServiceEdition, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::{BookState, Credentials, RemoteBook, SyncError, SyncService};
@@ -109,6 +109,14 @@ impl RemoteCopy {
         }
     }
 
+    pub fn switched(&mut self, from: &str, to: &ServiceEdition) {
+        if let Some(book) = self.books.iter_mut().find(|b| b.remote_id == from) {
+            book.remote_id = to.id.clone();
+            book.title = to.title.clone();
+            book.isbn13 = to.isbn.clone();
+        }
+    }
+
     /// `updated_at` does not move: the next read of the changes reads the book again.
     pub fn pushed(&mut self, remote_id: &str, title: &str, pushed: &ServiceBookState) {
         let book = match self.books.iter().find(|b| b.remote_id == remote_id) {
@@ -123,6 +131,7 @@ impl RemoteCopy {
                 state: BookState::default(),
                 exclusive_shelf: None,
                 review_cut: false,
+                read_count: 0,
                 updated_at: None,
             },
         };

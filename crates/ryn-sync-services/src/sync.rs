@@ -6,9 +6,9 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use ryn_api::{
     ApiError, ApiResult, BookId, ErrorKind, ReadOutcome, ReadingStatus, ServiceBookState,
-    ServiceChange, ServiceChangeLeftOut, ServiceDirection, ServiceField, ServiceLeftOut,
-    ServiceLeftReason, ServiceProgressNote, ServiceProgressSent, ServiceStateChange,
-    ServiceSyncPreview, ServiceSyncReport, Timestamp, same_shelf,
+    ServiceChange, ServiceChangeLeftOut, ServiceDirection, ServiceEdition, ServiceField,
+    ServiceLeftOut, ServiceLeftReason, ServiceProgressNote, ServiceProgressSent,
+    ServiceStateChange, ServiceSyncPreview, ServiceSyncReport, Timestamp, same_shelf,
 };
 use ryn_store::{Event, ReadingState, ServiceBase, Store};
 use ryn_sync::{
@@ -192,12 +192,20 @@ pub(crate) fn save_copy(file: &Path, copy: &RemoteCopy) {
 }
 
 pub(crate) fn copy_after_pushes(copy: &mut RemoteCopy, outcomes: &[Outcome]) {
-    for outcome in outcomes.iter().filter(|o| o.pushed) {
+    for outcome in outcomes {
         let Some(done) = &outcome.done else {
             continue;
         };
-        if let Some(sent) = &done.to_service {
-            copy.pushed(&done.remote_id, &done.title, &sent.after);
+        let Some(sent) = &done.to_service else {
+            continue;
+        };
+        if let Some(to) = &sent.after.edition
+            && let Some(from) = sent.before.as_ref().and_then(|b| b.edition.as_ref())
+        {
+            copy.switched(&from.id, to);
+        }
+        if outcome.pushed {
+            copy.pushed(&outcome.entry_id, &done.title, &sent.after);
         }
     }
 }
@@ -279,6 +287,8 @@ pub(crate) struct Outcome {
     pub book: BookId,
     pub changed_at: Option<Timestamp>,
     pub remote_id: Option<String>,
+    /// The edition that the user has on the service after the sync.
+    pub entry_id: String,
     pub new_identifier: bool,
     pub pull: Option<(BookState, Option<Timestamp>)>,
     pub pushed: bool,
@@ -338,6 +348,7 @@ pub(crate) struct Planned<'a> {
     pub candidate: Candidate,
     pub remote_id: String,
     pub new_identifier: bool,
+    /// It can be another edition of the work than `remote_id`.
     pub remote_book: Option<&'a RemoteBook>,
     pub plan: SyncPlan,
     pub change: Option<ServiceChange>,
@@ -419,31 +430,149 @@ fn search_edition(
     ))
 }
 
-fn syncing_books(
-    found: &[(Candidate, String, bool)],
-    by_id: &HashMap<&str, &RemoteBook>,
-) -> HashSet<BookId> {
-    let rank = |(candidate, id, new_identifier): &(Candidate, String, bool)| {
+struct Found<'a> {
+    candidate: Candidate,
+    remote_id: String,
+    new_identifier: bool,
+    entry: Option<&'a RemoteBook>,
+}
+
+impl Found<'_> {
+    fn entry_id(&self) -> &str {
+        self.entry.map_or(&self.remote_id, |e| &e.remote_id)
+    }
+
+    fn is_another_edition(&self) -> bool {
+        self.entry_id() != self.remote_id
+    }
+}
+
+/// By the edition that the library names.
+fn entries_of_other_editions<'a>(
+    service: &dyn SyncService,
+    credentials: &Credentials,
+    candidates: &[Candidate],
+    by_id: &HashMap<&str, &'a RemoteBook>,
+    shelf_works: &mut ShelfWorks<'a>,
+) -> Result<HashMap<String, &'a RemoteBook>, SyncError> {
+    let in_library: HashSet<&str> = candidates
+        .iter()
+        .filter_map(|c| c.remote_id.as_deref())
+        .collect();
+    let not_there: Vec<String> = candidates
+        .iter()
+        .filter(|c| asks_for_other_editions(c, by_id))
+        .filter_map(|c| c.remote_id.clone())
+        .collect();
+    let mut entries = HashMap::new();
+    if by_id.is_empty() || not_there.is_empty() {
+        return Ok(entries);
+    }
+    for (id, work) in service.work_ids(credentials, &not_there)? {
+        if let Some(entry) = shelf_works.edition_of(service, credentials, &work)?
+            && !in_library.contains(entry.remote_id.as_str())
+        {
+            entries.insert(id, entry);
+        }
+    }
+    Ok(entries)
+}
+
+fn asks_for_other_editions(candidate: &Candidate, by_id: &HashMap<&str, &RemoteBook>) -> bool {
+    has_reading_data(&candidate.local)
+        && candidate
+            .remote_id
+            .as_deref()
+            .is_some_and(|id| !by_id.contains_key(id))
+}
+
+/// What the review of the sync asked for: the sync does not ask for it again.
+#[derive(Default)]
+pub(crate) struct Known {
+    ids: HashMap<BookId, String>,
+    editions: HashMap<String, ServiceEdition>,
+}
+
+impl Known {
+    pub(crate) fn of(chosen: &[ServiceChange]) -> Known {
+        Known {
+            ids: chosen
+                .iter()
+                .map(|c| (c.book, c.remote_id.clone()))
+                .collect(),
+            editions: chosen
+                .iter()
+                .filter_map(|c| c.to_service.as_ref()?.after.edition.clone())
+                .map(|e| (e.id.clone(), e))
+                .collect(),
+        }
+    }
+}
+
+struct EditionSwitch {
+    from: ServiceEdition,
+    to: ServiceEdition,
+    leaves_reads: bool,
+    starts_ticked: bool,
+}
+
+fn edition_switch(
+    service: &dyn SyncService,
+    credentials: &Credentials,
+    found: &Found,
+    known: &Known,
+) -> Option<EditionSwitch> {
+    let entry = found.entry.filter(|_| found.is_another_edition())?;
+    entry.review_id.as_ref()?;
+    let id = &found.remote_id;
+    let to = known
+        .editions
+        .get(id)
+        .cloned()
+        .or_else(|| service.edition(credentials, id).ok().flatten())
+        .unwrap_or_else(|| ServiceEdition {
+            id: id.clone(),
+            title: found.candidate.title.clone(),
+            isbn: found.candidate.isbn.clone(),
+        });
+    let reading = entry.state.status == Some(ReadingStatus::CurrentlyReading);
+    // After a sync, the edition on the service is the choice of the user.
+    let left_there = found
+        .candidate
+        .base
+        .as_ref()
+        .is_some_and(|b| b.state != ServiceBookState::default());
+    Some(EditionSwitch {
+        from: entry.edition(),
+        to,
+        leaves_reads: reading || entry.read_count > 0,
+        starts_ticked: !reading && entry.read_count <= 1 && !left_there,
+    })
+}
+
+fn syncing_books(found: &[Found]) -> HashSet<BookId> {
+    let rank = |book: &Found| {
+        let candidate = &book.candidate;
         let no_data = !has_reading_data(&candidate.local);
         let synced = candidate
             .base
             .as_ref()
             .is_some_and(|b| b.state != ServiceBookState::default());
         (
-            no_data && !by_id.contains_key(id.as_str()),
-            *new_identifier,
+            no_data && book.entry.is_none(),
+            book.new_identifier,
             !synced,
             no_data,
         )
     };
-    let mut first: HashMap<&str, &(Candidate, String, bool)> = HashMap::new();
+    let mut first: HashMap<&str, &Found> = HashMap::new();
     for book in found {
-        let best = first.entry(book.1.as_str()).or_insert(book);
+        let best = first.entry(book.entry_id()).or_insert(book);
         if rank(book) < rank(best) {
             *best = book;
         }
     }
-    first.values().map(|(c, _, _)| c.book).collect()
+    first.values().map(|f| f.candidate.book).collect()
 }
 
 /// By the name in the library. A push with that name would make a second shelf on the service.
@@ -468,7 +597,7 @@ pub(crate) fn plan_books<'a>(
     credentials: &Credentials,
     candidates: Vec<Candidate>,
     remote: &'a [RemoteBook],
-    known: &HashMap<BookId, String>,
+    known: &Known,
     left_out: &mut Vec<ServiceLeftOut>,
 ) -> Vec<Planned<'a>> {
     let by_id: HashMap<&str, &RemoteBook> =
@@ -481,7 +610,29 @@ pub(crate) fn plan_books<'a>(
     let mut shelf_works = ShelfWorks::new(remote);
     let spellings = shelf_spellings(remote);
     let mut stopped: Option<String> = None;
+    let mut other_editions = HashMap::new();
+    let mut editions_failed: Option<String> = None;
+    match entries_of_other_editions(service, credentials, &candidates, &by_id, &mut shelf_works) {
+        Ok(entries) => other_editions = entries,
+        Err(e) => {
+            let reason = sync_words(service.name(), &e);
+            if e.stops_the_sync() {
+                stopped = Some(reason.clone());
+            }
+            editions_failed = Some(reason);
+        }
+    }
     for mut candidate in candidates {
+        if let Some(reason) = &editions_failed
+            && asks_for_other_editions(&candidate, &by_id)
+        {
+            left_out.push(ServiceLeftOut {
+                book: candidate.book,
+                title: candidate.title,
+                reason: reason.clone(),
+            });
+            continue;
+        }
         for shelf in &mut candidate.local.shelves {
             if let Some(there) = spellings.get(shelf.as_str()) {
                 *shelf = (*there).to_owned();
@@ -494,7 +645,7 @@ pub(crate) fn plan_books<'a>(
         {
             if let Some(found) = by_isbn.get(isbn) {
                 remote_id = Some(found.remote_id.clone());
-            } else if let Some(found) = known.get(&candidate.book) {
+            } else if let Some(found) = known.ids.get(&candidate.book) {
                 remote_id = Some(found.clone());
             } else if let Some(reason) = stopped
                 .as_ref()
@@ -524,12 +675,31 @@ pub(crate) fn plan_books<'a>(
             new_identifier = remote_id.is_some();
         }
         if let Some(id) = remote_id {
-            found.push((candidate, id, new_identifier));
+            let entry = by_id
+                .get(id.as_str())
+                .or_else(|| other_editions.get(&id))
+                .copied();
+            found.push(Found {
+                candidate,
+                remote_id: id,
+                new_identifier,
+                entry,
+            });
         }
     }
-    let syncing = syncing_books(&found, &by_id);
+    let syncing = syncing_books(&found);
     let mut planned = Vec::new();
-    for (mut candidate, id, new_identifier) in found {
+    for book in found {
+        let switch = syncing
+            .contains(&book.candidate.book)
+            .then(|| edition_switch(service, credentials, &book, known))
+            .flatten();
+        let Found {
+            mut candidate,
+            remote_id: id,
+            new_identifier,
+            entry: remote_book,
+        } = book;
         if !syncing.contains(&candidate.book) {
             if has_reading_data(&candidate.local) {
                 left_out.push(ServiceLeftOut {
@@ -540,7 +710,6 @@ pub(crate) fn plan_books<'a>(
             }
             continue;
         }
-        let remote_book = by_id.get(id.as_str()).copied();
         // The day of an earlier read is no new date read for a service without one.
         if candidate.last_read_has_no_day
             && candidate.base.as_ref().is_some_and(|b| {
@@ -568,6 +737,9 @@ pub(crate) fn plan_books<'a>(
         if candidate.status_stays && to_send.status == candidate.local.status {
             plan.to_service.retain(|f| *f != ServiceField::Status);
         }
+        if switch.is_some() {
+            plan.to_service.insert(0, ServiceField::Edition);
+        }
         let review_cut = remote_book
             .is_some_and(|r| r.review_cut && !has_whole_review(&candidate, &r.state.shown()));
         let change = change_of(
@@ -578,6 +750,7 @@ pub(crate) fn plan_books<'a>(
             &plan,
             removed,
             review_cut,
+            switch.as_ref(),
         );
         planned.push(Planned {
             candidate,
@@ -630,6 +803,7 @@ fn pushed_state(
         .with(fields, local)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn change_of(
     candidate: &Candidate,
     to_send: &BookState,
@@ -638,6 +812,7 @@ fn change_of(
     plan: &SyncPlan,
     removed: bool,
     review_cut: bool,
+    switch: Option<&EditionSwitch>,
 ) -> Option<ServiceChange> {
     if plan.is_empty() {
         return None;
@@ -668,7 +843,7 @@ fn change_of(
             let there = r.state.shown();
             let mut from: Vec<ServiceField> = moved
                 .iter()
-                .filter(|f| **f != ServiceField::DateRead)
+                .filter(|f| !matches!(f, ServiceField::Edition | ServiceField::DateRead))
                 .filter(|f| {
                     **f != ServiceField::Review || !shown.same_on_service(&there, f, r.review_cut)
                 })
@@ -699,8 +874,14 @@ fn change_of(
     };
     let remote_state = remote_book.map(|r| r.state.clone()).unwrap_or_default();
     let to_service = (!to.is_empty()).then(|| ServiceStateChange {
-        before: remote_book.map(|r| r.state.shown()),
-        after: pushed_state(remote_book, to_send, &to).shown(),
+        before: remote_book.map(|r| ServiceBookState {
+            edition: switch.map(|s| s.from.clone()),
+            ..r.state.shown()
+        }),
+        after: ServiceBookState {
+            edition: switch.map(|s| s.to.clone()),
+            ..pushed_state(remote_book, to_send, &to).shown()
+        },
     });
     let from_service = (!from.is_empty()).then(|| ServiceStateChange {
         before: Some(local.shown()),
@@ -719,7 +900,10 @@ fn change_of(
         let picked = plan.fields(direction);
         let starts_ticked = |f: &ServiceField| {
             let waits = match direction {
-                ServiceDirection::ToService => review_cut && *f == ServiceField::Review,
+                ServiceDirection::ToService => match f {
+                    ServiceField::Edition => switch.is_some_and(|s| !s.starts_ticked),
+                    _ => review_cut && *f == ServiceField::Review,
+                },
                 ServiceDirection::FromService => {
                     candidate.status_stays && *f == ServiceField::Status
                 }
@@ -747,6 +931,7 @@ fn change_of(
         unpicked,
         removed,
         cuts_review: review_cut && to.contains(&ServiceField::Review),
+        leaves_reads: switch.is_some_and(|s| s.leaves_reads),
     })
 }
 
@@ -782,13 +967,6 @@ pub(crate) fn preview(
         left_out,
         progress: planned.iter().filter_map(progress_note).collect(),
     }
-}
-
-pub(crate) fn known_ids(chosen: &[ServiceChange]) -> HashMap<BookId, String> {
-    chosen
-        .iter()
-        .map(|c| (c.book, c.remote_id.clone()))
-        .collect()
 }
 
 pub(crate) fn accepted(
@@ -903,6 +1081,8 @@ pub(crate) fn exchange(
         let local = &p.candidate.local;
         let mut pushed = false;
         let mut failed = false;
+        let mut switched = false;
+        let mut entry_id = remote_book.map_or_else(|| p.remote_id.clone(), |r| r.remote_id.clone());
         let remote_review = remote_book.filter(|r| r.state.review.is_some());
         let mut review = match remote_review.and_then(|r| r.updated_at) {
             Some(at) if review_is_of_last_sync(&p) => ReviewOnService::Unchanged(at),
@@ -911,7 +1091,21 @@ pub(crate) fn exchange(
         };
         if !to.is_empty() {
             let to_send = pushed_state(remote_book, &p.to_send, &to);
-            match service.push(credentials, &p.remote_id, remote_book, &to_send) {
+            let result = match remote_book.filter(|_| to.contains(&ServiceField::Edition)) {
+                Some(entry) => service.switch_edition(credentials, entry, &p.remote_id),
+                None => Ok(()),
+            }
+            .and_then(|()| {
+                if to.contains(&ServiceField::Edition) {
+                    switched = true;
+                    entry_id.clone_from(&p.remote_id);
+                }
+                if to.iter().all(|f| *f == ServiceField::Edition) {
+                    return Ok(());
+                }
+                service.push(credentials, &entry_id, remote_book, &to_send)
+            });
+            match result {
                 Ok(()) => {
                     pushed = true;
                     let before = remote_book.map(|r| (&r.state.review, r.state.review_spoilers));
@@ -938,7 +1132,12 @@ pub(crate) fn exchange(
                         title: p.candidate.title.clone(),
                         reason: words.clone(),
                     });
-                    if let Some(left) = change.and_then(|c| c.only(&to, &[])) {
+                    let unsent: Vec<ServiceField> = to
+                        .iter()
+                        .filter(|f| !switched || **f != ServiceField::Edition)
+                        .cloned()
+                        .collect();
+                    if let Some(left) = change.and_then(|c| c.only(&unsent, &[])) {
                         report.left_out.push(ServiceChangeLeftOut {
                             change: left,
                             reason: ServiceLeftReason::Failed(words),
@@ -955,7 +1154,13 @@ pub(crate) fn exchange(
                 remote_book.and_then(|r| r.updated_at),
             )
         });
-        let sent: &[ServiceField] = if pushed { &to } else { &[] };
+        let sent: &[ServiceField] = if pushed {
+            &to
+        } else if switched {
+            &[ServiceField::Edition]
+        } else {
+            &[]
+        };
         let done = change.and_then(|c| c.only(sent, &from));
         let shown = local.shown();
         let mut on_service = remote_book.map(|r| r.state.shown()).unwrap_or_default();
@@ -1002,6 +1207,7 @@ pub(crate) fn exchange(
             book,
             changed_at: p.candidate.changed_at,
             remote_id: Some(p.remote_id),
+            entry_id,
             new_identifier: p.new_identifier,
             pull,
             pushed,
@@ -1042,7 +1248,7 @@ pub(crate) fn exchange_all(
         credentials,
         candidates,
         remote,
-        &HashMap::new(),
+        &Known::default(),
         &mut left_out,
     );
     let chosen: Vec<ServiceChange> = planned

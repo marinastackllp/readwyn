@@ -29,6 +29,7 @@ fn plan_of(local: &str, on_service: &str, service_at: i64, base: Option<&str>) -
         state: reviewed(Some(on_service)),
         exclusive_shelf: None,
         review_cut: on_service == CUT,
+        read_count: 0,
         updated_at: ts(service_at),
     };
     plan(

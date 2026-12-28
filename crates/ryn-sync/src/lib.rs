@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use ryn_api::{DeveloperKeyState, ReadingStatus, ServiceBookState, Timestamp};
+use ryn_api::{DeveloperKeyState, ReadingStatus, ServiceBookState, ServiceEdition, Timestamp};
 use serde::{Deserialize, Serialize};
 
 mod goodreads;
@@ -149,6 +149,7 @@ impl BookState {
     pub fn shown(&self) -> ServiceBookState {
         let state = self.normalized();
         ServiceBookState {
+            edition: None,
             status: state.status,
             shelves: state.shelves,
             rating: state.rating,
@@ -171,10 +172,20 @@ pub struct RemoteBook {
     /// `None` if the book is on the shelf of a [`ReadingStatus`].
     pub exclusive_shelf: Option<String>,
     pub review_cut: bool,
+    /// The reads of this edition, with the open one.
+    pub read_count: u32,
     pub updated_at: Option<Timestamp>,
 }
 
 impl RemoteBook {
+    pub fn edition(&self) -> ServiceEdition {
+        ServiceEdition {
+            id: self.remote_id.clone(),
+            title: self.title.clone(),
+            isbn: self.isbn13.clone(),
+        }
+    }
+
     /// A change of the year 9999 on the service would win over each later change of the user.
     pub fn without_future_times(mut self, now: Timestamp) -> RemoteBook {
         let latest = Timestamp(now.0.saturating_add(CLOCK_SKEW_MILLIS));
@@ -253,6 +264,21 @@ pub trait SyncService: Send + Sync {
         remote_id: &str,
         remote: Option<&RemoteBook>,
         local: &BookState,
+    ) -> Result<(), SyncError>;
+    /// `None` if the service gives no details of the edition.
+    fn edition(
+        &self,
+        _credentials: &Credentials,
+        _remote_id: &str,
+    ) -> Result<Option<ServiceEdition>, SyncError> {
+        Ok(None)
+    }
+    /// The entry keeps its state.
+    fn switch_edition(
+        &self,
+        credentials: &Credentials,
+        entry: &RemoteBook,
+        to: &str,
     ) -> Result<(), SyncError>;
     fn send_progress(
         &self,

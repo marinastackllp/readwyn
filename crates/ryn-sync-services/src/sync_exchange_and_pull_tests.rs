@@ -69,6 +69,12 @@ impl SyncService for FakeService {
         Ok(Vec::new())
     }
 
+    fn switch_edition(&self, _: &Credentials, _: &RemoteBook, _: &str) -> Result<(), SyncError> {
+        Err(SyncError::Status(
+            500,
+            "no test switches an edition here".to_owned(),
+        ))
+    }
     fn send_progress(
         &self,
         _: &ryn_sync::Credentials,
@@ -246,7 +252,7 @@ fn mut_exchange_does_not_add_back_a_book_that_left_the_remote_shelves() {
         &credentials(),
         vec![candidate()],
         &[],
-        &HashMap::new(),
+        &Known::default(),
         &mut left_out,
     );
     let change = planned[0].change.clone().expect("a change");
@@ -310,6 +316,7 @@ pub(super) fn rated_on_both_sides(local_rating: u8, remote_rating: u8) -> (Candi
         },
         exclusive_shelf: None,
         review_cut: false,
+        read_count: 0,
         updated_at: Some(Timestamp(50)),
     };
     (candidate, remote)
@@ -326,7 +333,7 @@ fn a_change_stands_in_both_directions_and_only_the_picked_one_starts_ticked() {
         &credentials(),
         vec![candidate],
         &remote,
-        &HashMap::new(),
+        &Known::default(),
         &mut left_out,
     );
     let change = planned[0].change.clone().expect("a change");
@@ -358,7 +365,7 @@ fn a_tick_in_the_other_direction_takes_the_value_of_the_service() {
         &credentials(),
         vec![candidate],
         &remote,
-        &HashMap::new(),
+        &Known::default(),
         &mut left_out,
     );
     let change = planned[0].change.clone().unwrap();
@@ -396,7 +403,7 @@ fn the_start_of_the_review_on_the_service_is_no_change_to_take() {
         &credentials(),
         vec![candidate],
         &remote,
-        &HashMap::new(),
+        &Known::default(),
         &mut left_out,
     );
     let change = planned[0].change.clone().expect("a change");
@@ -837,7 +844,7 @@ fn a_status_taken_in_place_of_the_status_of_the_library_brings_its_date_read() {
         &credentials(),
         vec![candidate],
         &remote,
-        &HashMap::new(),
+        &Known::default(),
         &mut Vec::new(),
     );
     let change = planned[0].change.clone().unwrap();
@@ -985,7 +992,7 @@ fn change_with(candidate: Candidate, remote: &[RemoteBook]) -> Option<ServiceCha
         &credentials(),
         vec![candidate],
         remote,
-        &HashMap::new(),
+        &Known::default(),
         &mut Vec::new(),
     );
     planned.remove(0).change

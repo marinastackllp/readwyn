@@ -417,6 +417,7 @@ fn fetch_library_pages_and_maps_fields() {
                 },
                 exclusive_shelf: None,
                 review_cut: false,
+                read_count: 1,
                 updated_at: time("2024-01-04T20:30:00Z"),
             },
             RemoteBook {
@@ -438,6 +439,7 @@ fn fetch_library_pages_and_maps_fields() {
                 },
                 exclusive_shelf: None,
                 review_cut: false,
+                read_count: 0,
                 updated_at: time("2024-03-03T20:00:00Z"),
             },
             RemoteBook {
@@ -454,6 +456,7 @@ fn fetch_library_pages_and_maps_fields() {
                 },
                 exclusive_shelf: None,
                 review_cut: false,
+                read_count: 0,
                 updated_at: time("2024-02-09T01:35:09Z"),
             },
             RemoteBook {
@@ -475,6 +478,7 @@ fn fetch_library_pages_and_maps_fields() {
                 },
                 exclusive_shelf: None,
                 review_cut: false,
+                read_count: 0,
                 updated_at: time("2024-04-10T10:00:00Z"),
             },
         ]
@@ -557,6 +561,7 @@ fn on_goodreads(state: BookState, review_id: Option<&str>) -> RemoteBook {
         state,
         exclusive_shelf: None,
         review_cut: false,
+        read_count: 0,
         updated_at: time("2024-01-04T20:30:00Z"),
     }
 }
@@ -1311,4 +1316,121 @@ fn a_shelf_list_without_the_numbers_fails() {
         service(&fake).shelf_counts(&credentials()),
         Err(SyncError::Parse(_))
     ));
+}
+
+fn switch_answers(edition: &str) -> Response {
+    Response::ok(format!(
+        "<review><id type=\"integer\">1001</id><book-id type=\"integer\">{edition}</book-id></review>"
+    ))
+}
+
+fn put(fields: &[(&str, &str)]) -> Call {
+    call(Method::Put, "/review/1001.xml", fields)
+}
+
+#[test]
+fn a_switch_of_the_edition_moves_the_review_and_then_its_dates() {
+    let fake = push_fake();
+    fake.on(
+        Method::Put,
+        &format!("{BASE}/review/"),
+        switch_answers("77"),
+    );
+    let entry = on_goodreads(read_state(), Some("1001"));
+    service(&fake)
+        .switch_edition(&credentials(), &entry, "77")
+        .unwrap();
+    assert_eq!(
+        calls(&fake),
+        [
+            put(&[("review[book_id]", "77")]),
+            put(&[
+                ("review[read_at]", "2024-01-03"),
+                ("review[started_at]", "2024-01-01")
+            ]),
+        ]
+    );
+    assert_signed_with_user_token(&fake);
+}
+
+#[test]
+fn a_switch_of_an_edition_without_dates_is_one_request() {
+    let fake = push_fake();
+    fake.on(
+        Method::Put,
+        &format!("{BASE}/review/"),
+        switch_answers("77"),
+    );
+    let to_read = BookState {
+        status: Some(ReadingStatus::ToRead),
+        ..BookState::default()
+    };
+    let entry = on_goodreads(to_read, Some("1001"));
+    service(&fake)
+        .switch_edition(&credentials(), &entry, "77")
+        .unwrap();
+    assert_eq!(calls(&fake), [put(&[("review[book_id]", "77")])]);
+}
+
+#[test]
+fn a_switch_that_goodreads_does_not_do_is_an_error() {
+    let fake = push_fake();
+    fake.on(
+        Method::Put,
+        &format!("{BASE}/review/"),
+        switch_answers("50"),
+    );
+    let entry = on_goodreads(read_state(), Some("1001"));
+    let error = service(&fake)
+        .switch_edition(&credentials(), &entry, "77")
+        .unwrap_err();
+    assert!(matches!(error, SyncError::Parse(_)), "{error:?}");
+    assert_eq!(calls(&fake).len(), 1);
+}
+
+#[test]
+fn an_edition_gives_its_title_and_its_isbn() {
+    let fake = push_fake();
+    fake.on(
+        Method::Get,
+        &format!("{BASE}/book/show/77.xml"),
+        Response::ok(
+            "<GoodreadsResponse><book><id>77</id><title>The Complete Edition</title>\
+             <isbn13>9781476793313</isbn13></book></GoodreadsResponse>",
+        ),
+    );
+    let edition = service(&fake)
+        .edition(&credentials(), "77")
+        .unwrap()
+        .unwrap();
+    assert_eq!(edition.id, "77");
+    assert_eq!(edition.title, "The Complete Edition");
+    assert_eq!(edition.isbn.as_deref(), Some("9781476793313"));
+}
+
+struct NoDates(FakeHttp);
+
+impl ryn_http::HttpClient for NoDates {
+    fn send(&self, request: &ryn_http::Request) -> Result<Response, ryn_http::HttpError> {
+        let _ = self.0.send(request);
+        match &request.form_fields()[..] {
+            [(name, edition)] if name == "review[book_id]" => Ok(switch_answers(edition)),
+            _ => Ok(Response::new(500, "down")),
+        }
+    }
+}
+
+#[test]
+fn a_switch_whose_dates_fail_goes_back_to_the_old_edition() {
+    let http = Arc::new(NoDates(FakeHttp::new()));
+    let service = GoodreadsService::new(http.clone(), test_key());
+    let entry = on_goodreads(read_state(), Some("1001"));
+    let error = service
+        .switch_edition(&credentials(), &entry, "77")
+        .unwrap_err();
+    assert!(matches!(error, SyncError::Status(500, _)), "{error:?}");
+    let calls = calls(&http.0);
+    assert_eq!(calls.len(), 3);
+    assert_eq!(calls[0], put(&[("review[book_id]", "77")]));
+    assert_eq!(calls[2], put(&[("review[book_id]", "50")]));
 }

@@ -69,7 +69,7 @@ fn plan_one(candidate: Candidate, remote: &RemoteBook) -> Planned<'_> {
         &credentials(),
         vec![candidate],
         std::slice::from_ref(remote),
-        &HashMap::new(),
+        &Known::default(),
         &mut Vec::new(),
     )
     .remove(0)

@@ -85,6 +85,12 @@ impl SyncService for FakeService {
         self.run(&self.during_fetch);
         Ok(self.remote.lock().unwrap().clone())
     }
+    fn switch_edition(&self, _: &Credentials, _: &RemoteBook, _: &str) -> Result<(), SyncError> {
+        Err(SyncError::Status(
+            500,
+            "no test switches an edition here".to_owned(),
+        ))
+    }
     fn send_progress(
         &self,
         _: &ryn_sync::Credentials,
@@ -132,6 +138,7 @@ pub(super) fn remote_piranesi(review: Option<&str>, updated_at: i64) -> RemoteBo
         },
         exclusive_shelf: None,
         review_cut: false,
+        read_count: 0,
         updated_at: Some(Timestamp(updated_at)),
     }
 }

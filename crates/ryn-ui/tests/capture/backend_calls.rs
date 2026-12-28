@@ -1233,6 +1233,9 @@ impl ryn_api::PartialBackend for DesignBackend {
                 ..ServiceSyncPreview::default()
             });
         }
+        if self.screen == "service-review-edition" {
+            return Ok(service_review_edition_sample());
+        }
         if self.screen == "service-review-none-left-out-long" {
             return Ok(ServiceSyncPreview {
                 changes: Vec::new(),

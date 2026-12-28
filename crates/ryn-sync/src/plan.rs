@@ -80,6 +80,7 @@ pub fn plan(
         (None, None) => {
             for field in differ {
                 let local_has = match &field {
+                    ServiceField::Edition => false,
                     ServiceField::Status => l.status.is_some(),
                     ServiceField::Shelf(name) => l.has_shelf(name),
                     ServiceField::Rating => l.rating.is_some(),
@@ -202,6 +203,7 @@ pub fn links(plan: &SyncPlan, on_service: bool) -> Vec<ServiceLink> {
 impl BookState {
     pub fn take(&mut self, field: &ServiceField, from: &BookState) {
         match field {
+            ServiceField::Edition => {}
             ServiceField::Status => {
                 self.status = from.status;
                 self.started_at = from.started_at;
