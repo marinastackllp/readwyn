@@ -326,6 +326,7 @@ fn only_a_journey_with_a_book_source_gets_the_check_build_and_the_publishing_too
     assert_ne!(AppBuild::Ships.linux_root(), AppBuild::Check.linux_root());
     let linux = linux_app_script(AppBuild::Check);
     assert!(linux.contains("tar -xzf /tmp/journeys-root-check.tgz -C /"));
+    assert!(linux.contains("rm -f /tmp/journeys-root-check.tgz\n"));
     let mac = mac_app_script(AppBuild::Check);
     assert!(mac.contains("ditto target/dist-knobs/Readwyn.app /Applications/Readwyn.app"));
 }

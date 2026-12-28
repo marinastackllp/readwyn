@@ -1049,10 +1049,7 @@ fn linux_vm(
             }
             let build = AppBuild::of(journey);
             if installed != Some(build) {
-                incus_call(
-                    &incus,
-                    &["exec", &name, "--", "bash", "-c", &linux_app_script(build)],
-                )?;
+                install_linux_app(&incus, &name, run, build)?;
                 installed = Some(build);
             }
             let record = format!("/tmp/journeys/{label}");
@@ -1257,14 +1254,6 @@ fn install_linux(
     journeys: &[(Journey, PathBuf)],
 ) -> Result<()> {
     let bin = run.join("bin");
-    for build in AppBuild::each_of(journeys) {
-        let root = build.linux_root();
-        let from = bin.join(&root).display().to_string();
-        incus_call(
-            incus,
-            &["file", "push", &from, &format!("{name}/tmp/{root}")],
-        )?;
-    }
     for (_, program) in guest_programs(journeys) {
         let from = bin.join(program).display().to_string();
         incus_call(
@@ -1284,15 +1273,28 @@ fn install_linux(
     Ok(())
 }
 
+fn install_linux_app(incus: &Incus, name: &str, run: &Path, build: AppBuild) -> Result<()> {
+    let root = build.linux_root();
+    let from = run.join("bin").join(&root).display().to_string();
+    incus_call(
+        incus,
+        &["file", "push", &from, &format!("{name}/tmp/{root}")],
+    )?;
+    let script = linux_app_script(build);
+    incus_call(incus, &["exec", name, "--", "bash", "-c", &script])?;
+    Ok(())
+}
+
 fn linux_app_script(build: AppBuild) -> String {
+    let root = build.linux_root();
     format!(
         "set -e\n\
-        tar -xzf /tmp/{} -C / --no-same-owner\n\
+        tar -xzf /tmp/{root} -C / --no-same-owner\n\
+        rm -f /tmp/{root}\n\
         if command -v update-mime-database >/dev/null; then update-mime-database /usr/share/mime; fi\n\
         if command -v update-desktop-database >/dev/null; then update-desktop-database -q /usr/share/applications; fi\n\
         if command -v gtk-update-icon-cache >/dev/null; then gtk-update-icon-cache -q -f /usr/share/icons/hicolor; fi\n\
-        if command -v udevadm >/dev/null; then udevadm control --reload-rules; fi\n",
-        build.linux_root()
+        if command -v udevadm >/dev/null; then udevadm control --reload-rules; fi\n"
     )
 }
 
