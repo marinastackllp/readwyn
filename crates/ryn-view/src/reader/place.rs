@@ -151,11 +151,17 @@ pub struct BookClose {
 }
 
 impl BookClose {
-    pub fn begin(self, stores: &OpenStores) -> ClosingBook {
-        let note = self.note.clone();
+    pub fn begin(mut self, stores: &OpenStores) -> ClosingBook {
+        let note = self.note.take();
+        let note_store = note.clone().map(|note| note.begin(stores));
         let library = self.close.source.library();
         let place = library.map(|library| change_of_place(library, self.close.book));
-        let work = move |backend: &dyn Backend| finish_close(backend, &self);
+        let work = move |backend: &dyn Backend| {
+            if let Some(note) = &note_store {
+                let _ = note.run(backend);
+            }
+            finish_close(backend, &self)
+        };
         ClosingBook {
             note,
             store: match place {
@@ -213,9 +219,6 @@ fn close_book(backend: &dyn Backend, request: CloseRequest) -> ApiResult<()> {
 }
 
 pub fn finish_close(backend: &dyn Backend, close: &BookClose) -> ApiResult<()> {
-    if let Some(note) = &close.note {
-        let _ = note.run(backend);
-    }
     close.turn.close(|| {
         let turned_to = close.save.as_ref();
         let saved = turned_to.map_or(Ok(()), |save| save_position(backend, save));

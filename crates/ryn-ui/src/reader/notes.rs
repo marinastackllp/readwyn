@@ -171,17 +171,18 @@ impl ReaderView {
         failed: impl FnOnce(&mut Self, &NoteStore, &mut Context<Self>) + 'static,
     ) {
         let chapter = self.chapter_of(&note.edit.id);
-        let (store, kept) = (note.clone(), note.clone());
+        let kept = note.clone();
+        let store = note.clone().begin(&open_stores(cx));
         let backend = self.backend.clone();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { store.run(backend.as_ref()) })
+                .spawn(async move { store.run(backend.as_ref()).transpose() })
                 .await;
             let shown = this.update(cx, |view, cx| {
                 match result {
                     Ok(stored) => {
-                        if let Some(stored) = stored {
+                        if let Some(stored) = stored.flatten() {
                             view.model.note_stored(&stored);
                         }
                         view.model.say(said);

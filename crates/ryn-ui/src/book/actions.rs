@@ -408,12 +408,13 @@ impl LibraryWindow {
         let shown = shown.and_then(|annotation| annotation.note.clone());
         let store = crate::shared::unsaved_notes(cx)
             .book_page_note(target, edit, opened)
-            .over_page(shown);
-        self.call_in(
+            .over_page(shown)
+            .begin(&open_stores(cx));
+        self.store_in(
             Some(ryn_text::text!("book-saving-note")),
             window,
             cx,
-            move |backend| store.run(backend),
+            store,
             move |view, stored, window, cx| {
                 // The user can have closed the saved field and opened another one.
                 if view.editor_of(&id).is_some_and(|editor| editor.saved)
