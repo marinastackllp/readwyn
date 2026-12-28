@@ -151,6 +151,14 @@ impl LibraryWindow {
             }
             SyncPlace::Hidden => {}
         }
+        if let Some(name) = self.state.source_place() {
+            let on = current == Screen::BookSources;
+            nav = nav.child(
+                nav_item(t, "nav-book-source", Icon::Book, name, on)
+                    .a11y(gpui::A11y::labeled(gpui::Role::Button, name.to_owned()).selected(on))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_book_source(cx))),
+            );
+        }
         let card = self
             .render_status_card(t, window, cx)
             .map(|card| self.with_device_menu(t, card, cx));
@@ -1488,6 +1496,19 @@ impl LibraryWindow {
                 );
             }
             SyncPlace::Hidden => {}
+        }
+        if let Some(name) = self.state.source_place() {
+            nav = nav.child(
+                rail_item(
+                    t,
+                    "rail-book-source",
+                    Icon::Book,
+                    name,
+                    name.to_owned(),
+                    current == Screen::BookSources,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_book_source(cx))),
+            );
         }
         let requests = self.state.server.shows_requests();
         let settings = rail_item(

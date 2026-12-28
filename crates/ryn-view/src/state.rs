@@ -39,9 +39,7 @@ pub enum Screen {
 impl Screen {
     pub fn sidebar_place(self) -> Screen {
         match self {
-            Screen::Book | Screen::Library3d | Screen::Series | Screen::BookSources => {
-                Screen::Library
-            }
+            Screen::Book | Screen::Library3d | Screen::Series => Screen::Library,
             other => other,
         }
     }

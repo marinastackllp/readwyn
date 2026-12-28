@@ -22,7 +22,9 @@ impl LibraryWindow {
             return;
         }
         if self.state.screen == Screen::BookSources {
+            self.desk.menu = None;
             self.close_source_book(cx);
+            self.sources.focus = Some(SourceFocus::Books);
             return;
         }
         self.stop_word_speech(cx);

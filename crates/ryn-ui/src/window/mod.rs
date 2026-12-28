@@ -914,14 +914,12 @@ impl LibraryWindow {
         let sidebar_over =
             (rail && self.desk.sidebar_open).then(|| self.render_sidebar_over(t, window, cx));
         let screen = self.render_place(t, window, cx);
-        let names: Vec<String> = self
-            .state
-            .library
-            .libraries
-            .iter()
-            .map(|l| l.name.clone())
-            .collect();
-        crate::menus::show_libraries(names, cx);
+        let libraries = self.state.library.libraries.iter();
+        let names = crate::menus::MenuNames {
+            libraries: libraries.map(|l| l.name.clone()).collect(),
+            source: self.state.source_place().map(str::to_owned),
+        };
+        crate::menus::show_names(names, cx);
         let sheets = self.render_sheets(t, window, cx);
         // A change in a frame asks for no new frame.
         if self.book.edit_waiting.is_some() || self.desk.late_edit.is_some() {
@@ -944,7 +942,7 @@ impl LibraryWindow {
             .key_context(crate::many::sheet::WINDOW_CONTEXT);
         let root = with_introduction(self.with_window_actions(root, reads, cx), cx);
         let edges = top.edges(t);
-        with_go_actions(root, cx)
+        with_go_actions(root, sheets.any_open(), cx)
             .relative()
             .size_full()
             .flex()
@@ -1091,7 +1089,7 @@ fn with_introduction(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
     )
 }
 
-fn with_go_actions(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
+fn with_go_actions(root: Div, covered: bool, cx: &mut Context<LibraryWindow>) -> Div {
     root.on_action(cx.listener(|this, _: &crate::menus::GoBack, _, cx| {
         if this.state.screen == Screen::Book {
             this.leave_book_page(cx);
@@ -1113,6 +1111,12 @@ fn with_go_actions(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
     }))
     .on_action(cx.listener(|this, _: &crate::menus::GoHealth, _, cx| this.go(Screen::Health, cx)))
     .on_action(cx.listener(|this, _: &crate::menus::GoSync, _, cx| this.go(Screen::Sync, cx)))
+    // Under a sheet, the page would take the focus from it.
+    .when(!covered, |root| {
+        root.on_action(
+            cx.listener(|this, _: &crate::menus::GoBookSource, _, cx| this.open_book_source(cx)),
+        )
+    })
     .on_action(cx.listener(|this, _: &crate::menus::Library1, _, cx| this.library_at(0, cx)))
     .on_action(cx.listener(|this, _: &crate::menus::Library2, _, cx| this.library_at(1, cx)))
     .on_action(cx.listener(|this, _: &crate::menus::Library3, _, cx| this.library_at(2, cx)))
