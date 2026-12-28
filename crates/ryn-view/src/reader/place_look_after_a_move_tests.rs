@@ -7,7 +7,7 @@ use super::jump_to_the_end_tests::{frame, layout, model, turn};
 use super::*;
 use crate::reader::layout::{ChapterLayout, Page};
 
-type Move = fn(&mut ReaderModel);
+pub(super) type Move = fn(&mut ReaderModel);
 
 fn begin_turn(model: &mut ReaderModel, direction: Direction) {
     let to = model
@@ -17,7 +17,7 @@ fn begin_turn(model: &mut ReaderModel, direction: Direction) {
     assert!(!model.begin_turn(to, direction, Instant::now()));
 }
 
-const MOVES: [(&str, ReadingView, Move, u32); 6] = [
+pub(super) const MOVES: [(&str, ReadingView, Move, u32); 6] = [
     ("a jump", ReadingView::Pages, |m| m.go_to(0, 60), 60),
     (
         "a page turn",
@@ -46,7 +46,7 @@ const MOVES: [(&str, ReadingView, Move, u32); 6] = [
     ),
 ];
 
-fn look(model: &mut ReaderModel, chapter: u32, offset: u32) -> Stored {
+pub(super) fn look(model: &mut ReaderModel, chapter: u32, offset: u32) -> Stored {
     let kept = model.keep_place(KeptFor::Look, chapter, offset);
     model.go_to(chapter, offset);
     place(kept.save.map(|save| save.position))

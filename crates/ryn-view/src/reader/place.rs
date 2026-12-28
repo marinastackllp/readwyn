@@ -753,11 +753,12 @@ impl ReaderModel {
     }
 
     fn unsaved_position(&mut self) -> Option<ReadingPosition> {
-        if self.place.back_to.is_some() && self.place.kept_for == KeptFor::Look {
-            return None;
-        }
-        self.reach_target();
-        let position = self.spread_position()?;
+        let position = if self.place.back_to.is_some() && self.place.kept_for == KeptFor::Look {
+            self.place.kept_for_add.take()?
+        } else {
+            self.reach_target();
+            self.spread_position()?
+        };
         if self.place.saved.as_ref() == Some(&position) {
             return None;
         }
@@ -999,3 +1000,7 @@ mod jump_before_a_frame_tests;
 #[cfg(test)]
 #[path = "place_look_after_a_move_tests.rs"]
 mod look_after_a_move_tests;
+
+#[cfg(test)]
+#[path = "place_add_during_a_look_tests.rs"]
+mod add_during_a_look_tests;
