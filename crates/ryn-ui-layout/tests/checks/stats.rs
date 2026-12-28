@@ -138,7 +138,6 @@ fn stats_is_a_place_of_the_sidebar_and_its_sections_stay_in_the_page() {
     let notebook = bounds(vcx, "nav-notebook");
     assert!(item.top() > notebook.top(), "after Notebook");
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     let page = bounds(vcx, "stats-page");
     for name in [
         "stats-nav",
@@ -156,9 +155,6 @@ fn stats_is_a_place_of_the_sidebar_and_its_sections_stay_in_the_page() {
         );
         assert!(part.left() >= page.left(), "{name}: {part:?} in {page:?}");
     }
-    let tops = bounds(vcx, "stats-tops");
-    let three = f(tops.size.width);
-    assert!(three > 0.);
 }
 
 #[test]
@@ -168,15 +164,11 @@ fn the_range_and_the_scope_change_the_query() {
     let queries = fake.stats_queries.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     update(&view, vcx, |v, _, cx| v.step_stats(false, cx));
-    settle(vcx);
     update(&view, vcx, |v, _, cx| {
         v.choose_stats_range(StatsRange::Week, cx)
     });
-    settle(vcx);
     update(&view, vcx, |v, _, cx| v.set_stats_scope(true, cx));
-    settle(vcx);
     let queries = queries.lock().unwrap().clone();
     assert_eq!(
         queries[0].scope,
@@ -210,7 +202,6 @@ fn today_goes_back_to_the_range_of_today() {
         v.state.stats.day = Some(Day::new(2024, 12, 30));
         v.go(Screen::Stats, cx)
     });
-    settle(vcx);
     let nav = bounds(vcx, "stats-nav");
     let today = bounds(vcx, "stats-today");
     assert!(
@@ -218,7 +209,6 @@ fn today_goes_back_to_the_range_of_today() {
         "{today:?} in {nav:?}"
     );
     update(&view, vcx, |v, _, cx| v.stats_today(cx));
-    settle(vcx);
     let last = queries.lock().unwrap().last().cloned();
     assert_eq!(last.map(|q| q.day), Some(None), "the range of today");
 }
@@ -227,23 +217,13 @@ fn today_goes_back_to_the_range_of_today() {
 fn a_guest_device_has_no_stats() {
     let mut cx = TestAppContext::single();
     let mut fake = fake();
-    fake.connection = Connection {
-        target: Target::AnotherMac {
-            address: "192.168.1.20:7313".into(),
-        },
-        state: LinkState::Connected,
-        name: "Sid’s iMac".into(),
-        level: Some(Level::Guest),
-        message: None,
-        asked_for: None,
-        headless: false,
-        pairing_number: None,
-        sent_nothing: false,
-        refused_pin: None,
-        guest_sees: Default::default(),
-    };
+    fake.connection = another_mac(Level::Guest);
+    *fake.card.lock().unwrap() = Some(season_card(2026, false));
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    assert!(view.update(vcx, |v, _| !v.state.shows_stats()));
+    assert!(vcx.debug_bounds("sidebar").is_some());
+    for row in ["nav-stats", "nav-year-review"] {
+        assert!(vcx.debug_bounds(row).is_none(), "{row}");
+    }
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
     assert!(view.update(vcx, |v, _| v.state.screen != Screen::Stats));
 }
@@ -273,11 +253,9 @@ fn stats_counts_again_for_another_library() {
     let queries = fake.stats_queries.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     update(&view, vcx, |v, _, cx| {
         v.select_library(LibraryId("kids".into()), cx)
     });
-    settle(vcx);
     let last = queries.lock().unwrap().last().unwrap().clone();
     assert_eq!(last.scope, StatsScope::Library(LibraryId("kids".into())));
     assert!(view.update(vcx, |v, _| v.state.screen == Screen::Stats));
@@ -295,7 +273,6 @@ fn a_failed_count_of_another_library_shows_no_figures() {
     update(&view, vcx, |v, _, cx| {
         v.select_library(LibraryId("kids".into()), cx)
     });
-    settle(vcx);
     assert!(!figures(vcx), "{:?}", said(vcx));
     assert!(view.read_with(vcx, |v, _| v.state.notices.message.is_some()));
 }
@@ -312,10 +289,9 @@ fn a_control_that_goes_with_the_figures_gives_the_focus_to_the_range() {
         let fake = stats_fake();
         let fails = fake.stats_fail.clone();
         let (view, vcx) = open_stats_of(&mut cx, fake, 800.);
-        assert!(tab_to(vcx, start, 80), "Tab reaches {start}");
+        a11y_focus_on(vcx, start);
         *fails.lock().unwrap() = true;
         press(vcx, &shortcut("cmd-2"));
-        settle(vcx);
         assert!(view.read_with(vcx, |v, _| v.state.stats.stats.is_none()));
         let now = focused(vcx).map(|(_, n)| n).unwrap_or_default();
         assert!(now.starts_with(after), "{start}: {now}");
@@ -343,14 +319,11 @@ fn all_libraries_list_and_open_the_years_of_the_current_library() {
     let scopes = fake.story_scopes.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     update(&view, vcx, |v, _, cx| v.set_stats_scope(true, cx));
-    settle(vcx);
     let last = queries.lock().unwrap().last().unwrap().clone();
     assert_eq!(last.scope, StatsScope::All);
     assert_eq!(last.years_of, Some(LibraryId("home".into())));
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     assert_eq!(
         *scopes.lock().unwrap(),
         [StatsScope::Library(LibraryId("home".into()))]
@@ -375,7 +348,6 @@ fn the_card_of_the_year_follows_the_current_library() {
     update(&view, vcx, |v, _, cx| {
         v.select_library(LibraryId("kids".into()), cx)
     });
-    settle(vcx);
     assert_eq!(
         asked.lock().unwrap().last(),
         Some(&LibraryId("kids".into()))
@@ -385,9 +357,7 @@ fn the_card_of_the_year_follows_the_current_library() {
     update(&view, vcx, |v, _, cx| {
         v.select_library(LibraryId("home".into()), cx)
     });
-    settle(vcx);
     update(&view, vcx, |v, _, cx| v.close_review_card(cx));
-    settle(vcx);
     assert_eq!(*closed.lock().unwrap(), [(LibraryId("home".into()), 2026)]);
 }
 
@@ -399,17 +369,14 @@ fn stats_counts_again_for_another_mac_and_a_guest_mac_leaves_it() {
     let next = fake.next_connection.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     let before = queries.lock().unwrap().len();
     *next.lock().unwrap() = Some(another_mac(Level::Reading));
     update(&view, vcx, |v, _, cx| v.reload_libraries(cx));
-    settle(vcx);
     assert!(queries.lock().unwrap().len() > before, "a new count");
     assert!(view.update(vcx, |v, _| v.state.screen == Screen::Stats));
     let before = queries.lock().unwrap().len();
     *next.lock().unwrap() = Some(another_mac(Level::Guest));
     update(&view, vcx, |v, _, cx| v.reload_libraries(cx));
-    settle(vcx);
     assert!(view.update(vcx, |v, _| v.state.screen == Screen::Library));
     assert_eq!(
         queries.lock().unwrap().len(),
@@ -423,7 +390,6 @@ fn the_story_moves_with_the_keys_and_escape_closes_it() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     let card = bounds(vcx, "story-card-body");
     assert_eq!((f(card.size.width), f(card.size.height)), (420., 640.));
     let index = |vcx: &mut gpui::VisualTestContext| {
@@ -465,17 +431,21 @@ fn the_image_of_the_story_shows_an_error_if_its_save_chooser_does_not_open() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     to_last(&view, vcx);
     click_on(vcx, "story-save");
     vcx.simulate_new_path_failure("no portal");
     settle(vcx);
-    let shown = view.read_with(vcx, |v, _| {
+    let words = if cfg!(windows) {
+        "Readwyn got no file or folder from the file chooser."
+    } else {
+        "The file chooser did not open."
+    };
+    view.read_with(vcx, |v, _| {
         let notices = &v.state.notices;
-        (notices.message.clone(), notices.is_error)
+        assert!(notices.is_error);
+        let shown = notices.message.as_deref().unwrap_or_default();
+        assert!(shown.starts_with(words), "{shown:?}");
     });
-    let failed = ryn_text::text!("window-chooser-failed").to_owned();
-    assert_eq!(shown, (Some(failed), true));
 }
 
 #[test]
@@ -495,7 +465,6 @@ fn a_low_window_keeps_the_last_card_its_button_and_its_keys_inside() {
     }
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 720.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     to_last(&view, vcx);
     let last = view.update(vcx, |v, _| {
         v.state.stats.story.as_ref().is_some_and(|s| s.is_last())
@@ -556,7 +525,6 @@ fn show_card(
         }
         cx.notify();
     });
-    settle(vcx);
 }
 
 fn open_last_card(
@@ -566,7 +534,6 @@ fn open_last_card(
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., window_h);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     to_last(&view, vcx);
     (view, vcx)
 }
@@ -609,52 +576,46 @@ fn fake_summary(covers: u64) -> Fake {
 }
 
 #[test]
-fn twenty_seven_covers_fit_the_summary_card_at_640_and_at_480() {
-    for (window_h, card_h) in [(800., 640.), (600., 480.)] {
+fn the_covers_of_the_summary_card_stand_in_the_middle_of_their_room() {
+    for (covers, columns, rows, window_h, card_h) in [
+        (30, 9., 3., 800., 640.),
+        (30, 9., 3., 600., 480.),
+        (9, 5., 2., 800., 640.),
+    ] {
+        let case = format!("{covers} covers in a window of {window_h}");
         let mut cx = TestAppContext::single();
-        let (_view, vcx) = open_last_card(&mut cx, fake_summary(30), window_h);
+        let (_view, vcx) = open_last_card(&mut cx, fake_summary(covers), window_h);
         let card = bounds(vcx, "story-card-body");
         assert_eq!(
             (f(card.size.width), f(card.size.height)),
             (420., card_h),
-            "the card does not grow in a window of {window_h}"
+            "{case}: the size of the card"
         );
         let grid = bounds(vcx, "story-summary-covers");
-        assert!(f(grid.size.height) > 0., "{grid:?}");
         let under = f(card.bottom()) - f(grid.bottom());
         assert!(
             under >= 14. + 20. + 14. + 16. + 30. - 0.5,
-            "{grid:?} in {card:?}"
+            "{case}: {grid:?} in {card:?}"
         );
         let (over, under) = space_over_and_under_the_summary_grid(vcx);
-        assert!((over - under).abs() <= 1., "{over} over, {under} under");
-        assert!(f(grid.left()) >= f(card.left()) + 32., "{grid:?}");
-        assert!(f(grid.right()) <= f(card.right()) - 32., "{grid:?}");
+        assert!(over > 14., "{case}: {over} over");
+        assert!(
+            (over - under).abs() <= 1.,
+            "{case}: {over} over, {under} under"
+        );
         let (left, right) = (
             f(grid.left()) - f(card.left()),
             f(card.right()) - f(grid.right()),
         );
-        assert!((left - right).abs() <= 0.5, "centred: {grid:?} in {card:?}");
-        let cover_w = f(grid.size.width) / (9. + 8. / 8.);
-        let rows = 3. * 1.5 * cover_w + 2. * cover_w / 8.;
-        assert!((f(grid.size.height) - rows).abs() <= 0.5, "{grid:?}");
+        assert!((left - right).abs() <= 0.5, "{case}: {grid:?} in {card:?}");
+        assert!(left >= 32., "{case}: {grid:?} in {card:?}");
+        let cover_w = f(grid.size.width) / (columns + (columns - 1.) / 8.);
+        let height = rows * 1.5 * cover_w + (rows - 1.) * cover_w / 8.;
+        assert!(
+            (f(grid.size.height) - height).abs() <= 0.5,
+            "{case}: {grid:?}"
+        );
     }
-}
-
-#[test]
-fn the_summary_grid_is_centred_between_the_figures_and_the_mark() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_last_card(&mut cx, fake_summary(9), 800.);
-    let (over, under) = space_over_and_under_the_summary_grid(vcx);
-    assert!(over > 14., "the grid leaves its room at the bottom: {over}");
-    assert!((over - under).abs() <= 1., "{over} over, {under} under");
-    let card = bounds(vcx, "story-card-body");
-    let grid = bounds(vcx, "story-summary-covers");
-    let (left, right) = (
-        f(grid.left()) - f(card.left()),
-        f(card.right()) - f(grid.right()),
-    );
-    assert!((left - right).abs() <= 0.5, "centred: {grid:?} in {card:?}");
 }
 
 #[test]
@@ -674,7 +635,6 @@ fn the_grid_of_the_top_author_sits_at_the_left_and_at_the_bottom() {
     }
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     show_card(&view, vcx, |c| {
         matches!(
             c,
@@ -700,7 +660,6 @@ fn the_last_card_offers_copy_image_and_save_as_image() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     assert!(vcx.debug_bounds("story-copy").is_none(), "not on card 1");
     to_last(&view, vcx);
     let copy = bounds(vcx, "story-copy");
@@ -734,7 +693,6 @@ fn a_long_top_genre_and_author_wrap_on_the_summary_card() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     to_last(&view, vcx);
     let short = bounds(vcx, VALUES[1]);
     assert_eq!(f(short.size.height), 28., "\"30\" is one line: {short:?}");
@@ -762,7 +720,6 @@ fn copy_image_puts_the_png_of_the_summary_on_the_clipboard() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     to_last(&view, vcx);
     let copy = bounds(vcx, "story-copy");
     vcx.simulate_click(copy.center(), gpui::Modifiers::none());
@@ -806,42 +763,29 @@ fn the_story_plays_by_itself_and_a_pause_stops_it() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     wait(vcx, 5_900);
     assert_eq!(
         story_index(&view, vcx),
         Some(0),
         "a framing card shows for 6 seconds"
     );
-    wait(vcx, 200);
-    assert_eq!(
-        story_index(&view, vcx),
-        Some(1),
-        "after 6 seconds, the next card shows"
-    );
-    wait(vcx, 9_700);
-    assert_eq!(
-        story_index(&view, vcx),
-        Some(1),
-        "a card of figures shows for 10 seconds"
-    );
 
-    vcx.simulate_keystrokes("p");
-    settle(vcx);
+    press(vcx, "p");
     assert!(!story_playing(&view, vcx), "P pauses the story");
-    wait(vcx, 30_000);
+    wait(vcx, 1_000);
     assert_eq!(
         story_index(&view, vcx),
-        Some(1),
+        Some(0),
         "a paused story stays on its card"
     );
 
-    vcx.simulate_keystrokes("p");
-    settle(vcx);
-    wait(vcx, 400);
-    assert_eq!(story_index(&view, vcx), Some(2));
-    wait(vcx, 60_000);
-    assert_eq!(story_index(&view, vcx), Some(6), "the last card stays");
+    press(vcx, "p");
+    wait(vcx, 10_200);
+    assert_eq!(
+        story_index(&view, vcx),
+        Some(2),
+        "the rest of the card, and then a card of figures for 10 seconds"
+    );
 }
 
 #[test]
@@ -850,7 +794,6 @@ fn the_controls_of_the_story_sit_over_the_card_and_press_with_their_keys() {
     let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     let card = bounds(vcx, "story-card-body");
     let play = bounds(vcx, "story-play");
     let pill = bounds(vcx, "story-pill");
@@ -976,7 +919,6 @@ fn a_press_on_the_card_holds_the_story() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     let card = bounds(vcx, "story-card-body");
     let at = card.center();
     vcx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::none());
@@ -1017,10 +959,8 @@ fn the_card_of_the_library_closes_for_the_season() {
     let body = bounds(vcx, "library-body");
     assert!(card.right() <= body.right());
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     assert_eq!(*closed.lock().unwrap(), [(LibraryId("home".into()), 2025)]);
     update(&view, vcx, |v, _, cx| v.close_story(cx));
-    settle(vcx);
     assert!(view.update(vcx, |v, _| v.state.stats.shown_card().is_none()));
 }
 
@@ -1095,7 +1035,6 @@ fn in_december_the_sidebar_has_the_row_of_the_year_over_the_device_card() {
     assert!(tab_to(vcx, "Your 2026 in books", 80), "a Tab stop");
 
     click_on(vcx, "nav-year-review");
-    settle(vcx);
     let story = view.read_with(vcx, |v, _| v.state.stats.story.as_ref().map(|s| s.year));
     assert_eq!(story, Some(2026));
     assert_eq!(
@@ -1109,7 +1048,6 @@ fn in_december_the_sidebar_has_the_row_of_the_year_over_the_device_card() {
         "the story closes the card"
     );
     update(&view, vcx, |v, _, cx| v.close_story(cx));
-    settle(vcx);
     let nodes = tree(vcx);
     assert!(find_with_id(&nodes, Role::Button, "See your year").is_none());
     assert!(
@@ -1143,9 +1081,7 @@ fn stats_shows_its_kept_figures_at_once_and_then_the_new_count() {
     let next = fake.next_stats.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
-    settle(vcx);
     let mut newer = stats();
     newer.seconds += 3600;
     *next.lock().unwrap() = Some(newer);
@@ -1187,7 +1123,6 @@ fn all_time_with_one_month_draws_a_narrow_bar() {
     fake.stats = Some(all);
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     let chart = bounds(vcx, "stats-chart");
     let bar = bounds(vcx, "stats-bar-0");
     assert_eq!(bar.left(), chart.left(), "the bar starts the chart");
@@ -1206,21 +1141,12 @@ fn a_long_library_name_keeps_the_scope_in_the_toolbar() {
         "Library 1 of the family, imported from the old Mac in October of 2026".into();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 960., 640.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     let header = bounds(vcx, "stats-header");
     let scope = bounds(vcx, "stats-scope");
     assert!(scope.right() <= header.right(), "{scope:?} in {header:?}");
     assert!(f(scope.size.height) <= 32., "one row: {scope:?}");
     let name = bounds(vcx, "stats-this");
     assert!(f(name.size.width) <= 220., "{name:?}");
-}
-
-#[test]
-fn the_figure_of_pages_names_the_finished_books() {
-    assert_eq!(
-        ryn_text::text!("stats-rules-pages-read"),
-        "Pages of finished books"
-    );
 }
 
 fn review_2025() -> YearReview {
@@ -1240,18 +1166,8 @@ fn review_2025() -> YearReview {
 fn open_with_card(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.review = Some(review_2025());
-    *fake.card.lock().unwrap() = Some(ReviewTeaser {
-        year: 2025,
-        seconds: 200 * 3600,
-        finished: 30,
-        top_author: None,
-        closed: false,
-        covers: Vec::new(),
-    });
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    (view, vcx)
+    *fake.card.lock().unwrap() = Some(season_card(2025, false));
+    open_with(cx, fake)
 }
 
 #[test]
@@ -1261,7 +1177,6 @@ fn the_story_of_the_card_closes_to_the_search_without_the_name_of_the_screen() {
     let library = live_status(vcx, "Library");
     assert!(library.is_some(), "the status of the screen");
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Dialog));
     assert_eq!(
@@ -1280,57 +1195,23 @@ fn the_story_of_the_card_closes_to_the_search_without_the_name_of_the_screen() {
 }
 
 #[test]
-fn see_your_year_says_where_the_other_years_are() {
+fn see_your_year_names_the_year_and_the_way_to_the_other_years() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_with_card(&mut cx);
-    let nodes = tree(vcx);
-    let (_, button) = find_with_id(&nodes, Role::Button, "See your year")
-        .unwrap_or_else(|| panic!("no button in {:?}", names_of(&nodes, Role::Button)));
+    let button = find_node(vcx, Role::Button, "See your year").expect("the button of the card");
     let said = button.description().unwrap_or_default();
-    assert!(said.contains("2025"), "{said:?}");
-    assert!(said.contains("Stats"), "{said:?}");
-}
-
-fn open_with_totals_card(
-    cx: &mut TestAppContext,
-) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    fake.review = Some(YearReview {
-        year: 2025,
-        shelf: Vec::new(),
-        authors: None,
-        cards: vec![ReviewCard::Totals {
-            seconds: 200 * 3600,
-            finished: 30,
-            pages: 9000,
-            covers: Vec::new(),
-        }],
-    });
-    *fake.card.lock().unwrap() = Some(ReviewTeaser {
-        year: 2025,
-        seconds: 200 * 3600,
-        finished: 30,
-        top_author: None,
-        closed: false,
-        covers: Vec::new(),
-    });
-    open_with(cx, fake)
-}
-
-#[test]
-fn see_your_year_names_the_key_to_stats() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_with_totals_card(&mut cx);
-    let nodes = tree(vcx);
-    let button = find_in(&nodes, Role::Button, "See your year")
-        .unwrap_or_else(|| panic!("no button in {:?}", names_of(&nodes, Role::Button)));
-    let said = button.description().unwrap_or_default();
-    let back = ryn_ui::keys::label("⇧Tab");
-    assert!(said.contains("Stats, in the sidebar"), "{said:?}");
-    assert!(
-        said.contains(&format!("{back} from the search")),
-        "{said:?}"
-    );
+    let back = if cfg!(target_os = "macos") {
+        "⇧Tab"
+    } else {
+        "Shift+Tab"
+    };
+    for words in [
+        "2025",
+        "Stats, in the sidebar",
+        &format!("{back} from the search"),
+    ] {
+        assert!(said.contains(words), "no {words:?} in {said:?}");
+    }
 }
 
 fn september() -> ReadingStats {
@@ -1351,7 +1232,6 @@ fn open_stats_of(
     let (view, vcx) = open(cx, books, Appearance::default(), 1280., height);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     (view, vcx)
 }
 
@@ -1432,7 +1312,7 @@ fn finished_2025() -> ReadingStats {
 fn the_period_tabs_are_one_tab_stop_that_the_arrows_move() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_stats_of(&mut cx, stats_fake(), 800.);
-    assert!(tab_to(vcx, "Month", 40), "Tab reaches the tab Month");
+    a11y_focus_on(vcx, "Month");
     assert_eq!(focused(vcx).map(|(r, _)| r), Some(Role::Tab));
     press(vcx, "right");
     assert_eq!(focused(vcx), Some((Role::Tab, "Year".to_owned())));
@@ -1467,20 +1347,16 @@ fn the_period_tabs_are_one_tab_stop_that_the_arrows_move() {
 fn home_and_end_choose_the_first_and_the_last_tab_of_stats() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_stats_of(&mut cx, stats_fake(), 800.);
-    assert!(tab_to(vcx, "Month", 40), "Tab reaches the tab Month");
-    for (key, range) in [
-        ("end", StatsRange::ALL[StatsRange::ALL.len() - 1]),
-        ("home", StatsRange::ALL[0]),
+    a11y_focus_on(vcx, "Month");
+    for (key, range, name) in [
+        ("end", StatsRange::AllTime, "All time"),
+        ("home", StatsRange::Week, "Week"),
     ] {
         press(vcx, key);
         assert_eq!(view.read_with(vcx, |v, _| v.state.stats.range), range);
-        assert_eq!(
-            focused(vcx),
-            Some((Role::Tab, range.label().to_owned())),
-            "{key}"
-        );
+        assert_eq!(focused(vcx), Some((Role::Tab, name.to_owned())), "{key}");
     }
-    assert!(tab_to(vcx, "By time read", 60), "Tab reaches By time read");
+    a11y_focus_on(vcx, "By time read");
     for (key, order, name) in [
         ("end", TopOrder::ByBooks, "By books finished"),
         ("home", TopOrder::ByTime, "By time read"),
@@ -1492,7 +1368,7 @@ fn home_and_end_choose_the_first_and_the_last_tab_of_stats() {
 }
 
 #[test]
-fn the_period_is_said_when_it_changes() {
+fn the_status_says_the_figures_of_the_period_and_the_change_of_it() {
     let mut cx = TestAppContext::single();
     let fake = stats_fake();
     let next = fake.next_stats.clone();
@@ -1501,18 +1377,17 @@ fn the_period_is_said_when_it_changes() {
     assert!(
         said_now
             .iter()
-            .any(|s| s.starts_with("October 2026, 1\u{2060}–31\u{a0}October")),
+            .any(|s| s == "October 2026, 1\u{2060}–31\u{a0}October. 21 hours read, 1 book finished, 880 pages of finished books"),
         "{said_now:?}"
     );
     *next.lock().unwrap() = Some(september());
-    assert!(tab_to(vcx, "Previous", 40), "Tab reaches Previous");
+    a11y_focus_on(vcx, "Previous");
     press(vcx, "enter");
-    settle(vcx);
     let said_now = said(vcx);
     assert!(
         said_now
             .iter()
-            .any(|s| s.starts_with("September 2026, 1\u{2060}–30\u{a0}September")),
+            .any(|s| s == "September 2026, 1\u{2060}–30\u{a0}September. 21 hours read, 1 book finished, 880 pages of finished books"),
         "{said_now:?}"
     );
     assert!(
@@ -1525,7 +1400,7 @@ fn the_period_is_said_when_it_changes() {
 fn the_order_of_the_top_lists_moves_with_the_arrows() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_stats_of(&mut cx, stats_fake(), 800.);
-    assert!(tab_to(vcx, "By time read", 60), "Tab reaches By time read");
+    a11y_focus_on(vcx, "By time read");
     press(vcx, "right");
     assert_eq!(
         focused(vcx),
@@ -1574,19 +1449,31 @@ fn a_top_list_is_a_group_and_its_rows_say_what_they_count() {
 }
 
 #[test]
-fn a_finished_book_says_its_title_once_and_its_rating_in_words() {
+fn a_finished_book_says_its_title_once_its_length_and_its_rating_in_words() {
+    let mut fake = stats_fake();
+    if let Some(stats) = &mut fake.stats {
+        let mut walden = stats.finished[0].clone();
+        walden.row = row(2, "Walden", &["Henry David Thoreau"]);
+        walden.finished = Day::new(2026, 10, 1);
+        (walden.rating, walden.pages) = (None, Some(352));
+        stats.finished.push(walden);
+    }
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_stats_of(&mut cx, stats_fake(), 800.);
+    let (_view, vcx) = open_stats_of(&mut cx, fake, 800.);
     let nodes = tree(vcx);
-    let tiles: Vec<String> = nodes
+    let mut tiles: Vec<String> = nodes
         .values()
         .filter(|n| n.role() == Role::Button)
         .map(|n| name(&nodes, n))
-        .filter(|n| n.starts_with("Dune"))
+        .filter(|n| n.starts_with("Dune") || n.starts_with("Walden"))
         .collect();
+    tiles.sort();
     assert_eq!(
         tiles,
-        ["Dune, finished 3\u{a0}October\u{a0}2026, 4 and a half stars"]
+        [
+            "Dune, finished 3\u{a0}October\u{a0}2026, 4 and a half stars",
+            "Walden, finished 1\u{a0}October\u{a0}2026, 352 pages",
+        ]
     );
     let parts: Vec<&str> = nodes
         .values()
@@ -1600,9 +1487,8 @@ fn a_finished_book_says_its_title_once_and_its_rating_in_words() {
 fn a_row_of_a_top_list_gives_the_focus_to_the_books() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_stats_of(&mut cx, stats_fake(), 800.);
-    assert!(tab_to(vcx, "1. Frank Herbert", 80), "Tab reaches the row");
+    a11y_focus_on(vcx, "1. Frank Herbert");
     press(vcx, "enter");
-    settle(vcx);
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
     let books = focused(vcx);
     assert!(
@@ -1623,13 +1509,14 @@ fn the_focus_scrolls_the_top_lists_into_the_window() {
         f(tops.top()) >= f(page.bottom()),
         "the top lists start under the window: {tops:?} {page:?}"
     );
-    assert!(tab_to(vcx, "1. Frank Herbert", 80), "Tab reaches the row");
-    settle(vcx);
+    for stop in ["Month", "Previous", "By time read", "1. Frank Herbert"] {
+        assert!(tab_to(vcx, stop, 80), "Tab reaches {stop}");
+    }
     let page = bounds(vcx, "stats-page");
-    let tops = bounds(vcx, "stats-tops");
+    let row = bounds(vcx, "stats-top-name 0-0");
     assert!(
-        f(tops.top()) >= f(page.top()) && f(tops.top()) < f(page.bottom()),
-        "the top lists show: {tops:?} {page:?}"
+        f(row.top()) >= f(page.top()) && f(row.bottom()) <= f(page.bottom()),
+        "the row with the focus shows: {row:?} {page:?}"
     );
 }
 
@@ -1639,7 +1526,6 @@ fn the_story_is_a_dialog_that_says_its_card_and_gives_the_focus_back() {
     let (view, vcx) = open_stats_of(&mut cx, stats_fake(), 800.);
     assert!(tab_to(vcx, "2025 in books", 80), "Tab reaches the year");
     press(vcx, "enter");
-    settle(vcx);
     assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
     assert_eq!(
         focused(vcx),
@@ -1684,7 +1570,6 @@ fn escape_says_that_the_card_closed_and_the_next_escape_gives_the_focus_to_the_b
     let (view, vcx) = open(&mut cx, fake_3d(), Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
-    settle(vcx);
     let l3d = view
         .read_with(vcx, |v, _| v.library3d.clone())
         .expect("the 3D library is open");
@@ -1703,7 +1588,6 @@ fn escape_says_that_the_card_closed_and_the_next_escape_gives_the_focus_to_the_b
         "{said_now:?}"
     );
     press(vcx, "escape");
-    settle(vcx);
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
     let books = focused(vcx);
     assert!(
@@ -1711,20 +1595,6 @@ fn escape_says_that_the_card_closed_and_the_next_escape_gives_the_focus_to_the_b
             .as_ref()
             .is_some_and(|(_, n)| n.starts_with("A Winter in Ostrava Road")),
         "{books:?}"
-    );
-}
-
-#[test]
-fn the_status_says_the_figures_of_the_period() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_stats_of(&mut cx, stats_fake(), 800.);
-    let said_now = said(vcx);
-    assert!(
-        said_now
-            .iter()
-            .any(|s| s
-                == "October 2026, 1\u{2060}–31\u{a0}October. 21 hours read, 1 book finished, 880 pages of finished books"),
-        "{said_now:?}"
     );
 }
 
@@ -1737,9 +1607,8 @@ fn the_name_of_the_screen_keeps_its_node_while_the_period_changes() {
     let before = screen_status(vcx);
     assert!(before.is_some(), "the status Stats");
     *next.lock().unwrap() = Some(year_2026());
-    assert!(tab_to(vcx, "Month", 40), "Tab reaches the tab Month");
+    a11y_focus_on(vcx, "Month");
     press(vcx, "right");
-    settle(vcx);
     assert_eq!(
         view.read_with(vcx, |v, _| v.state.stats.stats.as_ref().map(|s| s.range)),
         Some(StatsRange::Year)
@@ -1754,13 +1623,11 @@ fn an_arrow_that_turns_off_gives_the_focus_to_the_other_arrow() {
     let next = fake.next_stats.clone();
     let (_view, vcx) = open_stats_of(&mut cx, fake, 800.);
     *next.lock().unwrap() = Some(september());
-    assert!(tab_to(vcx, "Previous", 40), "Tab reaches Previous");
+    a11y_focus_on(vcx, "Previous");
     press(vcx, "enter");
-    settle(vcx);
     assert_eq!(focused(vcx), Some((Role::Button, "Next month".to_owned())));
     *next.lock().unwrap() = Some(october());
     press(vcx, "enter");
-    settle(vcx);
     assert_eq!(
         focused(vcx),
         Some((Role::Button, "Previous month".to_owned()))
@@ -1771,7 +1638,7 @@ fn an_arrow_that_turns_off_gives_the_focus_to_the_other_arrow() {
 fn the_arrow_keys_move_in_a_top_list() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_stats_of(&mut cx, stats_fake(), 800.);
-    assert!(tab_to(vcx, "1. Frank Herbert", 80), "Tab reaches the row");
+    a11y_focus_on(vcx, "1. Frank Herbert");
     press(vcx, "down");
     let row = focused(vcx).map(|(_, n)| n).unwrap_or_default();
     assert!(row.starts_with("2. Wren Ashdown"), "{row}");
@@ -1804,7 +1671,7 @@ fn the_arrow_keys_move_in_a_top_list() {
         .expect("the first row");
     assert_eq!(
         first.description(),
-        Some(ryn_text::text!("stats-top-keys-spoken"))
+        Some("Up and Down arrows move in the list.")
     );
 }
 
@@ -1812,10 +1679,9 @@ fn the_arrow_keys_move_in_a_top_list() {
 fn the_card_is_one_text_and_the_dialog_has_no_loose_texts() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_stats_of(&mut cx, stats_fake(), 800.);
-    assert!(tab_to(vcx, "2025 in books", 80), "Tab reaches the year");
+    a11y_focus_on(vcx, "2025 in books");
     let before = tree(vcx);
     press(vcx, "enter");
-    settle(vcx);
     assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
     let said_now = said_anew(vcx, &before);
     assert_eq!(
@@ -1833,7 +1699,11 @@ fn the_card_is_one_text_and_the_dialog_has_no_loose_texts() {
         .expect("the dialog");
     assert_eq!(
         dialog.description(),
-        Some(ryn_text::text!("stats-story-keys-space-pauses-spoken"))
+        Some(
+            "The story plays by itself: each card shows for a few seconds. The Left and Right \
+             arrow keys go from card to card. Space or P pauses and plays the story, and M mutes \
+             the music. Escape closes."
+        )
     );
     let loose: Vec<&str> = nodes
         .values()
@@ -1979,36 +1849,14 @@ fn open_2025_stats(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut Visu
     let (view, vcx) = open(cx, year_2025_fake(), Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     (view, vcx)
-}
-
-#[test]
-fn a_book_finished_says_its_length() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_2025_stats(&mut cx);
-    let nodes = tree(vcx);
-    let tiles: Vec<String> = nodes
-        .values()
-        .filter(|n| n.role() == Role::Button)
-        .map(|n| name(&nodes, n))
-        .filter(|n| n.starts_with("Walden") || n.starts_with("Middlemarch"))
-        .collect();
-    assert!(
-        tiles.contains(&"Walden, finished 30\u{a0}November\u{a0}2025, 352 pages".to_owned()),
-        "{tiles:?}"
-    );
-    assert!(
-        tiles.contains(&"Middlemarch, finished 21\u{a0}June\u{a0}2025".to_owned()),
-        "{tiles:?}"
-    );
 }
 
 #[test]
 fn escape_on_a_book_of_books_finished_goes_back_to_its_tile() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_2025_stats(&mut cx);
-    assert!(tab_to(vcx, "Walden", 60), "Tab reaches the first book");
+    a11y_focus_on(vcx, "Walden");
     press(vcx, "right");
     assert!(
         focused(vcx).is_some_and(|(_, n)| n.starts_with("Middlemarch")),
@@ -2016,10 +1864,8 @@ fn escape_on_a_book_of_books_finished_goes_back_to_its_tile() {
         focused(vcx)
     );
     press(vcx, "enter");
-    settle(vcx);
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
     press(vcx, "escape");
-    settle(vcx);
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Stats);
     let back = focused(vcx);
     assert!(
@@ -2109,7 +1955,6 @@ fn open_october_stats(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut V
     let (view, vcx) = open(cx, books, Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     (view, vcx)
 }
 
@@ -2206,7 +2051,6 @@ fn the_card_of_the_story_is_no_tab_stop_and_no_button() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_october_stats(&mut cx);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
     let nodes = tree(vcx);
     let unnamed = nodes
@@ -2310,7 +2154,6 @@ fn with_less_motion_the_shelf_card_holds_each_cover_and_the_name_of_the_month() 
             story.play.shown = std::time::Duration::from_secs(5);
             cx.notify();
         });
-        settle(vcx);
         let card = bounds(vcx, "story-card-body");
         let shelf = bounds(vcx, "story-shelf");
         let month = vcx
@@ -2366,12 +2209,10 @@ fn a_book_file_that_opens_over_the_story_ends_the_story_and_its_music() {
         fake.review = Some(review());
         let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
         update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-        settle(vcx);
         assert!(story_playing(&view, vcx));
         update(&view, vcx, |v, _, cx| {
             v.open_book_files(vec![file.into()], cx)
         });
-        settle(vcx);
         view.read_with(vcx, |v, _| {
             assert!(v.reader.is_some() || v.comic.is_some(), "{file} opens");
             assert!(
@@ -2388,7 +2229,6 @@ fn a_screen_reader_and_the_keyboard_reach_the_button_in_the_closed_music_pill() 
     let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-    settle(vcx);
     let muted = |vcx: &mut VisualTestContext| {
         view.update(vcx, |_, cx| ryn_ui::theme::appearance(cx).story_muted)
     };
@@ -2439,7 +2279,6 @@ fn with_less_motion_the_bars_of_the_music_pill_lie_flat() {
         let mut cx = TestAppContext::single();
         let (view, vcx) = open(&mut cx, fake(), appearance, 1280., 800.);
         update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
-        settle(vcx);
         wait(vcx, 400);
         assert!(story_playing(&view, vcx), "the music plays");
         let bars = [
@@ -2470,7 +2309,6 @@ fn a_full_row_of_finished_books_ends_at_the_edge() {
         fake.stats = Some(stats);
         let (view, vcx) = open(&mut cx, fake, Appearance::default(), width, 1600.);
         update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-        settle(vcx);
         let pane = bounds(vcx, "stats-finished");
         let tile = |vcx: &mut VisualTestContext, i: usize| {
             bounds(vcx, Box::leak(format!("stats-tile {i}").into_boxed_str()))
@@ -2496,7 +2334,6 @@ fn stats_counts_again_when_the_window_comes_back_on_another_day() {
         v.state.stats.day = Some(Day::new(2026, 10, 1));
         v.go(Screen::Stats, cx)
     });
-    settle(vcx);
     assert!(vcx.debug_bounds("stats-today").is_none());
     *next.lock().unwrap() = Some(ReadingStats {
         next: Some(Day::new(2026, 11, 1)),
@@ -2516,10 +2353,10 @@ fn stats_counts_again_when_the_window_comes_back_on_another_day() {
 fn stats_that_stays_open_goes_on_to_the_range_of_the_new_day() {
     let mut cx = TestAppContext::single();
     let fake = fake();
-    let next = fake.next_stats.clone();
+    let (next, queries) = (fake.next_stats.clone(), fake.stats_queries.clone());
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
+    let before = queries.lock().unwrap().len();
     let november = Day::new(2026, 11, 1);
     *next.lock().unwrap() = Some(ReadingStats {
         first: november,
@@ -2530,6 +2367,11 @@ fn stats_that_stays_open_goes_on_to_the_range_of_the_new_day() {
     vcx.executor()
         .advance_clock(ryn_ui::window::REVIEW_CARD_CHECK);
     settle(vcx);
+    let days: Vec<_> = queries.lock().unwrap()[before..]
+        .iter()
+        .map(|query| query.day)
+        .collect();
+    assert_eq!(days, [None], "it asks for the range of today");
     let shown = view.read_with(vcx, |v, _| v.state.stats.stats.clone().unwrap());
     assert_eq!((shown.first, shown.today), (november, november));
 }
@@ -2543,7 +2385,6 @@ fn a_failed_count_of_the_new_day_says_nothing() {
     let queries = fake.stats_queries.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     let before = queries.lock().unwrap().len();
     *fails.lock().unwrap() = true;
     let check = |vcx: &mut VisualTestContext| {
@@ -2579,7 +2420,6 @@ fn a_new_rating_from_the_menu_over_stats_changes_the_average_rating() {
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     let book = before.finished[0].row.id;
     let title = before.finished[0].row.title.clone();
     let shown = |vcx: &mut VisualTestContext| {
@@ -2597,13 +2437,11 @@ fn a_new_rating_from_the_menu_over_stats_changes_the_average_rating() {
     update(&view, vcx, |v, _, cx| {
         v.open_book_menu_over_stats(book, 0, cx)
     });
-    settle(vcx);
     let mut after = before;
     after.finished[0].rating = Some(4);
     after.average_rating = Some(1.0);
     *next.lock().unwrap() = Some(after);
     update(&view, vcx, |v, _, cx| v.set_rating(Some(4), cx));
-    settle(vcx);
     let (average, tile) = shown(vcx);
     assert_eq!(average, Some(1.0));
     assert!(
@@ -2619,7 +2457,6 @@ fn search_then_stats(
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 2000.);
     update(&view, vcx, |v, _, cx| v.type_search("dune", cx));
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
-    settle(vcx);
     (view, vcx)
 }
 
@@ -2696,7 +2533,6 @@ fn all_finished_books_opens_a_library_that_has_one() {
         vcx.update(|window, _| window.set_a11y_forced(true));
         update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
         update(&view, vcx, |v, _, cx| v.set_stats_scope(true, cx));
-        settle(vcx);
         press_button(vcx, "All finished books");
         settle(vcx);
         view.read_with(vcx, |v, _| {

@@ -58,8 +58,7 @@ impl Library3dView {
         if let Some(library) = &self.library {
             let dir = self.light_cache_dir();
             let mut gpu = self.gpu.borrow_mut();
-            gpu.scene = Some(library.scene(self.light));
-            gpu.texts = Some(library.spine_texts());
+            gpu.set_drawing(drawing(library, self.light));
             gpu.light = Some(self.light);
             gpu.cache_dir = dir;
             gpu.asked = Some(std::time::Instant::now());
@@ -122,8 +121,7 @@ impl Library3dView {
         self.last_pose = pose;
     }
 
-    pub(super) fn tick(&mut self) {
-        let now = Instant::now();
+    pub(super) fn tick(&mut self, now: Instant) {
         let dt = self
             .last_tick
             .map_or(0.0, |t| now.duration_since(t).as_secs_f64())
