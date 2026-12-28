@@ -114,7 +114,7 @@ pub struct BookEdit {
     pub section: Option<Option<crate::Genre>>,
     #[serde(default)]
     pub fetched_from: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "SeenDetails::is_empty")]
     pub seen: SeenDetails,
 }
 
@@ -139,6 +139,12 @@ where
     T: Deserialize<'de>,
 {
     Option::<T>::deserialize(deserializer).map(Some)
+}
+
+impl SeenDetails {
+    fn is_empty(&self) -> bool {
+        *self == SeenDetails::default()
+    }
 }
 
 impl BookEdit {
