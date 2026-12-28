@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use ryn_api::{AddReport, ApiError, ApiResult, Backend, FileId, FileOpening, LibraryId};
+use ryn_api::{AddReport, ApiError, ApiResult, Backend, ErrorKind, FileId, FileOpening, LibraryId};
 
 use super::place::PlaceOfAdd;
 use super::{
@@ -114,21 +114,31 @@ pub fn attach_reader(
         let book = backend.open_reader(&request.library, request.book);
         book.map(Attached::Book)
     };
-    let answer = opened.map(|mut opened| {
+    let answer = opened.and_then(|opened| {
         let target = BookTarget {
             library: request.library.clone(),
             book: request.book,
         };
-        // An unknown progress counts as progress: the page of the file must not replace it.
-        let wins = request.place.wins_in(backend, &target, &opened.content());
-        let has_progress = !wins.unwrap_or(false);
-        if !has_progress {
-            *opened.position_mut() = None;
+        let found = request.place.read_in(backend, &target, &opened.content());
+        let answer = found.and_then(|found| {
+            let has_progress = match found.takes_place {
+                Err(error) if error.kind == ErrorKind::NotFound => return Err(error),
+                // An unknown progress counts as progress: the page of the file must not replace it.
+                takes => !takes.unwrap_or(false),
+            };
+            let mut opened = Attached::from(found.content);
+            if !has_progress {
+                *opened.position_mut() = None;
+            }
+            Ok(AttachAnswer {
+                opened,
+                has_progress,
+            })
+        });
+        if answer.is_err() {
+            let _ = backend.close_reader(&request.library, request.book);
         }
-        AttachAnswer {
-            opened,
-            has_progress,
-        }
+        answer
     });
     Ok(answer.map_err(|e| e.message))
 }

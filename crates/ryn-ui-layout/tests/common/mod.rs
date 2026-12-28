@@ -219,6 +219,8 @@ pub struct Fake {
     pub on_store_place: OnCall,
     /// The library then answers with the last place that it stored.
     pub keeps_places: bool,
+    /// Another reader stores the place before the read of a book with this number.
+    pub other_place: Arc<Mutex<Option<(usize, ReadingPosition)>>>,
     pub on_highlight_edit: OnCall,
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
@@ -420,6 +422,7 @@ impl Fake {
             on_open_reader: Arc::default(),
             on_store_place: Arc::default(),
             keeps_places: false,
+            other_place: Arc::default(),
             on_highlight_edit: Arc::default(),
             device_files: vec![],
             removed_from_device: Arc::default(),
@@ -621,6 +624,17 @@ impl Fake {
 }
 
 impl Fake {
+    fn before_read(&self) {
+        let mut other = self.other_place.lock().unwrap();
+        *other = match other.take() {
+            Some((0, place)) => {
+                self.positions.lock().unwrap().push(place);
+                None
+            }
+            later => later.map(|(reads, place)| (reads - 1, place)),
+        };
+    }
+
     fn kept_place(&self) -> Option<ReadingPosition> {
         let last = self.positions.lock().unwrap().last().cloned();
         last.filter(|_| self.keeps_places)
@@ -1085,6 +1099,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.accessibility.clone())
     }
     fn book(&self, _: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        self.before_read();
         if *self.book_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
@@ -1382,6 +1397,7 @@ impl ryn_api::PartialBackend for Fake {
         ryn_api::PartialBackend::reader_book(self, library, book)
     }
     fn reader_book(&self, _: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.before_read();
         let (reader, _) = self
             .reader
             .as_ref()
@@ -1393,6 +1409,7 @@ impl ryn_api::PartialBackend for Fake {
         })
     }
     fn comic_book(&self, _: &LibraryId, _: BookId) -> ApiResult<ComicBook> {
+        self.before_read();
         let comic = self.comic.clone();
         let comic = comic.ok_or_else(|| ApiError::other("no comic"))?;
         Ok(ComicBook {

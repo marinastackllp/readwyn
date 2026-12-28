@@ -125,17 +125,28 @@ impl PlaceOfAdd {
 
     /// The library can change while a reader opens the book, so this reads it again. No store of
     /// this add runs meanwhile.
-    pub(super) fn wins_in(
+    pub(super) fn read_in(
         &self,
         backend: &dyn Backend,
         target: &BookTarget,
         file: &FileContent,
-    ) -> ApiResult<bool> {
+    ) -> ApiResult<InLibrary> {
         self.0.order.hold(|| {
             let stored = self.0.add.lock().stored.clone();
-            takes_place(backend, target, file, &stored)
+            let mut found = read_in_library(backend, target, file, &stored)?;
+            let has_place = position_in(&found.content).is_some();
+            if !has_place && matches!(found.takes_place, Ok(false)) {
+                // The progress that decided can be newer than the content.
+                found.content = read_as(backend, target, file)?;
+            }
+            Ok(found)
         })
     }
+}
+
+pub(super) struct InLibrary {
+    pub content: FileContent,
+    pub takes_place: ApiResult<bool>,
 }
 
 /// False if the library has a place of its own, or if the book has another text.
@@ -148,7 +159,8 @@ fn store_place(
     let Some(position) = position_in(left) else {
         return Ok(false);
     };
-    let takes = match takes_place(backend, &book.target, left, stored) {
+    let found = read_in_library(backend, &book.target, left, stored);
+    let takes = match found.and_then(|found| found.takes_place) {
         // The offline queue still takes the place.
         Err(error) if book.is_new && error.kind == ErrorKind::Network => true,
         takes => takes?,
@@ -167,31 +179,52 @@ fn store_place(
     Ok(takes)
 }
 
-fn takes_place(
+fn read_in_library(
     backend: &dyn Backend,
     target: &BookTarget,
     left: &FileContent,
     stored: &[FileContent],
-) -> ApiResult<bool> {
-    let BookTarget { library, book } = target;
-    let detail = backend.book(library, *book)?;
-    let is_own = |position: Option<&ReadingPosition>| match position {
-        Some(_) => stored.last().and_then(position_in) == position,
-        None => gives_no_place(stored),
+) -> ApiResult<InLibrary> {
+    let content = read_as(backend, target, left)?;
+    let position = position_in(&content);
+    let is_own = stored.last().is_some_and(|last| {
+        is_same_text(&content, last)
+            && match position {
+                Some(_) => position_in(last) == position,
+                None => gives_no_place(stored),
+            }
+    });
+    let takes_place = if is_own || position.is_some() || !is_same_text(&content, left) {
+        Ok(is_own)
+    } else {
+        let is_comic = matches!(left, FileContent::Comic(_));
+        let detail = backend.book(&target.library, target.book);
+        detail.map(|detail| !has_progress(&detail) && detail.is_comic() == is_comic)
     };
-    Ok(match left {
-        FileContent::Comic(file) if detail.is_comic() => {
-            let comic = backend.comic_book(library, *book)?;
-            is_own(comic.position.as_ref())
-                || !has_progress(&detail) && comic_takes_place_of(&comic, file)
-        }
-        FileContent::Book(file) if !detail.is_comic() => {
-            let book = backend.reader_book(library, *book)?;
-            is_own(book.position.as_ref())
-                || !has_progress(&detail) && book_takes_place_of(&book, file)
-        }
-        _ => false,
+    Ok(InLibrary {
+        content,
+        takes_place,
     })
+}
+
+fn read_as(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    file: &FileContent,
+) -> ApiResult<FileContent> {
+    let BookTarget { library, book } = target;
+    match file {
+        FileContent::Book(_) => backend.reader_book(library, *book).map(FileContent::Book),
+        FileContent::Comic(_) => backend.comic_book(library, *book).map(FileContent::Comic),
+    }
+}
+
+fn is_same_text(book: &FileContent, file: &FileContent) -> bool {
+    match (book, file) {
+        (FileContent::Book(book), FileContent::Book(file)) => book_has_text_of(book, file),
+        (FileContent::Comic(comic), FileContent::Comic(file)) => comic.pages == file.pages,
+        _ => false,
+    }
 }
 
 /// A store of the start of a book gives no percent: after its end, the book stays read and opens
@@ -253,9 +286,11 @@ pub(super) fn has_progress(detail: &BookDetail) -> bool {
 }
 
 pub(crate) fn book_takes_place_of(book: &ReaderBook, file: &ReaderBook) -> bool {
-    book.position.is_none()
-        && book.chapters == file.chapters
-        && book.chapter_lengths == file.chapter_lengths
+    book.position.is_none() && book_has_text_of(book, file)
+}
+
+fn book_has_text_of(book: &ReaderBook, file: &ReaderBook) -> bool {
+    book.chapters == file.chapters && book.chapter_lengths == file.chapter_lengths
 }
 
 pub(crate) fn comic_takes_place_of(comic: &ComicBook, file: &ComicBook) -> bool {

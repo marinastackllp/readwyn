@@ -196,6 +196,15 @@ pub enum Attached {
     Comic(ComicBook),
 }
 
+impl From<FileContent> for Attached {
+    fn from(content: FileContent) -> Self {
+        match content {
+            FileContent::Book(book) => Attached::Book(book),
+            FileContent::Comic(comic) => Attached::Comic(comic),
+        }
+    }
+}
+
 impl Attached {
     fn content(&self) -> FileContent {
         match self {

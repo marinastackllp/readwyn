@@ -155,6 +155,25 @@ struct Library {
     place: Mutex<Option<ReadingPosition>>,
     percent: Mutex<Option<f32>>,
     paused: Mutex<Option<Paused>>,
+    change: Mutex<Option<(usize, Change)>>,
+    changed_at: Mutex<Option<Call>>,
+    is_deleted: Mutex<bool>,
+    has_other_text: Mutex<bool>,
+    closes: Mutex<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Change {
+    Place(u32),
+    Delete,
+    OtherText,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Call {
+    Detail,
+    Read,
+    Write,
 }
 
 impl Library {
@@ -166,7 +185,37 @@ impl Library {
             place: Mutex::default(),
             percent: Mutex::default(),
             paused: Mutex::default(),
+            change: Mutex::default(),
+            changed_at: Mutex::default(),
+            is_deleted: Mutex::default(),
+            has_other_text: Mutex::default(),
+            closes: Mutex::default(),
         }
+    }
+
+    /// Another computer makes the change before the call with this number.
+    fn change_before(&self, call: usize, change: Change) {
+        *self.changed_at.lock().unwrap() = None;
+        *self.change.lock().unwrap() = Some((call, change));
+    }
+
+    fn begin(&self, call: Call) -> ApiResult<()> {
+        let mut next = self.change.lock().unwrap();
+        match next.take() {
+            Some((0, change)) => {
+                *self.changed_at.lock().unwrap() = Some(call);
+                match change {
+                    Change::Place(page) => self.write(&at(page)),
+                    Change::Delete => *self.is_deleted.lock().unwrap() = true,
+                    Change::OtherText => *self.has_other_text.lock().unwrap() = true,
+                }
+            }
+            later => *next = later.map(|(calls, change)| (calls - 1, change)),
+        }
+        if *self.is_deleted.lock().unwrap() {
+            return Err(ApiError::not_found("no book"));
+        }
+        Ok(())
     }
 
     fn pause_at(&self, step: Step) -> Pause {
@@ -206,13 +255,25 @@ impl Library {
         *self.percent.lock().unwrap()
     }
 
-    fn read(&self) -> FileContent {
+    fn read(&self) -> ApiResult<FileContent> {
         self.reach(Step::ReadPlace);
+        self.begin(Call::Read)?;
+        Ok(self.shown())
+    }
+
+    fn shown(&self) -> FileContent {
         let position = self.place.lock().unwrap().clone();
-        content(
+        let mut shown = content(
             self.is_comic,
             position.filter(|_| self.percent() < Some(100.)),
-        )
+        );
+        if *self.has_other_text.lock().unwrap() {
+            match &mut shown {
+                FileContent::Book(book) => book.chapter_lengths = vec![LAST + 1],
+                FileContent::Comic(comic) => comic.pages.truncate(LAST as usize),
+            }
+        }
+        shown
     }
 }
 
@@ -230,6 +291,7 @@ impl PartialBackend for Library {
 
     fn book(&self, _: &LibraryId, _: BookId) -> ApiResult<BookDetail> {
         self.reach(Step::ReadBook);
+        self.begin(Call::Detail)?;
         if self.is_away {
             return Err(ApiError::new(ErrorKind::Network, "The computer is away."));
         }
@@ -237,14 +299,14 @@ impl PartialBackend for Library {
     }
 
     fn reader_book(&self, _: &LibraryId, _: BookId) -> ApiResult<ReaderBook> {
-        match self.read() {
+        match self.read()? {
             FileContent::Book(book) => Ok(book),
             FileContent::Comic(_) => Err(ApiError::other("a comic")),
         }
     }
 
     fn comic_book(&self, _: &LibraryId, _: BookId) -> ApiResult<ComicBook> {
-        match self.read() {
+        match self.read()? {
             FileContent::Comic(comic) => Ok(comic),
             FileContent::Book(_) => Err(ApiError::other("a book")),
         }
@@ -265,8 +327,14 @@ impl PartialBackend for Library {
         position: &ReadingPosition,
     ) -> ApiResult<()> {
         self.reach(Step::BeginWrite);
+        self.begin(Call::Write)?;
         self.write(position);
         self.reach(Step::EndWrite);
+        Ok(())
+    }
+
+    fn close_reader(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        *self.closes.lock().unwrap() += 1;
         Ok(())
     }
 }
@@ -309,13 +377,24 @@ fn run_add(library: &Library, stores: &OpenStores, add: &PlaceOfAdd) {
 }
 
 fn attach(library: &Library, add: &PlaceOfAdd) -> AttachAnswer {
+    try_attach(library, add).unwrap()
+}
+
+fn try_attach(library: &Library, add: &PlaceOfAdd) -> Result<AttachAnswer, String> {
     let request = AttachRequest {
         library: home(),
         book: BOOK,
         comic: library.is_comic,
         place: add.clone(),
     };
-    attach_reader(library, &request).unwrap().unwrap()
+    attach_reader(library, &request).unwrap()
+}
+
+fn shown_in(answer: &AttachAnswer) -> FileContent {
+    match &answer.opened {
+        Attached::Book(book) => FileContent::Book(book.clone()),
+        Attached::Comic(comic) => FileContent::Comic(comic.clone()),
+    }
 }
 
 fn is_in_place(answer: &AttachAnswer) -> bool {
@@ -578,6 +657,117 @@ fn a_change_of_the_library_while_the_book_opens_decides_which_place_wins() {
                     },
                 );
             }
+        }
+    }
+}
+
+const HISTORIES: [&[u32]; 5] = [&[], &[4], &[LAST], &[LAST, 4], &[LAST, 0]];
+
+/// Another reader stores a place before each single call of the library in `act`.
+fn each_place_between_two_calls<T>(
+    act: impl Fn(&Library, &PlaceOfAdd) -> T,
+    check: impl Fn(&Library, T, Order),
+) {
+    for is_comic in [false, true] {
+        for history in HISTORIES {
+            for other in [6, 0, LAST] {
+                for number in 0.. {
+                    let (add, library) = (started(), Library::new(is_comic));
+                    run_add(&library, &OpenStores::default(), &add);
+                    for page in history {
+                        close_at(&library, &add, *page);
+                    }
+                    library.change_before(number, Change::Place(other));
+                    let done = act(&library, &add);
+                    let Some(call) = *library.changed_at.lock().unwrap() else {
+                        assert!(number >= 2, "{is_comic}, {history:?}: {number} calls");
+                        break;
+                    };
+                    let order = Order {
+                        is_comic,
+                        history,
+                        other,
+                        call,
+                    };
+                    check(&library, done, order);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Order {
+    is_comic: bool,
+    history: &'static [u32],
+    other: u32,
+    call: Call,
+}
+
+impl Order {
+    /// The library answers the same before and after the place of the other reader, or that place
+    /// is the start and comes between the read of the place and the read of the progress.
+    fn hides_the_other(&self) -> bool {
+        let same = match (self.is_comic, self.history.last(), self.other) {
+            (_, Some(last), other) if *last == other => true,
+            (false, Some(&LAST), 0) => true,
+            (false, Some(0), LAST) => self.history.contains(&LAST),
+            _ => false,
+        };
+        same || self.history.is_empty() && self.other == 0 && self.call == Call::Detail
+    }
+}
+
+#[test]
+fn a_place_that_another_reader_stores_before_any_call_of_the_attach_shows() {
+    each_place_between_two_calls(attach, |library, answer, order| {
+        let hides = order.hides_the_other();
+        assert_eq!(is_in_place(&answer), hides, "{order:?}");
+        if !hides {
+            assert_eq!(shown_in(&answer), library.shown(), "{order:?}");
+        }
+    });
+}
+
+#[test]
+fn a_place_that_another_reader_stores_before_any_read_of_a_close_stays() {
+    each_place_between_two_calls(
+        |library, add| close_at(library, add, 3),
+        |library, (), order| {
+            let is_replaced = order.call == Call::Write || order.hides_the_other();
+            let place = if is_replaced { 3 } else { order.other };
+            assert_eq!(library.place(), Some(place), "{order:?}");
+        },
+    );
+}
+
+#[test]
+fn a_book_that_another_computer_deletes_during_the_attach_does_not_open() {
+    for is_comic in [false, true] {
+        for call in 0..3 {
+            let (add, library) = (started(), Library::new(is_comic));
+            run_add(&library, &OpenStores::default(), &add);
+            library.change_before(call, Change::Delete);
+            assert_eq!(try_attach(&library, &add), Err("no book".to_owned()));
+            let closes = *library.closes.lock().unwrap();
+            assert_eq!(closes, u32::from(call > 0), "each open has a close");
+        }
+    }
+}
+
+#[test]
+fn a_book_that_gets_another_text_keeps_the_place_that_the_add_stored() {
+    for is_comic in [false, true] {
+        for call in 0..2 {
+            let (add, library) = (started(), Library::new(is_comic));
+            run_add(&library, &OpenStores::default(), &add);
+            close_at(&library, &add, 4);
+            library.change_before(call, Change::OtherText);
+            let answer = attach(&library, &add);
+            assert!(answer.has_progress, "comic: {is_comic}, call {call}");
+            assert_eq!(shown_in(&answer), library.shown());
+            close_at(&library, &add, 3);
+            assert_eq!(library.place(), Some(4), "comic: {is_comic}, call {call}");
         }
     }
 }

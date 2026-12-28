@@ -3755,8 +3755,10 @@ fn a_book_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     );
     assert_eq!(b.client.pending_changes().unwrap().books, 2);
 
+    let read = || b.client.reader_book(&library, book).unwrap().position;
     let reader = b.client.open_reader(&library, book).unwrap();
     assert_eq!(reader.position.as_ref(), Some(&turned));
+    assert_eq!(read(), Some(turned.clone()));
     b.client.close_reader(&library, book).unwrap();
 
     b.client
@@ -3764,6 +3766,7 @@ fn a_book_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
         .unwrap();
     let reader = b.client.open_reader(&library, book).unwrap();
     assert_eq!(reader.position.as_ref(), Some(&turned));
+    assert_eq!(read(), Some(turned.clone()));
     b.client.close_reader(&library, book).unwrap();
 
     b.client
@@ -3771,6 +3774,7 @@ fn a_book_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
         .unwrap();
     let reader = b.client.open_reader(&library, book).unwrap();
     assert_eq!(reader.position.as_ref(), Some(&turned));
+    assert_eq!(read(), Some(turned.clone()));
 }
 
 #[test]
@@ -3802,6 +3806,8 @@ fn a_comic_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     assert_eq!(b.client.pending_changes().unwrap().books, 2);
     let comic = b.client.open_comic(&library, book).unwrap();
     assert_eq!(comic.position.as_ref(), Some(&turned));
+    let read = b.client.comic_book(&library, book).unwrap();
+    assert_eq!(read.position, Some(turned));
 }
 
 #[test]

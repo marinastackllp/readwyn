@@ -1576,6 +1576,9 @@ macro_rules! client_path {
     (after_queue $client:ident $method:ident ($($arg:expr),*)) => {
         $client.change_after_queue(|b| b.$method($($arg),*))
     };
+    (with_queued_place $client:ident comic_book ($library:expr, $book:expr)) => {
+        $client.comic_with_queued_place($library, $book)
+    };
     (saves_review $client:ident $method:ident ($library:expr, $book:expr, $review:expr)) => {{
         $client
             .waiting_notes
@@ -2219,10 +2222,7 @@ impl Client {
         let from_copy = goes_to_queue(remote, &result);
         match result {
             Ok(mut reader) => {
-                if !sent && let Some(place) = self.offline.queued_position(library, book) {
-                    reader.position = Some(place);
-                    reader.opened_from_device = None;
-                }
+                self.show_queued_place(sent, library, &mut reader);
                 let reading = OpenReading {
                     comic: false,
                     private,
@@ -2266,6 +2266,26 @@ impl Client {
             Err(_) if from_copy => self.offline.open_reader(library, book),
             other => other,
         }
+    }
+
+    fn show_queued_place(&self, sent: bool, library: &LibraryId, reader: &mut ReaderBook) {
+        if !sent && let Some(place) = self.offline.queued_position(library, reader.book) {
+            reader.position = Some(place);
+            reader.opened_from_device = None;
+        }
+    }
+
+    fn comic_with_queued_place(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> ApiResult<ryn_api::ComicBook> {
+        let sent = self.queue_sent().is_ok();
+        let mut comic = self.lib(|b| b.comic_book(library, book))?;
+        if !sent && let Some(place) = self.offline.queued_position(library, book) {
+            comic.position = Some(place);
+        }
+        Ok(comic)
     }
 
     fn open_comic_as(
@@ -2361,12 +2381,23 @@ impl ReaderCalls for Client {
     }
 
     fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        let sent = self.queue_sent().is_ok();
         let remote = self.remote_wired().is_some();
-        let result = self.lib(|b| b.reader_book(library, book));
+        if remote
+            && !sent
+            && self.offline.reading_waits(library, book)
+            && let Ok(reader) = self.offline.open_copy(library, book)
+        {
+            return Ok(reader);
+        }
+        let mut result = self.lib(|b| b.reader_book(library, book));
         if goes_to_queue(remote, &result) {
             // Not `open_reader`: no reading goes on here, so no close of a reading may join the
             // queue.
             return self.offline.open_copy(library, book);
+        }
+        if let Ok(reader) = &mut result {
+            self.show_queued_place(sent, library, reader);
         }
         result
     }
