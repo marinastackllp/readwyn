@@ -942,7 +942,7 @@ impl LibraryWindow {
             .key_context(crate::many::sheet::WINDOW_CONTEXT);
         let root = with_introduction(self.with_window_actions(root, reads, cx), cx);
         let edges = top.edges(t);
-        with_go_actions(root, cx)
+        with_go_actions(root, sheets.any_open(), cx)
             .relative()
             .size_full()
             .flex()
@@ -1089,7 +1089,7 @@ fn with_introduction(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
     )
 }
 
-fn with_go_actions(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
+fn with_go_actions(root: Div, covered: bool, cx: &mut Context<LibraryWindow>) -> Div {
     root.on_action(cx.listener(|this, _: &crate::menus::GoBack, _, cx| {
         if this.state.screen == Screen::Book {
             this.leave_book_page(cx);
@@ -1111,7 +1111,12 @@ fn with_go_actions(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
     }))
     .on_action(cx.listener(|this, _: &crate::menus::GoHealth, _, cx| this.go(Screen::Health, cx)))
     .on_action(cx.listener(|this, _: &crate::menus::GoSync, _, cx| this.go(Screen::Sync, cx)))
-    .on_action(cx.listener(|this, _: &crate::menus::GoBookSource, _, cx| this.open_book_source(cx)))
+    // Under a sheet, the page would take the focus from it.
+    .when(!covered, |root| {
+        root.on_action(
+            cx.listener(|this, _: &crate::menus::GoBookSource, _, cx| this.open_book_source(cx)),
+        )
+    })
     .on_action(cx.listener(|this, _: &crate::menus::Library1, _, cx| this.library_at(0, cx)))
     .on_action(cx.listener(|this, _: &crate::menus::Library2, _, cx| this.library_at(1, cx)))
     .on_action(cx.listener(|this, _: &crate::menus::Library3, _, cx| this.library_at(2, cx)))

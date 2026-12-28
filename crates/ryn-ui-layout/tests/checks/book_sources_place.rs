@@ -1,5 +1,3 @@
-//! The place of a source of books in the sidebar and in the rail.
-
 use crate::common;
 
 use common::*;
@@ -53,7 +51,6 @@ fn focus_name(vcx: &mut VisualTestContext) -> String {
     focused(vcx).map(|(_, name)| name).unwrap_or_default()
 }
 
-/// The places that say that they are the current one.
 fn current_places(vcx: &mut VisualTestContext) -> Vec<String> {
     const PLACES: [&str; 6] = ["Library", "Notebook", "Stats", "Clean up", "Sync", NAME];
     let nodes = tree(vcx);
@@ -95,7 +92,6 @@ fn a_click_on_the_place_goes_from_the_page_of_a_book_to_the_covers() {
     assert!(!open, "the page of the book is closed");
     let book = "The Clocks of Lindau, by Konrad Weissmann";
     assert_eq!(focus_name(vcx), book);
-    // On the covers, the focus goes back to the books, as on the other places.
     click_on(vcx, "nav-book-source");
     assert_eq!(focus_name(vcx), book);
     click_on(vcx, "nav-library");
@@ -128,7 +124,62 @@ fn the_action_of_the_go_menu_opens_the_place() {
 }
 
 #[test]
-fn only_a_user_who_can_add_books_sees_the_place() {
+fn the_go_menu_leaves_the_question_of_the_page_its_focus() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_source(&mut cx, sample(), LargerText::Off, 1280., 800.);
+    click_on(vcx, "source-download");
+    assert_eq!(focus_name(vcx), "Download 11 books");
+    vcx.dispatch_action(ryn_ui::menus::GoBookSource);
+    settle(vcx);
+    assert_eq!(focus_name(vcx), "Download 11 books");
+    press(vcx, "escape");
+    assert!(!buttons(vcx).contains(&"Download 11 books".to_owned()));
+    assert_eq!(screen(&view, vcx), Screen::BookSources);
+}
+
+#[test]
+fn the_go_menu_opens_no_page_behind_a_sheet() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = library(&mut cx, sample());
+    vcx.dispatch_action(ryn_ui::menus::ImportCalibre);
+    settle(vcx);
+    bounds(vcx, "import-sheet");
+    let focus = focused(vcx);
+    vcx.dispatch_action(ryn_ui::menus::GoBookSource);
+    settle(vcx);
+    assert_eq!(screen(&view, vcx), Screen::Library);
+    assert_eq!(focused(vcx), focus);
+}
+
+#[test]
+fn the_go_menu_closes_an_open_menu_of_the_page() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_source(&mut cx, sample(), LargerText::Off, 1280., 800.);
+    update(&view, vcx, |v, _, cx| {
+        v.toggle_menu(ryn_ui::window::Menu::SourceGenre, cx)
+    });
+    vcx.dispatch_action(ryn_ui::menus::GoBookSource);
+    settle(vcx);
+    assert_eq!(view.read_with(vcx, |v, _| v.desk.menu), None);
+    assert_eq!(focus_name(vcx), FIRST_BOOK);
+}
+
+#[test]
+fn the_go_menu_has_the_place_for_an_admin_and_not_for_a_guest() {
+    for (level, shows) in [(Level::Admin, true), (Level::Guest, false)] {
+        let mut cx = TestAppContext::single();
+        let fake = on_another_computer(level, LinkState::Connected);
+        let (_view, vcx) = library(&mut cx, fake);
+        let menus = vcx.update(|_, cx| ryn_ui::menus::shown(cx));
+        let has = menus.iter().flat_map(|menu| &menu.items).any(
+            |item| matches!(item, gpui::MenuItem::Action { name, .. } if name.as_ref() == NAME),
+        );
+        assert_eq!(has, shows, "{level:?}");
+    }
+}
+
+#[test]
+fn only_an_admin_sees_the_place() {
     use LinkState::{Connected, Unreachable};
     for (level, state, shows) in [
         (Level::Admin, Connected, true),

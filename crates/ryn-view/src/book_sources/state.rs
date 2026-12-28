@@ -406,8 +406,7 @@ impl ViewState {
         self.is_admin() && self.book_sources.source.is_some()
     }
 
-    /// The name of the source as a place of the sidebar. The place stays while the library is out
-    /// of reach.
+    /// The place stays while the library is out of reach.
     pub fn source_place(&self) -> Option<&str> {
         self.can_open_book_source()
             .then(|| self.book_sources.source_name())

@@ -160,7 +160,6 @@ fn in_active_window(cx: &mut App, act: fn(&mut Window, &mut App)) {
     });
 }
 
-/// The names in the menus that come from the state of the library window.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MenuNames {
     pub libraries: Vec<String>,
