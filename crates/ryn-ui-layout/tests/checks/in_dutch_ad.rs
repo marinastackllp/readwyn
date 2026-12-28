@@ -1,21 +1,10 @@
+use crate::common::in_language;
 use ryn_api::*;
-
-fn in_dutch() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "nl".to_owned(),
-        wanted: "nl".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "nl",
-        "the texts of this process are Dutch"
-    );
-}
 
 #[test]
 fn the_import_line_of_the_status_stack_goes_on_after_its_dot_in_small_letters() {
     ryn_test_rules::own_process!();
-    in_dutch();
+    in_language("nl");
     let job = |seconds| Job {
         id: JobId(1),
         kind: JobKind::Import,

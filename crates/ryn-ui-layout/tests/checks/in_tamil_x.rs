@@ -1,33 +1,17 @@
 use crate::common::*;
 use gpui::accesskit::Role;
-use gpui::{Entity, TestAppContext, VisualTestContext, px};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_text::text;
 use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
-
-fn in_tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-    assert_eq!(
-        text!("stats-screen-stats"),
-        "புள்ளிவிவரங்கள்",
-        "the process is in Tamil"
-    );
-}
-
-fn width_of(text: &str, size: f32) -> f32 {
-    text.chars().count() as f32 * 0.6 * size
-}
 
 fn selected(
     cx: &mut TestAppContext,
     books: u64,
     width: f32,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    in_tamil();
+    in_language("ta");
     let (view, vcx) = open(
         cx,
         Fake::new(numbered_books(books)),
@@ -48,15 +32,15 @@ fn selected(
 #[test]
 fn the_menus_of_a_bar_on_two_rows_open_over_the_whole_bar() {
     ryn_test_rules::own_process!();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = selected(&mut cx, 4, 1280.);
+    let bar = bounds(vcx, "selection-bar");
+    assert!(f(bar.size.height) > 60., "the bar has two rows: {bar:?}");
     for (menu, selector) in [
         (Menu::SelectionMore, "selection-more-menu"),
         (Menu::SelectionShelves, "selection-shelves-menu"),
         (Menu::SelectionStatus, "selection-status-menu"),
     ] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = selected(&mut cx, 4, 1280.);
-        let bar = bounds(vcx, "selection-bar");
-        assert!(f(bar.size.height) > 60., "the bar has two rows: {bar:?}");
         update(&view, vcx, |v, _, cx| v.toggle_menu(menu, cx));
         settle(vcx);
         let open = bounds(vcx, selector);
@@ -95,7 +79,7 @@ fn the_last_books_scroll_clear_of_a_bar_on_two_rows() {
 fn the_search_field_of_a_narrow_window_holds_its_placeholder() {
     ryn_test_rules::own_process!();
     let mut cx = TestAppContext::single();
-    in_tamil();
+    in_language("ta");
     let (_view, vcx) = open(
         &mut cx,
         Fake::new(numbered_books(4)),
@@ -124,29 +108,30 @@ fn the_search_field_of_a_narrow_window_holds_its_placeholder() {
 #[test]
 fn the_toolbar_of_a_narrow_window_settles_on_one_form() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
+    let mut cx = TestAppContext::single();
+    cx.update(ryn_ui::chrome::simulate);
+    let (_view, vcx) = open(
+        &mut cx,
+        Fake::new(numbered_books(1)),
+        Appearance::default(),
+        1000.,
+        400.,
+    );
     let mut faults = Vec::new();
-    for width in (560..=1000).step_by(20) {
-        let mut cx = TestAppContext::single();
-        cx.update(ryn_ui::chrome::simulate);
-        let (_view, vcx) = open(
-            &mut cx,
-            Fake::new(numbered_books(1)),
-            Appearance::default(),
-            width as f32,
-            400.,
-        );
-        let mut forms = Vec::new();
-        for _ in 0..7 {
+    for width in (560..=1000).rev().step_by(20) {
+        vcx.simulate_resize(size(px(width as f32), px(400.)));
+        settle(vcx);
+        settle(vcx);
+        let forms = [(); 3].map(|()| {
             settle(vcx);
-            forms.push((
+            (
                 f(bounds(vcx, "library-search").size.width),
                 f(bounds(vcx, "add-books").size.width),
-            ));
-        }
-        let last = &forms[4..];
-        if last.iter().any(|form| *form != last[0]) {
-            faults.push(format!("{width}: the forms {last:?}"));
+            )
+        });
+        if forms.iter().any(|form| *form != forms[0]) {
+            faults.push(format!("{width}: the forms {forms:?}"));
         }
         let close = bounds(vcx, "window-close");
         if f(close.right()) > width as f32 {

@@ -1,19 +1,7 @@
 use crate::common::*;
-use gpui::TestAppContext;
+use gpui::{TestAppContext, px, size};
 use ryn_api::*;
 use ryn_view::listen::reader::ListenOffer;
-
-fn in_german() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "de".to_owned(),
-        wanted: "de".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "de",
-        "the texts of this process are German"
-    );
-}
 
 fn natural_voice() -> ListenOffer {
     ListenOffer::Download(VoicePack {
@@ -29,19 +17,21 @@ fn natural_voice() -> ListenOffer {
 #[test]
 fn the_offer_of_a_voice_leaves_the_text_of_the_page_clear_in_german() {
     ryn_test_rules::own_process!();
-    in_german();
-    for (width, height) in [(1280., 800.), (1000., 800.), (840., 700.)] {
-        let mut cx = TestAppContext::single();
-        let chapter = chapter(PROSE, 40, vec![]);
-        let book = reader_book("Middlemarch", &chapter, 3);
-        let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, width, height);
-        update_reader(&view, vcx, |r, _, cx| {
-            let listen = &mut r.model.listen;
-            listen.open = true;
-            listen.language = "en".into();
-            listen.offer = Some(natural_voice());
-            cx.notify();
-        });
+    in_language("de");
+    let mut cx = TestAppContext::single();
+    let chapter = chapter(PROSE, 40, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
+    update_reader(&view, vcx, |r, _, cx| {
+        let listen = &mut r.model.listen;
+        listen.open = true;
+        listen.language = "en".into();
+        listen.offer = Some(natural_voice());
+        cx.notify();
+    });
+    for (width, height) in [(840., 700.), (1000., 800.), (1280., 800.)] {
+        vcx.simulate_resize(size(px(width), px(height)));
+        settle(vcx);
         settle(vcx);
         let offer = bounds(vcx, "reader-player");
         let spread = bounds(vcx, "reader-spread");
@@ -82,35 +72,9 @@ fn the_offer_of_a_voice_leaves_the_text_of_the_page_clear_in_german() {
 }
 
 #[test]
-fn the_pages_take_back_the_room_of_the_offer() {
-    ryn_test_rules::own_process!();
-    in_german();
-    let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
-    let book = reader_book("Middlemarch", &chapter, 3);
-    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
-    let before = read_reader(&view, vcx, |r| r.model.pages.geometry.expect("geometry"));
-    update_reader(&view, vcx, |r, _, cx| {
-        let listen = &mut r.model.listen;
-        listen.open = true;
-        listen.language = "en".into();
-        listen.offer = Some(natural_voice());
-        cx.notify();
-    });
-    settle(vcx);
-    update_reader(&view, vcx, |r, _, cx| {
-        r.model.listen.offer = None;
-        cx.notify();
-    });
-    settle(vcx);
-    let after = read_reader(&view, vcx, |r| r.model.pages.geometry.expect("geometry"));
-    assert_eq!(after, before);
-}
-
-#[test]
 fn the_offer_of_a_voice_takes_the_width_it_needs_in_german() {
     ryn_test_rules::own_process!();
-    in_german();
+    in_language("de");
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 40, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
@@ -135,4 +99,35 @@ fn the_offer_of_a_voice_takes_the_width_it_needs_in_german() {
         "the offer {offer:?} stays between the margins of 72 px"
     );
     assert_eq!(with_offer, before, "the pages keep their layout");
+}
+
+#[test]
+fn the_pages_take_back_the_room_of_the_offer() {
+    ryn_test_rules::own_process!();
+    in_language("de");
+    let mut cx = TestAppContext::single();
+    let chapter = chapter(PROSE, 40, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 840., 700.);
+    let geometry =
+        |vcx: &mut _| read_reader(&view, vcx, |r| r.model.pages.geometry.expect("geometry"));
+    let before = geometry(vcx);
+    let offer = |vcx: &mut _, offer| {
+        update_reader(&view, vcx, |r, _, cx| {
+            let listen = &mut r.model.listen;
+            listen.open = true;
+            listen.language = "en".into();
+            listen.offer = offer;
+            cx.notify();
+        });
+        settle(vcx);
+    };
+    offer(vcx, Some(natural_voice()));
+    let with_offer = geometry(vcx);
+    assert!(
+        with_offer.margin_bottom > before.margin_bottom,
+        "the pages give room to the offer: {with_offer:?}"
+    );
+    offer(vcx, None);
+    assert_eq!(geometry(vcx), before);
 }

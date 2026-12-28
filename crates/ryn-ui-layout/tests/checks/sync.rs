@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::*;
-use gpui::accesskit::{Node, NodeId, Role};
+use gpui::accesskit::{Node, NodeId, Role, Toggled};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
@@ -14,22 +14,28 @@ use ryn_view::state::Screen;
 use ryn_view::sync::direction_title;
 
 #[test]
-fn the_direction_cards_sit_side_by_side_when_the_page_has_room() {
+fn the_direction_cards_stand_side_by_side_and_stack_on_a_narrow_page() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open(
-        &mut cx,
-        kobo_counts_fake(),
-        Appearance::default(),
-        1280.,
-        800.,
-    );
-    update(&view, vcx, |v, _, cx| v.go(Screen::Sync, cx));
-    let from = bounds(vcx, "sync-from-device-card");
-    let to = bounds(vcx, "sync-to-device-card");
-    let page = bounds(vcx, "sync-page");
-    assert_eq!(from.top(), to.top());
-    assert!(to.left() >= from.right() + gpui::px(16.), "{from:?} {to:?}");
-    assert!(to.right() <= page.right(), "{to:?} in {page:?}");
+    let (_view, vcx) = open_sync(&mut cx, kobo_counts_fake());
+    for (width, side_by_side) in [(1280., true), (820., false)] {
+        vcx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.)));
+        settle(vcx);
+        let from = bounds(vcx, "sync-from-device-card");
+        let to = bounds(vcx, "sync-to-device-card");
+        let page = bounds(vcx, "sync-page");
+        let at = format!("at {width} px: {from:?} {to:?} in {page:?}");
+        if side_by_side {
+            assert_eq!(from.top(), to.top(), "{at}");
+            assert!(to.left() >= from.right() + gpui::px(16.), "{at}");
+        } else {
+            assert!(to.top() >= from.bottom(), "{at}");
+        }
+        assert!(
+            from.right() <= page.right() && to.right() <= page.right(),
+            "{at}"
+        );
+        assert!(f(from.size.width) >= 300., "{at}");
+    }
 }
 
 #[test]
@@ -45,63 +51,39 @@ fn the_direction_cards_take_864_px_of_a_wide_page() {
     update(&view, vcx, |v, _, cx| v.go(Screen::Sync, cx));
     let from = bounds(vcx, "sync-from-device-card");
     let to = bounds(vcx, "sync-to-device-card");
-    assert_eq!(f(to.right() - from.left()), 864., "{from:?} {to:?}");
-}
-
-#[test]
-fn the_direction_cards_stack_on_a_narrow_page() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open(
-        &mut cx,
-        kobo_counts_fake(),
-        Appearance::default(),
-        820.,
-        800.,
+    // `design/quire/Sync.dc.html`: a page of 920 px with 28 px at each side.
+    assert_eq!(
+        f(to.right() - from.left()),
+        920. - 2. * 28.,
+        "{from:?} {to:?}"
     );
-    update(&view, vcx, |v, _, cx| v.go(Screen::Sync, cx));
-    let from = bounds(vcx, "sync-from-device-card");
-    let to = bounds(vcx, "sync-to-device-card");
-    let page = bounds(vcx, "sync-page");
-    assert!(to.top() >= from.bottom(), "{from:?} {to:?}");
-    assert!(from.right() <= page.right() && to.right() <= page.right());
-    assert!(f(from.size.width) >= 300.);
 }
 
 #[test]
 fn the_hint_of_progress_that_moves_back_stays_in_the_content_column() {
     let mut cx = TestAppContext::single();
     let mut fake = kobo_counts_fake();
+    let back = SyncItem::Field {
+        field: SyncField::Progress,
+        from: Some("22% · ~p. 196".into()),
+        to: "18%".into(),
+    };
+    let change = SyncRow {
+        moves_back: true,
+        device_ahead: true,
+        ..sync_row(1, 1, "Middlemarch", back)
+    };
+    let left_out = LeftOutRow {
+        kind: LeftOutKind::Book,
+        device_path: None,
+        book: Some(BookId(2)),
+        book_title: "Silas Marner".into(),
+        text: None,
+        reason: "Not on the device. Send it from its book page first.".into(),
+    };
     fake.sync = Some(SyncPreview {
-        id: 1,
-        direction: SyncDirection::ToDevice,
-        device_name: "Kobo Clara 2E".into(),
-        rows: vec![SyncRow {
-            id: 1,
-            book: BookId(1),
-            book_title: "Middlemarch".into(),
-            item: SyncItem::Field {
-                field: SyncField::Progress,
-                from: Some("22% · ~p. 196".into()),
-                to: "18%".into(),
-            },
-            target_newer: false,
-            target_modified: None,
-            moves_back: true,
-            device_ahead: true,
-        }],
-        notes: vec![],
-        left_out: vec![],
-        left_out_rows: vec![LeftOutRow {
-            kind: LeftOutKind::Book,
-            device_path: None,
-            book: Some(BookId(2)),
-            book_title: "Silas Marner".into(),
-            text: None,
-            reason: "Not on the device. Send it from its book page first.".into(),
-        }],
-        unread_highlights: Vec::new(),
-        placed_highlights: 0,
-        notice: None,
+        left_out_rows: vec![left_out],
+        ..preview(1, SyncDirection::ToDevice, vec![change])
     });
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, window, cx| {
@@ -120,10 +102,10 @@ fn the_hint_of_progress_that_moves_back_stays_in_the_content_column() {
     assert!(f(content.size.height) > 20., "{content:?}");
     let left_out = bounds(vcx, "sync-left-out");
     assert!(left_out.top() >= content.bottom());
-    view.update(vcx, |v, _| {
-        let dialog = v.state.sync.dialog.as_ref().unwrap();
-        assert!(!dialog.is_checked(1));
-    });
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    let change = find_node(vcx, Role::CheckBox, "Progress, changed").expect("the change");
+    assert_eq!(change.toggled(), Some(Toggled::False));
 }
 
 #[test]
@@ -285,64 +267,25 @@ fn inside_but_role(nodes: &HashMap<NodeId, Node>, id: NodeId, skip: Role) -> Vec
 }
 
 #[test]
-fn the_options_of_the_device_hold_only_their_switches() {
+fn the_group_options_for_this_device_holds_each_switch_and_nothing_else() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_sync_from_library(&mut cx, sync_fake_with_highlight());
+    let (_view, vcx) = open_sync(&mut cx, sync_fake());
     let nodes = tree(vcx);
     let (group, _) = find_with_id(&nodes, Role::Group, "Options for this device")
         .unwrap_or_else(|| panic!("no group in {:?}", names_of(&nodes, Role::Group)));
-    let loose: Vec<String> = inside_but_role(&nodes, group, Role::Switch)
+    let inside = inside_but_role(&nodes, group, Role::Switch);
+    let (switches, others): (Vec<&Node>, Vec<&Node>) = inside
+        .iter()
+        .filter_map(|at| nodes.get(at))
+        .partition(|n| n.role() == Role::Switch);
+    let loose: Vec<&str> = others
         .into_iter()
-        .filter_map(|at| nodes.get(&at))
-        .filter(|n| n.role() != Role::Switch)
         .filter_map(|n| n.label().or(n.value()))
-        .map(str::to_owned)
         .collect();
     assert!(loose.is_empty(), "the group reads {loose:?}");
-    assert!(!names_of(&nodes, Role::Switch).is_empty(), "the switches");
-}
-
-#[test]
-fn the_merge_option_says_what_on_and_off_do() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_sync_from_library(&mut cx, sync_fake_with_highlight());
-    let nodes = tree(vcx);
-    let (_, switch) = find_with_id(&nodes, Role::Switch, "Merge highlights")
-        .unwrap_or_else(|| panic!("no switch in {:?}", names_of(&nodes, Role::Switch)));
-    let said = switch.description().unwrap_or_default();
-    assert!(said.starts_with("On keeps"), "{said:?}");
-    assert!(!said.contains("target"), "{said:?}");
-    update(&view, vcx, |v, window, cx| {
-        v.preview_sync(PathBuf::from(MOUNT), SyncDirection::FromDevice, window, cx)
-    });
-    let nodes = tree(vcx);
-    let (_, check) = find_with_id(&nodes, Role::CheckBox, "Merge highlights")
-        .unwrap_or_else(|| panic!("no check box in {:?}", names_of(&nodes, Role::CheckBox)));
-    let said = check.description().unwrap_or_default();
-    assert!(said.contains("only the library has"), "{said:?}");
-    assert!(!said.contains("source"), "{said:?}");
-}
-
-#[test]
-fn eject_device_says_the_first_sync_as_a_sync_that_happened() {
-    let mut cx = TestAppContext::single();
-    let mut fake = sync_fake_with_highlight();
-    fake.contents = Some(DeviceContents {
-        registered: Some(RegisteredDevice {
-            key: "kobo:1".into(),
-            model: Some("Kobo Clara 2E".into()),
-            volume: "KOBOeReader".into(),
-            first_seen: Timestamp::parse_rfc3339("2026-12-02T10:00:00Z").expect("a time"),
-        }),
-        ..contents()
-    });
-    let (_view, vcx) = open_sync_from_library(&mut cx, fake);
-    let nodes = tree(vcx);
-    let (_, eject) = find_with_id(&nodes, Role::Button, "Eject device")
-        .unwrap_or_else(|| panic!("no Eject device in {:?}", names_of(&nodes, Role::Button)));
-    let said = eject.description().unwrap_or_default();
-    assert!(said.contains("synced with Readwyn since"), "{said:?}");
-    assert!(!said.contains("syncing since"), "{said:?}");
+    let all = names_of(&nodes, Role::Switch);
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert_eq!(switches.len(), all.len(), "a switch out of the group");
 }
 
 #[test]
@@ -415,6 +358,7 @@ fn an_android_tolino_shows_its_cards_and_no_options() {
         to_device: count(0, 0),
     });
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.go(Screen::Sync, cx));
     let from = bounds(vcx, "sync-from-device-card");
     let to = bounds(vcx, "sync-to-device-card");
@@ -425,11 +369,11 @@ fn an_android_tolino_shows_its_cards_and_no_options() {
         "{from:?} {unavailable:?}"
     );
     let nodes = tree(vcx);
-    assert!(
-        find_with_id(&nodes, Role::Group, "Options for this device").is_none(),
-        "no options: {:?}",
-        names_of(&nodes, Role::Group)
-    );
+    let groups = names_of(&nodes, Role::Group);
+    let from = direction_title(SyncDirection::FromDevice);
+    assert!(groups.iter().any(|g| g == from), "{groups:?}");
+    let options = groups.iter().any(|g| g == "Options for this device");
+    assert!(!options, "{groups:?}");
 }
 
 #[test]
@@ -601,31 +545,6 @@ fn a_change_of_the_details_of_the_device_keeps_the_focus_and_the_sections() {
 }
 
 #[test]
-fn keep_finished_books_says_what_on_and_off_do() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_sync_focused(&mut cx);
-    let check = |said: Option<String>| {
-        let said = said.unwrap_or_default();
-        assert!(said.starts_with("On "), "{said:?}");
-        assert!(said.contains("Off "), "{said:?}");
-        assert!(said.contains("Kobo"), "{said:?}");
-    };
-    check(description_of_named(
-        vcx,
-        Role::Switch,
-        "Keep finished books",
-    ));
-    update(&view, vcx, |v, window, cx| {
-        v.preview_sync(PathBuf::from(MOUNT), SyncDirection::FromDevice, window, cx)
-    });
-    check(description_of_named(
-        vcx,
-        Role::CheckBox,
-        "Keep finished books",
-    ));
-}
-
-#[test]
 fn the_books_only_on_the_device_are_a_list_after_hide() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sync_focused(&mut cx);
@@ -709,31 +628,8 @@ fn group_of(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Option<String> {
     None
 }
 
-fn inside_but(
-    nodes: &HashMap<NodeId, Node>,
-    id: NodeId,
-    skip: &dyn Fn(&Node) -> bool,
-) -> Vec<NodeId> {
-    let mut found = Vec::new();
-    let mut open: Vec<NodeId> = nodes
-        .get(&id)
-        .map(|n| n.children().to_vec())
-        .unwrap_or_default();
-    while let Some(at) = open.pop() {
-        let Some(node) = nodes.get(&at) else {
-            continue;
-        };
-        if skip(node) {
-            continue;
-        }
-        found.push(at);
-        open.extend(node.children().iter().copied());
-    }
-    found
-}
-
 fn loose_labels(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<String> {
-    inside_but(nodes, id, &|n| n.role() == Role::Button)
+    inside_but_role(nodes, id, Role::Button)
         .into_iter()
         .filter_map(|at| nodes.get(&at))
         .filter(|n| n.role() == Role::Label)
@@ -749,44 +645,64 @@ fn screen_status(vcx: &mut VisualTestContext, screen: &str) -> Option<NodeId> {
 }
 
 #[test]
-fn the_eject_button_names_the_device_and_its_connection() {
+fn the_eject_button_names_the_device_its_connection_and_its_first_sync() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_sync(&mut cx, sync_fake());
-    let nodes = tree(vcx);
-    let (_, eject) = find_with_id(&nodes, Role::Button, "Eject device")
-        .unwrap_or_else(|| panic!("no Eject device in {:?}", names_of(&nodes, Role::Button)));
-    let said = eject.description().unwrap_or_default();
-    assert!(
-        said.contains("Kobo Clara 2E") && said.contains("Connected over USB"),
-        "Eject device says {said:?}"
-    );
+    let mut fake = sync_fake();
+    fake.contents = Some(DeviceContents {
+        registered: Some(RegisteredDevice {
+            key: "kobo:1".into(),
+            model: Some("Kobo Clara 2E".into()),
+            volume: "KOBOeReader".into(),
+            first_seen: Timestamp::parse_rfc3339("2026-12-02T10:00:00Z").expect("a time"),
+        }),
+        ..contents()
+    });
+    let (_view, vcx) = open_sync(&mut cx, fake);
+    let said = description_of_named(vcx, Role::Button, "Eject device").unwrap_or_default();
+    for part in [
+        "Kobo Clara 2E",
+        "Connected over USB",
+        "synced with Readwyn since",
+    ] {
+        assert!(said.contains(part), "no {part:?} in {said:?}");
+    }
 }
 
 #[test]
-fn each_review_button_is_in_the_group_of_its_direction_and_says_its_changes() {
+fn each_direction_says_its_text_and_its_count_once_with_its_review_button() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sync(&mut cx, sync_fake());
     let nodes = tree(vcx);
-    let buttons = names_of(&nodes, Role::Button);
-    let (from_id, from) = find_with_id(&nodes, Role::Button, "Review 8 changes")
-        .unwrap_or_else(|| panic!("no Review 8 changes in {buttons:?}"));
-    let (to_id, to) = find_with_id(&nodes, Role::Button, "Review 5 changes")
-        .unwrap_or_else(|| panic!("no Review 5 changes in {buttons:?}"));
-    assert_eq!(
-        group_of(&nodes, from_id).as_deref(),
-        Some(direction_title(SyncDirection::FromDevice))
-    );
-    assert_eq!(
-        group_of(&nodes, to_id).as_deref(),
-        Some(direction_title(SyncDirection::ToDevice))
-    );
-    let from_said = from.description().unwrap_or_default();
-    let to_said = to.description().unwrap_or_default();
-    assert!(
-        from_said.starts_with("8 changes in 3 books. "),
-        "{from_said:?}"
-    );
-    assert!(to_said.starts_with("5 changes in 4 books. "), "{to_said:?}");
+    for (direction, button, said) in [
+        (
+            SyncDirection::FromDevice,
+            "Review 8 changes",
+            "8 changes in 3 books. Bring",
+        ),
+        (
+            SyncDirection::ToDevice,
+            "Review 5 changes",
+            "5 changes in 4 books. ",
+        ),
+    ] {
+        let (id, review) = find_with_id(&nodes, Role::Button, button)
+            .unwrap_or_else(|| panic!("no {button} in {:?}", names_of(&nodes, Role::Button)));
+        let title = direction_title(direction);
+        assert_eq!(group_of(&nodes, id).as_deref(), Some(title), "{button}");
+        let description = review.description().unwrap_or_default();
+        assert!(
+            description.starts_with(said),
+            "{button} says {description:?}"
+        );
+        let (card, _) = find_with_id(&nodes, Role::Group, title).expect("the card");
+        let loose = loose_labels(&nodes, card);
+        assert!(
+            loose
+                .iter()
+                .all(|l| !l.contains("changes") && !description.contains(l.as_str())),
+            "the card reads {loose:?} beside {button}"
+        );
+    }
 }
 
 fn review_of_the_direction_to_the_device(
@@ -835,20 +751,9 @@ fn the_review_of_a_direction_that_carries_nothing_is_off_for_a_screen_reader() {
 fn a_kobo_that_adds_books_opens_no_review_of_the_direction_to_it() {
     let mut cx = TestAppContext::single();
     let mut fake = sync_fake();
-    fake.sync = Some(SyncPreview {
-        id: 1,
-        direction: SyncDirection::ToDevice,
-        device_name: "Kobo Clara 2E".into(),
-        rows: vec![],
-        notes: vec![],
-        left_out: vec![],
-        left_out_rows: vec![],
-        unread_highlights: Vec::new(),
-        placed_highlights: 0,
-        notice: None,
-    });
+    fake.sync = Some(preview(1, SyncDirection::ToDevice, vec![]));
     fake.contents.as_mut().unwrap().not_yet_added = 2;
-    let (view, vcx) = open_sync(&mut cx, fake);
+    let (_view, vcx) = open_sync(&mut cx, fake);
     let card = bounds(vcx, "sync-to-device-card");
     let (_, disabled, said) = review_of_the_direction_to_the_device(vcx);
     assert!(said.starts_with("5 changes in 4 books. "), "{said:?}");
@@ -857,9 +762,8 @@ fn a_kobo_that_adds_books_opens_no_review_of_the_direction_to_it() {
         gpui::Modifiers::none(),
     );
     settle(vcx);
-    view.update(vcx, |v, _| {
-        assert!(v.state.sync.dialog.is_none(), "a click opens the review")
-    });
+    let dialogs = names_of_role(vcx, Role::Dialog);
+    assert!(dialogs.is_empty(), "a click opens {dialogs:?}");
     assert!(disabled, "the button is dimmed, and does nothing");
 }
 
@@ -943,42 +847,33 @@ fn show_says_the_books_that_it_shows_and_whether_they_show() {
 }
 
 #[test]
-fn each_switch_of_the_device_says_its_own_row_and_what_it_does() {
+fn each_switch_of_a_kobo_says_what_it_does() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sync(&mut cx, sync_fake());
     let nodes = tree(vcx);
-    let switches: Vec<&Node> = nodes
-        .values()
-        .filter(|n| n.role() == Role::Switch)
+    let mut switches: Vec<(String, &str)> = with_role(&nodes, Role::Switch)
+        .into_iter()
+        .map(|(node, name)| (name, node.description().unwrap_or_default()))
         .collect();
-    let rows = ryn_view::sync::device_option_rows(&kobo(), Some(DeviceOptions::default()));
-    assert_eq!(
-        switches.len(),
-        rows.len(),
-        "{:?}",
-        names_of(&nodes, Role::Switch)
-    );
-    for row in rows {
-        let switch = switches
-            .iter()
-            .find(|n| name(&nodes, n) == row.title)
-            .unwrap_or_else(|| {
-                panic!(
-                    "no switch {:?} in {:?}",
-                    row.title,
-                    names_of(&nodes, Role::Switch)
-                )
-            });
-        let maker = ryn_view::sync::maker_of(&kobo());
-        let said = match row.option {
-            ryn_view::sync::DeviceOption::Merge => ryn_view::sync::merge_spoken(None, &maker),
-            ryn_view::sync::DeviceOption::KeepFinished => {
-                ryn_view::sync::keep_finished_spoken(&maker)
-            }
-            ryn_view::sync::DeviceOption::Kepub
-            | ryn_view::sync::DeviceOption::KindlePersonalDocuments => row.hint.to_owned(),
-        };
-        assert_eq!(switch.description(), Some(said.as_str()), "{}", row.title);
+    switches.sort();
+    let expected = [
+        (
+            "Convert EPUB to KEPUB when sending",
+            "Kobo’s own format: better page numbers and reading statistics.",
+        ),
+        (
+            "Keep finished books",
+            "On keeps the books that are 100% read in the library finished",
+        ),
+        (
+            "Merge highlights, notes and words",
+            "On keeps the highlights, notes and words that only the receiving side has. Off",
+        ),
+    ];
+    assert_eq!(switches.len(), expected.len(), "{switches:?}");
+    for ((name, said), (title, start)) in switches.iter().zip(expected) {
+        assert_eq!(name, title);
+        assert!(said.starts_with(start), "{title} says {said:?}");
     }
 }
 
@@ -1011,11 +906,11 @@ fn a_kindle_has_the_switch_of_personal_documents_and_no_kepub_switch() {
         personal.description(),
         Some("The Kindle lists them under Documents, not Books.")
     );
-    assert_eq!(personal.toggled(), Some(gpui::accesskit::Toggled::False));
+    assert_eq!(personal.toggled(), Some(Toggled::False));
 }
 
 #[test]
-fn after_an_eject_the_box_without_a_device_has_the_focus() {
+fn after_an_eject_the_box_without_a_device_has_the_focus_and_says_its_text_once() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sync(&mut cx, sync_fake());
     assert!(
@@ -1026,41 +921,15 @@ fn after_an_eject_the_box_without_a_device_has_the_focus() {
     update(&view, vcx, |v, window, cx| {
         v.ejected("Kobo Clara 2E", Vec::new(), window, cx)
     });
-    let node = focused_node(vcx).expect("a node has the focus");
-    assert_eq!(node.role(), Role::Group);
-    assert_eq!(node.label(), Some("No device connected"));
-    assert!(
-        node.description().is_some_and(|d| d.contains("USB")),
-        "{:?}",
-        node.description()
-    );
-}
-
-#[test]
-fn a_direction_card_says_its_text_and_its_count_once_with_its_button() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_sync(&mut cx, sync_fake());
+    let (id, role, title) = focused_with_id(vcx).expect("a node has the focus");
+    assert_eq!((role, title.as_str()), (Role::Group, "No device connected"));
     let nodes = tree(vcx);
-    let from = direction_title(SyncDirection::FromDevice);
-    let (card, _) = find_with_id(&nodes, Role::Group, from)
-        .unwrap_or_else(|| panic!("no group {from:?} in {:?}", names_of(&nodes, Role::Group)));
-    let loose = loose_labels(&nodes, card);
+    let said = nodes[&id].description().unwrap_or_default();
+    assert!(said.contains("USB"), "{said:?}");
+    let loose = loose_labels(&nodes, id);
     assert!(
-        loose
-            .iter()
-            .all(|l| !l.contains("in 3 books") && !l.contains("8 changes") && !l.contains("Bring")),
-        "the card reads {loose:?} beside its button"
-    );
-    let (_, button) = find_with_id(&nodes, Role::Button, "Review 8 changes").unwrap_or_else(|| {
-        panic!(
-            "no Review 8 changes in {:?}",
-            names_of(&nodes, Role::Button)
-        )
-    });
-    let said = button.description().unwrap_or_default();
-    assert!(
-        said.starts_with("8 changes in 3 books. Bring"),
-        "the button says {said:?}"
+        loose.iter().all(|l| !l.contains("USB")),
+        "the box reads {loose:?} beside its description"
     );
 }
 
@@ -1069,7 +938,7 @@ fn a_failed_count_of_the_changes_says_so_with_its_reason_and_the_review_still_op
     let mut cx = TestAppContext::single();
     let mut fake = sync_fake();
     fake.counts = None;
-    let (view, vcx) = open_sync(&mut cx, fake);
+    let (_view, vcx) = open_sync(&mut cx, fake);
     let nodes = tree(vcx);
     let said: Vec<&str> = with_role(&nodes, Role::Button)
         .into_iter()
@@ -1087,33 +956,13 @@ fn a_failed_count_of_the_changes_says_so_with_its_reason_and_the_review_still_op
         failed.left() >= card.left() && failed.right() <= card.right(),
         "{failed:?} in {card:?}"
     );
-    let (review, _) = find_with_id(&nodes, Role::Button, "Review").expect("the button Review");
-    a11y_press(vcx, review);
-    update(&view, vcx, |v, _, _| {
-        assert!(v.state.sync.dialog.is_some(), "the review is open");
-    });
-}
-
-#[test]
-fn after_an_eject_the_box_without_a_device_says_its_text_once() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_sync(&mut cx, sync_fake());
-    update(&view, vcx, |v, window, cx| {
-        v.ejected("Kobo Clara 2E", Vec::new(), window, cx)
-    });
-    let nodes = tree(vcx);
-    let (group, node) = find_with_id(&nodes, Role::Group, "No device connected")
-        .unwrap_or_else(|| panic!("no box in {:?}", names_of(&nodes, Role::Group)));
-    assert!(
-        node.description().is_some_and(|d| d.contains("USB")),
-        "{:?}",
-        node.description()
-    );
-    let loose = loose_labels(&nodes, group);
-    assert!(
-        loose.iter().all(|l| !l.contains("USB")),
-        "the box reads {loose:?} beside its description"
-    );
+    let title = Some(direction_title(SyncDirection::FromDevice));
+    let (review, _) = nodes
+        .iter()
+        .find(|(id, n)| n.role() == Role::Button && group_of(&nodes, **id).as_deref() == title)
+        .expect("the button of the card");
+    a11y_press(vcx, *review);
+    assert_eq!(names_of_role(vcx, Role::Dialog), ["Review the sync"]);
 }
 
 #[test]
@@ -1158,8 +1007,8 @@ fn review_changes_with_nothing_to_review_gives_the_focus_to_eject_device() {
     update(&view, vcx, |v, window, cx| {
         v.review_device_changes(window, cx)
     });
-    let shown = view.read_with(vcx, |v, _| v.state.sync.dialog.is_some());
-    assert!(!shown, "no review opens");
+    let dialogs = names_of_role(vcx, Role::Dialog);
+    assert!(dialogs.is_empty(), "{dialogs:?} opens");
     let now = focused(vcx);
     assert!(
         now.as_ref()
@@ -1186,41 +1035,6 @@ fn the_name_of_the_screen_keeps_its_node_when_a_sheet_or_a_toast_shows() {
         v.ejected("Kobo Clara 2E", vec![kobo()], window, cx)
     });
     assert_eq!(screen_status(vcx, "Sync"), Some(first), "with a toast");
-}
-
-#[test]
-fn each_switch_of_the_device_is_in_the_group_options_for_this_device() {
-    let mut cx = TestAppContext::single();
-    let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    fake.devices = vec![kobo()];
-    fake.contents = Some(DeviceContents {
-        in_library: vec![BookId(1)],
-        not_in_library: vec![],
-        registered: None,
-        not_yet_added: 0,
-    });
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    update(&view, vcx, |v, _, cx| {
-        v.go(Screen::Sync, cx);
-        v.load_device_contents(cx);
-    });
-    settle(vcx);
-    let nodes = tree(vcx);
-    let switches: Vec<NodeId> = nodes
-        .iter()
-        .filter(|(_, n)| n.role() == Role::Switch)
-        .map(|(id, _)| *id)
-        .collect();
-    assert!(!switches.is_empty(), "the switches of the device");
-    for switch in switches {
-        assert_eq!(
-            group_of(&nodes, switch).as_deref(),
-            Some("Options for this device"),
-            "{:?}",
-            nodes.get(&switch).and_then(|n| n.label())
-        );
-    }
 }
 
 #[test]

@@ -3,22 +3,10 @@ use gpui::TestAppContext;
 use ryn_api::health::*;
 use ryn_api::*;
 
-fn in_chinese() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "zh-Hans".to_owned(),
-        wanted: "zh-Hans".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "zh-Hans",
-        "the texts of this process are Simplified Chinese"
-    );
-}
-
 #[test]
 fn the_review_of_add_books_puts_no_gap_after_the_closing_mark_of_the_title() {
     ryn_test_rules::own_process!();
-    in_chinese();
+    in_language("zh-Hans");
     let mut cx = TestAppContext::single();
     let book = row(1, "Persuasion", &["Jane Austen"]);
     let fake = Fake::new(vec![detail(book.clone())]);

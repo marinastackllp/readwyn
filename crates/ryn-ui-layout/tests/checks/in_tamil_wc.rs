@@ -3,26 +3,10 @@ use gpui::TestAppContext;
 use ryn_api::*;
 use ryn_text::text;
 
-fn tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "ta",
-        "the texts of this process are Tamil"
-    );
-}
-
-fn drawn(text: &str, size: f32) -> f32 {
-    text.chars().count() as f32 * 0.6 * size
-}
-
 #[test]
 fn the_footer_of_a_file_says_its_whole_sentence() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 40, Vec::new());
     let book = reader_book("Frankenstein", &chapter, 1);
@@ -52,13 +36,13 @@ fn the_footer_of_a_file_says_its_whole_sentence() {
     let line = bounds(vcx, "reader-footer");
     let end = bounds(vcx, "reader-time-left");
     assert!(
-        drawn(sentence, 12.5) > 0.4 * f(line.size.width),
+        width_of(sentence, 12.5) > 0.4 * f(line.size.width),
         "the sentence is wider than 40 % of the line {line:?}"
     );
     assert!(
-        f(end.size.width) >= drawn(sentence, 12.5) - 0.5,
+        f(end.size.width) >= width_of(sentence, 12.5) - 0.5,
         "the sentence is whole: {end:?}, {} px",
-        drawn(sentence, 12.5)
+        width_of(sentence, 12.5)
     );
     assert!(
         f(end.right()) <= f(line.right()) + 0.5,
@@ -69,7 +53,7 @@ fn the_footer_of_a_file_says_its_whole_sentence() {
 #[test]
 fn the_find_bar_gives_the_room_of_find_to_the_book_title() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     cx.update(ryn_ui::chrome::simulate_windows);
     let chapter = chapter(PROSE, 40, vec![]);
@@ -82,7 +66,7 @@ fn the_find_bar_gives_the_room_of_find_to_the_book_title() {
     let bar = bounds(vcx, "find-bar");
     let contents = bounds(vcx, "reader-contents");
     assert!(
-        f(title.size.width) >= drawn("Middlemarch", 13.5) - 0.5,
+        f(title.size.width) >= width_of("Middlemarch", 13.5) - 0.5,
         "the title is whole: {title:?}"
     );
     assert!(

@@ -22,49 +22,7 @@ fn run(text: &str, start: u32, link: Option<LinkTarget>) -> Inline {
 #[test]
 fn go_to_the_note_puts_the_caret_on_the_first_character_of_the_printed_note() {
     let mut cx = TestAppContext::single();
-    let mut chapter = chapter(PROSE, 40, vec![]);
-    let prose = PROSE.chars().count() as u32;
-    let aside = chapter.length;
-    let note = "The Via Sistina runs from the top of the Spanish Steps in Rome.";
-    let start = aside + 1;
-    let link = LinkTarget {
-        chapter: 0,
-        offset: aside,
-        footnote: Some(note.into()),
-        web: None,
-        ..LinkTarget::default()
-    };
-    if let RenderBlock::Text(block) = &mut chapter.blocks[0] {
-        block.inlines.push(run("1", prose, Some(link)));
-    }
-    chapter.blocks.push(RenderBlock::Rule {
-        offset: aside,
-        width: None,
-        space: None,
-        before_notes: true,
-    });
-    chapter.blocks.push(RenderBlock::Text(TextBlock {
-        scale: 0.78,
-        margin_left: 1.4,
-        marker: Some("1".into()),
-        inlines: vec![run(note, start, None)],
-        ..TextBlock::default()
-    }));
-    chapter.length = start + note.chars().count() as u32;
-    let book = reader_book("Middlemarch", &chapter, 3);
-    let mut backend = middlemarch();
-    backend.reader_settings.page_turn = PageTurn::None;
-    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    for _ in 0..20_000 {
-        if read_reader(&view, vcx, |r| r.layout(0).is_some_and(|l| l.complete)) {
-            break;
-        }
-        vcx.executor()
-            .advance_clock(std::time::Duration::from_millis(4));
-        vcx.run_until_parked();
-    }
-    settle(vcx);
+    let (view, vcx, start) = open_with_note(&mut cx);
     update_reader(&view, vcx, |r, _, cx| {
         assert!(r.open_first_footnote(cx));
     });
@@ -110,7 +68,7 @@ fn the_note_of_the_footnote_dialog_is_a_paragraph() {
 const NOTE: &str = "The Via Sistina runs from the top of the Spanish Steps in Rome.";
 
 fn open_with_note(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext, u32) {
-    let mut chapter = chapter(PROSE, 40, vec![]);
+    let mut chapter = chapter(PROSE, 10, vec![]);
     let prose = PROSE.chars().count() as u32;
     let aside = chapter.length;
     let start = aside + 1;

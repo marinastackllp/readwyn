@@ -1,23 +1,10 @@
 use crate::common::*;
-use gpui::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::health::*;
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::health::HealthTab;
 use ryn_view::state::{Layout, Screen};
-
-fn tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-}
-
-fn named(vcx: &mut VisualTestContext, name: String) -> Bounds<Pixels> {
-    let selector: &'static str = Box::leak(name.into_boxed_str());
-    vcx.debug_bounds(selector)
-        .unwrap_or_else(|| panic!("no element `{selector}` was drawn"))
-}
 
 fn missing_details(shown: u64, ignored: u64) -> Fake {
     let finding = |id: u64| Finding {
@@ -63,7 +50,7 @@ fn missing_details(shown: u64, ignored: u64) -> Fake {
 }
 
 fn checks(cx: &mut TestAppContext, fake: Fake) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    tamil();
+    in_language("ta");
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| {
         v.go(Screen::Health, cx);
@@ -106,14 +93,14 @@ fn the_first_ignored_finding_scrolls_into_view() {
     let (view, vcx) = checks(&mut cx, missing_details(8, 2));
     update(&view, vcx, |v, _, cx| v.toggle_ignored_findings(cx));
     let findings = bounds(vcx, "health-findings");
-    let first = named(vcx, "health-ignored-finding 9".to_owned());
+    let first = bounds(vcx, "health-ignored-finding 9");
     assert!(
         f(first.bottom()) > f(findings.bottom()),
         "the test needs the finding under the end: {first:?} {findings:?}"
     );
     assert!(update(&view, vcx, |v, _, _| v.reveal_ignored_findings()));
     settle(vcx);
-    let first = named(vcx, "health-ignored-finding 9".to_owned());
+    let first = bounds(vcx, "health-ignored-finding 9");
     assert!(
         f(first.bottom()) <= f(findings.bottom()) + 0.5 && f(first.top()) >= f(findings.top()),
         "{first:?} shows in {findings:?}"
@@ -127,13 +114,13 @@ fn an_ignored_finding_that_shows_keeps_the_scroll() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = checks(&mut cx, missing_details(1, 2));
     update(&view, vcx, |v, _, cx| v.toggle_ignored_findings(cx));
-    let before = named(vcx, "health-ignored-finding 2".to_owned());
+    let before = bounds(vcx, "health-ignored-finding 2");
     assert!(!update(&view, vcx, |v, _, _| v.reveal_ignored_findings()));
-    assert_eq!(named(vcx, "health-ignored-finding 2".to_owned()), before);
+    assert_eq!(bounds(vcx, "health-ignored-finding 2"), before);
 }
 
 fn dated_list(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    tamil();
+    in_language("ta");
     use ReadingStatus::*;
     let books = [
         ("Middlemarch", "George Eliot", CurrentlyReading),
@@ -177,7 +164,7 @@ fn a_date_of_the_list_keeps_one_line() {
     let head = bounds(vcx, "list-head");
     for id in 1..=6 {
         for column in ["list-last-read", "list-added"] {
-            let date = named(vcx, format!("{column} {id}"));
+            let date = bounds(vcx, leak(format!("{column} {id}")));
             assert!(
                 f(date.size.height) <= 20. + 0.5,
                 "{column} {id} takes one line: {date:?}"
@@ -216,7 +203,7 @@ fn series_library() -> Fake {
 #[test]
 fn the_line_of_a_series_tile_takes_a_second_line() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open(
         &mut cx,
