@@ -46,6 +46,26 @@ fn down_in_an_empty_search_goes_to_the_books() {
     );
 }
 
+#[test]
+fn the_search_loses_the_look_of_the_focus_with_the_focus() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_victorian_library(&mut cx);
+    update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+    press(vcx, "down");
+    let width = |vcx: &mut VisualTestContext| f(bounds(vcx, "library-search").size.width);
+    let without_focus = width(vcx);
+    update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+    let with_focus = width(vcx);
+    assert!(with_focus > without_focus, "{with_focus} {without_focus}");
+    // `settle` does not run the callbacks of the next frame: one that waits would draw the search.
+    for _ in 0..3 {
+        vcx.simulate_next_frame();
+    }
+    vcx.simulate_keystrokes("down");
+    vcx.simulate_next_frame();
+    assert_eq!(width(vcx), without_focus);
+}
+
 fn screen_after_quick_keys(keys: &[&str]) -> (Screen, Option<BookId>) {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_two_books(&mut cx);
