@@ -10,7 +10,7 @@ use ryn_view::state::Screen;
 use crate::library3d::with_two_libraries;
 
 fn with_a_book(mut fake: Fake) -> Fake {
-    let chapter = chapter(PROSE, 40, Vec::new());
+    let chapter = chapter(PROSE, 5, Vec::new());
     fake.reader = Some((reader_book("Middlemarch", &chapter, 1), chapter));
     fake
 }

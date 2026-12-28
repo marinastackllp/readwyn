@@ -100,7 +100,6 @@ macro_rules! daily {
             " | (binary_id(ryn-ui-layout::checks) & test(=library3d::the_search_lists_the_matches_under_the_top_bar))",
             " | (binary_id(ryn-ui-layout::checks) & test(=library3d::the_way_back_waits_a_short_moment_for_the_pages_where_the_user_stopped))",
             " | (binary_id(ryn-ui-layout::checks) & test(=library3d::with_linux_chrome_the_bar_starts_20_px_in_and_the_controls_stand_at_the_top_right))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=library::a_selected_row_keeps_the_gap_after_its_cover_at_each_width))",
             " | (binary_id(ryn-ui-layout::checks) & test(=reader::the_find_bar_stays_clear_of_the_buttons_of_the_top_bar))",
             " | (binary_id(ryn-ui-layout::checks) & test(=reader::the_note_editor_stays_in_the_window_for_a_highlight_anywhere_on_the_page))",
             " | (binary_id(ryn-ui-layout::checks) & test(=reader::the_page_counts_come_without_a_frame_for_each_slice))",

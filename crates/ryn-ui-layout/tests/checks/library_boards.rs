@@ -22,6 +22,17 @@ fn books() -> Fake {
     fake
 }
 
+fn away() -> Connection {
+    Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        state: LinkState::Unreachable,
+        level: Some(Level::Reading),
+        ..Connection::this_mac("Study iMac")
+    }
+}
+
 fn import_job(library: &str) -> Job {
     Job {
         id: JobId(1),
@@ -142,21 +153,7 @@ fn an_away_device_shows_all_or_the_books_offline() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, books(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| {
-        v.state.server.connection = Connection {
-            target: Target::AnotherMac {
-                address: "192.168.1.20:7313".into(),
-            },
-            state: LinkState::Unreachable,
-            name: "Sid’s iMac".into(),
-            level: Some(Level::Reading),
-            message: None,
-            asked_for: None,
-            headless: false,
-            pairing_number: None,
-            sent_nothing: false,
-            refused_pin: None,
-            guest_sees: Default::default(),
-        };
+        v.state.server.connection = away();
         v.state.library.extras.pending = PendingChanges {
             books: 1,
             highlights: 3,
@@ -184,14 +181,7 @@ fn away_with_one_kept_book(
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = open(cx, books(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| {
-        v.state.server.connection = Connection {
-            target: Target::AnotherMac {
-                address: "192.168.1.20:7313".into(),
-            },
-            state: LinkState::Unreachable,
-            level: Some(Level::Reading),
-            ..Connection::this_mac("Sid’s iMac")
-        };
+        v.state.server.connection = away();
         v.state.library.offline = [BookId(kept)].into();
         cx.notify();
     });
@@ -271,21 +261,7 @@ fn try_again_stands_at_the_top_of_the_notice_of_an_away_library() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, books(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| {
-        v.state.server.connection = Connection {
-            target: Target::AnotherMac {
-                address: "192.168.1.20:7313".into(),
-            },
-            state: LinkState::Unreachable,
-            name: "Sid’s iMac".into(),
-            level: Some(Level::Reading),
-            message: None,
-            asked_for: None,
-            headless: false,
-            pairing_number: None,
-            sent_nothing: false,
-            refused_pin: None,
-            guest_sees: Default::default(),
-        };
+        v.state.server.connection = away();
         cx.notify();
     });
     settle(vcx);
@@ -302,21 +278,7 @@ fn try_again_stands_at_the_top_of_the_notice_of_an_away_library() {
 fn a_kept_book_opens_offline_without_an_error() {
     let mut cx = TestAppContext::single();
     let mut fake = books();
-    fake.connection = Connection {
-        target: Target::AnotherMac {
-            address: "192.168.1.20:7313".into(),
-        },
-        state: LinkState::Unreachable,
-        name: "Sid’s iMac".into(),
-        level: Some(Level::Reading),
-        message: None,
-        asked_for: None,
-        headless: false,
-        pairing_number: None,
-        sent_nothing: false,
-        refused_pin: None,
-        guest_sees: Default::default(),
-    };
+    fake.connection = away();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     assert!(view.read_with(vcx, |v, _| v.state.unreachable()));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
@@ -335,15 +297,10 @@ fn a_kept_book_opens_offline_without_an_error() {
 fn all_books_show_when_the_other_computer_goes_away_under_a_status_tab() {
     let mut cx = TestAppContext::single();
     let mut fake = books();
+    fake.connection = away();
     let connected = Connection {
-        target: Target::AnotherMac {
-            address: "192.168.1.20:7313".into(),
-        },
-        ..Connection::this_mac("Sid’s iMac")
-    };
-    fake.connection = Connection {
-        state: LinkState::Unreachable,
-        ..connected.clone()
+        state: LinkState::Connected,
+        ..away()
     };
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| {
@@ -488,39 +445,29 @@ fn each_tile_of_a_row_is_as_high_as_the_row() {
 }
 
 #[test]
-fn the_fill_of_a_strip_follows_the_progress_and_is_a_stub_without_it() {
+fn the_strip_of_a_book_shows_its_progress_or_its_status() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open(&mut cx, strips(), Appearance::default(), 1280., 800.);
-    let track = f(bounds(vcx, "tile-strip 1").size.width);
-    let width = |vcx: &mut gpui::VisualTestContext, name| f(bounds(vcx, name).size.width);
+    let track = bounds(vcx, "tile-strip 1");
+    let width = |vcx: &mut VisualTestContext, name| f(bounds(vcx, name).size.width);
     let half = width(vcx, "tile-strip-fill 1");
-    assert!((half - track / 2.).abs() <= 1., "{half} of {track}");
-    assert_eq!(width(vcx, "tile-strip-fill 2"), 8.);
-    assert_eq!(width(vcx, "tile-strip-fill 3"), 8.);
-    let track = f(bounds(vcx, "tile-strip 5").size.width);
+    let whole = f(track.size.width);
+    assert!((half - whole / 2.).abs() <= 1., "{half} of {whole}");
+    assert_eq!(width(vcx, "tile-strip-fill 2"), 8., "reading, at no place");
+    assert_eq!(width(vcx, "tile-strip-fill 3"), 8., "did not finish");
+    let whole = width(vcx, "tile-strip 5");
     let full = width(vcx, "tile-strip-fill 5");
-    assert!((full - track).abs() <= 1., "{full} of {track}");
-}
+    assert!((full - whole).abs() <= 1., "{full} of {whole}, read");
 
-#[test]
-fn next_up_is_a_dot_at_the_start_of_the_track() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open(&mut cx, strips(), Appearance::default(), 1280., 800.);
     let track = bounds(vcx, "tile-strip 4");
     let dot = bounds(vcx, "tile-strip-fill 4");
-    assert_eq!(f(dot.size.width), 8., "{dot:?}");
-    assert_eq!(f(dot.size.height), 8., "{dot:?}");
+    assert_eq!((f(dot.size.width), f(dot.size.height)), (8., 8.), "next up");
     assert_eq!(dot.left(), track.left(), "{dot:?} on {track:?}");
     assert_eq!(f(dot.top()), f(track.top()) - 2., "{dot:?} on {track:?}");
-}
 
-#[test]
-fn a_book_without_a_status_or_progress_has_nothing_in_its_slot() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open(&mut cx, strips(), Appearance::default(), 1280., 800.);
     assert!(vcx.debug_bounds("tile-strip 6").is_some());
-    assert!(vcx.debug_bounds("tile-strip-fill 6").is_none());
-    assert!(vcx.debug_bounds("tile-strip-fill 7").is_none());
+    assert!(vcx.debug_bounds("tile-strip-fill 6").is_none(), "no status");
+    assert!(vcx.debug_bounds("tile-strip-fill 7").is_none(), "to read");
 }
 
 #[test]
@@ -531,6 +478,7 @@ fn the_setting_for_progress_under_covers_takes_the_strip_away() {
         ..Appearance::default()
     };
     let (_view, vcx) = open(&mut cx, strips(), appearance, 1280., 800.);
+    bounds(vcx, "tile 1");
     assert!(vcx.debug_bounds("tile-strip 1").is_none());
     assert!(vcx.debug_bounds("tile-strip 6").is_none());
 }
