@@ -101,8 +101,7 @@ pub fn check_library(folder: &Path, report: &mut FilesReport) {
     }
 }
 
-/// The files that the user or a source gave to the books, one for each time that a book got one. A
-/// copy that the app converts for its reader is not one of them.
+/// One for each time that a book got a file, without the copies that the app converted.
 pub fn added_files(library: &Path) -> Result<Vec<PathBuf>> {
     let mut report = FilesReport::default();
     let mut files = Vec::new();

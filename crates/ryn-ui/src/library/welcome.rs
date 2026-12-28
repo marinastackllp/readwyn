@@ -93,7 +93,6 @@ impl LibraryWindow {
                 this.open_settings_at(Some(Tab::Devices), cx)
             })),
         );
-        // The last one: the books of the user come first.
         ways = ways.children(self.source_way(t, cx));
         let language_offer = self.render_language_offer(t, cx);
         let mut column = div()

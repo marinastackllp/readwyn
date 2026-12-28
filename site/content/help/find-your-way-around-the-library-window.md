@@ -25,7 +25,7 @@ The top bar holds the search field ("Search titles, authors, series", ⌘K on a 
 
 ## The foot of the sidebar
 
-Above "Settings", the device card shows your e-reader. Without one, it says "No device" and "Connect a Kobo or a Kindle with a USB cable". While [books from Readwyn Classics](@/help/download-books-from-readwyn-classics.md) download, their progress shows in the same place. Other cards can show above it:
+Above "Settings", the device card shows your e-reader. Without one, it says "No device" and "Connect a Kobo or a Kindle with a USB cable". While [books from Readwyn Classics](@/help/download-books-from-readwyn-classics.md) download, their progress shows in the same place, except on the page with the covers. Other cards can show above it:
 
 - "Readwyn closed unexpectedly": Readwyn saved a report of the problem. "Show report" shows the report file, and "Dismiss" hides the card.
 - On Linux, "Readwyn 0.2.0 is out" (with the new number), when a new version is out: see [Update Readwyn to a new version](@/help/update-readwyn-to-a-new-version.md).

@@ -1,5 +1,4 @@
-//! The server of a source of books, with sample books that `ryn-publish-books` publishes on it.
-//! The server is a part of the guest: no process stays after a run.
+//! The server is a part of the guest, so no process stays after a run.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -50,7 +49,6 @@ pub const MOST_BOOKS: usize = FIRST_WORDS.len() * SECOND_WORDS.len();
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Section {
-    /// The sample books that exist. An order publishes the first of them.
     pub books: usize,
 }
 
@@ -58,14 +56,11 @@ pub struct Section {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Order {
-    /// The book list has the first so many sample books.
     Publish(usize),
     /// Each file comes with so many bytes in a second.
     Pace(usize),
     FullSpeed {},
-    /// The file of this book is another one, with the right size.
     Damage(usize),
-    /// Each file is right again.
     Mend {},
     GoAway {},
     ComeBack {},
@@ -109,7 +104,7 @@ pub fn title(number: usize) -> String {
     format!("The {first} {}", SECOND_WORDS[at % SECOND_WORDS.len()])
 }
 
-/// The first words of the text of a book. No other book has them.
+/// No other book has them.
 pub fn first_words(number: usize) -> String {
     format!("Here begins {}.", title(number))
 }
@@ -276,7 +271,6 @@ impl Source {
         Ok(format!("{count} books"))
     }
 
-    /// `titles`: of each book that `readwyn-cli books` lists.
     pub fn check(&self, holds: &Holds, titles: &[String], app: &Path) -> Result<String> {
         let entries = self
             .published
@@ -285,7 +279,7 @@ impl Source {
         let mut wanted: Vec<&str> = entries.iter().map(|e| e.title.as_str()).collect();
         let mut found: Vec<&str> = titles.iter().map(String::as_str).collect();
         same("the books", &mut wanted, &mut found)?;
-        let files = library_files(app)?;
+        let files = added_file_hashes(app)?;
         let mut wanted: Vec<&str> = entries.iter().map(|e| e.epub.sha256.as_str()).collect();
         let mut found: Vec<&str> = files.iter().map(String::as_str).collect();
         same("the files by SHA-256", &mut wanted, &mut found)?;
@@ -323,8 +317,7 @@ fn same(what: &str, wanted: &mut [&str], found: &mut [&str]) -> Result<()> {
     ))
 }
 
-/// The SHA-256 of the content of each file that a book of the libraries got.
-fn library_files(app: &Path) -> Result<Vec<String>> {
+fn added_file_hashes(app: &Path) -> Result<Vec<String>> {
     let mut hashes = Vec::new();
     for library in library_folders(app)? {
         for path in added_files(&library)? {
@@ -337,8 +330,6 @@ fn library_files(app: &Path) -> Result<Vec<String>> {
     Ok(hashes)
 }
 
-/// Writes each `for_each_book` of a list of steps out: `{title}` and `{first-words}` stand for the
-/// title of the book and the first words of its text. The name of a step gets the title.
 pub fn expand(journey: &mut serde_json::Value) -> Result<()> {
     let Some(steps) = journey.get_mut("steps").and_then(|s| s.as_array_mut()) else {
         return Ok(());

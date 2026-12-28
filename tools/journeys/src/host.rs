@@ -555,7 +555,6 @@ const LAUNCHER: (&str, &str) = ("ryn-cli-launcher", "readwyn-cli");
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum AppBuild {
     Ships,
-    /// The app reads the developer knobs. Only a journey with a book source uses it.
     Check,
 }
 

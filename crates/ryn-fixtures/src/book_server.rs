@@ -12,7 +12,6 @@ use ryn_http::{Download, HttpClient, HttpError, Request, Response, UreqClient};
 
 const SOURCE: &str = "https://downloads.readwyn.com";
 
-/// The time between two pieces of a file that comes slowly.
 const PIECE_TIME: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,12 +36,10 @@ struct State {
     faults: HashMap<String, ServerFault>,
     asked: Vec<Asked>,
     away: bool,
-    /// The bytes of a file in a second.
     pace: Option<usize>,
     limit: Option<RateLimit>,
 }
 
-/// After more than `requests` within `period`, each answer of a period is 429.
 struct RateLimit {
     requests: usize,
     period: Duration,
@@ -111,12 +108,10 @@ impl BookServer {
         *self.listens.lock().unwrap() = Some(thread);
     }
 
-    /// `http://127.0.0.1:PORT`
     pub fn address(&self) -> String {
         format!("http://{}", self.address)
     }
 
-    /// No connection opens after it, and each file on its way ends in the middle.
     pub fn go_away(&self) {
         self.shared.state.lock().unwrap().away = true;
         let Some(thread) = self.listens.lock().unwrap().take() else {
@@ -127,7 +122,6 @@ impl BookServer {
         let _ = thread.join();
     }
 
-    /// At the same address.
     pub fn come_back(&self) {
         if self.listens.lock().unwrap().is_some() {
             return;
