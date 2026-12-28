@@ -1,6 +1,5 @@
-//! A process of its own for a test that changes a value of the whole process, such as the language
-//! or `TZ`. nextest gives each test its own process. `cargo test` runs the tests of a binary as
-//! threads of one process, so there the test runs again in a child process.
+//! `cargo test` runs the tests of a program as threads of one process. There, a test that changes a
+//! value of the whole process, such as `TZ`, runs again in a child process.
 
 use std::process::Command;
 

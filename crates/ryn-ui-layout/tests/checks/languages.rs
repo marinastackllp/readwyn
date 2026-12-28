@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use crate::common::*;
 use gpui::accesskit::Role;
@@ -12,15 +12,7 @@ use ryn_view::settings::state::Tab;
 
 type Shared = Arc<Mutex<Vec<ScriptFont>>>;
 
-/// The tests of this binary share the fonts of the scripts of the process.
-static TURN: Mutex<()> = Mutex::new(());
-
-fn turn() -> MutexGuard<'static, ()> {
-    TURN.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn in_english_for_tamil() -> MutexGuard<'static, ()> {
-    let turn = turn();
+fn in_english_for_tamil() {
     ryn_text::set_language(ryn_text::Decision {
         language: "en".to_owned(),
         wanted: "ta".to_owned(),
@@ -29,7 +21,6 @@ fn in_english_for_tamil() -> MutexGuard<'static, ()> {
     ryn_ui::languages::system_fonts::assume(
         Script::ALL.into_iter().map(|s| (s, font(s))).collect(),
     );
-    turn
 }
 
 fn script_fonts(ready: bool) -> Vec<ScriptFont> {
@@ -50,7 +41,7 @@ fn script_fonts(ready: bool) -> Vec<ScriptFont> {
 #[test]
 fn the_first_run_shows_the_offer_of_the_language_of_the_system() {
     ryn_test_rules::own_process!();
-    let _turn = in_english_for_tamil();
+    in_english_for_tamil();
     let mut cx = TestAppContext::single();
     let fake = Fake::new(vec![]);
     *fake.script_fonts.lock().unwrap() = script_fonts(false);
@@ -70,7 +61,7 @@ fn the_first_run_shows_the_offer_of_the_language_of_the_system() {
 #[test]
 fn the_restart_of_the_offer_asks_first_while_an_import_runs() {
     ryn_test_rules::own_process!();
-    let _turn = in_english_for_tamil();
+    in_english_for_tamil();
     let mut cx = TestAppContext::single();
     let fake = victorian_shelf();
     *fake.script_fonts.lock().unwrap() = script_fonts(true);
@@ -139,7 +130,7 @@ impl PartialBackend for KoreanFont {
 #[test]
 fn the_arrow_keys_choose_the_font_of_a_script() {
     ryn_test_rules::own_process!();
-    let _turn = in_english_for_tamil();
+    in_english_for_tamil();
     let mut cx = TestAppContext::single();
     cx.update(|cx| {
         ryn_ui::install(cx);
@@ -181,7 +172,6 @@ fn shape(shapes: &mut Shapes, text: &str, vcx: &mut VisualTestContext) {
 #[test]
 fn a_new_font_of_a_script_ends_the_shapes_of_the_fonts_before_it() {
     ryn_test_rules::own_process!();
-    let _turn = turn();
     let mut cx = TestAppContext::single();
     let vcx = cx.add_empty_window();
     let mut shapes = Shapes::default();
@@ -221,7 +211,7 @@ fn download_in_another_window(fonts_of_the_computer: Shared, vcx: &mut VisualTes
 #[test]
 fn the_offer_of_the_reader_goes_when_the_font_comes_from_another_window() {
     ryn_test_rules::own_process!();
-    let _turn = in_english_for_tamil();
+    in_english_for_tamil();
     let mut cx = TestAppContext::single();
     let chapter = chapter("吾輩は猫である。", 4, vec![]);
     let mut book = reader_book("吾輩は猫である", &chapter, 0);
@@ -240,7 +230,7 @@ fn the_offer_of_the_reader_goes_when_the_font_comes_from_another_window() {
 #[test]
 fn the_offer_of_the_reader_says_why_the_download_failed() {
     ryn_test_rules::own_process!();
-    let _turn = in_english_for_tamil();
+    in_english_for_tamil();
     let mut cx = TestAppContext::single();
     let chapter = chapter("吾輩は猫である。", 4, vec![]);
     let mut book = reader_book("吾輩は猫である", &chapter, 0);
@@ -273,7 +263,7 @@ fn the_offer_of_the_reader_says_why_the_download_failed() {
 #[test]
 fn the_offer_of_the_library_is_ready_when_the_font_comes_from_another_window() {
     ryn_test_rules::own_process!();
-    let _turn = in_english_for_tamil();
+    in_english_for_tamil();
     let mut cx = TestAppContext::single();
     let fake = victorian_shelf();
     let shared = fake.script_fonts.clone();
@@ -291,7 +281,7 @@ fn the_offer_of_the_library_is_ready_when_the_font_comes_from_another_window() {
 #[test]
 fn settings_shows_a_font_that_comes_from_another_window() {
     ryn_test_rules::own_process!();
-    let _turn = in_english_for_tamil();
+    in_english_for_tamil();
     let mut cx = TestAppContext::single();
     let fake = Fake::new(vec![]);
     let shared = fake.script_fonts.clone();
@@ -310,7 +300,7 @@ fn settings_shows_a_font_that_comes_from_another_window() {
 #[test]
 fn a_reply_that_a_newer_question_made_old_changes_no_fonts() {
     ryn_test_rules::own_process!();
-    let _turn = in_english_for_tamil();
+    in_english_for_tamil();
     let mut cx = TestAppContext::single();
     let vcx = cx.add_empty_window();
     let mut languages = LanguagesState::default();
@@ -327,7 +317,7 @@ fn a_reply_that_a_newer_question_made_old_changes_no_fonts() {
 #[test]
 fn space_presses_not_now_in_the_offer_of_the_reader_and_keeps_the_page() {
     ryn_test_rules::own_process!();
-    let _turn = in_english_for_tamil();
+    in_english_for_tamil();
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 40, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 1);
@@ -396,7 +386,7 @@ fn choose(vcx: &mut VisualTestContext, language: &str) {
 #[test]
 fn the_offer_of_the_library_follows_the_language_and_the_font_of_settings() {
     ryn_test_rules::own_process!();
-    let _turn = in_english_for_tamil();
+    in_english_for_tamil();
     let mut cx = TestAppContext::single();
     ryn_ui::library3d::draw_no_scene();
     cx.update(|cx| {
