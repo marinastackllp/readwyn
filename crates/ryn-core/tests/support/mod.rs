@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ryn_api::calls::*;
-use ryn_api::{LibraryId, SyncChoices, SyncDirection, SyncPreview, SyncReport, Timestamp};
+use ryn_api::{BookId, LibraryId, SyncChoices, SyncDirection, SyncPreview, SyncReport, Timestamp};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
 use ryn_http::FakeHttp;
@@ -132,6 +132,24 @@ impl Env {
 
     pub fn imported(&self) -> LibraryId {
         self.calibre_library();
+        self.core.import_calibre(None).unwrap().library.id
+    }
+
+    /// The import of only some books of the standard library is much cheaper than the whole import.
+    pub fn imported_books(&self, books: &[BookId]) -> LibraryId {
+        use ryn_fixtures::calibre::{standard_books, standard_columns, write_library};
+        let mut chosen = standard_books();
+        chosen.retain(|b| books.contains(&BookId(b.id as u64)));
+        assert_eq!(
+            chosen.len(),
+            books.len(),
+            "the standard library has {books:?}"
+        );
+        write_library(
+            &self.home().join("Calibre Library"),
+            &standard_columns(),
+            &chosen,
+        );
         self.core.import_calibre(None).unwrap().library.id
     }
 
