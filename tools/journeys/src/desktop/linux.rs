@@ -128,6 +128,7 @@ pub fn session_draws() -> Result<()> {
 
 pub struct System {
     folders: Folders,
+    variables: Vec<(&'static str, String)>,
     child: Option<Child>,
     app: Option<App>,
     locale: &'static str,
@@ -148,6 +149,7 @@ impl System {
                 cache: home.join(".cache/readwyn"),
                 downloads: home.join("Downloads"),
             },
+            variables: Vec::new(),
             child: None,
             app: None,
             locale: linux_locale(language)?,
@@ -249,11 +251,16 @@ impl Desktop for System {
         enable()
     }
 
+    fn set_variable(&mut self, name: &'static str, value: String) {
+        self.variables.push((name, value));
+    }
+
     fn start(&mut self, log: &Path) -> Result<()> {
         let log = File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
         let child = self
             .command(APP)
             .env("READWYN_LOG", "debug")
+            .envs(self.variables.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log)

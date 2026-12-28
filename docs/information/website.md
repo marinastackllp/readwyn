@@ -99,7 +99,7 @@ To add a source:
 1. Add a row to `crates/ryn-book-sources/src/sources.rs`. Never change the `id` of a row later: the cache and the saved queue of each user hold it.
 2. If the book list of the source has another format, add a reader beside `crates/ryn-book-sources/src/list.rs` that passes each entry through `check_entry`.
 3. Ask the owner for a new name of the page: with one source, the page has the name of that source and shows no choice of sources.
-4. Name the host of the source in `site/content/privacy.md`.
+4. Name the host of the source in `site/content/privacy.md`, in `macos/store/privacy-label.md`, and in `site/content/help/download-books-from-readwyn-classics.md`.
 5. If the files of the source are on `downloads.readwyn.com` in another folder than `/books/`, add that folder to `hashedPaths` in `infrastructure/landing-page/index.ts`.
 
 ## Move readwyn.com to another GitHub repository

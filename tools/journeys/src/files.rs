@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use ryn_store::Event;
 use ryn_store::blob::BlobStore;
 use ryn_store::log::read_segment;
 
@@ -97,6 +98,25 @@ pub fn check_library(folder: &Path, report: &mut FilesReport) {
             )),
             Err(e) => report.faults.push(format!("{}: {e}", path.display())),
         }
+    }
+}
+
+/// One for each time that a book got a file, without the copies that the app converted.
+pub fn added_files(library: &Path) -> Result<Vec<PathBuf>> {
+    let mut report = FilesReport::default();
+    let mut files = Vec::new();
+    for path in entries(&library.join("log"), "jsonl", &mut report) {
+        let segment = read_segment(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        for record in segment.records {
+            if let Event::FormatAdded { blob, .. } = record.event {
+                files.push(library.join("blobs").join(blob.file_name()));
+            }
+        }
+    }
+    if report.faults.is_empty() {
+        Ok(files)
+    } else {
+        Err(report.faults.join("; "))
     }
 }
 

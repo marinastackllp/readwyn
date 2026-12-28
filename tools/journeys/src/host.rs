@@ -233,7 +233,9 @@ pub fn run_command(args: &[String]) -> Result<Verdict> {
             let run = run_folder("linux")?;
             let begin = Instant::now();
             let ids: Vec<&str> = journeys.iter().map(|(j, _)| j.id.as_str()).collect();
-            let built = built_under(DC_LEASE, BUILD_LIMIT, &ids, &run, || build_linux(&run))?;
+            let built = built_under(DC_LEASE, BUILD_LIMIT, &ids, &run, || {
+                build_linux(&run, &journeys)
+            })?;
             if built != Verdict::Pass {
                 return Ok(built);
             }
@@ -548,7 +550,61 @@ fn call_under(
     }
 }
 
-const APP_BUILDS: [(&str, &str); 2] = [("ryn-app", "readwyn"), ("ryn-cli-launcher", "readwyn-cli")];
+const LAUNCHER: (&str, &str) = ("ryn-cli-launcher", "readwyn-cli");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum AppBuild {
+    Ships,
+    Check,
+}
+
+impl AppBuild {
+    pub fn of(journey: &Journey) -> AppBuild {
+        if journey.book_source.is_some() {
+            AppBuild::Check
+        } else {
+            AppBuild::Ships
+        }
+    }
+
+    pub fn each_of(journeys: &[(Journey, PathBuf)]) -> Vec<AppBuild> {
+        let builds = journeys.iter().map(|(journey, _)| AppBuild::of(journey));
+        let builds: std::collections::BTreeSet<AppBuild> = builds.collect();
+        builds.into_iter().collect()
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            AppBuild::Ships => "ships",
+            AppBuild::Check => "check",
+        }
+    }
+
+    fn cargo_args(self) -> &'static [&'static str] {
+        match self {
+            AppBuild::Ships => &[],
+            AppBuild::Check => &["--features", "knobs"],
+        }
+    }
+
+    fn linux_root(self) -> String {
+        format!("journeys-root-{}.tgz", self.word())
+    }
+
+    fn mac_args(self) -> &'static str {
+        match self {
+            AppBuild::Ships => "--sandbox",
+            AppBuild::Check => "--sandbox --knobs",
+        }
+    }
+
+    fn mac_folder(self) -> &'static str {
+        match self {
+            AppBuild::Ships => "target/dist",
+            AppBuild::Check => "target/dist-knobs",
+        }
+    }
+}
 
 /// Each package builds in its own cargo run, so that no feature of the runner reaches the app.
 pub const GUEST_PROGRAMS: [(&str, &str); 3] = [
@@ -556,6 +612,16 @@ pub const GUEST_PROGRAMS: [(&str, &str); 3] = [
     ("ryn-headless", "ryn-server"),
     ("ryn-client", "ryn-check"),
 ];
+
+type Program = (&'static str, &'static str);
+
+pub fn guest_programs(journeys: &[(Journey, PathBuf)]) -> Vec<Program> {
+    let mut programs = GUEST_PROGRAMS.to_vec();
+    if journeys.iter().any(|(j, _)| j.book_source.is_some()) {
+        programs.push((crate::book_source::PUBLISH, crate::book_source::PUBLISH));
+    }
+    programs
+}
 
 const LINUX_ROOT: &str = "target/journeys-root.tgz";
 
@@ -577,60 +643,81 @@ fn built_under(
     }
 }
 
-fn build_linux(run: &Path) -> std::result::Result<(), CallError> {
+fn build_linux(run: &Path, journeys: &[(Journey, PathBuf)]) -> std::result::Result<(), CallError> {
     let repo = repo();
-    let keep = run.join(BUILD_ERROR);
-    for (package, binary) in APP_BUILDS.iter().chain(&GUEST_PROGRAMS) {
-        let mut cargo = Command::new(repo.join("tools/readwyn-linux"));
-        cargo.args([
-            "box",
-            "cargo",
-            "build",
-            "--release",
-            "-p",
-            package,
-            "--bin",
-            binary,
-        ]);
-        call_under(
-            Some((DC_LEASE, LINUX_BUILD_POOL)),
-            &mut cargo,
-            None,
-            BUILD_LIMIT,
-            &format!("the build of {binary}"),
-            Some(&keep),
-        )?;
-    }
+    let programs = guest_programs(journeys);
     let cargo_toml = std::fs::read_to_string(repo.join("crates/ryn-app/Cargo.toml"))
         .map_err(|e| format!("crates/ryn-app/Cargo.toml: {e}"))?;
-    let assets = deb_assets(&cargo_toml)?;
+    let stage = stage_script(&deb_assets(&cargo_toml)?);
     let bin = run.join("bin");
     std::fs::create_dir_all(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
-    let mut script = format!(
-        "set -e\n\
-         incus exec \"$READWYN_INCUS_REMOTE:$READWYN_LINUX_BUILD\" -- bash -c {}\n\
-         incus file pull \"$READWYN_INCUS_REMOTE:$READWYN_LINUX_BUILD{WORK_TREE}/{LINUX_ROOT}\" '{bin}/'\n",
-        shell_word(&stage_script(&assets)),
-        bin = bin.display()
-    );
-    for (_, program) in GUEST_PROGRAMS {
+    for (package, binary) in std::iter::once(&LAUNCHER).chain(&programs) {
+        cargo_linux(run, package, binary, &[])?;
+    }
+    for build in AppBuild::each_of(journeys) {
+        // Both builds of the app have one path, so the stage of a build comes before the next one.
+        cargo_linux(run, "ryn-app", "readwyn", build.cargo_args())?;
+        let script = format!(
+            "set -e\n\
+             incus exec \"$READWYN_INCUS_REMOTE:$READWYN_LINUX_BUILD\" -- bash -c {}\n\
+             incus file pull \"$READWYN_INCUS_REMOTE:$READWYN_LINUX_BUILD{WORK_TREE}/{LINUX_ROOT}\" '{}'\n",
+            shell_word(&stage),
+            bin.join(build.linux_root()).display()
+        );
+        in_linux_build(run, &script, "the stage of the deb content")?;
+    }
+    let mut script = "set -e\n".to_owned();
+    for (_, program) in programs {
         script.push_str(&format!(
             "incus file pull \"$READWYN_INCUS_REMOTE:$READWYN_LINUX_BUILD{WORK_TREE}/target/release/{program}\" '{bin}/'\n",
             bin = bin.display()
         ));
     }
+    in_linux_build(run, &script, "the programs of the guest")
+}
+
+fn cargo_linux(
+    run: &Path,
+    package: &str,
+    binary: &str,
+    features: &[&str],
+) -> std::result::Result<(), CallError> {
+    let mut cargo = Command::new(repo().join("tools/readwyn-linux"));
+    cargo.args([
+        "box",
+        "cargo",
+        "build",
+        "--release",
+        "-p",
+        package,
+        "--bin",
+        binary,
+    ]);
+    cargo.args(features);
+    call_under(
+        Some((DC_LEASE, LINUX_BUILD_POOL)),
+        &mut cargo,
+        None,
+        BUILD_LIMIT,
+        &format!("the build of {binary}"),
+        Some(&run.join(BUILD_ERROR)),
+    )?;
+    Ok(())
+}
+
+fn in_linux_build(run: &Path, script: &str, what: &str) -> std::result::Result<(), CallError> {
     let mut lease = Command::new(DC_LEASE);
     lease
         .args(["run", LINUX_BUILD_POOL, "--repo"])
-        .arg(&repo)
-        .args(["--", "bash", "-c", &script]);
+        .arg(repo())
+        .args(["--", "bash", "-c", script]);
     call_under(
         Some((DC_LEASE, LINUX_BUILD_POOL)),
         &mut lease,
         None,
         BUILD_LIMIT,
-        "the stage of the deb content",
-        Some(&keep),
+        what,
+        Some(&run.join(BUILD_ERROR)),
     )?;
     Ok(())
 }
@@ -904,7 +991,7 @@ fn linux_vm(
     let shell = start_vm(&incus, &name, &vm).map_err(not_started)?;
     eprintln!("VM start: {:.0} s", begin.elapsed().as_secs_f64());
     let begin = Instant::now();
-    install_linux(&incus, &name, run)?;
+    install_linux(&incus, &name, run, journeys)?;
     wake(&incus, &name, &vm, shell).map_err(not_started)?;
     close_overview(&incus, &name, &vm).map_err(not_started)?;
     let old_screen = match &options.screen {
@@ -938,6 +1025,7 @@ fn linux_vm(
     eprintln!("install: {:.0} s", begin.elapsed().as_secs_f64());
     let mut tally = Tally::default();
     tally.passed_without_homes(empty);
+    let mut installed = None;
     'rounds: for round in 1..=options.repeat {
         for (journey, _) in journeys {
             let label = label(journey, options, round);
@@ -957,6 +1045,11 @@ fn linux_vm(
                     &local,
                 );
                 continue;
+            }
+            let build = AppBuild::of(journey);
+            if installed != Some(build) {
+                install_linux_app(&incus, &name, run, build)?;
+                installed = Some(build);
             }
             let record = format!("/tmp/journeys/{label}");
             let file = format!("{guest_folder}/{}.json", journey.id);
@@ -1153,19 +1246,14 @@ pub fn after_leftovers(
     }
 }
 
-fn install_linux(incus: &Incus, name: &str, run: &Path) -> Result<()> {
+fn install_linux(
+    incus: &Incus,
+    name: &str,
+    run: &Path,
+    journeys: &[(Journey, PathBuf)],
+) -> Result<()> {
     let bin = run.join("bin");
-    let root = bin.join("journeys-root.tgz").display().to_string();
-    incus_call(
-        incus,
-        &[
-            "file",
-            "push",
-            &root,
-            &format!("{name}/tmp/journeys-root.tgz"),
-        ],
-    )?;
-    for (_, program) in GUEST_PROGRAMS {
+    for (_, program) in guest_programs(journeys) {
         let from = bin.join(program).display().to_string();
         incus_call(
             incus,
@@ -1179,19 +1267,34 @@ fn install_linux(incus: &Incus, name: &str, run: &Path) -> Result<()> {
             ],
         )?;
     }
-    let script = format!(
+    let script = format!("set -e\n{}", crate::vm::mark_script());
+    incus_call(incus, &["exec", name, "--", "bash", "-c", &script])?;
+    Ok(())
+}
+
+fn install_linux_app(incus: &Incus, name: &str, run: &Path, build: AppBuild) -> Result<()> {
+    let root = build.linux_root();
+    let from = run.join("bin").join(&root).display().to_string();
+    incus_call(
+        incus,
+        &["file", "push", &from, &format!("{name}/tmp/{root}")],
+    )?;
+    let script = linux_app_script(build);
+    incus_call(incus, &["exec", name, "--", "bash", "-c", &script])?;
+    Ok(())
+}
+
+fn linux_app_script(build: AppBuild) -> String {
+    let root = build.linux_root();
+    format!(
         "set -e\n\
-        {}\
-        tar -xzf /tmp/journeys-root.tgz -C / --no-same-owner\n\
-        rm -f /tmp/journeys-root.tgz\n\
+        tar -xzf /tmp/{root} -C / --no-same-owner\n\
+        rm -f /tmp/{root}\n\
         if command -v update-mime-database >/dev/null; then update-mime-database /usr/share/mime; fi\n\
         if command -v update-desktop-database >/dev/null; then update-desktop-database -q /usr/share/applications; fi\n\
         if command -v gtk-update-icon-cache >/dev/null; then gtk-update-icon-cache -q -f /usr/share/icons/hicolor; fi\n\
-        if command -v udevadm >/dev/null; then udevadm control --reload-rules; fi\n",
-        crate::vm::mark_script()
-    );
-    incus_call(incus, &["exec", name, "--", "bash", "-c", &script])?;
-    Ok(())
+        if command -v udevadm >/dev/null; then udevadm control --reload-rules; fi\n"
+    )
 }
 
 pub fn label(journey: &Journey, options: &RunOptions, round: u32) -> String {
@@ -1484,8 +1587,8 @@ const MAC_PATH: &str =
 
 const MAC_GUEST: &str = "/Users/admin/journeys-guest/ryn-journeys";
 
-pub fn mac_guest_builds() -> String {
-    GUEST_PROGRAMS
+pub fn mac_guest_builds(programs: &[Program]) -> String {
+    programs
         .iter()
         .map(|(package, binary)| format!("cargo build --release -p {package} --bin {binary} >&2"))
         .collect::<Vec<_>>()
@@ -1499,8 +1602,22 @@ fn mac_guest_folder() -> String {
         .unwrap_or_default()
 }
 
-pub fn mac_install_script() -> String {
-    let programs: Vec<&str> = GUEST_PROGRAMS.iter().map(|(_, program)| *program).collect();
+/// Each ad hoc signature makes the Keychain items of the last build unreadable.
+fn mac_app_script(build: AppBuild) -> String {
+    format!(
+        r#"set -e
+cd ~/{}
+sudo rm -rf /Applications/Readwyn.app
+sudo ditto {}/Readwyn.app /Applications/Readwyn.app
+while security delete-generic-password -s readwyn >/dev/null 2>&1; do :; done
+"#,
+        mac_tree(),
+        build.mac_folder()
+    )
+}
+
+pub fn mac_install_script(programs: &[Program]) -> String {
+    let programs: Vec<&str> = programs.iter().map(|(_, program)| *program).collect();
     let programs = programs.join(" ");
     let mark = shell_word(&crate::vm::mark_script());
     let tree = mac_tree();
@@ -1510,10 +1627,6 @@ pub fn mac_install_script() -> String {
 cd ~/{tree}
 # The marker of a journeys VM: the guest refuses to run without it (`vm.rs`).
 sudo sh -c {mark}
-sudo rm -rf /Applications/Readwyn.app
-sudo ditto target/dist/Readwyn.app /Applications/Readwyn.app
-# Each ad hoc signature makes the Keychain items of the last build unreadable.
-while security delete-generic-password -s readwyn >/dev/null 2>&1; do :; done
 mkdir -p "$(dirname {MAC_GUEST})"
 # The guest and the programs of the other computer, beside it.
 for program in {programs}; do
@@ -1606,12 +1719,16 @@ fn mac_end_jobs(vm: &str, label: &str, limit: Duration) -> Result<()> {
 
 /// `orchard ssh` also ends with 1 if the connection fails: only the last line of the script gives
 /// the status of the build.
-fn mac_build(vm: &str, run: &Path) -> Result<bool> {
+fn mac_build(vm: &str, run: &Path, journeys: &[(Journey, PathBuf)]) -> Result<bool> {
+    let apps: String = AppBuild::each_of(journeys)
+        .iter()
+        .map(|build| format!("tools/make-app {}; ", build.mac_args()))
+        .collect();
     let script = format!(
         "export PATH=\"{MAC_PATH}\"; cd ~/{} || exit 1; \
-         (set -e; tools/make-app --sandbox; {}) 2>&1; echo \"{BUILD_ENDED}$?\"",
+         (set -e; {apps}{}) 2>&1; echo \"{BUILD_ENDED}$?\"",
         mac_tree(),
-        mac_guest_builds()
+        mac_guest_builds(&guest_programs(journeys))
     );
     let out = mac_shell_for(vm, &script, None, BUILD_LIMIT)?;
     let out = String::from_utf8_lossy(&out);
@@ -1654,6 +1771,15 @@ fn mac_vm(
         if !crate::batch::same_stamp(run, &stamp()?) {
             return Ok(crate::batch::Answer::Stale);
         }
+        let wanted = journeys
+            .iter()
+            .find(|(journey, _)| part.runs(&journey.run_id()))
+            .map(|(journey, _)| AppBuild::of(journey));
+        let installed = std::fs::read_to_string(run.join(INSTALLED)).unwrap_or_default();
+        if let Some(build) = wanted.filter(|build| build.word() != installed) {
+            mac_install_app(&vm, run, build)?;
+            crate::batch::keep_stamp(run, &stamp()?)?;
+        }
         return mac_run(vm.clone(), options, journeys, run, part, deadline);
     }
     let begin = Instant::now();
@@ -1689,15 +1815,27 @@ fn mac_vm(
         Space::Short { why, .. } | Space::Refused { why } => return Err(why),
     }
     mac_sync(&vm, run)?;
-    if !mac_build(&vm, run)? {
+    if !mac_build(&vm, run, journeys)? {
         return Ok(crate::batch::Answer::BuildFailed);
     }
     eprintln!("build: {:.0} s", begin.elapsed().as_secs_f64());
     let begin = Instant::now();
-    mac_shell(&vm, &mac_install_script(), None)?;
+    mac_shell(&vm, &mac_install_script(&guest_programs(journeys)), None)?;
+    if let Some(build) = AppBuild::each_of(journeys).first() {
+        mac_install_app(&vm, run, *build)?;
+    }
     eprintln!("install: {:.0} s", begin.elapsed().as_secs_f64());
     crate::batch::keep_stamp(run, &stamp()?)?;
     Ok(crate::batch::Answer::Built)
+}
+
+const INSTALLED: &str = "installed.txt";
+
+/// The caller keeps the new stamp: the app is a part of it.
+fn mac_install_app(vm: &str, run: &Path, build: AppBuild) -> Result<()> {
+    mac_shell(vm, &mac_app_script(build), None)?;
+    let file = run.join(INSTALLED);
+    std::fs::write(&file, build.word()).map_err(|e| format!("{}: {e}", file.display()))
 }
 
 fn mac_run(

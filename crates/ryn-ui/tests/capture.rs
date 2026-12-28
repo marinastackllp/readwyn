@@ -111,6 +111,7 @@ fn empty_library(screen: &str) -> bool {
         "welcome"
             | "welcome-device"
             | "welcome-import-stopped"
+            | "welcome-language-offer"
             | "import"
             | "import-sandbox"
             | "first-run"
@@ -300,6 +301,8 @@ impl Request {
             size(px(1280.), px(870.))
         } else if screen == "offline" {
             size(px(1280.), px(850.))
+        } else if screen == "welcome-import-stopped" {
+            size(px(1280.), px(940.))
         } else {
             size(px(1280.), px(800.))
         };

@@ -195,6 +195,18 @@ fn the_answer_about_the_files_of_another_library_changes_nothing() {
 }
 
 #[test]
+fn the_entries_need_a_server_that_takes_books_now() {
+    let mut state = page();
+    assert_eq!(state.offered_book_source(), Some("Readwyn Classics"));
+    let mut away = reads_only();
+    away.level = Some(ryn_api::Level::Admin);
+    state.apply_new_connection(away.clone());
+    away.state = ryn_api::LinkState::Unreachable;
+    state.server.connection = away;
+    assert_eq!(state.offered_book_source(), None, "the server is away");
+}
+
+#[test]
 fn the_page_needs_admin_access() {
     let mut state = page();
     assert!(state.can_open_book_source());

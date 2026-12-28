@@ -93,6 +93,7 @@ impl LibraryWindow {
                 this.open_settings_at(Some(Tab::Devices), cx)
             })),
         );
+        ways = ways.children(self.source_way(t, cx));
         let language_offer = self.render_language_offer(t, cx);
         let mut column = div()
             .debug_selector(|| "welcome".into())
@@ -188,6 +189,22 @@ impl LibraryWindow {
                     ),
             )
             .into_any_element()
+    }
+
+    fn source_way(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let source = self.state.offered_book_source()?;
+        let (line, _) = ryn_view::book_sources::about();
+        let row = way(
+            t,
+            "welcome-source",
+            Icon::Book,
+            false,
+            &text!("library-browse-source", source = source),
+            &line,
+        )
+        .child(icon(Icon::ChevronRight, 16., c(t.colors.icon)))
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_book_source(cx)));
+        Some(row)
     }
 
     fn device_ways(&self, t: &Theme, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {

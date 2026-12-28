@@ -4,6 +4,7 @@
 //! status is an error of the check.
 
 mod batch;
+mod book_source;
 mod books;
 mod desktop;
 mod device;

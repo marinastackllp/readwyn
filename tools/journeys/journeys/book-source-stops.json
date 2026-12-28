@@ -1,0 +1,451 @@
+{
+  "id": "book-source-stops",
+  "about": "Download all 104 books of a source: stop, quit, start again, and continue; the server goes away in the middle of a file and comes back; one file is wrong, and it downloads after the server has the right file. The library has each book once, with the file of the list.",
+  "book_source": {
+    "books": 104
+  },
+  "steps": [
+    {
+      "name": "publish 104 books",
+      "book_server": {
+        "publish": 104
+      }
+    },
+    {
+      "name": "the files come slowly",
+      "book_server": {
+        "pace": 60000
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "see the introduction closed: a press while it closes does nothing",
+      "gone": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "see the empty library",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "library-welcome-import"
+        }
+      }
+    },
+    {
+      "name": "open the page from the welcome page",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-browse-source",
+          "args": {
+            "source": "Readwyn Classics"
+          },
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "ask for all books",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-download-all"
+        }
+      }
+    },
+    {
+      "name": "download all books",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-ask-download",
+          "args": {
+            "count": "104",
+            "shown": "104"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the download",
+      "see": {
+        "role": "group",
+        "name": {
+          "id": "book-sources-running",
+          "args": {
+            "place": "#",
+            "shown": "104",
+            "count": "104"
+          }
+        },
+        "keep": {
+          "place": "place"
+        }
+      }
+    },
+    {
+      "name": "see a book arrive",
+      "see": {
+        "role": "group",
+        "name": {
+          "id": "book-sources-running",
+          "args": {
+            "place": "#",
+            "shown": "104",
+            "count": "104"
+          }
+        },
+        "unlike": {
+          "place": "place"
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "stop the download",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-stop-spoken"
+        }
+      }
+    },
+    {
+      "name": "see the download stopped",
+      "see": {
+        "role": "group",
+        "name": {
+          "id": "book-sources-stopped"
+        }
+      }
+    },
+    {
+      "name": "quit after the stop",
+      "quit": {},
+      "checks": [
+        {
+          "files": {}
+        }
+      ]
+    },
+    {
+      "name": "start after the stop",
+      "start": {}
+    },
+    {
+      "name": "continue in the sidebar",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-continue-spoken"
+        }
+      }
+    },
+    {
+      "name": "open the menu of Add books",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books-more"
+        }
+      }
+    },
+    {
+      "name": "open the page from the menu",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "library-browse-source",
+          "args": {
+            "source": "Readwyn Classics"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the download go on",
+      "see": {
+        "role": "group",
+        "name": {
+          "id": "book-sources-running",
+          "args": {
+            "place": "#",
+            "shown": "104",
+            "count": "104"
+          }
+        },
+        "keep": {
+          "place": "place-after-stop"
+        }
+      }
+    },
+    {
+      "name": "see the next book arrive",
+      "see": {
+        "role": "group",
+        "name": {
+          "id": "book-sources-running",
+          "args": {
+            "place": "#",
+            "shown": "104",
+            "count": "104"
+          }
+        },
+        "unlike": {
+          "place": "place-after-stop"
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "the server goes away",
+      "book_server": {
+        "go_away": {}
+      }
+    },
+    {
+      "name": "see that the connection was lost",
+      "see": {
+        "role": "group",
+        "name": {
+          "id": "book-sources-stopped-network"
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "the server comes back",
+      "book_server": {
+        "come_back": {}
+      }
+    },
+    {
+      "name": "continue after the server came back",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-continue-spoken"
+        }
+      }
+    },
+    {
+      "name": "see the download go on again",
+      "see": {
+        "role": "group",
+        "name": {
+          "id": "book-sources-running",
+          "args": {
+            "place": "#",
+            "shown": "104",
+            "count": "104"
+          }
+        }
+      }
+    },
+    {
+      "name": "one file is wrong",
+      "book_server": {
+        "damage": 90
+      }
+    },
+    {
+      "name": "the files come at full speed",
+      "book_server": {
+        "full_speed": {}
+      }
+    },
+    {
+      "name": "see that one book failed",
+      "see": {
+        "role": "group",
+        "name": {
+          "id": "book-sources-failed",
+          "args": {
+            "failed": "1",
+            "shown": "104",
+            "count": "104"
+          }
+        }
+      },
+      "limit": 180
+    },
+    {
+      "name": "the server has the right file",
+      "book_server": {
+        "mend": {}
+      }
+    },
+    {
+      "name": "try again",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-sources-try-again-spoken",
+          "args": {
+            "title": "The Willow Clockmaker"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the last book added",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "book-sources-added",
+          "args": {
+            "count": "1",
+            "shown": "1",
+            "library": "*"
+          }
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "see each of the 104 books in the library",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "book-sources-count-owned",
+          "args": {
+            "line": {
+              "id": "book-sources-count",
+              "args": {
+                "count": "104",
+                "shown": "104",
+                "size": "*"
+              }
+            },
+            "owned": "104",
+            "library": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "book_source": {
+            "books": 104
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "K": {
+      "kind": "K",
+      "after": "see a book arrive",
+      "recover": [
+        {
+          "name": "the files come at full speed after the fault",
+          "book_server": {
+            "full_speed": {}
+          }
+        },
+        {
+          "name": "see 104 books after the fault",
+          "see": {
+            "role": "tab",
+            "name": {
+              "id": "library-status-tab-spoken",
+              "args": {
+                "label": {
+                  "id": "library-tab-all"
+                },
+                "books": {
+                  "id": "format-books",
+                  "args": {
+                    "count": "104",
+                    "shown": "104"
+                  }
+                }
+              }
+            }
+          },
+          "limit": 180
+        }
+      ],
+      "checks": [
+        {
+          "book_source": {
+            "books": 104
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    },
+    "K-add": {
+      "kind": "K",
+      "during": "download all books",
+      "when": {
+        "write": {}
+      },
+      "recover": [
+        {
+          "name": "the files come at full speed after the fault",
+          "book_server": {
+            "full_speed": {}
+          }
+        },
+        {
+          "name": "see 104 books after the fault",
+          "see": {
+            "role": "tab",
+            "name": {
+              "id": "library-status-tab-spoken",
+              "args": {
+                "label": {
+                  "id": "library-tab-all"
+                },
+                "books": {
+                  "id": "format-books",
+                  "args": {
+                    "count": "104",
+                    "shown": "104"
+                  }
+                }
+              }
+            }
+          },
+          "limit": 180
+        }
+      ],
+      "checks": [
+        {
+          "book_source": {
+            "books": 104
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  }
+}

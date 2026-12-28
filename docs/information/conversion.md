@@ -1,6 +1,6 @@
 # Conversion, the library, and reading services
 
-Read this file if you change the conversion, merge, or split of books, the library view, book details, covers, or the sync with Goodreads.
+Read this file if you change the conversion, merge, or split of books, the library view, book details, covers, the download of books from Readwyn Classics, or the sync with Goodreads.
 
 Readwyn converts PalmDOC, MOBI, AZW3, combo files, OEB 1.x, EPUB 2, and PDF to EPUB 3. The original file stays as it is.
 
@@ -32,7 +32,7 @@ A converter reads hostile files: read also `docs/information/security.md`, "A pa
 
 ## Library and book details
 
-This area is the library view and the work on its books: add books, the import from calibre, the edit and the fetch of details, covers, filters, series, smart shelves, Library health, duplicates, the merge and the split of books, and more than one library. The calls are `LibraryCalls`, `DetailCalls`, and `HealthCalls` in `crates/ryn-api/src/calls.rs`. The logic has one crate for each part: `crates/ryn-add/` (add and import), `crates/ryn-importer/` (the reader of a calibre library), `crates/ryn-library-list/` (list, filters, smart shelves), `crates/ryn-metadata/` (the metadata sources), `crates/ryn-details/` (edits and fetches), `crates/ryn-covers/` (thumbnails), `crates/ryn-health/` and `crates/ryn-match/` (checks and duplicates), and `crates/ryn-omnibus/`. The list of the libraries is in `crates/ryn-core/src/libraries.rs`. The state and the screens are in the folders `library`, `edit`, `covers`, `import`, `many`, `series`, `smart`, `health`, and `omnibus` of `crates/ryn-view/src/` and `crates/ryn-ui/src/`. Open the `lib.rs` of the crate first.
+This area is the library view and the work on its books: add books, the import from calibre, the edit and the fetch of details, covers, filters, series, smart shelves, Library health, duplicates, the merge and the split of books, and more than one library. The calls are `LibraryCalls`, `DetailCalls`, `BookSourceCalls`, and `HealthCalls` in `crates/ryn-api/src/calls.rs`. The logic has one crate for each part: `crates/ryn-add/` (add and import), `crates/ryn-importer/` (the reader of a calibre library), `crates/ryn-library-list/` (list, filters, smart shelves), `crates/ryn-metadata/` (the metadata sources), `crates/ryn-details/` (edits and fetches), `crates/ryn-covers/` (thumbnails), `crates/ryn-health/` and `crates/ryn-match/` (checks and duplicates), `crates/ryn-book-sources/` (the books of Readwyn Classics), and `crates/ryn-omnibus/`. The list of the libraries is in `crates/ryn-core/src/libraries.rs`. The state and the screens are in the folders `library`, `edit`, `covers`, `import`, `many`, `series`, `smart`, `health`, `book_sources`, and `omnibus` of `crates/ryn-view/src/` and `crates/ryn-ui/src/`. Open the `lib.rs` of the crate first.
 
 An edit of the details never changes a book file: `docs/information/storage.md`, "Never lose data of the user".
 
@@ -40,6 +40,12 @@ An edit of the details never changes a book file: `docs/information/storage.md`,
 
 - Never draw a cover straight from a web address. The app downloads a fetched cover once and stores it as a blob. A screen draws only a local file or an image in memory (`PictureFile` in `crates/ryn-ui/src/picture.rs`).
 - Only a user action may start a "Find better covers" run (`DetailCalls::start_find_covers`, or `HealthCalls::start_health_fetch` for the check Small cover). Do not start this run from a schedule, an import, or the start of the app.
+
+### Books from a source, such as Readwyn Classics
+
+- A downloaded book is an ordinary book, and no part of the library treats it in another way. If the user downloads a work that the library has from another place, the app adds a second book and does not ask.
+- A new book list never changes, updates, or removes a book of a library.
+- The app asks a source for its list and its covers only while the user has its page open, and for a book only while the queue holds it. `site/content/privacy.md` and the manual promise this, so never load a list at the start of the app or on a schedule.
 
 ## Goodreads and other reading services
 

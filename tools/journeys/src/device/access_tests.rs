@@ -166,6 +166,8 @@ impl Desktop for Panel {
         Ok(())
     }
 
+    fn set_variable(&mut self, _name: &'static str, _value: String) {}
+
     fn start(&mut self, _log: &Path) -> journey::Result<()> {
         Ok(())
     }

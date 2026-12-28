@@ -21,11 +21,11 @@ The library window is the main window of Readwyn. Read this when you have your f
 
 ## The top of the library
 
-The top bar holds the search field ("Search titles, authors, series", ⌘K on a Mac, Ctrl+K on Windows and Linux) and "Add books" (⌘O on a Mac, Ctrl+O on Windows and Linux). The small arrow next to "Add books" opens a menu with "Choose files…", "Import from calibre…", and "Import from Goodreads…". Under them are the status tabs, "Filter", "Sort", and the buttons that change the view: see [Show your books as a grid or a list](@/help/show-your-books-as-a-grid-or-a-list.md).
+The top bar holds the search field ("Search titles, authors, series", ⌘K on a Mac, Ctrl+K on Windows and Linux) and "Add books" (⌘O on a Mac, Ctrl+O on Windows and Linux). The small arrow next to "Add books" opens a menu with "Choose files…", "Import from calibre…", "Import from Goodreads…", and "Browse Readwyn Classics". Under them are the status tabs, "Filter", "Sort", and the buttons that change the view: see [Show your books as a grid or a list](@/help/show-your-books-as-a-grid-or-a-list.md).
 
 ## The foot of the sidebar
 
-Above "Settings", the device card shows your e-reader. Without one, it says "No device" and "Connect a Kobo or a Kindle with a USB cable". Other cards can show above it:
+Above "Settings", the device card shows your e-reader. Without one, it says "No device" and "Connect a Kobo or a Kindle with a USB cable". While [books from Readwyn Classics](@/help/download-books-from-readwyn-classics.md) download, their progress shows in the same place, except on the page with the covers. Other cards can show above it:
 
 - "Readwyn closed unexpectedly": Readwyn saved a report of the problem. "Show report" shows the report file, and "Dismiss" hides the card.
 - On Linux, "Readwyn 0.2.0 is out" (with the new number), when a new version is out: see [Update Readwyn to a new version](@/help/update-readwyn-to-a-new-version.md).

@@ -24,6 +24,9 @@ pub struct Journey {
     pub device: Option<crate::device::Section>,
     #[serde(default)]
     pub server: Option<crate::server::Section>,
+    /// The app is a check build then: only this build takes the address of another book list.
+    #[serde(default)]
+    pub book_source: Option<crate::book_source::Section>,
     #[serde(default)]
     pub home: Option<crate::home::Seed>,
     pub steps: Vec<Step>,
@@ -157,6 +160,7 @@ pub enum Verb {
     Eject {},
     CutNetwork {},
     RestoreNetwork {},
+    BookServer(crate::book_source::Order),
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -329,6 +333,7 @@ pub enum Check {
     },
     Server(CliCall),
     QueueEmpty {},
+    BookSource(crate::book_source::Holds),
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -505,7 +510,9 @@ impl Journey {
 
     pub fn parse(text: &str) -> Result<Journey> {
         serde_json::from_str::<UniqueKeys>(text).map_err(|e| e.to_string())?;
-        let journey: Journey = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let mut value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        crate::book_source::expand(&mut value)?;
+        let journey: Journey = serde_json::from_value(value).map_err(|e| e.to_string())?;
         journey.validate()?;
         Ok(journey)
     }
@@ -520,6 +527,9 @@ impl Journey {
         }
         if let Some(server) = &self.server {
             crate::server::validate(server)?;
+        }
+        if let Some(source) = &self.book_source {
+            crate::book_source::validate(source)?;
         }
         if let Some(home) = &self.home {
             crate::home::validate(home)?;
@@ -634,6 +644,11 @@ impl Journey {
                 self.validate_cut(&step.verb, context).map_err(at)?;
                 open
             }
+            Verb::BookServer(order) => {
+                let source = self.source_section().map_err(at)?;
+                crate::book_source::validate_order(source, order).map_err(at)?;
+                open
+            }
             Verb::Connect {} | Verb::Eject {} => {
                 if self.device.is_none() {
                     return Err(at("the journey has no device".into()));
@@ -725,6 +740,12 @@ impl Journey {
         Ok(open)
     }
 
+    fn source_section(&self) -> Result<&crate::book_source::Section> {
+        self.book_source
+            .as_ref()
+            .ok_or_else(|| "it needs a book_source section".to_owned())
+    }
+
     fn validate_call(&self, call: &CliCall) -> Result<()> {
         call.args
             .iter()
@@ -776,6 +797,10 @@ impl Journey {
                 Err("a server check names a command of ryn-check".into())
             }
             Check::Server(call) => call.expect.iter().try_for_each(validate_expect),
+            Check::BookSource(holds) => crate::book_source::validate_order(
+                self.source_section()?,
+                &crate::book_source::Order::Publish(holds.books),
+            ),
             _ => check.expects().into_iter().try_for_each(validate_expect),
         }
     }
@@ -1016,7 +1041,10 @@ impl Check {
         match self {
             Check::Cli(call) | Check::Server(call) => call.expect.iter().collect(),
             Check::File { expect, .. } => expect.iter().collect(),
-            Check::Files {} | Check::DeviceSql { .. } | Check::QueueEmpty {} => Vec::new(),
+            Check::Files {}
+            | Check::DeviceSql { .. }
+            | Check::QueueEmpty {}
+            | Check::BookSource(_) => Vec::new(),
         }
     }
 }

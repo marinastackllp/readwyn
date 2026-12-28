@@ -96,6 +96,23 @@ fn query_render_extent(
     })
 }
 
+/// Readwyn: the origin of a ConfigureNotify is the origin in the frame of the window manager, or a
+/// wrong one at a resize.
+fn place_on_screen(
+    xcb: &Rc<XCBConnection>,
+    x_window: xproto::Window,
+    x_root_window: xproto::Window,
+    size: &gpu::Extent,
+) -> anyhow::Result<accesskit::Rect> {
+    let origin = get_reply(
+        || "X11 TranslateCoordinates failed.",
+        xcb.translate_coordinates(x_window, x_root_window, 0, 0),
+    )?;
+    let (x, y) = (f64::from(origin.dst_x), f64::from(origin.dst_y));
+    let (width, height) = (f64::from(size.width), f64::from(size.height));
+    Ok(accesskit::Rect::new(x, y, x + width, y + height))
+}
+
 impl ResizeEdge {
     fn to_moveresize(self) -> u32 {
         match self {
@@ -1107,6 +1124,10 @@ impl X11WindowStatePtr {
             }
 
             let gpu_size = query_render_extent(&self.xcb, self.x_window)?;
+            let place = place_on_screen(&self.xcb, self.x_window, state.x_root_window, &gpu_size);
+            if let Some(place) = place.log_err() {
+                self.a11y.borrow_mut().window_place(place);
+            }
             if true {
                 state.renderer.update_drawable_size(size(
                     DevicePixels(gpu_size.width as i32),

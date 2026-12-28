@@ -387,6 +387,7 @@ pub(crate) fn set_up_screen(
         "connection-unread" => {}
         "welcome"
         | "welcome-device"
+        | "welcome-language-offer"
         | "import-progress"
         | "import-device-running"
         | "pair-request" => {

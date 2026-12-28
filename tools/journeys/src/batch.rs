@@ -45,6 +45,10 @@ impl Part {
         parsed.ok_or_else(|| format!("--part takes build or ROUND:ID, not {text:?}"))
     }
 
+    pub fn runs(&self, id: &str) -> bool {
+        matches!(self, Part::Run { id: i, .. } if i == id)
+    }
+
     pub fn covers(&self, round: u32, id: &str) -> bool {
         matches!(self, Part::Run { round: r, id: i } if *r == round && i == id)
     }

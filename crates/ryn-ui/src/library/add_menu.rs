@@ -97,7 +97,24 @@ impl LibraryWindow {
                     this.open_goodreads_import(window, cx)
                 })),
             )
+            .children(self.browse_source_item(t, cx))
             .into_any_element()
+    }
+
+    fn browse_source_item(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
+        let source = self.state.offered_book_source()?;
+        let item = ui::menu_action(
+            "add-browse-source",
+            Icon::Book,
+            text!("library-browse-source", source = source),
+        )
+        .build(t)
+        .debug_selector(|| "add-browse-source".into())
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.close_menu(cx);
+            this.open_book_source(cx);
+        }));
+        Some(div().child(ui::menu_rule(t)).child(item))
     }
 
     /// While the Filter panel is open, `control` must hold no deferred element: GPUI cannot defer
