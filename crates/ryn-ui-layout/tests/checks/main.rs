@@ -29,6 +29,7 @@ mod edit_key_in_a_sheet;
 mod edit_late_open;
 mod edit_late_replies;
 mod edit_late_who_acts;
+mod edit_many_after_a_write;
 mod edit_menu;
 mod edit_paste_cover;
 mod edit_typed_names;

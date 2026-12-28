@@ -41,6 +41,7 @@ pub struct TheLibrary {
     save: Mutex<Save>,
     pub lookups: Mutex<u32>,
     pub book_loads: Mutex<u32>,
+    pub many_loads: Mutex<u32>,
     /// The next load read the book already when it runs this.
     pub during_load: DuringCall,
     /// The next save stores its values when all other work is done.
@@ -178,7 +179,15 @@ impl PartialBackend for TheLibrary {
         Ok(books.len() as u32)
     }
     fn books_details(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<BooksDetails> {
+        if !matches!(*self.load.lock().unwrap(), Load::Answers) {
+            return Err(ApiError::other("the load failed"));
+        }
+        *self.many_loads.lock().unwrap() += 1;
         let mut details = self.books.lock().unwrap().clone();
+        let during = self.during_load.lock().unwrap().take();
+        if let Some(during) = during {
+            during();
+        }
         details.retain(|detail| books.contains(&detail.row.id));
         Ok(BooksDetails::of(&details))
     }
@@ -408,11 +417,11 @@ fn a_sheet_after_a_save_of_many_books_keeps_the_saved_tags() {
     let mut cx = TestAppContext::single();
     let (library, view, vcx) = open_page_of(&mut cx);
     update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
-    update(&view, vcx, |v, _, cx| {
+    update(&view, vcx, |v, window, cx| {
         for book in [1, 2] {
             v.state.selection.toggle(BookId(book));
         }
-        v.open_edit_many(cx);
+        v.open_edit_many(window, cx);
     });
     view.update_in(vcx, |v, window, cx| {
         let form = v.many_form_mut().expect("the sheet for many books");

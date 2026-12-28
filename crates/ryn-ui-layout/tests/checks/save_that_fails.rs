@@ -220,10 +220,10 @@ fn the_sheet_of_many_books_takes_no_input_while_its_save_runs() {
     let mut cx = TestAppContext::single();
     let fake = Fake::new(numbered_books(4));
     let (view, vcx, _fails) = full_disk(&mut cx, fake);
-    update(&view, vcx, |v, _, cx| {
+    update(&view, vcx, |v, window, cx| {
         v.state.selection.toggle(BookId(1));
         v.state.selection.toggle(BookId(2));
-        v.open_edit_many(cx);
+        v.open_edit_many(window, cx);
     });
     let click = |vcx: &mut VisualTestContext, element: &'static str| {
         let at = bounds(vcx, element).center();
@@ -256,10 +256,10 @@ fn the_sheet_of_many_books_keeps_its_input_until_the_save_works() {
     let fake = Fake::new(numbered_books(4));
     let edits = fake.book_edits.clone();
     let (view, vcx, fails) = full_disk(&mut cx, fake);
-    update(&view, vcx, |v, _, cx| {
+    update(&view, vcx, |v, window, cx| {
         v.state.selection.toggle(BookId(1));
         v.state.selection.toggle(BookId(2));
-        v.open_edit_many(cx);
+        v.open_edit_many(window, cx);
     });
     let publisher = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext| {
         view.read_with(vcx, |v, _| {
