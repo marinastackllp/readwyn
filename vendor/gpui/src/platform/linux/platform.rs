@@ -17,7 +17,7 @@ use std::{
 use anyhow::{Context as _, anyhow};
 use async_task::Runnable;
 use calloop::{LoopSignal, channel::Channel};
-use futures::channel::oneshot;
+use futures::{StreamExt as _, channel::oneshot};
 use util::ResultExt as _;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 use xkbcommon::xkb::{self, Keycode, Keysym, State};
@@ -117,6 +117,8 @@ pub(crate) struct PlatformHandlers {
     pub(crate) will_open_app_menu: Option<Box<dyn FnMut()>>,
     pub(crate) validate_app_menu_command: Option<Box<dyn FnMut(&dyn Action) -> bool>>,
     pub(crate) keyboard_layout_change: Option<Box<dyn FnMut()>>,
+    /// Readwyn: asks the callback of `App::on_should_quit` at each signal that ends the app.
+    pub(crate) end_signals: Option<Task<()>>,
 }
 
 pub(crate) struct LinuxCommon {
@@ -430,6 +432,21 @@ impl<P: LinuxClient + 'static> Platform for P {
         self.with_common(|common| {
             common.callbacks.quit = Some(callback);
         });
+    }
+
+    // Readwyn: a signal that ends the app asks it first, as `terminate:` does on macOS.
+    fn on_should_quit(&self, callback: Box<dyn FnMut() -> bool>) {
+        let signals = match async_signal::Signals::new(end_signals()) {
+            Ok(signals) => signals,
+            Err(error) => {
+                log::error!("no quit at a signal: {error}");
+                return;
+            }
+        };
+        let (executor, signal) =
+            self.with_common(|common| (common.foreground_executor.clone(), common.signal.clone()));
+        let task = executor.spawn(quit_at_signals(signals, callback, signal));
+        self.with_common(|common| common.callbacks.end_signals = Some(task));
     }
 
     fn on_reopen(&self, callback: Box<dyn FnMut()>) {
@@ -1040,6 +1057,37 @@ fn restart_command(app_pid: &str, app_path: &Path) -> Command {
         .arg(app_path)
         .process_group(0);
     command
+}
+
+/// Readwyn: systemd ends each program of a session with SIGTERM. The programs of the scope of a login
+/// (`session-<n>.scope`) get SIGHUP right after it. An ignored SIGHUP (`nohup`) stays ignored.
+fn end_signals() -> Vec<async_signal::Signal> {
+    let mut signals = vec![async_signal::Signal::Term];
+    // SAFETY: a zeroed `sigaction` is valid, and the call with a null action only reads.
+    let hang_up_is_ignored = unsafe {
+        let mut now: libc::sigaction = std::mem::zeroed();
+        libc::sigaction(libc::SIGHUP, std::ptr::null(), &mut now) == 0
+            && now.sa_sigaction == libc::SIG_IGN
+    };
+    if !hang_up_is_ignored {
+        signals.push(async_signal::Signal::Hup);
+    }
+    signals
+}
+
+/// Readwyn: after the end of the event loop, nothing polls this task, and a later signal does not
+/// stop the stores of the quit.
+async fn quit_at_signals(
+    mut signals: async_signal::Signals,
+    mut may_quit: Box<dyn FnMut() -> bool>,
+    event_loop: LoopSignal,
+) {
+    while let Some(Ok(signal)) = signals.next().await {
+        log::info!("the signal {signal:?} asks the app to quit");
+        if may_quit() {
+            event_loop.stop();
+        }
+    }
 }
 
 // Readwyn: the start of the app again.
