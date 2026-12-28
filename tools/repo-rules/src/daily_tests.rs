@@ -46,6 +46,13 @@ fn an_entry_names_a_test_or_a_module_of_one_binary() {
     );
     let module = entry("(binary_id(p::bin/p) & test(/^book::sweep::/))").expect("entry");
     assert_eq!((module.package(), module.name()), ("p", "sweep"));
+    assert_eq!(
+        entry("(package(p) & test(/^(scene::)?a_test$/))"),
+        Some(Entry {
+            binary: "p::scene".to_owned(),
+            path: "a_test".to_owned()
+        })
+    );
     assert_eq!(entry("(package(p) & test(=a))"), None);
     assert_eq!(entry("(binary_id(p) & test(/a.*/))"), None);
 }
