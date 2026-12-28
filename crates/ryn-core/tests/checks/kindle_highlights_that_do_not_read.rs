@@ -81,7 +81,7 @@ fn a_sync_keeps_the_highlights(env: &Env, lib: &LibraryId, merge: bool) {
 #[test]
 fn a_damaged_krds_file_deletes_no_highlight_of_the_library() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let book = dune("documents/Dune - Frank Herbert.azw3");
     let mount = kindle(&env);
     let sdr = mount.join("documents/Dune - Frank Herbert.sdr");
@@ -117,49 +117,49 @@ fn a_damaged_krds_file_deletes_no_highlight_of_the_library() {
 
 #[test]
 fn an_mbp_file_that_ends_early_deletes_no_highlight_and_no_note_of_the_library() {
-    for merge in [false, true] {
-        let env = Env::new();
-        let lib = env.imported();
-        let mut book = dune("documents/Dune - Frank Herbert.mobi");
-        let (first, first_end, first_text) = range(&book, 0);
-        let (second, second_end, second_text) = range(&book, 1);
-        let entries = [
-            MbpEntry::Highlight {
-                start: first,
-                end: first_end,
-                text: first_text,
-            },
-            MbpEntry::Highlight {
-                start: second,
-                end: second_end,
-                text: second_text,
-            },
-            MbpEntry::Note {
-                start: second,
-                end: second_end,
-                text: "Dry.".into(),
-            },
-        ];
-        let data = kindle_mbp("Dune", book.uid, 0, 1_790_000_000, &entries);
-        book.mbp = Some(data.clone());
-        write_kindle(&kindle(&env), &[book]);
-        env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
-        assert!(
-            highlights(&env, &lib)
-                .iter()
-                .any(|a| a.note.as_deref() == Some("Dry."))
-        );
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    let mut book = dune("documents/Dune - Frank Herbert.mobi");
+    let (first, first_end, first_text) = range(&book, 0);
+    let (second, second_end, second_text) = range(&book, 1);
+    let entries = [
+        MbpEntry::Highlight {
+            start: first,
+            end: first_end,
+            text: first_text,
+        },
+        MbpEntry::Highlight {
+            start: second,
+            end: second_end,
+            text: second_text,
+        },
+        MbpEntry::Note {
+            start: second,
+            end: second_end,
+            text: "Dry.".into(),
+        },
+    ];
+    let data = kindle_mbp("Dune", book.uid, 0, 1_790_000_000, &entries);
+    book.mbp = Some(data.clone());
+    write_kindle(&kindle(&env), &[book]);
+    env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
+    assert!(
+        highlights(&env, &lib)
+            .iter()
+            .any(|a| a.note.as_deref() == Some("Dry."))
+    );
 
-        let note: Vec<u8> = "Dry."
-            .encode_utf16()
-            .flat_map(|unit| unit.to_be_bytes())
-            .collect();
-        let at = data.windows(note.len()).position(|w| w == note).unwrap();
-        fs::write(
-            kindle(&env).join("documents/Dune - Frank Herbert.mbp"),
-            &data[..at + 2],
-        )
-        .unwrap();
+    let note: Vec<u8> = "Dry."
+        .encode_utf16()
+        .flat_map(|unit| unit.to_be_bytes())
+        .collect();
+    let at = data.windows(note.len()).position(|w| w == note).unwrap();
+    fs::write(
+        kindle(&env).join("documents/Dune - Frank Herbert.mbp"),
+        &data[..at + 2],
+    )
+    .unwrap();
+    for merge in [false, true] {
         a_sync_keeps_the_highlights(&env, &lib, merge);
     }
 }

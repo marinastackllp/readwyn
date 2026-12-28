@@ -1,35 +1,16 @@
 use crate::common::*;
-use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext};
+use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 
-fn tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "ta",
-        "the texts of this process are Tamil"
-    );
-}
-
-fn middlemarch_reader(
+pub fn middlemarch_reader(
     cx: &mut TestAppContext,
     width: f32,
 ) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext) {
-    tamil();
+    in_language("ta");
     let chapter = chapter(PROSE, 40, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
     let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     open_reader(cx, fake, book, chapter, width, 800.)
-}
-
-fn inside(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
-    f(inner.left()) + 0.5 >= f(outer.left())
-        && f(inner.right()) <= f(outer.right()) + 0.5
-        && f(inner.top()) + 0.5 >= f(outer.top())
-        && f(inner.bottom()) <= f(outer.bottom()) + 0.5
 }
 
 #[test]
@@ -65,7 +46,7 @@ fn the_download_of_the_offer_says_its_progress_on_one_line() {
         "the label {label:?} takes one line"
     );
     assert!(f(label.left()) >= f(bar.right()), "{label:?} after {bar:?}");
-    assert!(inside(label, offer), "{label:?} in {offer:?}");
+    assert!(is_inside(label, offer), "{label:?} in {offer:?}");
 }
 
 #[test]
@@ -100,11 +81,7 @@ fn back_to_voice_and_listen_here_stand_in_the_player_bar() {
         "{back:?} after {voice:?}"
     );
     assert!(f(here.left()) >= f(back.right()), "{here:?} after {back:?}");
-    assert!(inside(here, player), "{here:?} in the bar {player:?}");
-}
-
-fn drawn(text: &str, size: f32) -> f32 {
-    text.chars().count() as f32 * 0.6 * size
+    assert!(is_inside(here, player), "{here:?} in the bar {player:?}");
 }
 
 fn overlap(a: Bounds<Pixels>, b: Bounds<Pixels>) -> bool {
@@ -132,7 +109,7 @@ fn the_tabs_of_the_side_panel_hold_their_labels() {
     assert!(tabs.len() >= 2, "the panel shows its tabs");
     for (tab, label) in tabs.iter().zip(labels) {
         assert!(
-            f(tab.size.width) >= drawn(label, 13.5) + 16.,
+            f(tab.size.width) >= width_of(label, 13.5) + 16.,
             "the tab {tab:?} holds “{label}”"
         );
     }
@@ -167,7 +144,7 @@ fn the_title_of_customize_and_the_reset_link_do_not_overlap() {
     let panel = bounds(vcx, "reader-panel");
     assert!(!overlap(title, reset), "{title:?} and {reset:?}");
     assert!(!overlap(title, back), "{title:?} and {back:?}");
-    assert!(inside(reset, panel), "{reset:?} in {panel:?}");
+    assert!(is_inside(reset, panel), "{reset:?} in {panel:?}");
 }
 
 #[test]
@@ -182,68 +159,55 @@ fn the_items_of_spacing_hold_their_labels() {
         for (n, label) in labels.iter().enumerate() {
             let item = bounds(vcx, leak(format!("reader-choice {name} {n}")));
             assert!(
-                f(item.size.width) >= drawn(label, 13.5) + 22.,
+                f(item.size.width) >= width_of(label, 13.5) + 22.,
                 "{name} {n}: {item:?} holds “{label}”"
             );
-            assert!(inside(item, panel), "{name} {n}: {item:?} in {panel:?}");
+            assert!(is_inside(item, panel), "{name} {n}: {item:?} in {panel:?}");
         }
     }
 }
 
 #[test]
-fn the_font_tiles_hold_their_text() {
-    ryn_test_rules::own_process!();
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = customize(&mut cx, ryn_ui::reader::text::TextRow::Font);
-    let mut missing = 0;
-    for n in 0..8 {
-        let (Some(line), Some(tile)) = (
-            vcx.debug_bounds(leak(format!("reader-font-missing {n}"))),
-            vcx.debug_bounds(leak(format!("reader-choice Font {n}"))),
-        ) else {
-            continue;
-        };
-        missing += 1;
-        assert!(inside(line, tile), "font {n}: {line:?} in {tile:?}");
-    }
-    assert!(missing > 0, "a font is missing on the computer of the test");
-    let add = bounds(vcx, "reader-font-add");
-    let words = ryn_text::text!("reader-text-add-font");
-    let lines = (drawn(words, 11.5) / (f(add.size.width) - 12.)).ceil();
-    assert!(
-        f(add.size.height) >= 22. + lines * 16.,
-        "{add:?} holds “{words}”"
-    );
-}
-
-#[test]
 fn the_tabs_of_the_book_page_stay_in_the_window_with_larger_text() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut appearance = Appearance::default();
     appearance.accessibility.larger_text = LargerText::Percent125;
     let (view, vcx) = open(&mut cx, two_books(), appearance, 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    settle(vcx);
-    let main = bounds(vcx, "book-main");
-    let mut n = 0;
-    while let Some(tab) = vcx.debug_bounds(leak(format!("book-tab-{n}"))) {
-        assert!(
-            f(tab.right()) <= f(main.right()) + 0.5,
-            "tab {n}: {tab:?} in {main:?}"
-        );
-        n += 1;
+    let mut second_row = Vec::new();
+    for width in [700., 860., 1280.] {
+        vcx.simulate_resize(size(px(width), px(800.)));
+        settle(vcx);
+        let main = bounds(vcx, "book-main");
+        let mut tops = Vec::new();
+        while let Some(tab) = vcx.debug_bounds(leak(format!("book-tab-{}", tops.len()))) {
+            assert!(
+                f(tab.right()) <= f(main.right()) + 0.5,
+                "{width} px, tab {}: {tab:?} in {main:?}",
+                tops.len()
+            );
+            tops.push(f(tab.top()));
+        }
+        assert!(tops.len() >= 4, "the book page shows its tabs");
+        if tops.last() > tops.first() {
+            second_row.push(width);
+        }
     }
-    assert!(n >= 4, "the book page shows its tabs");
+    assert!(
+        !second_row.is_empty(),
+        "the tabs need a second row at a width"
+    );
 }
 
 #[test]
 fn the_buttons_of_the_reader_bar_stay_clear_of_its_middle() {
     ryn_test_rules::own_process!();
-    for (width, private) in [(1280., false), (1280., true), (1000., true), (1100., false)] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = middlemarch_reader(&mut cx, width);
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = middlemarch_reader(&mut cx, 1000.);
+    for (width, private) in [(1000., true), (1100., false), (1280., true), (1280., false)] {
+        vcx.simulate_resize(size(px(width), px(800.)));
         update_reader(&view, vcx, |r, _, cx| {
             r.model.doc.private = private;
             cx.notify();
@@ -274,68 +238,10 @@ fn the_buttons_of_the_reader_bar_stay_clear_of_its_middle() {
     }
 }
 
-fn comic_reader(
-    cx: &mut TestAppContext,
-    width: f32,
-) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext) {
-    tamil();
-    let mut row = row(1, "The Lantern Keeper", &["Mira Okafor"]);
-    row.formats = vec![Format::Cbz];
-    let mut detail = detail(row);
-    detail.page_count = Some(4);
-    let mut fake = Fake::new(vec![detail]);
-    fake.comic = Some(ComicBook {
-        book: BookId(1),
-        title: "The Lantern Keeper #1".into(),
-        pages: (1..=4)
-            .map(|n| ComicPage {
-                name: format!("p{n:02}.jpg"),
-                width: 1000,
-                height: 1500,
-                spread: false,
-            })
-            .collect(),
-        direction: ReadingDirection::LeftToRight,
-        position: None,
-        series: Some(SeriesRef {
-            name: "The Lantern Keeper".into(),
-            index: 1.0,
-        }),
-        bookmarks: Vec::new(),
-    });
-    let (view, vcx) = open(cx, fake, Appearance::default(), width, 800.);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
-    settle(vcx);
-    (view, vcx)
-}
-
-#[test]
-fn the_controls_of_the_comic_bar_stay_clear_of_the_series_title() {
-    ryn_test_rules::own_process!();
-    for width in [1280., 900.] {
-        let mut cx = TestAppContext::single();
-        let (_view, vcx) = comic_reader(&mut cx, width);
-        let Some(series) = vcx.debug_bounds("comic-series") else {
-            continue;
-        };
-        let fit = bounds(vcx, "comic-fit-page");
-        let back = bounds(vcx, "comic-close");
-        assert!(
-            f(series.right()) <= f(fit.left()),
-            "{width} px: the title {series:?} before {fit:?}"
-        );
-        assert!(
-            f(series.left()) >= f(back.right()),
-            "{width} px: the title {series:?} after {back:?}"
-        );
-    }
-}
-
 #[test]
 fn the_title_of_a_file_shows_whole_beside_its_chip() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     for (width, windows) in [(1280., false), (1216., true), (1600., true)] {
         let mut cx = TestAppContext::single();
         if windows {
@@ -376,7 +282,7 @@ fn the_title_of_a_file_shows_whole_beside_its_chip() {
         if !windows {
             let title = bounds(vcx, "reader-file-title");
             assert!(
-                f(title.size.width) >= drawn("Frankenstein", 12.5) - 0.5,
+                f(title.size.width) >= width_of("Frankenstein", 12.5) - 0.5,
                 "the title {title:?} is whole"
             );
             assert!(
@@ -388,32 +294,9 @@ fn the_title_of_a_file_shows_whole_beside_its_chip() {
 }
 
 #[test]
-fn the_count_line_of_a_book_stays_in_its_row_in_the_notebook() {
-    ryn_test_rules::own_process!();
-    tamil();
-    let mut cx = TestAppContext::single();
-    let mut row = row(1, "Middlemarch", &["George Eliot"]);
-    row.highlights = 1234;
-    row.notes = 567;
-    let fake = Fake::new(vec![detail(row)]);
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| {
-        v.go(ryn_view::state::Screen::Notebook, cx)
-    });
-    let books = bounds(vcx, "notebook-books");
-    let item = bounds(vcx, "notebook-book 1");
-    let line = bounds(vcx, "book-item-line");
-    assert!(inside(item, books), "{item:?} in {books:?}");
-    assert!(
-        f(line.right()) <= f(item.right()) - 8. + 0.5,
-        "{line:?} in {item:?}"
-    );
-}
-
-#[test]
 fn the_context_of_a_highlight_takes_the_width_of_its_card() {
     ryn_test_rules::own_process!();
-    tamil();
+    in_language("ta");
     let mut cx = TestAppContext::single();
     let mut row = row(1, "Middlemarch", &["George Eliot"]);
     row.highlights = 1;

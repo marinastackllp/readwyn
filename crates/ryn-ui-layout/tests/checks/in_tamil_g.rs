@@ -1,12 +1,6 @@
+use crate::common::in_language;
 use ryn_text::line_break::{break_points, unbreakable_parts};
 use ryn_text::text;
-
-fn in_tamil() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ta".to_owned(),
-        wanted: "ta".to_owned(),
-    });
-}
 
 fn is_tamil(c: char) -> bool {
     ('\u{0B80}'..='\u{0BFF}').contains(&c)
@@ -15,7 +9,7 @@ fn is_tamil(c: char) -> bool {
 #[test]
 fn the_import_from_calibre_of_the_introduction_is_one_word() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let sentence = text!("intro-slide-start-sentence");
     assert!(sentence.contains("calibre-இலிருந்து"), "{sentence}");
     let parts: Vec<&str> = unbreakable_parts(sentence)
@@ -28,7 +22,7 @@ fn the_import_from_calibre_of_the_introduction_is_one_word() {
 #[test]
 fn no_tamil_message_breaks_between_a_name_and_its_suffix() {
     ryn_test_rules::own_process!();
-    in_tamil();
+    in_language("ta");
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales/ta");
     let mut joined = 0;
     let mut faults = Vec::new();

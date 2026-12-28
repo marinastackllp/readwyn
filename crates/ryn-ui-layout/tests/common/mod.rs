@@ -16,12 +16,14 @@ mod a11y;
 mod book_sources;
 mod fixtures;
 mod keys;
+mod languages;
 mod windows;
 
 pub use a11y::*;
 pub use book_sources::*;
 pub use fixtures::*;
 pub use keys::*;
+pub use languages::*;
 pub use windows::*;
 
 pub type Shared<T> = Arc<Mutex<Vec<T>>>;
@@ -273,6 +275,7 @@ pub struct Fake {
     pub voice_reads: Arc<Mutex<bool>>,
     pub reader_settings: ReaderSettings,
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
+    pub stored_device_options: Arc<Mutex<Option<DeviceOptions>>>,
     pub new_highlights: Arc<Mutex<Vec<NewHighlight>>>,
     pub stored_highlights: bool,
     pub counted_highlights: bool,
@@ -470,6 +473,7 @@ impl Fake {
             voice_reads: Arc::default(),
             reader_settings: ReaderSettings::default(),
             stored_reader: Arc::default(),
+            stored_device_options: Arc::default(),
             new_highlights: Arc::new(Mutex::new(Vec::new())),
             stored_highlights: false,
             counted_highlights: false,
@@ -1328,14 +1332,16 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.import_report.clone())
     }
     fn device_options(&self) -> ApiResult<DeviceOptions> {
-        Ok(DeviceOptions {
+        let stored = *self.stored_device_options.lock().unwrap();
+        Ok(stored.unwrap_or(DeviceOptions {
             skip_finished_when_reopened: true,
             convert_to_kepub: true,
             merge: true,
             kindle_content_type: ryn_api::KindleContentType::Ebok,
-        })
+        }))
     }
     fn set_device_options(&self, options: DeviceOptions) -> ApiResult<()> {
+        *self.stored_device_options.lock().unwrap() = Some(options);
         self.stores(format!(
             "keep finished: {}",
             options.skip_finished_when_reopened

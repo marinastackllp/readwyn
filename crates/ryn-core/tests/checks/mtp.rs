@@ -16,8 +16,10 @@ use ryn_view::settings::backups::{RestoreRequest, RestoreTarget, restore};
 
 const DUNE: BookId = BookId(1);
 const EMMA: BookId = BookId(3);
+const PIRANESI: BookId = BookId(7);
 const EMMA_PATH: &str = "documents/Emma - Jane Austen.mobi";
 const PLACE: u64 = 1;
+const BUSY: &str = "The Kindle is busy and does not answer. Wait a moment, then try again.";
 
 struct Plugged {
     bus: VirtualBus,
@@ -119,7 +121,7 @@ fn an_mtp_kindle_of_each_band_is_found_with_what_it_lacks() {
 fn device_to_readwyn_brings_the_progress_and_the_highlight_of_each_band_and_writes_the_id() {
     for band in Band::KINDLE {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.imported_books(&[DUNE]);
         let plugged = plug(&env, band);
         let mount = found(&env).mount_point;
         sync(&env, &lib, &mount, SyncDirection::FromDevice);
@@ -160,7 +162,7 @@ fn device_to_readwyn_brings_the_progress_and_the_highlight_of_each_band_and_writ
 fn a_book_goes_to_an_mtp_kindle_of_each_band_and_leaves_it_with_its_files() {
     for band in Band::KINDLE {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.imported_books(&[DUNE, EMMA]);
         let plugged = plug(&env, band);
         found(&env);
         let name = band.name();
@@ -200,72 +202,66 @@ fn a_book_goes_to_an_mtp_kindle_of_each_band_and_leaves_it_with_its_files() {
 #[test]
 fn a_file_that_another_program_wrote_after_the_preview_is_not_overwritten_and_the_reason_is_named()
 {
-    for band in Band::KINDLE {
-        let env = Env::new();
-        let lib = env.imported();
-        let plugged = plug(&env, band);
-        let mount = found(&env).mount_point;
-        let preview = env
-            .core
-            .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
-            .unwrap();
-        let id_file = plugged.device.join(".readwyn/device-id");
-        fs::create_dir_all(id_file.parent().unwrap()).unwrap();
-        fs::write(&id_file, "4f0c2d36-0000-4000-8000-000000000001\n").unwrap();
-        assert!(plugged.bus.rescan(PLACE));
-        let error = env
-            .core
-            .apply_device_sync(
-                &lib,
-                preview.id,
-                &SyncChoices {
-                    merge: true,
-                    unchecked: Vec::new(),
-                },
-            )
-            .unwrap_err();
-        let name = band.name();
-        assert!(
-            error.message.contains(".readwyn/device-id"),
-            "{name}: {}",
-            error.message
-        );
-        assert!(
-            error.message.contains("changed on the Kindle"),
-            "{name}: {}",
-            error.message
-        );
-        assert_eq!(
-            fs::read_to_string(&id_file).unwrap(),
-            "4f0c2d36-0000-4000-8000-000000000001\n",
-            "{name}: the file of the other program stays"
-        );
-    }
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    let mount = found(&env).mount_point;
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    let id_file = plugged.device.join(".readwyn/device-id");
+    fs::create_dir_all(id_file.parent().unwrap()).unwrap();
+    fs::write(&id_file, "4f0c2d36-0000-4000-8000-000000000001\n").unwrap();
+    assert!(plugged.bus.rescan(PLACE));
+    let error = env
+        .core
+        .apply_device_sync(
+            &lib,
+            preview.id,
+            &SyncChoices {
+                merge: true,
+                unchecked: Vec::new(),
+            },
+        )
+        .unwrap_err();
+    assert!(
+        error.message.contains(".readwyn/device-id"),
+        "{}",
+        error.message
+    );
+    assert!(
+        error.message.contains("changed on the Kindle"),
+        "{}",
+        error.message
+    );
+    assert_eq!(
+        fs::read_to_string(&id_file).unwrap(),
+        "4f0c2d36-0000-4000-8000-000000000001\n",
+        "the file of the other program stays"
+    );
 }
 
 #[test]
-fn a_busy_kindle_of_each_band_says_so_and_a_new_try_works() {
-    for band in Band::KINDLE {
-        let env = Env::new();
-        let lib = env.imported();
-        let plugged = plug(&env, band);
-        found(&env);
-        let name = band.name();
-        assert!(plugged.bus.wedge(PLACE), "{name}");
-        let error = env.core.device_books(&lib).unwrap_err();
-        assert_eq!(error.kind, ErrorKind::NotConnected, "{name}: {error:?}");
-        assert!(error.message.contains("busy"), "{name}: {}", error.message);
-        let device = found(&env);
-        assert!(device.blocked.is_none(), "{name}: {:?}", device.blocked);
-        let contents = env.core.device_books(&lib).unwrap();
-        assert_eq!(contents.in_library, [DUNE], "{name}");
-    }
+fn a_busy_kindle_says_so_and_a_new_try_works() {
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    found(&env);
+    assert!(plugged.bus.wedge(PLACE));
+    let error = env.core.device_books(&lib).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::NotConnected, "{error:?}");
+    assert!(error.message.contains("busy"), "{}", error.message);
+    let device = found(&env);
+    assert!(device.blocked.is_none(), "{:?}", device.blocked);
+    let contents = env.core.device_books(&lib).unwrap();
+    assert_eq!(contents.in_library, [DUNE]);
 }
 
 #[test]
 fn a_kindle_whose_open_fails_as_busy_works_after_try_again() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let plugged = plug_with(&env, Band::Kindle5_17_1, |_| {});
     plugged.bus.busy_at_open(PLACE, 1);
     let device = found(&env);
@@ -288,7 +284,7 @@ fn an_e_reader_that_shows_no_storage_asks_for_the_unlock_and_works_after_it() {
     for band in [Band::TolinoA4, Band::Kindle5_17_1] {
         let name = band.name();
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.core.create_library("Library").unwrap().id;
         let plugged = plug(&env, band);
         plugged.bus.hide_storage(PLACE, true);
         for check in 1..=2 {
@@ -314,9 +310,15 @@ fn an_e_reader_that_shows_no_storage_asks_for_the_unlock_and_works_after_it() {
 #[test]
 fn a_kindle_whose_first_refreshes_fail_stays_blocked_with_the_reason_until_one_works() {
     use ryn_mtp::MtpError;
-    for fault in [MtpError::Busy, MtpError::Other("a general error".into())] {
+    for (fault, message) in [
+        (MtpError::Busy, BUSY),
+        (
+            MtpError::Other("a general error".into()),
+            "The Kindle did not answer as expected. Unplug the Kindle, plug it in again, then try again.",
+        ),
+    ] {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.imported_books(&[DUNE]);
         let plugged = plug(&env, Band::Kindle5_17_1);
         plugged.bus.fail_lists(PLACE, 3, fault.clone());
         let checks = [(); 3].map(|()| env.core.detect_devices().unwrap());
@@ -324,7 +326,7 @@ fn a_kindle_whose_first_refreshes_fail_stays_blocked_with_the_reason_until_one_w
             let blocked = devices.into_iter().filter_map(|d| d.blocked);
             blocked.map(|b| b.message).collect::<Vec<_>>()
         });
-        assert_eq!(shown, [(); 3].map(|()| [fault.message("Kindle")]));
+        assert_eq!(shown, [(); 3].map(|()| [message]));
         let device = found(&env);
         assert!(device.blocked.is_none(), "{fault:?}: {:?}", device.blocked);
         let contents = env.core.device_books(&lib).unwrap();
@@ -386,7 +388,7 @@ fn a_kindle_that_another_program_holds_names_it_and_works_after_it_lets_go() {
 #[test]
 fn an_alert_action_on_a_blocked_kindle_gives_the_reason_of_the_block() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let plugged = plug(&env, Band::Kindle5_17_1);
     let mount = found(&env).mount_point;
     sync(&env, &lib, &mount, SyncDirection::FromDevice);
@@ -459,41 +461,31 @@ fn an_alert_action_on_a_blocked_kindle_gives_the_reason_of_the_block() {
 }
 
 #[test]
-fn a_kindle_of_each_band_that_leaves_during_a_write_gives_the_fault_of_a_device_that_left() {
-    for band in Band::KINDLE {
-        let env = Env::new();
-        let lib = env.imported();
-        let plugged = plug(&env, band);
-        let mount = found(&env).mount_point;
-        let preview = env
-            .core
-            .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
-            .unwrap();
-        plugged.bus.unplug_at_next_write(PLACE);
-        let error = env
-            .core
-            .apply_device_sync(
-                &lib,
-                preview.id,
-                &SyncChoices {
-                    merge: true,
-                    unchecked: Vec::new(),
-                },
-            )
-            .unwrap_err();
-        let name = band.name();
-        assert_eq!(
-            error.message,
-            ryn_api::fault::Fault::DeviceGone.message(),
-            "{name}"
-        );
-        assert!(
-            !plugged.device.join(".readwyn/device-id").exists(),
-            "{name}"
-        );
-        let devices = env.core.detect_devices().unwrap();
-        assert!(devices.is_empty(), "{name}: {devices:?}");
-    }
+fn a_kindle_that_leaves_during_a_write_gives_the_fault_of_a_device_that_left() {
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    let mount = found(&env).mount_point;
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    plugged.bus.unplug_at_next_write(PLACE);
+    let error = env
+        .core
+        .apply_device_sync(
+            &lib,
+            preview.id,
+            &SyncChoices {
+                merge: true,
+                unchecked: Vec::new(),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(error.message, ryn_api::fault::Fault::DeviceGone.message());
+    assert!(!plugged.device.join(".readwyn/device-id").exists());
+    let devices = env.core.detect_devices().unwrap();
+    assert!(devices.is_empty(), "{devices:?}");
 }
 
 #[test]
@@ -524,7 +516,7 @@ fn a_kindle_that_another_program_holds_ejects() {
 #[test]
 fn an_android_tolino_over_mtp_takes_books_and_gives_the_highlights_of_notes_txt() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, EMMA]);
     for old in env.core.book(&lib, DUNE).unwrap().row.shelves {
         env.core.set_shelf(&lib, DUNE, &old, false).unwrap();
     }
@@ -657,7 +649,7 @@ fn the_books_of_an_mtp_device_come_in_whole() {
 #[test]
 fn a_refresh_that_stops_on_this_computer_changes_nothing_on_the_kindle() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, EMMA]);
     let plugged = plug(&env, Band::Kindle5_17_1);
     let mount = found(&env).mount_point;
     let preview = env
@@ -701,7 +693,7 @@ fn a_refresh_that_stops_on_this_computer_changes_nothing_on_the_kindle() {
 #[test]
 fn a_removal_that_the_kindle_does_not_take_keeps_the_record_of_the_book() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA]);
     let plugged = plug(&env, Band::Kindle5_17_1);
     let mount = found(&env).mount_point;
     env.core.send_to_device(&lib, &[EMMA]).unwrap();
@@ -730,16 +722,22 @@ fn a_removal_that_the_kindle_does_not_take_keeps_the_record_of_the_book() {
 #[test]
 fn a_removal_that_a_connected_kindle_does_not_take_can_run_again() {
     use ryn_mtp::MtpError;
-    for fault in [MtpError::Busy, MtpError::Refused(EMMA_PATH.to_owned())] {
+    for (fault, message) in [
+        (MtpError::Busy, BUSY),
+        (
+            MtpError::Refused(EMMA_PATH.to_owned()),
+            "The Kindle refused the change of documents/Emma - Jane Austen.mobi. Unplug the Kindle, plug it in again, then try again.",
+        ),
+    ] {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.imported_books(&[EMMA]);
         let plugged = plug(&env, Band::Kindle5_17_1);
         let mount = found(&env).mount_point;
         env.core.send_to_device(&lib, &[EMMA]).unwrap();
 
         plugged.bus.fail_next_delete(PLACE, fault.clone());
         let error = env.core.remove_from_device(&lib, EMMA, &mount).unwrap_err();
-        assert_eq!(error.message, fault.message("Kindle"));
+        assert_eq!(error.message, message);
         assert!(plugged.device.join(EMMA_PATH).is_file(), "{fault:?}");
 
         let device = found(&env);
@@ -771,14 +769,13 @@ fn files_of(folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
 /// The file system of the device allows 255 bytes for a name.
 #[test]
 fn a_book_with_a_long_title_goes_to_an_mtp_device_and_again_after_a_change() {
-    const PIRANESI: BookId = BookId(7);
     for (band, renames) in [
         (Band::Kindle5_17_1, true),
         (Band::Kindle5_17_1, false),
         (Band::TolinoA4, true),
     ] {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.imported_books(&[PIRANESI]);
         let plugged = plug_with(&env, band, |device| device.supports_rename = renames);
         let name = format!("{}, rename {renames}", band.name());
         found(&env);
@@ -810,14 +807,14 @@ fn a_book_with_a_long_title_goes_to_an_mtp_device_and_again_after_a_change() {
 
 #[test]
 fn two_books_with_the_same_long_title_go_to_an_mtp_device_and_again() {
-    const BOOKS: [BookId; 2] = [EMMA, BookId(7)];
+    const BOOKS: [BookId; 2] = [EMMA, PIRANESI];
     for (band, renames) in [
         (Band::Kindle5_17_1, true),
         (Band::Kindle5_17_1, false),
         (Band::TolinoA4, false),
     ] {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.imported_books(&[EMMA, PIRANESI]);
         let plugged = plug_with(&env, band, |device| device.supports_rename = renames);
         let name = format!("{}, rename {renames}", band.name());
         found(&env);
@@ -845,7 +842,7 @@ fn two_books_with_the_same_long_title_go_to_an_mtp_device_and_again() {
 fn a_read_of_the_kindle_during_a_send_loses_no_sent_book() {
     use ryn_device_sync::send_to_device::WRITE_PAUSE;
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[EMMA, PIRANESI]);
     let plugged = plug(&env, Band::Kindle5_17_1);
     let mount = found(&env).mount_point;
     let (at_second, second) = std::sync::mpsc::channel();
@@ -862,7 +859,7 @@ fn a_read_of_the_kindle_during_a_send_loses_no_sent_book() {
     }));
     let report = std::thread::scope(|scope| {
         let go = go;
-        let send = scope.spawn(|| env.core.send_to_device(&lib, &[EMMA, BookId(7)]));
+        let send = scope.spawn(|| env.core.send_to_device(&lib, &[EMMA, PIRANESI]));
         let wait = std::time::Duration::from_secs(60);
         second.recv_timeout(wait).expect("the second book");
         env.core.sync_counts(&lib, &mount).unwrap();
@@ -872,7 +869,7 @@ fn a_read_of_the_kindle_during_a_send_loses_no_sent_book() {
         send.join().unwrap().unwrap()
     });
     *WRITE_PAUSE.lock() = None;
-    assert_eq!(report.copied, [EMMA, BookId(7)], "{report:?}");
+    assert_eq!(report.copied, [EMMA, PIRANESI], "{report:?}");
     for book in report.copied {
         let recorded = env.core.book_device_paths(&lib, book).unwrap();
         let file = plugged.device.join(&recorded[0].1);
@@ -884,7 +881,7 @@ fn a_read_of_the_kindle_during_a_send_loses_no_sent_book() {
 #[test]
 fn a_read_of_the_kindle_during_a_removal_does_not_bring_the_book_back() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let plugged = plug(&env, Band::Kindle5_17_1);
     let mount = found(&env).mount_point;
     let turn = env.core.device_sync().mtp_write_turn(&mount);

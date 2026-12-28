@@ -56,23 +56,23 @@ fn button(vcx: &mut VisualTestContext, words: &str) -> gpui::accesskit::Node {
 }
 
 #[test]
-fn the_welcome_page_offers_the_import_only_with_an_e_reader() {
-    let mut cx = TestAppContext::single();
-    let (_, vcx) = open_with(&mut cx, Fake::new(vec![]));
-    assert!(find_node(vcx, Role::Button, "Import from Kobo").is_none());
-
-    let mut cx = TestAppContext::single();
-    let (_, vcx) = open_with(&mut cx, with_kobo(Fake::new(vec![])));
-    assert!(node_named(vcx, Role::Button, TITLE).is_some());
-}
-
-#[test]
-fn an_e_reader_that_the_app_cannot_read_has_no_way() {
-    let mut cx = TestAppContext::single();
-    let mut fake = with_kobo(Fake::new(vec![]));
-    fake.devices[0].needs_access = true;
-    let (_, vcx) = open_with(&mut cx, fake);
-    assert!(find_node(vcx, Role::Button, "Import from Kobo").is_none());
+fn the_welcome_page_offers_the_import_only_with_an_e_reader_that_it_can_read() {
+    let mut closed = with_kobo(Fake::new(vec![]));
+    closed.devices[0].needs_access = true;
+    for (state, fake, offers) in [
+        ("no e-reader", Fake::new(vec![]), false),
+        ("an e-reader without access", closed, false),
+        ("an e-reader", with_kobo(Fake::new(vec![])), true),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (_, vcx) = open_with(&mut cx, fake);
+        let buttons = names_of_role(vcx, Role::Button);
+        assert_eq!(
+            buttons.iter().any(|b| b == TITLE),
+            offers,
+            "{state}: {buttons:?}"
+        );
+    }
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn the_keys_move_and_tick_and_the_import_gets_only_the_ticked_books() {
     let mut cx = TestAppContext::single();
     let fake = with_kobo(Fake::new(vec![]));
     let imports = fake.imports.clone();
-    let (view, vcx) = open_sheet(&mut cx, fake);
+    let (_, vcx) = open_sheet(&mut cx, fake);
     press(vcx, "down");
     settle(vcx);
     assert_eq!(
@@ -118,7 +118,6 @@ fn the_keys_move_and_tick_and_the_import_gets_only_the_ticked_books() {
     settle(vcx);
     assert_eq!(*imports.lock().unwrap(), [["Emma.epub".to_owned()]]);
     assert!(node_named(vcx, Role::Dialog, TITLE).is_none());
-    drop(view);
 }
 
 #[test]
