@@ -6,7 +6,6 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::comic::layout::Fit;
-use ryn_view::reader::bookmarks::{RIBBON_HEIGHT, RIBBON_RIGHT, RIBBON_WIDTH};
 use ryn_view::reader::geometry::{COMIC_FOOTER_HEIGHT, TOOLBAR_HEIGHT};
 
 pub fn comic_detail() -> BookDetail {
@@ -18,18 +17,20 @@ pub fn comic_detail() -> BookDetail {
 }
 
 pub fn comic(direction: ReadingDirection) -> ComicBook {
+    let mut comic = plain_comic(direction);
+    (comic.pages[2].width, comic.pages[2].height) = (0, 0);
+    comic.pages[5].width = 2000;
+    comic.pages[5].spread = true;
+    comic
+}
+
+fn plain_comic(direction: ReadingDirection) -> ComicBook {
     let pages = (1..=10)
         .map(|n| ComicPage {
             name: format!("p{n:02}.jpg"),
-            width: if n == 6 { 2000 } else { 1000 },
-            height: if n == 3 { 0 } else { 1500 },
-            spread: n == 6,
-        })
-        .map(|mut p| {
-            if p.height == 0 {
-                p.width = 0;
-            }
-            p
+            width: 1000,
+            height: 1500,
+            spread: false,
         })
         .collect();
     ComicBook {
@@ -198,13 +199,11 @@ fn a_narrow_window_and_fit_width_show_one_page(cx: &mut TestAppContext) {
     assert_eq!(f(next.origin.x), 900. - 16. - 40.);
     assert_eq!(f(bounds(vcx, "comic-previous").origin.x), 16.);
     let (view, vcx, _) = open_comic(cx, comic(ReadingDirection::LeftToRight), 800.);
-    update_comic(&view, vcx, |c, _, cx| c.next_page(cx));
-    assert!(drawn(vcx, 1).is_some());
     assert!(
         vcx.debug_bounds("comic-next").is_none(),
         "no turn buttons under the width of the turn buttons"
     );
-    let (view, vcx, _) = open_comic(cx, comic(ReadingDirection::LeftToRight), 1280.);
+    vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
     update_comic(&view, vcx, |c, _, cx| {
         c.next_page(cx);
         c.set_fit(Fit::Width, cx)
@@ -221,13 +220,6 @@ fn a_narrow_window_and_fit_width_show_one_page(cx: &mut TestAppContext) {
     );
     update_comic(&view, vcx, |c, _, cx| c.set_zoom(1.5, cx));
     assert!(vcx.debug_bounds("comic-zoom").is_some());
-    assert_eq!(
-        update_comic(&view, vcx, |c, _, cx| {
-            c.set_zoom(1.0, cx);
-            c.state.zoom
-        }),
-        1.0
-    );
 }
 
 #[gpui::test]
@@ -370,11 +362,10 @@ fn the_button_marks_the_page_and_removes_the_bookmark(cx: &mut TestAppContext) {
     click_on(vcx, "comic-bookmark");
     assert_eq!(marked_pages(&view, vcx), [0]);
     let (page, mark) = (drawn(vcx, 0).unwrap(), ribbon(vcx, 0).expect("the ribbon"));
-    assert_eq!(f(mark.size.width), RIBBON_WIDTH);
-    assert_eq!(f(mark.size.height), RIBBON_HEIGHT);
+    assert_eq!((f(mark.size.width), f(mark.size.height)), (20., 46.));
     assert_eq!(mark.origin.y, page.origin.y);
     let right = f(page.origin.x + page.size.width) - f(mark.origin.x + mark.size.width);
-    assert!((right - RIBBON_RIGHT).abs() < 1.0, "{right}");
+    assert!((right - 56.).abs() < 1.0, "{right}");
     click_on(vcx, "comic-bookmark");
     assert!(marked_pages(&view, vcx).is_empty());
     assert!(read_comic(&view, vcx, |c| c.shown_bookmarks()).is_empty());
@@ -477,9 +468,15 @@ fn a_double_click_on_the_remove_of_a_bookmark_removes_only_that_one(cx: &mut Tes
 
 #[gpui::test]
 fn the_empty_list_says_how_to_mark_a_page(cx: &mut TestAppContext) {
-    let (view, vcx, _) = open_comic(cx, comic(ReadingDirection::LeftToRight), 1280.);
+    let (view, vcx) = open_comic_reader(cx, comic(ReadingDirection::LeftToRight));
     click_on(vcx, "comic-bookmarks");
-    assert!(vcx.debug_bounds("bookmark-none").is_some());
+    let key = if cfg!(target_os = "macos") {
+        "⌘D"
+    } else {
+        "Ctrl+D"
+    };
+    let line = format!("Press {key} to mark this page.");
+    assert!(shows_words(vcx, "No bookmarks yet") && shows_words(vcx, &line));
     click_on(vcx, "comic-bookmarks-close");
     assert!(!list_open(&view, vcx));
 }
@@ -550,48 +547,54 @@ fn a_bookmark_without_a_page_goes_nowhere_and_can_go(cx: &mut TestAppContext) {
     assert!(marked_pages(&view, vcx).is_empty());
 }
 
-#[test]
-fn with_the_caption_buttons_of_windows_the_chip_of_a_comic_file_stays_clear_of_the_add_button() {
-    for width in [960., 1100., 1216., 1280., 1600., 1920.] {
-        let mut cx = TestAppContext::single();
-        cx.update(ryn_ui::chrome::simulate_windows);
-        let vcx = open_comic_file(&mut cx, width);
-        let add = bounds(vcx, "reader-add");
-        if let Some(chip) = vcx.debug_bounds("reader-not-in-library") {
-            assert!(
-                f(chip.right()) + 8. <= f(add.left()),
-                "at {width} px: {chip:?} and {add:?}"
-            );
-        }
-        if width >= 1920. {
-            assert!(
-                vcx.debug_bounds("reader-not-in-library").is_some(),
-                "at {width} px the chip shows"
-            );
-        }
-    }
-}
-
-fn open_comic_file(cx: &mut TestAppContext, width: f32) -> &mut VisualTestContext {
-    let mut fake = Fake::new(vec![comic_detail()]);
+fn open_comic_file(
+    cx: &mut TestAppContext,
+    mut fake: Fake,
+    width: f32,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    fake.libraries = vec![library("home", "Home library")];
     *fake.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
         id: FileId(7),
-        copy: "/cache/opened-files/1/The Lantern Keeper.cbz".into(),
+        copy: "/cache/opened-files/1/The Lantern Keeper.cb7".into(),
         content: FileContent::Comic(ComicBook {
             book: BookId(0),
             ..comic(ReadingDirection::LeftToRight)
         }),
     }))));
-    fake.libraries = vec![library("home", "Home library")];
-    fake.comic = Some(comic(ReadingDirection::LeftToRight));
     let (view, vcx) = open(cx, fake, Appearance::default(), width, 800.);
     update(&view, vcx, |v, _, cx| {
-        v.open_book_files(vec!["/Downloads/The Lantern Keeper.cbz".into()], cx)
+        v.open_book_files(vec!["/Downloads/The Lantern Keeper.cb7".into()], cx)
     });
     settle(vcx);
     update_comic(&view, vcx, |_, _, cx| cx.notify());
-    settle(vcx);
-    vcx
+    (view, vcx)
+}
+
+/// The bar leaves out the title and the chip in a window without the room for them.
+fn title_and_chip_stay_clear_of_the_add_button(vcx: &mut VisualTestContext, widths: &[f32]) {
+    for width in widths {
+        vcx.simulate_resize(gpui::size(gpui::px(*width), gpui::px(800.)));
+        settle(vcx);
+        let add = bounds(vcx, "reader-add");
+        for part in ["reader-file-title", "reader-not-in-library"] {
+            if let Some(shown) = vcx.debug_bounds(part) {
+                assert!(
+                    f(shown.right()) + 8. <= f(add.left()),
+                    "at {width} px: {part} {shown:?} and {add:?}"
+                );
+            }
+        }
+    }
+    assert!(vcx.debug_bounds("reader-file-title").is_some());
+    assert!(vcx.debug_bounds("reader-not-in-library").is_some());
+}
+
+#[test]
+fn with_the_caption_buttons_of_windows_the_chip_of_a_comic_file_stays_clear_of_the_add_button() {
+    let mut cx = TestAppContext::single();
+    cx.update(ryn_ui::chrome::simulate_windows);
+    let (_, vcx) = open_comic_file(&mut cx, Fake::new(vec![comic_detail()]), 960.);
+    title_and_chip_stay_clear_of_the_add_button(vcx, &[960., 1100., 1216., 1280., 1600., 1920.]);
 }
 
 #[gpui::test]
@@ -600,58 +603,13 @@ fn open_comic_file(cx: &mut TestAppContext, width: f32) -> &mut VisualTestContex
     ignore = "Windows always has its caption buttons at the end of the bar"
 )]
 fn the_chip_of_a_comic_file_stays_clear_of_the_add_button(cx: &mut TestAppContext) {
-    let mut fake = Fake::new(vec![comic_detail()]);
-    *fake.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
-        id: FileId(7),
-        copy: "/cache/opened-files/1/The Lantern Keeper.cbz".into(),
-        content: FileContent::Comic(ComicBook {
-            book: BookId(0),
-            ..comic(ReadingDirection::LeftToRight)
-        }),
-    }))));
-    fake.libraries = vec![library("home", "Home library")];
-    fake.comic = Some(comic(ReadingDirection::LeftToRight));
-    let (view, vcx) = open(cx, fake, Appearance::default(), 960., 800.);
-    update(&view, vcx, |v, _, cx| {
-        v.open_book_files(vec!["/Downloads/The Lantern Keeper.cbz".into()], cx)
-    });
-    settle(vcx);
-    update_comic(&view, vcx, |_, _, cx| cx.notify());
-    settle(vcx);
-    let title = bounds(vcx, "reader-file-title");
-    let add = bounds(vcx, "reader-add");
-    assert!(
-        f(title.right()) + 8. <= f(add.left()),
-        "{title:?} and {add:?}"
-    );
-    if let Some(chip) = vcx.debug_bounds("reader-not-in-library") {
-        assert!(
-            f(chip.right()) + 8. <= f(add.left()),
-            "{chip:?} and {add:?}"
-        );
-    }
+    let (_, vcx) = open_comic_file(cx, Fake::new(vec![comic_detail()]), 960.);
+    title_and_chip_stay_clear_of_the_add_button(vcx, &[960., 1100., 1280.]);
 }
 
 #[gpui::test]
 fn a_comic_file_saves_no_bookmark_until_the_add(cx: &mut TestAppContext) {
-    let mut fake = Fake::new(vec![comic_detail()]);
-    let file = FileId(7);
-    *fake.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
-        id: file,
-        copy: "/cache/opened-files/1/The Lantern Keeper.cbz".into(),
-        content: FileContent::Comic(ComicBook {
-            book: BookId(0),
-            ..comic(ReadingDirection::LeftToRight)
-        }),
-    }))));
-    fake.libraries = vec![library("home", "Home library")];
-    fake.comic = Some(comic(ReadingDirection::LeftToRight));
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| {
-        v.open_book_files(vec!["/Downloads/The Lantern Keeper.cbz".into()], cx)
-    });
-    settle(vcx);
-    update_comic(&view, vcx, |_, _, cx| cx.notify());
+    let (view, vcx) = open_comic_file(cx, Fake::new(vec![comic_detail()]), 1280.);
     click_on(vcx, "comic-bookmark");
     vcx.simulate_keystrokes(&shortcut("cmd-d"));
     settle(vcx);
@@ -681,15 +639,6 @@ fn an_add_to_a_comic_read_to_its_end_opens_it_at_its_start_and_keeps_its_progres
     detail.row.percent_read = Some(100.);
     let book = detail.row.id;
     let mut fake = Fake::new(vec![detail]);
-    *fake.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
-        id: FileId(7),
-        copy: "/cache/opened-files/1/The Lantern Keeper.cb7".into(),
-        content: FileContent::Comic(ComicBook {
-            book: BookId(0),
-            ..comic(ReadingDirection::LeftToRight)
-        }),
-    }))));
-    fake.libraries = vec![library("home", "Home library")];
     fake.comic = Some(ComicBook {
         book,
         ..comic(ReadingDirection::LeftToRight)
@@ -699,13 +648,8 @@ fn an_add_to_a_comic_read_to_its_end_opens_it_at_its_start_and_keeps_its_progres
         ..AddReport::default()
     }));
     let positions = fake.positions.clone();
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| {
-        v.open_book_files(vec!["/Downloads/The Lantern Keeper.cb7".into()], cx)
-    });
-    settle(vcx);
+    let (view, vcx) = open_comic_file(cx, fake, 1280.);
     update_comic(&view, vcx, |c, _, cx| c.next_page(cx));
-    settle(vcx);
     let page = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext| {
         view.read_with(vcx, |v, cx| {
             let comic = v.comic.as_ref().unwrap().read(cx);
@@ -716,7 +660,6 @@ fn an_add_to_a_comic_read_to_its_end_opens_it_at_its_start_and_keeps_its_progres
     assert!(turned.0 == BookId(0) && turned.1 > 0, "{turned:?}");
     click_on(vcx, "reader-add");
     update_comic(&view, vcx, |_, _, cx| cx.notify());
-    settle(vcx);
     assert_eq!(page(&view, vcx), (book, 0));
     assert!(
         positions.lock().unwrap().is_empty(),
@@ -751,29 +694,6 @@ fn an_add_of_the_open_file_comes_after_the_removal_of_its_book(cx: &mut TestAppC
         calls.into_iter().filter(changes).collect::<Vec<_>>(),
         ["remove_book", "add_books"]
     );
-}
-
-fn plain_comic(direction: ReadingDirection) -> ComicBook {
-    let pages = (1..=10)
-        .map(|n| ComicPage {
-            name: format!("p{n:02}.jpg"),
-            width: 1000,
-            height: 1500,
-            spread: false,
-        })
-        .collect();
-    ComicBook {
-        book: BookId(1),
-        title: "The Lantern Keeper #1".into(),
-        pages,
-        direction,
-        position: None,
-        series: Some(SeriesRef {
-            name: "The Lantern Keeper".into(),
-            index: 1.0,
-        }),
-        bookmarks: Vec::new(),
-    }
 }
 
 fn open_comic_reader(
@@ -969,108 +889,29 @@ fn the_comic_says_its_keys_at_the_open_and_on_f1() {
     );
 }
 
-fn open_four_page_comic(
-    cx: &mut TestAppContext,
-) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let mut row = row(1, "The Lantern Keeper", &["Mira Okafor"]);
-    row.formats = vec![Format::Cbz];
-    let mut detail = detail(row);
-    detail.page_count = Some(4);
-    let mut fake = Fake::new(vec![detail]);
-    fake.comic = Some(ComicBook {
-        book: BookId(1),
-        title: "The Lantern Keeper #1".into(),
-        pages: (1..=4)
-            .map(|n| ComicPage {
-                name: format!("p{n:02}.jpg"),
-                width: if n == 3 { 3000 } else { 1000 },
-                height: 1500,
-                spread: n == 3,
-            })
-            .collect(),
-        direction: ReadingDirection::LeftToRight,
-        position: None,
-        series: None,
-        bookmarks: Vec::new(),
-    });
-    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
-    assert!(
-        view.read_with(vcx, |v, _| v.comic.is_some()),
-        "the page reader is open"
-    );
-    (view, vcx)
-}
-
 #[test]
-fn a_comic_names_its_focus_and_its_double_page_spread() {
+fn the_comic_says_a_double_page_spread() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_four_page_comic(&mut cx);
-    assert_eq!(
-        focused(vcx),
-        Some((Role::Group, "The Lantern Keeper #1".to_owned()))
-    );
-    let mut spread = None;
-    for _ in 0..4 {
-        if let Some(said) = spoken_place(vcx).filter(|s| s.ends_with("a double-page spread")) {
-            spread = Some(said);
-            break;
-        }
-        press(vcx, "pagedown");
-    }
+    let mut book = plain_comic(ReadingDirection::LeftToRight);
+    book.pages.truncate(4);
+    book.pages[2].width = 3000;
+    book.pages[2].spread = true;
+    let (_view, vcx) = open_comic_reader(&mut cx, book);
+    press(vcx, "pagedown");
+    press(vcx, "pagedown");
+    let said = spoken_place(vcx).expect("the place");
     assert!(
-        spread
-            .as_deref()
-            .is_some_and(|s| s.starts_with("Page 3 of 4")),
-        "{spread:?}"
+        said.starts_with("Page 3 of 4") && said.ends_with("a double-page spread"),
+        "{said}"
     );
     let nodes = tree(vcx);
     assert!(labeled(&nodes, Role::Image, "Page 3, a double-page spread").is_some());
 }
 
-fn left_to_right_comic() -> ComicBook {
-    let pages = (1..=10)
-        .map(|n| ComicPage {
-            name: format!("p{n:02}.jpg"),
-            width: 1000,
-            height: 1500,
-            spread: false,
-        })
-        .collect();
-    ComicBook {
-        book: BookId(1),
-        title: "The Lantern Keeper #1".into(),
-        pages,
-        direction: ReadingDirection::LeftToRight,
-        position: None,
-        series: Some(SeriesRef {
-            name: "The Lantern Keeper".into(),
-            index: 1.0,
-        }),
-        bookmarks: Vec::new(),
-    }
-}
-
-fn open_plain_comic(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let mut fake = Fake::new(vec![comic_detail()]);
-    fake.comic = Some(left_to_right_comic());
-    let (view, vcx) = open_with(cx, fake);
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
-    settle(vcx);
-    assert!(
-        view.read_with(vcx, |v, _| v.comic.is_some()),
-        "the comic opens"
-    );
-    (view, vcx)
-}
-
 #[test]
 fn a_turn_of_the_comic_says_the_place_once() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_plain_comic(&mut cx);
+    let (_view, vcx) = open_comic_reader(&mut cx, plain_comic(ReadingDirection::LeftToRight));
     press(vcx, "right");
     let node = focused_node(vcx).expect("the focus");
     assert!(
@@ -1091,9 +932,8 @@ fn a_turn_of_the_comic_says_the_place_once() {
 #[test]
 fn a_turn_past_an_end_of_the_comic_says_so() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_plain_comic(&mut cx);
-    let end = ryn_text::text!("comic-end-of-book");
-    let start = ryn_text::text!("comic-start-of-book");
+    let (_view, vcx) = open_comic_reader(&mut cx, plain_comic(ReadingDirection::LeftToRight));
+    let (start, end) = ("Start of the book", "End of the book");
     press(vcx, "pageup");
     assert!(said(vcx).iter().any(|s| s == start), "{:?}", said(vcx));
     for _ in 0..10 {

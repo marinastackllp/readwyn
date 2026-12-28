@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::time::Duration;
 
 use crate::common;
 
@@ -29,9 +30,15 @@ fn fake() -> Fake {
     fake
 }
 
+/// The column rests after 400 ms, and the voice is asked for each 100 ms.
+fn come_to_rest(vcx: &mut VisualTestContext) {
+    vcx.executor().advance_clock(Duration::from_millis(600));
+    settle(vcx);
+}
+
 fn scroll(vcx: &mut VisualTestContext, dy: f32) {
     swipe(vcx, -dy);
-    rest(vcx);
+    come_to_rest(vcx);
 }
 
 fn lines(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<(u32, f32)> {
@@ -74,7 +81,7 @@ fn find(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, starts: &[u32
 
 fn step(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, forward: bool) {
     update_reader(view, vcx, |r, _, cx| r.step_match(forward, cx));
-    rest(vcx);
+    come_to_rest(vcx);
 }
 
 fn line_under_the_view(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> u32 {
@@ -134,7 +141,7 @@ fn search_up_from_the_end_of_a_page(
         lines.last().unwrap().fragments[0].start
     });
     update_reader(view, vcx, |r, _, cx| r.go_to(0, place, cx));
-    rest(vcx);
+    come_to_rest(vcx);
     let (above, below) = (page_start(view, vcx, 2), page_start(view, vcx, 4));
     find(view, vcx, &[above]);
     step(view, vcx, false);
@@ -196,7 +203,7 @@ fn a_kept_place_ends_when_another_jump_shows_its_line() {
     let (place, _) = search_up_from_the_end_of_a_page(&view, vcx);
     let page = page_start(&view, vcx, 3);
     update_reader(&view, vcx, |r, _, cx| r.go_to(0, page, cx));
-    rest(vcx);
+    come_to_rest(vcx);
     assert!(place > page);
     assert_eq!(back_place(&view, vcx), None);
 }
@@ -209,7 +216,7 @@ fn a_kept_place_ends_when_a_screen_reader_reads_past_it() {
     let (view, vcx) = open_book(&mut cx, fake);
     let (_, below) = search_up_from_the_end_of_a_page(&view, vcx);
     update_reader(&view, vcx, |r, _, cx| r.reach(0, below, false, cx));
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(offset(&view, vcx), below);
     assert_eq!(back_place(&view, vcx), None);
     assert_eq!(positions.lock().unwrap().last().unwrap().offset, below);
@@ -232,16 +239,16 @@ fn listen_down_a_page(
     lay_out(view, vcx);
     let place = page_start(view, vcx, 3);
     update_reader(view, vcx, |r, _, cx| r.go_to(0, place, cx));
-    rest(vcx);
+    come_to_rest(vcx);
     voice_reads(listening, place);
     update_reader(view, vcx, |r, _, cx| r.play_pause(cx));
-    rest(vcx);
+    come_to_rest(vcx);
     let voice = read_reader(view, vcx, |r| {
         let lines = &r.layout(0).unwrap().pages[3].lines;
         lines[lines.len() / 2].fragments[0].start
     });
     voice_reads(listening, voice);
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(offset(view, vcx), place, "the line of the voice shows");
     (place, voice, page_start(view, vcx, 4))
 }
@@ -259,13 +266,13 @@ fn back_to_voice_ends_a_kept_place_that_the_voice_read() {
     step(&view, vcx, true);
     assert_eq!(back_place(&view, vcx), Some((0, place)));
     click_on(vcx, "listen-back-to-voice");
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(offset(&view, vcx), voice);
     assert_eq!(back_place(&view, vcx), None);
     let next = page_start(&view, vcx, 5);
     for start in [below, next] {
         voice_reads(&listening, start);
-        rest(vcx);
+        come_to_rest(vcx);
     }
     assert_eq!(offset(&view, vcx), next, "the column follows the voice");
     assert_eq!(positions.lock().unwrap().last().unwrap().offset, next);
@@ -283,11 +290,11 @@ fn back_to_voice_ends_a_kept_place_some_pages_before_the_voice() {
     find(&view, vcx, &[far]);
     step(&view, vcx, true);
     voice_reads(&listening, voice);
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(offset(&view, vcx), far, "the page stays at the match");
     assert_eq!(back_place(&view, vcx), Some((0, place)));
     click_on(vcx, "listen-back-to-voice");
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(back_place(&view, vcx), None);
     assert_eq!(positions.lock().unwrap().last().unwrap().offset, voice);
 }
@@ -306,7 +313,7 @@ fn a_kept_place_above_a_near_match_ends_when_the_voice_reads_on() {
     assert_eq!(back_place(&view, vcx), Some((0, place)));
     let next = page_start(&view, vcx, 5);
     voice_reads(&listening, next);
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(offset(&view, vcx), next, "the column follows the voice");
     assert_eq!(back_place(&view, vcx), None);
     assert_eq!(positions.lock().unwrap().last().unwrap().offset, next);
@@ -325,7 +332,7 @@ fn a_kept_place_above_a_near_match_ends_when_a_screen_reader_reads_on() {
     lay_out(&view, vcx);
     let below = page_start(&view, vcx, 3);
     update_reader(&view, vcx, |r, _, cx| r.reach(0, below, false, cx));
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(offset(&view, vcx), below);
     assert_eq!(back_place(&view, vcx), None);
 }
@@ -342,11 +349,11 @@ fn back_to_voice_keeps_a_place_that_the_voice_did_not_read() {
     step(&view, vcx, true);
     voice_reads(&listening, far);
     click_on(vcx, "listen-from-page");
-    rest(vcx);
+    come_to_rest(vcx);
     step(&view, vcx, true);
     assert_eq!(offset(&view, vcx), further);
     click_on(vcx, "listen-back-to-voice");
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(offset(&view, vcx), far);
     assert_eq!(back_place(&view, vcx), Some((0, place)));
 }
@@ -362,10 +369,10 @@ fn a_kept_place_ends_when_the_voice_reads_past_it() {
     let reads = |start| voice_reads(&listening, start);
     reads(offset(&view, vcx));
     update_reader(&view, vcx, |r, _, cx| r.play_pause(cx));
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(back_place(&view, vcx), Some((0, place)));
     reads(below);
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(offset(&view, vcx), below, "the column follows the voice");
     assert_eq!(back_place(&view, vcx), None);
     assert_eq!(positions.lock().unwrap().last().unwrap().offset, below);
@@ -380,7 +387,7 @@ fn a_match_on_the_first_line_of_the_view_keeps_no_place() {
     assert_eq!(back_place(&view, vcx), None);
     let target = line_under_the_view(&view, vcx);
     update_reader(&view, vcx, |r, _, cx| r.go_to(0, target, cx));
-    rest(vcx);
+    come_to_rest(vcx);
     find(&view, vcx, &[target + 3]);
     step(&view, vcx, true);
     assert_eq!(back_place(&view, vcx), None);
@@ -395,11 +402,11 @@ fn a_row_of_the_contents_under_the_view_offers_the_way_back() {
         r.model.doc.book.toc[0].offset = target;
         r.open_entry(0, cx);
     });
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(offset(&view, vcx), target);
     assert_eq!(back_place(&view, vcx), Some((0, 0)));
     update_reader(&view, vcx, |r, _, cx| r.go_back(cx));
-    rest(vcx);
+    come_to_rest(vcx);
     assert_eq!(offset(&view, vcx), 0);
     assert_eq!(back_place(&view, vcx), None);
 }
@@ -428,10 +435,10 @@ fn a_look_before_the_column_rests_stores_the_place_that_it_keeps() {
         update_reader(&view, vcx, |r, _, cx| look(r, cx));
         assert_eq!(back_place(&view, vcx), Some((0, place)), "{what}");
         assert_eq!(last(), Some(place), "{what}");
-        rest(vcx);
+        come_to_rest(vcx);
         assert_eq!(last(), Some(place), "{what}: the look stores no place");
         update_reader(&view, vcx, |r, _, cx| r.stay_here(cx));
-        rest(vcx);
+        come_to_rest(vcx);
         assert_eq!(last(), Some(0), "{what}: the look is the new place");
     }
 }

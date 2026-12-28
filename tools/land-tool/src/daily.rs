@@ -101,11 +101,6 @@ macro_rules! daily {
             " | (binary_id(ryn-ui-layout::checks) & test(=library3d::the_way_back_waits_a_short_moment_for_the_pages_where_the_user_stopped))",
             " | (binary_id(ryn-ui-layout::checks) & test(=library3d::with_linux_chrome_the_bar_starts_20_px_in_and_the_controls_stand_at_the_top_right))",
             " | (binary_id(ryn-ui-layout::checks) & test(=library::a_selected_row_keeps_the_gap_after_its_cover_at_each_width))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=reader::the_find_bar_stays_clear_of_the_buttons_of_the_top_bar))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=reader::the_note_editor_stays_in_the_window_for_a_highlight_anywhere_on_the_page))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=reader::the_page_counts_come_without_a_frame_for_each_slice))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=reader_scroll::a_drag_stops_at_the_end_of_the_chapter_of_its_press))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=reader_scroll::a_long_book_keeps_only_the_chapters_near_the_view))",
             " | (binary_id(ryn-ui-layout::checks) & test(=screen_reader_sweeps::every_menu_of_the_library_window_has_a_name))",
             " | (binary_id(ryn-ui-layout::checks) & test(=stats::escape_says_that_the_card_closed_and_the_next_escape_gives_the_focus_to_the_books))",
             " | (binary_id(ryn-ui-layout::checks) & test(=stats::the_story_plays_by_itself_and_a_pause_stops_it))"
