@@ -315,7 +315,7 @@ fn a_larger_font_at_the_end_of_the_column_keeps_the_book_read() {
     assert!(model.percent() < 100);
 }
 
-fn key(font_size: f32) -> LayoutKey {
+pub(super) fn key(font_size: f32) -> LayoutKey {
     LayoutKey {
         width: 464.0,
         height: 600.0,

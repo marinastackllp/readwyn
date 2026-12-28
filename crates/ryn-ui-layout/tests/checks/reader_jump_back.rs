@@ -4,7 +4,7 @@ use crate::common;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
@@ -101,28 +101,85 @@ fn the_reading_position_goes_with_the_page_of_a_jump() {
     }
 }
 
+fn last(positions: &Stored) -> Option<ReadingPosition> {
+    positions.lock().unwrap().last().cloned()
+}
+
+fn percent(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> u64 {
+    read_reader(view, vcx, |r| r.percent())
+}
+
+fn next_page(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update_reader(view, vcx, |r, _, cx| r.next_page(cx));
+    settle(vcx);
+}
+
+fn read_to_the_end(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    positions: &Stored,
+) -> Option<ReadingPosition> {
+    let mut turns = 0;
+    while !read_reader(view, vcx, |r| r.at_last_spread()) {
+        next_page(view, vcx);
+        turns += 1;
+        assert!(turns < 200, "the book has an end");
+    }
+    assert_eq!(percent(view, vcx), 100);
+    last(positions)
+}
+
+fn jump_to_the_first_page(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update_reader(view, vcx, |r, _, cx| r.open_entry(0, cx));
+    settle(vcx);
+    assert!(way_back(vcx).is_some());
+}
+
 #[test]
 fn back_to_the_last_page_stores_the_end_of_the_book_again() {
     let mut cx = TestAppContext::single();
     let (view, vcx, positions) = open_book(&mut cx);
-    let last = || positions.lock().unwrap().last().cloned();
-    let mut turns = 0;
-    while !read_reader(&view, vcx, |r| r.at_last_spread()) {
-        update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
-        settle(vcx);
-        turns += 1;
-        assert!(turns < 200, "the book has an end");
-    }
-    let (end, last_page) = (last(), page(&view, vcx));
-    assert_eq!(read_reader(&view, vcx, |r| r.percent()), 100);
-    update_reader(&view, vcx, |r, _, cx| r.open_entry(0, cx));
-    settle(vcx);
-    assert_ne!(last(), end, "the place goes with the jump");
+    let end = read_to_the_end(&view, vcx, &positions);
+    let last_page = page(&view, vcx);
+    jump_to_the_first_page(&view, vcx);
+    assert_ne!(last(&positions), end, "the place goes with the jump");
     press(vcx, &shortcut("cmd-["));
     settle(vcx);
     assert_eq!(page(&view, vcx), last_page, "the last page shows");
-    assert_eq!(last(), end);
-    assert_eq!(read_reader(&view, vcx, |r| r.percent()), 100);
+    assert_eq!(last(&positions), end);
+    assert_eq!(percent(&view, vcx), 100);
+}
+
+#[test]
+fn page_turns_to_the_kept_page_in_a_narrower_window_do_not_read_the_book() {
+    for width in [700., 1000.] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx, positions) = open_book(&mut cx);
+        let end = read_to_the_end(&view, vcx, &positions);
+        jump_to_the_first_page(&view, vcx);
+        vcx.simulate_resize(size(px(width), px(800.)));
+        settle(vcx);
+        while read_reader(&view, vcx, |r| r.back_place()).is_some() {
+            next_page(&view, vcx);
+        }
+        assert!(!read_reader(&view, vcx, |r| r.at_last_spread()), "{width}");
+        assert!(percent(&view, vcx) < 100, "width {width}");
+        assert_ne!(last(&positions), end, "width {width}");
+    }
+}
+
+#[test]
+fn a_jump_to_the_last_page_without_back_does_not_read_the_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, positions) = open_book(&mut cx);
+    let end = read_to_the_end(&view, vcx, &positions);
+    let last_page = page(&view, vcx);
+    jump_to_the_first_page(&view, vcx);
+    update_reader(&view, vcx, |r, _, cx| r.go_to(0, 12000, cx));
+    settle(vcx);
+    assert_eq!(page(&view, vcx), last_page);
+    assert!(percent(&view, vcx) < 100);
+    assert_ne!(last(&positions), end);
 }
 
 #[test]

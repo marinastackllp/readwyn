@@ -398,11 +398,12 @@ impl ReaderModel {
         // The start of the spread of the stored place counts as stored, so the reader stores no new
         // place before a move.
         let path = self.doc.book.chapters.get(chapter as usize);
-        let stored = self
-            .place
-            .saved
-            .as_ref()
-            .is_some_and(|s| Some(&s.chapter) == path && s.offset == offset);
+        let stored = self.place.end.is_none()
+            && self
+                .place
+                .saved
+                .as_ref()
+                .is_some_and(|s| Some(&s.chapter) == path && s.offset == offset);
         if stored {
             self.place.saved = self.spread_position();
         }

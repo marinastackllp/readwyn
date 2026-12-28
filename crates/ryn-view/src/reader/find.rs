@@ -522,6 +522,9 @@ impl ReaderModel {
     /// In the view Scroll, a jump by a few lines leaves the line of the kept place in the view, so
     /// the place ends only after another move of the column.
     pub fn settle_back(&mut self) {
+        let came_by_look = std::mem::take(&mut self.place.came_by_look)
+            && self.place.kept_jump.is_some()
+            && self.place.kept_for == KeptFor::Look;
         let Some((chapter, offset)) = self.place.back_to else {
             return;
         };
@@ -529,7 +532,7 @@ impl ReaderModel {
         let shows_line = self.scrolls()
             && self.place.kept_jump.is_none()
             && self.spread_holds(chapter, offset, self.pages.pages_per_spread());
-        if is_back {
+        if is_back && came_by_look {
             self.place.end = self.place.end.or(self.place.kept_end);
         }
         if is_back || shows_line {
@@ -685,6 +688,7 @@ impl ReaderModel {
             self.finish_turn();
         }
         self.place.kept_jump = Some((chapter, offset));
+        self.place.came_by_look = why == KeptFor::Look;
         if keeps_first {
             return Kept::default();
         }

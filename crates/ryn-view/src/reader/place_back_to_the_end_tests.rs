@@ -1,9 +1,12 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use super::jump_before_a_frame_tests::{ENDS, Stored, at, at_quit, geometry_of, place};
-use super::jump_to_the_end_tests::{NoMeasure, layout, model, scroll_geometry, turn};
+use super::jump_to_the_end_tests::{NoMeasure, key, layout, model, scroll_geometry, turn};
+use super::look_after_a_move_tests::Move;
 use super::*;
 use crate::reader::geometry;
+use crate::reader::layout::{ChapterLayout, Page};
 use crate::reader::source::OutsideFile;
 use ryn_api::ReaderBook;
 
@@ -318,5 +321,168 @@ fn back_to_the_end_in_another_view_keeps_the_book_read() {
         model.go_back();
         frame(&mut model, to.2);
         assert_read(&mut model, to.2, &what);
+    }
+}
+
+fn use_smaller_pages(model: &mut ReaderModel, height: f32) {
+    let smaller = |end: u32| {
+        let half = |page: &Arc<Page>| {
+            let mut page = Page::clone(page);
+            (page.start, page.end) = (page.start / 2, page.end / 2);
+            for line in &mut page.lines {
+                line.fragments[0].start /= 2;
+            }
+            Arc::new(page)
+        };
+        Arc::new(ChapterLayout {
+            pages: layout(end * 2, height).pages.iter().map(half).collect(),
+            complete: true,
+        })
+    };
+    model.use_settings(ReaderSettings {
+        font_size: Some(24.0),
+        ..model.doc.settings
+    });
+    model.pages.layout_key = Some(key(24.0));
+    model.pages.layouts.insert(0, smaller(100));
+    model.pages.layouts.insert(1, smaller(40));
+}
+
+fn assert_not_read(model: &mut ReaderModel, geometry: Geometry, what: &str) {
+    frame(model, geometry);
+    assert!(model.percent() < 100, "{what}: {} %", model.percent());
+    let shown = place(model.spread_position());
+    assert_ne!(shown, at(END.0, END.1), "{what}");
+    assert_ne!(at_quit(model), at(END.0, END.1), "{what}");
+}
+
+#[test]
+fn page_turns_to_the_kept_page_in_a_new_layout_do_not_read_the_book() {
+    let [two, one, ..] = shapes();
+    for (from, to) in [(two, two), (two, one), (one, one)] {
+        for why in [KeptFor::Look, KeptFor::Jump] {
+            let what = format!("{} to {}, {why:?}", from.0, to.0);
+            let mut model = read_to_the_end(from);
+            jump(&mut model, why, (0, 85));
+            frame(&mut model, from.2);
+            use_smaller_pages(&mut model, to.3);
+            frame(&mut model, to.2);
+            while model.place.back_to.is_some() {
+                turn(&mut model, Direction::Forward);
+                frame(&mut model, to.2);
+            }
+            assert!(!model.at_last_spread(), "{what}: pages follow");
+            assert_not_read(&mut model, to.2, &what);
+        }
+    }
+}
+
+#[test]
+fn a_jump_to_the_kept_page_without_back_does_not_read_the_book() {
+    let ways: [(&str, Move); 3] = [
+        ("the slider", |m| m.go_to(1, 35)),
+        ("the End key", |m| m.go_to(1, 40)),
+        ("the contents", |m| {
+            jump(m, KeptFor::Jump, (1, 35));
+        }),
+    ];
+    for shape in shapes() {
+        for why in [KeptFor::Look, KeptFor::Jump] {
+            for (way, go) in ways {
+                for frames in [0, 1] {
+                    let what = format!("{}, {why:?}, {way}, {frames} frames", shape.0);
+                    let mut model = read_to_the_end(shape);
+                    jump(&mut model, why, (0, 5));
+                    for _ in 0..frames {
+                        frame(&mut model, shape.2);
+                    }
+                    go(&mut model);
+                    assert_not_read(&mut model, shape.2, &what);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_look_after_a_jump_from_the_end_does_not_read_the_book() {
+    for shape in shapes() {
+        let mut model = read_to_the_end(shape);
+        jump(&mut model, KeptFor::Jump, (0, 5));
+        frame(&mut model, shape.2);
+        jump(&mut model, KeptFor::Look, (1, 35));
+        frame(&mut model, shape.2);
+        assert!(model.percent() < 100, "{}", shape.0);
+        model.go_back();
+        assert_not_read(&mut model, shape.2, shape.0);
+    }
+}
+
+#[test]
+fn a_look_from_a_last_page_that_a_larger_page_shows_does_not_read_the_book() {
+    let [two, one, ..] = shapes();
+    for shape in [two, one] {
+        for why in [KeptFor::Look, KeptFor::Jump] {
+            for to in [(0, 5), (1, 35)] {
+                let what = format!("{}, {why:?}, {to:?}", shape.0);
+                let mut model = model(settings(shape.1), shape.3);
+                use_smaller_pages(&mut model, shape.3);
+                model.go_to(1, 5);
+                frame(&mut model, shape.2);
+                turn(&mut model, Direction::Forward);
+                while model.current_offset() < Some(20) {
+                    turn(&mut model, Direction::Forward);
+                }
+                frame(&mut model, shape.2);
+                model.use_settings(settings(shape.1));
+                model.pages.layout_key = Some(key(12.0));
+                let mut whole = Page::clone(&layout(10, shape.3).pages[0]);
+                whole.end = 40;
+                let whole = ChapterLayout {
+                    pages: vec![Arc::new(whole)],
+                    complete: true,
+                };
+                model.pages.layouts.insert(0, layout(100, shape.3));
+                model.pages.layouts.insert(1, Arc::new(whole));
+                frame(&mut model, shape.2);
+                assert!(model.at_last_spread(), "{what}");
+                jump(&mut model, why, to);
+                frame(&mut model, shape.2);
+                model.go_back();
+                assert_not_read(&mut model, shape.2, &what);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_look_from_the_end_before_the_column_rests_keeps_the_book_read() {
+    for shape in &shapes()[2..] {
+        let mut model = read_to_the_end(*shape);
+        model.scroll_by(-400.0);
+        frame(&mut model, shape.2);
+        model.scroll_by(800.0);
+        jump(&mut model, KeptFor::Look, (0, 5));
+        frame(&mut model, shape.2);
+        model.go_back();
+        frame(&mut model, shape.2);
+        assert_read(&mut model, shape.2, shape.0);
+    }
+}
+
+#[test]
+fn back_to_the_end_after_a_new_layout_of_a_finished_book_stores_the_end() {
+    let [two, one, ..] = shapes();
+    for shape in [two, one] {
+        let mut model = reopened(shape);
+        frame(&mut model, shape.2);
+        use_smaller_pages(&mut model, shape.3);
+        let mut last = frame(&mut model, shape.2).or(at(END.0, END.1));
+        jump(&mut model, KeptFor::Look, (0, 5));
+        last = frame(&mut model, shape.2).or(last);
+        model.go_back();
+        last = frame(&mut model, shape.2).or(last);
+        assert_eq!(model.percent(), 100, "{}", shape.0);
+        assert_eq!(last, at(END.0, END.1), "{}", shape.0);
     }
 }

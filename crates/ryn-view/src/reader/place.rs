@@ -427,15 +427,9 @@ impl ReaderModel {
         self.place.end.is_some() || (!self.place.jumped && self.at_last_spread())
     }
 
-    pub(super) fn read_end(&self) -> Option<u32> {
-        self.shown_end().or_else(|| self.opened_at_end())
-    }
-
-    fn shown_end(&self) -> Option<u32> {
-        self.place.end.or_else(|| {
-            let (_, _, end) = self.book_end().filter(|_| self.at_end_of_book())?;
-            Some(end)
-        })
+    pub(super) fn read_end(&mut self) -> Option<u32> {
+        self.keep_end_of_book();
+        self.place.end.or_else(|| self.opened_at_end())
     }
 
     /// A finished book opens at its end as a jump: the spread that shows starts before the end.
@@ -741,7 +735,11 @@ impl ReaderModel {
     }
 
     pub(crate) fn spread_position(&self) -> Option<ReadingPosition> {
-        if let Some(offset) = self.shown_end() {
+        let end = self.place.end.or_else(|| {
+            let (_, _, end) = self.book_end().filter(|_| self.at_end_of_book())?;
+            Some(end)
+        });
+        if let Some(offset) = end {
             return Some(ReadingPosition {
                 chapter: self.doc.book.chapters.last()?.clone(),
                 offset,
