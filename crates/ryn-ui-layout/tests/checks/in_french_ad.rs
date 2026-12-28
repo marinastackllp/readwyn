@@ -5,22 +5,10 @@ use ryn_api::*;
 use ryn_text::text;
 use ryn_ui::window::Menu;
 
-fn in_french() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "fr".to_owned(),
-        wanted: "fr".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "fr",
-        "the texts of this process are French"
-    );
-}
-
 #[test]
 fn the_cover_of_the_merge_sheet_keeps_its_width_in_a_wider_column() {
     ryn_test_rules::own_process!();
-    in_french();
+    in_language("fr");
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(
         &mut cx,
@@ -59,7 +47,7 @@ fn the_cover_of_the_merge_sheet_keeps_its_width_in_a_wider_column() {
 #[test]
 fn the_time_left_of_a_download_agrees_with_one_minute() {
     ryn_test_rules::own_process!();
-    in_french();
+    in_language("fr");
     let mut cx = TestAppContext::single();
     let fake = with_source(two_books(), source_entries());
     fake.source.set_queue(book_queue(BookQueueState::Running));

@@ -6,7 +6,6 @@ use common::*;
 use gpui::accesskit::{Node, NodeId, Role, Toggled};
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
-use ryn_ui::settings::SettingsMenu;
 use ryn_view::settings::state::{Confirm, Tab};
 
 fn with_request() -> Fake {
@@ -34,29 +33,21 @@ fn with_request() -> Fake {
 #[test]
 fn the_level_read_says_a_sentence_that_stands_alone() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, with_request(), Tab::Devices);
-    view.update_in(vcx, |v, _, cx| {
-        v.toggle_menu(
-            SettingsMenu::RequestLevel {
-                id: "macbook-air".into(),
-                at: Timestamp(0),
-            },
-            cx,
-        )
-    });
-    settle(vcx);
+    let (_view, vcx) = open_settings(&mut cx, with_request(), Tab::Devices);
+    press_button(vcx, "Access of Sid’s MacBook Air: Read");
     let nodes = tree(vcx);
     let read = nodes
         .values()
         .find(|n| {
-            matches!(n.role(), Role::MenuItem | Role::MenuItemRadio)
-                && n.label() == Some(Level::Reading.label())
+            matches!(n.role(), Role::MenuItem | Role::MenuItemRadio) && n.label() == Some("Read")
         })
         .expect("the item Read");
-    let description = read.description().unwrap_or_default();
-    assert!(
-        !description.starts_with("Also") && description.contains("keep progress"),
-        "{description:?}"
+    assert_eq!(
+        read.description(),
+        Some(
+            "Read books, and keep progress, highlights, notes and My Words, keep books offline \
+             and sync an e-reader."
+        )
     );
 }
 
@@ -76,28 +67,20 @@ fn the_status_of_the_server_names_the_device_that_asks() {
 
 #[test]
 fn the_value_of_listen_on_is_said_once() {
-    let mut backend = middlemarch();
-    let status = ServerStatus {
-        enabled: true,
-        running: true,
-        name: "Sid’s iMac".into(),
-        listen: ListenAddress::ThisMac,
-        port: 7313,
-        ..ServerStatus::default()
+    let mut backend = on_a_network();
+    if let Some(status) = backend.server.as_mut() {
+        status.listen = ListenAddress::ThisMac;
+    }
+    let value = match ryn_api::system::MAC {
+        true => "This Mac only",
+        false => "This computer only",
     };
-    let value = status.listen_label();
-    backend.server = Some(status);
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
     let nodes = tree(vcx);
-    let button = format!("Network: {value}");
-    assert!(
-        labeled(&nodes, Role::Button, &button).is_some(),
-        "the button {button:?}"
-    );
-    let texts = read_texts(&nodes, &value);
-    assert!(texts.is_empty(), "{texts:?}");
-    assert_eq!(times_said(&nodes, &value), 1);
+    let network = format!("Network: {value}");
+    assert!(labeled(&nodes, Role::Button, &network).is_some());
+    assert_eq!(times_said(&nodes, value), 1);
 }
 
 fn libraries_from(vcx: &mut VisualTestContext) -> Vec<String> {
@@ -126,7 +109,7 @@ fn other_devices_say_the_server_and_the_device_of_each_button() {
         last_connected: None,
         paired_at: Timestamp(0),
     }];
-    let (view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
     let nodes = tree(vcx);
     assert!(
         labeled(&nodes, Role::Switch, "Readwyn server").is_some(),
@@ -134,29 +117,22 @@ fn other_devices_say_the_server_and_the_device_of_each_button() {
         names_of(&nodes, Role::Switch)
     );
     let buttons = names_of(&nodes, Role::Button);
-    let level = format!("Access of Sid’s iPad: {}", Level::Reading.label());
-    for wanted in ["Remove Sid’s iPad…", level.as_str()] {
+    let access = "Access of Sid’s iPad: Read";
+    for wanted in ["Remove Sid’s iPad…", access] {
         assert!(
             buttons.iter().any(|b| b == wanted),
             "no {wanted} in {buttons:?}"
         );
     }
-    view.update_in(vcx, |v, _, cx| {
-        v.toggle_menu(SettingsMenu::MacLevel("ipad".into()), cx)
-    });
-    settle(vcx);
-    assert_eq!(
-        focused(vcx),
-        Some((Role::MenuItemRadio, Level::Reading.label().to_owned()))
-    );
+    press_button(vcx, access);
+    assert_eq!(focused(vcx), Some((Role::MenuItemRadio, "Read".to_owned())));
 }
 
 #[test]
 fn the_fields_of_a_connection_say_what_they_hold_and_what_comes_next() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Devices);
-    view.update_in(vcx, |v, _, cx| v.type_address("", cx));
-    settle(vcx);
+    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Devices);
+    click_on(vcx, "from-another");
     let nodes = tree(vcx);
     let address = labeled(&nodes, Role::TextInput, "Address").expect("the field Address");
     assert_eq!(
@@ -203,28 +179,6 @@ fn show_libraries_from_is_one_tab_stop_that_the_arrows_choose() {
 }
 
 #[test]
-fn the_address_and_the_code_fields_say_their_names() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Devices);
-    view.update_in(vcx, |v, _, cx| v.type_address("", cx));
-    settle(vcx);
-    let inputs = names_of(&tree(vcx), Role::TextInput);
-    assert!(
-        inputs.iter().any(|n| n == "Address"),
-        "no field Address in {inputs:?}"
-    );
-
-    let mut cx = TestAppContext::single();
-    let mut backend = middlemarch();
-    backend.connection = waiting_for_code(LinkState::NeedsPairing);
-    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
-    assert_eq!(
-        focused(vcx),
-        Some((Role::TextInput, "Pairing code".to_owned()))
-    );
-}
-
-#[test]
 fn the_end_of_a_pairing_takes_the_focus_to_the_card_of_the_device() {
     let mut cx = TestAppContext::single();
     let mut backend = middlemarch();
@@ -265,22 +219,14 @@ fn the_row_of_a_request_to_pair_is_one_text_and_allow_says_the_number() {
         allow,
         "Pairing number 731 054. Allow only if Sid’s MacBook Air shows the same number."
     );
+    assert_each_label_has_a_value(&nodes);
 }
 
 #[test]
 fn the_access_menu_has_the_name_of_its_button() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, with_request(), Tab::Devices);
-    view.update_in(vcx, |v, _, cx| {
-        v.toggle_menu(
-            SettingsMenu::RequestLevel {
-                id: "macbook-air".into(),
-                at: Timestamp(0),
-            },
-            cx,
-        )
-    });
-    settle(vcx);
+    let (_view, vcx) = open_settings(&mut cx, with_request(), Tab::Devices);
+    press_button(vcx, "Access of Sid’s MacBook Air: Read");
     let nodes = tree(vcx);
     assert!(
         labeled(&nodes, Role::Menu, "Access of Sid’s MacBook Air").is_some(),
@@ -289,11 +235,10 @@ fn the_access_menu_has_the_name_of_its_button() {
     let admin = nodes
         .values()
         .find(|n| {
-            matches!(n.role(), Role::MenuItem | Role::MenuItemRadio)
-                && n.label() == Some(Level::Admin.label())
+            matches!(n.role(), Role::MenuItem | Role::MenuItemRadio) && n.label() == Some("Admin")
         })
         .expect("the item Admin");
-    let caution = Level::Admin.caution().expect("the caution of Admin");
+    let caution = "Only for a device you own. It can delete books and libraries for every device.";
     assert!(
         admin.description().is_some_and(|d| d.ends_with(caution)),
         "{:?}",
@@ -303,34 +248,12 @@ fn the_access_menu_has_the_name_of_its_button() {
 }
 
 #[test]
-fn the_port_field_says_its_name() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, with_request(), Tab::Devices);
-    let nodes = tree(vcx);
-    let port = ryn_text::text!("settings-devices-port");
-    assert!(
-        labeled(&nodes, Role::TextInput, port).is_some(),
-        "the field {port}"
-    );
-    assert!(
-        !nodes
-            .values()
-            .any(|n| n.role() == Role::Label && n.value().or(n.label()) == Some(port)),
-        "the drawn label is not read"
-    );
-}
-
-#[test]
 fn allow_gives_the_focus_to_the_access_button_of_the_device() {
     let mut cx = TestAppContext::single();
     let backend = with_request();
     let macs = backend.macs.clone();
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
-    assert!(tab_to_role_named(
-        vcx,
-        Role::Button,
-        "Allow Sid’s MacBook Air"
-    ));
+    a11y_focus_on(vcx, "Allow Sid’s MacBook Air");
     {
         let mut macs = macs.lock().unwrap();
         macs.requests.clear();
@@ -347,10 +270,7 @@ fn allow_gives_the_focus_to_the_access_button_of_the_device() {
     settle(vcx);
     assert_eq!(
         focused(vcx),
-        Some((
-            Role::Button,
-            format!("Access of Sid’s MacBook Air: {}", Level::Reading.label())
-        ))
+        Some((Role::Button, "Access of Sid’s MacBook Air: Read".to_owned()))
     );
 }
 
@@ -358,110 +278,26 @@ fn allow_gives_the_focus_to_the_access_button_of_the_device() {
 fn your_access_says_its_level() {
     let mut cx = TestAppContext::single();
     let mut backend = middlemarch();
-    backend.connection = Connection {
-        target: Target::AnotherMac {
-            address: "192.168.64.1:7314".into(),
-        },
-        state: LinkState::Connected,
-        name: "Mac A".into(),
-        level: Some(Level::Reading),
-        message: None,
-        asked_for: None,
-        headless: false,
-        pairing_number: None,
-        sent_nothing: false,
-        refused_pin: None,
-        guest_sees: Default::default(),
-    };
+    backend.connection = waiting_for_code(LinkState::Connected);
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
     let nodes = tree(vcx);
-    let read = read_texts(&nodes, Level::Reading.your_access());
-    assert_eq!(read.len(), 1, "{read:?}");
     assert_eq!(
-        read[0],
-        format!(
-            "Your access: {}. {}",
-            Level::Reading.label(),
-            Level::Reading.your_access()
-        )
+        read_texts(&nodes, "keep your place"),
+        [
+            "Your access: Read. Read, keep your place, highlight, keep books offline and sync an \
+             e-reader."
+        ]
     );
+    assert_each_label_has_a_value(&nodes);
 }
 
-fn labels_without_words(nodes: &HashMap<NodeId, Node>) -> Vec<String> {
-    nodes
+/// VoiceOver reads the value of a label, not its name.
+fn assert_each_label_has_a_value(nodes: &HashMap<NodeId, Node>) {
+    let without: Vec<&str> = nodes
         .values()
         .filter(|n| n.role() == Role::Label && n.value().is_none())
         .filter_map(|n| n.label())
-        .map(str::to_owned)
-        .collect()
-}
-
-#[test]
-fn your_access_gives_its_words_as_the_value_of_its_label() {
-    let mut cx = TestAppContext::single();
-    let mut backend = middlemarch();
-    backend.connection = Connection {
-        target: Target::AnotherMac {
-            address: "192.168.64.1:7314".into(),
-        },
-        state: LinkState::Connected,
-        name: "Mac A".into(),
-        level: Some(Level::Reading),
-        message: None,
-        asked_for: None,
-        headless: false,
-        pairing_number: None,
-        sent_nothing: false,
-        refused_pin: None,
-        guest_sees: Default::default(),
-    };
-    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
-    let nodes = tree(vcx);
-    let spoken = format!(
-        "Your access: {}. {}",
-        Level::Reading.label(),
-        Level::Reading.your_access()
-    );
-    assert!(
-        nodes
-            .values()
-            .any(|n| n.role() == Role::Label && n.value() == Some(spoken.as_str())),
-        "no label gives {spoken:?} as its value"
-    );
-    let without = labels_without_words(&nodes);
-    assert!(without.is_empty(), "{without:?}");
-}
-
-#[test]
-fn the_row_of_a_request_to_pair_gives_its_words_as_the_value_of_its_label() {
-    let mut cx = TestAppContext::single();
-    let mut backend = middlemarch();
-    backend.server = Some(ServerStatus {
-        enabled: true,
-        running: true,
-        name: "Sid’s iMac".into(),
-        listen: ListenAddress::Network("192.168.1.20".into()),
-        port: 7313,
-        addresses: vec!["192.168.1.20:7313".into()],
-        requests: 1,
-        ..ServerStatus::default()
-    });
-    backend.macs.lock().unwrap().requests = vec![PairRequest {
-        id: "macbook-air".into(),
-        name: "Sid’s MacBook Air".into(),
-        address: "192.168.1.31".into(),
-        number: "731054".into(),
-        at: Timestamp(0),
-    }];
-    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
-    let nodes = tree(vcx);
-    assert!(
-        nodes.values().any(|n| n.role() == Role::Label
-            && n.value()
-                .is_some_and(|v| v.starts_with("Sid’s MacBook Air asks to connect. "))),
-        "no label gives the request as its value"
-    );
-    let without = labels_without_words(&nodes);
+        .collect();
     assert!(without.is_empty(), "{without:?}");
 }
 
@@ -527,17 +363,14 @@ fn other_devices_has_five_groups_and_the_server_group_holds_the_network_and_the_
     );
     assert_eq!(
         names_in(&nodes, server, Role::TextInput),
-        [ryn_text::text!("settings-devices-port")]
+        ["Port for devices"]
     );
+    for drawn in ["Network", "Port for devices"] {
+        let read = read_texts(&nodes, drawn);
+        assert!(!read.iter().any(|text| text == drawn), "{read:?}");
+    }
     let icon = ryn_view::settings::state::tray_option(ryn_api::system::NAME);
     assert_eq!(names_in(&nodes, server, Role::CheckBox), [icon]);
-    let label = ryn_text::text!("settings-devices-listen-on");
-    assert!(
-        !nodes
-            .values()
-            .any(|n| n.role() == Role::Label && n.value().or(n.label()) == Some(label)),
-        "the drawn label {label} is not read"
-    );
 }
 
 #[test]
@@ -719,12 +552,13 @@ fn paired_devices_that_do_not_read_say_the_message_and_not_that_no_device_is_pai
 
 #[test]
 fn another_failure_to_listen_offers_no_reset() {
-    let (mut backend, _) = with_damaged(DamagedFile::ServerSettings);
+    let (mut backend, message) = with_damaged(DamagedFile::ServerSettings);
     if let Some(status) = backend.server.as_mut() {
         status.damaged = None;
     }
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, backend, Tab::Devices);
+    assert_eq!(times_said(&tree(vcx), &message), 1);
     let reset = vcx.debug_bounds("reset-damaged-file");
     assert!(reset.is_none(), "{reset:?}");
 }
