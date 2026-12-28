@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, Format};
 use ryn_fixtures::books::{self, BookSpec, MobiCompression};
 use ryn_fixtures::locked_pdf::{self, Cipher, Lock};
-use support::Env;
 
 fn tamil_spec() -> BookSpec {
     let mut spec = BookSpec::new("அறம்", "ஜெயமோகன்");

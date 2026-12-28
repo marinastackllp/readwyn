@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{BookId, Format, LibraryId};
 use ryn_fixtures::books;
-use support::Env;
 
 const PAGES: usize = 30;
 /// Page 11 is at 33 %, and 33 % of 30 pages is page 10.

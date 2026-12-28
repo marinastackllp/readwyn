@@ -1,8 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::{Arc, Mutex};
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, DeviceFileFormat, LeftOutKind, LibraryId, OnDeviceConnect, SyncChoices, SyncDirection,
@@ -11,7 +9,6 @@ use ryn_api::{
 use ryn_core::SecretStore;
 use ryn_fixtures::kobo::{KoboBook, write_calibre_device_files, write_device};
 use ryn_store::StepClock;
-use support::{Env, START};
 
 const DUNE: BookId = BookId(1);
 const EMMA: BookId = BookId(3);

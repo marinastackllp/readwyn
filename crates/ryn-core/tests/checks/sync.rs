@@ -1,16 +1,15 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, ErrorKind, ReadingStatus, ServiceDirection, ServiceField, ServiceLeftReason,
 };
 use ryn_http::{Method, Response};
 use ryn_store::StepClock;
-use support::{Env, START};
 
 const GR: &str = "https://www.goodreads.com";
 

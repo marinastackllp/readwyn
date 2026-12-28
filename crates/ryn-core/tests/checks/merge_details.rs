@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{BookDetail, BookEdit, BookId, Genre, LibraryId, SeriesRef};
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_fixtures::calibre::{FileFormat, standard_books, standard_columns, write_library};
-use support::Env;
 
 fn added(env: &Env, lib: &LibraryId, title: &str, author: &str, word: &str) -> BookId {
     let mut spec = BookSpec::new(title, author);

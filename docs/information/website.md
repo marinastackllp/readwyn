@@ -4,7 +4,7 @@ Read this file if you change a page of the website, the manual, a blog post, the
 
 The website is a static Zola site in `site/`. `site/templates/` holds the pages: `landing.html`, `features.html`, `download.html`, and the templates of the manual and the blog. `site/content/help/` holds the manual, `site/content/blog/` the blog posts, `site/data/` the tables that the pages read, and `site/static/js/` the scripts. `site/config.toml` holds the settings.
 
-`tools/site` is the command for each task: build, serve, check, measure, and make assets. Its header lists the commands. It starts the crate `ryn-site` in `tools/site-tools/`. More rules for the pages are tests in `tools/repo-rules/tests/documents.rs`.
+`tools/site` is the command for each task: build, serve, check, measure, and make assets. Its header lists the commands. It starts the crate `ryn-site` in `tools/site-tools/`. More rules for the pages are tests in `tools/repo-rules/tests/checks/documents.rs`.
 
 Cloudflare Pages builds and hosts the site. `infrastructure/landing-page/index.ts` declares its resources, and `infrastructure/pulumi` runs Pulumi with the account of Readwyn. `.github/workflows/site-release.yml` starts the build that makes scheduled posts live.
 

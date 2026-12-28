@@ -1,15 +1,14 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::fs;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, HighlightVersion, ReadOutcome, ReadingStatus, SyncDirection, SyncItem, SyncPreview,
     Timestamp,
 };
 use ryn_fixtures::kobo::{KoboBook, write_device};
-use support::Env;
 
 fn ts(text: &str) -> Timestamp {
     Timestamp::parse_rfc3339(text).unwrap()

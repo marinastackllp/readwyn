@@ -1,9 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 #[test]
 fn find_finds_words_with_furigana_as_the_page_shows_them() {

@@ -33,7 +33,7 @@ A library is a data folder. Its append-only log is the source of truth, its blob
 - Readwyn must read each record version of the log that a release wrote. If a release adds a record version, `decode` (`crates/ryn-store/src/event.rs`) converts the old records at each read. Never rewrite the log of a user to move it to the new version.
 - If a value changes often, for example reading progress, compare it with the stored value first and append a log record only if it differs. This applies to each new writer of such a value, not only to `crates/ryn-host/src/reading.rs`.
 - `Store::compact_with` keeps every log record that this build cannot read, even if its `book` field holds the ID of a removed book. In an unknown record type, `book` can mean a book of another log, as in `word_saved`. So data of a removed book can stay in the log until a build that reads the record compacts the library. This is intended: do not add a purge of such records.
-- If code writes a stored or wire value by hand (an `as_str`, or the text of a cache column), write that value in kebab-case. The check in `tools/repo-rules/tests/sources.rs` reads only serde enums and `open_enum!`, so it does not find such a value.
+- If code writes a stored or wire value by hand (an `as_str`, or the text of a cache column), write that value in kebab-case. The check in `tools/repo-rules/tests/checks/sources.rs` reads only serde enums and `open_enum!`, so it does not find such a value.
 
 ## Write a file
 

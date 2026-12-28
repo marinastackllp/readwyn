@@ -1,8 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::{Path, PathBuf};
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, BookKind, BookQuery, Bookmark, Filter, Format, LibraryId, ReaderSettings,
@@ -11,7 +9,6 @@ use ryn_api::{
 use ryn_fixtures::kobo::write_device;
 use ryn_store::StepClock;
 use ryn_view::comic::ComicState;
-use support::{Env, START};
 
 fn comics() -> Option<PathBuf> {
     ryn_test_rules::private::file("corpus/comics")

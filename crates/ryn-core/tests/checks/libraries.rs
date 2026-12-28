@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookQuery, ErrorKind, LibraryId};
-use support::Env;
 
 fn snapshot(dir: &Path) -> BTreeMap<PathBuf, (Vec<u8>, SystemTime)> {
     let mut map = BTreeMap::new();

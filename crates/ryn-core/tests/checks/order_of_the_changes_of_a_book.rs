@@ -1,8 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::*;
 use ryn_fixtures::calibre::{standard_books, standard_columns, write_library};
@@ -15,7 +13,6 @@ use ryn_view::reader::place::{BookClose, CloseRequest};
 use ryn_view::reader::source::Source;
 use ryn_view::state::ViewState;
 use ryn_view::store_order::StoreOrder;
-use support::Env;
 
 #[derive(Debug, Clone)]
 enum Change {

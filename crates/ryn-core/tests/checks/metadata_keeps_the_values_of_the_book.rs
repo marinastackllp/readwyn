@@ -1,10 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId};
 use ryn_http::{Method, Response};
-use support::Env;
 
 const EMMA: BookId = BookId(3);
 

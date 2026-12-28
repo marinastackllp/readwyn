@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{BookId, DeviceFeature, DeviceKind, SyncDirection, SyncItem};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "Books/Frank Herbert - Dune.epub";

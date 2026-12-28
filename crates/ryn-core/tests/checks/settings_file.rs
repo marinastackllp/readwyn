@@ -1,9 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{DeviceOptions, OnDeviceConnect, ReaderSettings, Script, ScriptFontUse};
-use support::Env;
 
 #[test]
 fn an_unknown_value_in_the_settings_keeps_the_other_settings() {

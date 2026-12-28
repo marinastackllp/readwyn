@@ -1,15 +1,14 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::path::PathBuf;
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, BookQuery, BookRow, Filter, Genre, LibraryId, ReadingStatus, SeriesPlace, SeriesRef,
     SeriesStep, SortKey, StatusFilter, Timestamp,
 };
 use ryn_store::Event;
-use support::{Env, START};
 
 const BARSETSHIRE: &str = "Chronicles of Barsetshire";
 

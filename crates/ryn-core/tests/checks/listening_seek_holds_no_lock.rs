@@ -1,11 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, ListenControl, ListenRequest, ListenSource, ListenStart, ListenState, ListenStatus,
@@ -16,7 +14,6 @@ use ryn_core::listening::Fetch;
 use ryn_tts::TtsError;
 use ryn_tts::engine::Synth;
 use ryn_tts::output::{Manual, Output, Playing};
-use support::Env;
 
 const PIRANESI: BookId = BookId(7);
 const SEEK: &str = "test seek";

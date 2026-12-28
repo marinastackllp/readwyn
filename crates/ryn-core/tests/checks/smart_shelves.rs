@@ -1,6 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, BookQuery, ErrorKind, Filter, LibraryId, ReadingStatus, SmartCondition as C,
@@ -8,7 +8,6 @@ use ryn_api::{
 };
 use ryn_store::Event;
 use ryn_store::StepClock;
-use support::{Env, START};
 
 fn rule(field: F, condition: C, value: &str) -> SmartRule {
     SmartRule {

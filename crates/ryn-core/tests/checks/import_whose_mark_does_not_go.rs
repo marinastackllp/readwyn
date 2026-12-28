@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookQuery, ImportInto, Job, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn job_when(env: &Env, ready: impl Fn(&Job) -> bool) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);

@@ -1,9 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::PathBuf;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     Annotation, BookId, LeftOutKind, LibraryId, SyncChoices, SyncDirection, SyncItem, SyncPreview,
@@ -11,7 +9,6 @@ use ryn_api::{
 use ryn_fixtures::kindle::{
     KindleBook, KrdsHighlight, MbpEntry, kindle_mbp, kindle_mobi, krds_annotations, write_kindle,
 };
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 

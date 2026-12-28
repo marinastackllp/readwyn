@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{Lookup, Reading};
 use ryn_core::{Core, Services};
-use support::Env;
 
 struct OneWord;
 

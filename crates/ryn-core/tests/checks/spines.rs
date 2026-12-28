@@ -1,9 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::fault::Fault;
 use ryn_api::{
@@ -11,7 +9,6 @@ use ryn_api::{
     SpineOrigin, SpineSource,
 };
 use ryn_fixtures::books;
-use support::Env;
 
 fn tom_sawyer() -> Option<PathBuf> {
     ryn_test_rules::private::file("corpus/epub2.0/the-adventures-of-tom-sawyer-pg74wb20090325.epub")

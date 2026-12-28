@@ -1,16 +1,13 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::support::{Env, record_count};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, BookQuery, BooksEdit, ErrorKind, Filter, LibraryId, NamesChange, ReadingStatus, Shared,
     SortKey,
 };
 use ryn_fixtures::books::{self, BookSpec};
-use support::{Env, record_count};
 
 fn library(env: &Env, titles: &[String]) -> (LibraryId, Vec<BookId>) {
     let lib = env.core.create_library("Main").unwrap().id;

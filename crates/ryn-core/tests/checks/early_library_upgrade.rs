@@ -1,9 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId, ReaderFont};
-use support::Env;
 
 /// The rating 8 is in half stars, so 4 stars.
 const LOG: &str = r#"{"rec":{"seq":1,"ts":1796000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"book_added","book":1,"title":"Dracula","authors":["Bram Stoker"],"added_at":1}},"sum":"31dfc41e"}

@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::Path;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, ReadingStatus};
-use support::Env;
 
 fn people(root: &Path) -> Vec<Option<String>> {
     let mut out = Vec::new();

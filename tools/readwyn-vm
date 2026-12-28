@@ -364,11 +364,11 @@ test)
     done
     # These tests cover a defect of the Metal driver of the VM. On a real GPU they skip, and
     # RYN_REQUIRE_ALL turns the skip into a failure.
-    binary=$(cd "$REPO" && cargo test -p ryn-render3d --test frame_commands --no-run --message-format=json 2>/dev/null | executable frame_commands)
+    binary=$(cd "$REPO" && cargo test -p ryn-render3d --test checks --no-run --message-format=json 2>/dev/null | executable checks)
     [[ -n "$binary" ]] || { echo "no test binary for frame_commands" >&2; exit 1; }
     push "$binary" /tmp/ryn-test-frame-commands
     echo "--- frame_commands"
-    guest "launchctl asuser \$(id -u admin) env RYN_REQUIRE_ALL=1 /tmp/ryn-test-frame-commands 2>&1; echo EXIT:\$?" |
+    guest "launchctl asuser \$(id -u admin) env RYN_REQUIRE_ALL=1 /tmp/ryn-test-frame-commands frame_commands:: 2>&1; echo EXIT:\$?" |
         tr -d '\r' | tee "$STATE/test-frame-commands.log"
     "$TEST_LOG" target "$STATE/test-frame-commands.log" || status=1
     if [[ $status -eq 0 ]]; then echo "guest tests passed"; else echo "guest tests failed" >&2; exit 1; fi

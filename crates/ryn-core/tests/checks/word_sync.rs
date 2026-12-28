@@ -1,6 +1,4 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{
@@ -8,7 +6,6 @@ use ryn_api::{
 };
 use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, add_word, write_device};
 use ryn_store::StepClock;
-use support::{Env, START};
 
 const DUNE: BookId = BookId(1);
 const CHILDREN: BookId = BookId(2);

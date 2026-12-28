@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{BookId, LibraryId, ReadingPosition, SyncDirection};
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_fixtures::kobo::{KoboBook, write_device};
 use ryn_store::StepClock;
-use support::{Env, START};
 
 fn prose(seed: u64, count: usize) -> Vec<String> {
     const WORDS: [&str; 24] = [

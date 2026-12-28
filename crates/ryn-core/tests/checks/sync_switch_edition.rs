@@ -1,10 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId, LibraryId, ReadingStatus, ServiceDirection, ServiceField};
 use ryn_http::{Method, Response};
-use support::Env;
 
 const GR: &str = "https://www.goodreads.com";
 

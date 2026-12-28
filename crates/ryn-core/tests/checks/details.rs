@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::collections::BTreeMap;
 
+use crate::support::{Env, record_count};
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId, CoverImage, CoverSource, ErrorKind, LibraryId, SeriesRef};
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
-use support::{Env, record_count};
 
 fn library(env: &Env) -> (LibraryId, BookId) {
     let lib = env.core.create_library("Main").unwrap().id;

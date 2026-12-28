@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{AddStep, BookQuery};
 use ryn_host::add_files::AddMode;
-use support::Env;
 
 #[test]
 fn sec_add_books_does_not_hold_the_library_lock_while_it_reads_a_book_file() {

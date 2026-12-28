@@ -1,15 +1,14 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 
+use crate::support::{DUNE_ISBN, Env, OpenLibraryBook};
 use ryn_api::calls::*;
 use ryn_api::fault::Fault;
 use ryn_api::health::{Check, DetailField, FieldPick};
 use ryn_api::{ApiError, BookEdit, BookId, ErrorKind, Job, JobId, JobKind, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{HttpError, Method, NetFault, Response};
-use support::{DUNE_ISBN, Env, OpenLibraryBook};
 
 const DUNE: BookId = BookId(1);
 const EMMA: BookId = BookId(3);

@@ -1,10 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{DUNE_ISBN, Env, OpenLibraryBook};
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId};
 use ryn_http::{Method, Response};
-use support::{DUNE_ISBN, Env, OpenLibraryBook};
 
 #[test]
 fn fetch_sets_genres_description_and_cover_and_never_tags() {

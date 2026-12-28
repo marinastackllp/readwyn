@@ -1,15 +1,12 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::{Path, PathBuf};
 
+use crate::support::Env;
 use ryn_api::{BookId, LibraryId, SyncDirection};
 use ryn_fixtures::kindle::{KindleBook, KrdsHighlight, kindle_mobi, krds_annotations};
 use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, KoboHighlight, write_device};
 use ryn_view::book::state::BookTarget;
 use ryn_view::book::sync_first::{DeviceCopy, DeviceCopyRequest, remove_copy, send_again};
 use ryn_view::settings::backups::{RestoreRequest, RestoreTarget, restore};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const PIRANESI: BookId = BookId(2);

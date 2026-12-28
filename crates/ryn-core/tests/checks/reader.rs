@@ -1,6 +1,4 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{Env, START, record_count};
 use ryn_api::calls::*;
 use ryn_api::{
     Accent, Appearance, BookId, LineSpacing, PageTurn, ReaderFont, ReaderSettings, ReadingPosition,
@@ -9,7 +7,6 @@ use ryn_api::{
 use ryn_fixtures::books::{BookSpec, cbz};
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 use ryn_store::StepClock;
-use support::{Env, START, record_count};
 
 const PIRANESI: BookId = BookId(7);
 

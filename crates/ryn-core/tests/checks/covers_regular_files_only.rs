@@ -1,6 +1,3 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 #[cfg(unix)]
 use std::ffi::CString;
 #[cfg(unix)]
@@ -8,9 +5,9 @@ use std::os::unix::ffi::OsStrExt;
 #[cfg(unix)]
 use std::path::{Path, PathBuf};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, CoverSource, ErrorKind};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 

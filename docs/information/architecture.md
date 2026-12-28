@@ -34,7 +34,7 @@ If the code writes data of the user or takes a lock of the core, read also `docs
 ## Where new code goes
 
 - Do not put a rule that a second front end would also need into `ryn-ui`. A rule of the view state goes to `ryn-view`, a rule of the data goes to `ryn-api` (as in `ryn_api::edit_form`), and a rule of the 3D library goes to `ryn-library3d`.
-- Keep state that only the desktop needs, such as hover, keyboard focus, and open menus, out of `ryn-view`. It belongs in a desk struct of `ryn-ui`, such as `LibraryDesk` in `crates/ryn-ui/src/window/desk.rs`. No test finds such state: `crates/ryn-ui/tests/boundary.rs` checks `ryn-view` only for things such as GPUI types, threads, tasks, and timers.
+- Keep state that only the desktop needs, such as hover, keyboard focus, and open menus, out of `ryn-view`. It belongs in a desk struct of `ryn-ui`, such as `LibraryDesk` in `crates/ryn-ui/src/window/desk.rs`. No test finds such state: `crates/ryn-ui/tests/checks/boundary.rs` checks `ryn-view` only for things such as GPUI types, threads, tasks, and timers.
 - If a feature needs a service of the operating system (for example speech, secrets, or the eject of a device), give the service one public API in a crate of the business logic. Put the implementations for macOS, Linux, and Windows behind that API, not in `ryn-ui`. The UI gets the service through `ryn-api`, never from the code of one system.
 - Only `ryn-mtp` may depend on `mtp-rs`. If another crate needs something from an MTP device, add it to the API of `ryn-mtp`.
 
@@ -57,7 +57,7 @@ If the code writes data of the user or takes a lock of the core, read also `docs
 
 ## The crates
 
-The crates of the workspace that each crate may depend on, and the others that only its tests use. `tools/repo-rules/tests/crates.rs` compares the table with the manifests, and refuses a cycle. If you add a crate or a dependency, change the row in the same commit. `docs/map.md`, "The crates", gives the job of each crate.
+The crates of the workspace that each crate may depend on, and the others that only its tests use. `tools/repo-rules/tests/checks/crates.rs` compares the table with the manifests, and refuses a cycle. If you add a crate or a dependency, change the row in the same commit. `docs/map.md`, "The crates", gives the job of each crate.
 
 | Crate | Depends on | Tests also use |
 |---|---|---|

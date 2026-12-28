@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId, ReadingPosition, ReadingStatus};
 use ryn_store::StepClock;
-use support::{Env, START};
 
 const PIRANESI: BookId = BookId(7);
 

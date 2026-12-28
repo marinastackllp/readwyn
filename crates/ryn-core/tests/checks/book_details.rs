@@ -1,6 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
+use crate::support::{DUNE_ISBN, Env, OpenLibraryBook, record_count};
 use ryn_api::calls::*;
 use ryn_api::{
     BookEdit, BookId, BookOrigin, CoverSource, ExportFormat, FetchQuery, Format, HighlightColor,
@@ -8,7 +8,6 @@ use ryn_api::{
 };
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
-use support::{DUNE_ISBN, Env, OpenLibraryBook, record_count};
 
 const DUNE: BookId = BookId(1);
 const PIRANESI: BookId = BookId(7);

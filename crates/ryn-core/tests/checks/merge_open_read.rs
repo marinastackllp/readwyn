@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{BookId, LibraryId, ReadOutcome, ReadRecord, ReadingStatus};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn prose(seed: u64, count: usize) -> Vec<String> {
     const WORDS: [&str; 24] = [

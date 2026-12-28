@@ -3,17 +3,14 @@
 //! Set `RYN_IMAGE_WRITE=1` only on a clone of the image in the test VM (`tools/readwyn-vm kindle
 //! ~/kindle/kindle.img`).
 
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::{Path, PathBuf};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, DeviceFeature, DeviceKind, LeftOutKind, LibraryId, SyncChoices, SyncDirection,
     SyncField, SyncItem, SyncPreview,
 };
-use support::Env;
 
 fn apply(env: &Env, lib: &LibraryId, preview: &SyncPreview) -> ryn_api::SyncReport {
     env.core

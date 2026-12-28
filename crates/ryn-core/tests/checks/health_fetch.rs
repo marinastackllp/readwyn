@@ -1,14 +1,13 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 
+use crate::support::{Env, OpenLibraryBook};
 use ryn_api::calls::*;
 use ryn_api::health::{Check, DetailField, DetailsKept, FieldPick, FoundValue};
 use ryn_api::{BookEdit, BookId, ErrorKind, Job, JobId, JobKind, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
-use support::{Env, OpenLibraryBook};
 
 const EMMA_ISBN: &str = "9780141439587";
 const PERSUASION_ISBN: &str = "9780141439686";

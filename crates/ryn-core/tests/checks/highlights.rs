@@ -1,15 +1,12 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::support::{Env, record_count};
 use ryn_api::calls::*;
 use ryn_api::{
     Annotation, AnnotationKind, BookId, BookQuery, ErrorKind, Filter, HighlightChange,
     HighlightColor, LibraryId, NewHighlight,
 };
-use support::{Env, record_count};
 
 const PIRANESI: BookId = BookId(7);
 
@@ -608,7 +605,7 @@ mod contents_out_of_reading_order {
     use ryn_api::calls::*;
     use ryn_api::{HighlightColor, NewHighlight};
 
-    use super::support::Env;
+    use crate::support::Env;
     fn epub() -> Vec<u8> {
         let files: [(&str, String); 7] = [
             ("mimetype", "application/epub+zip".to_owned()),

@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 
+use crate::support::Env;
 use ryn_fixtures::kindle::write_kindle;
 use ryn_fixtures::kobo::write_device;
-use support::Env;
 
 /// The process ID is above the limit of Linux and macOS, so no process has it.
 fn stopped(name: &str) -> String {

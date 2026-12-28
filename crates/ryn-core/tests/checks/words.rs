@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{BookId, Entry, LibraryId, Lookup, Reading, WordBook};
 use ryn_dict::{Dictionaries, Dictionary};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const EMMA: BookId = BookId(3);

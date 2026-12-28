@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{BookId, HighlightChange, HighlightColor, LibraryId, NewHighlight, Queued};
 use ryn_core::reading_time::SessionOwner;
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn added(env: &Env, lib: &LibraryId, title: &str) -> BookId {
     let mut spec = BookSpec::new(title, title);

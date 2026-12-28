@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
-use support::Env;
+use crate::support::Env;
 
 const ON_DEVICE: usize = 20_000;
 

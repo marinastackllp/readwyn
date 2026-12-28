@@ -1,9 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::ImportInto;
 use ryn_api::calls::*;
-use support::Env;
 
 #[test]
 fn an_import_job_whose_new_library_does_not_open_leaves_no_library() {

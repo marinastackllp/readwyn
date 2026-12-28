@@ -1,15 +1,12 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::PathBuf;
 
+use crate::support::Env;
 use rusqlite::Connection;
 use ryn_api::calls::*;
 use ryn_api::{BookId, DeviceKind, ErrorKind, SyncDirection};
 use ryn_fixtures::kindle::{KindleBook, kindle_mbp, write_kindle};
 use ryn_fixtures::kobo::{KoboBook, write_device};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const PIRANESI: BookId = BookId(7);

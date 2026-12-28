@@ -1,11 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::fault::Fault;
 use ryn_api::{
@@ -19,7 +17,6 @@ use ryn_fixtures::kobo::{
 };
 use ryn_fixtures::locked_pdf::{self, Cipher, Lock};
 use ryn_fixtures::{BookSpec, books, protection};
-use support::Env;
 
 /// The time of a folder tells a file that was there only for a moment.
 type State = BTreeMap<PathBuf, (Option<Vec<u8>>, SystemTime)>;

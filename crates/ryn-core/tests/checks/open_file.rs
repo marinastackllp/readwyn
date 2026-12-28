@@ -1,8 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::{Path, PathBuf};
 
+use crate::support::{Env, record_count};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, ErrorKind, FileContent, FileId, FileOpening, Format, LibraryId, OpenFile,
@@ -10,7 +8,6 @@ use ryn_api::{
 };
 use ryn_fixtures::locked_pdf::{self, Cipher, Lock};
 use ryn_fixtures::{BookSpec, MobiCompression, books};
-use support::{Env, record_count};
 
 fn spec(title: &str) -> BookSpec {
     BookSpec::new(title, "Mary Shelley")

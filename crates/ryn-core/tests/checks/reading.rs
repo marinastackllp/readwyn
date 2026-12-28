@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 
+use crate::support::{Env, record_count};
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookKind, BookQuery, Filter, ReadOutcome, ReadingStatus, StatusFilter};
-use support::{Env, record_count};
 
 const PIRANESI: BookId = BookId(7);
 

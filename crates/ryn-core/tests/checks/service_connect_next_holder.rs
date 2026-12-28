@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{Env, START};
 use ryn_api::ServiceKey;
 use ryn_api::calls::*;
 use ryn_http::{Method, Response};
 use ryn_store::StepClock;
 use ryn_text::text;
-use support::{Env, START};
 
 const GR: &str = "https://www.goodreads.com";
 const HOUR: i64 = 3_600_000;

@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
+use crate::support::Env;
 use ryn_api::calls::*;
-use support::Env;
 
 const ROWS: usize = 20_000;
 

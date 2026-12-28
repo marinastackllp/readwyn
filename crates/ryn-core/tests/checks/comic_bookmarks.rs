@@ -1,15 +1,12 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::PathBuf;
 
+use crate::support::{Env, record_count};
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{
     BookId, Bookmark, ComicBook, ErrorKind, FileContent, FileOpening, LibraryId, ReadingPosition,
     Timestamp,
 };
-use support::{Env, record_count};
 
 fn corpus(name: &str) -> Option<PathBuf> {
     ryn_test_rules::private::file(&format!("corpus/comics/{name}"))
