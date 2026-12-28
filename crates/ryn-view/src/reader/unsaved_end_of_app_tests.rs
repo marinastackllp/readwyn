@@ -354,6 +354,8 @@ fn the_end_takes_a_text_off_the_disk_whose_store_ended_after_the_question_of_the
     assert_eq!(disk.notes.lock().len(), 1);
     store.run(&disk).unwrap();
     assert_eq!(unsaved.stop_at_end(&disk), []);
+    assert!(unsaved.disk_can_have_old_texts());
+    unsaved.keep_typed_on_disk(&disk);
     assert_eq!(*disk.notes.lock(), []);
 }
 

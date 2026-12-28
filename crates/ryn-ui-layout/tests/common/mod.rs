@@ -297,6 +297,7 @@ pub struct Fake {
     pub refused_note: Arc<Mutex<Option<String>>>,
     pub waiting_notes: Shared<WaitingNote>,
     pub waiting_notes_fail: Arc<Mutex<bool>>,
+    pub waiting_notes_take: Arc<Mutex<Duration>>,
     /// The note that another computer writes after the library took the texts of a quit.
     pub other_note: Arc<Mutex<Option<String>>>,
     pub waiting_notes_come_first: Arc<Mutex<bool>>,
@@ -490,6 +491,7 @@ impl Fake {
             refused_note: Arc::default(),
             waiting_notes: Shared::default(),
             waiting_notes_fail: Arc::default(),
+            waiting_notes_take: Arc::default(),
             other_note: Arc::default(),
             waiting_notes_come_first: Arc::default(),
             bookmarks_and_words_fail: Arc::default(),
@@ -1650,6 +1652,8 @@ impl ryn_api::PartialBackend for Fake {
         Ok(change.changed(before))
     }
     fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
+        let takes = *self.waiting_notes_take.lock().unwrap();
+        std::thread::sleep(takes);
         let mut waiting = self.waiting_notes.lock().unwrap();
         let mut now = waiting.clone();
         for old in old {
