@@ -13,6 +13,7 @@ mod device_over_mtp;
 mod device_write_back_checks_the_database_path;
 mod device_write_back_deletes_only_inside_the_copy;
 mod device_write_back_skips_firmware_updates;
+mod edit_details_of_two_computers;
 mod fake;
 mod files_book_file_drops_terminal_extensions;
 mod files_thumbnail_body_limit;
