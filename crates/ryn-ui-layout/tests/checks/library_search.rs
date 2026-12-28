@@ -50,6 +50,10 @@ fn down_in_an_empty_search_goes_to_the_books() {
         book.as_ref().is_some_and(|(_, n)| n.contains(", by ")),
         "{book:?}"
     );
+    assert!(
+        vcx.update(|window, _| window.focus_visible()),
+        "the book shows the focus ring"
+    );
 }
 
 fn screen_after_quick_keys(keys: &[&str]) -> (Screen, Option<BookId>) {
