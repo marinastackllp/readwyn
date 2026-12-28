@@ -72,7 +72,7 @@ If several tests are examples of one rule with the same setup, write one test wi
 
 ### The CPU limit of a test
 
-`tools/land` gives each test of the gate 2 s of CPU time, child processes included. `tools/test-cpu` measures a test that is over the limit a second time, because a loaded server also raises the CPU time. If the test is over the limit again, it fails.
+`tools/land` gives each test of the gate 2 s of CPU time, child processes included. A loaded server also raises the CPU time, so `tools/test-cpu` measures a test that is over the limit a second time, with a limit that a high load raises. If the test is over that limit too, it fails.
 
 - Make the test cheaper: a smaller input, a lower level, a cheaper setup, or fewer draws of the window. If its promise needs more time, move it to the daily set under the rule of "The gate or the daily set".
 - `tools/test-cpu.over` names the old tests that have no limit. Remove the line of a test that you made cheaper. Do not add a line.
