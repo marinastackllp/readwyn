@@ -1801,9 +1801,9 @@ impl App {
     }
 
     /// Readwyn: registers the callback that answers a quit that the system asks for: on
-    /// macOS, Quit of the Dock menu, a logout, a restart, and the quit of another app. If the
-    /// callback gives false, the app keeps running. [`App::quit`] does not ask it. The other
-    /// platforms do not call it. A second callback replaces the first.
+    /// macOS, Quit of the Dock menu, a logout, a restart, and the quit of another app; on Linux,
+    /// SIGTERM and SIGHUP. If the callback gives false, the app keeps running. [`App::quit`] does
+    /// not ask it. Windows does not call it. A second callback replaces the first.
     pub fn on_should_quit(&self, mut callback: impl FnMut(&mut App) -> bool + 'static) {
         let app = self.to_async();
         self.platform.on_should_quit(Box::new(move || {

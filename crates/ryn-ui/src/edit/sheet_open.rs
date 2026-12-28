@@ -44,7 +44,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         match self.state.edit_target() {
-            Some(EditTarget::Many) => self.open_edit_many(cx),
+            Some(EditTarget::Many) => self.open_edit_many(window, cx),
             Some(EditTarget::One(detail)) => self.open_edit_of_page(&detail, start, window, cx),
             None => {
                 let detail = self
@@ -70,9 +70,10 @@ impl LibraryWindow {
         }
         let asked = self.state.book.detail_writes.ask();
         if self.state.shows_old_details(book, asked) {
-            self.book.edit_waiting = Some(EditWait {
+            let at = self.asked_at(window, cx);
+            self.wait_for_edit(EditWait {
                 book,
-                at: self.asked_at(window, cx),
+                at,
                 start,
                 with_page: false,
                 asked,

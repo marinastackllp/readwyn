@@ -60,6 +60,50 @@ fn the_edit_of_many_books_needs_two_selected_books_on_the_library_screen() {
 }
 
 #[test]
+fn the_sheet_of_many_books_opens_only_while_the_user_still_selects_them() {
+    type Step = fn(&mut ViewState);
+    let steps: [(&str, Step, bool); 6] = [
+        ("nothing", |_| {}, true),
+        (
+            "a refresh without a book",
+            |s| {
+                let mut rows = s.library.rows.clone();
+                rows.retain(|row| row.id != BookId(1));
+                s.set_rows(rows, Default::default());
+            },
+            true,
+        ),
+        (
+            "a book out of the selection",
+            |s| s.selection.toggle(BookId(1)),
+            false,
+        ),
+        (
+            "one more book in the selection",
+            |s| s.selection.toggle(BookId(3)),
+            false,
+        ),
+        ("a cleared selection", |s| s.selection.clear(), false),
+        (
+            "a removal",
+            |s| {
+                s.pend_removal(LibraryId("home".into()), vec![BookId(1), BookId(2)]);
+            },
+            false,
+        ),
+    ];
+    for (what, step, opens) in steps {
+        let mut state = state_with_books();
+        state.selection.toggle(BookId(1));
+        state.selection.toggle(BookId(2));
+        let (_, draft) = state.open_edit_many_request().unwrap();
+        step(&mut state);
+        let form = state.apply_open_edit_many(draft, shared());
+        assert_eq!(form.is_some(), opens, "{what}");
+    }
+}
+
+#[test]
 fn a_plain_click_ends_the_selection_and_opens_only_a_book_that_is_here() {
     let mut state = state_with_books();
     state.selection.toggle(BookId(1));

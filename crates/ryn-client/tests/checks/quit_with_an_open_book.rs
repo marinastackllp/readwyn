@@ -44,7 +44,7 @@ fn serve(core: &Arc<Core>, paths: &Paths, port: u16) -> Arc<Server> {
 }
 
 impl Computer {
-    fn new() -> Computer {
+    pub fn new() -> Computer {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::for_home(&dir.path().join("home"));
         std::fs::create_dir_all(&paths.app_support).unwrap();
@@ -78,7 +78,7 @@ impl Computer {
         }
     }
 
-    fn add(&self, kind: Kind) -> (LibraryId, BookId) {
+    pub fn add(&self, kind: Kind) -> (LibraryId, BookId) {
         let library = self.client.create_library("Here").unwrap().id;
         let (name, bytes) = match kind {
             Kind::Book => {
@@ -97,8 +97,8 @@ impl Computer {
         (library, book)
     }
 
-    fn pair_with(&self, other: &Computer) {
-        let code = other.client.new_pairing_code(Level::Reading).unwrap();
+    pub fn pair_with(&self, other: &Computer, level: Level) {
+        let code = other.client.new_pairing_code(level).unwrap();
         let address = other.server.tcp_address().unwrap().to_string();
         self.client.connect_to(&address).unwrap();
         let connection = self.client.pair_with_code(&code.code).unwrap();
@@ -218,7 +218,7 @@ impl Reading {
         let other = (of != LibraryOf::This).then(Computer::new);
         let (library, book) = other.as_ref().unwrap_or(&here).add(kind);
         if let Some(other) = &other {
-            here.pair_with(other);
+            here.pair_with(other, Level::Reading);
         }
         let query = BookQuery::default();
         here.client.list_books(&library, &query).unwrap();

@@ -143,6 +143,20 @@ impl From<xim::ClientError> for EventHandlerError {
     }
 }
 
+/// Readwyn: an event that does not parse is only logged. Each other error stays: it is the end of the
+/// connection. GPUI 0.2.2 logged it and polled again without an end, so a sign-out left the app
+/// running without its window.
+fn next_event(xcb_connection: &XCBConnection) -> Result<Option<Event>, ConnectionError> {
+    match xcb_connection.poll_for_event() {
+        Err(err @ ConnectionError::ParseError(_)) => {
+            let err = handle_connection_error(err);
+            log::warn!("error while polling for X11 events: {err:?}");
+            Ok(None)
+        }
+        polled => polled,
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Xdnd {
     other_window: xproto::Window,
@@ -577,8 +591,8 @@ impl X11Client {
             let mut last_keymap_change_event: Option<Event> = None;
 
             loop {
-                match xcb_connection.poll_for_event() {
-                    Ok(Some(event)) => {
+                match next_event(xcb_connection)? {
+                    Some(event) => {
                         match event {
                             Event::Expose(expose_event) => {
                                 windows_to_refresh.insert(expose_event.window);
@@ -632,12 +646,7 @@ impl X11Client {
                             }
                         }
                     }
-                    Ok(None) => {
-                        break;
-                    }
-                    Err(err) => {
-                        let err = handle_connection_error(err);
-                        log::warn!("error while polling for X11 events: {err:?}");
+                    None => {
                         break;
                     }
                 }
@@ -1940,10 +1949,18 @@ impl LinuxClient for X11Client {
         // X event: the FocusIn of the first window, read during a frame at the start, waited
         // for the first key, and Orca said nothing until then (READWYN.md, "A tree for
         // screen readers"). After each dispatch, the client handles the events of the queue.
+        // An error is the end of the connection, and the app quits (READWYN.md, "a quit by the
+        // system asks the app").
         event_loop
             .run(None, &mut self.clone(), |client| {
                 let xcb_connection = client.0.borrow().xcb_connection.clone();
-                client.process_x11_events(&xcb_connection).log_err();
+                if client
+                    .process_x11_events(&xcb_connection)
+                    .log_err()
+                    .is_none()
+                {
+                    client.0.borrow().common.signal.stop();
+                }
             })
             .log_err();
     }
@@ -2869,6 +2886,66 @@ fn get_dpi_factor((width_px, height_px): (u32, u32), (width_mm, height_mm): (u64
 #[inline]
 fn valid_scale_factor(scale_factor: f32) -> bool {
     scale_factor.is_sign_positive() && scale_factor.is_normal()
+}
+
+#[cfg(test)]
+mod readwyn_end_of_the_connection_tests {
+    use super::*;
+    use std::io::{Read as _, Write as _};
+    use x11rb::x11_utils::Serialize as _;
+
+    /// An X server that takes one client and then only holds its connection.
+    fn connect() -> (XCBConnection, std::net::TcpStream) {
+        // The display N is the port 6000 + N.
+        let (listener, display) = (100..1000)
+            .find_map(|n| {
+                Some((
+                    std::net::TcpListener::bind(("127.0.0.1", 6000 + n)).ok()?,
+                    n,
+                ))
+            })
+            .unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut client, _) = listener.accept().unwrap();
+            let mut request = [0; 12];
+            client.read_exact(&mut request).unwrap();
+            let length = |at| usize::from(u16::from_ne_bytes([request[at], request[at + 1]]));
+            let auth = length(6).next_multiple_of(4) + length(8).next_multiple_of(4);
+            client.read_exact(&mut vec![0; auth]).unwrap();
+            let mut setup = xproto::Setup {
+                status: 1,
+                protocol_major_version: 11,
+                maximum_request_length: u16::MAX,
+                resource_id_mask: 0x001f_ffff,
+                bitmap_format_scanline_unit: 32,
+                bitmap_format_scanline_pad: 32,
+                min_keycode: 8,
+                max_keycode: 255,
+                roots: vec![xproto::Screen::default()],
+                ..Default::default()
+            };
+            setup.length = ((setup.serialize().len() - 8) / 4) as u16;
+            client.write_all(&setup.serialize()).unwrap();
+            client
+        });
+        let name = std::ffi::CString::new(format!("127.0.0.1:{display}")).unwrap();
+        let (connection, _) = XCBConnection::connect(Some(&name)).unwrap();
+        (connection, server.join().unwrap())
+    }
+
+    #[test]
+    fn the_end_of_the_connection_is_an_error_and_not_an_empty_queue() {
+        let (connection, server) = connect();
+        assert!(matches!(next_event(&connection), Ok(None)));
+        drop(server);
+        // The end of the socket can come a moment later.
+        let start = Instant::now();
+        while let Ok(None) = next_event(&connection) {
+            assert!(start.elapsed() < Duration::from_secs(10), "no error");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(next_event(&connection).is_err(), "the error went away");
+    }
 }
 
 #[cfg(test)]

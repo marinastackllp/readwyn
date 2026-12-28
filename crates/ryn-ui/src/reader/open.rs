@@ -45,7 +45,7 @@ impl LibraryWindow {
             OpenReaderStart::Open { target, private } => (target, private),
         };
         self.stop_word_speech(cx);
-        self.book.edit_waiting = None;
+        self.drop_late_edits();
         let asked = target.clone();
         let seq = self.state.book.opens.ask(target.clone());
         self.call(

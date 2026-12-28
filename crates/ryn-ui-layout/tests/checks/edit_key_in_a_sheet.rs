@@ -69,8 +69,8 @@ fn a_late_answer_for_many_books_keeps_the_changes_of_the_open_sheet() {
     changed.set_text(ManyText::Publisher, "Blackwood".into());
     press(vcx, "escape");
     assert!(view.read_with(vcx, |v, _| v.many_form().is_none()));
-    update(&view, vcx, |v, _, cx| {
-        v.open_edit_many(cx);
+    update(&view, vcx, |v, window, cx| {
+        v.open_edit_many(window, cx);
         v.open_many_with(changed, cx);
     });
     settle(vcx);
