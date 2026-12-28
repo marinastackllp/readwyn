@@ -20,8 +20,7 @@ fn reading_a_file(view: ReadingView) -> ReaderModel {
     };
     let file = OutsideFile::new(FileId(3), PathBuf::from("/c/book.epub"), Vec::new());
     let mut model = ReaderModel::for_file(file, model(settings, 300.0).doc.book, settings);
-    model.pages.layouts.insert(0, layout(100, 300.0));
-    model.pages.layouts.insert(1, layout(40, 300.0));
+    model = with_layouts(model);
     model.go_to(0, 20);
     assert_eq!(frame(&mut model, geometry_of(view)), None);
     model
@@ -30,6 +29,7 @@ fn reading_a_file(view: ReadingView) -> ReaderModel {
 fn add(model: &mut ReaderModel, private: bool) {
     let book = ReaderBook {
         book: BookId(44),
+        position: None,
         ..model.doc.book.clone()
     };
     assert!(model.attach(home(), book, private));
@@ -179,5 +179,124 @@ fn a_reader_that_ends_during_an_add_for_private_reading_gives_no_place() {
         model.go_to(0, 60);
         assert_eq!(end(&mut model), None);
         assert_eq!(add.added(added_book(), true), None);
+    }
+}
+
+const END: (&str, u32) = ("c1.xhtml", 40);
+
+fn with_layouts(mut model: ReaderModel) -> ReaderModel {
+    model.pages.layouts.insert(0, layout(100, 300.0));
+    model.pages.layouts.insert(1, layout(40, 300.0));
+    model
+}
+
+fn read_on(model: &mut ReaderModel, view: ReadingView, direction: Direction) {
+    match (view, direction) {
+        (ReadingView::Scroll, Direction::Forward) => assert!(model.scroll_by(400.0)),
+        (ReadingView::Scroll, Direction::Backward) => assert!(model.scroll_by(-400.0)),
+        _ => turn(model, direction),
+    }
+    frame(model, geometry_of(view));
+}
+
+/// The user leaves the file at `from` during its add and opens it again. `frames`: the user acts
+/// before or after the first frame.
+fn opened_again(view: ReadingView, from: (&str, u32), frames: usize) -> (ReaderModel, PlaceOfAdd) {
+    let (mut model, add) = adding(view, true);
+    if from == END {
+        model.go_to(1, 0);
+        frame(&mut model, geometry_of(view));
+        while model.percent() < 100 {
+            read_on(&mut model, view, Direction::Forward);
+        }
+        assert_eq!(at_quit(&mut model), None, "no library has the file");
+    } else {
+        // A smaller window left it: its page starts inside a spread of this window.
+        let mut book = model.doc.book.clone();
+        book.position = Some(ReadingPosition {
+            chapter: from.0.into(),
+            offset: from.1,
+        });
+        assert_eq!(add.leave(FileContent::Book(book)), None);
+    }
+    let running = model.doc.running_add().expect("the add runs");
+    let Some(FileContent::Book(book)) = add.left() else {
+        panic!("the reader left a book");
+    };
+    assert_eq!(place(book.position.clone()), at(from.0, from.1), "{view:?}");
+    let file = OutsideFile::new(FileId(3), PathBuf::from("/c/book.epub"), Vec::new());
+    let mut again = with_layouts(ReaderModel::for_file(
+        file.during(&running),
+        book,
+        model.doc.settings,
+    ));
+    for _ in 0..frames {
+        assert_eq!(frame(&mut again, geometry_of(view)), None);
+    }
+    (again, add)
+}
+
+#[test]
+fn a_file_that_opens_again_keeps_its_place_until_the_user_moves() {
+    for view in VIEWS {
+        for from in [END, ("c0.xhtml", 35)] {
+            for frames in [0, 1, 2] {
+                let what = format!("{view:?}, {from:?}, {frames} frames");
+                let (mut model, _) = opened_again(view, from, frames);
+                self::add(&mut model, false);
+                let save = model.save_position_request().expect("the first store");
+                model.position_stored(&save.position);
+                assert_eq!(place(Some(save.position)), at(from.0, from.1), "{what}");
+                assert_eq!(frame(&mut model, geometry_of(view)), None, "{what}: stays");
+                assert_eq!(at_quit(&mut model), None, "{what}: stays");
+
+                for end in ENDS {
+                    let (mut model, add) = opened_again(view, from, frames);
+                    assert_eq!(end(&mut model), None, "{what}: no library has the file");
+                    let stored = add.added(added_book(), true).expect("the place").place;
+                    assert_eq!(place(Some(stored.position)), at(from.0, from.1), "{what}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_look_after_a_file_opened_again_at_its_end_keeps_the_end() {
+    for view in VIEWS {
+        for frames in [0, 1] {
+            let (mut model, _) = opened_again(view, END, frames);
+            look(&mut model, 0, 5);
+            frame(&mut model, geometry_of(view));
+            self::add(&mut model, false);
+            assert_eq!(at_quit(&mut model), at(END.0, END.1), "{view:?}");
+        }
+    }
+}
+
+#[test]
+fn a_move_after_a_file_opened_again_at_its_end_stores_the_lower_place() {
+    let moves: [fn(&mut ReaderModel, ReadingView); 2] = [
+        |model, view| read_on(model, view, Direction::Backward),
+        |model, view| {
+            model.go_to(0, 20);
+            frame(model, geometry_of(view));
+        },
+    ];
+    for view in VIEWS {
+        for back in moves {
+            let (mut model, _) = opened_again(view, END, 1);
+            back(&mut model, view);
+            let shown = place(model.spread_position());
+            assert!(shown.is_some() && shown != at(END.0, END.1), "{shown:?}");
+            self::add(&mut model, false);
+            assert_eq!(at_quit(&mut model), shown, "{view:?}: stays open");
+
+            let (mut model, add) = opened_again(view, END, 1);
+            back(&mut model, view);
+            assert_eq!(at_quit(&mut model), None, "no library has the file");
+            let stored = add.added(added_book(), true).expect("the place").place;
+            assert_eq!(place(Some(stored.position)), shown, "{view:?}: closes");
+        }
     }
 }

@@ -36,7 +36,6 @@ struct Add {
 #[derive(Debug, Clone)]
 struct AddedBook {
     target: BookTarget,
-    /// The library did not have the book before the add.
     is_new: bool,
 }
 
@@ -108,12 +107,12 @@ impl PlaceOfAdd {
                 else {
                     return Ok(());
                 };
-                (book.clone(), left.clone(), add.stored.last().cloned())
+                (book.clone(), left.clone(), add.stored.clone())
             };
-            if stored.as_ref().and_then(position_in) == position_in(&left) {
+            if stored.last().and_then(position_in) == position_in(&left) {
                 return Ok(());
             }
-            let result = store_place(backend, &book, &left, stored.as_ref());
+            let result = store_place(backend, &book, &left, &stored);
             let mut add = self.0.add.lock();
             match result {
                 Ok(true) => add.stored.push(left),
@@ -128,9 +127,10 @@ impl PlaceOfAdd {
     pub(super) fn has_stored(&self, position: Option<&ReadingPosition>) -> bool {
         self.0.order.hold(|| {
             let add = self.0.add.lock();
-            add.stored
-                .iter()
-                .any(|stored| is_place_of(stored, position))
+            match position {
+                Some(_) => add.stored.iter().any(|one| position_in(one) == position),
+                None => gives_no_place(&add.stored),
+            }
         })
     }
 }
@@ -140,7 +140,7 @@ fn store_place(
     backend: &dyn Backend,
     book: &AddedBook,
     left: &FileContent,
-    stored: Option<&FileContent>,
+    stored: &[FileContent],
 ) -> ApiResult<bool> {
     let Some(position) = position_in(left) else {
         return Ok(false);
@@ -168,12 +168,13 @@ fn takes_place(
     backend: &dyn Backend,
     target: &BookTarget,
     left: &FileContent,
-    stored: Option<&FileContent>,
+    stored: &[FileContent],
 ) -> ApiResult<bool> {
     let BookTarget { library, book } = target;
     let detail = backend.book(library, *book)?;
-    let is_own = |position: Option<&ReadingPosition>| {
-        stored.is_some_and(|stored| is_place_of(stored, position))
+    let is_own = |position: Option<&ReadingPosition>| match position {
+        Some(_) => stored.last().and_then(position_in) == position,
+        None => gives_no_place(stored),
     };
     Ok(match left {
         FileContent::Comic(file) if detail.is_comic() => {
@@ -190,12 +191,10 @@ fn takes_place(
     })
 }
 
-/// A book that is read to its end opens without a place.
-fn is_place_of(stored: &FileContent, position: Option<&ReadingPosition>) -> bool {
-    match position {
-        Some(position) => position_in(stored) == Some(position),
-        None => is_at_end(stored),
-    }
+/// A book that is read to its end opens without a place, also after a store of its first place: a
+/// store of that place gives no percent, and the book stays read.
+fn gives_no_place(stored: &[FileContent]) -> bool {
+    stored.iter().any(is_at_end)
 }
 
 fn is_at_end(file: &FileContent) -> bool {

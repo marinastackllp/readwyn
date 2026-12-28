@@ -324,3 +324,54 @@ fn a_place_that_the_library_does_not_take_after_the_add_says_so() {
     update(&view, vcx, add_file);
     assert_eq!(message(&view, vcx), "The drive is away.");
 }
+
+#[test]
+fn a_file_at_its_end_that_opens_again_during_its_add_stays_read() {
+    for (view_of, opens, closes) in [
+        (ReadingView::Pages, false, false),
+        (ReadingView::Pages, true, false),
+        (ReadingView::Pages, true, true),
+        (ReadingView::Scroll, true, false),
+        (ReadingView::Scroll, true, true),
+    ] {
+        let mut cx = TestAppContext::single();
+        let mut fake = file_outside(false);
+        fake.reader_settings.view = view_of;
+        fake.keeps_places = true;
+        let (adds, positions) = (fake.on_add_books.clone(), fake.positions.clone());
+        let (view, vcx) = read_on(&mut cx, fake);
+        let percent = |vcx: &mut VisualTestContext| {
+            view.read_with(vcx, |v, cx| {
+                let reader = v.reader.as_ref().expect("the reader is open");
+                reader.read(cx).model.percent()
+            })
+        };
+        for _ in 0..400 {
+            if percent(vcx) == 100 {
+                break;
+            }
+            update(&view, vcx, |v, _, cx| turn_page(v, cx));
+        }
+        assert_eq!(percent(vcx), 100, "the user read the file to its end");
+        let mut steps: Vec<Act> = vec![Box::new(back)];
+        if opens {
+            steps.push(Box::new(|v, cx| open_path(v, FRANKENSTEIN, cx)));
+            steps.push(Box::new(|_, cx| cx.notify()));
+        }
+        if closes {
+            steps.push(Box::new(back));
+        }
+        act_in_steps_during(&adds, &view, vcx, steps);
+        update(&view, vcx, add_file);
+        update(&view, vcx, |_, _, cx| cx.notify());
+        let is_open = view.read_with(vcx, |v, _| v.reader.is_some());
+        assert_eq!(is_open, opens && !closes);
+        if is_open {
+            update(&view, vcx, |v, _, cx| back(v, cx));
+        }
+        let stored = positions.lock().unwrap();
+        let what = format!("{view_of:?}, opens: {opens}, closes: {closes}: {stored:?}");
+        assert!(!stored.is_empty(), "{what}");
+        assert!(stored.iter().all(|place| place.offset == 12799), "{what}");
+    }
+}

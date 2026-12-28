@@ -741,7 +741,14 @@ impl ReaderModel {
         })
     }
 
+    fn has_moved(&self) -> bool {
+        self.place.opening.is_none() || self.place.moved_in.is_some()
+    }
+
     pub(crate) fn spread_position(&self) -> Option<ReadingPosition> {
+        if self.place.left.is_some() && !self.has_moved() {
+            return self.place.left.clone();
+        }
         let end = self.place.end.or_else(|| {
             let (_, _, end) = self.book_end().filter(|_| self.at_end_of_book())?;
             Some(end)

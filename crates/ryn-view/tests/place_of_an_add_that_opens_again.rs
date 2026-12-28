@@ -153,6 +153,7 @@ struct Library {
     is_duplicate: bool,
     is_away: bool,
     place: Mutex<Option<ReadingPosition>>,
+    percent: Mutex<Option<f32>>,
     paused: Mutex<Option<Paused>>,
 }
 
@@ -163,6 +164,7 @@ impl Library {
             is_duplicate: false,
             is_away: false,
             place: Mutex::default(),
+            percent: Mutex::default(),
             paused: Mutex::default(),
         }
     }
@@ -191,14 +193,26 @@ impl Library {
         place.as_ref().map(|place| place.offset)
     }
 
+    fn write(&self, position: &ReadingPosition) {
+        // The start of a book gives no percent: the library keeps the percent before it.
+        if self.is_comic || position.offset > 0 {
+            let percent = position.offset as f32 * 100. / LAST as f32;
+            *self.percent.lock().unwrap() = Some(percent);
+        }
+        *self.place.lock().unwrap() = Some(position.clone());
+    }
+
     fn percent(&self) -> Option<f32> {
-        self.place().map(|page| page as f32 * 100. / LAST as f32)
+        *self.percent.lock().unwrap()
     }
 
     fn read(&self) -> FileContent {
         self.reach(Step::ReadPlace);
         let position = self.place.lock().unwrap().clone();
-        content(self.is_comic, position.filter(|place| place.offset < LAST))
+        content(
+            self.is_comic,
+            position.filter(|_| self.percent() < Some(100.)),
+        )
     }
 }
 
@@ -251,7 +265,7 @@ impl PartialBackend for Library {
         position: &ReadingPosition,
     ) -> ApiResult<()> {
         self.reach(Step::BeginWrite);
-        *self.place.lock().unwrap() = Some(position.clone());
+        self.write(position);
         self.reach(Step::EndWrite);
         Ok(())
     }
@@ -419,7 +433,7 @@ fn a_place_that_another_reader_stored_after_the_first_close_stays() {
         let add = started();
         run_add(library, &OpenStores::default(), &add);
         close_at(library, &add, first);
-        *library.place.lock().unwrap() = Some(at(6));
+        library.write(&at(6));
         assert!(!is_in_place(&attach(library, &add)), "{what}");
         close_at(library, &add, last);
         assert_eq!(library.place(), Some(6), "{what}");
@@ -479,6 +493,19 @@ fn a_lost_connection_after_the_add_blocks_only_the_place_of_a_book_that_can_have
                 let again = add.leave(file_at(&library, 4));
                 assert!(again.is_some(), "a place that failed goes again");
             }
+        }
+    }
+}
+
+#[test]
+fn a_place_after_the_end_and_the_start_of_the_file_is_the_last_place() {
+    for is_comic in [false, true] {
+        let (add, library) = (started(), Library::new(is_comic));
+        run_add(&library, &OpenStores::default(), &add);
+        for page in [LAST, 0, 4, LAST, 0] {
+            close_at(&library, &add, page);
+            assert_eq!(library.place(), Some(page), "comic: {is_comic}");
+            assert!(is_in_place(&attach(&library, &add)), "comic: {is_comic}");
         }
     }
 }

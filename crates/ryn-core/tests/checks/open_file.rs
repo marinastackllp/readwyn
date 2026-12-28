@@ -665,12 +665,12 @@ fn the_last_place_of_a_file_that_opens_again_after_its_add_replaces_only_its_own
         let env = Env::new();
         let home = env.core.create_library("Home").unwrap().id;
         let file = outside(env.core.open_file(&env.file(name, &bytes), None).unwrap());
-        // The places from the first to the last one. A book at its last place is read.
+        // A book at its last place is read.
         let places: Vec<ReadingPosition> = match &file.content {
-            FileContent::Book(book) => (0..=4)
+            FileContent::Book(book) => (1..=5)
                 .map(|part| ReadingPosition {
                     chapter: book.chapters.last().unwrap().clone(),
-                    offset: book.chapter_lengths.last().unwrap() * part / 4,
+                    offset: book.chapter_lengths.last().unwrap() * part / 5,
                 })
                 .collect(),
             FileContent::Comic(comic) => [1, 2, 3, 4, 5].map(|at| comic.position_of(at)).into(),
@@ -708,6 +708,21 @@ fn the_last_place_of_a_file_that_opens_again_after_its_add_replaces_only_its_own
             assert_eq!(stored_place(&env, &home, book), place, "{name}, {at}");
             assert!(is_in_place(), "{name}, {at}");
         }
+
+        let start = match &file.content {
+            FileContent::Book(book) => ReadingPosition {
+                chapter: book.chapters[0].clone(),
+                offset: 0,
+            },
+            FileContent::Comic(comic) => comic.position_of(0),
+        };
+        for place in [&places[4], &start, &places[2]] {
+            let left = of_add.leave(left_at(file.content.clone(), place));
+            assert_eq!(left.expect("a place").store(&env.core), Ok(()));
+            assert!(is_in_place(), "{name}, {place:?}");
+        }
+        let place = stored_place(&env, &home, book);
+        assert_eq!(place.as_ref(), Some(&places[2]), "{name}: after the start");
 
         env.core
             .set_reading_position(&home, book, &places[0])

@@ -322,6 +322,23 @@ fn the_first_page_replaces_the_place_where_an_earlier_reader_left_the_file() {
 }
 
 #[test]
+fn a_comic_that_the_user_only_opened_gives_no_place() {
+    let target = crate::book::BookTarget {
+        library: library(),
+        book: BookId(7),
+    };
+    for closes_first in [true, false] {
+        let state = adding_at(0);
+        let add = state.file.as_ref().expect("the file").place.clone();
+        if closes_first {
+            assert_eq!(state.close_request().added, None);
+        }
+        assert_eq!(add.added(target.clone(), true), None);
+        assert_eq!(state.close_request().added, None);
+    }
+}
+
+#[test]
 fn a_page_that_the_user_turns_back_to_during_the_add_is_the_last_place() {
     let target = crate::book::BookTarget {
         library: library(),
