@@ -92,12 +92,28 @@ impl ReaderView {
 
     pub(super) fn update_layouts(&mut self, window: &Window, geometry: Geometry) {
         let measure = self.use_layout_key(window, geometry);
+        self.lay_out_shown(geometry, measure.as_ref());
+    }
+
+    pub(super) fn load_shown_chapters(&mut self, geometry: Geometry, cx: &mut Context<Self>) {
+        self.load_chapter(self.model.place.spread.chapter, cx);
+        if let Some(turn) = self.model.place.turn {
+            self.load_chapter(turn.to.chapter, cx);
+        }
+        if geometry.scroll {
+            for chapter in self.model.column_loads() {
+                self.load_chapter(chapter, cx);
+            }
+        }
+    }
+
+    pub(super) fn lay_out_shown(&mut self, geometry: Geometry, measure: &dyn Measure) {
         if geometry.scroll {
             self.model.pages.spread_pages = None;
-            self.model.update_column(geometry, measure.as_ref());
+            self.model.update_column(geometry, measure);
             return;
         }
-        self.model.update_spread_layouts(geometry, measure.as_ref());
+        self.model.update_spread_layouts(geometry, measure);
     }
 
     pub(super) fn lay_out(&mut self, chapter: u32, need: Need, deadline: Option<Instant>) {
