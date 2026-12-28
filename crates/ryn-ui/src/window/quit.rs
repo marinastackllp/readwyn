@@ -1,8 +1,9 @@
 use ryn_api::WaitingNote;
 use ryn_text::text;
 use ryn_view::import::{QuitStep, quit};
+use ryn_view::open_stores::{OpenStores, Touched};
 use ryn_view::reader::place::LastPlace;
-use ryn_view::reader::unsaved::{Checked, TypedTexts, store_reviews};
+use ryn_view::reader::unsaved::{Checked, TypedTexts, UnsavedNotes, store_reviews};
 
 use crate::window::prelude::*;
 
@@ -32,6 +33,7 @@ pub(crate) struct QuitCheck {
     /// The writes of typed texts that did not end. The disk can get a text that the user cancels
     /// meanwhile.
     writes: usize,
+    clears_disk: bool,
 }
 
 impl LibraryWindow {
@@ -57,18 +59,27 @@ impl LibraryWindow {
         store_reviews(self.backend.as_ref(), reviews);
         unsaved.store_at_end(self.backend.as_ref(), &waiting);
         let stores = crate::shared::open_stores(cx);
+        // Else the texts on the disk belong to the next start.
+        if waiting.is_empty() {
+            self.clear_disk_at_end(unsaved, &stores);
+        }
         if let Some(place) = self.place_at_end(cx) {
             place.begin(&stores);
         }
         self.begin_held_at_end(&stores);
         background::end_stores(&stores, &self.backend);
-        // Else the texts on the disk belong to the next start.
-        if waiting.is_empty() && unsaved.disk_can_have_old_texts() {
-            let clear = move |backend: &dyn Backend| unsaved.keep_typed_on_disk(backend);
-            if !background::end_within(&self.backend, quit::TEXTS_WAIT, clear) {
-                log::warn!("the app ends before the old notes left the disk");
-            }
+    }
+
+    /// A cancelled text that stays on the disk replaces the stored note at the next start.
+    fn clear_disk_at_end(&mut self, unsaved: UnsavedNotes, stores: &OpenStores) {
+        // A quit ends the window two times, and the store of the first end can still run.
+        if self.quit_check.clears_disk || !unsaved.disk_can_have_old_texts() {
+            return;
         }
+        self.quit_check.clears_disk = true;
+        stores.begin_change(Touched::default(), move |backend| {
+            unsaved.keep_typed_on_disk(backend)
+        });
     }
 
     fn place_at_end(&self, cx: &mut App) -> Option<LastPlace> {

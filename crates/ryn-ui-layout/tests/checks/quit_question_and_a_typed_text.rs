@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::common;
 
@@ -12,6 +12,7 @@ use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
 use ryn_api::{ApiResult, BookId, BooksDetails, Job, JobState, PartialBackend, WaitingNote};
 use ryn_ui::LibraryWindow;
 use ryn_view::many::ManyForm;
+use ryn_view::open_stores::OpenStores;
 
 use crate::book_page_end_of_app::{
     Computer, TYPED, end, show_highlights_tab, show_notebook, type_note, type_review,
@@ -301,6 +302,39 @@ fn a_note_that_the_user_types_after_a_cancelled_quit_goes_to_no_disk() {
     assert_eq!(computer.waiting(), []);
 }
 
+/// The process ends after the last end of the window: the next start finds the file as it is then.
+#[test]
+fn a_note_that_the_user_cancels_just_before_the_end_does_not_replace_the_stored_note() {
+    for takes in [Duration::ZERO, Duration::from_millis(1500)] {
+        for quit in [true, false] {
+            let way = format!("a write takes {takes:?}, quit: {quit}");
+            let computer = Computer::new();
+            computer.set_note("Old. ");
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = computer.start(&mut cx);
+            show_highlights_tab(&view, vcx);
+            type_note(&view, vcx, TYPED);
+            ask_about_the_import_and_stay(&computer, &view, vcx);
+            let edited = Some(format!("Old. {TYPED}"));
+            assert_eq!(computer.waiting(), [edited], "{way}");
+            *computer.disk_takes.lock().unwrap() = takes;
+            // Not `cancel_note`: it lets the disk follow before the end.
+            view.update_in(vcx, |v, w, cx| v.cancel_annotation_edit(0, w, cx));
+            drop(view);
+            if quit {
+                let app = vcx.cx.clone();
+                app.quit();
+            } else {
+                vcx.update(|window, _| window.remove_window());
+            }
+            assert_eq!(computer.waiting(), [], "{way}");
+            *computer.disk_takes.lock().unwrap() = Duration::ZERO;
+            computer.start_again();
+            assert_eq!(computer.note().as_deref(), Some("Old. "), "{way}");
+        }
+    }
+}
+
 struct HangingDisk {
     writes: Sender<()>,
     go: Mutex<Receiver<()>>,
@@ -324,11 +358,19 @@ fn a_write_that_hangs_does_not_hold_the_end_of_the_app() {
     };
     let mut cx = TestAppContext::single();
     let (view, vcx) = Computer::new().start(&mut cx);
-    let unsaved = vcx.update(|_, cx| ryn_ui::shared::unsaved_notes(cx));
+    let limit = Duration::from_secs(2);
+    let unsaved = vcx.update(|_, cx| {
+        ryn_ui::shared::set_open_stores(OpenStores::with_limit(limit), cx);
+        ryn_ui::shared::unsaved_notes(cx)
+    });
     let write = std::thread::spawn(move || drop(unsaved.keep_typed_on_disk(&disk)));
     writing.recv().unwrap();
+    let began = Instant::now();
     end(true, view, vcx);
     assert!(!write.is_finished(), "the end waited for the write");
+    let took = began.elapsed();
+    assert!(took >= limit, "the end did not wait: {took:?}");
+    assert!(took < limit * 2, "a quit has one limit: {took:?}");
     go.send(()).unwrap();
     write.join().unwrap();
 }

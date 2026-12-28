@@ -2,7 +2,6 @@
 //! the main thread.
 
 use std::sync::Arc;
-use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use gpui::{App, Context, Task, Window};
@@ -113,24 +112,6 @@ pub fn end_stores(stores: &OpenStores, backend: &Arc<dyn Backend>) {
     if !stores.wait_until_each_ended() {
         log::warn!("the app ends before each store of the user ended");
     }
-}
-
-/// For the end of the app: `false` after the limit, and the work goes on. It has a thread of its own,
-/// because calls that wait can hold each thread of the executor.
-pub fn end_within<T>(
-    backend: &Arc<dyn Backend>,
-    limit: Duration,
-    work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
-) -> bool {
-    let backend = backend.clone();
-    let (ends, end) = channel();
-    let started = std::thread::Builder::new()
-        .name("work-at-end".into())
-        .spawn(move || {
-            work(backend.as_ref());
-            let _ = ends.send(());
-        });
-    started.is_ok() && end.recv_timeout(limit).is_ok()
 }
 
 pub fn run_app<T: Send + 'static>(
