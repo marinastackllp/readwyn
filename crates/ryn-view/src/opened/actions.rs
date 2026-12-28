@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use ryn_api::{AddReport, ApiError, ApiResult, Backend, FileId, FileOpening, LibraryId};
 
-use super::place::{PlaceOfAdd, has_progress};
+use super::place::PlaceOfAdd;
 use super::{
     AttachAnswer, AttachRequest, Attached, FileAdded, OpenFileAnswer, OpenFileRequest, file_added,
 };
@@ -107,9 +107,6 @@ pub fn attach_reader(
     backend: &dyn Backend,
     request: &AttachRequest,
 ) -> ApiResult<Result<AttachAnswer, String>> {
-    // An unknown progress counts as progress: the page of the file must not replace it.
-    let detail = backend.book(&request.library, request.book);
-    let has_progress = detail.map_or(true, |detail| has_progress(&detail));
     let opened = if request.comic {
         let comic = backend.open_comic(&request.library, request.book);
         comic.map(Attached::Comic)
@@ -118,14 +115,19 @@ pub fn attach_reader(
         book.map(Attached::Book)
     };
     let answer = opened.map(|mut opened| {
-        let position = opened.position_mut();
-        let is_own = request.place.has_stored(position.as_ref());
-        if is_own {
-            *position = None;
+        let target = BookTarget {
+            library: request.library.clone(),
+            book: request.book,
+        };
+        // An unknown progress counts as progress: the page of the file must not replace it.
+        let wins = request.place.wins_in(backend, &target, &opened.content());
+        let has_progress = !wins.unwrap_or(false);
+        if !has_progress {
+            *opened.position_mut() = None;
         }
         AttachAnswer {
             opened,
-            has_progress: has_progress && !is_own,
+            has_progress,
         }
     });
     Ok(answer.map_err(|e| e.message))

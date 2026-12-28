@@ -197,6 +197,13 @@ pub enum Attached {
 }
 
 impl Attached {
+    fn content(&self) -> FileContent {
+        match self {
+            Attached::Book(book) => FileContent::Book(book.clone()),
+            Attached::Comic(comic) => FileContent::Comic(comic.clone()),
+        }
+    }
+
     fn position_mut(&mut self) -> &mut Option<ReadingPosition> {
         match self {
             Attached::Book(book) => &mut book.position,

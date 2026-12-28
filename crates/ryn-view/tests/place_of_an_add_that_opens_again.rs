@@ -509,3 +509,75 @@ fn a_place_after_the_end_and_the_start_of_the_file_is_the_last_place() {
         }
     }
 }
+
+/// Orders of places that the add stored. The library answers the same for a book after its end and
+/// its start as after a finish by another reader, so no order ends in that way.
+const STORED: [&[u32]; 7] = [
+    &[LAST, 4],
+    &[LAST, 0, 4],
+    &[4, LAST, 2],
+    &[4],
+    &[4, 0],
+    &[LAST, 4, 0],
+    &[LAST, 4, LAST, 2],
+];
+
+fn each_finish_of_another_reader(check: impl Fn(&Library, &PlaceOfAdd, &str)) {
+    for is_comic in [false, true] {
+        let comic_only: &[&[u32]] = if is_comic { &[&[LAST, 0]] } else { &[] };
+        for stored in STORED.iter().chain(comic_only) {
+            let (add, library) = (started(), Library::new(is_comic));
+            run_add(&library, &OpenStores::default(), &add);
+            for page in *stored {
+                close_at(&library, &add, *page);
+                assert_eq!(library.place(), Some(*page));
+            }
+            library.write(&at(LAST));
+            check(&library, &add, &format!("comic: {is_comic}, {stored:?}"));
+        }
+    }
+}
+
+#[test]
+fn a_book_that_another_reader_finished_stays_read_after_a_close() {
+    each_finish_of_another_reader(|library, add, what| {
+        close_at(library, add, 3);
+        assert_eq!(library.place(), Some(LAST), "{what}");
+        assert_eq!(library.percent(), Some(100.), "{what}");
+    });
+}
+
+#[test]
+fn a_book_that_another_reader_finished_does_not_take_the_place_of_the_open_file() {
+    each_finish_of_another_reader(|library, add, what| {
+        assert!(!is_in_place(&attach(library, add)), "{what}");
+    });
+}
+
+#[test]
+fn a_change_of_the_library_while_the_book_opens_decides_which_place_wins() {
+    for is_comic in [false, true] {
+        for stored in [&[4][..], &[LAST, 4], &[]] {
+            for (what, stays) in [("another reader", false), ("the add", true)] {
+                let (add, library) = (started(), Library::new(is_comic));
+                run_add(&library, &OpenStores::default(), &add);
+                for page in stored {
+                    close_at(&library, &add, *page);
+                }
+                let what = format!("comic: {is_comic}, {stored:?}, then {what}");
+                act_during(
+                    library.pause_at(Step::ReadPlace),
+                    || assert_eq!(is_in_place(&attach(&library, &add)), stays, "{what}"),
+                    || {
+                        if stays {
+                            close_at(&library, &add, 2);
+                            assert_eq!(library.place(), Some(2), "a close waits for no open");
+                        } else {
+                            library.write(&at(LAST));
+                        }
+                    },
+                );
+            }
+        }
+    }
+}

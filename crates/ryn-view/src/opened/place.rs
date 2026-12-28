@@ -123,14 +123,17 @@ impl PlaceOfAdd {
         })
     }
 
-    /// True for a place that the library gave and that comes from this add: the file can be past it.
-    pub(super) fn has_stored(&self, position: Option<&ReadingPosition>) -> bool {
+    /// The library can change while a reader opens the book, so this reads it again. No store of
+    /// this add runs meanwhile.
+    pub(super) fn wins_in(
+        &self,
+        backend: &dyn Backend,
+        target: &BookTarget,
+        file: &FileContent,
+    ) -> ApiResult<bool> {
         self.0.order.hold(|| {
-            let add = self.0.add.lock();
-            match position {
-                Some(_) => add.stored.iter().any(|one| position_in(one) == position),
-                None => gives_no_place(&add.stored),
-            }
+            let stored = self.0.add.lock().stored.clone();
+            takes_place(backend, target, file, &stored)
         })
     }
 }
@@ -191,10 +194,19 @@ fn takes_place(
     })
 }
 
-/// A book that is read to its end opens without a place, also after a store of its first place: a
-/// store of that place gives no percent, and the book stays read.
+/// A store of the start of a book gives no percent: after its end, the book stays read and opens
+/// without a place. A comic then opens at its first page.
 fn gives_no_place(stored: &[FileContent]) -> bool {
-    stored.iter().any(is_at_end)
+    let last = stored.iter().rev().find(|file| !is_start_of_book(file));
+    last.is_some_and(is_at_end)
+}
+
+fn is_start_of_book(file: &FileContent) -> bool {
+    let FileContent::Book(book) = file else {
+        return false;
+    };
+    let position = book.position.as_ref();
+    position.is_some_and(|at| at.offset == 0 && book.chapters.first() == Some(&at.chapter))
 }
 
 fn is_at_end(file: &FileContent) -> bool {

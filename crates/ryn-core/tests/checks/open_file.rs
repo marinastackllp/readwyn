@@ -734,3 +734,68 @@ fn the_last_place_of_a_file_that_opens_again_after_its_add_replaces_only_its_own
         assert_eq!(place.as_ref(), Some(&places[0]), "{name}");
     }
 }
+
+/// Another reader finishes the book after the add stored the end and then a middle place.
+fn finished_by_another_reader(check: impl Fn(&Env, &AttachRequest, &FileContent)) {
+    for (name, bytes) in [
+        ("frankenstein.epub", epub_bytes("Frankenstein")),
+        ("panels.cbz", books::cbz("Panels", "Ann Author", 6)),
+    ] {
+        let env = Env::new();
+        let home = env.core.create_library("Home").unwrap().id;
+        let file = outside(env.core.open_file(&env.file(name, &bytes), None).unwrap());
+        let (end, middle, last) = match &file.content {
+            FileContent::Book(book) => {
+                let at = |part| ReadingPosition {
+                    chapter: book.chapters.last().unwrap().clone(),
+                    offset: book.chapter_lengths.last().unwrap() * part / 5,
+                };
+                (at(5), at(2), at(4))
+            }
+            FileContent::Comic(comic) => (
+                comic.position_of(5),
+                comic.position_of(2),
+                comic.position_of(4),
+            ),
+        };
+        let place = PlaceOfAdd::default();
+        place.begin(true);
+        let stores = OpenStores::default();
+        let added = add_reader_file(&env.core, &home, file.copy.clone(), &stores, &place);
+        let request = AttachRequest {
+            library: home.clone(),
+            book: added.unwrap().unwrap().report.added[0],
+            comic: matches!(file.content, FileContent::Comic(_)),
+            place,
+        };
+        for at in [&end, &middle] {
+            let left = request.place.leave(left_at(file.content.clone(), at));
+            assert_eq!(left.expect("a place").store(&env.core), Ok(()));
+        }
+        env.core
+            .set_reading_position(&home, request.book, &end)
+            .unwrap();
+        check(&env, &request, &left_at(file.content.clone(), &last));
+        let row = env.core.book(&home, request.book).unwrap().row;
+        assert!(row.read_to_end(), "{name}: {:?} %", row.percent_read);
+    }
+}
+
+#[test]
+fn a_file_that_closes_after_another_reader_finished_its_book_keeps_the_book_read() {
+    finished_by_another_reader(|env, request, last| {
+        let left = request.place.leave(last.clone()).expect("a place");
+        assert_eq!(left.store(&env.core), Ok(()));
+    });
+}
+
+#[test]
+fn a_file_that_shows_after_another_reader_finished_its_book_does_not_stay_at_its_place() {
+    finished_by_another_reader(|env, request, _| {
+        let answer = attach_reader(&env.core, request).unwrap().unwrap();
+        assert!(answer.has_progress, "the book opens anew");
+        env.core
+            .close_reader(&request.library, request.book)
+            .unwrap();
+    });
+}
