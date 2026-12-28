@@ -30,6 +30,7 @@ pub type Shared<T> = Arc<Mutex<Vec<T>>>;
 pub type SlowCall = Arc<Mutex<Option<BackgroundExecutor>>>;
 pub type DuringCall = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 pub type OnCall = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+pub type OnHighlightEdit = Arc<Mutex<Option<Arc<dyn Fn(&str) + Send + Sync>>>>;
 
 fn wait_for_others(call: &SlowCall) {
     let executor = call.lock().unwrap().take();
@@ -218,7 +219,8 @@ pub struct Fake {
     pub on_library_stats: OnCall,
     pub on_add_books: OnCall,
     pub on_open_reader: OnCall,
-    pub on_highlight_edit: OnCall,
+    pub on_highlight_edit: OnHighlightEdit,
+    pub on_rating: OnCall,
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
@@ -420,6 +422,7 @@ impl Fake {
             on_add_books: Arc::default(),
             on_open_reader: Arc::default(),
             on_highlight_edit: Arc::default(),
+            on_rating: Arc::default(),
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
@@ -1197,6 +1200,7 @@ impl ryn_api::PartialBackend for Fake {
         self.saves()
     }
     fn set_rating(&self, _: &LibraryId, _: BookId, _: Option<u8>) -> ApiResult<()> {
+        call_back(&self.on_rating);
         Ok(())
     }
     fn set_books_status(
@@ -1411,14 +1415,14 @@ impl ryn_api::PartialBackend for Fake {
         if self.failing_chapters.contains(&index) || self.chapter_fails_now(index) {
             return Err(ApiError::other("The chapter could not be read."));
         }
-        let (_, chapter) = self
+        let (book, chapter) = self
             .reader
             .as_ref()
             .ok_or_else(|| ApiError::other("no reader book"))?;
         let mut chapter = chapter.clone();
         if self.places_details {
-            chapter.highlights = match index {
-                0 => self.placed_details(),
+            chapter.highlights = match book.chapters.get(index as usize) {
+                Some(path) if *path == chapter.path => self.placed_details(),
                 _ => Vec::new(),
             };
             return Ok(chapter);
@@ -1608,17 +1612,20 @@ impl ryn_api::PartialBackend for Fake {
         if *self.create_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }
-        self.new_highlights.lock().unwrap().push(new.clone());
-        let mut made = self.made_highlights.lock().unwrap();
-        made.retain(|h| h.id != "made");
-        made.push(PlacedHighlight {
-            id: "made".into(),
+        let mut all = self.new_highlights.lock().unwrap();
+        all.push(new.clone());
+        let id = match all.len() {
+            1 => "made".to_owned(),
+            count => format!("made {count}"),
+        };
+        self.made_highlights.lock().unwrap().push(PlacedHighlight {
+            id: id.clone(),
             start: new.start,
             end: new.end,
             color: new.color,
             note: new.note.clone(),
         });
-        let made = anchored("made", new.start, new.end, new.color);
+        let made = anchored(&id, new.start, new.end, new.color);
         for detail in self.details.lock().unwrap().iter_mut() {
             if detail.row.id == book {
                 detail.annotations.push(made.clone());
@@ -1636,7 +1643,10 @@ impl ryn_api::PartialBackend for Fake {
         if !self.stored_highlights {
             return unsupported();
         }
-        call_back(&self.on_highlight_edit);
+        let on_edit = self.on_highlight_edit.lock().unwrap().clone();
+        if let Some(on_edit) = on_edit {
+            on_edit(id);
+        }
         let refused = self.refused_note.lock().unwrap().clone();
         let note = change.note.clone().flatten().unwrap_or_default();
         if *self.update_fails.lock().unwrap() || refused.is_some_and(|text| note.contains(&text)) {
@@ -2054,6 +2064,16 @@ pub fn settle(vcx: &mut VisualTestContext) {
 pub fn rest(vcx: &mut VisualTestContext) {
     for _ in 0..300 {
         vcx.executor().advance_clock(Duration::from_millis(10));
+        vcx.run_until_parked();
+    }
+    settle(vcx);
+}
+
+/// The reader that listens asks for the voice each 100 ms, and the voice picker each 500 ms: a
+/// `rest` draws the window for each answer.
+pub fn let_the_voice_go_on(vcx: &mut VisualTestContext) {
+    for _ in 0..6 {
+        vcx.executor().advance_clock(Duration::from_millis(100));
         vcx.run_until_parked();
     }
     settle(vcx);

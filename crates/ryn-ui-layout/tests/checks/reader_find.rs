@@ -32,19 +32,6 @@ fn kept_place(vcx: &mut VisualTestContext, view: &Entity<LibraryWindow>) {
 }
 
 #[test]
-fn stay_here_says_that_the_page_becomes_the_reading_place() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_laid_out(&mut cx);
-    kept_place(vcx, &view);
-    let nodes = tree(vcx);
-    let description = labeled(&nodes, Role::Button, "Stay here").and_then(|n| n.description());
-    assert!(
-        description.is_some_and(|d| d.contains("reading place")),
-        "{description:?}"
-    );
-}
-
-#[test]
 fn stay_here_gives_the_focus_to_the_page_without_the_window_between() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out(&mut cx);
@@ -256,42 +243,6 @@ fn a_search_says_that_it_keeps_the_place_and_stay_here_says_that_it_moved() {
 }
 
 #[test]
-fn the_first_return_of_a_search_says_its_match_and_back_says_no_key() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_middlemarch(&mut cx);
-    let length = PROSE.chars().count() as u32 + 1;
-    let target = 20 * length + 5;
-    let mut find = ryn_view::reader::find::Find::new();
-    find.query = "discouragement".into();
-    find.matches = vec![BookMatch {
-        chapter: 0,
-        start: target,
-        end: target + 14,
-    }];
-    find.current = Some(0);
-    update_reader(&view, vcx, |r, _, cx| {
-        r.model.find = Some(find);
-        cx.notify();
-    });
-    update_reader(&view, vcx, |r, _, cx| r.step_match(true, cx));
-    settle(vcx);
-    let said = live_statuses(vcx);
-    assert!(
-        said.iter()
-            .any(|s| s.starts_with("Match 1 of 1. Your reading place stays at ")),
-        "{said:?}"
-    );
-    let nodes = tree(vcx);
-    let back = nodes.values().find(|n| {
-        n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with("Back to p. "))
-    });
-    assert_eq!(
-        back.and_then(|n| n.description()),
-        Some("Goes back to where you were reading")
-    );
-}
-
-#[test]
 fn a_match_on_the_spread_that_shows_keeps_no_place_and_says_only_the_match() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out(&mut cx);
@@ -316,13 +267,7 @@ fn a_match_on_the_spread_that_shows_keeps_no_place_and_says_only_the_match() {
 fn a_kept_place_says_the_keys_that_reach_back_and_stay_here() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out(&mut cx);
-    let length = PROSE.chars().count() as u32 + 1;
-    update_reader(&view, vcx, |r, _, cx| {
-        r.model.find = Some(one_match(30 * length + 5));
-        cx.notify();
-    });
-    update_reader(&view, vcx, |r, _, cx| r.step_match(true, cx));
-    settle(vcx);
+    kept_place(vcx, &view);
     let said = live_statuses(vcx);
     assert!(
         said.iter().any(
@@ -332,7 +277,16 @@ fn a_kept_place_says_the_keys_that_reach_back_and_stay_here() {
         ),
         "{said:?}"
     );
-    assert!(read_reader(&view, vcx, |r| r.back_place()).is_some());
+    let back = find_node(vcx, Role::Button, "Back to p. ").expect("the button Back");
+    assert_eq!(
+        back.description(),
+        Some("Goes back to where you were reading")
+    );
+    let stay = find_node(vcx, Role::Button, "Stay here").expect("the button Stay here");
+    assert_eq!(
+        stay.description(),
+        Some("Makes this page your reading place, where the book opens next time")
+    );
 }
 
 #[test]
@@ -369,11 +323,11 @@ fn a_second_query_without_a_match_and_the_next_key_say_no_matches_again() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_laid_out(&mut cx);
     press(vcx, &shortcut("cmd-f"));
-    vcx.simulate_input("harbour office");
+    vcx.simulate_input("zz");
     pause(vcx);
     let first = status_id(vcx, "No matches").expect("the first query says No matches");
     press(vcx, &shortcut("cmd-f"));
-    vcx.simulate_input("harbour");
+    vcx.simulate_input("qz");
     pause(vcx);
     let second = status_id(vcx, "No matches").expect("the second query says No matches");
     assert_ne!(first, second, "the second result is a new node");

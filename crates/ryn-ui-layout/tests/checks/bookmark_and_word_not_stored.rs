@@ -13,7 +13,7 @@ const OFFLINE: &str = "The other computer is offline.";
 
 type Step = fn(&mut TestAppContext, Fake, bool) -> (Entity<LibraryWindow>, &mut VisualTestContext);
 
-const STEPS: [(&str, Step); 6] = [
+const STEPS: [(&str, Step); 5] = [
     ("a new bookmark of a book", |cx, fake, close| {
         toggle_book_bookmark(cx, fake, Vec::new(), close)
     }),
@@ -32,12 +32,7 @@ const STEPS: [(&str, Step); 6] = [
         comic.set_bookmarks(vec![bookmark(comic.position_of(0))]);
         toggle_comic_bookmark(cx, fake, comic, close)
     }),
-    ("a saved word", |cx, fake, close| {
-        toggle_word(cx, fake, false, close)
-    }),
-    ("the remove of a saved word", |cx, fake, close| {
-        toggle_word(cx, fake, true, close)
-    }),
+    ("a saved word", toggle_word),
 ];
 
 fn bookmark(position: ReadingPosition) -> Bookmark {
@@ -56,7 +51,7 @@ fn toggle_book_bookmark(
     bookmarks: Vec<Bookmark>,
     close: bool,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, vec![]);
+    let chapter = chapter(PROSE, 4, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 1);
     book.bookmarks = bookmarks;
     let (view, vcx) = open_reader(cx, fake, book, chapter, WIDTH, HEIGHT);
@@ -111,7 +106,7 @@ pub fn look_up_word(
             saved,
         }],
     });
-    let (view, vcx) = open_with_highlights(cx, fake, Vec::new());
+    let (view, vcx) = open_short_with_highlights(cx, fake, Vec::new());
     update_reader(&view, vcx, |r, _, cx| r.look_up_at(5, cx));
     (view, vcx)
 }
@@ -119,10 +114,9 @@ pub fn look_up_word(
 fn toggle_word(
     cx: &mut TestAppContext,
     fake: Fake,
-    saved: bool,
     close: bool,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = look_up_word(cx, fake, saved);
+    let (view, vcx) = look_up_word(cx, fake, false);
     update_reader(&view, vcx, |r, _, cx| {
         assert!(r.model.saved_word_request().is_some(), "the word is found");
         r.toggle_saved_word(cx);

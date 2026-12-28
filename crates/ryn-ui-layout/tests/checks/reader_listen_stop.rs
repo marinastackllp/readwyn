@@ -44,7 +44,7 @@ fn stop_while_listening_starts(stop: fn(&mut ReaderView, &mut Context<ReaderView
         r.toggle_listen(cx);
         stop(r, cx);
     });
-    rest(vcx);
+    let_the_voice_go_on(vcx);
     assert!(!voice.reads(), "the voice reads on");
 }
 
@@ -64,7 +64,7 @@ fn listen_after_a_stop_reads() {
     let (view, vcx, voice) = open_narrated(&mut cx);
     for reads in [true, false, true] {
         update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
-        rest(vcx);
+        let_the_voice_go_on(vcx);
         assert_eq!(voice.reads(), reads);
         assert_eq!(read_reader(&view, vcx, |r| r.model.listen.open), reads);
     }

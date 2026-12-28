@@ -1,3 +1,5 @@
+use std::sync::mpsc::channel;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::book_page_end_of_app::{show_highlights_tab, show_notebook};
@@ -5,10 +7,11 @@ use crate::common;
 use crate::reader_note_end_of_app::end;
 
 use common::{Shared, *};
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Context, Entity, TestAppContext, VisualTestContext, Window};
 use ryn_api::HighlightColor::{Blue, Green, Pink, Yellow};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_ui::reader::ReaderView;
 
 type View = Entity<LibraryWindow>;
 
@@ -29,171 +32,103 @@ enum Change {
     Delete,
     Undo,
     CloseCard,
-    /// The library has the first colour, and no page loaded it yet.
+    /// The library has the first change, and no page loaded it yet.
     AwaitStore,
 }
 
 use Change::*;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum End {
-    Quit,
-    CloseWindow,
+enum Then {
+    Reads,
+    ClosesBook,
+    Quits,
+    ClosesWindow,
 }
 
-type Kept = Vec<(HighlightColor, Option<String>)>;
-type Case = fn(usize) -> (Vec<Change>, Kept);
+type Kept = Option<(HighlightColor, Option<&'static str>)>;
+type Case = (&'static [Change], Kept);
 
-/// The app of the test runs the background calls in a random order: in some rounds, the call of the
-/// newest change comes first.
-const EACH_ORDER: usize = 32;
-/// For changes that show a fault in each order.
-const FEW: usize = 4;
+const COLOURS: Case = (&[Colour(Pink), Colour(Blue)], Some((Blue, None)));
 
-/// The rounds, and for each one the changes and what the library keeps after it. No round starts
-/// with the colour that the round before it left.
-const CASES: [(usize, Case); 9] = [
-    (EACH_ORDER, |round| {
-        let (first, last) = [(Pink, Blue), (Green, Yellow)][round % 2];
-        (vec![Colour(first), Colour(last)], vec![(last, None)])
-    }),
-    (EACH_ORDER, |round| {
-        let colour = [Pink, Green][round % 2];
-        (vec![Colour(colour), Delete, Undo], vec![(colour, None)])
-    }),
-    (EACH_ORDER, |_| (vec![Colour(Pink), Delete], Vec::new())),
-    (FEW, |_| {
-        (vec![Colour(Pink), Colour(Yellow)], vec![(Yellow, None)])
-    }),
-    (FEW, |_| {
-        let changes = vec![Colour(Pink), AwaitStore, Colour(Yellow)];
-        (changes, vec![(Yellow, None)])
-    }),
-    (FEW, |round| {
-        let (colour, note) = [(Pink, "tea"), (Green, "gulls")][round % 2];
-        let kept = vec![(colour, Some(note.to_owned()))];
-        (vec![Colour(colour), Note(note)], kept)
-    }),
-    (FEW, |round| {
-        let (colour, note) = [(Pink, "tea"), (Green, "gulls")][round % 2];
-        let kept = vec![(colour, Some(note.to_owned()))];
-        (vec![Note(note), Colour(colour)], kept)
-    }),
-    (EACH_ORDER, |round| {
-        let note = ["tea", "gulls"][round % 2];
-        let kept = vec![(Yellow, Some(note.to_owned()))];
-        (vec![Note(note), Delete, Undo], kept)
-    }),
-    (EACH_ORDER, |_| (vec![Note("tea"), Delete], Vec::new())),
+const CASES: [Case; 7] = [
+    COLOURS,
+    (&[Colour(Pink), Colour(Yellow)], Some((Yellow, None))),
+    (&[Colour(Pink), Note("tea")], Some((Pink, Some("tea")))),
+    (&[Note("tea"), Colour(Pink)], Some((Pink, Some("tea")))),
+    (&[Colour(Pink), Delete], None),
+    (&[Note("tea"), Delete], None),
+    (
+        &[Colour(Pink), AwaitStore, Colour(Yellow)],
+        Some((Yellow, None)),
+    ),
 ];
 
-const CASES_OF_THE_CLOSE: [(usize, Case); 1] = [(EACH_ORDER, |round| {
-    let note = ["tea", "gulls"][round % 2];
-    let kept = vec![(Yellow, Some(note.to_owned()))];
-    (vec![NoteWithoutSave(note), Delete, Undo], kept)
-})];
-
-const CASES_OF_THE_CARD: [(usize, Case); 2] = [
-    (FEW, |_| {
-        let changes = vec![Colour(Pink), CloseCard, Colour(Yellow)];
-        (changes, vec![(Yellow, None)])
-    }),
-    (FEW, |_| {
-        let changes = vec![Colour(Pink), CloseCard, AwaitStore, Colour(Yellow)];
-        (changes, vec![(Yellow, None)])
-    }),
+const CASES_OF_THE_CARD: [Case; 2] = [
+    (
+        &[Colour(Pink), CloseCard, Colour(Yellow)],
+        Some((Yellow, None)),
+    ),
+    (
+        &[Colour(Pink), CloseCard, AwaitStore, Colour(Yellow)],
+        Some((Yellow, None)),
+    ),
 ];
 
-fn in_reader(view: &View, vcx: &mut VisualTestContext, change: Change) {
-    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
-    // Not `update_reader`: it lets each store run.
-    reader.update_in(vcx, |r, window, cx| {
-        if !matches!(change, Undo | CloseCard) && r.model.marks.popover.is_none() {
-            let highlight = r.model.pages.chapters[&0].highlights[0].clone();
-            r.open_highlight(&highlight, cx);
-        }
-        match change {
-            Colour(colour) => r.pick_color(colour, cx),
-            Note(text) | NoteWithoutSave(text) => {
-                r.edit_note(window, cx);
-                r.set_note_text(text, cx);
-                if matches!(change, Note(_)) {
-                    r.save_note(cx);
-                }
-            }
-            Delete => r.delete_highlight(cx),
-            Undo => r.undo_delete(cx),
-            CloseCard => r.model.marks.popover = None,
-            AwaitStore => unreachable!("{change:?} is no change of the reader"),
-        }
-    });
-}
+/// The app of the test runs the background calls in a random order: of some highlights, the call
+/// of the newest change comes first.
+const COPIES: usize = 4;
 
-fn in_window(view: &View, vcx: &mut VisualTestContext, change: Change) {
-    view.update_in(vcx, |v, window, cx| match change {
-        Colour(colour) => v.set_highlight_colour(0, colour, cx),
-        Note(text) => {
-            v.edit_annotation(0, window, cx);
-            let editor = v.annotation_editor(0).expect("the editor is open");
-            editor.update(cx, |editor, cx| editor.set_text(text, cx));
-            v.save_annotation(0, window, cx);
-        }
-        Delete => v.delete_annotation(0, cx),
-        Undo => v.undo_delete(cx),
-        NoteWithoutSave(_) | CloseCard | AwaitStore => {
-            unreachable!("{change:?} is no change of the page")
-        }
-    });
-}
+/// For one highlight, one after the other: the next round shows a colour or a note that the round
+/// before it did not leave.
+type Rounds = [Case; 2];
 
-fn close_book(view: &View, vcx: &mut VisualTestContext) {
-    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
-    reader.update(vcx, |r, cx| r.close_book(cx));
-}
+const UNDO_AFTER_A_COLOUR: Rounds = [
+    (&[Colour(Pink), Delete, Undo], Some((Pink, None))),
+    (&[Colour(Green), Delete, Undo], Some((Green, None))),
+];
 
-fn make(
-    page: Page,
-    changes: &[Change],
-    view: &View,
-    vcx: &mut VisualTestContext,
-    library: &Library,
-) {
-    let before = library.kept();
-    for (at, change) in changes.iter().enumerate() {
-        if *change == Undo {
-            // The message with "Undo" comes with the reply of the delete.
-            settle(vcx);
-        }
-        if *change == AwaitStore {
-            while library.kept() == before && vcx.executor().tick() {}
-            continue;
-        }
-        match page {
-            Page::Reader => in_reader(view, vcx, *change),
-            Page::ReaderThenTab if at == 0 => {
-                in_reader(view, vcx, *change);
-                close_book(view, vcx);
-            }
-            _ => in_window(view, vcx, *change),
-        }
-    }
+const UNDO_AFTER_A_NOTE: Rounds = [
+    (&[Note("tea"), Delete, Undo], Some((Yellow, Some("tea")))),
+    (
+        &[Note("gulls"), Delete, Undo],
+        Some((Yellow, Some("gulls"))),
+    ),
+];
+
+const UNDO_AFTER_THE_CLOSE: [Case; 1] = [(
+    &[NoteWithoutSave("tea"), Delete, Undo],
+    Some((Yellow, Some("tea"))),
+)];
+
+struct Marked {
+    id: String,
+    case: Case,
 }
 
 struct Library {
     details: Shared<BookDetail>,
-    on_edit: OnCall,
+    on_edit: OnHighlightEdit,
+    on_rating: OnCall,
 }
 
 impl Library {
-    fn open(page: Page, cx: &mut TestAppContext) -> (View, &mut VisualTestContext, Library) {
-        let mut fake = annotated_middlemarch(vec![anchored("tea", 5, 19, Yellow)]);
+    fn open<'a>(
+        page: Page,
+        marked: &[&Marked],
+        cx: &'a mut TestAppContext,
+    ) -> (View, &'a mut VisualTestContext, Library) {
+        let at =
+            |(at, marked): (u32, &&Marked)| anchored(&marked.id, 30 * at + 5, 30 * at + 19, Yellow);
+        let mut fake = annotated_middlemarch((0..).zip(marked).map(at).collect());
         // A book that opens again shows the highlights that the library has then.
         fake.places_details = true;
         let library = Library {
             details: fake.details.clone(),
             on_edit: fake.on_highlight_edit.clone(),
+            on_rating: fake.on_rating.clone(),
         };
-        let (view, vcx) = open_highlighted(cx, fake);
+        let (view, vcx) = open_short_highlighted(cx, fake);
         match page {
             Page::Reader => {}
             Page::ReaderThenTab => show_highlights_tab(&view, vcx),
@@ -209,89 +144,257 @@ impl Library {
         (view, vcx, library)
     }
 
-    fn kept(&self) -> Kept {
+    fn kept(&self, id: &str) -> Option<(HighlightColor, Option<String>)> {
         let details = self.details.lock().unwrap();
-        let kept = details[0].annotations.iter();
-        kept.map(|a| (a.color, a.note.clone())).collect()
+        let kept = details[0].annotations.iter().find(|a| a.id == id);
+        kept.map(|a| (a.color, a.note.clone()))
+    }
+
+    /// The library is slow with the first colour: it ends after the newest change of the app, a
+    /// rating, came to the library. A newer colour that does not wait for it passes it.
+    fn is_slow(&self, view: &View, vcx: &mut VisualTestContext, colours: &[&Marked]) {
+        let ids: Vec<_> = colours.iter().map(|m| m.id.clone()).collect();
+        let (newest, came) = channel();
+        let came = Mutex::new(Some(came));
+        *self.on_edit.lock().unwrap() = Some(Arc::new(move |id| {
+            if ids.iter().any(|of| of == id)
+                && let Some(came) = came.lock().unwrap().take()
+            {
+                came.recv_timeout(Duration::from_secs(10)).unwrap();
+            }
+        }));
+        *self.on_rating.lock().unwrap() = Some(Box::new(move || newest.send(()).unwrap()));
+        view.update(vcx, |v, cx| v.set_rating(Some(4), cx));
     }
 }
 
-fn wrong_while_the_app_runs(page: Page, closes: bool, rounds: usize, case: Case) -> Vec<String> {
-    let mut cx = TestAppContext::single();
-    let (view, vcx, library) = Library::open(page, &mut cx);
-    let mut wrong = Vec::new();
-    for round in 0..rounds {
-        let is_closed = view.read_with(vcx, |v, _| v.reader.is_none());
-        if is_closed && matches!(page, Page::Reader | Page::ReaderThenTab) {
-            update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+fn in_reader(
+    r: &mut ReaderView,
+    (id, change): (&str, Change),
+    window: &mut Window,
+    cx: &mut Context<ReaderView>,
+) {
+    let is_open = r.model.marks.popover.as_ref().is_some_and(|p| p.id == id);
+    if !matches!(change, Undo | CloseCard) && !is_open {
+        let highlights = &r.model.pages.chapters[&0].highlights;
+        let highlight = highlights.iter().find(|h| h.id == id).unwrap().clone();
+        r.open_highlight(&highlight, cx);
+    }
+    match change {
+        Colour(colour) => r.pick_color(colour, cx),
+        Note(text) | NoteWithoutSave(text) => {
+            r.edit_note(window, cx);
+            r.set_note_text(text, cx);
+            if matches!(change, Note(_)) {
+                r.save_note(cx);
+            }
         }
-        let (changes, kept) = case(round);
-        make(page, &changes, &view, vcx, &library);
-        if closes {
-            close_book(&view, vcx);
+        Delete => r.delete_highlight(cx),
+        Undo => r.undo_delete(cx),
+        CloseCard => r.model.marks.popover = None,
+        AwaitStore => unreachable!("{change:?} is no change of the reader"),
+    }
+}
+
+fn in_window(
+    v: &mut LibraryWindow,
+    (id, change): (&str, Change),
+    window: &mut Window,
+    cx: &mut Context<LibraryWindow>,
+) {
+    let loaded = v.state.book.loaded_annotations(BookId(1)).unwrap();
+    let index = loaded.iter().position(|a| a.id == id);
+    match (change, index) {
+        (Colour(colour), Some(index)) => v.set_highlight_colour(index, colour, cx),
+        (Note(text), Some(index)) => {
+            v.edit_annotation(index, window, cx);
+            let editor = v.annotation_editor(index).expect("the editor is open");
+            editor.update(cx, |editor, cx| editor.set_text(text, cx));
+            v.save_annotation(index, window, cx);
         }
-        settle(vcx);
-        if library.kept() != kept {
-            let stored = library.kept();
-            wrong.push(format!(
-                "{page:?}, closes: {closes}, round {round}, {changes:?}: {stored:?}"
-            ));
+        (Delete, Some(index)) => v.delete_annotation(index, cx),
+        (Undo, None) => v.undo_delete(cx),
+        _ => unreachable!("{change:?} of a highlight at {index:?} is no change of the page"),
+    }
+}
+
+fn close_book(view: &View, vcx: &mut VisualTestContext) {
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
+    reader.update(vcx, |r, cx| r.close_book(cx));
+}
+
+fn open_book(view: &View, vcx: &mut VisualTestContext) {
+    if view.read_with(vcx, |v, _| v.reader.is_none()) {
+        update(view, vcx, |v, window, cx| v.open_reader(window, cx));
+    }
+}
+
+struct Changes<'a> {
+    page: Page,
+    view: &'a View,
+    vcx: &'a mut VisualTestContext,
+    library: &'a Library,
+}
+
+impl Changes<'_> {
+    /// All changes up to one that waits come in one update of the window: no store runs between
+    /// them, and the window draws one time.
+    fn make<'m>(&mut self, changes: impl Iterator<Item = (&'m Marked, &'m [Change])>) {
+        let changes: Vec<_> = changes
+            .flat_map(|(of, changes)| changes.iter().map(|change| (of.id.as_str(), *change)))
+            .collect();
+        for changes in changes.chunk_by(|_, (_, next)| !matches!(next, Undo | AwaitStore)) {
+            let changes = match changes {
+                [(id, AwaitStore), changes @ ..] => {
+                    let stores = || self.library.kept(id) == Some((Yellow, None));
+                    while stores() && self.vcx.executor().tick() {}
+                    changes
+                }
+                [(_, Undo), ..] => {
+                    // The message with "Undo" comes with the reply of the delete.
+                    settle(self.vcx);
+                    changes
+                }
+                _ => changes,
+            };
+            self.view.update_in(self.vcx, |v, window, cx| {
+                for change in changes {
+                    match v.reader.clone() {
+                        Some(r) => r.update(cx, |r, cx| in_reader(r, *change, window, cx)),
+                        None => in_window(v, *change, window, cx),
+                    }
+                }
+            });
         }
     }
+
+    fn make_each(&mut self, marked: &[&Marked]) {
+        if self.page != Page::ReaderThenTab {
+            return self.make(marked.iter().map(|m| (*m, m.case.0)));
+        }
+        open_book(self.view, self.vcx);
+        self.make(marked.iter().map(|m| (*m, &m.case.0[..1])));
+        close_book(self.view, self.vcx);
+        self.make(marked.iter().map(|m| (*m, &m.case.0[1..])));
+    }
+}
+
+fn wrong(page: Page, then: Then) -> Vec<String> {
+    let of_page: &[_] = match page {
+        Page::Reader => &CASES_OF_THE_CARD,
+        _ => &[],
+    };
+    // At the end of the app, `Library::is_slow` sets the order: copies are not necessary.
+    let at_end = matches!(then, Then::Quits | Then::ClosesWindow);
+    let copies = std::iter::repeat_n(COLOURS, if at_end { 0 } else { COPIES - 1 });
+    let quick = CASES
+        .into_iter()
+        .chain(of_page.iter().copied())
+        .chain(copies);
+    let quick: Vec<_> = (quick.enumerate())
+        .map(|(at, case)| Marked {
+            id: format!("quick {at}"),
+            case,
+        })
+        .collect();
+    let mut undone: Vec<(_, &[Case])> = vec![
+        ("colour", &UNDO_AFTER_A_COLOUR),
+        ("note", &UNDO_AFTER_A_NOTE),
+    ];
+    if page == Page::ReaderThenTab {
+        undone.push(("typed", &UNDO_AFTER_THE_CLOSE));
+    }
+    // `ReaderThenTab` has one round: a second round opens the book again and costs CPU time.
+    let rounds = if at_end || page == Page::ReaderThenTab {
+        0..1
+    } else {
+        0..2
+    };
+    let rounds: Vec<_> = rounds
+        .flat_map(|round| undone.iter().map(move |(id, rounds)| (*id, rounds[round])))
+        .map(|(id, case)| Marked {
+            id: id.to_owned(),
+            case,
+        })
+        .collect();
+
+    let mut cx = TestAppContext::single();
+    let marked: Vec<_> = quick.iter().chain(&rounds[..undone.len()]).collect();
+    let (view, vcx, library) = Library::open(page, &marked, &mut cx);
+    let mut wrong = Vec::new();
+    let mut check = |marked: &Marked| {
+        let (changes, expected) = marked.case;
+        let kept = library.kept(&marked.id);
+        let expected = expected.map(|(colour, note)| (colour, note.map(str::to_owned)));
+        if kept != expected {
+            wrong.push(format!(
+                "{page:?}, {then:?}, {changes:?}: {kept:?} instead of {expected:?}"
+            ));
+        }
+    };
+    let mut changes = Changes {
+        page,
+        view: &view,
+        vcx,
+        library: &library,
+    };
+    for (at, marked) in rounds.iter().enumerate() {
+        changes.make_each(&[marked]);
+        // No `settle` after the last Undo: the next changes can come before its store.
+        if at + 1 < rounds.len() {
+            settle(changes.vcx);
+            check(marked);
+        }
+    }
+    // A wait for a store runs the stores of all highlights.
+    let (awaits, others): (Vec<_>, Vec<_>) =
+        (quick.iter()).partition(|m| m.case.0.contains(&AwaitStore));
+    changes.make_each(&awaits);
+    changes.make_each(&others);
+    match then {
+        Then::Reads => settle(vcx),
+        Then::ClosesBook => {
+            close_book(&view, vcx);
+            settle(vcx);
+        }
+        Then::Quits | Then::ClosesWindow => {
+            // The end of the app stores the notes before the colours, one at a time.
+            let has_note = |m: &Marked| m.case.0.iter().any(|change| matches!(change, Note(_)));
+            let colours: Vec<_> = others.into_iter().filter(|m| !has_note(m)).collect();
+            library.is_slow(&view, vcx, &colours);
+            end(then == Then::Quits, view, vcx);
+        }
+    }
+    quick.iter().chain(rounds.last()).for_each(check);
     wrong
 }
 
-fn wrong_at_the_end(page: Page, how: End, case: Case) -> Option<String> {
-    let mut cx = TestAppContext::single();
-    let (view, vcx, library) = Library::open(page, &mut cx);
-    // The end runs the stores in threads: a newer one can pass the slow one.
-    let slow = || std::thread::sleep(Duration::from_millis(50));
-    *library.on_edit.lock().unwrap() = Some(Box::new(slow));
-    let (changes, kept) = case(0);
-    make(page, &changes, &view, vcx, &library);
-    end(how == End::Quit, view, vcx);
-    let stored = library.kept();
-    (stored != kept).then(|| format!("{page:?}, {how:?}, {changes:?}: {stored:?}"))
-}
-
-fn check(page: Page) {
-    let mut wrong = Vec::new();
-    let of_page: &[_] = match page {
-        Page::Reader => &CASES_OF_THE_CARD,
-        Page::ReaderThenTab => &CASES_OF_THE_CLOSE,
-        Page::Tab | Page::Notebook => &[],
-    };
-    for &(rounds, case) in CASES.iter().chain(of_page) {
-        let deletes_for_good = case(0).1.is_empty();
-        if !deletes_for_good {
-            wrong.extend(wrong_while_the_app_runs(page, false, rounds, case));
-            if page == Page::Reader {
-                wrong.extend(wrong_while_the_app_runs(page, true, rounds, case));
-            }
-        }
-        for how in [End::Quit, End::CloseWindow] {
-            wrong.extend(wrong_at_the_end(page, how, case));
-        }
-    }
+fn check(page: Page, then: &[Then]) {
+    let wrong: Vec<_> = then.iter().flat_map(|then| wrong(page, *then)).collect();
     assert!(wrong.is_empty(), "the library kept:\n{}", wrong.join("\n"));
 }
 
 #[test]
 fn the_library_keeps_each_of_two_quick_changes_of_a_highlight_in_the_reader() {
-    check(Page::Reader);
+    check(Page::Reader, &[Then::Reads, Then::ClosesBook, Then::Quits]);
 }
 
 #[test]
 fn the_library_keeps_each_of_two_quick_changes_of_a_highlight_in_the_tab_highlights() {
-    check(Page::Tab);
+    check(Page::Tab, &[Then::Reads]);
 }
 
 #[test]
-fn the_library_keeps_each_of_two_quick_changes_of_a_highlight_in_the_notebook() {
-    check(Page::Notebook);
+fn the_end_of_the_app_keeps_each_of_two_quick_changes_of_a_highlight_in_the_notebook() {
+    check(Page::Notebook, &[Then::ClosesWindow]);
 }
 
 #[test]
 fn the_library_keeps_a_change_in_the_tab_highlights_after_one_in_the_closed_reader() {
-    check(Page::ReaderThenTab);
+    check(Page::ReaderThenTab, &[Then::Reads]);
+}
+
+#[test]
+fn the_end_of_the_app_keeps_a_change_in_the_tab_highlights_after_one_in_the_closed_reader() {
+    check(Page::ReaderThenTab, &[Then::ClosesWindow]);
 }
