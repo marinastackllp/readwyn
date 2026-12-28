@@ -413,6 +413,35 @@
       }
     },
     {
+      "name": "the library has the selected books",
+      "cli": {
+        "args": [
+          "books",
+          "--sort",
+          "title",
+          "--asc"
+        ],
+        "expect": [
+          {
+            "pointer": "/total",
+            "equals": 3
+          },
+          {
+            "pointer": "/books/0/title",
+            "equals": "The Amber Almanac"
+          },
+          {
+            "pointer": "/books/1/title",
+            "equals": "The Amber Clockmaker"
+          },
+          {
+            "pointer": "/books/2/title",
+            "equals": "The Amber Compass"
+          }
+        ]
+      }
+    },
+    {
       "name": "the files come slowly",
       "book_server": {
         "pace": 150000
