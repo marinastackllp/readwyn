@@ -27,3 +27,78 @@ fn names_lose_blanks_and_repeats() {
     let list = ["Classics", " ", "Fiction ", "Classics"].map(String::from);
     assert_eq!(names(&list), ["Classics", "Fiction"]);
 }
+
+#[test]
+fn an_edit_without_the_seen_names_replaces_the_stored_names() {
+    let list = |names: &[&str]| -> Vec<String> { names.iter().map(|n| (*n).into()).collect() };
+    let merged = merged_names(None, list(&["gulls"]), &list(&["sea", "tea"]));
+    assert_eq!(merged, ["gulls"]);
+}
+
+#[test]
+fn an_edit_with_the_seen_names_keeps_the_changes_of_both() {
+    let list = |names: &[&str]| -> Vec<String> { names.iter().map(|n| (*n).into()).collect() };
+    for (seen, wanted, current, merged) in [
+        (
+            &["a", "b"][..],
+            &["b", "a"][..],
+            &["a", "b"][..],
+            &["b", "a"][..],
+        ),
+        (&["a", "b"], &["b", "a"], &["a", "b", "c"], &["b", "a", "c"]),
+        (
+            &["a", "b"],
+            &["a", "b", "d"],
+            &["b", "a", "c"],
+            &["b", "a", "c", "d"],
+        ),
+        (&["a"], &["a", "c"], &["a", "c"], &["a", "c"]),
+        (&["a"], &[], &["a", "b"], &["b"]),
+        (&["a", "b"], &["b"], &["b"], &["b"]),
+        (
+            &["Sea", "sea"],
+            &["sea"],
+            &["Sea", "sea", "tea"],
+            &["sea", "tea"],
+        ),
+        (&[], &["a"], &["b"], &["b", "a"]),
+    ] {
+        let seen = list(seen);
+        let result = merged_names(Some(&seen), list(wanted), &list(current));
+        assert_eq!(result, merged, "{seen:?} to {wanted:?} over {current:?}");
+    }
+}
+
+#[test]
+fn an_edit_with_the_seen_series_keeps_the_part_that_the_user_did_not_change() {
+    let series = |name: &str, index| {
+        let name = name.to_owned();
+        Some(SeriesRef { name, index })
+    };
+    let seen = series("Harbor", 1.0);
+    for (wanted, current, merged) in [
+        (
+            series("Harbor", 2.0),
+            series("Harbour", 1.0),
+            series("Harbour", 2.0),
+        ),
+        (
+            series("Harbour", 1.0),
+            series("Harbor", 3.0),
+            series("Harbour", 3.0),
+        ),
+        (
+            series("Harbour", 1.0),
+            series("Boats", 7.0),
+            series("Harbour", 1.0),
+        ),
+        (series("Harbor", 2.0), None, series("Harbor", 2.0)),
+        (None, series("Harbour", 1.0), None),
+    ] {
+        let result = merged_series(seen.as_ref(), wanted.clone(), current.as_ref());
+        assert_eq!(result, merged, "{wanted:?} over {current:?}");
+    }
+    let other = series("Boats", 7.0);
+    let wanted = series("Harbour", 1.0);
+    assert_eq!(merged_series(None, wanted.clone(), other.as_ref()), wanted);
+}

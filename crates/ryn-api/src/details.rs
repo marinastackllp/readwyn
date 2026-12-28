@@ -114,6 +114,22 @@ pub struct BookEdit {
     pub section: Option<Option<crate::Genre>>,
     #[serde(default)]
     pub fetched_from: Vec<String>,
+    #[serde(default)]
+    pub seen: SeenDetails,
+}
+
+/// The stored values that the user saw before the edit: a later change of another computer stays.
+/// `None`: the value of the edit replaces the stored value.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SeenDetails {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authors: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<SeriesRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genres: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
 }
 
 /// `null` is `Some(None)`. With `#[serde(default)]`, a missing field is `None`.

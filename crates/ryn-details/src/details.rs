@@ -1,6 +1,6 @@
 use ryn_api::{
     ApiError, ApiResult, BookDetail, BookEdit, BookId, CoverImage, CoverOrigin, EditReport,
-    MetadataLookup,
+    MetadataLookup, SeriesRef,
 };
 use ryn_covers::checked_image;
 use ryn_formats::FormatError;
@@ -87,14 +87,8 @@ pub fn edit_events_with_cover(
         }
     }
     if let Some(authors) = &edit.authors {
-        let mut list: Vec<String> = Vec::new();
-        for author in authors {
-            if let Some(author) = clean_value(author)
-                && !list.contains(&author)
-            {
-                list.push(author);
-            }
-        }
+        let stored = ryn_api::details::named_authors(&row.authors);
+        let mut list = merged_names(edit.seen.authors.as_deref(), names(authors), stored);
         if list.is_empty() {
             // Not UI text: the stored name of a book without an author, which the store compares (ryn_store::author_sort).
             list.push("Unknown".to_owned());
@@ -117,6 +111,7 @@ pub fn edit_events_with_cover(
                 s
             })
             .filter(|s| !s.name.is_empty());
+        let series = merged_series(edit.seen.series.as_ref(), series, row.series.as_ref());
         if series != row.series {
             push(Event::SeriesSet { book, series }, "series");
         }
@@ -188,13 +183,15 @@ pub fn edit_events_with_cover(
         );
     }
     if let Some(genres) = &edit.genres {
-        let genres = names(genres);
+        let seen = edit.seen.genres.as_deref();
+        let genres = merged_names(seen, names(genres), &current.genres);
         if genres != current.genres {
             push(Event::GenresSet { book, genres }, "genres");
         }
     }
     if let Some(tags) = &edit.tags {
-        let tags = names(tags);
+        let seen = edit.seen.tags.as_deref();
+        let tags = merged_names(seen, names(tags), &current.tags);
         if tags != current.tags {
             push(Event::TagsSet { book, tags }, "tags");
         }
@@ -267,6 +264,43 @@ fn names(list: &[String]) -> Vec<String> {
         }
     }
     out
+}
+
+fn merged_names(seen: Option<&[String]>, wanted: Vec<String>, current: &[String]) -> Vec<String> {
+    let Some(seen) = seen.filter(|seen| *seen != current) else {
+        return wanted;
+    };
+    let of_the_store = current
+        .iter()
+        .filter(|name| wanted.contains(name) || !seen.contains(name));
+    let of_the_user = wanted
+        .iter()
+        .filter(|name| current.contains(name) || !seen.contains(name));
+    let kept = wanted.iter().filter(|name| seen.contains(name));
+    let same_order = kept.eq(seen.iter().filter(|name| wanted.contains(name)));
+    let merged: Vec<String> = if same_order {
+        of_the_store.chain(of_the_user).cloned().collect()
+    } else {
+        of_the_user.chain(of_the_store).cloned().collect()
+    };
+    names(&merged)
+}
+
+/// The name and the number are two fields of the form: the user can change only one of them.
+fn merged_series(
+    seen: Option<&SeriesRef>,
+    wanted: Option<SeriesRef>,
+    current: Option<&SeriesRef>,
+) -> Option<SeriesRef> {
+    let mut wanted = wanted?;
+    if let (Some(seen), Some(current)) = (seen, current) {
+        if wanted.name == seen.name {
+            wanted.name = current.name.clone();
+        } else if wanted.index == seen.index && current.name == seen.name {
+            wanted.index = current.index;
+        }
+    }
+    Some(wanted)
 }
 
 fn identifier(scheme: &str, value: &str) -> String {
