@@ -67,6 +67,18 @@ fn draws_scene() -> bool {
     !NO_SCENE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+struct Drawing {
+    scene: ryn_render3d::Scene,
+    texts: Vec<ryn_render3d::SpineText>,
+}
+
+fn drawing(library: &Library3d, light: Light) -> Option<Drawing> {
+    draws_scene().then(|| Drawing {
+        scene: library.scene(light),
+        texts: library.spine_texts(),
+    })
+}
+
 pub const CONTEXT: &str = "Library3d";
 
 pub fn bindings() -> Vec<KeyBinding> {
@@ -152,8 +164,7 @@ impl Moving {
 
 struct Loaded {
     library: Library3d,
-    scene: ryn_render3d::Scene,
-    texts: Vec<ryn_render3d::SpineText>,
+    drawing: Option<Drawing>,
     settings: Library3dSettings,
     settings_unread: bool,
     visit: state::Visit,
@@ -335,11 +346,10 @@ impl Library3dView {
                         .map(std::path::PathBuf::from),
                 );
                 ryn_scene3d::plates::set_fonts(gpu::fonts());
-                let (scene, texts) = (library.scene(light), library.spine_texts());
+                let drawing = drawing(&library, light);
                 ryn_api::ApiResult::Ok(Loaded {
                     library,
-                    scene,
-                    texts,
+                    drawing,
                     settings: visited.settings,
                     settings_unread: visited.settings_unread,
                     visit: visited.visit,
@@ -388,8 +398,7 @@ impl Library3dView {
                     .map(|slot| library.book(slot).id)
                     .collect(),
             )));
-            gpu.scene = Some(loaded.scene);
-            gpu.texts = Some(loaded.texts);
+            gpu.set_drawing(loaded.drawing);
             gpu.light = Some(self.light);
             gpu.cache_dir = self.light_cache_dir();
         }
@@ -421,7 +430,7 @@ impl Render for Library3dView {
             window.set_focus_visible(true);
         }
         self.play_run(cx);
-        self.tick();
+        self.tick(cx.background_executor().now());
         self.follow_camera();
         self.greet();
         self.ask_covers(cx);

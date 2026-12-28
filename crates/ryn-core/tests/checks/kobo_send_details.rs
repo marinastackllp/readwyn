@@ -60,7 +60,7 @@ fn edit(env: &Env, lib: &LibraryId) {
 #[test]
 fn a_second_send_gives_a_book_that_the_kobo_has_not_added_the_edited_details() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     write_device(&env.kobo(), &[]);
     assert!(env.core.device_options().unwrap().convert_to_kepub);
 
@@ -92,7 +92,7 @@ fn a_second_send_gives_a_book_that_the_kobo_has_not_added_the_edited_details() {
 #[test]
 fn a_second_send_updates_the_details_on_the_kobo_and_keeps_the_reading_state() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     sent_and_added(&env, &lib);
     edit(&env, &lib);
 
@@ -170,7 +170,7 @@ fn a_second_send_updates_the_details_on_the_kobo_and_keeps_the_reading_state() {
 #[test]
 fn a_send_while_the_kobo_adds_books_keeps_the_file_of_a_book_that_it_has_added() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let before = sent_and_added(&env, &lib);
     edit(&env, &lib);
     std::fs::write(env.kobo().join("Books/Other.epub"), b"not added yet").unwrap();
@@ -188,7 +188,7 @@ fn a_second_send_of_a_title_with_decomposed_letters_keeps_the_row_of_the_book() 
     const DECOMPOSED: &str =
         "Books/Susanna Clarke - Piranesi (E\u{301}dition franc\u{327}aise).kepub.epub";
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     write_device(&env.kobo(), &[]);
     let title = BookEdit {
         title: Some(TITLE.into()),
@@ -240,7 +240,7 @@ fn a_second_send_of_a_title_with_decomposed_letters_keeps_the_row_of_the_book() 
 #[test]
 fn a_send_of_a_new_book_and_an_edited_book_updates_the_edited_book() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     sent_and_added(&env, &lib);
     edit(&env, &lib);
     let mut spec = BookSpec::new("The Lantern Keeper", "Ada Morrow");
