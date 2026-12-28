@@ -444,7 +444,7 @@
     {
       "name": "the files come slowly",
       "book_server": {
-        "pace": 150000
+        "pace": 30000
       }
     },
     {
