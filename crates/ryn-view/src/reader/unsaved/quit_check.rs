@@ -255,11 +255,13 @@ impl UnsavedNotes {
         let waiting = {
             let mut notes = self.notes.lock();
             notes.typed = notes.waiting();
-            if notes.typed.is_empty() && notes.on_disk.is_empty() {
-                return Vec::new();
-            }
             notes.typed.clone()
         };
+        // A write that still runs can bring a text that the user cancelled since.
+        drop(self.disk.lock());
+        if waiting.is_empty() && !self.has_texts_on_disk() {
+            return Vec::new();
+        }
         let is_written = self.keep_typed_on_disk(backend).is_some();
         let _turn = self.turn.lock();
         // A write that still runs changes `on_disk` at its end.

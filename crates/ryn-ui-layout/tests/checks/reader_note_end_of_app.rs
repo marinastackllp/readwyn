@@ -20,6 +20,7 @@ pub struct Computer {
     waiting: common::Shared<WaitingNote>,
     pub disk_is_full: Arc<Mutex<bool>>,
     pub refused_note: Arc<Mutex<Option<String>>>,
+    pub jobs: common::Shared<Job>,
 }
 
 impl Computer {
@@ -34,6 +35,7 @@ impl Computer {
             waiting: backend.waiting_notes.clone(),
             disk_is_full: backend.waiting_notes_fail.clone(),
             refused_note: backend.refused_note.clone(),
+            jobs: backend.jobs.clone(),
         };
         let (view, vcx) = open_highlighted(cx, backend);
         (view, vcx, computer)

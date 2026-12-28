@@ -7,7 +7,7 @@ use ryn_api::{
     ApiError, ApiResult, BookId, HighlightChange, LibraryId, PartialBackend, WaitingNote,
 };
 use ryn_view::book::{BookTarget, NoteEdit};
-use ryn_view::reader::unsaved::UnsavedNotes;
+use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
 
 struct SlowLibrary {
     runs: Sender<()>,
@@ -115,30 +115,48 @@ fn start(work: impl FnOnce() + Send + 'static) -> Receiver<()> {
     end
 }
 
-#[test]
-fn the_second_end_of_a_quit_keeps_a_text_on_the_disk_whose_write_was_slow() {
-    let ((runs, running), (go, wait)) = (channel(), channel());
-    let ((writes, writing), (end_write, ends)) = (channel(), channel());
-    let disk = Arc::new(SlowDisk {
+/// Work that does not wait is over before many later threads are.
+fn is_over_soon(end: &Receiver<()>) -> bool {
+    (0..1_000).any(|_| {
+        thread::spawn(|| {}).join().unwrap();
+        end.try_recv().is_ok()
+    })
+}
+
+type Signals = (Sender<()>, Receiver<()>);
+
+fn slow_disk((runs, go): Signals, (writes, ends): Signals) -> Arc<SlowDisk> {
+    Arc::new(SlowDisk {
         library: SlowLibrary {
             runs,
             refuses: channel().0,
-            go: Mutex::new(wait),
+            go: Mutex::new(go),
         },
         notes: Mutex::default(),
         writes,
         ends: Mutex::new(ends),
-    });
-    let unsaved = UnsavedNotes::default();
-    let begin = |id: &str, text: &str| {
-        let target = BookTarget {
-            library: LibraryId("lib".into()),
-            book: BookId(7),
-        };
-        let edit = NoteEdit::note(id.into(), text.into());
-        unsaved.book_page_note(target, edit, Some(None))
+    })
+}
+
+fn begin_note(unsaved: &UnsavedNotes, id: &str, text: &str) -> NoteStore {
+    let target = BookTarget {
+        library: LibraryId("lib".into()),
+        book: BookId(7),
     };
-    let (store, _) = (begin("a", "one"), begin("b", "two"));
+    let edit = NoteEdit::note(id.into(), text.into());
+    unsaved.book_page_note(target, edit, Some(None))
+}
+
+#[test]
+fn the_second_end_of_a_quit_keeps_a_text_on_the_disk_whose_write_was_slow() {
+    let ((runs, running), (go, wait)) = (channel(), channel());
+    let ((writes, writing), (end_write, ends)) = (channel(), channel());
+    let disk = slow_disk((runs, wait), (writes, ends));
+    let unsaved = UnsavedNotes::default();
+    let (store, _) = (
+        begin_note(&unsaved, "a", "one"),
+        begin_note(&unsaved, "b", "two"),
+    );
     let shared = || (unsaved.clone(), disk.clone());
 
     let (_, backend) = shared();
@@ -154,11 +172,7 @@ fn the_second_end_of_a_quit_keeps_a_text_on_the_disk_whose_write_was_slow() {
     signal(&writing);
     go.send(()).unwrap();
     signal(&stored);
-    // An end that does not wait for the write is over before many later threads are.
-    let is_over = (0..1_000).any(|_| {
-        thread::spawn(|| {}).join().unwrap();
-        ended.try_recv().is_ok()
-    });
+    let is_over = is_over_soon(&ended);
     end_write.send(()).unwrap();
     signal(&written);
     if !is_over {
@@ -170,4 +184,30 @@ fn the_second_end_of_a_quit_keeps_a_text_on_the_disk_whose_write_was_slow() {
     assert_eq!(unsaved.stop_at_end(&*disk), []);
     let on_disk = disk.notes.lock().unwrap();
     assert!((on_disk.iter()).any(|note| note.text.as_deref() == Some("two")));
+}
+
+#[test]
+fn a_text_that_the_user_cancels_during_its_write_is_not_on_the_disk_after_the_end() {
+    let ((writes, writing), (end_write, ends)) = (channel(), channel());
+    let disk = slow_disk(channel(), (writes, ends));
+    let unsaved = UnsavedNotes::default();
+    // Only an open field has the text: the list of the app does not know it after the cancel.
+    unsaved.typed_texts(|texts| {
+        begin_note(texts, "a", "one");
+        Vec::new()
+    });
+    let (notes, backend) = (unsaved.clone(), disk.clone());
+    let written = start(move || drop(notes.keep_typed_on_disk(&*backend)));
+    signal(&writing);
+    let (notes, backend) = (unsaved.clone(), disk.clone());
+    let ended = start(move || drop(notes.stop_at_end(&*backend)));
+    let is_over = is_over_soon(&ended);
+    // For the write of the text, and for the write that removes it.
+    end_write.send(()).unwrap();
+    end_write.send(()).unwrap();
+    signal(&written);
+    if !is_over {
+        signal(&ended);
+    }
+    assert_eq!(*disk.notes.lock().unwrap(), []);
 }
