@@ -88,7 +88,8 @@ pub fn install(cx: &mut App) {
             }
         });
     });
-    // Quit of the Dock menu, a logout, and a restart of the Mac end the app without `Quit`.
+    // Quit of the Dock menu, a logout, and a restart of the Mac end the app without `Quit`. On
+    // Linux, SIGTERM and SIGHUP do.
     cx.on_should_quit(quit_may_go_on);
     cx.on_action(|_: &About, cx: &mut App| {
         about::open(cx);
@@ -329,3 +330,7 @@ mod tests;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "lib_restart_of_a_replaced_app_tests.rs"]
 mod restart_of_a_replaced_app_tests;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "lib_signal_quits_the_app_tests.rs"]
+mod signal_quits_the_app_tests;
