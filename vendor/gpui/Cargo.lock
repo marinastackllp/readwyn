@@ -2117,6 +2117,7 @@ dependencies = [
  "anyhow",
  "as-raw-xcb-connection",
  "ashpd 0.11.0",
+ "async-signal",
  "async-task",
  "backtrace",
  "bindgen",

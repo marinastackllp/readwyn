@@ -541,11 +541,13 @@ On macOS, Quit of the Dock menu, a logout, a restart, and the quit of another ap
 
 - `App::on_should_quit` registers a callback. If it gives false, the delegate answers `NSTerminateCancel`: the app keeps running, and the logout or the restart stops. `App::quit` does not ask the callback.
 - On Windows, `WM_QUERYENDSESSION` (a sign-out, a shutdown) asks the callback of `Window::on_window_should_close`, as `WM_CLOSE` does.
+- On Linux, each SIGTERM and each SIGHUP asks the callback of `App::on_should_quit`. If it gives true, the event loop stops, and the quit runs its callbacks. If it gives false, the app keeps running, and the next signal asks again. GPUI 0.2.2 handled no signal, so the app ended without the callbacks of its quit. At a shutdown, systemd sends SIGTERM, and the programs of the scope of a login (`session-<n>.scope`) also get SIGHUP. A SIGHUP that is ignored at the start (`nohup`) stays ignored.
+- On X11, the end of the connection stops the event loop, and the quit runs its callbacks. Nobody can answer a question then, so the app does not ask. GPUI 0.2.2 logged the error and polled again without an end: after a sign-out of GNOME, which closes the connection and sends no signal for 10 s, the app ran on without a window. On Wayland, the event loop already stopped.
 - `TestAppContext::simulate_system_quit` simulates such a quit, and `TestAppContext::quits` counts the calls of `App::quit`.
 
-The changed files: `src/app.rs`, `src/app/test_context.rs`, `src/platform.rs`, `src/platform/test/platform.rs`, `src/platform/mac/platform.rs` (with the tests `readwyn_should_quit_tests`), and `src/platform/windows/events.rs`.
+The changed files: `src/app.rs`, `src/app/test_context.rs`, `src/platform.rs`, `src/platform/test/platform.rs`, `src/platform/mac/platform.rs` (with the tests `readwyn_should_quit_tests`), `src/platform/windows/events.rs`, `src/platform/linux/platform.rs`, `src/platform/linux/x11/client.rs` (with the test `readwyn_end_of_the_connection_tests`), and `Cargo.toml` (`async-signal`, which `smol` brings already).
 
-The test of the app: `crates/ryn-ui-layout/tests/checks/quit_by_the_system.rs`.
+The tests of the app: `crates/ryn-ui-layout/tests/checks/quit_by_the_system.rs`, and `crates/ryn-ui/src/lib_signal_quits_the_app_tests.rs` for the signals of Linux.
 
 ## The change: a hidden window on X11
 
