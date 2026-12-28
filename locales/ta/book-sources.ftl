@@ -19,6 +19,7 @@ book-sources-download-genre = { $count ->
    *[other] { $shown } புத்தகங்களைப் பதிவிறக்கு…
 }
 
+book-sources-sentence = { $title }.
 book-sources-genre-spoken = { $count ->
     [one] 1 புத்தகத்தில் { $shown }
    *[other] { $all } புத்தகங்களில் { $shown }

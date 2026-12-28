@@ -16,6 +16,7 @@ book-sources-download-genre = { $count ->
    *[other] 下載 { $shown } 本書⋯
 }
 
+book-sources-sentence = { $title }。
 book-sources-genre-spoken = { $count ->
    *[other] { $all } 本書中的 { $shown } 本
 }
