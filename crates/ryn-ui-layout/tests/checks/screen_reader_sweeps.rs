@@ -1,155 +1,19 @@
 use crate::common;
 
-use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use common::*;
-use gpui::accesskit::{Action, Live, Node, NodeId, Role};
+use gpui::accesskit::{Action, Node, NodeId, Role};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::reader::ReaderView;
-use ryn_ui::settings::SettingsWindow;
 use ryn_ui::window::{LibraryWindow, Menu, MenuSpot};
 use ryn_view::settings::state::Tab;
 use ryn_view::state::{BookTab, Screen};
 
-fn two() -> Fake {
-    let mut books = Fake::new(vec![
-        detail(row(1, "Middlemarch", &["George Eliot"])),
-        detail(row(2, "Persuasion", &["Jane Austen"])),
-    ]);
-    books.facets.total = 2;
-    books
-}
-
-fn open_fake(
-    cx: &mut TestAppContext,
-    books: Fake,
-) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let (view, vcx) = open(cx, books, Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    (view, vcx)
-}
-
-fn open_settings(
-    cx: &mut TestAppContext,
-    backend: Arc<dyn Backend>,
-    tab: Tab,
-) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let (view, vcx) =
-        cx.add_window_view(move |window, cx| SettingsWindow::new(backend, tab, window, cx));
-    vcx.simulate_resize(size(px(780.), px(1000.)));
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    (view, vcx)
-}
-
-fn tree(vcx: &mut VisualTestContext) -> HashMap<NodeId, Node> {
-    vcx.update(|window, _| window.a11y_nodes())
-        .into_iter()
-        .collect()
-}
-
-fn name(nodes: &HashMap<NodeId, Node>, node: &Node) -> String {
-    if let Some(words) = node.label().or(node.value()) {
-        return words.trim().to_owned();
-    }
-    node.children()
-        .iter()
-        .filter_map(|c| nodes.get(c))
-        .map(|c| name(nodes, c))
-        .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 fn focus_id(vcx: &mut VisualTestContext) -> Option<NodeId> {
     vcx.update(|window, _| window.a11y_focus())
-}
-
-fn focused(vcx: &mut VisualTestContext) -> Option<(Role, String)> {
-    let nodes = tree(vcx);
-    let focus = focus_id(vcx)?;
-    let node = nodes.get(&focus)?;
-    Some((node.role(), name(&nodes, node)))
-}
-
-fn focused_node(vcx: &mut VisualTestContext) -> Option<Node> {
-    let nodes = tree(vcx);
-    let focus = focus_id(vcx)?;
-    nodes.get(&focus).cloned()
-}
-
-fn press(vcx: &mut VisualTestContext, key: &str) {
-    vcx.simulate_keystrokes(key);
-    settle(vcx);
-}
-
-fn key_to(
-    vcx: &mut VisualTestContext,
-    key: &str,
-    most: usize,
-    want: impl Fn(Role, &str) -> bool,
-) -> bool {
-    for _ in 0..most {
-        if focused(vcx).is_some_and(|(role, name)| want(role, &name)) {
-            return true;
-        }
-        press(vcx, key);
-    }
-    focused(vcx).is_some_and(|(role, name)| want(role, &name))
-}
-
-fn inside(nodes: &HashMap<NodeId, Node>, id: NodeId) -> HashSet<NodeId> {
-    let mut found = HashSet::new();
-    let mut open: Vec<NodeId> = nodes
-        .get(&id)
-        .map(|n| n.children().to_vec())
-        .unwrap_or_default();
-    while let Some(at) = open.pop() {
-        let Some(node) = nodes.get(&at) else {
-            continue;
-        };
-        if found.insert(at) {
-            open.extend(node.children().iter().copied());
-        }
-    }
-    found
-}
-
-fn said(vcx: &mut VisualTestContext) -> Vec<String> {
-    fn walk(nodes: &HashMap<NodeId, Node>, id: NodeId, live: bool, out: &mut Vec<String>) {
-        let Some(node) = nodes.get(&id) else {
-            return;
-        };
-        let live = match node.live() {
-            Some(Live::Off) => false,
-            Some(_) => true,
-            None => live,
-        };
-        if live && let Some(words) = node.label().or(node.value()) {
-            out.push(words.to_owned());
-        }
-        for child in node.children() {
-            walk(nodes, *child, live, out);
-        }
-    }
-    let nodes = tree(vcx);
-    let root = nodes
-        .iter()
-        .find(|(_, n)| n.role() == Role::Window)
-        .map(|(id, _)| *id)
-        .expect("the window");
-    let mut out = Vec::new();
-    walk(&nodes, root, false, &mut out);
-    out
 }
 
 fn unnamed_menus(vcx: &mut VisualTestContext, at: &str) -> Vec<String> {
@@ -173,7 +37,6 @@ fn sweep_window_menus(
     let mut found = Vec::new();
     for (at, menu) in menus {
         update(view, vcx, |v, _, cx| v.toggle_menu(*menu, cx));
-        settle(vcx);
         found.extend(unnamed_menus(vcx, at));
         update(view, vcx, |v, _, cx| v.close_menu(cx));
     }
@@ -216,130 +79,113 @@ fn with_kobo(mut fake: Fake) -> Fake {
 }
 
 #[test]
-fn every_menu_of_the_library_window_has_a_name() {
+fn every_menu_of_the_library_has_a_name() {
     let mut found = Vec::new();
-    {
-        let mut cx = TestAppContext::single();
-        let mut books = with_kobo(two());
-        books.libraries = vec![library("home", "Home library"), library("work", "Work")];
-        let (view, vcx) = open_fake(&mut cx, books);
-        update(&view, vcx, |v, _, cx| v.load_device_contents(cx));
-        found.extend(sweep_window_menus(
-            &view,
-            vcx,
-            &[
-                ("Libraries", Menu::Libraries),
-                ("Sort", Menu::Sort),
-                ("the device card", Menu::Device),
-                ("Add books", Menu::AddBooks),
-            ],
-        ));
-        assert!(
-            key_to(vcx, "tab", 60, |_, n| n.starts_with("Middlemarch")),
-            "Tab reaches Middlemarch"
-        );
-        press(vcx, "shift-f10");
-        settle(vcx);
-        found.extend(unnamed_menus(vcx, "the menu key on a book of the library"));
-        press(vcx, "escape");
-        update(&view, vcx, |v, _, cx| {
-            v.open_book_menu(BookId(2), MenuSpot::Pointer(400, 300), cx)
-        });
-        found.extend(unnamed_menus(vcx, "a right click on a book of the library"));
-        update(&view, vcx, |v, _, cx| v.close_menu(cx));
-    }
-    {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_fake(&mut cx, two());
-        update(&view, vcx, |v, _, cx| {
-            v.state.selection.toggle(BookId(1));
-            v.state.selection.toggle(BookId(2));
-            cx.notify();
-        });
-        found.extend(sweep_window_menus(
-            &view,
-            vcx,
-            &[
-                ("Status of the selection", Menu::SelectionStatus),
-                ("Add to shelf of the selection", Menu::SelectionShelves),
-                ("… of the selection bar", Menu::SelectionMore),
-            ],
-        ));
-    }
-    {
-        let mut cx = TestAppContext::single();
-        let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
-        book.row.highlights = 1;
-        book.annotations = vec![highlight("tea", "Chapter 1")];
-        let mut books = Fake::new(vec![book]);
-        books.facets.shelves = vec![FacetValue {
-            value: "Victorian".into(),
-            count: 1,
-        }];
-        let (view, vcx) = open_fake(&mut cx, books);
-        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-        found.extend(sweep_window_menus(
-            &view,
-            vcx,
-            &[
-                ("Status of the page", Menu::Status),
-                ("More actions of the page", Menu::More),
-                ("Shelves of the page", Menu::Shelves),
-            ],
-        ));
-        update(&view, vcx, |v, window, cx| {
-            v.set_book_tab(BookTab::Highlights, window, cx)
-        });
-        found.extend(sweep_window_menus(
-            &view,
-            vcx,
-            &[
-                ("Export of the Highlights tab", Menu::NotebookExport),
-                ("Colour of a highlight row", Menu::HighlightColour(0)),
-            ],
-        ));
-        update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-        update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(1), cx));
-        found.extend(sweep_window_menus(
-            &view,
-            vcx,
-            &[("Export of the Notebook", Menu::NotebookExport)],
-        ));
-        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-        update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-        update(&view, vcx, |v, window, cx| v.toggle_edit_more(window, cx));
-        settle(vcx);
-        found.extend(sweep_window_menus(
-            &view,
-            vcx,
-            &[
-                ("Language of Edit details", Menu::Language),
-                ("Add identifier of Edit details", Menu::AddIdentifier),
-            ],
-        ));
-    }
+    let mut cx = TestAppContext::single();
+    let mut books = with_kobo(two_books_counted());
+    books.libraries = vec![library("home", "Home library"), library("work", "Work")];
+    let (view, vcx) = open_with(&mut cx, books);
+    update(&view, vcx, |v, _, cx| v.load_device_contents(cx));
+    found.extend(sweep_window_menus(
+        &view,
+        vcx,
+        &[
+            ("Libraries", Menu::Libraries),
+            ("Sort", Menu::Sort),
+            ("the device card", Menu::Device),
+            ("Add books", Menu::AddBooks),
+        ],
+    ));
+    assert!(
+        move_to(vcx, "tab", 60, |_, n| n.starts_with("Middlemarch")),
+        "Tab reaches Middlemarch"
+    );
+    press(vcx, "shift-f10");
+    found.extend(unnamed_menus(vcx, "the menu key on a book of the library"));
+    press(vcx, "escape");
+    update(&view, vcx, |v, _, cx| {
+        v.open_book_menu(BookId(2), MenuSpot::Pointer(400, 300), cx)
+    });
+    found.extend(unnamed_menus(vcx, "a right click on a book of the library"));
+    update(&view, vcx, |v, _, cx| v.close_menu(cx));
     assert!(found.is_empty(), "{found:#?}");
 }
 
-fn open_reader_with(
-    cx: &mut TestAppContext,
-    mut backend: Fake,
-    highlights: Vec<PlacedHighlight>,
-) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, highlights);
-    let book = reader_book("Middlemarch", &chapter, 3);
-    backend.reader_settings.page_turn = PageTurn::None;
-    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    for _ in 0..20_000 {
-        if read_reader(&view, vcx, |r| r.layout(0).is_some_and(|l| l.complete)) {
-            settle(vcx);
-            return (view, vcx);
-        }
-        vcx.executor().advance_clock(Duration::from_millis(4));
-        vcx.run_until_parked();
-    }
-    panic!("the chapter is not laid out");
+#[test]
+fn every_menu_of_the_selection_bar_has_a_name() {
+    let mut found = Vec::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, two_books_counted());
+    update(&view, vcx, |v, _, cx| {
+        v.state.selection.toggle(BookId(1));
+        v.state.selection.toggle(BookId(2));
+        cx.notify();
+    });
+    found.extend(sweep_window_menus(
+        &view,
+        vcx,
+        &[
+            ("Status of the selection", Menu::SelectionStatus),
+            ("Add to shelf of the selection", Menu::SelectionShelves),
+            ("… of the selection bar", Menu::SelectionMore),
+        ],
+    ));
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn every_menu_of_a_book_of_the_notebook_and_of_edit_details_has_a_name() {
+    let mut found = Vec::new();
+    let mut cx = TestAppContext::single();
+    let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
+    book.row.highlights = 1;
+    book.annotations = vec![highlight("tea", "Chapter 1")];
+    let mut books = Fake::new(vec![book]);
+    books.facets.shelves = vec![FacetValue {
+        value: "Victorian".into(),
+        count: 1,
+    }];
+    let (view, vcx) = open_with(&mut cx, books);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    found.extend(sweep_window_menus(
+        &view,
+        vcx,
+        &[
+            ("Status of the page", Menu::Status),
+            ("More actions of the page", Menu::More),
+            ("Shelves of the page", Menu::Shelves),
+        ],
+    ));
+    update(&view, vcx, |v, window, cx| {
+        v.set_book_tab(BookTab::Highlights, window, cx)
+    });
+    found.extend(sweep_window_menus(
+        &view,
+        vcx,
+        &[
+            ("Export of the Highlights tab", Menu::NotebookExport),
+            ("Colour of a highlight row", Menu::HighlightColour(0)),
+        ],
+    ));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(1), cx));
+    found.extend(sweep_window_menus(
+        &view,
+        vcx,
+        &[("Export of the Notebook", Menu::NotebookExport)],
+    ));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
+    update(&view, vcx, |v, window, cx| v.toggle_edit_more(window, cx));
+    found.extend(sweep_window_menus(
+        &view,
+        vcx,
+        &[
+            ("Language of Edit details", Menu::Language),
+            ("Add identifier of Edit details", Menu::AddIdentifier),
+        ],
+    ));
+    assert!(found.is_empty(), "{found:#?}");
 }
 
 fn voice(id: &str, name: &str) -> VoiceOption {
@@ -369,7 +215,7 @@ fn placed(start: u32, end: u32) -> PlacedHighlight {
 #[test]
 fn every_menu_of_the_reader_has_a_name() {
     let mut cx = TestAppContext::single();
-    let mut backend = two();
+    let mut backend = two_books_counted();
     let mut annotation = highlight("h", "Chapter 1");
     annotation.anchor = Some(AnnotationAnchor {
         chapter: "c.xhtml".into(),
@@ -382,7 +228,7 @@ fn every_menu_of_the_reader_has_a_name() {
         book.annotations = vec![annotation];
     }
     backend.stored_highlights = true;
-    let (view, vcx) = open_reader_with(&mut cx, backend, vec![placed(5, 19)]);
+    let (view, vcx) = open_with_highlights(&mut cx, backend, vec![placed(5, 19)]);
     let mut found = Vec::new();
     update_reader(&view, vcx, |r, _, cx| {
         r.model.place.a11y_caret = Some((0, 40));
@@ -408,7 +254,6 @@ fn every_menu_of_the_reader_has_a_name() {
             r.popovers.listen_menu = Some(menu);
             cx.notify();
         });
-        settle(vcx);
         found.extend(unnamed_menus(vcx, at));
         update_reader(&view, vcx, |r, _, cx| {
             r.popovers.listen_menu = None;
@@ -422,20 +267,16 @@ fn every_menu_of_the_reader_has_a_name() {
         r.panels.turn_menu = true;
         cx.notify();
     });
-    settle(vcx);
     found.extend(unnamed_menus(vcx, "Page turn of the panel Text"));
     update_reader(&view, vcx, |r, _, cx| {
         r.panels.turn_menu = false;
         r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx);
     });
-    settle(vcx);
     update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
-    settle(vcx);
     update_reader(&view, vcx, |r, _, cx| {
         r.panels.highlights.export_menu = true;
         cx.notify();
     });
-    settle(vcx);
     found.extend(unnamed_menus(vcx, "Export of the tab Highlights"));
     assert!(found.is_empty(), "{found:#?}");
 }
@@ -444,7 +285,7 @@ fn every_menu_of_the_reader_has_a_name() {
 fn every_menu_of_settings_has_a_name() {
     use ryn_ui::settings::SettingsMenu;
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, Arc::new(two()), Tab::Reading);
+    let (view, vcx) = open_settings(&mut cx, two_books_counted(), Tab::Reading);
     view.update_in(vcx, |v, _, cx| {
         v.state.speak.packs = vec![VoicePack {
             id: "natural".into(),
@@ -500,7 +341,7 @@ fn every_progress_bar_has_a_name() {
     let mut found = Vec::new();
     {
         let mut cx = TestAppContext::single();
-        let (view, vcx) = open_fake(&mut cx, two());
+        let (view, vcx) = open_with(&mut cx, two_books_counted());
         update(&view, vcx, |v, _, cx| {
             v.state.library.extras.jobs = vec![Job {
                 id: JobId(1),
@@ -525,7 +366,7 @@ fn every_progress_bar_has_a_name() {
     }
     {
         let mut cx = TestAppContext::single();
-        let mut backend = two();
+        let mut backend = two_books_counted();
         backend.dictionaries = vec![DictionaryInfo {
             name: "Open English WordNet".into(),
             state: DictionaryState::Downloading {
@@ -541,7 +382,7 @@ fn every_progress_bar_has_a_name() {
             language: Some("English".into()),
             attribution: None,
         }];
-        let (_view, vcx) = open_settings(&mut cx, Arc::new(backend), Tab::Reading);
+        let (_view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
         found.extend(unnamed_bars(vcx, "the download of a dictionary"));
         let nodes = tree(vcx);
         if !nodes.values().any(|n| {
@@ -555,33 +396,6 @@ fn every_progress_bar_has_a_name() {
         }
     }
     assert!(found.is_empty(), "{found:#?}");
-}
-
-fn similarity(a: &str, b: &str) -> f64 {
-    fn matching(a: &[char], b: &[char]) -> usize {
-        let (mut best, mut at_a, mut at_b) = (0, 0, 0);
-        for i in 0..a.len() {
-            for j in 0..b.len() {
-                let mut k = 0;
-                while i + k < a.len() && j + k < b.len() && a[i + k] == b[j + k] {
-                    k += 1;
-                }
-                if k > best {
-                    (best, at_a, at_b) = (k, i, j);
-                }
-            }
-        }
-        if best == 0 {
-            return 0;
-        }
-        best + matching(&a[..at_a], &b[..at_b]) + matching(&a[at_a + best..], &b[at_b + best..])
-    }
-    let a: Vec<char> = a.to_lowercase().chars().collect();
-    let b: Vec<char> = b.to_lowercase().chars().collect();
-    if a.is_empty() && b.is_empty() {
-        return 1.0;
-    }
-    2.0 * matching(&a, &b) as f64 / (a.len() + b.len()) as f64
 }
 
 fn alike_descriptions(vcx: &mut VisualTestContext, at: &str, checked: &mut usize) -> Vec<String> {
@@ -619,7 +433,7 @@ fn no_description_is_as_like_its_name_as_orca_drops_it() {
     let mut checked = 0;
     {
         let mut cx = TestAppContext::single();
-        let (view, vcx) = open_fake(&mut cx, two());
+        let (view, vcx) = open_with(&mut cx, two_books_counted());
         found.extend(alike_descriptions(vcx, "the library", &mut checked));
         update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
         found.extend(alike_descriptions(vcx, "the page of a book", &mut checked));
@@ -630,12 +444,12 @@ fn no_description_is_as_like_its_name_as_orca_drops_it() {
     }
     {
         let mut cx = TestAppContext::single();
-        let (_view, vcx) = open_reader_with(&mut cx, two(), Vec::new());
+        let (_view, vcx) = open_with_highlights(&mut cx, two_books_counted(), Vec::new());
         found.extend(alike_descriptions(vcx, "the reader", &mut checked));
     }
     for tab in Tab::ALL {
         let mut cx = TestAppContext::single();
-        let (_view, vcx) = open_settings(&mut cx, Arc::new(two()), tab);
+        let (_view, vcx) = open_settings(&mut cx, two_books_counted(), tab);
         let at = format!("Settings, {}", tab.label());
         found.extend(alike_descriptions(vcx, &at, &mut checked));
     }
@@ -646,14 +460,14 @@ fn no_description_is_as_like_its_name_as_orca_drops_it() {
 #[test]
 fn clear_of_the_selection_bar_says_selection_cleared() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_fake(&mut cx, two());
+    let (view, vcx) = open_with(&mut cx, two_books_counted());
     update(&view, vcx, |v, _, cx| {
         v.state.selection.toggle(BookId(1));
         v.state.selection.toggle(BookId(2));
         cx.notify();
     });
     assert!(
-        key_to(vcx, "tab", 60, |r, n| r == Role::Button
+        move_to(vcx, "tab", 60, |r, n| r == Role::Button
             && n.starts_with("Clear")),
         "Tab reaches Clear: {:?}",
         focused(vcx)
@@ -676,7 +490,7 @@ fn clear_of_the_selection_bar_says_selection_cleared() {
 }
 
 fn open_edit(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let mut books = two();
+    let mut books = two_books_counted();
     books.facets.authors = vec![
         FacetValue {
             value: "George Eliot".into(),
@@ -687,10 +501,9 @@ fn open_edit(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTest
             count: 3,
         },
     ];
-    let (view, vcx) = open_fake(cx, books);
+    let (view, vcx) = open_with(cx, books);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-    settle(vcx);
     (view, vcx)
 }
 
@@ -708,7 +521,7 @@ fn shift_tab_out_of_add_author_adds_the_typed_name_and_leaves_the_field() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_edit(&mut cx);
     assert!(
-        key_to(vcx, "tab", 30, |r, n| r == Role::TextInput
+        move_to(vcx, "tab", 30, |r, n| r == Role::TextInput
             && n == "Add author"),
         "Tab reaches Add author: {:?}",
         focused(vcx)
@@ -744,7 +557,6 @@ fn a_click_on_a_choice_of_add_author_adds_the_choice_and_not_the_typed_text() {
         input.update(cx, |input, cx| input.set_text("Mir", cx));
         window.focus(&input.focus_handle(cx));
     });
-    settle(vcx);
     let nodes = tree(vcx);
     let choice = nodes
         .values()
@@ -782,7 +594,7 @@ fn all_n_of_the_genres_gives_the_focus_to_the_first_genre_that_it_showed() {
         Genre::Poetry,
         Genre::History,
     ];
-    let mut books = two();
+    let mut books = two_books_counted();
     books.facets.genres = genres
         .iter()
         .enumerate()
@@ -791,10 +603,10 @@ fn all_n_of_the_genres_gives_the_focus_to_the_first_genre_that_it_showed() {
             count: (genres.len() - at) as u32,
         })
         .collect();
-    let (view, vcx) = open_fake(&mut cx, books);
+    let (view, vcx) = open_with(&mut cx, books);
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Filter, cx));
     assert!(
-        key_to(vcx, "tab", 40, |_, n| n == "All 8"),
+        move_to(vcx, "tab", 40, |_, n| n == "All 8"),
         "Tab reaches All 8: {:?}",
         focused(vcx)
     );
@@ -811,10 +623,9 @@ fn all_n_of_the_genres_gives_the_focus_to_the_first_genre_that_it_showed() {
 fn space_in_each_form_of_the_highlight_dialog_keeps_the_dialog_and_the_page() {
     let mut cx = TestAppContext::single();
     let highlight = placed(5, 19);
-    let (view, vcx) = open_reader_with(&mut cx, two(), vec![highlight.clone()]);
+    let (view, vcx) = open_with_highlights(&mut cx, two_books_counted(), vec![highlight.clone()]);
     let spread = read_reader(&view, vcx, |r| r.model.place.spread);
     update_reader(&view, vcx, |r, _, cx| r.open_highlight(&highlight, cx));
-    settle(vcx);
     let colour = focused(vcx);
     assert!(
         colour
@@ -829,7 +640,6 @@ fn space_in_each_form_of_the_highlight_dialog_keeps_the_dialog_and_the_page() {
     assert!(open, "Space on the colour closed the dialog");
     assert_eq!(after, spread, "Space on the colour turned the page");
     update_reader(&view, vcx, |r, window, cx| r.edit_note(window, cx));
-    settle(vcx);
     let field = focused(vcx);
     assert!(
         field
@@ -918,7 +728,6 @@ fn remove_book_of_the_page_of_a_book_does_not_stay_on_the_gone_book() {
     press(vcx, "enter");
     assert_eq!(focused(vcx), Some((Role::Button, "Remove book".to_owned())));
     press(vcx, "enter");
-    settle(vcx);
     assert_eq!(
         view.read_with(vcx, |v, _| v.state.screen),
         Screen::Library,
@@ -934,7 +743,7 @@ fn remove_book_of_the_page_of_a_book_does_not_stay_on_the_gone_book() {
 }
 
 fn sync_fake() -> Fake {
-    let mut fake = with_kobo(two());
+    let mut fake = with_kobo(two_books_counted());
     fake.sync = Some(SyncPreview {
         id: 1,
         direction: SyncDirection::FromDevice,
@@ -966,10 +775,10 @@ fn sync_fake() -> Fake {
 #[test]
 fn cancel_of_the_review_gives_the_focus_back_and_the_focus_goes_nowhere_else() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_fake(&mut cx, sync_fake());
+    let (view, vcx) = open_with(&mut cx, sync_fake());
     update(&view, vcx, |v, _, cx| v.load_device_contents(cx));
     assert!(
-        key_to(vcx, "shift-tab", 12, |r, n| r == Role::Button
+        move_to(vcx, "shift-tab", 12, |r, n| r == Role::Button
             && n == "Review changes"),
         "Shift-Tab reaches Review changes: {:?}",
         focused(vcx)
@@ -993,7 +802,7 @@ fn cancel_of_the_review_gives_the_focus_back_and_the_focus_goes_nowhere_else() {
     assert!(!opening.is_empty(), "the review takes the focus");
     assert!(outside.is_empty(), "the focus went to {outside:?}");
     assert!(
-        key_to(vcx, "tab", 20, |r, n| r == Role::Button && n == "Cancel"),
+        move_to(vcx, "tab", 20, |r, n| r == Role::Button && n == "Cancel"),
         "Tab reaches Cancel: {:?}",
         focused(vcx)
     );
@@ -1023,12 +832,11 @@ fn open_highlights_tab(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut 
     book.row.highlights = 2;
     let mut fake = Fake::new(vec![book]);
     fake.stored_highlights = true;
-    let (view, vcx) = open_fake(cx, fake);
+    let (view, vcx) = open_with(cx, fake);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(BookTab::Highlights, window, cx)
     });
-    settle(vcx);
     (view, vcx)
 }
 
@@ -1037,7 +845,7 @@ fn the_colour_button_of_a_highlight_row_names_its_highlight_and_says_open() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_highlights_tab(&mut cx);
     assert!(
-        key_to(vcx, "tab", 40, |r, n| r == Role::Button
+        move_to(vcx, "tab", 40, |r, n| r == Role::Button
             && n.starts_with("Colour: Yellow")),
         "Tab reaches the colour of the first highlight: {:?}",
         focused(vcx)
@@ -1060,7 +868,7 @@ fn the_export_button_of_the_highlights_tab_names_its_count_and_says_open() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_highlights_tab(&mut cx);
     assert!(
-        key_to(vcx, "tab", 40, |r, n| r == Role::Button
+        move_to(vcx, "tab", 40, |r, n| r == Role::Button
             && n.starts_with("Export")),
         "Tab reaches Export: {:?}",
         focused(vcx)
@@ -1080,7 +888,7 @@ fn the_export_button_of_the_highlights_tab_names_its_count_and_says_open() {
 #[test]
 fn three_shift_tabs_from_the_search_reach_review_changes_through_settings() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_fake(&mut cx, sync_fake());
+    let (view, vcx) = open_with(&mut cx, sync_fake());
     update(&view, vcx, |v, _, cx| v.load_device_contents(cx));
     let search = focused(vcx);
     assert!(
@@ -1115,7 +923,7 @@ fn device_book(title: &str, author: &str, path: &str) -> DeviceBookInfo {
 #[test]
 fn end_in_the_books_only_on_the_device_goes_to_the_last_and_the_rows_hide_their_texts() {
     let mut cx = TestAppContext::single();
-    let mut fake = with_kobo(two());
+    let mut fake = with_kobo(two_books_counted());
     fake.contents = Some(DeviceContents {
         in_library: vec![BookId(1)],
         not_in_library: vec![
@@ -1130,14 +938,14 @@ fn end_in_the_books_only_on_the_device_goes_to_the_last_and_the_rows_hide_their_
         registered: None,
         not_yet_added: 0,
     });
-    let (view, vcx) = open_fake(&mut cx, fake);
+    let (view, vcx) = open_with(&mut cx, fake);
     update(&view, vcx, |v, window, cx| {
         v.go(Screen::Sync, cx);
         v.load_device_contents(cx);
         v.focus_sync_screen(window);
     });
     assert!(
-        key_to(vcx, "tab", 12, |r, n| r == Role::Button && n == "Show"),
+        move_to(vcx, "tab", 12, |r, n| r == Role::Button && n == "Show"),
         "Tab reaches Show: {:?}",
         focused(vcx)
     );
@@ -1199,24 +1007,12 @@ fn open_marked(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTe
         text: "Some discouragement".into(),
         created: Timestamp::now(),
     }];
-    let mut backend = two();
+    let mut backend = two_books_counted();
     backend.reader_settings.page_turn = PageTurn::None;
     let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     lay_out(&view, vcx);
     (view, vcx, middle)
-}
-
-fn lay_out(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
-    for _ in 0..20_000 {
-        if read_reader(view, vcx, |r| r.layout(0).is_some_and(|l| l.complete)) {
-            settle(vcx);
-            return;
-        }
-        vcx.executor().advance_clock(Duration::from_millis(4));
-        vcx.run_until_parked();
-    }
-    panic!("the chapter is not laid out");
 }
 
 #[derive(Debug, PartialEq)]
@@ -1250,9 +1046,8 @@ fn jump_from_row(
         r.toggle_contents(cx);
         r.show_contents_tab(tab, cx);
     });
-    settle(vcx);
     assert!(
-        key_to(vcx, "tab", 40, |r, n| r == Role::Button
+        move_to(vcx, "tab", 40, |r, n| r == Role::Button
             && n.starts_with(start)),
         "Tab reaches {start}: {:?}",
         focused(vcx)
