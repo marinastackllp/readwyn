@@ -1,10 +1,12 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{
     AddAction, AddChoice, BookMerge, Check, DetailField, FieldPick, FixChange, FixField, FixRequest,
@@ -46,7 +48,6 @@ use ryn_view::state::ViewState;
 use ryn_view::store_order::StoreOrder;
 use ryn_view::sync::actions::{begin_device_option, begin_rename_device};
 use ryn_view::sync::state::{DeviceOptionsRequest, DeviceRename};
-use support::Env;
 
 const KOBO: &str = "kobo:1";
 const GOODREADS: &str = "goodreads";
@@ -842,17 +843,6 @@ const CHANGES: &[(&str, Begin<Setup>)] = &[
     }),
 ];
 
-const OLD_KINDS: [&str; 8] = [
-    "status of two books",
-    "rating",
-    "status",
-    "progress",
-    "spoilers",
-    "shelf of book 1",
-    "shelf of two books",
-    "place",
-];
-
 #[derive(Default)]
 struct CountsCalls(AtomicUsize);
 
@@ -1107,35 +1097,87 @@ fn newer_waits_for_older<S>(state: &S, older: Begin<S>, newer: Begin<S>) -> bool
     library.0.into_inner() == 2
 }
 
-type Pair<S> = [&'static (&'static str, Begin<S>); 2];
-
-fn pairs_that_do_not_wait<S: State>(changes: &'static [(&str, Begin<S>)]) -> Vec<Pair<S>> {
-    let state = S::new(&App::new());
-    let mut pairs = Vec::new();
-    for (at, one) in changes.iter().enumerate() {
-        for other in &changes[at + 1..] {
-            let is_new = !OLD_KINDS.contains(&one.0) || !OLD_KINDS.contains(&other.0);
-            if is_new && !newer_waits_for_older(&state, one.1, other.1) {
-                pairs.push([one, other]);
-            }
+/// Groups of changes in which no change waits for another. Each two changes that do not wait are
+/// together in a group. Each group runs in its order and in the reverse order, so one group checks
+/// all its pairs with two libraries. A change cannot hide the wrong order of two others: a change
+/// that replaces their result gives its own result in one of the two orders only.
+fn groups(count: usize, together: impl Fn(usize, usize) -> bool) -> Vec<Vec<usize>> {
+    let all = (0..count).flat_map(|one| (one + 1..count).map(move |other| (one, other)));
+    let mut left: BTreeSet<_> = all.filter(|(one, other)| together(*one, *other)).collect();
+    let pair = |one: usize, other: usize| (one.min(other), one.max(other));
+    let mut groups = Vec::new();
+    while let Some((one, other)) = left.first().copied() {
+        let mut group = vec![one, other];
+        while let Some((_, next)) = (0..count)
+            .filter(|new| !group.contains(new))
+            .filter(|new| {
+                group.iter().all(|one| {
+                    let (a, b) = pair(*one, *new);
+                    together(a, b)
+                })
+            })
+            .map(|new| {
+                let new_pairs = group.iter().filter(|one| left.contains(&pair(**one, new)));
+                (new_pairs.count(), new)
+            })
+            .filter(|(new_pairs, _)| *new_pairs > 0)
+            .max_by_key(|(new_pairs, new)| (*new_pairs, Reverse(*new)))
+        {
+            group.push(next);
         }
+        group.sort_unstable();
+        left.retain(|(one, other)| !(group.contains(one) && group.contains(other)));
+        groups.push(group);
     }
-    pairs
+    groups
 }
 
-fn wrong_pairs<S: State>(pairs: &[Pair<S>]) -> Vec<String> {
-    let (app, mut wrong) = (App::new(), Vec::new());
-    for [one, other] in pairs {
-        let both = [one.1, other.1];
-        let first = stored_after(&app, &both, false);
-        let second = stored_after(&app, &both, true);
-        for (first, second) in first.iter().zip(&second) {
-            if first != second {
-                wrong.push(format!("{} and {}:\n{first}\n{second}", one.0, other.0));
+type Changes<S> = &'static [(&'static str, Begin<S>)];
+
+fn groups_that_do_not_wait<S: State>(changes: Changes<S>) -> Vec<Vec<usize>> {
+    let state = S::new(&App::new());
+    let mut free = BTreeSet::new();
+    for (one, older) in changes.iter().enumerate() {
+        for (other, newer) in changes.iter().enumerate().skip(one + 1) {
+            if !newer_waits_for_older(&state, older.1, newer.1) {
+                free.insert((one, other));
             }
         }
     }
-    wrong
+    groups(changes.len(), |one, other| free.contains(&(one, other)))
+}
+
+fn differences<S: State>(app: &App, changes: Changes<S>, group: &[usize]) -> Vec<String> {
+    let begins: Vec<_> = group.iter().map(|at| changes[*at].1).collect();
+    let first = stored_after(app, &begins, false);
+    let second = stored_after(app, &begins, true);
+    let names: Vec<_> = group.iter().map(|at| changes[*at].0).collect();
+    let parts = first.iter().zip(&second);
+    parts
+        .filter(|(first, second)| first != second)
+        .map(|(first, second)| format!("{}:\n{first}\n{second}", names.join(" and ")))
+        .collect()
+}
+
+fn wrong_groups<S: State>(changes: Changes<S>, groups: &[Vec<usize>]) -> Vec<String> {
+    let app = App::new();
+    let wrong_group = |group: &Vec<usize>| {
+        let of_group = differences(&app, changes, group);
+        if of_group.is_empty() {
+            return of_group;
+        }
+        let pairs = group.iter().enumerate();
+        let pairs = pairs.flat_map(|(at, one)| group[at + 1..].iter().map(|other| [*one, *other]));
+        let of_pairs: Vec<_> = pairs
+            .flat_map(|pair| differences(&app, changes, &pair))
+            .collect();
+        if of_pairs.is_empty() {
+            of_group
+        } else {
+            of_pairs
+        }
+    };
+    groups.iter().flat_map(wrong_group).collect()
 }
 
 /// They take back what no change before them did, or add what is there.
@@ -1163,12 +1205,17 @@ fn each_change_of_a_library_changes_what_is_stored() {
     assert_eq!(that_change_nothing(SETTINGS), [""; 0]);
 }
 
-fn check_pairs<S: State>(changes: &'static [(&str, Begin<S>)]) {
-    let pairs = pairs_that_do_not_wait(changes);
-    let parts = std::thread::available_parallelism().map_or(4, |all| all.get().min(16));
+fn check_pairs<S: State>(changes: Changes<S>) {
+    let groups = groups_that_do_not_wait(changes);
+    assert!(
+        !groups.is_empty(),
+        "each change waits for each other change"
+    );
     let wrong: Vec<String> = std::thread::scope(|scope| {
-        let part = pairs.chunks(pairs.len().div_ceil(parts));
-        let runs: Vec<_> = part.map(|part| scope.spawn(|| wrong_pairs(part))).collect();
+        let part = groups.chunks(groups.len().div_ceil(4));
+        let runs: Vec<_> = part
+            .map(|part| scope.spawn(|| wrong_groups(changes, part)))
+            .collect();
         runs.into_iter()
             .flat_map(|run| run.join().unwrap())
             .collect()
@@ -1179,6 +1226,23 @@ fn check_pairs<S: State>(changes: &'static [(&str, Begin<S>)]) {
         wrong.len(),
         wrong.join("\n")
     );
+}
+
+#[test]
+fn each_two_changes_that_do_not_wait_are_in_a_group() {
+    let together = |one: usize, other: usize| (one + other) % 3 != 0;
+    let groups = groups(9, together);
+    for one in 0..9 {
+        for other in one + 1..9 {
+            let has_both = |group: &&Vec<usize>| group.contains(&one) && group.contains(&other);
+            let with_both = groups.iter().filter(has_both).count();
+            assert_eq!(
+                with_both > 0,
+                together(one, other),
+                "{one} and {other}: {groups:?}"
+            );
+        }
+    }
 }
 
 #[test]
