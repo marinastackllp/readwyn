@@ -161,7 +161,8 @@ fn get_or_insert(conn: &Connection, table: &str, column: &str, value: &str) -> i
 
 pub fn write_library(root: &Path, columns: &[CustomColumn], books: &[CalibreBook]) {
     fs::create_dir_all(root).unwrap();
-    let conn = Connection::open(root.join("metadata.db")).unwrap();
+    let conn = crate::sqlite::open(&root.join("metadata.db"));
+    conn.execute_batch("BEGIN").unwrap();
     conn.execute_batch(SCHEMA).unwrap();
     for (index, column) in columns.iter().enumerate() {
         let id = index as i64 + 1;
@@ -349,6 +350,7 @@ pub fn write_library(root: &Path, columns: &[CustomColumn], books: &[CalibreBook
             .unwrap();
         }
     }
+    conn.execute_batch("COMMIT").unwrap();
 }
 
 pub fn standard_columns() -> Vec<CustomColumn> {

@@ -2,10 +2,7 @@ use ryn_library3d::Tier;
 use ryn_scene3d::build::{Placed, placements};
 use ryn_scene3d::{Library3d, Light};
 
-#[path = "books.rs"]
-mod library_books;
-
-use library_books::books;
+use crate::library_books::books;
 
 pub fn library(n: usize) -> Library3d {
     Library3d::new(books(n), Tier::for_count(n))

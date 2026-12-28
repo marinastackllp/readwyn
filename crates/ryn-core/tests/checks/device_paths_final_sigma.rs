@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId};
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::write_kindle;
 use ryn_fixtures::kobo::write_device;
-use support::Env;
 
 fn recorded_path(env: &Env, lib: &LibraryId, book: BookId) -> String {
     let mut paths = env.core.book_device_paths(lib, book).unwrap().into_iter();

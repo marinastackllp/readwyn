@@ -185,7 +185,7 @@ impl TestAppContext {
         };
         let ends = callback();
         *self.test_platform.should_quit.borrow_mut() = Some(callback);
-        self.background_executor.run_until_parked();
+        self.park();
         ends
     }
 
@@ -437,7 +437,22 @@ impl TestAppContext {
 
     /// Wait until there are no more pending tasks.
     pub fn run_until_parked(&mut self) {
-        self.background_executor.run_until_parked()
+        self.park()
+    }
+
+    /// Readwyn: runs the tasks that are ready, then draws one frame of each window that changed, as
+    /// the display does. A frame can start new tasks.
+    fn park(&self) {
+        loop {
+            self.app.borrow_mut().draws_later = true;
+            self.background_executor.run_until_parked();
+            let mut app = self.app.borrow_mut();
+            app.draws_later = false;
+            if !app.has_window_to_draw() {
+                return;
+            }
+            app.update(|_| {});
+        }
     }
 
     /// Simulate dispatching an action to the currently focused node in the window.
@@ -451,7 +466,7 @@ impl TestAppContext {
             })
             .unwrap();
 
-        self.background_executor.run_until_parked()
+        self.park()
     }
 
     /// simulate_keystrokes takes a space-separated list of keys to type.
@@ -467,7 +482,7 @@ impl TestAppContext {
             self.dispatch_keystroke(window, keystroke);
         }
 
-        self.background_executor.run_until_parked()
+        self.park()
     }
 
     /// simulate_input takes a string of text to type.
@@ -479,7 +494,7 @@ impl TestAppContext {
             self.dispatch_keystroke(window, keystroke);
         }
 
-        self.background_executor.run_until_parked()
+        self.park()
     }
 
     /// dispatches a single Keystroke (see also `simulate_keystrokes` and `simulate_input`)
@@ -736,7 +751,7 @@ impl VisualTestContext {
 
     /// Wait until there are no more pending tasks.
     pub fn run_until_parked(&self) {
-        self.cx.background_executor.run_until_parked();
+        self.cx.park();
     }
 
     /// Dispatch the action to the currently focused node.
@@ -898,7 +913,7 @@ impl VisualTestContext {
     pub fn simulate_event<E: InputEvent>(&mut self, event: E) {
         self.test_window(self.window)
             .simulate_input(event.to_platform_input());
-        self.background_executor.run_until_parked();
+        self.park();
     }
 
     /// Simulates the user blurring the window.
@@ -906,7 +921,7 @@ impl VisualTestContext {
         if Some(self.window) == self.test_platform.active_window() {
             self.test_platform.set_active_window(None)
         }
-        self.background_executor.run_until_parked();
+        self.park();
     }
 
     /// Simulates the user closing the window.

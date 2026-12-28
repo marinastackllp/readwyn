@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, Format, HighlightColor, LibraryId, MergeRequest, NewHighlight, SeriesRef, SplitPart,
     SplitRequest,
 };
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 const PNG: &[u8] = &[
     0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, b'I', b'H', b'D', b'R', 0, 0, 0,

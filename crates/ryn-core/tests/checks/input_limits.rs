@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{Env, record_count};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, ErrorKind, LibraryId, ReadingPosition, SyncChoices, SyncDirection, SyncItem,
 };
 use ryn_core::reading::{MAX_REVIEW, MAX_SHELF_NAME};
 use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, write_calibre_device_files, write_device};
-use support::{Env, record_count};
 
 const DUNE: BookId = BookId(1);
 const PIRANESI: BookId = BookId(7);

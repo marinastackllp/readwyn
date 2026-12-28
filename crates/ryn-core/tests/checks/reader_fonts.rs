@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{Env, REGULAR, renamed, replaced, utf16};
 use ryn_api::calls::AppCalls;
 use ryn_api::{BookId, ErrorKind, LibraryId, ReaderBook, ReaderFont, ReaderSettings};
 use ryn_view::reader::model::{ReaderDoc, ReaderModel};
 use ryn_view::reader::source::Source;
 use ryn_view::reader::text::{add_font_files, forget_font};
-use support::{Env, REGULAR, renamed, replaced, utf16};
 
 fn with_weight(mut font: Vec<u8>, weight: u16) -> Vec<u8> {
     let tables = u16::from_be_bytes([font[4], font[5]]) as usize;

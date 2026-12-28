@@ -1,8 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::PathBuf;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{
     AddAction, AddChoice, BookMerge, Check, FixField, FixRequest, MatchStrength, ReadingData,
@@ -12,7 +10,6 @@ use ryn_api::{
     ReadingStatus,
 };
 use ryn_fixtures::books::{self, BookSpec, MobiCompression};
-use support::Env;
 
 fn prose(seed: u64, count: usize) -> Vec<String> {
     const WORDS: [&str; 24] = [

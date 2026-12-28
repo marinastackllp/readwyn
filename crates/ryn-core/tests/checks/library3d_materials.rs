@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::DictionaryState;
 use ryn_api::calls::*;
 use ryn_library3d::Tier;
 use ryn_library3d::materials::{MaterialFile, MaterialSet};
-use support::Env;
 
 fn set() -> MaterialSet {
     if cfg!(target_os = "macos") {

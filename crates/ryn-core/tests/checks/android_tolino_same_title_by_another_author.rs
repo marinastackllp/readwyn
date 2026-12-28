@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, SyncDirection, SyncItem};
 use ryn_fixtures::books::{BookSpec, epub};
 use ryn_fixtures::kobo::{CalibreDeviceEntry, write_calibre_device_files};
-use support::Env;
 
 const EMMA: BookId = BookId(3);
 const OTHER_EMMA: &str = "Books/Emma.epub";

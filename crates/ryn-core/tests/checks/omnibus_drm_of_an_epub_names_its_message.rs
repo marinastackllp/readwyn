@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::io::{Read, Write};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 const ENCRYPTION: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">

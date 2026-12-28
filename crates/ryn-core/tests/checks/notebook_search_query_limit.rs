@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::mpsc;
 use std::time::Duration;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, ErrorKind, HighlightColor, NewHighlight};
-use support::Env;
 
 const PIRANESI: BookId = BookId(7);
 const HIGHLIGHTS: usize = 300;

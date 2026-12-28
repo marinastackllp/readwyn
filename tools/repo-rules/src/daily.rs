@@ -2,7 +2,7 @@ use crate::modules::{self, Package};
 
 pub const ELSEWHERE: [(&str, &str); 11] = [
     (
-        "(package(ryn-render3d) & binary(",
+        "(binary_id(ryn-render3d::checks) & test(",
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (
@@ -10,15 +10,15 @@ pub const ELSEWHERE: [(&str, &str); 11] = [
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (
-        "binary_id(ryn-scene3d::hand)",
+        "(binary_id(ryn-scene3d::checks) & test(/^hand::/))",
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (
-        "(binary_id(ryn-scene3d::realism)",
+        "(binary_id(ryn-scene3d::checks) & test(/^realism::",
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (
-        "(binary_id(ryn-scene3d::read)",
+        "(binary_id(ryn-scene3d::checks) & test(=read::",
         "the macOS tests of tools/repair (the group 3d)",
     ),
     (
@@ -30,7 +30,7 @@ pub const ELSEWHERE: [(&str, &str); 11] = [
         "the Linux desktop VM, on request: no daily run has a D-Bus session and a keyring",
     ),
     (
-        "(package(ryn-speech) & binary(linux))",
+        "(binary_id(ryn-speech::checks) & test(/^linux::/))",
         "the VM of the speech checks, on request",
     ),
     (
@@ -38,7 +38,7 @@ pub const ELSEWHERE: [(&str, &str); 11] = [
         "the macOS tests of tools/repair (the group core)",
     ),
     (
-        "(package(ryn-convert) & test(",
+        "(binary_id(ryn-convert::checks) & test(",
         "the macOS tests of tools/repair (the group convert)",
     ),
     (
@@ -155,20 +155,11 @@ impl Entry {
 pub fn entry(part: &str) -> Option<Entry> {
     let inner = part.strip_prefix('(')?.strip_suffix(')')?;
     let (binary, test) = inner.split_once(" & ")?;
+    let binary = binary.strip_prefix("binary_id(")?.strip_suffix(')')?;
     let test = test.strip_prefix("test(")?.strip_suffix(')')?;
-    let (binary, path) = if let Some(package) = binary.strip_prefix("package(") {
-        let (module, path) = test
-            .strip_prefix("/^(")?
-            .strip_suffix("$/")?
-            .split_once("::)?")?;
-        (format!("{}::{module}", package.strip_suffix(')')?), path)
-    } else {
-        let binary = binary.strip_prefix("binary_id(")?.strip_suffix(')')?;
-        let path = match test.strip_prefix('=') {
-            Some(path) => path,
-            None => test.strip_prefix("/^")?.strip_suffix("::/")?,
-        };
-        (binary.to_owned(), path)
+    let path = match test.strip_prefix('=') {
+        Some(path) => path,
+        None => test.strip_prefix("/^")?.strip_suffix("::/")?,
     };
     let name_like = |s: &str| {
         !s.is_empty()
@@ -176,7 +167,7 @@ pub fn entry(part: &str) -> Option<Entry> {
                 .all(|n| !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || c == '_'))
     };
     (name_like(path) && !binary.is_empty()).then(|| Entry {
-        binary,
+        binary: binary.to_owned(),
         path: path.to_owned(),
     })
 }

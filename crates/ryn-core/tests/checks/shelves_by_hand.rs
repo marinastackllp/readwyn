@@ -1,6 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, BookQuery, ErrorKind, Filter, LibraryId, SmartCondition, SmartField, SmartMatch,
@@ -11,7 +11,6 @@ use ryn_view::library::LibraryState;
 use ryn_view::open_stores::OpenStores;
 use ryn_view::smart::{SmartForm, actions};
 use ryn_view::state::FacetKind;
-use support::{Env, START};
 
 fn events() -> Vec<Event> {
     let mut events = Vec::new();

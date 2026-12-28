@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::io::{Cursor, Write};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{Format, HighlightColor, NewHighlight, ReadingPosition};
 use ryn_fixtures::books::{self, BookSpec, MobiCompression};
-use support::Env;
 use zip::write::SimpleFileOptions;
 
 const ISBN: &str = "9780441013593";

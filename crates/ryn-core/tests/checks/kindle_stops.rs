@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, SyncChoices, SyncDirection};
 use ryn_device::journal::{FileChange, JOURNAL, temp_of};
 use ryn_fixtures::kindle::{KindleBook, kindle_mbp, write_kindle};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "documents/Dune - Frank Herbert.mobi";

@@ -1,4 +1,11 @@
+mod author_comma;
+mod author_last_first;
+mod import;
 mod import_copies_nothing_from_outside;
 mod import_dates_columns_and_record_order;
 mod import_fifo_cover;
+mod plain_text_review;
+mod pubdate_zone;
+mod pubdate_zone_west;
+mod same_format_files;
 mod scan_endless_books_view;

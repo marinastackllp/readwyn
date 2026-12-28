@@ -1,8 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::path::Path;
 
+use crate::support::Env;
 use rusqlite::Connection;
 use ryn_api::calls::*;
 use ryn_api::{
@@ -10,7 +10,6 @@ use ryn_api::{
     SyncDirection, SyncItem,
 };
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
-use support::Env;
 
 const PIRANESI: BookId = BookId(7);
 

@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 
+use crate::support::Env;
 #[cfg(unix)]
 use ryn_api::ApiResult;
 use ryn_api::calls::*;
 #[cfg(unix)]
 use ryn_api::fault::Fault;
-use support::Env;
 
 fn names(env: &Env) -> Vec<String> {
     let libraries = env.core.libraries().unwrap();

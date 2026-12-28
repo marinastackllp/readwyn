@@ -1,11 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::support::START;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use ryn_api::calls::*;
@@ -15,7 +15,6 @@ use ryn_dict::wordnet::{DISK_SIZE, DOWNLOAD_SIZE, NAME, URLS, WordNet};
 use ryn_dict::{Dictionaries, Dictionary};
 use ryn_http::{Download, FakeHttp, HttpClient, HttpError, Method, Request, Response};
 use ryn_store::StepClock;
-use support::START;
 
 fn file() -> Vec<u8> {
     let path = concat!(

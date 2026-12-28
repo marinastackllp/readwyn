@@ -79,9 +79,5 @@ name = "capture"
 path = "tests/capture.rs"
 harness = false
 
-[[test]]
-name = "boundary"
-path = "tests/boundary.rs"
-
 [lints]
 workspace = true

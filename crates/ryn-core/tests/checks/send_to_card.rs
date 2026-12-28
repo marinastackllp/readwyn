@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, SyncDirection};
 use ryn_fixtures::kobo::{KoboBook, write_calibre_device_files, write_device};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "Books/Dune - Frank Herbert.kepub.epub";

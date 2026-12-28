@@ -1,9 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{Env, record_count};
 use ryn_api::calls::*;
 use ryn_api::{BookId, Bookmark, ErrorKind, LibraryId, ReaderBook, ReadingPosition, Timestamp};
-use support::{Env, record_count};
 
 const PIRANESI: BookId = BookId(7);
 

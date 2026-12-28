@@ -1,10 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::{Env, record_count};
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId, CoverImage, Genre, LibraryId, ReadingStatus, Rgb};
 use ryn_fixtures::books;
-use support::{Env, record_count};
 
 fn library(env: &Env) -> LibraryId {
     ryn_fixtures::calibre::write_standard_library(&env.paths.home.join("Calibre Library"));

@@ -1,12 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     AudiobookState, BookEdit, BookId, JobState, LibraryId, ListenControl, ListenRequest,
@@ -16,7 +14,6 @@ use ryn_core::Core;
 use ryn_tts::TtsError;
 use ryn_tts::engine::Synth;
 use ryn_tts::output::{Clock, Manual, Output};
-use support::Env;
 
 const PIRANESI: BookId = BookId(7);
 

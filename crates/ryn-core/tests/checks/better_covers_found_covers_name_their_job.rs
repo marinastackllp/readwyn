@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, Job, JobId, JobState};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 

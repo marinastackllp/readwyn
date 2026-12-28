@@ -1,9 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::support::{Env, OpenLibraryBook, START};
 use ryn_api::calls::*;
 use ryn_api::health::{BookMerge, Check, DetailField, FieldPick};
 use ryn_api::{BookId, BookQuery, ImportInto, Job, JobId, JobKind, JobState, LibraryId};
@@ -11,7 +9,6 @@ use ryn_core::Core;
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
 use ryn_store::StepClock;
-use support::{Env, OpenLibraryBook, START};
 
 fn job_of(core: &Core, id: JobId) -> Job {
     core.jobs()

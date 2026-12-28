@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::Path;
 
+use crate::support::Env;
 use rusqlite::Connection;
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId, Format, LibraryId, SeriesRef};
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
-use support::Env;
 
 const PIRANESI: BookId = BookId(7);
 const KEPUB: &str = "Books/Susanna Clarke - Piranesi.kepub.epub";

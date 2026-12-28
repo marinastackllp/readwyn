@@ -100,11 +100,11 @@ fn korean_wraps_at_spaces_and_japanese_keeps_its_closing_marks() {
 fn the_paint_keeps_the_lines_of_the_layout() {
     let text = "one two";
     assert_eq!(lines(text, 69.6, 2), ["one", "two"]);
-    assert_eq!(
-        paint_lines(text, 69.6, 0., 2, 2, &mut measure),
-        ["one", "two"]
-    );
-    assert_eq!(paint_lines(text, 69.6, 0., 2, 1, &mut measure), ["one two"]);
+    let mut count = |width| lines(text, width, 2).len();
+    let of_two_lines = width_of_paint(69.6, 2, &mut count);
+    assert_eq!(lines(text, of_two_lines, 2), ["one", "two"]);
+    let of_one_line = width_of_paint(69.6, 1, &mut count);
+    assert_eq!(lines(text, of_one_line, 2), ["one two"]);
 }
 
 #[test]
@@ -164,4 +164,30 @@ fn the_wrap_of_a_long_text_measures_only_the_text_near_each_line() {
     assert_eq!(wrapped.len(), 1_250);
     assert_eq!(wrapped.join(" "), text.trim());
     assert!(measured < 100 * text.len(), "{measured} bytes");
+}
+
+#[test]
+fn the_cache_of_the_lines_keeps_a_text_that_the_frames_still_ask_for() {
+    let key = |at: usize| LinesKey {
+        text: at.to_string().into(),
+        font: FontId(0),
+        size: 0,
+        width: None,
+        indent: 0,
+        max: 1,
+    };
+    let mut cache = LinesCache::default();
+    let lines = |widest| {
+        Rc::new(Lines {
+            texts: Vec::new(),
+            widest: px(widest),
+        })
+    };
+    for at in 0..=3 * LinesCache::LIMIT {
+        cache.keep(key(at), lines(at as f32));
+        let shown = cache.get(&key(0)).expect("each frame asks for this text");
+        assert_eq!(shown.widest, px(0.));
+    }
+    assert!(cache.get(&key(1)).is_none(), "an old text stays for ever");
+    assert!(cache.new.len() + cache.old.len() <= 2 * LinesCache::LIMIT);
 }

@@ -1,4 +1,5 @@
 mod collections_flags_and_deleted_rows;
+mod crlf_line_ends;
 mod facts_free_space_and_keys;
 mod identity_device_id_form;
 mod identity_device_id_of_a_fifo;

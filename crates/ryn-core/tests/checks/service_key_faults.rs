@@ -1,16 +1,13 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::support::{Env, START};
 use parking_lot::Mutex;
 use ryn_api::calls::*;
 use ryn_api::{DeveloperKeyState, ErrorKind, ServiceKey};
 use ryn_core::{Core, MemorySecrets, SecretStore, Services};
 use ryn_http::{Method, Response};
 use ryn_store::StepClock;
-use support::{Env, START};
 
 const GR: &str = "https://www.goodreads.com";
 

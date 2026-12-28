@@ -1,10 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookQuery, Filter, Format, ReadingStatus, SortKey, StatusFilter};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn add(env: &Env, lib: &ryn_api::LibraryId, title: &str, author: &str) -> ryn_api::BookId {
     let mut spec = BookSpec::new(title, author);

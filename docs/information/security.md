@@ -54,7 +54,7 @@ For the security of a connection and of pairing, read `docs/information/server.m
 
 ## Files and folders of an e-reader or another program
 
-- Code that reads a file of an e-reader or of another program's folder accepts only a regular file, lets no symbolic link lead out of the folder, does not wait on a pipe, and checks the type again on the open handle. `ryn_api::fs_open` has the open options. The test `a_file_of_a_device_opens_through_fs_open` (`tools/repo-rules/tests/sources.rs`) covers only `ryn-kobo`, `ryn-kindle`, and `ryn-device`: other code must keep the rule itself.
+- Code that reads a file of an e-reader or of another program's folder accepts only a regular file, lets no symbolic link lead out of the folder, does not wait on a pipe, and checks the type again on the open handle. `ryn_api::fs_open` has the open options. The test `a_file_of_a_device_opens_through_fs_open` (`tools/repo-rules/tests/checks/sources.rs`) covers only `ryn-kobo`, `ryn-kindle`, and `ryn-device`: other code must keep the rule itself.
 - A walk of an e-reader folder or a library folder takes the type of each entry from `DirEntry::file_type` and skips symbolic links. `Path::is_dir` and `fs::metadata` follow links, so a walk with them can leave the folder or loop. No check enforces this.
 
 ## Calls of the core

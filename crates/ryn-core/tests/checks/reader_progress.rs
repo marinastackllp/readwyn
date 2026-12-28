@@ -1,10 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId, ReadOutcome, ReaderBook, ReadingPosition, ReadingStatus};
 use ryn_fixtures::books::{BookSpec, cover_jpeg, epub};
-use support::Env;
 
 const PIRANESI: BookId = BookId(7);
 

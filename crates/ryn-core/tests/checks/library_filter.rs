@@ -1,15 +1,14 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookEdit, BookId, BookQuery, Facets, Filter, Genre, LibraryId, ReadingStatus, SeriesRef,
     SortKey, Timestamp,
 };
 use ryn_store::Event;
-use support::{Env, START};
 
 const THREE: [(&str, &str, &str); 3] = [
     ("Middlemarch", "Classics", "19th century"),

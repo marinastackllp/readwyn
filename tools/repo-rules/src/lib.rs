@@ -8,6 +8,7 @@ pub mod daily;
 pub mod functions;
 pub mod map;
 pub mod modules;
+pub mod programs;
 
 pub fn root() -> Option<PathBuf> {
     let root = ryn_test_rules::tree::source_tree()?;

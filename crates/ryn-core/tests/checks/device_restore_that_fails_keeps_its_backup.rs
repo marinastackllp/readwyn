@@ -1,10 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::support::Env;
 use rusqlite::Connection;
 use ryn_api::SyncDirection;
 use ryn_api::calls::*;
@@ -12,7 +10,6 @@ use ryn_device::backups::{KEEP_BACKUPS, device_suffix};
 use ryn_fixtures::kobo::{KoboBook, write_device};
 use ryn_fixtures::mtp::{self as fixtures, Band};
 use ryn_mtp::testing::{Rules, VirtualBus, VirtualDevice};
-use support::Env;
 
 const CLIPPINGS: &str = "documents/My Clippings.txt";
 const PLACE: u64 = 1;

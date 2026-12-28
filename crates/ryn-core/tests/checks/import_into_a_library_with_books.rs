@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookOrigin, BookQuery, ImportInto, Job, JobId, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn finished(env: &Env, id: JobId) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);

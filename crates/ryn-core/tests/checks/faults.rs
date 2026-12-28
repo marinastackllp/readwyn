@@ -1,9 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookQuery, ErrorKind};
-use support::Env;
 
 #[test]
 fn a_library_whose_folder_is_gone_says_so() {

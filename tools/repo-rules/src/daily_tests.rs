@@ -46,13 +46,6 @@ fn an_entry_names_a_test_or_a_module_of_one_binary() {
     );
     let module = entry("(binary_id(p::bin/p) & test(/^book::sweep::/))").expect("entry");
     assert_eq!((module.package(), module.name()), ("p", "sweep"));
-    assert_eq!(
-        entry("(package(p) & test(/^(scene::)?a_test$/))"),
-        Some(Entry {
-            binary: "p::scene".to_owned(),
-            path: "a_test".to_owned()
-        })
-    );
     assert_eq!(entry("(package(p) & test(=a))"), None);
     assert_eq!(entry("(binary_id(p) & test(/a.*/))"), None);
 }
@@ -174,7 +167,7 @@ fn a_test_of_the_superuser_that_the_wrapper_does_not_name_breaks_the_rule() {
 fn a_test_of_the_data_of_a_user_in_the_daily_set_breaks_the_rule_unless_it_is_an_exception() {
     let filter = "(binary_id(ryn-store) & test(=store::tests::a_slow_save)) \
                   | (binary_id(ryn-core) & test(=hosts::health::tests::the_panel_of_a_library_of_60000_books_opens_in_less_than_1_s)) \
-                  | (binary_id(ryn-scene3d::bases) & test(=every_bookcase_has_a_closed_base)) \
+                  | (binary_id(ryn-scene3d::checks) & test(=bases::every_bookcase_has_a_closed_base)) \
                   | (binary_id(ryn-kindle) & test(/^collections::/))";
     let faults = user_data_faults(filter);
     assert_eq!(faults.len(), 2, "{faults:?}");

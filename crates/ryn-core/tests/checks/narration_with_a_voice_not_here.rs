@@ -1,15 +1,12 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, ListenRequest, ListenSource, ListenStart, ReadingPosition};
 use ryn_tts::TtsError;
 use ryn_tts::engine::Synth;
 use ryn_tts::output::Manual;
-use support::Env;
 
 struct Silent;
 

@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::BookId;
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_fixtures::calibre::{
     CustomValue, FileFormat, standard_books, standard_columns, write_library,
 };
-use support::Env;
 
 const NOTE: &str = "Signed by the author at the 1966 Worldcon";
 

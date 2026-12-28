@@ -1,9 +1,7 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::PathBuf;
 
+use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     AnnotationKind, BookId, DeviceFeature, DeviceKind, DeviceOptions, KindleContentType,
@@ -13,7 +11,6 @@ use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
 use ryn_store::StepClock;
 use ryn_view::book::state::BookTarget;
 use ryn_view::book::sync_first::{DeviceCopy, DeviceCopyRequest, send_again};
-use support::{Env, START};
 
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "documents/Dune - Frank Herbert.mobi";

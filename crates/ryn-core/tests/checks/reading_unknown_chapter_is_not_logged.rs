@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::Path;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, ReadingPosition};
-use support::Env;
 
 const PIRANESI: BookId = BookId(7);
 

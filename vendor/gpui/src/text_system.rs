@@ -398,7 +398,7 @@ pub struct WindowTextSystem {
 
 impl WindowTextSystem {
     /// Readwyn: public, so that a test lays out lines with the text system of the platform
-    /// without a window (`crates/ryn-ui/tests/text_windows.rs`): the test job of Windows
+    /// without a window (`crates/ryn-ui/tests/checks/text_windows.rs`): the test job of Windows
     /// runs in a session without a desktop, where a window gets no renderer.
     pub fn new(text_system: Arc<TextSystem>) -> Self {
         Self {

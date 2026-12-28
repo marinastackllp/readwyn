@@ -1,12 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::PathBuf;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{Annotation, BookId, HighlightChange, LibraryId, SyncDirection};
-use support::Env;
 
 struct RedRising {
     env: Env,

@@ -171,6 +171,12 @@ debug = "line-tables-only"
 # its clean build costs, and if its build after a change of one line takes at most 25 % longer.
 # ryn-ui, ryn-core, ryn-formats, ryn-convert, ryn-dict, and ryn-make-brand fail the second
 # condition.
+[profile.dev.package.ryn-fixtures]
+opt-level = 2
+
+[profile.dev.package.ryn-text]
+opt-level = 2
+
 [profile.dev.package.ryn-make-library]
 opt-level = 2
 

@@ -78,10 +78,6 @@ path = "tests/perf.rs"
 harness = false
 test = false
 
-[[test]]
-name = "bundle"
-path = "tests/bundle.rs"
-
 [package.metadata.deb]
 name = "readwyn"
 maintainer = "Readwyn <packages@readwyn.com>"

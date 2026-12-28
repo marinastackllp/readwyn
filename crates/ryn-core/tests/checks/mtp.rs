@@ -1,10 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, DeviceBlockReason, DeviceConnection, DeviceFeature, DeviceInfo, DeviceKind, ErrorKind,
@@ -15,7 +13,6 @@ use ryn_mtp::testing::{Rules, VirtualBus, VirtualDevice};
 use ryn_view::book::state::BookTarget;
 use ryn_view::book::sync_first::{DeviceCopy, DeviceCopyRequest, remove_copy, send_again};
 use ryn_view::settings::backups::{RestoreRequest, RestoreTarget, restore};
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const EMMA: BookId = BookId(3);

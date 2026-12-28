@@ -1,6 +1,6 @@
 # The clean-room rule
 
-This document gives the whole clean-room rule: the roles, the licences, what the implementer can use, the form of a specification, and the delegation. `tools/repo-rules/tests/documents.rs` checks the form of each specification of this folder.
+This document gives the whole clean-room rule: the roles, the licences, what the implementer can use, the form of a specification, and the delegation. `tools/repo-rules/tests/checks/documents.rs` checks the form of each specification of this folder.
 
 The notes of the e-readers are private files (`docs/information/process.md`, "Data, processes, and secrets"): `kobo-database.md`, `kobo-rows.md`, `kobo-import-and-files.md`, `kindle-databases.md`, `kindle-files-and-connection.md`, `kindle-clippings.md`, `kindle-annotation-files.md`, and `tolino.md`.
 

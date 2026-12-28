@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     BookQuery, ImportInto, JobId, JobState, SmartCondition, SmartField, SmartMatch, SmartRule,
     SmartRules,
 };
-use support::Env;
 
 fn finished(core: &ryn_core::Core, id: JobId) -> JobState {
     let deadline = Instant::now() + Duration::from_secs(50);

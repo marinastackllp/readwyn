@@ -1,14 +1,11 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::fs;
 use std::path::PathBuf;
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{BookId, LeftOutKind, SyncChoices, SyncDirection, SyncItem, SyncPreview};
 use ryn_fixtures::books::{BookSpec, epub};
 use ryn_fixtures::kindle::kindle_mobi;
-use support::Env;
 
 const FREE: &str = "I live for the dream that my children will be born free.";
 const HOPE: &str = "Hope is a dangerous thing.";

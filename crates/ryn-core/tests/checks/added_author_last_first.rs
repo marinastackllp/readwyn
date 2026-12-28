@@ -1,9 +1,6 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 #[test]
 fn an_author_last_first_of_a_book_file_is_stored_first_last() {

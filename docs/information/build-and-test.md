@@ -8,7 +8,7 @@ The workspace holds the crates of the app in `crates/` and the tools in `tools/`
 
 The gate is `tools/land` (`tools/land-tool/`). `tools/land-tool/src/daily.rs` lists the daily set: the tests that run each day instead of in the gate. `tools/repo-rules/tests/` checks rules of the repository, and `tools/test-rules/src/lib.rs` has the helpers for skips and time budgets.
 
-The hardening tests of a crate are in `crates/<crate>/tests/checks/`. The fuzz targets are in `fuzz/<crate>/`, and `tools/fuzz` runs them. `.cargo/mutants.toml` configures cargo-mutants.
+The fuzz targets are in `fuzz/<crate>/`, and `tools/fuzz` runs them. `.cargo/mutants.toml` configures cargo-mutants.
 
 Before you run a `tools/readwyn-linux box` command, read `docs/information/vm-rules.md`, "Leases" and "Work containers and `incus`".
 
@@ -35,7 +35,7 @@ Before you run a `tools/readwyn-linux box` command, read `docs/information/vm-ru
 
 ## A test fails, but the code can be right
 
-- Most upload tests of `ryn-server` and `ryn-client` (such as `crates/ryn-client/tests/two_macs.rs`, which starts a real server) measure the real volume of the temporary folder. If less than 5 % of that volume is free (`UPLOAD_RESERVE_PERCENT`), many of them fail with "Mac A is almost out of space." Check `df -h` first. Free disk space, and do not change the code.
+- Most upload tests of `ryn-server` and `ryn-client` (such as `crates/ryn-client/tests/checks/two_macs.rs`, which starts a real server) measure the real volume of the temporary folder. If less than 5 % of that volume is free (`UPLOAD_RESERVE_PERCENT`), many of them fail with "Mac A is almost out of space." Check `df -h` first. Free disk space, and do not change the code.
 - If the host volume is nearly full, run the upload tests of `ryn-client` with `TMPDIR` on another volume, for example a mounted disk image. Keep that path short: the tests put Unix sockets below it, and a long path fails with "path must be shorter than SUN_LEN".
 - If a test with a time budget fails in `tools/readwyn-windows test`, run it alone with `-- --test-threads=1 NAME` before you look for slow code. Under `cargo test` the budget also holds on the clock, and the load of other test threads and other instances can break it.
 
@@ -45,9 +45,43 @@ Before you run a `tools/readwyn-linux box` command, read `docs/information/vm-ru
 - On a machine that builds with `kache`, the files in `target/` share their disk blocks with the `kache` store. A clean therefore frees little space alone: run `kache gc` after it.
 - Never run `cargo clean` without flags in the main checkout: it also deletes the files of `target/` that no build makes again, such as kept measurements and approved captures. Run `cargo clean --profile dev`.
 
+## A good test
+
+A new test, or a test that you change, must give the answer "yes" to each question.
+
+1. Does it protect a promise that matters? Complete the sentence "If this test fails, the user (or a named rule of the repository) ...".
+2. Does it fail if the promise breaks? Break the production code, and see the test fail.
+3. Does its expected result come from a source other than the code? Sources are a worked example, a specification, a design board, a file of another program, and a rule in the words of the user.
+4. Does it check the real code? A fake replaces only an edge, such as the network, the clock, or a device.
+5. Does it stay green if the code changes and the behaviour does not? Use the public way into the code. Do not read source text, private state, or call order, unless that is the promise.
+6. Does it catch something that no cheaper test catches? If not, extend that test.
+7. Does it always give the same result? Use no real sleep, no outside network, and no result of another test. Wait for the event, or control the clock.
+8. Is it as cheap as its promise allows? Test the promise at the lowest level that can prove it.
+9. Does its failure say what broke? Give it one promise, a name that states the promise, and a message with the expected value and the real value.
+
+For question 3, ask: "If the author misunderstood the rule, does this test fail?" If the answer is no, the test only restates the code, and it proves nothing. The usual forms are an expected value from the formula of the code, a copy of a constant or a table, a value from the function that the test checks, a copy of an output that no person or source confirmed, and a check that one function calls another.
+
+If several tests are examples of one rule with the same setup, write one test with a table of cases. Its message names the case that failed. Do not merge tests of different promises to save time: make their setup cheaper.
+
+| Level | What it proves | Where | CPU time at most |
+|---|---|---|---|
+| Logic | Rules, formats, calculations, and states, with no window and no server | The crate of the logic | 50 ms |
+| Contract | A real store, a real file, or a real server at the edge of a crate | `tests/checks/` of the crate | 2 s |
+| Window | That the window shows a state, and that a control calls its action | `crates/ryn-ui-layout` | 300 ms |
+| Journey | That the shipped app works from the first click to the saved data | `tools/journeys` | - |
+
+### The CPU limit of a test
+
+`tools/land` gives each test of the gate 2 s of CPU time, child processes included. `tools/test-cpu` measures a test that is over the limit a second time, because a loaded server also raises the CPU time. If the test is over the limit again, it fails.
+
+- Make the test cheaper: a smaller input, a lower level, a cheaper setup, or fewer draws of the window. If its promise needs more time, move it to the daily set under the rule of "The gate or the daily set".
+- `tools/test-cpu.over` names the old tests that have no limit. Remove the line of a test that you made cheaper. Do not add a line.
+- `tools/readwyn-linux box cargo nextest run ...` writes the CPU time, the clock time, and the result of each test to `target/test-cpu.tsv` in the work container.
+
 ## Write a test: its file and its name
 
-- Put a hardening test of a crate into the crate's one binary for them: a module `<module>_<what_it_checks>.rs` that `crates/<crate>/tests/checks/main.rs` includes. Do not add a new file directly in `tests/`: each such file links as a binary of its own. If the test needs private items, put it in `<stem>_<what_it_checks>_tests.rs` beside the code.
+- Put a test of the public interface of a crate into the one test program of the crate: a module `<module>_<what_it_checks>.rs` that `crates/<crate>/tests/checks/main.rs` includes. Do not add a new file directly in `tests/`: each such file compiles and links as a program of its own, and `tools/repo-rules/tests/checks/manifests.rs` refuses it. If the test needs private items, put it in `<stem>_<what_it_checks>_tests.rs` beside the code.
+- If a test changes a value of its whole process, such as `TZ`, the language (`ryn_text::set_language`), or an added font (`add_font_files`), write `ryn_test_rules::own_process!();` as its first line: under `cargo test`, the tests of a program share one process. Do not use the macro with `#[should_panic]`.
 - If a test counts allocated bytes with its own `#[global_allocator]`, put it alone in a separate file of `crates/<crate>/tests/`, not in `tests/checks/`. Other tests in the same process would change the count.
 - Start the name of a hardening test with its purpose: `sec_` proves a security rule, `mut_` fails under a mutant that no earlier test caught, and `fuzz_` covers an input that fuzzing found or a place that it made suspect. A regression test of an ordinary fix does not use these prefixes.
 - If you repair a panic that real input can cause, add a test of that input in `<module>_panic_tests.rs` beside the module. No check asks for this test.
@@ -67,7 +101,7 @@ Before you run a `tools/readwyn-linux box` command, read `docs/information/vm-ru
 ## Run mutants
 
 - To run only some mutants of a crate that has `tests/checks/`, use cargo-mutants 27.1.0: `cargo mutants -p <crate> --re '<regex of the mutant name, no line numbers>' -j 3 --baseline skip --cargo-test-arg=--lib --cargo-test-arg=--test --cargo-test-arg=checks`. Only the unit tests and the `checks` binary run.
-- Tests of `ryn-server` cover modules of `ryn-protocol`. If you run mutants of `ryn-protocol`, add `--test-package ryn-protocol --test-package ryn-server`. If you also limit the run to `--lib` and `--test checks`, a mutant can look missed because the other files of `crates/ryn-server/tests/` did not run. Run that mutant again without the limit.
+- Tests of `ryn-server` cover modules of `ryn-protocol`. If you run mutants of `ryn-protocol`, add `--test-package ryn-protocol --test-package ryn-server`.
 - cargo-mutants 27.1.0 ignores `exclude_re`, `--exclude-re`, and `--re` for its "delete field ... from struct" mutants. An entry in `.cargo/mutants.toml` cannot silence one: remove the struct field from the expression if it only repeats the default value. A run with `--re` can also list such mutants that you did not select.
 - On macOS, `cargo mutants` reports each mutant of Linux-only code as missed, because that code is not compiled there. Judge such a mutant on Linux: in a copy of the source, apply its diff from `cargo mutants --list --json --diff`, run `TEST_ARGS=<filter> tools/readwyn-linux test aarch64 -p CRATE --lib`, and revert the diff.
 

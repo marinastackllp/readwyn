@@ -14,7 +14,7 @@ Before you use a VM or a work container, read `docs/information/vm-rules.md`. Fo
 
 - An agent never opens or changes the real Readwyn library or the real stored secrets of a person on the host.
 - Many sessions share one host. Never stop a process there by a name or a pattern (`pkill -f`, `killall`): it can end the work of another session. Check that the PID comes from your own worktree, then kill that PID. In a VM, the scripts may use `pkill`.
-- The repository is public. Keep these out of every file and every commit message: secrets, personal data, third-party files whose licence does not permit copies, the private notes about e-readers, and details of the build servers or the private network (address, host name, access, setup). The private guide of the build server holds those details. Put throwaway secrets for a guest into the untracked `.env`. No check catches most of these; `tools/repo-rules/tests/books.rs` catches only e-book files.
+- The repository is public. Keep these out of every file and every commit message: secrets, personal data, third-party files whose licence does not permit copies, the private notes about e-readers, and details of the build servers or the private network (address, host name, access, setup). The private guide of the build server holds those details. Put throwaway secrets for a guest into the untracked `.env`. No check catches most of these; `tools/repo-rules/tests/checks/books.rs` catches only e-book files.
 - The files of `marinastackllp/readwyn-private` stay out of this repository. Their licences or their content (books in copyright, dictionary entries, the data of a real person, account data) allow no public copy. Never copy one into a fixture, a comment, or a commit here.
 
 ## Decisions of the owner

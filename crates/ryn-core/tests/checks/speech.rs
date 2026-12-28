@@ -1,18 +1,17 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::path::Path;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{
     BookEdit, BookId, BookVoice, BooksEdit, Format, LibraryId, Timestamp, VoiceSource, WordBook,
 };
 use ryn_core::{Core, Services};
 use ryn_speech::FakeSpeaker;
-use support::Env;
 
 const DUNE: BookId = BookId(1);
 const ARAM: BookId = BookId(9);

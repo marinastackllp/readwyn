@@ -1,6 +1,3 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use ryn_api::calls::*;
 use ryn_api::{
     Annotation, BookId, HighlightChange, HighlightColor, LibraryId, NewHighlight, Queued,
@@ -9,8 +6,8 @@ use ryn_api::{
 use ryn_core::Core;
 use ryn_core::reading_time::SessionOwner;
 
+use crate::support::{Env, START};
 use ryn_store::StepClock;
-use support::{Env, START};
 
 const PIRANESI: BookId = BookId(7);
 

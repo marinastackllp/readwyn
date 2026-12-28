@@ -1,9 +1,9 @@
-#[path = "../support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{
@@ -11,7 +11,6 @@ use ryn_api::{
 };
 use ryn_fixtures::books::{BookSpec, MobiCompression};
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
-use support::Env;
 
 const TITLE: &str = "Arrakis";
 const AUTHOR: &str = "Frank Herbert";

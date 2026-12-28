@@ -1,13 +1,10 @@
-#[path = "../support/mod.rs"]
-mod support;
-
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{ApiResult, ErrorKind, FolderUse};
 use ryn_core::access::{Bookmarks, Opened};
-use support::Env;
 
 #[derive(Default)]
 struct FakeBookmarks {

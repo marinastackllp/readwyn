@@ -1,11 +1,8 @@
-#[path = "../support/mod.rs"]
-mod support;
-
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::health::{Check, FixRequest};
 use ryn_api::{BookEdit, BookId, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
-use support::Env;
 
 fn added(env: &Env, lib: &LibraryId, name: &str, spec: &BookSpec) -> BookId {
     let path = env.file(name, &books::epub(spec));
