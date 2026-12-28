@@ -433,3 +433,17 @@ fn the_end_waits_for_covers_that_a_change_of_one_of_the_books_went_past() {
     let stored = quit.stored.lock().unwrap().clone();
     assert_eq!(stored, ["voice", "one cover", "three covers"]);
 }
+
+#[test]
+fn work_that_hangs_holds_the_end_of_the_app_only_for_the_limit_and_goes_on() {
+    let backend: Arc<dyn Backend> = Arc::new(Library);
+    let ((go, wait), (ends, end)) = (channel::<()>(), channel());
+    let hangs = move |_: &dyn Backend| {
+        wait.recv().unwrap();
+        ends.send(()).unwrap();
+    };
+    assert!(!end_within(&backend, Duration::from_millis(10), hangs));
+    go.send(()).unwrap();
+    end.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert!(end_within(&backend, Duration::from_secs(30), |_| ()));
+}

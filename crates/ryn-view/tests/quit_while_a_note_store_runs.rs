@@ -182,12 +182,15 @@ fn the_second_end_of_a_quit_keeps_a_text_on_the_disk_whose_write_was_slow() {
     // For the write of an end that still knows a text on the disk.
     end_write.send(()).unwrap();
     assert_eq!(unsaved.stop_at_end(&*disk), []);
+    if unsaved.disk_can_have_old_texts() {
+        unsaved.keep_typed_on_disk(&*disk);
+    }
     let on_disk = disk.notes.lock().unwrap();
     assert!((on_disk.iter()).any(|note| note.text.as_deref() == Some("two")));
 }
 
 #[test]
-fn a_text_that_the_user_cancels_during_its_write_is_not_on_the_disk_after_the_end() {
+fn a_text_that_the_user_cancels_during_its_write_leaves_the_disk() {
     let ((writes, writing), (end_write, ends)) = (channel(), channel());
     let disk = slow_disk(channel(), (writes, ends));
     let unsaved = UnsavedNotes::default();
@@ -199,15 +202,20 @@ fn a_text_that_the_user_cancels_during_its_write_is_not_on_the_disk_after_the_en
     let (notes, backend) = (unsaved.clone(), disk.clone());
     let written = start(move || drop(notes.keep_typed_on_disk(&*backend)));
     signal(&writing);
+
+    // The write does not end before these calls.
     let (notes, backend) = (unsaved.clone(), disk.clone());
-    let ended = start(move || drop(notes.stop_at_end(&*backend)));
-    let is_over = is_over_soon(&ended);
+    let ended = start(move || {
+        assert_eq!(notes.stop_at_end(&*backend), []);
+        assert!(notes.disk_can_have_old_texts());
+    });
+    signal(&ended);
+    let backend = disk.clone();
+    let cleared = start(move || drop(unsaved.keep_typed_on_disk(&*backend)));
     // For the write of the text, and for the write that removes it.
     end_write.send(()).unwrap();
     end_write.send(()).unwrap();
     signal(&written);
-    if !is_over {
-        signal(&ended);
-    }
+    signal(&cleared);
     assert_eq!(*disk.notes.lock().unwrap(), []);
 }

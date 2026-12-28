@@ -1,11 +1,15 @@
 //! The system can end the app while a question of a quit shows. Only `waiting-notes.json` then has a
 //! typed text.
 
+use std::sync::Mutex;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
+
 use crate::common;
 
 use common::*;
 use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
-use ryn_api::{BookId, BooksDetails, Job, JobState};
+use ryn_api::{ApiResult, BookId, BooksDetails, Job, JobState, PartialBackend, WaitingNote};
 use ryn_ui::LibraryWindow;
 use ryn_view::many::ManyForm;
 
@@ -295,4 +299,36 @@ fn a_note_that_the_user_types_after_a_cancelled_quit_goes_to_no_disk() {
     type_note(&view, vcx, "Another");
     settle(vcx);
     assert_eq!(computer.waiting(), []);
+}
+
+struct HangingDisk {
+    writes: Sender<()>,
+    go: Mutex<Receiver<()>>,
+}
+
+impl PartialBackend for HangingDisk {
+    fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
+        self.writes.send(()).unwrap();
+        // The limit is only for a fault: the test then fails and does not hang.
+        let _ = (self.go.lock().unwrap()).recv_timeout(Duration::from_secs(20));
+        Ok(())
+    }
+}
+
+#[test]
+fn a_write_that_hangs_does_not_hold_the_end_of_the_app() {
+    let ((writes, writing), (go, wait)) = (channel(), channel());
+    let disk = HangingDisk {
+        writes,
+        go: Mutex::new(wait),
+    };
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = Computer::new().start(&mut cx);
+    let unsaved = vcx.update(|_, cx| ryn_ui::shared::unsaved_notes(cx));
+    let write = std::thread::spawn(move || drop(unsaved.keep_typed_on_disk(&disk)));
+    writing.recv().unwrap();
+    end(true, view, vcx);
+    assert!(!write.is_finished(), "the end waited for the write");
+    go.send(()).unwrap();
+    write.join().unwrap();
 }

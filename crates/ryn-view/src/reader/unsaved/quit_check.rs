@@ -257,10 +257,8 @@ impl UnsavedNotes {
             notes.typed = notes.waiting();
             notes.typed.clone()
         };
-        // A write that still runs can bring a text that the user cancelled since.
-        drop(self.disk.lock());
-        if waiting.is_empty() && !self.has_texts_on_disk() {
-            return Vec::new();
+        if waiting.is_empty() {
+            return waiting;
         }
         let is_written = self.keep_typed_on_disk(backend).is_some();
         let _turn = self.turn.lock();
@@ -278,5 +276,10 @@ impl UnsavedNotes {
         notes.kept.clear();
         notes.stored.clear();
         waiting
+    }
+
+    /// A write that still runs can bring a text that the user cancelled. This call does not wait for it.
+    pub fn disk_can_have_old_texts(&self) -> bool {
+        self.disk.try_lock().is_none() || self.has_texts_on_disk()
     }
 }

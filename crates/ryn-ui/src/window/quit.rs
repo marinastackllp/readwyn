@@ -62,6 +62,13 @@ impl LibraryWindow {
         }
         self.begin_held_at_end(&stores);
         background::end_stores(&stores, &self.backend);
+        // Else the texts on the disk belong to the next start.
+        if waiting.is_empty() && unsaved.disk_can_have_old_texts() {
+            let clear = move |backend: &dyn Backend| unsaved.keep_typed_on_disk(backend);
+            if !background::end_within(&self.backend, quit::TEXTS_WAIT, clear) {
+                log::warn!("the app ends before the old notes left the disk");
+            }
+        }
     }
 
     fn place_at_end(&self, cx: &mut App) -> Option<LastPlace> {
@@ -219,9 +226,8 @@ impl LibraryWindow {
         self.write_typed_texts(cx);
     }
 
-    /// The app can go on after a write of the typed texts, for example after a cancelled quit or a
-    /// refused restart. The user can also type while the imports stop. Each frame calls it, because any
-    /// change of a field draws one.
+    /// The app can go on after a write, and the user can type while the imports stop. Each frame calls
+    /// it, because any change of a field draws one.
     pub(super) fn keep_disk_as_typed(&mut self, cx: &mut Context<Self>) {
         let is_late = self.quit_check.late.is_some();
         if is_late || self.state.quit.stopping || self.disk_can_have_texts(cx) {
