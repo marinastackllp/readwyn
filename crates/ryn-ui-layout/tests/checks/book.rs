@@ -1895,23 +1895,27 @@ fn a_press_of_the_screen_reader_on_a_control_out_of_sight_behind_a_sheet_does_no
 }
 
 #[test]
-fn clear_rating_is_no_tab_stop_without_a_rating() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
-    update(&view, vcx, |v, window, cx| {
-        if let Some(detail) = v.state.book.detail.as_mut() {
-            detail.row.rating = None;
-        }
-        v.set_book_tab(ryn_view::state::BookTab::Review, window, cx)
-    });
-    for _ in 0..40 {
-        let stop = focused(vcx);
+fn clear_rating_is_a_tab_stop_only_with_a_rating() {
+    for (rating, after_the_stars) in [
+        (Some(16), (Role::Button, "Clear rating")),
+        (
+            None,
+            (Role::MultilineTextInput, "What did you think of the book?"),
+        ),
+    ] {
+        let mut cx = TestAppContext::single();
+        let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
+        book.row.rating = rating;
+        let (_view, vcx) = open_page_on(&mut cx, Fake::new(vec![book]), BookTab::Review);
         assert!(
-            !stop.as_ref().is_some_and(|(_, n)| n == "Clear rating"),
-            "{stop:?}"
+            tab_until(vcx, 20, |role, _| role == Role::Slider),
+            "Tab reaches the stars"
         );
         press(vcx, "tab");
+        let (role, name) = focused(vcx).expect("the next stop");
+        assert_eq!((role, name.as_str()), after_the_stars, "rating {rating:?}");
+        press(vcx, "shift-tab");
+        assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Slider));
     }
 }
 
