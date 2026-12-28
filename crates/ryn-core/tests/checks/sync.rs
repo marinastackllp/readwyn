@@ -1343,7 +1343,7 @@ fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
     );
     assert_eq!(
         env.http
-            .requests_to(Method::Get, "/book/id_to_work_id/")
+            .requests_to(Method::Get, "/book/id_to_work_id/999001?")
             .len(),
         1
     );

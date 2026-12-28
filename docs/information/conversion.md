@@ -60,4 +60,5 @@ This area syncs the status, the shelves, the rating, the review, and the dates o
 ### Decisions of the owner
 
 - If no Goodreads shelf has an edition of the work of a book, the owner wants the sync to link the book to the latest ebook edition of that work. `search_edition` in `crates/ryn-sync-services/src/sync.rs` keeps the edition of the ISBN search only because Goodreads refuses `work.editions` without an extra permission.
+- If the Goodreads ID of a book names another edition than the one on the shelves of the account, the sync offers to switch the entry to that edition. It adds a second entry only if another book of the library has the ID of the edition on the shelves.
 - The owner plans two reading services after Goodreads: Hardcover first, then StoryGraph. Neither is built. Each one becomes an implementation of `SyncService` (`crates/ryn-sync/src/lib.rs`).

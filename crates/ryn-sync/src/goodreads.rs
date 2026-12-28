@@ -1,5 +1,7 @@
 //! Goodreads answers 200 to `a=remove` on the exclusive shelf "read" and leaves the book there.
 //! `review/destroy` answers 401.
+//! Goodreads keeps the reads and the progress updates of a user with the edition, not with the
+//! review. A switch of the edition hides them, and a switch back shows them again.
 //! Every method that reads a review gives at most its first 300 characters.
 
 use std::collections::HashMap;
@@ -8,7 +10,8 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::{
-    DeveloperKeyState, MAX_BOOK_SHELVES, MAX_SHELF_NAME, ReadingStatus, Timestamp, rating,
+    DeveloperKeyState, MAX_BOOK_SHELVES, MAX_SHELF_NAME, ReadingStatus, ServiceEdition, Timestamp,
+    rating,
 };
 use ryn_http::{HttpClient, Method, NetFault, Request, Response, parse_form};
 use ryn_parse::percent;
@@ -447,7 +450,7 @@ fn date_time(text: &str) -> Option<OffsetDateTime> {
 }
 
 /// The tree of a page keeps the text of no other element, so a long description costs no memory.
-const REVIEW_TEXTS: [&str; 11] = [
+const REVIEW_TEXTS: [&str; 12] = [
     "id",
     "rating",
     "precise_rating",
@@ -458,6 +461,7 @@ const REVIEW_TEXTS: [&str; 11] = [
     "spoiler_flag",
     "started_at",
     "read_at",
+    "read_count",
     "date_updated",
 ];
 
@@ -590,6 +594,10 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
             let text = body.text.replace("<br />", "").replace("<br/>", "");
             text.chars().count() >= CUT_REVIEW
         }),
+        read_count: review
+            .text_at("read_count")
+            .and_then(|count| count.trim().parse().ok())
+            .unwrap_or(0),
         updated_at: review
             .text_at("date_updated")
             .and_then(|text| parse_goodreads_date(&text)),
@@ -938,6 +946,77 @@ impl SyncService for GoodreadsService {
         Ok(())
     }
 
+    fn edition(
+        &self,
+        _credentials: &Credentials,
+        remote_id: &str,
+    ) -> Result<Option<ServiceEdition>, SyncError> {
+        self.ensure_configured()?;
+        if !is_id(remote_id) {
+            return Ok(None);
+        }
+        let url = format!(
+            "{BASE}/book/show/{remote_id}.xml?key={}",
+            percent::encode(&self.key().key)
+        );
+        let response = self.send_raw(&Request::get(url).no_redirects(), &[])?;
+        if response.status == 404 {
+            return Ok(None);
+        }
+        let response = self.check_status(response, &[])?;
+        let root = self.parse_xml(&response, &[], &|name| matches!(name, "title" | "isbn13"))?;
+        Ok(root.at("book").and_then(|book| {
+            Some(ServiceEdition {
+                id: remote_id.to_owned(),
+                title: book
+                    .text_at("title")
+                    .and_then(|title| ryn_parse::clean::clean_value(&title))?,
+                isbn: book.text_at("isbn13"),
+            })
+        }))
+    }
+
+    fn switch_edition(
+        &self,
+        credentials: &Credentials,
+        entry: &RemoteBook,
+        to: &str,
+    ) -> Result<(), SyncError> {
+        self.ensure_ready(credentials)?;
+        let review_id = entry.review_id.as_deref().ok_or_else(|| {
+            // Not UI text: an error of the protocol of Goodreads, for developers.
+            SyncError::Parse("the entry of the old edition has no review id".to_owned())
+        })?;
+        let path = format!("/review/{}.xml", percent::encode(review_id));
+        let switch = |edition: &str| {
+            let fields = [field("review[book_id]", edition)];
+            self.send_form(Method::Put, &path, &fields, credentials)
+        };
+        let response = switch(to)?;
+        if edition_of_review(&response).as_deref() != Some(to) {
+            return Err(SyncError::Parse(
+                // Not UI text: an error of the protocol of Goodreads, for developers.
+                "the review did not go to the other edition".to_owned(),
+            ));
+        }
+        let (read, started) = (entry.state.read_at, entry.state.started_at);
+        if read.is_none() && started.is_none() {
+            return Ok(());
+        }
+        // With the switch in one request, the dates go to the old edition.
+        let date = |t: Option<Timestamp>| t.map(Timestamp::date_string).unwrap_or_default();
+        let dates = [
+            field("review[read_at]", &date(read)),
+            field("review[started_at]", &date(started)),
+        ];
+        if let Err(error) = self.send_form(Method::Put, &path, &dates, credentials) {
+            // The old edition still has the dates.
+            let _ = switch(&entry.remote_id);
+            return Err(error);
+        }
+        Ok(())
+    }
+
     fn send_progress(
         &self,
         credentials: &Credentials,
@@ -993,6 +1072,11 @@ fn review_id_from_shelf_response(response: &Response) -> Option<String> {
     root.find("review-id")
         .and_then(Element::trimmed_text)
         .filter(|id| id.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn edition_of_review(response: &Response) -> Option<String> {
+    let root = xml::parse_reading(&response.text(), &|name| name == "book-id").ok()?;
+    root.find("book-id").and_then(Element::trimmed_text)
 }
 
 fn review_id_from_create_response(response: &Response) -> Option<String> {

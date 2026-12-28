@@ -16,6 +16,7 @@ fn remote(state: BookState, updated_at: Option<Timestamp>) -> RemoteBook {
         state,
         exclusive_shelf: None,
         review_cut: false,
+        read_count: 0,
         updated_at,
     }
 }

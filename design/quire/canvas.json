@@ -4103,6 +4103,16 @@
    "is_interactive": true,
    "page": "sync"
   },
+  "SyncServiceReviewEdition.dc.html": {
+   "x": 2720,
+   "y": 3800,
+   "w": 1280,
+   "h": 840,
+   "title": "Review · Another edition is on Goodreads",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
   "SyncServiceReviewFetching.dc.html": {
    "x": 2720,
    "y": 2920,
@@ -5413,6 +5423,7 @@
   "SyncServiceNoKey.dc.html",
   "SyncServiceReview.dc.html",
   "SyncServiceReviewFrom.dc.html",
+  "SyncServiceReviewEdition.dc.html",
   "SyncServiceReviewFetching.dc.html",
   "SyncServiceReviewNone.dc.html",
   "SyncServiceReviewNoneLeftOut.dc.html",

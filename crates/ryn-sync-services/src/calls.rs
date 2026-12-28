@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use ryn_api::{
     ApiError, ApiResult, AuthStart, BookId, DeveloperKeyState, GoodreadsImportPreview, LibraryId,
     ServiceChange, ServiceChangeLeftOut, ServiceDirection, ServiceInfo, ServiceKey,
@@ -125,7 +123,7 @@ pub fn preview_service_sync(
         &credentials,
         candidates,
         &remote,
-        &HashMap::new(),
+        &sync::Known::default(),
         &mut left_out,
     );
     Ok(sync::preview(&planned, left_out, with_data))
@@ -146,7 +144,7 @@ pub fn sync_service(
         &credentials,
         candidates,
         &remote,
-        &sync::known_ids(changes),
+        &sync::Known::of(changes),
         &mut left_out,
     );
     report.errors.extend(left_out.iter().map(|l| {

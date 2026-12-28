@@ -17,6 +17,7 @@ fn remote(state: BookState, updated_at: Option<Timestamp>) -> RemoteBook {
         state,
         exclusive_shelf: None,
         review_cut: false,
+        read_count: 0,
         updated_at,
     }
 }
@@ -669,6 +670,7 @@ const CUT: &str = "What a journey! If following the life across 3 generations of
 fn cut() -> RemoteBook {
     RemoteBook {
         review_cut: true,
+        read_count: 0,
         ..remote(reviewed(CUT), ts(3_000))
     }
 }

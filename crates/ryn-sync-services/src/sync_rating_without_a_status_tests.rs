@@ -19,7 +19,7 @@ fn planned(service: &FakeService, candidate: Candidate) -> Vec<Planned<'static>>
         &credentials(),
         vec![candidate],
         &[],
-        &HashMap::new(),
+        &Known::default(),
         &mut Vec::new(),
     )
 }
