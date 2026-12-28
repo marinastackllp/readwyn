@@ -155,11 +155,20 @@ impl Entry {
 pub fn entry(part: &str) -> Option<Entry> {
     let inner = part.strip_prefix('(')?.strip_suffix(')')?;
     let (binary, test) = inner.split_once(" & ")?;
-    let binary = binary.strip_prefix("binary_id(")?.strip_suffix(')')?;
     let test = test.strip_prefix("test(")?.strip_suffix(')')?;
-    let path = match test.strip_prefix('=') {
-        Some(path) => path,
-        None => test.strip_prefix("/^")?.strip_suffix("::/")?,
+    let (binary, path) = if let Some(package) = binary.strip_prefix("package(") {
+        let (module, path) = test
+            .strip_prefix("/^(")?
+            .strip_suffix("$/")?
+            .split_once("::)?")?;
+        (format!("{}::{module}", package.strip_suffix(')')?), path)
+    } else {
+        let binary = binary.strip_prefix("binary_id(")?.strip_suffix(')')?;
+        let path = match test.strip_prefix('=') {
+            Some(path) => path,
+            None => test.strip_prefix("/^")?.strip_suffix("::/")?,
+        };
+        (binary.to_owned(), path)
     };
     let name_like = |s: &str| {
         !s.is_empty()
@@ -167,7 +176,7 @@ pub fn entry(part: &str) -> Option<Entry> {
                 .all(|n| !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || c == '_'))
     };
     (name_like(path) && !binary.is_empty()).then(|| Entry {
-        binary: binary.to_owned(),
+        binary,
         path: path.to_owned(),
     })
 }
