@@ -40,9 +40,11 @@ impl LibraryWindow {
                 }
             }))
             .children(download)
-            .child(bar::rule(t))
-            .child(bar::clear_button(t, &self.many.clear_focus).on_click(
-                cx.listener(|this, _: &ClickEvent, _, cx| this.clear_source_selection(cx)),
+            .child(self.many.bar.clear(
+                t,
+                bar::clear_button(t, &self.many.clear_focus).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.clear_source_selection(cx)),
+                ),
             ));
         Some(bar::over_books(bar.child(self.many.bar.keeper())))
     }

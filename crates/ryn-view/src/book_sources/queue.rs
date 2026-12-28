@@ -278,6 +278,7 @@ enum Left {
     Hours(u64),
 }
 
+/// The messages get a number, not a text: only a number chooses a plural form.
 impl Left {
     fn of(seconds: u64) -> Left {
         let minutes = seconds.div_ceil(MINUTE).max(1);
@@ -290,22 +291,15 @@ impl Left {
 
     fn after_a_line(seconds: u64) -> String {
         match Left::of(seconds) {
-            Left::Minutes(minutes) => {
-                text!("book-sources-left-minutes", minutes = grouped(minutes))
-            }
-            Left::Hours(hours) => text!("book-sources-left-hours", hours = grouped(hours)),
+            Left::Minutes(minutes) => text!("book-sources-left-minutes", minutes = minutes),
+            Left::Hours(hours) => text!("book-sources-left-hours", hours = hours),
         }
     }
 
     fn alone(seconds: u64) -> String {
         match Left::of(seconds) {
-            Left::Minutes(minutes) => {
-                text!(
-                    "book-sources-left-alone-minutes",
-                    minutes = grouped(minutes)
-                )
-            }
-            Left::Hours(hours) => text!("book-sources-left-alone-hours", hours = grouped(hours)),
+            Left::Minutes(minutes) => text!("book-sources-left-alone-minutes", minutes = minutes),
+            Left::Hours(hours) => text!("book-sources-left-alone-hours", hours = hours),
         }
     }
 }

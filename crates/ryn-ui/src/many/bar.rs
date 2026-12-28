@@ -7,10 +7,14 @@ use crate::window::prelude::*;
 pub(crate) const MENU_GAP: f32 = 8.0;
 pub(crate) const BOOKS_BOTTOM: f32 = 48.0;
 
+const BAR_LEFT: f32 = 16.0;
+const CLEAR_LINE_ROOM: f32 = 15.0;
+
 #[derive(Default)]
 pub(crate) struct BarBounds {
     bar: Measured,
     button: Measured,
+    clear: Measured,
 }
 
 impl BarBounds {
@@ -32,20 +36,50 @@ impl BarBounds {
     }
 
     pub(crate) fn keeper(&self) -> impl IntoElement {
-        let bar = self.bar.clone();
-        gpui::canvas(
-            move |bounds, window, _| {
-                if bar.replace(Some(bounds)) != Some(bounds) {
-                    window.on_next_frame(|window, _| window.refresh());
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
+        keeper(&self.bar)
     }
+
+    /// `None`: the bar has no frame yet.
+    fn clear_starts_row(&self) -> Option<bool> {
+        let (bar, clear) = (self.bar.get()?, self.clear.get()?);
+        Some(f32::from(clear.left() - bar.left()) < BAR_LEFT + 1.0)
+    }
+
+    /// The room of the line stays without the line: else "Clear" could fit into the row before, and
+    /// the bar would change in each frame.
+    pub(crate) fn clear(&self, t: &Theme, button: impl IntoElement) -> Div {
+        let first = self.clear_starts_row();
+        div()
+            .relative()
+            .flex_none()
+            .flex()
+            .items_center()
+            .pl(px(CLEAR_LINE_ROOM))
+            .child(keeper(&self.clear))
+            .when(first == Some(false), |d| d.child(rule(t)))
+            .child(
+                div()
+                    .relative()
+                    .when(first == Some(true), |d| d.left(px(-CLEAR_LINE_ROOM)))
+                    .child(button),
+            )
+    }
+}
+
+fn keeper(place: &Measured) -> impl IntoElement {
+    let place = place.clone();
+    gpui::canvas(
+        move |bounds, window, _| {
+            if place.replace(Some(bounds)) != Some(bounds) {
+                window.on_next_frame(|window, _| window.refresh());
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 pub(crate) fn shell(t: &Theme, count: usize, words: String) -> Stateful<Div> {
@@ -60,7 +94,7 @@ pub(crate) fn shell(t: &Theme, count: usize, words: String) -> Stateful<Div> {
         .items_center()
         .gap(px(6.))
         .py(px(8.))
-        .pl(px(16.))
+        .pl(px(BAR_LEFT))
         .pr(px(8.))
         .rounded(px(12.))
         // Each count is a node of its own, so a screen reader hears it change. The text in it
@@ -77,7 +111,7 @@ pub(crate) fn shell(t: &Theme, count: usize, words: String) -> Stateful<Div> {
                 .mr(px(10.))
                 .tnum()
                 .font_weight(FontWeight(600.))
-                .whitespace_nowrap()
+                .min_w_0()
                 .child(
                     div()
                         .a11y(gpui::A11y::new(gpui::Role::GenericContainer).live(gpui::Live::Off))
@@ -86,12 +120,13 @@ pub(crate) fn shell(t: &Theme, count: usize, words: String) -> Stateful<Div> {
         )
 }
 
-pub(crate) fn rule(t: &Theme) -> Div {
+fn rule(t: &Theme) -> Div {
     div()
-        .flex_none()
+        .debug_selector(|| "selection-rule".into())
+        .absolute()
+        .left(px(4.))
         .w(px(1.))
         .h(px(20.))
-        .mx(px(4.))
         .bg(c(t.colors.line))
 }
 
@@ -100,6 +135,7 @@ pub(crate) fn clear_button(t: &Theme, focus: &FocusHandle) -> Stateful<Div> {
         .size(Size::Small)
         .label(text!("many-bar-clear"))
         .build(t)
+        .debug_selector(|| "selection-clear".into())
         .track_focus(focus)
         .child(ui::kbd(t, text!("many-key-esc")).ml(px(2.)))
 }

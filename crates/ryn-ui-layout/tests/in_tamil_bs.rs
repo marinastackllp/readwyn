@@ -141,3 +141,72 @@ fn the_last_books_end_over_the_bar_of_the_selection() {
         );
     }
 }
+
+#[test]
+fn the_words_of_a_selection_stay_in_their_bar() {
+    in_tamil();
+    for (larger, width, height) in SIZES {
+        for name in ["Home library", LONG] {
+            let mut cx = TestAppContext::single();
+            let mut fake = two_books();
+            fake.libraries[0].name = name.to_owned();
+            let fake = with_source(fake, source_entries());
+            let all = (1..=12).map(|n| (source_file(n, 0).sha256, BookId(1)));
+            fake.source.change(|a| a.files = Some(all.collect()));
+            let (_view, vcx) = open_source(&mut cx, fake, larger, width, height);
+            press(vcx, "secondary-a");
+            let words = bounds(vcx, "selection-count");
+            let bar = bounds(vcx, "selection-bar");
+            assert!(
+                f(words.right()) <= f(bar.right()) + 0.5,
+                "{larger:?} {width}x{height}, {name}: {words:?} in {bar:?}"
+            );
+            assert_eq!(outside(vcx), Vec::<String>::new());
+        }
+    }
+}
+
+#[test]
+fn the_buttons_of_the_sidebar_stay_inside_their_card() {
+    in_tamil();
+    let mut cx = TestAppContext::single();
+    let mut fake = with_source(two_books(), source_entries());
+    fake.libraries[0].name = "Home library".to_owned();
+    let source = fake.source.clone();
+    let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let mut queue = book_queue(BookQueueState::Stopped(BookQueueStop::DiskFull));
+    // The window shows another library, so the card has "Cancel download".
+    queue.libraries[0].id = LibraryId("other".into());
+    for book in &mut queue.books {
+        book.library = LibraryId("other".into());
+    }
+    source.set_queue(queue);
+    look_at_queue(vcx);
+    let card = bounds(vcx, "queue-section");
+    let first = bounds(vcx, "queue-button 0");
+    let cancel = bounds(vcx, "queue-button 1");
+    let padding = f(first.left()) - f(card.left());
+    assert!(padding > 0.);
+    for button in [first, cancel] {
+        assert!(
+            f(button.right()) <= f(card.right()) - padding + 0.5,
+            "{button:?} in {card:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tile_shows_all_the_words_of_a_failed_book() {
+    in_tamil();
+    let mut cx = TestAppContext::single();
+    let fake = with_source(two_books(), source_entries());
+    fake.source.set_queue(failed_queue());
+    let (_view, vcx) = open_source(&mut cx, fake, LargerText::Off, 1280., 800.);
+    look_at_queue(vcx);
+    let words = bounds(vcx, "source-failed b2");
+    assert_eq!(
+        f(words.size.height),
+        32.,
+        "the words need two lines: {words:?}"
+    );
+}

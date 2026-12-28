@@ -811,14 +811,15 @@ impl LibraryWindow {
                     })),
             );
         }
-        bar = bar.child(super::bar::rule(t)).child(
+        bar = bar.child(self.many.bar.clear(
+            t,
             super::bar::clear_button(t, self.bar_last(admin, reads)).on_click(cx.listener(
                 |this, _: &ClickEvent, _, cx| {
                     this.desk.menu = None;
                     this.drop_selection_from_bar(cx);
                 },
             )),
-        );
+        ));
         Some(super::bar::over_books(bar.child(self.many.bar.keeper())))
     }
 

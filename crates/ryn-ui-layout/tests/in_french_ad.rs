@@ -56,3 +56,15 @@ fn the_cover_of_the_merge_sheet_keeps_its_width_in_a_wider_column() {
         "the cover stays at the left of the column: {cover:?}, {change:?}"
     );
 }
+
+#[test]
+fn the_time_left_of_a_download_agrees_with_one_minute() {
+    in_french();
+    let mut cx = TestAppContext::single();
+    let fake = with_source(two_books(), source_entries());
+    fake.source.set_queue(book_queue(BookQueueState::Running));
+    let (_view, vcx) = open_source(&mut cx, fake, LargerText::Off, 1280., 800.);
+    look_at_queue(vcx);
+    assert!(shows_words(vcx, "environ 1\u{a0}min restante"));
+    assert!(!shows_words(vcx, "restantes"));
+}
