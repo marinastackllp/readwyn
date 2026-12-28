@@ -257,14 +257,18 @@ impl ReaderView {
         self.start_turn(direction, !super::bars::FOCUS_SAYS_ITS_DESCRIPTION, cx);
     }
 
-    pub fn go_to(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
+    pub(super) fn leave_pages(&mut self, cx: &mut Context<Self>) {
         self.close_text_panel();
         self.close_footnote();
         self.close_popovers(cx);
         self.tasks.settling = None;
+        cx.notify();
+    }
+
+    pub fn go_to(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
+        self.leave_pages(cx);
         self.model.go_to(chapter, offset);
         self.visit_chapter(chapter, cx);
-        cx.notify();
     }
 
     /// The first character of the note, not `offset`: the rule and the start of the `aside` can end

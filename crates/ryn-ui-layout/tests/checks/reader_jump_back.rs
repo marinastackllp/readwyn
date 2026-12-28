@@ -102,6 +102,30 @@ fn the_reading_position_goes_with_the_page_of_a_jump() {
 }
 
 #[test]
+fn back_to_the_last_page_stores_the_end_of_the_book_again() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, positions) = open_book(&mut cx);
+    let last = || positions.lock().unwrap().last().cloned();
+    let mut turns = 0;
+    while !read_reader(&view, vcx, |r| r.at_last_spread()) {
+        update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+        settle(vcx);
+        turns += 1;
+        assert!(turns < 200, "the book has an end");
+    }
+    let (end, last_page) = (last(), page(&view, vcx));
+    assert_eq!(read_reader(&view, vcx, |r| r.percent()), 100);
+    update_reader(&view, vcx, |r, _, cx| r.open_entry(0, cx));
+    settle(vcx);
+    assert_ne!(last(), end, "the place goes with the jump");
+    press(vcx, &shortcut("cmd-["));
+    settle(vcx);
+    assert_eq!(page(&view, vcx), last_page, "the last page shows");
+    assert_eq!(last(), end);
+    assert_eq!(read_reader(&view, vcx, |r| r.percent()), 100);
+}
+
+#[test]
 fn a_jump_to_the_page_that_shows_offers_no_way_back() {
     let mut cx = TestAppContext::single();
     let (view, vcx, _) = open_book(&mut cx);

@@ -522,14 +522,17 @@ impl ReaderModel {
     /// In the view Scroll, a jump by a few lines leaves the line of the kept place in the view, so
     /// the place ends only after another move of the column.
     pub fn settle_back(&mut self) {
-        if self.place.back_to.is_some_and(|(chapter, offset)| {
-            let shows = self.spread_holds(chapter, offset, self.pages.pages_per_spread());
-            if self.scrolls() {
-                (shows && self.place.kept_jump.is_none()) || self.column_stays(chapter, offset)
-            } else {
-                shows
-            }
-        }) {
+        let Some((chapter, offset)) = self.place.back_to else {
+            return;
+        };
+        let is_back = self.shows_place(chapter, offset);
+        let shows_line = self.scrolls()
+            && self.place.kept_jump.is_none()
+            && self.spread_holds(chapter, offset, self.pages.pages_per_spread());
+        if is_back {
+            self.place.end = self.place.end.or(self.place.kept_end);
+        }
+        if is_back || shows_line {
             self.place.end_back();
         }
     }
@@ -694,22 +697,33 @@ impl ReaderModel {
             KeptFor::Jump => None,
         };
         self.reach_target();
-        let stays = if self.scrolls() {
-            self.column_stays(chapter, offset)
-        } else {
-            self.place.target.is_none()
-                && self.spread_holds(chapter, offset, self.pages.pages_per_spread())
-        };
-        if stays {
+        if self.shows_place(chapter, offset) {
             return Kept { back: None, save };
         }
         self.place.kept_heard = self.shows_voice();
+        self.place.kept_end = self.read_end();
         self.place.back_to = here;
         self.place.kept_for = why;
         Kept {
             back: self.back_item(),
             save,
         }
+    }
+
+    pub fn go_back(&mut self) -> Option<u32> {
+        let (chapter, offset) = self.place.back_to.take()?;
+        let end = self.place.kept_end.take();
+        self.go_to(chapter, offset);
+        self.place.end = self.place.end.or(end);
+        Some(chapter)
+    }
+
+    pub(super) fn shows_place(&self, chapter: u32, offset: u32) -> bool {
+        if self.scrolls() {
+            return self.column_stays(chapter, offset);
+        }
+        self.place.target.is_none()
+            && self.spread_holds(chapter, offset, self.pages.pages_per_spread())
     }
 
     /// Without a place to keep, the match would become the stored position.
@@ -781,6 +795,7 @@ impl ReaderPlace {
     /// Without `settled_page`, the next frame makes the current page the reading position.
     pub fn end_back(&mut self) {
         self.back_to = None;
+        self.kept_end = None;
         self.kept_heard = false;
         self.settled_page = None;
     }

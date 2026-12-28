@@ -427,6 +427,27 @@ impl ReaderModel {
         self.place.end.is_some() || (!self.place.jumped && self.at_last_spread())
     }
 
+    pub(super) fn read_end(&self) -> Option<u32> {
+        self.shown_end().or_else(|| self.opened_at_end())
+    }
+
+    fn shown_end(&self) -> Option<u32> {
+        self.place.end.or_else(|| {
+            let (_, _, end) = self.book_end().filter(|_| self.at_end_of_book())?;
+            Some(end)
+        })
+    }
+
+    /// A finished book opens at its end as a jump: the spread that shows starts before the end.
+    fn opened_at_end(&self) -> Option<u32> {
+        let (chapter, offset) = self
+            .place
+            .opening
+            .filter(|_| self.place.moved_in.is_none())?;
+        let (last, end) = self.end_of_book(true);
+        (chapter == last && offset >= end).then_some(offset)
+    }
+
     pub(super) fn shown_in(&self) -> (Option<Geometry>, Option<LayoutKey>) {
         (self.pages.geometry, self.pages.layout_key)
     }
@@ -720,11 +741,7 @@ impl ReaderModel {
     }
 
     pub(crate) fn spread_position(&self) -> Option<ReadingPosition> {
-        let end = self.place.end.or_else(|| {
-            let (_, _, end) = self.book_end().filter(|_| self.at_end_of_book())?;
-            Some(end)
-        });
-        if let Some(offset) = end {
+        if let Some(offset) = self.shown_end() {
             return Some(ReadingPosition {
                 chapter: self.doc.book.chapters.last()?.clone(),
                 offset,
@@ -821,9 +838,13 @@ impl ReaderModel {
         if self.place.kept_jump != Some((chapter, offset)) {
             self.leave_kept_jump();
         }
+        let end = self
+            .read_end()
+            .filter(|_| self.shows_place(chapter, offset));
         self.place.turn = None;
         self.marks.end_selection();
         self.place.go_to(chapter, offset);
+        self.place.end = end;
     }
 
     /// The caller goes to the note first: a jump ends the wash.
@@ -1014,3 +1035,7 @@ mod look_after_a_move_tests;
 #[cfg(test)]
 #[path = "place_add_during_a_look_tests.rs"]
 mod add_during_a_look_tests;
+
+#[cfg(test)]
+#[path = "place_back_to_the_end_tests.rs"]
+mod back_to_the_end_tests;

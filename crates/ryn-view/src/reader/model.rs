@@ -112,6 +112,8 @@ pub struct ReaderPlace {
     pub unstored: Option<ReadingPosition>,
     pub order: StoreOrder,
     pub back_to: Option<(u32, u32)>,
+    /// The end of the book, if the user had read to it at `back_to`.
+    pub kept_end: Option<u32>,
     pub kept_for: KeptFor,
     pub kept_jump: Option<(u32, u32)>,
     pub kept_heard: bool,
@@ -271,6 +273,7 @@ impl ReaderModel {
                 unstored: None,
                 order: StoreOrder::default(),
                 back_to: None,
+                kept_end: None,
                 kept_for: KeptFor::Look,
                 kept_jump: None,
                 kept_heard: false,
