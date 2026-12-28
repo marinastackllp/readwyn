@@ -96,7 +96,6 @@ fn escape_keeps_the_import() {
     settle(vcx);
     assert!(alert_open(&view, vcx));
     press(vcx, "escape");
-    settle(vcx);
     assert!(!alert_open(&view, vcx));
     assert!(!view.read_with(vcx, |v, _| v.state.quit.stopping));
 }

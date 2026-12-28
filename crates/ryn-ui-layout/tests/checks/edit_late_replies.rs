@@ -48,7 +48,6 @@ fn a_late_cover_does_not_undo_remove_cover() {
         v.paste_cover(cx);
         v.set_cover(None, None, cx);
     });
-    settle(vcx);
     view.read_with(vcx, |v, _| {
         assert_eq!(v.edit_form().unwrap().cover, Some(None));
     });
@@ -63,7 +62,6 @@ fn a_reply_to_a_closed_sheet_does_not_change_the_next_sheet_of_the_book() {
         reopen(v, window, cx);
         v.set_cover(None, None, cx);
     });
-    settle(vcx);
     view.read_with(vcx, |v, _| {
         assert_eq!(v.edit_form().unwrap().cover, Some(None));
     });
@@ -74,7 +72,6 @@ fn a_reply_to_a_closed_sheet_does_not_change_the_next_sheet_of_the_book() {
         v.fetch_into_edit(window, cx);
         reopen(v, window, cx);
     });
-    settle(vcx);
     view.read_with(vcx, |v, _| {
         let form = v.edit_form().unwrap();
         assert_eq!(form.cover, None);

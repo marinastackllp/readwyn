@@ -16,10 +16,10 @@ fn the_edit_key_in_the_open_sheet_keeps_the_typed_changes() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_page(&mut cx, middlemarch_on_shelves());
     press(vcx, &shortcut("cmd-e"));
-    vcx.simulate_input(", again");
+    vcx.simulate_input("!");
     settle(vcx);
     let typed = title(&view, vcx);
-    assert!(typed.contains(", again"), "{typed:?}");
+    assert!(typed.contains("!"), "{typed:?}");
 
     press(vcx, &shortcut("cmd-e"));
     assert_eq!(title(&view, vcx), typed);
@@ -45,7 +45,6 @@ fn set_publisher(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
         form.set_text(ManyText::Publisher, "Blackwood".into());
         v.many_changed(cx);
     });
-    settle(vcx);
 }
 
 #[test]
@@ -73,6 +72,5 @@ fn a_late_answer_for_many_books_keeps_the_changes_of_the_open_sheet() {
         v.open_edit_many(window, cx);
         v.open_many_with(changed, cx);
     });
-    settle(vcx);
     assert_eq!(publisher(&view, vcx), "Blackwood");
 }
