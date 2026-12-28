@@ -29,12 +29,22 @@ ms() {
     ms=$((${1%%m*} * 60000 + 10#${seconds/./}))
 }
 
+# One run of the gate on a quiet server loads 1/4 of its threads. Under 5 times that load, a test
+# used up to 3.9 times its CPU time of a quiet run.
+raise_limit_by_load() {
+    local load quiet=$((($(nproc) + 3) / 4))
+    read -r load _ <"${RYN_TEST_LOAD:-/proc/loadavg}"
+    load=${load%.*}
+    ((load <= quiet)) || limit=$((limit * load / quiet))
+}
+
 measure "$@"
 limit="${RYN_TEST_CPU_LIMIT:-}"
 if [[ -n "$limit" && $status == 0 ]] && ((cpu > limit)) &&
     ! grep -qxF "$NEXTEST_BINARY_ID $NEXTEST_TEST_NAME" "$over"; then
     first=$cpu
     measure "$@"
+    raise_limit_by_load
     if [[ $status == 0 ]] && ((cpu > limit)); then
         echo "the test used $first ms and then $cpu ms of CPU, and the limit is $limit ms: make it" \
             "smaller (docs/information/build-and-test.md, \"The CPU limit of a test\")" >&2
