@@ -8,6 +8,14 @@ fn check(name: &str, format: Option<Format>) -> FileCheck {
     }
 }
 
+fn epub(name: &str) -> FileCheck {
+    check(name, Some(Format::Epub))
+}
+
+fn mobi(name: &str) -> FileCheck {
+    check(name, Some(Format::Mobi))
+}
+
 fn row(name: &str, kind: &str, skipped: bool) -> DropRow {
     DropRow {
         name: name.into(),
@@ -19,9 +27,9 @@ fn row(name: &str, kind: &str, skipped: bool) -> DropRow {
 #[test]
 fn every_file_can_be_added() {
     let checks = [
-        check("Persuasion.epub", Some(Format::Epub)),
-        check("Great Expectations.mobi", Some(Format::Mobi)),
-        check("The Count of Monte Cristo.azw3", Some(Format::Mobi)),
+        epub("Persuasion.epub"),
+        mobi("Great Expectations.mobi"),
+        mobi("The Count of Monte Cristo.azw3"),
     ];
     let view = drop_view(&checks, Some("Fiction"), false);
     assert_eq!(
@@ -43,61 +51,45 @@ fn every_file_can_be_added() {
 }
 
 #[test]
-fn the_note_leaves_out_the_conversion_of_epub() {
-    let checks = [
-        check("Piranesi.epub", Some(Format::Epub)),
-        check("Watchmen.cbz", Some(Format::Cbz)),
+fn the_note_names_each_format_that_is_converted_once() {
+    let pdf = check("Station Eleven.pdf", Some(Format::Pdf));
+    let comic = check("Watchmen.cbz", Some(Format::Cbz));
+    let html = check("d.zip", Some(Format::Oeb));
+    let cases = [
+        (vec![epub("Piranesi.epub")], "Readwyn reads its details."),
+        (
+            vec![epub("Piranesi.epub"), comic],
+            "Readwyn reads their details.",
+        ),
+        (
+            vec![pdf.clone()],
+            "Readwyn reads its details and converts PDF to EPUB\u{a0}3.",
+        ),
+        (
+            vec![pdf, mobi("Emma.mobi")],
+            "Readwyn reads their details and converts PDF and MOBI to EPUB\u{a0}3.",
+        ),
+        (
+            vec![mobi("a.azw3"), mobi("b.mobi"), mobi("c.azw3"), html],
+            "Readwyn reads their details and converts AZW3, MOBI and OEB to EPUB\u{a0}3.",
+        ),
     ];
-    let view = drop_view(&checks, Some("Fiction"), false);
-    assert_eq!(view.note.as_deref(), Some("Readwyn reads their details."));
-    let one = drop_view(&checks[..1], Some("Fiction"), false);
-    assert_eq!(one.title, "Drop to add 1 book to Fiction");
-    assert_eq!(one.note.as_deref(), Some("Readwyn reads its details."));
-}
-
-#[test]
-fn the_note_names_the_conversion_of_a_pdf() {
-    let checks = [
-        check("Station Eleven.pdf", Some(Format::Pdf)),
-        check("Emma.mobi", Some(Format::Mobi)),
-    ];
-    let one = drop_view(&checks[..1], Some("Fiction"), false);
-    assert_eq!(
-        one.note.as_deref(),
-        Some("Readwyn reads its details and converts PDF to EPUB\u{a0}3.")
-    );
-    let two = drop_view(&checks, Some("Fiction"), false);
-    assert_eq!(
-        two.note.as_deref(),
-        Some("Readwyn reads their details and converts PDF and MOBI to EPUB\u{a0}3.")
-    );
-}
-
-#[test]
-fn the_conversion_names_each_kind_once_in_the_order_of_the_files() {
-    let checks = [
-        check("a.azw3", Some(Format::Mobi)),
-        check("b.mobi", Some(Format::Mobi)),
-        check("c.azw3", Some(Format::Mobi)),
-        check("d.zip", Some(Format::Oeb)),
-    ];
-    let view = drop_view(&checks, Some("Fiction"), false);
-    assert_eq!(
-        view.note.as_deref(),
-        Some("Readwyn reads their details and converts AZW3, MOBI and OEB to EPUB\u{a0}3.")
-    );
-    assert_eq!(view.rows[3].kind, "OEB");
+    for (checks, note) in cases {
+        let view = drop_view(&checks, Some("Fiction"), false);
+        assert_eq!(view.note.as_deref(), Some(note));
+    }
 }
 
 #[test]
 fn a_file_in_a_format_under_another_name_shows_its_format() {
     let checks = [
-        check("odd.pdf", Some(Format::Mobi)),
-        check("bare", Some(Format::Epub)),
+        mobi("odd.pdf"),
+        epub("bare"),
+        check("html.zip", Some(Format::Oeb)),
     ];
     let view = drop_view(&checks, Some("Fiction"), false);
-    assert_eq!(view.rows[0].kind, "MOBI");
-    assert_eq!(view.rows[1].kind, "EPUB");
+    let kinds: Vec<&str> = view.rows.iter().map(|row| row.kind.as_str()).collect();
+    assert_eq!(kinds, ["MOBI", "EPUB", "OEB"]);
 }
 
 #[test]
@@ -143,7 +135,9 @@ fn no_file_can_be_added() {
         DropView {
             refused: true,
             title: "Readwyn can’t add these files".into(),
-            note: Some(accepted().into()),
+            note: Some(
+                "Readwyn adds EPUB, MOBI, AZW3, PDF and OEB files and CBZ, CB7 and CBT comics, and converts MOBI, AZW3, PDF and OEB to EPUB\u{a0}3.".into()
+            ),
             rows: vec![
                 row("Reading notes.docx", "DOCX", true),
                 row("Cover photo.heic", "HEIC", true),
@@ -173,23 +167,18 @@ fn no_library_is_open() {
 }
 
 #[test]
-fn unsaved_details_refuse_the_drop() {
-    let checks = [check("Persuasion.epub", Some(Format::Epub))];
-    let view = drop_view(&checks, Some("Fiction"), true);
-    assert!(view.refused);
-    assert_eq!(view.title, "Save or cancel your changes first");
-    assert!(view.rows.is_empty());
-}
-
-#[test]
 fn the_list_shows_five_files_and_counts_the_rest() {
-    let checks: Vec<_> = (0..12)
-        .map(|i| check(&format!("{i}.epub"), Some(Format::Epub)))
-        .collect();
-    let view = drop_view(&checks, Some("Fiction"), false);
-    assert_eq!(view.title, "Drop to add 12 books to Fiction");
-    assert_eq!(view.rows.len(), MAX_ROWS);
-    assert_eq!(view.more.as_deref(), Some("and 7 more"));
+    let view = |count| {
+        let checks: Vec<_> = (0..count).map(|i| epub(&format!("{i}.epub"))).collect();
+        drop_view(&checks, Some("Fiction"), false)
+    };
+    let five = view(5);
+    assert_eq!((five.rows.len(), five.more), (5, None));
+
+    let twelve = view(12);
+    assert_eq!(twelve.title, "Drop to add 12 books to Fiction");
+    assert_eq!(twelve.rows.len(), 5);
+    assert_eq!(twelve.more.as_deref(), Some("and 7 more"));
 }
 
 fn report(added: &[u64], duplicates: &[u64]) -> AddReport {

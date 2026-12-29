@@ -148,22 +148,22 @@ fn each_e_reader_lists_its_backups_the_newest_first() {
     assert_eq!(first.blocked, None);
     assert!(!first.running);
 
-    let kindle = &groups[1];
-    assert!(!kindle.connected);
+    let away = &groups[1];
+    assert!(!away.connected);
     assert_eq!(
-        kindle.line.as_deref(),
+        away.line.as_deref(),
         Some("Not connected. Connect it to restore a backup.")
     );
-    assert_eq!(times(kindle), ["2\u{a0}Dec, 09:12"]);
+    assert_eq!(times(away), ["2\u{a0}Dec, 09:12"]);
     assert_eq!(
-        kindle.rows[0].what,
+        away.rows[0].what,
         "2 files: Emma - Jane Austen.mbp, collections.json"
     );
     assert_eq!(
-        kindle.rows[0].blocked.as_deref(),
+        away.rows[0].blocked.as_deref(),
         Some("Connect Kindle 4 to restore this backup.")
     );
-    assert_eq!(kindle.show_all, None);
+    assert_eq!(away.show_all, None);
 
     let other = &groups[2];
     assert!(!other.connected);
@@ -174,6 +174,14 @@ fn each_e_reader_lists_its_backups_the_newest_first() {
         Some("Connect the Kobo of this backup to restore it.")
     );
     assert_eq!(other.rows[1].blocked, None);
+
+    let groups = state.groups(&ereaders(), &[kindle()], now(), |_| 0);
+    let names: Vec<&str> = groups.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Kindle 4", "Kobo Clara 2E", "Other Kobo backups"],
+        "the connected e-reader is first, also with older backups"
+    );
 }
 
 #[test]

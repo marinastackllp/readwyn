@@ -111,11 +111,18 @@ fn a_quit_reads_the_jobs_again() {
     let mut state = state_with(vec![import(2, JobState::Running)]);
     assert!(state.quit_needs_jobs());
     assert_eq!(state.ask_quit(), QuitStep::Ask);
+    let same = AppJobs::new(vec![import(2, JobState::Running)]);
+    let applied = state.apply_jobs_found(jobs_for_quit(&same), false);
+    assert!(!applied.changed);
 
     let ended = AppJobs::new(vec![import(2, JobState::Stopped)]);
-    state.apply_jobs_found(jobs_for_quit(&ended), false);
+    let applied = state.apply_jobs_found(jobs_for_quit(&ended), false);
+    assert!(applied.changed, "the open alert draws again");
     assert_eq!(state.ask_quit(), QuitStep::Now);
     assert_eq!(state.quit_alert(), None);
+
+    let applied = state.apply_jobs_found(jobs_for_quit(&same), false);
+    assert!(!applied.changed, "no alert is open");
 }
 
 #[test]
@@ -286,4 +293,14 @@ fn a_stop_that_fails_is_the_error_after_the_stop_of_the_others() {
     assert!(result.is_err());
     assert_eq!(*backend.stops.lock().unwrap(), [JobId(1), JobId(2)]);
     assert_eq!((backend.running(), waits), (1, 1), "only the import 1 runs");
+}
+
+#[test]
+fn stop_and_quit_waits_a_minute_at_most_for_an_import_that_does_not_end() {
+    let backend = AppJobs::new(vec![import(1, JobState::Running)]);
+    let waited = Mutex::new(Duration::ZERO);
+    let pause = |wait: Duration| *waited.lock().unwrap() += wait;
+    stop_imports_for_quit(&backend, &pause).unwrap();
+    assert_eq!(*waited.lock().unwrap(), Duration::from_secs(60));
+    assert_eq!(backend.running(), 1);
 }

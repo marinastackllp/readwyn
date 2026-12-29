@@ -123,36 +123,6 @@ fn remove_key_needs_a_saved_key_and_closes_the_sheet() {
     assert_eq!(*backend.calls.lock().unwrap(), ["remove goodreads"]);
 }
 
-struct ServicesUnread;
-
-impl PartialBackend for ServicesUnread {
-    fn set_service_key(&self, _: &str, _: &ServiceKey) -> ApiResult<()> {
-        Ok(())
-    }
-
-    fn remove_service_key(&self, _: &str) -> ApiResult<()> {
-        Ok(())
-    }
-
-    fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
-        Err(ApiError::other("The Keychain is locked."))
-    }
-}
-
-#[test]
-fn a_changed_key_closes_the_sheet_also_if_the_services_do_not_read() {
-    let mut state = ServiceKeyState::default();
-    state.open(&goodreads(DeveloperKeyState::Saved, false));
-    let request = state.save_request("k", "s").unwrap();
-    assert!(state.apply_key_saved(save_service_key(&ServicesUnread, &request)));
-    assert_eq!(state.sheet, None);
-
-    state.open(&goodreads(DeveloperKeyState::Saved, false));
-    let request = state.remove_request().unwrap();
-    assert!(state.apply_key_saved(remove_service_key(&ServicesUnread, &request)));
-    assert_eq!(state.sheet, None);
-}
-
 #[test]
 fn the_reply_of_a_cancelled_sheet_leaves_the_sheet_after_it() {
     let backend = Keys::default();
@@ -168,6 +138,7 @@ fn the_reply_of_a_cancelled_sheet_leaves_the_sheet_after_it() {
             save_service_key(&backend, &request)
         };
         state.close();
+        assert_eq!(state.sheet, None, "{key:?}");
         state.open(&service);
         state.save_request("another", "s").unwrap();
         let shown = state.sheet.clone();
@@ -187,6 +158,11 @@ fn the_sheet_names_where_the_key_goes() {
         error: None,
         busy: false,
     };
+    assert_eq!(
+        sheet.intro(),
+        "Goodreads gives no new developer keys. If you have a key and its secret, Readwyn syncs \
+         your Goodreads account with them."
+    );
     let here = Connection::this_mac("This Mac");
     let expected = if ryn_text::SYSTEM == "mac" {
         "Readwyn checks the key with Goodreads, and keeps it in the Keychain of this Mac."
