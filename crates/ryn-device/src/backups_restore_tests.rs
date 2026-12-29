@@ -109,38 +109,6 @@ fn a_restore_that_cannot_put_a_file_back_writes_nothing() {
     assert_eq!(list_backups(&s.backups).unwrap().len(), 1);
 }
 
-#[test]
-fn a_restore_that_stops_goes_back_through_the_journal() {
-    let s = setup();
-    let backup = list_backups(&s.backups).unwrap().remove(0);
-    let before = fs::read(s.mount.join(MBP)).unwrap();
-    let mut changes = Vec::new();
-    for path in &backup.files {
-        let new = fs::read(backup.folder.join(path)).unwrap();
-        let old = fs::read(s.mount.join(path)).ok();
-        if old.as_deref() == Some(new.as_slice()) {
-            continue;
-        }
-        changes.push(FileChange {
-            path: path.clone(),
-            temp: temp_of(path),
-            old,
-            new,
-        });
-    }
-    changes.push(FileChange {
-        path: "documents/My Clippings.txt".into(),
-        temp: temp_of("documents/My Clippings.txt"),
-        old: None,
-        new: b"clippings".to_vec(),
-    });
-    let folder = s.backups.join("2026-11-18T11-06-40Z-kindle.1a2b3c4d");
-    crate::journal::begin(&s.mount, &folder, &changes).unwrap();
-    fs::write(s.mount.join(MBP), &changes[0].new).unwrap();
-    crate::journal::recover(&s.backups, &s.mount).unwrap();
-    assert_eq!(fs::read(s.mount.join(MBP)).unwrap(), before);
-}
-
 const DUNE: &str = "documents/Frank Herbert/Dune.sdr/Dune.mbp";
 
 fn backup_with_a_file_of_a_removed_folder(s: &Setup) -> Backup {
@@ -168,7 +136,7 @@ fn a_restore_makes_the_folders_that_went_from_the_e_reader() {
 }
 
 #[test]
-fn a_restore_that_fails_leaves_no_new_folder() {
+fn a_restore_that_fails_puts_back_the_files_and_leaves_no_new_folder() {
     let s = setup();
     let backup = backup_with_a_file_of_a_removed_folder(&s);
     fs::write(s.mount.join(COLLECTIONS), b"{}").unwrap();
@@ -176,4 +144,8 @@ fn a_restore_that_fails_leaves_no_new_folder() {
     let at = ryn_api::Timestamp(1_795_000_000_000);
     assert!(restore_files(&backup, &s.mount, &s.backups, at, |_| false).is_err());
     assert!(!s.mount.join("documents/Frank Herbert").exists());
+    assert_eq!(
+        fs::read(s.mount.join(MBP)).unwrap(),
+        b"the position of today"
+    );
 }

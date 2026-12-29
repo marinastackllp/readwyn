@@ -76,9 +76,13 @@ pub fn read_calibre_list_checked(
 }
 
 pub fn parse_calibre_list(bytes: &[u8], on_card: bool) -> Vec<CalibreEntry> {
+    parse_entries(bytes, on_card, MAX_CALIBRE_ENTRIES)
+}
+
+fn parse_entries(bytes: &[u8], on_card: bool, most: usize) -> Vec<CalibreEntry> {
     let bytes = mend_surrogates(bytes);
     let mut reader = serde_json::Deserializer::from_slice(&bytes);
-    let Ok(entries) = reader.deserialize_seq(ListVisitor { on_card }) else {
+    let Ok(entries) = reader.deserialize_seq(ListVisitor { on_card, most }) else {
         return Vec::new();
     };
     if reader.end().is_err() {
@@ -147,6 +151,7 @@ fn hex_unit(bytes: &[u8], at: usize) -> Option<u32> {
 
 struct ListVisitor {
     on_card: bool,
+    most: usize,
 }
 
 impl<'de> Visitor<'de> for ListVisitor {
@@ -159,7 +164,7 @@ impl<'de> Visitor<'de> for ListVisitor {
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
         let mut entries = Vec::new();
-        while entries.len() < MAX_CALIBRE_ENTRIES {
+        while entries.len() < self.most {
             match seq.next_element_seed(EntrySeed {
                 on_card: self.on_card,
             })? {
