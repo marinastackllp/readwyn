@@ -1335,7 +1335,7 @@ impl Builder<'_> {
     }
 
     pub(super) fn wall_marks(&mut self) {
-        let texture = self.tex.made(marks_texture());
+        let texture = self.tex.made(marks_texture);
         let marks = self.mats.add(
             "marks",
             Material {
@@ -2045,7 +2045,7 @@ impl Builder<'_> {
 
     /// Keep soft patches out of the texture: they show the edges of the tiles.
     pub(super) fn floor_wear(&mut self) {
-        let texture = self.tex.made(wear_texture());
+        let texture = self.tex.made(wear_texture);
         let wear = self.mats.add(
             "wear",
             Material {

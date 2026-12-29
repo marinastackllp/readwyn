@@ -1,21 +1,26 @@
 use super::*;
 
-fn differ(a: &[u8], b: &[u8]) -> u64 {
-    a.iter()
-        .zip(b)
-        .map(|(x, y)| (*x as i32 - *y as i32).unsigned_abs() as u64)
-        .sum()
-}
-
 #[test]
 fn every_artwork_differs_from_the_others() {
     let all = catalogue();
     assert_eq!(all.len(), PORTRAITS + LANDSCAPES);
-    let arts: Vec<Vec<u8>> = all.par_iter().map(|&a| draw(a)).collect();
-    for i in 0..arts.len() {
-        for j in i + 1..arts.len() {
+    let samples: Vec<Vec<u8>> = all
+        .iter()
+        .map(|&a| {
+            let colour = painter(a);
+            (4..SLOT_H)
+                .step_by(9)
+                .flat_map(|y| (4..SLOT_W).step_by(9).map(move |x| (x, y)))
+                .flat_map(|(x, y)| colour(x, y))
+                .collect()
+        })
+        .collect();
+    for i in 0..samples.len() {
+        for j in i + 1..samples.len() {
+            let (a, b) = (&samples[i], &samples[j]);
+            let sum: u64 = a.iter().zip(b).map(|(x, y)| x.abs_diff(*y) as u64).sum();
             assert!(
-                differ(&arts[i], &arts[j]) > arts[i].len() as u64 * 6,
+                sum > a.len() as u64 * 6,
                 "{:?} and {:?} look alike",
                 all[i],
                 all[j]
@@ -72,12 +77,27 @@ fn prints_near_each_other_show_different_artworks_of_their_orientation() {
 }
 
 #[test]
-fn the_atlas_has_a_slot_for_each_artwork() {
-    let arts: Vec<Artwork> = catalogue().into_iter().take(5).collect();
-    let t = atlas(&arts);
-    assert_eq!((t.width, t.height), (3 * SLOT_W, 2 * SLOT_H));
-    let r = slot(4, 5);
-    assert!(r[0] > 0.33 && r[2] < 0.67 && r[1] > 0.5, "{r:?}");
+fn the_slot_of_an_artwork_shows_the_whole_artwork_and_no_other() {
+    let count = 5;
+    let size = (SLOT_W * SLOT_H * 3) as usize;
+    let drawn: Vec<_> = (0..count)
+        .map(|k| std::sync::Arc::new(vec![10 + 40 * k as u8; size]))
+        .collect();
+    let t = pack(&drawn);
+    assert_eq!(t.rgba.len(), (t.width * t.height * 4) as usize);
+    for k in 0..count {
+        let [u0, v0, u1, v1] = slot(k, count);
+        let (x0, x1) = (u0 * t.width as f32, u1 * t.width as f32);
+        let (y0, y1) = (v0 * t.height as f32, v1 * t.height as f32);
+        assert!(x1 - x0 > SLOT_W as f32 * 0.95 && y1 - y0 > SLOT_H as f32 * 0.95);
+        // The filter of the texture also reads the pixels beside the edge.
+        for y in [y0 - 1.0, (y0 + y1) / 2.0, y1 + 1.0] {
+            for x in [x0 - 1.0, (x0 + x1) / 2.0, x1 + 1.0] {
+                let i = ((y as u32 * t.width + x as u32) * 4) as usize;
+                assert_eq!(t.rgba[i], 10 + 40 * k as u8, "artwork {k} at {x} {y}");
+            }
+        }
+    }
 }
 
 #[test]

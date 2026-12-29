@@ -438,7 +438,7 @@ fn render(
         );
         if std::env::var_os("RENDER_STATS_DETAIL").is_some() {
             let books: Vec<_> = (0..library.len()).map(|s| library.instance(s)).collect();
-            let (_, names) = ryn_scene3d::build::scene_with_names(&library.layout, books, light);
+            let names = ryn_scene3d::build::undrawn(&library.layout, books, light).names;
             let mut per: std::collections::BTreeMap<String, usize> = Default::default();
             for m in &scene.meshes {
                 *per.entry(names[m.material].clone()).or_default() += m.indices.len() / 3;

@@ -253,14 +253,21 @@ const CONTACT: f32 = 1.25;
 const RUG: f32 = 0.01;
 
 pub fn scene(l: &layout::Library3d, books: Vec<BookInstance>, light: Light) -> Scene {
-    scene_with_names(l, books, light).0
+    let undrawn = undrawn(l, books, light);
+    Scene {
+        textures: undrawn.textures.finish(),
+        ..undrawn.scene
+    }
 }
 
-pub fn scene_with_names(
-    l: &layout::Library3d,
-    books: Vec<BookInstance>,
-    light: Light,
-) -> (Scene, Vec<String>) {
+/// A scene without its textures, which take most of the time of [`scene`].
+pub struct Undrawn {
+    pub scene: Scene,
+    pub names: Vec<String>,
+    textures: Textures,
+}
+
+pub fn undrawn(l: &layout::Library3d, books: Vec<BookInstance>, light: Light) -> Undrawn {
     build(l, books, light, false).finish()
 }
 
@@ -543,9 +550,10 @@ fn common(
     let glow = if dusk { [9.0, 6.6, 3.8] } else { [0.0; 3] };
     // With its full colour, the light of the probe beside the bulb hides the falloff of the glow.
     let lit = |c: [f32; 3]| if dusk { c.map(|c| c * 0.1) } else { c };
-    let print = tex.made(art::atlas(arts));
-    let decal = tex.made(contact_texture());
-    let goods = tex.made(rooms::goods_texture());
+    let arts = arts.to_vec();
+    let print = tex.made(move || art::atlas(&arts));
+    let decal = tex.made(contact_texture);
+    let goods = tex.made(rooms::goods_texture);
     Common {
         plaster: m.add("plaster", plaster),
         paint: m.add(
@@ -622,7 +630,7 @@ fn common(
             Material {
                 emissive: glow.map(|c| c * SHADE_GLOW),
                 glow_pull: Some(SHADE_PULL),
-                emissive_texture: dusk.then(|| tex.made(shade_texture())),
+                emissive_texture: dusk.then(|| tex.made(shade_texture)),
                 bake_emission: SHADE_LIGHT / SHADE_GLOW / SHADE_MEAN,
                 double_sided: true,
                 ..cloth(tex, "rough_linen", lit([0.78, 0.74, 0.66]), 90, 0.7)
@@ -634,7 +642,7 @@ fn common(
                 base_color: lit([0.9, 0.85, 0.75]),
                 emissive: glow,
                 glow_pull: Some(BULB_PULL),
-                emissive_texture: dusk.then(|| tex.made(opal_texture())),
+                emissive_texture: dusk.then(|| tex.made(opal_texture)),
                 bake_emission: 0.0,
                 roughness: 0.6,
                 double_sided: true,
@@ -961,7 +969,7 @@ impl Builder<'_> {
         }
     }
 
-    fn finish(mut self) -> (Scene, Vec<String>) {
+    fn finish(mut self) -> Undrawn {
         self.meshes.drop_covered(&self.solids);
         let l = self.l;
         let books = self.books;
@@ -1013,7 +1021,7 @@ impl Builder<'_> {
         let scene = Scene {
             meshes: self.meshes.finish(),
             materials: self.mats.list,
-            textures: self.tex.finish(),
+            textures: Vec::new(),
             books,
             sun,
             lamps,
@@ -1029,7 +1037,11 @@ impl Builder<'_> {
             level_materials: vec![self.c.plaster],
             reflection_probes,
         };
-        (scene, self.mats.names)
+        Undrawn {
+            scene,
+            names: self.mats.names,
+            textures: self.tex,
+        }
     }
 }
 

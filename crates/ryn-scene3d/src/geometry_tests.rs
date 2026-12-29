@@ -84,7 +84,10 @@ fn hashes_spread_over_zero_to_one() {
     let v: Vec<f32> = (0..1000).map(|i| hash(i, 7)).collect();
     assert!(v.iter().all(|x| (0.0..1.0).contains(x)));
     let mean = v.iter().sum::<f32>() / 1000.0;
-    assert!((mean - 0.5).abs() < 0.05);
+    assert!((mean - 0.5).abs() < 0.05, "{mean}");
+    let tenth = |k: usize| v.iter().filter(|x| (**x * 10.0) as usize == k).count();
+    let tenths: Vec<usize> = (0..10).map(tenth).collect();
+    assert!(tenths.iter().all(|n| (60..140).contains(n)), "{tenths:?}");
 }
 
 #[test]

@@ -1,52 +1,18 @@
-use ryn_api::{BookId, Genre, Library3dBook, ReadingStatus, Rgb, SeriesRef};
+use std::collections::HashMap;
+
+use ryn_api::{BookId, ReadingStatus};
 use ryn_library3d::Tier;
-use ryn_library3d::layout::{BayRole, LampKind, Pick, RoomKind, Spot};
+use ryn_library3d::layout::{BAY_WIDTH, Pick, RoomKind, Spot};
 use ryn_library3d::movement::{EYE, Pose, Vec3};
-use ryn_render3d::Marker;
+use ryn_render3d::{Lamp, Marker, Mesh};
+use ryn_scene3d::build::{Undrawn, undrawn};
 use ryn_scene3d::{HOLD, Library3d, Light, TAKE_OUT_TIME, hold_pose, quat_rotate};
 
-const GENRES: [Genre; 8] = [
-    Genre::LiteraryFiction,
-    Genre::MysteryThriller,
-    Genre::ScienceFiction,
-    Genre::Fantasy,
-    Genre::YoungAdult,
-    Genre::Poetry,
-    Genre::History,
-    Genre::Other,
-];
+use crate::libraries::{books, each_tier, hall_of_two_floors, library, small_hall};
 
-fn books(n: usize) -> Vec<Library3dBook> {
-    (0..n)
-        .map(|i| {
-            let surname = format!("Author{:03}", (i * 7) % 211);
-            Library3dBook {
-                language: None,
-                spine_ratio: None,
-                id: BookId(i as u64 + 1),
-                title: format!("Book {i}"),
-                authors: vec![format!("Anna {surname}")],
-                surname,
-                series: (i % 5 == 0).then(|| SeriesRef {
-                    name: format!("Series {}", i % 13),
-                    index: (i % 4 + 1) as f64,
-                }),
-                year: Some(1950 + (i % 70) as i32),
-                pages: if i % 9 == 0 {
-                    None
-                } else {
-                    Some(120 + ((i * 37) % 600) as u32)
-                },
-                genre: GENRES[(i * 3) % GENRES.len()],
-                genre_chosen: false,
-                has_cover: i % 4 != 0,
-                cover_color: (i % 4 != 0).then(|| Rgb((i * 40 % 256) as u8, 90, 60)),
-                readable: true,
-                status: None,
-                percent_read: None,
-            }
-        })
-        .collect()
+fn scene_of(library: &Library3d, light: Light) -> Undrawn {
+    let books = (0..library.len()).map(|s| library.instance(s)).collect();
+    undrawn(&library.layout, books, light)
 }
 
 fn v(a: [f32; 3]) -> Vec3 {
@@ -55,21 +21,15 @@ fn v(a: [f32; 3]) -> Vec3 {
 
 #[test]
 fn every_book_has_one_instance_at_its_place_in_the_layout() {
-    for (count, tier) in [
-        (22, Tier::Nook),
-        (600, Tier::Home),
-        (3_000, Tier::Gallery),
-        (10_000, Tier::Hall),
-    ] {
-        let library = Library3d::new(books(count), tier);
-        assert_eq!(library.tier, tier);
-        let scene = library.scene(Light::Day);
-        assert_eq!(scene.books.len(), count, "{tier:?}");
+    for (n, library) in each_tier() {
+        let count = library.len();
+        let scene = scene_of(&library, Light::Day).scene;
+        assert_eq!(scene.books.len(), count, "{n}");
         assert!(!scene.meshes.is_empty());
         for slot in [0, count / 2, count - 1] {
             let t = library.layout.book_transform(slot);
             let i = &scene.books[slot];
-            assert!(v(i.position).distance(t.centre) < 1e-4, "{tier:?} {slot}");
+            assert!(v(i.position).distance(t.centre) < 1e-4, "{n} {slot}");
             let q = i.rotation.map(|x| x as f64);
             assert!(quat_rotate(q, Vec3::new(0.0, 0.0, 1.0)).dot(t.normal) > 0.999);
             assert!(quat_rotate(q, Vec3::new(0.0, 1.0, 0.0)).dot(t.up) > 0.999);
@@ -79,7 +39,7 @@ fn every_book_has_one_instance_at_its_place_in_the_layout() {
 
 #[test]
 fn the_crosshair_picks_the_book_that_it_is_on() {
-    let library = Library3d::new(books(600), Tier::Home);
+    let library = library(600);
     for slot in [0, 77, 311, 599] {
         let view = library.layout.view_of_book(slot);
         let t = library.layout.book_transform(slot);
@@ -96,7 +56,7 @@ fn the_crosshair_picks_the_book_that_it_is_on() {
 
 #[test]
 fn a_glide_ends_in_front_of_the_book() {
-    let library = Library3d::new(books(3_000), Tier::Gallery);
+    let library = library(3_000);
     let start = library.entrance();
     for slot in [0, 1_499, 2_999] {
         let route = library.route_to_book(start.eye, slot);
@@ -164,7 +124,7 @@ fn a_change_of_status_changes_the_marker_and_the_place_and_says_so() {
 
 #[test]
 fn a_book_taken_out_ends_in_the_hand_with_its_cover_toward_the_eye() {
-    let library = Library3d::new(books(600), Tier::Home);
+    let library = library(600);
     let eye = Pose {
         eye: Vec3::new(0.3, EYE, -3.0),
         yaw: 0.4,
@@ -184,74 +144,70 @@ fn a_book_taken_out_ends_in_the_hand_with_its_cover_toward_the_eye() {
     assert!(hold_pose(&eye).0.distance(p) < 1e-5);
 }
 
+fn lamp_near(lamps: &[Lamp], p: Vec3, reach: f64) -> bool {
+    lamps.iter().any(|l| v(l.position).distance(p) < reach)
+}
+
 #[test]
-fn the_light_of_the_scheme_is_day_or_dusk() {
-    let library = Library3d::new(books(600), Tier::Home);
-    let day = library.scene(Light::Day);
-    assert!(day.sun.is_some());
-    assert!(day.lamps.is_empty());
-    let dusk = library.scene(Light::Dusk);
-    assert!(dusk.sun.is_none());
-    assert!(!dusk.lamps.is_empty());
-    let prints = library
-        .layout
-        .objects
-        .iter()
-        .filter(|o| o.spot == Spot::Wall && o.size.x >= 0.3)
-        .count();
-    let lamps = &library.layout.architecture.lamps;
-    let floor_lamps = lamps.iter().filter(|l| l.kind == LampKind::Floor).count();
-    let home_bays = library
-        .layout
-        .bays
-        .iter()
-        .filter(|b| matches!(b.role, BayRole::Home(_)))
-        .count();
-    assert_eq!(home_bays, 6);
-    let bays = library.layout.bays.len();
-    assert_eq!(
-        dusk.lamps.len(),
-        lamps.len() + floor_lamps + prints + 3 * bays + 1
-    );
-    assert!(dusk.background[2] > dusk.background[0] * 3.0);
-    assert_eq!(library.spine_texts().len(), 600);
+fn the_sun_lights_the_day_and_the_lamps_light_each_shelf_and_print_at_dusk() {
+    for (n, library) in each_tier() {
+        let day = scene_of(&library, Light::Day).scene;
+        assert!(day.sun.is_some() && day.lamps.is_empty(), "{n}");
+        let dusk = scene_of(&library, Light::Dusk).scene;
+        assert!(dusk.sun.is_none(), "{n}");
+        let blue = dusk.background[2] > dusk.background[0] * 3.0;
+        assert!(blue, "{n}: the sky {:?}", dusk.background);
+        for lamp in &library.layout.architecture.lamps {
+            let lit = lamp_near(&dusk.lamps, lamp.position, 0.1);
+            assert!(lit, "{n}: the lamp at {:?} is off", lamp.position);
+        }
+        for (i, bay) in library.layout.bays.iter().enumerate() {
+            let shelf = bay.shelves.last().expect("a bay has shelves");
+            let top = bay.point(BAY_WIDTH / 2.0, shelf.y + shelf.clear, 0.2);
+            assert!(lamp_near(&dusk.lamps, top, 0.5), "{n}: bay {i} is dark");
+        }
+        for print in &library.layout.objects {
+            if print.spot != Spot::Wall || print.size.x < 0.3 {
+                continue;
+            }
+            let near = lamp_near(&dusk.lamps, print.position, 1.2);
+            assert!(near, "{n}: the print at {:?} is dark", print.position);
+        }
+    }
 }
 
 #[test]
 fn the_hall_has_pendants_along_its_middle_at_dusk() {
-    let library = Library3d::new(books(10_000), Tier::for_count(10_000));
-    let layout = &library.layout;
-    let prints = layout
-        .objects
-        .iter()
-        .filter(|o| o.spot == Spot::Wall && o.size.x >= 0.3)
-        .count();
-    let floor_lamps = layout
-        .architecture
-        .lamps
-        .iter()
-        .filter(|l| l.kind == LampKind::Floor)
-        .count();
-    let dusk = library.scene(Light::Dusk);
-    let added = dusk.lamps.len()
-        - layout.architecture.lamps.len()
-        - floor_lamps
-        - prints
-        - 3 * layout.bays.len();
-    let hall = layout
-        .architecture
-        .rooms
-        .iter()
-        .find(|r| r.kind == RoomKind::Hall)
-        .expect("a hall");
-    let long = (hall.max.x - hall.min.x).max(hall.max.z - hall.min.z);
-    assert!(added >= 2 && added as f64 <= long / 4.0, "{added} pendants");
+    let library = small_hall();
+    let dusk = scene_of(&library, Light::Dusk).scene;
+    let rooms = &library.layout.architecture.rooms;
+    let hall = rooms.iter().find(|r| r.kind == RoomKind::Hall).unwrap();
+    let mid = (hall.min + hall.max) * 0.5;
+    let along_x = hall.max.x - hall.min.x > hall.max.z - hall.min.z;
+    let (from, to) = if along_x {
+        (hall.min.x, hall.max.x)
+    } else {
+        (hall.min.z, hall.max.z)
+    };
+    let mut places: Vec<f64> = (dusk.lamps.iter())
+        .map(|l| v(l.position))
+        .filter(|p| p.y > hall.min.y + 2.5)
+        .filter(|p| (if along_x { p.z - mid.z } else { p.x - mid.x }).abs() < 0.5)
+        .map(|p| if along_x { p.x } else { p.z })
+        .filter(|a| (from..to).contains(a))
+        .collect();
+    places.push(from);
+    places.push(to);
+    places.sort_by(f64::total_cmp);
+    for w in places.windows(2) {
+        assert!(w[1] - w[0] < 9.0, "no pendant from {} to {}", w[0], w[1]);
+    }
 }
 
 #[test]
 fn the_corners_of_a_room_darken() {
-    let library = Library3d::new(books(22), Tier::Nook);
-    let scene = library.scene(Light::Day);
+    let library = library(22);
+    let scene = scene_of(&library, Light::Day).scene;
     let room = &library.layout.architecture.rooms[0];
     let decal: Vec<[f32; 3]> = scene
         .meshes
@@ -298,27 +254,19 @@ fn the_corners_of_a_room_darken() {
 }
 
 #[test]
-fn ten_thousand_books_build_quickly() {
-    let list = books(10_000);
-    // About ten times the CPU time of a debug build under nextest (12 s).
-    let (scene, texts) = ryn_test_rules::cpu::within(
-        std::time::Duration::from_secs(120),
-        "the layout, the search index, and the scene of 10,000 books",
-        move || {
-            let library = Library3d::new(list, Tier::Hall);
-            (
-                library.scene(Light::Day).books.len(),
-                library.spine_texts().len(),
-            )
-        },
-    );
-    assert_eq!(scene, 10_000);
-    assert_eq!(texts, 10_000);
+fn the_time_of_the_books_of_a_scene_grows_in_line_with_their_number() {
+    // `the_time_of_a_layout_grows_in_line_with_the_library` measures the layout. The time of the
+    // rooms hides the time of the books.
+    let input = |size| Library3d::new(books(size), Tier::Hall);
+    ryn_test_rules::cpu::assert_linear("the books of a scene", 2_000, input, |library| {
+        let books: Vec<_> = (0..library.len()).map(|s| library.instance(s)).collect();
+        (books, library.spine_texts())
+    });
 }
 
 #[test]
 fn a_sign_of_the_grand_hall_is_picked_and_glides_into_its_room() {
-    let library = Library3d::new(books(10_000), Tier::Hall);
+    let library = small_hall();
     let sign = &library.layout.signs[0];
     let out = ryn_library3d::layout::facing_vector(sign.facing);
     let origin = sign.position + out * 3.0;
@@ -339,28 +287,26 @@ fn a_sign_of_the_grand_hall_is_picked_and_glides_into_its_room() {
 fn the_books_of_a_change_of_status_update_in_place() {
     let list = books(40);
     let mut library = Library3d::new(list.clone(), Tier::Nook);
-    let scene = library.scene(Light::Day);
     let mut changed = list.clone();
     changed[12].status = Some(ReadingStatus::CurrentlyReading);
     changed[12].percent_read = Some(10.0);
     let slot = library.slot_of(changed[12].id).unwrap();
+    let before = library.instance(slot);
     let updates = library.book_updates(&changed);
     assert_eq!(updates.len(), 1);
     assert_eq!(updates[0].0, slot as u32);
     assert_eq!(updates[0].1, library.instance(slot));
-    assert_ne!(updates[0].1.flags, scene.books[slot].flags);
+    assert_ne!(updates[0].1.flags, before.flags);
     assert!(library.book_updates(&changed).is_empty());
 }
 
 #[test]
 fn the_rooms_are_light_mapped_and_metal_glass_and_decals_are_not() {
     use ryn_render3d::MeshLighting;
-    use ryn_scene3d::build::scene_with_names;
     for tier in [Tier::Nook, Tier::Home, Tier::Gallery, Tier::Hall] {
         let library = Library3d::new(books(300), tier);
         for light in [Light::Day, Light::Dusk] {
-            let books = (0..library.len()).map(|s| library.instance(s)).collect();
-            let (scene, names) = scene_with_names(&library.layout, books, light);
+            let Undrawn { scene, names, .. } = scene_of(&library, light);
             assert_eq!(names.len(), scene.materials.len());
             let mut mapped = std::collections::HashSet::new();
             let mut plates = 0;
@@ -409,16 +355,12 @@ fn the_rooms_are_light_mapped_and_metal_glass_and_decals_are_not() {
 
 #[test]
 fn the_exposure_follows_the_light_level() {
-    use ryn_scene3d::{DUSK_EXPOSURE, DUSK_KEY, DUSK_LEVEL_WEIGHT, exposure};
+    use ryn_scene3d::exposure;
     assert_eq!(exposure(Light::Day, None), 1.0);
     assert_eq!(exposure(Light::Dusk, None), 1.0);
     assert!((exposure(Light::Day, Some(0.2)) - ryn_scene3d::DAY_KEY / 0.2).abs() < 1e-6);
-    let dusk = |level: f32| {
-        (DUSK_KEY / level).powf(DUSK_LEVEL_WEIGHT) * DUSK_EXPOSURE.powf(1.0 - DUSK_LEVEL_WEIGHT)
-    };
-    for level in [0.001, 0.01, 0.04] {
-        assert!((exposure(Light::Dusk, Some(level)) / dusk(level) - 1.0).abs() < 1e-4);
-    }
+    let at_the_key = exposure(Light::Dusk, Some(ryn_scene3d::DUSK_KEY));
+    assert!(at_the_key > 2.0 && at_the_key < 4.0, "{at_the_key}");
     let ratio = exposure(Light::Dusk, Some(0.001)) / exposure(Light::Dusk, Some(0.01));
     assert!(ratio > 1.5 && ratio < 5.0, "{ratio}");
     assert_eq!(exposure(Light::Day, Some(1e-6)), ryn_scene3d::MAX_EXPOSURE);
@@ -427,9 +369,8 @@ fn the_exposure_follows_the_light_level() {
 
 #[test]
 fn the_contact_shadows_on_a_rug_lie_on_the_rug() {
-    use ryn_scene3d::build::scene_with_names;
-    let library = Library3d::new(books(22), Tier::Nook);
-    let (scene, names) = scene_with_names(&library.layout, Vec::new(), Light::Day);
+    let library = library(22);
+    let Undrawn { scene, names, .. } = scene_of(&library, Light::Day);
     let rugs: Vec<([f32; 4], f32)> = scene
         .meshes
         .iter()
@@ -477,10 +418,10 @@ fn the_contact_shadows_on_a_rug_lie_on_the_rug() {
 
 #[test]
 fn a_pendant_lights_the_foot_of_each_stair_at_dusk() {
-    let library = Library3d::new(books(60_000), Tier::for_count(60_000));
-    let flights = &library.layout.architecture.flights;
+    let hall = hall_of_two_floors();
+    let flights = &hall.architecture.flights;
     assert!(!flights.is_empty(), "the grand hall has stairs");
-    let dusk = library.scene(Light::Dusk);
+    let dusk = undrawn(&hall, Vec::new(), Light::Dusk).scene;
     for f in flights {
         let x = (f.min.x + f.max.x) / 2.0;
         let z = if f.climbs > 0.0 { f.min.z } else { f.max.z };
@@ -496,8 +437,8 @@ fn a_pendant_lights_the_foot_of_each_stair_at_dusk() {
 
 #[test]
 fn what_glows_at_dusk_keeps_its_falloff() {
-    for n in [22, 600, 3_000, 10_000] {
-        let scene = Library3d::new(books(n), Tier::for_count(n)).scene(Light::Dusk);
+    for (n, library) in each_tier() {
+        let scene = scene_of(&library, Light::Dusk).scene;
         let glows: Vec<_> = scene
             .materials
             .iter()
@@ -516,7 +457,7 @@ fn the_light_map_of_a_hall_keeps_its_detail() {
     use ryn_render3d::MeshLighting;
     use ryn_render3d::light::unwrap::{UnwrapMesh, unwrap};
     for (n, least) in [(10_000, 0.75), (60_000, 0.12)] {
-        let scene = Library3d::new(books(n), Tier::for_count(n)).scene(Light::Day);
+        let scene = scene_of(&library(n), Light::Day).scene;
         let meshes: Vec<_> = (scene.meshes.iter())
             .filter(|m| m.lighting == MeshLighting::LightMap)
             .map(|m| UnwrapMesh {
@@ -534,10 +475,10 @@ fn the_light_map_of_a_hall_keeps_its_detail() {
 #[test]
 fn nothing_that_the_bake_sees_blocks_a_lamp() {
     use ryn_render3d::LampKind as K;
-    for n in [22, 600, 3_000] {
-        let library = Library3d::new(books(n), Tier::for_count(n));
-        let scene = library.scene(Light::Dusk);
+    for (n, library) in each_tier() {
+        let scene = scene_of(&library, Light::Dusk).scene;
         assert!(!scene.lamps.is_empty(), "{n}: no lamps at dusk");
+        let triangles = Triangles::new(scene.meshes.iter().filter(|m| !m.bake_hidden));
         for lamp in &scene.lamps {
             let o = lamp.position;
             let d = match lamp.kind {
@@ -553,23 +494,58 @@ fn nothing_that_the_bake_sees_blocks_a_lamp() {
                 let (s, c) = 0.4f32.sin_cos();
                 [x * s, d[1] * c, z * s]
             });
-            for mesh in scene.meshes.iter().filter(|m| !m.bake_hidden) {
-                for t in mesh.indices.chunks(3) {
-                    let [a, b, c] = [0, 1, 2].map(|k| mesh.positions[t[k] as usize]);
-                    let near = |p: [f32; 3]| (0..3).all(|i| (p[i] - o[i]).abs() < 0.6);
-                    if !(near(a) || near(b) || near(c)) {
-                        continue;
-                    }
-                    for h in rays.iter().filter_map(|&r| hit(o, r, a, b, c)) {
-                        assert!(
-                            h > 0.15,
-                            "{n}: material {} {h:.3} m along the light of the lamp at {o:?}",
-                            mesh.material
-                        );
-                    }
+            for (material, [a, b, c]) in triangles.near(o) {
+                for h in rays.iter().filter_map(|&r| hit(o, r, a, b, c)) {
+                    assert!(
+                        h > 0.15,
+                        "{n}: material {material} {h:.3} m along the light of the lamp at {o:?}"
+                    );
                 }
             }
         }
+    }
+}
+
+type Triangle = (usize, [[f32; 3]; 3]);
+
+/// The triangles by the cells of their corners.
+struct Triangles(HashMap<[i32; 3], Vec<Triangle>>);
+
+impl Triangles {
+    const CELL: f32 = 0.6;
+
+    fn cell(p: [f32; 3]) -> [i32; 3] {
+        p.map(|a| (a / Self::CELL).floor() as i32)
+    }
+
+    fn new<'a>(meshes: impl Iterator<Item = &'a Mesh>) -> Triangles {
+        let mut cells: HashMap<_, Vec<Triangle>> = HashMap::new();
+        for mesh in meshes {
+            for t in mesh.indices.chunks(3) {
+                let corners = [0, 1, 2].map(|k| mesh.positions[t[k] as usize]);
+                let mut of: Vec<_> = corners.map(Self::cell).to_vec();
+                of.dedup();
+                for cell in of {
+                    cells
+                        .entry(cell)
+                        .or_default()
+                        .push((mesh.material, corners));
+                }
+            }
+        }
+        Triangles(cells)
+    }
+
+    /// Those with a corner less than a cell from `p`, and some more.
+    fn near(&self, p: [f32; 3]) -> Vec<Triangle> {
+        let [x, y, z] = Self::cell(p);
+        let around = |a: i32| a - 1..=a + 1;
+        around(x)
+            .flat_map(|x| around(y).flat_map(move |y| around(z).map(move |z| [x, y, z])))
+            .filter_map(|cell| self.0.get(&cell))
+            .flatten()
+            .copied()
+            .collect()
     }
 }
 

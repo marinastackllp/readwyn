@@ -1,45 +1,8 @@
-use ryn_api::{BookId, Genre, Library3dBook};
-use ryn_library3d::Tier;
 use ryn_library3d::layout::{BAY_WIDTH, BOARD, BayRole, FurnitureKind, SIDE};
 use ryn_scene3d::build::{Traced, traced};
 use ryn_scene3d::{Library3d, Light};
 
-const GENRES: [Genre; 6] = [
-    Genre::LiteraryFiction,
-    Genre::MysteryThriller,
-    Genre::ScienceFiction,
-    Genre::History,
-    Genre::Poetry,
-    Genre::Other,
-];
-
-fn books(n: usize) -> Vec<Library3dBook> {
-    (0..n)
-        .map(|i| {
-            let surname = format!("Author{:03}", (i * 7) % 211);
-            Library3dBook {
-                language: None,
-                spine_ratio: None,
-                id: BookId(i as u64 + 1),
-                title: format!("Book {i}"),
-                authors: vec![format!("Anna {surname}")],
-                surname,
-                series: None,
-                year: Some(1950 + (i % 70) as i32),
-                pages: Some(120 + ((i * 37) % 600) as u32),
-                genre: GENRES[(i * 3) % GENRES.len()],
-                genre_chosen: false,
-                has_cover: false,
-                cover_color: None,
-                readable: true,
-                status: None,
-                percent_read: None,
-            }
-        })
-        .collect()
-}
-
-const TIERS: [usize; 6] = [22, 200, 1_200, 3_000, 10_000, 60_000];
+use crate::libraries::each_tier;
 
 const MAX_RECESS: f64 = 0.02;
 
@@ -153,8 +116,7 @@ fn pieces(lib: &Library3d, t: &Traced) -> Vec<Piece> {
 fn every_bookcase_has_a_closed_base() {
     let mut open = Vec::new();
     let mut count = 0;
-    for n in TIERS {
-        let lib = Library3d::new(books(n), Tier::for_count(n));
+    for (n, lib) in each_tier() {
         let t = traced(&lib.layout, Vec::new(), Light::Day);
         let pieces = pieces(&lib, &t);
         assert!(
@@ -176,7 +138,7 @@ fn every_bookcase_has_a_closed_base() {
                 }
             }
             if worst > MAX_RECESS + 1e-4 {
-                open.push(format!("{n} books: {} (recess {:.3} m)", p.name, worst));
+                open.push(format!("{n}: {} (recess {:.3} m)", p.name, worst));
             }
         }
     }

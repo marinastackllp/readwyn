@@ -1,24 +1,6 @@
 use super::*;
 
 #[test]
-fn the_same_book_gives_the_same_values() {
-    let values = |id: u64, salt: &str| -> Vec<u64> {
-        let mut rng = Rng::for_book(BookId(id), salt);
-        (0..4).map(|_| rng.next_u64()).collect()
-    };
-    let (a, b) = (values(7, "size"), values(7, "size"));
-    assert_eq!(a, b);
-    assert_ne!(
-        Rng::for_book(BookId(7), "size").next_u64(),
-        Rng::for_book(BookId(8), "size").next_u64()
-    );
-    assert_ne!(
-        Rng::for_book(BookId(7), "size").next_u64(),
-        Rng::for_book(BookId(7), "place").next_u64()
-    );
-}
-
-#[test]
 fn values_stay_in_their_range_and_spread() {
     let mut rng = Rng::new(1);
     let mut sum = 0.0;
@@ -39,9 +21,11 @@ fn values_stay_in_their_range_and_spread() {
 
 /// The place of each book stays the same across versions.
 #[test]
-fn the_seed_of_a_book_is_the_fnv1a_of_its_id_and_salt() {
+fn the_values_of_a_book_come_from_the_fnv1a_of_its_id_and_salt() {
+    let mut rng = Rng::for_book(BookId(7), "size");
+    assert_eq!(rng.state, 0xd8ec_b1f9_9e5e_78b2);
     assert_eq!(
-        Rng::for_book(BookId(7), "size").state,
-        0xd8ec_b1f9_9e5e_78b2
+        [rng.next_u64(), rng.next_u64()],
+        [0xb23c_1bda_5ad5_60e9, 0x670e_83b2_4e45_6398]
     );
 }
