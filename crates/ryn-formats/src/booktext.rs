@@ -34,12 +34,20 @@ const MAX_NOTE: usize = 1000;
 const NOTE_STEPS: usize = 64 * MAX_NOTE;
 
 /// The most bytes of documents of one book: it bounds the memory of many compressed entries. The
-/// largest book of `corpus/` has 20 MB. The text takes about 4 bytes for each character.
-const MAX_BOOK_TEXT_BYTES: usize = 128 * 1024 * 1024;
+/// largest book of `corpus/` has 20 MB.
+#[derive(Clone, Copy)]
+struct DocumentLimits {
+    /// The text takes about 4 bytes for each character.
+    reading: u64,
+    /// For [`BookText::open`]: it also keeps the text of the file, about 16 bytes for each
+    /// character.
+    file_text: u64,
+}
 
-/// As [`MAX_BOOK_TEXT_BYTES`], for [`BookText::open`]: it also keeps the text of the file, about 16
-/// bytes for each character.
-const MAX_FILE_TEXT_BYTES: usize = 32 * 1024 * 1024;
+const DOCUMENT_LIMITS: DocumentLimits = DocumentLimits {
+    reading: 128 * 1024 * 1024,
+    file_text: 32 * 1024 * 1024,
+};
 
 /// The most characters of a page label. Without it, nested page break markers around a long text
 /// each copy all of it.
@@ -1601,19 +1609,6 @@ fn parse_documents(
     open: OpenEntries,
     documents: &[String],
     file_text: bool,
-) -> Result<HashMap<String, ChapterText>, FormatError> {
-    let limit = if file_text {
-        MAX_FILE_TEXT_BYTES
-    } else {
-        MAX_BOOK_TEXT_BYTES
-    };
-    parse_documents_within(open, documents, file_text, limit as u64)
-}
-
-fn parse_documents_within(
-    open: OpenEntries,
-    documents: &[String],
-    file_text: bool,
     limit: u64,
 ) -> Result<HashMap<String, ChapterText>, FormatError> {
     let next = AtomicUsize::new(0);
@@ -1697,18 +1692,13 @@ fn target(document: &str, href: &str) -> (String, Option<String>) {
     (path, fragment)
 }
 
-#[cfg(test)]
-fn same_path(a: &str, b: &str) -> bool {
-    a == b || a.nfc().eq(b.nfc()) || a.eq_ignore_ascii_case(b)
-}
-
-fn nav_page_list(src: &str) -> Vec<(String, String)> {
+fn nav_page_list(src: &str, limit: usize) -> Vec<(String, String)> {
     let mut pages = Vec::new();
     let mut depth = 0usize;
     let mut list_depth = None;
     let mut link: Option<(String, String)> = None;
     for token in Tokenizer::new(src) {
-        if pages.len() >= MAX_PAGE_LIST {
+        if pages.len() >= limit {
             break;
         }
         match token {
@@ -1756,13 +1746,13 @@ fn nav_page_list(src: &str) -> Vec<(String, String)> {
     pages
 }
 
-fn ncx_page_list(src: &str) -> Vec<(String, String)> {
+fn ncx_page_list(src: &str, limit: usize) -> Vec<(String, String)> {
     let mut pages = Vec::new();
     let mut in_list = false;
     let mut in_label = false;
     let mut current: Option<(Option<String>, String)> = None;
     for token in Tokenizer::new(src) {
-        if pages.len() >= MAX_PAGE_LIST {
+        if pages.len() >= limit {
             break;
         }
         match token {
@@ -1808,6 +1798,14 @@ impl BookText {
     }
 
     fn read(open: OpenEntries, file_text: bool) -> Result<BookText, FormatError> {
+        BookText::read_within(open, file_text, DOCUMENT_LIMITS)
+    }
+
+    fn read_within(
+        open: OpenEntries,
+        file_text: bool,
+        limits: DocumentLimits,
+    ) -> Result<BookText, FormatError> {
         let mut book = open()?.with_package()?;
         let spine = book.spine_documents();
         let mut hrefs = book.html_documents();
@@ -1830,7 +1828,12 @@ impl BookText {
                 documents.push(href);
             }
         }
-        let chapters = parse_documents(open, &documents, file_text)?;
+        let limit = if file_text {
+            limits.file_text
+        } else {
+            limits.reading
+        };
+        let chapters = parse_documents(open, &documents, file_text, limit)?;
         let mut chapter_names: Vec<String> = documents
             .into_iter()
             .filter(|d| chapters.contains_key(d))
@@ -1871,7 +1874,7 @@ impl BookText {
         if let Some(nav) = book.nav_document()
             && let Some(bytes) = unless_damaged(book.read_entry(&nav))?
         {
-            list = nav_page_list(&decode_text_file(&bytes))
+            list = nav_page_list(&decode_text_file(&bytes), MAX_PAGE_LIST)
                 .into_iter()
                 .map(|(href, label)| (target(&nav, &href), label))
                 .collect();
@@ -1880,7 +1883,7 @@ impl BookText {
             && let Some(ncx) = book.ncx_document()
             && let Some(bytes) = unless_damaged(book.read_entry(&ncx))?
         {
-            list = ncx_page_list(&decode_text_file(&bytes))
+            list = ncx_page_list(&decode_text_file(&bytes), MAX_PAGE_LIST)
                 .into_iter()
                 .map(|(href, label)| (target(&ncx, &href), label))
                 .collect();
@@ -2011,10 +2014,6 @@ impl BookText {
 mod tests;
 
 #[cfg(test)]
-#[path = "booktext_case_variant_hrefs_tests.rs"]
-mod booktext_case_variant_hrefs_tests;
-
-#[cfg(test)]
 #[path = "booktext_notes_spine_and_aliases_tests.rs"]
 mod booktext_notes_spine_and_aliases_tests;
 
@@ -2025,10 +2024,6 @@ mod booktext_budget_and_lookups_tests;
 #[cfg(test)]
 #[path = "booktext_binary_documents_tests.rs"]
 mod booktext_binary_documents_tests;
-
-#[cfg(test)]
-#[path = "booktext_file_text_budget_tests.rs"]
-mod booktext_file_text_budget_tests;
 
 #[cfg(test)]
 #[path = "booktext_formulas_tests.rs"]

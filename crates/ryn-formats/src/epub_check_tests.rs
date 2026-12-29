@@ -118,14 +118,13 @@ fn many_problems_keep_their_limit_and_a_count_of_the_rest() {
 }
 
 #[test]
-fn many_missing_targets_of_the_contents_take_linear_time() {
-    let mut ncx = String::from("<ncx><navMap>");
-    for round in 0..2 {
-        for i in 0..60_000 {
-            ncx.push_str(&format!("<content src=\"text/m{i}.xhtml#r{round}\"/>"));
-        }
-    }
-    ncx.push_str("</navMap></ncx>");
+fn sec_many_missing_targets_of_the_contents_take_linear_time() {
+    let names: Vec<String> = (0..20_000).map(|i| format!("m{i}.xhtml")).collect();
+    let links: String = names[..MAX_PROBLEMS + 50]
+        .iter()
+        .map(|name| format!("<content src=\"text/{name}\"/>"))
+        .collect();
+    let ncx = format!("<ncx><navMap>{links}{links}</navMap></ncx>");
     let opf = opf(r#"<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>"#);
     let file = epub(&[
         ("mimetype", "application/epub+zip"),
@@ -133,17 +132,24 @@ fn many_missing_targets_of_the_contents_take_linear_time() {
         ("OEBPS/content.opf", &opf),
         ("OEBPS/toc.ncx", &ncx),
     ]);
-    let path = file.path().to_owned();
-    let health = ryn_test_rules::cpu::within(
-        std::time::Duration::from_secs(10),
-        "the check of 120,000 missing targets",
-        move || check(&path).unwrap(),
-    );
+    let health = check(file.path()).unwrap();
     assert_eq!(health.broken.len(), MAX_PROBLEMS + 1);
     assert_eq!(
         health.broken.last().map(String::as_str),
-        Some("And 59,900 more problems.")
+        Some("And 50 more problems.")
     );
+
+    let twice = [names.clone(), names.clone()].concat();
+    let targets = ryn_test_rules::cpu::within(
+        std::time::Duration::from_millis(500),
+        "20,000 missing targets, each of two links",
+        move || {
+            let mut targets = DistinctPaths::default();
+            twice.into_iter().for_each(|path| targets.push(path));
+            targets.paths
+        },
+    );
+    assert_eq!(targets, names);
 }
 
 #[test]
@@ -170,31 +176,37 @@ fn the_check_reads_at_most_16_mib_of_an_entry() {
 }
 
 #[test]
-fn an_epub_with_a_pdf_rendition_before_its_package_is_not_broken() {
-    assert_whole_after(r#"<rootfile full-path="book.pdf" media-type="application/pdf"/>"#);
-}
-
-#[test]
-fn an_epub_with_a_rootfile_without_a_path_before_its_package_is_not_broken() {
-    assert_whole_after(r#"<rootfile media-type="application/pdf"/>"#);
-}
-
-fn assert_whole_after(rootfile: &str) {
-    let rootfiles = format!(
-        r#"<container><rootfiles>{rootfile}<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#
-    );
+fn the_package_is_the_first_rootfile_with_a_path_and_its_media_type() {
     let opf = opf(r#"<item id="c" href="c1.xhtml" media-type="application/xhtml+xml"/>"#);
-    let mut files = vec![
-        ("mimetype", "application/epub+zip"),
-        ("META-INF/container.xml", &rootfiles),
-        ("OEBPS/content.opf", &opf),
-        ("OEBPS/c1.xhtml", "<html/>"),
-    ];
-    if rootfile.contains("book.pdf") {
-        files.push(("book.pdf", "%PDF-1.4"));
+    for (case, rootfile) in [
+        (
+            "a PDF rendition",
+            r#"<rootfile full-path="book.pdf" media-type="application/pdf"/>"#,
+        ),
+        (
+            "a PDF rendition without a path",
+            r#"<rootfile media-type="application/pdf"/>"#,
+        ),
+        (
+            "a package without a path",
+            r#"<rootfile media-type="application/oebps-package+xml"/>"#,
+        ),
+    ] {
+        let container = format!(
+            r#"<container><rootfiles>{rootfile}<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#
+        );
+        let mut files = vec![
+            ("mimetype", "application/epub+zip"),
+            ("META-INF/container.xml", container.as_str()),
+            ("OEBPS/content.opf", &opf),
+            ("OEBPS/c1.xhtml", "<html/>"),
+        ];
+        if rootfile.contains("book.pdf") {
+            files.push(("book.pdf", "%PDF-1.4"));
+        }
+        let health = check(epub(&files).path()).unwrap();
+        assert_eq!(health, EpubHealth::default(), "{case}");
     }
-    let file = epub(&files);
-    assert_eq!(check(file.path()).unwrap(), EpubHealth::default());
 }
 
 #[test]

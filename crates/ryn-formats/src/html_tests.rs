@@ -24,6 +24,7 @@ fn decodes_entities() {
         "<a> \"q\" 's'"
     );
     assert_eq!(html_to_text("<p>&eacute;&mdash;&hellip;</p>"), "é—…");
+    assert_eq!(html_to_text("<p>&alpha; &ne; &hearts;</p>"), "α ≠ ♥");
     assert_eq!(html_to_text("<p>&unknown; &amp</p>"), "&unknown; &amp");
     assert_eq!(
         html_to_text("<p>&#0; &#xFFFFFFFF;</p>"),
@@ -79,9 +80,4 @@ fn tolerates_malformed_markup() {
     assert_eq!(html_to_text("<head><title>x</title><body><p>y</p>"), "y");
     assert_eq!(html_to_text("</p></div>text"), "text");
     assert_eq!(html_to_text("<p>a<!-- open comment"), "a");
-}
-
-#[test]
-fn the_text_of_a_book_has_the_symbols_that_html_4_names() {
-    assert_eq!(html_to_text("<p>&alpha; &ne; &hearts;</p>"), "α ≠ ♥");
 }

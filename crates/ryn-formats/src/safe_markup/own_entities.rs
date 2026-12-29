@@ -25,10 +25,14 @@ struct Entities<'s> {
 }
 
 pub(super) fn expand(src: &str) -> Cow<'_, str> {
+    expand_within(src, MAX_EXPANDED_SIZE)
+}
+
+pub(super) fn expand_within(src: &str, limit: usize) -> Cow<'_, str> {
     let Some(subset) = internal_subset(src) else {
         return Cow::Borrowed(src);
     };
-    let mut entities = Entities::declared(subset);
+    let mut entities = Entities::declared(subset, limit);
     let mut out = String::with_capacity(src.len());
     let mut tokens = Tokenizer::new(src);
     let mut copied = 0;
@@ -121,11 +125,11 @@ fn replaced<'t>(
 }
 
 impl<'s> Entities<'s> {
-    fn declared(subset: &'s str) -> Entities<'s> {
+    fn declared(subset: &'s str, limit: usize) -> Entities<'s> {
         let mut entities = Entities {
             values: HashMap::new(),
             unknown: HashSet::new(),
-            left: MAX_EXPANDED_SIZE,
+            left: limit,
         };
         let mut rest = subset;
         while let Some(at) = rest.find('<')
