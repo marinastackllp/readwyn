@@ -1,11 +1,14 @@
 use std::path::PathBuf;
 
-use ryn_api::health::{FoundDetails, MatchStrength};
+use ryn_api::health::{
+    DetailsChange, FieldPick, FoundDetails, FoundField, FoundValue, MatchStrength,
+};
 use ryn_api::{Job, JobId, JobKind, JobState};
 
-use super::fetch::{DetailsJob, FetchDetails, FoundApplied, apply_fetch_started, starting_busy};
+use super::fetch::{BulkStart, DetailsJob, FetchDetails, FoundApplied, apply_fetch_started};
 use super::*;
 use crate::covers::FindCovers;
+use crate::many::SelectionTarget;
 
 fn findings(check: Check) -> Findings {
     Findings {
@@ -121,12 +124,12 @@ fn findings_of_a_check_that_went_are_dropped() {
     let Some(small) = state.findings_request() else {
         panic!("a library shows");
     };
-    state.health.check = Some(Check::Case);
+    assert!(state.health.select_check(Check::Case));
+    assert!(!state.apply_findings(&small, findings(Check::SmallCover)));
+    assert_eq!(state.health.findings, None);
     let Some(case) = state.findings_request() else {
         panic!("a library shows");
     };
-    assert!(!state.apply_findings(&small, findings(Check::SmallCover)));
-    assert_eq!(state.health.findings, None);
     assert!(state.apply_findings(&case, findings(Check::Case)));
     assert_eq!(state.health.findings, Some(findings(Check::Case)));
 }
@@ -175,6 +178,9 @@ fn a_merge_plan_of_a_book_that_is_no_longer_kept_is_dropped() {
     assert!(!state.apply_merge_plan(&asked(1, &LibraryId("other".into())), plan(1)));
     assert!(state.apply_merge_plan(&asked(1, &library), plan(1)));
     let health = &mut state.health;
+    assert!(
+        matches!(&health.sheet, Some(HealthSheet::Merge(sheet)) if sheet.plan == Some(plan(1)))
+    );
     assert!(health.choose_keep(BookId(2)));
     let Some(HealthSheet::Merge(sheet)) = &health.sheet else {
         panic!("the merge sheet shows");
@@ -182,6 +188,22 @@ fn a_merge_plan_of_a_book_that_is_no_longer_kept_is_dropped() {
     assert_eq!(sheet.keep, BookId(2));
     assert_eq!(sheet.plan, None);
     assert!(!health.choose_keep(BookId(2)));
+}
+
+#[test]
+fn another_kept_book_forgets_the_files_that_the_user_chose() {
+    let mut health = HealthState {
+        sheet: Some(HealthSheet::Merge(merge_sheet(1))),
+        ..HealthState::default()
+    };
+    assert!(health.choose_merge_file(Format::Epub, BookId(1)));
+    let files = |health: &HealthState| match &health.sheet {
+        Some(HealthSheet::Merge(sheet)) => sheet.merge().files,
+        _ => panic!("the merge sheet shows"),
+    };
+    assert_eq!(files(&health), [(Format::Epub, BookId(1))]);
+    assert!(health.choose_keep(BookId(2)));
+    assert_eq!(files(&health), []);
 }
 
 #[test]
@@ -212,11 +234,25 @@ fn a_new_preview_of_a_fix_ticks_every_change() {
 }
 
 #[test]
-fn a_merge_and_a_fix_close_the_sheet_and_say_what_changed() {
+fn a_merge_closes_its_sheet_says_what_changed_and_lets_the_next_merge_start() {
     let library = LibraryId("books".into());
     let mut state = ViewState::default();
     state.library.current = Some(library.clone());
-    state.health.sheet = Some(HealthSheet::Merge(merge_sheet(1)));
+    let open = |state: &mut ViewState| {
+        let mut sheet = merge_sheet(1);
+        sheet.group.books = vec![DuplicateBook {
+            row: super::tests::row(1, "Emma"),
+            size: 1,
+        }];
+        state.health.sheet = Some(HealthSheet::Merge(sheet));
+    };
+    open(&mut state);
+    assert!(state.duplicate_merge_request().is_some());
+    assert!(state.duplicate_merge_request().is_none(), "a second click");
+
+    state.apply_duplicates_merged(&LibraryId("other".into()), "Emma");
+    assert!(state.health.sheet.is_some(), "a merge of another library");
+
     assert_eq!(
         state.apply_duplicates_merged(&library, "Emma"),
         HealthChanged {
@@ -229,7 +265,27 @@ fn a_merge_and_a_fix_close_the_sheet_and_say_what_changed() {
         state.notices.message.as_deref(),
         Some("Combined the copies of “Emma”.")
     );
-    state.health.open_fix(FixRequest::Case { book: None });
+    open(&mut state);
+    assert!(state.duplicate_merge_request().is_some());
+}
+
+#[test]
+fn a_fix_closes_its_sheet_says_what_changed_and_lets_the_next_fix_start() {
+    let library = LibraryId("books".into());
+    let mut state = ViewState::default();
+    state.library.current = Some(library.clone());
+    let open = |state: &mut ViewState| {
+        state.health.open_fix(FixRequest::Case { book: None });
+        let asked = state.fix_preview_request().expect("the fix shows");
+        assert!(state.apply_fix_preview(&asked, FixPreview::default()));
+    };
+    open(&mut state);
+    assert!(state.apply_fix_request().is_some());
+    assert!(state.apply_fix_request().is_none(), "a second click");
+
+    state.apply_fixed(&LibraryId("other".into()), 1);
+    assert!(state.health.sheet.is_some(), "a fix of another library");
+
     assert_eq!(
         state.apply_fixed(&library, 1),
         HealthChanged {
@@ -239,21 +295,10 @@ fn a_merge_and_a_fix_close_the_sheet_and_say_what_changed() {
     );
     assert_eq!(state.health.sheet, None);
     assert_eq!(state.notices.message.as_deref(), Some("Saved 1 change."));
+    open(&mut state);
+    assert!(state.apply_fix_request().is_some());
     state.apply_fixed(&library, 4);
     assert_eq!(state.notices.message.as_deref(), Some("Saved 4 changes."));
-
-    state.health.open_fix(FixRequest::Case { book: None });
-    state.apply_duplicates_merged(&LibraryId("other".into()), "Emma");
-    state.apply_fixed(&LibraryId("other".into()), 1);
-    assert!(state.health.sheet.is_some());
-}
-
-#[test]
-fn a_cover_that_no_source_beats_is_said_in_a_toast() {
-    let mut state = ViewState::default();
-    state.apply_no_taller_cover();
-    assert_eq!(state.notices.message.as_deref(), Some(no_taller_cover()));
-    assert!(!state.notices.is_error);
 }
 
 #[test]
@@ -261,6 +306,7 @@ fn the_review_says_what_came_in_and_the_first_file_that_failed() {
     let home = LibraryId("home".into());
     let mut state = ViewState::default();
     state.library.current = Some(home.clone());
+    state.library.extras.search_open = true;
     let applied = state.apply_add_review(
         &AddReport {
             added_to: vec![(PathBuf::from("/in/a.epub"), BookId(3))],
@@ -280,6 +326,7 @@ fn the_review_says_what_came_in_and_the_first_file_that_failed() {
         Some("Added 1 file to its book.")
     );
     assert!(state.library.extras.added.is_none());
+    assert!(state.library.extras.search_open, "no new book to show");
 
     state.apply_add_review(
         &AddReport {
@@ -297,6 +344,7 @@ fn the_review_says_what_came_in_and_the_first_file_that_failed() {
         Some("Added 2 books, added 2 files to their books.")
     );
     assert!(state.library.extras.added.is_some());
+    assert!(!state.library.extras.search_open);
 
     state.apply_add_review(
         &AddReport {
@@ -372,20 +420,6 @@ fn the_review_says_what_came_in_beside_the_files_that_did_not() {
 }
 
 #[test]
-fn a_review_of_only_skips_adds_nothing() {
-    let choice = |action| AddChoice {
-        path: PathBuf::from("/in/a.epub"),
-        action,
-    };
-    assert!(only_skips(&[]));
-    assert!(only_skips(&[choice(AddAction::Skip)]));
-    assert!(!only_skips(&[
-        choice(AddAction::Skip),
-        choice(AddAction::NewBook)
-    ]));
-}
-
-#[test]
 fn a_finished_job_of_another_run_changes_nothing() {
     let mut details = run(1);
     assert_eq!(
@@ -449,8 +483,35 @@ fn a_run_that_found_nothing_keeps_its_notice_with_the_reasons() {
 
 #[test]
 fn a_save_needs_a_run_and_a_ticked_field() {
-    assert_eq!(FetchDetails::default().save_request(), None);
-    assert_eq!(run(1).save_request(), None);
+    let isbn = FieldPick {
+        book: BookId(1),
+        field: DetailField::Isbn,
+    };
+    let mut details = FetchDetails {
+        found: Some(FoundDetails {
+            changes: vec![DetailsChange {
+                book: isbn.book,
+                title: "Emma".into(),
+                authors: Vec::new(),
+                thumb: None,
+                fields: vec![FoundField {
+                    field: isbn.field,
+                    value: FoundValue::Text("9780141439587".into()),
+                    source: "openlibrary".into(),
+                    source_name: "Open Library".into(),
+                }],
+            }],
+            ..FoundDetails::default()
+        }),
+        ..run(1)
+    };
+    let request = details.save_request().expect("a ticked field of a run");
+    assert_eq!((request.job, request.picks), (JobId(1), vec![isbn]));
+    details.toggle(isbn);
+    assert_eq!(details.save_request(), None, "no field has a tick");
+    details.toggle(isbn);
+    details.job = None;
+    assert_eq!(details.save_request(), None, "no run");
 }
 
 #[test]
@@ -498,14 +559,21 @@ fn a_started_fetch_replaces_the_old_copy_of_its_job() {
 
 #[test]
 fn the_busy_line_names_what_the_fetch_looks_for() {
-    assert_eq!(
-        starting_busy(Check::SmallCover),
-        "Starting the search for covers"
-    );
-    assert_eq!(
-        starting_busy(Check::MissingDetails),
-        "Starting the search for details"
-    );
+    let library = LibraryId("l".into());
+    let target = SelectionTarget {
+        library: library.clone(),
+        books: vec![BookId(1)],
+    };
+    let covers = "Starting the search for covers";
+    let details = "Starting the search for details";
+    for (start, busy) in [
+        (BulkStart::Check(library.clone(), Check::SmallCover), covers),
+        (BulkStart::Covers(target.clone()), covers),
+        (BulkStart::Check(library, Check::MissingDetails), details),
+        (BulkStart::Details(target), details),
+    ] {
+        assert_eq!(start.busy(), busy, "{start:?}");
+    }
 }
 
 fn cover(origin: CoverOrigin) -> CoverImage {
@@ -528,7 +596,7 @@ fn a_taller_cover_opens_edit_and_no_cover_loads_the_panel_again() {
     assert_eq!(
         state.apply_taller_cover(&home, Some(image.clone())),
         TallerCover::Edit {
-            from: taller_cover_source(&image),
+            from: Some("Open Library".into()),
             image,
         }
     );
@@ -537,7 +605,14 @@ fn a_taller_cover_opens_edit_and_no_cover_loads_the_panel_again() {
         state.apply_taller_cover(&home, None),
         TallerCover::LoadHealth
     );
-    assert_eq!(state.notices.message.as_deref(), Some(no_taller_cover()));
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some(
+            "No taller cover on Open Library or Google Books. This book leaves Small cover until \
+             its cover changes."
+        )
+    );
+    assert!(!state.notices.is_error);
 }
 
 #[test]
@@ -554,31 +629,38 @@ fn edit_details_opens_only_while_the_panel_shows_and_no_edit_shows() {
 #[test]
 fn the_head_of_the_findings_shows_the_buttons_only_to_an_admin_with_findings() {
     let mut state = ViewState::default();
+    let case = "A title or an author is all in capitals or all in lower case.";
     let head = state.findings_head(Check::Case);
-    assert_eq!(head.subtitle, Check::Case.description());
+    assert_eq!(head.subtitle, case, "before the findings load");
     assert_eq!(head.fix_all, None);
     assert!(!head.bulk);
 
     state.health.findings = Some(findings(Check::Case));
     let head = state.findings_head(Check::Case);
-    assert_eq!(
-        head.subtitle,
-        findings_line(Check::Case, &findings(Check::Case), 0)
-    );
+    assert_eq!(head.subtitle, "Nothing to fix.");
     assert!(!head.bulk);
 
     let mut some = findings(Check::Case);
     some.total = 2;
-    state.health.findings = Some(some.clone());
+    some.findings = [(1, "EMMA"), (2, "persuasion")]
+        .map(|(id, title)| ryn_api::health::Finding {
+            row: super::tests::row(id, title),
+            detail: String::new(),
+        })
+        .to_vec();
+    state.health.findings = Some(some);
     let head = state.findings_head(Check::Case);
-    assert_eq!(head.subtitle, findings_line(Check::Case, &some, 0));
+    assert_eq!(head.subtitle, "2 findings.");
     assert_eq!(
         head.fix_all,
         Some(("Fix case…", FixRequest::Case { book: None }))
     );
     assert!(head.bulk);
     let other = state.findings_head(Check::SmallCover);
-    assert_eq!(other.subtitle, Check::SmallCover.description());
+    assert_eq!(
+        other.subtitle, "The cover is less than 870 pixels high.",
+        "the findings are of another check"
+    );
     assert!(!other.bulk);
 
     state.server.connection = ryn_api::Connection {
@@ -645,13 +727,53 @@ fn the_files_read_leave_the_count_of_the_files_that_are_not_read() {
 }
 
 #[test]
-fn the_findings_show_only_for_their_own_check() {
-    let mut health = HealthState::default();
-    assert_eq!(health.findings_of(Check::SmallCover), None);
-    health.findings = Some(findings(Check::SmallCover));
+fn another_library_ends_the_panel_and_keeps_the_tab_and_the_reviews() {
+    let books = LibraryId("books".into());
+    let review = AddReview::new(Vec::new(), 1, books.clone(), false);
+    let mut state = ViewState::default();
+    state.library.current = Some(books);
+    state.health = HealthState {
+        check: Some(Check::Case),
+        tab: HealthTab::Checks,
+        health: Some(LibraryHealth::default()),
+        findings: Some(findings(Check::Case)),
+        sheet: Some(HealthSheet::Merge(merge_sheet(1))),
+        review: Some(review.clone()),
+        waiting_reviews: vec![review.clone()],
+        ..HealthState::default()
+    };
+    state.select_library(LibraryId("other".into()));
+    let health = &state.health;
     assert_eq!(
-        health.findings_of(Check::SmallCover),
-        Some(&findings(Check::SmallCover))
+        (&health.health, &health.findings, &health.sheet),
+        (&None, &None, &None)
     );
-    assert_eq!(health.findings_of(Check::MissingDetails), None);
+    assert_eq!(health.tab, HealthTab::Checks);
+    assert_eq!(health.review, Some(review.clone()));
+    assert_eq!(health.waiting_reviews, [review]);
+}
+
+#[test]
+fn a_reply_from_before_a_switch_and_back_is_dropped() {
+    let books = LibraryId("books".into());
+    let mut state = ViewState::default();
+    state.library.current = Some(books.clone());
+    state.health.check = Some(Check::Case);
+    let health = state.health_load_request().expect("a library shows");
+    let found = state.findings_request().expect("a library shows");
+    state.select_library(LibraryId("other".into()));
+    state.select_library(books);
+    state.health.check = Some(Check::Case);
+    let mut drops_both = |when: &str| {
+        let old = state.apply_health(&health, LibraryHealth::default());
+        assert_eq!(old, None, "{when}");
+        assert!(
+            !state.apply_findings(&found, findings(Check::Case)),
+            "{when}"
+        );
+        assert!(state.health_load_request().is_some());
+        assert!(state.findings_request().is_some());
+    };
+    drops_both("before the panel loads again");
+    drops_both("after the panel asked again");
 }

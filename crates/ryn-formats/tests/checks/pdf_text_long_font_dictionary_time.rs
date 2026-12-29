@@ -1,88 +1,49 @@
-use std::fmt::Write as _;
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::thread;
 use std::time::Duration;
 
-const FONTS: usize = 100_000;
-const TF_COUNT: usize = 300_000;
+use crate::common::write_temp;
 
-fn object(out: &mut Vec<u8>, id: u32, body: &[u8]) {
-    out.extend_from_slice(format!("{id} 0 obj\n").as_bytes());
-    out.extend_from_slice(body);
-    out.extend_from_slice(b"\nendobj\n");
+const FONTS: usize = 20_000;
+const SWITCHES: usize = 10_000;
+
+fn pdf() -> Vec<u8> {
+    let fonts: String = (0..FONTS).map(|i| format!("/F{i} 4 0 R ")).collect();
+    let last = format!("/F{} 12 Tf ", FONTS - 1);
+    let content = format!("BT 72 720 Td {}(Words) Tj ET", last.repeat(SWITCHES));
+    format!(
+        "%PDF-1.4\n\
+         1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+         2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n\
+         3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] \
+         /Resources << /Font << {fonts}>> >> /Contents 5 0 R >> endobj\n\
+         4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n\
+         5 0 obj << /Length {} >>\nstream\n{content}\nendstream endobj\n\
+         trailer << /Root 1 0 R >>\n",
+        content.len()
+    )
+    .into_bytes()
 }
 
-fn build_pdf() -> Vec<u8> {
-    let mut fonts = String::from("<< ");
-    for i in 0..FONTS {
-        write!(fonts, "/F{i:06} 9 0 R ").unwrap();
-    }
-    fonts.push_str(">>");
-    let mut content = b"BT ".to_vec();
-    for _ in 0..TF_COUNT {
-        content.extend_from_slice(b"/G000000 12 Tf ");
-    }
-    content.extend_from_slice(b"(A) Tj ET");
-
-    let mut pdf = b"%PDF-1.4\n".to_vec();
-    object(&mut pdf, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
-    object(&mut pdf, 2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
-    object(
-        &mut pdf,
-        3,
-        format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] \
-             /Resources << /Font {fonts} >> /Contents 4 0 R >>"
-        )
-        .as_bytes(),
-    );
-    let mut stream = format!("<< /Length {} >>\nstream\n", content.len()).into_bytes();
-    stream.extend_from_slice(&content);
-    stream.extend_from_slice(b"\nendstream");
-    object(&mut pdf, 4, &stream);
-    pdf.extend_from_slice(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
-    pdf
+fn within_the_time<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    ryn_test_rules::cpu::within(
+        Duration::from_secs(1),
+        &format!("a page with {SWITCHES} changes of font and a dictionary of {FONTS} fonts"),
+        work,
+    )
 }
 
 #[test]
 fn sec_many_tf_operators_with_a_long_font_dictionary_read_in_time() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("many-fonts.pdf");
-    std::fs::write(&path, build_pdf()).unwrap();
-
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let _ = tx.send(ryn_formats::pdf::extract_text(&path).map_err(|e| e.to_string()));
-    });
-    match rx.recv_timeout(Duration::from_secs(30)) {
-        Ok(Ok(_)) => {}
-        Ok(Err(error)) => panic!("the test PDF did not read: {error}"),
-        Err(RecvTimeoutError::Timeout) => panic!(
-            "the text of a PDF page with {TF_COUNT} `Tf` operators and a `Font` dictionary \
-             of {FONTS} entries did not end in 30 s: each operator walks the whole \
-             dictionary, operators times entries"
-        ),
-        Err(RecvTimeoutError::Disconnected) => panic!("the text thread panicked"),
-    }
-    drop(dir);
+    let (_dir, path) = write_temp("many-fonts.pdf", &pdf());
+    let text = within_the_time(move || ryn_formats::pdf::extract_text(&path).unwrap());
+    assert_eq!(text, "Words");
 }
 
 #[test]
 fn sec_many_tf_operators_with_a_long_font_dictionary_lay_out_in_time() {
-    let bytes = build_pdf();
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let document = ryn_formats::pdf::PdfDocument::load(&bytes).map_err(|e| e.to_string());
-        let _ = tx.send(document.map(|document| document.pages(1).len()));
+    let bytes = pdf();
+    let pages = within_the_time(move || {
+        let document = ryn_formats::pdf::PdfDocument::load(&bytes).unwrap();
+        document.pages(1)
     });
-    match rx.recv_timeout(Duration::from_secs(30)) {
-        Ok(Ok(pages)) => assert_eq!(pages, 1),
-        Ok(Err(error)) => panic!("the test PDF did not load: {error}"),
-        Err(RecvTimeoutError::Timeout) => panic!(
-            "the layout of a PDF page with {TF_COUNT} `Tf` operators and a `Font` dictionary \
-             of {FONTS} entries did not end in 30 s: each operator walks the whole \
-             dictionary, operators times entries"
-        ),
-        Err(RecvTimeoutError::Disconnected) => panic!("the layout thread panicked"),
-    }
+    assert_eq!(pages[0].content.spans[0].text, "Words");
 }

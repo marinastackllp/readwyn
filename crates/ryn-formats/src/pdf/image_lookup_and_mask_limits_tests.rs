@@ -1,6 +1,4 @@
 use std::io::Write as _;
-use std::sync::mpsc;
-use std::time::Duration;
 
 use super::*;
 
@@ -69,91 +67,70 @@ fn sec_indexed_lookup_stream_larger_than_a_table_gives_no_table() {
 }
 
 #[test]
-fn sec_soft_mask_over_the_limit_does_not_decode_for_each_image() {
-    let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mask = zlib(&vec![0; 8192 * 8192]);
-        let file = pdf(&[
-            (
-                1,
-                "<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 \
-                 /ColorSpace /DeviceRGB /SMask 2 0 R /Length 3 >>"
-                    .to_owned(),
-                Some(vec![1, 2, 3]),
+fn sec_a_mask_over_the_limit_is_not_decoded() {
+    const SIDE: u64 = 6_500;
+    const { assert!(SIDE * SIDE > MAX_SCALED_MASK_PIXELS) };
+    let mask = zlib(&vec![0; (SIDE * SIDE / MIN_DATA_SHARE) as usize + 1]);
+    let file = pdf(&[
+        (
+            1,
+            "<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 \
+             /ColorSpace /DeviceRGB /SMask 2 0 R /Length 3 >>"
+                .to_owned(),
+            Some(vec![1, 2, 3]),
+        ),
+        (
+            2,
+            format!(
+                "<< /Subtype /Image /Width {SIDE} /Height {SIDE} /BitsPerComponent 8 \
+                 /ColorSpace /DeviceGray /Filter /FlateDecode /Length {} >>",
+                mask.len()
             ),
-            (
-                2,
-                format!(
-                    "<< /Subtype /Image /Width 8192 /Height 8192 /BitsPerComponent 8 \
-                     /ColorSpace /DeviceGray /Filter /FlateDecode /Length {} >>",
-                    mask.len()
-                ),
-                Some(mask),
-            ),
-        ]);
-        let doc = Document::load(&file).unwrap();
-        let image = stream_of(&doc, 1);
-        let mut last = None;
-        for _ in 0..100 {
-            last = Some(doc.image(&image, &mut 0).unwrap());
-        }
-        let _ = sender.send(last);
-    });
-    let image = receiver.recv_timeout(Duration::from_secs(10)).expect(
-        "100 decodes of an image of one pixel did not finish in 10 s: each decodes a soft \
-         mask of 64 Mi pixels that is over the limit",
-    );
+            Some(mask),
+        ),
+    ]);
+    let doc = Document::load(&file).unwrap();
+    let mut spent = 0;
+    let image = doc.image(&stream_of(&doc, 1), &mut spent).unwrap();
     assert_eq!(
         image,
-        Some(PdfImage::Pixels {
+        PdfImage::Pixels {
             width: 1,
             height: 1,
             channels: 3,
             data: vec![1, 2, 3],
-        })
+        }
     );
+    assert!(spent < 1_000, "the mask took {spent} decoded bytes");
 }
 
 #[test]
-fn declared_pixels_count_a_soft_mask() {
-    let file = pdf(&[
-        (
-            1,
-            "<< /Subtype /Image /Width 100 /Height 50 /SMask 3 0 R /Length 0 >>".to_owned(),
-            Some(Vec::new()),
-        ),
-        (
-            2,
-            "<< /Subtype /Image /Width 100 /Height 50 /SMask 4 0 R /Length 0 >>".to_owned(),
-            Some(Vec::new()),
-        ),
-        (
-            3,
-            "<< /Subtype /Image /Width 100 /Height 50 /Length 0 >>".to_owned(),
-            Some(Vec::new()),
-        ),
-        (
-            4,
-            "<< /Subtype /Image /Width 8 /Height 8 /Length 0 >>".to_owned(),
-            Some(Vec::new()),
-        ),
-        (
-            5,
-            "<< /Subtype /Image /Width 100000 /Height 100000 /Length 0 >>".to_owned(),
-            Some(Vec::new()),
-        ),
-        (
-            6,
-            "<< /Subtype /Image /Length 0 >>".to_owned(),
-            Some(Vec::new()),
-        ),
-    ]);
-    let doc = Document::load(&file).unwrap();
-    let pixels = |id| doc.declared_pixels(&stream_of(&doc, id).dict);
-    assert_eq!(pixels(1), 10_000);
-    assert_eq!(pixels(2), 5_064);
-    assert_eq!(pixels(5), MAX_PIXELS);
-    assert_eq!(pixels(6), 0);
+fn declared_pixels_count_the_mask() {
+    let declared = |image: &str| {
+        let empty = |id, entries: &str| {
+            let dict = format!("<< /Subtype /Image {entries} /Length 0 >>");
+            (id, dict, Some(Vec::new()))
+        };
+        let file = pdf(&[
+            empty(1, image),
+            empty(2, "/Width 100 /Height 50"),
+            empty(3, "/Width 8 /Height 8"),
+            empty(4, "/Width 100 /Height 50 /ImageMask true"),
+        ]);
+        let doc = Document::load(&file).unwrap();
+        doc.declared_pixels(&stream_of(&doc, 1).dict)
+    };
+    for (entries, pixels) in [
+        ("/Width 100 /Height 50", 5_000),
+        ("/Width 100 /Height 50 /SMask 2 0 R", 10_000),
+        ("/Width 100 /Height 50 /SMask 3 0 R", 5_064),
+        ("/Width 100 /Height 50 /Mask 4 0 R", 10_000),
+        ("/Width 100 /Height 50 /Mask [0 1]", 10_000),
+        ("/Width 100000 /Height 100000", MAX_PIXELS),
+        ("", 0),
+    ] {
+        assert_eq!(declared(entries), pixels, "{entries:?}");
+    }
 }
 
 fn masked(image: &str, data: &[u8], mask: Option<(&str, &[u8])>) -> PdfImage {
@@ -240,21 +217,4 @@ fn a_soft_mask_stands_in_for_a_mask() {
         masked(image, &[7, 8], Some((soft, &[90, 0]))),
         two_pixels(2, &[7, 90, 8, 0])
     );
-}
-
-#[test]
-fn declared_pixels_count_a_mask() {
-    let mask = |entries: &str| {
-        let image = format!("<< /Subtype /Image /Width 100 /Height 50 {entries} /Length 0 >>");
-        let stencil = "<< /Subtype /Image /Width 100 /Height 50 /ImageMask true /Length 0 >>";
-        let file = pdf(&[
-            (1, image, Some(Vec::new())),
-            (2, stencil.to_owned(), Some(Vec::new())),
-        ]);
-        let doc = Document::load(&file).unwrap();
-        doc.declared_pixels(&stream_of(&doc, 1).dict)
-    };
-    assert_eq!(mask(""), 5_000);
-    assert_eq!(mask("/Mask 2 0 R"), 10_000);
-    assert_eq!(mask("/Mask [0 1]"), 10_000);
 }

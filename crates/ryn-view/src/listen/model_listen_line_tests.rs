@@ -2,7 +2,7 @@ use ryn_api::{AudiobookState, VoiceOption, VoiceQuality};
 
 use super::*;
 
-fn heart() -> VoiceOption {
+pub(super) fn heart() -> VoiceOption {
     VoiceOption {
         id: "natural-heart".to_owned(),
         name: "Heart".to_owned(),
@@ -26,31 +26,23 @@ fn no_audiobook(automatic: bool) -> AudiobookState {
 }
 
 #[test]
-fn a_narrated_book_says_narration_from_the_book() {
-    let line = listen_item_line(true, Some(&no_audiobook(true)));
-    assert_eq!(
-        line,
-        Some((
-            "Narration · From the book".to_owned(),
-            "Listen, Narration, from the book".to_owned()
-        ))
-    );
-}
-
-#[test]
 fn a_narrated_book_says_its_narration_without_a_voice() {
-    let line = Some((
-        "Narration · From the book".to_owned(),
-        "Listen, Narration, from the book".to_owned(),
-    ));
-    assert_eq!(listen_item_line(true, None), line);
     let none = AudiobookState::None {
         voice: None,
         voices: Vec::new(),
         automatic: true,
         kept: None,
     };
-    assert_eq!(listen_item_line(true, Some(&none)), line);
+    for state in [None, Some(none), Some(no_audiobook(true))] {
+        assert_eq!(
+            listen_item_line(true, state.as_ref()),
+            Some((
+                "Narration · From the book".to_owned(),
+                "Listen, Narration, from the book".to_owned(),
+            )),
+            "{state:?}"
+        );
+    }
 }
 
 #[test]

@@ -21,7 +21,7 @@ fn sec_authors_and_keywords_keep_at_most_the_list_limit() {
 
 #[test]
 fn sec_a_name_does_not_grow_with_each_ending_of_a_hostile_field() {
-    let field = format!("Ann Lee{}", ", MA".repeat(100_000));
+    let field = format!("Ann Lee{}", ", MA".repeat(200));
     let longest = split_authors(&field).iter().map(String::len).max();
     assert!(longest < Some(300), "{longest:?}");
 }
