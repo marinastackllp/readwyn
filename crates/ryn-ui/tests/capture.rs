@@ -291,6 +291,8 @@ impl Request {
             )
         {
             size(px(1280.), px(880.))
+        } else if screen == "review-to-adding" {
+            size(px(1280.), px(1000.))
         } else if screen == "review" {
             size(px(1280.), px(840.))
         } else if screen == "notebook" {
@@ -749,7 +751,7 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
             })
             .await;
         }
-        "review-long" | "review-to" | "review-kindle-collections" => {
+        "review-long" | "review-to" | "review-to-adding" | "review-kindle-collections" => {
             wait_for(cx, window, "the review", |v, _| {
                 v.state.sync.dialog.is_some()
             })

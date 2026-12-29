@@ -285,6 +285,7 @@ fn the_end_key_keeps_the_end_after_a_search_only() {
             let what = format!("{view_of_pages:?}, {what}");
             let settings = ReaderSettings {
                 view: view_of_pages,
+                page_turn: PageTurn::None,
                 ..Default::default()
             };
             let mut cx = TestAppContext::single();

@@ -3,7 +3,7 @@ title = "How to eject a Kindle or a Kobo from a Mac"
 description = "Eject it in Finder with File > Eject, the Eject button in the sidebar, or a drag to the Trash. In Readwyn, “Eject device” on the Sync screen waits for a write to end."
 date = 2026-11-11
 authors = ["Siddharth Venu"]
-updated = 2026-12-24
+updated = 2026-12-29
 draft = false
 
 [extra]
@@ -45,6 +45,6 @@ Finder sometimes answers that the disk can’t be ejected. Apple’s guide says 
 
 ## What the e-reader does next
 
-A Kobo takes in new books only once it has left USB mode. Kobo’s guide to [adding files from a computer](https://help.kobo.com/hc/en-us/articles/360024775093-Add-non-protected-PDF-and-ePub-files-to-your-Kobo-eReader-using-your-computer) says you’ll see an “Importing content” message after you unplug the cable. That’s why Readwyn’s message after [a send](/blog/send-books-to-kobo-from-mac/) reads “Copied to the device. Eject the device so it adds the book.” Apply a Readwyn → Device sync straight after a send, before the Kobo has had that chance, and Readwyn stops with “The Kobo is still adding books. Eject it, let it finish, and connect it again.” That refusal comes from one of [the rules Readwyn keeps when it writes to a Kobo](/blog/how-readwyn-writes-to-kobo-safely/).
+A Kobo takes in new books only once it has left USB mode. Kobo’s guide to [adding files from a computer](https://help.kobo.com/hc/en-us/articles/360024775093-Add-non-protected-PDF-and-ePub-files-to-your-Kobo-eReader-using-your-computer) says you’ll see an “Importing content” message after you unplug the cable. That’s why Readwyn’s message after [a send](/blog/send-books-to-kobo-from-mac/) reads “Copied to the device. Eject the device so it adds the book.” Straight after a send, before the Kobo has had that chance, the Readwyn → Device card of the Sync screen shows a yellow notice, “Eject to add 1 book”, and “Apply” stays off in the review. That wait comes from one of [the rules Readwyn keeps when it writes to a Kobo](/blog/how-readwyn-writes-to-kobo-safely/).
 
 A classic Kindle, one with firmware 1 to 4, needs one more step after a sync that wrote collections to it, which is still an experimental feature. Readwyn’s message then ends with “Restart the Kindle to see the collections.” So eject it and unplug it. Then, on the Kindle, press Home, then Menu, choose Settings, press Menu again, and choose Restart. The power button doesn’t load the collections.

@@ -124,7 +124,7 @@ impl LibraryWindow {
             kind: device.kind,
             lacks: &lacks,
             library: &library,
-            adding: self.state.sync.device_adding_books(),
+            books_to_add: self.state.sync.device_books_to_add(),
             shares_no_book: self.state.sync.shares_no_book(),
             placed_highlights: self.state.sync.placed_highlights_of(&mount),
             count_failed: self.state.sync.count_failed_of(&mount),
