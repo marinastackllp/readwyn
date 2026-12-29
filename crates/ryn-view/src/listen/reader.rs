@@ -104,7 +104,7 @@ impl NewPlace {
         let now = ends(&self.place);
         let before = self.previous.as_ref().map_or(now, ends);
         if before.0 <= now.0 {
-            [(before.0, before.1.max(now.1)); 2]
+            [(before.0, now.1); 2]
         } else {
             [before, now]
         }
@@ -148,7 +148,7 @@ impl ReaderListen {
         }
         self.open = true;
         self.offer = None;
-        self.restart_follow();
+        self.followed = None;
         true
     }
 
@@ -364,7 +364,7 @@ impl ReaderListen {
     pub fn close(&mut self) {
         self.open = false;
         self.offer = None;
-        self.restart_follow();
+        self.followed = None;
         self.state = ListenState::default();
         self.choosing = false;
         self.stopped.store(true, Ordering::SeqCst);

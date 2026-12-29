@@ -24,8 +24,10 @@ pub(super) struct Reads {
     pub(super) asked: Mutex<Option<ReadingPosition>>,
     /// A chapter with this number of paragraphs. Without one, it is only a picture.
     pub(super) short: Option<(u32, u32)>,
-    /// Two pictures of a full page, before this paragraph of the chapter.
-    pub(super) pictures: Option<(u32, u32)>,
+    /// A number of pictures of a full page, before this paragraph of the chapter.
+    pub(super) pictures: Option<(u32, u32, usize)>,
+    /// The last paragraph of this chapter is on no page.
+    pub(super) hides_last: Option<u32>,
 }
 
 impl Reads {
@@ -72,9 +74,13 @@ impl ryn_api::PartialBackend for Reads {
         if paragraphs == 0 {
             blocks.push(picture(0));
         }
-        if let Some((_, before)) = self.pictures.filter(|(of, _)| *of == index) {
+        if self.hides_last == Some(index) {
+            blocks.pop();
+        }
+        if let Some((_, before, count)) = self.pictures.filter(|(of, ..)| *of == index) {
             let at = before as usize;
-            blocks.splice(at..at, [(); 2].map(|()| picture(before * PARAGRAPH)));
+            let pictures = (0..count).map(|_| picture(before * PARAGRAPH));
+            blocks.splice(at..at, pictures);
         }
         Ok(ryn_api::RenderChapter {
             index,

@@ -391,7 +391,7 @@ impl ReaderView {
     }
 
     /// Without `waits_for_voice`, the page turns back one spread and forward again as listening
-    /// starts. Without `shows_place`, a word that no shown page holds closes the panels each time.
+    /// starts. Without `stays_at`, each word that no page holds closes the panels.
     fn go_with_voice(
         &mut self,
         chapter: u32,
@@ -423,7 +423,7 @@ impl ReaderView {
         });
         if next {
             self.next_page(cx);
-        } else if !self.model.shows_place(chapter, offset) {
+        } else if !self.model.stays_at(chapter, offset) {
             self.model.read_over_kept_place(chapter, range.start);
             self.go_to(chapter, offset, cx);
         }
@@ -1330,6 +1330,10 @@ mod new_layout_tests;
 #[cfg(test)]
 #[path = "listen_page_follows_tests.rs"]
 mod page_follows_tests;
+
+#[cfg(test)]
+#[path = "listen_user_moves_tests.rs"]
+mod user_moves_tests;
 
 #[cfg(test)]
 #[path = "listen_finished_book_tests.rs"]

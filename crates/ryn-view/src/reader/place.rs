@@ -387,11 +387,7 @@ impl ReaderModel {
 
     pub fn start_before_layout(&self) -> Option<(u32, u32)> {
         let SpreadRef { chapter, page } = self.place.spread;
-        let start = match page {
-            0 => Some(0),
-            usize::MAX => Some(self.doc.chapter_length(chapter)),
-            _ => None,
-        };
+        let start = (page == 0).then_some(0);
         Some((chapter, self.place.target().or(start)?))
     }
 
@@ -471,20 +467,17 @@ impl ReaderModel {
     }
 
     fn arrives_at_end(&self) -> bool {
-        let reads_end = match self.place.held.arrival() {
-            Arrival::Opened | Arrival::Moved => true,
+        match self.place.held.arrival() {
+            Arrival::Opened | Arrival::Moved => self.at_last_spread(),
             Arrival::Shown => false,
+            // In the view Scroll, the user can scroll back a part of a line from the end.
             Arrival::Heard { chapter, offset } => self.on_last_line(chapter, offset, ReadBy::Voice),
-        };
-        reads_end && self.at_last_spread()
+        }
     }
 
     pub fn hear(&mut self, chapter: u32, offset: u32) {
         let was_end = self.at_end_of_book();
         self.place.held.hear(chapter, offset);
-        if self.place.target().is_none() {
-            self.keep_reading_position();
-        }
         if self.at_end_of_book() && !was_end {
             self.place.settled_page = None;
         }

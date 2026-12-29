@@ -23,6 +23,30 @@ impl Listening<'_> {
         hear(&self.reader, self.cx);
     }
 
+    /// The words of the sentence, and its word that the voice reads.
+    pub(super) fn hear_in(&mut self, chapter: u32, sentence: std::ops::Range<u32>, word: u32) {
+        speak(&self.backend, chapter, word);
+        let mut voice = self.backend.voice.lock().unwrap();
+        voice.word = Some(voice.start..voice.end);
+        (voice.start, voice.end) = (sentence.start * 5, sentence.end * 5 - 1);
+        drop(voice);
+        hear(&self.reader, self.cx);
+    }
+
+    pub(super) fn scroll_place(&mut self) -> (u32, usize, f32) {
+        self.reader.read_with(self.cx, |reader, _| {
+            let place = reader.model.column_place();
+            (place.chapter, place.page, place.y)
+        })
+    }
+
+    pub(super) fn first_shown(&mut self) -> (u32, u32) {
+        self.reader.read_with(self.cx, |reader, _| {
+            let (chapter, range) = reader.shown_ranges()[0].clone();
+            (chapter, range.start.div_ceil(5))
+        })
+    }
+
     pub(super) fn hear_from_to(&mut self, chapter: u32, from: u32, to: u32) {
         for word in (from..to).step_by(PARAGRAPH_STEP / 6).chain([to]) {
             self.hear(chapter, word);
@@ -101,7 +125,7 @@ impl Listening<'_> {
     }
 }
 
-fn listening(
+pub(super) fn listening(
     cx: &mut gpui::TestAppContext,
     settings: ReaderSettings,
     start: (u32, u32),
@@ -138,6 +162,12 @@ pub(super) fn listening_to(
     };
     assert!(listening.shows(chapter, word), "the voice starts");
     test(&mut listening);
+    // An open reader polls in each later case too.
+    drop(screen);
+    let Listening { reader, cx, .. } = listening;
+    drop(reader);
+    cx.update(|window, _| window.remove_window());
+    cx.run_until_parked();
 }
 
 pub(super) fn in_view(view: ReadingView) -> ReaderSettings {
@@ -433,4 +463,20 @@ fn the_player_bar_offers_no_way_back_to_the_voice_while_its_chapter_loads(
             assert!(listening.is_away(), "{view:?}: the user turned away");
         });
     }
+}
+
+#[gpui::test]
+fn the_player_bar_waits_for_a_slow_chapter_that_the_user_turned_to(cx: &mut gpui::TestAppContext) {
+    let settings = in_view(ReadingView::Pages);
+    listening(cx, settings, (0, LAST - 60), |listening| {
+        listening.hear(0, LAST);
+        listening.start_load(1);
+        listening.act(ReaderView::next_page);
+        listening.hear_from_to(1, 0, 60);
+        assert!(!listening.is_away(), "the load can show the voice");
+        listening.reader.update(listening.cx, |reader, _| {
+            reader.model.pages.failed.insert(1);
+        });
+        assert!(listening.is_away(), "no load ends the wait");
+    });
 }
