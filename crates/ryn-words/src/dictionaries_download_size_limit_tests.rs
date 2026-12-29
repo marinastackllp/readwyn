@@ -1,128 +1,97 @@
+use super::test_offline::{Plain, job};
 use super::*;
 
 use std::sync::atomic::AtomicU64;
-use std::sync::mpsc;
-use std::time::{Duration, SystemTime};
 
 use ryn_http::{Download, HttpError, Response};
 
-const ABOUT: u64 = 1 << 20;
-const BODY: u64 = 64 << 20;
+const SIZE: u64 = 1000;
 
-struct Endless {
+struct Body {
     left: u64,
+    sent: Arc<AtomicU64>,
 }
 
-impl Read for Endless {
+impl Read for Body {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let n = (buf.len() as u64).min(self.left) as usize;
         buf[..n].fill(b'x');
         self.left -= n as u64;
+        self.sent.fetch_add(n as u64, Ordering::SeqCst);
         Ok(n)
     }
 }
 
-struct Flood;
+struct Host {
+    announced: Option<u64>,
+    body: u64,
+    sent: Arc<AtomicU64>,
+}
 
-impl HttpClient for Flood {
+impl HttpClient for Host {
     fn send(&self, _request: &Request) -> Result<Response, HttpError> {
-        Err(HttpError::Transport("only downloads".to_owned()))
+        Ok(Response::new(404, "no route"))
     }
 
     fn download(&self, _request: &Request) -> Result<Download, HttpError> {
         Ok(Download {
             status: 200,
-            length: None,
+            length: self.announced,
             content_range: None,
-            body: Box::new(Endless { left: BODY }),
+            body: Box::new(Body {
+                left: self.body,
+                sent: self.sent.clone(),
+            }),
         })
     }
 }
 
-struct Small {
-    partial: PathBuf,
-    installed: Arc<AtomicU64>,
-}
-
-impl Offline for Small {
-    fn urls(&self) -> Vec<String> {
-        vec!["http://127.0.0.1:9/dictionary.jsonl.gz".to_owned()]
-    }
-
-    fn download_size(&self) -> u64 {
-        ABOUT
-    }
-
-    fn disk_size(&self) -> u64 {
-        ABOUT
-    }
-
-    fn partial_path(&self) -> PathBuf {
-        self.partial.clone()
-    }
-
-    fn installed_at(&self) -> Option<SystemTime> {
-        None
-    }
-
-    fn install(&self, data: &mut dyn Read) -> Result<(), String> {
-        let n = io::copy(data, &mut io::sink()).map_err(|e| e.to_string())?;
-        self.installed.store(n, Ordering::SeqCst);
-        Ok(())
-    }
-
-    fn remove(&self) -> io::Result<()> {
-        Ok(())
+#[test]
+fn sec_a_download_far_over_the_size_of_the_dictionary_stops_and_leaves_no_file() {
+    let far_over = 8 << 20;
+    for (announced, body, most) in [(None, far_over, 2 << 20), (Some(far_over), far_over, 0)] {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let partial = dir.path().join("Dictionaries/WordNet/download.part");
+        let offline = Plain {
+            size: SIZE,
+            ..Plain::new(&partial)
+        };
+        let host = Host {
+            announced,
+            body,
+            sent: Arc::default(),
+        };
+        let end = run(&host, &offline, &job());
+        assert_eq!(
+            end.err().as_deref(),
+            Some("The download stopped: the server sent more than the size of the dictionary."),
+            "{announced:?}"
+        );
+        let sent = host.sent.load(Ordering::SeqCst);
+        assert!(sent <= most, "{announced:?}: the host sent {sent} bytes");
+        assert!(!partial.exists(), "{announced:?}");
+        assert!(!url_file(&partial).exists(), "{announced:?}");
+        assert_eq!(*offline.installed.lock(), None, "{announced:?}");
     }
 }
 
 #[test]
-fn sec_dictionary_download_stops_at_a_limit_of_its_size() {
-    let folder = std::env::temp_dir().join(format!(
-        "ryn-hardening-{}-sec_dictionary_download_stops_at_a_limit_of_its_size",
-        std::process::id()
-    ));
-    fs::create_dir_all(&folder).unwrap();
-    let partial = folder.join("dictionary.partial");
-    let installed = Arc::new(AtomicU64::new(0));
-    let offline = Small {
-        partial: partial.clone(),
-        installed: installed.clone(),
+fn a_dictionary_that_grew_since_its_size_was_written_down_still_installs() {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let offline = Plain {
+        size: SIZE,
+        ..Plain::new(&dir.path().join("Dictionaries/WordNet/download.part"))
     };
-    let job = Job {
-        stop: Arc::new(AtomicBool::new(false)),
-        progress: Arc::new(Mutex::new(Progress {
-            phase: Phase::Downloading {
-                done: 0,
-                total: None,
-            },
-            started: Instant::now(),
-            from: 0,
-        })),
-    };
-
-    let (send, receive) = mpsc::channel();
-    std::thread::spawn(move || {
-        let result = run(&Flood, &offline, &job);
-        let _ = send.send(result.map(|end| matches!(end, End::Done)));
-    });
-    let result = receive
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the download of a body without an end does not stop");
-
-    let written = file_len(&partial);
-    assert!(
-        result.is_err(),
-        "a body of {BODY} bytes for a download of about {ABOUT} bytes did not fail \
-         (done: {result:?}); the partial file has {written} bytes and the install read {} bytes",
-        installed.load(Ordering::SeqCst)
-    );
-    assert!(
-        installed.load(Ordering::SeqCst) < BODY,
-        "the whole body of {BODY} bytes was installed"
-    );
-    assert!(
-        written < BODY,
-        "the partial file kept the whole body of {BODY} bytes"
-    );
+    let grown = 2 * SIZE;
+    for announced in [None, Some(grown)] {
+        let host = Host {
+            announced,
+            body: grown,
+            sent: Arc::default(),
+        };
+        let end = run(&host, &offline, &job());
+        assert!(matches!(end, Ok(End::Done)), "{:?}", end.err());
+        let installed = offline.installed.lock().take().map(|file| file.len());
+        assert_eq!(installed, Some(grown as usize), "{announced:?}");
+    }
 }

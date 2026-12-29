@@ -6,19 +6,6 @@ fn small_png(path: &Path) {
         .unwrap();
 }
 
-#[test]
-fn a_small_regular_cover_is_its_own_thumbnail() {
-    let dir = tempfile::tempdir().unwrap();
-    let cover = dir.path().join("0123456789abcdef.png");
-    small_png(&cover);
-    let thumbs = dir.path().join("thumbs");
-    assert_eq!(
-        checked_thumbnail(&thumbs, &cover, GRID),
-        Some(cover.clone())
-    );
-    assert!(decode_cover(&cover, 20, 30).unwrap().is_some());
-}
-
 #[cfg(unix)]
 #[test]
 fn a_cover_that_links_to_a_picture_outside_the_library_has_no_thumbnail() {

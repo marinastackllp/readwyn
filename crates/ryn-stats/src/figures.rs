@@ -656,8 +656,8 @@ mod speed;
 mod figures_joined_libraries_tests;
 
 #[cfg(test)]
-#[path = "figures_day_count_stays_in_range_tests.rs"]
-mod figures_day_count_stays_in_range_tests;
+#[path = "figures_extreme_years_tests.rs"]
+mod figures_extreme_years_tests;
 
 #[cfg(test)]
 #[path = "figures_panic_tests.rs"]

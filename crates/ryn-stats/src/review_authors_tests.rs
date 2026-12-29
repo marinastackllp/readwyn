@@ -1,28 +1,14 @@
 use super::super::figures::Facts;
 use super::super::figures::tests::{book, finish, session};
 use super::super::zone::Fixed;
+use super::tests::book_of;
 use super::*;
-use ryn_api::{BookId, LibraryId};
 
 fn authors_of(facts: &Facts) -> Option<ReviewAuthors> {
-    review(
-        &Fixed(0),
-        facts,
-        &[],
-        &[],
-        2026,
-        Day::new(2026, 12, 2),
-        &|i, finished| ReviewBook {
-            library: LibraryId("home".into()),
-            book: BookId(i as u64),
-            title: facts.books[i].title.clone(),
-            authors: facts.books[i].authors.clone(),
-            cover: None,
-            finished,
-        },
-    )
-    .unwrap()
-    .authors
+    let today = Day::new(2026, 12, 2);
+    review(&Fixed(0), facts, &[], &[], 2026, today, &book_of(facts))
+        .unwrap()
+        .authors
 }
 
 #[test]

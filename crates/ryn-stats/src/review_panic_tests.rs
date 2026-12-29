@@ -1,20 +1,18 @@
 use super::percent_of;
 
 #[test]
-fn the_share_of_a_genre_with_every_book_of_a_huge_year_is_100() {
-    assert_eq!(percent_of(42_949_673, 42_949_673), 100);
-    assert_eq!(percent_of(u64::from(u32::MAX), u64::from(u32::MAX)), 100);
-}
-
-#[test]
-fn the_share_of_the_most_seconds_is_100() {
-    assert_eq!(percent_of(u64::MAX, u64::MAX), 100);
-    assert_eq!(percent_of(u64::MAX / 2, u64::MAX), 49);
-}
-
-#[test]
-fn the_share_rounds_down_and_an_empty_whole_counts_as_one() {
-    assert_eq!(percent_of(1, 3), 33);
-    assert_eq!(percent_of(0, 0), 0);
-    assert_eq!(percent_of(7, 0), 100);
+fn a_share_rounds_down_and_reaches_100_only_for_the_whole() {
+    for (part, whole, share) in [
+        (0, 3, 0),
+        (1, 3, 33),
+        (2, 3, 66),
+        (199, 200, 99),
+        (3, 3, 100),
+        // From these numbers on, 100 times the part passes 32 and 64 bits.
+        (42_949_673, 42_949_673, 100),
+        (u64::MAX / 2, u64::MAX, 49),
+        (u64::MAX, u64::MAX, 100),
+    ] {
+        assert_eq!(percent_of(part, whole), share, "{part} of {whole}");
+    }
 }
