@@ -22,20 +22,26 @@ fn sec_the_sidecar_annotations_are_those_of_the_whole_read_without_the_clippings
             text: QUOTE.into(),
         }],
     ));
-    let emma = KindleBook::new(
-        "documents/Emma - Jane Austen.mobi",
-        BookSpec::new("Emma", "Jane Austen"),
-        7,
-    );
     let mount = root.path().join("Kindle");
-    write_kindle(&mount, &[dune, emma]);
+    write_kindle(&mount, &[dune]);
+    fs::write(mount.join("documents/Emma.kfx"), b"a KFX book").unwrap();
+    fs::write(
+        mount.join(clippings::CLIPPINGS),
+        "Emma (Jane Austen)\r\n- Your Highlight on Location 1-2 | Added on Monday, September 28, 2026 1:03:31 AM\r\n\r\nHandsome, clever, and rich\r\n==========\r\n",
+    )
+    .unwrap();
     let device = detect(root.path()).remove(0);
 
     let whole = device.read_annotations();
-    let expected: Vec<DeviceAnnotation> = whole
-        .into_iter()
-        .filter(|a| !a.position.starts_with(clippings::LOCATION_PREFIX))
-        .collect();
-    assert!(!expected.is_empty());
-    assert_eq!(device.read_sidecar_annotations().unwrap(), expected);
+    let texts = |found: &[DeviceAnnotation]| -> Vec<String> {
+        found.iter().map(|a| a.text.clone()).collect()
+    };
+    assert_eq!(texts(&whole), [QUOTE, "Handsome, clever, and rich"]);
+    let sidecar = device.read_sidecar_annotations().unwrap();
+    assert_eq!(texts(&sidecar), [QUOTE]);
+    assert_eq!(
+        sidecar[0].position,
+        format!("{start}-{}", start + QUOTE.len() as u32)
+    );
+    assert_eq!(sidecar[0], whole[0]);
 }

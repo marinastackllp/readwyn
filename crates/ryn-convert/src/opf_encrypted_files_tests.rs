@@ -45,13 +45,13 @@ fn a_nested_encrypted_data_has_its_own_method_and_reference() {
 
 #[test]
 fn the_read_of_the_files_stops_at_the_token_limit() {
-    let flood = "<a/>".repeat(MAX_ENCRYPTION_TOKENS);
+    let flood = "<a/>".repeat(100);
     assert!(
-        encrypted_files(&document(&format!("{flood}{FONT}"))).is_empty(),
+        encrypted_files_within(&document(&format!("{flood}{FONT}")), 100).is_empty(),
         "a file after the limit is not read"
     );
     assert_eq!(
-        encrypted_files(&document(&format!("{FONT}{flood}"))),
+        encrypted_files_within(&document(&format!("{FONT}{flood}")), 100),
         vec![file("http://www.idpf.org/2008/embedding", "OEBPS/f.ttf")]
     );
 }
@@ -61,17 +61,9 @@ fn an_encryption_file_with_a_byte_order_mark_is_read_without_it() {
     let plain = document(FONT);
     let mut marked = b"\xEF\xBB\xBF".to_vec();
     marked.extend_from_slice(&plain);
-    assert!(matches!(
-        encryption_text(&plain),
-        std::borrow::Cow::Borrowed(_)
-    ));
-    assert!(!encryption_text(&marked).starts_with('\u{FEFF}'));
+    assert_eq!(encryption_text(&marked), encryption_text(&plain));
     assert_eq!(
         encryption_algorithms(&marked),
-        encryption_algorithms(&plain)
-    );
-    assert_eq!(
-        encryption_algorithms(&marked),
-        vec!["http://www.idpf.org/2008/embedding".to_owned()]
+        ["http://www.idpf.org/2008/embedding"]
     );
 }

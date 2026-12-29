@@ -1,14 +1,8 @@
 macro_rules! daily {
     () => {
         concat!(
-            "(binary_id(ryn-convert) & test(=html::html_depth_limit_tests::the_text_inside_200000_nested_elements_stays))",
-            " | (binary_id(ryn-convert) & test(=html::html_lists_nested_without_items_time_tests::sec_the_cleaning_of_lists_nested_without_items_ends_in_time))",
-            " | (binary_id(ryn-convert) & test(=mobi6::mobi6_split_of_deep_nesting_time_tests::sec_the_split_of_a_deep_document_with_a_page_break_ends_in_time))",
-            " | (binary_id(ryn-convert) & test(=opf::opf_hostile_packages_tests::a_document_cut_at_the_node_limit_writes_a_note))",
-            " | (binary_id(ryn-convert) & test(=opf::opf_hostile_packages_tests::a_style_sheet_over_the_limit_keeps_its_first_part))",
-            " | (binary_id(ryn-convert) & test(=xml::xml_node_limit_tests::a_document_of_more_nodes_keeps_the_first_ones))",
+            "(binary_id(ryn-convert::checks) & test(=mobi_out::every_source_epub_converts_to_mobi6_with_the_same_text))",
             " | (binary_id(ryn-core) & test(=hosts::health::tests::the_panel_of_a_library_of_60000_books_opens_in_less_than_1_s))",
-            " | (binary_id(ryn-covers) & test(=chosen::chosen_cover_limits_tests::a_png_over_the_pixel_limit_is_scaled_down_while_it_decodes))",
             " | (binary_id(ryn-dict) & test(=wordnet::lmf::bounds_tests::sec_a_file_that_inflates_far_more_than_xml_fails_early))",
             " | (binary_id(ryn-dict::checks) & test(=wordnet::a_lookup_in_a_large_index_takes_a_few_milliseconds))",
             " | (binary_id(ryn-library3d::checks) & test(=layout::collision_sweep_of_each_tier))",

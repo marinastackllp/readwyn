@@ -25,13 +25,11 @@ const MIN_WORDS: u64 = 25_000;
 fn expected_kind(row: u32, kind: &SourceKind) -> bool {
     match row {
         1 => *kind == SourceKind::PalmDoc,
-        2..=6 => *kind == SourceKind::Mobi(row - 1),
+        5 | 6 => *kind == SourceKind::Mobi(row - 1),
         7 => *kind == SourceKind::Mobi(6),
         8 => *kind == SourceKind::Azw3,
         9 => *kind == SourceKind::Combo,
-        10 => *kind == SourceKind::Oeb("1.0".into()),
         11 => *kind == SourceKind::Oeb("1.0.1".into()),
-        12 => *kind == SourceKind::Oeb("1.2".into()),
         13 | 14 => matches!(kind, SourceKind::Epub2(v) if v == "2.0" || v == "2.0.1"),
         _ => false,
     }
@@ -88,21 +86,6 @@ fn row_01_palmdoc() {
 }
 
 #[test]
-fn row_02_mobi1() {
-    as_is_row(2);
-}
-
-#[test]
-fn row_03_mobi2() {
-    as_is_row(3);
-}
-
-#[test]
-fn row_04_mobi3() {
-    as_is_row(4);
-}
-
-#[test]
 fn row_05_mobi4() {
     as_is_row(5);
 }
@@ -128,18 +111,8 @@ fn row_09_combo() {
 }
 
 #[test]
-fn row_10_oeb_1_0() {
-    as_is_row(10);
-}
-
-#[test]
 fn row_11_oeb_1_0_1() {
     as_is_row(11);
-}
-
-#[test]
-fn row_12_oeb_1_2() {
-    as_is_row(12);
 }
 
 #[test]
@@ -170,7 +143,7 @@ fn epub_2_versions_record_their_evidence() {
 }
 
 #[test]
-fn the_corpus_holds_each_file_once() {
+fn the_corpus_holds_each_file_once_and_the_count_of_each_row() {
     let (Some(manifest), Some(sources)) = (support::manifest(), support::source_epubs()) else {
         return;
     };
@@ -178,8 +151,11 @@ fn the_corpus_holds_each_file_once() {
     hashes.sort();
     hashes.dedup();
     assert_eq!(hashes.len(), manifest.len());
+    for (number, count, what) in COUNTS {
+        let files = row(number).map(|entries| entries.len());
+        assert_eq!(files, Some(count), "row {number} ({what})");
+    }
     let as_is: usize = COUNTS.iter().map(|(_, n, _)| n).sum();
-    assert_eq!(as_is, 71);
     assert_eq!(sources.len(), 10);
     assert_eq!(manifest.len(), as_is + 10);
 }

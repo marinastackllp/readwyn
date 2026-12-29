@@ -133,13 +133,55 @@ fn a_book_with_a_comic_and_a_text_makes_no_group_with_a_text() {
 }
 
 #[test]
-fn two_books_with_a_placeholder_isbn_are_no_duplicates() {
-    for isbn in ["0000000000", "0000000000000"] {
-        let mut a = row(1, "Dune", "Frank Herbert");
-        let mut b = row(2, "Emma", "Jane Austen");
-        a.identifiers.insert("isbn".into(), isbn.into());
-        b.identifiers.insert("isbn".into(), isbn.into());
-        let groups = groups(&[a, b], &NotDuplicateMarks::default());
-        assert!(groups.is_empty(), "{isbn}: {groups:?}");
+fn books_with_details_that_name_no_book_make_no_group() {
+    let nameless = |id| HealthRow {
+        authors: Vec::new(),
+        ..row(id, "Emma", "")
+    };
+    let no_isbn = |id, title| {
+        let mut row = row(id, title, "Jane Austen");
+        row.identifiers.insert("isbn".into(), "0000000000".into());
+        row
+    };
+    let many = |count| (1..=count).map(|id| row(id, "Collected Works", "Various"));
+    for (what, rows) in [
+        ("no title", vec![row(1, "", "Homer"), row(2, "", "Homer")]),
+        (
+            "the title Untitled",
+            vec![row(1, "Untitled", "Homer"), row(2, "Untitled", "Homer")],
+        ),
+        ("no author", vec![nameless(1), nameless(2)]),
+        (
+            "an ISBN of zeros",
+            vec![no_isbn(1, "Emma"), no_isbn(2, "Persuasion")],
+        ),
+        ("300 books of one title", many(300).collect()),
+    ] {
+        let groups = groups(&rows, &NotDuplicateMarks::default());
+        assert!(groups.is_empty(), "{what}: {groups:?}");
     }
+}
+
+#[test]
+fn groups_of_one_strength_come_in_the_order_of_their_titles() {
+    let rows = [
+        row(1, "Persuasion", "Jane Austen"),
+        row(2, "Emma", "Jane Austen"),
+        row(3, "emma", "Austen, Jane"),
+        row(4, "Persuasion", "Austen, Jane"),
+        row(5, "Dune", "Frank Herbert"),
+        row(6, "Dune", "Herbert, Frank"),
+    ];
+    let books: Vec<_> = groups(&rows, &NotDuplicateMarks::default())
+        .into_iter()
+        .map(|group| group.books)
+        .collect();
+    assert_eq!(
+        books,
+        [
+            [BookId(5), BookId(6)],
+            [BookId(2), BookId(3)],
+            [BookId(1), BookId(4)]
+        ]
+    );
 }

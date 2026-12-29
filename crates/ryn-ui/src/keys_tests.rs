@@ -97,6 +97,9 @@ fn each_shortcut_of_a_text_goes_through_label() {
             continue;
         }
         let source = std::fs::read_to_string(&path).unwrap_or_default();
+        if !source.contains("shortcut = ") {
+            continue;
+        }
         for (number, line) in source.lines().enumerate() {
             if line.contains("shortcut = ") && !line.contains("keys::label") {
                 bare.push(format!("{}:{}", path.display(), number + 1));

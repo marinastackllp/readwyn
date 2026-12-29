@@ -1,7 +1,7 @@
 use super::*;
 use crate::indx::tests::{TestEntry, cncx_record, index_records};
 use crate::mobi::tests::record0;
-use crate::mobi6::{MAX_TOC_LABEL, MAX_TOC_LABELS};
+use crate::mobi6::MAX_TOC_LABEL;
 use crate::pdb::{Pdb, tests::pdb};
 
 fn book(entries: &[TestEntry<'_>], cncx: &[&[u8]]) -> Vec<u8> {
@@ -29,10 +29,11 @@ fn ncx_of(data: &[u8]) -> Vec<Kf8Entry> {
 }
 
 #[test]
-fn sec_a_long_kf8_ncx_label_is_cut() {
+fn sec_a_long_kf8_ncx_label_is_cut_and_a_repeated_entry_goes() {
     let long = "L".repeat(1 << 20);
     let (cncx, offsets) = cncx_record(&[&long]);
-    let entries: Vec<TestEntry<'_>> = (0..3)
+    let entries: Vec<TestEntry<'_>> = [0, 1, 1, 2]
+        .into_iter()
         .map(|k| ("", vec![(1, vec![k]), (3, vec![offsets[0]])]))
         .collect();
     let ncx = ncx_of(&book(&entries, &[&cncx]));
@@ -44,20 +45,4 @@ fn sec_a_long_kf8_ncx_label_is_cut() {
         kept,
         vec![(0, MAX_TOC_LABEL), (1, MAX_TOC_LABEL), (2, MAX_TOC_LABEL)]
     );
-}
-
-#[test]
-fn sec_repeats_of_one_kf8_ncx_entry_give_one_entry() {
-    let repeats = MAX_TOC_LABELS / MAX_TOC_LABEL + 100;
-    let label = "L".repeat(2 * MAX_TOC_LABEL);
-    let (cncx, offsets) = cncx_record(&[&label]);
-    let entries: Vec<TestEntry<'_>> = (0..repeats)
-        .map(|_| ("", vec![(1, vec![0]), (3, vec![offsets[0]])]))
-        .collect();
-    let ncx = ncx_of(&book(&entries, &[&cncx]));
-    let kept: Vec<(usize, usize)> = ncx
-        .iter()
-        .filter_map(|e| Some((e.position?, e.label.len())))
-        .collect();
-    assert_eq!(kept, vec![(0, MAX_TOC_LABEL)]);
 }

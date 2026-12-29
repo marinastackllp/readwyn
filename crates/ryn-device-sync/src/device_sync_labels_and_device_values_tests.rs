@@ -58,13 +58,13 @@ fn mut_a_book_opened_without_a_date_carries_its_state_and_progress() {
     assert_eq!(reading.state, Some(ReadState::Reading));
     assert_eq!(reading.progress.map(|p| p.percent), Some(30));
     assert_eq!(reading.progress.and_then(|p| p.last_read), None);
-}
 
-#[test]
-fn mut_a_book_opened_with_a_date_only_carries_its_state() {
-    let at = Timestamp(1_790_000_000_000);
-    let reading = device_reading(&device_book(0, None, Some(at)), false);
-    assert_eq!(reading.state, Some(ReadState::Unread));
+    let date_only = device_book(0, None, Some(Timestamp(1_790_000_000_000)));
+    assert_eq!(
+        device_reading(&date_only, false).state,
+        Some(ReadState::Unread),
+        "a date alone shows that the book was opened"
+    );
 }
 
 #[test]

@@ -11,8 +11,8 @@ fn starts() -> PageStarts {
 #[test]
 fn the_kept_pages_read_back() {
     let dir = tempfile::tempdir().unwrap();
-    let path = file(dir.path(), &LibraryId("home".into()), BookId(7));
-    assert!(path.ends_with("home/page-starts/7.json"));
+    let of = |library: &str, book| file(dir.path(), &LibraryId(library.into()), BookId(book));
+    let path = of("home", 7);
     assert_eq!(read(&path), None);
     write(&path, &starts()).unwrap();
     assert_eq!(read(&path), Some(starts()));
@@ -20,6 +20,8 @@ fn the_kept_pages_read_back() {
     later.chapters[1] = None;
     write(&path, &later).unwrap();
     assert_eq!(read(&path), Some(later));
+    assert_eq!(read(&of("home", 8)), None, "another book");
+    assert_eq!(read(&of("work", 7)), None, "another library");
 }
 
 #[test]
@@ -45,12 +47,15 @@ fn pages_out_of_their_limits_are_refused_and_not_read() {
         chapters: vec![Some(vec![0; ryn_api::MAX_PAGE_STARTS + 1])],
     };
     assert!(write(&path, &many).is_err());
+    let mut chapters = vec![None; ryn_api::MAX_PAGE_STARTS];
+    chapters[0] = Some(vec![u32::MAX; ryn_api::MAX_PAGE_STARTS]);
     let long = PageStarts {
-        paths: vec!["c".repeat(MAX_FILE_BYTES as usize)],
-        lengths: vec![1],
-        chapters: vec![Some(vec![0])],
+        paths: Vec::new(),
+        lengths: vec![u32::MAX; ryn_api::MAX_PAGE_STARTS],
+        chapters,
     };
-    assert!(write(&path, &long).is_err());
+    assert!(long.is_valid());
+    assert!(write(&path, &long).is_err(), "a file over its limit");
     let mut unnamed = starts();
     unnamed.paths.pop();
     assert!(write(&path, &unnamed).is_err());
@@ -59,4 +64,8 @@ fn pages_out_of_their_limits_are_refused_and_not_read() {
     assert_eq!(read(&path), None, "pages without an entry for each chapter");
     std::fs::write(&path, b"not json").unwrap();
     assert_eq!(read(&path), None);
+    let mut padded = serde_json::to_vec(&starts()).unwrap();
+    padded.resize(MAX_FILE_BYTES as usize + 1, b' ');
+    std::fs::write(&path, &padded).unwrap();
+    assert_eq!(read(&path), None, "a file over its limit");
 }

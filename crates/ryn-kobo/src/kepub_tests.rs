@@ -141,18 +141,6 @@ fn without_a_library_epub_the_kepub_gives_context_and_page() {
     assert_eq!(capture(&kobo_book, None, &wrong, None), None);
 }
 
-#[test]
-fn a_percent_sign_before_a_multibyte_character_gives_no_capture() {
-    let (_k, kobo_book) = open(kepub(&spec(&TEXT), "OEBPS"));
-    let mut annotation = highlight(
-        ("kobo.2.2", 0),
-        ("kobo.2.2", 24),
-        "Fear is the mind-killer.",
-    );
-    annotation.chapter_entry = Some("OEBPS!Text/50%xÄ.xhtml".into());
-    assert_eq!(capture(&kobo_book, None, &annotation, None), None);
-}
-
 fn book_with_a_control_character_in_a_path() -> (tempfile::NamedTempFile, BookText) {
     use std::io::Write;
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));

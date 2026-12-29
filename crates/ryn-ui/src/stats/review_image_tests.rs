@@ -150,8 +150,12 @@ fn the_png_matches_its_reference_image() {
     assert_eq!(reference.dimensions(), image.dimensions());
     let mut total = 0u64;
     let mut far = 0u32;
-    for (a, b) in image.pixels().zip(reference.pixels()) {
-        let most = (0..4).map(|c| a.0[c].abs_diff(b.0[c])).max().unwrap_or(0);
+    let row = 4 * image.width() as usize;
+    let rows = image.chunks(row).zip(reference.chunks(row));
+    let pixels = |row: &[u8]| row.as_chunks::<4>().0.to_vec();
+    let differ = rows.filter(|(a, b)| a != b);
+    for (a, b) in differ.flat_map(|(a, b)| pixels(a).into_iter().zip(pixels(b))) {
+        let most = (0..4).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0);
         total += u64::from(most);
         if most > 48 {
             far += 1;
@@ -170,7 +174,6 @@ fn a_long_top_genre_wraps_to_a_second_line_in_the_image() {
     #[cfg(target_os = "macos")]
     crate::fonts::register_with_core_text();
     let mut card = summary(None);
-    let short = paint(&card);
     card.figures[5].0 = "Science fiction and fantasy".into();
     let image = paint(&card);
     let px = |v: f32| (v * SCALE) as u32;
@@ -182,12 +185,12 @@ fn a_long_top_genre_wraps_to_a_second_line_in_the_image() {
         }
     }
     let column = LEFT + (WIDTH - 2. * LEFT - 18.) / 2. + 18.;
-    let second_line = |image: &image::RgbaImage| {
+    let second_line = |from: f32, to: f32| {
         (px(LAST_ROW + 30.)..px(LAST_ROW + 54.))
-            .any(|y| (px(column)..px(right)).any(|x| image.get_pixel(x, y).0[0] < 80))
+            .any(|y| (px(from)..px(to)).any(|x| image.get_pixel(x, y).0[0] < 80))
     };
-    assert!(second_line(&image), "\"fantasy\" on the second line");
-    assert!(!second_line(&short), "\"Historical fiction\" on one line");
+    assert!(second_line(column, right), "\"fantasy\" on the second line");
+    assert!(!second_line(LEFT, column), "\"Kazuo Ishiguro\" on one line");
 }
 
 #[test]
@@ -199,43 +202,52 @@ fn a_long_headline_and_a_long_label_wrap_in_the_image() {
         (px(y.0)..px(y.1)).any(|py| (px(x.0)..px(x.1)).any(|px| image.get_pixel(px, py).0[0] < 160))
     };
     let (top, right) = (34. + 17. + 14., WIDTH - LEFT);
+    let mut card = summary(None);
+    card.figures[0].1 = "für einen durchschnittlichen Leser".into();
+    let mut p = Painter::<Surface>::new(1., 1.);
+    let font = p.font(&card.headline_face, 34., false);
     for headline in [
-        "Dein Jahr auf einer Karte",
         "Votre année, en une carte",
         "Il tuo anno in una scheda",
         "Twój rok na jednej karcie",
+        "Dein Jahr auf einer Karte",
     ] {
-        let mut card = summary(None);
+        let room = WIDTH - 2. * LEFT;
+        let lines = text_lines(headline, room, &mut |text| p.width(text, font.as_ref()));
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        let fits = lines
+            .iter()
+            .all(|line| p.width(line, font.as_ref()) <= room);
+        assert!(fits, "{lines:?}");
         card.headline = headline.into();
-        card.figures[0].1 = "für einen durchschnittlichen Leser".into();
-        let image = paint(&card);
-        assert!(
-            !ink(&image, (right, WIDTH), (top, top + 80.)),
-            "{headline}: ink right of the text"
-        );
-        assert!(
-            ink(&image, (LEFT, right), (top + 48., top + 72.)),
-            "{headline}: a second line"
-        );
-        let label = top + 80. + 14. + 28.;
-        let column = (WIDTH - 2. * LEFT - 18.) / 2.;
-        assert!(
-            !ink(
-                &image,
-                (LEFT + column, LEFT + column + 18.),
-                (label, label + 32.)
-            ),
-            "ink between the columns"
-        );
-        assert!(
-            ink(&image, (LEFT, LEFT + column), (label + 18., label + 30.)),
-            "a second line of the label"
-        );
-        assert!(
-            !ink(&image, (LEFT, LEFT + column), (label + 33., label + 46.)),
-            "the next row is under the label"
-        );
     }
+    let image = paint(&card);
+    assert!(
+        !ink(&image, (right, WIDTH), (top, top + 80.)),
+        "ink right of the text"
+    );
+    assert!(
+        ink(&image, (LEFT, right), (top + 48., top + 72.)),
+        "a second line"
+    );
+    let label = top + 80. + 14. + 28.;
+    let column = (WIDTH - 2. * LEFT - 18.) / 2.;
+    assert!(
+        !ink(
+            &image,
+            (LEFT + column, LEFT + column + 18.),
+            (label, label + 32.)
+        ),
+        "ink between the columns"
+    );
+    assert!(
+        ink(&image, (LEFT, LEFT + column), (label + 18., label + 30.)),
+        "a second line of the label"
+    );
+    assert!(
+        !ink(&image, (LEFT, LEFT + column), (label + 33., label + 46.)),
+        "the next row is under the label"
+    );
 }
 
 #[test]
@@ -278,25 +290,29 @@ fn a_wrapped_figure_moves_its_label_and_the_next_row_down() {
     assert_eq!(places[1].lines, ["Historical", "fiction"]);
 }
 
+fn small_picture() -> image::RgbaImage {
+    image::RgbaImage::from_fn(3, 2, |x, y| {
+        image::Rgba([x as u8 * 80, y as u8 * 90, 7, 255])
+    })
+}
+
 #[test]
 fn the_card_saves_as_a_png() {
-    #[cfg(target_os = "macos")]
-    crate::fonts::register_with_core_text();
     let dir = temp_dir("save");
     let path = dir.join("Readwyn 2026 in books.png");
-    crate::card_image::save(&paint(&summary(None)), &path).unwrap();
+    crate::card_image::save(&small_picture(), &path).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     assert_eq!(&bytes[1..4], b"PNG");
+    let saved = image::load_from_memory(&bytes).unwrap().to_rgba8();
+    assert_eq!(saved, small_picture());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn the_png_for_the_clipboard_is_the_card() {
-    #[cfg(target_os = "macos")]
-    crate::fonts::register_with_core_text();
-    let bytes = crate::card_image::png(&paint(&summary(None))).unwrap();
-    let decoded = image::load_from_memory(&bytes).unwrap();
-    assert_eq!((decoded.width(), decoded.height()), (840, 1280));
+    let bytes = crate::card_image::png(&small_picture()).unwrap();
+    let decoded = image::load_from_memory(&bytes).unwrap().to_rgba8();
+    assert_eq!(decoded, small_picture());
 }
 
 #[test]

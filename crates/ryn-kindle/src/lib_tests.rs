@@ -324,27 +324,6 @@ fn the_device_id_lives_in_the_readwyn_folder() {
 }
 
 #[test]
-#[ignore = "on request, the images of the owner: needs the Kindle image mounted at RYN_KINDLE_MOUNT"]
-fn reads_the_kindle_image() {
-    let mount = PathBuf::from(std::env::var("RYN_KINDLE_MOUNT").unwrap());
-    let device = KindleDevice::at(&mount).expect("a Kindle");
-    println!(
-        "generation {:?}, firmware {:?}",
-        device.generation,
-        device.firmware()
-    );
-    for book in device.list_books() {
-        println!(
-            "{} | {} | {:?} | {:?}% | {:?}",
-            book.path, book.title, book.attribution, book.percent_read, book.last_read
-        );
-    }
-    for a in device.read_annotations() {
-        println!("{a:?}");
-    }
-}
-
-#[test]
 fn shelves_go_to_the_collections_file_after_a_backup() {
     let (root, device, book) = device();
     let backups = root.path().join("backups");
@@ -369,21 +348,13 @@ fn shelves_go_to_the_collections_file_after_a_backup() {
     assert_eq!((report.added, report.removed), (3, 0));
     let file = device.mount.join("system/collections.json");
     let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    let sha1 = |text: &str| {
-        use sha1::Digest;
-        let digest = sha1::Sha1::digest(text.as_bytes());
-        let hex = hex::encode(digest);
-        format!("*{hex}")
-    };
     assert_eq!(
         json["Science fiction@en-US"]["items"],
-        serde_json::json!([sha1("/mnt/us/documents/Dune - Frank Herbert.mobi")])
+        serde_json::json!(["*7ff7da68b8ac72261f3d6425dd882b8adfc97a44"])
     );
     assert_eq!(
         json["Classics@en-US"]["items"],
-        serde_json::json!([sha1(
-            "/mnt/us/documents/Jane Austen/Emma - Jane Austen.mobi"
-        )])
+        serde_json::json!(["*ded142209b32c6a0fd243243c35133823ab5a57f"])
     );
     let shelves: Vec<(String, String)> = device
         .read_collections()
@@ -500,5 +471,9 @@ fn the_books_are_the_files_that_the_kindle_indexes_as_books() {
         std::fs::write(mount.join("documents").join(name), b"x").unwrap();
     }
     let device = KindleDevice::at(&mount).unwrap();
-    assert_eq!(device.book_count(), books.len() as u32);
+    let mut listed: Vec<String> = device.list_books().into_iter().map(|b| b.path).collect();
+    listed.sort();
+    let mut expected = books.map(|name| format!("documents/{name}"));
+    expected.sort();
+    assert_eq!(listed, expected);
 }

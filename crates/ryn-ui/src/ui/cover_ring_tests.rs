@@ -10,7 +10,7 @@ fn length(value: f32) -> Option<AbsoluteLength> {
 }
 
 #[test]
-fn the_ring_of_a_new_tile_is_a_gap_in_the_window_colour_and_a_round_accent_ring() {
+fn the_ring_of_a_tile_is_a_gap_in_the_window_colour_and_a_round_ring_in_its_colour() {
     let t = Theme::default_theme();
     let [mut gap, mut ring] = cover_rings(t, t.colors.accent);
 
@@ -29,12 +29,12 @@ fn the_ring_of_a_new_tile_is_a_gap_in_the_window_colour_and_a_round_accent_ring(
     assert_eq!(ring.border_widths.bottom, length(2.));
     assert_eq!(ring.corner_radii.bottom_right, length(t.shape.cover + 4.));
     assert_eq!(ring.border_color, Some(c(t.colors.accent)));
-}
 
-#[test]
-fn the_ring_of_a_hovered_tile_is_in_the_line_colour_of_the_controls() {
-    let t = Theme::default_theme();
     let [mut gap, mut ring] = cover_rings(t, t.colors.ctrl_line);
-    assert_eq!(gap.style().border_color, Some(c(t.colors.win)));
-    assert_eq!(ring.style().border_color, Some(c(t.colors.ctrl_line)));
+    assert_eq!(gap.style().border_color, Some(c(t.colors.win)), "hovered");
+    assert_eq!(
+        ring.style().border_color,
+        Some(c(t.colors.ctrl_line)),
+        "hovered"
+    );
 }

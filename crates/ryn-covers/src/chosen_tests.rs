@@ -73,8 +73,8 @@ fn a_chosen_photo_with_an_exif_turn_becomes_an_upright_cover() {
 
 #[test]
 fn a_chosen_photo_over_the_pixel_limit_is_upright_after_it_is_scaled_down() {
-    let cover = checked_within(&turned_jpeg(600, 400), 60_000).unwrap();
-    assert_eq!((cover.width, cover.height), (200, 300));
+    let cover = checked_within(&turned_jpeg(120, 80), 2_400).unwrap();
+    assert_eq!((cover.width, cover.height), (40, 60));
     assert_eq!(cover.extension, "jpg");
     assert_upright(&cover);
 }

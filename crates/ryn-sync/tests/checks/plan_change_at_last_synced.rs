@@ -39,25 +39,18 @@ fn remote_state() -> BookState {
 }
 
 #[test]
-fn mut_local_change_at_last_synced_is_not_new() {
-    let result = plan(
-        &local_state(),
-        ts(10),
-        Some(&remote(remote_state(), ts(5))),
-        ts(10),
-        None,
-    );
-    assert_eq!(result, SyncPlan::default());
-}
-
-#[test]
-fn mut_remote_change_at_last_synced_is_not_new() {
-    let result = plan(
-        &local_state(),
-        ts(5),
-        Some(&remote(remote_state(), ts(10))),
-        ts(10),
-        None,
-    );
-    assert_eq!(result, SyncPlan::default());
+fn mut_only_a_change_after_last_synced_is_new() {
+    for (local_at, remote_at) in [
+        (ts(5), ts(6)),
+        (ts(10), ts(5)),
+        (ts(5), ts(10)),
+        (None, None),
+    ] {
+        let remote = remote(remote_state(), remote_at);
+        assert_eq!(
+            plan(&local_state(), local_at, Some(&remote), ts(10), None),
+            SyncPlan::default(),
+            "{local_at:?} {remote_at:?}"
+        );
+    }
 }

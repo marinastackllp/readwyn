@@ -1,13 +1,5 @@
+use super::listening_audiobook_folder_tests::names;
 use super::*;
-
-fn names(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(dir)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    names.sort();
-    names
-}
 
 #[test]
 fn the_start_keeps_the_part_of_an_audiobook_that_a_stopped_run_left() {

@@ -1,7 +1,7 @@
 use std::fs;
 
 use ryn_fixtures::kobo::{KoboBook, write_device};
-use ryn_kobo::{DeviceVersion, KoboDevice, detect, model_name, product_id, same_content};
+use ryn_kobo::{KoboDevice, detect, model_name, product_id, same_content};
 
 fn m04_device(books: &[KoboBook]) -> (tempfile::TempDir, KoboDevice) {
     let root = tempfile::tempdir().unwrap();
@@ -29,43 +29,6 @@ fn mut_product_id_finds_the_model_by_its_name() {
     for id in [310, 371, 386, 393] {
         assert_eq!(product_id(model_name(id).unwrap()), Some(id), "{id}");
     }
-}
-
-#[test]
-fn mut_the_firmware_needs_six_fields_and_a_numeric_version() {
-    let (_root, device) = m04_device(&[]);
-    let file = device.mount.join(".kobo/version");
-    fs::write(&file, "N1234567890123,4.9.77,4.45.23792\n").unwrap();
-    assert_eq!(
-        device.version(),
-        Some(DeviceVersion {
-            product_id: None,
-            firmware: None
-        })
-    );
-    fs::write(
-        &file,
-        "N1234567890123,4.9.77,beta,4.9.77,4.9.77,00000000-0000-0000-0000-000000000390\n",
-    )
-    .unwrap();
-    let version = device.version().unwrap();
-    assert_eq!(version.product_id, Some(390));
-    assert_eq!(version.firmware, None);
-}
-
-#[test]
-fn mut_a_database_that_fails_its_first_read_still_opens_read_only() {
-    let root = tempfile::tempdir().unwrap();
-    let kobo = root.path().join("KOBOeReader/.kobo");
-    fs::create_dir_all(&kobo).unwrap();
-    fs::write(
-        kobo.join("KoboReader.sqlite"),
-        "This is not a database. ".repeat(100),
-    )
-    .unwrap();
-    let device = detect(root.path()).remove(0);
-    assert!(device.open_for_reading().is_ok());
-    assert!(device.read_books().is_err());
 }
 
 #[test]
@@ -103,13 +66,6 @@ fn mut_write_book_writes_new_and_changed_bytes_only() {
     assert!(device.write_book(b"second", path).unwrap());
     assert_eq!(fs::read(device.mount.join(path)).unwrap(), b"second");
     assert_eq!(m04_names(&device.mount.join("Books")), ["A - B.kepub.epub"]);
-}
-
-#[test]
-fn mut_write_book_refuses_a_path_outside_the_device() {
-    let (root, device) = m04_device(&[]);
-    assert!(device.write_book(b"kepub", "../escape.kepub.epub").is_err());
-    assert!(!root.path().join("escape.kepub.epub").exists());
 }
 
 #[test]

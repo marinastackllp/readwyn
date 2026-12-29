@@ -151,10 +151,7 @@ fn each_message_that_chooses_by_the_system_formats_on_each_system() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-const MAC_ONLY: [&str; 2] = [
-    "import-sandbox-note",
-    "sync-screen-finder-window-opens-at-device",
-];
+const MAC_ONLY: [&str; 1] = ["sync-screen-finder-window-opens-at-device"];
 
 #[test]
 fn no_message_names_the_finder_on_linux_or_windows() {
@@ -210,16 +207,29 @@ fn the_file_manager_and_this_computer_have_the_words_of_each_system() {
         "settings-libraries-show-in-finder",
         "settings-ereaders-show-backups-in-finder",
         "settings-reader-apps-other-names-note",
+        "import-sandbox-note",
     ] {
+        let default = ("default", "~/Calibre Library".into());
+        let text_on = |system: &str| {
+            texts.message_with(id, &[(SYSTEM_ARGUMENT, system.into()), default.clone()])
+        };
         for system in ["windows", "linux"] {
-            let text = texts.message_with(id, &[(SYSTEM_ARGUMENT, system.into())]);
+            let text = text_on(system);
             if text.contains("Finder") || text.contains("Mac") {
                 failures.push(format!("{id} on {system}: {text}"));
             }
         }
-        let mac = texts.message_with(id, &[(SYSTEM_ARGUMENT, "mac".into())]);
+        let mac = text_on("mac");
         if !mac.contains("Finder") && !mac.contains("Mac") {
             failures.push(format!("{id} on mac: {mac}"));
+        }
+        if id == "import-sandbox-note" {
+            for system in SYSTEMS {
+                let text = text_on(system);
+                if !text.ends_with(" opens at ~/Calibre Library.") {
+                    failures.push(format!("{id} on {system}: {text}"));
+                }
+            }
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

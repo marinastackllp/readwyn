@@ -25,7 +25,6 @@ fn every_face_that_the_theme_names_is_bundled() {
             text.oblique
         );
     }
-    assert_eq!(FONTS.len(), 26);
     assert_eq!(NAMES.len(), FONTS.len());
 }
 
@@ -72,22 +71,16 @@ fn advances(font: &[u8]) -> (Vec<u16>, u16) {
 }
 
 #[test]
-fn the_display_faces_carry_the_letter_spacing_of_the_design() {
-    use crate::theme::{HEADLINE_FACE, NUMBER_FACE};
-    assert!(FAMILIES.contains(&HEADLINE_FACE) && FAMILIES.contains(&NUMBER_FACE));
-    assert!(data("LiterataDisplay-Medium").is_some());
-    let (plain, upm) = advances(data("Geist-SemiBold").unwrap());
-    let (tight, _) = advances(data("GeistDisplay-SemiBold").unwrap());
-    assert_eq!(plain.len(), tight.len());
-    let delta = (0.04 * f32::from(upm)).round() as u16;
-    let hair = (HAIR_SPACE_UNITS_EM * f32::from(upm)).round() as u16;
-    for (a, b) in plain.iter().zip(&tight) {
-        if *a == 0 || *a == hair {
-            assert_eq!(a, b);
-        } else {
-            assert_eq!(*b, a - delta);
-        }
+fn each_display_face_carries_the_letter_spacing_of_the_design() {
+    use crate::theme::{HEADLINE_FACE, NUMBER_FACE, SENTENCE_FACE, TITLE_FACE, ty};
+    for family in [HEADLINE_FACE, NUMBER_FACE, TITLE_FACE, SENTENCE_FACE] {
+        assert!(FAMILIES.contains(&family), "{family}");
     }
+    assert!(data("LiterataDisplay-Medium").is_some());
+    assert_eq!(ty::H1.family, TITLE_FACE);
+    is_tighter("GeistDisplay-SemiBold", "Geist-SemiBold", 0.04);
+    is_tighter("GeistTitle-SemiBold", "Geist-SemiBold", 0.02);
+    is_tighter("GeistSentence-Medium", "Geist-Medium", 0.01);
 }
 
 /// Without an italic face, Windows slants the upright face, and Linux draws it upright.
@@ -107,21 +100,8 @@ fn the_headline_face_has_an_italic_of_its_own() {
     assert_ne!(upright, italic, "the italic has its own letters");
 }
 
-#[test]
-fn the_title_face_carries_the_letter_spacing_of_h1() {
-    use crate::theme::{TITLE_FACE, ty};
-    assert!(FAMILIES.contains(&TITLE_FACE));
-    assert_eq!(ty::H1.family, TITLE_FACE);
-    is_tighter("GeistTitle-SemiBold", "Geist-SemiBold", 0.02);
-}
-
-#[test]
-fn the_sentence_face_carries_the_letter_spacing_of_the_introduction() {
-    assert!(FAMILIES.contains(&crate::theme::SENTENCE_FACE));
-    is_tighter("GeistSentence-Medium", "Geist-Medium", 0.01);
-}
-
 fn is_tighter(tight: &str, plain: &str, em: f32) {
+    let face = tight;
     let (plain, upm) = advances(data(plain).unwrap());
     let (tight, _) = advances(data(tight).unwrap());
     assert_eq!(plain.len(), tight.len());
@@ -129,9 +109,9 @@ fn is_tighter(tight: &str, plain: &str, em: f32) {
     let hair = (HAIR_SPACE_UNITS_EM * f32::from(upm)).round() as u16;
     for (a, b) in plain.iter().zip(&tight) {
         if *a == 0 || *a == hair {
-            assert_eq!(a, b);
+            assert_eq!(a, b, "{face}");
         } else {
-            assert_eq!(*b, a - delta);
+            assert_eq!(*b, a - delta, "{face}");
         }
     }
 }

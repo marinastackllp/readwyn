@@ -5,7 +5,7 @@ struct FakeService {
     found: Option<String>,
     pushed: Mutex<Vec<String>>,
     looked_up: Mutex<Vec<String>>,
-    refuses: bool,
+    fails: Option<fn() -> SyncError>,
 }
 
 impl FakeService {
@@ -14,7 +14,7 @@ impl FakeService {
             found: found.map(str::to_owned),
             pushed: Mutex::new(Vec::new()),
             looked_up: Mutex::new(Vec::new()),
-            refuses: false,
+            fails: None,
         }
     }
 }
@@ -95,8 +95,8 @@ impl SyncService for FakeService {
         _remote: Option<&RemoteBook>,
         _local: &BookState,
     ) -> Result<(), SyncError> {
-        if self.refuses {
-            return Err(SyncError::Status(500, "down".to_owned()));
+        if let Some(error) = self.fails {
+            return Err(error());
         }
         self.pushed.lock().unwrap().push(remote_id.to_owned());
         Ok(())
@@ -148,45 +148,27 @@ fn remote(remote_id: &str) -> RemoteBook {
 }
 
 #[test]
-fn fix_a_stored_remote_id_without_an_isbn_is_sent() {
-    let fake = Arc::new(FakeService::new(Some("678")));
-    let service: Arc<dyn SyncService> = fake.clone();
-    let mut errors = Vec::new();
-    let outcomes = exchange_all(
-        &service,
-        &credentials(),
-        vec![candidate(Some("12345"), None)],
-        &[],
-        &mut errors,
-    );
-    assert!(errors.is_empty(), "{errors:?}");
-    assert!(fake.looked_up.lock().unwrap().is_empty());
-    assert_eq!(outcomes.len(), 1);
-    assert_eq!(outcomes[0].remote_id.as_deref(), Some("12345"));
-    assert!(!outcomes[0].new_identifier);
-    assert_eq!(
-        fake.pushed.lock().unwrap().clone(),
-        vec!["12345".to_owned()]
-    );
-}
-
-#[test]
-fn fix_a_stored_remote_id_is_not_replaced_by_the_book_of_the_isbn() {
-    let fake = Arc::new(FakeService::new(Some("678")));
-    let service: Arc<dyn SyncService> = fake.clone();
-    let mut errors = Vec::new();
-    let outcomes = exchange_all(
-        &service,
-        &credentials(),
-        vec![candidate(Some("12345"), Some("9780000000111"))],
-        &[],
-        &mut errors,
-    );
-    assert!(errors.is_empty(), "{errors:?}");
-    assert!(fake.looked_up.lock().unwrap().is_empty());
-    assert_eq!(outcomes.len(), 1);
-    assert_eq!(outcomes[0].remote_id.as_deref(), Some("12345"));
-    assert!(!outcomes[0].new_identifier);
+fn a_stored_remote_id_is_sent_and_never_replaced_by_the_book_of_the_isbn() {
+    let on_the_shelves = [remote("12345")];
+    let isbn = Some("9780000000111");
+    for (isbn, shelves) in [(None, &[][..]), (isbn, &[]), (isbn, &on_the_shelves)] {
+        let fake = Arc::new(FakeService::new(Some("678")));
+        let service: Arc<dyn SyncService> = fake.clone();
+        let mut errors = Vec::new();
+        let outcomes = exchange_all(
+            &service,
+            &credentials(),
+            vec![candidate(Some("12345"), isbn)],
+            shelves,
+            &mut errors,
+        );
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(fake.looked_up.lock().unwrap().is_empty());
+        assert_eq!(outcomes.len(), 1);
+        assert_eq!(outcomes[0].remote_id.as_deref(), Some("12345"));
+        assert!(!outcomes[0].new_identifier);
+        assert_eq!(*fake.pushed.lock().unwrap(), ["12345"]);
+    }
 }
 
 #[test]
@@ -209,25 +191,6 @@ fn fix_a_book_without_a_stored_remote_id_gets_the_book_of_the_isbn() {
     assert_eq!(outcomes.len(), 1);
     assert_eq!(outcomes[0].remote_id.as_deref(), Some("678"));
     assert!(outcomes[0].new_identifier);
-}
-
-#[test]
-fn fix_a_remote_id_on_the_users_shelves_needs_no_lookup() {
-    let fake = Arc::new(FakeService::new(Some("678")));
-    let service: Arc<dyn SyncService> = fake.clone();
-    let mut errors = Vec::new();
-    let outcomes = exchange_all(
-        &service,
-        &credentials(),
-        vec![candidate(Some("12345"), Some("9780000000111"))],
-        &[remote("12345")],
-        &mut errors,
-    );
-    assert!(errors.is_empty(), "{errors:?}");
-    assert!(fake.looked_up.lock().unwrap().is_empty());
-    assert_eq!(outcomes.len(), 1);
-    assert_eq!(outcomes[0].remote_id.as_deref(), Some("12345"));
-    assert!(!outcomes[0].new_identifier);
 }
 
 #[test]
@@ -309,37 +272,48 @@ fn a_change_without_a_tick_is_not_sent_and_counts() {
 
 #[test]
 fn a_push_that_fails_names_its_book_and_the_reason() {
-    let fake = Arc::new(FakeService {
-        refuses: true,
-        ..FakeService::new(None)
-    });
-    let service: Arc<dyn SyncService> = fake.clone();
-    let mut left_out = Vec::new();
-    let mut book = candidate(Some("12345"), None);
-    book.title = "Book A".to_owned();
-    let planned = plan_books(
-        service.as_ref(),
-        &credentials(),
-        vec![book],
-        &[],
-        &Known::default(),
-        &mut left_out,
-    );
-    let chosen: Vec<_> = planned.iter().filter_map(|p| p.change.clone()).collect();
-    let mut report = ServiceSyncReport::default();
-    let outcomes = exchange(&service, &credentials(), planned, &chosen, &mut report);
-    assert_eq!(outcomes.len(), 1);
-    assert!(outcomes[0].base.is_none());
-    assert!(!outcomes[0].complete);
-    assert!(report.pushed.is_empty());
-    assert_eq!(report.failed.len(), 1);
-    assert_eq!(report.failed[0].book, BookId(1));
-    assert_eq!(report.failed[0].title, "Book A");
-    assert_eq!(
-        report.failed[0].reason,
-        ryn_text::text!("core-service-failed", service = "Fake"),
-        "{:?}",
-        report.failed
-    );
-    assert_eq!(report.errors.len(), 1);
+    let faults: [(fn() -> SyncError, String); 2] = [
+        (
+            || SyncError::Status(500, "down".to_owned()),
+            ryn_text::text!("core-service-failed", service = "Fake"),
+        ),
+        (
+            || SyncError::Net {
+                fault: ryn_sync::NetFault::Lost,
+                detail: "connection reset by peer".to_owned(),
+            },
+            ryn_text::text!("fault-network-lost").to_owned(),
+        ),
+    ];
+    for (fault, reason) in faults {
+        let service: Arc<dyn SyncService> = Arc::new(FakeService {
+            fails: Some(fault),
+            ..FakeService::new(None)
+        });
+        let mut left_out = Vec::new();
+        let mut book = candidate(Some("12345"), None);
+        book.title = "Book A".to_owned();
+        let planned = plan_books(
+            service.as_ref(),
+            &credentials(),
+            vec![book],
+            &[],
+            &Known::default(),
+            &mut left_out,
+        );
+        let chosen: Vec<_> = planned.iter().filter_map(|p| p.change.clone()).collect();
+        let mut report = ServiceSyncReport::default();
+        let outcomes = exchange(&service, &credentials(), planned, &chosen, &mut report);
+        assert_eq!(outcomes.len(), 1);
+        assert!(outcomes[0].base.is_none());
+        assert!(!outcomes[0].complete);
+        assert!(report.pushed.is_empty());
+        let failed = ServiceLeftOut {
+            book: BookId(1),
+            title: "Book A".to_owned(),
+            reason,
+        };
+        assert_eq!(report.failed, [failed]);
+        assert_eq!(report.errors.len(), 1);
+    }
 }

@@ -1,35 +1,6 @@
 use super::*;
 
-use ryn_fixtures::calibre;
-
-fn library_with(sql: &str) -> (tempfile::TempDir, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("Calibre Library");
-    calibre::write_standard_library(&source);
-    let conn = Connection::open(source.join("metadata.db")).unwrap();
-    conn.execute_batch(sql).unwrap();
-    (dir, source)
-}
-
-fn events_of(dir: &Path, library: &CalibreLibrary, id: i64) -> (Vec<Event>, Vec<String>) {
-    let index = library.rows.iter().position(|row| row.id == id).unwrap();
-    let blobs = BlobStore::new(dir.join("blobs"));
-    let mut warnings = Vec::new();
-    let events = library
-        .book_events(index, &blobs, Timestamp(0), &mut warnings)
-        .unwrap();
-    (events, warnings)
-}
-
-fn formats(events: &[Event]) -> Vec<Format> {
-    events
-        .iter()
-        .filter_map(|event| match event {
-            Event::FormatAdded { format, .. } => Some(*format),
-            _ => None,
-        })
-        .collect()
-}
+use super::support::{events_of, formats, library_with, scanned};
 
 #[test]
 fn a_book_gives_a_bounded_list_of_warnings_and_the_count_of_the_rest() {
@@ -54,35 +25,20 @@ fn a_book_gives_a_bounded_list_of_warnings_and_the_count_of_the_rest() {
 }
 
 #[test]
-fn a_warning_names_a_long_title_cut() {
+fn a_warning_names_a_title_of_200_characters_whole_and_a_longer_title_cut() {
     let (dir, source) = library_with(
-        "UPDATE books SET title = 'Untitled Notes ' || hex(zeroblob(5000)) WHERE id = 12;
+        "UPDATE books SET title = printf('%.*c', 200, 'é') WHERE id = 3;
+         UPDATE books SET title = printf('%.*c', 201, 'é') WHERE id = 12;
          INSERT INTO data (book, format, uncompressed_size, name)
-             VALUES (12, 'X1', 1, 'Untitled Notes');",
+             VALUES (3, 'X1', 1, 'Emma'), (12, 'X1', 1, 'Untitled Notes');",
     );
     let library = CalibreLibrary::open(&source).unwrap();
-    let (_, warnings) = events_of(dir.path(), &library, 12);
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(
-        warnings[0].starts_with("Untitled Notes 0000"),
-        "{warnings:?}"
-    );
-    assert!(warnings[0].contains('…'));
-    assert!(warnings[0].chars().count() < MAX_WARNING_NAME + 100);
-}
-
-#[test]
-fn a_name_in_a_warning_is_cut_and_clean() {
-    assert_eq!(warning_name("Dune"), "Dune");
-    assert_eq!(warning_name("Du\u{202E}ne"), "Dune");
-    let long = "x".repeat(MAX_WARNING_NAME + 1);
-    let cut = warning_name(&long);
-    assert_eq!(cut.chars().count(), MAX_WARNING_NAME + 1);
-    assert!(cut.ends_with('…'));
-    assert_eq!(
-        warning_name(&"x".repeat(MAX_WARNING_NAME)).len(),
-        MAX_WARNING_NAME
-    );
+    for (book, cut) in [(3, false), (12, true)] {
+        let (_, warnings) = events_of(dir.path(), &library, book);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].matches('é').count(), 200, "{warnings:?}");
+        assert_eq!(warnings[0].contains("é…"), cut, "{warnings:?}");
+    }
 }
 
 #[test]
@@ -115,54 +71,49 @@ fn a_book_keeps_one_identifier_of_each_scheme() {
 
 #[cfg(unix)]
 #[test]
-fn one_file_is_copied_under_one_format_and_zeros_are_no_book() {
+fn a_file_with_links_to_it_is_counted_and_copied_once() {
     let (dir, source) = library_with(
         "INSERT INTO data (book, format, uncompressed_size, name) VALUES
-             (1, 'PDF', 1, 'Dune - Frank Herbert'),
              (1, 'MOBI', 1, 'Dune - Frank Herbert'),
-             (1, 'CBZ', 1, 'Dune - Frank Herbert'),
              (1, 'OEB', 1, 'Dune - Frank Herbert');",
     );
-    let before = CalibreLibrary::open(&source).unwrap();
-    let dune = before
-        .books()
-        .iter()
-        .position(|b| b.id == BookId(1))
-        .unwrap();
-    let epub_only = before.books()[dune].bytes;
+    let epub_only = scanned(&CalibreLibrary::open(&source).unwrap(), 1).bytes;
     let folder = source.join("Frank Herbert/Dune (1)");
-    let zeros = std::fs::File::create(folder.join("Dune - Frank Herbert.pdf")).unwrap();
-    zeros.set_len(1024 * 1024).unwrap();
-    drop(zeros);
-    for extension in ["mobi", "cbz"] {
+    for extension in ["mobi", "oeb"] {
         std::os::unix::fs::symlink(
-            "Dune - Frank Herbert.pdf",
+            "Dune - Frank Herbert.epub",
             folder.join(format!("Dune - Frank Herbert.{extension}")),
         )
         .unwrap();
     }
-    std::os::unix::fs::symlink(
-        "Dune - Frank Herbert.epub",
-        folder.join("Dune - Frank Herbert.oeb"),
-    )
-    .unwrap();
 
     let library = CalibreLibrary::open(&source).unwrap();
-    assert!(
-        library.books()[dune].bytes <= epub_only + 1024 * 1024,
-        "the scan counts each file once"
-    );
+    assert_eq!(scanned(&library, 1).bytes, epub_only);
     let (events, warnings) = events_of(dir.path(), &library, 1);
     assert_eq!(formats(&events), [Format::Epub]);
-    assert!(
-        warnings
-            .iter()
-            .any(|w| w.contains("Dune - Frank Herbert.pdf is not a PDF book")),
-        "{warnings:?}"
-    );
     let repeated = warnings
         .iter()
         .filter(|w| w.contains("is the same file as another format"))
         .count();
-    assert_eq!(repeated, 3, "{warnings:?}");
+    assert_eq!((repeated, warnings.len()), (2, 2), "{warnings:?}");
+}
+
+#[test]
+fn a_file_of_zeros_is_no_book() {
+    let (dir, source) = library_with(
+        "INSERT INTO data (book, format, uncompressed_size, name)
+             VALUES (1, 'PDF', 1, 'Dune - Frank Herbert');",
+    );
+    let file = source.join("Frank Herbert/Dune (1)/Dune - Frank Herbert.pdf");
+    let zeros = std::fs::File::create(file).unwrap();
+    zeros.set_len(1024 * 1024).unwrap();
+    drop(zeros);
+    let library = CalibreLibrary::open(&source).unwrap();
+    let (events, warnings) = events_of(dir.path(), &library, 1);
+    assert_eq!(formats(&events), [Format::Epub]);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].contains("Dune - Frank Herbert.pdf is not a PDF book"),
+        "{warnings:?}"
+    );
 }

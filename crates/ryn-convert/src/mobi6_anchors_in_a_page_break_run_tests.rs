@@ -1,24 +1,18 @@
 use super::*;
 
-use std::sync::mpsc;
 use std::time::Duration;
 
 #[test]
 fn sec_targets_inside_a_long_run_of_page_breaks_share_one_place_in_time() {
-    const BREAKS: usize = 100_000;
+    const BREAKS: usize = 20_000;
     const BREAK: &[u8] = b"<mbp:pagebreak/>";
     let text = BREAK.repeat(BREAKS);
     let targets: BTreeSet<usize> = (12..12 + BREAKS).collect();
-    let (tx, rx) = mpsc::channel();
-    std::thread::Builder::new()
-        .name("sec_page_break_run".into())
-        .spawn(move || {
-            let _ = tx.send(insert_anchors(&text, &targets));
-        })
-        .expect("a worker thread");
-    let out = rx
-        .recv_timeout(Duration::from_secs(10))
-        .expect("insert_anchors in a run of 100,000 page breaks did not end in 10 s");
+    let out = ryn_test_rules::cpu::within(
+        Duration::from_secs(1),
+        "the anchors in a run of 20,000 page breaks",
+        move || insert_anchors(&text, &targets),
+    );
     let run = BREAKS * BREAK.len();
     assert!(
         out.get(..run) == Some(&BREAK.repeat(BREAKS)[..]),

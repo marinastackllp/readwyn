@@ -29,7 +29,6 @@ ryn-host = { workspace = true, features = ["test-support"] }
 ryn-fixtures.workspace = true
 image = { workspace = true, features = ["gif", "png"] }
 zip.workspace = true
-ryn-test-rules.workspace = true
 tempfile.workspace = true
 
 [lints]

@@ -91,10 +91,19 @@ pub fn switch(t: &Theme, id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
 /// The opacity of GPUI fades each layer, and the track would show through the knob: the knob takes
 /// its faded colour over `win`, the ground of these switches.
 pub fn switch_inactive(t: &Theme, id: impl Into<ElementId>) -> Stateful<Div> {
-    let knob = over(faded(SWITCH_KNOB), t.colors.win);
     let shadow = faded(SWITCH_SHADOW);
-    switch_drawn(id, false, faded(t.colors.ctrl_line), knob, shadow)
-        .a11y(A11y::new(Role::Switch).toggled(false).disabled(true))
+    switch_drawn(
+        id,
+        false,
+        faded(t.colors.ctrl_line),
+        inactive_knob(t),
+        shadow,
+    )
+    .a11y(A11y::new(Role::Switch).toggled(false).disabled(true))
+}
+
+fn inactive_knob(t: &Theme) -> Rgba {
+    over(faded(SWITCH_KNOB), t.colors.win)
 }
 
 fn switch_track(t: &Theme, id: impl Into<ElementId>, on: bool) -> Stateful<Div> {

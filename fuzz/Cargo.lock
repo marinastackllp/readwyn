@@ -3632,6 +3632,7 @@ name = "ryn-kindle-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
+ "ryn-device",
  "ryn-formats",
  "ryn-kindle",
  "ryn-test-rules",

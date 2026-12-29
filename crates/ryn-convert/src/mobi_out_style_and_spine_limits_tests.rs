@@ -172,11 +172,38 @@ fn book(sheets: &[(&str, &str)], heads: &[String]) -> Vec<u8> {
     epub(&files, &manifest, &spine)
 }
 
+const LIMIT: usize = 10;
+
 fn style_rules(epub: &[u8]) -> Result<usize, ConvertError> {
     let package = Package::read(epub).unwrap();
     let mut writer = Writer::new(&package);
+    writer.max_style_rules = LIMIT;
     writer.write_text()?;
     Ok(writer.style_rules)
+}
+
+#[test]
+fn a_document_over_the_limit_of_open_elements_refuses_the_book() {
+    let result = |before: &str, open: usize| {
+        let document = format!("{before}{}", "<b>".repeat(open));
+        let epub = epub(
+            &[("d.xhtml", document.as_str())],
+            r#"<item id="d" href="d.xhtml" media-type="application/xhtml+xml"/>"#,
+            r#"<itemref idref="d"/>"#,
+        );
+        let package = Package::read(&epub).unwrap();
+        let mut writer = Writer::new(&package);
+        writer.max_open_elements = LIMIT;
+        writer.write_text()
+    };
+    for before in ["<html><body>", "<html><head>"] {
+        assert!(result(before, LIMIT - 2).is_ok(), "{before}");
+        let over = result(before, LIMIT - 1);
+        assert!(
+            matches!(over, Err(ConvertError::Unsupported(_))),
+            "{before}: {over:?}"
+        );
+    }
 }
 
 fn selectors(count: usize) -> String {
@@ -188,14 +215,9 @@ fn selectors(count: usize) -> String {
 
 #[test]
 fn documents_with_the_same_sheets_count_their_rules_once() {
-    let mut css = String::new();
-    for i in 0..1_001 {
-        css.push_str(&format!(".c{i}{{font-weight:bold}}"));
-    }
-    let heads = vec![link("s.css"); MAX_STYLE_RULES / 1_000];
-    let epub = book(&[("s.css", css.as_str())], &heads);
-    assert_eq!(style_rules(&epub).unwrap(), 1_001);
-    assert!(epub_bytes_to_mobi6(&epub, &MobiMeta::default()).is_ok());
+    let css = selectors(6);
+    let epub = book(&[("s.css", css.as_str())], &vec![link("s.css"); 4]);
+    assert_eq!(style_rules(&epub).unwrap(), 6);
 }
 
 #[test]
@@ -207,7 +229,7 @@ fn documents_with_the_same_style_element_count_its_rules_once() {
 
 #[test]
 fn each_distinct_list_of_sources_counts() {
-    let s = selectors(MAX_STYLE_RULES / 2);
+    let s = selectors(LIMIT / 2);
     let t = "p{font-style:italic}";
     let sheets = [("s.css", s.as_str()), ("t.css", t)];
     let heads = vec![link("s.css"), format!("{}{}", link("s.css"), link("t.css"))];
@@ -216,30 +238,21 @@ fn each_distinct_list_of_sources_counts() {
         Err(ConvertError::Unsupported(_))
     ));
     let heads = vec![link("s.css"), link("s.css")];
-    assert_eq!(
-        style_rules(&book(&sheets, &heads)).unwrap(),
-        MAX_STYLE_RULES / 2
-    );
+    assert_eq!(style_rules(&book(&sheets, &heads)).unwrap(), LIMIT / 2);
 }
 
 #[test]
-fn too_many_style_rules_in_one_sheet_refuse_the_book() {
-    let css = selectors(MAX_STYLE_RULES + 1);
-    let epub = book(&[("s.css", css.as_str())], &[link("s.css")]);
-    assert!(matches!(
-        epub_bytes_to_mobi6(&epub, &MobiMeta::default()),
-        Err(ConvertError::Unsupported(_))
-    ));
-}
-
-#[test]
-fn too_many_style_rules_in_one_style_element_refuse_the_book() {
-    let head = format!("<style>{}</style>", selectors(MAX_STYLE_RULES + 1));
-    let epub = book(&[], &[head]);
-    assert!(matches!(
-        epub_bytes_to_mobi6(&epub, &MobiMeta::default()),
-        Err(ConvertError::Unsupported(_))
-    ));
+fn too_many_style_rules_in_one_sheet_or_style_element_refuse_the_book() {
+    let css = selectors(LIMIT + 1);
+    let of_a_sheet = book(&[("s.css", css.as_str())], &[link("s.css")]);
+    let of_an_element = book(&[], &[format!("<style>{css}</style>")]);
+    for (from, epub) in [("sheet", of_a_sheet), ("element", of_an_element)] {
+        let rules = style_rules(&epub);
+        assert!(
+            matches!(rules, Err(ConvertError::Unsupported(_))),
+            "{from}: {rules:?}"
+        );
+    }
 }
 
 #[test]
