@@ -65,18 +65,6 @@ fn with_pointer(mut image: RgbImage, pixels: u32) -> RgbImage {
 }
 
 #[test]
-fn two_shots_differ_in_the_pixels_that_differ() {
-    let desktop = screen([90, 30, 60]);
-    assert_eq!(differing_pixels(&desktop, &desktop), 0);
-    assert_eq!(
-        differing_pixels(&desktop, &with_pointer(desktop.clone(), 58)),
-        58
-    );
-    let other_size = RgbImage::new(10, 10);
-    assert_eq!(differing_pixels(&desktop, &other_size), usize::MAX);
-}
-
-#[test]
 fn a_shot_that_still_shows_the_frame_before_the_start_is_stale() {
     let before = screen([90, 30, 60]);
     assert_eq!(judge(&before, None, &before), Shot::Stale);
@@ -93,6 +81,8 @@ fn the_new_window_is_ready_when_the_next_shot_shows_the_same() {
     assert_eq!(judge(&before, Some(&window), &window), Shot::Ready);
     let caret = with_pointer(window.clone(), 18);
     assert_eq!(judge(&before, Some(&window), &caret), Shot::Ready);
+    let other_size = RgbImage::from_pixel(10, 10, image::Rgb([250, 250, 250]));
+    assert_eq!(judge(&before, Some(&other_size), &window), Shot::Moving);
 }
 
 #[test]
@@ -114,35 +104,65 @@ fn the_serving_binary_starts_once_with_the_control_file() {
 }
 
 #[test]
-fn a_request_replaces_the_control_file_whole() {
+fn the_requests_are_those_of_the_serving_binary() {
     assert_eq!(
         show_request(3, "dark", "library-larger"),
         "show 3 dark library-larger"
     );
     assert_eq!(clear_request(4), "clear 4");
-    let write = write_control("show 3 dark library-larger");
-    assert!(
-        write.starts_with("printf '%s\\n' 'show 3 dark library-larger' >/tmp/capture.next.new"),
-        "{write}"
-    );
-    assert!(
-        write.contains("mv -f /tmp/capture.next.new /tmp/capture.next"),
-        "{write}"
+}
+
+#[cfg(unix)]
+#[test]
+fn a_request_replaces_the_control_file_whole() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().unwrap();
+    let control = dir.path().join("capture.next");
+    std::fs::write(&control, "show 2 light reader\n").unwrap();
+    let mut reader = std::fs::File::open(&control).unwrap();
+    in_the_guest(dir.path(), "", &write_control("show 3 dark library-larger"));
+    let mut read = String::new();
+    reader.read_to_string(&mut read).unwrap();
+    assert_eq!(read, "show 2 light reader\n", "written over a reader");
+    assert_eq!(
+        std::fs::read_to_string(&control).unwrap(),
+        "show 3 dark library-larger\n"
     );
 }
 
+/// Runs a command of the guest with `dir` in place of its `/tmp`.
+#[cfg(unix)]
+fn in_the_guest(dir: &Path, stubs: &str, command: &str) -> String {
+    let tmp = format!("{}/", dir.display());
+    let output = std::process::Command::new("sh")
+        .args(["-c", &format!("{stubs}\n{command}").replace("/tmp/", &tmp)])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[cfg(unix)]
 #[test]
 fn the_wait_ends_at_a_marker_or_when_the_binary_is_gone() {
     let wait = wait_for_markers(&["READY 3".into(), "RESTART 3".into()]);
-    assert!(
-        wait.contains("grep -qxF -e 'READY 3' -e 'RESTART 3' /tmp/capture.log"),
-        "{wait}"
-    );
-    assert!(wait.contains("pgrep -x ryn-capture"), "{wait}");
-    assert!(
-        wait.ends_with("cat /tmp/capture.log 2>/dev/null; true"),
-        "{wait}"
-    );
+    let wait_with = |log: &str, runs: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("capture.log"), log).unwrap();
+        let stubs = format!(
+            "pgrep() {{ {runs}; }}\n\
+             sleep() {{ echo pause; pauses=$((pauses + 1)); \
+             [ $pauses -ne 30 ] || echo 'READY 3' >>/tmp/capture.log; }}"
+        );
+        let shown = in_the_guest(dir.path(), &stubs, &wait);
+        let pauses = shown.lines().filter(|line| *line == "pause").count();
+        (pauses, shown.replace("pause\n", ""))
+    };
+    let log = "SHOW 3 dark reader\nRESTART 3\n";
+    assert_eq!(wait_with(log, true), (0, log.to_owned()));
+    let log = "SHOW 3 dark reader\nREADY 33\n";
+    assert_eq!(wait_with(log, true), (30, format!("{log}READY 3\n")));
+    assert_eq!(wait_with(log, false), (20, log.to_owned()));
 }
 
 const TWO_SCREENS: &str = "SHOW 1 light library\n\

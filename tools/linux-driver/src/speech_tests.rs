@@ -150,26 +150,48 @@ fn the_serial_of_the_usb_disk_of_each_seat_fits_qemu() {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_build_of_the_checks_comes_whole_into_the_vm() {
-    let files = build_files();
-    assert_eq!(files.from, "/tmp/speech-share");
-    assert_eq!(files.entries, ["bin", "data"]);
-    assert_eq!(files.into, "/opt/robots");
-    let run = crate::CopyRun::new(4242, 1_700_000_000, 1, files);
-    let pack = run.pack_script();
-    assert!(
-        pack.contains("cd /tmp/speech-share\n") && pack.contains(".tar.zst bin data\n"),
-        "{pack}"
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let path = |name: &str| root.path().join(name);
+    let bash = |stubs: &str, script: &str| {
+        let script = format!("{stubs}\n{script}")
+            .replace("/tmp/", &format!("{}/tmp/", root.path().display()))
+            .replace("/opt/robots", &path("opt").display().to_string());
+        let output = std::process::Command::new("bash")
+            .args(["-c", &script])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    for (folder, file) in [("bin", "checks"), ("data", "book"), ("not-sent", "log")] {
+        let folder = path("tmp/speech-share").join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(file), file).unwrap();
+        let private = std::fs::Permissions::from_mode(0o700);
+        std::fs::set_permissions(folder.join(file), private).unwrap();
+    }
+    let run = crate::CopyRun::new(4242, 1_700_000_000, 1, build_files());
+    let sum = crate::stream_sum(&bash("", &run.pack_script())).unwrap();
+    let packed = path("tmp").join(format!("{}.tar.zst", run.tag));
+    std::fs::rename(packed, path("stream")).unwrap();
+    let stubs = format!(
+        "nc() {{ if [ -e {ended} ]; then cat {stream}; else touch {ended}; head -c 99 {stream}; fi; }}\n\
+         sleep() {{ [ ! -e /opt/robots ] || echo unpacked >{early}; }}",
+        ended = path("ended").display(),
+        stream = path("stream").display(),
+        early = path("early").display(),
     );
-    let receive = run.receive_script("10.0.0.5", &"ab".repeat(32));
-    let check = receive.find(&format!("{}  ", "ab".repeat(32))).unwrap();
-    let unpack = receive.find("tar -C /opt/robots --zstd -xf").unwrap();
-    let open = receive
-        .find("chmod -R a+rX /opt/robots/bin /opt/robots/data")
-        .unwrap();
-    assert!(check < unpack && unpack < open, "{receive}");
-    assert!(!receive.contains("[[ -s"), "{receive}");
+    bash(&stubs, &run.receive_script("10.0.0.5", &sum));
+    assert!(path("ended").exists() && !path("early").exists());
+    for file in ["bin/checks", "data/book"] {
+        let mode = path("opt").join(file).metadata().unwrap().permissions();
+        assert_eq!(mode.mode() & 0o777, 0o755, "{file}");
+    }
+    assert!(!path("opt/not-sent").exists());
 }
 
 fn check(id: &str, says: &[&str]) -> checks::Check {

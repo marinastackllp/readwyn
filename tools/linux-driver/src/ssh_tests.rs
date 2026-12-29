@@ -5,15 +5,18 @@ fn names(list: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn the_socket_of_the_remote_is_the_one_that_starts_with_its_name() {
-    let list = names(&["github.com-22-git", "box-cbbe15d5", "boxer-1"]);
-    assert_eq!(pick_socket(&list, "box").as_deref(), Some("box-cbbe15d5"));
-}
-
-#[test]
-fn no_socket_or_two_sockets_give_none() {
-    assert_eq!(pick_socket(&names(&["github.com-22-git"]), "box"), None);
-    assert_eq!(pick_socket(&names(&["box-1", "box-2"]), "box"), None);
+fn the_socket_of_the_remote_is_the_only_one_that_starts_with_its_name() {
+    for (list, expected) in [
+        (
+            &["github.com-22-git", "box-cbbe15d5", "boxer-1"][..],
+            Some("box-cbbe15d5"),
+        ),
+        (&["github.com-22-git"], None),
+        (&["box-1", "box-2"], None),
+    ] {
+        let found = pick_socket(&names(list), "box");
+        assert_eq!(found.as_deref(), expected, "{list:?}");
+    }
 }
 
 #[test]

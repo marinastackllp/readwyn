@@ -316,47 +316,57 @@ fn without_the_lease_tool_a_holder_uses_the_slot_of_its_number() {
     assert_eq!(unleased_slot("other"), None);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_seat_runs_under_the_lease_of_its_holder_and_a_free_ends_it() {
-    let dir = Path::new("/c/.strangers/holders/seat-2");
-    let me = Path::new("/c/target/release/ryn-linux-box");
-    let args: Vec<String> = ["seat", "r2-a", "/c/.strangers/rounds/r2/a"]
-        .map(String::from)
-        .to_vec();
+    let dir = closed_dir("words");
+    let program = dir.join("dc-lease");
+    let calls = dir.join("calls");
+    ryn_test_rules::script::write(
+        &program,
+        &format!("#!/bin/sh\necho \"$@\" >> '{}'\n", calls.display()),
+    );
+    let leases = Leases::of(Some(program.display().to_string()));
+    let args = strings(&["seat", "r2-a", "/r2/a"]);
+    let mut seat = lease_command(&leases, &dir, "seat-2", None, &args).unwrap();
+    assert!(seat.status().unwrap().success());
+    let holder = holder_repo(&dir, "seat-2").unwrap();
+    assert!(holder.ends_with("holders/seat-2"), "{holder:?}");
+    assert_eq!(claim_now(&leases, &holder), Ok(true));
+    release(&leases, &holder);
+    let (holder, me) = (holder.display(), std::env::current_exe().unwrap());
     assert_eq!(
-        lease_run_words(dir, me, &args),
+        calls_in(&dir),
         [
-            "run",
-            "readwyn-strangers",
-            "--repo",
-            "/c/.strangers/holders/seat-2",
-            "--",
-            "/c/target/release/ryn-linux-box",
-            "strangers",
-            "seat",
-            "r2-a",
-            "/c/.strangers/rounds/r2/a"
+            format!(
+                "run readwyn-strangers --repo {holder} -- {} strangers seat r2-a /r2/a",
+                me.display()
+            ),
+            format!("claim readwyn-strangers --no-wait --repo {holder}"),
+            format!("release readwyn-strangers --repo {holder}"),
         ]
     );
-    assert_eq!(
-        claim_words(dir),
-        [
-            "claim",
-            "readwyn-strangers",
-            "--no-wait",
-            "--repo",
-            "/c/.strangers/holders/seat-2"
-        ]
-    );
-    assert_eq!(
-        release_words(dir),
-        [
-            "release",
-            "readwyn-strangers",
-            "--repo",
-            "/c/.strangers/holders/seat-2"
-        ]
-    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_variable_of_the_caller_does_not_choose_the_vm_of_a_seat() {
+    let dir = tempfile::tempdir().unwrap();
+    let leases = Leases::of(Some("dc-lease".to_owned()));
+    for prefer in [None, Some("readwyn-stranger-2")] {
+        let command = lease_command(&leases, dir.path(), "seat-1", prefer, &[]).unwrap();
+        let variables: Vec<_> = command
+            .get_envs()
+            .map(|(name, value)| (name.to_str().unwrap(), value.and_then(|v| v.to_str())))
+            .collect();
+        assert_eq!(
+            variables,
+            [
+                ("DC_LEASE_READWYN_STRANGERS", None),
+                ("READWYN_STRANGER_SEAT", prefer),
+            ]
+        );
+    }
 }
 
 #[test]

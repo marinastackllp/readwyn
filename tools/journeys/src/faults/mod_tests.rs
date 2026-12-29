@@ -73,11 +73,28 @@ fn the_message_of_a_fault_is_found_in_a_longer_text_of_each_language() {
 
 #[test]
 fn the_sentry_waits_for_the_guest_then_tears_down() {
-    let script = sentry_script(4242, "umount -l /x");
-    assert_eq!(
-        script,
-        "while kill -0 4242 2>/dev/null; do sleep 0.2; done\numount -l /x\n"
-    );
+    use std::io::{BufRead, BufReader};
+    let mut guest = Command::new("sleep").arg("60").spawn().unwrap();
+    let script = sentry_script(guest.id(), "echo teardown");
+    let mut sentry = Command::new("/bin/sh")
+        .args([
+            "-c",
+            &format!("sleep() {{ echo wait; command sleep 0.01; }}\n{script}"),
+        ])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(sentry.stdout.take().unwrap()).lines();
+    let first = lines.next().unwrap().unwrap();
+    guest.kill().unwrap();
+    guest.wait().unwrap();
+    assert_eq!(first, "wait", "a teardown while the guest runs");
+    let after: Vec<String> = lines
+        .map(|line| line.unwrap())
+        .filter(|line| line != "wait")
+        .collect();
+    assert_eq!(after, ["teardown"]);
+    assert!(sentry.wait().unwrap().success());
 }
 
 #[test]

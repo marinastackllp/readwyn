@@ -818,3 +818,29 @@ fn a_key_that_is_twice_in_one_object_is_an_error() {
         assert!(error.contains(&format!("{key:?}")), "{key}: {error}");
     }
 }
+
+#[test]
+fn a_step_on_a_control_that_leaves_is_found() {
+    let press = |id: &str| {
+        format!(r#"{{"name": "{id}", "press": {{"role": "button", "name": {{"id": "{id}"}}}}}}"#)
+    };
+    let steps = |list: &[String]| journey(&list.join(", "), "").unwrap();
+    let (row, stay) = (press("reader-contents-row-page"), press("reader-stay-here"));
+    let page = press("reader-page-line");
+    let early = steps(&[OPEN.into(), row.clone(), page.clone()]);
+    assert!(page_button_during_the_way_back(&early.steps).is_some());
+    let late = steps(&[OPEN.into(), row, stay, page]);
+    assert_eq!(page_button_during_the_way_back(&late.steps), None);
+
+    let add = press("library-add-books");
+    let welcome = r#"{"name": "welcome", "see": {"role": "button", "name": {"id": "library-welcome-import"}}}"#;
+    let book = r#"{"name": "book", "cli": {"args": ["book", "add", "x"], "expect": [{"pointer": "/added/0", "equals": 1}]}}"#;
+    let early = steps(&[OPEN.into(), add.clone()]);
+    assert!(add_books_while_the_library_loads(&early).is_some());
+    for ready in [
+        [OPEN.into(), welcome.into(), add.clone()],
+        [book.into(), OPEN.into(), add.clone()],
+    ] {
+        assert_eq!(add_books_while_the_library_loads(&steps(&ready)), None);
+    }
+}

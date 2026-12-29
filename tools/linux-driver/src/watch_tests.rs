@@ -4,15 +4,6 @@ const RED: &str = "\u{1b}[1m\u{1b}[38;5;255m\u{1b}[48;5;240m readwyn \u{1b}[0m\u
 const GREEN: &str = "\u{1b}[1m\u{1b}[38;5;255m\u{1b}[48;5;240m readwyn \u{1b}[0m\u{1b}[1m\u{1b}[38;5;235m\u{1b}[48;5;204m check \u{1b}[0m";
 
 #[test]
-fn the_colors_of_the_terminal_go() {
-    assert_eq!(plain(GREEN), " readwyn  check ");
-    assert_eq!(
-        plain("\u{1b}[1m\u{1b}[92m    Checking\u{1b}[0m x"),
-        "    Checking x"
-    );
-}
-
-#[test]
 fn the_status_line_of_bacon_ends_a_run() {
     assert_eq!(run_end(&plain(GREEN)), Some(RunEnd { failed: false }));
     assert_eq!(run_end(&plain(RED)), Some(RunEnd { failed: true }));
@@ -32,7 +23,7 @@ fn the_status_line_of_bacon_ends_a_run() {
 #[test]
 fn the_last_whole_run_is_the_result() {
     let log = format!(
-        "    Checking a\n{GREEN}\n    Checking a\nerror[E0308]: mismatched types\n{RED}\n    Checking a\n"
+        "    Checking a\n{GREEN}\n\u{1b}[1m\u{1b}[92m    Checking\u{1b}[0m a\nerror[E0308]: mismatched types\n{RED}\n    Checking a\n"
     );
     let (text, end) = last_run(&log).unwrap();
     assert!(end.failed);
@@ -53,15 +44,6 @@ fn the_watcher_runs_bacon_headless_in_the_tree_with_the_arguments_of_check() {
     );
     assert!(script.contains(LOG) && script.contains(PID), "{script}");
     assert!(script.find(&stop_script()).is_some(), "{script}");
-}
-
-#[test]
-fn watch_and_check_take_a_work_container() {
-    use crate::{WORK_POOL, pools};
-    let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    assert_eq!(pools(&args(&["watch", "-p", "ryn-core"])), [WORK_POOL]);
-    assert_eq!(pools(&args(&["watch", "stop"])), [WORK_POOL]);
-    assert_eq!(pools(&args(&["check"])), [WORK_POOL]);
 }
 
 fn result_of(looks: &[(bool, &str)]) -> (String, RunEnd) {

@@ -136,6 +136,9 @@ fn each_command_takes_the_lease_of_the_pools_that_it_uses() {
         &["cargo", "test"],
         &["build", "--release"],
         &["setup", "build"],
+        &["watch", "-p", "ryn-core"],
+        &["watch", "stop"],
+        &["check"],
     ] {
         assert_eq!(pools(&args(words)), [WORK_POOL], "{words:?}");
     }
