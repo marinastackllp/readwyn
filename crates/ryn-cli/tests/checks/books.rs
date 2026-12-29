@@ -297,27 +297,13 @@ fn the_library_option_chooses_the_library_by_name_or_id() {
         ..ryn_cli::Env::default()
     };
     assert_eq!(home.run_with(&env, &["books"]).json()["total"], 1);
+    home.run(&["library", "rename", "Work", "B\u{fc}cher"])
+        .json();
+    let decomposed = home.run(&["books", "--library", "Bu\u{308}cher"]);
+    assert_eq!(decomposed.json()["total"], 1);
     let missing = home.run(&["books", "--library", "Nope"]);
     assert_eq!(missing.code, 3);
     assert_eq!(missing.error()["error"]["kind"], "not-found");
-}
-
-#[test]
-fn the_library_option_finds_a_name_in_the_other_form_of_an_accented_letter() {
-    let home = Home::new();
-    home.run(&["library", "create", "B\u{fc}cher"]).json();
-    let books = home.run(&["books", "--library", "Bu\u{308}cher"]);
-    assert_eq!(books.code, 0, "{}", books.error());
-}
-
-#[test]
-fn the_progress_of_a_book_is_recorded() {
-    let home = Home::new();
-    let id = home.add(&moby()).to_string();
-    home.run(&["book", "progress", &id, "42"]).json();
-    let detail = home.run(&["book", "show", &id]).json();
-    assert_eq!(detail["progress"], 42.0);
-    assert_eq!(home.run(&["book", "progress", &id, "142"]).code, 2);
 }
 
 #[test]
@@ -326,7 +312,8 @@ fn the_file_of_a_book_is_its_path() {
     let id = home.add(&moby()).to_string();
     let file = home.run(&["book", "file", &id]).json();
     let path = std::path::PathBuf::from(file["path"].as_str().unwrap());
-    assert!(path.exists(), "{}", path.display());
+    let added = ryn_fixtures::books::epub(&moby());
+    assert!(std::fs::read(&path).unwrap() == added, "{}", path.display());
 }
 
 #[test]
@@ -447,7 +434,10 @@ fn many_books_are_rated_and_their_progress_recorded() {
     assert_eq!(rated[1]["stars"], 4.5);
     let progress = home.run(&["book", "progress", &a, &b, "40"]).json();
     assert_eq!(progress[0]["progress"], 40.0);
-    assert_eq!(home.run(&["book", "show", &b]).json()["progress"], 40.0);
+    assert_eq!(home.run(&["book", "progress", &a, "142"]).code, 2);
+    for id in [&a, &b] {
+        assert_eq!(home.run(&["book", "show", id]).json()["progress"], 40.0);
+    }
 }
 
 #[test]

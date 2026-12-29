@@ -61,27 +61,130 @@ fn the_light_of_a_book_mixes_with_its_neighbours_on_the_shelf() {
     assert_eq!(at(3), 0.0);
 }
 
-#[test]
-fn the_hash_follows_the_scene() {
+fn bake_of_every_input() -> BakeInput {
+    let lamp = |kind| Lamp {
+        position: [0.0, 2.0, 0.0],
+        color: [1.0; 3],
+        intensity: 2.0,
+        range: 4.0,
+        kind,
+    };
     let scene = Scene {
         meshes: vec![Mesh::cuboid([0.0; 3], [1.0; 3], 0)],
         materials: vec![crate::Material::default()],
+        books: vec![BookInstance::default()],
+        sun: Some(Sun {
+            direction: [0.0, 1.0, 0.0],
+            color: [1.0; 3],
+            intensity: 3.0,
+            shadow: None,
+        }),
+        lamps: vec![
+            lamp(crate::LampKind::Point),
+            lamp(crate::LampKind::Spot {
+                direction: [0.0, -1.0, 0.0],
+                inner_angle: 0.3,
+                outer_angle: 0.4,
+            }),
+        ],
+        sky: Some(crate::Sky {
+            zenith: [0.1; 3],
+            horizon: [0.2; 3],
+            ground: [0.3; 3],
+        }),
+        interior: vec![([0.0; 3], [1.0; 3])],
+        level_materials: vec![0],
         ..Scene::default()
     };
-    let a = BakeInput::from_scene(&scene, LightBake::default()).hash();
-    assert_eq!(
-        a,
-        BakeInput::from_scene(&scene, LightBake::default()).hash()
-    );
-    let mut moved = scene.clone();
-    moved.meshes[0].positions[0][0] += 0.01;
-    assert_ne!(
-        a,
-        BakeInput::from_scene(&moved, LightBake::default()).hash()
-    );
-    let mut lit = scene.clone();
-    lit.background = [1.0, 0.0, 0.0];
-    assert_ne!(a, BakeInput::from_scene(&lit, LightBake::default()).hash());
+    BakeInput::from_scene(&scene, LightBake::default())
+}
+
+fn spot(input: &mut BakeInput) -> (&mut [f32; 3], &mut f32, &mut f32) {
+    match &mut input.lamps[1].kind {
+        crate::LampKind::Spot {
+            direction,
+            inner_angle,
+            outer_angle,
+        } => (direction, inner_angle, outer_angle),
+        crate::LampKind::Point => unreachable!("the second lamp is a spot"),
+    }
+}
+
+#[test]
+fn the_light_of_another_scene_does_not_come_from_the_cache() {
+    type Change = (&'static str, fn(&mut BakeInput));
+    let changes: [Change; 45] = [
+        ("texels_per_metre", |i| i.config.texels_per_metre += 1.0),
+        ("sun_radius", |i| i.config.sun_radius += 0.01),
+        ("lamp_radius", |i| i.config.lamp_radius += 0.01),
+        ("probe_spacing", |i| i.config.probe_spacing += 0.1),
+        ("indirect", |i| i.config.indirect += 0.1),
+        ("max_texels", |i| i.config.max_texels += 1),
+        ("samples", |i| i.config.samples += 1),
+        ("bounces", |i| i.config.bounces += 1),
+        ("shadow_samples", |i| i.config.shadow_samples += 1),
+        ("denoise_steps", |i| i.config.denoise_steps += 1),
+        ("a vertex", |i| i.meshes[0].positions[0][0] += 0.01),
+        ("an index", |i| i.meshes[0].indices.swap(0, 1)),
+        ("the material of a mesh", |i| i.meshes[0].material = 1),
+        ("the lighting of a mesh", |i| {
+            i.meshes[0].lighting = MeshLighting::Probes;
+        }),
+        ("a hidden mesh", |i| i.meshes[0].bake_hidden = true),
+        ("the density of a mesh", |i| {
+            i.meshes[0].light_map_density += 1.0;
+        }),
+        ("one more mesh", |i| i.meshes.push(Mesh::default())),
+        ("the albedo", |i| i.materials[0].albedo[1] += 0.1),
+        ("the glow", |i| i.materials[0].emissive[2] += 0.1),
+        ("double_sided", |i| i.materials[0].double_sided ^= true),
+        ("own_light_map", |i| i.materials[0].own_light_map ^= true),
+        ("a decal", |i| i.materials[0].decal ^= true),
+        ("the place of a book", |i| i.books[0].position[0] += 0.01),
+        ("the turn of a book", |i| i.books[0].rotation[1] += 0.01),
+        ("the size of a book", |i| i.books[0].size[2] += 0.01),
+        ("the colour of a book", |i| i.books[0].color[0] += 0.1),
+        ("no book", |i| i.books.clear()),
+        ("the direction of the sun", |i| {
+            i.sun.as_mut().unwrap().direction[0] += 0.1;
+        }),
+        ("the colour of the sun", |i| {
+            i.sun.as_mut().unwrap().color[0] -= 0.1;
+        }),
+        ("the intensity of the sun", |i| {
+            i.sun.as_mut().unwrap().intensity += 0.1;
+        }),
+        ("no sun", |i| i.sun = None),
+        ("the place of a lamp", |i| i.lamps[0].position[1] += 0.1),
+        ("the colour of a lamp", |i| i.lamps[0].color[2] -= 0.1),
+        ("the intensity of a lamp", |i| i.lamps[0].intensity += 0.1),
+        ("the range of a lamp", |i| i.lamps[0].range += 0.1),
+        ("the direction of a spot", |i| spot(i).0[0] += 0.1),
+        ("the inner angle of a spot", |i| *spot(i).1 += 0.01),
+        ("the outer angle of a spot", |i| *spot(i).2 += 0.01),
+        ("the background", |i| i.sky[0] += 0.1),
+        ("the zenith", |i| {
+            i.sky_gradient.as_mut().unwrap().zenith[0] += 0.1;
+        }),
+        ("the horizon", |i| {
+            i.sky_gradient.as_mut().unwrap().horizon[0] += 0.1;
+        }),
+        ("the ground", |i| {
+            i.sky_gradient.as_mut().unwrap().ground[0] += 0.1;
+        }),
+        ("the materials of the level", |i| i.level_materials[0] = 1),
+        ("the start of a room", |i| i.interior[0].0[0] -= 0.1),
+        ("the end of a room", |i| i.interior[0].1[0] += 0.1),
+    ];
+    let key = bake_of_every_input().hash();
+    assert_eq!(key, bake_of_every_input().hash(), "the same scene");
+    let mut keys = std::collections::HashMap::from([(key, "the scene")]);
+    for (name, change) in changes {
+        let mut input = bake_of_every_input();
+        change(&mut input);
+        let same = keys.insert(input.hash(), name);
+        assert_eq!(same, None, "the key does not follow {name}");
+    }
 }
 
 #[test]

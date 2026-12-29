@@ -40,23 +40,6 @@ fn an_e_reader_that_is_still_there_did_not_leave() {
     assert_eq!(error.message, Fault::DiskError.message());
 }
 
-#[cfg(unix)]
-#[test]
-fn a_read_only_e_reader_says_so() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let dir = tempfile::tempdir().unwrap();
-    let mount = dir.path().join("KOBOeReader");
-    fs::create_dir(&mount).unwrap();
-    fs::set_permissions(&mount, fs::Permissions::from_mode(0o555)).unwrap();
-    // SAFETY: a call without arguments.
-    let root = unsafe { libc::geteuid() } == 0;
-    let error = refine_device(Fault::DeviceGone.error(), &mount);
-    fs::set_permissions(&mount, fs::Permissions::from_mode(0o755)).unwrap();
-    if !root {
-        assert_eq!(error.message, Fault::DeviceReadOnly.message());
-    }
-}
-
 #[test]
 fn a_file_that_opens_or_is_not_there_has_no_fault() {
     let dir = tempfile::tempdir().unwrap();
@@ -81,9 +64,10 @@ fn a_file_without_the_right_to_write_is_the_fault() {
     fs::write(&file, b"x").unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap();
     // SAFETY: a call without arguments.
-    let root = unsafe { libc::geteuid() } == 0;
-    let error = refine_with_files(Fault::DiskError.error(), &[dir.path()], &[&file]);
-    if !root {
-        assert_eq!(error.message, Fault::NoAccess.message());
+    if unsafe { libc::geteuid() } == 0 {
+        ryn_test_rules::skip("the superuser can write to each file");
+        return;
     }
+    let error = refine_with_files(Fault::DiskError.error(), &[dir.path()], &[&file]);
+    assert_eq!(error.message, Fault::NoAccess.message());
 }

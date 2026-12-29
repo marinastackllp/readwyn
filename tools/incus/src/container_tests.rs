@@ -120,6 +120,7 @@ fn a_command_that_runs_no_tests_does_not_require_every_test() {
     for words in [
         &["build", "--profile", "test"][..],
         &["clippy", "-p", "ryn-core", "--test", "corpus"],
+        &["clippy", "-p", "ryn-view", "--all-targets"],
         &["--color", "test", "build"],
         &["nextest", "list"],
         &["r", "-p", "ryn-app"],
@@ -157,18 +158,6 @@ fn the_words_of_another_cargo_run_get_the_same_rule() {
     assert_eq!(
         test_run_words(args(&["cargo", "build"])),
         ["cargo", "build"]
-    );
-}
-
-#[test]
-fn another_cargo_command_keeps_its_words() {
-    assert_eq!(
-        cargo_words(&args(&["clippy", "-p", "ryn-view", "--all-targets"])),
-        ["cargo", "clippy", "-p", "ryn-view", "--all-targets"]
-    );
-    assert_eq!(
-        cargo_words(&args(&["nextest", "list"])),
-        ["cargo", "nextest", "list"]
     );
 }
 

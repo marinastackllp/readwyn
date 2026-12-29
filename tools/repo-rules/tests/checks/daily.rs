@@ -21,6 +21,28 @@ fn each_test_is_in_the_gate_or_in_the_daily_set() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+#[test]
+fn each_crate_of_vendor_with_tests_of_readwyn_is_in_the_gate() {
+    let Some(root) = root() else { return };
+    let land = read(&root, "tools/land-tool/src/land.rs");
+    let mut with_tests: Vec<String> = tracked_files(&root)
+        .iter()
+        .filter(|f| f.starts_with("vendor/") && f.ends_with(".rs"))
+        .filter(|f| read(&root, f).contains("\nmod readwyn_"))
+        .filter_map(|f| f.split('/').nth(1).map(str::to_owned))
+        .collect();
+    with_tests.dedup();
+    assert!(with_tests.contains(&"gpui".to_owned()), "{with_tests:?}");
+    for name in with_tests {
+        assert!(
+            land.contains(&format!("\"--package={name}\"")),
+            "vendor/{name} has a module `readwyn_...` of tests, and `--workspace` leaves it out: name \
+             it in the step `nextest` of GATE (tools/land-tool/src/land.rs) and in DAILY_STEP \
+             (tools/land-tool/src/daily.rs)"
+        );
+    }
+}
+
 fn container_parts(root: &std::path::Path) -> Vec<String> {
     let nextest = toml_of(root, ".config/nextest.toml");
     let filter = nextest
@@ -131,7 +153,7 @@ fn each_ignored_test_names_where_it_runs() {
         .filter(|f| !f.starts_with("tools/repo-rules/"))
     {
         let source = read(&root, f);
-        if !source.contains("ignore") {
+        if !source.contains("#[ignore") && !source.contains("cfg_attr(") {
             continue;
         }
         let (ignored, found) = daily::ignore_faults(f, &source);

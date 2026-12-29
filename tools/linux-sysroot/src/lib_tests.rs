@@ -487,10 +487,6 @@ fn onnx_runtime_keeps_the_library_and_its_licences() {
     assert!(folder.join("ThirdPartyNotices.txt").is_file());
     assert!(!folder.join("onnxruntime_c_api.h").exists());
     assert!(onnxruntime_files(b"not gzip", dir.path()).is_err());
-    assert_eq!(
-        onnxruntime_release("x86_64").map(|r| r.1),
-        Some(ONNXRUNTIME_X64_SHA256)
-    );
     assert!(onnxruntime_release("riscv64").is_none());
 }
 

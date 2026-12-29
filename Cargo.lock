@@ -2345,6 +2345,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "ryn-hash",
+ "ryn-test-rules",
  "tar",
  "tempfile",
  "ureq",
@@ -7164,6 +7165,7 @@ dependencies = [
  "notify-rust",
  "objc",
  "parking_lot",
+ "png 0.18.1",
  "ryn-api",
  "ryn-cli",
  "ryn-client",
@@ -7235,6 +7237,7 @@ dependencies = [
  "ryn-knobs",
  "ryn-parse",
  "ryn-store",
+ "ryn-test-rules",
  "ryn-text",
  "serde",
  "serde_json",
@@ -8060,6 +8063,9 @@ dependencies = [
 [[package]]
 name = "ryn-parse"
 version = "0.1.0"
+dependencies = [
+ "ryn-test-rules",
+]
 
 [[package]]
 name = "ryn-pdf-baseline"
@@ -8326,6 +8332,7 @@ name = "ryn-search"
 version = "0.1.0"
 dependencies = [
  "ryn-parse",
+ "ryn-test-rules",
  "unicode-normalization",
 ]
 

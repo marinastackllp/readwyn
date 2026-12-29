@@ -21,19 +21,11 @@ fn a_file_names_its_folder_and_a_folder_names_itself() {
 }
 
 #[test]
-fn a_relative_file_opens_the_access_of_its_absolute_folder() {
-    let mut opened = PathBuf::new();
-    let _ = text_after("rules.json", |path| opened = path.to_owned());
-    let here = std::env::current_dir().unwrap();
-    assert_eq!(opened, here.join("rules.json"));
-    assert_eq!(folder_of(&opened), here);
-}
-
-#[test]
 fn a_path_with_parent_folders_opens_the_access_of_the_folder_that_holds_the_file() {
     let here = std::env::current_dir().unwrap();
     let name = here.file_name().unwrap().to_str().unwrap();
     for (file, folder) in [
+        ("novel.epub".to_owned(), here.clone()),
         (format!("../{name}/novel.epub"), here.clone()),
         (format!("missing/../../{name}/novel.epub"), here.clone()),
         ("src/../tests/./novel.epub".to_owned(), here.join("tests")),
@@ -41,6 +33,7 @@ fn a_path_with_parent_folders_opens_the_access_of_the_folder_that_holds_the_file
         let mut opened = PathBuf::new();
         let _ = text_after(&file, |path| opened = path.to_owned());
         assert_eq!(opened, folder.join("novel.epub"), "{file}");
+        assert_eq!(folder_of(&opened), folder, "{file}");
     }
 }
 

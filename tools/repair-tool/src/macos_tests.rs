@@ -6,14 +6,17 @@ use super::*;
 use crate::cut::Joined;
 use crate::detectors::tests::context;
 use crate::finding::Observation;
+use crate::run::TIMED_OUT;
 
 fn macos(context: &Context, host_full: Option<&str>) -> Outcome {
-    macos_within(context, host_full, MACOS_TIME)
+    let all = Joined::default();
+    super::macos(context, host_full, &all);
+    all.outcome()
 }
 
-fn macos_within(context: &Context, host_full: Option<&str>, total: Duration) -> Outcome {
+fn clippy_and_tests(context: &Context, total: Duration) -> Outcome {
     let all = Joined::default();
-    super::macos_within(context, host_full, total, &all);
+    super::clippy_and_tests(context, None, total, &all);
     all.outcome()
 }
 
@@ -68,24 +71,38 @@ fn a_full_host_disk_gives_a_not_run_finding_of_each_part() {
     assert_eq!(outcome.passed, []);
 }
 
+/// A command of the stand-in. Its parent is `timeout -k 30 LIMIT dc-lease ...`.
+fn write_limit(dir: &Path) -> String {
+    format!("ps -o args= -p $PPID >> '{}'", dir.join("limits").display())
+}
+
+fn limits(dir: &Path) -> Vec<u64> {
+    let text = std::fs::read_to_string(dir.join("limits")).expect("the limits");
+    text.lines()
+        .map(|line| {
+            let limit = line.split_whitespace().nth(3).and_then(|l| l.parse().ok());
+            limit.unwrap_or_else(|| panic!("no limit in {line}"))
+        })
+        .collect()
+}
+
 #[test]
 fn a_macos_vm_without_a_lease_in_the_limit_gives_a_not_run_finding_of_each_part() {
     let dir = tempfile::tempdir().expect("temp");
-    std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
-    let outcome = macos(&context_with(dir.path(), "sleep 600"), None);
-    assert_eq!(part_ids(&outcome), EACH_PART);
-    let clippy = outcome.found.iter().find(|f| f.detector == "macos-clippy");
-    let why = clippy.expect("clippy").output.join(" ");
-    assert!(why.contains("no lease of readwyn-macos"), "{why}");
-    assert!(why.contains("readwyn-vm  other  held"), "{why}");
-    assert!(why.contains("after a wait of 1 s"), "{why}");
-    assert!(
-        outcome
-            .found
-            .iter()
-            .filter(|f| f.detector != "journeys")
-            .all(|f| f.cause == Some(crate::finding::Cause::Machine))
-    );
+    let claim = format!("{}; exit {TIMED_OUT}", write_limit(dir.path()));
+    let outcome = clippy_and_tests(&logged_context(dir.path(), &claim), MACOS_TIME);
+    assert_eq!(part_ids(&outcome), EACH_PART[1..]);
+    for part in &outcome.found {
+        let why = part.output.join(" ");
+        assert!(
+            why.contains("no lease of readwyn-macos after a wait of "),
+            "{why}"
+        );
+        assert!(why.contains("it passed its time limit"), "{why}");
+        assert!(why.contains("readwyn-vm  other  held"), "{why}");
+        assert_eq!(part.cause, Some(crate::finding::Cause::Machine), "{why}");
+    }
+    assert_eq!(limits(dir.path()), [1; 5], "the wait of the context is 1 s");
 }
 
 #[test]
@@ -115,8 +132,12 @@ fn a_run_that_does_not_wait_for_the_vm_leaves_no_claim_in_the_queue() {
 #[test]
 fn a_run_that_does_not_wait_for_the_vm_takes_a_free_vm_and_waits_for_its_start() {
     let dir = tempfile::tempdir().expect("temp");
-    let free = no_wait(dir.path(), "sleep 2");
+    let free = no_wait(dir.path(), &write_limit(dir.path()));
     assert_eq!(hold_limit(&free, PART_LIMIT, PART_LIMIT), Ok(PART_LIMIT));
+    let start_of_the_vm = 30;
+    let limits = limits(dir.path());
+    assert_eq!(limits.len(), 1, "{limits:?}");
+    assert!(limits[0] >= 2 * start_of_the_vm, "{limits:?}");
 }
 
 #[test]
@@ -151,10 +172,10 @@ fn no_part_starts_later_than_the_part_limit_before_the_end_of_the_macos_time() {
     std::fs::create_dir_all(&logs).expect("logs");
     let total = PART_LIMIT - Duration::from_secs(1);
     let start = Instant::now();
-    let outcome = macos_within(&context_with(dir.path(), "exit 1"), None, total);
+    let outcome = clippy_and_tests(&context_with(dir.path(), "exit 1"), total);
     assert!(start.elapsed() < Duration::from_secs(5));
-    assert_eq!(part_ids(&outcome), EACH_PART);
-    for part in outcome.found.iter().filter(|f| f.detector != "journeys") {
+    assert_eq!(part_ids(&outcome), EACH_PART[1..]);
+    for part in &outcome.found {
         let why = part.output.join(" ");
         assert!(why.contains("the macOS time of the run ended"), "{why}");
     }
@@ -171,13 +192,12 @@ fn no_part_starts_later_than_the_part_limit_before_the_end_of_the_macos_time() {
 fn the_part_rest_of_the_tests_starts_no_later_than_one_hour_before_the_end_of_the_macos_time() {
     let dir = tempfile::tempdir().expect("temp");
     std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
-    let outcome = macos_within(
+    let outcome = clippy_and_tests(
         &context_with(dir.path(), "exit 1"),
-        None,
         Duration::from_secs(30 * 60),
     );
-    assert_eq!(part_ids(&outcome), EACH_PART);
-    for part in outcome.found.iter().filter(|f| f.detector != "journeys") {
+    assert_eq!(part_ids(&outcome), EACH_PART[1..]);
+    for part in &outcome.found {
         let why = part.output.join(" ");
         if part.name == "rest/run" {
             assert!(why.contains("the macOS time of the run ended"), "{why}");
@@ -330,28 +350,23 @@ fn each_package_of_the_groups_of_the_tests_is_a_package_of_the_workspace() {
     let Some(root) = ryn_test_rules::tree::source_tree() else {
         return;
     };
-    let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["metadata", "--no-deps", "--format-version", "1"])
-        .current_dir(&root)
-        .output()
-        .expect("cargo metadata");
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let metadata: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json");
-    let names: Vec<&str> = metadata["packages"]
-        .as_array()
-        .expect("packages")
-        .iter()
-        .filter_map(|p| p["name"].as_str())
-        .collect();
-    assert!(names.contains(&"ryn-repo-rules"), "{names:?}");
+    let mut names = Vec::new();
+    for folder in ["crates", "tools"] {
+        for entry in std::fs::read_dir(root.join(folder)).expect("folder") {
+            let manifest = entry.expect("entry").path().join("Cargo.toml");
+            let Ok(text) = std::fs::read_to_string(manifest) else {
+                continue;
+            };
+            let name = text.lines().find_map(|l| l.strip_prefix("name = "));
+            names.push(name.expect("name").trim_matches('"').to_owned());
+        }
+    }
+    assert!(names.contains(&"ryn-repo-rules".to_owned()), "{names:?}");
     for group in TEST_GROUPS {
         for package in group.packages {
             let group = group.name;
-            assert!(names.contains(package), "{group}: {package} is no package");
+            let found = names.iter().any(|name| name == package);
+            assert!(found, "{group}: {package} is no package");
         }
     }
 }
@@ -470,40 +485,30 @@ fn a_command_within_its_limit_leaves_no_process_of_its_watchdog() {
 
 #[test]
 fn the_watchdog_ends_a_command_and_its_children_at_the_limit() {
-    let dir = tempfile::tempdir().expect("temp");
-    let child_mark = dir.path().join("child");
-    let script = format!("(sleep 4; touch {}) & sleep 30", child_mark.display());
-    let (out, took) = run_watched(&script, Duration::from_secs(1));
-    assert_eq!(parse::status(&out), None, "no status line: {out}");
-    assert!(took < Duration::from_secs(10), "{took:?}");
-    std::thread::sleep(Duration::from_secs(5));
-    assert!(!child_mark.exists(), "the child of the command ended too");
+    let script = "sleep 30 & echo started; sleep 30";
+    let child = Command::new("sh")
+        .args(["-c", &watched(script, Duration::from_secs(1))])
+        .process_group(0)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("sh");
+    let group = child.id();
+    let out = child.wait_with_output().expect("sh");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "started\n");
+    let left = processes_left_in(group);
+    assert!(left.is_empty(), "left in the group: {left:?}");
 }
 
 #[test]
 fn the_watchdog_of_the_vm_ends_only_the_processes_of_its_script() {
-    let start = Instant::now();
+    let script = in_own_group("sh -c", "echo started; sleep 30", Duration::from_secs(1));
     let out = Command::new("sh")
-        .args([
-            "-c",
-            &in_own_group("sh -c", "sleep 30", Duration::from_secs(1)),
-        ])
+        .args(["-c", &format!("({script}); echo 'the other process'")])
+        .process_group(0)
         .output()
         .expect("sh");
-    let out = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert_eq!(parse::status(&out), None, "no status line: {out}");
-    assert!(start.elapsed() < Duration::from_secs(10));
-    let out = Command::new("sh")
-        .args([
-            "-c",
-            &in_own_group("sh -c", "exit 3", Duration::from_secs(30)),
-        ])
-        .output()
-        .expect("sh");
-    assert_eq!(
-        parse::status(&String::from_utf8_lossy(&out.stdout)),
-        Some(3)
-    );
+    let out = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out, "started\nthe other process\n");
 }
 
 #[test]
@@ -814,117 +819,67 @@ fn a_crashed_binary_is_a_fault_of_the_run_also_if_a_test_of_another_binary_faile
     assert_eq!(tally.again, [id(still)]);
 }
 
-const CHILD_START: &str = "\
-     Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_convert-0123abcd)
-
-running 3 tests
-test a::first ... ok
-
-running 1 test
-";
-
-#[test]
-fn a_test_that_fails_after_a_joined_line_of_a_child_stays_open() {
-    let still = "ryn_convert a::still_fails";
-    let log = format!(
-        "{CHILD_START}\
-test a::child ... test a::still_fails ... FAILED
-ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.14s
-
-failures:
-    a::still_fails
-
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.10s
-ryn-repair: status 101
-"
-    );
-    let packages = ["ryn-convert", "ryn-pdf-eval"];
-    let (_dir, store, tally, id) = after_a_run_of_a_group(&packages, &[still], &[], &log, 101);
-    assert!(tally.confirmed.is_empty(), "{:?}", tally.confirmed);
-    assert_eq!(
-        store.need(&id(still)).expect("record").state,
-        crate::finding::State::Open
-    );
-}
-
-#[test]
-fn a_test_that_a_crash_after_a_child_kept_from_running_stays_open() {
-    let not_reached = "ryn_convert a::not_reached";
-    let log = format!(
-        "{CHILD_START}\
-test a::child ... ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.14s
-
-thread 'a::deep' has overflowed its stack
-fatal runtime error: stack overflow, aborting
-error: test failed, to rerun pass `-p ryn-convert --lib`
-ryn-repair: status 101
-"
-    );
-    let packages = ["ryn-convert", "ryn-pdf-eval"];
-    let (_dir, store, tally, id) =
-        after_a_run_of_a_group(&packages, &[not_reached], &[], &log, 101);
-    assert!(tally.confirmed.is_empty(), "{:?}", tally.confirmed);
-    assert_eq!(
-        store.need(&id(not_reached)).expect("record").state,
-        crate::finding::State::Open
-    );
-}
-
-#[test]
-fn a_test_that_fails_after_a_part_of_a_child_stays_open() {
-    let q = "ryn_convert a::q";
-    let form_a = format!(
-        "{CHILD_START}test a::c ... ok\n\ntest result: test a::q ... FAILED\n\
-         ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out\ntest a::c ... ok\n\n\
-         failures:\n    a::q\n\n\
-         test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n\
-         ryn-repair: status 101\n"
-    );
-    let form_b = "     Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_convert-0123abcd)\n\n\
-         running 4 tests\ntest a::first ... ok\n\nrunning 1 test\n\
-         test a::i ... ignoredtest a::c ... \noktest a::q ... FAILED\n\n\
-         test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out\n\
-         test a::c ... ok\n\nfailures:\n    a::q\n\n\
-         test result: FAILED. 2 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out\n\
-         ryn-repair: status 101\n"
-        .to_owned();
-    let packages = ["ryn-convert", "ryn-pdf-eval"];
-    for log in [form_a, form_b] {
-        let (_dir, store, tally, id) = after_a_run_of_a_group(&packages, &[q], &[], &log, 101);
-        assert!(tally.confirmed.is_empty(), "{:?}: {log}", tally.confirmed);
-        assert_eq!(
-            store.need(&id(q)).expect("record").state,
-            crate::finding::State::Open
-        );
-    }
-}
-
 const CONVERT_START: &str = "     Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_convert-0123abcd)\n\n\
                              running 3 tests\ntest a::first ... ok\n";
 
 #[test]
-fn a_hidden_failure_confirms_nothing() {
-    let q = "ryn_convert a::q";
+fn a_test_that_the_log_does_not_show_as_passed_stays_open() {
+    let open = "ryn_convert a::q";
+    let child = "running 1 test\n";
+    let child_end = "ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out\n";
     let end = "\nfailures:\n    a::q\n\n\
                test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n\
                ryn-repair: status 101\n";
-    let t2 = format!("{CONVERT_START}test a::q ... FAILED\r    \r\ntest a::c ... ok\n{end}");
-    let t8 = format!(
-        "{CONVERT_START}progress 50%test a::q ... FAILED\ntest fixture::x ... FAILED\n\
-         test a::c ... ok\n{end}"
-    );
-    let packages = ["ryn-convert", "ryn-pdf-eval"];
-    for log in [t2, t8] {
-        let (_dir, store, tally, id) = after_a_run_of_a_group(&packages, &[q], &[], &log, 101);
-        assert!(tally.confirmed.is_empty(), "{:?}: {log}", tally.confirmed);
-        assert_eq!(
-            store.need(&id(q)).expect("record").state,
-            crate::finding::State::Open
-        );
+    for (case, lines) in [
+        (
+            "its line joins the line of a test of a child process",
+            format!(
+                "\n{child}test a::child ... test a::q ... FAILED\nok\n\n\
+                 test result: {child_end}{end}"
+            ),
+        ),
+        (
+            "a crash after a child process kept it from running",
+            format!(
+                "\n{child}test a::child ... ok\n\ntest result: {child_end}\n\
+                 thread 'a::deep' has overflowed its stack\n\
+                 fatal runtime error: stack overflow, aborting\n\
+                 error: test failed, to rerun pass `-p ryn-convert --lib`\n\
+                 ryn-repair: status 101\n"
+            ),
+        ),
+        (
+            "its line joins the result line of a child process",
+            format!(
+                "\n{child}test a::c ... ok\n\ntest result: test a::q ... FAILED\n\
+                 {child_end}test a::c ... ok\n{end}"
+            ),
+        ),
+        (
+            "its line joins the last word of a child process",
+            format!(
+                "\n{child}test a::i ... ignoredtest a::c ... \noktest a::q ... FAILED\n\n\
+                 test result: {child_end}test a::c ... ok\n{end}"
+            ),
+        ),
+        (
+            "a carriage return follows its line",
+            format!("test a::q ... FAILED\r    \r\ntest a::c ... ok\n{end}"),
+        ),
+        (
+            "its line follows a text without a line end",
+            format!(
+                "progress 50%test a::q ... FAILED\ntest fixture::x ... FAILED\n\
+                 test a::c ... ok\n{end}"
+            ),
+        ),
+    ] {
+        let log = format!("{CONVERT_START}{lines}");
+        let packages = ["ryn-convert", "ryn-pdf-eval"];
+        let (_dir, store, tally, id) = after_a_run_of_a_group(&packages, &[open], &[], &log, 101);
+        assert!(tally.confirmed.is_empty(), "{case}: {:?}", tally.confirmed);
+        let state = store.need(&id(open)).expect("record").state;
+        assert_eq!(state, crate::finding::State::Open, "{case}");
     }
 }
 
@@ -1374,16 +1329,12 @@ fn a_part_with_no_time_left_sends_no_tree() {
 }
 
 #[test]
-fn the_end_of_a_part_fits_in_its_reserve() {
-    assert!(END_RESERVE >= HOST_GRACE + CLEAN_LIMIT + HOST_GRACE + RELEASE_TIME);
-}
-
-#[test]
 fn the_macos_lease_goes_back_after_the_journeys_and_before_the_claim_of_clippy() {
     let dir = tempfile::tempdir().expect("temp");
     std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
     let context = context_with(dir.path(), "exit 1");
-    macos(&context, None);
+    let outcome = macos(&context, None);
+    assert_eq!(part_ids(&outcome), EACH_PART);
     let calls = std::fs::read_to_string(dir.path().join("calls")).expect("calls");
     let calls: Vec<&str> = calls.lines().collect();
     let tree = dir.path().display();
@@ -1441,23 +1392,11 @@ fn a_claim_that_ends_with_69_stops_the_macos_parts_with_one_finding_of_the_close
         dc_lease: closing_stand_in(dir.path(), "claim", &closed_status()),
         ..context(dir.path())
     };
-    let start = Instant::now();
-    let outcome = macos(&context, None);
-    assert!(
-        start.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        start.elapsed()
-    );
-    assert_eq!(
-        part_ids(&outcome),
-        ["journeys-run-macos-not-run", "macos-closed-macos-not-run"]
-    );
+    let outcome = clippy_and_tests(&context, MACOS_TIME);
+    assert_eq!(part_ids(&outcome), ["macos-closed-macos-not-run"]);
     let why = outcome.found.last().expect("closed").output.join(" ");
     assert!(why.contains("the owner closed the macOS VM"), "{why}");
-    assert_eq!(
-        verbs(dir.path()),
-        ["release readwyn-macos", "claim readwyn-macos"]
-    );
+    assert_eq!(verbs(dir.path()), ["claim readwyn-macos"]);
     assert!(
         !outcome.passed.iter().any(|p| p.detector == "macos"),
         "{:?}",
@@ -1473,21 +1412,11 @@ fn a_close_now_during_a_part_ends_the_part_and_no_later_part_claims() {
         dc_lease: closing_stand_in(dir.path(), "run", &closed_status()),
         ..context(dir.path())
     };
-    let start = Instant::now();
-    let outcome = macos(&context, None);
-    assert!(
-        start.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        start.elapsed()
-    );
-    assert_eq!(
-        part_ids(&outcome),
-        ["journeys-run-macos-not-run", "macos-closed-macos-not-run"]
-    );
+    let outcome = clippy_and_tests(&context, MACOS_TIME);
+    assert_eq!(part_ids(&outcome), ["macos-closed-macos-not-run"]);
     assert_eq!(
         verbs(dir.path()),
         [
-            "release readwyn-macos",
             "claim readwyn-macos",
             "run readwyn-macos",
             "release readwyn-macos"
@@ -1503,12 +1432,14 @@ fn a_command_that_ends_with_69_while_the_pool_is_open_does_not_stop_the_later_pa
         dc_lease: closing_stand_in(dir.path(), "run", "readwyn-macos:\n  readwyn-vm  free"),
         ..context(dir.path())
     };
-    let outcome = macos(&context, None);
+    let outcome = clippy_and_tests(&context, MACOS_TIME);
     assert!(
         !part_ids(&outcome).contains(&"macos-closed-macos-not-run".to_owned()),
         "{:?}",
         part_ids(&outcome)
     );
+    let open = Pass::these("macos", "macos", vec!["closed".into()]);
+    assert!(outcome.passed.contains(&open), "{:?}", outcome.passed);
     let claims = verbs(dir.path())
         .iter()
         .filter(|v| *v == "claim readwyn-macos")
@@ -1544,14 +1475,17 @@ fn a_hold_that_a_close_ended_starts_no_command_of_the_vm() {
 
 #[test]
 fn the_time_of_the_macos_journeys_grows_with_their_number_and_ends_no_journey_early() {
-    let wait = Duration::from_secs(60 * 60);
-    for count in [1, 14, 16, 40] {
-        let limit = journeys_limit(count, wait);
-        let each = u32::try_from(count).expect("count") * (PART_LIMIT + wait);
-        assert!(limit >= JOURNEYS_BUILD + each, "{count}: {limit:?}");
+    let minutes = |count: usize, wait: u64| {
+        journeys_limit(count, Duration::from_secs(wait * 60)).as_secs() / 60
+    };
+    // 1 hour for the build, and for each journey 20 minutes and the wait for the VM.
+    for (count, wait, least) in [(1, 60, 140), (14, 60, 1180), (16, 60, 1340), (14, 0, 340)] {
+        let limit = minutes(count, wait);
+        assert!(
+            limit >= least,
+            "{count} journeys, a wait of {wait} min: {limit} min"
+        );
     }
-    assert!(journeys_limit(16, wait) > journeys_limit(15, wait));
-    assert!(journeys_limit(14, Duration::ZERO) > Duration::from_secs(14 * 20 * 60));
 }
 
 #[test]

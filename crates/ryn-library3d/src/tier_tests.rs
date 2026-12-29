@@ -148,9 +148,9 @@ fn a_change_of_the_choice_gives_no_card_and_a_larger_choice_hides_growth() {
 
 #[test]
 fn a_tier_is_stored_by_its_id() {
-    for tier in Tier::ALL {
-        assert_eq!(Tier::from_id(tier.id()), Some(tier));
-    }
+    let ids = ["nook", "home", "gallery", "hall"];
+    assert_eq!(Tier::ALL.map(Tier::id), ids);
+    assert_eq!(ids.map(Tier::from_id), Tier::ALL.map(Some));
     assert_eq!(Tier::from_id("castle"), None);
 }
 

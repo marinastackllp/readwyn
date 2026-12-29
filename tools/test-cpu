@@ -6,7 +6,7 @@
 
 # No two tests that run at one time have the same slot.
 times="$RYN_TEST_CPU/times-$NEXTEST_TEST_GLOBAL_SLOT"
-over="${BASH_SOURCE[0]%/*}/test-cpu.over"
+daily="${BASH_SOURCE[0]%/*}/land-tool/src/daily.rs"
 total=0
 
 measure() {
@@ -41,7 +41,7 @@ raise_limit_by_load() {
 measure "$@"
 limit="${RYN_TEST_CPU_LIMIT:-}"
 if [[ -n "$limit" && $status == 0 ]] && ((cpu > limit)) &&
-    ! grep -qxF "$NEXTEST_BINARY_ID $NEXTEST_TEST_NAME" "$over"; then
+    ! grep -qF "(binary_id($NEXTEST_BINARY_ID) & test(=$NEXTEST_TEST_NAME))" "$daily"; then
     first=$cpu
     measure "$@"
     raise_limit_by_load

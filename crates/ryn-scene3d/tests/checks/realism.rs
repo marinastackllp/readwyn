@@ -1,7 +1,5 @@
 use std::collections::HashMap;
 
-use ryn_api::{BookId, Genre, Library3dBook, Rgb, SeriesRef};
-use ryn_library3d::Tier;
 use ryn_render3d::{
     BookInstance, Camera, ColorSpace, Frame, Image, LightBake, Material, Mesh, Planks, Renderer,
     Scene, Settings, SpineAtlasConfig, SpineFonts, Texture,
@@ -9,56 +7,7 @@ use ryn_render3d::{
 use ryn_scene3d::build::{Rest, Traced, traced};
 use ryn_scene3d::{Library3d, Light};
 
-const GENRES: [Genre; 8] = [
-    Genre::LiteraryFiction,
-    Genre::MysteryThriller,
-    Genre::ScienceFiction,
-    Genre::Fantasy,
-    Genre::YoungAdult,
-    Genre::Poetry,
-    Genre::History,
-    Genre::Other,
-];
-
-fn books(n: usize) -> Vec<Library3dBook> {
-    (0..n)
-        .map(|i| {
-            let surname = format!("Author{:03}", (i * 7) % 211);
-            Library3dBook {
-                language: None,
-                spine_ratio: None,
-                id: BookId(i as u64 + 1),
-                title: format!("Book {i}"),
-                authors: vec![format!("Anna {surname}")],
-                surname,
-                series: (i % 5 == 0).then(|| SeriesRef {
-                    name: format!("Series {}", i % 13),
-                    index: (i % 4 + 1) as f64,
-                }),
-                year: Some(1950 + (i % 70) as i32),
-                pages: if i % 9 == 0 {
-                    None
-                } else {
-                    Some(120 + ((i * 37) % 600) as u32)
-                },
-                genre: GENRES[(i * 3) % GENRES.len()],
-                genre_chosen: false,
-                has_cover: i % 4 != 0,
-                cover_color: (i % 4 != 0).then(|| Rgb((i * 40 % 256) as u8, 90, 60)),
-                readable: true,
-                status: None,
-                percent_read: None,
-            }
-        })
-        .collect()
-}
-
-fn library(n: usize) -> Library3d {
-    Library3d::new(books(n), Tier::for_count(n))
-}
-
-/// With 6,000 books, the side tables of the hall have other sizes than with 10,000.
-const TIERS: [usize; 5] = [22, 600, 3_000, 6_000, 10_000];
+use crate::libraries::{each_tier, library, small_hall};
 
 type Tri = [[f32; 3]; 3];
 
@@ -178,8 +127,7 @@ const EMBED: f32 = 0.1;
 
 #[test]
 fn no_object_floats() {
-    for n in TIERS {
-        let lib = library(n);
+    for (n, lib) in each_tier() {
         let books = (0..lib.len()).map(|s| lib.instance(s)).collect();
         let t = traced(&lib.layout, books, Light::Day);
         let surfaces = Surfaces::new(&t);
@@ -218,11 +166,11 @@ fn no_object_floats() {
                 ));
             }
         }
-        eprintln!("{n} books: {checked} things stand, {} afloat", afloat.len());
-        assert!(checked > 10, "{n} books: {checked} things");
+        eprintln!("{n}: {checked} things stand, {} afloat", afloat.len());
+        assert!(checked > 10, "{n}: {checked} things");
         assert!(
             afloat.is_empty(),
-            "{n} books: {} things float:\n{}",
+            "{n}: {} things float:\n{}",
             afloat.len(),
             afloat.join("\n")
         );
@@ -696,8 +644,7 @@ fn same_placement(a: [f32; 2], b: [f32; 2]) -> bool {
 
 #[test]
 fn no_two_touching_boards_share_a_texture_placement() {
-    for n in TIERS {
-        let lib = library(n);
+    for (n, lib) in each_tier() {
         let t = traced(&lib.layout, Vec::new(), Light::Day);
         let faces = board_faces(&t);
         let mut cells: HashMap<(i32, i32, i32), Vec<usize>> = HashMap::new();
@@ -742,14 +689,14 @@ fn no_two_touching_boards_share_a_texture_placement() {
             }
         }
         eprintln!(
-            "{n} books: {} faces of boards, {pairs} touching pairs, {} the same",
+            "{n}: {} faces of boards, {pairs} touching pairs, {} the same",
             faces.len(),
             same.len()
         );
-        assert!(pairs > 50, "{n} books: {pairs} pairs");
+        assert!(pairs > 50, "{n}: {pairs} pairs");
         assert!(
             same.is_empty(),
-            "{n} books: {} pairs:\n{}",
+            "{n}: {} pairs:\n{}",
             same.len(),
             same.iter().take(20).cloned().collect::<Vec<_>>().join("\n")
         );
@@ -758,8 +705,7 @@ fn no_two_touching_boards_share_a_texture_placement() {
 
 #[test]
 fn no_two_neighbouring_books_share_a_texture_placement() {
-    for n in TIERS {
-        let lib = library(n);
+    for (n, lib) in each_tier() {
         let mut pairs = 0;
         let mut same = Vec::new();
         for slot in 1..lib.len() {
@@ -773,13 +719,13 @@ fn no_two_neighbouring_books_share_a_texture_placement() {
             }
         }
         eprintln!(
-            "{n} books: {pairs} pairs side by side, {} with one seed",
+            "{n}: {pairs} pairs side by side, {} with one seed",
             same.len()
         );
-        assert!(pairs > n / 2, "{n} books: {pairs} pairs");
+        assert!(pairs > lib.len() / 2, "{n}: {pairs} pairs");
         assert!(
             same.is_empty(),
-            "{n} books: the books at {same:?} have the seed of the book before"
+            "{n}: the books at {same:?} have the seed of the book before"
         );
     }
 }
@@ -848,8 +794,7 @@ fn plank_at(p: &Planks, fu: [f32; 2]) -> (Plank, [f32; 2]) {
     (pl, uv)
 }
 
-fn plank_floors(n: usize) -> Vec<Planks> {
-    let lib = library(n);
+fn plank_floors(lib: &Library3d) -> Vec<Planks> {
     let t = traced(&lib.layout, Vec::new(), Light::Day);
     let mut out: Vec<Planks> = Vec::new();
     for m in &t.materials {
@@ -864,7 +809,7 @@ fn plank_floors(n: usize) -> Vec<Planks> {
 
 #[test]
 fn the_planks_of_the_test_are_the_planks_of_the_shader() {
-    let planks = plank_floors(22)[0];
+    let planks = plank_floors(&library(22))[0];
     // The values stay below the shoulder of the tone map.
     let n = 256u32;
     let mut rgba = Vec::new();
@@ -1002,7 +947,7 @@ fn the_planks_of_the_test_are_the_planks_of_the_shader() {
 fn no_two_neighbouring_planks_share_a_texture_placement() {
     let same =
         |a: &Plank, b: &Plank| a.mirrored == b.mirrored && same_placement(a.offset, b.offset);
-    for planks in plank_floors(10_000) {
+    for planks in plank_floors(&small_hall()) {
         let mut pairs = 0;
         let mut found = Vec::new();
         for row in -150..150 {

@@ -89,23 +89,11 @@ fn system_messages() -> Vec<(String, String, Uses)> {
 }
 
 #[test]
-fn english_has_messages_that_choose_by_the_system() {
-    let messages = system_messages();
-    assert!(messages.len() > 50, "{} messages", messages.len());
-    let ids: Vec<&str> = messages.iter().map(|(_, id, _)| id.as_str()).collect();
-    for id in [
-        "about-tagline",
-        "settings-state-tray-section",
-        "agent-hidden-title",
-    ] {
-        assert!(ids.contains(&id), "{id}");
-    }
-}
-
-#[test]
 fn each_selector_on_the_system_has_the_default_variant_other_and_known_keys() {
+    let messages = system_messages();
+    assert!(!messages.is_empty(), "no message chooses by the system");
     let mut failures = Vec::new();
-    for (file, id, uses) in system_messages() {
+    for (file, id, uses) in messages {
         for (keys, default) in &uses.selectors {
             if default.as_deref() != Some("other") {
                 failures.push(format!(
@@ -236,36 +224,18 @@ fn the_file_manager_and_this_computer_have_the_words_of_each_system() {
 }
 
 #[test]
-fn the_key_of_the_library_search_has_the_name_of_each_system() {
+fn the_return_key_has_the_name_of_each_system_in_the_hints_of_the_library() {
     let texts = Texts::from_sources(
         &[(DEFAULT_LANGUAGE, ryn_text::files(DEFAULT_LANGUAGE))],
         &[DEFAULT_LANGUAGE],
     );
     let mut failures = Vec::new();
-    for id in ["library-search-hint", "library-key-return"] {
-        for system in ["windows", "linux"] {
-            let enter = texts.message_with("ui-key-enter", &[(SYSTEM_ARGUMENT, system.into())]);
-            let text = texts.message_with(id, &[(SYSTEM_ARGUMENT, system.into())]);
-            if text.contains("Return") || !text.contains(enter.as_str()) {
-                failures.push(format!("{id} on {system}: {text}"));
-            }
-        }
-        let mac = texts.message_with(id, &[(SYSTEM_ARGUMENT, "mac".into())]);
-        if !mac.contains("Return") {
-            failures.push(format!("{id} on mac: {mac}"));
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-#[test]
-fn the_key_of_the_3d_library_has_the_name_of_each_system() {
-    let texts = Texts::from_sources(
-        &[(DEFAULT_LANGUAGE, ryn_text::files(DEFAULT_LANGUAGE))],
-        &[DEFAULT_LANGUAGE],
-    );
-    let mut failures = Vec::new();
-    for id in ["library3d-search-hint", "library3d-key-return"] {
+    for id in [
+        "library-search-hint",
+        "library-key-return",
+        "library3d-search-hint",
+        "library3d-key-return",
+    ] {
         for system in ["windows", "linux"] {
             let enter = texts.message_with("ui-key-enter", &[(SYSTEM_ARGUMENT, system.into())]);
             let text = texts.message_with(id, &[(SYSTEM_ARGUMENT, system.into())]);

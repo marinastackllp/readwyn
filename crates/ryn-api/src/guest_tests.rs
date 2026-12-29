@@ -50,7 +50,10 @@ fn sec_an_order_that_tells_a_hidden_value_becomes_the_date_added() {
             .collect()
     };
     assert_eq!(hidden(GuestSees::ALL), []);
-    assert_eq!(sorts(NONE).len(), 3);
+    assert_eq!(
+        sorts(NONE),
+        [SortKey::DateAdded, SortKey::Title, SortKey::Author]
+    );
     for key in hidden(NONE) {
         assert_eq!(NONE.sort_of(key), SortKey::DateAdded);
     }

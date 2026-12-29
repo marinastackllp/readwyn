@@ -58,7 +58,10 @@ const SHORTEST_WAIT: Duration = Duration::from_secs(1);
 const CLAIM_LIMIT_NO_WAIT: Duration = Duration::from_secs(5 * 60);
 const RELEASE_LIMIT: Duration = Duration::from_secs(30);
 const RELEASE_TIME: Duration = Duration::from_secs(30 + 30);
-const END_RESERVE: Duration = Duration::from_secs(75 + 60 + 75 + 60);
+const END_RESERVE: Duration = HOST_GRACE
+    .saturating_add(CLEAN_LIMIT)
+    .saturating_add(HOST_GRACE)
+    .saturating_add(RELEASE_TIME);
 pub const MACOS_TIME: Duration = Duration::from_secs(140 * 60);
 const JOURNEYS_BUILD: Duration = Duration::from_secs(60 * 60);
 
@@ -247,15 +250,6 @@ fn ended(part: String, closed: bool) -> Vec<String> {
 }
 
 pub fn macos(context: &Context, host_full: Option<&str>, saver: &dyn Parts) {
-    macos_within(context, host_full, MACOS_TIME, saver);
-}
-
-pub fn macos_within(
-    context: &Context,
-    host_full: Option<&str>,
-    total: Duration,
-    saver: &dyn Parts,
-) {
     let mut rest = Outcome::default();
     if let Some(line) = &context.macos_closed {
         rest.not_run("macos", "macos", "closed", STATUS, &closed_why(Some(line)));
@@ -279,8 +273,17 @@ pub fn macos_within(
     // A stop at the limit can end `ryn-journeys` before its own release: the next part must not
     // continue that hold.
     release_vm(context);
-    let deadline = Instant::now() + total;
+    clippy_and_tests(context, host_full, MACOS_TIME, saver);
+}
 
+fn clippy_and_tests(
+    context: &Context,
+    host_full: Option<&str>,
+    total: Duration,
+    saver: &dyn Parts,
+) {
+    let deadline = Instant::now() + total;
+    let mut rest = Outcome::default();
     let mut earlier = Earlier::default();
     let mut closed = false;
     let mut claimed = false;

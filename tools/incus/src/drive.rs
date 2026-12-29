@@ -152,7 +152,7 @@ impl Incus {
             if not_found(&last) {
                 return Ok(None);
             }
-            std::thread::sleep(Duration::from_secs(5));
+            crate::pause(Duration::from_secs(5));
         }
         Err(format!("incus {}: {last}", words.join(" ")))
     }
@@ -193,7 +193,7 @@ pub fn again(what: &str, done: impl Fn() -> bool, step: impl Fn() -> Result<()>)
             return Ok(());
         }
         if attempt > 0 {
-            std::thread::sleep(Duration::from_secs(10));
+            crate::pause(Duration::from_secs(10));
         }
         match step() {
             Ok(()) => return Ok(()),

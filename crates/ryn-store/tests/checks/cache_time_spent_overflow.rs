@@ -1,22 +1,12 @@
-use std::path::PathBuf;
-
 use ryn_api::{BookId, Timestamp};
 use ryn_store::StepClock;
+use ryn_store::cache::MAX_SECONDS;
 use ryn_store::{Event, Store};
-
-fn temp_root(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!(
-        "ryn-store-hardening-{}-{}",
-        std::process::id(),
-        name
-    ));
-    std::fs::create_dir_all(&root).unwrap();
-    root
-}
 
 #[test]
 fn sec_time_spent_overflow_keeps_reading_state_and_stats_loading() {
-    let root = temp_root("sec_s43_2");
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
     let data = root.join("data");
 
     {
@@ -35,47 +25,36 @@ fn sec_time_spent_overflow_keeps_reading_state_and_stats_loading() {
                 added_at: Timestamp(5),
             }])
             .unwrap();
-        let _ = attacker.append(vec![
-            Event::TimeSpentRecorded {
-                book: BookId(1),
-                seconds: i64::MAX as u64,
-                at: Timestamp(10),
-                device: None,
-            },
-            Event::ReadingTimeRecorded {
-                book: BookId(1),
-                started: Timestamp(20),
-                seconds: 1,
-                sample_words: 0,
-                sample_seconds: 0,
-                sample_pages: 0,
-            },
-        ]);
+        attacker
+            .append(vec![
+                Event::TimeSpentRecorded {
+                    book: BookId(1),
+                    seconds: i64::MAX as u64,
+                    at: Timestamp(10),
+                    device: None,
+                },
+                Event::ReadingTimeRecorded {
+                    book: BookId(1),
+                    started: Timestamp(20),
+                    seconds: 1,
+                    sample_words: 0,
+                    sample_seconds: 0,
+                    sample_pages: 0,
+                },
+            ])
+            .unwrap();
     }
 
-    let opened = Store::open(
+    let owner = Store::open(
         &data,
         &root.join("owner-cache/index.db"),
         StepClock::at(2_000, 0),
         "owner-1",
-    );
-    let owner = match opened {
-        Ok(store) => store,
-        Err(e) => panic!("the library does not open after the overflow of time_spent: {e:?}"),
-    };
+    )
+    .unwrap();
 
-    let state = owner.cache().reading_state(BookId(1));
-    assert!(
-        state.is_ok(),
-        "the reading state of the book fails after the overflow of time_spent \
-         (the column holds a REAL): {state:?}"
-    );
-
-    let books = owner.cache().stats_books();
-    assert!(
-        books.is_ok(),
-        "the statistics of the whole library fail after the overflow of time_spent \
-         (the column holds a REAL): {:?}",
-        books.err()
-    );
+    let state = owner.cache().reading_state(BookId(1)).unwrap().unwrap();
+    assert_eq!(state.time_spent, Some(MAX_SECONDS));
+    let books = owner.cache().stats_books().unwrap();
+    assert_eq!(books[0].time_spent, MAX_SECONDS);
 }

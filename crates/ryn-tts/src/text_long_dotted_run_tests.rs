@@ -1,60 +1,46 @@
-use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, RunStyle, StyledRun, TextBlock};
+use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, StyledRun, TextBlock};
+use ryn_test_rules::cpu::assert_linear;
 
 use super::*;
 
-use std::sync::mpsc;
-use std::time::Duration;
-
-fn sentences_in_time(text: String) -> Vec<Sentence> {
-    let start: String = text.chars().take(8).collect();
-    let chars = text.chars().count();
-    let chapter = RenderChapter {
-        index: 0,
-        path: "c0.xhtml".to_owned(),
+fn paragraph_of(text: String) -> RenderChapter {
+    RenderChapter {
+        length: text.chars().count() as u32,
         blocks: vec![RenderBlock::Text(TextBlock {
             role: BlockRole::Paragraph,
             inlines: vec![Inline::Text(StyledRun {
                 text,
-                start: 0,
-                style: RunStyle::default(),
-                link: None,
                 ..Default::default()
             })],
             ..TextBlock::default()
         })],
-        highlights: Vec::new(),
-        length: chars as u32,
         ..Default::default()
-    };
+    }
+}
 
-    let (tx, rx) = mpsc::channel();
-    std::thread::Builder::new()
-        .stack_size(64 * 1024 * 1024)
-        .spawn(move || {
-            let _ = tx.send(chapter_sentences(&chapter));
-        })
-        .expect("the thread starts");
-    rx.recv_timeout(Duration::from_secs(10))
-        .unwrap_or_else(|_| {
-            panic!(
-                "the sentences of a paragraph of {chars} characters (`{start}…`) did not end in 10 s"
-            )
-        })
+fn spoken(chapter: &RenderChapter) -> String {
+    chapter_sentences(chapter)
+        .into_iter()
+        .map(|sentence| sentence.text)
+        .collect()
 }
 
 #[test]
 fn sentences_of_a_long_dotted_run_end_in_time() {
-    let sentences = sentences_in_time("a.".repeat(150_000));
-    assert!(
-        !sentences.is_empty(),
-        "the paragraph gives sentences to speak"
+    assert_linear(
+        "the sentences of a run of letters with stops",
+        2_000,
+        |letters| (letters, paragraph_of("a.".repeat(letters))),
+        |(letters, chapter)| assert_eq!(spoken(&chapter), "a.".repeat(letters)),
     );
 }
 
 #[test]
 fn sentences_of_a_paragraph_full_of_note_marks_end_in_time() {
-    let sentences = sentences_in_time("a[1][2]".repeat(200_000));
-    let letters: usize = sentences.iter().map(|s| s.text.len()).sum();
-    assert_eq!(letters, 200_000);
-    assert!(sentences.iter().all(|s| !s.text.contains('[')));
+    assert_linear(
+        "the sentences of a paragraph full of note marks",
+        1_000,
+        |letters| (letters, paragraph_of("a[1][2]".repeat(letters))),
+        |(letters, chapter)| assert_eq!(spoken(&chapter), "a".repeat(letters)),
+    );
 }

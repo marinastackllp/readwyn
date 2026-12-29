@@ -224,26 +224,30 @@ fn a_number_reads_as_its_language_writes_it() {
 }
 
 #[test]
-fn each_name_of_each_journey_resolves_in_each_language() {
-    for path in crate::journey_files().unwrap() {
-        let journey = crate::journey::Journey::read(&path).unwrap();
-        for language in ryn_text::languages() {
-            if let Err(e) = check_names(&journey, language) {
-                panic!("{}: {e}", path.display());
-            }
-        }
-    }
-}
-
-#[test]
 fn a_wrong_message_id_of_a_journey_fails_the_test_of_the_names() {
     let journey = crate::journey::Journey::parse(
         r#"{"id": "j", "about": "A test.", "steps": [{"name": "start", "start": {}},
         {"name": "x", "see": {"role": "button", "name": {"id": "reader-no-such-button"}}}]}"#,
     )
     .unwrap();
-    let error = check_names(&journey, "de").unwrap_err();
+    let error = check_names(&[journey], "de").unwrap_err();
     assert_eq!(error, "j: de: no message \"reader-no-such-button\"");
+}
+
+#[test]
+fn a_saved_value_of_one_journey_is_no_value_of_the_next_one() {
+    let page = r##"{"role": "button", "name": {"id": "reader-page-line", "args": {"page": "#", "total": "#"}}, "save": "page"}"##;
+    let journey = |id: &str, see: &str| {
+        crate::journey::Journey::parse(&format!(
+            r#"{{"id": "{id}", "about": "A test.", "steps": [{{"name": "start", "start": {{}}}}{see},
+            {{"name": "key", "key": {{"keys": "right"}}, "errors": [{{"alert": {{"saved": "page"}}}}]}}]}}"#
+        ))
+        .unwrap()
+    };
+    let saves = journey("saves", &format!(r#", {{"name": "page", "see": {page}}}"#));
+    assert_eq!(check_names(std::slice::from_ref(&saves), "en"), Ok(()));
+    let error = check_names(&[saves, journey("no-value", "")], "en").unwrap_err();
+    assert!(error.starts_with("no-value: en: "), "{error}");
 }
 
 #[test]

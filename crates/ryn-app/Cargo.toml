@@ -65,6 +65,7 @@ tempfile.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 async-io = "2"
+png.workspace = true
 
 [[test]]
 name = "read_capture"

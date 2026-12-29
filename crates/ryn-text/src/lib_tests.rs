@@ -133,10 +133,9 @@ fn the_language_chain_starts_with_the_chosen_language_and_ends_with_english() {
 #[test]
 fn the_embedded_files_have_english_without_errors() {
     assert!(LOCALES.iter().any(|(language, _)| *language == "en"));
-    for (language, _) in LOCALES {
-        let texts = Texts::from_sources(LOCALES, &[language, DEFAULT_LANGUAGE]);
-        assert_eq!(texts.errors(), Vec::<String>::new(), "{language}");
-    }
+    let languages: Vec<&str> = LOCALES.iter().map(|(language, _)| *language).collect();
+    let texts = Texts::from_sources(LOCALES, &languages);
+    assert_eq!(texts.errors(), Vec::<String>::new());
 }
 
 #[test]
@@ -195,9 +194,20 @@ fn the_plural_variants_follow_the_rules_of_each_language() {
 
 #[test]
 fn a_text_of_another_language_comes_from_that_language_then_english() {
-    let texts = texts_of("xx-no-such-language");
-    assert_eq!(texts.message("no-such-message"), "no-such-message");
-    assert!(std::ptr::eq(texts, texts_of("xx-no-such-language")));
+    let quoted =
+        |language| texts_of(language).message_with("shared-quoted", &[("text", "A".into())]);
+    assert_eq!(quoted("de"), "„A“");
+    assert_eq!(quoted("xx-no-such-language"), "“A”");
+    assert!(std::ptr::eq(texts_of("de"), texts_of("de")), "made once");
+}
+
+/// Only the file `shared.ftl` of the language: the parse of all files takes time.
+fn shared_of(language: &str) -> Texts {
+    let shared = files(language)
+        .iter()
+        .find(|(name, _)| *name == "shared.ftl");
+    let shared = [*shared.expect("each language has the file")];
+    Texts::from_sources(&[(language, &shared)], &[language])
 }
 
 #[test]
@@ -258,14 +268,14 @@ fn sentences_join_with_the_separator_of_the_language() {
     );
     assert_eq!(join_sentences(["One."]), "One.");
     for language in ["zh-Hans", "zh-Hant", "ja"] {
-        let joined = texts_of(language).message_with(
+        let joined = shared_of(language).message_with(
             "shared-sentence-join",
             &[("text", "A。".into()), ("sentence", "B。".into())],
         );
         assert_eq!(joined, "A。B。", "{language}");
     }
     for language in ["de", "ko", "ta"] {
-        let joined = texts_of(language).message_with(
+        let joined = shared_of(language).message_with(
             "shared-sentence-join",
             &[("text", "A.".into()), ("sentence", "B.".into())],
         );
@@ -279,13 +289,13 @@ fn a_quote_and_a_percent_take_the_marks_of_the_language() {
     assert_eq!(percent(22), "22%");
     assert_eq!(percent("12.5"), "12.5%");
     let quote = |language: &str| {
-        texts_of(language).message_with("shared-quoted", &[("text", "Middlemarch".into())])
+        shared_of(language).message_with("shared-quoted", &[("text", "Middlemarch".into())])
     };
     assert_eq!(quote("de"), "„Middlemarch“");
     assert_eq!(quote("ja"), "「Middlemarch」");
     assert_eq!(quote("fr"), "«\u{a0}Middlemarch\u{a0}»");
     let percent_in = |language: &str| {
-        texts_of(language).message_with("shared-percent", &[("percent", "22".into())])
+        shared_of(language).message_with("shared-percent", &[("percent", "22".into())])
     };
     for language in ["de", "fr", "es"] {
         assert_eq!(percent_in(language), "22\u{a0}%", "{language}");
@@ -305,7 +315,7 @@ fn a_list_joins_its_items_with_the_separator_of_the_language() {
     assert_eq!(join_list(["May"]), "May");
     assert_eq!(join_list(Vec::<String>::new()), "");
     for language in ["zh-Hans", "zh-Hant", "ja"] {
-        let joined = texts_of(language).message_with(
+        let joined = shared_of(language).message_with(
             "shared-list-join",
             &[("list", "A".into()), ("item", "B".into())],
         );

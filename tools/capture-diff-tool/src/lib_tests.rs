@@ -146,8 +146,10 @@ fn thin_lines_under_the_threshold_are_same() {
     assert_eq!(run(&f)[0].verdict, Verdict::Same);
 }
 
+const HEIGHT: u32 = 12;
+
 fn with_column(ground: [u8; 3], fill: [u8; 3], x: u32, width: u32) -> RgbaImage {
-    RgbaImage::from_fn(200, 200, |at, _| {
+    RgbaImage::from_fn(64, HEIGHT, |at, _| {
         let [r, g, b] = if (x..x + width).contains(&at) {
             fill
         } else {
@@ -170,28 +172,23 @@ fn a_surface_that_loses_its_faint_fill_is_changed() {
         (dark_win, dark_panel),
         (dark_panel, dark_ctrl),
     ] {
-        for x in [0, 37, 140] {
-            let f = folders();
-            save(
-                &f.approved,
-                "library.png",
-                &with_column(ground, fill, x, 60),
+        // At the left side, in the middle, and at the right side.
+        for x in [0, 13, 44] {
+            let change = changes(
+                &with_column(ground, fill, x, 20),
+                &with_column(ground, ground, x, 20),
+                DEFAULT_THRESHOLD,
             );
-            save(&f.new, "library.png", &with_column(ground, ground, x, 60));
-            let diff = f.out.join("library.png");
+            let area = Area {
+                x,
+                y: 0,
+                width: 20,
+                height: HEIGHT,
+            };
             assert_eq!(
-                run(&f)[0].verdict,
-                Verdict::Changed {
-                    pixels: 12_000,
-                    area: Area {
-                        x,
-                        y: 0,
-                        width: 60,
-                        height: 200
-                    },
-                    diff,
-                },
-                "{fill:x?} on {ground:x?}"
+                (change.pixels, change.area),
+                (u64::from(20 * HEIGHT), Some(area)),
+                "{fill:x?} on {ground:x?} from {x}"
             );
         }
     }
@@ -202,16 +199,12 @@ fn a_faint_change_counts_only_from_a_width_of_8_pixels_and_a_difference_of_3() {
     let ground = [100, 100, 100];
     let pixels = |fill, width| {
         let approved = with_column(ground, ground, 20, width);
-        changes(
-            &approved,
-            &with_column(ground, fill, 20, width),
-            DEFAULT_THRESHOLD,
-        )
-        .pixels
+        let new = with_column(ground, fill, 20, width);
+        changes(&approved, &new, DEFAULT_THRESHOLD).pixels
     };
     assert_eq!(pixels([100, 97, 100], 7), 0);
-    assert_eq!(pixels([102, 98, 102], 60), 0);
-    assert_eq!(pixels([100, 97, 100], 8), 8 * 200);
+    assert_eq!(pixels([102, 98, 102], 40), 0);
+    assert_eq!(pixels([100, 97, 100], 8), u64::from(8 * HEIGHT));
 }
 
 #[test]
@@ -237,25 +230,19 @@ fn a_few_changed_pixels_are_same_and_one_more_is_changed() {
 
 #[test]
 fn the_options_set_the_threshold_and_the_count() {
-    let approved = plain(4, 4);
+    let f = folders();
+    save(&f.approved, "light-a.png", &plain(4, 4));
     let mut new = plain(4, 4);
     new.put_pixel(1, 2, Rgba([130, 130, 140, 255]));
-    let strict = Options {
-        threshold: 5,
-        min_pixels: 0,
-    };
-    let change = changes(&approved, &new, strict.threshold);
-    assert_eq!(change.pixels, 1);
-    assert_eq!(
-        change.area,
-        Some(Area {
-            x: 1,
-            y: 2,
-            width: 1,
-            height: 1
-        })
-    );
-    assert_eq!(changes(&approved, &new, 10).pixels, 0);
+    save(&f.new, "light-a.png", &new);
+    for (threshold, min_pixels, is_same) in [(9, 0, false), (10, 0, true), (9, 1, true)] {
+        let options = Options {
+            threshold,
+            min_pixels,
+        };
+        let reports = compare(&f.approved, &f.new, &f.out, &options).unwrap();
+        assert_eq!(reports[0].verdict == Verdict::Same, is_same, "{options:?}");
+    }
 }
 
 #[test]

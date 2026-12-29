@@ -837,11 +837,9 @@ pub fn cover_jpeg_sized(top: [u8; 3], bottom: [u8; 3], width: u16, height: u16) 
     let mut pixels = Vec::with_capacity(width as usize * height as usize * 3);
     for y in 0..height {
         let t = y as f32 / (height - 1) as f32;
-        for _ in 0..width {
-            for c in 0..3 {
-                pixels.push((top[c] as f32 * (1.0 - t) + bottom[c] as f32 * t) as u8);
-            }
-        }
+        let pixel: [u8; 3] =
+            std::array::from_fn(|c| (top[c] as f32 * (1.0 - t) + bottom[c] as f32 * t) as u8);
+        pixels.extend_from_slice(&pixel.repeat(width as usize));
     }
     let mut out = Vec::new();
     jpeg_encoder::Encoder::new(&mut out, 85)

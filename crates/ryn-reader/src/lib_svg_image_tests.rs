@@ -1,46 +1,15 @@
 use super::*;
+use crate::test_book::Book;
 
-use std::io::Write;
-
-pub(super) fn book_with_image(dir: &Path, name: &str, media_type: &str, image: &[u8]) -> PathBuf {
-    let path = dir.join("book.epub");
-    let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
-    let options = zip::write::SimpleFileOptions::default();
-    let package = format!(
-        "<package version=\"3.0\"><manifest>\
-         <item id=\"c0\" href=\"c0.xhtml\" media-type=\"application/xhtml+xml\"/>\
-         <item id=\"pic\" href=\"{name}\" media-type=\"{media_type}\"/>\
-         </manifest><spine><itemref idref=\"c0\"/></spine></package>"
+fn shows(name: &str, image: &[u8]) -> bool {
+    let book = Book::of_picture(name, image);
+    let shows = book.image(name).is_some();
+    assert_eq!(
+        book.image_files() > 0,
+        shows,
+        "only an image that shows goes into the image folder"
     );
-    let chapter =
-        format!("<html><body><p>Before<img src=\"{name}\" alt=\"p\"/>After</p></body></html>");
-    let entries: [(&str, &[u8]); 4] = [
-        (
-            "META-INF/container.xml",
-            b"<container><rootfiles><rootfile full-path=\"c.opf\" \
-              media-type=\"application/oebps-package+xml\"/></rootfiles></container>",
-        ),
-        ("c.opf", package.as_bytes()),
-        ("c0.xhtml", chapter.as_bytes()),
-        (name, image),
-    ];
-    for (entry, content) in entries {
-        zip.start_file(entry, options).unwrap();
-        zip.write_all(content).unwrap();
-    }
-    zip.finish().unwrap();
-    path
-}
-
-fn shown(name: &str, media_type: &str, image: &[u8]) -> (bool, bool) {
-    let dir = tempfile::tempdir().unwrap();
-    let book = book_with_image(dir.path(), name, media_type, image);
-    let images = dir.path().join("img");
-    let doc = ReaderDoc::open(&book, &images).unwrap();
-    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
-    let info = doc.image("c0.xhtml", name, &budget);
-    let folder_has_files = fs::read_dir(&images).map_or(0, |e| e.count()) > 0;
-    (info.is_some(), folder_has_files)
+    shows
 }
 
 fn svg(body: &str) -> Vec<u8> {
@@ -52,17 +21,6 @@ fn svg(body: &str) -> Vec<u8> {
 }
 
 #[test]
-fn a_plain_svg_image_shows() {
-    let (info, folder) = shown(
-        "fig.svg",
-        "image/svg+xml",
-        &svg("<rect width=\"400\" height=\"300\" fill=\"#4a6\"/>"),
-    );
-    assert!(info);
-    assert!(folder);
-}
-
-#[test]
 fn sec_svg_100000_nested_groups_do_not_show() {
     let depth = 100_000;
     let body = format!(
@@ -70,9 +28,7 @@ fn sec_svg_100000_nested_groups_do_not_show() {
         "<g>".repeat(depth),
         "</g>".repeat(depth)
     );
-    let (info, folder) = shown("deep.svg", "image/svg+xml", &svg(&body));
-    assert!(!info);
-    assert!(!folder);
+    assert!(!shows("deep.svg", &svg(&body)));
 }
 
 #[test]
@@ -83,9 +39,7 @@ fn sec_svg_noise_of_a_billion_octaves_does_not_show() {
         <feTurbulence type=\"fractalNoise\" baseFrequency=\"0.01\" numOctaves=\"1000000000\" seed=\"7\"/>\
         <feGaussianBlur stdDeviation=\"100000\"/></filter>\
         <rect width=\"4096\" height=\"4096\" filter=\"url(#f)\"/></svg>";
-    let (info, folder) = shown("noise.svg", "image/svg+xml", noise);
-    assert!(!info);
-    assert!(!folder);
+    assert!(!shows("noise.svg", noise));
 }
 
 #[test]
@@ -94,44 +48,33 @@ fn sec_svg_that_names_local_files_does_not_show() {
         <image href=\"/dev/zero\" x=\"100\" y=\"100\" width=\"100\" height=\"100\"/>\
         <image href=\"../../../../../../../../../../root/.ssh/id_rsa\" width=\"100\" height=\"100\"/>\
         <rect y=\"200\" width=\"400\" height=\"100\" fill=\"#4a6\"/>";
-    let (info, folder) = shown("peek.svg", "image/svg+xml", &svg(body));
-    assert!(!info);
-    assert!(!folder);
+    assert!(!shows("peek.svg", &svg(body)));
 }
 
 #[test]
 fn sec_svg_named_jpeg_does_not_show() {
     let image = svg("<rect width=\"400\" height=\"300\" fill=\"#795\"/>");
-    let (info, folder) = shown("photo.jpg", "image/jpeg", &image);
-    assert!(!info);
-    assert!(!folder);
+    assert!(!shows("photo.jpg", &image));
     let large = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8000\" height=\"8000\" \
         viewBox=\"0 0 8000 8000\"><rect width=\"8000\" height=\"8000\" fill=\"#795\"/></svg>";
-    let (info, _) = shown("photo.jpg", "image/jpeg", large);
-    assert!(!info);
-    let (info, _) = shown("photo.svg", "image/svg+xml", large);
-    assert!(info);
+    assert!(!shows("photo.jpg", large));
+    assert!(shows("photo.svg", large));
 }
 
 #[test]
 fn an_svg_image_has_its_size_and_a_formula_too_large_shows_as_a_smaller_copy() {
-    let dir = tempfile::tempdir().unwrap();
     let plain = svg("<rect width=\"400\" height=\"300\" fill=\"#4a6\"/>");
-    let book = book_with_image(dir.path(), "fig.svg", "image/svg+xml", &plain);
-    let doc = ReaderDoc::open(&book, &dir.path().join("img")).unwrap();
-    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
-    let info = doc.image("c0.xhtml", "fig.svg", &budget).unwrap();
+    let book = Book::of_picture("fig.svg", &plain);
+    let info = book.image("fig.svg").unwrap();
     assert_eq!((info.width, info.height), (Some(400), Some(300)));
     assert_eq!(info.path.extension().unwrap(), "svg");
+    assert_eq!(book.image_files(), 1);
 
     let formula = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"15000px\" \
                     height=\"3000px\" viewBox=\"0 -750 15000 3000\">\
                     <path d=\"M0 0H15000V2250H0Z\"/></svg>";
-    let dir = tempfile::tempdir().unwrap();
-    let book = book_with_image(dir.path(), "eq.svg", "image/svg+xml", formula);
-    let doc = ReaderDoc::open(&book, &dir.path().join("img")).unwrap();
-    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
-    let info = doc.image("c0.xhtml", "eq.svg", &budget).unwrap();
+    let book = Book::of_picture("eq.svg", formula);
+    let info = book.image("eq.svg").unwrap();
     let (width, height) = (info.width.unwrap(), info.height.unwrap());
     assert!(
         (width as f32 / height as f32 - 5.0).abs() < 0.05,
@@ -148,11 +91,8 @@ fn an_svg_image_has_its_size_and_a_formula_too_large_shows_as_a_smaller_copy() {
 fn a_tall_svg_image_shows_within_the_largest_side_of_the_window() {
     let tall = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"10000\">\
                  <rect width=\"100\" height=\"10000\"/></svg>";
-    let dir = tempfile::tempdir().unwrap();
-    let book = book_with_image(dir.path(), "tall.svg", "image/svg+xml", tall);
-    let doc = ReaderDoc::open(&book, &dir.path().join("img")).unwrap();
-    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
-    let info = doc.image("c0.xhtml", "tall.svg", &budget).unwrap();
+    let book = Book::of_picture("tall.svg", tall);
+    let info = book.image("tall.svg").unwrap();
     let height = info.height.unwrap() as f32 * ryn_formats::svg::SVG_SCALE;
     assert!((16_000.0..=16_384.0).contains(&height), "{height}");
 }

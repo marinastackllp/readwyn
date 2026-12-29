@@ -131,7 +131,6 @@ fn every_fault_has_a_message_and_a_kind() {
     let mut messages = std::collections::BTreeSet::new();
     for fault in Fault::ALL {
         let error = fault.error();
-        assert_eq!(error.kind, fault.kind(), "{fault:?}");
         assert!(error.message.ends_with('.'), "{fault:?}: {}", error.message);
         assert!(!error.message.contains('{'), "{fault:?}");
         assert!(

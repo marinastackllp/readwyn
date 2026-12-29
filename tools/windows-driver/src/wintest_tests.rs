@@ -105,15 +105,24 @@ fn the_plan_leaves_out_the_window_tests_of_ryn_ui() {
 }
 
 #[test]
-fn a_run_sets_require_all_and_writes_a_block_for_each_binary() {
+fn a_run_requires_every_test() {
     let script = runner_script(&[], "4", "");
     assert!(script.contains("$env:RYN_REQUIRE_ALL = \"1\""), "{script}");
-    assert!(script.contains("$status = \"$($p.ExitCode)\""), "{script}");
-    assert!(script.contains(&format!("\"{BLOCK}$label\"")), "{script}");
-    assert!(script.contains("\"EXIT:$status\""), "{script}");
-    assert!(script.contains("skipped: "), "{script}");
-    assert!(script.contains(VERDICT), "{script}");
-    assert!(script.contains("tests: $passed passed"), "{script}");
+}
+
+#[test]
+fn a_run_writes_a_block_for_each_binary() {
+    let script = runner_script(&[], "4", "");
+    for part in [
+        "$status = \"$($p.ExitCode)\"",
+        &format!("\"{BLOCK}$label\""),
+        "\"EXIT:$status\"",
+        "skipped: ",
+        VERDICT,
+        "tests: $passed passed",
+    ] {
+        assert!(script.contains(part), "no {part} in {script}");
+    }
 }
 
 #[test]

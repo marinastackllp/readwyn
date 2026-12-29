@@ -62,7 +62,7 @@ These changes were tried and left out:
 - No debug information for the dependencies: the test program of `ryn-ui-layout` had 410 MB and not 628 MB, but its build took the same 14 s.
 - No debug assertions in the dependencies: 6 % less CPU time.
 
-`tools/test-cpu.over` names the 233 tests that used 1.5 s of CPU or more. They use half of the CPU time of the gate, and step 4 makes them cheaper.
+On 2026-12-28, 233 tests used 1.5 s of CPU or more. They used half of the CPU time of the gate, and step 4 makes them cheaper.
 
 ## What makes the tests slow
 

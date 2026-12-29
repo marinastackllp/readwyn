@@ -124,18 +124,6 @@ fn only_this_mac_is_a_closed_listening_address() {
 }
 
 #[test]
-fn a_pairing_code_shows_in_two_groups() {
-    let code = PairingCode {
-        code: "482913".into(),
-        level: Level::Reading,
-        expires: Timestamp(0),
-        name: "Mac".into(),
-        addresses: Vec::new(),
-    };
-    assert_eq!(code.grouped(), "482 913");
-}
-
-#[test]
 fn the_levels_have_the_labels_and_descriptions_of_the_design() {
     assert_eq!(Level::ALL.map(Level::label), ["Guest", "Read", "Admin"]);
     assert_eq!(
@@ -242,13 +230,6 @@ fn a_size_label_splits_into_its_value_and_its_unit() {
     assert_eq!(size_value_and_unit("40MB"), None);
 }
 
-#[test]
-fn the_connected_devices_are_counted_in_words() {
-    assert_eq!(devices_connected(0), "No devices connected");
-    assert_eq!(devices_connected(1), "1 device connected");
-    assert_eq!(devices_connected(2), "2 devices connected");
-}
-
 fn status() -> ServerStatus {
     ServerStatus {
         enabled: true,
@@ -297,8 +278,15 @@ fn the_damaged_file_of_the_status_reads_from_earlier_and_newer_servers() {
 #[test]
 fn the_status_line_counts_devices_and_requests() {
     let mut status = status();
-    status.connected_macs = 2;
-    assert_eq!(status.summary(), "2 devices connected");
+    for (connected, words) in [
+        (0, "No devices connected"),
+        (1, "1 device connected"),
+        (2, "2 devices connected"),
+    ] {
+        status.connected_macs = connected;
+        assert_eq!(status.summary(), words);
+        assert_eq!(devices_connected(connected), words);
+    }
     status.requests = 1;
     assert_eq!(status.summary(), "2 devices connected · 1 asks to connect");
     status.requests = 2;
@@ -420,6 +408,14 @@ fn the_pairing_number_and_the_code_show_in_two_groups() {
         at: Timestamp(0),
     };
     assert_eq!(request.grouped_number(), "007 311");
+    let code = PairingCode {
+        code: "482913".into(),
+        level: Level::Reading,
+        expires: Timestamp(0),
+        name: "Mac".into(),
+        addresses: Vec::new(),
+    };
+    assert_eq!(code.grouped(), "482 913");
 }
 
 #[test]

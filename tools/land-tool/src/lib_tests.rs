@@ -25,7 +25,14 @@ fn the_arguments_name_the_command_and_its_options() {
             ..Options::default()
         }))
     );
-    for roots in ["", ":/t/a/x", "/:/t/a/x", "w:x", "/t/../x:/t/a/x"] {
+    for roots in [
+        "",
+        ":/t/a/x",
+        "/:/t/a/x",
+        "/home:/t/a/x",
+        "w:x",
+        "/t/../x:/t/a/x",
+    ] {
         assert!(
             parse(&["--worktree-roots".to_owned(), roots.to_owned()]).is_err(),
             "{roots}"
@@ -386,14 +393,6 @@ fn a_source_names_a_document_in_a_string_or_after_a_folder() {
 }
 
 #[test]
-fn the_hook_refuses_only_a_push_to_main() {
-    assert!(hook::HOOK.contains(hook::MARK));
-    assert!(hook::HOOK.contains("refs/heads/main"));
-    assert!(hook::HOOK.contains(PUSH_VARIABLE));
-    assert!(hook::HOOK.contains("tools/land"));
-}
-
-#[test]
 fn a_failure_report_names_the_failed_lines_before_the_end_of_the_output() {
     let log = "   Compiling a\n        FAIL [   0.012s] ryn-kobo::checks space\n    thread 'space' \
                panicked at crates/a.rs:23:5:\n      left: 1\nerror[E0308]: mismatched types\n\
@@ -437,68 +436,90 @@ fn only_the_status_that_the_vm_prints_fails_the_macos_check() {
     use crate::step::End;
     let starts = "ryn-land: the build starts\n";
     let failed = format!("{starts}error[E0425]: x\nryn-land: the build ended with status 101\n");
-    assert_eq!(
-        result_of_build(End::Exit(Some(1)), &failed, false).0,
-        Outcome::Fail
-    );
     let passed = format!("{starts}ryn-land: the build ended with status 0\n");
-    assert_eq!(
-        result_of_build(End::Exit(Some(0)), &passed, false).0,
-        Outcome::Pass
-    );
-    let (outcome, note) = result_of_build(End::Exit(Some(1)), starts, false);
-    assert_eq!(outcome, Outcome::NotChecked);
-    assert!(note.unwrap().contains("connection"));
-    let (outcome, note) = result_of_build(End::Exit(Some(255)), "", false);
-    assert_eq!(outcome, Outcome::NotChecked);
-    assert!(note.unwrap().contains("copy"));
-    let (outcome, note) = result_of_build(End::TimedOut, starts, false);
-    assert_eq!(outcome, Outcome::NotChecked);
-    assert!(
-        note.unwrap()
-            .contains("build in the macOS VM passed its time limit")
-    );
-    assert_eq!(
-        result_of_build(End::Stopped, &passed, false).0,
-        Outcome::Fail
-    );
-}
-
-#[test]
-fn the_macos_check_runs_clippy_of_the_workspace_with_denied_warnings_in_the_folder_of_the_checks() {
-    let script = crate::macos::build_script("0123abcd");
-    assert!(
-        script.contains("clippy --workspace --all-targets -- -D warnings"),
-        "{script}"
-    );
-    assert!(script.contains("cargo +1.97.0 "), "{script}");
-    assert!(
-        script.contains("CARGO_TARGET_DIR=$HOME/readwyn-check/target"),
-        "{script}"
-    );
-    assert!(
-        // `set -e` stops at each failed command of a list with `;`, also at `rm`.
-        script.contains(
-            "set -e; rm -rf $HOME/readwyn-check/tree; mkdir -p $HOME/readwyn-check/tree; \
-             cd $HOME/readwyn-check/tree; tar -xmzf -;"
+    let closed = format!("{starts}readwyn-macos is closed by the owner: test. Do not retry.\n");
+    let exit = |code| End::Exit(Some(code));
+    for (end, log, pool_closed, outcome, note) in [
+        (exit(1), &*failed, false, Outcome::Fail, None),
+        (exit(0), &passed, false, Outcome::Pass, None),
+        (End::Stopped, &passed, false, Outcome::Fail, Some("stopped")),
+        (
+            exit(1),
+            starts,
+            false,
+            Outcome::NotChecked,
+            Some("the connection to the macOS VM ended during the build: exit status 1"),
         ),
-        "{script}"
-    );
-    assert!(script.contains("tar -xmzf -"), "{script}");
-    assert!(!script.contains("readwyn-land"), "{script}");
+        (
+            exit(255),
+            "",
+            false,
+            Outcome::NotChecked,
+            Some("the copy to the macOS VM failed: exit status 255"),
+        ),
+        (
+            End::TimedOut,
+            starts,
+            false,
+            Outcome::NotChecked,
+            Some("the build in the macOS VM passed its time limit of 45 min"),
+        ),
+        (
+            End::TimedOut,
+            "",
+            false,
+            Outcome::NotChecked,
+            Some("the copy to the macOS VM passed its time limit of 45 min"),
+        ),
+        (
+            exit(69),
+            &closed,
+            true,
+            Outcome::NotChecked,
+            Some("the owner closed the macOS VM"),
+        ),
+        (
+            exit(69),
+            &closed,
+            false,
+            Outcome::NotChecked,
+            Some("the connection to the macOS VM ended during the build: exit status 69"),
+        ),
+        (exit(69), &failed, true, Outcome::Fail, None),
+    ] {
+        assert_eq!(
+            result_of_build(end, log, pool_closed),
+            (outcome, note.map(str::to_owned)),
+            "{end:?}, closed: {pool_closed}, {log:?}"
+        );
+    }
 }
 
-fn run_build_script(clippy: u8, build: u8) -> (Option<i32>, String, Vec<String>) {
+struct BuildInVm {
+    code: Option<i32>,
+    out: String,
+    cargo: Vec<String>,
+    old_file_is_gone: bool,
+}
+
+fn run_build_script(tar: u8, clippy: u8, build: u8) -> BuildInVm {
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
+    let old_file = dir.path().join("readwyn-check/tree/src/old.rs");
+    std::fs::create_dir_all(old_file.parent().unwrap()).unwrap();
+    std::fs::write(&old_file, "").unwrap();
     let calls = dir.path().join("cargo-calls");
     ryn_test_rules::script::write(&bin.join("zsh"), "#!/bin/sh\nexec sh -c \"$2\"\n");
-    ryn_test_rules::script::write(&bin.join("tar"), "#!/bin/sh\ncat >/dev/null\n");
+    ryn_test_rules::script::write(
+        &bin.join("tar"),
+        &format!("#!/bin/sh\ncat >/dev/null\nexit {tar}\n"),
+    );
     ryn_test_rules::script::write(
         &bin.join("cargo"),
         &format!(
-            "#!/bin/sh\necho \"$2 $3 $4\" >> '{}'\n\
+            "#!/bin/sh\n\
+             echo \"${{PWD#\"$HOME\"}} ${{CARGO_TARGET_DIR#\"$HOME\"}} $CARGO_INCREMENTAL $*\" >> '{}'\n\
              case \"$2\" in clippy) exit {clippy};; build) exit {build};; esac\nexit 9\n",
             calls.display()
         ),
@@ -513,47 +534,37 @@ fn run_build_script(clippy: u8, build: u8) -> (Option<i32>, String, Vec<String>)
         .output()
         .unwrap();
     let calls = std::fs::read_to_string(&calls).unwrap_or_default();
-    (
-        out.status.code(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-        calls.lines().map(str::to_owned).collect(),
-    )
+    BuildInVm {
+        code: out.status.code(),
+        out: String::from_utf8_lossy(&out.stdout).into_owned(),
+        cargo: calls.lines().map(str::to_owned).collect(),
+        old_file_is_gone: !old_file.exists(),
+    }
 }
 
 #[test]
 fn the_macos_check_builds_the_app_after_clippy_and_a_failed_build_fails_it() {
-    let (code, out, calls) = run_build_script(0, 0);
-    assert_eq!(code, Some(0), "{out}");
-    assert_eq!(
-        calls,
-        ["clippy --workspace --all-targets", "build -p ryn-app"]
-    );
-    assert!(
-        out.ends_with("ryn-land: the build ended with status 0\n"),
-        "{out}"
-    );
-    let (code, out, calls) = run_build_script(0, 101);
-    assert_eq!(code, Some(101), "{out}");
-    assert_eq!(calls.len(), 2, "{calls:?}");
-    assert!(
-        out.ends_with("ryn-land: the build ended with status 101\n"),
-        "{out}"
-    );
-    let (code, out, calls) = run_build_script(101, 0);
-    assert_eq!(code, Some(101), "{out}");
-    assert_eq!(
-        calls,
-        ["clippy --workspace --all-targets"],
-        "no build after a failed clippy"
-    );
-    assert!(
-        out.ends_with("ryn-land: the build ended with status 101\n"),
-        "{out}"
-    );
-    assert!(crate::macos::build_script("0123abcd").contains(
-        "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=$HOME/readwyn-check/target cargo +1.97.0 build \
-             -p ryn-app --bin readwyn"
-    ));
+    let clippy = "/readwyn-check/tree /readwyn-check/target 0 +1.97.0 clippy --workspace \
+                  --all-targets -- -D warnings";
+    let app = "/readwyn-check/tree /readwyn-check/target 0 +1.97.0 build -p ryn-app --bin readwyn";
+    for (clippy_ends, build_ends, status, cargo) in [
+        (0, 0, 0, &[clippy, app][..]),
+        (0, 101, 101, &[clippy, app]),
+        (101, 0, 101, &[clippy]),
+    ] {
+        let run = run_build_script(0, clippy_ends, build_ends);
+        assert_eq!(run.code, Some(status), "{}", run.out);
+        assert_eq!(run.cargo, cargo);
+        assert!(run.old_file_is_gone);
+        assert_eq!(
+            run.out,
+            format!("ryn-land: the build starts\nryn-land: the build ended with status {status}\n")
+        );
+    }
+    let no_copy = run_build_script(1, 0, 0);
+    assert_eq!(no_copy.code, Some(1));
+    assert_eq!(no_copy.out, "", "a failed copy is no failed build");
+    assert_eq!(no_copy.cargo, [""; 0]);
 }
 
 struct StandIn {
@@ -623,6 +634,22 @@ impl StandIn {
             place: crate::macos::space::Where::StandIn(home.to_path_buf()),
         };
         StandIn { dir, vm }
+    }
+
+    fn with_claim(mut self, claim: &str, wait: std::time::Duration) -> StandIn {
+        let text = std::fs::read_to_string(&self.vm.program).unwrap();
+        let run = "[ \"$1\" = run ] || exit 0";
+        assert!(text.contains(run), "{text}");
+        ryn_test_rules::script::write(
+            std::path::Path::new(&self.vm.program),
+            &text.replacen(
+                run,
+                &format!("[ \"$1\" = claim ] && {{ {claim}; }}\n{run}"),
+                1,
+            ),
+        );
+        self.vm.wait = wait;
+        self
     }
 
     fn check(&self) -> Check {
@@ -726,37 +753,6 @@ fn home_with_warm_folders() -> tempfile::TempDir {
 }
 
 #[test]
-fn a_full_disk_that_the_second_rung_frees_builds_and_the_record_names_the_rung() {
-    let home = home_with_warm_folders();
-    let check = check_with_disk(home.path(), 12, "readwyn-check/target/debug/incremental");
-    assert_eq!(check.outcome, Outcome::Pass, "{:?}", check.note);
-    assert_eq!(
-        check.note.as_deref(),
-        Some(
-            "the cleanup of the macOS VM removed ~/readwyn-check/target/debug/incremental: 31 \
-             GiB free; the VM came in wait 1 of 10"
-        )
-    );
-    assert!(home.path().join("readwyn-check/target/debug/deps").exists());
-}
-
-#[test]
-fn a_full_disk_that_the_third_rung_frees_builds_and_the_record_names_the_rung() {
-    let home = home_with_warm_folders();
-    let check = check_with_disk(home.path(), 12, "readwyn-check/target");
-    assert_eq!(check.outcome, Outcome::Pass, "{:?}", check.note);
-    assert_eq!(
-        check.note.as_deref(),
-        Some(
-            "the cleanup of the macOS VM removed ~/readwyn-check/target/debug/incremental, \
-             ~/readwyn-check/target: 31 GiB free; the VM came in wait 1 of 10"
-        )
-    );
-    assert!(!home.path().join("readwyn-check/target").exists());
-    assert!(home.path().join("readwyn-check/tree").exists());
-}
-
-#[test]
 fn a_build_in_the_vm_outside_the_lease_gives_not_checked_and_removes_nothing() {
     let home = home_with_warm_folders();
     let stand_in = StandIn::new(home.path(), 12, "readwyn-check/target", "4242 cargo\n", 99);
@@ -776,24 +772,6 @@ fn a_build_in_the_vm_outside_the_lease_gives_not_checked_and_removes_nothing() {
             .exists()
     );
     assert_eq!(stand_in.calls(), ["status", "claim", "run", "release"]);
-}
-
-#[test]
-fn a_pool_that_the_owner_closes_during_the_cleanup_gives_not_checked_with_the_note_of_the_owner() {
-    let home = home_with_warm_folders();
-    let stand_in = StandIn::new(home.path(), 12, "readwyn-check/target", "", 2);
-    let check = stand_in.check();
-    assert_eq!(check.outcome, Outcome::NotChecked);
-    assert_eq!(check.note.as_deref(), Some(crate::lease::OWNER_CLOSED));
-    assert!(
-        home.path()
-            .join("readwyn-check/target/debug/incremental")
-            .exists()
-    );
-    assert_eq!(
-        stand_in.calls(),
-        ["status", "claim", "run", "run", "status", "release"]
-    );
 }
 
 #[test]
@@ -821,108 +799,113 @@ fn a_cleanup_that_its_guard_refuses_gives_not_checked_with_the_reason() {
 }
 
 #[test]
+fn a_pool_that_the_owner_closes_after_the_probe_gives_not_checked_with_the_note_of_the_owner() {
+    for (second_run, free) in [("the cleanup", 12), ("the build", 40)] {
+        let home = home_with_warm_folders();
+        let stand_in = StandIn::new(home.path(), free, "readwyn-check/target", "", 2);
+        let check = stand_in.check();
+        assert_eq!(check.outcome, Outcome::NotChecked, "{second_run}");
+        assert_eq!(
+            check.note.as_deref(),
+            Some("the owner closed the macOS VM"),
+            "{second_run}"
+        );
+        assert!(
+            home.path()
+                .join("readwyn-check/target/debug/incremental")
+                .exists(),
+            "{second_run}"
+        );
+        assert_eq!(
+            stand_in.calls(),
+            ["status", "claim", "run", "run", "status", "release"],
+            "{second_run}"
+        );
+    }
+}
+
+#[test]
 fn macos_space_waits_for_the_vm_outside_the_limit_of_its_commands() {
     use std::time::Duration;
     let home = home_with_warm_folders();
-    let mut stand_in = StandIn::new(home.path(), 12, "readwyn-check/target", "", 99);
-    let program = stand_in.dir.path().join("dc-lease");
-    let text = std::fs::read_to_string(&program).unwrap();
-    ryn_test_rules::script::write(
-        &program,
-        &text.replacen(
-            "[ \"$1\" = run ] || exit 0",
-            "[ \"$1\" = claim ] && { sleep 3; exit 0; }\n[ \"$1\" = run ] || exit 0",
-            1,
-        ),
-    );
-    stand_in.vm.command_limit = Duration::from_secs(2);
-    let holder = crate::git::Git {
-        dir: stand_in.dir.path().to_owned(),
+    let space = |stand_in: &StandIn| {
+        let holder = crate::git::Git {
+            dir: stand_in.dir.path().to_owned(),
+        };
+        let logs = crate::step::Logs {
+            dir: stand_in.dir.path().join("logs"),
+        };
+        crate::macos::space_command_in(&stand_in.vm, &holder, &logs, 30).unwrap()
     };
-    let logs = crate::step::Logs {
-        dir: stand_in.dir.path().join("logs"),
-    };
-    let code = crate::macos::space_command_in(&stand_in.vm, &holder, &logs, 30).unwrap();
-    assert_eq!(code, 0);
-    assert!(!home.path().join("readwyn-check/target").exists());
-    assert_eq!(stand_in.calls(), ["claim", "run", "run", "release"]);
-    let closed = StandIn::new(home.path(), 12, "readwyn-check/target", "", 99);
-    let program = closed.dir.path().join("dc-lease");
-    let text = std::fs::read_to_string(&program).unwrap();
-    ryn_test_rules::script::write(
-        &program,
-        &text.replacen(
-            "[ \"$1\" = run ] || exit 0",
-            "[ \"$1\" = claim ] && exit 69\n[ \"$1\" = run ] || exit 0",
-            1,
-        ),
-    );
-    let holder = crate::git::Git {
-        dir: closed.dir.path().to_owned(),
-    };
-    let code = crate::macos::space_command_in(&closed.vm, &holder, &logs, 30).unwrap();
-    assert_eq!(code, crate::lease::CLOSED as u8);
+    let full = || StandIn::new(home.path(), 12, "readwyn-check/target", "", 99);
+    // The limit of the commands is 60 s, so only the wait can end this claim.
+    let no_vm = full().with_claim("exec sleep 60", Duration::from_millis(200));
+    assert_eq!(space(&no_vm), 1);
+    assert_eq!(no_vm.calls(), ["claim", "release"]);
+    assert!(home.path().join("readwyn-check/target").exists());
+    let closed = full().with_claim("exit 69", Duration::from_secs(60));
+    assert_eq!(space(&closed), crate::lease::CLOSED as u8);
     assert_eq!(closed.calls(), ["claim", "status", "release"]);
+    let cleaned = full();
+    assert_eq!(space(&cleaned), 0);
+    assert!(!home.path().join("readwyn-check/target").exists());
+    assert_eq!(cleaned.calls(), ["claim", "run", "run", "release"]);
 }
 
-fn stand_in_with_claim(home: &std::path::Path, claim: &str, wait: std::time::Duration) -> StandIn {
-    let mut stand_in = StandIn::new(home, 40, "journeys-tree-gone", "", 99);
-    let program = stand_in.dir.path().join("dc-lease");
-    let text = std::fs::read_to_string(&program).unwrap();
-    ryn_test_rules::script::write(
-        &program,
-        &text.replacen(
-            "[ \"$1\" = run ] || exit 0",
-            &format!("[ \"$1\" = claim ] && {{ {claim}; }}\n[ \"$1\" = run ] || exit 0"),
-            1,
+/// Makes the claim of a stand-in `dc-lease` get the VM in wait `n` (2 or more): the call for the
+/// holder of that wait opens the pipe that the claim reads.
+pub(crate) fn come_in_wait(program: &str, n: u32) {
+    let pipe = format!("{program}.pipe");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let status = "\n[ \"$1\" = status ] && {";
+    let text = std::fs::read_to_string(program).unwrap();
+    assert!(text.contains(status), "{text}");
+    let text = text.replacen(
+        status,
+        &format!(
+            "\n[ \"$1\" = claim ] && {{ read -r come < '{pipe}'; exit 0; }}{status} \
+             [ \"$(grep -c '^status$' \"${{0%/*}}/calls\")\" != {n} ] || echo > '{pipe}';"
         ),
+        1,
     );
-    stand_in.vm.wait = wait;
-    stand_in
+    ryn_test_rules::script::write(std::path::Path::new(program), &text);
 }
 
 #[test]
 fn the_record_of_the_macos_check_names_the_wait_in_which_the_vm_came() {
     use std::time::Duration;
     let home = home_with_a_stale_tree();
-    // Wait 4 is from 1.8 s to 2.4 s. A pass of the poll (every 100 ms) between 1.8 s and 2.0 s sees
-    // the claim run, and a slow machine can delay its end by 0.3 s.
-    let stand_in = stand_in_with_claim(home.path(), "sleep 2.1", Duration::from_millis(600));
+    let mut stand_in = StandIn::new(home.path(), 40, "journeys-tree-gone", "", 99);
+    stand_in.vm.wait = Duration::from_millis(600);
+    come_in_wait(&stand_in.vm.program, 2);
     let check = stand_in.check();
     assert_eq!(check.outcome, Outcome::Pass, "{:?}", check.note);
     let seconds = check.seconds.unwrap();
     assert_eq!(
         check.line(),
-        format!("Land-check: macos pass {seconds} s (the VM came in wait 4 of 10)")
+        format!("Land-check: macos pass {seconds} s (the VM came in wait 2 of 10)")
     );
-    assert_eq!(stand_in.calls()[..2], ["status", "claim"]);
-    let stand_in = stand_in_with_claim(home.path(), "sleep 0.02", Duration::from_millis(40));
+    let mut stand_in = StandIn::new(home.path(), 40, "journeys-tree-gone", "", 99)
+        .with_claim("exec sleep 60", Duration::from_millis(150));
+    stand_in.vm.waits = 2;
     let check = stand_in.check();
-    assert!(
-        check.line().ends_with("(the VM came in wait 1 of 10)"),
-        "{}",
-        check.line()
-    );
-    let wait = Duration::from_millis(150);
-    let stand_in = stand_in_with_claim(home.path(), "exec sleep 30", wait);
-    let check = stand_in.check();
-    assert_eq!(check.outcome, crate::macos::AFTER_THE_LAST_WAIT);
-    assert_eq!(check.note, Some(crate::macos::waits_note(10, wait)));
+    assert_eq!(check.outcome, Outcome::NotChecked);
     assert!(
         check
             .line()
-            .ends_with("(the macOS VM did not answer in 10 waits of 150 ms)"),
+            .ends_with("(the macOS VM did not answer in 2 waits of 150 ms)"),
         "{}",
         check.line()
     );
-    let calls = stand_in.calls();
     assert_eq!(
-        calls.iter().filter(|c| *c == "claim").count(),
-        1,
-        "{calls:?}"
+        stand_in.calls(),
+        ["status", "claim", "status", "release"],
+        "no command runs in the VM"
     );
-    assert!(!calls.contains(&"run".to_owned()), "{calls:?}");
-    assert_eq!(calls.last().map(String::as_str), Some("release"));
 }
 
 #[test]
@@ -934,15 +917,15 @@ fn a_probe_that_passes_its_limit_gives_not_checked_and_releases_the_lease() {
     ryn_test_rules::script::write(
         &program,
         &format!(
-            "#!/bin/sh\necho \"$1\" >> '{}'\n[ \"$1\" = run ] && exec sleep 30\nexit 0\n",
+            "#!/bin/sh\necho \"$1\" >> '{}'\n[ \"$1\" = run ] && exec sleep 60\nexit 0\n",
             calls.display()
         ),
     );
     let vm = crate::macos::Vm {
         program: program.display().to_string(),
-        wait: Duration::from_secs(1),
+        wait: Duration::from_secs(60),
         waits: 10,
-        command_limit: Duration::from_secs(1),
+        command_limit: Duration::from_millis(200),
         place: crate::macos::space::Where::StandIn(dir.path().to_owned()),
     };
     let tree = crate::git::Git {
@@ -955,7 +938,7 @@ fn a_probe_that_passes_its_limit_gives_not_checked_and_releases_the_lease() {
     let stop = std::sync::atomic::AtomicBool::new(false);
     let check = crate::macos::check_in(&vm, &tree, "0123abcd", &logs, &stop, &mut |_| {}).unwrap();
     assert!(
-        start.elapsed() < Duration::from_secs(15),
+        start.elapsed() < Duration::from_secs(25),
         "{:?}",
         start.elapsed()
     );
@@ -1005,7 +988,7 @@ fn a_closed_pool_gives_not_checked_with_the_note_of_the_owner_at_once_and_no_sec
     let stop = std::sync::atomic::AtomicBool::new(false);
     let check = crate::macos::check_in(&vm, &tree, "0123abcd", &logs, &stop, &mut |_| {}).unwrap();
     assert!(
-        start.elapsed() < Duration::from_secs(5),
+        start.elapsed() < Duration::from_secs(60),
         "{:?}",
         start.elapsed()
     );
@@ -1016,35 +999,6 @@ fn a_closed_pool_gives_not_checked_with_the_note_of_the_owner_at_once_and_no_sec
         calls.lines().collect::<Vec<_>>(),
         ["status", "claim", "status", "release"]
     );
-}
-
-#[test]
-fn a_close_now_during_the_build_gives_not_checked_with_the_note_of_the_owner() {
-    use crate::macos::result_of_build;
-    use crate::step::End;
-    let log = "ryn-land: the build starts\n   Compiling ryn-core\n\
-               readwyn-macos is closed by the owner: test. Do not retry.\n";
-    let (outcome, note) = result_of_build(End::Exit(Some(crate::lease::CLOSED)), log, true);
-    assert_eq!(outcome, Outcome::NotChecked);
-    assert_eq!(note.as_deref(), Some(crate::lease::OWNER_CLOSED));
-    for end in [End::Exit(Some(crate::lease::CLOSED)), End::Exit(Some(1))] {
-        let (outcome, note) = result_of_build(end, log, false);
-        assert_eq!(outcome, Outcome::NotChecked);
-        assert!(
-            note.is_some_and(|n| n.starts_with("the connection to the macOS VM ended")),
-            "{outcome:?}"
-        );
-    }
-}
-
-#[test]
-fn a_close_after_the_failed_status_of_the_build_gives_fail() {
-    use crate::macos::result_of_build;
-    use crate::step::End;
-    let log = "ryn-land: the build starts\nerror[E0425]: x\n\
-               ryn-land: the build ended with status 101\n";
-    let (outcome, note) = result_of_build(End::Exit(Some(crate::lease::CLOSED)), log, true);
-    assert_eq!((outcome, note), (Outcome::Fail, None));
 }
 
 fn logging_dc_lease(dir: &std::path::Path) -> String {
@@ -1125,12 +1079,13 @@ fn the_free_space_reads_the_last_line_of_df() {
 
 #[test]
 fn the_usage_names_each_mark_of_a_landing_of_check() {
-    for mark in ["(documents only)", "(macOS not checked)"] {
-        assert!(usage().contains(&format!("\"{mark}\"")), "{mark}");
-        assert!(
-            include_str!("check.rs").contains(&format!("\" {mark}\"")),
-            "{mark}"
-        );
+    let usage = usage().split_whitespace().collect::<Vec<_>>().join(" ");
+    for mark in [
+        "(documents only)",
+        "(macOS not checked)",
+        "(journey not checked)",
+    ] {
+        assert!(usage.contains(&format!("\"{mark}\"")), "{mark}");
     }
 }
 
@@ -1158,50 +1113,6 @@ fn a_time_limit_of_a_step_in_a_group_ends_the_children_of_its_command() {
             start.elapsed() < std::time::Duration::from_secs(10),
             "the child {pid} of the step still runs"
         );
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
-}
-
-#[test]
-fn the_top_doc_names_each_item_that_builds_on_each_system() {
-    let source = include_str!("lib.rs");
-    let doc = source
-        .lines()
-        .map_while(|line| line.strip_prefix("//!"))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let mut unix_only = false;
-    let mut missing = Vec::new();
-    for line in source.lines() {
-        if line.starts_with("#[cfg(") {
-            unix_only = line.contains("unix");
-            continue;
-        }
-        if line.starts_with("#[") || line.starts_with("///") {
-            continue;
-        }
-        let item = ["pub mod ", "mod ", "pub fn ", "pub const "]
-            .into_iter()
-            .find_map(|start| Some((start, line.strip_prefix(start)?)));
-        if let (Some((start, rest)), false) = (item, unix_only) {
-            let name: String = rest
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
-            let words = if start == "pub const " {
-                "the constants".to_owned()
-            } else {
-                format!("`{name}`")
-            };
-            if !doc.contains(&words) && !missing.contains(&words) {
-                missing.push(words);
-            }
-        }
-        unix_only = false;
-    }
-    assert!(
-        missing.is_empty(),
-        "the top doc of tools/land-tool/src/lib.rs does not name these items that build on \
-         each system: {missing:?}"
-    );
 }

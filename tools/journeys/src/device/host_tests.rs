@@ -66,8 +66,10 @@ fn a_call_after_a_call_past_its_limit_waits_for_its_thread() {
     use std::sync::atomic::{AtomicBool, Ordering};
     static ENDED: AtomicBool = AtomicBool::new(false);
     static STARTED: AtomicBool = AtomicBool::new(false);
-    let slow = with_deadline("slow", Duration::from_millis(20), || {
-        std::thread::sleep(Duration::from_millis(400));
+    let (go_on, wait) = std::sync::mpsc::channel::<()>();
+    let slow = with_deadline("slow", Duration::from_millis(20), move || {
+        let _ = wait.recv();
+        std::thread::sleep(Duration::from_millis(30));
         ENDED.store(true, Ordering::SeqCst);
         Ok(())
     });
@@ -78,6 +80,7 @@ fn a_call_after_a_call_past_its_limit_waits_for_its_thread() {
     });
     assert!(early.unwrap_err().contains("the call before still runs"));
     assert!(!STARTED.load(Ordering::SeqCst));
+    go_on.send(()).unwrap();
     let next = with_deadline("next", Duration::from_secs(5), || {
         if ENDED.load(Ordering::SeqCst) {
             Ok(())

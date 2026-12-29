@@ -54,27 +54,18 @@ fn fault_of<T: std::fmt::Debug>(result: Result<T, MetadataError>) -> Option<NetF
 }
 
 #[test]
-fn a_web_page_from_open_library_is_a_portal() {
-    let http = Arc::new(FakeHttp::new());
-    http.on(Method::Get, ISBN_URL, Response::ok(PORTAL));
-    let result = OpenLibrarySource::new(http).fetch(&dune_by_isbn());
-    assert_eq!(fault_of(result), Some(NetFault::Portal));
-}
-
-#[test]
-fn a_web_page_from_google_books_is_a_portal() {
-    let http = Arc::new(FakeHttp::new());
-    http.on(Method::Get, VOLUMES_URL, Response::ok(PORTAL));
-    let result = GoogleBooksSource::new(http, None).fetch(&dune_by_isbn());
-    assert_eq!(fault_of(result), Some(NetFault::Portal));
-}
-
-#[test]
-fn status_511_is_a_portal() {
-    let http = Arc::new(FakeHttp::new());
-    http.on(Method::Get, ISBN_URL, Response::new(511, "sign in"));
-    let result = OpenLibrarySource::new(http).fetch(&dune_by_isbn());
-    assert_eq!(fault_of(result), Some(NetFault::Portal));
+fn an_answer_of_a_portal_is_the_fault_portal() {
+    let web_page = || Response::ok(PORTAL);
+    for (source, answer, url, response) in [
+        (0, "a web page to Open Library", ISBN_URL, web_page()),
+        (0, "the status 511", ISBN_URL, Response::new(511, "sign in")),
+        (1, "a web page to Google Books", VOLUMES_URL, web_page()),
+    ] {
+        let http = Arc::new(FakeHttp::new());
+        http.on(Method::Get, url, response);
+        let result = sources(&http)[source].fetch(&dune_by_isbn());
+        assert_eq!(fault_of(result), Some(NetFault::Portal), "{answer}");
+    }
 }
 
 #[test]

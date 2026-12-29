@@ -187,6 +187,29 @@ fn sec_a_value_out_of_its_limits_leaves_the_entry_out() {
 }
 
 #[test]
+fn a_value_at_its_limit_is_valid() {
+    let long = |bytes: usize| json!("x".repeat(bytes));
+    let file = |size: u64| json!({ "sha256": "a".repeat(64), "size": size });
+    let cases = vec![
+        ("id", long(128)),
+        ("title", long(2_000)),
+        ("subtitle", long(2_000)),
+        ("authors", json!(vec!["x".repeat(500); 50])),
+        ("translators", json!(vec!["x".repeat(500); 50])),
+        ("year", json!(-5_000)),
+        ("year", json!(9_999)),
+        ("description", long(20_000)),
+        ("genres", json!(vec!["x".repeat(200); 20])),
+        ("words", json!(100_000_000)),
+        ("epub", file(1024 * 1024 * 1024)),
+        ("cover", file(MAX_COVER_BYTES)),
+    ];
+    for (field, value) in cases {
+        assert_eq!(fault_of(with(1, field, value)), None, "{field}");
+    }
+}
+
+#[test]
 fn sec_a_wrong_type_leaves_the_entry_out() {
     let hash = "a".repeat(64);
     let cases = vec![

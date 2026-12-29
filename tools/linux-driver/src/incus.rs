@@ -77,7 +77,7 @@ impl Incus {
         let mut last = String::new();
         for attempt in 0..5 {
             if attempt > 0 {
-                std::thread::sleep(Duration::from_secs(3 * attempt));
+                ryn_incus::pause(Duration::from_secs(3 * attempt));
             }
             let out = self
                 .bash(instance, user, script)
@@ -135,7 +135,7 @@ impl Incus {
                     limit.as_secs()
                 ));
             }
-            std::thread::sleep(Duration::from_secs(5));
+            ryn_incus::pause(Duration::from_secs(5));
         }
         Ok(())
     }

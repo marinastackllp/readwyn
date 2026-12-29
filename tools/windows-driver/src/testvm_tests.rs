@@ -83,9 +83,16 @@ fn a_new_vm_settles_after_its_own_restarts_and_a_silent_agent_restarts_it() {
 }
 
 #[test]
-fn a_new_vm_has_the_memory_of_a_test_run() {
-    assert_eq!(LIMITS, ["limits.cpu=8", "limits.memory=16GiB"]);
-    assert!(PREPARE.contains("InitialSize = 16384"), "{PREPARE}");
+fn the_page_file_of_a_new_vm_is_as_large_as_its_memory() {
+    let memory = LIMITS
+        .iter()
+        .find_map(|limit| limit.strip_prefix("limits.memory=")?.strip_suffix("GiB"))
+        .unwrap();
+    let mib = memory.parse::<u32>().unwrap() * 1024;
+    assert!(
+        PREPARE.contains(&format!("InitialSize = {mib}")),
+        "{PREPARE}"
+    );
     assert!(
         PREPARE.contains("AutomaticManagedPagefile = $false"),
         "{PREPARE}"

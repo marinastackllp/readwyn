@@ -94,7 +94,7 @@ fn a_cover_is_usable_only_as_an_image_within_the_limit() {
 }
 
 #[test]
-fn the_rows_say_the_size_and_leave_out_a_missing_length() {
+fn the_rows_follow_the_board_and_leave_out_what_the_file_does_not_say() {
     let preview = Preview {
         format: "EPUB".to_owned(),
         size: 1_800_000,
@@ -105,6 +105,20 @@ fn the_rows_say_the_size_and_leave_out_a_missing_length() {
         preview.rows(),
         [
             ("Format", "EPUB · 1.8 MB".to_owned()),
+            ("Publisher", "W. W. Norton".to_owned()),
+        ]
+    );
+    let whole = Preview {
+        length: Some(Length::Words(316_059)),
+        language: Some("English".to_owned()),
+        ..preview
+    };
+    assert_eq!(
+        whole.rows(),
+        [
+            ("Format", "EPUB · 1.8 MB".to_owned()),
+            ("Length", "About 316,000 words".to_owned()),
+            ("Language", "English".to_owned()),
             ("Publisher", "W. W. Norton".to_owned()),
         ]
     );

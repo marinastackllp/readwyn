@@ -24,42 +24,17 @@ fn a_regular_blob_reads_and_a_missing_blob_is_an_error_of_the_file() {
 
 #[cfg(unix)]
 #[test]
-fn a_blob_that_links_to_an_endless_device_is_not_a_file() {
+fn a_blob_that_is_no_regular_file_is_not_read_and_does_not_wait() {
+    use std::os::unix::fs::symlink;
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("book.mobi");
-    std::os::unix::fs::symlink("/dev/urandom", &path).unwrap();
-    assert_eq!(
-        check(&path).unwrap_err().message,
-        text!("core-blob-not-a-file")
-    );
-    assert_eq!(
-        read(&path).unwrap_err().message,
-        text!("core-blob-not-a-file")
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn a_blob_that_links_to_a_file_outside_the_library_is_not_read() {
-    let dir = tempfile::tempdir().unwrap();
-    let outside = dir.path().join("secret.txt");
-    std::fs::write(&outside, b"not a book of the library").unwrap();
-    let path = dir.path().join("book.epub");
-    std::os::unix::fs::symlink(&outside, &path).unwrap();
-    assert_eq!(
-        read(&path).unwrap_err().message,
-        text!("core-blob-not-a-file")
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn a_blob_that_is_a_named_pipe_is_not_read_and_does_not_wait() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("book.epub");
-    mkfifo(&path);
-    assert_eq!(
-        read(&path).unwrap_err().message,
-        text!("core-blob-not-a-file")
-    );
+    let at = |name: &str| dir.path().join(name);
+    std::fs::write(at("secret.txt"), b"not a book of the library").unwrap();
+    symlink("/dev/urandom", at("endless.mobi")).unwrap();
+    symlink(at("secret.txt"), at("outside.epub")).unwrap();
+    mkfifo(&at("pipe.epub"));
+    for name in ["endless.mobi", "outside.epub", "pipe.epub"] {
+        let refused = Some(text!("core-blob-not-a-file").to_owned());
+        assert_eq!(check(&at(name)).err().map(|e| e.message), refused, "{name}");
+        assert_eq!(read(&at(name)).err().map(|e| e.message), refused, "{name}");
+    }
 }

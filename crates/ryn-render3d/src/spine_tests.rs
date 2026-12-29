@@ -128,47 +128,34 @@ fn a_title_page_shows_the_title_and_the_author_centred_with_wide_margins() {
         author: "Ursula K. Le Guin".into(),
         ..SpineText::default()
     };
-    let (w, h) = (512usize, 770usize);
-    let mut pages = 0;
-    for seed in 0..40u8 {
+    let (w, h) = (256usize, 385usize);
+    for (seed, shows_author) in [(0, true), (5, true), (2, false)] {
         let style = SpineStyle {
             seed,
             ..SpineStyle::default()
         };
         let rgba = draw_title_page(&fonts, &text, style, w, h);
         assert_eq!(rgba.len(), w * h * 4);
-        for (x, y) in [(2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3)] {
-            assert!(
-                rgba[(y * w + x) * 4] > 250,
-                "seed {seed}: no paper at {x} {y}"
-            );
-        }
+        let paper = |x: usize, y: usize| rgba[(y * w + x) * 4] > 250;
+        let margins = (0..h).all(|y| (0..w / 10).all(|x| paper(x, y) && paper(w - 1 - x, y)));
+        assert!(margins, "seed {seed}: ink in a margin");
         let ink = page_ink(&rgba, w, h);
         let (x0, y0, x1, y1) = ink_box(&ink, w, h).expect("ink");
         assert!(
-            x0 > w * 12 / 100 && x1 < w * 88 / 100,
-            "seed {seed}: {x0} {x1}"
+            y0 > h * 15 / 100 && y0 < h / 2 && y1 < h * 95 / 100,
+            "seed {seed}: {y0} {y1}"
         );
-        assert!(y0 > h * 15 / 100, "seed {seed}: {y0}");
-        assert!(y1 < h * 95 / 100);
         let mid = (x0 + x1) as f64 / 2.0;
         assert!(
             (mid - w as f64 / 2.0).abs() < w as f64 * 0.04,
             "seed {seed}: {mid}"
         );
-        let rows: Vec<usize> = (0..h)
-            .filter(|&y| (0..w).any(|x| ink[y * w + x] > 0))
-            .collect();
-        assert!(rows[0] < h / 2);
-        let lower = rows
-            .iter()
-            .filter(|&&y| y > h * 45 / 100 && y < h * 80 / 100)
-            .count();
-        if lower > 0 {
-            pages += 1;
-        }
+        let author = (h * 45 / 100..h * 80 / 100).any(|y| ink[y * w..][..w].contains(&255));
+        assert_eq!(
+            author, shows_author,
+            "seed {seed}: the author under the title"
+        );
     }
-    assert!((20..40).contains(&pages), "{pages} title pages of 40");
     let blank = draw_title_page(&fonts, &SpineText::default(), SpineStyle::default(), w, h);
     assert!(blank.chunks(4).all(|p| p[0] > 250));
 }

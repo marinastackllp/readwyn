@@ -73,26 +73,21 @@ fn resume(kept: &[u8], status: u16, range: Option<&str>, body: &[u8]) -> Resumed
 
 #[test]
 fn sec_the_body_of_a_416_does_not_go_into_the_part_file() {
-    for range in [
-        None,
-        Some("bytes */4"),
-        Some("bytes */27"),
-        Some("bytes */99"),
+    let page = b"<html>Range Not Satisfiable</html>".as_slice();
+    let as_long_as_the_rest = vec![b'x'; DATA.len() - 4];
+    for (range, body) in [
+        (None, page),
+        (Some("bytes */4"), page),
+        (Some("bytes */27"), page),
+        (Some("bytes */99"), page),
+        (None, &as_long_as_the_rest),
     ] {
-        let (end, file, calls) = resume(b"the ", 416, range, b"<html>Range Not Satisfiable</html>");
-        assert_eq!(end, Ok(End::Done), "{range:?}");
-        assert_eq!(file.as_deref(), Some(DATA), "{range:?}");
-        assert_eq!(calls, [Some("bytes=4-".to_owned()), None], "{range:?}");
+        let (end, file, calls) = resume(b"the ", 416, range, body);
+        let case = format!("{range:?}, {} bytes", body.len());
+        assert_eq!(end, Ok(End::Done), "{case}");
+        assert_eq!(file.as_deref(), Some(DATA), "{case}");
+        assert_eq!(calls, [Some("bytes=4-".to_owned()), None], "{case}");
     }
-}
-
-#[test]
-fn sec_a_416_with_a_body_of_the_right_length_does_not_go_into_the_part_file() {
-    let rest = vec![b'x'; DATA.len() - 4];
-    let (end, file, calls) = resume(b"the ", 416, None, &rest);
-    assert_eq!(end, Ok(End::Done));
-    assert_eq!(file.as_deref(), Some(DATA));
-    assert_eq!(calls, [Some("bytes=4-".to_owned()), None]);
 }
 
 #[test]

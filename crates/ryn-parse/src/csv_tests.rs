@@ -14,14 +14,6 @@ fn row(fields: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn plain_fields_and_the_line_break_at_the_end() {
-    assert_eq!(
-        parse("a,b,c\n1,,3\n"),
-        vec![row(&["a", "b", "c"]), row(&["1", "", "3"])]
-    );
-}
-
-#[test]
 fn a_quoted_field_holds_commas_line_breaks_and_double_quotes() {
     let text = "Title,Review\n\"Weir, Andy\",\"One\n\nTwo \"\"three\"\"\"\n";
     assert_eq!(
@@ -51,7 +43,13 @@ fn crlf_lines_a_byte_order_mark_and_empty_lines() {
 
 #[test]
 fn a_last_record_without_a_line_break_and_an_empty_last_field() {
-    assert_eq!(parse("a,b\n1,"), vec![row(&["a", "b"]), row(&["1", ""])]);
+    for (text, last) in [
+        ("a,b\n1,", row(&["1", ""])),
+        ("a,b\n1,2", row(&["1", "2"])),
+        ("a,b\n1,,3\n", row(&["1", "", "3"])),
+    ] {
+        assert_eq!(parse(text), vec![row(&["a", "b"]), last], "{text:?}");
+    }
 }
 
 #[test]
@@ -73,6 +71,10 @@ fn a_character_after_a_closing_quote_is_an_error() {
         records("\"a\"b,c", LIMITS),
         Err(CsvError::AfterQuote { line: 1 })
     );
+    assert_eq!(
+        records("a\n\"two\nlines\"b", LIMITS),
+        Err(CsvError::AfterQuote { line: 3 })
+    );
 }
 
 #[test]
@@ -86,5 +88,9 @@ fn the_limits_hold() {
         Err(CsvError::TooManyFields { line: 2 })
     );
     assert_eq!(records("a\nb\nc\n", small), Err(CsvError::TooManyRecords));
-    assert_eq!(records("a\nb\n", small).unwrap().len(), 2);
+    assert_eq!(records("a,b\nc,d\n", small).unwrap().len(), 2);
+    assert_eq!(
+        records("a\n1,2,", small),
+        Err(CsvError::TooManyFields { line: 2 })
+    );
 }

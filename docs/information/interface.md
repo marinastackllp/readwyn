@@ -40,7 +40,7 @@ Each new control or action also needs `docs/information/accessibility.md`. A new
 
 ## Write a layout test
 
-- In a layout test, `debug_bounds` still returns the bounds of an element that only an earlier frame drew, because GPUI does not empty that map between frames. If a test must prove that an element is gone, assert on the view state or on the accessibility tree, not on `debug_bounds` alone.
+- In a layout test, `debug_bounds` returns the bounds of the elements that the last frame drew. If a test must prove that an element is gone, draw a new frame first.
 
 ## Show a failure
 

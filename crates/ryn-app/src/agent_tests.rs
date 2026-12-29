@@ -73,23 +73,6 @@ fn access_request(id: &str, level: Level, at: i64) -> AccessRequest {
 }
 
 #[test]
-fn a_request_that_replaces_another_has_another_key() {
-    let first = pair_request("mac-x", "192.168.1.31", 1_000);
-    let other = pair_request("mac-x", "192.168.1.66", 1_000);
-    assert_ne!(pair_key(&first), pair_key(&other));
-    assert_ne!(
-        pair_key(&first),
-        pair_key(&pair_request("mac-x", "192.168.1.31", 1_001))
-    );
-    assert_ne!(
-        access_key(&access_request("b", Level::Reading, 2_000)),
-        access_key(&access_request("b", Level::Admin, 2_000))
-    );
-    assert!(pair_key(&first).starts_with("pair:"));
-    assert!(access_key(&access_request("b", Level::Admin, 2_000)).starts_with("access:"));
-}
-
-#[test]
 fn a_notification_answers_only_the_request_that_it_showed() {
     let mut macs = ConnectedMacs {
         requests: vec![
@@ -136,11 +119,14 @@ fn a_notification_answers_only_the_request_that_it_showed() {
         shown_request(&macs, RequestKind::Access, "b", Some(&shown_access)),
         Target::Changed
     );
-    macs.requests[1] = pair_request("b", "192.168.1.32", 4);
-    assert_eq!(
-        shown_request(&macs, RequestKind::Pair, "b", Some(&shown_pair)),
-        Target::Changed
-    );
+    for (address, at) in [("192.168.1.32", 4), ("192.168.1.66", 2)] {
+        macs.requests[1] = pair_request("b", address, at);
+        assert_eq!(
+            shown_request(&macs, RequestKind::Pair, "b", Some(&shown_pair)),
+            Target::Changed,
+            "the request of {address} at {at}"
+        );
+    }
 }
 
 fn posted(postings: &[Posting]) -> Vec<(RequestKind, String, String)> {
