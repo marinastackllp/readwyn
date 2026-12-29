@@ -231,15 +231,8 @@ impl Env {
 }
 
 pub fn write_calibre_books(root: &Path, books: &[BookId]) {
-    use ryn_fixtures::calibre::{standard_books, standard_columns, write_library};
-    let mut chosen = standard_books();
-    chosen.retain(|b| books.contains(&BookId(b.id as u64)));
-    assert_eq!(
-        chosen.len(),
-        books.len(),
-        "the standard library has {books:?}"
-    );
-    write_library(root, &standard_columns(), &chosen);
+    let ids: Vec<u64> = books.iter().map(|b| b.0).collect();
+    ryn_fixtures::calibre::write_standard_books(root, &ids);
 }
 
 pub fn record_count(data_folder: &Path) -> usize {

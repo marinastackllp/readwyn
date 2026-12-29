@@ -1,10 +1,8 @@
 use crate::support::{Env, record_count};
 use ryn_api::calls::*;
-use ryn_api::{
-    BookId, ErrorKind, LibraryId, ReadingPosition, SyncChoices, SyncDirection, SyncItem,
-};
+use ryn_api::{BookId, ErrorKind, ReadingPosition, SyncChoices, SyncDirection, SyncItem};
 use ryn_core::reading::{MAX_REVIEW, MAX_SHELF_NAME};
-use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, write_calibre_device_files, write_device};
+use ryn_fixtures::kobo::KoboBook;
 
 const DUNE: BookId = BookId(1);
 const PIRANESI: BookId = BookId(7);
@@ -15,7 +13,7 @@ const MAX_POSITION_CHAPTER: usize = 65_535;
 #[test]
 fn a_review_has_at_most_max_review_bytes() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let longest = "r".repeat(MAX_REVIEW);
     env.core
         .set_review(&lib, DUNE, Some(longest.clone()))
@@ -32,7 +30,7 @@ fn a_review_has_at_most_max_review_bytes() {
 #[test]
 fn a_shelf_name_has_at_most_max_shelf_name_bytes() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let before = env.core.book(&lib, DUNE).unwrap().row.shelves;
     let error = env
         .core
@@ -55,7 +53,7 @@ fn a_shelf_name_has_at_most_max_shelf_name_bytes() {
 #[test]
 fn a_position_with_a_chapter_too_long_changes_nothing() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let before = record_count(&data);
@@ -82,10 +80,8 @@ fn a_position_with_a_chapter_too_long_changes_nothing() {
 fn a_comic_position_with_a_chapter_too_long_turns_no_page() {
     let env = Env::new();
     let lib = env.core.create_library("Comics").unwrap().id;
-    let Some(comic) = ryn_test_rules::private::file("corpus/comics/the-lantern-keeper-1.cbz")
-    else {
-        return;
-    };
+    let comic = ryn_fixtures::books::cbz("Night Tram", "Ines Okafor", 2);
+    let comic = env.file("night-tram.cbz", &comic);
     let report = env.core.add_books(&lib, &[comic]).unwrap();
     assert_eq!(report.failed, []);
     let book = report.added[0];
@@ -107,42 +103,18 @@ fn a_comic_position_with_a_chapter_too_long_turns_no_page() {
     assert_eq!(env.core.open_comic(&lib, book).unwrap().position, None);
 }
 
-fn kobo_with_collections(env: &Env, collections: &[String]) {
-    let mut dune = KoboBook::new(DUNE_PATH, "Dune", "Frank Herbert");
-    dune.collections = collections.to_vec();
-    write_device(&env.kobo(), &[dune]);
-    write_calibre_device_files(
-        &env.kobo(),
-        "main",
-        &[CalibreDeviceEntry {
-            lpath: DUNE_PATH.into(),
-            uuid: Some("00000000-0000-4000-8000-000000000001".into()),
-            application_id: Some(1),
-            title: "Dune".into(),
-            authors: vec![],
-        }],
-    );
-}
-
-fn without_shelves(env: &Env, lib: &LibraryId) {
-    for old in env.core.book(lib, DUNE).unwrap().row.shelves {
-        env.core.set_shelf(lib, DUNE, &old, false).unwrap();
-    }
-}
-
 #[test]
 fn a_collection_that_cannot_be_a_shelf_does_not_stop_the_sync() {
     let env = Env::new();
-    let lib = env.imported();
-    without_shelves(&env, &lib);
-    kobo_with_collections(
-        &env,
-        &[
-            "Sci-fi".to_owned(),
-            "c".repeat(MAX_SHELF_NAME + 1),
-            "read".to_owned(),
-        ],
-    );
+    let lib = env.imported_books(&[DUNE]);
+    env.only_shelves(&lib, DUNE, &[]);
+    let mut dune = KoboBook::new(DUNE_PATH, "Dune", "Frank Herbert");
+    dune.collections = vec![
+        "Sci-fi".to_owned(),
+        "c".repeat(MAX_SHELF_NAME + 1),
+        "read".to_owned(),
+    ];
+    env.kobo_with_dune(DUNE_PATH, &[dune]);
     let preview = env.preview(&lib, SyncDirection::FromDevice);
     let added: Vec<&SyncItem> = preview
         .rows

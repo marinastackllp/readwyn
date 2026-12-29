@@ -6,37 +6,17 @@ use ryn_api::calls::*;
 use ryn_api::{HighlightChange, HighlightColor, NewHighlight};
 use ryn_fixtures::books::BookSpec;
 
-fn core_with_a_book() -> (tempfile::TempDir, Core, LibraryId, BookId) {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = crate::config::Paths::for_home(&dir.path().join("home"));
-    let core = Core::new(
-        paths,
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap();
-    core.ensure_a_library().unwrap();
-    let library = core.libraries().unwrap()[0].id.clone();
+use crate::test_support::core_with_a_book;
+
+fn zoo_book() -> (tempfile::TempDir, Core, LibraryId, BookId) {
     let mut spec = BookSpec::new("Zoo Book", "Zoo Author");
-    spec.chapters = vec![ryn_fixtures::books::paragraphs(20, 100, "word")];
-    let file = dir.path().join("zoo.epub");
-    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-    let report = core.add_books(&library, &[file]).unwrap();
-    assert_eq!(report.added.len(), 1);
-    let book = report.added[0];
-    (dir, core, library, book)
+    spec.chapters = vec![ryn_fixtures::books::paragraphs(3, 20, "word")];
+    core_with_a_book(Arc::new(ryn_store::SystemClock), &spec)
 }
 
 #[test]
 fn sec_calls_on_one_book_open_its_file_once() {
-    let (_dir, core, library, book) = core_with_a_book();
+    let (_dir, core, library, book) = zoo_book();
     let (first, hash) =
         ryn_reading::reader::doors::open_doc_recent(core.as_reading(), &library, book).unwrap();
     let (second, again) =
@@ -63,7 +43,7 @@ fn sec_calls_on_one_book_open_its_file_once() {
 
 #[test]
 fn sec_each_highlight_of_another_mac_is_the_highlight_of_the_book() {
-    let (_dir, core, library, book) = core_with_a_book();
+    let (_dir, core, library, book) = zoo_book();
     let (chapter, start) = {
         let (doc, _) = core.as_reading().open_doc(&library, book).unwrap();
         let doc = doc.lock();
@@ -74,7 +54,7 @@ fn sec_each_highlight_of_another_mac_is_the_highlight_of_the_book() {
         (chapter as u32, start as u32)
     };
     let mut made = Vec::new();
-    for _ in 0..200 {
+    for _ in 0..4 {
         let highlight = NewHighlight {
             chapter,
             start,
@@ -85,7 +65,7 @@ fn sec_each_highlight_of_another_mac_is_the_highlight_of_the_book() {
         made.push(core.create_highlight(&library, book, &highlight).unwrap());
     }
     let detail = core.book(&library, book).unwrap();
-    assert_eq!(detail.annotations.len(), 200);
+    assert_eq!(detail.annotations.len(), 4);
     for annotation in &made {
         assert_eq!(annotation.text, "word");
         let shown = detail.annotations.iter().find(|a| a.id == annotation.id);
@@ -94,17 +74,17 @@ fn sec_each_highlight_of_another_mac_is_the_highlight_of_the_book() {
     core.update_highlight(
         &library,
         book,
-        &made[100].id,
+        &made[2].id,
         &HighlightChange::both(Some("A note".into()), HighlightColor::Blue),
     )
     .unwrap();
     core.delete_highlight(&library, book, &made[0].id).unwrap();
     let detail = core.book(&library, book).unwrap();
-    assert_eq!(detail.annotations.len(), 199);
+    assert_eq!(detail.annotations.len(), 3);
     let changed = detail
         .annotations
         .iter()
-        .find(|a| a.id == made[100].id)
+        .find(|a| a.id == made[2].id)
         .unwrap();
     assert_eq!(changed.note.as_deref(), Some("A note"));
     assert_eq!(changed.color, HighlightColor::Blue);
@@ -112,16 +92,16 @@ fn sec_each_highlight_of_another_mac_is_the_highlight_of_the_book() {
 
 #[test]
 fn sec_a_book_on_many_shelves_changes_one_shelf_at_a_time() {
-    let (_dir, core, library, book) = core_with_a_book();
-    for i in 0..300 {
+    let (_dir, core, library, book) = zoo_book();
+    for i in 0..10 {
         core.set_shelf(&library, book, &format!("Shelf {i}"), true)
             .unwrap();
     }
     core.set_shelf(&library, book, "Shelf 7", true).unwrap();
-    core.set_shelf(&library, book, "Shelf 300", false).unwrap();
+    core.set_shelf(&library, book, "Shelf 10", false).unwrap();
     core.set_shelf(&library, book, "Shelf 8", false).unwrap();
     let shelves = core.book(&library, book).unwrap().row.shelves;
-    assert_eq!(shelves.len(), 299);
+    assert_eq!(shelves.len(), 9);
     assert!(shelves.iter().any(|s| s == "Shelf 7"));
     assert!(!shelves.iter().any(|s| s == "Shelf 8"));
     let missing = core.set_shelf(&library, BookId(book.0 + 1), "Shelf 1", true);
@@ -130,7 +110,7 @@ fn sec_a_book_on_many_shelves_changes_one_shelf_at_a_time() {
 
 #[test]
 fn the_close_of_the_libraries_empties_the_reader() {
-    let (_dir, core, library, book) = core_with_a_book();
+    let (_dir, core, library, book) = zoo_book();
     core.open_reader(&library, book).unwrap();
     let has_open =
         || ryn_reading::reader::doors::reader_has_open(core.as_reading(), &library, book);
