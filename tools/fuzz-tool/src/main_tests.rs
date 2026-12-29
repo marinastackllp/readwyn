@@ -229,11 +229,7 @@ const MINIMIZE_ROOT: &str = "RYN_FUZZ_MINIMIZE_ROOT";
 const MINIMIZE_LIMIT: &str = "RYN_FUZZ_MINIMIZE_LIMIT";
 
 #[cfg(unix)]
-#[test]
-fn minimize_in_a_child() {
-    let Some(root) = std::env::var_os(MINIMIZE_ROOT) else {
-        return;
-    };
+fn minimize_in(root: std::ffi::OsString) {
     std::env::set_current_dir(root).expect("folder");
     if let Ok(limit) = std::env::var(MINIMIZE_LIMIT) {
         let bytes = limit.parse().expect("limit");
@@ -255,6 +251,9 @@ fn minimize_in_a_child() {
 #[cfg(unix)]
 #[test]
 fn a_fixture_that_did_not_fit_on_the_disk_is_written_by_the_next_minimize() {
+    if let Some(root) = std::env::var_os(MINIMIZE_ROOT) {
+        return minimize_in(root);
+    }
     let fixture = Fixture::new();
     fixture.binary("parse", "exit 0");
     let artifacts = fixture.root().join("fuzz/ryn-x/artifacts/parse");
@@ -264,7 +263,10 @@ fn a_fixture_that_did_not_fit_on_the_disk_is_written_by_the_next_minimize() {
     let minimize = |limit: Option<&str>| {
         let mut child = Command::new(std::env::current_exe().expect("this program"));
         child
-            .args(["--exact", "tests::minimize_in_a_child"])
+            .args([
+                "--exact",
+                "tests::a_fixture_that_did_not_fit_on_the_disk_is_written_by_the_next_minimize",
+            ])
             .env(MINIMIZE_ROOT, fixture.root());
         if let Some(limit) = limit {
             child.env(MINIMIZE_LIMIT, limit);

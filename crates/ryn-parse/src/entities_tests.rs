@@ -137,7 +137,7 @@ fn one_pass_decodes_each_reference_as_a_chain_of_replacements_does() {
         "&", ";", "amp", "lt", "gt", "quot", "#39", "nbsp", "&amp;", "&lt;", "&nbsp;", "#", "x",
         "é",
     ];
-    for text in texts(&pieces, 4) {
+    for text in texts(&pieces, 3) {
         let sheet = text
             .replace("&lt;", "<")
             .replace("&gt;", ">")

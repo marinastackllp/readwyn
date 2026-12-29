@@ -362,6 +362,10 @@ pub fn upright_size(bytes: &[u8]) -> Option<(u32, u32)> {
 
 /// A cover with an EXIF turn is stored upright: the app draws covers without the EXIF orientation.
 pub fn cap_cover(cover: Cover) -> Result<Cover, MetadataError> {
+    cap_cover_within(cover, MAX_DECODE_BYTES)
+}
+
+fn cap_cover_within(cover: Cover, max_bytes: u64) -> Result<Cover, MetadataError> {
     use image::ImageFormat;
     use image::metadata::Orientation;
     use ryn_formats::raster;
@@ -406,17 +410,16 @@ pub fn cap_cover(cover: Cover) -> Result<Cover, MetadataError> {
             ((height as f64 * scale).round() as u32).clamp(1, MAX_COVER_SIDE),
         )
     };
-    let in_full =
-        raster::decoded_bytes(&cover.bytes).is_some_and(|bytes| bytes <= MAX_DECODE_BYTES);
+    let in_full = raster::decoded_bytes(&cover.bytes).is_some_and(|bytes| bytes <= max_bytes);
     let decoded = if inside || in_full {
-        raster::decode(&cover.bytes, MAX_DECODE_BYTES)
+        raster::decode(&cover.bytes, max_bytes)
     } else if matches!(format, ImageFormat::Jpeg | ImageFormat::Png) {
         let pixels = u64::from(stored_width) * u64::from(stored_height);
-        raster::decode_within(&cover.bytes, pixels, MAX_DECODE_BYTES)
+        raster::decode_within(&cover.bytes, pixels, max_bytes)
     } else {
         return Err(MetadataError::Parse(format!(
             // Not UI text: an error of a metadata source, for developers.
-            "the cover takes more than {MAX_DECODE_BYTES} bytes in full, and its format \
+            "the cover takes more than {max_bytes} bytes in full, and its format \
              does not decode at a reduced size"
         )));
     };
@@ -635,3 +638,7 @@ mod text_html_tests;
 #[cfg(test)]
 #[path = "lib_cover_end_tests.rs"]
 mod cover_end_tests;
+
+#[cfg(test)]
+#[path = "lib_cover_decode_limit_tests.rs"]
+mod cover_decode_limit_tests;

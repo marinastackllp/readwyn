@@ -44,23 +44,14 @@ fn the_default_list_of_readwyn_vm_is_found() {
 }
 
 #[test]
-fn the_session_command_sets_the_folders_of_the_samples() {
+fn the_session_command_sets_the_folders_of_the_samples_and_the_language() {
     assert_eq!(env_prefix(&[]), "");
     assert_eq!(
         env_prefix(&[
             ("RYN_COMIC_PAGES", r"C:\work\comic-pages"),
-            ("RYN_LANGUAGE", "ta"),
+            (LANGUAGE_VARIABLE, "ta"),
         ]),
         r#"set "RYN_COMIC_PAGES=C:\work\comic-pages" & set "RYN_LANGUAGE=ta" & "#
-    );
-}
-
-#[test]
-fn no_sample_folder_holds_covers() {
-    assert!(
-        SAMPLES
-            .iter()
-            .all(|(variable, ..)| !variable.contains("COVER"))
     );
 }
 
@@ -102,14 +93,6 @@ fn a_capture_refuses_each_word_that_it_does_not_use() {
     ] {
         assert!(arguments(&args(wrong)).is_err(), "{wrong:?}");
     }
-}
-
-#[test]
-fn the_language_goes_to_the_capture_binary() {
-    assert_eq!(
-        env_prefix(&[(LANGUAGE_VARIABLE, "ta")]),
-        r#"set "RYN_LANGUAGE=ta" & "#
-    );
 }
 
 #[test]

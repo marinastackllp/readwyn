@@ -17,15 +17,10 @@ fn segments(log: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     all
 }
 
-fn temp_root(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("ryn-hardening-{}-{}", std::process::id(), name));
-    std::fs::create_dir_all(&root).unwrap();
-    root
-}
-
 #[test]
 fn sec_compaction_does_not_delete_blobs_of_another_library_through_a_link() {
-    let root = temp_root("sec_s45_2");
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
 
     let mine_data = root.join("my-library");
     let victim_blob = {

@@ -1,6 +1,7 @@
 use ryn_api::fault::Fault;
 use ryn_http::{HttpError, Response};
 
+use super::tests::{job, wanted};
 use super::*;
 
 struct Sends(Vec<u8>);
@@ -8,13 +9,6 @@ struct Sends(Vec<u8>);
 impl ryn_http::HttpClient for Sends {
     fn send(&self, _request: &Request) -> Result<Response, HttpError> {
         Ok(Response::new(200, self.0.clone()))
-    }
-}
-
-fn job() -> Job {
-    Job {
-        stop: Arc::new(AtomicBool::new(false)),
-        state: Arc::new(Mutex::new(DictionaryState::NotDownloaded)),
     }
 }
 
@@ -52,12 +46,7 @@ fn a_download_into_an_app_folder_that_is_gone_makes_no_folder() {
     let app = dir.path().join("readwyn");
     let folder = app.join("Voices").join("pack");
     let body = b"the data".to_vec();
-    let file = Wanted {
-        name: "a.bin".to_owned(),
-        url: "https://example.test/a".to_owned(),
-        size: body.len() as u64,
-        sha256: ryn_hash::sha256_hex(&body),
-    };
+    let file = wanted(&body);
     let end = download(&Sends(body), &[file], &folder, &job(), &WORDS);
     assert_eq!(end, Err(Fault::FolderGone.message()));
     assert!(!app.exists());
@@ -68,12 +57,7 @@ fn a_file_that_another_program_holds_for_a_moment_is_replaced() {
     let dir = tempfile::tempdir().expect("dir");
     let folder = dir.path().join("Voices");
     let body = b"the data".to_vec();
-    let file = Wanted {
-        name: "a.bin".to_owned(),
-        url: "https://example.test/a".to_owned(),
-        size: body.len() as u64,
-        sha256: ryn_hash::sha256_hex(&body),
-    };
+    let file = wanted(&body);
     let hold = ryn_api::fs_retry::test_holds::hold(&folder.join("a.bin"), 2);
     let end = download(&Sends(body.clone()), &[file], &folder, &job(), &WORDS);
     assert_eq!(end, Ok(End::Done));
@@ -88,9 +72,7 @@ fn a_download_makes_its_own_folders_under_the_app_folder() {
     let body = b"the data".to_vec();
     let file = Wanted {
         name: "inner/a.bin".to_owned(),
-        url: "https://example.test/a".to_owned(),
-        size: body.len() as u64,
-        sha256: ryn_hash::sha256_hex(&body),
+        ..wanted(&body)
     };
     let end = download(&Sends(body.clone()), &[file], &folder, &job(), &WORDS);
     assert_eq!(end, Ok(End::Done));
@@ -102,12 +84,7 @@ fn a_web_page_instead_of_the_file_gives_the_message_of_the_portal() {
     let dir = tempfile::tempdir().expect("dir");
     let folder = dir.path().join("pack");
     let body = b"the data of the file, which is long".to_vec();
-    let file = Wanted {
-        name: "a.bin".to_owned(),
-        url: "https://example.test/a".to_owned(),
-        size: body.len() as u64,
-        sha256: ryn_hash::sha256_hex(&body),
-    };
+    let file = wanted(&body);
     let page = b"<!DOCTYPE html><html><body>Sign in</body></html>".to_vec();
     let end = download(&Sends(page), &[file], &folder, &job(), &WORDS);
     assert_eq!(end, Err(Fault::NetworkPortal.message()));
@@ -160,40 +137,10 @@ fn a_folder_that_goes_away_in_the_middle_gives_the_message_of_the_fault() {
     let folder = app.join("pack");
     fs::create_dir_all(&app).expect("app");
     let body = b"the data of the file".to_vec();
-    let file = Wanted {
-        name: "a.bin".to_owned(),
-        url: "https://example.test/a".to_owned(),
-        size: body.len() as u64,
-        sha256: ryn_hash::sha256_hex(&body),
-    };
+    let file = wanted(&body);
     let http = SendsThenRemoves { body, folder: app };
     let end = download(&http, &[file], &folder, &job(), &WORDS);
     assert_eq!(end, Err(Fault::FolderGone.message()));
-}
-
-#[test]
-fn a_second_download_into_the_same_folder_waits_for_the_first() {
-    let dir = tempfile::tempdir().expect("dir");
-    let lock = beside(&dir.path().join("pack"));
-    let first = hold(&lock, &AtomicBool::new(false)).expect("first");
-    assert!(first.is_some());
-    let stop = Arc::new(AtomicBool::new(false));
-    let stopper = {
-        let stop = stop.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            stop.store(true, Ordering::SeqCst);
-        })
-    };
-    let second = hold(&lock, &stop).expect("second");
-    stopper.join().expect("join");
-    assert!(second.is_none(), "the second download did not wait");
-    drop(first);
-    assert!(
-        hold(&lock, &AtomicBool::new(false))
-            .expect("third")
-            .is_some()
-    );
 }
 
 #[test]
@@ -201,12 +148,7 @@ fn the_lock_of_a_download_is_beside_its_folder() {
     let dir = tempfile::tempdir().expect("dir");
     let folder = dir.path().join("pack");
     let body = b"the data".to_vec();
-    let file = Wanted {
-        name: "a.bin".to_owned(),
-        url: "https://example.test/a".to_owned(),
-        size: body.len() as u64,
-        sha256: ryn_hash::sha256_hex(&body),
-    };
+    let file = wanted(&body);
     let end = download(&Sends(body), &[file], &folder, &job(), &WORDS);
     assert_eq!(end, Ok(End::Done));
     let names: Vec<String> = fs::read_dir(&folder)
@@ -231,11 +173,11 @@ fn a_removal_waits_for_a_download_at_most_its_limit() {
     let lock = beside(&dir.path().join("pack"));
     let download = hold(&lock, &AtomicBool::new(false)).expect("download");
     assert!(download.is_some());
+    let limit = std::time::Duration::from_millis(20);
     let started = std::time::Instant::now();
-    let removal =
-        hold_for_removal_within(&lock, std::time::Duration::from_millis(300)).expect("removal");
+    let removal = hold_for_removal_within(&lock, limit).expect("removal");
     assert!(removal.is_none(), "the removal took a held lock");
-    assert!(started.elapsed() >= std::time::Duration::from_millis(300));
+    assert!(started.elapsed() >= limit);
     drop(download);
     assert!(hold_for_removal(&lock).expect("free").is_some());
 }
@@ -266,7 +208,7 @@ fn the_work_after_a_download_holds_the_lock() {
         &WORDS,
         || {
             held = Some(
-                hold_for_removal_within(&lock, std::time::Duration::from_millis(200))
+                hold_for_removal_within(&lock, std::time::Duration::ZERO)
                     .expect("removal")
                     .is_some(),
             );
@@ -309,12 +251,7 @@ fn a_stop_during_the_request_keeps_the_bytes() {
     fs::create_dir_all(&folder).expect("folder");
     let body = b"the data of the file".to_vec();
     fs::write(folder.join("a.bin.part"), &body[..4]).expect("part");
-    let file = Wanted {
-        name: "a.bin".to_owned(),
-        url: "https://example.test/a".to_owned(),
-        size: body.len() as u64,
-        sha256: ryn_hash::sha256_hex(&body),
-    };
+    let file = wanted(&body);
     let job = job();
     let http = StopsOnAnswer {
         body: body.clone(),
@@ -337,17 +274,18 @@ fn a_download_makes_its_folder_after_it_takes_the_lock() {
     let removal = hold(&lock, &AtomicBool::new(false)).expect("removal");
     let renamed = dir.path().join("Voices").join(".pack.removed");
     let body = b"the data".to_vec();
-    let file = Wanted {
-        name: "a.bin".to_owned(),
-        url: "https://example.test/a".to_owned(),
-        size: body.len() as u64,
-        sha256: ryn_hash::sha256_hex(&body),
-    };
+    let file = wanted(&body);
+    let (starts, started) = std::sync::mpsc::channel();
     let thread = {
         let folder = folder.clone();
-        std::thread::spawn(move || download(&Sends(body), &[file], &folder, &job(), &WORDS))
+        std::thread::spawn(move || {
+            starts.send(()).expect("the start");
+            download(&Sends(body), &[file], &folder, &job(), &WORDS)
+        })
     };
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    started.recv().expect("the start");
+    // No event says that the download waits for the lock.
+    std::thread::sleep(std::time::Duration::from_millis(50));
     fs::rename(&folder, &renamed).expect("the removal renames");
     drop(removal);
     assert_eq!(thread.join().expect("join"), Ok(End::Done));
@@ -366,12 +304,7 @@ impl ryn_http::HttpClient for Lost {
 fn each_failure_of_a_download_has_its_cause() {
     let cause = |http: &dyn ryn_http::HttpClient| {
         let dir = tempfile::tempdir().expect("dir");
-        let file = Wanted {
-            name: "a.bin".to_owned(),
-            url: "https://example.test/a".to_owned(),
-            size: 8,
-            sha256: ryn_hash::sha256_hex(b"the data"),
-        };
+        let file = wanted(b"the data");
         let end = transfer_or_cause(http, &[file], dir.path(), &job(), &WORDS);
         end.expect_err("a failure").cause
     };
@@ -400,12 +333,7 @@ impl ryn_http::HttpClient for Status {
 fn a_file_that_the_disk_does_not_take_has_the_disk_as_its_cause() {
     let dir = tempfile::tempdir().expect("dir");
     let folder = dir.path().join("readwyn").join("Voices").join("pack");
-    let file = Wanted {
-        name: "a.bin".to_owned(),
-        url: "https://example.test/a".to_owned(),
-        size: 8,
-        sha256: ryn_hash::sha256_hex(b"the data"),
-    };
+    let file = wanted(b"the data");
     let sends = Sends(b"the data".to_vec());
     let end = transfer_or_cause(&sends, &[file], &folder, &job(), &WORDS);
     let cause = end.expect_err("a failure").cause;

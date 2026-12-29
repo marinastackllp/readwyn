@@ -19,19 +19,16 @@ fn the_log_appends_and_moves_a_full_log_aside() {
 const FOLDER: &str = "RYN_SERVER_LOG_TEST_FOLDER";
 
 #[test]
-fn child() {
-    let Some(folder) = std::env::var_os(FOLDER) else {
-        return;
-    };
-    redirect_stderr(Path::new(&folder));
-    eprintln!("the reason of a failed start");
-}
-
-#[test]
 fn an_error_of_the_background_server_goes_into_the_log() {
+    if let Some(folder) = std::env::var_os(FOLDER) {
+        redirect_stderr(Path::new(&folder));
+        eprintln!("the reason of a failed start");
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
+    let test = "server_log::tests::an_error_of_the_background_server_goes_into_the_log";
     let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "server_log::tests::child", "--nocapture"])
+        .args(["--exact", test, "--nocapture"])
         .env(FOLDER, dir.path())
         .stderr(std::process::Stdio::null())
         .status()

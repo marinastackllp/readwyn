@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::fixture;
+use crate::tests::{catalog_of_the_app, fixture};
 
 const PLIST: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <plist version=\"1.0\">
@@ -85,7 +85,7 @@ fn the_info_plists_of_the_repository_take_the_declarations() {
     let Some(root) = ryn_test_rules::tree::source_tree() else {
         return;
     };
-    let catalog = Catalog::new(&crate::embedded()).unwrap();
+    let catalog = catalog_of_the_app();
     for (file, keys) in [
         ("macos/Info.plist", &APP_KEYS[..]),
         ("macos/preview/Info.plist", &PREVIEW_KEYS[..]),

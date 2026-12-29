@@ -218,12 +218,13 @@ pub(crate) fn hold_for_removal_within(
     let Ok(file) = OpenOptions::new().write(true).open(lock) else {
         return Ok(None);
     };
-    let deadline = Instant::now() + limit;
+    let started = Instant::now();
     loop {
+        let left = limit.saturating_sub(started.elapsed());
         match file.try_lock() {
             Ok(()) => return Ok(Some(Hold { _file: Some(file) })),
-            Err(fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
-                std::thread::sleep(HOLD_PAUSE);
+            Err(fs::TryLockError::WouldBlock) if !left.is_zero() => {
+                std::thread::sleep(HOLD_PAUSE.min(left));
             }
             Err(fs::TryLockError::WouldBlock) => return Ok(None),
             Err(fs::TryLockError::Error(_)) => return Ok(Some(Hold { _file: None })),

@@ -40,38 +40,21 @@ fn detects_png_gif_and_webp() {
 }
 
 #[test]
-fn rejects_a_body_with_the_magic_of_an_image_but_no_size() {
-    let mut body = b"\x89PNG\r\n\x1a\n".to_vec();
-    body.resize(2000, 0);
-    let http = FakeHttp::new();
-    http.on(Method::Get, URL, Response::ok(body));
-    assert!(matches!(
-        download_cover(&http, URL),
-        Err(MetadataError::Parse(_))
-    ));
-}
-
-#[test]
-fn rejects_a_tiny_body() {
-    let mut tiny = b"\xFF\xD8\xFF\xE0".to_vec();
-    tiny.resize(500, 0);
-    let http = FakeHttp::new();
-    http.on(Method::Get, URL, Response::ok(tiny));
-    assert!(matches!(
-        download_cover(&http, URL),
-        Err(MetadataError::Parse(_))
-    ));
-}
-
-#[test]
 fn rejects_a_body_that_is_not_an_image() {
-    let html = "not an image ".repeat(200);
-    let http = FakeHttp::new();
-    http.on(Method::Get, URL, Response::ok(html));
-    assert!(matches!(
-        download_cover(&http, URL),
-        Err(MetadataError::Parse(_))
-    ));
+    let mut magic_without_a_size = b"\x89PNG\r\n\x1a\n".to_vec();
+    magic_without_a_size.resize(2000, 0);
+    for (what, body) in [
+        ("a text", b"not an image ".repeat(200)),
+        ("the magic of a PNG and no size", magic_without_a_size),
+    ] {
+        let http = FakeHttp::new();
+        http.on(Method::Get, URL, Response::ok(body));
+        let result = download_cover(&http, URL);
+        assert!(
+            matches!(result, Err(MetadataError::Parse(_))),
+            "{what}: {result:?}"
+        );
+    }
 }
 
 #[test]

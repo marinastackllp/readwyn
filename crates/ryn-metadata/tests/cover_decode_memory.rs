@@ -3,7 +3,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use ryn_metadata::{Cover, MAX_COVER_SIDE, cap_cover};
+use ryn_metadata::{Cover, MAX_COVER_SIDE, MAX_DECODE_BYTES, cap_cover};
 
 struct Counting;
 
@@ -56,12 +56,13 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-/// One decode in full takes 192 MB.
-const MAX_CAP_BYTES: usize = 100 << 20;
+/// One decode in full takes over 64 MB.
+const MAX_CAP_BYTES: usize = 40 << 20;
 
 #[test]
-fn sec_a_cover_of_sixty_four_megapixels_decodes_at_a_reduced_size() {
-    let side = 8000;
+fn sec_a_cover_over_the_decode_limit_never_takes_the_memory_of_a_full_decode() {
+    let side = 5000;
+    assert!(u64::from(side).pow(2) * 3 > MAX_DECODE_BYTES);
     let bytes = ryn_fixtures::books::cover_jpeg_sized([200, 120, 40], [20, 20, 80], side, side);
     let cover = Cover {
         bytes,

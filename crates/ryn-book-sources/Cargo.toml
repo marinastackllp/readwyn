@@ -27,6 +27,7 @@ url.workspace = true
 [dev-dependencies]
 ryn-fixtures.workspace = true
 ryn-host = { workspace = true, features = ["test-support"] }
+ryn-test-rules.workspace = true
 tempfile.workspace = true
 
 [lints]

@@ -1,19 +1,13 @@
 use super::*;
 
-fn text(index: f64) -> String {
-    series_text(Some(&SeriesRef {
-        name: "Saga".into(),
-        index,
-    }))
-}
-
 #[test]
-fn a_whole_number_past_the_range_of_i64_keeps_its_value() {
-    assert_eq!(text(1e30), format!("Saga, book 1{}", "0".repeat(30)));
-}
-
-#[test]
-fn a_normal_number_keeps_its_text() {
-    assert_eq!(text(2.0), "Saga, book 2");
-    assert_eq!(text(2.5), "Saga, book 2.5");
+fn a_series_number_keeps_its_value_in_the_preview_of_a_fix() {
+    let past_i64 = format!("1{}", "0".repeat(30));
+    for (index, number) in [(2.0, "2"), (2.5, "2.5"), (1e30, past_i64.as_str())] {
+        let series = SeriesRef {
+            name: "Saga".into(),
+            index,
+        };
+        assert_eq!(series_text(Some(&series)), format!("Saga, book {number}"));
+    }
 }

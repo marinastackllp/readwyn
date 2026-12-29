@@ -19,11 +19,6 @@ const HEADER: &str = "\
 pub fn render(entries: &[Entry]) -> String {
     let mut out = String::from(HEADER);
     out.push('\n');
-    if entries.is_empty() {
-        out.push_str("use crate::script_fonts::FontFile;\n\n");
-        out.push_str("pub(crate) const FILES: &[FontFile] = &[];\n");
-        return out;
-    }
     out.push_str("use ryn_api::Script;\n\nuse crate::script_fonts::FontFile;\n\n");
     out.push_str("// Not UI text: the files and the font families of a table of data.\n");
     out.push_str("pub(crate) const FILES: &[FontFile] = &[\n");

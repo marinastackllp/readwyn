@@ -184,6 +184,9 @@ fn sec_allow_of_a_paired_computer_needs_the_level_that_the_request_asks_for() {
     assert!(message.contains("--level"), "{message}");
     let message = server.refused(&["computer", "allow", "desk", "--number", "731054"]);
     assert!(message.contains("--level admin"), "{message}");
+    let message = server.refused(&["computer", "allow", "desk", "--level", "reading"]);
+    assert!(message.contains("asks for the level admin"), "{message}");
+    assert!(message.contains("computer level desk reading"), "{message}");
     let (code, answer) = server.run(&["computer", "allow", "desk", "--level", "admin"]);
     assert_eq!(code, 0, "{answer}");
     assert_eq!(
@@ -241,14 +244,6 @@ fn sec_the_number_or_the_level_chooses_between_two_requests_of_one_computer() {
         server.answers(),
         [("desk".into(), Timestamp(7), true, Level::Reading)]
     );
-}
-
-#[test]
-fn allow_with_another_level_says_which_level_the_computer_asks_for() {
-    let server = Server::new().asks_for("desk", Level::Admin);
-    let message = server.refused(&["computer", "allow", "desk", "--level", "reading"]);
-    assert!(message.contains("asks for the level admin"), "{message}");
-    assert!(message.contains("computer level desk reading"), "{message}");
 }
 
 #[test]

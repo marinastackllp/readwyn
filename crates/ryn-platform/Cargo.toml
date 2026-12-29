@@ -27,8 +27,7 @@ windows = { workspace = true, features = ["Win32_Foundation", "Win32_Globalizati
 
 [dev-dependencies]
 tempfile.workspace = true
-# The tests of `vendor/xim-ctext` are here (`tests/compound_text.rs`): no command of the workspace
-# runs the tests of a crate of `vendor/`.
+# The tests of `vendor/xim-ctext` are here (`tests/compound_text.rs`).
 xim-ctext.workspace = true
 
 [lints]

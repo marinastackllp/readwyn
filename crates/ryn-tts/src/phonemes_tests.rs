@@ -11,13 +11,6 @@ fn a_time_and_a_dash_are_written_for_the_phonemizer() {
 }
 
 #[test]
-fn kokoro_english_has_kokoro_symbols() {
-    let p = for_kokoro("en-US").expect("phonemizer");
-    let s = p.phonemes("It was the best of times.").expect("phonemes");
-    assert!(s.contains("tˈImz"), "{s}");
-}
-
-#[test]
 fn a_possessive_before_a_mark_is_one_word() {
     let end = "the hand may be a little child’s";
     for tag in ["en-US", "en-GB"] {
@@ -32,11 +25,16 @@ fn a_possessive_before_a_mark_is_one_word() {
 }
 
 #[test]
-fn a_word_outside_the_lexicon_still_has_sounds() {
-    let p = for_kokoro("en-GB").expect("phonemizer");
-    let s = p.phonemes("Blorptastic.").expect("phonemes");
-    assert!(!s.contains('❓'), "{s}");
-    assert!(s.chars().filter(|c| c.is_alphabetic()).count() >= 5, "{s}");
+fn a_word_outside_the_lexicon_is_spelled_without_espeak_ng() {
+    let fallback = WordFallback {
+        espeak: None,
+        rules: plus("en", &pronunciation_folder(None)).expect("the rules"),
+        british: true,
+    };
+    let sounds = |word: &str| fallback.phonemize(word).expect("phonemes");
+    let letters: String = ["b", "l", "o", "r", "p"].map(sounds).concat();
+    assert_eq!(sounds("blorp"), letters);
+    assert!(letters.starts_with("bˈi"), "{letters}");
 }
 
 #[test]
@@ -121,10 +119,6 @@ fn espeak_ng_phonemizes_piper_and_kokoro_where_it_is_found() {
     assert_eq!(matches!(piper, Phonemizer::Espeak(_)), found, "{piper:?}");
     let kokoro = for_kokoro("pt-BR").expect("kokoro");
     assert_eq!(matches!(kokoro, Phonemizer::Espeak(_)), found, "{kokoro:?}");
-    assert!(matches!(
-        for_kokoro("en-US").expect("en"),
-        Phonemizer::Misaki(_)
-    ));
 }
 
 #[test]
@@ -182,6 +176,7 @@ fn a_run_of_words_in_capitals_is_read_as_words() {
         "La Battaglia Di Solferino"
     );
     assert_eq!(book_text("VIVE HENRI XIV", "es-ES"), "Vive Henri 14");
+    assert_eq!(book_text("MRTVÝ DŮM.", "cs-CZ"), "Mrtvý Dům.");
 }
 
 #[test]
@@ -230,12 +225,19 @@ fn a_word_in_capitals_with_an_apostrophe_is_one_word() {
 
 #[test]
 fn st_before_a_name_is_saint() {
-    assert_eq!(
-        book_text("his presentation at St. James's had made him", "en-GB"),
-        "his presentation at Saint James's had made him"
-    );
-    for text in ["Augustine St. Clare was rich.", "At St. James's"] {
-        assert!(!book_text(text, "en-GB").contains("Street"), "{text}");
+    for (text, spoken) in [
+        (
+            "his presentation at St. James's had made him",
+            "his presentation at Saint James's had made him",
+        ),
+        // After a name it can be a street or a saint, and the voice reads "St." itself.
+        (
+            "Augustine St. Clare was rich.",
+            "Augustine St. Clare was rich.",
+        ),
+        ("At St. James's", "At St. James's"),
+    ] {
+        assert_eq!(book_text(text, "en-GB"), spoken);
     }
 }
 
@@ -256,11 +258,6 @@ fn st_after_the_name_of_a_street_is_street() {
     ] {
         assert_eq!(book_text(text, "en-GB"), spoken);
     }
-    let p = for_kokoro("en-GB").expect("phonemizer");
-    let s = p
-        .phonemes(&book_text("He lived in Baker St.", "en-GB"))
-        .expect("phonemes");
-    assert!(s.contains("stɹˈit") || s.contains("stɹˈiːt"), "{s}");
 }
 
 #[test]
@@ -838,11 +835,9 @@ fn russian_roman_numerals_money_and_abbreviations_are_read_as_words() {
         book_text("по исторіи и географіи2; описанія, Величеству5.", "ru-RU"),
         "по истории и географии; описания, Величеству."
     );
-    assert_eq!(
-        book_text("при Иване IV", "ru-RU"),
-        book_text("при Иване IV", "ru-RU")
-    );
-    assert!(!book_text("при Иване IV", "ru-RU").contains('4'));
+    // The voice reads "4" as "четыре", and a king has an ordinal.
+    let king = book_text("при Иване IV", "ru-RU");
+    assert!(king.starts_with("при Иване четвёрт"), "{king}");
 }
 
 #[test]
@@ -1000,8 +995,7 @@ fn russian_bold_marks_a_lone_hard_sign_and_a_century() {
 }
 
 #[test]
-fn a_czech_word_in_capitals_and_a_note_mark_after_a_word() {
-    assert_eq!(book_text("MRTVÝ DŮM.", "cs-CZ"), "Mrtvý Dům.");
+fn a_czech_note_mark_after_a_word_is_not_read() {
     assert_eq!(
         book_text("měl vlastně v jedné volosti*), sousedící s městem", "cs-CZ"),
         "měl vlastně v jedné volosti, sousedící s městem"

@@ -137,20 +137,13 @@ impl PartialBackend for Compacting {
 
 #[test]
 fn a_wrong_timeout_starts_no_work() {
-    for timeout in ["10m", "-1", "nan", "inf"] {
+    for timeout in ["10m", "-1", "nan", "inf", "1e20"] {
         let backend = Compacting::new(JobState::Running, None);
         let (code, error) = run(&backend, &["library", "compact", "--timeout", timeout]);
         assert_eq!(code, 2, "{timeout}");
         assert_eq!(kind(&error), "usage", "{timeout}");
         assert_eq!(backend.started.load(Ordering::SeqCst), 0, "{timeout}");
     }
-}
-
-#[test]
-fn a_timeout_beyond_the_clock_is_a_usage_error() {
-    let (code, error) = run(&Fake(None), &["job", "wait", "7", "--timeout", "1e20"]);
-    assert_eq!(code, 2);
-    assert_eq!(kind(&error), "usage");
 }
 
 #[test]

@@ -1,6 +1,6 @@
-use std::time::Duration;
+use ryn_test_rules::cpu::assert_linear;
 
-use ryn_math::{Display, Kind, MAX_DEPTH, MAX_NODES, MAX_SOURCE, MathError, parse};
+use ryn_math::{Display, Formula, Kind, MAX_DEPTH, MAX_NODES, MAX_SOURCE, MathError, parse};
 
 #[test]
 fn the_tree_keeps_the_elements_their_text_and_their_attributes() {
@@ -106,28 +106,34 @@ fn malformed_input_gives_an_error_or_the_part_that_reads() {
         parse("<math><mi>&bogus;</mi></math>").map(|f| f.words()),
         Ok("&bogus;".to_owned())
     );
-    for source in [
-        "<math><mfrac><mi>x</mi></mfrac></math>",
+    for (source, words) in [
+        (
+            "<math><mfrac><mi>x</mi></mfrac></math>",
+            "the fraction x, over, end fraction",
+        ),
+        ("<math><msup><mi>x</mi></msup></math>", "x"),
+        ("<math><msubsup><mi>x</mi></msubsup></math>", "x"),
+        (
+            "<math><munderover><mo>&sum;</mo></munderover><mi>x</mi></math>",
+            "sum of x",
+        ),
+        ("<math><unknown><mi>x</mi></unknown></math>", "x"),
+        ("<math>stray text<mi>x</mi></math>", "stray text x"),
+    ] {
+        let formula = parse(source).unwrap_or_else(|e| panic!("{source}: {e:?}"));
+        assert_eq!(formula.words(), words, "{source}");
+        assert_eq!(formula.parts().words, words, "{source}");
+    }
+    for empty in [
         "<math><mfrac></mfrac></math>",
-        "<math><msup><mi>x</mi></msup></math>",
         "<math><mroot></mroot></math>",
-        "<math><msubsup><mi>x</mi></msubsup></math>",
-        "<math><munderover><mo>&sum;</mo></munderover><mi>x</mi></math>",
         "<math><mmultiscripts><mprescripts/></mmultiscripts></math>",
         "<math><mtable><mtr></mtr></mtable></math>",
         "<math><mo>(</mo><mtable></mtable><mo>)</mo></math>",
-        "<math><unknown><mi>x</mi></unknown></math>",
-        "<math>stray text<mi>x</mi></math>",
     ] {
-        let formula = parse(source).unwrap_or_else(|e| panic!("{source}: {e:?}"));
-        let _ = formula.words();
-        let _ = formula.parts();
+        let formula = parse(empty).unwrap_or_else(|e| panic!("{empty}: {e:?}"));
+        assert_eq!(formula.parts().words, formula.words(), "{empty}");
     }
-    assert!(
-        parse("<math><mfrac><mi>x</mi></mfrac></math>")
-            .map(|f| f.words())
-            .is_ok_and(|words| words.contains('x'))
-    );
 }
 
 #[test]
@@ -140,7 +146,10 @@ fn sec_a_formula_deeper_than_the_limit_is_an_error() {
         )
     };
     assert!(parse(&deep(MAX_DEPTH - 2)).is_ok());
-    assert_eq!(parse(&deep(20_000)).map(|_| ()), Err(MathError::TooDeep));
+    assert_eq!(
+        parse(&deep(MAX_DEPTH - 1)).map(|_| ()),
+        Err(MathError::TooDeep)
+    );
 }
 
 #[test]
@@ -151,82 +160,62 @@ fn sec_a_formula_with_more_nodes_than_the_limit_is_an_error() {
     assert_eq!(parse(&source).map(|_| ()), Err(MathError::TooLarge));
 }
 
+fn say_all(formula: Formula) {
+    assert!(formula.words().contains('x'));
+    assert!(formula.parts().words.contains('x'));
+}
+
 #[test]
 fn sec_many_open_fences_in_one_row_speak_in_time_without_overflow() {
-    // The work took 0.13 s of CPU time: the budget is about ten times that.
-    ryn_test_rules::cpu::within(
-        Duration::from_millis(1500),
+    assert_linear(
         "the words of many open fences",
-        || {
-            let source = format!(
-                "<math>{}<mi>x</mi>{}</math>",
-                "<mo>(</mo>".repeat(MAX_NODES / 5),
-                "<mo>)</mo>".repeat(MAX_NODES / 5)
-            );
-            let formula = parse(&source).expect("a formula");
-            let words = formula.words();
-            assert!(words.contains('x'));
-            let _ = formula.parts();
+        250,
+        |fences| {
+            let (open, close) = ("<mo>(</mo>".repeat(fences), "<mo>)</mo>".repeat(fences));
+            parse(&format!("<math>{open}<mi>x</mi>{close}</math>")).expect("a formula")
         },
+        say_all,
     );
 }
 
 #[test]
 fn sec_the_widest_and_deepest_formula_speaks_in_time() {
-    // The work took 0.31 s of CPU time: the budget is about ten times that.
-    ryn_test_rules::cpu::within(
-        Duration::from_secs(3),
-        "the words of the widest and deepest formula",
-        || {
+    assert_linear(
+        "the words of a formula of the greatest depth",
+        1,
+        |sums| {
             let levels = MAX_DEPTH / 2 - 2;
-            let row = "<mi>a</mi><mo>+</mo>".repeat(MAX_NODES / levels / 5);
-            let mut source = String::from("<math>");
-            for _ in 0..levels {
-                source.push_str(&format!("<mfrac><mrow>{row}"));
-            }
-            source.push_str("<mi>x</mi>");
-            for _ in 0..levels {
-                source.push_str("</mrow><mn>2</mn></mfrac>");
-            }
-            source.push_str("</math>");
-            let formula = parse(&source).expect("a formula");
-            let _ = formula.words();
-            let _ = formula.parts();
+            let open = format!("<mfrac><mrow>{}", "<mi>a</mi><mo>+</mo>".repeat(sums));
+            let (open, close) = (
+                open.repeat(levels),
+                "</mrow><mn>2</mn></mfrac>".repeat(levels),
+            );
+            parse(&format!("<math>{open}<mi>x</mi>{close}</math>")).expect("a formula")
         },
+        say_all,
     );
 }
 
+/// 60 levels of two arguments are 2^60 words: without the limit this test does not end.
 #[test]
-fn sec_nested_intents_that_repeat_a_reference_speak_in_time() {
-    ryn_test_rules::cpu::within(
-        Duration::from_millis(1500),
-        "the words of nested intents",
-        || {
-            let nested = |levels: usize, intent: &str, inner: &str| {
-                format!(
-                    "<math>{}{inner}{}</math>",
-                    format!("<mrow arg=\"a\" intent=\"{intent}\">").repeat(levels),
-                    "</mrow>".repeat(levels)
-                )
-            };
-            let sixteen = format!("f({})", ["$a"; 16].join(","));
-            let x = "<mi arg=\"a\">x</mi>";
-            let hidden = format!("<mrow intent=\"x\">{}</mrow>", "<mi/>".repeat(9_800));
-            let missing = format!("<mrow arg=\"a\" intent=\"f($missing)\">{hidden}</mrow>");
-            let base = format!("<msup arg=\"a\">{hidden}<mn>2</mn></msup><mi>x</mi>");
-            for (levels, intent, inner) in [
-                (5, sixteen.as_str(), x),
-                (60, &sixteen, x),
-                (60, "f($a,$a)", x),
-                (60, "f($a,$missing)", x),
-                (3, &sixteen, &missing),
-                (3, &sixteen, &base),
-            ] {
-                let formula = parse(&nested(levels, intent, inner)).expect("a formula");
-                let length = formula.words().len();
-                assert!(length < 100_000, "{levels} {intent}: {length} bytes");
-                assert!(formula.parts().words.len() < 100_000, "{levels} {intent}");
-            }
-        },
-    );
+fn sec_a_formula_whose_intents_repeat_too_much_says_its_structure() {
+    let sixteen = format!("f({})", ["$a"; 16].join(","));
+    let x = "<mi arg=\"a\">x</mi>";
+    let hidden = format!("<mrow intent=\"x\">{}</mrow>", "<mi/>".repeat(100));
+    let missing = format!("<mrow arg=\"a\" intent=\"f($missing)\">{hidden}</mrow>");
+    let base = format!("<msup arg=\"a\">{hidden}<mn>2</mn></msup><mi>x</mi>");
+    for (levels, intent, inner, structure) in [
+        (5, sixteen.as_str(), x, "x"),
+        (60, &sixteen, x, "x"),
+        (60, "f($a,$a)", x, "x"),
+        (60, "f($a,$missing)", x, "x"),
+        (3, &sixteen, &missing, ""),
+        (3, &sixteen, &base, "the quantity, end quantity, squared x"),
+    ] {
+        let open = format!("<mrow arg=\"a\" intent=\"{intent}\">").repeat(levels);
+        let close = "</mrow>".repeat(levels);
+        let formula = parse(&format!("<math>{open}{inner}{close}</math>")).expect("a formula");
+        assert_eq!(formula.words(), structure, "{levels} {intent}");
+        assert_eq!(formula.parts().words, structure, "{levels} {intent}");
+    }
 }

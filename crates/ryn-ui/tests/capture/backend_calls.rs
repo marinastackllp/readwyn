@@ -27,10 +27,9 @@ impl ryn_api::PartialBackend for DesignBackend {
             "server-connected" | "book-menu-reading" | "reader-opened-noadd" => {
                 self.remote(LinkState::Connected, Some(Level::Reading))
             }
-            "book-guest"
-            | "book-guest-details"
-            | "library-3d-book-guest"
-            | "library-filter-smart-guest" => self.remote(LinkState::Connected, Some(Level::Guest)),
+            "book-guest" | "library-3d-book-guest" | "library-filter-smart-guest" => {
+                self.remote(LinkState::Connected, Some(Level::Guest))
+            }
             "book-guest-reading" => Connection {
                 guest_sees: GuestSees::ALL,
                 ..self.remote(LinkState::Connected, Some(Level::Guest))
@@ -812,7 +811,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         matches!(
             self.screen.as_str(),
             "sync-access"
-                | "settings-sandbox"
                 | "import-sandbox"
                 | "settings-libraries-command-line-damaged"
                 | "settings-libraries-command-line-reset"
@@ -1135,7 +1133,10 @@ impl ryn_api::PartialBackend for DesignBackend {
                 volume: "KOBOeReader".into(),
                 first_seen: Timestamp::parse_rfc3339("2024-03-14T10:00:00Z").unwrap(),
             }),
-            not_yet_added: 0,
+            not_yet_added: u32::from(matches!(
+                self.screen.as_str(),
+                "sync-adding" | "review-to-adding"
+            )),
         })
     }
     fn device_options(&self) -> ApiResult<DeviceOptions> {
@@ -1187,8 +1188,7 @@ impl ryn_api::PartialBackend for DesignBackend {
                 && !matches!(
                     self.screen.as_str(),
                     "book-menu" | "book-audiobook" | "library-book-menu" | "library-book-menu-key"
-                )
-                && !self.screen.starts_with("book-menu-rest-"),
+                ),
             last_synced: (!no_key).then(|| Timestamp(Timestamp::now().0 - 86_400_000)),
             developer_key: if no_key {
                 ryn_api::DeveloperKeyState::Missing

@@ -7,20 +7,32 @@ use super::*;
 
 #[test]
 fn a_program_that_does_not_end_is_killed_at_its_deadline() {
+    use std::os::fd::AsRawFd as _;
+    use std::os::unix::process::CommandExt as _;
     let start = Instant::now();
-    let result = run(
-        Command::new("sleep").arg("30"),
-        None,
-        Duration::from_millis(200),
-    );
+    let (mut pipe, held) = io::pipe().unwrap();
+    let fd = held.as_raw_fd();
+    let mut command = Command::new("sleep");
+    command.arg("30");
+    // SAFETY: `fcntl` is safe between a fork and an exec, and `held` lives until after the start.
+    unsafe {
+        command.pre_exec(move || match libc::fcntl(fd, libc::F_SETFD, 0) {
+            -1 => Err(io::Error::last_os_error()),
+            _ => Ok(()),
+        });
+    }
+    let deadline = Duration::from_millis(50);
+    let result = run(&mut command, None, deadline);
     assert!(
-        matches!(result, Err(ChildError::TimedOut(d)) if d == Duration::from_millis(200)),
+        matches!(result, Err(ChildError::TimedOut(d)) if d == deadline),
         "{result:?}"
     );
+    drop(held);
+    // The pipe ends with the program.
+    pipe.read_to_end(&mut Vec::new()).unwrap();
     assert!(
-        start.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        start.elapsed()
+        start.elapsed() < Duration::from_secs(20),
+        "the program still runs after its deadline"
     );
 }
 
@@ -85,7 +97,7 @@ fn a_grandchild_that_keeps_the_output_open_does_not_block_past_the_deadline() {
     let result = run(
         Command::new("sh").args(["-c", "sleep 5 & echo started"]),
         None,
-        Duration::from_millis(500),
+        Duration::from_millis(200),
     );
     assert!(matches!(result, Err(ChildError::TimedOut(_))), "{result:?}");
     assert!(

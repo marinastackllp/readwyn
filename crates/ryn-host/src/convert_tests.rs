@@ -30,12 +30,12 @@ fn a_damaged_file_is_damaged_and_other_failures_fail() {
     };
     assert!(matches!(
         convert_bytes(b"a book", corrupt),
-        Ok(Outcome::Damaged(_))
+        Ok(Outcome::Damaged(ConversionFailure::Damaged))
     ));
     let drm = |_: &[u8]| -> Result<SourceKind, ConvertError> { Err(ConvertError::Drm) };
     assert!(matches!(
         convert_bytes(b"a book", drm),
-        Ok(Outcome::Failed(_))
+        Ok(Outcome::Failed(ConversionFailure::Drm))
     ));
 }
 
@@ -58,5 +58,5 @@ fn drm_of_an_epub_names_the_message_of_the_health_check() {
         ryn_text::text!("core-health-drm")
     );
     let corrupt = ConvertError::Corrupt("a phrase refers to itself".into());
-    assert_eq!(epub_error_message(&corrupt), corrupt.to_string());
+    assert!(epub_error_message(&corrupt).contains("a phrase refers to itself"));
 }

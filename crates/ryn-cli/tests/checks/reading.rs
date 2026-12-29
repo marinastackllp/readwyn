@@ -5,7 +5,10 @@ use std::sync::Arc;
 
 use crate::common::{Home, moby, path, run_on};
 use ryn_api::calls::*;
-use ryn_api::{BookId, Level, LibraryId, PageStarts, ReadingPosition};
+use ryn_api::{
+    ApiError, ApiResult, BookDetail, BookId, BookMatch, BookSearch, Level, LibraryId, LibraryInfo,
+    MatchContext, PageStarts, ReaderBook, ReadingPosition,
+};
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::{MemorySecrets, SecretStore};
 use ryn_fixtures::books::BookSpec;
@@ -99,12 +102,21 @@ fn the_text_as_json_wraps_each_chapter() {
     let id = home.add(&moby()).to_string();
     let text = home.run(&["book", "text", &id, "--all", "--json"]).json();
     let chapters = text["chapters"].as_array().unwrap();
-    assert!(
-        chapters
-            .iter()
-            .any(|c| c["text"].as_str().unwrap().contains("Ishmael"))
+    let texts: Vec<(u64, &str)> = chapters
+        .iter()
+        .map(|c| (c["index"].as_u64().unwrap(), c["text"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            (
+                0,
+                "Call me Ishmael.\n\nSome years ago, never mind how long precisely, I went to sea."
+            ),
+            (1, "The Carpet-Bag rested on the floor of the inn."),
+            (2, "The Spouter-Inn had a whale of a painting."),
+        ]
     );
-    assert!(chapters[0]["index"].as_u64().is_some());
 }
 
 #[test]
@@ -125,11 +137,16 @@ fn a_search_finds_each_match_with_its_context() {
     let id = home.add(&moby()).to_string();
     let found = home.run(&["book", "search", &id, "the"]).json();
     let matches = found["matches"].as_array().unwrap();
-    assert!(matches.len() >= 3, "{found}");
-    let first = &matches[0];
-    assert!(first["chapter"].as_u64().is_some());
-    assert!(first["text"].as_str().unwrap().eq_ignore_ascii_case("the"));
-    assert!(first["before"].is_string() && first["after"].is_string());
+    let places: Vec<(u64, &str)> = matches
+        .iter()
+        .map(|m| (m["chapter"].as_u64().unwrap(), m["text"].as_str().unwrap()))
+        .collect();
+    assert_eq!(places, [(1, "The"), (1, "the"), (1, "the"), (2, "The")]);
+    let second = &matches[1];
+    assert_eq!(second["chapter_title"], "The Carpet-Bag");
+    let around = ["before", "after"].map(|side| second[side].as_str().unwrap());
+    assert!(around[0].ends_with("Carpet-Bag rested on "), "{second}");
+    assert!(around[1].starts_with(" floor of the inn."), "{second}");
     let limited = home
         .run(&["book", "search", &id, "the", "--limit", "1"])
         .json();
@@ -137,24 +154,65 @@ fn a_search_finds_each_match_with_its_context() {
     assert_eq!(limited["total"], found["total"]);
 }
 
+struct ManyMatches(Home);
+
+impl PartialBackend for ManyMatches {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        self.0.core.libraries()
+    }
+
+    fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        self.0.core.book(library, book)
+    }
+
+    fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.0.core.reader_book(library, book)
+    }
+
+    fn search_book(&self, _: &LibraryId, _: BookId, query: &str) -> ApiResult<BookSearch> {
+        let found = |start| BookMatch {
+            chapter: 0,
+            start,
+            end: start + 3,
+        };
+        Ok(BookSearch {
+            query: query.into(),
+            matches: (0..5000).map(found).collect(),
+        })
+    }
+
+    fn match_contexts(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        matches: &[BookMatch],
+    ) -> ApiResult<Vec<MatchContext>> {
+        if matches.len() > 4096 {
+            return Err(ApiError::invalid("The most is 4096."));
+        }
+        let context = |found: &BookMatch| MatchContext {
+            before: String::new(),
+            text: format!("match {}", found.start),
+            after: String::new(),
+            chapter_title: None,
+            percent: 0.0,
+        };
+        Ok(matches.iter().map(context).collect())
+    }
+}
+
 #[test]
 fn a_search_prints_each_match_of_a_word_with_thousands_of_matches() {
     let home = Home::new();
-    let mut spec = moby();
-    spec.chapters = vec![vec!["the ".repeat(50); 50]; 2];
-    spec.toc.clear();
-    let id = home.add(&spec).to_string();
-    let found = home
-        .run(&["book", "search", &id, "the", "--limit", "5000"])
-        .json();
+    let id = home.add(&moby()).to_string();
+    let args = ["book", "search", &id, "the", "--limit", "5000"];
+    let found = run_on(&ManyMatches(home), &ryn_cli::Env::default(), &args).json();
     let matches = found["matches"].as_array().unwrap();
     assert_eq!((matches.len(), &found["total"]), (5000, &json!(5000)));
-    assert!(matches.iter().all(|m| m["text"] == "the"));
-    let percents: Vec<f64> = matches
-        .iter()
-        .map(|m| m["percent"].as_f64().unwrap())
-        .collect();
-    assert!(percents.is_sorted_by(|a, b| a < b), "{percents:?}");
+    for (start, found) in matches.iter().enumerate() {
+        assert_eq!(found["start"], start);
+        assert_eq!(found["text"], format!("match {start}"));
+    }
 }
 
 #[test]
@@ -229,20 +287,22 @@ fn a_highlight_of_text_that_is_not_in_the_book_is_not_found() {
 fn the_second_match_is_highlighted_with_occurrence() {
     let home = Home::new();
     let id = home.add(&moby()).to_string();
-    let made = home
-        .run(&[
-            "highlight",
-            "add",
-            &id,
-            "--text",
-            "the",
-            "--occurrence",
-            "2",
-        ])
-        .json();
-    let first = home.run(&["book", "search", &id, "the"]).json();
-    let second = &first["matches"][1];
-    assert_eq!(made["chapter_index"], second["chapter"]);
+    for (occurrence, chapter, text) in [("1", 1, "The"), ("2", 1, "the"), ("4", 2, "The")] {
+        let add = ["highlight", "add", &id, "--text", "the", "--occurrence"];
+        let made = home.run(&[&add[..], &[occurrence]].concat()).json();
+        assert_eq!(made["chapter_index"], chapter, "{occurrence}: {made}");
+        assert_eq!(made["text"], text, "{occurrence}: {made}");
+    }
+    let past = [
+        "highlight",
+        "add",
+        &id,
+        "--text",
+        "the",
+        "--occurrence",
+        "5",
+    ];
+    assert_eq!(home.run(&past).code, 3);
 }
 
 #[test]
@@ -261,10 +321,18 @@ fn the_highlights_of_a_book_export_as_markdown() {
     .json();
     let run = home.run(&["highlights", "export", &id]);
     assert_eq!(run.code, 0, "{}", run.stderr);
-    assert!(run.stdout.contains("Call me Ishmael"), "{}", run.stdout);
-    assert!(run.stdout.contains("Opening"), "{}", run.stdout);
+    assert_eq!(
+        run.stdout,
+        concat!(
+            "# Moby-Dick\n\nHerman Melville\n\n## Loomings\n\n",
+            "> Call me Ishmael\n>\n> — ~p. 1\n\n- Opening\n"
+        )
+    );
     let plain = home.run(&["highlights", "export", &id, "--format", "plain"]);
-    assert!(plain.stdout.contains("Call me Ishmael"));
+    assert_eq!(
+        plain.stdout,
+        "Moby-Dick\n\nHerman Melville\n\nLoomings\n\n“Call me Ishmael” (~p. 1)\n\n    Opening\n"
+    );
 }
 
 #[test]

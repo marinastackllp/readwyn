@@ -71,14 +71,18 @@ fn the_sources_are_the_data_of_misaki_and_the_english_dictionary() {
 
 #[test]
 fn the_notices_are_beside_the_data_and_in_no_pack() {
-    let misaki = Path::new("/m");
-    let notices = notices(misaki);
-    let names: Vec<&str> = notices.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["NOTICE.md", "LICENSE-misaki"]);
-    assert_eq!(notices[0].1, Path::new("/m/data/NOTICE.md"));
-    let data = sources(misaki, Path::new("/p"));
-    for name in names {
-        assert!(data.iter().all(|(of, _)| of != name), "{name}");
+    let Some(root) = ryn_test_rules::tree::source_tree() else {
+        return;
+    };
+    let misaki = root.join("vendor/misaki-rs");
+    let data = sources(&misaki, Path::new("/p"));
+    let notices = notices(&misaki);
+    assert!(!notices.is_empty());
+    for (name, from) in notices {
+        assert!(data.iter().all(|(of, _)| *of != name), "{name}");
+        let served = root.join("site/static").join(SITE_FOLDER).join(&name);
+        let read = |path: &Path| std::fs::read(path).expect("a notice");
+        assert_eq!(read(&served), read(&from), "{name}");
     }
 }
 

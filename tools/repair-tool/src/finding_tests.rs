@@ -149,12 +149,13 @@ fn an_answer_writes_its_time_its_result_and_what_the_owner_saw_only_for_keep() {
 }
 
 #[test]
-fn a_record_without_an_answer_writes_no_field_answer() {
+fn a_record_without_the_newer_fields_reads_and_writes_no_field_answer() {
     let text = r#"{"id":"x","detector":"owner","kind":"fault","system":"any","name":"x",
         "main":"m","command":"c","output":[],"cause":null,"found":1,"first_found":"t",
         "last_found":"t","state":"open"}"#;
     let finding: Finding = serde_json::from_str(text).expect("read");
     assert_eq!(finding.answer, None);
+    assert!(finding.alone.is_empty() && finding.attempts.is_empty());
     let written = serde_json::to_string(&finding).expect("json");
     assert!(!written.contains("answer"), "{written}");
 }

@@ -5,6 +5,8 @@ fn word_count(database: &Path) -> rusqlite::Result<i64> {
         .query_row("SELECT count(*) FROM words", [], |row| row.get(0))
 }
 
+/// The connections of one process share one page cache (`SQLITE_ENABLE_MEMORY_MANAGEMENT`), and
+/// SQLite removes pages only above the sum of their limits. `other` raises that sum.
 #[test]
 fn the_database_file_alone_holds_the_change_and_an_open_gives_the_committed_rows() {
     let other_folder = tempfile::tempdir().unwrap();

@@ -134,7 +134,7 @@ impl VncRoute {
                 Err(e) if start.elapsed() >= limit => {
                     return Err(format!("{direct} does not answer: {e}"));
                 }
-                Err(_) => std::thread::sleep(Duration::from_millis(500)),
+                Err(_) => std::thread::sleep(Duration::from_millis(100)),
             }
         };
         control_socket(remote)

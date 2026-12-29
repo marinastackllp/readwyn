@@ -2,6 +2,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
 use ryn_incus::output_within;
@@ -128,22 +129,20 @@ impl Incus {
             .spawn()
             .map_err(|e| format!("incus exec: {e}"))?;
         let pid = child.id();
-        let finished = AtomicBool::new(false);
+        let (finished, wait_for_the_end) = std::sync::mpsc::channel::<()>();
         let ended = AtomicBool::new(false);
+        let ended_by_silence = &ended;
         let (errors, status) = std::thread::scope(|scope| {
             // An exec whose agent stops answering never ends by itself.
-            scope.spawn(|| {
+            scope.spawn(move || {
                 let mut silent = Duration::ZERO;
                 while silent < SILENT_EXEC {
-                    for _ in 0..WATCH.as_secs() {
-                        if finished.load(Ordering::SeqCst) {
-                            return;
-                        }
-                        std::thread::sleep(Duration::from_secs(1));
+                    if wait_for_the_end.recv_timeout(WATCH) != Err(RecvTimeoutError::Timeout) {
+                        return;
                     }
                     silent = next_silence(silent, self.agent_running(vm));
                 }
-                ended.store(true, Ordering::SeqCst);
+                ended_by_silence.store(true, Ordering::SeqCst);
                 let _ = Command::new("kill").arg(pid.to_string()).status();
             });
             let mut errors = String::new();
@@ -158,7 +157,7 @@ impl Incus {
                 }
             }
             let status = child.wait();
-            finished.store(true, Ordering::SeqCst);
+            drop(finished);
             (errors, status)
         });
         let status = status.map_err(|e| format!("incus exec: {e}"))?;
@@ -248,7 +247,7 @@ impl Incus {
         let mut last = String::new();
         for attempt in 0..TRIES {
             if attempt > 0 {
-                std::thread::sleep(Duration::from_secs(5));
+                ryn_incus::pause(Duration::from_secs(5));
                 if !guest.starts_with('/') {
                     let _ = self.wait_agent(vm, Duration::from_secs(600));
                 }
@@ -322,7 +321,7 @@ impl Incus {
                 Ok(code) => return Ok(code),
                 Err(e) => last = e,
             }
-            std::thread::sleep(Duration::from_secs(5));
+            ryn_incus::pause(Duration::from_secs(5));
             if self.wait_agent(vm, Duration::from_secs(600)).is_err() {
                 // An agent that stays silent comes back only with a new start of the VM.
                 eprintln!("the agent of {vm} stays silent: restart of the VM");
@@ -347,7 +346,7 @@ impl Incus {
                     limit.as_secs()
                 ));
             }
-            std::thread::sleep(Duration::from_secs(10));
+            ryn_incus::pause(Duration::from_secs(10));
         }
         Ok(())
     }

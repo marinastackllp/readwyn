@@ -49,7 +49,7 @@ fn cards(state: &ViewState) -> [DirectionCard; 2] {
         kind: DeviceKind::Kobo,
         lacks: &[],
         library: "the library",
-        adding: false,
+        books_to_add: 0,
         shares_no_book: false,
         placed_highlights: 0,
         count_failed: None,

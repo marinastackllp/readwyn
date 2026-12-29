@@ -2,7 +2,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use ryn_api::LinkTarget;
-use ryn_reader::fuzz_api::{ImageInfo, Resolver, tree_build_chapter};
+use ryn_reader::fuzz_api::{ImageInfo, NoteText, Resolver, tree_build_chapter};
 
 fuzz_target!(|data: &[u8]| {
     let html = String::from_utf8_lossy(data);
@@ -12,11 +12,16 @@ fuzz_target!(|data: &[u8]| {
         Some(LinkTarget {
             chapter: (href.len() % 3) as u32,
             offset: href.len() as u32,
-            footnote: None,
             web: href.contains(':').then(|| href.to_owned()),
+            ..LinkTarget::default()
         })
     };
-    let footnote = |href: &str, id: Option<&str>| Some(format!("{href} {}", id.unwrap_or("")));
+    let footnote = |href: &str, id: Option<&str>| {
+        Some(NoteText {
+            text: format!("{href} {}", id.unwrap_or("")),
+            ..NoteText::default()
+        })
+    };
     let image = |src: &str| {
         Some(ImageInfo {
             path: src.into(),

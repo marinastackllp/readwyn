@@ -18,6 +18,9 @@ struct Declared {
 }
 
 fn declared(path: &str, source: &str) -> Vec<Declared> {
+    if !source.contains("mod ") {
+        return Vec::new();
+    }
     #[derive(Default)]
     struct Modules {
         inside: Vec<String>,

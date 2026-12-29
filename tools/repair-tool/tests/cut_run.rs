@@ -27,29 +27,28 @@ echo 'listen-1: FAIL listen at step \"speak\" in 1.0 s'
 echo 'navigate-1: PASS navigate in 1.0 s'
 exit 1";
 
-/// The store has a broken record while `gate` and `listen` end.
-const WITH_A_BROKEN_STORE: &str = "\
-echo '{' > \"$RYN_REPAIR_DIR/open/broken.json\"
+/// The store has a broken record while `gate` and `listen` end. A refused save writes the finding of
+/// `listen` first.
+const WITH_A_BROKEN_STORE: &str = r#"echo '{' > "$RYN_REPAIR_DIR/open/broken.json"
 echo 'gate-1: PASS gate in 1.0 s'
-echo 'listen-1: FAIL listen at step \"speak\" in 1.0 s'
+echo 'listen-1: FAIL listen at step "speak" in 1.0 s'
 echo 'end'
-sleep 1.5
-rm \"$RYN_REPAIR_DIR/open/broken.json\"
+wait_for_text "$RYN_REPAIR_DIR/open/journeys-listen-macos.json" '"found": 1'
+rm "$RYN_REPAIR_DIR/open/broken.json"
 echo 'navigate-1: PASS navigate in 1.0 s'
-exit 1";
+exit 1"#;
 
 /// `closed/` cannot be written while `listen` and `navigate` end.
-const WITH_A_LOCKED_FOLDER: &str = "\
-chmod 555 \"$RYN_REPAIR_DIR/closed\"
-echo 'listen-1: FAIL listen at step \"speak\" in 1.0 s'
+const WITH_A_LOCKED_FOLDER: &str = r#"chmod 555 "$RYN_REPAIR_DIR/closed"
+echo 'listen-1: FAIL listen at step "speak" in 1.0 s'
 echo 'end'
-sleep 1
-echo 'navigate-1: FAIL navigate at step \"turn\" in 1.0 s'
+wait_for_text "$RYN_REPAIR_DIR/open/journeys-listen-macos.json" '"found": 2'
+echo 'navigate-1: FAIL navigate at step "turn" in 1.0 s'
 echo 'end'
-sleep 1
-chmod 755 \"$RYN_REPAIR_DIR/closed\"
+wait_for_text "$RYN_REPAIR_DIR/open/journeys-navigate-macos.json" '"found": 2'
+chmod 755 "$RYN_REPAIR_DIR/closed"
 echo 'gate-1: PASS gate in 1.0 s'
-exit 1";
+exit 1"#;
 
 struct Bench {
     dir: tempfile::TempDir,
@@ -88,7 +87,8 @@ impl Bench {
         let hold = dir.path().join("hold");
         std::fs::write(&hold, "").expect("hold");
         let wait = format!(
-            "wait_for_the_end() {{ while [ -e '{}' ]; do sleep 0.1; done; }}",
+            "wait_for_the_end() {{ while [ -e '{}' ]; do sleep 0.1; done; }}\n\
+             wait_for_text() {{ until grep -q -- \"$2\" \"$1\" 2>/dev/null; do sleep 0.02; done; }}",
             hold.display()
         );
         let stand_in = |name: &str, text: &str| {

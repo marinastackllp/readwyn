@@ -3,11 +3,14 @@ use std::thread;
 
 use super::*;
 
+const LIMIT: Duration = Duration::from_secs(10);
+
 struct FakeService {
     _folder: tempfile::TempDir,
     path: PathBuf,
     received: Arc<Mutex<Vec<String>>>,
     client: Arc<Mutex<Option<UnixStream>>>,
+    limit: Duration,
 }
 
 impl FakeService {
@@ -32,12 +35,17 @@ impl FakeService {
             path,
             received,
             client,
+            limit: if answers {
+                LIMIT
+            } else {
+                Duration::from_millis(20)
+            },
         }
     }
 
     fn speaker(&self) -> SpeechDispatcher {
         SpeechDispatcher {
-            limit: Duration::from_millis(300),
+            limit: self.limit,
             ..SpeechDispatcher::at(&self.path)
         }
     }
@@ -49,6 +57,13 @@ impl FakeService {
     fn send(&self, text: &str) {
         let mut client = self.client.lock();
         client.as_mut().unwrap().write_all(text.as_bytes()).unwrap();
+    }
+
+    /// The client reads the events before the reply that follows them.
+    fn send_and_wait(&self, events: &str, speaker: &SpeechDispatcher) {
+        self.send(events);
+        assert!(!speaker.voices().is_empty());
+        assert_eq!(self.received().last().unwrap(), "LIST SYNTHESIS_VOICES");
     }
 
     /// On macOS, the shutdown alone did not always reach the client (1 run in 100): the last handle
@@ -116,7 +131,7 @@ const VOICES: &[&str] = &[
 fn waits_until(what: &str, condition: impl Fn() -> bool) {
     let start = Instant::now();
     while !condition() {
-        assert!(start.elapsed() < Duration::from_secs(5), "{what}");
+        assert!(start.elapsed() < LIMIT, "{what}");
         thread::sleep(Duration::from_millis(5));
     }
 }
@@ -246,6 +261,14 @@ fn the_voices_of_the_service_have_their_languages() {
     );
     assert_eq!(speaker.voice_for("xx"), None);
     assert_eq!(speaker.default_language(), Some("en-GB".into()));
+}
+
+#[test]
+fn the_service_gets_the_name_of_the_app_first_and_one_question_for_the_voices() {
+    let service = FakeService::new(VOICES, true);
+    let speaker = service.speaker();
+    assert!(!speaker.voices().is_empty());
+    assert!(speaker.voice_for("fr").is_some());
     let received = service.received();
     assert!(
         received[0].starts_with("SET self CLIENT_NAME "),
@@ -295,8 +318,7 @@ fn a_speech_speaks_until_its_end_event() {
         "SET self SYNTHESIS_VOICE French (France)"
     );
     assert_eq!(received[speak + 1..], ["forlorn", "..dot", "."]);
-    service.send("702-9\r\n702-1\r\n702 END\r\n");
-    thread::sleep(Duration::from_millis(50));
+    service.send_and_wait("702-9\r\n702-1\r\n702 END\r\n", &speaker);
     assert!(speaker.is_speaking());
     service.send("702-1\r\n702-1\r\n702 END\r\n");
     waits_until("the speech ends", || !speaker.is_speaking());
@@ -321,8 +343,7 @@ fn the_default_voice_after_a_chosen_voice_speaks_on_a_new_connection() {
     };
     waits_until("three speeches on two connections", || counts() == (2, 3));
     assert_eq!(counts(), (2, 3), "{:?}", service.received());
-    service.send("703-1\r\n703-1\r\n703 CANCELLED\r\n");
-    thread::sleep(Duration::from_millis(50));
+    service.send_and_wait("703-1\r\n703-1\r\n703 CANCELLED\r\n", &speaker);
     assert!(speaker.is_speaking());
     service.send("702-2\r\n702-1\r\n702 END\r\n");
     waits_until("the speech ends", || !speaker.is_speaking());
@@ -359,8 +380,7 @@ fn a_new_speech_cancels_the_one_that_goes_on() {
     let speaker = service.speaker();
     speaker.start("gave up", None);
     speaker.start("gave", None);
-    service.send("703-1\r\n703-1\r\n703 CANCELLED\r\n");
-    thread::sleep(Duration::from_millis(50));
+    service.send_and_wait("703-1\r\n703-1\r\n703 CANCELLED\r\n", &speaker);
     assert!(speaker.is_speaking());
     let received = service.received();
     let speaks: Vec<usize> = (0..received.len())
@@ -394,8 +414,8 @@ fn a_missing_service_has_no_voices_and_says_nothing() {
     assert!(!speaker.is_speaking());
     speaker.stop();
     assert!(
-        start.elapsed() < Duration::from_secs(1),
-        "{:?}",
+        start.elapsed() < SPAWN_LIMIT,
+        "it waited for a service that cannot start: {:?}",
         start.elapsed()
     );
 }
@@ -404,13 +424,12 @@ fn a_missing_service_has_no_voices_and_says_nothing() {
 fn a_service_that_does_not_answer_has_no_voices_and_says_nothing() {
     let service = FakeService::new(VOICES, false);
     let speaker = service.speaker();
-    let start = Instant::now();
     assert!(speaker.voices().is_empty());
     speaker.start("forlorn", None);
     assert!(!speaker.is_speaking());
-    assert!(
-        start.elapsed() < Duration::from_secs(1),
-        "{:?}",
-        start.elapsed()
-    );
+    waits_until("the service reads the first line", || {
+        !service.received().is_empty()
+    });
+    let received = service.received();
+    assert_eq!(received.len(), 1, "one try and no more: {received:?}");
 }

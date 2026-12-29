@@ -12,57 +12,84 @@ const OPEN: &str = r#"{"name": "start", "start": {}}"#;
 const PAGE: &str = r##"{"role": "button", "name": {"id": "reader-page-line", "args": {"page": "#", "total": "#"}}"##;
 
 #[test]
-fn each_journey_file_reads() {
+fn each_journey_file_keeps_the_rules_of_the_journeys() {
     let files = crate::journey_files().unwrap();
     assert!(!files.is_empty());
+    let mut faults = Vec::new();
+    let mut journeys = Vec::new();
     for path in files {
-        let journey = Journey::read(&path).unwrap();
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap();
-        assert_eq!(
-            journey.id,
-            stem,
-            "the id of {} is its file name",
-            path.display()
+        match Journey::read(&path) {
+            Ok(journey) => {
+                if path
+                    .file_stem()
+                    .is_none_or(|stem| stem != journey.id.as_str())
+                {
+                    faults.push(format!("{}: the id is not the file name", path.display()));
+                }
+                journeys.push(journey);
+            }
+            Err(e) => faults.push(format!("{}: {e}", path.display())),
+        }
+    }
+    for journey in &journeys {
+        let broken = [
+            longer_than_its_limit(journey),
+            does_not_list_the_e_reader(journey),
+            page_button_during_the_way_back(&journey.steps),
+            add_books_while_the_library_loads(journey),
+        ];
+        faults.extend(
+            broken
+                .iter()
+                .flatten()
+                .map(|e| format!("{}: {e}", journey.id)),
         );
     }
+    faults.extend(books_not_read_once(&journeys));
+    for language in ryn_text::languages() {
+        faults.extend(crate::text::check_names(&journeys, language).err());
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
 /// On a host with a load of 100, 738 steps of `book-source` took 600 s.
 const BUSY_STEP: Duration = Duration::from_millis(813);
 
-#[test]
-fn the_steps_of_each_journey_fit_its_limit_on_a_busy_host() {
-    for path in crate::journey_files().unwrap() {
-        let journey = Journey::read(&path).unwrap();
-        let steps = u32::try_from(journey.steps.len()).unwrap();
-        let time = BUSY_STEP * steps;
-        assert!(
-            time <= crate::guest::JOURNEY_LIMIT,
-            "{}: {steps} steps take {} s on a busy host",
-            journey.id,
+fn longer_than_its_limit(journey: &Journey) -> Option<String> {
+    let time = BUSY_STEP * u32::try_from(journey.steps.len()).unwrap();
+    (time > crate::guest::JOURNEY_LIMIT).then(|| {
+        format!(
+            "{} steps take {} s on a busy host",
+            journey.steps.len(),
             time.as_secs()
-        );
-    }
+        )
+    })
 }
 
-#[test]
-fn the_two_journeys_of_a_book_source_open_each_book_in_the_reader_once() {
+fn books_not_read_once(journeys: &[Journey]) -> Option<String> {
     let mut read = Vec::new();
-    for path in crate::journey_files().unwrap() {
-        let journey = Journey::read(&path).unwrap();
-        if !journey.id.starts_with("book-source") {
-            continue;
+    for journey in journeys {
+        if journey.id.starts_with("book-source") {
+            read.extend(journey.steps.iter().filter_map(|step| {
+                let title = step.name.strip_prefix("see the text (")?;
+                assert!(matches!(step.verb, Verb::Select(_)), "{}", step.name);
+                title.strip_suffix(')')
+            }));
         }
-        let books = journey.steps.iter().filter_map(|step| {
-            let title = step.name.strip_prefix("see the text (")?;
-            assert!(matches!(step.verb, Verb::Select(_)), "{}", step.name);
-            title.strip_suffix(')').map(str::to_owned)
-        });
-        read.extend(books);
     }
-    read.sort_unstable();
     let books: Vec<String> = (1..=104).map(crate::book_source::title).collect();
-    assert_eq!(read, books);
+    let mut wrong: Vec<&str> = books
+        .iter()
+        .map(String::as_str)
+        .filter(|title| read.iter().filter(|r| *r == title).count() != 1)
+        .collect();
+    wrong.extend(read.iter().filter(|r| !books.iter().any(|b| b == *r)));
+    (!wrong.is_empty()).then(|| {
+        format!(
+            "the book-source journeys open {} books in the reader, and not once: {wrong:?}",
+            read.len()
+        )
+    })
 }
 
 #[test]
@@ -630,26 +657,18 @@ fn lists_each_file(checks: &[Check]) -> bool {
         .any(|c| matches!(c, Check::DeviceSql { sql, .. } if sql == EACH_FILE))
 }
 
-#[test]
-fn each_run_with_an_e_reader_lists_each_file_of_the_volume() {
-    for path in crate::journey_files().unwrap() {
-        let journey = Journey::read(&path).unwrap();
-        if journey.device.is_none() || LISTS_NOT_EACH_FILE.contains(&journey.id.as_str()) {
-            continue;
-        }
-        assert!(
-            journey.steps.iter().any(|s| lists_each_file(&s.checks)),
-            "{}: no step lists each file of the e-reader",
-            journey.id
-        );
-        for (name, fault) in &journey.faults {
-            assert!(
-                lists_each_file(&fault.checks),
-                "{}: the fault run {name} does not list each file of the e-reader",
-                journey.id
-            );
-        }
+fn does_not_list_the_e_reader(journey: &Journey) -> Option<String> {
+    if journey.device.is_none() || LISTS_NOT_EACH_FILE.contains(&journey.id.as_str()) {
+        return None;
     }
+    if !journey.steps.iter().any(|s| lists_each_file(&s.checks)) {
+        return Some("no step lists each file of the e-reader".to_owned());
+    }
+    let mut faults = journey.faults.iter();
+    let (name, _) = faults.find(|(_, fault)| !lists_each_file(&fault.checks))?;
+    Some(format!(
+        "the fault run {name} does not list each file of the e-reader"
+    ))
 }
 
 fn message_id(target: &Target) -> Option<&str> {
@@ -659,7 +678,7 @@ fn message_id(target: &Target) -> Option<&str> {
     }
 }
 
-fn page_button_during_the_way_back(steps: &[Step]) -> Option<&str> {
+fn page_button_during_the_way_back(steps: &[Step]) -> Option<String> {
     let mut way_back = false;
     for step in steps {
         match &step.verb {
@@ -676,25 +695,15 @@ fn page_button_during_the_way_back(steps: &[Step]) -> Option<&str> {
             Verb::Press(t) | Verb::Click(t) | Verb::Focus(t) | Verb::See(t)
                 if way_back && t.role == "button" && message_id(t) == Some("reader-page-line") =>
             {
-                return Some(&step.name);
+                return Some(format!(
+                    "{:?} wants the page button, which is text until \"Stay here\" or \"Back to\"",
+                    step.name
+                ));
             }
             _ => {}
         }
     }
     None
-}
-
-#[test]
-fn no_journey_wants_the_page_button_while_the_way_back_shows() {
-    for path in crate::journey_files().unwrap() {
-        let journey = Journey::read(&path).unwrap();
-        assert_eq!(
-            page_button_during_the_way_back(&journey.steps),
-            None,
-            "{}: the page is text until \"Stay here\" or \"Back to\"",
-            journey.id
-        );
-    }
 }
 
 fn has_books_at_the_start(steps: &[Step]) -> bool {
@@ -709,8 +718,20 @@ fn has_books_at_the_start(steps: &[Step]) -> bool {
         })
 }
 
+fn add_books_while_the_library_loads(journey: &Journey) -> Option<String> {
+    let with_books = has_books_at_the_start(&journey.steps);
+    let recovers = journey.faults.values().map(|f| &f.recover);
+    let step = std::iter::once(&journey.steps)
+        .chain(recovers)
+        .find_map(|steps| add_books_too_early(steps, with_books))?;
+    Some(format!(
+        "{step:?} presses \"Add books\" of the toolbar, which leaves when the empty library shows \
+         its welcome page: see \"library-welcome-import\" first"
+    ))
+}
+
 /// `with_books`: the library has books at the start, so its toolbar stays when they load.
-fn add_books_while_the_library_loads(steps: &[Step], with_books: bool) -> Option<&str> {
+fn add_books_too_early(steps: &[Step], with_books: bool) -> Option<&str> {
     let mut stays = with_books;
     for step in steps {
         match &step.verb {
@@ -735,24 +756,6 @@ fn add_books_while_the_library_loads(steps: &[Step], with_books: bool) -> Option
         }
     }
     None
-}
-
-#[test]
-fn no_journey_presses_add_books_while_an_empty_library_can_still_load() {
-    for path in crate::journey_files().unwrap() {
-        let journey = Journey::read(&path).unwrap();
-        let with_books = has_books_at_the_start(&journey.steps);
-        let recovers = journey.faults.values().map(|f| &f.recover);
-        for steps in std::iter::once(&journey.steps).chain(recovers) {
-            assert_eq!(
-                add_books_while_the_library_loads(steps, with_books),
-                None,
-                "{}: \"Add books\" of the toolbar leaves when the empty library shows its \
-                 welcome page: see \"library-welcome-import\" first",
-                journey.id
-            );
-        }
-    }
 }
 
 #[test]
@@ -815,5 +818,31 @@ fn a_key_that_is_twice_in_one_object_is_an_error() {
     ] {
         let error = read.expect_err(key);
         assert!(error.contains(&format!("{key:?}")), "{key}: {error}");
+    }
+}
+
+#[test]
+fn a_step_on_a_control_that_leaves_is_found() {
+    let press = |id: &str| {
+        format!(r#"{{"name": "{id}", "press": {{"role": "button", "name": {{"id": "{id}"}}}}}}"#)
+    };
+    let steps = |list: &[String]| journey(&list.join(", "), "").unwrap();
+    let (row, stay) = (press("reader-contents-row-page"), press("reader-stay-here"));
+    let page = press("reader-page-line");
+    let early = steps(&[OPEN.into(), row.clone(), page.clone()]);
+    assert!(page_button_during_the_way_back(&early.steps).is_some());
+    let late = steps(&[OPEN.into(), row, stay, page]);
+    assert_eq!(page_button_during_the_way_back(&late.steps), None);
+
+    let add = press("library-add-books");
+    let welcome = r#"{"name": "welcome", "see": {"role": "button", "name": {"id": "library-welcome-import"}}}"#;
+    let book = r#"{"name": "book", "cli": {"args": ["book", "add", "x"], "expect": [{"pointer": "/added/0", "equals": 1}]}}"#;
+    let early = steps(&[OPEN.into(), add.clone()]);
+    assert!(add_books_while_the_library_loads(&early).is_some());
+    for ready in [
+        [OPEN.into(), welcome.into(), add.clone()],
+        [book.into(), OPEN.into(), add.clone()],
+    ] {
+        assert_eq!(add_books_while_the_library_loads(&steps(&ready)), None);
     }
 }

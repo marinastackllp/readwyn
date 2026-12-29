@@ -48,6 +48,7 @@ fn a_chapter_is_one_column_of_the_width_of_the_view_scroll() {
 
 #[test]
 fn a_crop_of_a_text_without_letters_is_the_place_of_that_text() {
+    const HEIGHT: u32 = 1_000;
     let dir = tempfile::tempdir().expect("a folder");
     let line = |y: f32, text: &str| ColumnLine {
         y,
@@ -60,9 +61,9 @@ fn a_crop_of_a_text_without_letters_is_the_place_of_that_text() {
             index: 0,
             path: String::new(),
             xhtml_in_manifest: false,
-            height: 3_000,
+            height: HEIGHT,
             cut: false,
-            lines: vec![line(0.0, "Chapter One"), line(2_000.0, "* * *")],
+            lines: vec![line(0.0, "Chapter One"), line(700.0, "* * *")],
             images: Vec::new(),
             rules: Vec::new(),
             blocks: Vec::new(),
@@ -70,10 +71,13 @@ fn a_crop_of_a_text_without_letters_is_the_place_of_that_text() {
     };
     let json = serde_json::to_string(&record).expect("a record");
     fs::write(dir.path().join("chapters.json"), json).expect("the record");
-    let column = RgbaImage::from_fn(WIDTH as u32, 3_000, |_, y| {
-        let ink = if (2_000..2_030).contains(&y) { 0 } else { 255 };
-        Rgba([ink, ink, ink, 255])
-    });
+    let white = Rgba([255, 255, 255, 255]);
+    let mut column = RgbaImage::from_pixel(WIDTH as u32, HEIGHT, white);
+    for y in 700..730 {
+        for x in 0..WIDTH as u32 {
+            column.put_pixel(x, y, Rgba([0, 0, 0, 255]));
+        }
+    }
     column
         .save(dir.path().join("000.readwyn.png"))
         .expect("the picture");

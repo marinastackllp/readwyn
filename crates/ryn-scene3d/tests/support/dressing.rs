@@ -1,16 +1,11 @@
-use ryn_library3d::Tier;
+use ryn_library3d::layout::Library3d;
+use ryn_scene3d::Light;
 use ryn_scene3d::build::{Placed, placements};
-use ryn_scene3d::{Library3d, Light};
 
-use crate::library_books::books;
-
-pub fn library(n: usize) -> Library3d {
-    Library3d::new(books(n), Tier::for_count(n))
-}
+use crate::libraries::each_space;
 
 pub fn by_room(lib: &Library3d, placed: &[Placed]) -> Vec<Vec<Placed>> {
-    lib.layout
-        .architecture
+    lib.architecture
         .rooms
         .iter()
         .map(|r| {
@@ -32,9 +27,8 @@ pub fn by_room(lib: &Library3d, placed: &[Placed]) -> Vec<Vec<Placed>> {
 }
 
 pub fn assert_no_thing_twice() {
-    for n in [22, 600, 3_000, 6_000, 10_000, 60_000] {
-        let lib = library(n);
-        let placed = placements(&lib.layout, Light::Day);
+    for (n, lib) in each_space() {
+        let placed = placements(&lib, Light::Day);
         assert!(!placed.is_empty(), "{n}: nothing placed");
         for (room, things) in by_room(&lib, &placed).iter().enumerate() {
             for (i, a) in things.iter().enumerate() {
@@ -49,7 +43,7 @@ pub fn assert_no_thing_twice() {
                     let size = (a.scale / b.scale - 1.0).abs();
                     assert!(
                         turn > 0.03 || size > 0.008,
-                        "{n} books, room {room}: {} twice with the same turn and size, at {:?} and {:?}",
+                        "{n}, room {room}: {} twice with the same turn and size, at {:?} and {:?}",
                         a.name,
                         a.at,
                         b.at

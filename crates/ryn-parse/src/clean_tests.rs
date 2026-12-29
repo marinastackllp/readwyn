@@ -16,11 +16,80 @@ fn a_clean_text_stays_as_it_is() {
 }
 
 #[test]
-fn control_characters_go() {
-    assert_eq!(clean_text("Zoo\u{7}Book\u{7f}"), "ZooBook");
-    assert_eq!(clean_text("Un\u{1b}[2Jseen"), "Un[2Jseen");
-    assert_eq!(clean_text("\u{0}Zoo\u{1f}\u{9f}"), "Zoo");
-    assert_eq!(clean_text("Book\u{8}\u{8}"), "Book");
+fn characters_without_ink_go() {
+    for (kind, text, clean) in [
+        ("a control", "Zoo\u{7}Book\u{7f}", "ZooBook"),
+        ("an escape sequence", "Un\u{1b}[2Jseen", "Un[2Jseen"),
+        ("the ends of the controls", "\u{0}Zoo\u{1f}\u{9f}", "Zoo"),
+        ("a backspace", "Book\u{8}\u{8}", "Book"),
+        (
+            "an override of the direction",
+            "The Zoo \u{202e}fdp.exe",
+            "The Zoo fdp.exe",
+        ),
+        (
+            "an embedding",
+            "\u{202a}\u{202b}\u{202c}\u{202d}Zoo\u{202e}",
+            "Zoo",
+        ),
+        (
+            "an isolate",
+            "\u{2066}\u{2067}Zoo\u{2068}\u{2069} Author",
+            "Zoo Author",
+        ),
+        (
+            "a mark of the direction",
+            "\u{200f}Anna\u{200e} Lind",
+            "Anna Lind",
+        ),
+        ("an Arabic letter mark", "Zoo \u{61c}Press", "Zoo Press"),
+        (
+            "a space without width",
+            "Zoo\u{200b}Author\u{2060}",
+            "ZooAuthor",
+        ),
+        ("a tag", "\u{feff}Zoo\u{e0020}Writer\u{e007f}", "ZooWriter"),
+        (
+            "the first tags",
+            "Tag\u{e0041}\u{e0000} Author",
+            "Tag Author",
+        ),
+        (
+            "a Hangul filler",
+            "\u{115f}\u{1160}Deep\u{3164}Water\u{ffa0}",
+            "DeepWater",
+        ),
+        ("a soft hyphen", "Deep\u{ad}Water", "DeepWater"),
+        (
+            "a noncharacter",
+            "Deep\u{fdd0}\u{fdef}\u{fffe}\u{ffff}Water",
+            "DeepWater",
+        ),
+        (
+            "a noncharacter of a later plane",
+            "Deep\u{1fffe}\u{10ffff}Water",
+            "DeepWater",
+        ),
+        (
+            "the characters beside the noncharacters stay",
+            "Deep\u{fdcf}\u{fdf0}\u{fffd}",
+            "Deep\u{fdcf}\u{fdf0}\u{fffd}",
+        ),
+    ] {
+        assert_eq!(clean_text(text), clean, "{kind}");
+    }
+}
+
+#[test]
+fn an_unseen_character_has_no_ink_and_no_room() {
+    for unseen in [
+        '\u{7}', '\u{202e}', '\u{200b}', '\u{ad}', '\u{200C}', '\u{200D}',
+    ] {
+        assert!(is_unseen(unseen), "{unseen:?}");
+    }
+    for seen in ['a', ' ', '\n', '\t', '\u{85}', '\u{2028}', '\u{a0}'] {
+        assert!(!is_unseen(seen), "{seen:?}");
+    }
 }
 
 #[test]
@@ -31,49 +100,6 @@ fn a_break_of_the_line_becomes_one_space() {
     assert_eq!(clean_text("Deep\u{2028}Water\u{2029}"), "Deep Water ");
     assert_eq!(clean_text("\u{b}\u{c}Deep  Water \n"), "Deep  Water ");
     assert_eq!(clean_text("Zoo \r\n\tPress"), "Zoo Press");
-}
-
-#[test]
-fn characters_of_the_direction_go() {
-    assert_eq!(clean_text("The Zoo \u{202e}fdp.exe"), "The Zoo fdp.exe");
-    assert_eq!(
-        clean_text("\u{202a}\u{202b}\u{202c}\u{202d}Zoo\u{202e}"),
-        "Zoo"
-    );
-    assert_eq!(
-        clean_text("\u{2066}\u{2067}Zoo\u{2068}\u{2069} Author"),
-        "Zoo Author"
-    );
-    assert_eq!(clean_text("\u{200f}Anna\u{200e} Lind"), "Anna Lind");
-    assert_eq!(clean_text("Zoo \u{61c}Press"), "Zoo Press");
-}
-
-#[test]
-fn invisible_characters_go() {
-    assert_eq!(clean_text("Zoo\u{200b}Author\u{2060}"), "ZooAuthor");
-    assert_eq!(
-        clean_text("\u{feff}Zoo\u{e0020}Writer\u{e007f}"),
-        "ZooWriter"
-    );
-    assert_eq!(clean_text("Tag\u{e0041}\u{e0000} Author"), "Tag Author");
-    assert_eq!(
-        clean_text("\u{115f}\u{1160}Deep\u{3164}Water\u{ffa0}"),
-        "DeepWater"
-    );
-}
-
-#[test]
-fn soft_hyphens_and_noncharacters_go() {
-    assert_eq!(clean_text("Deep\u{ad}Water"), "DeepWater");
-    assert_eq!(
-        clean_text("Deep\u{fdd0}\u{fdef}\u{fffe}\u{ffff}Water"),
-        "DeepWater"
-    );
-    assert_eq!(clean_text("Deep\u{1fffe}\u{10ffff}Water"), "DeepWater");
-    assert_eq!(
-        clean_text("Deep\u{fdcf}\u{fdf0}\u{fffd}"),
-        "Deep\u{fdcf}\u{fdf0}\u{fffd}"
-    );
 }
 
 #[test]

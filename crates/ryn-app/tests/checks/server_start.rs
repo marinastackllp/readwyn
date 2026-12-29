@@ -5,11 +5,13 @@ use std::io::{Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use ryn_core::config::Paths;
 use ryn_test_rules::dbus::Bus;
+
+use crate::cli::output_of;
 
 fn readwyn(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_readwyn"));
@@ -29,25 +31,12 @@ fn readwyn(home: &Path) -> Command {
     command
 }
 
-fn end_of(command: &mut Command) -> Output {
-    let mut child = command.spawn().unwrap();
-    let start = Instant::now();
-    while child.try_wait().unwrap().is_none() {
-        if start.elapsed() > Duration::from_secs(60) {
-            let _ = child.kill();
-            panic!("{command:?} did not end");
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    child.wait_with_output().unwrap()
-}
-
 #[test]
 fn a_background_server_that_cannot_start_ends_with_status_0_and_logs_why() {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::for_home(home.path());
     std::fs::create_dir_all(ryn_server::lock_path(&paths.app_support)).unwrap();
-    let status = end_of(readwyn(home.path()).arg("--server")).status;
+    let status = output_of(readwyn(home.path()).arg("--server")).status;
     assert_eq!(status.code(), Some(0), "{status:?}");
     let log = std::fs::read_to_string(paths.app_support.join("server.log")).unwrap();
     assert!(log.contains("readwyn --server: start at"), "{log}");
@@ -65,9 +54,8 @@ fn the_start_fails_with_its_alert(home: &Path, display: &[(&str, &Path)], books:
         .env("XDG_RUNTIME_DIR", home)
         .env("LANGUAGE", "en")
         .env("LC_ALL", "C.UTF-8")
-        .envs(display.iter().copied())
-        .stderr(Stdio::piped());
-    let end = end_of(&mut command);
+        .envs(display.iter().copied());
+    let end = output_of(&mut command);
     let said = String::from_utf8_lossy(&end.stderr);
     assert_eq!(end.status.code(), Some(1), "{said}");
     assert!(said.contains("Readwyn could not start"), "{said}");
@@ -175,7 +163,8 @@ fn the_alert_of_a_failed_start_stays_until_the_user_closes_it() {
         let sender = notify.header().sender().unwrap().to_owned();
         desktop.reply(&notify.header(), &ID).await.unwrap();
 
-        std::thread::sleep(Duration::from_secs(1));
+        // An app that does not stay leaves the bus at once after the answer.
+        std::thread::sleep(Duration::from_millis(300));
         let names = zbus::fdo::DBusProxy::new(&desktop).await.unwrap();
         let connected = names.name_has_owner(sender.into()).await.unwrap();
         assert!(connected, "GNOME removes the alert of an app that left");
@@ -210,7 +199,7 @@ fn the_alert_of_a_failed_start_stays_until_the_user_closes_it() {
                 )
                 .await
                 .unwrap();
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(20));
         };
         assert_eq!(status.code(), Some(1), "{status:?}");
     });

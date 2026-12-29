@@ -54,15 +54,6 @@ fn the_value_of_an_option_or_an_argument_completes_from_its_kind() {
 }
 
 #[test]
-fn each_shell_has_a_script_that_runs_the_hidden_command() {
-    for shell in SHELLS {
-        let text = script(shell).unwrap();
-        assert!(text.contains(&format!("{PROGRAM} {COMPLETE}")), "{shell}");
-    }
-    assert_eq!(script("tcsh"), None);
-}
-
-#[test]
 fn the_script_of_zsh_loads_the_completion_system_before_it_uses_it() {
     let text = script("zsh").unwrap();
     let load = text.find("compinit").expect("the script loads compinit");

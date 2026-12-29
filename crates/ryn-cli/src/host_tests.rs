@@ -54,10 +54,10 @@ fn the_holder_names_the_command_host_with_its_process() {
 #[test]
 fn a_stop_request_keeps_its_first_reason() {
     let request = StopRequest::default();
-    assert_eq!(request.wait(Duration::from_millis(1)), None);
+    assert_eq!(request.wait(Duration::ZERO), None);
     request.ask(Stop::Asked);
     request.ask(Stop::Idle);
-    assert_eq!(request.wait(Duration::from_millis(1)), Some(Stop::Asked));
+    assert_eq!(request.wait(Duration::ZERO), Some(Stop::Asked));
 }
 
 #[test]
@@ -142,10 +142,7 @@ fn a_command_whose_user_the_holder_does_not_know_names_the_administrator() {
         agent: Arc::new(NoAgent),
     };
 
-    let error = finder
-        .find_within(Duration::from_millis(300))
-        .err()
-        .unwrap();
+    let error = finder.find_within(Duration::ZERO).err().unwrap();
 
     assert!(error.message.contains("administrator"), "{}", error.message);
     let error = stop(&finder.core, &finder.identity).unwrap_err();

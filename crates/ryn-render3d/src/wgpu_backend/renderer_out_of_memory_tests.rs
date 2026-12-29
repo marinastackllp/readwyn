@@ -75,18 +75,6 @@ fn replace_white_with_a_failed_texture(renderer: &mut Renderer, device: &Device)
 }
 
 #[test]
-fn a_frame_that_the_gpu_refuses_is_an_error() {
-    let device = device();
-    let mut renderer = renderer(&device);
-    draw(&mut renderer, &device).unwrap();
-    renderer.check_submission().unwrap();
-    let white = replace_white_with_a_failed_texture(&mut renderer, &device);
-    assert!(draw(&mut renderer, &device).is_err());
-    renderer.white = white;
-    draw(&mut renderer, &device).unwrap();
-}
-
-#[test]
 fn the_frame_after_a_refused_first_frame_draws_the_mip_levels_and_the_shadows() {
     let device = device();
     let mut renderer = renderer(&device);
@@ -148,6 +136,7 @@ fn a_cover_gets_its_mip_levels_again_after_a_refused_frame() {
         draw_with(&mut renderer, &device, &moved).unwrap();
     }
     assert!(!renderer.covers.needs_mips(0));
+    renderer.check_submission().unwrap();
     let white = replace_white_with_a_failed_texture(&mut renderer, &device);
     assert!(draw_with(&mut renderer, &device, &moved).is_err());
     assert!(renderer.covers.needs_mips(0));

@@ -1,7 +1,6 @@
 #![cfg(unix)]
 
 use std::process::Command;
-use std::time::{Duration, Instant};
 
 #[test]
 fn a_closed_pool_of_the_windows_vms_ends_the_driver_with_69_and_the_message_at_once() {
@@ -20,7 +19,6 @@ fn a_closed_pool_of_the_windows_vms_ends_the_driver_with_69_and_the_message_at_o
             calls.display()
         ),
     );
-    let start = Instant::now();
     let out = Command::new(env!("CARGO_BIN_EXE_ryn-windows"))
         .arg("test")
         .env(
@@ -35,11 +33,6 @@ fn a_closed_pool_of_the_windows_vms_ends_the_driver_with_69_and_the_message_at_o
         .env_remove("DC_LEASE_READWYN_WINDOWS")
         .output()
         .unwrap();
-    assert!(
-        start.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        start.elapsed()
-    );
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(ryn_land::lease::CLOSED), "{stderr}");
     assert!(

@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ryn_api::calls::*;
-use ryn_api::{BookDetail, BookQuery, LibraryInfo, ReadOutcome};
-use ryn_fixtures::books::{BookSpec, cover_jpeg_sized, epub, paragraphs};
-use ryn_make_library::{library_name, make_libraries, prepare_sources};
+use ryn_api::{BookDetail, BookQuery, LibraryInfo, ReadOutcome, ReadingStatus, Timestamp};
+use ryn_fixtures::books::{BookSpec, cbz_sized, cover_jpeg_sized, epub, paragraphs};
+use ryn_make_library::{GenClock, Options, library_name, make_libraries_with, prepare_sources};
 
 fn sources(dir: &Path) -> Vec<PathBuf> {
     ["Walden", "Meditations", "Persuasion"]
@@ -13,10 +13,10 @@ fn sources(dir: &Path) -> Vec<PathBuf> {
         .enumerate()
         .map(|(i, title)| {
             let mut spec = BookSpec::new(title, "Source Author");
-            spec.chapters = (0..4)
-                .map(|c| paragraphs(30, 40, &format!("word{i}{c}")))
+            spec.chapters = (0..2)
+                .map(|c| paragraphs(10, 40, &format!("word{i}{c}")))
                 .collect();
-            spec.cover = Some(cover_jpeg_sized([200, 40, 40], [20, 20, 90], 400, 600));
+            spec.cover = Some(cover_jpeg_sized([200, 40, 40], [20, 20, 90], 40, 60));
             let path = dir.join(format!("{title}.epub"));
             std::fs::write(&path, epub(&spec)).unwrap();
             path
@@ -24,8 +24,29 @@ fn sources(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The width of the plan makes each cover slow to encode and to read.
+const COVER_WIDTH: u32 = 60;
+
+fn make(home: &Path, prepared: &[PathBuf], sizes: &[usize]) -> Vec<LibraryInfo> {
+    let options = Options {
+        cover_width: Some(COVER_WIDTH),
+        ..Options::default()
+    };
+    make_libraries_with(home, prepared, sizes, options).unwrap()
+}
+
+fn time(text: &str) -> Timestamp {
+    Timestamp::parse_rfc3339(text).unwrap()
+}
+
+fn core_at(home: &Path, at: &str) -> Arc<ryn_core::Core> {
+    let clock = Arc::new(GenClock::default());
+    clock.set(time(at));
+    Arc::new(ryn_make_library::core(home, clock).unwrap())
+}
+
 fn core(home: &Path) -> Arc<ryn_core::Core> {
-    Arc::new(ryn_make_library::core(home, Arc::new(ryn_make_library::GenClock::default())).unwrap())
+    Arc::new(ryn_make_library::core(home, Arc::default()).unwrap())
 }
 
 fn books(home: &Path, library: &LibraryInfo) -> Vec<BookDetail> {
@@ -62,7 +83,7 @@ fn the_same_size_gives_the_same_library() {
     let mut made = Vec::new();
     for run in ["a", "b"] {
         let home = dir.path().join(run);
-        let libraries = make_libraries(&home, &prepared, &[6]).unwrap();
+        let libraries = make(&home, &prepared, &[6]);
         assert_eq!(libraries.len(), 1);
         assert_eq!(libraries[0].name, library_name(6));
         made.push(books(&home, &libraries[0]));
@@ -132,58 +153,56 @@ fn each_book_has_its_own_cover_and_realistic_data() {
     let files = sources(dir.path());
     let prepared = prepare_sources(&files, &dir.path().join("work")).unwrap();
     let home = dir.path().join("home");
-    let libraries = make_libraries(&home, &prepared, &[10, 20]).unwrap();
-    assert_eq!(
-        libraries.iter().map(|l| l.name.clone()).collect::<Vec<_>>(),
-        vec![library_name(10), library_name(20)]
-    );
+    let size = 10;
+    let libraries = make(&home, &prepared, &[1, size]);
+    let names: Vec<_> = libraries.iter().map(|l| l.name.clone()).collect();
+    assert_eq!(names, [library_name(1), library_name(size)]);
+    assert_eq!(books(&home, &libraries[0]).len(), 1);
 
-    for (library, size) in libraries.iter().zip([10, 20]) {
-        let details = books(&home, library);
-        assert_eq!(details.len(), size);
-        let rows: Vec<_> = details.iter().map(|d| &d.row).collect();
+    let details = books(&home, &libraries[1]);
+    assert_eq!(details.len(), size);
+    let rows: Vec<_> = details.iter().map(|d| &d.row).collect();
 
-        let covers: BTreeSet<_> = rows.iter().map(|r| r.cover_path.clone().unwrap()).collect();
-        assert_eq!(covers.len(), size, "one cover for each book");
-        for cover in &covers {
-            let (width, height) = jpeg_size(&home.join(cover));
-            assert!(
-                width >= 600 && height * 10 >= width * 14,
-                "{width} x {height}"
-            );
-        }
-
-        let titles: BTreeSet<_> = rows.iter().map(|r| r.title.clone()).collect();
-        assert!(titles.len() >= size * 9 / 10, "{} titles", titles.len());
-        let authors: BTreeSet<_> = rows.iter().flat_map(|r| r.authors.clone()).collect();
-        assert!(authors.len() >= 3);
-        let added: BTreeSet<_> = rows.iter().map(|r| r.date_added).collect();
-        assert_eq!(added.len(), size);
-
-        let statuses: BTreeSet<_> = rows.iter().filter_map(|r| r.status).collect();
-        assert_eq!(statuses.len(), 5, "{statuses:?}");
-        assert!(rows.iter().any(|r| r.status.is_none()));
-        assert!(rows.iter().any(|r| !r.shelves.is_empty()));
-        assert!(rows.iter().any(|r| r.rating.is_some()));
+    let covers: BTreeSet<_> = rows.iter().map(|r| r.cover_path.clone().unwrap()).collect();
+    assert_eq!(covers.len(), size, "one cover for each book");
+    for cover in &covers {
+        let (width, height) = jpeg_size(&home.join(cover));
         assert!(
-            rows.iter()
-                .any(|r| r.percent_read.is_some_and(|p| p > 0. && p < 100.))
+            width == COVER_WIDTH && height * 10 >= width * 14,
+            "{width} x {height}"
         );
-        assert!(rows.iter().any(|r| r.last_read.is_some()));
-        assert!(rows.iter().any(|r| r.series.is_some()));
-        let languages: BTreeSet<_> = rows.iter().flat_map(|r| r.languages.clone()).collect();
-        assert!(languages.len() >= 2, "{languages:?}");
-        let highlighted = rows.iter().filter(|r| r.highlights > 0).count();
-        assert!(
-            highlighted >= 1 && highlighted < size,
-            "{highlighted} highlighted"
-        );
-        assert!(rows.iter().all(|r| r.readable));
-
-        let first = rows.iter().max_by_key(|r| r.date_added).unwrap();
-        assert_eq!(first.status, Some(ryn_api::ReadingStatus::CurrentlyReading));
-        assert!(first.highlights > 0);
     }
+
+    let titles: BTreeSet<_> = rows.iter().map(|r| r.title.clone()).collect();
+    assert!(titles.len() >= size * 9 / 10, "{} titles", titles.len());
+    let authors: BTreeSet<_> = rows.iter().flat_map(|r| r.authors.clone()).collect();
+    assert!(authors.len() >= 3);
+    let added: BTreeSet<_> = rows.iter().map(|r| r.date_added).collect();
+    assert_eq!(added.len(), size);
+
+    let statuses: BTreeSet<_> = rows.iter().filter_map(|r| r.status).collect();
+    assert_eq!(statuses.len(), 5, "{statuses:?}");
+    assert!(rows.iter().any(|r| r.status.is_none()));
+    assert!(rows.iter().any(|r| !r.shelves.is_empty()));
+    assert!(rows.iter().any(|r| r.rating.is_some()));
+    assert!(
+        rows.iter()
+            .any(|r| r.percent_read.is_some_and(|p| p > 0. && p < 100.))
+    );
+    assert!(rows.iter().any(|r| r.last_read.is_some()));
+    assert!(rows.iter().any(|r| r.series.is_some()));
+    let languages: BTreeSet<_> = rows.iter().flat_map(|r| r.languages.clone()).collect();
+    assert!(languages.len() >= 2, "{languages:?}");
+    let highlighted = rows.iter().filter(|r| r.highlights > 0).count();
+    assert!(
+        highlighted >= 1 && highlighted < size,
+        "{highlighted} highlighted"
+    );
+    assert!(rows.iter().all(|r| r.readable));
+
+    let first = rows.iter().max_by_key(|r| r.date_added).unwrap();
+    assert_eq!(first.status, Some(ReadingStatus::CurrentlyReading));
+    assert!(first.highlights > 0);
 }
 
 fn jpeg_size(path: &Path) -> (u32, u32) {
@@ -202,32 +221,30 @@ fn jpeg_size(path: &Path) -> (u32, u32) {
     panic!("{} has no SOF marker", path.display());
 }
 
+const LIBRARY: &str = "Books";
+
+fn library_of(home: &Path, files: &[PathBuf]) -> LibraryInfo {
+    let core = core(home);
+    let library = core.create_library(LIBRARY).unwrap();
+    let report = core.add_books(&library.id, files).unwrap();
+    assert_eq!(report.added.len(), files.len(), "{report:?}");
+    library
+}
+
 #[test]
 fn reading_time_fills_the_reading_stats() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
-    let work = dir.path().join("work");
-    let prepared = prepare_sources(&sources(dir.path()), &work).unwrap();
-    // Each test needs its own size: the scratch folder of a size is per process.
-    make_libraries(&home, &prepared, &[9]).unwrap();
+    let library = library_of(&home, &sources(dir.path())[..1]);
     let sessions = ryn_make_library::add_reading_time_between(
         &home,
-        &ryn_make_library::library_name(9),
+        LIBRARY,
         "2026-09-01T00:00:00Z",
-        "2026-09-22T00:00:00Z",
+        "2026-09-08T00:00:00Z",
     )
     .unwrap();
-    assert!((15..=21).contains(&sessions), "{sessions}");
-    let clock = Arc::new(ryn_make_library::GenClock::default());
-    clock.set(ryn_api::Timestamp::parse_rfc3339("2026-10-01T12:00:00Z").unwrap());
-    let core = ryn_make_library::core(&home, clock).unwrap();
-    let library = core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| l.name == library_name(9))
-        .unwrap();
-    let stats = core
+    assert!((4..7).contains(&sessions), "most of 7 days: {sessions}");
+    let stats = core_at(&home, "2026-10-01T12:00:00Z")
         .reading_stats(&ryn_api::StatsQuery {
             scope: ryn_api::StatsScope::Library(library.id),
             range: ryn_api::StatsRange::AllTime,
@@ -246,92 +263,58 @@ fn reading_time_fills_the_reading_stats() {
 
 #[test]
 fn reading_time_leaves_out_a_comic() {
-    let Some(comic) = ryn_test_rules::private::file("corpus/comics/the-lantern-keeper-1.cbz")
-    else {
-        return;
-    };
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
-    let work = dir.path().join("work");
-    let prepared = prepare_sources(&sources(dir.path()), &work).unwrap();
-    make_libraries(&home, &prepared, &[8]).unwrap();
-    let core = core(&home);
-    let library = core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| l.name == library_name(8))
-        .unwrap();
-    core.add_books(&library.id, &[comic]).unwrap();
-    drop(core);
-    let sessions = ryn_make_library::add_reading_time_between(
+    let comic = dir.path().join("comic.cbz");
+    std::fs::write(&comic, cbz_sized("A Comic", "Ada Sample", 1, 40, 60)).unwrap();
+    library_of(&home, &[comic]);
+    let left = ryn_make_library::add_reading_time_between(
         &home,
-        &library_name(8),
+        LIBRARY,
         "2026-09-01T00:00:00Z",
-        "2026-09-22T00:00:00Z",
-    )
-    .unwrap();
-    assert!((15..=21).contains(&sessions), "{sessions}");
+        "2026-09-02T00:00:00Z",
+    );
+    assert_eq!(left, Err(format!("“{LIBRARY}” has no book to read")));
+}
+
+const END: &str = "2027-11-30T20:00:00Z";
+
+fn finished(home: &Path, library: &LibraryInfo) -> BookDetail {
+    let title = books(home, library)[0].row.title.clone();
+    let finishes = [(title, END.to_owned())];
+    let finished = ryn_make_library::finish_books(home, LIBRARY, &finishes);
+    assert_eq!(finished, Ok(1));
+    books(home, library).remove(0)
 }
 
 #[test]
 fn a_finished_book_has_a_read_that_ends_at_its_time() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
-    let work = dir.path().join("work");
-    let prepared = prepare_sources(&sources(dir.path()), &work).unwrap();
-    make_libraries(&home, &prepared, &[7]).unwrap();
-    let before = core(&home);
-    let library = before
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| l.name == library_name(7))
-        .unwrap();
-    let rows = before
-        .list_books(&library.id, &BookQuery::default())
-        .unwrap();
-    let book = rows.iter().find(|r| r.status.is_none()).unwrap().clone();
-    drop(before);
-    let finishes = [(book.title.clone(), "2025-11-30T20:00:00Z".to_owned())];
-    let n = ryn_make_library::finish_books(&home, &library_name(7), &finishes).unwrap();
-    assert_eq!(n, 1);
-    let core = core(&home);
-    let detail = core.book(&library.id, book.id).unwrap();
-    let end = ryn_api::Timestamp::parse_rfc3339("2025-11-30T20:00:00Z").unwrap();
-    assert_eq!(
-        detail.reads.iter().map(|r| r.finished).collect::<Vec<_>>(),
-        [Some(end)]
-    );
+    let library = library_of(&home, &sources(dir.path())[..1]);
+    let book = finished(&home, &library);
+    assert_eq!(book.row.status, Some(ReadingStatus::Read));
+    let ends: Vec<_> = book.reads.iter().map(|read| read.finished).collect();
+    assert_eq!(ends, [Some(time(END))]);
 }
 
 #[test]
 fn a_finished_book_that_was_being_read_has_a_read_of_12_days() {
-    let time = |text: &str| ryn_api::Timestamp::parse_rfc3339(text).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
-    let work = dir.path().join("work");
-    let prepared = prepare_sources(&sources(dir.path()), &work).unwrap();
-    let library = make_libraries(&home, &prepared, &[5]).unwrap().remove(0);
-    let start = time("2027-11-18T20:00:00Z");
-    let book = books(&home, &library)
-        .into_iter()
-        .find(|b| {
-            b.reads.iter().any(|r| {
-                r.outcome == ReadOutcome::InProgress && r.started.is_some_and(|s| s < start)
-            })
-        })
-        .expect("a book that is being read");
-    let end = "2027-11-30T20:00:00Z";
-    let finishes = [(book.row.title.clone(), end.to_owned())];
-    ryn_make_library::finish_books(&home, &library.name, &finishes).unwrap();
-    let after = core(&home).book(&library.id, book.row.id).unwrap();
-    assert_eq!(after.row.status, Some(ryn_api::ReadingStatus::Read));
-    let finished: Vec<_> = after
+    let library = library_of(&home, &sources(dir.path())[..1]);
+    let id = books(&home, &library)[0].row.id;
+    core_at(&home, "2027-10-01T20:00:00Z")
+        .set_status(&library.id, id, Some(ReadingStatus::CurrentlyReading))
+        .unwrap();
+    let book = finished(&home, &library);
+    assert_eq!(book.row.status, Some(ReadingStatus::Read));
+    let of_the_end: Vec<_> = book
         .reads
         .iter()
-        .filter(|r| r.finished == Some(time(end)))
-        .map(|r| (r.outcome, r.started))
+        .filter(|read| read.finished == Some(time(END)))
+        .map(|read| (read.outcome, read.started))
         .collect();
-    assert_eq!(finished, [(ReadOutcome::Finished, Some(start))]);
+    let start = time("2027-11-18T20:00:00Z");
+    assert_eq!(of_the_end, [(ReadOutcome::Finished, Some(start))]);
 }

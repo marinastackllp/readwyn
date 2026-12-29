@@ -22,9 +22,17 @@ fn the_tree_of_the_binary_wins_over_the_variable() {
 
 #[test]
 fn a_binary_outside_the_tree_takes_the_package_of_the_run() {
-    let exe = Path::new("/an/archive/target/debug/deps/manifests-0123");
     let package = this_checkout().join("tools/repo-rules");
-    assert_eq!(find(exe, Some(&package)).unwrap(), this_checkout());
+    let other = tempfile::tempdir().unwrap();
+    std::fs::write(other.path().join("Cargo.toml"), "").unwrap();
+    for exe in [
+        Path::new("/an/archive/target/debug/deps/manifests-0123"),
+        &other
+            .path()
+            .join("target/debug/a-tool-of-another-workspace"),
+    ] {
+        assert_eq!(find(exe, Some(&package)).unwrap(), this_checkout());
+    }
 }
 
 #[test]

@@ -1,25 +1,18 @@
 use crate::common;
 
-use std::time::Duration;
-
 use ryn_library3d::order::shelf_order;
 use ryn_library3d::search::SearchIndex;
 
 #[test]
-fn a_search_of_60000_books_takes_a_few_milliseconds() {
-    let books = common::sample_library(60_000);
-    let order = shelf_order(&books);
-    let index = SearchIndex::new(&books, &order);
-    // The 7 searches took 0.44 s in a debug build under nextest: the budget is about ten times
-    // that.
-    ryn_test_rules::cpu::within(
-        Duration::from_secs(5),
-        "7 searches of 60,000 books",
-        move || {
-            for query in ["o", "os", "ostr", "winter or", "zzz", "Åberg", "cycle 4"] {
-                let results = index.search(&books, query);
-                assert!(results.matches.len() <= 8);
-            }
+fn the_time_of_a_search_grows_in_line_with_the_library() {
+    ryn_test_rules::cpu::assert_linear(
+        "a search",
+        500,
+        |size| {
+            let books = common::sample_library(size);
+            let index = SearchIndex::new(&books, &shelf_order(&books));
+            (books, index)
         },
+        |(books, index)| ["o", "ostr", "winter or", "zzz"].map(|q| index.search(&books, q)),
     );
 }

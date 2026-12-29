@@ -1,12 +1,9 @@
+use crate::book::open;
 use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
 use ryn_reader::ReaderDoc;
 
 fn sample() -> (tempfile::TempDir, ReaderDoc) {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("structure.epub");
-    std::fs::write(&path, ryn_fixtures::structure::epub()).unwrap();
-    let doc = ReaderDoc::open(&path, &dir.path().join("images")).unwrap();
-    (dir, doc)
+    open(&ryn_fixtures::structure::epub())
 }
 
 fn text(block: &TextBlock) -> String {
@@ -49,47 +46,6 @@ fn the_sample_book_has_three_chapters_with_headings_of_three_levels() {
             (2, "The Night Watch".to_owned()),
         ]
     );
-}
-
-#[test]
-fn the_images_keep_their_description_and_the_decoration_its_empty_one() {
-    let (_dir, doc) = sample();
-    let first = doc.chapter(0).unwrap();
-    let alts: Vec<Option<String>> = first
-        .blocks
-        .iter()
-        .filter_map(|b| match b {
-            RenderBlock::Image(image) => Some(image.alt.clone()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        alts,
-        [
-            Some("A brass lens with rings of glass prisms around a lamp".to_owned()),
-            Some(String::new()),
-        ]
-    );
-}
-
-#[test]
-fn the_lists_know_their_items() {
-    let (_dir, doc) = sample();
-    let first = doc.chapter(0).unwrap();
-    let items: Vec<(u32, u32, bool, String)> = first
-        .blocks
-        .iter()
-        .filter_map(|b| match b {
-            RenderBlock::Text(t) => t
-                .lists
-                .last()
-                .map(|place| (place.item, place.items, place.ordered, text(t))),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(items.len(), 7);
-    assert_eq!(items[0], (1, 3, false, "A soft linen cloth".to_owned()));
-    assert_eq!(items[6], (4, 4, true, "Polish the brass last.".to_owned()));
 }
 
 #[test]

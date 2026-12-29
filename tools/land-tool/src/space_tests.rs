@@ -329,9 +329,10 @@ fn the_second_rung_removes_the_incremental_data_and_keeps_the_target_folder() {
     let Space::Enough { note, .. } = vm.space(5000) else {
         panic!("no space");
     };
+    let note = note.unwrap();
     assert!(
-        note.unwrap()
-            .contains("~/readwyn-check/target/debug/incremental")
+        note.ends_with("~/readwyn-check/target/debug/incremental: 0 GiB free"),
+        "{note}"
     );
     assert!(!vm.has("readwyn-check/target/debug/incremental"));
     assert!(vm.has("readwyn-check/target/debug/deps"));
@@ -344,7 +345,13 @@ fn the_last_rung_removes_the_target_folder_and_a_short_disk_names_the_largest_fo
     let Space::Enough { note, .. } = vm.space(5000) else {
         panic!("no space");
     };
-    assert!(note.unwrap().contains("~/readwyn-check/target"));
+    let note = note.unwrap();
+    assert!(
+        note.ends_with(
+            "~/readwyn-check/target/debug/incremental, ~/readwyn-check/target: 0 GiB free"
+        ),
+        "{note}"
+    );
     assert!(!vm.has("readwyn-check/target"));
     assert!(vm.has("readwyn-check/tree/crates"));
     assert!(vm.has("journeys-tree-live"));

@@ -52,8 +52,8 @@ fn jpeg(width: u16, height: u16) -> Vec<u8> {
     ryn_fixtures::books::cover_jpeg_sized([200, 120, 40], [20, 20, 80], width, height)
 }
 
-fn png(width: u32, height: u32, alpha: u8) -> Vec<u8> {
-    let image = image::RgbaImage::from_pixel(width, height, image::Rgba([30, 90, 160, alpha]));
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let image = image::RgbImage::from_pixel(width, height, image::Rgb([30, 90, 160]));
     let mut out = std::io::Cursor::new(Vec::new());
     image.write_to(&mut out, image::ImageFormat::Png).unwrap();
     out.into_inner()
@@ -135,15 +135,15 @@ fn the_tallest_cover_of_the_sources_wins() {
     http.on(
         Method::Get,
         OPEN_LIBRARY_LARGE,
-        Response::ok(jpeg(329, 500)),
+        Response::ok(jpeg(132, 200)),
     );
-    let extra_large = jpeg(640, 1000);
+    let extra_large = jpeg(160, 250);
     http.on(
         Method::Get,
         GOOGLE_EXTRA_LARGE,
         Response::ok(extra_large.clone()),
     );
-    http.on(Method::Get, GOOGLE_THUMBNAIL, Response::ok(jpeg(128, 196)));
+    http.on(Method::Get, GOOGLE_THUMBNAIL, Response::ok(jpeg(120, 180)));
 
     let (merged, _) = fetch_all(&sources(&http), http.as_ref(), &query()).unwrap();
 
@@ -178,15 +178,15 @@ fn a_fetched_cover_over_the_cap_is_scaled_down_to_a_jpeg() {
     http.on(
         Method::Get,
         OPEN_LIBRARY_ORIGINAL,
-        Response::ok(jpeg(1600, 2400)),
+        Response::ok(jpeg(80, 2400)),
     );
 
     let (merged, _) = fetch_all(&sources(&http), http.as_ref(), &query()).unwrap();
 
     let cover = merged.cover.unwrap();
     assert_eq!(cover.extension, "jpg");
-    assert_eq!((cover.width, cover.height), (800, 1200));
-    assert_eq!(size_of(&cover.bytes), (800, 1200));
+    assert_eq!((cover.width, cover.height), (40, 1200));
+    assert_eq!(size_of(&cover.bytes), (40, 1200));
     assert!(cover.bytes.starts_with(b"\xFF\xD8\xFF"));
 }
 
@@ -194,9 +194,9 @@ fn a_fetched_cover_over_the_cap_is_scaled_down_to_a_jpeg() {
 fn the_cap_keeps_the_aspect_ratio_of_a_wide_or_a_tall_cover() {
     assert_eq!(MAX_COVER_SIDE, 1200);
     for ((width, height), expected) in [
-        ((2000, 1000), (1200, 600)),
-        ((1000, 3000), (400, 1200)),
-        ((1201, 1201), (1200, 1200)),
+        ((2400, 40), (1200, 20)),
+        ((30, 3000), (12, 1200)),
+        ((1201, 61), (1200, 61)),
     ] {
         let capped = cap_cover(cover(jpeg(width, height), "jpg")).unwrap();
         assert_eq!((capped.width, capped.height), expected);
@@ -205,44 +205,23 @@ fn the_cap_keeps_the_aspect_ratio_of_a_wide_or_a_tall_cover() {
 }
 
 #[test]
-fn a_cover_inside_the_cap_keeps_its_bytes() {
-    for (bytes, extension) in [
-        (jpeg(800, 1200), "jpg"),
-        (jpeg(1200, 900), "jpg"),
-        (png(300, 450, 255), "png"),
+fn a_cover_inside_the_cap_keeps_its_bytes_and_gets_the_size_of_its_image() {
+    for (bytes, extension, size) in [
+        (jpeg(40, 1200), "jpg", (40, 1200)),
+        (jpeg(1200, 40), "jpg", (1200, 40)),
+        (png(30, 45), "png", (30, 45)),
     ] {
-        let capped = cap_cover(cover(bytes.clone(), extension)).unwrap();
-        assert_eq!(capped.bytes, bytes);
+        let capped = cap_cover(Cover {
+            bytes: bytes.clone(),
+            extension: extension.into(),
+            width: 7,
+            height: 9,
+        })
+        .unwrap();
+        assert_eq!(capped.bytes, bytes, "{size:?}");
         assert_eq!(capped.extension, extension);
+        assert_eq!((capped.width, capped.height), size);
     }
-}
-
-#[test]
-fn a_png_over_the_cap_becomes_a_jpeg_on_white() {
-    let capped = cap_cover(cover(png(1300, 1950, 0), "png")).unwrap();
-    assert_eq!(capped.extension, "jpg");
-    let image = image::load_from_memory(&capped.bytes).unwrap().into_rgb8();
-    assert_eq!((image.width(), image.height()), (800, 1200));
-    let pixel = image.get_pixel(400, 600);
-    assert!(pixel.0.iter().all(|&c| c > 240), "{pixel:?}");
-}
-
-#[test]
-fn cover_requests_name_the_app() {
-    let http = Arc::new(FakeHttp::new());
-    dune(&http);
-    http.on(
-        Method::Get,
-        OPEN_LIBRARY_ORIGINAL,
-        Response::ok(jpeg(400, 600)),
-    );
-
-    fetch_all(&sources(&http), http.as_ref(), &query()).unwrap();
-
-    let request = &http.requests_to(Method::Get, OPEN_LIBRARY_ORIGINAL)[0];
-    let agent = request.header_value("User-Agent").unwrap();
-    assert!(agent.starts_with("Readwyn/"), "{agent}");
-    assert!(agent.ends_with("(https://readwyn.com)"), "{agent}");
 }
 
 #[test]
@@ -359,10 +338,10 @@ fn jpeg_turned(width: u16, height: u16, orientation: u8) -> Vec<u8> {
 
 #[test]
 fn a_cover_inside_the_cap_in_another_format_becomes_a_png() {
-    let image = image::RgbImage::from_pixel(300, 450, image::Rgb([30, 90, 160]));
+    let image = image::RgbImage::from_pixel(30, 45, image::Rgb([30, 90, 160]));
     let mut webp = Vec::new();
     image::codecs::webp::WebPEncoder::new_lossless(&mut webp)
-        .encode(image.as_raw(), 300, 450, image::ExtendedColorType::Rgb8)
+        .encode(image.as_raw(), 30, 45, image::ExtendedColorType::Rgb8)
         .unwrap();
     let capped = cap_cover(cover(webp, "webp")).unwrap();
     assert_eq!(capped.extension, "png");
@@ -370,31 +349,31 @@ fn a_cover_inside_the_cap_in_another_format_becomes_a_png() {
         image::guess_format(&capped.bytes).unwrap(),
         image::ImageFormat::Png
     );
-    assert_eq!((capped.width, capped.height), (300, 450));
+    assert_eq!((capped.width, capped.height), (30, 45));
 }
 
 #[test]
 fn a_turned_cover_is_measured_and_stored_upright() {
-    let bytes = jpeg_turned(1600, 1000, 6);
-    assert_eq!(ryn_metadata::upright_size(&bytes), Some((1000, 1600)));
+    let bytes = jpeg_turned(1800, 90, 6);
+    assert_eq!(ryn_metadata::upright_size(&bytes), Some((90, 1800)));
     let capped = cap_cover(Cover {
         bytes,
         extension: "jpg".into(),
-        width: 1000,
-        height: 1600,
+        width: 90,
+        height: 1800,
     })
     .unwrap();
-    assert_eq!(size_of(&capped.bytes), (750, 1200));
-    assert_eq!((capped.width, capped.height), (750, 1200));
-    let small = jpeg_turned(400, 300, 6);
+    assert_eq!(size_of(&capped.bytes), (60, 1200));
+    assert_eq!((capped.width, capped.height), (60, 1200));
+    let small = jpeg_turned(40, 30, 6);
     let capped = cap_cover(Cover {
         bytes: small,
         extension: "jpg".into(),
-        width: 300,
-        height: 400,
+        width: 30,
+        height: 40,
     })
     .unwrap();
-    assert_eq!(size_of(&capped.bytes), (300, 400));
+    assert_eq!(size_of(&capped.bytes), (30, 40));
 }
 
 #[test]

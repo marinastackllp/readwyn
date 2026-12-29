@@ -744,13 +744,14 @@ fn astc_constant(rgba: [u16; 4]) -> [u8; 16] {
 #[test]
 fn a_compressed_texture_shows_on_its_mesh_with_its_mipmaps() {
     let red = astc_constant([60000, 3000, 3000, 65535]);
+    let blue = astc_constant([3000, 3000, 60000, 65535]);
     let texture = Texture {
         width: 8,
         height: 8,
         rgba: Vec::new(),
         color_space: ColorSpace::Srgb,
         compressed: Some(ryn_render3d::Compressed {
-            levels: vec![red.repeat(4), red.to_vec(), red.to_vec(), red.to_vec()],
+            levels: vec![red.repeat(4), blue.to_vec(), blue.to_vec(), blue.to_vec()],
             mean: [0.8, 0.002, 0.002],
         }),
     };
@@ -766,7 +767,18 @@ fn a_compressed_texture_shows_on_its_mesh_with_its_mipmaps() {
     };
     let (image, _) = render(&scene, true, Settings::default(), "astc");
     let c = at(&image, [0.0, 1.0, -3.0]);
-    assert!(c[0] > c[1] + 60 && c[0] > c[2] + 60, "{c:?}");
+    assert!(c[0] > c[1] + 60 && c[0] > c[2] + 60, "the full size: {c:?}");
+
+    let mut small_tiles = scene;
+    for uv in &mut small_tiles.meshes[0].uvs {
+        *uv = uv.map(|v| v * 400.0);
+    }
+    let (image, _) = render(&small_tiles, false, Settings::default(), "astc-far");
+    let c = at(&image, [0.0, 1.0, -3.0]);
+    assert!(
+        c[2] > c[0] + 60 && c[2] > c[1] + 60,
+        "a smaller size: {c:?}"
+    );
 }
 
 #[test]

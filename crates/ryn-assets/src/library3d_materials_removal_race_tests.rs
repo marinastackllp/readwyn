@@ -8,7 +8,9 @@ fn put_tier(folder: &Path) {
     for f in here().tier_files(Tier::Nook) {
         let path = folder.join(f.path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, vec![0u8; usize::try_from(f.size).unwrap()]).unwrap();
+        std::fs::File::create(&path)
+            .and_then(|file| file.set_len(f.size))
+            .unwrap();
         std::fs::write(note_of(&path), f.sha256).unwrap();
     }
 }

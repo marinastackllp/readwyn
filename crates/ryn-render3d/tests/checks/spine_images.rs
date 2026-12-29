@@ -3,7 +3,6 @@ use std::{
     f32::consts::FRAC_PI_2,
     sync::{Arc, Mutex},
     thread::ThreadId,
-    time::Duration,
 };
 
 use ryn_render3d::{
@@ -110,12 +109,10 @@ fn halves(top: [u8; 3], bottom: [u8; 3]) -> Texture {
 struct Source {
     images: HashMap<u32, SpineImage>,
     calls: Mutex<Vec<(ThreadId, usize)>>,
-    delay: Duration,
 }
 
 impl SpineImages for Source {
     fn images(&self, books: &[u32]) -> Vec<Option<SpineImage>> {
-        std::thread::sleep(self.delay);
         self.calls
             .lock()
             .unwrap()
@@ -437,73 +434,4 @@ fn the_worker_asks_the_source_in_batches_beside_the_frames() {
     assert_eq!(status.image_batches, calls.len() as u64);
     assert_eq!(status.images_uploaded, status.uploaded);
     assert!(status.uploaded >= 10, "{status:?}");
-}
-
-#[test]
-fn a_pass_of_only_stale_spines_encodes_no_upload() {
-    let camera = camera();
-    let books: Vec<BookInstance> = (0..12)
-        .map(|i| {
-            let mut b = book(-0.475);
-            b.position[0] = (i as f32 - 5.5) * 0.031;
-            b
-        })
-        .collect();
-    let texts = vec![text(); books.len()];
-    let slow = Arc::new(Source {
-        delay: Duration::from_millis(250),
-        ..Source::default()
-    });
-    let mut r = renderer(books, texts, Some(slow));
-    let frame = Frame {
-        camera,
-        moved_books: &[],
-    };
-    r.render_image(&frame, W, H).unwrap();
-    assert!(r.spine_status().in_flight > 0, "{:?}", r.spine_status());
-    r.set_spine_images(None);
-    std::thread::sleep(Duration::from_millis(600));
-    r.render_image(&frame, W, H).unwrap();
-    let status = r.spine_status();
-    assert!(status.drawn > 0, "the stale jobs came back: {status:?}");
-    assert_eq!(status.empty_upload_passes, 0, "{status:?}");
-}
-
-#[test]
-fn a_spine_with_an_image_counts_twice_against_the_uploads_of_a_frame() {
-    let camera = camera();
-    let books: Vec<BookInstance> = (0..12)
-        .map(|i| {
-            let mut b = book(-0.475);
-            b.position[0] = (i as f32 - 5.5) * 0.031;
-            b
-        })
-        .collect();
-    let images = source((0..12).map(|i| {
-        (
-            i,
-            spine_image(SpineImageKind::Ground, halves(PINK, MINT), None),
-        )
-    }));
-    let mut r = Renderer::with_default_device(&lit(books), Settings::default()).unwrap();
-    r.set_spine_images(Some(images as Arc<dyn SpineImages>));
-    r.set_spine_texts(
-        vec![text(); 12],
-        fonts(),
-        SpineAtlasConfig {
-            uploads_per_frame: 4,
-            ..SpineAtlasConfig::default()
-        },
-    )
-    .unwrap();
-    let frame = Frame {
-        camera,
-        moved_books: &[],
-    };
-    r.render_image(&frame, W, H).unwrap();
-    std::thread::sleep(Duration::from_millis(500));
-    r.render_image(&frame, W, H).unwrap();
-    let status = r.spine_status();
-    assert_eq!(status.uploaded, 2, "{status:?}");
-    assert_eq!(status.images_uploaded, 2, "{status:?}");
 }

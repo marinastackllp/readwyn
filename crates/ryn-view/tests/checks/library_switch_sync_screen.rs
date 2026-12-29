@@ -26,7 +26,7 @@ fn kobo_facts(library: &str) -> CardFacts<'_> {
         kind: ryn_api::DeviceKind::Kobo,
         lacks: &[],
         library,
-        adding: false,
+        books_to_add: 0,
         shares_no_book: false,
         placed_highlights: 0,
         count_failed: None,

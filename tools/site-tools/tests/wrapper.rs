@@ -22,10 +22,8 @@ fn checkout(folder: &Path, tools: &Path) {
 
 fn output_of_seo(checkout: &Path, target: &Path, programs: &Path) -> String {
     std::fs::create_dir_all(target.join("release")).unwrap();
-    ryn_test_rules::script::copy(
-        Path::new(env!("CARGO_BIN_EXE_ryn-site")),
-        &target.join("release/ryn-site"),
-    );
+    let program = target.join("release/ryn-site");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_ryn-site"), program).unwrap();
     let path = std::env::var("PATH").unwrap();
     let output = Command::new(checkout.join("tools/site"))
         .arg("seo")

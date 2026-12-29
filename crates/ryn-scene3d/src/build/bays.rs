@@ -301,7 +301,9 @@ impl Builder<'_> {
             })
             .collect();
         let atlas = crate::plates::atlas(&plates);
-        let texture = self.tex.made(atlas.texture);
+        let rects = atlas.rects();
+        let sizes: Vec<(f32, f32)> = plates.iter().map(|p| (p.width, p.height)).collect();
+        let texture = self.tex.made(move || atlas.draw(&plates));
         let face = self.mats.add(
             "plate",
             Material {
@@ -311,8 +313,7 @@ impl Builder<'_> {
         );
         let brass = self.c.brass;
         let edge = self.mats.add("plate edge", self.mats.list[brass].clone());
-        for (((centre, facing, _), plate), r) in list.iter().zip(&plates).zip(&atlas.rects) {
-            let (w, h) = (plate.width, plate.height);
+        for (((centre, facing, _), &(w, h)), r) in list.iter().zip(&sizes).zip(&rects) {
             let f = Frame::yaw(*centre, *facing, 1.0);
             let t = 0.004;
             // Hidden from the bake: a plate this thin gives a warm glow around its edges in the

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use ryn_http::{FakeHttp, Method, Response};
-use ryn_metadata::{LookupQuery, MetadataError, MetadataSource, OpenLibrarySource};
+use ryn_metadata::{LookupQuery, MetadataError, MetadataSource, OpenLibrarySource, fetch_all};
 
 const EDITION: &str = include_str!("../fixtures/openlibrary_edition.json");
 const WORK: &str = include_str!("../fixtures/openlibrary_work.json");
@@ -30,13 +30,6 @@ fn urls(http: &FakeHttp) -> Vec<String> {
 
 fn source(http: &Arc<FakeHttp>) -> OpenLibrarySource {
     OpenLibrarySource::new(http.clone())
-}
-
-#[test]
-fn id_and_name() {
-    let source = OpenLibrarySource::new(Arc::new(FakeHttp::new()));
-    assert_eq!(source.id(), "openlibrary");
-    assert_eq!(source.name(), "Open Library");
 }
 
 #[test]
@@ -75,15 +68,23 @@ fn every_request_names_the_app() {
     let http = Arc::new(FakeHttp::new());
     http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
     http.on(Method::Get, WORK_URL, Response::ok(WORK));
+    let cover = "https://covers.openlibrary.org/b/id/15166231.jpg";
+    let jpeg = ryn_fixtures::books::cover_jpeg([200, 0, 0], [10, 10, 10]);
+    http.on(Method::Get, cover, Response::ok(jpeg));
 
-    source(&http)
-        .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
-        .unwrap();
+    let sources: Vec<Arc<dyn MetadataSource>> = vec![Arc::new(source(&http))];
+    let query = query("Dune", &[], &[("isbn", "9780441172719")]);
+    let (merged, _) = fetch_all(&sources, http.as_ref(), &query).unwrap();
 
+    assert!(merged.cover.is_some(), "the cover is one of the requests");
+    assert_eq!(http.requests().len(), 3);
     for request in http.requests() {
         let agent = request.header_value("User-Agent").unwrap_or_default();
-        assert!(agent.starts_with("Readwyn/"), "{agent}");
-        assert!(agent.contains("https://readwyn.com"), "{agent}");
+        assert!(
+            agent.starts_with("Readwyn/") && agent.ends_with("(https://readwyn.com)"),
+            "{}: {agent}",
+            request.url
+        );
     }
 }
 
@@ -105,22 +106,6 @@ fn the_description_of_the_work_becomes_html_without_the_catalogue_notes() {
              <p>Spice &amp; sand &lt;the desert&gt;.<br />A second line.</p>"
         )
     );
-}
-
-#[test]
-fn a_plain_string_description_is_read_too() {
-    let http = Arc::new(FakeHttp::new());
-    http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
-    let work = r#"{"key":"/works/OL893414W","description":"One line."}"#;
-    http.on(Method::Get, WORK_URL, Response::ok(work));
-
-    let metadata = source(&http)
-        .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
-        .unwrap()
-        .unwrap();
-
-    assert_eq!(metadata.description.as_deref(), Some("<p>One line.</p>"));
-    assert!(metadata.genres.is_empty());
 }
 
 #[test]
@@ -175,6 +160,7 @@ fn a_description_keeps_the_asterisks_inside_and_after_its_words() {
             .unwrap();
 
         assert_eq!(metadata.description, Some(format!("<p>{html}</p>")));
+        assert!(metadata.genres.is_empty(), "the work has no subjects");
     }
 }
 
@@ -279,22 +265,6 @@ fn a_deleted_edition_id_without_an_isbn_goes_on_with_the_title() {
         .unwrap_or_default();
 
     assert_eq!(metadata.page_count, Some(535));
-}
-
-#[test]
-fn a_server_error_for_the_edition_id_is_an_error() {
-    let http = Arc::new(FakeHttp::new());
-    http.on(Method::Get, EDITION_URL, Response::new(503, "busy"));
-    http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
-    let result = source(&http).fetch(&query(
-        "Dune",
-        &[],
-        &[("openlibrary", "OL22597282M"), ("isbn", "9780441172719")],
-    ));
-    assert!(
-        matches!(result, Err(MetadataError::Status(503))),
-        "{result:?}"
-    );
 }
 
 #[test]
@@ -458,13 +428,18 @@ fn no_isbn_and_no_title_sends_nothing() {
 
 #[test]
 fn a_server_error_is_an_error() {
-    let http = Arc::new(FakeHttp::new());
-    http.on(Method::Get, ISBN_URL, Response::new(503, "busy"));
-    let result = source(&http).fetch(&query("Dune", &[], &[("isbn", "9780441172719")]));
-    assert!(
-        matches!(result, Err(MetadataError::Status(503))),
-        "{result:?}"
-    );
+    let isbn = ("isbn", "9780441172719");
+    let edition = ("openlibrary", "OL22597282M");
+    for (busy, identifiers) in [(ISBN_URL, &[isbn][..]), (EDITION_URL, &[edition, isbn])] {
+        let http = Arc::new(FakeHttp::new());
+        http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+        http.on(Method::Get, busy, Response::new(503, "busy"));
+        let result = source(&http).fetch(&query("Dune", &[], identifiers));
+        assert!(
+            matches!(result, Err(MetadataError::Status(503))),
+            "{busy}: {result:?}"
+        );
+    }
 }
 
 #[test]

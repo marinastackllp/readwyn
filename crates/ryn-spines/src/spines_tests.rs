@@ -20,11 +20,10 @@ fn a_kept_ground_keeps_its_ink_and_its_panel() {
 }
 
 #[test]
-fn a_transparent_part_of_a_printed_spine_is_white() {
-    let image = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
-        2,
-        2,
-        image::Rgba([0, 0, 0, 0]),
-    ));
-    assert_eq!(on_white(image).get_pixel(0, 0).0, [255, 255, 255]);
+fn a_transparent_part_of_a_printed_spine_shows_white_through() {
+    let mut image = image::RgbaImage::new(2, 1);
+    image.put_pixel(1, 0, image::Rgba([100, 0, 200, 128]));
+    let shown = on_white(DynamicImage::ImageRgba8(image));
+    assert_eq!(shown.get_pixel(0, 0).0, [255, 255, 255]);
+    assert_eq!(shown.get_pixel(1, 0).0, [177, 127, 227]);
 }

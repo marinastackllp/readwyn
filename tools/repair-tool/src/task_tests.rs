@@ -53,13 +53,17 @@ fn while_the_owner_closed_the_macos_vm_each_task_forbids_each_use_of_the_vm() {
 #[test]
 fn the_review_task_names_the_review_branch_that_the_cleanup_finds() {
     let text = task("review", &finding(), Path::new("/state/open/x.json"), false).expect("task");
-    let id = "macos-tests-ryn-core-a-fails-macos";
+    let branch = "repair/macos-tests-ryn-core-a-fails-macos-review";
     assert!(
         text.contains(&format!(
-            "git cow add -b {} ~/.worktrees/readwyn/{id}{REVIEW_SUFFIX} <head commit>",
-            review_branch(&format!("repair/{id}"))
+            "git cow add -b {branch} \
+             ~/.worktrees/readwyn/macos-tests-ryn-core-a-fails-macos-review <head commit>"
         )),
         "{text}"
+    );
+    assert_eq!(
+        review_branch("repair/macos-tests-ryn-core-a-fails-macos"),
+        branch
     );
     assert!(!text.contains("{review_"), "{text}");
 }

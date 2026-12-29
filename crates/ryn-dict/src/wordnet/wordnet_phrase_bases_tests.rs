@@ -84,12 +84,16 @@ fn a_phrase_is_found_with_each_base_form_of_its_words() {
 
 #[test]
 fn sec_a_long_term_of_words_with_many_base_forms_ends() {
-    let words: Vec<String> = (0..100).map(|n| format!("base{n}")).collect();
-    let words: Vec<(&str, &str, Option<&str>)> = words
-        .iter()
-        .map(|word| (word.as_str(), "n", Some("shape")))
-        .collect();
-    let (_dir, dictionary) = installed(&words);
+    // Two base forms of each of 32 words are 2^32 phrases.
+    let (_dir, dictionary) = installed(&[
+        ("base one", "n", Some("shape")),
+        ("base two", "n", Some("shape")),
+    ]);
     let term = vec!["shape"; crate::lookup::TERM_WORDS].join(" ");
-    assert_eq!(headword(&dictionary, &term), None);
+    let found = ryn_test_rules::cpu::within(
+        std::time::Duration::from_secs(1),
+        "the entry of a term of words with two base forms each",
+        move || headword(&dictionary, &term),
+    );
+    assert_eq!(found, None);
 }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::kept::tests::{asked, kept_then};
+use crate::run::TIMED_OUT;
 
 pub(crate) fn context(state: &Path) -> Context {
     Context {
@@ -34,10 +35,14 @@ fn an_inbox_file_becomes_a_finding_of_the_owner_and_moves_to_read() {
 
 #[test]
 fn a_run_of_owner_passes_each_finding_of_owner_so_that_a_landed_one_is_confirmed() {
-    let dir = tempfile::tempdir().expect("temp");
-    let outcome = owner(&context(dir.path()));
-    assert!(outcome.found.is_empty());
-    assert_eq!(outcome.passed, [crate::store::Pass::all("owner", "any")]);
+    let seen = Observation::new("owner", Kind::Fault, "any", "slow-start", "x");
+    let id = seen.id();
+    let (_dir, store) = store_with(vec![seen]);
+    land(&store, &id);
+    std::fs::remove_dir_all(store.dir.join("inbox")).expect("inbox");
+    let tally = record_owner(&store, "t2");
+    assert_eq!(tally.confirmed, [id]);
+    assert!(tally.new.is_empty(), "{tally:?}");
 }
 
 fn record_owner(store: &crate::store::Store, now: &str) -> crate::store::Tally {
@@ -106,15 +111,7 @@ fn a_file_with_the_name_of_a_landed_fault_finds_it_again_and_keeps_the_first_tex
     let id = "owner-slow-start-any";
     std::fs::write(&file, "first text\n").expect("write");
     record_owner(&store, "t2");
-    store
-        .start(id, &format!("repair/{id}"), "t3")
-        .expect("start");
-    let changes = crate::store::Changes {
-        files: vec!["a_tests.rs".into()],
-    };
-    store
-        .landed(id, "l1", "t3", &|_| Ok(changes.clone()))
-        .expect("landed");
+    land(&store, id);
     std::fs::write(&file, "it is back\n").expect("write");
     let tally = record_owner(&store, "t4");
     assert_eq!(tally.failed_repairs, [id], "{tally:?}");
@@ -245,35 +242,80 @@ fn a_full_host_disk_gives_not_run_findings_of_each_build_detector() {
 
 #[test]
 fn each_step_of_the_gate_requires_all_tests_as_tools_land_does() {
-    let words = require_all(&["cargo", "nextest", "run"]);
-    assert_eq!(
-        words,
-        ["env", "RYN_REQUIRE_ALL=1", "cargo", "nextest", "run"]
+    // The container of the tests sets the variable too, so the stand-in reads the arguments of its
+    // parent: `timeout -k 30 LIMIT sh -c SCRIPT sh env VARIABLE=1 tools/readwyn-linux ...`.
+    let (dir, context) = gate_tree(
+        "ps -ww -o args= -p $PPID >> \"$0-parents\"\n\
+         case \"$*\" in *nextest*) echo '        FAIL [   1.000s] (1/9) ryn-core a::fails'; \
+         exit 100;; esac",
+        false,
     );
-    assert_eq!(
-        REQUIRE_ALL,
-        format!("{}=1", ryn_test_rules::REQUIRE_ALL),
-        "the variable of ryn-test-rules"
-    );
+    gate_of(&context, None, &steps(&["sync", "nextest", "daily"]));
+    let parents = std::fs::read_to_string(dir.path().join("tools/readwyn-linux-parents"));
+    let parents = parents.expect("the parents");
+    let required = format!(" {}=1 tools/readwyn-linux ", ryn_test_rules::REQUIRE_ALL);
+    assert!(parents.lines().all(|p| p.contains(&required)), "{parents}");
+    let each_step_and_the_runs_alone = 3 + 2 * RUNS_ALONE;
+    assert_eq!(parents.lines().count(), each_step_and_the_runs_alone);
 }
 
 #[test]
-fn landings_in_a_row_that_did_not_reach_the_macos_vm_give_one_finding_of_the_vm() {
-    let row: Vec<String> = (0..3)
-        .map(|i| format!("macOS not checked: c{i}  Land x  t: macos not-checked 600 s (the macOS VM did not answer: it passed its time limit)"))
+fn more_than_10_failed_tests_get_no_run_alone() {
+    let failed: String = (1..=11)
+        .map(|n| format!("        FAIL [   1.000s] ({n}/99) ryn-core a::t{n}\n"))
         .collect();
-    let finding = vm_finding(&row, "tools/land check").expect("finding");
-    assert_eq!(finding.id(), "land-check-vm-does-not-answer-macos-not-run");
-    assert_eq!(finding.cause, Some(crate::finding::Cause::Machine));
-    assert!(
-        finding.output[0].contains("the macOS VM does not answer"),
-        "{:?}",
-        finding.output
+    let (dir, context) = gate_tree(
+        &format!(
+            "cat <<'END'\n{failed}     Summary [   2.000s] 99 tests run: 88 passed, 11 failed, \
+             0 skipped\nEND\nexit 100"
+        ),
+        false,
     );
-    assert!(vm_finding(&row[..2], "tools/land check").is_none());
+    let outcome = gate_of(&context, None, &steps(&["nextest"]));
+    assert_eq!(outcome.found.len(), 11, "{:?}", outcome.found);
+    for seen in &outcome.found {
+        assert_eq!(seen.kind, Kind::Fault);
+        let why = "no run alone: 11 tests failed, more than 10";
+        assert_eq!(seen.alone, [why], "{}", seen.name);
+    }
+    assert_eq!(calls(&dir).len(), 1);
 }
 
-fn land_check_ids(landings: &[(&str, &str)]) -> Vec<String> {
+fn steps(names: &[&str]) -> Vec<Step> {
+    let all = ryn_land::land::GATE
+        .iter()
+        .chain([&ryn_land::daily::DAILY_STEP]);
+    let steps: Vec<Step> = all.filter(|(n, _)| names.contains(n)).copied().collect();
+    assert_eq!(steps.len(), names.len(), "{names:?}");
+    steps
+}
+
+fn gate_tree(body: &str, closed: bool) -> (tempfile::TempDir, Context) {
+    let dir = tempfile::tempdir().expect("temp");
+    let context = stand_in_tree(dir.path(), "readwyn-linux", body, closed);
+    (dir, context)
+}
+
+fn stand_in_tree(dir: &Path, tool: &str, body: &str, closed: bool) -> Context {
+    std::fs::create_dir_all(dir.join("logs")).expect("logs");
+    std::fs::create_dir_all(dir.join("tools")).expect("tools");
+    let calls = dir.join("calls");
+    ryn_test_rules::script::write(
+        &dir.join("tools").join(tool),
+        &format!("#!/bin/sh\necho \"$*\" >> '{}'\n{body}\n", calls.display()),
+    );
+    Context {
+        dc_lease: linux_status(dir, closed),
+        ..context(dir)
+    }
+}
+
+fn calls(dir: &tempfile::TempDir) -> Vec<String> {
+    let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap_or_default();
+    calls.lines().map(str::to_owned).collect()
+}
+
+fn land_check_of(landings: &[(&str, &str)]) -> Outcome {
     let dir = tempfile::tempdir().expect("temp");
     std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
     std::fs::create_dir_all(dir.path().join("tools")).expect("tools");
@@ -291,8 +333,11 @@ fn land_check_ids(landings: &[(&str, &str)]) -> Vec<String> {
     }
     let land = dir.path().join("tools/land");
     ryn_test_rules::script::write(&land, &format!("#!/bin/sh\ncat <<'END'\n{output}END\n"));
-    let outcome = land_check(&context(dir.path()));
-    outcome.found.iter().map(Observation::id).collect()
+    land_check(&context(dir.path()))
+}
+
+fn land_check_ids(landings: &[(&str, &str)]) -> Vec<String> {
+    ids(&land_check_of(landings))
 }
 
 const VM_FINDING: &str = "land-check-vm-does-not-answer-macos-not-run";
@@ -300,12 +345,19 @@ const NOT_CHECKED: &str = "landed (macOS not checked)";
 
 #[test]
 fn land_check_files_the_finding_of_a_macos_vm_that_does_not_answer() {
-    let ids = land_check_ids(&[
+    let row = [
         ("aaaa000001", NOT_CHECKED),
         ("aaaa000002", NOT_CHECKED),
         ("aaaa000003", NOT_CHECKED),
-    ]);
-    assert!(ids.contains(&VM_FINDING.to_owned()), "{ids:?}");
+    ];
+    let outcome = land_check_of(&row);
+    let finding = outcome.found.iter().find(|f| f.id() == VM_FINDING);
+    let finding = finding.unwrap_or_else(|| panic!("{:?}", outcome.found));
+    assert_eq!(finding.cause, Some(crate::finding::Cause::Machine));
+    let why = &finding.output[0];
+    assert!(why.contains("the macOS VM does not answer"), "{why}");
+    let ids = land_check_ids(&row[..2]);
+    assert!(!ids.contains(&VM_FINDING.to_owned()), "{ids:?}");
 }
 
 #[test]
@@ -340,7 +392,7 @@ fn a_landing_before_the_last_20_is_not_in_the_window_of_the_macos_check() {
 
 const JOURNEY_NOT_CHECKED: &str = "journey-not-checked";
 
-fn land_check_journey_ids(landings: &[(&str, &str)]) -> Vec<String> {
+fn land_check_journeys(landings: &[(&str, &str)]) -> Outcome {
     let dir = tempfile::tempdir().expect("temp");
     std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
     std::fs::create_dir_all(dir.path().join("tools")).expect("tools");
@@ -363,26 +415,31 @@ fn land_check_journey_ids(landings: &[(&str, &str)]) -> Vec<String> {
     }
     let land = dir.path().join("tools/land");
     ryn_test_rules::script::write(&land, &format!("#!/bin/sh\ncat <<'END'\n{output}END\n"));
-    let outcome = land_check(&context(dir.path()));
-    outcome.found.iter().map(Observation::id).collect()
+    land_check(&context(dir.path()))
 }
 
 #[test]
 fn three_landings_without_a_journey_give_a_finding_and_two_do_not() {
-    let finding = "land-check-journey-check-linux-not-run".to_owned();
-    let ids = land_check_journey_ids(&[
+    let id = "land-check-journey-check-linux-not-run";
+    let row = [
         ("aaaa000001", JOURNEY_NOT_CHECKED),
         ("aaaa000002", "landed"),
         ("aaaa000003", JOURNEY_NOT_CHECKED),
         ("aaaa000004", JOURNEY_NOT_CHECKED),
-    ]);
-    assert!(ids.contains(&finding), "{ids:?}");
-    let ids = land_check_journey_ids(&[
-        ("aaaa000001", JOURNEY_NOT_CHECKED),
-        ("aaaa000002", "landed"),
-        ("aaaa000003", JOURNEY_NOT_CHECKED),
-    ]);
-    assert!(!ids.contains(&finding), "{ids:?}");
+    ];
+    let outcome = land_check_journeys(&row);
+    let finding = outcome.found.iter().find(|f| f.id() == id);
+    let output = &finding
+        .unwrap_or_else(|| panic!("{:?}", outcome.found))
+        .output;
+    let named = |commit: &str| output.iter().any(|l| l.contains(commit));
+    assert_eq!(
+        row.map(|(commit, _)| named(commit)),
+        [true, false, true, true],
+        "{output:?}"
+    );
+    let ids = ids(&land_check_journeys(&row[..3]));
+    assert!(!ids.contains(&id.to_owned()), "{ids:?}");
 }
 
 #[test]
@@ -571,11 +628,14 @@ fn state_of(store: &crate::store::Store, id: &str) -> crate::finding::State {
 }
 
 fn land(store: &crate::store::Store, id: &str) {
+    let with_a_test = crate::store::Changes {
+        files: vec!["a_tests.rs".into()],
+    };
     store
         .start(id, &format!("repair/{id}"), "t")
         .expect("start");
     store
-        .landed(id, "l1", "t", &|_| Ok(crate::store::Changes::default()))
+        .landed(id, "l1", "t", &|_| Ok(with_a_test.clone()))
         .expect("landed");
 }
 
@@ -603,23 +663,26 @@ fn a_journeys_run_closes_the_not_run_finding_of_a_name_that_is_no_journey() {
 
 #[test]
 fn a_cut_list_keeps_each_finding_of_a_journey_after_the_cut_that_the_run_did_not_reach() {
-    let (_dir, store) = store_with(vec![
-        journey_fault("linux", "listen"),
-        journey_fault("linux", "navigate"),
-        journey_not_run("linux", "offline"),
-    ]);
-    land(&store, "journeys-navigate-linux");
-    let ids = ["gate".to_owned()];
-    let text = "gate-1: PASS gate\n";
-    let tally = record_run_of_list(&store, List::Cut(&ids), text, ended(None, true), true);
-    assert!(tally.confirmed.is_empty(), "{tally:?}");
     use crate::finding::State;
-    assert_eq!(state_of(&store, "journeys-listen-linux"), State::Open);
-    assert_eq!(state_of(&store, "journeys-navigate-linux"), State::Landed);
-    assert_eq!(
-        state_of(&store, "journeys-offline-linux-not-run"),
-        State::Open
-    );
+    let gate = ["gate".to_owned()];
+    for read in [&gate[..], &[]] {
+        let (_dir, store) = store_with(vec![
+            journey_fault("linux", "listen"),
+            journey_fault("linux", "navigate"),
+            journey_not_run("linux", "offline"),
+        ]);
+        land(&store, "journeys-navigate-linux");
+        let text = "gate-1: PASS gate\n";
+        let tally = record_run_of_list(&store, List::Cut(read), text, ended(None, true), true);
+        assert!(tally.confirmed.is_empty(), "{read:?}: {tally:?}");
+        for (id, state) in [
+            ("journeys-listen-linux", State::Open),
+            ("journeys-navigate-linux", State::Landed),
+            ("journeys-offline-linux-not-run", State::Open),
+        ] {
+            assert_eq!(state_of(&store, id), state, "{read:?}: {id}");
+        }
+    }
 }
 
 #[test]
@@ -646,24 +709,6 @@ fn a_list_that_passed_and_hides_a_journey_file_keeps_the_findings_of_that_journe
 }
 
 #[test]
-fn a_list_that_passed_with_no_id_closes_no_finding_of_a_journey() {
-    let tree = tree_with_journeys(&["gate", "listen"]);
-    let (_dir, store) = store_with(vec![
-        journey_fault("linux", "listen"),
-        journey_not_run("linux", "offline"),
-    ]);
-    let list = list_of(true, &[], tree.path());
-    let tally = record_run_of_list(&store, list, "gate-1: PASS gate\n", ended(None, true), true);
-    assert!(tally.confirmed.is_empty(), "{tally:?}");
-    use crate::finding::State;
-    assert_eq!(state_of(&store, "journeys-listen-linux"), State::Open);
-    assert_eq!(
-        state_of(&store, "journeys-offline-linux-not-run"),
-        State::Open
-    );
-}
-
-#[test]
 fn a_list_is_whole_only_with_the_journey_files_of_the_tree() {
     let tree = tree_with_journeys(&["gate", "listen"]);
     let ids = ["listen".to_owned(), "gate".to_owned()];
@@ -673,27 +718,11 @@ fn a_list_is_whole_only_with_the_journey_files_of_the_tree() {
         list_of(true, &ids[..1], tree.path()),
         List::Cut(_)
     ));
+    assert!(matches!(list_of(true, &[], tree.path()), List::Cut(_)));
     let more = ["listen".to_owned(), "gate".to_owned(), "warning".to_owned()];
     assert!(matches!(list_of(true, &more, tree.path()), List::Cut(_)));
     let empty = tempfile::tempdir().expect("temp");
     assert!(matches!(list_of(true, &ids, empty.path()), List::Cut(_)));
-}
-
-#[test]
-fn an_empty_cut_list_closes_no_finding_of_a_journey_that_did_not_pass() {
-    let (_dir, store) = store_with(vec![
-        journey_fault("linux", "listen"),
-        journey_not_run("linux", "offline"),
-    ]);
-    let text = "gate-1: PASS gate\n";
-    let tally = record_run_of_list(&store, List::Cut(&[]), text, ended(None, true), true);
-    assert!(tally.confirmed.is_empty(), "{tally:?}");
-    use crate::finding::State;
-    assert_eq!(state_of(&store, "journeys-listen-linux"), State::Open);
-    assert_eq!(
-        state_of(&store, "journeys-offline-linux-not-run"),
-        State::Open
-    );
 }
 
 #[test]
@@ -704,15 +733,47 @@ fn a_journey_that_printed_pass_closes_its_fault() {
 }
 
 #[test]
-fn the_fault_of_a_journey_after_the_limit_of_the_run_stays_open() {
-    let (_dir, store) = store_with(vec![journey_fault("linux", "listen")]);
-    let tally = record_journeys_run(&store, STOPPED_BEFORE_LISTEN, ended(None, true), true);
-    assert_eq!(tally.new, ["journeys-listen-linux-not-run"]);
-    assert!(tally.confirmed.is_empty(), "{tally:?}");
-    assert_eq!(
-        state_of(&store, "journeys-listen-linux"),
-        crate::finding::State::Open
-    );
+fn a_finding_of_a_journey_after_the_limit_of_the_run_keeps_its_state() {
+    use crate::finding::State;
+    let not_run = "journeys-listen-linux-not-run";
+    for (case, seen, landed, state) in [
+        (
+            "an open fault",
+            journey_fault("linux", "listen"),
+            false,
+            State::Open,
+        ),
+        (
+            "a landed fault",
+            journey_fault("linux", "listen"),
+            true,
+            State::Landed,
+        ),
+        (
+            "not run",
+            journey_not_run("linux", "listen"),
+            false,
+            State::Open,
+        ),
+    ] {
+        let id = seen.id();
+        let (_dir, store) = store_with(vec![seen]);
+        if landed {
+            land(&store, &id);
+        }
+        let tally = record_journeys_run(&store, STOPPED_BEFORE_LISTEN, ended(None, true), true);
+        assert!(tally.confirmed.is_empty(), "{case}: {tally:?}");
+        assert_eq!(state_of(&store, &id), state, "{case}");
+        let (first, again) = (vec![not_run.to_owned()], Vec::<String>::new());
+        let expected = if id == not_run {
+            (again, first)
+        } else {
+            (first, again)
+        };
+        assert_eq!((tally.new, tally.again), expected, "{case}");
+        let why = store.need(not_run).expect("not run").output.join(" ");
+        assert!(why.contains("it passed its time limit"), "{case}: {why}");
+    }
 }
 
 #[test]
@@ -726,26 +787,6 @@ fn the_fault_of_a_journey_that_printed_not_run_stays_open() {
         state_of(&store, "journeys-listen-linux"),
         crate::finding::State::Open
     );
-}
-
-#[test]
-fn a_landed_fault_of_a_journey_after_the_limit_of_the_run_stays_landed() {
-    let id = "journeys-listen-linux";
-    let (_dir, store) = store_with(vec![journey_fault("linux", "listen")]);
-    land(&store, id);
-    let tally = record_journeys_run(&store, STOPPED_BEFORE_LISTEN, ended(None, true), true);
-    assert!(tally.confirmed.is_empty(), "{tally:?}");
-    assert_eq!(state_of(&store, id), crate::finding::State::Landed);
-}
-
-#[test]
-fn the_not_run_finding_of_a_journey_that_the_run_did_not_reach_stays_open() {
-    let id = "journeys-listen-linux-not-run";
-    let (_dir, store) = store_with(vec![journey_not_run("linux", "listen")]);
-    let tally = record_journeys_run(&store, STOPPED_BEFORE_LISTEN, ended(None, true), true);
-    assert_eq!(tally.again, [id]);
-    assert!(tally.confirmed.is_empty(), "{tally:?}");
-    assert_eq!(state_of(&store, id), crate::finding::State::Open);
 }
 
 #[test]
@@ -803,60 +844,27 @@ fn a_journeys_run_without_a_line_has_the_cause_of_its_status() {
 
 #[test]
 fn a_closed_pool_of_the_work_container_gives_one_not_run_step_and_no_other_claim() {
-    let dir = tempfile::tempdir().expect("temp");
-    std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
-    let tools = dir.path().join("tools");
-    std::fs::create_dir_all(&tools).expect("tools");
-    let wrapper = tools.join("readwyn-linux");
-    ryn_test_rules::script::write(
-        &wrapper,
-        &format!(
-            "#!/bin/sh\necho \"$*\" >> '{}'\n\
-             echo 'readwyn-linux is closed by the owner: a test. Do not retry.' >&2\nexit 69\n",
-            dir.path().join("calls").display()
-        ),
-    );
-    let closed_context = Context {
-        dc_lease: linux_status(dir.path(), true),
-        ..context(dir.path())
-    };
-    let outcome = gate(&closed_context, None);
-    let closed: Vec<&Observation> = outcome
+    let refuse = "echo 'readwyn-linux is closed by the owner: a test. Do not retry.' >&2\nexit 69";
+    let owner_closed = "the owner closed the pool readwyn-linux";
+    let (dir, closed) = gate_tree(refuse, true);
+    let outcome = gate(&closed, None);
+    let not_run: Vec<&Observation> = outcome
         .found
         .iter()
         .filter(|f| f.kind == Kind::NotRun)
         .collect();
-    assert_eq!(closed.len(), 1, "{:?}", outcome.found);
-    assert_eq!(closed[0].id(), "gate-sync-linux-not-run");
-    let why = closed[0].output.join(" ");
-    assert!(
-        why.contains("the owner closed the pool readwyn-linux"),
-        "{why}"
-    );
-    let calls = std::fs::read_to_string(dir.path().join("calls")).expect("calls");
-    assert_eq!(calls.lines().collect::<Vec<_>>(), ["box sync"]);
+    assert_eq!(not_run.len(), 1, "{:?}", outcome.found);
+    assert_eq!(not_run[0].id(), "gate-sync-linux-not-run");
+    let why = not_run[0].output.join(" ");
+    assert!(why.contains(owner_closed), "{why}");
+    assert_eq!(calls(&dir), ["box sync"]);
 
-    let open = Context {
-        dc_lease: linux_status(dir.path(), false),
-        ..context(dir.path())
-    };
-    std::fs::remove_file(dir.path().join("calls")).expect("calls");
-    let outcome = gate(&open, None);
-    assert!(
-        !outcome
-            .found
-            .iter()
-            .any(|f| f.output.join(" ").contains("the owner closed")),
-        "{:?}",
-        outcome.found
-    );
-    let calls = std::fs::read_to_string(dir.path().join("calls")).expect("calls");
-    assert_eq!(calls.lines().count(), 1, "{calls}");
-    assert!(
-        outcome.found.iter().any(|f| f.id() == "gate-sync-linux"),
-        "{:?}",
-        outcome.found
-    );
+    let (dir, open) = gate_tree(refuse, false);
+    let outcome = gate_of(&open, None, &steps(&["sync", "nextest"]));
+    assert_eq!(ids(&outcome), ["gate-sync-linux"]);
+    let why = outcome.found[0].output.join(" ");
+    assert!(!why.contains("the owner closed the pool"), "{why}");
+    assert_eq!(calls(&dir), ["box sync"]);
 }
 
 fn linux_status(dir: &Path, closed: bool) -> String {
@@ -883,67 +891,37 @@ fn linux_status(dir: &Path, closed: bool) -> String {
 
 #[test]
 fn a_close_during_the_runs_alone_stops_them_and_gives_a_not_run_finding_of_each_test() {
-    let dir = tempfile::tempdir().expect("temp");
-    std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
-    let tools = dir.path().join("tools");
-    std::fs::create_dir_all(&tools).expect("tools");
-    let wrapper = tools.join("readwyn-linux");
-    ryn_test_rules::script::write(
-        &wrapper,
-        &format!(
-            "#!/bin/sh\necho \"$*\" >> '{}'\n\
-             case \"$*\" in\n\
-             *'-E binary_id('*) echo 'readwyn-linux is closed by the owner: a test.' >&2; exit 69;;\n\
-             *'-E not ('*) echo '        FAIL [   1.000s] (1/9) ryn-core a::fails'\n  \
-             echo '        FAIL [   1.000s] (2/9) ryn-core b::fails'; exit 100;;\n\
-             esac\n",
-            dir.path().join("calls").display()
-        ),
+    let (dir, context) = gate_tree(
+        "case \"$*\" in\n\
+         *'-E binary_id('*) echo 'readwyn-linux is closed by the owner: a test.' >&2; exit 69;;\n\
+         *) echo '        FAIL [   1.000s] (1/9) ryn-core a::fails'\n  \
+         echo '        FAIL [   1.000s] (2/9) ryn-core b::fails'; exit 100;;\n\
+         esac",
+        true,
     );
-    let context = Context {
-        dc_lease: linux_status(dir.path(), true),
-        ..context(dir.path())
-    };
-    let outcome = gate(&context, None);
-    let ids: Vec<String> = outcome
-        .found
-        .iter()
-        .map(Observation::id)
-        .filter(|id| id.contains("ryn-core"))
-        .collect();
+    let outcome = gate_of(&context, None, &steps(&["nextest", "daily"]));
     assert_eq!(
-        ids,
+        ids(&outcome),
         [
             "gate-ryn-core-a-fails-linux-not-run",
             "gate-ryn-core-b-fails-linux-not-run"
         ]
     );
-    let why = outcome
-        .found
-        .iter()
-        .filter(|f| f.name.contains("ryn-core"))
-        .map(|f| f.output.join(" "))
-        .collect::<Vec<_>>();
-    assert!(
-        why.iter()
-            .all(|w| w.contains("the owner closed the pool readwyn-linux")),
-        "{why:?}"
-    );
-    let calls = std::fs::read_to_string(dir.path().join("calls")).expect("calls");
+    for seen in &outcome.found {
+        let why = seen.output.join(" ");
+        assert!(
+            why.contains("the owner closed the pool readwyn-linux"),
+            "{}: {why}",
+            seen.name
+        );
+    }
+    let calls = calls(&dir);
+    assert_eq!(calls.len(), 2, "{calls:?}");
     assert_eq!(
-        calls
-            .lines()
-            .filter(|l| l.contains(" -E binary_id("))
-            .count(),
-        1,
-        "{calls}"
-    );
-    assert_eq!(
-        calls.lines().last(),
-        Some(
-            "box cargo nextest run --profile container --workspace -E binary_id(ryn-core) & test(=a::fails)"
-        ),
-        "{calls}"
+        calls[1],
+        "box cargo nextest run --profile container --package=* --package=gpui --package=taffy \
+         --package=accesskit_atspi_common --package=misaki-rs -E binary_id(ryn-core) & \
+         test(=a::fails)"
     );
 }
 
@@ -1029,20 +1007,7 @@ impl History {
         let repo = dir.join("repo");
         std::fs::create_dir_all(&repo).expect("repo");
         crate::detect::git(&repo, &["init", "-q", "-b", "main"]).expect("init");
-        let mut import = std::process::Command::new("git")
-            .args(["fast-import", "--quiet"])
-            .current_dir(&repo)
-            .stdin(std::process::Stdio::piped())
-            .spawn()
-            .expect("fast-import");
-        use std::io::Write;
-        import
-            .stdin
-            .take()
-            .expect("stdin")
-            .write_all(self.stream.as_bytes())
-            .expect("stream");
-        assert!(import.wait().expect("wait").success(), "fast-import");
+        crate::detect::tests::fast_import(&repo, &self.stream);
         repo
     }
 }
@@ -1066,30 +1031,34 @@ fn add_commits(history: &mut History, narrow: usize, wide: usize) {
     }
 }
 
+fn names_of(pass: &Pass) -> Vec<String> {
+    use crate::store::Names;
+    match &pass.names {
+        Names::These(names) => names.clone(),
+        Names::All => vec!["all".into()],
+        Names::Except(names) => vec![format!("all but {names:?}")],
+        Names::Binaries(binaries) => vec![format!("binaries {binaries:?}")],
+    }
+}
+
 fn passed_names(outcome: &Outcome) -> Vec<String> {
-    outcome
-        .passed
-        .iter()
-        .flat_map(|p| match &p.names {
-            crate::store::Names::These(names) => names.clone(),
-            crate::store::Names::All => vec!["all".into()],
-            crate::store::Names::Except(names) => vec![format!("all but {names:?}")],
-            crate::store::Names::Binaries(binaries) => vec![format!("binaries {binaries:?}")],
-        })
-        .collect()
+    outcome.passed.iter().flat_map(names_of).collect()
 }
 
 #[test]
 fn co_change_gives_no_finding_under_50_commits() {
-    let mut history = History::with_first_commit();
-    add_commits(&mut history, 9, 40);
-    let (_dir, outcome) = co_change_of(&history);
-    assert!(outcome.found.is_empty(), "{:?}", outcome.found);
-    assert!(
-        outcome.lines[0].ends_with("(49 of 50 commits)"),
-        "{:?}",
-        outcome.lines
-    );
+    for (narrow, wide, counted) in [(0, 0, 0), (9, 40, 49)] {
+        let mut history = History::with_first_commit();
+        add_commits(&mut history, narrow, wide);
+        let (_dir, outcome) = co_change_of(&history);
+        assert!(outcome.found.is_empty(), "{:?}", outcome.found);
+        let line = &outcome.lines[0];
+        assert!(
+            line.ends_with(&format!("({counted} of 50 commits)")),
+            "{line}"
+        );
+        assert_eq!(passed_names(&outcome), ["run"], "{line}");
+    }
 }
 
 #[test]
@@ -1344,56 +1313,31 @@ fn co_change_counts_every_commit_but_the_first_one() {
 }
 
 #[test]
-fn co_change_of_a_repository_with_one_commit_gives_no_finding() {
-    let (_dir, outcome) = co_change_of(&History::with_first_commit());
-    assert!(outcome.found.is_empty(), "{:?}", outcome.found);
-    assert!(
-        outcome.lines[0].ends_with("(0 of 50 commits)"),
-        "{:?}",
-        outcome.lines
-    );
-    assert_eq!(passed_names(&outcome), ["run"]);
-}
-
-fn range_after(landings: usize) -> (String, String) {
+fn land_check_starts_after_the_first_commit_of_a_young_repository() {
+    let most = 25;
     let mut history = History::with_first_commit();
-    add_commits(&mut history, landings, 0);
+    add_commits(&mut history, most, 0);
     let dir = tempfile::tempdir().expect("temp");
     let repo = history.write(dir.path());
-    crate::detect::git(&repo, &["update-ref", "refs/remotes/origin/main", "main"]).expect("ref");
-    let first = crate::detect::git(&repo, &["rev-list", "--max-parents=0", "main"]).expect("first");
-    (land_check_range(&repo, &[]), first)
-}
-
-#[test]
-fn land_check_starts_after_the_first_commit_of_a_young_repository() {
-    for landings in [0, 1, LAND_CHECK_COMMITS - 1] {
-        let (range, first) = range_after(landings);
-        assert_eq!(
-            range,
-            format!("{first}..origin/main"),
-            "{landings} landings"
-        );
-    }
-    for landings in [LAND_CHECK_COMMITS, LAND_CHECK_COMMITS + 5] {
-        let (range, _) = range_after(landings);
-        assert_eq!(range, "origin/main~20..origin/main", "{landings} landings");
+    let git = |words: &[&str]| crate::detect::git(&repo, words).expect("git");
+    let first = git(&["rev-list", "--max-parents=0", "main"]);
+    let from_first = format!("{first}..origin/main");
+    for (landings, range) in [
+        (0, from_first.as_str()),
+        (1, &from_first),
+        (19, &from_first),
+        (20, "origin/main~20..origin/main"),
+        (most, "origin/main~20..origin/main"),
+    ] {
+        let tip = format!("main~{}", most - landings);
+        git(&["update-ref", "refs/remotes/origin/main", &tip]);
+        assert_eq!(land_check_range(&repo, &[]), range, "{landings} landings");
     }
 }
 
 fn windows_tree(body: &str, closed: bool) -> (tempfile::TempDir, Context) {
     let dir = tempfile::tempdir().expect("temp");
-    std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
-    let tools = dir.path().join("tools");
-    std::fs::create_dir_all(&tools).expect("tools");
-    let wrapper = tools.join("readwyn-windows");
-    ryn_test_rules::script::write(
-        &wrapper,
-        &format!(
-            "#!/bin/sh\necho \"$*\" >> '{}'\n{body}\n",
-            dir.path().join("calls").display()
-        ),
-    );
+    let context = stand_in_tree(dir.path(), "readwyn-windows", body, closed);
     std::fs::write(
         dir.path().join("Cargo.toml"),
         "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"2\"\n",
@@ -1409,10 +1353,6 @@ fn windows_tree(body: &str, closed: bool) -> (tempfile::TempDir, Context) {
         .expect("manifest");
         std::fs::write(crate_dir.join("src/lib.rs"), "").expect("lib");
     }
-    let context = Context {
-        dc_lease: linux_status(dir.path(), closed),
-        ..context(dir.path())
-    };
     (dir, context)
 }
 
@@ -1437,8 +1377,7 @@ fn a_windows_clippy_that_passes_gives_a_pass_of_each_finding_of_the_detector() {
         "{:?}",
         outcome.lines
     );
-    let calls = std::fs::read_to_string(dir.path().join("calls")).expect("calls");
-    assert_eq!(calls, "clippy --keep-going -- -D warnings\n");
+    assert_eq!(calls(&dir), ["clippy --keep-going -- -D warnings"]);
 }
 
 #[test]
@@ -1550,21 +1489,19 @@ fn a_full_disk_of_the_host_gives_not_run_and_no_call_of_the_driver() {
 
 #[test]
 fn a_windows_clippy_that_does_not_end_is_not_run_of_the_machine() {
-    let (_dir, context) = windows_tree(&format!("{SYNC}\nsleep 30"), false);
-    let start = std::time::Instant::now();
-    let outcome = windows_clippy_within(&context, None, Duration::from_secs(1));
-    assert!(
-        start.elapsed() < Duration::from_secs(20),
-        "{:?}",
-        start.elapsed()
+    let (_dir, context) = windows_tree(
+        &format!(
+            "{SYNC}\necho 'error: unused import: `std::os::windows`'\n\
+             echo 'error: could not compile `ryn-a` (lib) due to 1 previous error'\nexit {TIMED_OUT}"
+        ),
+        false,
     );
-    assert_eq!(ids(&outcome), ["windows-clippy-run-windows-not-run"]);
+    let outcome = windows_clippy(&context, None);
+    assert_eq!(ids(&outcome), [NOT_RUN]);
     assert_eq!(outcome.found[0].cause, Some(crate::finding::Cause::Machine));
-    assert!(
-        outcome.found[0].output.join(" ").contains("time limit"),
-        "{:?}",
-        outcome.found[0].output
-    );
+    let why = outcome.found[0].output.join(" ");
+    assert!(why.contains("it passed its time limit of 30 min"), "{why}");
+    assert!(outcome.passed.is_empty(), "{:?}", outcome.passed);
 }
 
 #[test]
@@ -1581,8 +1518,7 @@ fn a_closed_pool_of_the_work_container_gives_one_not_run_of_windows_clippy_and_n
         why.contains("the owner closed the pool readwyn-linux"),
         "{why}"
     );
-    let calls = std::fs::read_to_string(dir.path().join("calls")).expect("calls");
-    assert_eq!(calls.lines().count(), 1, "{calls}");
+    assert_eq!(calls(&dir).len(), 1);
     let (_dir, open) = windows_tree(&format!("{SYNC}\nexit 69"), false);
     let outcome = windows_clippy(&open, None);
     assert!(
@@ -1605,50 +1541,50 @@ fn not_run_of(body: &str) -> (Vec<String>, Option<crate::finding::Cause>) {
 const NOT_RUN: &str = "windows-clippy-run-windows-not-run";
 
 #[test]
-fn a_container_without_the_windows_target_is_not_run_of_the_machine() {
-    let (ids, cause) = not_run_of(&format!(
-        "{SYNC}\necho \"error: component 'rust-std' for target 'x86_64-pc-windows-msvc' is \
-         unavailable for download\"\n\
-         echo 'readwyn-windows: the setup of the Windows builds in readwyn-work-1 ended with 1'\n\
-         exit 1"
-    ));
-    assert_eq!(ids, [NOT_RUN]);
-    assert_eq!(cause, Some(crate::finding::Cause::Machine));
-}
-
-#[test]
-fn a_full_disk_of_the_container_is_not_run_of_the_machine() {
-    let (ids, cause) = not_run_of(&format!(
-        "{SYNC}\necho 'error: failed to write /work/target/debug/deps/libserde.rmeta: No \
-         space left on device (os error 28)'\n\
-         echo 'error: could not compile `serde` (lib) due to 1 previous error'\n\
-         echo 'error: could not compile `ryn-a` (lib) due to 1 previous error'\nexit 101"
-    ));
-    assert_eq!(ids, [NOT_RUN]);
-    assert_eq!(cause, Some(crate::finding::Cause::Machine));
-}
-
-#[test]
-fn a_network_that_is_down_in_the_container_is_not_run_of_the_machine() {
-    let (ids, cause) = not_run_of(&format!(
-        "{SYNC}\necho '    Updating crates.io index'\n\
-         echo 'warning: spurious network error (3 tries remaining): [6] Could not resolve \
-         host: static.crates.io'\n\
-         echo 'error: failed to download from `https://static.crates.io/crates/serde/1.0.0/download`'\n\
-         echo 'Caused by:'\necho '  [6] Could not resolve host: static.crates.io'\nexit 101"
-    ));
-    assert_eq!(ids, [NOT_RUN]);
-    assert_eq!(cause, Some(crate::finding::Cause::Machine));
-}
-
-#[test]
-fn a_network_that_is_down_in_the_host_build_of_the_driver_is_not_run_of_the_machine() {
-    let (ids, cause) = not_run_of(
-        "echo 'error: failed to download from `https://static.crates.io/crates/tar/0.4.0/download`'\n\
-         echo 'Caused by:'\necho '  [6] Could not resolve host: static.crates.io'\nexit 101",
-    );
-    assert_eq!(ids, [NOT_RUN]);
-    assert_eq!(cause, Some(crate::finding::Cause::Machine));
+fn a_fault_of_the_machine_is_not_run_of_windows_clippy() {
+    let no_host = "[6] Could not resolve host: static.crates.io";
+    for (case, body) in [
+        (
+            "no Windows target in the container",
+            format!(
+                "{SYNC}\necho \"error: component 'rust-std' for target 'x86_64-pc-windows-msvc' \
+                 is unavailable for download\"\n\
+                 echo 'readwyn-windows: the setup of the Windows builds in readwyn-work-1 ended \
+                 with 1'\nexit 1"
+            ),
+        ),
+        (
+            "a full disk of the container",
+            format!(
+                "{SYNC}\necho 'error: failed to write /work/target/debug/deps/libserde.rmeta: No \
+                 space left on device (os error 28)'\n\
+                 echo 'error: could not compile `serde` (lib) due to 1 previous error'\n\
+                 echo 'error: could not compile `ryn-a` (lib) due to 1 previous error'\nexit 101"
+            ),
+        ),
+        (
+            "no network in the container",
+            format!(
+                "{SYNC}\necho '    Updating crates.io index'\n\
+                 echo 'warning: spurious network error (3 tries remaining): {no_host}'\n\
+                 echo 'error: failed to download from \
+                 `https://static.crates.io/crates/serde/1.0.0/download`'\n\
+                 echo 'Caused by:'\necho '  {no_host}'\nexit 101"
+            ),
+        ),
+        (
+            "no network for the host build of the driver",
+            format!(
+                "echo 'error: failed to download from \
+                 `https://static.crates.io/crates/tar/0.4.0/download`'\n\
+                 echo 'Caused by:'\necho '  {no_host}'\nexit 101"
+            ),
+        ),
+    ] {
+        let (ids, cause) = not_run_of(&body);
+        assert_eq!(ids, [NOT_RUN], "{case}");
+        assert_eq!(cause, Some(crate::finding::Cause::Machine), "{case}");
+    }
 }
 
 #[test]
@@ -1717,26 +1653,11 @@ fn each_windows_fault_shows_the_diagnostics_of_its_own_package_first() {
 
 #[test]
 fn a_test_of_the_daily_set_that_fails_is_a_finding_of_the_gate() {
-    let dir = tempfile::tempdir().expect("temp");
-    std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
-    let tools = dir.path().join("tools");
-    std::fs::create_dir_all(&tools).expect("tools");
-    ryn_test_rules::script::write(
-        &tools.join("readwyn-linux"),
-        &format!(
-            "#!/bin/sh\necho \"$*\" >> '{}'\n\
-             case \"$*\" in\n\
-             *'-E not ('*) exit 0;;\n\
-             *nextest*) echo '        FAIL [   9.000s] (1/2) ryn-core c::slow'; exit 100;;\n\
-             esac\n",
-            dir.path().join("calls").display()
-        ),
+    let (dir, context) = gate_tree(
+        "echo '        FAIL [   9.000s] (1/2) ryn-core c::slow'; exit 100",
+        false,
     );
-    let context = Context {
-        dc_lease: linux_status(dir.path(), false),
-        ..context(dir.path())
-    };
-    let outcome = gate(&context, None);
+    let outcome = gate_of(&context, None, &steps(&["daily"]));
     let slow = outcome
         .found
         .iter()
@@ -1749,29 +1670,21 @@ fn a_test_of_the_daily_set_that_fails_is_a_finding_of_the_gate() {
         "{}",
         slow.command
     );
-    let calls = std::fs::read_to_string(dir.path().join("calls")).expect("calls");
     let daily = format!("-E {}", ryn_land::daily::DAILY);
-    assert!(calls.lines().any(|l| l.ends_with(&daily)), "{calls}");
+    let calls = calls(&dir);
+    assert!(calls[0].ends_with(&daily), "{calls:?}");
 }
 
 fn landed_after_nextest(output: &str, status: i32) -> (crate::finding::State, Vec<String>) {
-    let ids = [("linux", "ryn-core a::fails", Kind::Fault)];
-    let dir = landed_state("gate", &ids, "l1", false);
-    let tools = dir.path().join("tools");
-    std::fs::create_dir_all(&tools).expect("tools");
-    ryn_test_rules::script::write(
-        &tools.join("readwyn-linux"),
-        &format!(
-            "#!/bin/sh\ncase \"$*\" in\n*'-E binary_id('*) exit 100;;\n\
-             *'-E not ('*) cat <<'END'\n{output}\nEND\nexit {status};;\nesac\n"
-        ),
+    let landed = [("linux", "ryn-core a::fails", Kind::Fault)];
+    let dir = landed_state("gate", &landed, "l1", false);
+    let body = format!(
+        "case \"$*\" in\n*'-E binary_id('*) exit 100;;\n\
+         *) cat <<'END'\n{output}\nEND\nexit {status};;\nesac"
     );
-    let context = Context {
-        dc_lease: linux_status(dir.path(), false),
-        ..context(dir.path())
-    };
-    let outcome = gate(&context, None);
-    let found = outcome.found.iter().map(Observation::id).collect();
+    let context = stand_in_tree(dir.path(), "readwyn-linux", &body, false);
+    let outcome = gate_of(&context, None, &steps(&["nextest"]));
+    let found = ids(&outcome);
     let run = crate::store::Run {
         main: "c2".into(),
         now: "t2".into(),
@@ -1787,36 +1700,29 @@ fn landed_after_nextest(output: &str, status: i32) -> (crate::finding::State, Ve
 fn a_test_step_that_did_not_run_each_test_confirms_no_test() {
     use crate::finding::State::{Confirmed, Landed};
     let other = "        FAIL [   1.000s] (1/9) ryn-core b::fails";
-    for (output, status) in [
-        ("readwyn-linux box: rsync failed: exit status: 12", 1),
-        ("error: could not compile `ryn-core` (lib test)", 101),
-        (other, 255),
+    let step = "gate-nextest-linux";
+    for (output, status, id) in [
+        ("readwyn-linux box: rsync failed: exit status: 12", 1, step),
+        ("error: could not compile `ryn-core` (lib test)", 101, step),
+        (other, 255, step),
+        (other, TIMED_OUT, "gate-nextest-linux-not-run"),
         (
             &format!(
                 "{other}\n     Summary [   2.000s] 3/9 tests run: 2 passed, 1 failed, 0 skipped"
             ),
             100,
+            step,
         ),
     ] {
         let (state, found) = landed_after_nextest(output, status);
-        assert_eq!(state, Landed, "{output}");
-        assert!(
-            found.contains(&"gate-nextest-linux".to_owned()),
-            "{output}: {found:?}"
-        );
+        assert_eq!(state, Landed, "{status}: {output}");
+        assert!(found.contains(&id.to_owned()), "{status}: {found:?}");
     }
     let output =
         format!("{other}\n     Summary [   2.000s] 9 tests run: 8 passed, 1 failed, 0 skipped");
     let (state, found) = landed_after_nextest(&output, 100);
     assert_eq!(state, Confirmed);
-    assert!(
-        found.contains(&"gate-ryn-core-b-fails-linux".to_owned()),
-        "{found:?}"
-    );
-    assert!(
-        !found.contains(&"gate-nextest-linux".to_owned()),
-        "{found:?}"
-    );
+    assert_eq!(found, ["gate-ryn-core-b-fails-linux"]);
 }
 
 #[test]
@@ -1846,16 +1752,27 @@ fn old_data_runs_once_for_each_saved_home_of_the_system() {
     assert_eq!(run_count(&ids[..1], tree.path(), "macos"), 1);
 }
 
-fn six_landings() -> (tempfile::TempDir, PathBuf, Vec<String>) {
+struct Landings {
+    _dir: tempfile::TempDir,
+    repo: PathBuf,
+    commits: Vec<String>,
+}
+
+fn six_landings() -> Landings {
     let mut history = History::with_first_commit();
     add_commits(&mut history, 6, 0);
     let dir = tempfile::tempdir().expect("temp");
     let repo = history.write(dir.path());
     crate::detect::git(&repo, &["update-ref", "refs/remotes/origin/main", "main"]).expect("ref");
+    std::fs::create_dir_all(repo.join("tools")).expect("tools");
     let list = crate::detect::git(&repo, &["rev-list", "--first-parent", "--reverse", "main"])
         .expect("list");
-    let landings = list.lines().skip(1).map(str::to_owned).collect();
-    (dir, repo, landings)
+    let commits = list.lines().skip(1).map(str::to_owned).collect();
+    Landings {
+        _dir: dir,
+        repo,
+        commits,
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1866,16 +1783,16 @@ enum Cut {
 }
 
 impl Cut {
-    fn commit(self, repo: &Path, landings: &[String]) -> String {
+    fn commit(self, landings: &Landings) -> String {
         match self {
-            Cut::On(index) => landings[index].clone(),
+            Cut::On(index) => landings.commits[index].clone(),
             Cut::Unknown => "0123456789abcdef0123456789abcdef01234567".into(),
             Cut::Side => {
-                let base = &landings[2];
+                let base = &landings.commits[2];
                 let tree = format!("{base}^{{tree}}");
                 let id = ["-c", "user.name=t", "-c", "user.email=t@t"];
                 let words = [&id[..], &["commit-tree", &tree, "-p", base, "-m", "side"]].concat();
-                crate::detect::git(repo, &words).expect("side commit")
+                crate::detect::git(&landings.repo, &words).expect("side commit")
             }
         }
     }
@@ -1926,16 +1843,16 @@ const LAND_CHECK_WINDOWS: [(&str, &str, Kind); 3] = [
     ("linux", "journey-check", Kind::NotRun),
 ];
 
-fn land_check_after(unchecked: &[usize], landing: Option<usize>) -> Outcome {
-    land_check_cut(unchecked, landing.map(Cut::On), false)
-}
-
-fn land_check_cut(unchecked: &[usize], cut: Option<Cut>, confirm: bool) -> Outcome {
-    let (_dir, repo, landings) = six_landings();
+fn land_check_cut(
+    landings: &Landings,
+    unchecked: &[usize],
+    cut: Option<Cut>,
+    confirm: bool,
+) -> Outcome {
     let reason = "macos not-checked 600 s (the macOS VM did not answer: it passed its time limit)";
     let mut output = String::new();
     let mut notes = String::new();
-    for (index, commit) in landings.iter().enumerate().rev() {
+    for (index, commit) in landings.commits.iter().enumerate().rev() {
         let short = &commit[..10];
         if unchecked.contains(&index) {
             output.push_str(&format!(
@@ -1951,21 +1868,20 @@ fn land_check_cut(unchecked: &[usize], cut: Option<Cut>, confirm: bool) -> Outco
             output.push_str(&format!("{short} landed  Land x\n"));
         }
     }
-    std::fs::create_dir_all(repo.join("tools")).expect("tools");
     ryn_test_rules::script::write(
-        &repo.join("tools/land"),
+        &landings.repo.join("tools/land"),
         &format!("#!/bin/sh\ncat <<'END'\n{output}{notes}END\n"),
     );
     let state = match cut {
         Some(cut) => {
-            let landing = cut.commit(&repo, &landings);
+            let landing = cut.commit(landings);
             landed_state("land-check", &LAND_CHECK_WINDOWS, &landing, confirm)
         }
         None => tempfile::tempdir().expect("temp"),
     };
     std::fs::create_dir_all(state.path().join("logs")).expect("logs");
     let mut context = context(state.path());
-    context.tree = repo;
+    context.tree = landings.repo.clone();
     land_check(&context)
 }
 
@@ -1975,12 +1891,7 @@ fn found_and_passed(outcome: &Outcome, detector: &str) -> (Vec<String>, Vec<Stri
         .passed
         .iter()
         .filter(|p| p.detector == detector)
-        .flat_map(|p| match &p.names {
-            crate::store::Names::These(names) => names.clone(),
-            crate::store::Names::All => vec!["all".into()],
-            crate::store::Names::Except(names) => vec![format!("all but {names:?}")],
-            crate::store::Names::Binaries(binaries) => vec![format!("binaries {binaries:?}")],
-        })
+        .flat_map(names_of)
         .collect();
     (found, passed)
 }
@@ -1993,6 +1904,10 @@ const WINDOW_IDS: [&str; 3] = [
 
 #[test]
 fn land_check_counts_only_the_landings_after_the_landing_of_a_finding() {
+    let landings = six_landings();
+    let land_check_after = |unchecked: &[usize], landing: Option<usize>| {
+        land_check_cut(&landings, unchecked, landing.map(Cut::On), false)
+    };
     let (found, _) = found_and_passed(&land_check_after(&[3, 4, 5], None), "land-check");
     assert_eq!(found, WINDOW_IDS, "no landing");
     let outcome = land_check_after(&[3, 4, 5], Some(5));
@@ -2026,7 +1941,8 @@ fn land_check_counts_only_the_landings_after_the_landing_of_a_finding() {
 
 #[test]
 fn a_landed_repair_of_land_check_fails_only_if_its_fault_comes_back_after_the_landing() {
-    let (_dir, repo, landings) = six_landings();
+    let landings = six_landings();
+    let (repo, landings) = (&landings.repo, &landings.commits);
     let id = "land-check-macos-check-macos-not-run";
     let state = landed_state("land-check", &LAND_CHECK_WINDOWS[..1], &landings[3], false);
     let store = crate::store::Store::open(state.path()).expect("store");
@@ -2045,7 +1961,6 @@ fn a_landed_repair_of_land_check_fails_only_if_its_fault_comes_back_after_the_la
             let short = &landings[*index][..10];
             history.push_str(&format!("macOS not checked: {short}  Land x  t: macos x\n"));
         }
-        std::fs::create_dir_all(repo.join("tools")).expect("tools");
         ryn_test_rules::script::write(
             &repo.join("tools/land"),
             &format!("#!/bin/sh\ncat <<'END'\n{history}END\n"),
@@ -2062,7 +1977,7 @@ fn a_landed_repair_of_land_check_fails_only_if_its_fault_comes_back_after_the_la
         };
         store
             .record(&run, &|landing, main| {
-                crate::detect::git(&repo, &["merge-base", "--is-ancestor", landing, main]).is_ok()
+                crate::detect::git(repo, &["merge-base", "--is-ancestor", landing, main]).is_ok()
             })
             .expect("record")
     };
@@ -2095,38 +2010,39 @@ fn landings_log(landings: &[String], lines: &[(usize, &str, &str)]) -> String {
 }
 
 fn landings_cut(
+    landings: &Landings,
     test: &str,
     cut: Option<Cut>,
     confirm: bool,
     lines: &[(usize, &str, &str)],
 ) -> (Vec<String>, Vec<String>) {
-    let (_dir, repo, commits) = six_landings();
     let state = match cut {
         Some(cut) => landed_state(
             "landings",
             &[("linux", test, Kind::Unstable)],
-            &cut.commit(&repo, &commits),
+            &cut.commit(landings),
             confirm,
         ),
         None => tempfile::tempdir().expect("temp"),
     };
     std::fs::write(
         state.path().join("landings.log"),
-        landings_log(&commits, lines),
+        landings_log(&landings.commits, lines),
     )
     .expect("log");
     let mut context = context(state.path());
-    context.tree = repo;
+    context.tree = landings.repo.clone();
     context.commit = "main".into();
-    found_and_passed(&landings(&context), "landings")
+    found_and_passed(&super::landings(&context), "landings")
 }
 
 #[test]
 fn landings_counts_only_the_lines_after_the_landing_of_a_finding() {
     let test = "ryn-a::checks t";
     let id = "landings-ryn-a-checks-t-linux";
+    let landings = six_landings();
     let run = |landing: Option<usize>, lines: &[(usize, &str, &str)]| {
-        landings_cut(test, landing.map(Cut::On), false, lines)
+        landings_cut(&landings, test, landing.map(Cut::On), false, lines)
     };
     let before = [(0, "sid/a", test), (1, "sid/b", test)];
     assert_eq!(run(None, &before).0, [id]);
@@ -2147,6 +2063,7 @@ fn landings_counts_only_the_lines_after_the_landing_of_a_finding() {
 
 #[test]
 fn a_landing_commit_that_main_does_not_hold_cuts_nothing() {
+    let landings = six_landings();
     let test = "ryn-a::checks t";
     let failed: Vec<(usize, &str, &str)> = ["sid/a", "sid/b", "sid/c", "sid/d", "sid/e", "sid/f"]
         .into_iter()
@@ -2155,7 +2072,7 @@ fn a_landing_commit_that_main_does_not_hold_cuts_nothing() {
         .collect();
     for cut in [Cut::Unknown, Cut::Side] {
         for confirm in [false, true] {
-            let outcome = land_check_cut(&[0, 1, 2, 3, 4, 5], Some(cut), confirm);
+            let outcome = land_check_cut(&landings, &[0, 1, 2, 3, 4, 5], Some(cut), confirm);
             let (found, _) = found_and_passed(&outcome, "land-check");
             assert_eq!(found, WINDOW_IDS, "{cut:?}, confirmed {confirm}");
             assert!(
@@ -2163,7 +2080,7 @@ fn a_landing_commit_that_main_does_not_hold_cuts_nothing() {
                 "{cut:?}, confirmed {confirm}: {:?}",
                 outcome.lines
             );
-            let (found, passed) = landings_cut(test, Some(cut), confirm, &failed);
+            let (found, passed) = landings_cut(&landings, test, Some(cut), confirm, &failed);
             assert_eq!(
                 found,
                 ["landings-ryn-a-checks-t-linux"],
@@ -2174,17 +2091,17 @@ fn a_landing_commit_that_main_does_not_hold_cuts_nothing() {
     }
 }
 
-fn landed_after_line(name: &str, fields: &str) -> crate::finding::State {
-    let (_dir, repo, commits) = six_landings();
+fn landed_after_line(landings: &Landings, name: &str, fields: &str) -> crate::finding::State {
+    let commits = &landings.commits;
     let ids = [("linux", name, Kind::Unstable)];
     let state = landed_state("landings", &ids, &commits[2], false);
     let line = format!("2026-12-17T13:00:00Z\tsid/c\t{}\t{fields}\n", commits[3]);
     std::fs::write(state.path().join("landings.log"), line).expect("log");
     let store = crate::store::Store::open(state.path()).expect("store");
     let mut context = context(state.path());
-    context.tree = repo;
+    context.tree = landings.repo.clone();
     context.commit = "main".into();
-    let outcome = landings(&context);
+    let outcome = super::landings(&context);
     let run = crate::store::Run {
         main: "main".into(),
         now: "t2".into(),
@@ -2203,6 +2120,7 @@ fn only_a_landing_whose_check_passed_confirms_a_landed_finding_of_landings() {
     use crate::finding::State::{Confirmed, Landed};
     let test = "ryn-a::checks t";
     let journey = "journey-gate";
+    let landings = six_landings();
     for (name, fields, state) in [
         (test, "pass\t-\t-\tskipped\tskipped", Landed),
         (test, "pass\t-\t-\tskipped", Landed),
@@ -2217,24 +2135,25 @@ fn only_a_landing_whose_check_passed_confirms_a_landed_finding_of_landings() {
         (journey, "pass\t-\t-\tpass\tnot-checked: no slot", Landed),
         (journey, "pass\t-\t-\tpass\tpass", Confirmed),
     ] {
-        assert_eq!(landed_after_line(name, fields), state, "{name}: {fields}");
+        let after = landed_after_line(&landings, name, fields);
+        assert_eq!(after, state, "{name}: {fields}");
     }
 }
 
 #[test]
 fn a_landing_of_documents_only_gives_no_verdict_on_a_landed_finding_of_land_check() {
-    let (_dir, repo, landings) = six_landings();
-    let state = landed_state("land-check", &LAND_CHECK_WINDOWS, &landings[3], false);
-    std::fs::create_dir_all(repo.join("tools")).expect("tools");
+    let landings = six_landings();
+    let landing = &landings.commits[3];
+    let state = landed_state("land-check", &LAND_CHECK_WINDOWS, landing, false);
     ryn_test_rules::script::write(
-        &repo.join("tools/land"),
+        &landings.repo.join("tools/land"),
         &format!(
             "#!/bin/sh\necho '{} landed (documents only)  Land x'\n",
-            &landings[4][..10]
+            &landings.commits[4][..10]
         ),
     );
     let mut context = context(state.path());
-    context.tree = repo;
+    context.tree = landings.repo.clone();
     let outcome = land_check(&context);
     let verdicts: Vec<&String> = outcome
         .lines

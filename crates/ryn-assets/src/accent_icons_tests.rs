@@ -35,14 +35,6 @@ fn server() -> FakeHttp {
 }
 
 #[test]
-fn the_server_names_each_icon_by_its_hash() {
-    assert_eq!(
-        file().url(),
-        format!("https://downloads.readwyn.com/icons/{}", sha())
-    );
-}
-
-#[test]
 fn the_table_has_each_accent_but_cobalt() {
     assert!(file_of(Accent::Cobalt).is_none());
     for accent in &Accent::ALL[1..] {
@@ -137,22 +129,6 @@ fn a_helper_links_to_the_program_of_the_app_where_it_is_now() {
     assert!(helper.join("Contents/Info.plist").is_file());
 }
 
-#[cfg(unix)]
-#[test]
-fn a_new_icon_of_the_accent_replaces_the_helper() {
-    let dir = tempfile::tempdir().expect("dir");
-    let folder = dir.path().join("Accent Icons");
-    let program = program(dir.path(), "Readwyn.app");
-    let old = folder.join("Readwyn Mint.app/Contents/Resources/Assets.car");
-    fs::create_dir_all(old.parent().expect("folder")).expect("folder");
-    fs::write(&old, b"an older icon of another size").expect("old");
-    let helper = fetch(&server(), &folder, Accent::Mint, &file(), &program).expect("helper");
-    assert_eq!(
-        fs::read(helper.join("Contents/Resources/Assets.car")).expect("car"),
-        CAR
-    );
-}
-
 #[test]
 fn a_failed_download_makes_no_helper() {
     let dir = tempfile::tempdir().expect("dir");
@@ -181,19 +157,25 @@ fn an_app_without_the_program_makes_no_helper() {
 
 #[cfg(unix)]
 #[test]
-fn sec_an_icon_of_the_pinned_size_with_other_bytes_is_not_ready_and_is_downloaded_again() {
-    let dir = tempfile::tempdir().expect("dir");
-    let folder = dir.path().join("Accent Icons");
-    let program = program(dir.path(), "Readwyn.app");
-    let car = folder.join("Readwyn Mint.app/Contents/Resources/Assets.car");
-    fs::create_dir_all(car.parent().expect("folder")).expect("folder");
-    let other = vec![b'x'; CAR.len()];
-    fs::write(&car, &other).expect("other bytes");
-    assert_eq!(ready(&folder, Accent::Mint, &file(), &program), Ok(None));
-    let http = server();
-    fetch(&http, &folder, Accent::Mint, &file(), &program).expect("helper");
-    assert_eq!(fs::read(&car).expect("car"), CAR);
-    assert_eq!(http.requests().len(), 1);
+fn sec_an_icon_with_other_bytes_is_not_ready_and_is_downloaded_again() {
+    for other in [
+        vec![b'x'; CAR.len()],
+        b"an older icon of another size".to_vec(),
+    ] {
+        let size = other.len();
+        let dir = tempfile::tempdir().expect("dir");
+        let folder = dir.path().join("Accent Icons");
+        let program = program(dir.path(), "Readwyn.app");
+        let car = folder.join("Readwyn Mint.app/Contents/Resources/Assets.car");
+        fs::create_dir_all(car.parent().expect("folder")).expect("folder");
+        fs::write(&car, &other).expect("other bytes");
+        let found = ready(&folder, Accent::Mint, &file(), &program);
+        assert_eq!(found, Ok(None), "{size} bytes");
+        let http = server();
+        fetch(&http, &folder, Accent::Mint, &file(), &program).expect("helper");
+        assert_eq!(fs::read(&car).expect("car"), CAR, "{size} bytes");
+        assert_eq!(http.requests().len(), 1, "{size} bytes");
+    }
 }
 
 #[test]
@@ -222,9 +204,7 @@ fn the_sweep_removes_a_stopped_write_in_a_helper() {
 #[test]
 fn a_helper_that_went_away_gets_no_new_folder() {
     let dir = tempfile::tempdir().expect("dir");
-    let program = program(dir.path(), "Readwyn.app");
     let helper = dir.path().join("gone").join("Readwyn Mint.app");
     assert!(link_folder(&helper).is_err());
     assert!(!dir.path().join("gone").exists());
-    let _ = program;
 }
