@@ -75,6 +75,41 @@ fn the_button_of_a_dictionary_follows_its_state() {
 }
 
 #[test]
+fn a_dictionary_that_tries_again_says_so_until_a_server_answers() {
+    let downloading = |total| DictionaryInfo {
+        state: DictionaryState::Downloading {
+            done: 0,
+            total,
+            seconds_left: None,
+        },
+        ..dictionary("a")
+    };
+    let mut state = three();
+    state.dictionaries[0].state = DictionaryState::Failed {
+        message: "No network.".into(),
+    };
+    assert_eq!(state.retry_spoken(), None);
+
+    state.retry.start("a", &state.dictionaries, Timestamp(0));
+    state.apply_dictionaries(vec![downloading(None), dictionary("b")]);
+    let row = |state: &SettingsState, at: usize| {
+        state.dictionary_row(&state.dictionaries[at], Timestamp(0))
+    };
+    let trying = (
+        DownloadLine::Plain("Trying again…".into()),
+        DictionaryAction::Stop,
+    );
+    assert_eq!(row(&state, 0), trying);
+    assert_eq!(row(&state, 1).1, DictionaryAction::Ready);
+    assert_eq!(state.retry_spoken(), Some("Trying again…"));
+
+    state.apply_dictionaries(vec![downloading(Some(100))]);
+    assert_ne!(row(&state, 0), trying);
+    assert_eq!(row(&state, 0).1, DictionaryAction::Stop);
+    assert_eq!(state.retry_spoken(), None);
+}
+
+#[test]
 fn only_a_ready_dictionary_gives_its_credit() {
     let credit = |text: &str, licence: &str, url: &str| ryn_api::Attribution {
         text: text.into(),
@@ -116,23 +151,21 @@ fn only_a_ready_dictionary_gives_its_credit() {
 #[test]
 fn a_text_slider_shows_the_settings_and_sets_them() {
     let mut state = SettingsState::default();
-    state.reader.line_spacing = LineSpacing::ALL[2];
-    state.reader.margins = ReaderMargins::ALL[0];
+    state.reader.line_spacing = LineSpacing::Loose;
+    state.reader.margins = ReaderMargins::Narrow;
+    state.reader.font_size = Some(24.0);
     assert_eq!(state.text_slider_share(TextSlider::Spacing, 1.0), 1.0);
     assert_eq!(state.text_slider_share(TextSlider::Margins, 1.0), 0.0);
-    assert_eq!(
-        state.text_slider_share(TextSlider::Size, 1.0),
-        size_share(ReaderSettings::DEFAULT_FONT_SIZE)
-    );
+    assert_eq!(state.text_slider_share(TextSlider::Size, 1.0), 0.5);
     let next = state.slid(TextSlider::Spacing, 0.4, 1.0);
-    assert_eq!(next.line_spacing, LineSpacing::ALL[1]);
-    assert_eq!(next.margins, state.reader.margins);
+    assert_eq!(next.line_spacing, LineSpacing::Normal);
+    assert_eq!(next.margins, ReaderMargins::Narrow);
+    assert_eq!(next.font_size, Some(24.0));
     assert_eq!(
         state.slid(TextSlider::Margins, 1.0, 1.0).margins,
-        ReaderMargins::ALL[2]
+        ReaderMargins::Wide
     );
-    assert_eq!(
-        state.slid(TextSlider::Size, 0.0, 1.0).font_size,
-        Some(ReaderSettings::MIN_FONT_SIZE.round())
-    );
+    let size = |share| state.slid(TextSlider::Size, share, 1.0).font_size;
+    assert_eq!(size(0.0), Some(12.0));
+    assert_eq!(size(1.0), Some(36.0));
 }

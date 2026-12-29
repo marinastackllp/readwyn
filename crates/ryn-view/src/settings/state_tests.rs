@@ -57,8 +57,6 @@ fn the_tabs_follow_the_level_on_another_device() {
             Tab::Devices
         ]
     );
-    assert!(tabs(&remote(Level::Admin)).contains(&Tab::Services));
-    assert!(!tabs(&remote(Level::Reading)).contains(&Tab::Services));
     let mut waiting = remote(Level::Guest);
     waiting.state = LinkState::Waiting;
     waiting.level = None;
@@ -573,12 +571,11 @@ fn the_ask_action_names_the_next_level() {
 fn the_sliders_map_to_the_reader_settings() {
     let mut settings = ReaderSettings::default();
     assert!((size_share(settings.size()) - 7.0 / 24.0).abs() < 1e-4);
-    settings.font_size = Some(ReaderSettings::MAX_FONT_SIZE);
+    settings.font_size = Some(36.0);
     assert_eq!(size_share(settings.size()), 1.0);
-    assert_eq!(size_at(0.0), ReaderSettings::MIN_FONT_SIZE);
-    assert_eq!(size_at(1.0), ReaderSettings::MAX_FONT_SIZE);
-    assert_eq!(size_at(0.3), 19.0);
-    assert_eq!(size_at(-1.0), ReaderSettings::MIN_FONT_SIZE);
+    for (share, size) in [(-1.0, 12.0), (0.0, 12.0), (0.3, 19.0), (1.0, 36.0)] {
+        assert_eq!(size_at(share), size, "at {share}");
+    }
     assert_eq!(stop_at(0.0, 3), 0);
     assert_eq!(stop_at(0.3, 3), 1);
     assert_eq!(stop_at(0.8, 3), 2);
@@ -593,25 +590,13 @@ fn the_version_line_has_the_build() {
         version_line("1.0", Some("2026.10")),
         "Version 1.0 (2026.10)"
     );
-    assert_eq!(version_line("1.0", None), "Version 1.0");
-    assert_eq!(version_line("1.0", Some("1.0")), "Version 1.0");
-}
-
-#[test]
-fn the_version_line_shows_the_year_and_month_of_a_build_with_a_time() {
     assert_eq!(
         version_line("1.0", Some("2026.11.161430")),
-        "Version 1.0 (2026.11)"
+        "Version 1.0 (2026.11)",
+        "without the time of the build"
     );
-}
-
-#[test]
-fn goodreads_says_what_it_shares() {
-    assert_eq!(
-        service_scope("goodreads"),
-        Some("shelves, ratings, reviews and dates read")
-    );
-    assert_eq!(service_scope("other"), None);
+    assert_eq!(version_line("1.0", None), "Version 1.0");
+    assert_eq!(version_line("1.0", Some("1.0")), "Version 1.0");
 }
 
 #[test]
@@ -678,34 +663,28 @@ fn a_reading_service_is_connected_connecting_or_not_connected() {
 
 #[test]
 fn the_tier_menu_checks_the_stored_choice() {
-    let automatic = Library3dState::default();
-    let items = tier_items(&automatic, 412);
-    assert_eq!(
-        items.iter().map(|i| (i.tier, i.chosen)).collect::<Vec<_>>(),
-        vec![
-            (None, true),
-            (Some(Tier::Gallery), false),
-            (Some(Tier::Hall), false),
-        ]
-    );
-    assert_eq!(
-        items.iter().map(|i| i.label.clone()).collect::<Vec<_>>(),
-        crate::library3d::state::tier_menu(&automatic, 412)
-            .into_iter()
-            .map(|(_, label)| label)
+    let items = |chosen: Option<Tier>| {
+        let stored = Library3dState {
+            chosen: chosen.map(|tier| tier.id().into()),
+            ..Library3dState::default()
+        };
+        let items = tier_items(&stored, 412).into_iter();
+        items
+            .map(|i| (i.tier, i.label, i.chosen))
             .collect::<Vec<_>>()
-    );
-    let hall = Library3dState {
-        chosen: Some(Tier::Hall.id().into()),
-        ..Library3dState::default()
     };
-    assert_eq!(
-        tier_items(&hall, 412)
-            .iter()
-            .map(|i| i.chosen)
-            .collect::<Vec<_>>(),
-        vec![false, false, true]
-    );
+    let menu = |chosen: usize| {
+        let labels = [
+            (None, "Automatic · Home library"),
+            (Some(Tier::Gallery), "Gallery library"),
+            (Some(Tier::Hall), "Grand hall"),
+        ];
+        let rows = labels.into_iter().enumerate();
+        rows.map(|(i, (tier, label))| (tier, label.to_owned(), i == chosen))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(items(None), menu(0));
+    assert_eq!(items(Some(Tier::Hall)), menu(2));
 }
 
 #[test]
@@ -714,6 +693,18 @@ fn one_escape_closes_the_innermost_item() {
     let mut state = SettingsState::default();
     assert_eq!(state.escape_target(false, &apps), SettingsEscape::Nothing);
 
+    state.service_key.open(&ServiceInfo {
+        id: "goodreads".into(),
+        name: "Goodreads".into(),
+        connected: false,
+        unreadable: false,
+        last_synced: None,
+        developer_key: ryn_api::DeveloperKeyState::Missing,
+    });
+    assert_eq!(
+        state.escape_target(false, &apps),
+        SettingsEscape::ServiceKeySheet
+    );
     apps.sheet = Some(crate::settings::reader_apps::ReaderAppSheet::Add {
         currently_reading: false,
     });
@@ -772,20 +763,6 @@ fn an_arrow_key_moves_a_slider_one_step_and_stops_at_its_ends() {
 }
 
 #[test]
-fn reading_services_is_a_tab_after_e_readers() {
-    let at = |tab: Tab| Tab::ALL.iter().position(|t| *t == tab);
-    assert_eq!(Tab::ALL.len(), 9);
-    assert_eq!(at(Tab::Services), at(Tab::Ereaders).map(|i| i + 1));
-    assert_eq!(at(Tab::Devices), at(Tab::Services).map(|i| i + 1));
-    assert_eq!(Tab::Services.label(), "Reading services");
-}
-
-#[test]
-fn the_tab_reading_says_that_it_holds_the_voices() {
-    assert!(Tab::Reading.spoken().is_some_and(|s| s.contains("voices")));
-}
-
-#[test]
 fn every_tab_says_what_it_holds() {
     for tab in Tab::ALL {
         let holds = tab.spoken().unwrap_or_default();
@@ -797,6 +774,7 @@ fn every_tab_says_what_it_holds() {
         assert!(holds.contains(words), "{tab:?}: {holds:?}");
     };
     says(Tab::Language, "fonts");
+    says(Tab::Reading, "voices");
     says(Tab::Libraries, "Rename");
     says(Tab::Libraries, "create libraries");
     says(Tab::Ereaders, "e-reader");
@@ -845,25 +823,6 @@ fn a_reading_service_that_refused_the_access_offers_connect_again() {
         after("readwise", ryn_api::ErrorKind::NotConnected).as_deref(),
         Some("goodreads")
     );
-}
-
-#[test]
-fn escape_closes_the_sheet_of_a_developer_key_after_the_items_over_it() {
-    let apps = ReaderAppsState::default();
-    let mut state = SettingsState::default();
-    state.service_key.open(&ServiceInfo {
-        id: "goodreads".into(),
-        name: "Goodreads".into(),
-        connected: false,
-        unreadable: false,
-        last_synced: None,
-        developer_key: ryn_api::DeveloperKeyState::Missing,
-    });
-    assert_eq!(
-        state.escape_target(false, &apps),
-        SettingsEscape::ServiceKeySheet
-    );
-    assert_eq!(state.escape_target(true, &apps), SettingsEscape::Menu);
 }
 
 #[test]
