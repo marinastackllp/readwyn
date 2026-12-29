@@ -23,6 +23,10 @@ fn book(container: &str, text_len: usize) -> Vec<u8> {
     .unwrap();
     zip.start_file("OPS/book.opf", deflated).unwrap();
     zip.write_all(OPF.as_bytes()).unwrap();
+    // Without the container, the package file is the one nearest to the root.
+    zip.start_file("other.opf", deflated).unwrap();
+    zip.write_all(OPF.replace("The Long Road", "Another Book").as_bytes())
+        .unwrap();
     zip.start_file("OPS/c1.xhtml", stored).unwrap();
     zip.write_all(&vec![b'a'; text_len]).unwrap();
     zip.start_file("OPS/cover.png", stored).unwrap();
@@ -63,7 +67,7 @@ fn the_head_holds_the_three_entries_and_gives_the_same_metadata() {
 #[test]
 fn the_container_matches_in_any_ascii_case() {
     let head = package_head(Cursor::new(book("meta-inf/CONTAINER.xml", 10))).unwrap();
-    assert!(names(&head).contains(&"OPS/book.opf".to_owned()));
+    assert_eq!(metadata_of(&head).title.as_deref(), Some("The Long Road"));
 }
 
 #[test]

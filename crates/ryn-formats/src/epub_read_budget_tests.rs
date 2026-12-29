@@ -114,38 +114,32 @@ fn the_documents_that_their_headers_put_over_the_limit_are_skipped_for_free() {
 
 #[test]
 fn the_overlay_of_each_spine_document_is_found_by_a_lookup() {
-    const CHAPTERS: usize = 50_000;
+    const CHAPTERS: usize = 1_500;
+    const REPEATS: usize = 10_000;
     let mut manifest = String::new();
-    for i in 0..CHAPTERS {
-        manifest.push_str(&format!(
-            "<item id=\"m{i}\" href=\"mo/c{i}-mo.smil\" media-type=\"application/smil+xml\"/>"
-        ));
-    }
     let mut spine = String::new();
     for i in 0..CHAPTERS {
         manifest.push_str(&format!(
-            "<item id=\"c{i}\" href=\"text/c{i}.xhtml\" media-type=\"application/xhtml+xml\" \
+            "<item id=\"m{i}\" href=\"mo/c{i}.smil\" media-type=\"application/smil+xml\"/>\
+             <item id=\"c{i}\" href=\"text/c{i}.xhtml\" media-type=\"application/xhtml+xml\" \
              media-overlay=\"m{i}\"/>"
         ));
         spine.push_str(&format!("<itemref idref=\"c{i}\"/>"));
     }
+    let last = CHAPTERS - 1;
+    spine.push_str(&format!("<itemref idref=\"c{last}\"/>").repeat(REPEATS));
     let opf = format!(
         "<package version=\"3.0\"><manifest>{manifest}</manifest><spine>{spine}</spine></package>"
     );
-    let file = file_of(&stored_zip(&[(
-        "OPS/content.opf".to_owned(),
-        opf.into_bytes(),
-    )]));
-    let book = Book::open(file.path()).unwrap();
-    let (overlays, spent) = ryn_test_rules::cpu::measure(|| book.overlay_files());
-    eprintln!("the overlays took {spent:?} of CPU time");
-    assert_eq!(overlays.len(), CHAPTERS);
-    assert_eq!(
-        overlays[CHAPTERS - 1],
-        format!("OPS/mo/c{}-mo.smil", CHAPTERS - 1)
+    let zip = stored_zip(&[("OPS/content.opf".to_owned(), opf.into_bytes())]);
+    let book = Book::from_bytes(zip).unwrap();
+    let overlays = ryn_test_rules::cpu::within(
+        std::time::Duration::from_millis(250),
+        "the overlays of 11,500 itemrefs of 1,500 chapters",
+        move || book.overlay_files(),
     );
-    assert!(
-        spent < std::time::Duration::from_secs(5),
-        "the overlays took {spent:?} of CPU time"
-    );
+    assert_eq!(overlays.len(), CHAPTERS + REPEATS);
+    for (at, chapter) in [(0, 0), (last, last), (overlays.len() - 1, last)] {
+        assert_eq!(overlays[at], format!("OPS/mo/c{chapter}.smil"));
+    }
 }

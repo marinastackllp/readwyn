@@ -11,12 +11,14 @@ use ryn_formats::{read_accessibility, read_metadata};
 
 static HELD: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
+static ALLOCATED: AtomicUsize = AtomicUsize::new(0);
 
 struct Counting;
 
 fn grew(by: usize) {
     let held = HELD.fetch_add(by, Ordering::SeqCst) + by;
     PEAK.fetch_max(held, Ordering::SeqCst);
+    ALLOCATED.fetch_add(by, Ordering::SeqCst);
 }
 
 unsafe impl GlobalAlloc for Counting {
@@ -61,8 +63,8 @@ fn nested(open: impl Fn(usize) -> String, close: &str, text: &str) -> String {
 
 #[test]
 fn sec_a_long_value_of_a_package_is_not_copied_for_each_element_or_word() {
-    const BOUND: usize = 32 << 20;
-    let long = "x".repeat(1_000_000);
+    const BOUND: usize = 8 << 20;
+    let long = "x".repeat(200_000);
     let packages = [
         (
             "the words of a rel",
@@ -91,6 +93,13 @@ fn sec_a_long_value_of_a_package_is_not_copied_for_each_element_or_word() {
             "nested creators",
             nested(|_| "<dc:creator>".to_owned(), "</dc:creator>", &long),
         ),
+        (
+            "a refinement of many titles",
+            format!(
+                "<meta refines=\"#a\" property=\"title-type\">{long}</meta>{}",
+                "<dc:title id=\"a\">Zoo</dc:title>".repeat(200)
+            ),
+        ),
     ];
     let mut over = Vec::new();
     for (what, metadata) in packages {
@@ -103,11 +112,14 @@ fn sec_a_long_value_of_a_package_is_not_copied_for_each_element_or_word() {
         let (_dir, path) = common::write_temp("long.epub", &epub);
         let before = HELD.load(Ordering::SeqCst);
         PEAK.store(before, Ordering::SeqCst);
+        ALLOCATED.store(0, Ordering::SeqCst);
         read_metadata(&path, Format::Epub).unwrap();
         read_accessibility(&path).unwrap();
         let peak = PEAK.load(Ordering::SeqCst) - before;
-        if peak >= BOUND {
-            over.push((what, peak));
+        let allocated = ALLOCATED.load(Ordering::SeqCst);
+        eprintln!("{what}: a peak of {peak} bytes, {allocated} bytes allocated");
+        if peak >= BOUND || allocated >= 2 * BOUND {
+            over.push((what, peak, allocated));
         }
     }
     assert!(over.is_empty(), "over {BOUND} bytes: {over:?}");

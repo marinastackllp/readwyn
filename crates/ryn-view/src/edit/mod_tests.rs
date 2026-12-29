@@ -1760,6 +1760,19 @@ fn the_message_after_a_save_says_the_number_that_a_series_gets() {
 }
 
 #[test]
+fn a_save_of_a_number_without_a_series_says_that_nothing_changed() {
+    let mut form = form();
+    form.values.number = "2".into();
+    let Ok(EditSave::Save(request)) = form.save() else {
+        panic!("a typed number is a change of the sheet");
+    };
+    assert_eq!(request.changes, BookEdit::default());
+    let mut state = ViewState::default();
+    state.apply_saved_edit(&EditReport::default(), request.count, None);
+    assert_eq!(state.notices.message.as_deref(), Some("Nothing changed."));
+}
+
+#[test]
 fn the_name_of_the_sheet_says_its_book() {
     let mut form = form();
     assert_eq!(

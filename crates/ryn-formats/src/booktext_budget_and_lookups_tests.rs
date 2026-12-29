@@ -8,16 +8,12 @@ fn item(id: &str, href: &str) -> String {
     format!(r#"<item id="{id}" href="{href}" media-type="application/xhtml+xml"/>"#)
 }
 
-fn package(hrefs: &[String], missing: usize) -> String {
+fn package(hrefs: &[String]) -> String {
     let mut manifest = String::new();
     let mut spine = String::new();
     for (i, href) in hrefs.iter().enumerate() {
         manifest.push_str(&item(&format!("d{i}"), href));
         spine.push_str(&format!("<itemref idref=\"d{i}\"/>"));
-    }
-    for i in 0..missing {
-        manifest.push_str(&item(&format!("m{i}"), &format!("gone/m{i}.xhtml")));
-        spine.push_str(&format!("<itemref idref=\"m{i}\"/>"));
     }
     format!(
         "<package version=\"3.0\"><manifest>{manifest}</manifest><spine>{spine}</spine></package>"
@@ -28,10 +24,7 @@ fn package(hrefs: &[String], missing: usize) -> String {
 fn the_documents_that_fail_count_against_the_budget() {
     const BROKEN: &[u8] = b"BROKEN-DOCUMENT-MARKER";
     let hrefs: Vec<String> = (0..10).map(|i| format!("b{i}.xhtml")).collect();
-    let mut entries = vec![(
-        "OPS/content.opf".to_owned(),
-        package(&hrefs, 0).into_bytes(),
-    )];
+    let mut entries = vec![("OPS/content.opf".to_owned(), package(&hrefs).into_bytes())];
     for href in &hrefs {
         let mut document = b"<html><body><p>".to_vec();
         document.resize(900, b'x');
@@ -45,128 +38,122 @@ fn the_documents_that_fail_count_against_the_budget() {
     let open = || Book::open_entries(file.path());
     let documents: Vec<String> = hrefs.iter().map(|h| format!("OPS/{h}")).collect();
     assert!(matches!(
-        parse_documents_within(&open, &documents, false, 5_000),
+        parse_documents(&open, &documents, false, 5_000),
         Err(FormatError::Unsupported(_))
     ));
-    let parsed = parse_documents_within(&open, &documents, false, 100_000).unwrap();
+    let parsed = parse_documents(&open, &documents, false, 100_000).unwrap();
     assert!(parsed.is_empty());
 }
 
 #[test]
 fn a_path_that_the_book_does_not_have_is_a_lookup() {
-    const DOCUMENTS: usize = 2_000;
-    const MISSING: usize = 40_000;
-    let hrefs: Vec<String> = (0..DOCUMENTS).map(|i| format!("text/c{i}.xhtml")).collect();
-    let mut entries = vec![(
-        "OPS/content.opf".to_owned(),
-        package(&hrefs, MISSING).into_bytes(),
-    )];
-    for (i, href) in hrefs.iter().enumerate() {
-        let document = format!("<html><body><p>Chapter {i}.</p></body></html>");
-        entries.push((format!("OPS/{href}"), document.into_bytes()));
-    }
-    let file = file_of(&stored_zip(&entries));
-    let text = BookText::open_for_reading(file.path()).unwrap();
-    assert_eq!(text.spine().len(), DOCUMENTS + MISSING);
-    let (found, spent) = ryn_test_rules::cpu::measure(|| {
-        text.spine()
-            .iter()
-            .filter(|path| text.chapter_path(path).is_some())
-            .count()
-    });
-    eprintln!("the lookups took {spent:?} of CPU time");
-    assert_eq!(found, DOCUMENTS);
-    assert!(
-        spent < Duration::from_secs(5),
-        "the lookups took {spent:?} of CPU time"
+    const PATHS: usize = 1_000;
+    let folder = "d".repeat(200);
+    let names: Vec<String> = (0..PATHS).map(|i| format!("{folder}/c{i}.xhtml")).collect();
+    let text = BookText {
+        chapter_lookup: PathIndex::new(&names),
+        chapter_names: names,
+        ..BookText::default()
+    };
+    let missing: Vec<String> = (0..PATHS).map(|i| format!("{folder}/m{i}.xhtml")).collect();
+    let found = ryn_test_rules::cpu::within(
+        Duration::from_millis(300),
+        "the lookups of 1,000 missing paths in 1,000 paths",
+        move || missing.iter().any(|path| text.chapter_path(path).is_some()),
     );
+    assert!(!found);
 }
 
 #[test]
 fn a_path_in_another_form_or_case_still_finds_its_document() {
-    let hrefs = vec![
-        "text/Caf\u{e9}.xhtml".to_owned(),
-        "text/Two.xhtml".to_owned(),
-    ];
-    let mut entries = vec![(
-        "OPS/content.opf".to_owned(),
-        package(&hrefs, 0).into_bytes(),
-    )];
-    for href in &hrefs {
-        entries.push((format!("OPS/{href}"), b"<p>Text.</p>".to_vec()));
+    let paths = [
+        "OPS/a.xhtml",
+        "OPS/B.xhtml",
+        "OPS/Cafe\u{301}.xhtml",
+        "ops/b.xhtml",
+        "OPS/a.xhtml",
+        "OPS/caf\u{e9}.xhtml",
+    ]
+    .map(str::to_owned);
+    let index = PathIndex::new(&paths);
+    for (case, path, expected) in [
+        ("the first of two equal paths", "OPS/a.xhtml", Some(0)),
+        ("another case", "ops/A.XHTML", Some(0)),
+        (
+            "the first of two paths in another case",
+            "OPS/b.xhtml",
+            Some(1),
+        ),
+        ("the exact path before another case", "ops/b.xhtml", Some(3)),
+        ("a composed letter", "OPS/Caf\u{e9}.xhtml", Some(2)),
+        (
+            "the exact path of a decomposed letter",
+            "OPS/Cafe\u{301}.xhtml",
+            Some(2),
+        ),
+        (
+            "another case beside a letter with an accent",
+            "OPS/CAF\u{e9}.xhtml",
+            Some(5),
+        ),
+        ("no such path", "OPS/missing.xhtml", None),
+    ] {
+        assert_eq!(index.find(path), expected, "{case}: {path:?}");
     }
-    let file = file_of(&stored_zip(&entries));
+
+    let href = "text/Caf\u{e9}.xhtml".to_owned();
+    let file = file_of(&stored_zip(&[
+        (
+            "OPS/content.opf".to_owned(),
+            package(std::slice::from_ref(&href)).into_bytes(),
+        ),
+        (format!("OPS/{href}"), b"<p>Text.</p>".to_vec()),
+    ]));
     let text = BookText::open_for_reading(file.path()).unwrap();
     assert_eq!(
-        text.chapter_path("OPS/text/Cafe\u{301}.xhtml"),
+        text.chapter_path("ops/TEXT/Caf\u{e9}.xhtml"),
         Some("OPS/text/Caf\u{e9}.xhtml")
     );
-    assert_eq!(
-        text.chapter_path("ops/TEXT/two.xhtml"),
-        Some("OPS/text/Two.xhtml")
-    );
-    assert_eq!(text.chapter_path("OPS/text/Three.xhtml"), None);
 }
 
 #[test]
 fn the_page_list_keeps_at_most_its_limit_of_short_labels() {
-    let label = "x".repeat(150);
-    let mut nav = String::from("<nav epub:type=\"page-list\"><ol>");
-    for i in 0..MAX_PAGE_LIST + 10 {
-        nav.push_str(&format!("<li><a href=\"c.xhtml#p{i}\">{label}</a></li>"));
-    }
-    nav.push_str("</ol></nav>");
-    let pages = nav_page_list(&nav);
-    assert_eq!(pages.len(), MAX_PAGE_LIST);
-    assert!(
-        pages
-            .iter()
-            .all(|(_, label)| label.chars().count() == MAX_PAGE_LABEL)
-    );
-
-    let mut ncx = String::from("<ncx><pageList>");
-    for i in 0..MAX_PAGE_LIST + 10 {
-        ncx.push_str(&format!(
-            "<pageTarget><navLabel><text>{label}</text></navLabel>\
-             <content src=\"c.xhtml#p{i}\"/></pageTarget>"
-        ));
-    }
-    ncx.push_str("</pageList></ncx>");
-    let pages = ncx_page_list(&ncx);
-    assert_eq!(pages.len(), MAX_PAGE_LIST);
-    assert!(
-        pages
-            .iter()
-            .all(|(_, label)| label.chars().count() == MAX_PAGE_LABEL)
-    );
+    let label = "x".repeat(MAX_PAGE_LABEL + 50);
+    let nav: String = (0..5)
+        .map(|i| format!("<li><a href=\"c.xhtml#p{i}\">{label}</a></li>"))
+        .collect();
+    let nav = format!("<nav epub:type=\"page-list\"><ol>{nav}</ol></nav>");
+    let ncx: String = (0..5)
+        .map(|i| {
+            format!(
+                "<pageTarget><navLabel><text>{label}</text></navLabel>\
+                 <content src=\"c.xhtml#p{i}\"/></pageTarget>"
+            )
+        })
+        .collect();
+    let ncx = format!("<ncx><pageList>{ncx}</pageList></ncx>");
+    let expected: Vec<(String, String)> = (0..3)
+        .map(|i| (format!("c.xhtml#p{i}"), "x".repeat(MAX_PAGE_LABEL)))
+        .collect();
+    assert_eq!(nav_page_list(&nav, 3), expected);
+    assert_eq!(ncx_page_list(&ncx, 3), expected);
 }
 
 #[test]
 fn the_notes_of_one_caller_share_its_steps() {
-    let mut html = String::from("<body><div id=\"n\">");
-    for _ in 0..40_000 {
-        html.push_str("<a role=\"doc-backlink\" href=\"#r\">x</a>");
-    }
-    html.push_str(" tail</div></body>");
-    let chapter = ChapterText::parse_for_reading(&html);
-    let mut steps = 3 * NOTE_STEPS;
-    let mut renders = 0;
-    while steps > 0 && renders < 10 {
-        chapter.note_within("n", Some("r0"), &mut steps);
-        renders += 1;
-    }
-    assert_eq!(steps, 0, "each render takes the steps that it used");
-    assert_eq!(renders, 3);
-    assert_eq!(chapter.note_within("n", Some("r0"), &mut steps), None);
-    let note = "<aside epub:type=\"footnote\" id=\"m\"><p>A short note.</p></aside>";
-    let plain = ChapterText::parse_for_reading(note);
-    let mut steps = 1_000;
-    assert_eq!(
-        plain
-            .note_within("m", None, &mut steps)
-            .map(|note| note.text)
-            .as_deref(),
-        Some("A short note.")
+    let chapter = ChapterText::parse_for_reading(
+        "<aside epub:type=\"footnote\" id=\"n\"><p>A short note.</p></aside>",
     );
-    assert!(steps < 1_000);
+    let note = |steps: &mut usize| chapter.note_within("n", None, steps).map(|note| note.text);
+    let mut steps = 1_000;
+    assert_eq!(note(&mut steps).as_deref(), Some("A short note."));
+    let one = 1_000 - steps;
+    assert!(one >= "A short note.".len(), "{one}");
+
+    let mut steps = 2 * one;
+    assert_eq!(note(&mut steps).as_deref(), Some("A short note."));
+    assert_eq!(steps, one);
+    assert_eq!(note(&mut steps).as_deref(), Some("A short note."));
+    assert_eq!(steps, 0);
+    assert_eq!(note(&mut steps), None, "no steps are left");
 }

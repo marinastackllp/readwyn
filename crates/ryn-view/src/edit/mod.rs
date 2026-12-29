@@ -1281,7 +1281,7 @@ impl EditForm {
 
     pub fn save(&self) -> Result<EditSave, String> {
         let request = self.save_request()?;
-        Ok(if request.changes.is_empty() {
+        Ok(if request.count == 0 {
             EditSave::Close
         } else {
             EditSave::Save(Box::new(request))

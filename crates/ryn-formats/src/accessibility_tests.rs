@@ -100,20 +100,16 @@ fn an_epub_2_package_gives_the_same_metadata_from_name_and_content() {
 }
 
 #[test]
-fn a_conformance_link_of_epub_accessibility_1_0_gives_its_address() {
-    let a = read(
-        r#"<link rel="dcterms:conformsTo" href="http://www.idpf.org/epub/a11y/accessibility-20170105.html#wcag-aa"/>"#,
-    );
-    assert_eq!(
-        a.conforms_to,
-        ["http://www.idpf.org/epub/a11y/accessibility-20170105.html#wcag-aa"]
-    );
-}
-
-#[test]
 fn a_link_with_several_relations_counts_for_each() {
-    let a = read(r#"<link rel="dcterms:conformsTo foo" href="http://example.com/a"/>"#);
-    assert_eq!(a.conforms_to, ["http://example.com/a"]);
+    let address = "http://www.idpf.org/epub/a11y/accessibility-20170105.html#wcag-aa";
+    for relations in [
+        "dcterms:conformsTo",
+        "dcterms:conformsTo foo",
+        "foo dcterms:conformsTo",
+    ] {
+        let a = read(&format!(r#"<link rel="{relations}" href="{address}"/>"#));
+        assert_eq!(a.conforms_to, [address], "{relations}");
+    }
 }
 
 #[test]
@@ -207,21 +203,19 @@ fn a_package_without_the_metadata_gives_nothing() {
 
 #[test]
 fn a_crafted_package_keeps_at_most_the_limit_of_values_and_of_text() {
-    let many: String = (0..5_000)
+    let many: String = (0..MAX_VALUES + 10)
         .map(|i| format!("<meta property=\"schema:accessibilityFeature\">f{i}</meta>\n"))
         .collect();
-    let long = "x".repeat(MAX_SUMMARY_SIZE * 2);
+    // The limit falls inside a letter of two bytes.
+    let summary = format!("x{}", "é".repeat(MAX_SUMMARY_SIZE));
+    let certifier = "y".repeat(MAX_VALUE_SIZE + 10);
     let a = read(&format!(
-        "{many}<meta property=\"schema:accessibilitySummary\">é{long}</meta>"
+        "{many}<meta property=\"schema:accessibilitySummary\">{summary}</meta>\
+         <meta property=\"a11y:certifiedBy\">{certifier}</meta>"
     ));
-    assert_eq!(a.features.len(), MAX_VALUES);
-    let summary = a.summary.unwrap_or_default();
-    assert!(summary.len() <= MAX_SUMMARY_SIZE, "{}", summary.len());
-    assert!(summary.starts_with('é'));
-    let long_value = format!(
-        "<meta property=\"a11y:certifiedBy\">{}</meta>",
-        "y".repeat(MAX_VALUE_SIZE * 3)
-    );
-    let a = read(&long_value);
-    assert!(a.certifier.unwrap_or_default().len() <= MAX_VALUE_SIZE);
+    let first: Vec<String> = (0..MAX_VALUES).map(|i| format!("f{i}")).collect();
+    assert_eq!(a.features, first);
+    let kept = format!("x{}", "é".repeat(MAX_SUMMARY_SIZE / 2 - 1));
+    assert_eq!(a.summary, Some(kept));
+    assert_eq!(a.certifier, Some("y".repeat(MAX_VALUE_SIZE)));
 }
