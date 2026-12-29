@@ -2,9 +2,9 @@ use crate::common;
 
 use common::Shared;
 use common::*;
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::accesskit::Role;
+use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
-use ryn_ui::LibraryWindow;
 use ryn_view::state::Screen;
 
 fn marked(id: &str, text: &str) -> Annotation {
@@ -25,19 +25,20 @@ fn bring(details: &Shared<BookDetail>, mark: Annotation) {
     details.lock().unwrap()[0].annotations.push(mark);
 }
 
-fn shown(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<String> {
-    view.read_with(vcx, |v, _| {
-        let state = &v.state;
-        let book = state.notebook.book.expect("the Notebook shows a book");
-        let marks = state.book.loaded_annotations(book).unwrap_or_default();
-        let search = Some((&state.notebook.search, book));
-        let sections = ryn_view::book::highlight_sections(marks, search, &state.notebook);
-        let placed = sections.placed.iter().map(|placed| placed.index);
-        placed
-            .chain(sections.unplaced.iter().copied())
-            .map(|index| marks[index].id.clone())
-            .collect()
-    })
+fn shown(vcx: &mut VisualTestContext) -> Vec<String> {
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    let nodes = tree(vcx);
+    let mut rows: Vec<(Option<usize>, String)> = with_role(&nodes, Role::ListItem)
+        .into_iter()
+        .filter(|(node, _)| {
+            node.description()
+                .is_some_and(|words| words.starts_with("Yellow highlight"))
+        })
+        .map(|(node, text)| (node.position_in_set(), text))
+        .collect();
+    rows.sort();
+    rows.into_iter().map(|(_, text)| text).collect()
 }
 
 #[test]
@@ -47,20 +48,14 @@ fn the_notebook_that_opens_shows_what_a_sync_changed_in_its_book() {
     let details = fake.details.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-    assert_eq!(shown(&view, vcx), ["a"]);
+    assert_eq!(shown(vcx), ["Ishmael"]);
 
     update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
     bring(&details, marked("b", "Queequeg"));
     details.lock().unwrap()[0].annotations[0].note = Some("From the Kobo".into());
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-    assert_eq!(shown(&view, vcx), ["a", "b"]);
-    let note = view.read_with(vcx, |v, _| {
-        v.state
-            .book
-            .dialog_annotation(0)
-            .and_then(|a| a.note.clone())
-    });
-    assert_eq!(note.as_deref(), Some("From the Kobo"));
+    assert_eq!(shown(vcx), ["Ishmael", "Queequeg"]);
+    assert!(shows_words(vcx, "From the Kobo"), "the note shows");
 }
 
 #[test]
@@ -76,7 +71,7 @@ fn a_search_finds_the_highlights_that_came_after_it() {
     update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
     bring(&details, marked("b", "A harpoon"));
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-    assert_eq!(shown(&view, vcx), ["b"]);
+    assert_eq!(shown(vcx), ["A harpoon"]);
     view.read_with(vcx, |v, _| {
         assert_eq!(v.state.notebook.no_hits(), None);
         assert_eq!(v.state.notebook.book_row_count(), 1);
@@ -93,15 +88,13 @@ fn a_search_finds_the_highlight_that_the_user_made_in_the_reader() {
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
     update(&view, vcx, |v, _, cx| v.set_notebook_query("whale", cx));
-    assert_eq!(shown(&view, vcx), ["a"]);
+    assert_eq!(shown(vcx), ["The whale"]);
 
     update(&view, vcx, |v, _, cx| v.open_book_at(BookId(1), None, cx));
-    settle(vcx);
     assert!(view.read_with(vcx, |v, _| v.reader.is_some()));
     bring(&details, marked("b", "A white whale"));
     update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
-    settle(vcx);
-    assert_eq!(shown(&view, vcx), ["a", "b"]);
+    assert_eq!(shown(vcx), ["The whale", "A white whale"]);
 }
 
 #[test]
@@ -115,7 +108,9 @@ fn a_book_that_does_not_load_shows_no_highlights_of_the_book_before_it() {
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
     let walden = details.lock().unwrap().pop().expect("the second book");
-    update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(2), cx));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    press_button(vcx, "Walden");
 
     let (named, listed, error) = view.read_with(vcx, |v, _| {
         let state = &v.state;
@@ -135,8 +130,8 @@ fn a_book_that_does_not_load_shows_no_highlights_of_the_book_before_it() {
     assert!(copied.contains("Moby-Dick"), "{copied}");
 
     details.lock().unwrap().push(walden);
-    update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(2), cx));
-    assert_eq!(shown(&view, vcx), ["b"]);
+    press_button(vcx, "Walden");
+    assert_eq!(shown(vcx), ["The pond"]);
 }
 
 #[test]
@@ -150,10 +145,13 @@ fn a_repeated_search_that_fails_leaves_the_toast_and_the_hits() {
     update(&view, vcx, |v, _, cx| v.set_notebook_query("whale", cx));
     *fails.lock().unwrap() = true;
     update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
-    settle(vcx);
-    assert_eq!(shown(&view, vcx), ["b"]);
+    assert_eq!(shown(vcx), ["A white whale"]);
     assert!(!view.read_with(vcx, |v, _| v.state.notices.is_error));
-    assert!(vcx.debug_bounds("undo-delete").is_some(), "the Undo shows");
+    let buttons = names_of_role(vcx, Role::Button);
+    assert!(
+        buttons.iter().any(|b| b.starts_with("Undo")),
+        "the Undo shows: {buttons:?}"
+    );
 }
 
 fn open_walden_after_a_search(
@@ -171,7 +169,6 @@ fn open_walden_after_a_search(
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
     update(&view, vcx, |v, _, cx| v.set_notebook_query(query, cx));
-    settle(vcx);
     assert!(shows_words(vcx, query), "the field shows the search");
 
     update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
@@ -179,10 +176,9 @@ fn open_walden_after_a_search(
     update(&view, vcx, |v, window, cx| {
         v.open_in_notebook(BookId(2), window, cx)
     });
-    settle(vcx);
     let book = view.read_with(vcx, |v, _| v.state.notebook.book);
     assert_eq!(book, Some(BookId(2)));
-    assert_eq!(shown(&view, vcx), ["b"]);
+    assert_eq!(shown(vcx), ["The pond"]);
     assert_eq!(
         view.read_with(vcx, |v, _| v.state.notebook.book_row_count()),
         2,

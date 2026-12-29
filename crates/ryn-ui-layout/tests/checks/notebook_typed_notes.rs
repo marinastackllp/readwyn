@@ -9,7 +9,7 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::state::{BookTab, Screen};
 
-const NOTE: &str = "Dorothea sees it at last.";
+const NOTE: &str = "At last";
 const FULL: &str = "The disk is full.";
 
 type Stored = (LibraryId, BookId, String, Option<String>);
@@ -244,7 +244,6 @@ fn a_typed_note_is_stored_when_the_highlights_tab_closes() {
         v.focus_annotation(0, window, cx)
     });
     press(vcx, "escape");
-    settle(vcx);
     assert!(!view.read_with(vcx, |v, _| v.annotations_open()));
     notes.has_the_note();
     on_the_highlights_tab(&view, vcx);
