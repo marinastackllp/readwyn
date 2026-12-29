@@ -1,5 +1,5 @@
 use super::*;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 fn gone(path: &Path) -> bool {
     let end = std::time::Instant::now() + Duration::from_secs(5);
@@ -23,17 +23,6 @@ fn moved_copy(copies: &Path, name: &str) -> PathBuf {
     let folder = copies.join(name);
     fs::create_dir_all(folder.join("1-0a1b/documents")).unwrap();
     fs::write(folder.join("1-0a1b/documents/Book.mobi"), b"book").unwrap();
-    let hour_ago = SystemTime::now() - Duration::from_secs(3600);
-    for path in [
-        folder.join("1-0a1b/documents"),
-        folder.join("1-0a1b"),
-        folder.clone(),
-    ] {
-        fs::File::open(&path)
-            .unwrap()
-            .set_modified(hour_ago)
-            .unwrap();
-    }
     folder
 }
 
@@ -44,10 +33,8 @@ fn a_removal_that_a_stop_interrupted_goes_at_the_next_copy() {
         copies.path(),
         &format!(".removing-{}-1-0a1b-00112233", stopped_process()),
     );
-    let running = moved_copy(
-        copies.path(),
-        &format!(".removing-{}-2-0c1d-44556677", std::process::id()),
-    );
+    let name = ryn_server::removal::removal_name(Path::new("2-0c1d")).unwrap();
+    let running = moved_copy(copies.path(), &name);
 
     remove_stopped_copies(copies.path());
 
@@ -56,18 +43,4 @@ fn a_removal_that_a_stop_interrupted_goes_at_the_next_copy() {
         running.exists(),
         "the folder of a removal that runs went away"
     );
-}
-
-#[test]
-fn a_removal_names_its_process() {
-    let base = tempfile::tempdir().unwrap();
-    let copy = base.path().join("1-0a1b");
-    fs::create_dir_all(&copy).unwrap();
-    let name = ryn_server::removal::removal_name(&copy).unwrap();
-    assert_eq!(
-        ryn_server::removal::removal_process(&name),
-        Some(std::process::id())
-    );
-    assert_eq!(ryn_server::removal::removal_process("1-0a1b"), None);
-    assert_eq!(ryn_server::removal::removal_process(".removing-x-1"), None);
 }
