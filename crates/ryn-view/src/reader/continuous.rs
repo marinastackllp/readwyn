@@ -87,7 +87,7 @@ impl ReaderModel {
             })
         };
         if self.scrolls() {
-            if self.place.target.is_some() {
+            if self.place.target().is_some() {
                 return Reach::Go;
             }
             if let Some(dy) = self.scroll_to_end(chapter, offset, ReadBy::ScreenReader) {
@@ -130,7 +130,7 @@ impl ReaderModel {
             return Reach::Shown;
         }
         let spread = self.place.spread;
-        if self.place.target.is_some() || spread.chapter != chapter || spread.page == usize::MAX {
+        if self.place.target().is_some() || spread.chapter != chapter || spread.page == usize::MAX {
             return Reach::Go;
         }
         if start == spread.page.saturating_add(per) {
@@ -154,8 +154,7 @@ impl ReaderModel {
                 page: self.pages.spread_start(picture.page),
             };
         }
-        self.place.target = None;
-        self.place.read = None;
+        self.place.held.move_on(None, None);
     }
 
     fn reach_picture_in_column(&self, chapter: u32, picture: PicturePlace) -> Reach {
@@ -181,7 +180,7 @@ impl ReaderModel {
         let geometry = self
             .pages
             .geometry
-            .filter(|_| self.place.target.is_none())?;
+            .filter(|_| self.place.target().is_none())?;
         let near = geometry.view_height.max(SCROLL_PAGE_HEIGHT);
         let place = self.column_place();
         let top = self

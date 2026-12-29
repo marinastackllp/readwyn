@@ -318,23 +318,20 @@ impl ReaderModel {
 
     pub fn await_highlight(&mut self, chapter: u32, id: String) {
         if !self.pages.chapters.contains_key(&chapter) {
-            self.place.awaited_highlight = Some((chapter, id));
+            self.place.held.await_highlight(chapter, id);
         }
     }
 
     pub fn place_awaited_highlight(&mut self, index: u32) {
-        let Some((_, id)) = self
-            .place
-            .awaited_highlight
-            .take_if(|(chapter, _)| *chapter == index)
-        else {
+        let Some(id) = self.place.held.take_highlight(index) else {
             return;
         };
         if self.place.spread.chapter == index
-            && self.place.target.is_some()
+            && self.place.target().is_some()
             && let Some(placed) = self.pages.placed_highlight(index, &id)
         {
-            self.place.target = Some(placed.start);
+            let start = placed.start;
+            self.move_before_layout(start);
         }
     }
 

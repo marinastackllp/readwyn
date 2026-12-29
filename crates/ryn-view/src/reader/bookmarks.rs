@@ -287,7 +287,7 @@ impl ReaderModel {
     }
 
     fn mark_place(&self) -> Option<ReadingPosition> {
-        if self.place.target.is_some() || self.place.turn.is_some() {
+        if self.place.target().is_some() || self.place.turn.is_some() {
             return None;
         }
         let here = self.place.spread.chapter;
@@ -312,7 +312,7 @@ impl ReaderModel {
     }
 
     pub fn begin_toggle_bookmark(&mut self) -> Option<BookmarkToggle> {
-        if self.doc.private || self.marks.bookmark_busy || self.place.target.is_some() {
+        if self.doc.private || self.marks.bookmark_busy || self.place.target().is_some() {
             return None;
         }
         let shown = self.shown_bookmarks();

@@ -1032,7 +1032,7 @@ impl ReaderView {
 
     fn settle_place(&mut self, geometry: Geometry, cx: &mut Context<Self>) {
         if self.model.place.turn.is_none()
-            && self.model.place.target.is_none()
+            && self.model.place.target().is_none()
             && self.tasks.settling.is_none()
         {
             self.settle_back();

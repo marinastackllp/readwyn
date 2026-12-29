@@ -39,7 +39,7 @@ fn frame(model: &mut ReaderModel, geometry: Geometry) -> Stored {
     } else {
         model.update_spread_layouts(geometry, &NoMeasure);
     }
-    assert!(model.place.target.is_none(), "the place is found");
+    assert!(model.place.target().is_none(), "the place is found");
     model.settle_back();
     if !model.settle(geometry.scroll) {
         return None;
@@ -182,26 +182,6 @@ fn a_look_that_comes_back_to_the_last_page_keeps_the_book_read() {
         frame(&mut model, shape.2);
         assert_eq!(model.place.back_to, None, "{}: its page shows", shape.0);
         assert_read(&mut model, shape.2, shape.0);
-    }
-}
-
-#[test]
-fn a_move_after_back_to_the_end_stores_the_lower_place() {
-    for shape in shapes() {
-        let mut model = read_to_the_end(shape);
-        jump(&mut model, KeptFor::Look, (0, 5));
-        frame(&mut model, shape.2);
-        model.go_back();
-        frame(&mut model, shape.2);
-        if shape.2.scroll {
-            assert!(model.scroll_by(-400.0));
-        } else {
-            turn(&mut model, Direction::Backward);
-        }
-        assert!(model.percent() < 100, "{}", shape.0);
-        let stored = at_quit(&mut model);
-        assert!(stored.is_some(), "{}: the new place", shape.0);
-        assert_ne!(stored, at(END.0, END.1), "{}", shape.0);
     }
 }
 

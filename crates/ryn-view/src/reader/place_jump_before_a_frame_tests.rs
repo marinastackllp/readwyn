@@ -196,7 +196,7 @@ fn new_text_settings_before_the_frame_of_a_jump_keep_the_place_of_the_jump() {
                 font_size: Some(size),
                 ..settings(view)
             });
-            assert_eq!(model.place.target, Some(45), "{view:?}: size {size}");
+            assert_eq!(model.place.target(), Some(45), "{view:?}: size {size}");
         }
         assert_eq!(at_quit(&mut model), at("c0.xhtml", 45), "{view:?}");
     }

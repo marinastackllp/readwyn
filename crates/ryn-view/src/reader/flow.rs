@@ -9,7 +9,7 @@ use std::time::Duration;
 use super::continuous::PicturePlace;
 use super::geometry::Geometry;
 use super::layout::{ChapterLayout, Line, Measure, Need, Page, PlacedImage};
-use super::model::{Arrival, ReaderModel, SpreadRef};
+use super::model::{ReaderModel, SpreadRef};
 
 /// A page of the view Scroll is a measure of the text, not a sheet: it gives the page numbers, so
 /// they do not change with the height of the window.
@@ -544,7 +544,7 @@ pub fn top_of(page: &Page, offset: u32) -> f32 {
 }
 
 impl ReaderModel {
-    pub fn set_column_place(&mut self, place: Place) {
+    pub(super) fn set_column_place(&mut self, place: Place) {
         self.place.spread = SpreadRef {
             chapter: place.chapter,
             page: place.page,
@@ -556,7 +556,7 @@ impl ReaderModel {
         let Some(geometry) = self.pages.geometry.filter(|g| g.scroll) else {
             return false;
         };
-        if self.place.target.is_some() {
+        if self.place.target().is_some() {
             return false;
         }
         let place = self.column_place();
@@ -567,8 +567,7 @@ impl ReaderModel {
         self.leave_kept_jump();
         self.set_column_place(moved);
         self.place.anchor = None;
-        self.place.read = None;
-        self.place.arrival = Arrival::Moved;
+        self.place.held.turn();
         self.keep_reading_position();
         true
     }
@@ -588,7 +587,7 @@ impl ReaderModel {
             let place = column.place_of(chapter, offset)?;
             Some(column.filled(place, geometry.view_height))
         };
-        let here = match self.place.target {
+        let here = match self.place.target() {
             Some(target) => jump(self.place.spread.chapter, target),
             None => Some(self.column_place()),
         };
@@ -626,12 +625,12 @@ impl ReaderModel {
 
     pub fn update_column(&mut self, geometry: Geometry, measure: &dyn Measure) {
         let height = geometry.view_height;
-        if let Some(offset) = self.place.target {
+        if let Some(offset) = self.place.target() {
             let chapter = self.place.spread.chapter;
             self.lay_out(chapter, Need::Offset(offset), None, measure);
             self.reach_in_column();
         }
-        if self.place.target.is_none() {
+        if self.place.target().is_none() {
             self.fill_column(height, measure);
             self.fill_view(height);
         }
@@ -647,14 +646,14 @@ impl ReaderModel {
 
     pub(super) fn reach_in_column(&mut self) {
         let chapter = self.place.spread.chapter;
-        if let Some(offset) = self.place.target
+        if let Some(offset) = self.place.target()
             && let Some(layout) = self.pages.layouts.get(&chapter)
             && layout.reaches(offset)
             && let Some(place) = self.column().place_of(chapter, offset)
         {
             self.set_column_place(place);
             self.place.anchor = Some(offset);
-            self.place.target = None;
+            self.place.held.wait_for(None);
         }
     }
 
@@ -670,7 +669,7 @@ impl ReaderModel {
     /// A higher view can move its top to a line before the reading position: a lower view then
     /// shows that position again.
     fn place_below_top(&self) -> Option<Place> {
-        let read = self.place.read.filter(|read| !read.end)?;
+        let read = self.place.held.read().filter(|read| !read.end)?;
         let (column, here) = (self.column(), self.column_place());
         let top = column.offset(here)?;
         if (here.chapter, top) >= (read.chapter, read.offset) {

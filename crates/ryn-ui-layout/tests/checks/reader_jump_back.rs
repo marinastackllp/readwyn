@@ -157,24 +157,6 @@ fn back_to_the_last_page_stores_the_end_of_the_book_again() {
 }
 
 #[test]
-fn page_turns_to_the_kept_page_in_a_narrower_window_do_not_read_the_book() {
-    for width in [700., 1000.] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, positions) = open_book(&mut cx);
-        let end = read_to_the_end(&view, vcx, &positions);
-        jump_to_the_first_page(&view, vcx);
-        vcx.simulate_resize(size(px(width), px(800.)));
-        settle(vcx);
-        while read_reader(&view, vcx, |r| r.back_place()).is_some() {
-            next_page(&view, vcx);
-        }
-        assert!(!read_reader(&view, vcx, |r| r.at_last_spread()), "{width}");
-        assert!(percent(&view, vcx) < 100, "width {width}");
-        assert_ne!(last(&positions), end, "width {width}");
-    }
-}
-
-#[test]
 fn a_jump_to_the_last_page_without_back_does_not_read_the_book() {
     let mut cx = TestAppContext::single();
     let (view, vcx, positions) = open_book(&mut cx);

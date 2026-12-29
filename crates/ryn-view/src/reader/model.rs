@@ -11,6 +11,7 @@ use super::find::Find;
 use super::flow;
 use super::folio;
 use super::geometry::Geometry;
+use super::held::HeldPlace;
 use super::layout::{ChapterLayout, Paginator, Spacing};
 use super::lookup::LookupPopover;
 use super::source::{Notices, OutsideFile, Source};
@@ -94,25 +95,6 @@ pub enum KeptFor {
     Jump,
 }
 
-/// The way to the place that shows. Until a layout knows if this is the last spread, a turn, a
-/// scroll, or the open can still read the book to its end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Arrival {
-    Opened,
-    Moved,
-    /// Also each jump: it never reads the book to its end.
-    Shown,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ReadPlace {
-    pub chapter: u32,
-    pub offset: u32,
-    /// A turn, a scroll, or the open showed the last spread of the book: the place is 100 %, and it
-    /// is not at the top of the view.
-    pub end: bool,
-}
-
 pub struct ReaderPlace {
     pub spread: SpreadRef,
     /// From the top of the page `spread` to the top of the view.
@@ -121,18 +103,13 @@ pub struct ReaderPlace {
     pub column_chapters: (u32, u32),
     pub settled_page: Option<(SpreadRef, bool)>,
     pub pressed_chapter: Option<u32>,
-    pub target: Option<u32>,
-    /// Until the chapter loads, `target` is the place of the anchor, which can be of another file
-    /// of the book.
-    pub awaited_highlight: Option<(u32, String)>,
+    pub(super) held: HeldPlace,
     pub turn: Option<Turn>,
     pub frozen_turn: Option<f32>,
     pub saved: Option<ReadingPosition>,
     pub unstored: Option<ReadingPosition>,
     pub order: StoreOrder,
     pub back_to: Option<(u32, u32)>,
-    /// [`Self::read`] at `back_to`.
-    pub kept_read: Option<ReadPlace>,
     pub kept_for: KeptFor,
     pub kept_jump: Option<(u32, u32)>,
     pub kept_heard: bool,
@@ -151,11 +128,6 @@ pub struct ReaderPlace {
     pub spoken: folio::SpokenPlace,
     pub note_wash: Option<(u32, std::ops::Range<u32>)>,
     pub relaid: Option<u32>,
-    /// The reading position: the place of the open or of the last move, in the layout that showed
-    /// it first. Only a move ends it: a new layout can show another start of the page, and the
-    /// stored position and the percent stay. `None` until a layout shows the place.
-    pub read: Option<ReadPlace>,
-    pub arrival: Arrival,
 }
 
 pub struct ReaderMarks {
@@ -219,11 +191,6 @@ impl ReaderModel {
         let start = at.or_else(|| book.position.clone());
         let chapter = start_chapter(&book, start.as_ref());
         let target = start.as_ref().map(|position| position.offset);
-        let read = target.map(|offset| ReadPlace {
-            chapter,
-            offset,
-            end: false,
-        });
         // The chapter of a stored place can be gone from the book. The open stores no other place.
         let saved = target.and_then(|offset| {
             let chapter = book.chapters.get(chapter as usize)?.clone();
@@ -290,15 +257,13 @@ impl ReaderModel {
                 column_chapters: (chapter, chapter),
                 settled_page: None,
                 pressed_chapter: None,
-                target,
-                awaited_highlight: None,
+                held: HeldPlace::open(target.map(|offset| (chapter, offset))),
                 turn: None,
                 frozen_turn: None,
                 saved,
                 unstored: None,
                 order: StoreOrder::default(),
                 back_to: None,
-                kept_read: None,
                 kept_for: KeptFor::Look,
                 kept_jump: None,
                 kept_heard: false,
@@ -313,12 +278,6 @@ impl ReaderModel {
                 spoken: folio::SpokenPlace::default(),
                 note_wash: None,
                 relaid: None,
-                read,
-                arrival: if target.is_some() {
-                    Arrival::Shown
-                } else {
-                    Arrival::Opened
-                },
             },
             marks: ReaderMarks {
                 selection: None,

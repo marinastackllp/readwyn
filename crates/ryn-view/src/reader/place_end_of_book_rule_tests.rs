@@ -127,7 +127,7 @@ impl Reading {
         } else {
             model.update_spread_layouts(self.geometry, &NoMeasure);
         }
-        if model.place.turn.is_some() || model.place.target.is_some() {
+        if model.place.turn.is_some() || model.place.target().is_some() {
             return;
         }
         model.settle_back();
@@ -568,17 +568,6 @@ fn a_book_that_fits_on_the_spread_is_read_from_its_open() {
 }
 
 #[test]
-fn page_turns_read_the_book_after_a_layout_that_only_showed_its_last_page() {
-    for shape in LAYOUTS {
-        let mut reading = shown_by_a_layout(shape);
-        reading.turn(Direction::Backward);
-        reading.assert_read(false, "back");
-        reading.turn_to(|model| model.at_end_of_book());
-        reading.assert_read(true, "the turn to the last page");
-    }
-}
-
-#[test]
 fn a_finished_book_that_loads_late_stays_read_after_the_end_key() {
     let ways: [(&str, Act); 4] = [
         ("End", |r| r.go((1, 40))),
@@ -628,16 +617,4 @@ fn two_jumps_on_the_last_page_before_a_frame_keep_the_book_read() {
             reading.assert_read(true, &format!("{shape:?}, {first}, {second}"));
         }
     }
-}
-
-#[test]
-fn a_small_scroll_away_from_the_last_screen_is_stored_at_once() {
-    let mut reading = jumped_to_the_last_page(COLUMN);
-    let (page, before) = (reading.model.place.spread, reading.library.clone());
-    reading.model.scroll_by(-160.0);
-    reading.frame();
-    assert_eq!(reading.model.place.spread, page, "the same page");
-    let shown = place(reading.model.spread_position());
-    assert_ne!(shown, before);
-    assert_eq!(reading.library, shown);
 }

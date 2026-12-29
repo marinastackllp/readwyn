@@ -129,7 +129,7 @@ fn the_column_moves_by_what_is_laid_out_and_drops_its_anchor() {
         y: 0.0,
     });
     assert!(!model.scroll_by(-100.0));
-    model.place.target = Some(3);
+    model.place.held.wait_for(Some(3));
     assert!(!model.scroll_by(50.0));
     assert_eq!(model.place.scroll_y, 0.0);
 }
@@ -180,7 +180,7 @@ fn in_the_view_pages_a_screen_reader_wants_the_chapter_of_the_spread_in_full() {
 fn a_place_that_waits_goes_to_the_top_of_the_column_once_its_chapter_is_laid_out() {
     let mut model = model(3, ReadingView::Scroll);
     model.pages.layouts.insert(0, layout(3, true));
-    model.place.target = Some(25);
+    model.place.held.wait_for(Some(25));
     model.update_column(scroll(600.0), &FakeMeasure);
     assert_eq!(
         model.place.spread,
@@ -191,16 +191,16 @@ fn a_place_that_waits_goes_to_the_top_of_the_column_once_its_chapter_is_laid_out
     );
     assert_eq!(model.place.scroll_y, 0.0);
     assert_eq!(model.place.anchor, Some(25));
-    assert_eq!(model.place.target, None);
+    assert_eq!(model.place.target(), None);
     assert_eq!(model.place.column_chapters, (0, 0));
 }
 
 #[test]
 fn a_place_whose_chapter_is_not_laid_out_keeps_waiting() {
     let mut model = model(3, ReadingView::Scroll);
-    model.place.target = Some(25);
+    model.place.held.wait_for(Some(25));
     model.update_column(scroll(600.0), &FakeMeasure);
-    assert_eq!(model.place.target, Some(25));
+    assert_eq!(model.place.target(), Some(25));
     assert_eq!(model.place.anchor, None);
 }
 

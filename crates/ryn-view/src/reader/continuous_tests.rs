@@ -248,7 +248,7 @@ fn the_view_scroll_moves_to_a_near_line_that_does_not_show_and_jumps_to_a_far_on
     assert_eq!(model.reach(0, 85, &shown(&model)), Reach::Scroll(600.0));
     assert_eq!(model.reach(0, 5, &shown(&model)), Reach::Scroll(-200.0));
     assert_eq!(model.reach(1, 5, &shown(&model)), Reach::Go);
-    model.place.target = Some(25);
+    model.place.held.wait_for(Some(25));
     assert_eq!(model.reach(0, 25, &shown(&model)), Reach::Go);
 }
 

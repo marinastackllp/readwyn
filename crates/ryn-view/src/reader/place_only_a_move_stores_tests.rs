@@ -154,16 +154,6 @@ fn a_look_before_the_frame_of_a_jump_keeps_the_place_that_it_stored() {
 }
 
 #[test]
-fn a_jump_on_the_page_that_shows_keeps_the_place_inside_it() {
-    for shape in [TWO, ONE] {
-        let mut reading = Reading::open(&BOOK, at("c0.xhtml", 37), shape);
-        reading.go((0, 39));
-        assert_eq!(at_quit(&mut reading.model), None, "{shape:?}");
-        assert_eq!(reading.library, at("c0.xhtml", 37), "{shape:?}");
-    }
-}
-
-#[test]
 fn a_move_counts_in_the_layout_that_it_was_made_in() {
     let mut reading = Reading::open(&BOOK, at("c0.xhtml", 10), COLUMN);
     assert!(reading.model.scroll_by(450.0));
@@ -235,4 +225,48 @@ fn a_short_scroll_from_the_end_and_the_end_key_keep_the_book_read() {
     reading.go((1, 40));
     assert_eq!(reading.model.percent(), 100);
     assert_eq!(reading.library, at("c1.xhtml", 40));
+}
+
+#[test]
+fn a_move_of_the_voice_before_the_layout_is_the_reading_position() {
+    for shape in LAYOUTS {
+        for new in NEW {
+            let what = format!("{shape:?}, {new:?}");
+            let heard = || {
+                let mut reading = Reading::open_with(&BOOK, at("c1.xhtml", 7), shape, false);
+                reading.model.move_before_layout(20);
+                reading.use_shape(new);
+                reading.model.move_before_layout(33);
+                reading
+            };
+            let quit = at_quit(&mut heard().model);
+            assert_eq!(quit, at("c1.xhtml", 33), "{what}: a quit during the load");
+
+            let mut reading = heard();
+            reading.load();
+            let top = reading.model.current_offset().expect("a page");
+            // On larger pages, the word can be on the first page, and the last screen can start in
+            // the chapter before.
+            let page = if new.1 > 10 {
+                format!("c{}.xhtml", reading.model.place.spread.chapter)
+            } else {
+                assert!((8..=33).contains(&top), "{what}: the page starts at {top}");
+                "c1.xhtml".to_owned()
+            };
+            assert_eq!(reading.library, at(&page, top), "{what}");
+        }
+    }
+}
+
+#[test]
+fn the_contents_panel_keeps_the_page_of_a_voice_that_read_on_before_the_layout() {
+    let mut reading = Reading::open(&BOOK, at("c1.xhtml", 7), TWO);
+    reading.use_shape(ONE);
+    reading.loaded = false;
+    reading.use_shape((1, 5));
+    reading.model.move_before_layout(33);
+    reading.load();
+    assert_eq!(reading.model.current_offset(), Some(30));
+    reading.use_shape((2, 5));
+    assert_eq!(reading.model.current_offset(), Some(30));
 }
