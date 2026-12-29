@@ -103,6 +103,32 @@ fn a_marked_spread_loses_its_bookmarks() {
 }
 
 #[test]
+fn a_removal_that_stops_part_way_keeps_only_what_the_library_still_has() {
+    let mut state = state();
+    state
+        .comic
+        .set_bookmarks(vec![mark("m1", 1), mark("m2", 2), mark("m4", 4)]);
+    let Some(BookmarkToggle::Remove(request)) = state.begin_toggle_bookmark() else {
+        panic!("the spread has two bookmarks");
+    };
+    assert_eq!(request.ids, ["m1", "m2"]);
+    state.apply_remove_bookmarks(RemovedBookmarks {
+        ids: vec!["m1".into()],
+        gone: Err(ApiError::invalid("The Mac of the library is away.")),
+    });
+    assert!(!state.marks.busy);
+    let bookmarks = state.comic.bookmarks.iter();
+    let left: Vec<&str> = bookmarks.map(|b| b.id.as_str()).collect();
+    assert_eq!(left, ["m2", "m4"]);
+    assert_eq!(
+        state.notice,
+        Some(crate::reader::source::Notice::failure(
+            "The Mac of the library is away."
+        ))
+    );
+}
+
+#[test]
 fn a_failed_change_keeps_the_bookmarks_and_shows_the_error() {
     let mut state = state();
     state.comic.set_bookmarks(vec![mark("m4", 4)]);

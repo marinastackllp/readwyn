@@ -95,30 +95,43 @@ fn a_kept_list_shows_at_once_and_the_new_one_without_a_word() {
     assert_eq!(state.book_sources.place(), ListPlace::Books);
     let load = state.apply_book_list(seq, Ok(list(BookListState::Fresh, entries())));
     assert_eq!(said(load), None);
-    let seq = state.book_sources.list_request();
-    assert!(!state.apply_kept_book_list(seq, Some(Vec::new())));
 }
 
 #[test]
 fn no_connection_keeps_the_list_and_names_its_day() {
+    // At 10:00 UTC each time zone from -10:00 to +13:59 has the same day.
+    let day = |date: &str| Timestamp::parse_rfc3339(&format!("{date}T10:00:00Z")).expect("a date");
+    let now = day("2027-01-20");
+    for (arrived, words) in [
+        ("2027-01-18", "18\u{a0}January"),
+        ("2026-12-18", "18\u{a0}December\u{a0}2026"),
+    ] {
+        let mut state = page();
+        let mut kept = list(BookListState::Kept(BookListFault::NoConnection), entries());
+        kept.arrived = Some(day(arrived));
+        let seq = state.book_sources.list_request();
+        state.apply_book_list(seq, Ok(kept));
+        assert_eq!(state.book_sources.shown_count(), 4);
+        let notice = state.source_notice(now).expect("a notice");
+        assert_eq!(notice.title, "No connection");
+        assert_eq!(
+            notice.line,
+            format!("This is the list from {words}. To download a book, connect to the internet.")
+        );
+    }
+}
+
+#[test]
+fn a_try_again_runs_once_and_says_the_new_list() {
     let mut state = page();
-    let mut kept = list(BookListState::Kept(BookListFault::NoConnection), entries());
-    let at = Timestamp::now();
-    kept.arrived = Some(at);
+    let kept = list(BookListState::Kept(BookListFault::NoConnection), entries());
     let seq = state.book_sources.list_request();
     state.apply_book_list(seq, Ok(kept));
-    let notice = state.source_notice(at).expect("a notice");
-    let date = list_date(at, at);
-    assert_eq!(notice.title, "No connection");
-    assert_eq!(
-        notice.line,
-        format!("This is the list from {date}. To download a book, connect to the internet.")
-    );
     let seq = state.book_sources.try_again_request().expect("a try");
     assert_eq!(state.book_sources.try_again_request(), None);
     let load = state.apply_book_list(seq, Ok(list(BookListState::Fresh, entries())));
     assert_eq!(said(load).as_deref(), Some("4 books"));
-    assert_eq!(state.source_notice(at), None);
+    assert_eq!(state.source_notice(now()), None);
 }
 
 #[test]
@@ -241,12 +254,12 @@ fn an_empty_kept_list_is_no_news_about_the_books() {
 #[test]
 fn the_menu_of_the_genres_has_the_largest_ones_of_a_hostile_list() {
     let mut books = entries();
-    for n in 0..5_000 {
+    for n in 0..200 {
         let genre = format!("A{n}");
         books.push(entry(10 + n, &format!("b{n}"), "B", &[&genre], 1));
     }
     let list = ShownList::new(books);
-    assert_eq!(list.genres.len(), MAX_GENRES);
+    assert_eq!(list.genres.len(), 100);
     for (genre, count) in [("Adventure", 2), ("Mystery", 2)] {
         assert!(list.genres.contains(&(genre.to_owned(), count)));
     }

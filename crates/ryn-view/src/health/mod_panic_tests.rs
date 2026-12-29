@@ -1,31 +1,11 @@
 use ryn_api::health::MatchStrength;
-use ryn_api::{BookRow, Timestamp};
 
+use super::tests::row;
 use super::*;
 
 fn book(id: u64) -> DuplicateBook {
     DuplicateBook {
-        row: BookRow {
-            id: BookId(id),
-            title: "Emma".into(),
-            authors: vec!["Jane Austen".into()],
-            series: None,
-            status: None,
-            shelves: Vec::new(),
-            rating: None,
-            percent_read: None,
-            last_read: None,
-            date_added: Timestamp::parse_rfc3339("2025-06-14T10:00:00Z").unwrap(),
-            languages: Vec::new(),
-            formats: vec![Format::Epub],
-            readable: true,
-            cover_path: None,
-            thumb_path: None,
-            highlights: 0,
-            notes: 0,
-            reviewed: false,
-            series_group: None,
-        },
+        row: row(id, "Emma"),
         size: 1000,
     }
 }
