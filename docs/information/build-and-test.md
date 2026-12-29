@@ -14,7 +14,8 @@ Before you run a `tools/readwyn-linux box` command, read `docs/information/vm-ru
 
 ## Decisions of the owner
 
-- The owner decided that a work container keeps 16 CPUs. The step `nextest` of `tools/land`, the test run of the full workspace, must end there in at most 3 minutes when the build server has a normal load. The owner accepted on 2026-12-20 that it takes up to about 4 minutes while 15 or more agents work on the server.
+- The owner decided that a work container keeps 16 CPUs. The step `nextest` of `tools/land`, the test run of the full workspace, must end there in at most 3 minutes when the build server has a normal load. The tests alone take at most 60 s while no other build or test uses the server. The owner accepted on 2026-12-20 that it takes up to about 4 minutes while 15 or more agents work on the server.
+- The owner decided on 2026-12-28 that each landing runs all tests of the gate. Do not select the tests by the changed crates.
 - The owner accepts a cold build of about 3 minutes in a work container. If a build takes longer, first check whether many builds run at the same time. The private guide of the build server, not this repository, holds the number of jobs of a build and of build slots.
 - The owner chose `kache`, not `sccache`, as the one rustc cache that all work containers share.
 - The owner decided against `cargo-hakari` or another workspace-hack crate. It would give the shipped app the features that only tests need, such as `test-support` of `gpui` and more decoders of `image`. If a dependency compiles twice, align its features or versions in the `Cargo.toml` that asks for it.
@@ -55,7 +56,7 @@ A new test, or a test that you change, must give the answer "yes" to each questi
 4. Does it check the real code? A fake replaces only an edge, such as the network, the clock, or a device.
 5. Does it stay green if the code changes and the behaviour does not? Use the public way into the code. Do not read source text, private state, or call order, unless that is the promise.
 6. Does it catch something that no cheaper test catches? If not, extend that test.
-7. Does it always give the same result? Use no real sleep, no outside network, and no result of another test. Wait for the event, or control the clock.
+7. Does it always give the same result? Use no real sleep, no outside network, and no result of another test. Wait for the event, or control the clock. `ryn_test_rules::waits` waits until other threads wait, and `ryn_test_rules::cpu::assert_linear` compares the CPU time of a small and a large input. If the code compares a date of the input with the real clock, choose a date that gives the same result in each later year.
 8. Is it as cheap as its promise allows? Test the promise at the lowest level that can prove it.
 9. Does its failure say what broke? Give it one promise, a name that states the promise, and a message with the expected value and the real value.
 

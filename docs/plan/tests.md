@@ -1,6 +1,6 @@
 # Plan: good tests that run fast
 
-State: the owner answered the questions on 2026-12-28. Steps 1 to 3 are done, and "The results" gives the numbers. Step 4 is next.
+State on 2026-12-29: steps 1 to 4 are done, and "The results" gives the numbers. Step 5 is open: the targets must hold for 20 landings in a row. Then delete this plan.
 
 Each test of the workspace gets an audit. If a test is not good, as "A good test" defines it, it is made good in its place. Tests that protect the same promise are merged. The work also removes the causes of a slow gate until the targets hold.
 
