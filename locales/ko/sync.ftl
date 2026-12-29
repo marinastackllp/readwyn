@@ -361,6 +361,7 @@ sync-service-review-to = { -brand-name } → { $service }
 sync-service-review-from = { $service } → { -brand-name }
 sync-service-review-not-on-service = 아직 { $service }에 없음
 sync-service-review-removed-on-service = { $service }에서 제거됨
+sync-service-review-other-edition = { $service }에 다른 판이 있음
 sync-service-review-changed-on = { $service }에서 변경됨({ $date })
 sync-service-review-ticked-changes = { $all ->
    *[other] 변경 사항 { $all }개
@@ -376,6 +377,7 @@ sync-service-review-progress-line = { $percent }% · 마지막 전송 { $last }%
 sync-service-review-progress-never = { $percent }% · 보낸 적 없음
 sync-service-review-review-date = { $service }은(는) 새 리뷰 또는 변경된 리뷰에 리뷰를 받은 날의 날짜를 붙입니다.
 sync-service-review-long-review = 이 리뷰는 { -brand-name }보다 { $service }에 더 많은 내용이 있습니다. 이 변경 사항을 보내면 { $service }에 있는 리뷰의 나머지 내용이 사라집니다. “Goodreads에서 가져오기”를 사용하면 전체 내용을 가져올 수 있습니다.
+sync-service-review-leaves-reads = { $service }에서는 이전 독서 기록과 진행률 업데이트가 기존 판에 남습니다. 마지막 독서 기록만 새 판으로 옮겨집니다.
 sync-service-review-fetching = { $service } 책장을 읽는 중…
 sync-service-review-fetching-note = { $service }은(는) 1초에 요청을 1개만 허용하므로, 서재가 크면 시간이 걸립니다.
 sync-service-review-nothing = 동기화할 항목 없음
@@ -385,12 +387,15 @@ sync-service-review-no-match = { $count ->
    *[other] 책 { $count }권
 }은 { $service }에서 일치하는 책을 찾지 못했습니다.
 sync-service-review-done = 완료
+sync-service-field-edition = 판
 sync-service-field-status = 상태
 sync-service-field-shelf = 책장
 sync-service-field-rating = 평점
 sync-service-field-review = 리뷰
 sync-service-field-spoilers = 스포일러
 sync-service-field-date-read = 읽은 날짜
+sync-service-edition-isbn = { $title } · ISBN { $isbn }
+sync-service-edition-id = { $title } · ID { $id }
 sync-service-spoilers-yes = 스포일러 포함
 sync-service-spoilers-no = 스포일러 없음
 sync-state-changed-after-review = { $count ->

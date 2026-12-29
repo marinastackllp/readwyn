@@ -161,6 +161,8 @@ fn each_book_of_a_split_plays_the_narration_of_its_own_chapters() {
         assert_eq!(entry(book, &audio), entry(&source, &audio));
         let other = format!("OEBPS/audio/chapter{}.wav", 3 - n);
         assert!(!names(book).contains(&other), "{other}");
+        let opf = text(book, "OEBPS/content.opf");
+        assert!(opf.contains("media:active-class"), "{opf}");
     }
 }
 
@@ -278,6 +280,8 @@ fn the_narration_follows_a_file_that_gets_a_clean_name() {
     assert_eq!(places(&new), [of(1), of(2)]);
     let smil = text(&new, "book-1/OEBPS/smil/book.smil");
     assert!(smil.contains("epub:textref=\"../ch1.xhtml\""), "{smil}");
+    let nav = text(&new, "nav.xhtml");
+    assert_eq!(nav.matches(">One</a>").count(), 2, "{nav}");
 }
 
 #[test]

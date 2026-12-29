@@ -100,21 +100,6 @@ fn a_table_row_has_a_cell_gap() {
 }
 
 #[test]
-fn recognizes_leader_lines() {
-    assert!(is_leader_line("Empirical spectral laws. . . . . . . . . 1"));
-    assert!(is_leader_line("Preface ........ xiii"));
-    assert!(!is_leader_line("He said . . . and left."));
-    assert_eq!(collapse_leaders("Laws. . . . . . 6"), "Laws 6");
-    assert_eq!(collapse_leaders("Wait... then"), "Wait... then");
-}
-
-#[test]
-fn brackets_mark_page_numbers_of_the_printed_book() {
-    assert!(is_bracketed("[15]") && is_page_number("[15]"));
-    assert!(!is_bracketed("15") && !is_bracketed("[]"));
-}
-
-#[test]
 fn recognizes_page_numbers() {
     for t in ["12", "- 12 -", "[xiv]", "Page 7", "p. 7", "(3)", "iv"] {
         assert!(is_page_number(t), "{t}");
@@ -167,32 +152,34 @@ fn makes_furniture_keys() {
 
 #[test]
 fn ranks_many_heading_sizes_in_linear_time() {
-    const HEADINGS: usize = 100_000;
-    let levels = ryn_test_rules::cpu::within(
-        std::time::Duration::from_secs(10),
-        "mark_headings of 100,000 heading sizes",
-        || {
-            let mut blocks: Vec<Block> = (0..HEADINGS)
-                .map(|k| {
-                    let size = 12.0 + 0.5 * k as f64;
-                    let mut l = line("Part", 50.0, 120.0, 100.0, size);
-                    l.page = k;
-                    Block {
-                        kind: Kind::Paragraph,
-                        page: k,
-                        top: 100.0 - size,
-                        lines: vec![l],
-                    }
-                })
-                .collect();
+    let headings = |count: usize| -> Vec<Block> {
+        (0..count)
+            .map(|k| {
+                let size = 12.0 + 0.5 * k as f64;
+                let mut l = line("Part", 50.0, 120.0, 100.0, size);
+                l.page = k;
+                Block {
+                    kind: Kind::Paragraph,
+                    page: k,
+                    top: 100.0 - size,
+                    lines: vec![l],
+                }
+            })
+            .collect()
+    };
+    ryn_test_rules::cpu::assert_linear(
+        "the ranking of the heading sizes",
+        8_000,
+        headings,
+        |mut blocks| {
             mark_headings(&mut blocks, 10.0, 12.0);
-            blocks.into_iter().map(|b| b.kind).collect::<Vec<Kind>>()
+            let levels: Vec<&Kind> = blocks.iter().rev().map(|b| &b.kind).collect();
+            assert_eq!(levels[0], &Kind::Heading(1));
+            assert_eq!(levels[1], &Kind::Heading(2));
+            assert_eq!(levels[4], &Kind::Heading(5));
+            assert_eq!(levels[levels.len() - 1], &Kind::Heading(6));
         },
     );
-    assert_eq!(levels[HEADINGS - 1], Kind::Heading(1));
-    assert_eq!(levels[HEADINGS - 2], Kind::Heading(2));
-    assert_eq!(levels[HEADINGS - 5], Kind::Heading(5));
-    assert_eq!(levels[0], Kind::Heading(6));
 }
 
 fn paragraph(lines: &[&str]) -> String {
@@ -262,6 +249,8 @@ fn an_ellipsis_of_four_dots_stays_in_running_text() {
         "I do not know....",
         "That was the end. . . . I",
         "Forse.... mi",
+        "He said . . . and left.",
+        "Wait... then",
     ] {
         assert_eq!(paragraph(&[text]), text);
     }
@@ -271,6 +260,10 @@ fn an_ellipsis_of_four_dots_stays_in_running_text() {
     );
     for (entry, text) in [
         ("Laws. . . . . . 6", "Laws 6"),
+        (
+            "Empirical spectral laws. . . . . . . . . 1",
+            "Empirical spectral laws 1",
+        ),
         ("Preface ........ xiii", "Preface xiii"),
         ("First steps ........ 1-3", "First steps 1-3"),
         ("Tables ........ A-12", "Tables A-12"),
@@ -355,6 +348,18 @@ fn a_short_last_line_of_the_text_is_no_page_number() {
     let mut page = text_page("the end");
     page[0].pieces[0].text = "1865.".into();
     assert_eq!(left_texts(vec![page]), [["1865.", "the end"]]);
+}
+
+#[test]
+fn a_mark_of_a_page_of_the_printed_book_leaves_the_page_and_comes_back() {
+    for (last, marks) in [("[15]", &["[15]"][..]), ("15", &[])] {
+        let mut page = text_page("the end");
+        page.push(line(last, 195.0, 205.0, 368.0, 10.0));
+        let mut pages = [page];
+        assert_eq!(remove_furniture(&mut pages), [marks], "{last}");
+        let stays = pages[0].iter().any(|l| l.text() == "[15]");
+        assert!(!stays, "{last}");
+    }
 }
 
 #[test]

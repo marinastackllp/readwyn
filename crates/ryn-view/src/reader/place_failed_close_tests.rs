@@ -59,6 +59,7 @@ fn close(turned_to: Option<u32>, last: Option<u32>) -> BookClose {
             book: BookId(7),
             adding: false,
             spent: Some(FileId(4)),
+            added: None,
             position: last.map(position),
         },
         turn: StoreOrder::default().next(),

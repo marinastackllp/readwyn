@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use ryn_api::{AddReport, BookLink, FileContent, FileId, FileOpening, ReaderSettings};
 use ryn_view::book::BookTarget;
+use ryn_view::opened::actions::AddedFile;
 use ryn_view::opened::{
     AttachAnswer, AttachRequest, Attached, FileAdded, FileOpened, FoundBookStep, OpenFileAnswer,
     OpenFileStart, ReviewDone, RunningAdd,
@@ -81,7 +82,9 @@ impl LibraryWindow {
                         adding,
                     } => {
                         let mut bar = OutsideFile::new(file.id, file.copy, targets);
-                        bar.adding = adding;
+                        if adding && let Some(add) = view.state.book.opens.running_add(file.id) {
+                            bar = bar.during(add);
+                        }
                         view.show_outside_file(bar, file.content, settings, more, cx)
                     }
                     FileOpened::AlreadyOpen { close_copy } => {
@@ -236,12 +239,12 @@ impl LibraryWindow {
         }
     }
 
-    pub(crate) fn begin_file_add(&mut self, cx: &mut Context<Self>) -> Option<(FileId, PathBuf)> {
+    pub(crate) fn begin_file_add(&mut self, cx: &mut Context<Self>) -> Option<RunningAdd> {
         let add = self.shown_add(cx)?;
-        let read = (add.file.id, add.file.copy.clone());
+        add.place.begin(self.state.can_save());
         self.set_adding(true, cx);
-        self.state.book.opens.begin_add(add);
-        Some(read)
+        self.state.book.opens.begin_add(add.clone());
+        Some(add)
     }
 
     fn end_file_add(&mut self, file: FileId, cx: &mut Context<Self>) -> Option<RunningAdd> {
@@ -259,21 +262,28 @@ impl LibraryWindow {
             self.set_adding(false, cx);
             return;
         }
-        let Some((file, copy)) = self.begin_file_add(cx) else {
+        let Some(RunningAdd { file, place, .. }) = self.begin_file_add(cx) else {
             return;
         };
         let target = library.clone();
         let held = self.held_before_add(&library, cx);
+        let stores = open_stores(cx);
+        let (file, copy) = (file.id, file.copy);
         self.call(
             None,
             cx,
             move |backend| {
                 held.run_then(backend, |backend| {
-                    ryn_view::opened::actions::add_reader_file(backend, &target, copy)
+                    ryn_view::opened::actions::add_reader_file(
+                        backend, &target, copy, &stores, &place,
+                    )
                 })
             },
-            move |view, report, cx| match report {
-                Ok(report) => view.reader_file_added(file, library, report, cx),
+            move |view, added, cx| match added {
+                Ok(AddedFile { report, place }) => {
+                    view.reader_file_added(file, library, report, cx);
+                    view.say_place_not_stored(place, cx);
+                }
                 Err(message) => view.add_failed(file, &message, cx),
             },
         );
@@ -333,10 +343,12 @@ impl LibraryWindow {
             self.added_without_reader(file, &library, cx);
             return;
         }
+        let add = self.state.book.opens.running_add(file);
         let request = AttachRequest {
             library: library.clone(),
             book,
             comic: self.comic.is_some(),
+            place: add.map(|add| add.place.clone()).unwrap_or_default(),
         };
         self.call(
             None,

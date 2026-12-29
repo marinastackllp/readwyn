@@ -439,6 +439,10 @@ fn face(
 }
 
 pub fn read_faces(bytes: &[u8]) -> Result<Vec<FontFace>, FontError> {
+    faces_within(bytes, MAX_FACES_DATA)
+}
+
+fn faces_within(bytes: &[u8], max_data: usize) -> Result<Vec<FontFace>, FontError> {
     if bytes.len() as u64 > MAX_FONT_FILE {
         return Err(FontError::TooLarge);
     }
@@ -453,7 +457,7 @@ pub fn read_faces(bytes: &[u8]) -> Result<Vec<FontFace>, FontError> {
     // A directory with the tables of an earlier one gives the same font, so it must not take data
     // from the budget.
     let mut seen: Vec<Vec<(usize, usize)>> = Vec::new();
-    let mut budget = MAX_FACES_DATA;
+    let mut budget = max_data;
     for at in directories(bytes)? {
         let read = kept_tables(bytes, at).map(|(_, tables)| {
             tables

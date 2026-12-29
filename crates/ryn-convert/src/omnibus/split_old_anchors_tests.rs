@@ -70,15 +70,18 @@ fn a_book_is_cut_at_an_old_anchor() {
         .map(|(e, _)| source.split_href(&e.href).1)
         .collect();
     assert_eq!(targets, [Some("two"), Some("later")]);
+
+    let turned = split(&book(), &parts(&[1, 0])).unwrap();
+    assert_eq!(turned, [books[1].clone(), books[0].clone()]);
 }
 
 #[test]
 fn a_repeated_anchor_name_in_deep_nesting_scans_in_linear_time() {
-    let anchors = r#"<a name="two"></a>"#.repeat(20_000);
-    let html = format!("<body>{}{anchors}</body>", "<div>".repeat(1000));
-    let start = ryn_test_rules::cpu::thread_cpu_time();
-    let scan = scan(&html, &HashSet::from(["two"]));
-    let took = ryn_test_rules::cpu::thread_cpu_time() - start;
-    assert_eq!(scan.ids.len(), 1);
-    assert!(took < std::time::Duration::from_secs(1), "{took:?}");
+    let page = |size: usize| {
+        let anchors = r#"<a name="two"></a>"#.repeat(size);
+        format!("<body>{}{anchors}</body>", "<div>".repeat(size))
+    };
+    ryn_test_rules::cpu::assert_linear("the scan of the anchors", 200, page, |html| {
+        assert_eq!(scan(&html, &HashSet::from(["two"])).ids.len(), 1);
+    });
 }

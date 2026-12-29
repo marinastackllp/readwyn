@@ -107,6 +107,8 @@ pub struct Client {
     asking: Mutex<()>,
     pub(crate) offline: Arc<Offline>,
     settling: Arc<AtomicBool>,
+    /// Each thread that writes an offline copy holds one.
+    copy_threads: Arc<()>,
     device_copies: Mutex<Vec<PreviewCopy>>,
     preview_mount: Mutex<Option<PathBuf>>,
     unrestored: Mutex<Option<ApiError>>,
@@ -332,6 +334,7 @@ impl Client {
             asking: Mutex::new(()),
             offline,
             settling: Arc::default(),
+            copy_threads: Arc::default(),
             device_copies: Mutex::new(Vec::new()),
             preview_mount: Mutex::new(None),
             unrestored: Mutex::new(None),
@@ -570,6 +573,11 @@ impl Client {
             .ok()
             .flatten()?;
         PendingItem::parse(&text)
+    }
+
+    #[doc(hidden)]
+    pub fn copy_threads(&self) -> usize {
+        Arc::strong_count(&self.copy_threads) - 1
     }
 
     pub fn local(&self) -> &Arc<Core> {
@@ -1161,12 +1169,14 @@ impl Client {
         }
         let offline = self.offline.clone();
         let settling = self.settling.clone();
+        let thread = self.copy_threads.clone();
         let started = std::thread::Builder::new()
             .name(SETTLE_THREAD.into())
             .spawn(move || {
                 // Also after a switch, the answers go to the folder of their server.
                 Kept::Known(place).run(Box::new(|| settle(&offline, &wired, &copies)));
                 settling.store(false, Ordering::SeqCst);
+                drop(thread);
             });
         if started.is_err() {
             self.settling.store(false, Ordering::SeqCst);
@@ -1575,6 +1585,9 @@ macro_rules! client_path {
     };
     (after_queue $client:ident $method:ident ($($arg:expr),*)) => {
         $client.change_after_queue(|b| b.$method($($arg),*))
+    };
+    (with_queued_place $client:ident comic_book ($library:expr, $book:expr)) => {
+        $client.comic_with_queued_place($library, $book)
     };
     (saves_review $client:ident $method:ident ($library:expr, $book:expr, $review:expr)) => {{
         $client
@@ -2219,10 +2232,7 @@ impl Client {
         let from_copy = goes_to_queue(remote, &result);
         match result {
             Ok(mut reader) => {
-                if !sent && let Some(place) = self.offline.queued_position(library, book) {
-                    reader.position = Some(place);
-                    reader.opened_from_device = None;
-                }
+                self.show_queued_place(sent, library, &mut reader);
                 let reading = OpenReading {
                     comic: false,
                     private,
@@ -2238,6 +2248,7 @@ impl Client {
                     let offline = self.offline.clone();
                     let library = library.clone();
                     let position = reader.position.clone();
+                    let thread = self.copy_threads.clone();
                     let _ = std::thread::Builder::new()
                         .name(OFFLINE_COPY_THREAD.into())
                         .spawn(move || {
@@ -2259,6 +2270,7 @@ impl Client {
                                     offline.remember_first_position(&library, book, &place);
                                 }
                             }
+                            drop(thread);
                         });
                 }
                 Ok(reader)
@@ -2266,6 +2278,26 @@ impl Client {
             Err(_) if from_copy => self.offline.open_reader(library, book),
             other => other,
         }
+    }
+
+    fn show_queued_place(&self, sent: bool, library: &LibraryId, reader: &mut ReaderBook) {
+        if !sent && let Some(place) = self.offline.queued_position(library, reader.book) {
+            reader.position = Some(place);
+            reader.opened_from_device = None;
+        }
+    }
+
+    fn comic_with_queued_place(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> ApiResult<ryn_api::ComicBook> {
+        let sent = self.queue_sent().is_ok();
+        let mut comic = self.lib(|b| b.comic_book(library, book))?;
+        if !sent && let Some(place) = self.offline.queued_position(library, book) {
+            comic.position = Some(place);
+        }
+        Ok(comic)
     }
 
     fn open_comic_as(
@@ -2361,12 +2393,23 @@ impl ReaderCalls for Client {
     }
 
     fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        let sent = self.queue_sent().is_ok();
         let remote = self.remote_wired().is_some();
-        let result = self.lib(|b| b.reader_book(library, book));
+        if remote
+            && !sent
+            && self.offline.reading_waits(library, book)
+            && let Ok(reader) = self.offline.open_copy(library, book)
+        {
+            return Ok(reader);
+        }
+        let mut result = self.lib(|b| b.reader_book(library, book));
         if goes_to_queue(remote, &result) {
             // Not `open_reader`: no reading goes on here, so no close of a reading may join the
             // queue.
             return self.offline.open_copy(library, book);
+        }
+        if let Ok(reader) = &mut result {
+            self.show_queued_place(sent, library, reader);
         }
         result
     }
