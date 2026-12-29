@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::support::{Env, write_standard_books};
+use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::{ApiResult, BookId, ErrorKind, FolderUse};
 use ryn_core::access::{Bookmarks, Opened};
@@ -34,7 +34,7 @@ fn in_the_sandbox_the_import_needs_a_selected_folder() {
     env.core
         .set_sandbox(Some(Arc::new(FakeBookmarks::default())));
     assert!(env.core.sandboxed());
-    write_standard_books(&env.home(), &[EMMA]);
+    env.calibre_books(&[EMMA]);
     assert!(env.core.default_calibre_library().is_dir());
     let error = env.core.import_calibre(None).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid);

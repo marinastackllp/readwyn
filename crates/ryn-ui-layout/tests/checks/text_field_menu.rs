@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
     AppContext, ClipboardItem, Context, Entity, Modifiers, MouseButton, Pixels, Point,
-    TestAppContext, Window, div, point, px,
+    TestAppContext, VisualTestContext, Window, div, point, px,
 };
 use ryn_ui::input::{MenuCommand, TextInput};
 
@@ -13,12 +13,24 @@ impl Render for OneField {
     }
 }
 
-fn line(cx: &mut Context<TextInput>) -> TextInput {
+pub fn line(cx: &mut Context<TextInput>) -> TextInput {
     TextInput::new("", cx)
 }
 
 fn area(cx: &mut Context<TextInput>) -> TextInput {
     TextInput::multiline("", cx).min_height(120.)
+}
+
+pub fn window_of_a_field(
+    cx: &mut TestAppContext,
+    new: fn(&mut Context<TextInput>) -> TextInput,
+) -> (Entity<TextInput>, &mut VisualTestContext) {
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Default::default(), cx);
+    });
+    let (view, vcx) = cx.add_window_view(|_, cx| OneField(cx.new(new)));
+    (view.read_with(vcx, |view, _| view.0.clone()), vcx)
 }
 
 fn pasted(
@@ -27,12 +39,7 @@ fn pasted(
     place: impl FnOnce(Point<Pixels>, Point<Pixels>) -> Point<Pixels>,
 ) -> String {
     let mut cx = TestAppContext::single();
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Default::default(), cx);
-    });
-    let (view, vcx) = cx.add_window_view(|_, cx| OneField(cx.new(new)));
-    let field = view.read_with(vcx, |view, _| view.0.clone());
+    let (field, vcx) = window_of_a_field(&mut cx, new);
     field.update(vcx, |field, cx| field.set_text(text, cx));
     vcx.run_until_parked();
     vcx.write_to_clipboard(ClipboardItem::new_string("X".into()));
@@ -56,18 +63,12 @@ const TWO_LINES: &str = "First line\nSecond line";
 
 #[test]
 fn a_paste_right_of_a_line_goes_to_the_end_of_that_line() {
-    let text = pasted(area, TWO_LINES, |start, end| {
+    let first = pasted(area, TWO_LINES, |start, end| {
         point(end.x - px(10.), start.y + px(8.))
     });
-    assert_eq!(text, "First lineX\nSecond line");
-}
-
-#[test]
-fn a_paste_right_of_the_last_line_goes_to_the_end_of_the_text() {
-    let text = pasted(area, TWO_LINES, |_, end| {
-        point(end.x - px(10.), end.y - px(8.))
-    });
-    assert_eq!(text, "First line\nSecond lineX");
+    assert_eq!(first, "First lineX\nSecond line");
+    let last = pasted(area, TWO_LINES, |_, end| end - point(px(10.), px(8.)));
+    assert_eq!(last, "First line\nSecond lineX");
 }
 
 #[test]

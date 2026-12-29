@@ -43,7 +43,7 @@ fn without_client_decorations_no_control_shows() {
 }
 
 #[test]
-fn the_library_toolbar_ends_with_the_controls_8_px_after_its_last_item() {
+fn the_library_toolbar_ends_with_the_controls_18_px_after_its_last_item() {
     let mut cx = TestAppContext::single();
     simulate(&mut cx);
     let (_view, vcx) = open(&mut cx, middlemarch(), Appearance::default(), 1280., 800.);

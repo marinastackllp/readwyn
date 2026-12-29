@@ -70,8 +70,7 @@ macro_rules! daily {
             " | (binary_id(ryn-ui-layout::checks) & test(=accessibility::tab_reaches_every_screen_and_each_stop_has_a_name))",
             " | (binary_id(ryn-ui-layout::checks) & test(=accessibility::with_the_caption_buttons_of_windows_no_control_is_outside_the_window_at_each_size))",
             " | (binary_id(ryn-ui-layout::checks) & test(=book::a_resized_book_screen_has_the_layout_of_a_new_one))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=book::the_overview_tab_ends_with_its_content_for_a_long_title_and_text))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=library::a_selected_row_keeps_the_gap_after_its_cover_at_each_width))"
+            " | (binary_id(ryn-ui-layout::checks) & test(=book::the_overview_tab_ends_with_its_content_for_a_long_title_and_text))"
         )
     };
 }

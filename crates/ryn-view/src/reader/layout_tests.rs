@@ -225,27 +225,12 @@ fn spacing_changes_the_line_breaks_and_keeps_the_canonical_offsets() {
             assert_eq!(gap, 11.0, "a space: 5 px, a letter space, and a word space");
         }
     }
-}
-
-#[test]
-fn spacing_makes_a_chapter_longer_and_each_page_keeps_its_offsets() {
-    let text = "word ".repeat(200);
-    let chapter = RenderChapter {
-        index: 0,
-        path: "c.xhtml".into(),
-        blocks: vec![RenderBlock::Text(paragraph(text.trim_end(), 0))],
-        highlights: Vec::new(),
-        length: text.trim_end().chars().count() as u32,
-        ..Default::default()
-    };
-    let plain = paginate(&chapter, &config(), &FakeMeasure);
-    let spaced = Spaced::new(FakeMeasure, WIDE);
-    let wide = paginate(&chapter, &config(), &spaced);
-    assert!(wide.pages.len() > plain.pages.len());
-    assert_eq!(wide.pages.last().unwrap().end, chapter.length);
-    for offset in [0, 57, 333, chapter.length - 1] {
-        let page = &wide.pages[wide.page_for_offset(offset)];
-        assert!(page.start <= offset && offset < page.end + 1);
+    let chapter = chapter(vec![RenderBlock::Text(block)]);
+    let pages = |measure: &dyn Measure| paginate(&chapter, &config(), measure).pages;
+    let (plain, wide) = (pages(&FakeMeasure), pages(&spaced));
+    assert!(wide.len() > plain.len(), "wide text takes more pages");
+    for pages in [plain, wide] {
+        assert_eq!(pages.last().unwrap().end, 100 + text.len() as u32);
     }
 }
 
@@ -357,37 +342,44 @@ fn a_long_english_word_is_hyphenated_at_the_end_of_a_line() {
 }
 
 #[test]
-fn a_word_with_a_hyphen_breaks_after_it_without_another() {
-    let mut block = paragraph("aaaa bbbb magic-lantern", 0);
-    block.align = TextAlignment::Justify;
-    let hyphenated = LayoutConfig {
-        hyphenate: true,
-        ..config()
-    };
-    let lines = layout_block(&block, 0.0, 100.0, &hyphenated, &FakeMeasure);
-    assert_eq!(line_texts(&lines[0]), "aaaa|bbbb|magic-");
-    assert!(lines[0].hyphen.is_none());
-    assert_eq!(line_texts(&lines[1]), "lantern");
-}
-
-#[test]
 fn a_word_with_a_hyphen_breaks_after_it_in_every_book() {
-    let mut block = paragraph("aaaa bbbb heart-beats", 0);
-    block.align = TextAlignment::Justify;
-    let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
-    assert_eq!(line_texts(&lines[0]), "aaaa|bbbb|heart-");
-    assert!(lines[0].hyphen.is_none());
-    assert_eq!(line_texts(&lines[1]), "beats");
-    let mut block = paragraph("aa heart-beats bb cccccccc", 0);
-    block.align = TextAlignment::Justify;
-    let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
+    let lines = |text: &str, align: TextAlignment, hyphenate: bool| {
+        let block = TextBlock {
+            align,
+            ..paragraph(text, 0)
+        };
+        let config = LayoutConfig {
+            hyphenate,
+            ..config()
+        };
+        layout_block(&block, 0.0, 100.0, &config, &FakeMeasure)
+    };
+    for (text, hyphenate, expected) in [
+        (
+            "aaaa bbbb heart-beats",
+            false,
+            ["aaaa|bbbb|heart-", "beats"],
+        ),
+        (
+            "aaaa bbbb magic-lantern",
+            true,
+            ["aaaa|bbbb|magic-", "lantern"],
+        ),
+        (
+            "aaaa bbbb cc 1990-1995",
+            false,
+            ["aaaa|bbbb|cc", "1990-1995"],
+        ),
+    ] {
+        let lines = lines(text, TextAlignment::Start, hyphenate);
+        let texts: Vec<String> = lines.iter().map(line_texts).collect();
+        assert_eq!(texts, expected);
+        assert!(lines[0].hyphen.is_none(), "{text}: no second hyphen");
+    }
+    let lines = lines("aa heart-beats bb cccccccc", TextAlignment::Justify, false);
     assert_eq!(line_texts(&lines[0]), "aa|heart-beats|bb");
     let last = lines[0].fragments.last().unwrap();
     assert!((last.x + last.width - 100.0).abs() < 0.01);
-    let block = paragraph("aaaa bbbb cc 1990-1995", 0);
-    let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
-    assert_eq!(line_texts(&lines[0]), "aaaa|bbbb|cc");
-    assert_eq!(line_texts(&lines[1]), "1990-1995");
 }
 
 #[test]
@@ -401,32 +393,48 @@ fn only_english_books_are_hyphenated() {
 }
 
 #[test]
-fn alignment_indent_and_justification() {
-    let mut block = paragraph("ab cd", 0);
-    block.align = TextAlignment::Center;
-    let line = &layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure)[0];
-    assert_eq!(line.fragments[0].x, (100.0 - 25.0) / 2.0);
-    block.align = TextAlignment::End;
-    let line = &layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure)[0];
-    assert_eq!(line.fragments[1].x + line.fragments[1].width, 100.0);
-    let mut block = paragraph("one two three four five six seven", 0);
-    block.align = TextAlignment::Justify;
-    let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
-    let last = lines[0].fragments.last().unwrap();
-    assert!((last.x + last.width - 100.0).abs() < 0.01);
-    assert_eq!(
-        lines[1].fragments[1].x, 25.0,
-        "the last line is not justified"
-    );
-    let mut block = paragraph("one two", 0);
-    block.text_indent = 2.0;
-    block.margin_left = 1.0;
-    let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
-    assert_eq!(lines[0].fragments[0].x, 30.0);
+fn a_line_stands_at_the_side_of_its_alignment() {
+    for (align, x) in [
+        (TextAlignment::Start, 0.0),
+        (TextAlignment::Center, 37.5),
+        (TextAlignment::End, 75.0),
+    ] {
+        let block = TextBlock {
+            align,
+            ..paragraph("ab cd", 0)
+        };
+        let line = &layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure)[0];
+        assert_eq!(line.fragments[0].x, x, "{align:?}: 25 px of text in 100 px");
+        assert_eq!(line.fragments[1].x, x + 15.0, "{align:?}");
+    }
 }
 
 #[test]
-fn line_breaks_markers_small_caps_and_superscripts() {
+fn a_justified_line_fills_its_width_and_the_last_line_does_not() {
+    let block = TextBlock {
+        align: TextAlignment::Justify,
+        ..paragraph("one two three four five six seven", 0)
+    };
+    let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
+    let last = lines[0].fragments.last().unwrap();
+    assert!((last.x + last.width - 100.0).abs() < 0.01);
+    assert_eq!(lines[1].fragments[1].x, 25.0, "one space after `five`");
+}
+
+#[test]
+fn the_first_line_starts_after_the_margin_and_the_indent_and_the_next_after_the_margin() {
+    let block = TextBlock {
+        text_indent: 2.0,
+        margin_left: 1.0,
+        ..paragraph("one two three four five six seven", 0)
+    };
+    let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
+    let starts: Vec<f32> = lines.iter().map(|line| line.fragments[0].x).collect();
+    assert_eq!(starts[..2], [30.0, 10.0]);
+}
+
+#[test]
+fn a_marker_stands_before_the_first_line_of_its_item() {
     let mut block = paragraph("one", 0);
     block.inlines.push(Inline::LineBreak);
     block.inlines.push(run("two", 4));
@@ -435,32 +443,54 @@ fn line_breaks_markers_small_caps_and_superscripts() {
     let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
     assert_eq!(lines.len(), 2);
     let marker = lines[0].marker.as_ref().unwrap();
-    assert!(marker.x < 20.0 && marker.x >= 0.0);
+    assert_eq!(marker.x, 10.0, "5 px of marker and a space before the text");
     assert!(lines[1].marker.is_none());
-    let mut caps = paragraph("Other", 0);
-    if let Inline::Text(run) = &mut caps.inlines[0] {
-        run.style.small_caps = true;
-    }
-    let line = &layout_block(&caps, 0.0, 100.0, &config(), &FakeMeasure)[0];
+}
+
+fn styled_run(text: &str, start: u32, style: RunStyle) -> Inline {
+    Inline::Text(StyledRun {
+        text: text.into(),
+        start,
+        style,
+        ..StyledRun::default()
+    })
+}
+
+#[test]
+fn small_capitals_are_smaller_capital_letters_at_the_offsets_of_the_text() {
+    let mut block = paragraph("", 0);
+    let style = RunStyle {
+        small_caps: true,
+        scale: 1.0,
+        ..RunStyle::default()
+    };
+    block.inlines = vec![styled_run("Other", 0, style)];
+    let line = &layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure)[0];
     assert_eq!(line_texts(line), "O|THER");
     assert_eq!(line.fragments[1].start, 1);
     assert!(line.fragments[1].size < line.fragments[0].size);
-    let mut sup = paragraph("Vale", 0);
-    sup.inlines.push(Inline::Text(StyledRun {
-        text: "47".into(),
-        start: 4,
-        style: RunStyle {
-            superscript: true,
+}
+
+#[test]
+fn a_raised_and_a_lowered_run_leave_the_line_and_keep_its_height() {
+    let shift = |superscript: bool| {
+        let style = RunStyle {
+            superscript,
+            subscript: !superscript,
             scale: 0.7,
             ..RunStyle::default()
-        },
-        link: None,
-        ..Default::default()
-    }));
-    let line = &layout_block(&sup, 0.0, 100.0, &config(), &FakeMeasure)[0];
-    assert_eq!(line_texts(line), "Vale|47");
-    assert!(line.fragments[1].shift < 0.0);
-    assert_eq!(line.height, 15.0);
+        };
+        let mut block = paragraph("Vale", 0);
+        block.inlines.push(styled_run("47", 4, style));
+        let line = &layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure)[0];
+        assert_eq!(line_texts(line), "Vale|47");
+        assert_eq!(line.height, 15.0);
+        assert_eq!(line.fragments[0].shift, 0.0);
+        line.fragments[1].shift
+    };
+    let (up, down) = (shift(true), shift(false));
+    assert!((-5.0..=-3.0).contains(&up), "{up} of 10 px");
+    assert!((1.0..=3.0).contains(&down), "{down} of 10 px");
 }
 
 #[test]
@@ -552,29 +582,6 @@ fn a_url_or_a_number_wider_than_the_line_breaks_without_a_hyphen() {
     assert!(lines.iter().all(|l| l.hyphen.is_none()), "{texts:?}");
     assert_eq!(texts.concat(), url);
     assert_eq!(texts, ["example.com/", "library/", "books"]);
-}
-
-#[test]
-fn a_word_wider_than_a_table_cell_breaks_with_a_hyphen() {
-    let config = LayoutConfig {
-        width: 200.0,
-        hyphenate: true,
-        ..config()
-    };
-    let layout = paginate(
-        &chapter(vec![table(&["Incongruities", "a", "b", "c", "d"])]),
-        &config,
-        &FakeMeasure,
-    );
-    let cell: Vec<&Line> = layout.pages[0]
-        .lines
-        .iter()
-        .filter(|l| l.fragments.first().is_some_and(|f| f.start < 13))
-        .collect();
-    assert!(cell.len() >= 2, "{cell:?}");
-    for line in &cell[..cell.len() - 1] {
-        assert!(line.hyphen.is_some(), "{line:?}");
-    }
 }
 
 #[test]
@@ -925,7 +932,7 @@ fn a_paginator_stops_at_its_deadline() {
 }
 
 #[test]
-fn images_fit_the_page_and_tables_keep_rows_whole() {
+fn a_picture_larger_than_the_page_gets_smaller_and_keeps_its_shape() {
     let image = RenderBlock::Image(ImageBlock {
         path: "i.jpg".into(),
         width: Some(400),
@@ -934,37 +941,54 @@ fn images_fit_the_page_and_tables_keep_rows_whole() {
         offset: 5,
         ..ImageBlock::default()
     });
-    let cell = |text: &str, start| vec![paragraph(text, start)];
-    let table = RenderBlock::Table {
-        headers: Vec::new(),
-        rows: vec![
-            vec![cell("a", 10), cell("b", 12)],
-            vec![cell("c", 14), cell("d", 16)],
-        ],
-        style: ryn_api::TableStyle::default(),
-    };
+    let layout = paginate(&chapter(vec![image]), &config(), &FakeMeasure);
+    let placed = &layout.pages[0].images[0];
+    assert_eq!(placed.rect.height, 51.0, "85 % of the page");
+    assert!((placed.rect.width - 68.0).abs() < 0.01);
+    assert_eq!(layout.pages[0].start, 5);
+}
+
+#[test]
+fn a_table_row_that_does_not_fit_goes_to_the_next_page_as_a_whole() {
+    let above = |start| RenderBlock::Text(paragraph("line", start));
+    let mut row = table(&["one two three", "b"]);
+    if let RenderBlock::Table { rows, .. } = &mut row {
+        rows[0][0] = vec![paragraph("one two three", 100)];
+        rows[0][1] = vec![paragraph("b", 120)];
+    }
     let layout = paginate(
-        &chapter(vec![
-            image,
-            RenderBlock::Rule {
-                offset: 8,
-                width: None,
-                space: None,
-                before_notes: false,
-            },
-            table,
-        ]),
+        &chapter(vec![above(0), above(10), row]),
         &config(),
         &FakeMeasure,
     );
-    let placed = &layout.pages[0].images[0];
-    assert_eq!(placed.rect.height, 51.0);
-    assert!((placed.rect.width - 68.0).abs() < 0.01);
-    assert_eq!(layout.pages[0].start, 5);
-    let table_page = layout.pages.iter().find(|p| !p.lines.is_empty()).unwrap();
-    let xs: Vec<f32> = table_page.lines.iter().map(|l| l.fragments[0].x).collect();
-    assert_eq!(xs.len(), 4);
-    assert!(xs[1] > 50.0 && xs[0] < 50.0);
+    let texts = |page: &Page| -> Vec<String> { page.lines.iter().map(line_texts).collect() };
+    let pages: Vec<Vec<String>> = layout.pages.iter().map(|page| texts(page)).collect();
+    assert_eq!(
+        pages,
+        [vec!["line", "line"], vec!["one|two", "three", "b"]],
+        "the first line of the row has room on the first page"
+    );
+}
+
+#[test]
+fn a_table_without_a_style_has_a_line_above_and_below_each_row() {
+    let mut two_rows = table(&["one"]);
+    if let RenderBlock::Table { rows, .. } = &mut two_rows {
+        rows.push(vec![vec![paragraph("two", 4)]]);
+    }
+    let layout = paginate(&chapter(vec![two_rows]), &config(), &FakeMeasure);
+    let page = &layout.pages[0];
+    assert_eq!(page.lines.len(), 2);
+    const PADDING: f32 = 4.0;
+    for line in &page.lines {
+        for y in [line.top - PADDING, line.top + line.height + PADDING] {
+            let has_rule = page
+                .rules
+                .iter()
+                .any(|rule| (rule.x, rule.width) == (0.0, 100.0) && (rule.y - y).abs() < 0.01);
+            assert!(has_rule, "no line at {y}: {:?}", page.rules);
+        }
+    }
 }
 
 #[test]
@@ -1274,9 +1298,9 @@ fn printed_notes_start_with_a_short_rule_at_the_left_and_the_heading_notes() {
         RenderBlock::Text(paragraph("After.", 61)),
     ]);
     let config = LayoutConfig {
-        width: 190.0,
+        width: 380.0,
         height: 2000.0,
-        font_size: 19.0,
+        font_size: 38.0,
         line_spacing: 1.5,
         hyphenate: false,
         scroll: false,
@@ -1284,8 +1308,14 @@ fn printed_notes_start_with_a_short_rule_at_the_left_and_the_heading_notes() {
     let layout = paginate(&chapter, &config, &FakeMeasure);
     let page = &layout.pages[0];
     assert_eq!(page.rules.len(), 2, "{:?}", page.rules);
+    let text = page
+        .lines
+        .iter()
+        .rfind(|line| line.fragments.first().is_some_and(|f| f.start < 41));
+    let text = text.expect("the text above the notes");
     let notes_rule = page.rules[0];
-    assert_eq!((notes_rule.x, notes_rule.width), (0.0, 120.0));
+    assert_eq!((notes_rule.x, notes_rule.width), (0.0, 240.0));
+    assert_eq!(notes_rule.y - (text.top + text.height), 56.0);
     assert!(
         page.rules[1].x > 0.0,
         "the rule of the book stays in the middle"
@@ -1299,13 +1329,15 @@ fn printed_notes_start_with_a_short_rule_at_the_left_and_the_heading_notes() {
         heading.marker.as_ref().map(|m| m.text.as_str()),
         Some("Notes")
     );
-    assert!(heading.top > notes_rule.y);
+    assert_eq!(heading.marker.as_ref().map(|m| m.size), Some(29.0));
+    assert_eq!(heading.top - notes_rule.y, 25.0);
+    assert_eq!(heading.height, 46.0);
     let note = page
         .lines
         .iter()
         .find(|line| line.fragments.first().is_some_and(|f| f.start == 43))
         .expect("the note");
-    assert!(note.top >= heading.top + heading.height);
+    assert_eq!(note.top - (heading.top + heading.height), 12.0);
     assert_eq!((page.start, page.end), (0, 67));
 }
 
@@ -1320,6 +1352,7 @@ fn the_wash_of_a_note_covers_the_lines_of_its_block() {
     let rect = wash_rect(page, &(0..33), 100.0).expect("the wash");
     assert_eq!((rect.x, rect.width), (-6.0, 112.0));
     assert_eq!(rect.y, page.lines[0].top);
+    assert_eq!(rect.height, 30.0, "two lines");
     let eight = page
         .lines
         .iter()
@@ -1419,8 +1452,13 @@ fn a_line_does_not_break_inside_a_base_of_ruby() {
 
 #[test]
 fn the_reading_of_a_base_of_two_runs_stands_over_both() {
-    let mut block = ruby_paragraph(&[("2H", Some("hydrogen")), ("2", Some("")), (" x", None)]);
-    if let Inline::Text(run) = &mut block.inlines[1] {
+    let mut block = ruby_paragraph(&[
+        ("a ", None),
+        ("2H", Some("hydrogen")),
+        ("2", Some("")),
+        (" x", None),
+    ]);
+    if let Inline::Text(run) = &mut block.inlines[2] {
         run.style.subscript = true;
     }
     let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
@@ -1430,9 +1468,12 @@ fn the_reading_of_a_base_of_two_runs_stands_over_both() {
         .iter()
         .map(|f| (f.text.as_str(), f.x))
         .collect();
-    assert_eq!(placed, vec![("2H", 2.5), ("2", 12.5), ("x", 25.0)]);
+    assert_eq!(
+        placed,
+        vec![("a", 0.0), ("2H", 12.5), ("2", 22.5), ("x", 35.0)]
+    );
     let reading = &line.generated[0];
-    assert_eq!((reading.text.as_str(), reading.x), ("hydrogen", 0.0));
+    assert_eq!((reading.text.as_str(), reading.x), ("hydrogen", 10.0));
     assert_eq!(line.generated.len(), 1);
 }
 

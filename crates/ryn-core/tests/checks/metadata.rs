@@ -6,7 +6,7 @@ use ryn_http::{Method, Response};
 #[test]
 fn fetch_sets_genres_description_and_cover_and_never_tags() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1)]);
     let none = BookEdit {
         description: Some(None),
         genres: Some(Vec::new()),
@@ -49,7 +49,7 @@ fn fetch_sets_genres_description_and_cover_and_never_tags() {
 #[test]
 fn google_books_fills_a_missing_page_count() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(3)]);
     env.http.on(
         Method::Get,
         "https://www.googleapis.com/books/v1/volumes",
@@ -68,35 +68,34 @@ fn google_books_fills_a_missing_page_count() {
 }
 
 #[test]
-fn network_failure_of_every_source_is_an_error() {
-    let env = Env::new();
-    let lib = env.imported();
-    env.http
-        .on(Method::Get, "https://", Response::new(500, "down"));
-    assert!(env.core.fetch_metadata(&lib, BookId(1)).is_err());
-}
-
-#[test]
 fn a_failed_fetch_names_each_source_and_what_to_do() {
     let env = Env::new();
-    let lib = env.imported();
-    env.http.on(
-        Method::Get,
-        "https://www.googleapis.com/books/v1/volumes",
-        Response::new(429, "rate limit"),
-    );
+    let lib = env.imported_books(&[BookId(1)]);
+    let google = "https://www.googleapis.com/books/v1/volumes";
+    env.http
+        .on(Method::Get, google, Response::new(429, "rate limit"));
     let error = env.core.fetch_metadata(&lib, BookId(1)).unwrap_err();
     assert_eq!(
         error.message,
         "Open Library does not know this book. Check the title and the author, or try \
          another source. Google Books is busy. Try again in a few minutes."
     );
+
+    for source in ["https://openlibrary.org/", google] {
+        env.http.on(Method::Get, source, Response::new(500, "down"));
+    }
+    let error = env.core.fetch_metadata(&lib, BookId(1)).unwrap_err();
+    assert_eq!(
+        error.message,
+        "Open Library could not answer now. Try again later. Google Books could not answer now. \
+         Try again later."
+    );
 }
 
 #[test]
 fn a_fetch_of_a_book_that_no_source_knows_says_so() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1)]);
     env.http.on(
         Method::Get,
         "https://www.googleapis.com/books/v1/volumes",

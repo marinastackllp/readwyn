@@ -15,21 +15,16 @@ use ryn_host::{blobs, voice};
 use crate::OmnibusHost;
 
 fn epub_of(detail: &BookDetail) -> ApiResult<std::path::PathBuf> {
-    if detail.comic.is_some() {
-        return Err(ApiError::invalid(text!(
-            "core-omnibus-comic",
-            title = detail.row.title.as_str()
-        )));
+    if let Some(epub) = detail.reading_epub() {
+        return Ok(epub.path.clone());
     }
-    detail
-        .reading_epub()
-        .map(|f| f.path.clone())
-        .ok_or_else(|| {
-            ApiError::invalid(text!(
-                "core-omnibus-no-epub",
-                title = detail.row.title.as_str()
-            ))
-        })
+    let title = detail.row.title.as_str();
+    // `detail.comic` is empty in a merge: `Host::detail` does not fill it.
+    Err(ApiError::invalid(if detail.comic_file().is_some() {
+        text!("core-omnibus-comic", title = title)
+    } else {
+        text!("core-omnibus-no-epub", title = title)
+    }))
 }
 
 fn read(path: &Path) -> ApiResult<Vec<u8>> {

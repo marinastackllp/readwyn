@@ -1,14 +1,13 @@
 use crate::common;
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::time::Duration;
 
 use common::*;
 use gpui::accesskit::{Node, NodeId, Role, Toggled};
-use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
+use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
-use ryn_ui::settings::{SettingsMenu, SettingsWindow};
+use ryn_ui::settings::SettingsMenu;
 use ryn_ui::window::Menu;
 use ryn_view::settings::state::Tab;
 
@@ -25,12 +24,22 @@ fn the_libraries_menu_of_30_libraries_fits_in_the_window_and_scrolls() {
         })
         .collect();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 960., 640.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Libraries, cx));
     let menu = bounds(vcx, "libraries-menu");
     assert_eq!((f(menu.left()), f(menu.top())), (12., 102.), "{menu:?}");
     assert!(f(menu.bottom()) <= 640., "{menu:?}");
     assert!(f(menu.size.height) <= 480., "{menu:?}");
     assert!(f(menu.size.width) >= 300., "{menu:?}");
+    press(vcx, "end");
+    let nodes = tree(vcx);
+    let (last, role, words) = focused_with_id(vcx).expect("the focus on the last item");
+    assert_eq!(role, Role::MenuItem, "{words}");
+    let (_, top) = placed(&nodes, last).expect("the place of the last item");
+    assert!(
+        top >= f(menu.top()).into() && top < f(menu.bottom()).into(),
+        "the menu scrolls to {words}: {top} in {menu:?}"
+    );
     update(&view, vcx, |v, _, cx| {
         for library in &mut v.state.library.libraries {
             library.name = "Kids".into();
@@ -106,41 +115,21 @@ fn a_chosen_shelf_shows_a_chip_under_the_controls() {
 #[test]
 fn the_libraries_menu_shows_the_key_of_the_open_library_too() {
     let mut cx = TestAppContext::single();
-    let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    fake.libraries = vec![
-        library("home", "Home library"),
-        library("fiction", "Fiction archive"),
-    ];
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 960., 640.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
+    let mut fake = middlemarch();
+    fake.libraries.push(library("fiction", "Fiction archive"));
+    let (view, vcx) = open_with(&mut cx, fake);
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Libraries, cx));
-    let texts: Vec<String> = vcx
-        .update(|window, _| window.a11y_nodes())
-        .into_iter()
-        .flat_map(|(_, n)| [n.label().map(str::to_owned), n.value().map(str::to_owned)])
-        .flatten()
-        .collect();
-    for key in ["⌘1", "⌘2"] {
-        let label = ryn_ui::keys::label(key);
-        assert!(
-            texts.iter().any(|t| t.contains(&label)),
-            "{label}: {texts:?}"
-        );
+    let nodes = tree(vcx);
+    let mac = cfg!(target_os = "macos");
+    for (start, key, open) in [
+        ("Home library", if mac { "⌘1" } else { "Ctrl+1" }, true),
+        ("Fiction archive", if mac { "⌘2" } else { "Ctrl+2" }, false),
+    ] {
+        let item = node_of(&nodes, Role::MenuItemRadio, start);
+        assert_eq!(item.toggled(), Some(Toggled::from(open)), "{start}");
+        assert!(name(&nodes, &item).ends_with(key), "{item:?} says no {key}");
+        assert!(item.keyboard_shortcut().is_some(), "{item:?}");
     }
-}
-
-fn tab_until_match(
-    vcx: &mut VisualTestContext,
-    want: impl Fn(Role, &str) -> bool,
-    most: usize,
-) -> bool {
-    for _ in 0..most {
-        press(vcx, "tab");
-        if focused_with_id(vcx).is_some_and(|(_, role, name)| want(role, &name)) {
-            return true;
-        }
-    }
-    false
 }
 
 #[test]
@@ -153,11 +142,8 @@ fn the_closed_field_menu_stays_in_the_dialog_while_the_focus_goes_back() {
     });
     settle(vcx);
     assert!(
-        tab_until_match(
-            vcx,
-            |r, n| r == Role::Button && n.starts_with("Rule 1, field"),
-            20
-        ),
+        press_until(vcx, "tab", 20, |r, n| r == Role::Button
+            && n.starts_with("Rule 1, field")),
         "Tab reaches the field of the rule: {:?}",
         focused_with_id(vcx)
     );
@@ -209,7 +195,8 @@ fn a_closed_menu_at_the_root_leaves_at_once() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_two_books(&mut cx);
     assert!(
-        tab_until_match(vcx, |r, n| r == Role::Button && n.starts_with("Sort"), 40),
+        press_until(vcx, "tab", 40, |r, n| r == Role::Button
+            && n.starts_with("Sort")),
         "Tab reaches Sort"
     );
     press(vcx, "enter");
@@ -225,39 +212,10 @@ fn a_closed_menu_at_the_root_leaves_at_once() {
     assert!(vcx.update(|window, _| window.a11y_lingering()).is_none());
 }
 
-fn open_settings(
-    cx: &mut TestAppContext,
-    tab: Tab,
-) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let backend = Arc::new(victorian_shelf());
-    let (view, vcx) =
-        cx.add_window_view(move |window, cx| SettingsWindow::new(backend, tab, window, cx));
-    vcx.simulate_resize(size(px(780.), px(1000.)));
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    (view, vcx)
-}
-
-fn descendants<'a>(nodes: &'a HashMap<NodeId, Node>, id: NodeId, out: &mut Vec<&'a Node>) {
-    let Some(node) = nodes.get(&id) else {
-        return;
-    };
-    for child in node.children() {
-        if let Some(c) = nodes.get(child) {
-            out.push(c);
-        }
-        descendants(nodes, *child, out);
-    }
-}
-
 #[test]
 fn each_choice_of_a_menu_of_choices_is_a_radio_menu_item() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, Tab::Reading);
+    let (view, vcx) = open_settings(&mut cx, victorian_shelf(), Tab::Reading);
     view.update_in(vcx, |v, _, cx| v.toggle_menu(SettingsMenu::PageTurn, cx));
     settle(vcx);
     assert_eq!(
@@ -270,8 +228,7 @@ fn each_choice_of_a_menu_of_choices_is_a_radio_menu_item() {
         .find(|(_, n)| n.role() == Role::Menu)
         .map(|(id, _)| *id)
         .expect("the menu of the page turn");
-    let mut items = Vec::new();
-    descendants(&nodes, menu, &mut items);
+    let items = nodes_inside(&nodes, menu);
     let plain: Vec<String> = items
         .iter()
         .filter(|n| n.role() == Role::MenuItem)
@@ -305,8 +262,8 @@ fn each_choice_of_a_menu_of_choices_is_a_radio_menu_item() {
 #[test]
 fn up_in_the_field_of_a_new_shelf_goes_back_to_the_shelves() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_shelf(&mut cx);
-    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches Middlemarch");
+    let (view, vcx) = open_victorian_shelf(&mut cx);
+    focus_first_book(&view, vcx);
     press(vcx, "enter");
     assert!(tab_to(vcx, "Add to shelf", 40), "Tab reaches Add to shelf");
     press(vcx, "enter");
@@ -334,13 +291,8 @@ fn a_menu_item_with_a_second_line_says_its_two_lines_with_a_pause() {
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
     settle(vcx);
     let nodes = tree(vcx);
-    let line = ryn_text::text!("book-fetch-metadata-line");
-    let name = ryn_text::text!(
-        "ui-menu-item-lines-spoken",
-        text = ryn_text::text!("book-fetch-metadata"),
-        line = line
-    );
-    assert_eq!(name, "Fetch details, From Open Library and Google Books");
+    let line = "From Open Library and Google Books";
+    let name = format!("Fetch details, {line}");
     let items: Vec<&Node> = nodes
         .values()
         .filter(|n| n.role() == Role::MenuItem && n.label() == Some(name.as_str()))
@@ -353,25 +305,6 @@ fn a_menu_item_with_a_second_line_says_its_two_lines_with_a_pause() {
         .filter(|w| w.contains(line))
         .collect();
     assert!(loose.is_empty(), "the drawn second line is read: {loose:?}");
-}
-
-fn ancestors(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
-    let mut parents: HashMap<NodeId, NodeId> = HashMap::new();
-    for (parent, node) in nodes {
-        for child in node.children() {
-            parents.insert(*child, *parent);
-        }
-    }
-    let mut out = Vec::new();
-    let mut at = id;
-    while let Some(parent) = parents.get(&at) {
-        if out.contains(parent) {
-            break;
-        }
-        out.push(*parent);
-        at = *parent;
-    }
-    out
 }
 
 fn roles_above_the_menu(vcx: &mut VisualTestContext) -> Vec<Role> {
@@ -545,11 +478,8 @@ fn home_and_end_go_to_the_ends_of_a_menu() {
 fn a_menu_that_closes_gives_the_focus_back_without_the_window_between() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books());
-    assert!(tab_until_match(
-        vcx,
-        |r, n| r == Role::Button && n.starts_with("Sort"),
-        40
-    ));
+    assert!(press_until(vcx, "tab", 40, |r, n| r == Role::Button
+        && n.starts_with("Sort")));
     let opener = vcx
         .update(|window, _| window.a11y_focus())
         .expect("the focus on Sort");

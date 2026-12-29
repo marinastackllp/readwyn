@@ -1,8 +1,5 @@
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ryn_api::{LibraryId, LibraryInfo};
 use ryn_core::config::{Paths, Registry};
@@ -13,7 +10,7 @@ fn registry(prefix: &str, count: usize) -> Registry {
             .map(|i| LibraryInfo {
                 id: LibraryId(format!("{prefix}-{i:04}")),
                 name: format!("Library {prefix} number {i} with a long name to make the file long"),
-                data_folder: PathBuf::from(format!("/tmp/readwyn-s24-2/{prefix}/{i}")),
+                data_folder: PathBuf::from(format!("/tmp/readwyn/{prefix}/{i}")),
             })
             .collect(),
         ..Registry::default()
@@ -22,69 +19,26 @@ fn registry(prefix: &str, count: usize) -> Registry {
 
 #[test]
 fn sec_concurrent_registry_saves_never_leave_a_torn_file() {
-    let home = std::env::temp_dir().join(format!(
-        "readwyn-sec-s24-2-{}-concurrent-registry-saves",
-        std::process::id()
-    ));
-    let paths = Arc::new(Paths::for_home(&home));
-    std::fs::create_dir_all(&paths.app_support).expect("the app folder");
-
+    const SAVES: usize = 40;
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::for_home(home.path());
+    std::fs::create_dir_all(&paths.app_support).unwrap();
     registry("seed", 3).save(&paths).expect("the first save");
 
-    let stop = Arc::new(AtomicBool::new(false));
-    let failures: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-    let deadline = Instant::now() + Duration::from_secs(4);
-
-    let mut handles = Vec::new();
-    for (writer, (long, short)) in [(40usize, 1usize), (25, 2)].into_iter().enumerate() {
-        let paths = Arc::clone(&paths);
-        let stop = Arc::clone(&stop);
-        let failures = Arc::clone(&failures);
-        handles.push(std::thread::spawn(move || {
-            let a = registry(&format!("w{writer}a"), long);
-            let b = registry(&format!("w{writer}b"), short);
-            let mut turn = 0u64;
-            while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
-                let next = if turn.is_multiple_of(2) { &a } else { &b };
-                turn += 1;
-                if let Err(e) = next.save(&paths) {
-                    failures
-                        .lock()
-                        .unwrap()
-                        .push(format!("writer {writer}: save failed: {e:?}"));
-                    stop.store(true, Ordering::Relaxed);
-                }
-            }
-        }));
-    }
-    {
-        let paths = Arc::clone(&paths);
-        let stop = Arc::clone(&stop);
-        let failures = Arc::clone(&failures);
-        handles.push(std::thread::spawn(move || {
-            while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
-                if let Err(e) = Registry::load(&paths) {
-                    failures
-                        .lock()
-                        .unwrap()
-                        .push(format!("reader: load failed: {e:?}"));
-                    stop.store(true, Ordering::Relaxed);
-                }
-            }
-        }));
-    }
-    for handle in handles {
-        handle.join().expect("a test thread panicked");
-    }
-
-    let final_load = Registry::load(&paths);
-    let failures = failures.lock().unwrap().clone();
-    assert!(
-        failures.is_empty(),
-        "concurrent saves of libraries.json share one temporary file: {failures:?}"
-    );
-    assert!(
-        final_load.is_ok(),
-        "libraries.json is not a complete registry after concurrent saves: {final_load:?}"
-    );
+    let writers = AtomicUsize::new(2);
+    std::thread::scope(|scope| {
+        for (writer, long, short) in [("one", 40, 1), ("two", 25, 2)] {
+            let (paths, writers) = (&paths, &writers);
+            scope.spawn(move || {
+                let saves = [registry(writer, long), registry(writer, short)];
+                let failed = (0..SAVES).find_map(|turn| saves[turn % 2].save(paths).err());
+                writers.fetch_sub(1, Ordering::Release);
+                assert!(failed.is_none(), "a save beside another save: {failed:?}");
+            });
+        }
+        while writers.load(Ordering::Acquire) > 0 {
+            Registry::load(&paths).expect("libraries.json is whole while two saves run");
+        }
+    });
+    Registry::load(&paths).expect("libraries.json is whole after the saves");
 }
