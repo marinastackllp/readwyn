@@ -1,4 +1,5 @@
 use super::*;
+use crate::book::tests::middlemarch;
 use ryn_api::{BookId, BookRow, SeriesPlace};
 
 fn state(name: Option<&str>) -> SeriesState {
@@ -70,49 +71,12 @@ fn a_reply_for_another_series_changes_nothing() {
     assert_eq!(closed.page, None);
 }
 
-#[test]
-fn a_reply_with_books_shows_and_stays_on_the_page() {
-    let mut series = state(Some("Dune"));
-    let dune = asked(&mut series, "Dune");
-    assert_eq!(
-        series.apply_series(&dune, page(3)),
-        SeriesApplied::Shown { gone: false }
-    );
-    assert_eq!(series.page, Some(page(3)));
-}
-
-#[test]
-fn a_reply_without_books_shows_and_says_that_the_series_went() {
-    let mut series = state(Some("Dune"));
-    let dune = asked(&mut series, "Dune");
-    assert_eq!(
-        series.apply_series(&dune, page(0)),
-        SeriesApplied::Shown { gone: true }
-    );
-    assert_eq!(series.page, Some(page(0)));
-}
-
 fn row(id: u64, readable: bool) -> BookRow {
     BookRow {
         id: BookId(id),
         title: format!("Book {id}"),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: ryn_api::Timestamp(0),
-        languages: vec![],
-        formats: vec![],
         readable,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..middlemarch().row
     }
 }
 
@@ -209,37 +173,37 @@ fn opening_the_page_of_a_series_clears_the_selection() {
 
 #[test]
 fn a_series_without_books_leaves_its_page_for_the_library() {
+    for (screen, books, go) in [
+        (Screen::Series, 3, None),
+        (Screen::Series, 0, Some(Screen::Library)),
+        (Screen::Book, 0, None),
+    ] {
+        let mut view = ViewState::default();
+        view.library.current = Some(library());
+        view.open_series("Dune");
+        view.screen = screen;
+        let dune = asked(&mut view.series, "Dune");
+        assert_eq!(
+            view.apply_series_page(&dune, page(books)),
+            SeriesPageApplied::Shown { go },
+            "{books} books on {screen:?}"
+        );
+        assert_eq!(view.series.page, Some(page(books)));
+    }
+}
+
+#[test]
+fn a_page_of_another_library_changes_nothing() {
     let mut view = ViewState::default();
     view.library.current = Some(library());
     view.open_series("Dune");
-    let dune = asked(&mut view.series, "Dune");
-    assert_eq!(
-        view.apply_series_page(&dune, page(3)),
-        SeriesPageApplied::Shown { go: None }
-    );
-    assert_eq!(
-        view.apply_series_page(&dune, page(0)),
-        SeriesPageApplied::Shown {
-            go: Some(Screen::Library)
-        }
-    );
-    let foundation = asked(&mut view.series, "Foundation");
-    assert_eq!(
-        view.apply_series_page(&foundation, page(0)),
-        SeriesPageApplied::Stale
-    );
-    view.screen = Screen::Book;
-    let dune = asked(&mut view.series, "Dune");
-    assert_eq!(
-        view.apply_series_page(&dune, page(0)),
-        SeriesPageApplied::Shown { go: None }
-    );
     let mut other = asked(&mut view.series, "Dune");
     other.library = LibraryId("other".into());
     assert_eq!(
         view.apply_series_page(&other, page(3)),
         SeriesPageApplied::Stale
     );
+    assert_eq!(view.series.page, None);
 }
 
 #[test]

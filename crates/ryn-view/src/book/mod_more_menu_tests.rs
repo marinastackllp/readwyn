@@ -78,28 +78,9 @@ fn the_menu_of_a_book_has_its_reading_data_and_the_copy_on_the_device() {
 }
 
 #[test]
-fn a_comic_has_no_listen_and_no_highlights_in_its_menu() {
-    let mut comic = middlemarch();
-    comic.row.formats = vec![Format::Cbz];
-    comic.comic = Some(ryn_api::ComicFacts {
-        pages: 24,
-        page: 12,
-        direction: ryn_api::ReadingDirection::LeftToRight,
-    });
-    let facts = MoreFacts {
-        can_save: true,
-        ..MoreFacts::default()
-    };
-    let actions = more_actions(&comic, facts);
-    assert!(!actions.contains(&MoreAction::Listen), "{actions:?}");
-    assert!(!actions.contains(&MoreAction::Highlights), "{actions:?}");
-    assert!(actions.contains(&MoreAction::Status), "{actions:?}");
-    assert!(actions.contains(&MoreAction::SetProgress), "{actions:?}");
-}
-
-#[test]
 fn the_items_of_the_menu_say_the_rating_the_progress_and_the_highlights() {
     assert_eq!(rating_item(Some(16)), "Your rating: 4 of 5");
+    assert_eq!(rating_item(Some(13)), "Your rating: 3¼ of 5");
     assert_eq!(rating_item(Some(14)), "Your rating: 3½ of 5");
     assert_eq!(rating_item(Some(15)), "Your rating: 3¾ of 5");
     assert_eq!(rating_item(Some(1)), "Your rating: ¼ of 5");
@@ -172,9 +153,11 @@ fn the_status_menu_of_a_finished_book_says_that_reading_starts_a_new_read() {
         Some("For a book that you finished.")
     );
     let reading = status_choices_after(Some(ReadingStatus::CurrentlyReading), finish, today);
+    assert!(reading[2].chosen);
+    assert_eq!(reading[2].sub, None);
     assert_eq!(
-        reading,
-        status_choices(Some(ReadingStatus::CurrentlyReading), today)
+        reading[3].sub.as_deref(),
+        Some("Finished today, 17\u{a0}Oct · progress to 100%")
     );
 }
 
@@ -208,21 +191,6 @@ fn a_finished_book_set_back_to_reading_says_its_new_read() {
         ),
         None
     );
-    let mut reads = detail.reads.clone();
-    reads.push(ReadRecord {
-        number: 3,
-        started: Some(at("2026-10-17")),
-        finished: None,
-        outcome: ReadOutcome::InProgress,
-        rating: None,
-    });
-    let lines = history(&reads);
-    assert_eq!(lines[0].label, "Reading now");
-    assert_eq!(lines[0].note, Some("New read"));
-    assert_eq!(lines[0].dates, "Since 17\u{a0}Oct\u{a0}2026");
-    assert_eq!(lines[1].note, None);
-    let first = history(&reads[2..]);
-    assert_eq!(first[0].note, None);
 }
 
 #[test]

@@ -3,14 +3,6 @@ use super::*;
 use std::collections::BTreeMap;
 
 #[test]
-fn the_sheet_opens_with_more_details_closed() {
-    let form = form();
-    assert!(!form.more_open);
-    assert_eq!(form.more_label(), "More details");
-    assert_eq!(form.more_spoken(), "More details");
-}
-
-#[test]
 fn the_rare_fields_are_behind_more_details_and_the_common_fields_are_not() {
     for field in [
         Field::Publisher,
@@ -54,9 +46,11 @@ fn more_details_opens_and_closes() {
 #[test]
 fn closed_more_details_counts_the_changes_of_its_fields() {
     let mut form = form();
+    assert!(!form.more_open);
     form.values.title = "Middlemarch".into();
     assert_eq!(form.more_changes(), 0);
     assert_eq!(form.more_label(), "More details");
+    assert_eq!(form.more_spoken(), "More details");
     form.values.published = "1871".into();
     assert_eq!(form.more_changes(), 1);
     assert_eq!(form.more_label(), "More details · 1 change");
@@ -72,16 +66,31 @@ fn closed_more_details_counts_the_changes_of_its_fields() {
 
 #[test]
 fn a_fetch_that_changes_a_hidden_field_opens_more_details() {
-    let mut form = form();
-    let lookup = MetadataLookup {
-        sources_used: vec!["openlibrary".into()],
-        page_count: Some(904),
-        field_sources: BTreeMap::from([("pages".into(), "Open Library".into())]),
-        ..MetadataLookup::default()
-    };
-    form.apply_lookup(&lookup, None);
-    assert!(form.changed(&Field::Pages));
-    assert!(form.more_open);
+    for (field, lookup) in [
+        (
+            Field::Pages,
+            MetadataLookup {
+                page_count: Some(904),
+                ..MetadataLookup::default()
+            },
+        ),
+        (
+            Field::Identifier("google".into()),
+            MetadataLookup {
+                identifiers: BTreeMap::from([("google".into(), "g1".into())]),
+                ..MetadataLookup::default()
+            },
+        ),
+    ] {
+        let mut form = form();
+        let lookup = MetadataLookup {
+            sources_used: vec!["google".into()],
+            ..lookup
+        };
+        assert!(form.apply_metadata(&lookup, &form.edit_book()));
+        assert!(form.changed(&field), "{field:?}");
+        assert!(form.more_open, "{field:?}");
+    }
 }
 
 #[test]
@@ -104,19 +113,4 @@ fn a_fetch_that_changes_only_common_fields_keeps_more_details_as_it_was() {
     open.toggle_more();
     open.apply_lookup(&lookup, Some("A Midlands town.".into()));
     assert!(open.more_open, "a fetch never closes the section");
-}
-
-#[test]
-fn the_reply_of_fetch_details_opens_more_details_for_a_new_identifier() {
-    let mut form = form();
-    let lookup = MetadataLookup {
-        sources_used: vec!["google".into()],
-        identifiers: BTreeMap::from([("google".into(), "g1".into())]),
-        field_sources: BTreeMap::from([("identifiers".into(), "Google Books".into())]),
-        ..MetadataLookup::default()
-    };
-    let asked = form.edit_book();
-    assert!(form.apply_metadata(&lookup, &asked));
-    assert!(form.changed(&Field::Identifier("google".into())));
-    assert!(form.more_open);
 }
