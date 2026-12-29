@@ -1,116 +1,61 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::channel;
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, Level, LibraryId, SyncChoices, SyncDirection, SyncPreview};
-use ryn_client::{Client, Host, Identity, NoAgent};
-use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, Services};
+use ryn_api::{
+    ApiResult, BookId, ErrorKind, Level, LibraryId, SyncDirection, SyncPreview, SyncReport,
+};
+use ryn_client::Client;
 use ryn_fixtures::mtp::{self as fixtures, Band};
+use ryn_mtp::MtpError;
 use ryn_mtp::testing::{VirtualBus, VirtualDevice};
-use ryn_server::{LibraryLock, Server, ServerConfig};
-use ryn_store::StepClock;
 
-const DUNE: BookId = BookId(1);
+use crate::ereader_books::every_change;
+use crate::one_computer::WAIT;
+use crate::two_computers::{Computer, small_book};
+
 const PLACE: u64 = 1;
 
-fn clock() -> Arc<StepClock> {
-    StepClock::at(1_800_000_000_000, 1000)
-}
-
-fn core(paths: &Paths) -> Arc<Core> {
-    let services = Services {
-        clock: clock(),
-        secrets: Arc::new(MemorySecrets::default()),
-        http: Arc::new(ryn_http::FakeHttp::new()),
-        metadata_sources: Vec::new(),
-        sync_services: Vec::new(),
-        dictionaries: ryn_dict::Dictionaries::default(),
-        speaker: Arc::new(ryn_speech::Silent),
-    };
-    Arc::new(Core::new(paths.clone(), services).unwrap())
-}
-
-fn computer(home: &Path, name: &str) -> (Paths, Arc<Server>) {
-    let mut paths = Paths::for_home(home);
-    paths.mount_roots = vec![home.join("Volumes")];
-    ServerConfig {
-        enabled: true,
-        port: 0,
-        ..ServerConfig::default()
-    }
-    .save(&paths.app_support)
-    .unwrap();
-    let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-    let server = Server::with_lock(core(&paths), clock(), lock, name.to_owned()).unwrap();
-    server.start().unwrap();
-    (paths, server)
-}
-
-fn client(core: Arc<Core>, host: Host, name: &str) -> Client {
-    let identity = Identity {
-        mac_id: core.device_id().to_owned(),
-        mac_name: name.to_owned(),
-    };
-    let secrets = Arc::new(MemorySecrets::default());
-    Client::new(core, host, identity, secrets, Arc::new(NoAgent))
-}
-
 struct App {
-    _dir: tempfile::TempDir,
-    _servers: Vec<Arc<Server>>,
-    client: Client,
+    holder: Computer,
+    _here: Option<Computer>,
+    client: Arc<Client>,
     library: LibraryId,
+    dune: BookId,
     bus: VirtualBus,
     kindle: PathBuf,
     mount: PathBuf,
 }
 
 impl App {
-    fn with_background_server() -> App {
-        let dir = tempfile::tempdir().unwrap();
-        let (paths, server) = computer(&dir.path().join("home"), "Mac A");
-        let core = core(&paths);
-        let identity = Identity {
-            mac_id: core.device_id().to_owned(),
-            mac_name: "Mac A".into(),
-        };
-        let wired = ryn_client::running_server(&core, &identity).expect("the server runs");
-        let client = client(core, Host::Socket(wired), "Mac A");
-        let library = import(&client, &paths);
-        App::plug(dir, vec![server], client, library)
+    fn beside_the_background_server() -> App {
+        let computer = Computer::new();
+        let client = Arc::new(computer.client_beside_the_server());
+        App::plug(computer, None, client)
     }
 
     fn with_another_computer() -> App {
-        let dir = tempfile::tempdir().unwrap();
-        let (paths_a, server_a) = computer(&dir.path().join("a"), "Mac A");
-        let (_, server_b) = computer(&dir.path().join("b"), "Mac B");
-        let host = |server: &Arc<Server>| Host::InProcess(server.clone());
-        let a = client(server_a.core().clone(), host(&server_a), "Mac A");
-        let b = client(server_b.core().clone(), host(&server_b), "Mac B");
-        let library = import(&a, &paths_a);
-        let code = a.new_pairing_code(Level::Admin).unwrap();
-        b.connect_to(&server_a.tcp_address().unwrap().to_string())
-            .unwrap();
-        b.pair_with_code(&code.code).unwrap();
-        App::plug(dir, vec![server_a, server_b], b, library)
+        let (holder, here) = (Computer::new(), Computer::new());
+        here.pair_with(&holder, Level::Reading);
+        let client = here.client.clone();
+        App::plug(holder, Some(here), client)
     }
 
-    fn plug(
-        dir: tempfile::TempDir,
-        servers: Vec<Arc<Server>>,
-        client: Client,
-        library: LibraryId,
-    ) -> App {
-        let kindle = dir.path().join("kindle");
+    fn plug(holder: Computer, here: Option<Computer>, client: Arc<Client>) -> App {
+        let mut spec = fixtures::dune().spec;
+        spec.cover = None;
+        let (library, dune) = holder.library_with(&spec);
+        let kindle = holder.paths().home.join("kindle");
         fixtures::write_device(Band::Kindle5_17_1, &kindle).unwrap();
         let bus = VirtualBus::new();
         client.local().use_mtp_bus(Arc::new(bus.clone()));
         let mut app = App {
-            _dir: dir,
-            _servers: servers,
+            holder,
+            _here: here,
             client,
             library,
+            dune,
             bus,
             kindle,
             mount: PathBuf::new(),
@@ -128,109 +73,109 @@ impl App {
     }
 
     fn preview(&self) -> SyncPreview {
-        self.client
-            .preview_device_sync(&self.library, &self.mount, SyncDirection::FromDevice)
-            .unwrap()
+        let from_device = SyncDirection::FromDevice;
+        let preview = self
+            .client
+            .preview_device_sync(&self.library, &self.mount, from_device);
+        preview.unwrap()
     }
 
-    fn apply(&self, preview: &SyncPreview) -> ryn_api::ApiResult<ryn_api::SyncReport> {
-        let choices = SyncChoices {
-            merge: true,
-            unchecked: Vec::new(),
-        };
+    fn apply(&self, preview: &SyncPreview) -> ApiResult<SyncReport> {
         self.client
-            .apply_device_sync(&self.library, preview.id, &choices)
+            .apply_device_sync(&self.library, preview.id, &every_change())
+    }
+
+    fn paths_of(&self, book: BookId) -> Vec<String> {
+        let files = self.client.device_files(&self.library, book).unwrap();
+        files.into_iter().map(|file| file.path).collect()
     }
 }
 
-fn import(client: &Client, paths: &Paths) -> LibraryId {
-    ryn_fixtures::calibre::write_standard_library(&paths.home.join("Calibre Library"));
-    client.import_calibre(None).unwrap().library.id
-}
+fn an_apply_after_a_refresh_that_failed_changes_no_side(app: &App) {
+    let preview = app.preview();
+    let sdr = app.mount.join("documents/Dune - Frank Herbert.sdr");
+    std::fs::remove_dir_all(&sdr).unwrap();
+    std::fs::write(&sdr, b"x").unwrap();
+    let counts = app.client.sync_counts(&app.library, &app.mount);
+    assert!(counts.is_err(), "{counts:?}");
 
-fn apps() -> [(&'static str, App); 2] {
-    [
-        ("the background server", App::with_background_server()),
-        ("another computer", App::with_another_computer()),
-    ]
+    let highlights = || {
+        let detail = app.client.book(&app.library, app.dune).unwrap();
+        detail.annotations.len()
+    };
+    let applied = app.apply(&preview);
+    assert!(applied.is_err(), "{applied:?}");
+    let on_the_kindle = app.kindle.join(fixtures::DUNE_ANNOTATIONS);
+    assert!(on_the_kindle.is_file(), "the Kindle lost its highlights");
+    assert_eq!(highlights(), 0);
+
+    std::fs::remove_file(&sdr).unwrap();
+    app.apply(&preview).unwrap();
+    assert_eq!(highlights(), 1, "the next try takes the highlight");
 }
 
 #[test]
-fn an_apply_after_a_refresh_that_failed_changes_no_side() {
-    for (name, app) in apps() {
-        let preview = app.preview();
-        let sdr = app.mount.join("documents/Dune - Frank Herbert.sdr");
-        std::fs::remove_dir_all(&sdr).unwrap();
-        std::fs::write(&sdr, b"x").unwrap();
-        let counts = app.client.sync_counts(&app.library, &app.mount);
-        assert!(counts.is_err(), "{name}: {counts:?}");
-
-        let highlights = || app.client.book(&app.library, DUNE).unwrap().annotations;
-        let before = highlights();
-        let applied = app.apply(&preview);
-        assert!(
-            app.kindle.join(fixtures::DUNE_ANNOTATIONS).is_file(),
-            "{name}: the Kindle lost its highlights: {applied:?}"
-        );
-        assert!(applied.is_err(), "{name}: {applied:?}");
-        assert_eq!(highlights(), before, "{name}: {applied:?}");
-
-        std::fs::remove_file(&sdr).unwrap();
-        app.apply(&preview).unwrap();
-        assert_ne!(highlights(), before, "{name}");
-    }
+fn an_apply_beside_the_background_server_after_a_refresh_that_failed_changes_no_side() {
+    an_apply_after_a_refresh_that_failed_changes_no_side(&App::beside_the_background_server());
 }
 
 #[test]
-fn a_removal_that_the_kindle_does_not_take_keeps_the_record_of_the_book() {
-    use ryn_mtp::MtpError;
-    for fault in [MtpError::Gone, MtpError::Busy] {
-        for (name, app) in apps() {
-            app.apply(&app.preview()).unwrap();
-            let files = || app.client.device_files(&app.library, DUNE).unwrap();
-            let remove = || {
-                app.client
-                    .remove_from_device(&app.library, DUNE, &app.mount)
-            };
-            assert_eq!(files().len(), 1, "{name}, {fault:?}");
-            let book = app.kindle.join(fixtures::DUNE_PATH);
+fn an_apply_through_another_computer_after_a_refresh_that_failed_changes_no_side() {
+    an_apply_after_a_refresh_that_failed_changes_no_side(&App::with_another_computer());
+}
 
-            let leaves = fault == MtpError::Gone;
-            if leaves {
-                app.bus.unplug_at_next_write(PLACE);
-            } else {
-                app.bus.fail_next_delete(PLACE, fault.clone());
-            }
-            let error = remove().unwrap_err();
-            assert_eq!(error.message, fault.message("Kindle"), "{name}");
-            assert!(book.is_file(), "{name}, {fault:?}");
+fn a_removal_that_the_kindle_does_not_take_keeps_the_record(app: &App) {
+    app.apply(&app.preview()).unwrap();
+    let recorded = || app.paths_of(app.dune).len();
+    let remove = || {
+        app.client
+            .remove_from_device(&app.library, app.dune, &app.mount)
+    };
+    let book = app.kindle.join(fixtures::DUNE_PATH);
+    assert_eq!(recorded(), 1);
 
-            let found = app.client.detect_devices().unwrap();
-            assert_eq!(found.is_empty(), leaves, "{name}, {fault:?}: {found:?}");
-            if leaves {
-                assert_eq!(app.connect(), app.mount, "{name}");
-            }
-            assert_eq!(files().len(), 1, "{name}, {fault:?}: the copy is gone");
-            remove().unwrap();
-            assert!(!book.exists(), "{name}, {fault:?}");
-            assert!(files().is_empty(), "{name}, {fault:?}");
-            let error = remove().unwrap_err();
-            assert_eq!(
-                error.kind,
-                ryn_api::ErrorKind::NotFound,
-                "{name}: {error:?}"
-            );
+    for fault in [MtpError::Busy, MtpError::Gone] {
+        let leaves = fault == MtpError::Gone;
+        if leaves {
+            app.bus.unplug_at_next_write(PLACE);
+        } else {
+            app.bus.fail_next_delete(PLACE, fault.clone());
         }
+        let error = remove().unwrap_err();
+        assert_eq!(error.message, fault.message("Kindle"));
+        assert!(book.is_file(), "{fault:?}");
+
+        let found = app.client.detect_devices().unwrap();
+        assert_eq!(found.is_empty(), leaves, "{fault:?}: {found:?}");
+        if leaves {
+            assert_eq!(app.connect(), app.mount);
+        }
+        assert_eq!(recorded(), 1, "{fault:?}: the copy is gone");
     }
+
+    remove().unwrap();
+    assert!(!book.exists());
+    assert_eq!(recorded(), 0);
+    assert_eq!(remove().unwrap_err().kind, ErrorKind::NotFound);
+}
+
+#[test]
+fn a_removal_beside_the_background_server_that_the_kindle_does_not_take_keeps_the_record() {
+    a_removal_that_the_kindle_does_not_take_keeps_the_record(&App::beside_the_background_server());
+}
+
+#[test]
+fn a_removal_through_another_computer_that_the_kindle_does_not_take_keeps_the_record() {
+    a_removal_that_the_kindle_does_not_take_keeps_the_record(&App::with_another_computer());
 }
 
 #[test]
 fn a_read_of_the_kindle_during_a_send_of_the_server_loses_no_sent_book() {
     use ryn_device_sync::send_to_device::WRITE_PAUSE;
-    const BOOKS: [BookId; 2] = [BookId(3), BookId(7)];
-    let app = App::with_background_server();
-    let (at_second, second) = std::sync::mpsc::channel();
-    let (go, gate) = std::sync::mpsc::channel::<()>();
+    let app = App::beside_the_background_server();
+    let books = ["First", "Second"].map(|title| app.holder.add(&app.library, &small_book(title)));
+    let (at_second, second) = channel();
+    let (go, gate) = channel::<()>();
     let paused = std::sync::Mutex::new((0, gate));
     let mount = app.mount.clone();
     *WRITE_PAUSE.lock() = Some(Arc::new(move |at: &Path| {
@@ -243,9 +188,8 @@ fn a_read_of_the_kindle_during_a_send_of_the_server_loses_no_sent_book() {
     }));
     let report = std::thread::scope(|scope| {
         let go = go;
-        let send = scope.spawn(|| app.client.send_to_device(&app.library, &BOOKS));
-        let wait = std::time::Duration::from_secs(60);
-        second.recv_timeout(wait).expect("the second book");
+        let send = scope.spawn(|| app.client.send_to_device(&app.library, &books));
+        second.recv_timeout(WAIT).expect("the second book");
         app.client.sync_counts(&app.library, &app.mount).unwrap();
         app.client
             .mounted_device_books(&app.library, &app.mount)
@@ -254,10 +198,9 @@ fn a_read_of_the_kindle_during_a_send_of_the_server_loses_no_sent_book() {
         send.join().unwrap().unwrap()
     });
     *WRITE_PAUSE.lock() = None;
-    assert_eq!(report.copied, BOOKS, "{report:?}");
-    for book in BOOKS {
-        let files = app.client.device_files(&app.library, book).unwrap();
-        let file = app.kindle.join(&files[0].path);
-        assert!(file.is_file(), "{} is not on the Kindle", file.display());
+    assert_eq!(report.copied, books, "{report:?}");
+    for book in books {
+        let path = app.paths_of(book).remove(0);
+        assert!(app.kindle.join(&path).is_file(), "{path}");
     }
 }

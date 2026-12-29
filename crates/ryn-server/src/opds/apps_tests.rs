@@ -32,7 +32,12 @@ fn a_password_has_four_groups_of_characters_that_do_not_look_alike() {
         assert_eq!(groups.len(), 4, "{password}");
         for group in groups {
             assert_eq!(group.len(), 4);
-            assert!(group.bytes().all(|b| ALPHABET.contains(&b)), "{password}");
+            assert!(
+                group
+                    .chars()
+                    .all(|c| matches!(c, 'a'..='z' | '2'..='9') && !"ilo".contains(c)),
+                "{password}"
+            );
         }
     }
     assert_ne!(new_password(), new_password());
@@ -71,14 +76,17 @@ fn each_reader_app_gets_its_own_user_name() {
 
 #[test]
 fn a_sign_in_notes_the_time_of_the_connection() {
-    let (_dir, mut store) = store();
+    let (dir, mut store) = store();
     let (app, password) = store.add("Thorium", false, Timestamp(1)).unwrap();
-    store
-        .sign_in(&app.user, &password, Timestamp(5_000))
-        .unwrap();
-    assert_eq!(store.list()[0].last_connected, Some(Timestamp(5_000)));
-    store.set_currently_reading(&app.id, true).unwrap();
-    assert!(store.list()[0].currently_reading);
+    let path = dir.path().join("reader-apps.json");
+    let after_a_restart = || ReaderAppStore::load(&path).unwrap().list()[0].last_connected;
+    for (signs_in, saved) in [(5_000, 5_000), (64_999, 5_000), (65_000, 65_000)] {
+        store
+            .sign_in(&app.user, &password, Timestamp(signs_in))
+            .unwrap();
+        assert_eq!(store.list()[0].last_connected, Some(Timestamp(signs_in)));
+        assert_eq!(after_a_restart(), Some(Timestamp(saved)), "{signs_in}");
+    }
 }
 
 #[test]

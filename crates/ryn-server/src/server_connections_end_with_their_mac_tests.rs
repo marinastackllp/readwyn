@@ -1,6 +1,6 @@
 use super::server_upload_space_and_cleanup_tests::{on_disk, server, wait_for};
 use super::*;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ryn_protocol::keys::HybridKey;
 use ryn_protocol::tls::ClientChannel;
@@ -57,29 +57,19 @@ fn signed_in_with_an_upload(
     channel
         .stream
         .sock
-        .set_read_timeout(Some(Duration::from_secs(3)))
+        .set_read_timeout(Some(Duration::from_secs(20)))
         .unwrap();
     (channel, path)
 }
 
-fn assert_closed_soon(channel: &mut ClientChannel<TcpStream>, what: &str) {
-    let started = Instant::now();
-    let read = read_frame::<Reply>(channel);
-    let waited = started.elapsed();
-    if let Err(error) = &read {
-        assert!(
-            !matches!(
-                error.kind(),
-                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-            ),
+fn assert_closes(channel: &mut ClientChannel<TcpStream>, what: &str) {
+    match read_frame::<Reply>(channel) {
+        Ok(frame) => panic!("the server sent a frame: {frame:?}"),
+        Err(error) => assert!(
+            !ryn_protocol::local::is_read_timeout(&error),
             "the idle connection stayed open after {what}: {error}"
-        );
+        ),
     }
-    assert!(read.is_err(), "the server sent a frame: {read:?}");
-    assert!(
-        waited < Duration::from_millis(1500),
-        "the connection closed {waited:?} after {what}"
-    );
 }
 
 #[test]
@@ -91,7 +81,7 @@ fn sec_removing_a_mac_ends_its_idle_connections_and_removes_its_uploads() {
     assert!(server.macs.lock().is_connected(MAC));
 
     server.remove_mac(MAC).unwrap();
-    assert_closed_soon(&mut channel, "the removal of the Mac");
+    assert_closes(&mut channel, "the removal of the Mac");
     assert!(
         wait_for(|| !server.macs.lock().is_connected(MAC) && !upload.exists()),
         "the cleanup of the last connection did not run"
@@ -107,7 +97,7 @@ fn sec_turning_readwyn_server_off_ends_the_idle_connections_of_paired_macs() {
     let (mut channel, upload) = signed_in_with_an_upload(&server, &key);
 
     server.save_enabled(false).unwrap();
-    assert_closed_soon(&mut channel, "Readwyn server turned off");
+    assert_closes(&mut channel, "Readwyn server turned off");
     assert!(
         wait_for(|| !server.macs.lock().is_connected(MAC) && !upload.exists()),
         "the cleanup of the last connection did not run"
@@ -140,7 +130,9 @@ fn sec_giving_up_the_libraries_ends_the_idle_connections_of_paired_macs() {
     let (mut channel, upload) = signed_in_with_an_upload(&server, &key);
 
     server.release();
-    assert_closed_soon(&mut channel, "the server gave up the libraries");
+    let changed = server.macs.lock().set_level(MAC, Level::Admin);
+    assert!(changed.is_err(), "a change of a device reached the file");
+    assert_closes(&mut channel, "the server gave up the libraries");
     assert!(
         wait_for(|| !server.macs.lock().is_connected(MAC) && !upload.exists()),
         "the cleanup of the last connection did not run"

@@ -1,184 +1,49 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, BookQuery, ErrorKind, Level, LibraryId, LinkState};
-use ryn_client::{Client, Host, Identity, NoAgent};
-use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, Services};
-use ryn_server::{LibraryLock, Server, ServerConfig};
-use ryn_store::StepClock;
+use ryn_api::{ErrorKind, Level, LinkState};
+use ryn_http::{FakeHttp, Method, Response};
 
-struct Mac {
-    _dir: tempfile::TempDir,
-    paths: Paths,
-    server: Arc<Server>,
-    client: Client,
-    http: Arc<ryn_http::FakeHttp>,
-}
+use crate::two_computers::{Computer, small_book};
 
-fn core(paths: &Paths, http: &Arc<ryn_http::FakeHttp>) -> Arc<Core> {
-    let http = http.clone();
-    Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock: StepClock::at(1_800_000_000_000, 1000),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: http.clone(),
-                metadata_sources: ryn_core::default_metadata_sources(http.clone(), None),
-                sync_services: ryn_core::default_sync_services(
-                    http,
-                    ryn_sync::DeveloperKey {
-                        key: "k".into(),
-                        secret: "s".into(),
-                    },
-                ),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    )
-}
-
-impl Mac {
-    fn new(name: &str) -> Mac {
-        let dir = tempfile::tempdir().unwrap();
-        let mut paths = Paths::for_home(&dir.path().join("home"));
-        paths.mount_roots = vec![dir.path().join("Volumes")];
-        std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
-        ServerConfig {
-            enabled: true,
-            port: 0,
-            ..ServerConfig::default()
-        }
-        .save(&paths.app_support)
-        .unwrap();
-        let http = Arc::new(ryn_http::FakeHttp::new());
-        let core = core(&paths, &http);
-        let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-        let server = Server::with_lock(
-            core.clone(),
-            StepClock::at(1_800_000_000_000, 1000),
-            lock,
-            name.to_owned(),
-        )
-        .unwrap();
-        server.start().unwrap();
-        let secrets = Arc::new(MemorySecrets::default());
-        let client = Client::new(
-            core.clone(),
-            Host::InProcess(server.clone()),
-            Identity {
-                mac_id: core.device_id().to_owned(),
-                mac_name: name.to_owned(),
-            },
-            secrets,
-            Arc::new(NoAgent),
-        );
-        Mac {
-            _dir: dir,
-            paths,
-            server,
-            client,
-            http,
-        }
-    }
-
-    fn address(&self) -> String {
-        self.server.tcp_address().unwrap().to_string()
-    }
-
-    fn library_with_books(&self) -> (LibraryId, BookId) {
-        let root: PathBuf = self.paths.home.join("Calibre Library");
-        ryn_fixtures::calibre::write_standard_library(&root);
-        let library = self.client.import_calibre(None).unwrap().library.id;
-        let book = self
-            .client
-            .list_books(&library, &BookQuery::default())
-            .unwrap()
-            .into_iter()
-            .next()
-            .expect("the standard library has a book")
-            .id;
-        (library, book)
-    }
-
-    fn pair_with(&self, other: &Mac, level: Level) {
-        let code = other.client.new_pairing_code(level).unwrap();
-        let connection = self.client.connect_to(&other.address()).unwrap();
-        assert!(
-            matches!(
-                connection.state,
-                LinkState::NeedsPairing | LinkState::Removed
-            ),
-            "{connection:?}"
-        );
-        let connection = self.client.pair_with_code(&code.code).unwrap();
-        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
-        assert_eq!(connection.level, Some(level));
-    }
+fn computer_whose_services_are_down(address: &str) -> Computer {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, address, Response::new(500, "down"));
+    Computer::with_services(move |services| {
+        services.metadata_sources = ryn_core::default_metadata_sources(http.clone(), None);
+        let key = ryn_sync::DeveloperKey {
+            key: "k".into(),
+            secret: "s".into(),
+        };
+        services.sync_services = ryn_core::default_sync_services(http.clone(), key);
+        services.http = http.clone();
+    })
 }
 
 #[test]
 fn a_web_error_on_the_other_mac_is_not_a_lost_connection() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    let (library, book) = a.library_with_books();
+    let a = computer_whose_services_are_down("https://");
+    let b = Computer::new();
+    let (library, book) = a.library_with(&small_book("A book"));
     b.pair_with(&a, Level::Admin);
-
-    a.http.on(
-        ryn_http::Method::Get,
-        "https://",
-        ryn_http::Response::new(500, "down"),
-    );
 
     let error = b.client.fetch_metadata(&library, book).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Other, "{error:?}");
-
-    assert!(a.server.holds_libraries());
-    assert!(a.client.list_books(&library, &BookQuery::default()).is_ok());
-
+    // The state of the last call, without a new look at the other computer.
     let connection = b.client.connection().unwrap();
-    assert_eq!(
-        connection.state,
-        LinkState::Connected,
-        "bug: a failed fetch from the metadata sources on Mac A made Mac B show Mac A as \
-         unreachable, with the message {:?}; Mac B now dims the books that are not kept \
-         offline and does not open them until its next check",
-        connection.message
-    );
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
 }
 
 #[test]
 fn a_goodreads_error_does_not_blame_another_mac() {
-    let a = Mac::new("Mac A");
-    let library = a.client.libraries().unwrap()[0].id.clone();
-    a.server
-        .core()
-        .secrets()
-        .set(
-            "goodreads.credentials",
-            "{\"token\":\"t\",\"secret\":\"s\"}",
-        )
-        .unwrap();
-    a.http.on(
-        ryn_http::Method::Get,
-        "https://www.goodreads.com",
-        ryn_http::Response::new(500, "down"),
-    );
+    let mac = computer_whose_services_are_down("https://www.goodreads.com");
+    let library = mac.client.create_library("Books").unwrap().id;
+    let account = r#"{"token":"t","secret":"s"}"#;
+    let secrets = mac.server.core().secrets();
+    secrets.set("goodreads.credentials", account).unwrap();
 
-    let error = a
-        .client
-        .preview_service_sync(&library, "goodreads")
-        .unwrap_err();
-
-    assert!(
-        !error.message.contains("cannot be reached"),
-        "bug: the Goodreads error (HTTP 500) became {:?} on a Mac that shows its own \
-         libraries and is connected to no other Mac",
-        error.message
-    );
-    assert!(error.message.contains("Goodreads"), "{error:?}");
+    let error = mac.client.preview_service_sync(&library, "goodreads");
+    let message = error.unwrap_err().message;
+    assert!(message.contains("Goodreads"), "{message}");
+    assert!(!message.contains("cannot be reached"), "{message}");
 }
