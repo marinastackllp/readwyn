@@ -403,7 +403,8 @@ fn a_place_that_another_reader_stores_while_the_added_book_opens_shows_and_stays
                 shown > of_file.offset && shown <= other.offset,
                 "{what}: {shown}"
             );
-            assert_eq!(*positions.lock().unwrap(), [other.clone()], "{what}");
+            let at_once = positions.lock().unwrap().clone();
+            assert_eq!(at_once, std::slice::from_ref(&other), "{what}");
             update(&view, vcx, |v, _, cx| turn_page(v, cx));
             update(&view, vcx, |v, _, cx| back(v, cx));
             let last = positions.lock().unwrap().last().cloned().unwrap();

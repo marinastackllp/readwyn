@@ -28,15 +28,12 @@ fn the_story_of_one_library_does_not_take_the_cards_of_another() {
     state.story = None;
     let _ = state.begin_story(2025, Some(&kids));
 
-    let home_cards = review(40, 400 * 3600);
-    state.apply_story(home_cards.clone(), &home_asked);
+    state.apply_story(review(40, 400 * 3600), &home_asked);
 
-    let shown = state.story.as_ref().and_then(|s| s.review.clone());
-    assert_ne!(
-        shown,
-        Some(home_cards),
-        "the story of 2025 of \"kids\" shows the cards of the story of 2025 of \"home\", which \
-         the user closed: the reply of the other library is not stale"
+    let story = state.story.expect("the story of kids is open");
+    assert_eq!(
+        story.review, None,
+        "the reply is of the story of home, which the user closed"
     );
 }
 
@@ -46,6 +43,7 @@ fn all_libraries_open_the_story_of_the_current_library() {
     assert!(state.choose_scope(true));
     let home = ryn_api::LibraryId("home".into());
     let asked = state.begin_story(2025, Some(&home)).expect("a library");
+    assert_eq!((asked.year, asked.query.range), (2025, StatsRange::Year));
     assert_eq!(asked.query.scope, StatsScope::Library(home.clone()));
     let query = state.query(Some(&home)).expect("a scope");
     assert_eq!(query.scope, StatsScope::All);

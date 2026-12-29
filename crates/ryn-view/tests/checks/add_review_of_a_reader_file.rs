@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use ryn_api::health::{AddAction, AddChoice, AddMatch, MatchStrength};
@@ -117,46 +117,6 @@ fn at_home() -> ViewState {
 }
 
 #[test]
-fn a_switch_of_the_library_keeps_the_review_that_waits_and_the_review_that_shows() {
-    let backend = TwoLibraries::default();
-    let mut state = at_home();
-    let file_add = ryn_view::opened::actions::add_reader_file(
-        &backend,
-        &classics(),
-        PathBuf::from(EMMA),
-        &OpenStores::default(),
-        &PlaceOfAdd::default(),
-    )
-    .expect("the call works")
-    .expect("the add works")
-    .report;
-    state.apply_file_added(classics(), &file_add, true);
-    let home_add =
-        ryn_view::import::actions::add_files_then(&backend, &home(), &[PathBuf::from(PERSUASION)])
-            .expect("the fake adds");
-    state.apply_add_report(&home_add, &home(), 0, false);
-
-    state.select_library(classics());
-    press_add(&mut state, &backend);
-    state.select_library(home());
-    state.select_library(classics());
-    press_add(&mut state, &backend);
-
-    let reviewed = backend.reviewed.lock().expect("the lock").clone();
-    let went: Vec<(LibraryId, PathBuf)> = reviewed
-        .into_iter()
-        .map(|(library, choices)| (library, choices[0].path.clone()))
-        .collect();
-    assert_eq!(
-        went,
-        [
-            (classics(), PathBuf::from(EMMA)),
-            (home(), PathBuf::from(PERSUASION)),
-        ]
-    );
-}
-
-#[test]
 fn the_reviews_of_a_library_that_is_gone_end() {
     let backend = TwoLibraries::default();
     let mut state = at_home();
@@ -173,73 +133,64 @@ fn the_reviews_of_a_library_that_is_gone_end() {
 }
 
 #[test]
-fn the_review_of_add_books_does_not_go_into_the_library_of_the_readers_file() {
-    let backend = TwoLibraries::default();
-    let mut state = at_home();
-
-    let home_add =
-        ryn_view::import::actions::add_files_then(&backend, &home(), &[PathBuf::from(PERSUASION)])
-            .expect("the fake adds");
-
-    let start = state.open_file_start(&[PathBuf::from(EMMA)]);
-    assert!(
-        matches!(start, Some(OpenFileStart::Open { .. })),
-        "the file opens: {start:?}"
-    );
-
-    let file_add = ryn_view::opened::actions::add_reader_file(
-        &backend,
-        &classics(),
-        PathBuf::from(EMMA),
-        &OpenStores::default(),
-        &PlaceOfAdd::default(),
-    )
-    .expect("the call works")
-    .expect("the add works")
-    .report;
-    assert_eq!(
-        state.apply_file_added(classics(), &file_add, true),
-        FileAdded::Review
-    );
-
-    state.apply_add_report(&home_add, &home(), 0, false);
-
-    press_add(&mut state, &backend);
-    press_add(&mut state, &backend);
-    assert_eq!(state.health.review, None, "no review is left");
-
-    let reviewed = backend.reviewed.lock().expect("the lock").clone();
-    let persuasion = Path::new(PERSUASION);
-    for (library, choices) in &reviewed {
-        let wrong = choices
-            .iter()
-            .find(|c| c.path.as_path() == persuasion && c.action != AddAction::Skip);
+fn each_of_two_reviews_goes_to_the_library_of_its_own_add() {
+    for (what, switches) in [("one library shows", false), ("the library switches", true)] {
+        let backend = TwoLibraries::default();
+        let mut state = at_home();
+        let select = |state: &mut ViewState, library| {
+            if switches {
+                state.select_library(library);
+            }
+        };
+        let home_add = ryn_view::import::actions::add_files_then(
+            &backend,
+            &home(),
+            &[PathBuf::from(PERSUASION)],
+        )
+        .expect("the fake adds");
+        let start = state.open_file_start(&[PathBuf::from(EMMA)]);
         assert!(
-            *library == home() || wrong.is_none(),
-            "the review of \"Add books\" in Home replaced the review of the file of the \
-             reader, and \"Add\" sent Persuasion.epub to the library of the reader's file \
-             ({library:?}) with the action {:?}: the file joins book 4 of Classics, an \
-             unrelated book. All calls: {reviewed:?}",
-            wrong.map(|c| c.action)
+            matches!(start, Some(OpenFileStart::Open { .. })),
+            "the file opens: {start:?}"
+        );
+        let file_add = ryn_view::opened::actions::add_reader_file(
+            &backend,
+            &classics(),
+            PathBuf::from(EMMA),
+            &OpenStores::default(),
+            &PlaceOfAdd::default(),
+        )
+        .expect("the call works")
+        .expect("the add works")
+        .report;
+        assert_eq!(
+            state.apply_file_added(classics(), &file_add, true),
+            FileAdded::Review
+        );
+        state.apply_add_report(&home_add, &home(), 0, false);
+
+        select(&mut state, classics());
+        press_add(&mut state, &backend);
+        select(&mut state, home());
+        select(&mut state, classics());
+        press_add(&mut state, &backend);
+        assert_eq!(state.health.review, None, "{what}: no review is left");
+
+        let reviewed = backend.reviewed.lock().expect("the lock").clone();
+        let calls: Vec<(LibraryId, Vec<PathBuf>)> = reviewed
+            .into_iter()
+            .map(|(library, choices)| (library, choices.into_iter().map(|c| c.path).collect()))
+            .collect();
+        assert_eq!(
+            calls,
+            [
+                (classics(), vec![PathBuf::from(EMMA)]),
+                (home(), vec![PathBuf::from(PERSUASION)]),
+            ],
+            "{what}: the review of the file of the reader comes first, and a file in another \
+             library joins an unrelated book"
         );
     }
-    let calls: Vec<(LibraryId, Vec<PathBuf>)> = reviewed
-        .iter()
-        .map(|(library, choices)| {
-            (
-                library.clone(),
-                choices.iter().map(|c| c.path.clone()).collect(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        calls,
-        vec![
-            (classics(), vec![PathBuf::from(EMMA)]),
-            (home(), vec![PathBuf::from(PERSUASION)]),
-        ],
-        "each review goes to the library of its own add, the review of the file first"
-    );
 }
 
 fn press_add(state: &mut ViewState, backend: &TwoLibraries) {

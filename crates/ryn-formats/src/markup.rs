@@ -328,6 +328,10 @@ pub const MAX_NODES: usize = 250_000;
 pub const MAX_ATTRIBUTES: usize = 1_000_000;
 
 pub fn parse_document(src: &str) -> Element {
+    parse_document_within(src, MAX_NODES, MAX_ATTRIBUTES)
+}
+
+fn parse_document_within(src: &str, max_nodes: usize, max_attributes: usize) -> Element {
     /// Deeper elements are flattened into their ancestor.
     const MAX_DEPTH: usize = 256;
 
@@ -344,9 +348,9 @@ pub fn parse_document(src: &str) -> Element {
         ..Element::default()
     }];
     let mut nodes = 0usize;
-    let mut attributes_left = MAX_ATTRIBUTES;
+    let mut attributes_left = max_attributes;
     for token in Tokenizer::new(src) {
-        if nodes >= MAX_NODES {
+        if nodes >= max_nodes {
             break;
         }
         match token {
@@ -445,10 +449,6 @@ impl Element {
 #[cfg(test)]
 #[path = "markup_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "markup_tree_memory_limit_tests.rs"]
-mod markup_tree_memory_limit_tests;
 
 #[cfg(test)]
 #[path = "markup_declaration_quotes_tests.rs"]

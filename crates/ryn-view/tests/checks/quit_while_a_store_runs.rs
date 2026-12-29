@@ -1,7 +1,6 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
 
 use ryn_api::{ApiResult, BookId, LibraryId, PartialBackend, ReadingPosition, ReadingStatus};
 use ryn_view::many::actions::set_selection_status;
@@ -10,6 +9,8 @@ use ryn_view::open_stores::{OpenStore, OpenStores};
 use ryn_view::reader::place::{BookClose, CloseRequest};
 use ryn_view::reader::source::Source;
 use ryn_view::store_order::StoreOrder;
+
+use crate::waits::{is_over_soon, signal};
 
 struct SlowLibrary {
     runs: Sender<()>,
@@ -51,10 +52,6 @@ impl PartialBackend for SlowLibrary {
     fn close_reader(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
         self.store("close".into())
     }
-}
-
-fn signal(from: &Receiver<()>) {
-    from.recv_timeout(Duration::from_secs(30)).unwrap();
 }
 
 fn slow_library() -> (Arc<SlowLibrary>, Receiver<()>, Sender<()>) {
@@ -102,10 +99,7 @@ fn the_end_waits_for_the_store_that_runs_and_then_runs_each_later_one_in_order()
         scope.spawn(|| first.store(&*library).unwrap());
         signal(&running);
         let end = scope.spawn(|| stores.run_each(&*library));
-        let is_over = (0..1_000).any(|_| {
-            thread::spawn(|| {}).join().unwrap();
-            end.is_finished()
-        });
+        let is_over = is_over_soon(|| end.is_finished());
         go.send(()).unwrap();
         assert!(!is_over, "the end does not wait for the store");
     });

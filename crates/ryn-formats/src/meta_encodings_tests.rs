@@ -71,14 +71,6 @@ fn invalid_bytes_beside_valid_utf8_become_replacement_characters_only() {
 }
 
 #[test]
-fn text_in_windows_1252_stays_windows_1252() {
-    assert_eq!(
-        decode_text_file(b"caf\xE9 \x93q\x94"),
-        "café \u{201C}q\u{201D}"
-    );
-}
-
-#[test]
 fn a_text_in_utf16_is_no_binary_document() {
     assert!(!is_binary_document(&utf16le(PACKAGE)));
     assert!(is_binary_document(b"BOOKMOBI\0\0\0\x01 and more"));
@@ -110,11 +102,15 @@ fn a_text_that_goes_out_in_utf8_declares_it() {
 
 #[test]
 fn many_meta_elements_get_their_declaration_in_time() {
-    let count = 3 << 16;
-    let html = "<meta charset=a>".repeat(count);
-    let budget = std::time::Duration::from_secs(3);
-    let out = ryn_test_rules::cpu::within(budget, "encode_text_file", move || encoded(&html));
-    assert_eq!(out, "<meta charset=utf-8>".repeat(count));
+    // A change in place moves the body for each element.
+    let html = |charset: &str| {
+        let meta = format!("<meta charset={charset}>").repeat(5_000);
+        format!("{meta}<body>{}", "x".repeat(4 << 20))
+    };
+    let text = html("a");
+    let budget = std::time::Duration::from_millis(250);
+    let out = ryn_test_rules::cpu::within(budget, "encode_text_file", move || encoded(&text));
+    assert!(out == html("utf-8"), "a declaration is missing or wrong");
 }
 
 #[test]

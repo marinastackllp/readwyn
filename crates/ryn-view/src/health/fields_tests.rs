@@ -88,21 +88,22 @@ fn a_save_that_fails_says_why_and_loads_the_stored_fields() {
 #[test]
 fn a_click_survives_a_switch_of_the_library_but_goes_to_no_other_server() {
     let clicked = || {
+        let stores = OpenStores::default();
         let mut state = shows(&[COVER]);
         let save = state
-            .toggle_health_field(&OpenStores::default(), PUBLISHER)
+            .toggle_health_field(&stores, PUBLISHER)
             .expect("a save starts");
-        state.toggle_health_field(&OpenStores::default(), PUBLISHED);
+        state.toggle_health_field(&stores, PUBLISHED);
         state.select_library(LibraryId("work".into()));
-        (state, save)
+        (state, save, stores)
     };
-    let (mut state, save) = clicked();
+    let (mut state, save, _stores) = clicked();
     let FieldsSaved::Save(next) = state.apply_health_fields_saved(&save, Ok(())) else {
         panic!("the second click is not stored");
     };
     assert_eq!(next.fields, [COVER, PUBLISHER, PUBLISHED]);
 
-    let (mut state, save) = clicked();
+    let (mut state, save, stores) = clicked();
     state.server.connection = Connection {
         target: Target::AnotherMac {
             address: "192.168.1.20:7313".into(),
@@ -113,5 +114,10 @@ fn a_click_survives_a_switch_of_the_library_but_goes_to_no_other_server() {
     assert_eq!(
         state.apply_health_fields_saved(&save, Ok(())),
         FieldsSaved::Stale
+    );
+    assert_eq!(
+        stores.begin_end().len(),
+        1,
+        "only the first store is open: the second click writes nothing on the other server"
     );
 }

@@ -143,3 +143,23 @@ fn an_estimate_of_the_pages_changes_only_to_another_count_or_to_a_typed_one() {
         assert_eq!(edit.page_count, saved, "{typed:?}");
     }
 }
+
+#[test]
+fn a_number_without_a_name_does_not_remove_a_series() {
+    let values = |series: &str, number: &str| EditValues {
+        series: series.into(),
+        number: number.into(),
+        ..EditValues::default()
+    };
+    let none = values("", "");
+    for name in ["", " ", "\u{200B}"] {
+        let edit = values(name, "2").edit_over(&none).unwrap();
+        assert_eq!(edit, BookEdit::default(), "{name:?}");
+    }
+    assert!(values("", "two").edit_over(&none).is_err());
+    let stored = values("Harbour", "3");
+    for (name, number) in [("", "3"), ("", "2"), ("", ""), ("\u{200B}", "3")] {
+        let edit = values(name, number).edit_over(&stored).unwrap();
+        assert_eq!(edit.series, Some(None), "{name:?} {number:?}");
+    }
+}

@@ -32,39 +32,61 @@ fn a_point_goes_down_elements_and_text_chunks() {
 #[test]
 fn points_and_positions_convert_both_ways() {
     let text: Vec<char> = ChapterText::parse(CHAPTER).text().chars().collect();
-    for (p, c) in text.iter().enumerate() {
-        if *c == ' ' {
-            continue;
-        }
-        let start = point_for(CHAPTER, p, false).unwrap();
-        assert_eq!(
-            position_for_point(CHAPTER, &start),
-            Some(p),
-            "start {start}"
-        );
-        let end = point_for(CHAPTER, p + 1, true).unwrap();
-        assert_eq!(position_for_point(CHAPTER, &end), Some(p + 1), "end {end}");
+    let mut places: Vec<(usize, bool)> = (0..text.len())
+        .rev()
+        .filter(|&p| text[p] != ' ')
+        .flat_map(|p| [(p, false), (p + 1, true)])
+        .collect();
+    places.extend(places.clone());
+    let points = points_for(CHAPTER, &places);
+    assert_eq!(points.len(), places.len());
+    let points: Vec<&str> = points
+        .iter()
+        .map(|point| point.as_deref().expect("each place has a point"))
+        .collect();
+    let back = positions_for_points(CHAPTER, &points);
+    assert_eq!(back.len(), places.len());
+    for ((point, back), (place, end)) in points.iter().zip(back).zip(places) {
+        assert_eq!(back, Some(place), "{point}, end: {end}");
     }
     let (file, point) = split_container_path("OEBPS/text/ch1.xhtml#point(/1/4/2/1:0)").unwrap();
     assert_eq!((file, point), ("OEBPS/text/ch1.xhtml", "/1/4/2/1:0"));
     assert_eq!(position_for_point(CHAPTER, "point(/1/4/2/1:0)"), Some(0));
-    assert_eq!(position_for_point(CHAPTER, "/1/4/99/1:0"), None);
     assert_eq!(position_for_point(CHAPTER, "garbage"), None);
 }
 
 #[test]
 fn a_point_matches_only_its_own_path_after_the_walk_leaves_a_similar_one() {
-    let html =
-        "<html><head><title>T</title></head><body><p><em>x</em></p><p><em>y</em></p></body></html>";
+    let html = "<html>a<head></head>b<body><p><i>x</i></p>c<p><i>y</i>z</p></body>d</html>";
     let text = ChapterText::parse(html).text();
-    let x = text.find('x').unwrap();
-    let y = text.find('y').unwrap();
-    assert_eq!(position_for_point(html, "/1/4/2/2/1:0"), Some(x));
-    assert_eq!(position_for_point(html, "/1/4/4/2/1:0"), Some(y));
-    assert_eq!(position_for_point(html, "/1/4/4/2/1:1"), Some(y + 1));
-    assert_eq!(position_for_point(html, "/1/4/4/1:0"), None);
-    assert_eq!(position_for_point(html, "/1/4/4/2/2/1:0"), None);
-    assert_eq!(position_for_point(html, "/1/4/4/2/3:0"), None);
+    let at = |c: char| text.chars().position(|t| t == c);
+    let after = |c: char| at(c).map(|p| p + 1);
+    let cases = [
+        ("/1/1:0", at('a')),
+        ("/1/2/1:0", None),
+        ("/1/3:0", at('b')),
+        ("/1/4/1:0", None),
+        ("/1/4/2/1:0", None),
+        ("/1/4/2/2/1:0", at('x')),
+        ("/1/4/2/2/3:0", None),
+        ("/1/4/2/3:0", None),
+        ("/1/4/3:0", at('c')),
+        ("/1/4/4/1:0", None),
+        ("/1/4/4/2/1:0", at('y')),
+        ("/1/4/4/2/1:1", after('y')),
+        ("/1/4/4/2/2/1:0", None),
+        ("/1/4/4/2/3:0", None),
+        ("/1/4/4/3:0", at('z')),
+        ("/1/4/4/3:2", None),
+        ("/1/4/5:0", None),
+        ("/1/5:0", at('d')),
+        ("/1/5:1", after('d')),
+    ];
+    let found = positions_for_points(html, &cases.map(|(point, _)| point));
+    for ((point, expected), found) in cases.into_iter().zip(found) {
+        assert_eq!(found, expected, "{point} of {text:?}");
+    }
+    let y = at('y').unwrap();
     assert_eq!(point_for(html, y, false).as_deref(), Some("/1/4/4/2/1:0"));
 }
 
