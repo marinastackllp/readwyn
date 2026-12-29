@@ -79,12 +79,21 @@ impl SharedWork {
         fs::read_to_string(self.stop_file()).is_ok_and(|stopped| stopped == run)
     }
 
+    /// The end of a stopped run removes the state and then the stop, so a run without a stop goes on
+    /// only if its state is still there.
+    fn goes_on(&self, run: &str) -> bool {
+        !self.is_stopped(run)
+            && self
+                .read::<serde::de::IgnoredAny>()
+                .is_some_and(|shared| shared.run == run)
+    }
+
     pub fn elsewhere<S: DeserializeOwned>(&self) -> Option<Elsewhere<S>> {
         let shared = self.read::<S>()?;
         if self.is_held() {
             return shared
                 .state
-                .filter(|_| !self.is_stopped(&shared.run))
+                .filter(|_| self.goes_on(&shared.run))
                 .map(Elsewhere::Runs);
         }
         let ended = fs::metadata(self.state_file()).ok()?.modified().ok()?;
