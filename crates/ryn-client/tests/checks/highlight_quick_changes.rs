@@ -1,6 +1,5 @@
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
 
 use ryn_api::HighlightColor::{Blue, Pink, Yellow};
 use ryn_api::calls::*;
@@ -15,10 +14,8 @@ use ryn_view::book::state::{BookTarget, NoteEdit, UndoDelete};
 use ryn_view::open_stores::OpenStores;
 use ryn_view::reader::unsaved::UnsavedNotes;
 
-use crate::one_computer::WAIT;
+use crate::one_computer::{NOT_YET, WAIT};
 use crate::two_computers::{Computer, is_connected, small_book};
-
-const NOT_YET: Duration = Duration::from_millis(100);
 
 struct Slow<'a> {
     client: &'a Client,
