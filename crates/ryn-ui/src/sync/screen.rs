@@ -11,6 +11,33 @@ const SIDE_MARGIN: f32 = 28.0;
 const BODY_MAX: f32 = 920.0 - 2.0 * SIDE_MARGIN;
 const NAME_FIELD_MIN: f32 = 160.0;
 
+/// The button of the review speaks the text of this notice (`view::direction_spoken`).
+fn eject_notice(t: &Theme, waits: &view::EjectNotice, cx: &mut Context<LibraryWindow>) -> Div {
+    let eject = ui::button("sync-card-eject", Kind::Normal)
+        .size(Size::Small)
+        .label(ryn_text::text!("sync-screen-eject-device"))
+        .build(t)
+        .debug_selector(|| "sync-card-eject".into())
+        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.eject_device(window, cx)));
+    ui::notice_shell(t, ui::NoticeKind::Warn, Icon::Eject)
+        .debug_selector(|| "sync-eject-notice".into())
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .a11y_hidden()
+                        .font_weight(FontWeight(600.))
+                        .child(waits.title.clone()),
+                )
+                .child(ui::sm(t).a11y_hidden().child(waits.text.clone()))
+                .child(div().flex().mt(px(8.)).child(eject)),
+        )
+}
+
 impl LibraryWindow {
     pub(crate) fn render_sync(
         &mut self,
@@ -535,7 +562,7 @@ impl LibraryWindow {
             kind: device.kind,
             lacks: &lacks,
             library: &library,
-            adding: self.state.sync.device_adding_books(),
+            books_to_add: self.state.sync.device_books_to_add(),
             shares_no_book: self.state.sync.shares_no_book(),
             placed_highlights: self.state.sync.placed_highlights_of(mount),
             count_failed: self.state.sync.count_failed_of(mount),
@@ -702,7 +729,7 @@ impl LibraryWindow {
                 .child(ryn_text::text!("sync-screen-counting-changes"))
                 .into_any_element(),
         };
-        let off = card.carries_nothing || !card.enabled;
+        let off = card.carries_nothing;
         let button = if card.done || card.none_shared {
             ui::button(id, Kind::Ghost).size(Size::Small)
         } else if card.next {
@@ -772,6 +799,7 @@ impl LibraryWindow {
                     )
                     .child(ui::sm(t).a11y_hidden().child(card.text.clone())),
             )
+            .children(card.waits.as_ref().map(|waits| eject_notice(t, waits, cx)))
             .child(
                 div()
                     .flex()

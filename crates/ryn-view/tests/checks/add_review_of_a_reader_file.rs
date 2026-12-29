@@ -1,11 +1,9 @@
+use ryn_api::test_book_rows::book_row;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use ryn_api::health::{AddAction, AddChoice, AddMatch, MatchStrength};
-use ryn_api::{
-    AddReport, ApiResult, BookId, BookRow, Format, LibraryId, LibraryInfo, PartialBackend,
-    Timestamp,
-};
+use ryn_api::{AddReport, ApiResult, BookRow, Format, LibraryId, LibraryInfo, PartialBackend};
 use ryn_view::health::AddReviewStep;
 use ryn_view::open_stores::OpenStores;
 use ryn_view::opened::place::PlaceOfAdd;
@@ -25,25 +23,10 @@ fn classics() -> LibraryId {
 
 fn row(id: u64, title: &str) -> BookRow {
     BookRow {
-        id: BookId(id),
-        title: title.into(),
         authors: vec!["Jane Austen".into()],
-        series: None,
-        status: None,
-        shelves: Vec::new(),
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: Vec::new(),
         formats: vec![Format::Pdf],
         readable: false,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..book_row(id, title)
     }
 }
 

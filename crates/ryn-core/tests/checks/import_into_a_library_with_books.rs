@@ -1,27 +1,7 @@
-use std::time::{Duration, Instant};
-
-use crate::support::Env;
+use crate::support::{Env, ended_job};
 use ryn_api::calls::*;
-use ryn_api::{BookId, BookOrigin, BookQuery, ImportInto, Job, JobId, JobState, LibraryId};
+use ryn_api::{BookId, BookOrigin, BookQuery, ImportInto, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
-
-fn finished(env: &Env, id: JobId) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let job = env
-            .core
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|j| j.id == id)
-            .expect("the job is listed");
-        if job.state != JobState::Running {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "the job did not finish: {job:?}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
 
 fn ids(env: &Env, library: &LibraryId) -> Vec<BookId> {
     let mut ids: Vec<BookId> = env
@@ -109,7 +89,7 @@ fn an_import_into_a_library_with_books_gives_new_ids_and_leaves_out_the_skipped_
         .start_import(None, &ImportInto::Library(library.clone()), &skip)
         .unwrap();
     assert_eq!(job.total, 1);
-    let done = finished(&env, job.id);
+    let done = ended_job(&env.core, job.id);
     assert_eq!(done.state, JobState::Done, "{done:?}");
     assert_eq!((done.done, done.total, done.percent), (1, 1, 100));
 

@@ -1,36 +1,8 @@
 use std::time::{Duration, Instant};
 
-use crate::support::Env;
+use crate::support::{Env, data_folder, ended_job};
 use ryn_api::calls::*;
-use ryn_api::{BookId, BookQuery, ImportInto, Job, JobId, JobState, LibraryId};
-
-fn finished(env: &Env, id: JobId) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let job = env
-            .core
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|j| j.id == id)
-            .expect("the job is listed");
-        if job.state != JobState::Running {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "the job did not finish: {job:?}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
-fn data_folder(env: &Env, library: &LibraryId) -> std::path::PathBuf {
-    env.core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| &l.id == library)
-        .unwrap()
-        .data_folder
-}
+use ryn_api::{BookId, BookQuery, ImportInto, JobState};
 
 #[test]
 fn an_import_whose_calibre_folder_goes_away_stops_with_its_message() {
@@ -44,7 +16,7 @@ fn an_import_whose_calibre_folder_goes_away_stops_with_its_message() {
     let away = source.with_extension("away");
     std::fs::rename(&source, &away).unwrap();
     env.core.hold_jobs(false);
-    let ended = finished(&env, job.id);
+    let ended = ended_job(&env.core, job.id);
     assert_eq!(ended.state, JobState::Failed, "{ended:?}");
     assert_eq!(
         ended.message.as_deref(),
@@ -99,11 +71,11 @@ fn an_import_whose_library_folder_goes_away_stops_and_does_not_make_it_again() {
         .core
         .start_import(None, &ImportInto::NewLibrary("Calibre".into()), &[])
         .unwrap();
-    let folder = data_folder(&env, &job.library);
+    let folder = data_folder(&env.core, &job.library);
     let away = folder.with_extension("away");
     std::fs::rename(&folder, &away).unwrap();
     env.core.hold_jobs(false);
-    let ended = finished(&env, job.id);
+    let ended = ended_job(&env.core, job.id);
     assert_eq!(ended.state, JobState::Failed, "{ended:?}");
     let message = ended.message.clone().unwrap_or_default();
     assert!(
@@ -142,7 +114,7 @@ fn an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done() {
             assert!(Instant::now() < deadline, "the first book did not arrive");
             std::thread::sleep(Duration::from_millis(10));
         };
-        let folder = data_folder(&env, &job.library);
+        let folder = data_folder(&env.core, &job.library);
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o500)).unwrap();
         let writable = std::fs::write(folder.join("probe"), b"").is_ok();
         env.core.hold_jobs(false);
@@ -182,7 +154,7 @@ fn a_stopped_import_of_a_call_whose_removal_fails_keeps_its_mark() {
             assert!(Instant::now() < deadline, "the first book did not arrive");
             std::thread::sleep(Duration::from_millis(10));
         };
-        let folder = data_folder(&env, &job.library);
+        let folder = data_folder(&env.core, &job.library);
         let app = env.paths.app_support.clone();
         std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o500)).unwrap();
         let writable = std::fs::write(app.join("probe"), b"").is_ok();

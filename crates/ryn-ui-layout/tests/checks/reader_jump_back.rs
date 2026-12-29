@@ -33,6 +33,7 @@ fn open_book(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTest
         r.model.doc.book.toc[1].offset = 12000;
         r.model.doc.book.bookmarks = vec![bookmark(12000)];
     });
+    redraw(vcx);
     (view, vcx, stored)
 }
 
@@ -284,6 +285,7 @@ fn the_end_key_keeps_the_end_after_a_search_only() {
             let what = format!("{view_of_pages:?}, {what}");
             let settings = ReaderSettings {
                 view: view_of_pages,
+                page_turn: PageTurn::None,
                 ..Default::default()
             };
             let mut cx = TestAppContext::single();

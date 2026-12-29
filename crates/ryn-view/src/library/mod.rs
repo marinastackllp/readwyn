@@ -809,44 +809,14 @@ pub fn import_note(job: &Job) -> String {
     }
 }
 
-/// True: an error toast.
-pub fn job_message(job: &Job, library: &str) -> (String, bool) {
-    let plain = |text: &str| (text.to_owned(), false);
-    match (job.kind, job.state) {
-        (kind, JobState::Failed) => {
-            let reason = job
-                .message
-                .clone()
-                .unwrap_or_else(|| text!("core-job-stopped-unexpectedly").to_owned());
-            let kind = match kind {
-                JobKind::Import if job.device.is_some() => return (reason, true),
-                JobKind::Import => "import",
-                JobKind::Compact => "compact",
-                JobKind::FindCovers => "covers",
-                JobKind::FetchDetails => "details",
-                JobKind::Other => return (reason, true),
-            };
-            (
-                text!("library-job-failed", kind = kind, reason = reason.as_str()),
-                true,
-            )
-        }
-        (JobKind::Import, _) => {
-            let done = import_done(job, library);
-            let mut message = done.headline;
-            if let Some(problems) = done.problems {
-                message.push(' ');
-                message.push_str(&problems);
-            }
-            (message, false)
-        }
-        (JobKind::Compact, JobState::Stopped) => plain(text!("library-compact-stopped")),
-        (JobKind::Compact, _) => (text!("library-compacted", library = library), false),
-        (JobKind::FindCovers, JobState::Stopped) => plain(text!("library-covers-stopped")),
-        (JobKind::FindCovers, _) => plain(text!("library-covers-ended")),
-        (JobKind::FetchDetails, JobState::Stopped) => plain(text!("library-details-stopped")),
-        (JobKind::FetchDetails, _) => plain(text!("library-details-ended")),
-        (JobKind::Other, _) => (job.message.clone().unwrap_or_default(), false),
+pub fn failed_import(job: &Job) -> String {
+    let reason = job
+        .message
+        .as_deref()
+        .unwrap_or(text!("core-job-stopped-unexpectedly"));
+    match job.device {
+        Some(_) => reason.to_owned(),
+        None => text!("library-import-failed", reason = reason),
     }
 }
 

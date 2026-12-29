@@ -494,6 +494,7 @@ fn eject_device_of_a_send_takes_the_focus_when_its_toast_shows() {
         let before = focused(vcx);
         let busy = Some(ryn_text::text!("book-copying-to-device"));
         update(&view, vcx, |v, _, _| v.state.begin_call(busy));
+        redraw(vcx);
         update(&view, vcx, |v, _, cx| v.send_to_device(cx));
         assert_eq!(focused(vcx), before, "no button shows yet");
         if user_moves {

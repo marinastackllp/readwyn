@@ -481,7 +481,12 @@ pub struct DeviceContents {
 
 impl DeviceContents {
     pub fn adding_books(&self) -> bool {
-        self.not_yet_added > 0 || self.not_in_library.iter().any(|b| !b.in_device_database)
+        self.books_to_add() > 0
+    }
+
+    pub fn books_to_add(&self) -> u32 {
+        let strangers = self.not_in_library.iter().filter(|b| !b.in_device_database);
+        self.not_yet_added + strangers.count() as u32
     }
 }
 

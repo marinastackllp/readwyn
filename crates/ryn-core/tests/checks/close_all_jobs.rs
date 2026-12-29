@@ -1,28 +1,9 @@
-use std::time::{Duration, Instant};
-
-use crate::support::Env;
+use crate::support::{Env, ended_job};
 use ryn_api::calls::*;
 use ryn_api::{
-    BookId, BookQuery, ImportInto, JobId, JobState, SmartCondition, SmartField, SmartMatch,
-    SmartRule, SmartRules,
+    BookId, BookQuery, ImportInto, JobState, SmartCondition, SmartField, SmartMatch, SmartRule,
+    SmartRules,
 };
-
-fn finished(core: &ryn_core::Core, id: JobId) -> JobState {
-    let deadline = Instant::now() + Duration::from_secs(50);
-    loop {
-        let job = core
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|j| j.id == id)
-            .expect("the job is listed");
-        if job.state != JobState::Running {
-            return job.state;
-        }
-        assert!(Instant::now() < deadline, "the job did not finish: {job:?}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
 
 fn rules(status: &str) -> SmartRules {
     SmartRules {
@@ -68,8 +49,12 @@ fn changes_after_turning_on_the_server_during_an_import_are_kept() {
     server.list_books(&mine.id, &BookQuery::default()).unwrap();
     // An import that still ran in the app would write into the library of the server now.
     env.core.hold_jobs(false);
-    let state = finished(&server, job.id);
-    assert_eq!(state, JobState::Done, "the import went on in the server");
+    let ended = ended_job(&server, job.id);
+    assert_eq!(
+        ended.state,
+        JobState::Done,
+        "the import went on in the server"
+    );
 
     server
         .save_smart_shelf(&mine.id, None, "Long reads", &rules("currently-reading"))

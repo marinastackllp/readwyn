@@ -1,28 +1,10 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use crate::support::Env;
+use crate::support::{Env, ended_job};
+use ryn_api::BookId;
 use ryn_api::calls::*;
-use ryn_api::{BookId, Job, JobId, JobState};
 
 const DUNE: BookId = BookId(1);
-
-fn finished(env: &Env, id: JobId) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let job = env
-            .core
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|j| j.id == id)
-            .expect("the job is listed");
-        if job.state != JobState::Running {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "the job did not finish: {job:?}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
 
 #[test]
 fn mut_the_found_covers_name_the_job_of_their_run() {
@@ -31,9 +13,9 @@ fn mut_the_found_covers_name_the_job_of_their_run() {
     env.core.set_cover_pace(Duration::ZERO);
 
     let first = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, first.id);
+    ended_job(&env.core, first.id);
     let second = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, second.id);
+    ended_job(&env.core, second.id);
     assert_ne!(first.id, second.id);
 
     assert_eq!(env.core.found_covers(first.id).unwrap().job, Some(first.id));

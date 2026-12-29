@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::support::{Env, record_count};
+use crate::support::{Env, data_folder, record_count};
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId, CoverImage, CoverSource, ErrorKind, LibraryId, SeriesRef};
 use ryn_fixtures::books::{self, BookSpec};
@@ -18,22 +18,12 @@ fn library(env: &Env) -> (LibraryId, BookId) {
     (lib, report.added[0])
 }
 
-fn data_folder(env: &Env, lib: &LibraryId) -> std::path::PathBuf {
-    env.core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| &l.id == lib)
-        .unwrap()
-        .data_folder
-}
-
 #[test]
 fn an_edit_writes_only_the_fields_that_change() {
     let env = Env::new();
     let (lib, book) = library(&env);
     let before = env.core.book(&lib, book).unwrap();
-    let records = record_count(&data_folder(&env, &lib));
+    let records = record_count(&data_folder(&env.core, &lib));
     let edit = BookEdit {
         title: Some("Middlemarch".into()),
         authors: Some(vec!["George Eliot".into()]),
@@ -60,7 +50,7 @@ fn an_edit_writes_only_the_fields_that_change() {
             "description"
         ]
     );
-    assert_eq!(record_count(&data_folder(&env, &lib)), records + 6);
+    assert_eq!(record_count(&data_folder(&env.core, &lib)), records + 6);
     let after = env.core.book(&lib, book).unwrap();
     assert_eq!(after.row.title, "Middlemarch");
     assert_eq!(after.row.authors, before.row.authors);
@@ -71,7 +61,7 @@ fn an_edit_writes_only_the_fields_that_change() {
     assert_eq!(after.description.as_deref(), Some("A provincial town."));
     let again = env.core.edit_details(&lib, book, &edit).unwrap();
     assert!(again.changed_fields.is_empty());
-    assert_eq!(record_count(&data_folder(&env, &lib)), records + 6);
+    assert_eq!(record_count(&data_folder(&env.core, &lib)), records + 6);
     assert_eq!(
         std::fs::read(&after.files[0].path).unwrap(),
         std::fs::read(&before.files[0].path).unwrap()
@@ -290,7 +280,7 @@ fn a_lookup_fills_genres_and_never_tags_and_stores_nothing() {
     let env = Env::new();
     let (lib, book) = library(&env);
     let before = env.core.book(&lib, book).unwrap();
-    let records = record_count(&data_folder(&env, &lib));
+    let records = record_count(&data_folder(&env.core, &lib));
     env.http.on(
         Method::Get,
         "https://www.googleapis.com/books/v1/volumes",
@@ -307,7 +297,7 @@ fn a_lookup_fills_genres_and_never_tags_and_stores_nothing() {
         lookup.identifiers.get("google").map(String::as_str),
         Some("g1")
     );
-    assert_eq!(record_count(&data_folder(&env, &lib)), records);
+    assert_eq!(record_count(&data_folder(&env.core, &lib)), records);
     assert_eq!(env.core.book(&lib, book).unwrap(), before);
 }
 

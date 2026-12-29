@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::support::Env;
+use crate::support::{Env, copy_folder_without};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, DeviceFeature, DeviceKind, LeftOutKind, LibraryId, SyncChoices, SyncDirection,
@@ -328,22 +328,6 @@ fn expected_item(mount: &Path, path: &str) -> String {
     format!("*{hex}")
 }
 
-fn copy_folder(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap().flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with("._") || name == ".Spotlight-V100" || name == ".fseventsd" {
-            continue;
-        }
-        let path = entry.path();
-        if path.is_dir() {
-            copy_folder(&path, &to.join(&name));
-        } else {
-            std::fs::copy(&path, to.join(&name)).unwrap();
-        }
-    }
-}
-
 #[test]
 #[ignore = "on request, the images of the owner: needs the Kindle image of the owner"]
 fn shelves_go_to_a_copy_of_the_kindle_image() {
@@ -358,7 +342,9 @@ fn shelves_go_to_a_copy_of_the_kindle_image() {
     let mut env = Env::new();
     let copies_root = env.dir.path().join("volumes");
     let mount = copies_root.join("Kindle");
-    copy_folder(&image, &mount);
+    copy_folder_without(&image, &mount, &|name| {
+        name.starts_with("._") || name == ".Spotlight-V100" || name == ".fseventsd"
+    });
     assert!(!mount.join("system/collections.json").exists());
     env.paths.mount_roots = vec![copies_root];
     env.restart();

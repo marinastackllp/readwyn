@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::support::{Env, record_count};
+use crate::support::{Env, data_folder, record_count};
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
 use ryn_api::{BookId, ComicBook, ErrorKind, FileContent, FileOpening, LibraryId, ReadingPosition};
@@ -25,10 +25,6 @@ fn lantern(env: &Env) -> Option<(LibraryId, BookId, ComicBook)> {
     Some((lib, book, comic))
 }
 
-fn data_folder(env: &Env) -> PathBuf {
-    env.core.libraries().unwrap()[0].data_folder.clone()
-}
-
 fn pages(env: &Env, lib: &LibraryId, book: BookId) -> Vec<u32> {
     let comic = env.core.open_comic(lib, book).unwrap();
     env.core.close_reader(lib, book).unwrap();
@@ -42,11 +38,11 @@ fn a_page_keeps_its_name_and_its_index_and_has_no_text() {
         return;
     };
     assert!(comic.bookmarks.is_empty());
-    let before = record_count(&data_folder(&env));
+    let before = record_count(&data_folder(&env.core, &lib));
     let position = comic.position_of(3);
     let made = env.core.add_bookmark(&lib, book, &position).unwrap();
     assert_eq!(
-        record_count(&data_folder(&env)),
+        record_count(&data_folder(&env.core, &lib)),
         before + 1,
         "one log record"
     );
@@ -161,7 +157,7 @@ fn a_merge_moves_the_bookmarks_to_the_kept_comic() {
 fn a_comic_file_in_no_library_has_no_bookmark_and_leaves_no_record() {
     let env = Env::new();
     let lib = env.core.create_library("Comics").unwrap().id;
-    let before = record_count(&data_folder(&env));
+    let before = record_count(&data_folder(&env.core, &lib));
     let Some(lantern) = corpus(LANTERN) else {
         return;
     };
@@ -178,5 +174,5 @@ fn a_comic_file_in_no_library_has_no_bookmark_and_leaves_no_record() {
             .is_err()
     );
     env.core.close_file(file.id).unwrap();
-    assert_eq!(record_count(&data_folder(&env)), before);
+    assert_eq!(record_count(&data_folder(&env.core, &lib)), before);
 }

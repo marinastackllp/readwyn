@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::support::{Env, write_calibre_books};
+use crate::support::{Env, data_folder, write_calibre_books};
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookQuery, ErrorKind, LibraryId};
 
@@ -638,14 +638,7 @@ fn the_data_folder_of_a_library_that_does_not_read_stays() {
     let env = Env::new();
     env.core.create_library("Main").unwrap();
     let comics = env.core.create_library("Comics").unwrap();
-    let folder = env
-        .core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| l.id == comics.id)
-        .unwrap()
-        .data_folder;
+    let folder = data_folder(&env.core, &comics.id);
     let identity = format!(
         r#"{{"id": "{}", "format": 1, "importing": true, "importer": 4294967295}}"#,
         comics.id.0

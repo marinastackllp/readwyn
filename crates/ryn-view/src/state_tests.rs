@@ -1,3 +1,4 @@
+use ryn_api::test_book_rows::numbered_row as row;
 use std::path::{Path, PathBuf};
 
 use super::*;
@@ -5,9 +6,9 @@ use crate::book::BookState;
 use crate::server::ServerState;
 use ryn_api::PageNumber;
 use ryn_api::{
-    AddReport, Annotation, DeviceContents, DeviceInfo, DeviceOptions, FacetValue, Format,
-    HighlightColor, HighlightVersion, LibraryId, ReadingStatus, StatusFilter, SyncChoices,
-    SyncDirection, SyncField, SyncItem, SyncPreview, SyncRow, Timestamp,
+    AddReport, Annotation, DeviceContents, DeviceInfo, DeviceOptions, FacetValue, HighlightColor,
+    HighlightVersion, LibraryId, ReadingStatus, StatusFilter, SyncChoices, SyncDirection,
+    SyncField, SyncItem, SyncPreview, SyncRow, Timestamp,
 };
 
 #[test]
@@ -239,30 +240,6 @@ fn library(id: &str) -> LibraryInfo {
         id: LibraryId(id.into()),
         name: id.into(),
         data_folder: PathBuf::from(id),
-    }
-}
-
-fn row(id: u64) -> BookRow {
-    BookRow {
-        id: BookId(id),
-        title: format!("Book {id}"),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
     }
 }
 

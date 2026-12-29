@@ -13,6 +13,7 @@ use crate::smart_shelves::short_reads;
 use crate::stats::season_card;
 use crate::updates::notice;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use common::{Shared, *};
@@ -20,6 +21,7 @@ use gpui::accesskit::Role;
 use gpui::{Context, TestAppContext, VisualTestContext};
 use ryn_api::health::{Check, DetailField, FixChange, FixField, FixPreview, FixRequest};
 use ryn_api::*;
+use ryn_test_rules::waits::until_the_other_threads_wait;
 use ryn_ui::LibraryWindow;
 use ryn_view::health::HealthSheet;
 use ryn_view::intro::Intro;
@@ -343,6 +345,7 @@ fn the_end_of_the_app_stores_a_change_of_library_health() {
 
 #[test]
 fn the_end_of_the_app_stores_each_click_on_the_fields_that_count() {
+    ryn_test_rules::own_process!();
     const FIELDS: Act = |v, cx| {
         v.toggle_health_field(DetailField::Publisher, cx);
         v.toggle_health_field(DetailField::Isbn, cx);
@@ -352,6 +355,12 @@ fn the_end_of_the_app_stores_each_click_on_the_fields_that_count() {
         let mut cx = TestAppContext::single();
         let mut fake = panel();
         fake.health.as_mut().unwrap().fields = vec![DetailField::Cover];
+        *fake.on_health_fields.lock().unwrap() = Some(Arc::new(|fields: &[DetailField]| {
+            let is_older = !fields.contains(&DetailField::Published);
+            if is_older {
+                until_the_other_threads_wait();
+            }
+        }));
         let stored = list_of(&fake.health_fields, |fields| format!("{fields:?}"));
         let (view, vcx, stored) = opened(
             &mut cx,

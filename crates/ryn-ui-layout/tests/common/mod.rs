@@ -9,6 +9,7 @@ use gpui::{
     BackgroundExecutor, Bounds, Entity, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent,
     TestAppContext, TouchPhase, VisualTestContext, point, px, size,
 };
+use ryn_api::health::DetailField;
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
@@ -31,6 +32,7 @@ pub type SlowCall = Arc<Mutex<Option<BackgroundExecutor>>>;
 pub type DuringCall = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 pub type OnCall = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 pub type OnHighlightEdit = Arc<Mutex<Option<Arc<dyn Fn(&str) + Send + Sync>>>>;
+pub type OnHealthFields = Arc<Mutex<Option<Arc<dyn Fn(&[DetailField]) + Send + Sync>>>>;
 
 fn wait_for_others(call: &SlowCall) {
     let executor = call.lock().unwrap().take();
@@ -345,7 +347,8 @@ pub struct Fake {
     pub merge_plan: Option<ryn_api::health::MergePlan>,
     pub health_merges: Shared<ryn_api::health::BookMerge>,
     pub health_fixes: Shared<Vec<ryn_api::health::FixChange>>,
-    pub health_fields: Shared<Vec<ryn_api::health::DetailField>>,
+    pub health_fields: Shared<Vec<DetailField>>,
+    pub on_health_fields: OnHealthFields,
     pub findings: Vec<ryn_api::health::Findings>,
     pub ignored: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
     pub shown_again: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
@@ -550,6 +553,7 @@ impl Fake {
             health_merges: Arc::default(),
             health_fixes: Arc::default(),
             health_fields: Arc::default(),
+            on_health_fields: Arc::default(),
             findings: Vec::new(),
             taller_cover: None,
             taller_cover_asked: Arc::default(),
@@ -2071,7 +2075,11 @@ impl ryn_api::PartialBackend for Fake {
         *self.file_checks.lock().unwrap() += 1;
         self.saves().map(|()| 0)
     }
-    fn set_health_fields(&self, fields: &[ryn_api::health::DetailField]) -> ApiResult<()> {
+    fn set_health_fields(&self, fields: &[DetailField]) -> ApiResult<()> {
+        let on_health_fields = self.on_health_fields.lock().unwrap().clone();
+        if let Some(on_health_fields) = on_health_fields {
+            on_health_fields(fields);
+        }
         self.health_fields.lock().unwrap().push(fields.to_vec());
         self.saves()
     }
@@ -2165,8 +2173,14 @@ pub fn open(
 /// Does not end the animation of a turn back by one spread that a screen reader asks for.
 pub fn settle(vcx: &mut VisualTestContext) {
     vcx.run_until_parked();
-    vcx.update(|window, _| window.refresh());
+    vcx.simulate_next_frame();
     vcx.run_until_parked();
+}
+
+/// After a change that the test makes itself, without a `notify`, for example a scroll.
+pub fn redraw(vcx: &mut VisualTestContext) {
+    vcx.update(|window, _| window.refresh());
+    settle(vcx);
 }
 
 pub fn rest(vcx: &mut VisualTestContext) {

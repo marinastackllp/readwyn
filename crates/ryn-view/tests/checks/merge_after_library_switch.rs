@@ -1,9 +1,9 @@
+use ryn_api::test_book_rows::book_row;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use ryn_api::{
-    ApiResult, BookDetail, BookId, BookRow, Format, LibraryId, MergeReport, MergeRequest,
-    PartialBackend, Timestamp,
+    ApiResult, BookDetail, BookId, BookRow, LibraryId, MergeReport, MergeRequest, PartialBackend,
 };
 use ryn_view::omnibus::actions::{merge_now, open_merge};
 use ryn_view::state::ViewState;
@@ -14,25 +14,8 @@ fn library(name: &str) -> LibraryId {
 
 fn row(id: u64, title: &str) -> BookRow {
     BookRow {
-        id: BookId(id),
-        title: title.into(),
         authors: vec!["Kazuo Ishiguro".into()],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..book_row(id, title)
     }
 }
 

@@ -232,12 +232,7 @@ library-time-hours-minutes = { $hours } Std. { $minutes } Min.
 library-stack-left = { $progress } · { $time } übrig
 library-stack-left-short = { $progress } · weniger als eine Minute übrig
 library-importing = Wird importiert · { $progress }
-library-job-failed = { $kind ->
-    [import] Der Import aus calibre wurde gestoppt.
-    [compact] Das Freigeben von Platz wurde gestoppt.
-    [covers] Die Suche nach Covern wurde gestoppt.
-   *[details] Die Suche nach Details wurde gestoppt.
-} { $reason }
+library-import-failed = Der Import aus calibre wurde gestoppt. { $reason }
 library-import-stopped = Import gestoppt. In der Bibliothek „{ $library }“: { $done } importiert, { $books } insgesamt.
 library-imported = { $books } in die Bibliothek „{ $library }“ importiert.
 library-import-problems = { $count ->
@@ -248,12 +243,6 @@ library-import-more-warnings = { $count ->
     [one] 1 weiteres Problem.
    *[other] { $count } weitere Probleme.
 }
-library-compact-stopped = Freigabe von Speicherplatz gestoppt. Nichts geändert.
-library-compacted = Speicherplatz von „{ $library }“ freigegeben.
-library-covers-stopped = Die Suche nach Covern wurde gestoppt.
-library-covers-ended = Die Suche nach Covern ist beendet.
-library-details-stopped = Die Suche nach Details wurde gestoppt.
-library-details-ended = Die Suche nach Details ist beendet.
 
 library-unreachable = { $name } ist nicht erreichbar.
 library-unreachable-text = Die offline verfügbaren Bücher lassen sich weiter öffnen. Dein Fortschritt und deine Markierungen gehen an { $name }, sobald die Verbindung wieder besteht. { -brand-name } versucht es alle 30 Sekunden erneut.

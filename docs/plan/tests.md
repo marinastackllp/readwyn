@@ -76,7 +76,7 @@ The numbers come from old logs. No test ran for them. Step 1 measures them again
 | `ryn-ui-layout` uses most of the test time. | 65 % to 68 % of the test time in two runs that included it with 7,000 tests. `ryn-core` was second with 15 %. |
 | A few tests use much of the time. | 10 % of the tests of `ryn-ui-layout` use 49 % of its time. Its module `library3d` has 57 tests and uses 283 s. Its module `book` has 233 tests and uses 287 s. |
 | One test does the work of many. | `only_cancel_and_escape_drop_a_typed_note` tries 16 ways to leave a note. Its fastest run took 13.7 s. |
-| Most tests of `ryn-ui-layout` open a whole library window and draw it. | `open`, `open_reader`, and `settle` in `crates/ryn-ui-layout/tests/common/`. Each call of `settle` draws the window again. `ryn-ui` has no optimization in the profile `dev`. The median test takes 0.33 s at best. The median test of `ryn-view` takes less than 0.1 s. |
+| Most tests of `ryn-ui-layout` open a whole library window and draw it. | `open`, `open_reader`, and `settle` in `crates/ryn-ui-layout/tests/common/`. `settle` draws the window again only if the app asks for a frame (before 2026-12-29: at each call). `ryn-ui` has no optimization in the profile `dev`. The median test takes 0.33 s at best. The median test of `ryn-view` takes less than 0.1 s. |
 | Limit tests and speed tests run in the gate. | A test of a save of 1,000 books took 12.8 s at best. One memory test of `ryn-convert` took 76 s on 2026-12-28. |
 | Tests wait for the real clock. | 269 lines of test code call a sleep. |
 

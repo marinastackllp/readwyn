@@ -43,7 +43,7 @@ fn facts<'a>(maker: &'a str, lacks: &'a [DeviceFeature]) -> CardFacts<'a> {
         },
         lacks,
         library: "the library",
-        adding: false,
+        books_to_add: 0,
         shares_no_book: false,
         placed_highlights: 0,
         count_failed: None,
@@ -482,18 +482,20 @@ fn an_up_to_date_card_still_says_what_it_carries() {
 fn readwyn_to_device_waits_while_the_kobo_adds_books() {
     let now = at("2026-10-17T09:12:00Z");
     let facts = CardFacts {
-        adding: true,
+        books_to_add: 1,
         ..facts("Kobo", &[])
     };
     let [from, to] = direction_cards(Some(counts((8, 3), (5, 4))), None, &facts, now);
-    assert!(from.enabled);
-    assert!(!to.enabled && !to.next);
-    assert_eq!(
-        to.text,
-        "The Kobo adds the books you sent when you eject it. Eject it, let it finish, and connect it again to send these changes."
-    );
+    assert_eq!(from.waits, None);
+    assert!(!to.next);
+    assert!(to.text.starts_with("Send progress"), "{}", to.text);
+    let reason = "The Kobo adds the books you sent when you eject it. Eject it, let it finish, and connect it again to send these changes.";
+    let waits = to.waits.as_ref().expect("the card says why it waits");
+    assert_eq!(waits.title, "Eject to add 1 book");
+    assert_eq!(waits.text, reason);
+    assert!(direction_spoken(&to).contains(reason));
     let [_, to] = direction_cards(Some(counts((8, 3), (0, 0))), None, &facts, now);
-    assert!(to.enabled && to.done);
+    assert!(to.waits.is_none() && to.done);
 }
 
 #[test]
@@ -1436,7 +1438,7 @@ fn the_cards_say_that_no_book_is_on_both_sides() {
     let none = Some(counts((0, 0), (0, 0)));
     let cards = direction_cards(none, None, &none_shared, now);
     for card in &cards {
-        assert!(card.none_shared && !card.done && !card.next && card.enabled);
+        assert!(card.none_shared && !card.done && !card.next && card.waits.is_none());
         assert!(
             direction_spoken(card).starts_with("No book is on both sides yet. "),
             "{}",

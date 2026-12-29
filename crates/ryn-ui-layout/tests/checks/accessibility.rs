@@ -3364,13 +3364,13 @@ fn the_reader_keeps_the_page_that_the_screen_reader_reached() {
 fn a_chapter_of_100_pages_costs_a_frame_as_much_as_a_short_one() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_long(&mut cx, 40);
-    settle(vcx);
+    redraw(vcx);
     let (given_short, _) = vcx.update(|window, _| window.a11y_frame_counts());
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_long(&mut cx, 210);
     let (_, pages) = spread_and_pages(&view, vcx);
     assert!(pages >= 100, "{pages} pages");
-    settle(vcx);
+    redraw(vcx);
     let (given, kept) = vcx.update(|window, _| window.a11y_frame_counts());
     assert!(
         given <= given_short + pages,
