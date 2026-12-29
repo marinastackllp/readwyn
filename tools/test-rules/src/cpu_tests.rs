@@ -2,9 +2,12 @@ use std::time::Duration;
 
 use super::*;
 
+/// A few milliseconds, and on Windows more than one tick of the CPU time.
+const LOOPS: u64 = if cfg!(windows) { 20_000_000 } else { 500_000 };
+
 fn work() -> u64 {
     let mut n = 0u64;
-    for i in 0..20_000_000u64 {
+    for i in 0..LOOPS {
         n = std::hint::black_box(n.wrapping_add(i));
     }
     n
@@ -26,9 +29,9 @@ fn four_threads_of_work() {
 #[test]
 fn a_sleep_takes_no_cpu_time() {
     let cpu = cost_on(thread_cpu_time, || {
-        std::thread::sleep(Duration::from_millis(300))
+        std::thread::sleep(Duration::from_millis(60))
     });
-    assert!(cpu < Duration::from_millis(100), "{cpu:?}");
+    assert!(cpu < Duration::from_millis(30), "{cpu:?}");
 }
 
 #[test]
@@ -67,13 +70,18 @@ fn the_process_measure_counts_every_thread() {
 #[test]
 fn per_run_gives_the_mean_of_enough_runs() {
     let mut runs = 0;
+    let before = thread_cpu_time();
     let one = per_run(|| {
         runs += 1;
         std::hint::black_box(work());
     });
+    let spent = thread_cpu_time().saturating_sub(before);
     assert!(runs >= 3, "{runs}");
-    assert!(one > Duration::ZERO);
-    assert!(one * runs >= Duration::from_millis(250), "{one:?} x {runs}");
+    let sum = one * runs;
+    assert!(sum <= spent, "{one:?} x {runs}, {spent:?} in all");
+    // The mean loses less than a nanosecond of each run.
+    let least = PER_RUN_SUM.saturating_sub(Duration::from_nanos(runs.into()));
+    assert!(sum >= least, "{one:?} x {runs}");
 }
 
 #[test]
@@ -90,8 +98,8 @@ fn work_within_its_budget_gives_its_result() {
 #[test]
 fn a_wait_is_work_only_without_nextest() {
     let wait = || {
-        within(Duration::from_millis(100), "the wait", || {
-            std::thread::sleep(Duration::from_millis(300));
+        within(Duration::from_millis(50), "the wait", || {
+            std::thread::sleep(Duration::from_millis(100));
             7
         })
     };
@@ -108,11 +116,11 @@ fn a_wait_is_work_only_without_nextest() {
 fn the_work_of_another_thread_counts_on_the_clock_without_nextest() {
     let other_thread = || {
         within(
-            Duration::from_millis(50),
+            Duration::from_millis(5),
             "the work of another thread",
             || {
                 std::thread::spawn(|| {
-                    for _ in 0..20 {
+                    for _ in 0..5 {
                         work();
                     }
                 })
@@ -121,15 +129,14 @@ fn the_work_of_another_thread_counts_on_the_clock_without_nextest() {
             },
         )
     };
-    if process_per_test() {
-        let failed = std::panic::catch_unwind(other_thread).expect_err("the work passed");
-        let message = failed.downcast_ref::<String>().cloned().unwrap_or_default();
-        assert!(message.contains("of CPU time of the process"), "{message}");
+    let failed = std::panic::catch_unwind(other_thread).expect_err("the work passed");
+    let message = failed.downcast_ref::<String>().cloned().unwrap_or_default();
+    let counts = if process_per_test() {
+        "of CPU time of the process"
     } else {
-        let failed = std::panic::catch_unwind(other_thread).expect_err("the work passed");
-        let message = failed.downcast_ref::<String>().cloned().unwrap_or_default();
-        assert!(message.contains("on the clock"), "{message}");
-    }
+        "on the clock"
+    };
+    assert!(message.contains(counts), "{message}");
 }
 
 #[test]
@@ -153,14 +160,11 @@ fn work_on_a_large_stack_gives_its_result() {
         Duration::from_secs(10),
         "the array",
         || {
-            let big = [1u8; 16 * 1024 * 1024];
-            std::hint::black_box(&big)
-                .iter()
-                .map(|&b| u64::from(b))
-                .sum::<u64>()
+            let big = std::hint::black_box([7u8; 16 * 1024 * 1024]);
+            big[big.len() - 1]
         },
     );
-    assert_eq!(out, 16 * 1024 * 1024);
+    assert_eq!(out, 7);
 }
 
 #[test]
@@ -173,37 +177,28 @@ fn the_measure_counts_the_threads_that_the_work_starts() {
         "{one:?} {four:?}"
     );
     if process_per_test() {
-        assert!(
-            four >= one / 2,
-            "{four:?} for four threads, {one:?} for one"
-        );
+        assert!(four > one, "{four:?} for four threads, {one:?} for one");
     }
 }
 
 #[test]
-fn a_work_over_its_budget_fails_before_it_ends_under_nextest() {
-    if !process_per_test() {
-        let failed = std::panic::catch_unwind(|| {
-            within(Duration::from_millis(100), "the long sum", || {
-                for _ in 0..100_000 {
-                    work();
-                }
-            })
-        });
-        assert!(failed.is_err());
-        return;
-    }
+fn a_work_over_its_budget_fails_before_it_ends() {
     let started = std::time::Instant::now();
     let failed = std::panic::catch_unwind(|| {
-        within(Duration::from_millis(100), "the long sum", || {
-            for _ in 0..100_000 {
+        within(Duration::from_millis(10), "the endless sum", || {
+            loop {
                 work();
             }
         })
     })
-    .expect_err("the long sum passed its budget");
+    .expect_err("the endless sum passed its budget");
     let message = failed.downcast_ref::<String>().cloned().unwrap_or_default();
-    assert!(message.contains("did not end, over"), "{message}");
+    let reason = if process_per_test() {
+        "did not end, over"
+    } else {
+        "did not end within its budget"
+    };
+    assert!(message.contains(reason), "{message}");
     assert!(
         started.elapsed() < Duration::from_secs(30),
         "{:?}",

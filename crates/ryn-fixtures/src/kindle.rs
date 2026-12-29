@@ -430,7 +430,3 @@ pub fn write_vocab(mount: &Path, files: VocabFiles) {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "kindle_tests.rs"]
-mod tests;

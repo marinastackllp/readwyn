@@ -1,39 +1,29 @@
 use super::*;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
-struct Scratch(PathBuf);
+struct Scratch {
+    root: PathBuf,
+    _folder: tempfile::TempDir,
+}
 
 impl Scratch {
     fn new() -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let name = format!(
-            "ryn-private-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::SeqCst)
-        );
-        let dir = std::env::temp_dir().join(name);
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir.canonicalize().unwrap())
+        let folder = tempfile::tempdir().unwrap();
+        Self {
+            root: folder.path().canonicalize().unwrap(),
+            _folder: folder,
+        }
     }
 
     fn path(&self, relative: &str) -> PathBuf {
-        self.0.join(relative)
+        self.root.join(relative)
     }
 
     fn write(&self, relative: &str, text: &str) {
         let path = self.path(relative);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -76,16 +66,16 @@ fn commit_all(repository: &Path) -> String {
 fn the_commit_of_a_tree_is_the_hash_of_its_file() {
     let tree = Scratch::new();
     tree.write(COMMIT_FILE, &format!("{}\n", COMMIT.to_uppercase()));
-    assert_eq!(commit(&tree.0).unwrap(), COMMIT);
+    assert_eq!(commit(&tree.root).unwrap(), COMMIT);
 }
 
 #[test]
 fn a_file_without_a_whole_hash_is_an_error_that_names_the_file() {
     let tree = Scratch::new();
-    assert!(commit(&tree.0).unwrap_err().contains(COMMIT_FILE));
+    assert!(commit(&tree.root).unwrap_err().contains(COMMIT_FILE));
     for text in ["", "main\n", &COMMIT[..39], &format!("{COMMIT}0")] {
         tree.write(COMMIT_FILE, text);
-        let reason = commit(&tree.0).unwrap_err();
+        let reason = commit(&tree.root).unwrap_err();
         assert!(reason.contains(COMMIT_FILE), "{text:?}: {reason}");
     }
 }
@@ -159,14 +149,14 @@ fn a_file_that_the_commit_does_not_hold_is_an_error_that_names_the_commit_file()
     scratch.write("AGENTS.md", "");
     scratch.write("corpus/a.epub", "");
     assert_eq!(
-        present(&scratch.0, "corpus/a.epub").unwrap(),
+        present(&scratch.root, "corpus/a.epub").unwrap(),
         scratch.path("corpus/a.epub")
     );
     assert_eq!(
-        present(&scratch.0, "corpus").unwrap(),
+        present(&scratch.root, "corpus").unwrap(),
         scratch.path("corpus")
     );
-    let reason = present(&scratch.0, "corpus/b.epub").unwrap_err();
+    let reason = present(&scratch.root, "corpus/b.epub").unwrap_err();
     assert!(
         reason.contains("corpus/b.epub") && reason.contains(COMMIT_FILE),
         "{reason}"
@@ -296,20 +286,33 @@ fn the_clone_is_beside_the_main_checkout() {
 }
 
 #[test]
-fn the_private_files_of_a_work_container_are_in_the_folder_of_their_commit() {
-    let repo = crate::tree::root().unwrap();
-    let commit = commit(&repo).unwrap();
-    assert_eq!(
-        work_folder(&repo).unwrap(),
-        format!("/work/readwyn-private/{commit}")
-    );
-    assert_eq!(
-        work_present_script("/work/readwyn-private/0123"),
-        "test -f /work/readwyn-private/0123/AGENTS.md || { mkdir -p /work/readwyn-private; exit 1; }"
-    );
-    assert_eq!(
-        work_done_script("/work/readwyn-private/0123"),
-        "chmod -R a+rX /work/readwyn-private/0123.partial && rm -rf /work/readwyn-private/0123 \
-         && mv -T /work/readwyn-private/0123.partial /work/readwyn-private/0123"
-    );
+#[cfg(target_os = "linux")]
+fn a_work_container_has_the_private_files_after_the_whole_copy_and_every_user_reads_them() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let scratch = Scratch::new();
+    scratch.write(&format!("tree/{COMMIT_FILE}"), COMMIT);
+    let folder = work_folder(&scratch.path("tree")).unwrap();
+    assert_eq!(folder, format!("/work/readwyn-private/{COMMIT}"));
+    let work = scratch.path("work");
+    let runs = |script: String| {
+        let script = script.replace(WORK, work.to_str().unwrap());
+        let mut shell = Command::new("sh");
+        shell.args(["-c", &script]).status().unwrap().success()
+    };
+    assert!(!runs(work_present_script(&folder)));
+    assert!(work.is_dir(), "the copy has no folder");
+    let partial = format!("work/{COMMIT}.partial/AGENTS.md");
+    scratch.write(&partial, "new");
+    std::fs::set_permissions(scratch.path(&partial), PermissionsExt::from_mode(0o600)).unwrap();
+    scratch.write(&format!("work/{COMMIT}/old"), "");
+    assert!(!runs(work_present_script(&folder)), "a part of a copy");
+    assert!(runs(work_done_script(&folder)));
+    assert!(runs(work_present_script(&folder)));
+    let copied = work.join(COMMIT);
+    assert!(!copied.join("old").exists());
+    let mode = std::fs::metadata(copied.join("AGENTS.md"))
+        .unwrap()
+        .permissions();
+    assert_eq!(mode.mode() & 0o444, 0o444);
 }

@@ -2150,7 +2150,7 @@ fn is_a_test(path: &str) -> bool {
     is_test_file(path) || path.contains("/tests/")
 }
 
-const TESTS_ON_THE_TREE_OF_THE_BUILD: [(&str, usize); 32] = [
+const TESTS_ON_THE_TREE_OF_THE_BUILD: [(&str, usize); 31] = [
     ("crates/ryn-app/tests/checks/bundle.rs", 3),
     ("crates/ryn-cli/tests/checks/program.rs", 1),
     (
@@ -2185,7 +2185,6 @@ const TESTS_ON_THE_TREE_OF_THE_BUILD: [(&str, usize); 32] = [
     ("crates/ryn-render3d/tests/checks/spine_images.rs", 1),
     ("crates/ryn-render3d/tests/checks/spines.rs", 1),
     ("crates/ryn-scene3d/tests/checks/realism.rs", 1),
-    ("crates/ryn-store/tests/checks/record_versions.rs", 26),
     ("crates/ryn-sync/tests/checks/goodreads.rs", 1),
     ("crates/ryn-tts/src/catalog_tests.rs", 2),
     ("crates/ryn-ui-layout/tests/checks/in_tamil_g.rs", 1),

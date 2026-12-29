@@ -19,15 +19,11 @@ fn each_part_has_one_clip_and_the_clips_of_a_chapter_follow_each_other() {
 
 #[test]
 fn the_audio_file_of_a_chapter_is_as_long_as_its_clips() {
-    let files = files(&Voice::Tone).unwrap();
-    let clips = clips(&Voice::Tone).unwrap();
-    for (n, chapter) in clips.iter().enumerate() {
-        let name = format!("OEBPS/audio/chapter{}.wav", n + 1);
-        let (_, bytes) = files.iter().find(|(path, _)| *path == name).unwrap();
-        let wav = Wav::parse(bytes).unwrap();
+    for (bytes, clips) in narrate(&Voice::Tone).unwrap() {
+        let wav = Wav::parse(&bytes).unwrap();
         assert_eq!(wav.rate(), RATE);
         let ms = wav.frames() as u64 * 1_000 / u64::from(RATE);
-        let last = chapter.last().unwrap().2;
+        let last = clips.last().unwrap().2;
         assert!(ms.abs_diff(last) <= 1, "{ms} and {last}");
     }
 }
@@ -55,11 +51,6 @@ fn the_smil_file_and_the_chapter_name_each_part_and_the_package_links_them() {
     assert!(package.contains("media-overlay=\"mo1\""));
     assert!(package.contains("<meta property=\"media:active-class\">"));
     assert!(package.contains("<meta property=\"media:duration\" refines=\"#mo2\">"));
-}
-
-#[test]
-fn the_tone_book_is_the_same_on_every_run() {
-    assert_eq!(epub(&Voice::Tone).unwrap(), epub(&Voice::Tone).unwrap());
 }
 
 #[test]

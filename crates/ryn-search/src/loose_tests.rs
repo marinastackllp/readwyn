@@ -72,8 +72,32 @@ fn a_capital_or_an_accent_does_not_keep_a_letter_from_being_written_out() {
 
 #[test]
 fn the_fold_of_a_folded_character_is_the_same() {
-    for c in '\0'..=char::MAX {
-        let folded = fold(&c.to_string());
-        assert_eq!(fold(&folded), folded, "U+{:04X}", c as u32);
+    // Each block of Unicode 17 with a case or a decomposition. Of the Hangul syllables, the first
+    // ones hold each form.
+    let letters = [
+        '\0'..='\u{33ff}',
+        '\u{a640}'..='\u{ac1f}',
+        '\u{f900}'..='\u{ffff}',
+        '\u{10400}'..='\u{107bf}',
+        '\u{10c80}'..='\u{10d8f}',
+        '\u{11080}'..='\u{1193f}',
+        '\u{16100}'..='\u{1613f}',
+        '\u{16d40}'..='\u{16edf}',
+        '\u{1cc00}'..='\u{1ccff}',
+        '\u{1d150}'..='\u{1d1ff}',
+        '\u{1d400}'..='\u{1d7ff}',
+        '\u{1e000}'..='\u{1e95f}',
+        '\u{1ee00}'..='\u{1eeff}',
+        '\u{1f100}'..='\u{1f2ff}',
+        '\u{1fbf0}'..='\u{1fbff}',
+        '\u{2f800}'..='\u{2fa1f}',
+    ];
+    let mut folded = String::new();
+    for c in letters.into_iter().flatten() {
+        folded.clear();
+        fold_letter(c.encode_utf8(&mut [0; 4]), &mut folded);
+        if !folded.chars().eq([c]) {
+            assert_eq!(fold(&folded), folded, "U+{:04X}", c as u32);
+        }
     }
 }

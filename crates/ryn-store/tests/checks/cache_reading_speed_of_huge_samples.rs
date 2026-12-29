@@ -1,18 +1,12 @@
-use std::path::PathBuf;
-
 use ryn_api::{BookId, Timestamp};
 use ryn_store::StepClock;
+use ryn_store::cache::{MAX_SAMPLE_AMOUNT, MAX_SECONDS};
 use ryn_store::{Event, Store};
-
-fn temp_root(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("ryn-hardening-{}-{}", std::process::id(), name));
-    std::fs::create_dir_all(&root).unwrap();
-    root
-}
 
 #[test]
 fn sec_reading_speed_survives_huge_sample_from_another_device() {
-    let root = temp_root("sec_s43_0");
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
     let data = root.join("data");
 
     {
@@ -60,17 +54,16 @@ fn sec_reading_speed_survives_huge_sample_from_another_device() {
     }])
     .unwrap();
 
-    let speed = mine.cache().reading_speed();
-    assert!(
-        speed.is_ok(),
-        "reading_speed failed after a huge sample in the log: {:?}",
-        speed.err()
+    assert_eq!(
+        mine.cache().reading_speed().unwrap(),
+        (MAX_SAMPLE_AMOUNT + 1, 61)
     );
 }
 
 #[test]
 fn sec_comic_speed_survives_huge_sample_from_another_device() {
-    let root = temp_root("sec_s43_0_comic");
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
     let data = root.join("data");
     let mut other = Store::open(
         &data,
@@ -108,6 +101,6 @@ fn sec_comic_speed_survives_huge_sample_from_another_device() {
             .is_some_and(|ms| ms <= i64::MAX as u64),
         "the seconds of the comic speed do not fit in milliseconds: {seconds}"
     );
-    let state = other.cache().reading_state(BookId(1));
-    assert!(state.is_ok(), "the reading state fails: {state:?}");
+    let state = other.cache().reading_state(BookId(1)).unwrap().unwrap();
+    assert_eq!(state.time_in_reader, MAX_SECONDS);
 }

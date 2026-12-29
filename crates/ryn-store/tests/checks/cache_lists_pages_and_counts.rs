@@ -364,7 +364,7 @@ fn mut_only_reading_records_change_the_reading_date() {
 }
 
 #[test]
-fn mut_an_old_cache_that_cannot_be_removed_is_an_io_error() {
+fn mut_a_cache_with_a_folder_at_the_name_of_its_wal_file_is_an_error_and_keeps_its_files() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cache/index.db");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();

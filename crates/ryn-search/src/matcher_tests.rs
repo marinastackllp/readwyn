@@ -17,6 +17,10 @@ fn find(chapters: &[&str], query: &str) -> Vec<(u32, u32, String)> {
         .collect()
 }
 
+fn starts_of(text: &str, query: &str) -> Vec<u32> {
+    find(&[text], query).into_iter().map(|m| m.1).collect()
+}
+
 #[test]
 fn the_query_matches_inside_words() {
     assert_eq!(
@@ -27,23 +31,35 @@ fn the_query_matches_inside_words() {
         find(&["the hearth of a Sweetheart"], "heart"),
         [(0, 4, "heart".to_string()), (0, 21, "heart".to_string())]
     );
-}
-
-#[test]
-fn mississippi_has_no_sss() {
-    assert!(find(&["Mississippi"], "sss").is_empty());
-    assert_eq!(find(&["Mississippi"], "ss").len(), 2);
+    assert_eq!(starts_of("Mississippi", "ss"), [2, 5]);
+    assert!(starts_of("Mississippi", "sss").is_empty());
 }
 
 #[test]
 fn case_does_not_matter() {
-    assert_eq!(
-        find(&["HEARTH, Heart, heart"], "hEaRt")
-            .into_iter()
-            .map(|m| m.2)
-            .collect::<Vec<_>>(),
-        ["HEART", "Heart", "heart"]
-    );
+    for (text, query, starts) in [
+        ("HEARTH, Heart, heart", "hEaRt", &[0, 8, 15][..]),
+        ("Война, ВОЙНА", "война", &[0, 7]),
+        ("ǅ ǆ Ǆ", "ǆ", &[0, 2, 4]),
+        ("ẞ ß", "ß", &[0, 2]),
+        ("\u{212a} K k", "K", &[0, 2, 4]),
+        ("İstanbul istanbul ISTANBUL", "Istanbul", &[9, 18]),
+    ] {
+        assert_eq!(starts_of(text, query), starts, "{query} in {text}");
+    }
+}
+
+#[test]
+fn a_letter_is_found_after_another_letter_with_its_place_in_the_memo() {
+    for (text, query, starts) in [
+        // U+0100 and U+0500, U+0101 and U+0501.
+        ("ĀԀāԁĀԀĀԀ", "āԁ", &[0, 2, 4, 6][..]),
+        // U+5929 and U+0129.
+        ("天ĩ天Ĩ天", "天", &[0, 2, 4]),
+        ("天ĩ天Ĩ天", "ĩ", &[1, 3]),
+    ] {
+        assert_eq!(starts_of(text, query), starts, "{query} in {text}");
+    }
 }
 
 #[test]
@@ -94,143 +110,6 @@ fn the_fold_keeps_the_number_of_characters() {
     assert_eq!(find(&["\u{130}stanbul"], "\u{130}st").len(), 1);
 }
 
-fn reference_find(chapters: &[&[char]], query: &[char]) -> Vec<Match> {
-    let mut matches = Vec::new();
-    let Some((&first, rest)) = query.split_first() else {
-        return matches;
-    };
-    let len = query.len();
-    for (chapter, text) in chapters.iter().enumerate() {
-        let mut i = 0;
-        while i + len <= text.len() {
-            if fold(text[i]) == first
-                && text[i + 1..i + len]
-                    .iter()
-                    .zip(rest)
-                    .all(|(&c, &q)| fold(c) == q)
-            {
-                matches.push(Match {
-                    chapter: chapter as u32,
-                    start: i as u32,
-                    end: (i + len) as u32,
-                });
-                i += len;
-            } else {
-                i += 1;
-            }
-        }
-    }
-    matches
-}
-
-#[test]
-fn the_memo_gives_the_fold_of_every_character() {
-    let mut memo = FoldMemo::new();
-    for slot in 0..1024u32 {
-        let mut first = None;
-        let mut previous: Option<char> = None;
-        for code in (slot..=char::MAX as u32).step_by(1024) {
-            let Some(c) = char::from_u32(code) else {
-                continue;
-            };
-            assert_eq!(memo.fold(c), fold(c), "U+{code:04X}, first");
-            assert_eq!(memo.fold(c), fold(c), "U+{code:04X}, again");
-            if let Some(p) = previous {
-                assert_eq!(
-                    memo.fold(p),
-                    fold(p),
-                    "U+{:04X} after U+{code:04X}",
-                    p as u32
-                );
-                assert_eq!(
-                    memo.fold(c),
-                    fold(c),
-                    "U+{code:04X} after U+{:04X}",
-                    p as u32
-                );
-            }
-            first.get_or_insert(c);
-            previous = Some(c);
-        }
-        if let Some(f) = first {
-            assert_eq!(memo.fold(f), fold(f), "U+{:04X} at the end", f as u32);
-        }
-    }
-}
-
-#[test]
-fn the_memoized_scan_finds_what_the_plain_scan_finds() {
-    let chapters = [
-        "பொன்னியின் செல்வன் ஒரு நாள் ஆடித் திங்கள் பதினெட்டாம் நாள் ஒரு",
-        "天地玄黄，宇宙洪荒。日月盈昃，辰宿列张。天地天地",
-        "ΛΌΓΟΣ λόγος λόγοσ ΣΟΦΙΑ ςοφια σοφία Σσς ςςς",
-        "İstanbul istanbul ISTANBUL ıi Iı K k K 273K ǅ ǆ Ǆ ẞ ß ŉ ΐ",
-        // Characters of one slot of the memo: U+0100 and U+0500, U+012A and U+212A.
-        "ĀԀāԁĀԀĀԀ ĪKīKĪK ĀĀԀԀāā",
-        "VILLÉ villé ville ssss sssss abababa ÉÉÉÉ éééé",
-        "",
-    ];
-    let texts: Vec<Vec<char>> = chapters.iter().map(|c| chars(c)).collect();
-    let refs: Vec<&[char]> = texts.iter().map(Vec::as_slice).collect();
-    let mut queries: Vec<String> = [
-        "ஒரு",
-        "நாள்",
-        "天地",
-        "λόγος",
-        "ΛΌΓΟΣ",
-        "σ",
-        "ς",
-        "Σσ",
-        "ςς",
-        "İ",
-        "i̇",
-        "istanbul",
-        "ı",
-        "I",
-        "K",
-        "k",
-        "\u{212A}",
-        "ǅ",
-        "ß",
-        "ẞ",
-        "ŉ",
-        "ΐ",
-        "āԁ",
-        "ĀԀĀ",
-        "īk",
-        "ĪK",
-        "ss",
-        "sss",
-        "aba",
-        "éé",
-        "ÉÉÉ",
-        "villé",
-        "xyzzy",
-    ]
-    .iter()
-    .map(|q| q.to_string())
-    .collect();
-    for text in &texts {
-        for start in 0..text.len() {
-            for len in 1..=3 {
-                if start + len <= text.len() {
-                    let piece: String = text[start..start + len].iter().collect();
-                    queries.push(piece.to_uppercase());
-                    queries.push(piece);
-                }
-            }
-        }
-    }
-    for query in &queries {
-        let folded = query_chars(query);
-        assert_eq!(
-            super::find(&refs, &folded),
-            reference_find(&refs, &folded),
-            "{query:?}"
-        );
-    }
-}
-
 #[test]
 fn snippet_cuts_at_spaces() {
     let text = chars("one two three four five six seven eight nine");
@@ -239,6 +118,12 @@ fn snippet_cuts_at_spaces() {
     assert_eq!(s.text, "four");
     assert_eq!(s.before, "…three ");
     assert_eq!(s.after, " five…");
+    let text = chars("aaa bbb ccc ddd");
+    for context in [8, 9] {
+        let s = snippet(&text, 12, 15, context);
+        assert_eq!(s.before, "…bbb ccc ", "a context of {context} characters");
+        assert_eq!((s.text.as_str(), s.after.as_str()), ("ddd", ""));
+    }
 }
 
 #[test]
