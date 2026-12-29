@@ -43,49 +43,28 @@ fn highlights(mount: &Path) -> Vec<String> {
     read.found.into_iter().map(|a| a.text).collect()
 }
 
-fn assert_stops_while_unread(relative: &str) {
+#[test]
+fn a_copy_stops_when_a_book_or_a_folder_does_not_read() {
     let base = tempfile::tempdir().unwrap();
     let mount = kindle(base.path());
     assert_eq!(highlights(&mount), [QUOTE]);
-    let copied = {
-        let _fault = fail_reads_of(&mount.join(relative));
-        copy_of(base.path(), &mount)
-    };
-    match copied {
-        Ok(copy) => panic!(
-            "a copy without a fault: the Kindle has the highlights {:?}, the copy {:?}",
-            highlights(&mount),
-            highlights(copy.root())
-        ),
-        Err(error) => assert!(
-            [Fault::DiskError, Fault::DeviceGone]
-                .iter()
-                .any(|fault| fault.message() == error.message),
-            "{error:?}"
-        ),
+    for unread in [
+        DUNE,
+        EMMA,
+        "documents/Herbert/Dune.sdr",
+        "documents/Herbert",
+    ] {
+        let copied = {
+            let _fault = fail_reads_of(&mount.join(unread));
+            copy_of(base.path(), &mount)
+        };
+        let error = copied.err().unwrap_or_else(|| {
+            panic!("{unread} did not read, and the copy came without its highlights")
+        });
+        assert_eq!(error.message, Fault::DiskError.message(), "{unread}");
     }
     let copy = copy_of(base.path(), &mount).unwrap();
     assert_eq!(highlights(copy.root()), [QUOTE]);
-}
-
-#[test]
-fn a_copy_stops_when_a_book_with_highlights_does_not_read() {
-    assert_stops_while_unread(DUNE);
-}
-
-#[test]
-fn a_copy_stops_when_a_book_without_highlights_does_not_read() {
-    assert_stops_while_unread(EMMA);
-}
-
-#[test]
-fn a_copy_stops_when_the_folder_of_the_highlights_does_not_read() {
-    assert_stops_while_unread("documents/Herbert/Dune.sdr");
-}
-
-#[test]
-fn a_copy_stops_when_a_folder_of_books_does_not_read() {
-    assert_stops_while_unread("documents/Herbert");
 }
 
 #[test]

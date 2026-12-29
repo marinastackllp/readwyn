@@ -1,32 +1,30 @@
 use super::*;
 
-#[cfg(unix)]
+/// Another user can make a link or a socket at the path first.
 #[test]
-fn only_a_socket_of_this_user_can_be_the_server_of_this_mac() {
+fn a_link_to_a_server_is_not_the_server_of_this_mac() {
+    use ryn_protocol::wire::{Admission, Greeting, Hello, Opening, read_frame, write_frame};
     let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("s.sock");
-    let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    assert!(socket_of_this_user(&socket));
+    let socket = dir.path().join("server.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut read = stream.try_clone().unwrap();
+            let _ = read_frame::<Hello>(&mut read);
+            let greeting = Greeting {
+                local: true,
+                ..crate::conn::fake::greeting("a", "Mac A")
+            };
+            let _ = write_frame(&mut stream, &greeting, &[]);
+            let _ = read_frame::<Opening>(&mut read);
+            let level = ryn_api::Level::Admin;
+            let _ = write_frame(&mut stream, &Admission::Welcome { level }, &[]);
+        }
+    });
+    let identity = crate::conn::fake::identity();
+    let link = dir.path().join("link.sock");
+    std::os::unix::fs::symlink(&socket, &link).unwrap();
 
-    let plain = dir.path().join("file");
-    std::fs::write(&plain, b"not a socket").unwrap();
-    assert!(!socket_of_this_user(&plain));
-    assert!(!socket_of_this_user(&dir.path().join("missing.sock")));
-
-    // SAFETY: geteuid has no preconditions.
-    if unsafe { libc::geteuid() } != 0 {
-        assert!(!socket_of_this_user(Path::new("/dev/null")));
-    }
-}
-
-#[test]
-fn background_skips_a_socket_that_is_not_of_this_user() {
-    let dir = tempfile::tempdir().unwrap();
-    let plain = dir.path().join("server.sock");
-    std::fs::write(&plain, b"not a socket").unwrap();
-    let identity = Identity {
-        mac_id: "mac".into(),
-        mac_name: "Mac".into(),
-    };
-    assert!(matches!(background(&plain, &identity), Ok(None)));
+    assert!(matches!(background(&link, &identity), Ok(None)));
+    assert!(matches!(background(&socket, &identity), Ok(Some(_))));
 }

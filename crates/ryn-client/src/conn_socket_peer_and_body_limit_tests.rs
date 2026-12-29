@@ -1,92 +1,34 @@
+use super::fake::{identity, listen, serve};
 use super::*;
 use ryn_protocol::wire::Reply;
 
-fn identity() -> Identity {
-    Identity {
-        mac_id: "b".into(),
-        mac_name: "Mac B".into(),
-    }
-}
-
-fn serve_one(mut read: impl Read, mut write: impl Write, local: bool, body_len: usize) {
-    if read_frame::<Hello>(&mut read).is_err() {
-        return;
-    }
-    let greeting = Greeting {
-        protocol: PROTOCOL,
-        server_id: "a".into(),
-        server_name: "Mac A".into(),
-        status: MacStatus::Paired,
-        local,
-        version: String::new(),
-        platform: String::new(),
-        headless: false,
-        build: String::new(),
-    };
-    if write_frame(&mut write, &greeting, &[]).is_err() {
-        return;
-    }
-    if read_frame::<Opening>(&mut read).is_err() {
-        return;
-    }
-    let welcome = Admission::Welcome {
-        level: Level::Admin,
-    };
-    if write_frame(&mut write, &welcome, &[]).is_err() {
-        return;
-    }
-    let body = vec![7u8; body_len];
-    while read_frame::<Call>(&mut read).is_ok() {
-        if write_frame(&mut write, &Reply::Ok(serde_json::Value::Null), &body).is_err() {
-            return;
-        }
-    }
-}
-
 #[core::prelude::v1::test]
-fn the_peer_of_a_socket_of_this_process_is_this_user() {
-    let (one, _two) = UnixStream::pair().unwrap();
-    assert!(ryn_protocol::local::peer_is_this_user(&one));
-}
-
-#[core::prelude::v1::test]
-fn a_server_socket_of_this_user_still_opens() {
+fn a_server_socket_of_this_user_opens_without_a_key() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("s.sock");
     let listener = ryn_protocol::local::UnixListener::bind(&path).unwrap();
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { return };
-            std::thread::spawn(move || {
-                let Ok(read) = stream.try_clone() else { return };
-                serve_one(read, stream, true, 0);
-            });
-        }
+        let (stream, _) = listener.accept().unwrap();
+        let mut read = stream.try_clone().unwrap();
+        let mut write = stream;
+        read_frame::<Hello>(&mut read).unwrap();
+        let greeting = Greeting {
+            local: true,
+            ..fake::greeting("a", "Mac A")
+        };
+        write_frame(&mut write, &greeting, &[]).unwrap();
+        read_frame::<Opening>(&mut read).unwrap();
+        let level = Level::Admin;
+        write_frame(&mut write, &Admission::Welcome { level }, &[]).unwrap();
     });
-    let endpoint = Endpoint::Socket(path);
-    match Link::open(&endpoint, &identity(), None) {
-        Ok(link) => assert_eq!(link.welcome.server_id, "a"),
-        Err(failure) => panic!("the server of this user did not open: {failure:?}"),
-    }
+    let link = Link::open(&Endpoint::Socket(path), &identity(), None).unwrap();
+    assert_eq!(link.welcome.server_id, "a");
+    assert_eq!(link.welcome.level, Level::Admin);
 }
 
 #[core::prelude::v1::test]
 fn an_answer_over_the_body_limit_fails_and_one_within_it_comes() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { return };
-            std::thread::spawn(move || {
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                let Ok((read, write)) = fake::tls(stream, "a") else {
-                    return;
-                };
-                serve_one(read, write, false, 64);
-            });
-        }
-    });
-    let pool = Pool::new(Endpoint::Tcp(address), identity(), Some(fake::paired("a")));
+    let pool = serve(|_, _| (Reply::Ok(serde_json::Value::Null), vec![7; 64]));
     let refused = pool.call_raw_within(&Call::Ping, &[], 16);
     assert!(
         refused.is_err(),
@@ -102,49 +44,32 @@ fn an_answer_over_the_body_limit_fails_and_one_within_it_comes() {
     assert_eq!(body.len(), 64);
 }
 
-fn announce(write: &mut impl Write, header: &impl Serialize, body_len: u64) {
-    let json = serde_json::to_vec(header).unwrap();
-    let _ = write.write_all(&(json.len() as u32).to_be_bytes());
-    let _ = write.write_all(&json);
-    let _ = write.write_all(&body_len.to_be_bytes());
-    let _ = write.flush();
-}
-
+/// A connection that waits for the body fails only when the check of a silent server fails: this
+/// server answers each check.
 #[core::prelude::v1::test]
 fn sec_a_greeting_that_announces_a_body_fails_at_once() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
+    let (listener, address) = listen();
+    let checked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let waited = checked.clone();
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { return };
-            std::thread::spawn(move || {
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-                let Ok((mut read, mut write)) = fake::tls(stream, "a") else {
-                    return;
-                };
-                if read_frame::<Hello>(&mut read).is_err() {
-                    return;
-                }
-                announce(&mut write, &fake::greeting("a", "Mac A"), 1 << 30);
-                std::thread::sleep(Duration::from_secs(10));
-            });
-        }
+        let (stream, _) = listener.accept().unwrap();
+        let (mut read, mut write) = fake::tls(stream, "a").unwrap();
+        read_frame::<Hello>(&mut read).unwrap();
+        let greeting = serde_json::to_vec(&fake::greeting("a", "Mac A")).unwrap();
+        let mut frame = (greeting.len() as u32).to_be_bytes().to_vec();
+        frame.extend(greeting);
+        frame.extend((1u64 << 30).to_be_bytes());
+        write.write_all(&frame).unwrap();
+        write.flush().unwrap();
+        let check = listener.accept();
+        waited.store(true, std::sync::atomic::Ordering::SeqCst);
+        drop(check);
     });
-    let (send, receive) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let opened = Link::open(
-            &Endpoint::Tcp(address),
-            &identity(),
-            Some(&fake::paired("a")),
-        )
-        .map(|_| ());
-        let _ = send.send(opened);
-    });
-    let opened = receive
-        .recv_timeout(STALL * 3)
-        .expect("the open fails at once, without a wait for the body");
+    let paired = fake::paired("a");
+    let opened = Link::open(&Endpoint::Tcp(address), &identity(), Some(&paired));
+    assert!(opened.is_err(), "a greeting with a body opened a link");
     assert!(
-        opened.is_err(),
-        "a greeting with a body of 1 GiB opened a link"
+        !checked.load(std::sync::atomic::Ordering::SeqCst),
+        "the open waited for the body of the greeting"
     );
 }

@@ -1,27 +1,7 @@
-use super::*;
-
 #[test]
 fn sec_a_path_with_a_drive_or_a_backslash_is_no_path_of_the_device() {
     let base = tempfile::tempdir().unwrap();
-    let mount = base.path().join("mount").join("KOBOeReader");
-    let root = base.path().join("copies").join("x").join("KOBOeReader");
-    fs::create_dir_all(&mount).unwrap();
-    fs::create_dir_all(&root).unwrap();
-    let copy = DeviceCopy {
-        mount,
-        root,
-        card: None,
-        on_card: false,
-        hashes: BTreeMap::new(),
-        server: None,
-        backups: base.path().join("backups"),
-        backup: None,
-        kindle: false,
-        empty: Default::default(),
-        name_limit: ryn_device::files::MAX_NAME_BYTES,
-        left: LeftOut::default(),
-        listing: false,
-    };
+    let copy = super::fake::kobo_copy(base.path());
     assert!(
         copy.accepts("Books/Frank Herbert - Dune.kepub.epub", true),
         "the write-back refused a book of a send"

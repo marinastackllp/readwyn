@@ -1,35 +1,18 @@
+use super::fake::{copy_in, kobo_copy, wired_naming};
 use super::*;
 
 fn copy_with(base: &Path, kindle: bool, held: &[&str], hashed: &[&str]) -> DeviceCopy {
-    let mount = base
-        .join("mount")
-        .join(if kindle { "Kindle" } else { "KOBOeReader" });
-    let root = base.join("copies").join("x").join("device");
-    fs::create_dir_all(&mount).unwrap();
-    fs::create_dir_all(&root).unwrap();
+    let mut copy = copy_in(base, kindle);
     for relative in held {
-        let file = root.join(relative);
+        let file = copy.root.join(relative);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, b"").unwrap();
     }
-    DeviceCopy {
-        mount,
-        root,
-        card: None,
-        on_card: false,
-        hashes: hashed
-            .iter()
-            .map(|relative| ((*relative).to_owned(), sha256_hex(b"")))
-            .collect(),
-        server: None,
-        backups: base.join("backups"),
-        backup: None,
-        kindle,
-        empty: Default::default(),
-        name_limit: ryn_device::files::MAX_NAME_BYTES,
-        left: LeftOut::default(),
-        listing: false,
-    }
+    copy.hashes = hashed
+        .iter()
+        .map(|relative| ((*relative).to_owned(), sha256_hex(b"")))
+        .collect();
+    copy
 }
 
 #[test]
@@ -168,102 +151,42 @@ fn a_kindle_write_back_takes_only_the_files_of_the_sync() {
 #[test]
 fn the_kindle_check_reads_only_plain_paths_of_regular_files() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = copy_with(base.path(), true, &[], &[]);
-    let outside = base.path().join("mount").join("secret.json");
+    let mut copy = copy_in(base.path(), true);
+    let outside = base.path().join("secret.json");
     fs::write(&outside, b"a file of this Mac").unwrap();
+    // A backup of `../../secret.json` would replace this file.
+    let own = base.path().join("app/secret.json");
+    fs::write(&own, b"a file of the app").unwrap();
     fs::create_dir_all(copy.mount.join("documents/Folder.mbp")).unwrap();
-    let changes: Vec<(String, Option<Vec<u8>>)> = vec![
-        ("../secret.json".to_owned(), Some(b"new".to_vec())),
-        (
-            outside.to_string_lossy().into_owned(),
-            Some(b"new".to_vec()),
-        ),
-        ("documents/Folder.mbp".to_owned(), Some(b"new".to_vec())),
-    ];
+    let changes = [
+        "../../secret.json",
+        outside.to_str().unwrap(),
+        "documents/Folder.mbp",
+    ]
+    .map(|path| (path.to_owned(), Some(b"new".to_vec())));
     copy.check_and_back_up_kindle(&changes).unwrap();
     assert!(copy.backup.is_none(), "{:?}", copy.backup);
-    assert!(!base.path().join("backups").exists());
-}
-
-fn serve_changes(
-    stream: std::net::TcpStream,
-    changed: Vec<String>,
-    asked: std::sync::mpsc::Sender<PathBuf>,
-) -> std::io::Result<()> {
-    use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
-    stream.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
-    let (read, write) = crate::conn::fake::tls(stream, "other")?;
-    let mut read = std::io::BufReader::new(read);
-    let mut write = std::io::BufWriter::new(write);
-    let _ = read_frame::<Hello>(&mut read)?;
-    let greeting = crate::conn::fake::greeting("other", "Other Mac");
-    write_frame(&mut write, &greeting, &[])?;
-    let _ = read_frame::<Opening>(&mut read)?;
-    write_frame(
-        &mut write,
-        &Admission::Welcome {
-            level: ryn_api::Level::Admin,
-        },
-        &[],
-    )?;
-    loop {
-        let (call, _) = read_frame::<Call>(&mut read)?;
-        match call {
-            Call::DeviceChanges { .. } => {
-                write_frame(&mut write, &Reply::Ok(serde_json::json!(changed)), &[])?;
-            }
-            Call::GetFile { path } => {
-                let _ = asked.send(path);
-                write_frame(&mut write, &Reply::Ok(serde_json::Value::Null), b"a book")?;
-            }
-            _ => write_frame(&mut write, &Reply::Ok(serde_json::Value::Null), &[])?,
-        }
-    }
+    assert!(!copy.backups.exists());
+    assert_eq!(fs::read(&own).unwrap(), b"a file of the app");
 }
 
 #[test]
 fn the_write_back_downloads_only_the_changes_that_it_takes() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy =
-        copy_with(base.path(), false, &[], &[]).uploaded_to(Path::new("/server/uploads"));
-    let changed: Vec<String> = [
+    let mut copy = kobo_copy(base.path()).uploaded_to(Path::new("/server/uploads"));
+    let changed = [
         ".kobo/KoboRoot.tgz",
         ".kobo/Kobo/Kobo eReader.conf",
         "/dev/zero",
         "../outside.epub",
         "Books/New.epub",
-    ]
-    .iter()
-    .map(|path| (*path).to_owned())
-    .collect();
-
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    let (asked_tx, asked_rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { break };
-            let changed = changed.clone();
-            let asked = asked_tx.clone();
-            std::thread::spawn(move || {
-                let _ = serve_changes(stream, changed, asked);
-            });
-        }
-    });
-    let pool = crate::conn::Pool::new(
-        crate::conn::Endpoint::Tcp(address),
-        crate::conn::Identity {
-            mac_id: "mac-a".into(),
-            mac_name: "Mac A".into(),
-        },
-        Some(crate::conn::fake::paired("other")),
-    );
-    let wired = Wired::local(pool);
+    ];
+    let (wired, asked) = wired_naming(changed.map(str::to_owned).to_vec());
     copy.write_back(&wired).unwrap();
 
-    let asked: Vec<PathBuf> = asked_rx.try_iter().collect();
+    let asked: Vec<PathBuf> = asked.try_iter().collect();
     let asked: Vec<_> = asked.iter().filter_map(|path| path.to_str()).collect();
-    assert_eq!(asked, ["/server/uploads/device/Books/New.epub"]);
+    assert_eq!(asked, ["/server/uploads/KOBOeReader/Books/New.epub"]);
     assert_eq!(
         fs::read(copy.mount.join("Books/New.epub")).unwrap(),
         b"a book"
