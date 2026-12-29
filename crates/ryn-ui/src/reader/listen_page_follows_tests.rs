@@ -1,6 +1,7 @@
 use gpui::Entity;
 use ryn_api::ReadingPosition;
 
+use super::finished_book_tests::use_larger_text;
 use super::without_frames_tests::{
     CHAPTERS, PARAGRAPH_STEP, PARAGRAPHS, Reads, WORDS, hear, opened_at, path_of, speak,
 };
@@ -368,15 +369,16 @@ fn the_voice_starts_at_the_new_page_of_a_turn_that_runs(cx: &mut gpui::TestAppCo
 
 fn the_page_follows_after_a_new_layout(
     cx: &mut gpui::TestAppContext,
+    views: &[ReadingView],
     new_layout: impl Fn(&mut Listening<'_>),
 ) {
-    for view in VIEWS {
+    for &view in views {
         listening(cx, in_view(view), (1, 100), |listening| {
             let last_shown = listening.reader.read_with(listening.cx, |reader, _| {
                 let shown = reader.shown_ranges();
                 shown.last().unwrap().1.end / 5 - 2
             });
-            listening.hear_from_to(1, 100, last_shown);
+            listening.hear(1, last_shown);
             new_layout(listening);
             assert!(!listening.shows(1, last_shown), "{view:?}: a smaller page");
             assert!(!listening.is_away(), "{view:?}: the user did not turn");
@@ -393,15 +395,20 @@ fn the_page_follows_after_a_new_layout(
 }
 
 #[gpui::test]
-fn the_page_follows_the_voice_after_a_larger_text(cx: &mut gpui::TestAppContext) {
-    the_page_follows_after_a_new_layout(cx, |listening| {
-        listening.set(|settings| settings.font_size = Some(30.0));
-    });
+fn the_page_follows_the_voice_after_a_larger_text_in_the_view_pages(cx: &mut gpui::TestAppContext) {
+    the_page_follows_after_a_new_layout(cx, &[ReadingView::Pages], use_larger_text);
+}
+
+#[gpui::test]
+fn the_page_follows_the_voice_after_a_larger_text_in_the_view_scroll(
+    cx: &mut gpui::TestAppContext,
+) {
+    the_page_follows_after_a_new_layout(cx, &[ReadingView::Scroll], use_larger_text);
 }
 
 #[gpui::test]
 fn the_page_follows_the_voice_after_a_smaller_window(cx: &mut gpui::TestAppContext) {
-    the_page_follows_after_a_new_layout(cx, |listening| {
+    the_page_follows_after_a_new_layout(cx, &VIEWS, |listening| {
         listening
             .cx
             .simulate_resize(gpui::size(px(700.0), px(420.0)));
