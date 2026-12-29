@@ -780,6 +780,10 @@ pub fn add_run_files(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
 }
 
 pub fn cbz(title: &str, writer: &str, pages: usize) -> Vec<u8> {
+    cbz_sized(title, writer, pages, 400, 600)
+}
+
+pub fn cbz_sized(title: &str, writer: &str, pages: usize, width: u16, height: u16) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored = crate::zip_options().compression_method(zip::CompressionMethod::Stored);
     zip.start_file("ComicInfo.xml", crate::zip_options())
@@ -798,8 +802,8 @@ pub fn cbz(title: &str, writer: &str, pages: usize) -> Vec<u8> {
         zip.write_all(&cover_jpeg_sized(
             [240, 230 - shade / 2, 200],
             [40 + shade, 60, 120],
-            400,
-            600,
+            width,
+            height,
         ))
         .unwrap();
     }

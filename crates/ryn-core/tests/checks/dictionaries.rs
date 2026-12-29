@@ -16,6 +16,8 @@ use ryn_dict::{Dictionaries, Dictionary};
 use ryn_http::{Download, FakeHttp, HttpClient, HttpError, Method, Request, Response};
 use ryn_store::StepClock;
 
+const LONG: Duration = Duration::from_secs(30);
+
 fn file() -> Vec<u8> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -80,11 +82,7 @@ fn wait(core: &Core, done: impl Fn(&DictionaryInfo) -> bool) -> DictionaryInfo {
         if done(&info) {
             return info;
         }
-        assert!(
-            start.elapsed() < Duration::from_secs(30),
-            "still {:?}",
-            info.state
-        );
+        assert!(start.elapsed() < LONG, "still {:?}", info.state);
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -429,7 +427,11 @@ fn the_progress_shows_while_it_downloads_and_a_stop_keeps_the_bytes() {
     let stopped = wordnet(&mac.core);
     assert_eq!(stopped.state, DictionaryState::NotDownloaded);
     go_on.store(true, Ordering::SeqCst);
-    std::thread::sleep(Duration::from_millis(100));
+    let start = Instant::now();
+    while Arc::strong_count(&go_on) > 2 {
+        assert!(start.elapsed() < LONG, "the stopped download ends");
+        std::thread::yield_now();
+    }
     let stopped = wordnet(&mac.core);
     assert_eq!(
         (stopped.state, stopped.kept),
