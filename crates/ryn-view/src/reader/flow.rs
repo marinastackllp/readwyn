@@ -639,6 +639,7 @@ impl ReaderModel {
         if let (Some(first), Some(last)) = (strips.first(), strips.last()) {
             self.place.column_chapters = (first.chapter, last.chapter);
         }
+        self.follow_caret(1);
         self.keep_reading_position();
         self.forget_far_chapters();
     }

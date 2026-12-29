@@ -368,7 +368,7 @@ impl ReaderModel {
     pub(super) fn show_again(&mut self, place: Option<(u32, u32)>) {
         if let Some((chapter, offset)) = place {
             self.place.spread = SpreadRef { chapter, page: 0 };
-            self.place.held.show_again(chapter, offset);
+            self.place.held.wait_for(Some(offset));
         }
     }
 
@@ -707,6 +707,7 @@ impl ReaderModel {
         ) || settings.view != self.doc.settings.view;
         if relayout {
             if self.place.target().is_none() {
+                self.leave_old_caret();
                 self.show_again(self.place_to_show());
             }
             self.place.scroll_y = 0.0;
@@ -718,9 +719,7 @@ impl ReaderModel {
             self.pages.layout_key = None;
         }
         self.doc.settings = settings;
-        if self.place.turn.take().is_some() {
-            self.keep_caret_on_spread(self.pages.pages_per_spread());
-        }
+        self.place.turn = None;
     }
 
     pub fn save_position_request(&mut self) -> Option<PositionRequest> {

@@ -17,6 +17,19 @@ pub struct ReadPlace {
     pub end: bool,
 }
 
+/// What a new layout does with the caret of the screen reader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaretKeep {
+    /// A move can leave the caret behind. If it did not show since, it is an old place: a screen
+    /// reader that reads on from there would bring that place back.
+    CanBeOld,
+    /// It showed since the last move. Also outside the pages of a new layout, it is the point of
+    /// the reading.
+    Showed,
+    /// The next pages must hold it.
+    MustShow,
+}
+
 /// Only these methods write the reading position and the place that waits for a layout: a writer
 /// that moves one of them alone would store the place before its move.
 #[derive(Debug)]
@@ -35,6 +48,7 @@ pub struct HeldPlace {
     anchor: Option<(u32, u32)>,
     /// A new layout moved the pages of the anchor, and nothing moved the place since.
     relaid: bool,
+    caret: CaretKeep,
     /// `read` at `ReaderPlace::back_to`.
     kept: Option<ReadPlace>,
 }
@@ -56,6 +70,7 @@ impl HeldPlace {
             },
             anchor: None,
             relaid: false,
+            caret: CaretKeep::CanBeOld,
             kept: None,
         }
     }
@@ -84,6 +99,14 @@ impl HeldPlace {
         self.relaid
     }
 
+    pub fn caret(&self) -> CaretKeep {
+        self.caret
+    }
+
+    pub fn keep_caret(&mut self, caret: CaretKeep) {
+        self.caret = caret;
+    }
+
     pub fn kept(&self) -> Option<ReadPlace> {
         self.kept
     }
@@ -107,11 +130,13 @@ impl HeldPlace {
         self.read = read;
         self.anchor = None;
         self.relaid = false;
+        self.caret = CaretKeep::CanBeOld;
     }
 
     /// The page that comes is news. The place moves only when the turn ends.
     pub fn begin_turn(&mut self) {
         self.relaid = false;
+        self.caret = CaretKeep::CanBeOld;
     }
 
     /// No move: a layout must show `target`.
@@ -119,14 +144,9 @@ impl HeldPlace {
         self.target = target;
     }
 
-    /// No move: a new layout must show the place. The anchor of a jump comes only with its layout.
-    pub fn show_again(&mut self, chapter: u32, offset: u32) {
-        self.target = Some(offset);
+    /// No move: the pages of a new layout show the place.
+    pub fn relay(&mut self, chapter: u32, offset: u32) {
         self.anchor = Some((chapter, offset));
-    }
-
-    /// No move: a new layout moved the pages.
-    pub fn relay(&mut self) {
         self.relaid = true;
     }
 
