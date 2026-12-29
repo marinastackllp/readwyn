@@ -158,3 +158,15 @@ fn a_look_after_a_jump_to_the_end_of_the_chapter_keeps_its_last_place() {
         }
     }
 }
+
+#[test]
+fn a_caret_beyond_the_new_layout_comes_to_the_pages_that_show() {
+    let mut model = opened_with(9, 120);
+    frame(&mut model, 60.0, 2);
+    let caret = 120 * 20 - 5;
+    model.place.a11y_caret = Some((0, caret));
+    frame(&mut model, 100.0, 2);
+    let layout = &model.pages.layouts[&0];
+    assert!(!layout.reaches(caret), "the layout ends before the caret");
+    assert_eq!(model.place.a11y_caret, Some((0, 0)));
+}

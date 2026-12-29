@@ -251,10 +251,9 @@ impl ReaderModel {
                 self.finish_turn_in_old_layout();
             }
             if let (Some(_), None) = (self.pages.layout_key, self.place.target()) {
-                let place = self.place_to_show();
-                self.show_again(place);
-                if let Some((chapter, offset)) = place.filter(|_| !self.scrolls()) {
-                    self.place.held.relay(chapter, offset);
+                self.show_again(self.place_to_show());
+                if !self.scrolls() && self.place.target().is_some() {
+                    self.place.held.relay();
                 }
             }
             self.pages.layouts.clear();
@@ -305,6 +304,7 @@ impl ReaderModel {
     pub fn update_spread_layouts(&mut self, geometry: Geometry, measure: &dyn Measure) {
         let per = geometry.pages;
         let need = |spread: SpreadRef| spread_need(spread, per);
+        let mut shows_again = false;
         if let Some(offset) = self.place.target() {
             self.lay_out(
                 self.place.spread.chapter,
@@ -312,7 +312,7 @@ impl ReaderModel {
                 None,
                 measure,
             );
-            self.reach_in_spread(per);
+            shows_again = self.reach_in_spread(per);
         }
         if self.place.target().is_none() {
             self.lay_out(
@@ -321,6 +321,9 @@ impl ReaderModel {
                 None,
                 measure,
             );
+        }
+        if shows_again {
+            self.keep_caret_on_spread(per);
         }
         if let Some(turn) = self.place.turn {
             self.lay_out(turn.from.chapter, need(turn.from), None, measure);
@@ -351,7 +354,10 @@ impl ReaderModel {
     /// uses or stores the place of now calls this first. If `target` stays, no layout holds it.
     pub(super) fn reach_target(&mut self) {
         if !self.scrolls() {
-            self.reach_in_spread(self.pages.pages_per_spread());
+            let per = self.pages.pages_per_spread();
+            if self.reach_in_spread(per) {
+                self.keep_caret_on_spread(per);
+            }
         } else if self.place.target().is_some() {
             self.reach_in_column();
             if let Some(geometry) = self.pages.geometry
@@ -362,29 +368,41 @@ impl ReaderModel {
         }
     }
 
-    fn reach_in_spread(&mut self, per: usize) {
+    /// `true`: a new layout shows the place again. After a jump, which has no anchor yet, the caret
+    /// stays: Say All reads on from there.
+    fn reach_in_spread(&mut self, per: usize) -> bool {
         let Some(offset) = self.place.target() else {
-            return;
+            return false;
         };
         let chapter = self.place.spread.chapter;
         let Some(layout) = self.pages.layouts.get(&chapter) else {
-            return;
+            return false;
         };
         if !layout.reaches(offset) {
-            return;
+            return false;
         }
         let page = layout.page_for_offset(offset);
         let spread = page - page % per;
         self.place.spread.page = spread;
+        let shows_again = self.place.held.anchor().is_some();
         self.place.held.reach(chapter, offset);
-        // A new layout can leave the caret outside the pages that show. After a jump the caret
-        // stays: Say All reads on from there.
-        if self.place.relaid()
-            && let Some((caret_chapter, caret)) = self.place.a11y_caret
-            && caret_chapter == chapter
-            && !(spread..spread.saturating_add(per)).contains(&layout.page_for_offset(caret))
+        shows_again
+    }
+
+    /// A scroll in the view Scroll leaves the caret behind: a screen reader that reads on from there
+    /// would bring back the old place.
+    pub(super) fn keep_caret_on_spread(&mut self, per: usize) {
+        let SpreadRef { chapter, page } = self.place.spread;
+        let Some(layout) = self.pages.layouts.get(&chapter) else {
+            return;
+        };
+        let spread = page..page.saturating_add(per);
+        if let Some((of, caret)) = self.place.a11y_caret
+            && !(of == chapter
+                && layout.reaches(caret)
+                && spread.contains(&layout.page_for_offset(caret)))
         {
-            self.place.a11y_caret = layout.pages.get(spread).map(|first| (chapter, first.start));
+            self.place.a11y_caret = layout.pages.get(page).map(|first| (chapter, first.start));
         }
     }
 
@@ -402,17 +420,12 @@ impl ReaderModel {
             return;
         };
         if let Some((_, offset)) = self.place_to_show() {
-            self.place.held.relay(chapter, offset);
+            self.place.held.reach(chapter, offset);
+            self.place.held.relay();
             let page = layout.page_for_offset(offset);
             self.place.spread.page = page - page % per;
         }
-        let spread = self.place.spread.page;
-        if let Some((caret_chapter, caret)) = self.place.a11y_caret
-            && caret_chapter == chapter
-            && !(spread..spread.saturating_add(per)).contains(&layout.page_for_offset(caret))
-        {
-            self.place.a11y_caret = layout.pages.get(spread).map(|first| (chapter, first.start));
-        }
+        self.keep_caret_on_spread(per);
     }
 
     pub fn lay_out(

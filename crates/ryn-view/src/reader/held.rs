@@ -119,9 +119,14 @@ impl HeldPlace {
         self.target = target;
     }
 
-    /// No move: the pages of a new layout show the place.
-    pub fn relay(&mut self, chapter: u32, offset: u32) {
+    /// No move: a new layout must show the place. The anchor of a jump comes only with its layout.
+    pub fn show_again(&mut self, chapter: u32, offset: u32) {
+        self.target = Some(offset);
         self.anchor = Some((chapter, offset));
+    }
+
+    /// No move: a new layout moved the pages.
+    pub fn relay(&mut self) {
         self.relaid = true;
     }
 

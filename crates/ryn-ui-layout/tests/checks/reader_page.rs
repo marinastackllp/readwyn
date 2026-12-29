@@ -182,6 +182,51 @@ fn a_new_layout_keeps_the_caret_of_the_screen_reader_on_the_pages_that_show() {
 }
 
 #[test]
+fn a_screen_reader_that_reads_on_after_a_scroll_and_the_pages_keeps_the_stored_place() {
+    for resizes in [false, true] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::None, Vec::new());
+        let set_view = |vcx: &mut VisualTestContext, shown: ReadingView| {
+            update_reader(&view, vcx, |r, _, cx| {
+                let settings = ReaderSettings {
+                    view: shown,
+                    ..r.model.doc.settings
+                };
+                r.set_settings(settings, cx);
+            });
+            settle(vcx);
+            rest(vcx);
+        };
+        for _ in 0..2 {
+            update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+            settle(vcx);
+        }
+        let turned_to = caret(&view, vcx).expect("a turn moves the caret");
+        if resizes {
+            vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
+            settle(vcx);
+        }
+        set_view(vcx, ReadingView::Scroll);
+        update_reader(&view, vcx, |r, _, cx| r.scroll_by(4000., cx));
+        settle(vcx);
+        rest(vcx);
+        let stored = |vcx: &mut VisualTestContext| {
+            read_reader(&view, vcx, |r| r.model.place.saved.clone()).expect("a stored place")
+        };
+        let scrolled_to = stored(vcx);
+        assert!(scrolled_to.offset > turned_to.1 + 1000, "{scrolled_to:?}");
+        set_view(vcx, ReadingView::Pages);
+        let (chapter, offset) = caret(&view, vcx).expect("a caret");
+        update_reader(&view, vcx, |r, _, cx| {
+            r.reach(chapter, offset + 1, true, cx)
+        });
+        settle(vcx);
+        rest(vcx);
+        assert_eq!(stored(vcx), scrolled_to, "resizes: {resizes}");
+    }
+}
+
+#[test]
 fn the_page_keeps_the_focus_while_it_curls() {
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 10, vec![]);
