@@ -14,7 +14,7 @@ Before you run a `tools/readwyn-linux box` command, read `docs/information/vm-ru
 
 ## Decisions of the owner
 
-- The owner decided that a work container keeps 16 CPUs. The step `nextest` of `tools/land`, the test run of the full workspace, must end there in at most 3 minutes when the build server has a normal load. The tests alone take at most 60 s while no other build or test uses the server. The owner accepted on 2026-12-20 that it takes up to about 4 minutes while 15 or more agents work on the server.
+- The owner decided that a work container keeps 16 CPUs. The step `nextest` of `tools/land`, the test run of the full workspace, must end there in at most 3 minutes when the build server has a normal load. The owner accepted on 2026-12-20 that it takes up to about 4 minutes while 15 or more agents work on the server. The tests alone take at most 60 s while no other build or test uses the server.
 - The owner decided on 2026-12-28 that each landing runs all tests of the gate. Do not select the tests by the changed crates.
 - The owner accepts a cold build of about 3 minutes in a work container. If a build takes longer, first check whether many builds run at the same time. The private guide of the build server, not this repository, holds the number of jobs of a build and of build slots.
 - The owner chose `kache`, not `sccache`, as the one rustc cache that all work containers share.

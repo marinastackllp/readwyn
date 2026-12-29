@@ -200,7 +200,6 @@ pub struct Fake {
     pub sync: Option<SyncPreview>,
     pub syncs_read: Shared<PathBuf>,
     pub sync_report: Option<SyncReport>,
-    /// The books after the first sync.
     pub synced_rows: Option<Vec<BookRow>>,
     pub syncs_applied: Shared<(u64, SyncChoices)>,
     pub shelved: Shared<(BookId, String, bool)>,
@@ -218,7 +217,6 @@ pub struct Fake {
     pub context_calls: Shared<usize>,
     pub failing_sample: bool,
     pub lookup: Option<Lookup>,
-    /// The answer of the dictionary that the user picks.
     pub picked_lookup: Option<Lookup>,
     pub spoken: Shared<String>,
     pub stops: Arc<Mutex<usize>>,

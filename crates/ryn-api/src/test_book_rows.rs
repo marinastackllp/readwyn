@@ -2,7 +2,7 @@
 
 use crate::{BookId, BookRow, Format, Timestamp};
 
-/// A readable EPUB book without other facts. A test that needs more uses struct update syntax.
+/// A test that needs more uses struct update syntax.
 pub fn book_row(id: u64, title: &str) -> BookRow {
     BookRow {
         id: BookId(id),
@@ -27,7 +27,6 @@ pub fn book_row(id: u64, title: &str) -> BookRow {
     }
 }
 
-/// [`book_row`] with the title "Book {id}".
 pub fn numbered_row(id: u64) -> BookRow {
     book_row(id, &format!("Book {id}"))
 }
