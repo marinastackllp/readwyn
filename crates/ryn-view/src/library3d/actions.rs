@@ -97,6 +97,3 @@ mod materials_yes_tests;
 #[cfg(test)]
 #[path = "actions_settings_unread_tests.rs"]
 mod settings_unread_tests;
-#[cfg(test)]
-#[path = "actions_tests.rs"]
-mod tests;

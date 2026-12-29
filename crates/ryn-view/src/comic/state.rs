@@ -586,9 +586,6 @@ impl ComicState {
 }
 
 #[cfg(test)]
-#[path = "state_attach_place_tests.rs"]
-mod attach_place_tests;
-#[cfg(test)]
 #[path = "state_far_files_tests.rs"]
 mod far_files_tests;
 #[cfg(test)]

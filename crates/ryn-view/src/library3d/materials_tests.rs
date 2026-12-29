@@ -22,6 +22,8 @@ fn materials(missing: u64, accepted: bool, download: DictionaryState) -> Library
 fn a_tier_with_every_file_uses_the_folder() {
     let m = materials(0, true, DictionaryState::NotDownloaded);
     assert_eq!(scene_folder(&m), Some("/m".to_owned()));
+    let without_a_folder = Library3dMaterials::default();
+    assert_eq!(scene_folder(&without_a_folder), None);
     let mut s = screen();
     let step = s.apply_materials(&m);
     assert_eq!(s.materials, MaterialsView::Ready);
@@ -58,6 +60,9 @@ fn yes_downloads_and_the_end_builds_the_scene_again() {
             ..MaterialsStep::default()
         }
     );
+    let (share, line) = progress_line(&s.materials).unwrap();
+    assert_eq!(share, 0.0);
+    assert!(line.ends_with(" of 84 MB"), "{line}");
     let going = DictionaryState::Downloading {
         done: 34_000_000,
         total: Some(84_000_000),
@@ -83,6 +88,7 @@ fn after_a_yes_a_larger_library_downloads_without_a_question() {
     let step = s.apply_materials(&materials(30_000_000, true, DictionaryState::NotDownloaded));
     assert!(step.download && step.poll);
     assert!(matches!(s.materials, MaterialsView::Downloading { .. }));
+    assert!(s.settings.materials, "a save of the settings keeps the yes");
 }
 
 #[test]
@@ -122,11 +128,6 @@ fn the_question_names_the_tier_and_the_size() {
             "Download the wood, the plaster, and the furniture of your library? Until then, it shows plain surfaces.".to_owned()
         )
     );
-}
-
-#[test]
-fn a_backend_without_a_folder_gives_plain_materials() {
-    assert_eq!(scene_folder(&Library3dMaterials::default()), None);
 }
 
 fn going() -> DictionaryState {

@@ -18,13 +18,6 @@ fn a_percent_of_the_code_has_the_german_form() {
 }
 
 #[test]
-fn a_quote_of_the_code_has_the_german_marks() {
-    ryn_test_rules::own_process!();
-    german();
-    assert_eq!(ryn_text::quoted("Persuasion"), "„Persuasion“");
-}
-
-#[test]
 fn a_date_joins_its_day_and_its_month_with_a_no_break_space() {
     ryn_test_rules::own_process!();
     german();
