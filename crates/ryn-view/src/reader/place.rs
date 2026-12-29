@@ -11,7 +11,7 @@ use ryn_text::text;
 use super::continuous::ReadBy;
 use super::flow::{Column, Place};
 use super::folio;
-use super::held::{Arrival, ReadPlace};
+use super::held::{Arrival, PlacedCaret, ReadPlace};
 use super::layout::{Measure, Need};
 use super::model::{KeptFor, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration};
 use super::pages::spread_need;
@@ -289,13 +289,40 @@ impl ReaderPlace {
         self.held.target()
     }
 
+    pub fn relaid(&self) -> bool {
+        self.held.relaid()
+    }
+
+    /// The caret that a layout placed and that nothing moved since.
+    fn placed_caret(&self) -> Option<PlacedCaret> {
+        let placed = self.held.placed_caret();
+        placed.filter(|placed| self.a11y_caret == Some(placed.at))
+    }
+
+    pub(super) fn place_caret(&mut self, place: Option<(u32, u32)>) {
+        let other = |(chapter, _)| place.is_some_and(|(of, _)| of != chapter);
+        let for_other_chapter = self.a11y_caret.is_some_and(other)
+            || self.placed_caret().is_some_and(|old| old.for_other_chapter);
+        self.held.place_caret(place.map(|at| PlacedCaret {
+            at,
+            for_other_chapter,
+        }));
+        self.a11y_caret = place;
+    }
+
+    pub(super) fn move_by_scroll(&mut self, forward: bool) {
+        if self.placed_caret().is_some() {
+            self.a11y_caret = None;
+        }
+        self.held.turn(forward);
+    }
+
     /// `read`: see [`super::held::HeldPlace::jump`].
     pub(super) fn go_to(&mut self, chapter: u32, offset: u32, read: Option<ReadPlace>) {
         self.a11y_caret = None;
         self.end_caret = None;
         self.note_wash = None;
         self.quiet_place = None;
-        self.relaid = None;
         self.spread = SpreadRef { chapter, page: 0 };
         self.held.jump(offset, read);
         self.scroll_y = 0.0;
@@ -536,16 +563,19 @@ impl ReaderModel {
         let Some(turn) = self.place.turn.take() else {
             return false;
         };
+        // For Orca, → and ← keep a caret of this chapter, also if a layout moved it to the place. The
+        // document showed no caret of another chapter: there is nothing to keep.
+        let placed = self.place.placed_caret();
+        if placed.is_some_and(|placed| placed.for_other_chapter) {
+            self.place.a11y_caret = None;
+        }
         self.place.spread = turn.to;
         self.place.held.turn(turn.direction == Direction::Forward);
         self.place.kept_jump = None;
         self.resolve_last_spread();
         self.keep_reading_position();
-        if self
-            .place
-            .a11y_caret
-            .is_some_and(|(chapter, _)| chapter != turn.to.chapter)
-        {
+        let caret = self.place.a11y_caret;
+        if caret.is_some_and(|(chapter, _)| chapter != turn.to.chapter) {
             self.place.a11y_caret = None;
         }
         true
@@ -644,10 +674,13 @@ impl ReaderModel {
             self.place.a11y_caret = self
                 .spread_start_offset(to)
                 .map(|offset| (to.chapter, offset));
+            // VoiceOver puts back its caret of before the turn, also if a layout placed it: that
+            // caret stays when the turn ends.
+            self.place.held.place_caret(None);
         }
         self.place.end_caret = None;
         self.place.quiet_place = None;
-        self.place.relaid = None;
+        self.place.held.begin_turn();
         self.place.note_wash = None;
         self.listen.page_moved();
         self.place.turn = Some(Turn {
@@ -733,6 +766,11 @@ impl ReaderModel {
         ) || settings.view != self.doc.settings.view;
         if relayout {
             if self.place.target().is_none() {
+                // The view Scroll ignores a caret of another chapter: it reads from the first line
+                // in view, which goes with each scroll. A caret at the place would stay behind.
+                if settings.view == ReadingView::Pages {
+                    self.leave_old_caret();
+                }
                 self.show_again(self.place_to_show());
             }
             self.place.scroll_y = 0.0;
@@ -909,7 +947,6 @@ impl ReaderModel {
     /// The user or the voice moves on in the chapter that shows, and its layout is not there yet.
     pub fn move_before_layout(&mut self, offset: u32) {
         let read = self.stored_place(self.place.spread.chapter, offset);
-        self.place.relaid = None;
         self.place.held.move_on(Some(offset), read);
     }
 
@@ -1086,6 +1123,10 @@ mod two_picture_pages_tests;
 #[cfg(test)]
 #[path = "place_turn_caret_tests.rs"]
 mod turn_caret_tests;
+
+#[cfg(test)]
+#[path = "place_caret_after_a_layout_tests.rs"]
+mod caret_after_a_layout_tests;
 
 #[cfg(test)]
 #[path = "place_reading_place_tests.rs"]

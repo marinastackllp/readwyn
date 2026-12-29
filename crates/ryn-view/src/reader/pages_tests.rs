@@ -302,8 +302,7 @@ fn a_layout_that_comes_back_keeps_the_place_of_the_first() {
         crate::reader::turn::Direction::Forward,
         std::time::Instant::now(),
     );
-    model.place.turn = None;
-    model.place.spread = to;
+    assert!(model.finish_turn());
     model.use_layout_key(key(400.0));
     assert_eq!(model.place.target(), Some(20));
 }
