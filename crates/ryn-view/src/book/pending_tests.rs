@@ -1,8 +1,6 @@
-use std::fmt::Debug;
-
 use super::super::tests::middlemarch;
 use super::*;
-use ryn_api::{ApiError, Backend, ErrorKind, Facets, PartialBackend, SeriesGroup};
+use ryn_api::{ApiError, Backend, BookDetail, ErrorKind, Facets, PartialBackend, SeriesGroup};
 
 struct Stores;
 
@@ -59,13 +57,17 @@ fn emma() -> BookRow {
     row
 }
 
-fn shows_middlemarch() -> ViewState {
+fn shows(detail: BookDetail) -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(library());
     state.book.selected = Some(BookId(1));
-    state.book.detail = Some(middlemarch());
-    state.library.rows = vec![middlemarch().row, emma()];
+    state.library.rows = vec![detail.row.clone(), emma()];
+    state.book.detail = Some(detail);
     state
+}
+
+fn shows_middlemarch() -> ViewState {
+    shows(middlemarch())
 }
 
 fn detail_row(state: &ViewState) -> &BookRow {
@@ -87,194 +89,124 @@ fn reply(
     state.apply_field_change(request, result)
 }
 
-fn check_stored<T: PartialEq + Debug>(change: BookChange, read: fn(&BookRow) -> T, after: T) {
-    let mut state = shows_middlemarch();
-    let field = change.field();
-    let request = state
-        .begin_field_change(&OpenStores::default(), change)
-        .expect("a book is selected");
-    assert_eq!(read(detail_row(&state)), after);
-    assert_eq!(read(listed_row(&state, BookId(1))), after);
-    assert!(state.is_pending(BookId(1), &field));
-    assert_eq!(
-        reply(&mut state, &Stores, &request),
-        FieldChangeApplied::Confirmed
-    );
-    assert_eq!(read(detail_row(&state)), after);
-    assert_eq!(read(listed_row(&state, BookId(1))), after);
-    assert!(!state.is_pending(BookId(1), &field));
-    assert_eq!(state.notices.message, None);
-    assert_eq!(read(listed_row(&state, BookId(2))), read(&emma()));
+fn shelf(name: &str, on: bool) -> BookChange {
+    BookChange::Shelf {
+        name: name.into(),
+        on,
+    }
 }
 
-fn check_refused<T: PartialEq + Debug>(
+fn on_classics_and(more: &[&str]) -> BookDetail {
+    let mut detail = middlemarch();
+    let names = ["Classics"].iter().chain(more);
+    detail.row.shelves = names.map(|name| (*name).to_owned()).collect();
+    detail
+}
+
+struct Case {
     change: BookChange,
-    read: fn(&BookRow) -> T,
-    before: T,
-    after: T,
-) -> String {
-    let mut state = shows_middlemarch();
-    let field = change.field();
-    let request = state
-        .begin_field_change(&OpenStores::default(), change)
-        .expect("a book is selected");
-    assert_eq!(read(detail_row(&state)), after);
-    assert_eq!(read(listed_row(&state, BookId(1))), after);
-    assert_eq!(
-        reply(&mut state, &Refuses, &request),
-        FieldChangeApplied::RolledBack
-    );
-    assert_eq!(read(detail_row(&state)), before);
-    assert_eq!(read(listed_row(&state, BookId(1))), before);
-    assert!(!state.is_pending(BookId(1), &field));
-    assert!(state.notices.is_error);
-    let message = state.notices.message.clone().expect("an error toast");
-    assert!(message.contains("Middlemarch"), "{message}");
-    assert!(
-        message.contains("This Mac can only read the library."),
-        "{message}"
-    );
-    message
+    before: BookDetail,
+    after: fn(&mut BookRow),
+    refused: &'static str,
 }
 
-#[test]
-fn a_new_rating_shows_at_once_and_stays_once_stored() {
-    check_stored(BookChange::Rating(Some(3)), |r| r.rating, Some(3));
-    check_stored(BookChange::Rating(None), |r| r.rating, None);
-}
-
-#[test]
-fn a_refused_rating_shows_the_rating_from_before_and_the_toast_names_the_book() {
-    let message = check_refused(BookChange::Rating(Some(3)), |r| r.rating, Some(8), Some(3));
-    assert_eq!(
-        message,
-        "The rating of Middlemarch was not saved. This Mac can only read the library."
-    );
-}
-
-#[test]
-fn a_new_status_shows_at_once_and_stays_once_stored() {
-    check_stored(
-        BookChange::Status(Some(ReadingStatus::Read)),
-        |r| r.status,
-        Some(ReadingStatus::Read),
-    );
-    check_stored(BookChange::Status(None), |r| r.status, None);
-}
-
-#[test]
-fn a_refused_status_shows_the_status_from_before_and_the_toast_names_the_book() {
-    let message = check_refused(
-        BookChange::Status(Some(ReadingStatus::NextUp)),
-        |r| r.status,
-        Some(ReadingStatus::CurrentlyReading),
-        Some(ReadingStatus::NextUp),
-    );
-    assert!(
-        message.starts_with("The status of Middlemarch"),
-        "{message}"
-    );
-}
-
-#[test]
-fn a_shelf_change_shows_at_once_and_stays_once_stored() {
-    check_stored(
-        BookChange::Shelf {
-            name: "Victorian".into(),
-            on: true,
+fn cases() -> [Case; 5] {
+    [
+        Case {
+            change: BookChange::Rating(Some(3)),
+            before: middlemarch(),
+            after: |row| row.rating = Some(3),
+            refused: "The rating of Middlemarch was not saved.",
         },
-        |r| r.shelves.clone(),
-        vec!["Victorian".to_owned()],
-    );
-    let mut state = shows_middlemarch();
-    if let Some(detail) = state.book.detail.as_mut() {
-        detail.row.shelves = vec!["Victorian".into(), "Classics".into()];
-    }
-    let request = state
-        .begin_field_change(
-            &OpenStores::default(),
-            BookChange::Shelf {
-                name: "Victorian".into(),
-                on: false,
-            },
-        )
-        .expect("a book is selected");
-    assert_eq!(detail_row(&state).shelves, vec!["Classics".to_owned()]);
-    assert!(state.is_pending(BookId(1), &BookField::Shelf("Victorian".into())));
-    assert!(!state.is_pending(BookId(1), &BookField::Shelf("Classics".into())));
-    assert_eq!(
-        reply(&mut state, &Stores, &request),
-        FieldChangeApplied::Confirmed
-    );
-    assert_eq!(detail_row(&state).shelves, vec!["Classics".to_owned()]);
-}
-
-#[test]
-fn a_refused_shelf_change_shows_the_shelves_from_before_and_the_toast_names_the_book() {
-    let message = check_refused(
-        BookChange::Shelf {
-            name: "Victorian".into(),
-            on: true,
+        Case {
+            change: BookChange::Status(Some(ReadingStatus::NextUp)),
+            before: middlemarch(),
+            after: |row| row.status = Some(ReadingStatus::NextUp),
+            refused: "The status of Middlemarch was not saved.",
         },
-        |r| r.shelves.clone(),
-        Vec::new(),
-        vec!["Victorian".to_owned()],
-    );
-    assert!(
-        message.starts_with("Middlemarch was not added to Victorian."),
-        "{message}"
-    );
-    let mut state = shows_middlemarch();
-    for row in ryn_api::book_rows_mut(&mut state.library.rows) {
-        row.shelves = vec!["Victorian".into()];
-    }
-    if let Some(detail) = state.book.detail.as_mut() {
-        detail.row.shelves = vec!["Victorian".into()];
-    }
-    let request = state
-        .begin_field_change(
-            &OpenStores::default(),
-            BookChange::Shelf {
-                name: "Victorian".into(),
-                on: false,
-            },
-        )
-        .expect("a book is selected");
-    assert!(detail_row(&state).shelves.is_empty());
-    assert!(listed_row(&state, BookId(1)).shelves.is_empty());
+        Case {
+            change: BookChange::Progress(40.0),
+            before: middlemarch(),
+            after: |row| row.percent_read = Some(40.0),
+            refused: "The progress of Middlemarch was not saved.",
+        },
+        Case {
+            change: shelf("Victorian", true),
+            before: on_classics_and(&[]),
+            after: |row| row.shelves = vec!["Classics".into(), "Victorian".into()],
+            refused: "Middlemarch was not added to Victorian.",
+        },
+        Case {
+            change: shelf("Victorian", false),
+            before: on_classics_and(&["Victorian"]),
+            after: |row| row.shelves = vec!["Classics".into()],
+            refused: "Middlemarch was not removed from Victorian.",
+        },
+    ]
+}
+
+#[track_caller]
+fn check_rows(state: &ViewState, row: &BookRow, change: &BookChange) {
+    assert_eq!(detail_row(state), row, "the page after {change:?}");
     assert_eq!(
-        reply(&mut state, &Refuses, &request),
-        FieldChangeApplied::RolledBack
+        listed_row(state, BookId(1)),
+        row,
+        "the list after {change:?}"
     );
-    assert_eq!(detail_row(&state).shelves, vec!["Victorian".to_owned()]);
     assert_eq!(
-        listed_row(&state, BookId(1)).shelves,
-        vec!["Victorian".to_owned()]
-    );
-    let message = state.notices.message.clone().unwrap_or_default();
-    assert!(
-        message.starts_with("Middlemarch was not removed from Victorian."),
-        "{message}"
+        listed_row(state, BookId(2)),
+        &emma(),
+        "Emma after {change:?}"
     );
 }
 
 #[test]
-fn a_new_progress_shows_at_once_and_stays_once_stored() {
-    check_stored(BookChange::Progress(40.0), |r| r.percent_read, Some(40.0));
+fn a_change_shows_at_once_and_stays_once_stored() {
+    for case in cases() {
+        let change = &case.change;
+        let mut after = case.before.row.clone();
+        (case.after)(&mut after);
+        let mut state = shows(case.before);
+        let request = state
+            .begin_field_change(&OpenStores::default(), change.clone())
+            .expect("a book is selected");
+        check_rows(&state, &after, change);
+        assert!(state.is_pending(BookId(1), &change.field()), "{change:?}");
+        assert_eq!(
+            reply(&mut state, &Stores, &request),
+            FieldChangeApplied::Confirmed
+        );
+        check_rows(&state, &after, change);
+        assert!(!state.is_pending(BookId(1), &change.field()), "{change:?}");
+        assert_eq!(state.notices.message, None, "{change:?}");
+    }
 }
 
 #[test]
-fn a_refused_progress_shows_the_progress_from_before_and_the_toast_names_the_book() {
-    let message = check_refused(
-        BookChange::Progress(40.0),
-        |r| r.percent_read,
-        Some(22.3),
-        Some(40.0),
-    );
-    assert!(
-        message.starts_with("The progress of Middlemarch"),
-        "{message}"
-    );
+fn a_refused_change_shows_the_value_from_before_and_the_toast_names_the_book() {
+    for case in cases() {
+        let change = &case.change;
+        let before = case.before.row.clone();
+        let mut state = shows(case.before);
+        let request = state
+            .begin_field_change(&OpenStores::default(), change.clone())
+            .expect("a book is selected");
+        assert_ne!(detail_row(&state), &before, "{change:?}");
+        assert_eq!(
+            reply(&mut state, &Refuses, &request),
+            FieldChangeApplied::RolledBack
+        );
+        check_rows(&state, &before, change);
+        assert!(!state.is_pending(BookId(1), &change.field()), "{change:?}");
+        assert!(state.notices.is_error);
+        assert_eq!(
+            state.notices.message,
+            Some(format!(
+                "{} This Mac can only read the library.",
+                case.refused
+            ))
+        );
+    }
 }
 
 fn next(applied: FieldChangeApplied) -> FieldChangeRequest {
@@ -302,6 +234,11 @@ fn a_change_of_the_same_field_waits_for_the_reply_and_only_the_last_one_goes() {
             .is_some(),
         "another field does not wait"
     );
+    for name in ["Victorian", "Classics"] {
+        let on = shelf(name, true);
+        let begun = state.begin_field_change(&OpenStores::default(), on);
+        assert!(begun.is_some(), "the shelf {name} waits for no other shelf");
+    }
     let second = next(reply(&mut state, &Refuses, &first));
     assert_eq!(second.change, BookChange::Rating(Some(4)));
     assert_eq!(detail_row(&state).rating, Some(4));
@@ -414,27 +351,6 @@ fn a_change_shows_in_the_row_of_a_book_in_a_series_group() {
 }
 
 #[test]
-fn a_switch_of_the_library_makes_the_replies_of_its_changes_stale() {
-    let mut state = shows_middlemarch();
-    let request = state
-        .begin_field_change(&OpenStores::default(), BookChange::Rating(Some(3)))
-        .expect("a book is selected");
-    state.select_library(LibraryId("b".into()));
-    state.book.selected = Some(BookId(1));
-    state.book.detail = Some(middlemarch());
-    assert!(!state.is_pending(BookId(1), &BookField::Rating));
-    assert_eq!(
-        reply(&mut state, &Refuses, &request),
-        FieldChangeApplied::Stale
-    );
-    assert_eq!(detail_row(&state).rating, Some(8));
-    assert_eq!(
-        state.notices.message.as_deref(),
-        Some("The rating of Middlemarch was not saved. This Mac can only read the library.")
-    );
-}
-
-#[test]
 fn no_change_begins_without_a_selected_book() {
     let mut state = shows_middlemarch();
     state.book.selected = None;
@@ -456,25 +372,25 @@ impl Records {
     }
 }
 impl PartialBackend for Records {
-    fn set_rating(&self, _: &LibraryId, book: BookId, rating: Option<u8>) -> ApiResult<()> {
-        self.push(format!("rating {} {rating:?}", book.0))
+    fn set_rating(&self, from: &LibraryId, book: BookId, rating: Option<u8>) -> ApiResult<()> {
+        self.push(format!("{}: rating {} {rating:?}", from.0, book.0))
     }
     fn set_status(
         &self,
-        _: &LibraryId,
+        from: &LibraryId,
         book: BookId,
         status: Option<ReadingStatus>,
     ) -> ApiResult<()> {
-        self.push(format!("status {} {status:?}", book.0))
+        self.push(format!("{}: status {} {status:?}", from.0, book.0))
     }
-    fn set_shelf(&self, _: &LibraryId, book: BookId, shelf: &str, on: bool) -> ApiResult<()> {
-        self.push(format!("shelf {} {shelf} {on}", book.0))
+    fn set_shelf(&self, from: &LibraryId, book: BookId, shelf: &str, on: bool) -> ApiResult<()> {
+        self.push(format!("{}: shelf {} {shelf} {on}", from.0, book.0))
     }
-    fn record_progress(&self, _: &LibraryId, book: BookId, percent: f32) -> ApiResult<()> {
-        self.push(format!("progress {} {percent}", book.0))
+    fn record_progress(&self, from: &LibraryId, book: BookId, percent: f32) -> ApiResult<()> {
+        self.push(format!("{}: progress {} {percent}", from.0, book.0))
     }
-    fn set_review_spoilers(&self, _: &LibraryId, book: BookId, on: bool) -> ApiResult<()> {
-        self.push(format!("spoilers {} {on}", book.0))
+    fn set_review_spoilers(&self, from: &LibraryId, book: BookId, on: bool) -> ApiResult<()> {
+        self.push(format!("{}: spoilers {} {on}", from.0, book.0))
     }
 }
 
@@ -485,10 +401,7 @@ fn each_change_goes_to_its_call_of_the_backend() {
     for change in [
         BookChange::Rating(Some(3)),
         BookChange::Status(None),
-        BookChange::Shelf {
-            name: "Victorian".into(),
-            on: true,
-        },
+        shelf("Victorian", true),
         BookChange::Progress(40.0),
         BookChange::Spoilers(true),
     ] {
@@ -500,11 +413,11 @@ fn each_change_goes_to_its_call_of_the_backend() {
     assert_eq!(
         records.0.lock().map(|c| c.clone()).unwrap_or_default(),
         vec![
-            "rating 1 Some(3)",
-            "status 1 None",
-            "shelf 1 Victorian true",
-            "progress 1 40",
-            "spoilers 1 true",
+            "a: rating 1 Some(3)",
+            "a: status 1 None",
+            "a: shelf 1 Victorian true",
+            "a: progress 1 40",
+            "a: spoilers 1 true",
         ]
     );
 }
@@ -540,10 +453,10 @@ fn the_end_sends_each_open_change_one_time() {
             calls
         };
         let each = [
-            "progress 1 40",
-            "rating 1 Some(3)",
-            "spoilers 1 true",
-            "status 1 None",
+            "a: progress 1 40",
+            "a: rating 1 Some(3)",
+            "a: spoilers 1 true",
+            "a: status 1 None",
         ];
         assert_eq!(sent(), each, "at the end, sent before it: {is_sent}");
         for request in &late {
@@ -568,5 +481,5 @@ fn the_end_sends_the_second_change_whose_call_began_after_the_reply_of_the_first
     assert!(matches!(applied, FieldChangeApplied::Next(_)));
     stores.run_each(&records);
     let calls = records.0.lock().unwrap();
-    assert_eq!(*calls, ["rating 1 Some(3)", "rating 1 Some(4)"]);
+    assert_eq!(*calls, ["a: rating 1 Some(3)", "a: rating 1 Some(4)"]);
 }

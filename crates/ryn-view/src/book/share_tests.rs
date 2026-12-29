@@ -47,22 +47,29 @@ fn only_a_finished_last_read_gives_the_date() {
 }
 
 #[test]
-fn the_card_joins_the_authors_and_leaves_out_a_missing_rating() {
-    let mut detail = middlemarch();
-    detail.row.authors = vec!["Terry Pratchett".into(), " ".into(), "Neil Gaiman".into()];
-    detail.row.rating = None;
-    let card = review_card(&detail).unwrap();
-    assert_eq!(card.author.as_deref(), Some("Terry Pratchett, Neil Gaiman"));
-    assert_eq!(card.rating, None);
-    detail.row.authors = vec![];
-    assert_eq!(review_card(&detail).unwrap().author, None);
+fn the_card_joins_the_authors_and_leaves_out_a_missing_author() {
+    for (authors, shown) in [
+        (
+            vec!["Terry Pratchett", " ", "Neil Gaiman"],
+            Some("Terry Pratchett, Neil Gaiman"),
+        ),
+        (vec![], None),
+        (vec!["Unknown"], None),
+    ] {
+        let mut detail = middlemarch();
+        detail.row.authors = authors.iter().map(|&name| name.into()).collect();
+        let card = review_card(&detail).unwrap();
+        assert_eq!(card.author.as_deref(), shown, "{authors:?}");
+    }
 }
 
 #[test]
-fn the_card_of_a_book_without_an_author_names_no_author() {
-    let mut detail = middlemarch();
-    detail.row.authors = vec![ryn_api::details::UNKNOWN_AUTHOR.into()];
-    assert_eq!(review_card(&detail).unwrap().author, None);
+fn the_card_leaves_out_a_missing_rating() {
+    for rating in [None, Some(0)] {
+        let mut detail = middlemarch();
+        detail.row.rating = rating;
+        assert_eq!(review_card(&detail).unwrap().rating, None, "{rating:?}");
+    }
 }
 
 #[test]

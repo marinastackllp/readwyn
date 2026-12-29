@@ -4,8 +4,9 @@ use crate::support::{Env, START};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, BookKind, BookQuery, Bookmark, Filter, Format, LibraryId, ReaderSettings,
-    ReadingDirection, ReadingStatus, Timestamp, comic_percent,
+    ReadingDirection, ReadingStatus, Timestamp,
 };
+use ryn_fixtures::BookSpec;
 use ryn_fixtures::kobo::write_device;
 use ryn_store::StepClock;
 use ryn_view::comic::ComicState;
@@ -23,6 +24,11 @@ fn add(env: &Env, lib: &LibraryId, comics: &Path, name: &str) -> BookId {
     let report = env.core.add_books(lib, &[comics.join(name)]).unwrap();
     assert_eq!(report.failed, [], "{name}");
     report.added[0]
+}
+
+fn add_small_comic(env: &Env, lib: &LibraryId, title: &str, pages: usize) -> BookId {
+    let file = env.file(&format!("{title}.cbz"), &small_pages(pages));
+    env.core.add_books(lib, &[file]).unwrap().added[0]
 }
 
 fn library(env: &Env) -> LibraryId {
@@ -72,14 +78,13 @@ fn a_cbz_adds_with_the_metadata_of_its_comic_info_and_its_first_page_as_the_cove
 }
 
 #[test]
-fn a_cb7_manga_reads_right_to_left_and_a_cbt_takes_its_title_from_the_file_name() {
+fn a_cb7_manga_reads_right_to_left() {
     let Some(comics) = comics() else {
         return;
     };
     let env = Env::new();
     let lib = library(&env);
     let manga = add(&env, &lib, &comics, NIGHT_TRAIN);
-    let harbour = add(&env, &lib, &comics, HARBOUR);
     let detail = env.core.book(&lib, manga).unwrap();
     assert_eq!(detail.row.title, "Night Train to Kyoto");
     assert_eq!(detail.row.authors, ["Aiko Tanabe"]);
@@ -99,7 +104,16 @@ fn a_cb7_manga_reads_right_to_left_and_a_cbt_takes_its_title_from_the_file_name(
         "only the wide page is a spread"
     );
     env.core.close_reader(&lib, manga).unwrap();
+}
 
+#[test]
+fn a_cbt_takes_its_title_from_the_file_name_and_its_pages_in_the_order_of_their_numbers() {
+    let Some(comics) = comics() else {
+        return;
+    };
+    let env = Env::new();
+    let lib = library(&env);
+    let harbour = add(&env, &lib, &comics, HARBOUR);
     let detail = env.core.book(&lib, harbour).unwrap();
     assert_eq!(detail.row.title, "Harbour sketches");
     assert_eq!(detail.row.formats, [Format::Cbt]);
@@ -141,9 +155,12 @@ fn each_page_extracts_byte_identical_from_every_archive_kind() {
     };
     let env = Env::new();
     let lib = library(&env);
-    for name in [LANTERN, NIGHT_TRAIN, HARBOUR] {
+    for (name, format) in [
+        (LANTERN, Format::Cbz),
+        (NIGHT_TRAIN, Format::Cb7),
+        (HARBOUR, Format::Cbt),
+    ] {
         let book = add(&env, &lib, &comics, name);
-        let format = env.core.book(&lib, book).unwrap().row.formats[0];
         let scan = ryn_formats::comic::scan(&comics.join(name), format).unwrap();
         let comic = env.core.open_comic(&lib, book).unwrap();
         assert_eq!(comic.pages, scan.pages, "{name}");
@@ -186,13 +203,10 @@ fn a_corrupt_page_has_no_size_and_the_other_pages_still_open() {
 
 #[test]
 fn reading_a_comic_stores_the_page_progress_and_the_time_read() {
-    let Some(comics) = comics() else {
-        return;
-    };
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
     let lib = library(&env);
-    let book = add(&env, &lib, &comics, LANTERN);
+    let book = add_small_comic(&env, &lib, "Lantern", 10);
     let comic = env.core.open_comic(&lib, book).unwrap();
     assert_eq!(comic.position, None);
     clock.advance(30);
@@ -202,7 +216,7 @@ fn reading_a_comic_stores_the_page_progress_and_the_time_read() {
     clock.advance(40);
     env.core.close_reader(&lib, book).unwrap();
     let detail = env.core.book(&lib, book).unwrap();
-    assert_eq!(detail.row.percent_read, comic_percent(5, 10));
+    assert_eq!(detail.row.percent_read, Some(50.0));
     assert_eq!(detail.row.status, Some(ReadingStatus::CurrentlyReading));
     assert_eq!(detail.time_spent_seconds, Some(70));
     let again = env.core.open_comic(&lib, book).unwrap();
@@ -221,12 +235,9 @@ fn reading_a_comic_stores_the_page_progress_and_the_time_read() {
 
 #[test]
 fn the_time_left_of_a_comic_counts_pages() {
-    let Some(comics) = comics() else {
-        return;
-    };
     let env = Env::new();
     let lib = library(&env);
-    let book = add(&env, &lib, &comics, LANTERN);
+    let book = add_small_comic(&env, &lib, "Lantern", 10);
     let comic = env.core.open_comic(&lib, book).unwrap();
     let left = env
         .core
@@ -244,12 +255,9 @@ fn the_time_left_of_a_comic_counts_pages() {
 
 #[test]
 fn the_last_page_of_a_comic_leaves_no_time() {
-    let Some(comics) = comics() else {
-        return;
-    };
     let env = Env::new();
     let lib = library(&env);
-    let book = add(&env, &lib, &comics, LANTERN);
+    let book = add_small_comic(&env, &lib, "Lantern", 10);
     let comic = env.core.open_comic(&lib, book).unwrap();
     let last = comic.pages.len() - 1;
     let left = env
@@ -267,13 +275,10 @@ fn the_last_page_of_a_comic_leaves_no_time() {
 
 #[test]
 fn comic_page_samples_do_not_change_the_reading_speed_of_words() {
-    let Some(comics) = comics() else {
-        return;
-    };
     let clock = StepClock::at(START, 1);
     let env = Env::with_clock(clock.clone());
     let lib = library(&env);
-    let book = add(&env, &lib, &comics, LANTERN);
+    let book = add_small_comic(&env, &lib, "Lantern", 10);
     let comic = env.core.open_comic(&lib, book).unwrap();
     for page in 1..10 {
         clock.advance(20);
@@ -282,30 +287,24 @@ fn comic_page_samples_do_not_change_the_reading_speed_of_words() {
             .unwrap();
     }
     env.core.close_reader(&lib, book).unwrap();
-    let ppm = (9.0 + 2.0 * 10.0) / (3.0 + 10.0);
     let again = env.core.open_comic(&lib, book).unwrap();
     let left = env
         .core
         .reading_time_left(&lib, book, &again.position_of(5))
         .unwrap();
-    assert_eq!(
-        left.book_seconds,
-        Some((5.0_f64 * 60.0 / ppm).ceil() as u64)
-    );
+    // The 9 pages in 3 minutes join 10 minutes at the first guess of 2 pages a minute: 29 pages in
+    // 13 minutes. The 5 pages that are left take 134.5 seconds.
+    assert_eq!(left.book_seconds, Some(135));
     assert_eq!(left.words_per_minute, 250);
     env.core.close_reader(&lib, book).unwrap();
 }
 
 #[test]
 fn the_library_filters_comics_and_ebooks() {
-    let Some(comics) = comics() else {
-        return;
-    };
     let env = Env::new();
-    let lib = env.imported();
-    let all = env.core.facets(&lib).unwrap().total;
-    add(&env, &lib, &comics, LANTERN);
-    add(&env, &lib, &comics, NIGHT_TRAIN);
+    let lib = env.imported_books(&[BookId(3)]);
+    add_small_comic(&env, &lib, "Lantern", 1);
+    add_small_comic(&env, &lib, "Harbour", 2);
     let comics = env
         .core
         .list_books(
@@ -321,7 +320,7 @@ fn the_library_filters_comics_and_ebooks() {
         .unwrap();
     assert_eq!(comics.len(), 2);
     let facets = env.core.facets(&lib).unwrap();
-    assert_eq!(facets.kinds, [(BookKind::Comic, 2), (BookKind::Ebook, all)]);
+    assert_eq!(facets.kinds, [(BookKind::Comic, 2), (BookKind::Ebook, 1)]);
 }
 
 #[test]
@@ -371,12 +370,9 @@ fn a_cbz_goes_to_the_kobo_as_it_is_and_a_cb7_goes_as_a_cbz_with_the_same_pages()
 
 #[test]
 fn back_on_the_cover_the_comic_opens_on_the_cover_again() {
-    let Some(comics) = comics() else {
-        return;
-    };
     let env = Env::new();
     let lib = library(&env);
-    let book = add(&env, &lib, &comics, LANTERN);
+    let book = add_small_comic(&env, &lib, "Lantern", 10);
     let comic = env.core.open_comic(&lib, book).unwrap();
     env.core
         .set_reading_position(&lib, book, &comic.position_of(5))
@@ -420,9 +416,8 @@ fn the_book_screen_names_the_page_where_the_reader_opens() {
         facts.page as usize
     );
     env.core.close_reader(&lib, book).unwrap();
-    let ebooks = env.imported();
-    let first = env.core.list_books(&ebooks, &BookQuery::default()).unwrap()[0].id;
-    assert!(env.core.book(&ebooks, first).unwrap().comic.is_none());
+    let ebook = env.add_new_book(&lib, "emma.epub", &BookSpec::new("Emma", "Jane Austen"));
+    assert!(env.core.book(&lib, ebook).unwrap().comic.is_none());
 }
 
 #[test]

@@ -1,5 +1,4 @@
 use super::*;
-use crate::reader::bookmarks::page_text;
 use crate::reader::geometry::Geometry;
 use crate::reader::layout::{ChapterLayout, FragmentFont, Page};
 use ryn_api::{Bookmark, ReaderBook, Timestamp};
@@ -139,15 +138,15 @@ fn a_bookmark_row_of_a_far_chapter_gives_the_page_that_the_bookmark_marks() {
     let mut model = reader();
     model.pages.layouts.insert(2, last_chapter());
     assert_eq!(
-        model.bookmark_rows()[0].page,
-        page_text(Some(22), false),
+        model.bookmark_rows()[0].page.as_deref(),
+        Some("p. 22"),
         "the row of a laid-out chapter gives the page of the bookmark"
     );
     model.pages.layouts.remove(&2);
     assert_eq!(model.page_total(), Some(25));
     assert_eq!(
-        model.bookmark_rows()[0].page,
-        page_text(Some(22), false),
+        model.bookmark_rows()[0].page.as_deref(),
+        Some("p. 22"),
         "the Bookmarks tab gives the bookmark on p. 22 another page: the page of a \
          place in a far chapter is guessed from its share of the chapter's text"
     );

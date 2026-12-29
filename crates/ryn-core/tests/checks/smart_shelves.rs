@@ -287,10 +287,11 @@ fn a_rule_of_a_newer_app_stays_through_a_rename_and_matches_no_book() {
     let lib = library(&mut env);
     let newer = rules(vec![rule(F::Other("mood".into()), C::Is, "calm")]);
     let shelf = save(&env, &lib, "Newer", &newer);
-    assert_eq!(shelves(&env, &lib)[0].count, 0);
+    let listed = shelves(&env, &lib).remove(0);
+    assert_eq!(listed.count, 0);
     assert!(titles(&env, &lib, on_shelf(&shelf.id)).is_empty());
     env.core
-        .save_smart_shelf(&lib, Some(&shelf.id), "Renamed", &newer)
+        .save_smart_shelf(&lib, Some(&shelf.id), "Renamed", &listed.rules)
         .unwrap();
     assert_eq!(shelves(&env, &lib)[0].rules, newer);
 }

@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use crate::support::Env;
 use ryn_api::calls::*;
-use ryn_api::{BookQuery, ImportInto, Job, JobId, JobState, LibraryId};
+use ryn_api::{BookId, BookQuery, ImportInto, Job, JobId, JobState, LibraryId};
 
 fn finished(env: &Env, id: JobId) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -35,7 +35,7 @@ fn data_folder(env: &Env, library: &LibraryId) -> std::path::PathBuf {
 #[test]
 fn an_import_whose_calibre_folder_goes_away_stops_with_its_message() {
     let env = Env::new();
-    let source = env.calibre_library();
+    let source = env.calibre_books(&[BookId(1), BookId(3)]);
     env.core.hold_jobs(true);
     let job = env
         .core
@@ -72,7 +72,7 @@ fn an_import_whose_calibre_folder_goes_away_stops_with_its_message() {
 fn an_import_of_a_book_file_without_permission_gives_its_message() {
     use std::os::unix::fs::PermissionsExt;
     let env = Env::new();
-    let source = env.calibre_library();
+    let source = env.calibre_books(&[BookId(1), BookId(3)]);
     let file = source.join("Jane Austen/Emma (3)/Emma - Jane Austen.epub");
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
     if std::fs::File::open(&file).is_ok() {
@@ -93,7 +93,7 @@ fn an_import_of_a_book_file_without_permission_gives_its_message() {
 #[test]
 fn an_import_whose_library_folder_goes_away_stops_and_does_not_make_it_again() {
     let env = Env::new();
-    env.calibre_library();
+    env.calibre_books(&[BookId(1), BookId(3)]);
     env.core.hold_jobs(true);
     let job = env
         .core
@@ -111,8 +111,7 @@ fn an_import_whose_library_folder_goes_away_stops_and_does_not_make_it_again() {
             || message == ryn_text::text!("fault-file-gone"),
         "{ended:?}"
     );
-    // The job thread writes the end of the import after the job ends.
-    std::thread::sleep(Duration::from_millis(200));
+    env.core.close_all();
     assert!(!folder.exists(), "the app made the library folder again");
     std::fs::rename(&away, &folder).unwrap();
     assert_eq!(
@@ -129,18 +128,18 @@ fn an_import_whose_library_folder_goes_away_stops_and_does_not_make_it_again() {
 fn an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done() {
     use std::os::unix::fs::PermissionsExt;
     let env = Env::new();
-    let source = env.calibre_library();
+    let source = env.calibre_books(&[BookId(1), BookId(3)]);
     env.core.hold_jobs(true);
-    env.core.let_jobs_take(7);
+    env.core.let_jobs_take(1);
     std::thread::scope(|scope| {
         let import = scope.spawn(|| env.core.import_calibre(Some(source.clone())));
         let deadline = Instant::now() + Duration::from_secs(60);
         let job = loop {
             let job = env.core.jobs().unwrap().into_iter().next();
-            if let Some(job) = job.filter(|j| j.done == 7) {
+            if let Some(job) = job.filter(|j| j.done == 1) {
                 break job;
             }
-            assert!(Instant::now() < deadline, "the books did not arrive");
+            assert!(Instant::now() < deadline, "the first book did not arrive");
             std::thread::sleep(Duration::from_millis(10));
         };
         let folder = data_folder(&env, &job.library);
@@ -169,30 +168,31 @@ fn an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done() {
 fn a_stopped_import_of_a_call_whose_removal_fails_keeps_its_mark() {
     use std::os::unix::fs::PermissionsExt;
     let env = Env::new();
-    let source = env.calibre_library();
+    let source = env.calibre_books(&[BookId(1), BookId(3)]);
     env.core.hold_jobs(true);
-    env.core.let_jobs_take(3);
-    let (job, folder) = std::thread::scope(|scope| {
+    env.core.let_jobs_take(1);
+    let (job, folder, writable) = std::thread::scope(|scope| {
         let import = scope.spawn(|| env.core.import_calibre(Some(source.clone())));
         let deadline = Instant::now() + Duration::from_secs(60);
         let job = loop {
             let job = env.core.jobs().unwrap().into_iter().next();
-            if let Some(job) = job.filter(|j| j.done == 3) {
+            if let Some(job) = job.filter(|j| j.done == 1) {
                 break job;
             }
-            assert!(Instant::now() < deadline, "the books did not arrive");
+            assert!(Instant::now() < deadline, "the first book did not arrive");
             std::thread::sleep(Duration::from_millis(10));
         };
         let folder = data_folder(&env, &job.library);
         let app = env.paths.app_support.clone();
         std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let writable = std::fs::write(app.join("probe"), b"").is_ok();
         env.core.stop_job(job.id).unwrap();
         env.core.hold_jobs(false);
         assert!(import.join().unwrap().is_err());
         std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o700)).unwrap();
-        (job, folder)
+        (job, folder, writable)
     });
-    if std::fs::metadata(folder.join("library.json")).is_err() {
+    if writable {
         ryn_test_rules::skip("the test runs as the superuser, who writes every folder");
         return;
     }
@@ -219,7 +219,7 @@ fn a_stopped_import_of_a_call_whose_removal_fails_keeps_its_mark() {
 fn an_import_of_a_call_whose_library_does_not_open_leaves_no_library() {
     use std::os::unix::fs::PermissionsExt;
     let env = Env::new();
-    let source = env.calibre_library();
+    let source = env.calibre_books(&[BookId(3)]);
     let caches = env.paths.cache_root.clone();
     std::fs::create_dir_all(&caches).unwrap();
     std::fs::set_permissions(&caches, std::fs::Permissions::from_mode(0o500)).unwrap();

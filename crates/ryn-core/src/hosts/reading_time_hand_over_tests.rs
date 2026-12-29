@@ -5,6 +5,8 @@ use ryn_store::StepClock;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::test_support::{add_epub, add_file, core_at, time_read};
+
 struct Env {
     dir: tempfile::TempDir,
     paths: crate::config::Paths,
@@ -14,34 +16,15 @@ struct Env {
     chapter: String,
 }
 
-fn core(paths: &crate::config::Paths, clock: &Arc<StepClock>) -> Core {
-    Core::new(
-        paths.clone(),
-        crate::Services {
-            clock: clock.clone(),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap()
-}
-
 impl Env {
     fn new() -> (Env, Core) {
         let dir = tempfile::tempdir().unwrap();
         let paths = crate::config::Paths::for_home(&dir.path().join("home"));
         let clock = StepClock::at(1_800_000_000_000, 0);
-        let app = core(&paths, &clock);
-        app.ensure_a_library().unwrap();
-        let library = app.libraries().unwrap()[0].id.clone();
-        let file = dir.path().join("Piranesi.epub");
+        let app = core_at(paths.clone(), clock.clone());
+        let library = app.ensure_a_library().unwrap().unwrap().id;
         let spec = ryn_fixtures::books::BookSpec::new("Piranesi", "Susanna Clarke");
-        std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
-        let book = app.add_books(&library, &[file]).unwrap().added[0];
+        let book = add_epub(&app, dir.path(), &library, &spec);
         let chapter = app.open_reader(&library, book).unwrap().chapters[0].clone();
         app.close_reader(&library, book).unwrap();
         let env = Env {
@@ -56,17 +39,21 @@ impl Env {
     }
 
     fn next(&self) -> Core {
-        let next = core(&self.paths, &self.clock);
+        let next = core_at(self.paths.clone(), self.clock.clone());
         next.hold_libraries();
         next.continue_handed_sessions();
         next
     }
 
     fn add_comic(&self, core: &Core) -> BookId {
-        let file = self.dir.path().join("Night Tram.cbz");
         let comic = ryn_fixtures::books::cbz("Night Tram", "Ines Okafor", 3);
-        std::fs::write(&file, comic).unwrap();
-        core.add_books(&self.library, &[file]).unwrap().added[0]
+        add_file(
+            core,
+            self.dir.path(),
+            &self.library,
+            "Night Tram.cbz",
+            &comic,
+        )
     }
 
     fn file(&self) -> PathBuf {
@@ -84,8 +71,7 @@ impl Env {
     }
 
     fn time_read(&self, core: &Core) -> u64 {
-        let detail = core.book(&self.library, self.book).unwrap();
-        detail.time_spent_seconds.unwrap_or(0)
+        time_read(core, &self.library, self.book)
     }
 }
 

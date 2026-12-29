@@ -169,6 +169,7 @@ fn the_end_of_a_look_stores_the_new_place_after_the_kept_place() {
     for (what, view, moves, to) in MOVES {
         let mut model = reading(view);
         moves(&mut model);
+        assert!(!model.place.stay_here(), "no place is kept");
         look(&mut model, 1, 5);
         frame(&mut model, geometry_of(view));
         let shown = model.spread_position();

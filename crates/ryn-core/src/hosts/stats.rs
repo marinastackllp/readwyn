@@ -42,10 +42,6 @@ impl Core {
 }
 
 #[cfg(test)]
-#[path = "stats_support_tests.rs"]
-mod support;
-
-#[cfg(test)]
 #[path = "stats_kept_tests.rs"]
 mod kept;
 

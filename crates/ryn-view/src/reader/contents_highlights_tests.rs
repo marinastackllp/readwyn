@@ -1,9 +1,14 @@
+use std::sync::Arc;
+
 use ryn_api::{
-    AnnotationAnchor, AnnotationKind, ApiError, BookId, LibraryId, ReaderBook, ReaderSettings,
+    AnnotationAnchor, AnnotationKind, ApiError, BookId, FileId, LibraryId, ReaderBook,
+    ReaderSettings,
 };
 
-use super::super::source::Source;
+use super::super::source::{OutsideFile, Source};
 use super::*;
+use crate::book::tests::middlemarch;
+use crate::reader::layout::{ChapterLayout, Page};
 
 fn model() -> ReaderModel {
     ReaderModel::new(
@@ -102,22 +107,6 @@ fn the_rows_are_the_placed_highlights_in_reading_order() {
 }
 
 #[test]
-fn an_estimated_page_says_about() {
-    assert_eq!(RowPage::About(196).label(), "~p. 196");
-    assert_eq!(
-        spoken_highlight_row(
-            HighlightColor::Blue,
-            "Book II · Chapter XX",
-            Some(&RowPage::About(196)),
-            "As it is, the quickest of us walk about well wadded with stupidity.",
-            Some("The joke lands harder on the second read."),
-        ),
-        "Blue highlight, Book II · Chapter XX, page about 196: As it is, the quickest of us walk \
-         about well wadded with stupidity. Note: The joke lands harder on the second read."
-    );
-}
-
-#[test]
 fn the_focus_goes_to_the_first_highlight_at_or_after_the_reading_place() {
     let mut model = model();
     let rows = model.highlight_rows(&[
@@ -128,6 +117,8 @@ fn the_focus_goes_to_the_first_highlight_at_or_after_the_reading_place() {
     model.place.spread.chapter = 1;
     model.place.target = Some(30);
     assert_eq!(model.highlight_row_here(&rows), Some(2));
+    model.place.target = Some(20);
+    assert_eq!(model.highlight_row_here(&rows), Some(1), "at the place");
     model.place.target = Some(95);
     assert_eq!(
         model.highlight_row_here(&rows),
@@ -143,6 +134,14 @@ fn the_focus_goes_to_the_first_highlight_at_or_after_the_reading_place() {
 #[test]
 fn a_book_of_a_library_has_the_tab_and_a_book_without_a_library_has_none() {
     assert!(model().has_highlights_tab());
+
+    let mut opened = model();
+    opened.doc.file = Some(OutsideFile::new(
+        FileId(1),
+        "/cache/copy.epub".into(),
+        Vec::new(),
+    ));
+    assert!(!opened.has_highlights_tab(), "an opened file");
 }
 
 #[test]
@@ -155,7 +154,7 @@ fn a_reply_of_an_earlier_load_changes_nothing() {
     assert!(tab.waits());
     assert_eq!(tab.request(None), None);
     let first = tab.request(Some(target.clone())).expect("a request");
-    let second = tab.request(Some(target)).expect("a request");
+    let second = tab.request(Some(target.clone())).expect("a request");
     assert_eq!(
         tab.apply(&first, Err(ApiError::other("late"))),
         HighlightsApplied::Stale
@@ -166,7 +165,17 @@ fn a_reply_of_an_earlier_load_changes_nothing() {
         HighlightsApplied::Failed("gone".into())
     );
     assert!(!tab.waits(), "a failed load ends the wait");
+    assert_eq!(tab.not_loaded(), Some("gone"));
     assert!(tab.annotations().is_empty());
+
+    let again = tab.request(Some(target)).expect("a request");
+    assert_eq!(tab.not_loaded(), None, "\"Try again\" ends the error");
+    assert!(tab.waits());
+    let mut detail = middlemarch();
+    detail.annotations = vec![highlight("h", "one", 10)];
+    let shown = detail.annotations.clone();
+    assert_eq!(tab.apply(&again, Ok(detail)), HighlightsApplied::Shown);
+    assert_eq!(tab.annotations(), shown);
 }
 
 #[test]
@@ -175,6 +184,7 @@ fn a_highlight_of_a_chapter_without_counted_pages_gives_the_estimate_of_the_libr
     let mut wadded = highlight("wadded", "two", 50);
     wadded.chapter_title = Some("Book II · Chapter XX".into());
     wadded.page = Some(PageNumber::Estimated { page: 196, of: 880 });
+    wadded.note = Some("The joke lands harder on the second read.".into());
     let mut kobo = Annotation {
         anchor: None,
         chapter_index: Some(1),
@@ -189,6 +199,27 @@ fn a_highlight_of_a_chapter_without_counted_pages_gives_the_estimate_of_the_libr
     );
     assert_eq!(
         rows[0].spoken,
-        "Yellow highlight, Book II · Chapter XX, page about 196: The words of wadded"
+        "Yellow highlight, Book II · Chapter XX, page about 196: The words of wadded. \
+         Note: The joke lands harder on the second read."
     );
+    let mut counted = self::model();
+    let page = |start: u32| {
+        Arc::new(Page {
+            start,
+            end: start + 50,
+            ..Page::default()
+        })
+    };
+    counted.pages.layouts.insert(
+        0,
+        Arc::new(ChapterLayout {
+            pages: vec![page(0), page(50)],
+            complete: true,
+        }),
+    );
+    counted.pages.counts.insert(0, 2);
+    let mut known = highlight("known", "one", 60);
+    known.page = Some(PageNumber::Estimated { page: 9, of: 880 });
+    let rows = counted.highlight_rows(&[known]);
+    assert_eq!(rows[0].page.as_deref(), Some("p. 2"));
 }

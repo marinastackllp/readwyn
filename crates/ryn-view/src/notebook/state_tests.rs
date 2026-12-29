@@ -1,29 +1,16 @@
 use super::super::tests::highlight;
 use super::*;
 use crate::asks::Asks;
-use ryn_api::{ApiError, Format, LinkState, SavedWord, WordBookInfo, WordGroup};
+use crate::book::tests::middlemarch;
+use ryn_api::{ApiError, Level, LinkState, SavedWord, Target, WordBookInfo, WordGroup};
 
 fn row(id: u64) -> BookRow {
     BookRow {
         id: BookId(id),
         title: format!("Book {id}"),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
         highlights: 0,
         notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..middlemarch().row
     }
 }
 
@@ -97,36 +84,27 @@ fn reader_book() -> ReaderBook {
 }
 
 #[test]
-fn the_books_select_the_first_book_if_the_current_book_went() {
-    let mut state = NotebookState {
-        book: Some(BookId(9)),
-        ..NotebookState::default()
-    };
-    let asked = state.books_request(Some(library())).expect("a library");
-    assert_eq!(
-        state.apply_books(&asked, vec![row(1), row(2)]),
-        Some(BookId(1))
-    );
-    assert_eq!(state.books.len(), 2);
-}
-
-#[test]
-fn the_books_reload_the_detail_of_a_current_book_without_detail() {
-    let mut state = NotebookState {
-        book: Some(BookId(2)),
-        ..NotebookState::default()
-    };
-    let asked = state.books_request(Some(library())).expect("a library");
-    assert_eq!(
-        state.apply_books(&asked, vec![row(1), row(2)]),
-        Some(BookId(2))
-    );
+fn the_books_keep_the_current_book_or_select_the_first() {
+    for (current, selects) in [(None, 1), (Some(9), 1), (Some(2), 2)] {
+        let mut state = NotebookState {
+            book: current.map(BookId),
+            ..NotebookState::default()
+        };
+        let asked = state.books_request(Some(library())).expect("a library");
+        assert_eq!(
+            state.apply_books(&asked, vec![row(1), row(2)]),
+            Some(BookId(selects)),
+            "the Notebook shows {current:?}"
+        );
+        assert_eq!(state.books.len(), 2);
+    }
 }
 
 #[test]
 fn no_books_clear_the_current_book() {
     let mut state = NotebookState {
-        book: Some(BookId(2)),
+        book: Some(middlemarch().row.id),
+        detail: Some(middlemarch()),
         ..NotebookState::default()
     };
     let asked = state.books_request(Some(library())).expect("a library");
@@ -165,39 +143,26 @@ fn the_words_request_has_the_book_the_query_and_a_new_number() {
 }
 
 #[test]
-fn a_book_whose_last_word_went_shows_every_book_again() {
-    let mut state = NotebookState {
-        words_book: Some(word_book(3)),
-        ..NotebookState::default()
-    };
-    let asked = state.words_request();
-    assert_eq!(
-        state.apply_words(&asked, words(vec![], &[4])),
-        WordsApplied::LoadAgain
-    );
-    assert_eq!(state.words_book, None);
-    assert!(state.words.is_none());
-}
-
-#[test]
-fn the_words_of_a_book_that_has_words_show() {
-    let mut state = NotebookState {
-        words_book: Some(word_book(3)),
-        ..NotebookState::default()
-    };
-    let asked = state.words_request();
-    assert_eq!(
-        state.apply_words(&asked, words(vec![], &[3])),
-        WordsApplied::Shown
-    );
-    assert_eq!(state.words_book, Some(word_book(3)));
-    assert!(state.words.is_some());
+fn a_book_filters_the_words_while_it_has_words() {
+    for (with_words, applied) in [(3, WordsApplied::Shown), (4, WordsApplied::LoadAgain)] {
+        let mut state = NotebookState {
+            words_book: Some(word_book(3)),
+            ..NotebookState::default()
+        };
+        let asked = state.words_request();
+        let loaded = words(vec![], &[with_words]);
+        assert_eq!(state.apply_words(&asked, loaded), applied);
+        let shows = applied == WordsApplied::Shown;
+        assert_eq!(state.words_book, shows.then(|| word_book(3)));
+        assert_eq!(state.words.is_some(), shows, "book {with_words} has words");
+    }
 }
 
 #[test]
 fn a_term_without_an_entry_says_if_no_dictionary_is_ready() {
+    let no_entry = ryn_api::system::words("No entry in the dictionaries on this Mac.");
     let mut state = NotebookState::default();
-    assert_eq!(state.no_entry_text(), ryn_text::text!("notebook-no-entry"));
+    assert_eq!(state.no_entry_text(), no_entry);
     let reply = |ready: bool| WordsReply {
         words: words(vec![], &[3]),
         dictionary_ready: ready,
@@ -217,7 +182,7 @@ fn a_term_without_an_entry_says_if_no_dictionary_is_ready() {
         state.apply_words_reply(&asked, reply(true)),
         WordsApplied::Shown
     );
-    assert_eq!(state.no_entry_text(), ryn_text::text!("notebook-no-entry"));
+    assert_eq!(state.no_entry_text(), no_entry);
 }
 
 #[test]
@@ -248,8 +213,9 @@ fn a_change_of_the_ready_dictionaries_or_of_their_order_loads_the_words_once() {
 
 #[test]
 fn only_a_ready_dictionary_or_an_empty_list_counts_as_ready() {
-    let info = |state: ryn_api::DictionaryState| ryn_api::DictionaryInfo {
-        name: "Open English WordNet".into(),
+    use ryn_api::DictionaryState::{NotDownloaded, Ready};
+    let info = |(name, state): (&str, _)| ryn_api::DictionaryInfo {
+        name: name.into(),
         state,
         downloadable: true,
         download_size: None,
@@ -259,14 +225,19 @@ fn only_a_ready_dictionary_or_an_empty_list_counts_as_ready() {
         language: None,
         attribution: None,
     };
-    assert!(dictionary_ready(&[]));
-    assert!(!dictionary_ready(&[info(
-        ryn_api::DictionaryState::NotDownloaded
-    )]));
-    assert!(dictionary_ready(&[
-        info(ryn_api::DictionaryState::NotDownloaded),
-        info(ryn_api::DictionaryState::Ready),
-    ]));
+    for (list, is_ready, names) in [
+        (vec![], true, vec![]),
+        (vec![("WordNet", NotDownloaded)], false, vec![]),
+        (
+            vec![("WordNet", NotDownloaded), ("Wiktionary", Ready)],
+            true,
+            vec!["Wiktionary"],
+        ),
+    ] {
+        let list: Vec<_> = list.into_iter().map(info).collect();
+        assert_eq!(dictionary_ready(&list), is_ready, "{list:?}");
+        assert_eq!(ready_dictionaries(&list), names);
+    }
 }
 
 #[test]
@@ -294,58 +265,26 @@ fn a_word_group_speaks_then_stops() {
 }
 
 #[test]
-fn a_stop_counts_only_if_a_group_speaks() {
-    let mut state = NotebookState::default();
-    assert!(!state.stop_speech());
-    assert_eq!(state.speeches_asked.last(), 0);
-    state.speaking_word = Some("fog".into());
-    assert!(state.stop_speech());
-    assert_eq!(state.speeches_asked.last(), 1);
-    assert_eq!(state.speaking_word, None);
-}
-
-#[test]
 fn leaving_the_words_view_stops_the_speech_and_entering_it_loads_the_words() {
-    let mut state = NotebookState {
-        view: NotebookView::Words,
-        speaking_word: Some(ryn_api::word_key("Fog")),
-        ..NotebookState::default()
-    };
-    assert_eq!(
-        state.set_view(NotebookView::Highlights),
-        WordsFollowUp {
-            stop_speaking: true,
-            load_words: false,
-        }
-    );
-    assert_eq!(state.view, NotebookView::Highlights);
-    assert_eq!(state.speaking_word, None);
-    assert_eq!(state.speeches_asked.last(), 1);
-    assert_eq!(
-        state.set_view(NotebookView::Highlights),
-        WordsFollowUp {
-            stop_speaking: false,
-            load_words: false,
-        }
-    );
-    assert_eq!(
-        state.set_view(NotebookView::Words),
-        WordsFollowUp {
-            stop_speaking: false,
-            load_words: true,
-        }
-    );
-    assert_eq!(state.view, NotebookView::Words);
-}
-
-#[test]
-fn entering_the_words_view_keeps_the_speech() {
-    let mut state = NotebookState {
-        speaking_word: Some(ryn_api::word_key("Fog")),
-        ..NotebookState::default()
-    };
-    assert!(!state.set_view(NotebookView::Words).stop_speaking);
-    assert!(state.word_speaks("Fog"));
+    let mut state = speaking("Fog").notebook;
+    for (view, stop_speaking, load_words) in [
+        (NotebookView::Words, false, true),
+        (NotebookView::Highlights, true, false),
+        (NotebookView::Highlights, false, false),
+        (NotebookView::Words, false, true),
+    ] {
+        let spoke = state.word_speaks("Fog");
+        assert_eq!(
+            state.set_view(view),
+            WordsFollowUp {
+                stop_speaking,
+                load_words,
+            },
+            "{view:?}, a word speaks: {spoke}"
+        );
+        assert_eq!(state.view, view);
+        assert_eq!(state.word_speaks("Fog"), spoke && !stop_speaking);
+    }
 }
 
 #[test]
@@ -417,36 +356,64 @@ fn the_detail_of_another_book_is_stale_and_the_highlights_build_on_the_notebook(
     );
 }
 
+fn speaking(headword: &str) -> ViewState {
+    let mut state = ViewState::default();
+    state.notebook.view = NotebookView::Words;
+    state.notebook.words = Some(words(vec![group(headword, &[headword], None)], &[]));
+    begin_speech(&mut state);
+    state
+}
+
+fn begin_speech(state: &mut ViewState) -> u64 {
+    match state.notebook.begin_word_speech(0) {
+        WordSpeech::Speak(request) => request.turn,
+        other => panic!("the word does not speak: {other:?}"),
+    }
+}
+
 #[test]
 fn the_end_of_an_old_speech_changes_nothing() {
-    let mut state = ViewState::default();
-    state.notebook.speeches_asked = Asks::at(2);
-    state.notebook.speaking_word = Some("fog".into());
+    let mut state = speaking("fog");
+    let old = state.notebook.speeches_asked.last();
+    let failed = || Err(ApiError::invalid("no voice"));
+    assert!(state.notebook.stop_speech());
+    assert!(!state.notebook.stop_speech(), "nothing speaks");
     assert_eq!(
-        state.apply_word_speech_end(Err(ApiError::invalid("no voice")), 1),
-        WordSpeechEnd::Stale
+        state.apply_word_speech_end(failed(), old),
+        WordSpeechEnd::Stale,
+        "after a stop"
     );
-    assert!(state.notebook.speaking_word.is_some());
+    let newer = begin_speech(&mut state);
+    assert_eq!(
+        state.apply_word_speech_end(failed(), old),
+        WordSpeechEnd::Stale,
+        "after a newer speech"
+    );
+    assert!(state.notebook.word_speaks("fog"));
     assert_eq!(state.notices.message, None);
+    assert_eq!(
+        state.apply_word_speech_end(Ok(()), newer),
+        WordSpeechEnd::Done
+    );
 }
 
 #[test]
 fn the_end_of_a_speech_clears_the_word_and_shows_an_error() {
-    let mut state = ViewState::default();
-    state.notebook.speeches_asked = Asks::at(2);
-    state.notebook.speaking_word = Some("fog".into());
-    assert_eq!(state.apply_word_speech_end(Ok(()), 2), WordSpeechEnd::Done);
-    assert_eq!(state.notebook.speaking_word, None);
-    assert_eq!(state.notices.message, None);
-
-    state.notebook.speaking_word = Some("fog".into());
-    assert_eq!(
-        state.apply_word_speech_end(Err(ApiError::invalid("no voice")), 2),
-        WordSpeechEnd::Failed
-    );
-    assert_eq!(state.notebook.speaking_word, None);
-    assert_eq!(state.notices.message.as_deref(), Some("no voice"));
-    assert!(state.notices.is_error);
+    for (result, end, message) in [
+        (Ok(()), WordSpeechEnd::Done, None),
+        (
+            Err(ApiError::invalid("no voice")),
+            WordSpeechEnd::Failed,
+            Some("no voice"),
+        ),
+    ] {
+        let mut state = speaking("fog");
+        let turn = state.notebook.speeches_asked.last();
+        assert_eq!(state.apply_word_speech_end(result, turn), end);
+        assert_eq!(state.notebook.speaking_word, None);
+        assert_eq!(state.notices.message.as_deref(), message);
+        assert_eq!(state.notices.is_error, message.is_some());
+    }
 }
 
 #[test]
@@ -485,18 +452,15 @@ fn a_remove_says_which_word_went_until_a_newer_remove_or_the_end_of_its_turn() {
         panic!("a request for the first group");
     };
     let turn = state.apply_remove_words(&first);
-    assert_eq!(
-        state.words_said,
-        Some((turn, words_removed_text("forlorn", 1)))
-    );
-    assert!(words_removed_text("forlorn", 1).contains("forlorn"));
+    let said = "Removed forlorn from My Words.";
+    assert_eq!(state.words_said, Some((turn, said.into())));
     let Some(second) = state.remove_words_request(1) else {
         panic!("a request for the second group");
     };
     let newer = state.apply_remove_words(&second);
-    assert_ne!(turn, newer);
+    let said = "Removed 2 words of fog from My Words.";
     assert!(!state.clear_words_said(turn));
-    assert!(state.words_said.is_some());
+    assert_eq!(state.words_said, Some((newer, said.into())));
     assert!(state.clear_words_said(newer));
     assert_eq!(state.words_said, None);
 }
@@ -532,10 +496,8 @@ fn a_word_group_says_the_key_to_its_remove_button() {
 
 #[test]
 fn remove_names_the_word_that_it_removes() {
-    assert!(remove_words_name("forlorn", 1).contains("forlorn"));
-    assert!(remove_words_name("forlorn", 1).starts_with(&remove_words_label(1)));
-    assert!(remove_words_name("fog", 2).starts_with(&remove_words_label(2)));
-    assert!(remove_words_name("fog", 2).contains("fog"));
+    assert_eq!(remove_words_name("forlorn", 1), "Remove forlorn");
+    assert_eq!(remove_words_name("fog", 2), "Remove 2 words of fog");
 }
 
 #[test]
@@ -585,31 +547,29 @@ fn the_words_that_load_give_the_count_of_my_words() {
 }
 
 #[test]
-fn a_book_is_selected_only_with_a_library() {
+fn a_book_is_selected_only_with_a_library_and_the_newest_choice_counts() {
     let mut state = NotebookState::default();
     assert_eq!(state.begin_select_book(BookId(1), None), None);
     assert_eq!(state.book, None);
-    let first = state.begin_select_book(BookId(1), Some(library()));
-    assert_eq!(
-        first,
-        Some(NotebookSelect {
-            library: library(),
-            book: BookId(1),
-            seq: 1,
-        })
-    );
+    let [first, second] = [(); 2].map(|()| {
+        let asked = state.begin_select_book(BookId(1), Some(library()));
+        asked.expect("a library is open")
+    });
+    assert_eq!((&first.library, first.book), (&library(), BookId(1)));
     assert_eq!(state.book, Some(BookId(1)));
-    let Some(first) = first else { return };
-    assert!(state.detail_is_current(&first));
-    let Some(second) = state.begin_select_book(BookId(1), Some(library())) else {
-        panic!("a library is open");
-    };
     assert!(!state.detail_is_current(&first));
     assert!(state.detail_is_current(&second));
-    state.highlights_changed(BookId(2));
-    assert!(state.detail_is_current(&second));
-    state.highlights_changed(BookId(1));
-    assert!(!state.detail_is_current(&second));
+}
+
+#[test]
+fn a_changed_highlight_makes_the_waiting_load_of_its_book_old() {
+    for (changed, stays) in [(2, true), (1, false)] {
+        let mut state = NotebookState::default();
+        let asked = state.begin_select_book(BookId(1), Some(library()));
+        let asked = asked.expect("a library is open");
+        state.highlights_changed(BookId(changed));
+        assert_eq!(state.detail_is_current(&asked), stays, "book {changed}");
+    }
 }
 
 #[test]
@@ -644,77 +604,33 @@ fn an_empty_query_ends_the_search_and_counts_as_a_turn() {
 }
 
 #[test]
-fn an_old_search_reply_changes_nothing() {
-    let mut search = HighlightSearch {
-        hits: None,
-        asked: Asks::at(2),
-    };
-    assert_eq!(
-        search.apply_hits(vec![hits(1, &["a"])], "fog".into(), 1, None),
-        SearchApplied::Stale
-    );
-    assert!(search.hits.is_none());
-}
-
-#[test]
-fn the_hits_select_their_first_book_if_the_current_book_has_none() {
-    let mut search = HighlightSearch {
-        hits: None,
-        asked: Asks::at(2),
-    };
-    let reply = vec![hits(1, &["a"]), hits(2, &["b"])];
-    assert_eq!(
-        search.apply_hits(reply.clone(), "fog".into(), 2, Some(BookId(9))),
-        SearchApplied::Shown {
-            select: Some(BookId(1))
-        }
-    );
-    assert_eq!(
-        search.apply_hits(reply, "fog".into(), 2, Some(BookId(2))),
-        SearchApplied::Shown { select: None }
-    );
-    assert_eq!(
-        search.apply_hits(vec![], "fog".into(), 2, None),
-        SearchApplied::Shown { select: None }
-    );
-}
-
-#[test]
-fn a_search_shows_only_the_highlights_with_hits() {
-    let mut search = HighlightSearch::default();
-    assert!(search.shows(BookId(1), "a"));
-    search.hits = Some(("fog".into(), vec![hits(1, &["a"])]));
-    assert!(search.shows(BookId(1), "a"));
-    assert!(!search.shows(BookId(1), "b"));
-    assert!(!search.shows(BookId(2), "a"));
-}
-
-#[test]
 fn without_a_search_the_book_list_shows_the_books_with_highlights() {
     let thumb = PathBuf::from("/covers/1.jpg");
     let mut first = row(1);
     first.thumb_path = Some(thumb.clone());
-    first.highlights = 2;
-    first.notes = 1;
+    first.highlights = 14;
+    first.notes = 3;
+    let mut second = row(2);
+    second.highlights = 1;
+    second.notes = 1;
     let state = NotebookState {
-        books: vec![first, row(2)],
+        books: vec![first, second, row(3)],
         ..NotebookState::default()
     };
-    assert_eq!(state.book_row_count(), 2);
+    assert_eq!(state.book_row_count(), 3);
     assert_eq!(
         state.book_row(0),
         Some(NotebookBookRow {
             id: BookId(1),
             title: "Book 1",
             thumb: Some(&thumb),
-            line: "2 highlights · 1 note".into(),
+            line: "14 highlights · 3 notes".into(),
         })
     );
-    assert_eq!(
-        state.book_row(1).map(|r| r.line),
-        Some("0 highlights".into())
-    );
-    assert_eq!(state.book_row(2), None);
+    let line = |index| state.book_row(index).map(|row| row.line);
+    assert_eq!(line(1).as_deref(), Some("1 highlight · 1 note"));
+    assert_eq!(line(2).as_deref(), Some("0 highlights"));
+    assert_eq!(line(3), None);
 }
 
 #[test]
@@ -764,29 +680,34 @@ fn a_search_without_hits_says_so() {
 }
 
 #[test]
-fn the_hits_keep_the_book_that_the_notebook_shows() {
-    let mut state = NotebookState {
-        book: Some(BookId(2)),
-        ..NotebookState::default()
-    };
-    let turn = state.search.begin("fog");
-    assert_eq!(turn, Some(1));
-    assert_eq!(
-        state.apply_hits(vec![hits(1, &["a"]), hits(2, &["b"])], "fog".into(), 1),
-        SearchApplied::Shown { select: None }
-    );
-    state.book = Some(BookId(9));
-    assert_eq!(
-        state.apply_hits(vec![hits(1, &["a"])], "fog".into(), 1),
-        SearchApplied::Shown {
-            select: Some(BookId(1))
-        }
-    );
-    assert_eq!(
-        state.apply_hits(vec![], "mist".into(), 0),
-        SearchApplied::Stale
-    );
-    assert_eq!(state.search.results().map(<[_]>::len), Some(1));
+fn the_hits_keep_the_book_that_the_notebook_shows_or_select_the_first() {
+    let both = || vec![hits(1, &["a"]), hits(2, &["b"])];
+    for (book, found, select) in [
+        (Some(2), both(), None),
+        (Some(9), both(), Some(1)),
+        (None, both(), Some(1)),
+        (Some(2), vec![], None),
+    ] {
+        let mut state = NotebookState {
+            book: book.map(BookId),
+            ..NotebookState::default()
+        };
+        let turn = state.search.begin("fog").expect("a search runs");
+        let count = found.len();
+        assert_eq!(
+            state.apply_hits(found, "fog".into(), turn),
+            SearchApplied::Shown {
+                select: select.map(BookId)
+            },
+            "the Notebook shows {book:?}, {count} books have hits"
+        );
+        state.search.begin("mist");
+        assert_eq!(
+            state.apply_hits(vec![hits(5, &["c"])], "fog".into(), turn),
+            SearchApplied::Stale
+        );
+        assert_eq!(state.search.results().map(<[_]>::len), Some(count));
+    }
 }
 
 #[test]
@@ -814,18 +735,28 @@ fn a_book_that_is_away_does_not_open() {
 }
 
 #[test]
-fn opening_a_book_selects_it() {
-    let mut state = ViewState::default();
-    state.library.current = Some(library());
-    assert_eq!(
-        state.begin_open_book_at(BookId(1)),
-        OpenBookStart::Open {
-            library: library(),
-            private: false,
+fn opening_a_book_selects_it_and_only_a_guest_reads_privately() {
+    for level in [None, Some(Level::Guest)] {
+        let mut state = ViewState::default();
+        state.library.current = Some(library());
+        if level.is_some() {
+            state.server.connection.target = Target::AnotherMac {
+                address: "192.168.1.20:7313".into(),
+            };
+            state.server.connection.state = LinkState::Connected;
+            state.server.connection.level = level;
         }
-    );
-    assert_eq!(state.book.selected, Some(BookId(1)));
-    assert_eq!(state.book.private_reading, state.reads_privately());
+        let private = level.is_some();
+        assert_eq!(
+            state.begin_open_book_at(BookId(1)),
+            OpenBookStart::Open {
+                library: library(),
+                private,
+            }
+        );
+        assert_eq!(state.book.selected, Some(BookId(1)));
+        assert_eq!(state.book.private_reading, private);
+    }
 }
 
 #[test]
@@ -864,7 +795,7 @@ fn a_library_whose_highlights_did_not_load_does_not_say_that_it_has_none() {
 
     let mut state = ViewState::default();
     state.library.loaded = true;
-    let none_yet = no_book_text(&BooksLoad::Loaded);
+    let none_yet = "No highlights yet. Highlight in the reader, or sync a device.";
     assert_eq!(no_book_text(state.notebook_books_load()), none_yet);
 
     state.select_library(library());

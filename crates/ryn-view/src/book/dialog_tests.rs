@@ -2,7 +2,8 @@ use super::super::tests::middlemarch;
 use super::*;
 use crate::reader::unsaved::UnsavedNotes;
 use ryn_api::{
-    AnnotationKind, ApiError, ApiResult, HighlightChange, HighlightColor, LibraryId, PartialBackend,
+    AnnotationKind, ApiError, ApiResult, HighlightChange, HighlightColor, LibraryId, PageNumber,
+    PartialBackend,
 };
 
 fn highlight(id: &str, color: HighlightColor) -> Annotation {
@@ -33,34 +34,20 @@ fn detail_of(book: BookId, annotations: Vec<Annotation>) -> BookDetail {
 }
 
 #[test]
-fn the_dialog_takes_the_book_title_authors_and_annotations() {
-    let detail = detail_of(BookId(1), vec![highlight("h1", HighlightColor::Pink)]);
-    assert_eq!(
-        HighlightsDialog::of(&detail),
-        HighlightsDialog {
-            book: BookId(1),
-            title: "Middlemarch".into(),
-            authors: vec!["George Eliot".into()],
-            annotations: vec![highlight("h1", HighlightColor::Pink)],
-        }
-    );
-}
-
-#[test]
-fn building_the_highlights_of_another_book_clears_the_colour_filter() {
+fn the_highlights_of_another_book_clear_the_colour_filter() {
+    let blue = || Some(HighlightColor::Blue);
     let mut state = ViewState::default();
-    state.notebook.color = Some(HighlightColor::Blue);
-    state.build_highlights(&detail_of(BookId(1), vec![]));
-    assert_eq!(state.notebook.color, None);
-    assert_eq!(state.book.highlights_book(), Some(BookId(1)));
-
-    state.notebook.color = Some(HighlightColor::Blue);
-    state.build_highlights(&detail_of(BookId(1), vec![]));
-    assert_eq!(state.notebook.color, Some(HighlightColor::Blue));
-
-    state.build_highlights(&detail_of(BookId(2), vec![]));
-    assert_eq!(state.notebook.color, None);
-    assert_eq!(state.book.highlights_book(), Some(BookId(2)));
+    for (book, color) in [(1, None), (1, blue()), (2, None)] {
+        state.notebook.color = blue();
+        state.build_highlights(&detail_of(BookId(book), vec![]));
+        assert_eq!(state.notebook.color, color, "the list of book {book}");
+        assert_eq!(state.book.highlights_book(), Some(BookId(book)));
+    }
+    for (shown, color) in [(Some(1), None), (Some(2), blue()), (None, None)] {
+        state.notebook.color = blue();
+        state.show_highlights_of(shown.map(BookId), BookId(2));
+        assert_eq!(state.notebook.color, color, "the tab after book {shown:?}");
+    }
 }
 
 #[test]
@@ -196,21 +183,18 @@ fn a_note_edit_takes_the_id_and_only_the_note_and_an_empty_text_removes_the_note
 fn copy_all_takes_the_title_the_authors_and_each_annotation() {
     let mut state = ViewState::default();
     assert_eq!(state.highlights_copy_text(), None);
-    let annotations = vec![
-        highlight("h1", HighlightColor::Yellow),
-        highlight("h2", HighlightColor::Pink),
-    ];
-    state.book.highlights = Some(HighlightsDialog::of(&detail_of(
-        BookId(1),
-        annotations.clone(),
-    )));
+    let on_page = |id, page: &str| Annotation {
+        chapter_title: Some("Miss Brooke".into()),
+        page: Some(PageNumber::Print(page.into())),
+        ..highlight(id, HighlightColor::Yellow)
+    };
+    let annotations = vec![on_page("h1", "3"), on_page("h2", "5")];
+    state.build_highlights(&detail_of(BookId(1), annotations));
     assert_eq!(
-        state.highlights_copy_text(),
-        Some(ryn_api::notebook::annotations_copy_text(
-            "Middlemarch",
-            &["George Eliot".to_owned()],
-            &annotations,
-        ))
+        state.highlights_copy_text().as_deref(),
+        Some(
+            "Middlemarch — George Eliot\n\n## Miss Brooke\n\n“text of h1” (p. 3)\n\n“text of h2” (p. 5)\n"
+        )
     );
 }
 
@@ -303,10 +287,16 @@ fn a_reload_tells_where_each_kept_annotation_was() {
             highlight("h3", HighlightColor::Blue),
         ],
     );
-    assert_eq!(
-        state.apply_reloaded_annotations(reloaded, &asked).kept,
-        vec![None, Some(0), Some(2)]
-    );
+    let kept = state.apply_reloaded_annotations(reloaded, &asked).kept;
+    assert_eq!(kept, vec![None, Some(0), Some(2)]);
+    for (before, after) in [
+        (Some(0), Some(1)),
+        (Some(1), None),
+        (Some(2), Some(2)),
+        (None, None),
+    ] {
+        assert_eq!(moved_index(&kept, before), after, "from {before:?}");
+    }
 }
 
 #[test]
@@ -330,15 +320,6 @@ fn building_the_highlights_again_tells_where_each_kept_annotation_was() {
     assert_eq!(state.build_highlights(&again), vec![Some(1), None]);
     let other = detail_of(BookId(2), vec![highlight("h2", HighlightColor::Pink)]);
     assert_eq!(state.build_highlights(&other), vec![None]);
-}
-
-#[test]
-fn the_new_place_of_a_kept_annotation() {
-    let kept = vec![None, Some(0), Some(2)];
-    assert_eq!(moved_index(&kept, Some(2)), Some(2));
-    assert_eq!(moved_index(&kept, Some(0)), Some(1));
-    assert_eq!(moved_index(&kept, Some(1)), None);
-    assert_eq!(moved_index(&kept, None), None);
 }
 
 #[test]

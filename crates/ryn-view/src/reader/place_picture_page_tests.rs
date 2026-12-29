@@ -126,22 +126,6 @@ fn a_book_closed_on_a_picture_page_opens_on_that_page() {
     );
 }
 
-#[test]
-fn go_to_page_of_a_picture_page_shows_that_page() {
-    let mut model = opened(None);
-    let number = picture_page(&model) + 1;
-    let (chapter, offset) = model
-        .page_place(number)
-        .expect("the page is in the counted pages");
-    model.go_to(chapter, offset);
-    model.update_spread_layouts(geometry(), &FakeMeasure);
-    assert_eq!(
-        model.current_page(),
-        Some(number),
-        "Go to page {number} (the picture) shows another page"
-    );
-}
-
 fn opened_with(chapter: RenderChapter) -> ReaderModel {
     let mut model = ReaderModel::new(
         Source::Library(LibraryId("a".into())),
@@ -178,7 +162,9 @@ fn each_page_is_reached_by_go_to_page(mut model: ReaderModel) {
 
 #[test]
 fn go_to_page_of_each_page_around_a_picture_shows_that_page() {
-    each_page_is_reached_by_go_to_page(opened(None));
+    let model = opened(None);
+    picture_page(&model);
+    each_page_is_reached_by_go_to_page(model);
 }
 
 fn opens_with_a_picture() -> RenderChapter {

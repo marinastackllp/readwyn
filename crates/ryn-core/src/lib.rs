@@ -704,6 +704,10 @@ impl Core {
 }
 
 #[cfg(test)]
+#[path = "support_tests.rs"]
+mod test_support;
+
+#[cfg(test)]
 #[path = "lib_store_poison_tests.rs"]
 mod store_poison_tests;
 

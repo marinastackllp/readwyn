@@ -309,11 +309,11 @@ fn the_pages_of_this_session_are_kept_once_counted() {
     remembered::put(layout_key(&[100, 1000], 1.0), &counted_layout(&[0, 1]));
     assert_eq!(
         session_page_starts(&library(), BookId(7)),
-        Some(page_starts(
-            &chapter_paths(2),
-            &[100, 1000],
-            &counted_layout(&[0, 1])
-        ))
+        Some(PageStarts {
+            paths: vec!["c0.xhtml".into(), "c1.xhtml".into()],
+            lengths: vec![100, 1000],
+            chapters: vec![Some(vec![0]), Some(vec![0, 300, 600, 900])],
+        })
     );
 }
 
@@ -368,39 +368,48 @@ fn a_printed_page_stays() {
 #[test]
 fn the_row_of_the_only_highlight_says_that_return_goes_to_its_actions() {
     let yellow = highlight("a", HighlightColor::Yellow, Some("One"));
-    assert_eq!(
-        row_description(&yellow, 1, 1),
-        "Yellow highlight, page 3. Return goes to its actions."
-    );
-    assert_eq!(
-        row_description(&yellow, 1, 2),
-        crate::notebook::highlight_row_description(&yellow, 1, 2)
-    );
-    assert_eq!(row_description(&yellow, 2, 2), "Yellow highlight, page 3");
+    for (at, of, words) in [
+        (
+            1,
+            1,
+            "Yellow highlight, page 3. Return goes to its actions.",
+        ),
+        (
+            1,
+            2,
+            "Yellow highlight, page 3. Up and Down arrows go from highlight to highlight, and Return goes to its actions.",
+        ),
+        (2, 2, "Yellow highlight, page 3"),
+    ] {
+        assert_eq!(row_description(&yellow, at, of), words, "{at} of {of}");
+    }
 }
 
 #[test]
 fn the_first_highlight_of_the_tab_says_the_buttons_before_the_list() {
     let yellow = highlight("a", HighlightColor::Yellow, Some("One"));
-    let before = "Shift+Tab goes to Open in Notebook, Export, and Copy all.";
-    assert_eq!(
-        book_row_description(&yellow, 1, 2),
-        format!("{} {before}", row_description(&yellow, 1, 2))
-    );
-    assert_eq!(
-        book_row_description(&yellow, 1, 1),
-        format!("Yellow highlight, page 3. Return goes to its actions. {before}")
-    );
-    assert_eq!(
-        book_row_description(&yellow, 2, 2),
-        "Yellow highlight, page 3"
-    );
+    for (at, of, words) in [
+        (
+            1,
+            1,
+            "Yellow highlight, page 3. Return goes to its actions. Shift+Tab goes to Open in Notebook, Export, and Copy all.",
+        ),
+        (
+            1,
+            2,
+            "Yellow highlight, page 3. Up and Down arrows go from highlight to highlight, and Return goes to its actions. Shift+Tab goes to Open in Notebook, Export, and Copy all.",
+        ),
+        (2, 2, "Yellow highlight, page 3"),
+    ] {
+        assert_eq!(book_row_description(&yellow, at, of), words, "{at} of {of}");
+    }
 }
 
 struct OneBook(BookDetail);
 
 impl PartialBackend for OneBook {
-    fn book(&self, _: &LibraryId, _: BookId) -> ApiResult<BookDetail> {
+    fn book(&self, from: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        assert_eq!((from, book), (&library(), self.0.row.id));
         Ok(self.0.clone())
     }
 }

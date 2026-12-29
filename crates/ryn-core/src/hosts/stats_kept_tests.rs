@@ -1,8 +1,9 @@
 use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId, ReadingPosition, StatsQuery, StatsRange, StatsScope, Timestamp};
 
-use super::support::core;
 use crate::Core;
+use crate::test_support::{core_with_a_book, wait_until};
+use ryn_fixtures::books::BookSpec;
 use ryn_store::StepClock;
 
 fn kept_version(core: &Core, library: &LibraryId) -> Option<u64> {
@@ -32,16 +33,12 @@ fn read(core: &Core, clock: &StepClock, library: &LibraryId, book: BookId) {
 
 #[test]
 fn closing_the_reader_counts_the_kept_facts_again() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path().join("home");
     let clock = StepClock::at(
         Timestamp::parse_rfc3339("2026-10-22T09:00:00Z").unwrap().0,
         1,
     );
-    let core = core(&home, clock.clone());
-    ryn_fixtures::calibre::write_standard_library(&home.join("Calibre Library"));
-    let library = core.import_calibre(None).unwrap().library.id;
-    let book = BookId(7);
+    let spec = BookSpec::with_chapter_words("Facts", &[400]);
+    let (_dir, core, library, book) = core_with_a_book(clock.clone(), &spec);
     read(&core, &clock, &library, book);
     assert_eq!(kept_version(&core, &library), None);
     core.reading_stats(&StatsQuery {
@@ -61,15 +58,7 @@ fn closing_the_reader_counts_the_kept_facts_again() {
     );
     let version = core.with_store(&library, |s| Ok(s.version())).unwrap();
     assert!(version > before, "the reading changed the library");
-    let waited = std::time::Instant::now();
-    while kept_version(&core, &library) != Some(version)
-        && waited.elapsed() < std::time::Duration::from_secs(10)
-    {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    assert_eq!(
-        kept_version(&core, &library),
-        Some(version),
-        "counted again"
-    );
+    wait_until("the facts are counted again", || {
+        kept_version(&core, &library) == Some(version)
+    });
 }

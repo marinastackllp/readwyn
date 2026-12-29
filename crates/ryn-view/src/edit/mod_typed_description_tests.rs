@@ -22,6 +22,7 @@ fn fetch(form: &mut EditForm, description: &str) {
     assert!(form.apply_metadata(&lookup(description), &book));
 }
 
+#[track_caller]
 fn assert_typed_text_stays(form: &EditForm) {
     assert_eq!(form.values.description, TYPED);
     assert_eq!(form.source(&Field::Description), None);
@@ -31,23 +32,18 @@ fn assert_typed_text_stays(form: &EditForm) {
 }
 
 #[test]
-fn a_fetch_keeps_the_description_that_the_user_typed_before_it() {
-    let mut form = form();
-    assert!(form.set_text(&Field::Description, TYPED.into()));
-    fetch(&mut form, "A Midlands town.");
-    assert_typed_text_stays(&form);
-    fetch(&mut form, "A town in the Midlands.");
-    assert_typed_text_stays(&form);
-}
-
-#[test]
-fn a_second_fetch_keeps_the_description_that_the_user_typed_over_the_first() {
-    let mut form = form();
-    fetch(&mut form, "A Midlands town.");
-    assert_eq!(form.values.description, "A Midlands town.");
-    assert!(form.set_text(&Field::Description, TYPED.into()));
-    fetch(&mut form, "A town in the Midlands.");
-    assert_typed_text_stays(&form);
+fn a_fetch_keeps_the_description_that_the_user_typed() {
+    for typed_over_a_fetch in [false, true] {
+        let mut form = form();
+        if typed_over_a_fetch {
+            fetch(&mut form, "A Midlands town.");
+        }
+        assert!(form.set_text(&Field::Description, TYPED.into()));
+        for fetched in ["A town in the Midlands.", "A provincial life."] {
+            fetch(&mut form, fetched);
+            assert_typed_text_stays(&form);
+        }
+    }
 }
 
 #[test]

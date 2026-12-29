@@ -580,6 +580,13 @@ pub fn write_standard_library(root: &Path) -> Vec<CalibreBook> {
     books
 }
 
+pub fn write_standard_books(root: &Path, ids: &[u64]) {
+    let mut chosen = standard_books();
+    chosen.retain(|b| ids.contains(&(b.id as u64)));
+    assert_eq!(chosen.len(), ids.len(), "the standard library has {ids:?}");
+    write_library(root, &standard_columns(), &chosen);
+}
+
 #[cfg(test)]
 #[path = "calibre_tests.rs"]
 mod tests;

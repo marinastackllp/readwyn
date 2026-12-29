@@ -61,28 +61,6 @@ fn the_controls_of_the_page_come_in_the_order_of_the_board() {
 }
 
 #[test]
-fn the_menu_of_add_books_opens_the_page() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open(&mut cx, sample(), Appearance::default(), 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    click_on(vcx, "add-books-more");
-    let items = names_of_role(vcx, Role::MenuItem);
-    assert!(
-        items.contains(&"Browse Readwyn Classics".to_owned()),
-        "{items:?}"
-    );
-    let last = bounds(vcx, "add-browse-source");
-    assert!(last.top() > bounds(vcx, "add-import-goodreads").bottom());
-    click_on(vcx, "add-browse-source");
-    settle(vcx);
-    assert_eq!(
-        view.read_with(vcx, |v, _| v.state.screen),
-        Screen::BookSources
-    );
-    assert_eq!(focus_name(vcx), "The Harbour at Wexley, by Edith Marlowe");
-}
-
-#[test]
 fn the_welcome_page_names_the_source_after_the_books_of_the_user() {
     let mut cx = TestAppContext::single();
     let fake = with_source(Fake::new(vec![]), source_entries());
@@ -99,7 +77,6 @@ fn the_welcome_page_names_the_source_after_the_books_of_the_user() {
     );
     assert!(bounds(vcx, "welcome-source").top() > bounds(vcx, "welcome-remote").bottom());
     click_on(vcx, "welcome-source");
-    settle(vcx);
     assert_eq!(
         view.read_with(vcx, |v, _| v.state.screen),
         Screen::BookSources
@@ -116,27 +93,39 @@ fn a_server_without_a_source_shows_no_entry() {
 }
 
 #[test]
-fn the_keys_reach_both_entries_and_open_the_page() {
+fn the_entry_of_each_place_opens_the_page_with_the_pointer_and_with_the_keys() {
     const ENTRY: &str = "Browse Readwyn Classics";
+    const FIRST: &str = "The Harbour at Wexley, by Edith Marlowe";
     let empty = with_source(Fake::new(vec![]), source_entries());
-    for (fake, role, key) in [
-        (sample(), Role::MenuItem, "down"),
-        (empty, Role::Button, "tab"),
-    ] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-        vcx.update(|window, _| window.set_a11y_forced(true));
-        if role == Role::MenuItem {
+    type Way = (&'static str, Fake, fn(&mut VisualTestContext));
+    let ways: [Way; 3] = [
+        ("a click in the menu of Add books", sample(), |vcx| {
+            click_on(vcx, "add-books-more");
+            let entry = bounds(vcx, "add-browse-source");
+            let last = bounds(vcx, "add-import-goodreads");
+            assert!(entry.top() > last.bottom(), "{entry:?} under {last:?}");
+            click_on(vcx, "add-browse-source");
+        }),
+        ("the keys in the menu of Add books", sample(), |vcx| {
             let more = ryn_text::text!("library-add-books-more");
             assert!(press_to(vcx, "tab", 40, Role::Button, more));
             press(vcx, "enter");
-        }
-        assert!(press_to(vcx, key, 40, role, ENTRY), "{:?}", focused(vcx));
-        press(vcx, "enter");
-        settle(vcx);
+            assert!(press_to(vcx, "down", 40, Role::MenuItem, ENTRY));
+            press(vcx, "enter");
+        }),
+        ("the keys on the welcome page", empty, |vcx| {
+            assert!(press_to(vcx, "tab", 40, Role::Button, ENTRY));
+            press(vcx, "enter");
+        }),
+    ];
+    for (way, fake, open_page) in ways {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        open_page(vcx);
         let screen = view.read_with(vcx, |v, _| v.state.screen);
-        assert_eq!(screen, Screen::BookSources, "{role:?}");
-        assert_eq!(focus_name(vcx), "The Harbour at Wexley, by Edith Marlowe");
+        assert_eq!(screen, Screen::BookSources, "{way}");
+        assert_eq!(focus_name(vcx), FIRST, "{way}");
     }
 }
 
@@ -208,14 +197,21 @@ fn a_tile_says_the_state_of_its_book() {
 fn a_click_opens_the_page_of_a_book_and_back_goes_to_its_tile() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = page(&mut cx);
-    click_on(vcx, "source-cover b6");
-    assert_eq!(
-        focused(vcx),
-        Some((Role::Button, "Download The Clocks of Lindau, 1.8 MB".into()))
-    );
-    assert!(live_statuses(vcx).contains(&"The Clocks of Lindau, by Konrad Weissmann".to_owned()));
-    press(vcx, "escape");
-    assert_eq!(focus_name(vcx), "The Clocks of Lindau, by Konrad Weissmann");
+    const BOOK: &str = "The Clocks of Lindau, by Konrad Weissmann";
+    let ways: [fn(&mut VisualTestContext); 2] = [
+        |vcx| press(vcx, "escape"),
+        |vcx| click_on(vcx, "source-book-back"),
+    ];
+    for back in ways {
+        click_on(vcx, "source-cover b6");
+        assert_eq!(
+            focused(vcx),
+            Some((Role::Button, "Download The Clocks of Lindau, 1.8 MB".into()))
+        );
+        assert!(live_statuses(vcx).contains(&BOOK.to_owned()));
+        back(vcx);
+        assert_eq!(focus_name(vcx), BOOK);
+    }
 }
 
 #[test]
@@ -265,10 +261,8 @@ fn read_opens_the_book_of_the_library() {
     click_on(vcx, "source-cover b4");
     assert_eq!(focus_name(vcx), "Read Barchester Towers");
     press(vcx, "enter");
-    settle(vcx);
     assert!(view.read_with(vcx, |v, _| v.reader.is_some()));
     update_reader(&view, vcx, |r, _, cx| r.close(cx));
-    settle(vcx);
     assert_eq!(
         view.read_with(vcx, |v, _| v.state.screen),
         Screen::BookSources
@@ -301,6 +295,9 @@ fn the_selection_works_with_the_pointer_and_with_the_keys() {
     press(vcx, "escape");
     assert_eq!(count(&view, vcx), 0);
     assert!(focus_name(vcx).starts_with("The Miller"));
+    press(vcx, "secondary-a");
+    press_button(vcx, "Clear");
+    assert_eq!(count(&view, vcx), 0);
     press(vcx, "secondary-a");
     assert_eq!(count(&view, vcx), 12);
     click_on(vcx, "source-bar-download");
@@ -428,6 +425,9 @@ fn the_question_of_download_all_starts_the_shown_books() {
     let source = fake.source.clone();
     let (_view, vcx) = open_source(&mut cx, fake, LargerText::Off, 1280., 800.);
     click_on(vcx, "source-download");
+    click_on(vcx, "source-ask-cancel");
+    assert_eq!(focus_name(vcx), "Download all…");
+    press(vcx, "enter");
     assert_eq!(focus_name(vcx), "Download 11 books");
     press(vcx, "escape");
     assert_eq!(focus_name(vcx), "Download all…");
@@ -606,7 +606,6 @@ fn an_answer_after_the_user_left_the_page_says_nothing() {
         v.open_book_source(cx);
         v.go(Screen::Stats, cx);
     });
-    settle(vcx);
     let said = live_statuses(vcx);
     assert!(
         !said.iter().any(|s| s.contains("load the books")),
@@ -625,7 +624,6 @@ fn a_switch_of_the_library_closes_the_question() {
     update(&view, vcx, |v, _, cx| {
         v.select_library(LibraryId("work".into()), cx)
     });
-    settle(vcx);
     assert!(!buttons(vcx).contains(&"Download 11 books".to_owned()));
     assert!(source.started().is_empty());
 }
@@ -674,7 +672,6 @@ fn the_line_before_clear_stands_only_between_two_controls_of_a_row() {
         fake.source.change(|a| a.files = Some(all.collect()));
         let (_view, vcx) = open_source(&mut cx, fake, larger, width, height);
         press(vcx, "secondary-a");
-        settle(vcx);
         let words = bounds(vcx, "selection-count");
         let clear = bounds(vcx, "selection-clear");
         assert_eq!(clear.top() < words.bottom(), one_row, "{words:?} {clear:?}");

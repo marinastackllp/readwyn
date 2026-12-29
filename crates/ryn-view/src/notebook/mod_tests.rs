@@ -1,4 +1,5 @@
 use super::*;
+use crate::book::tests::middlemarch;
 use ryn_api::{AnnotationKind, PageNumber};
 
 pub(crate) fn highlight(id: &str, color: HighlightColor) -> Annotation {
@@ -19,13 +20,6 @@ pub(crate) fn highlight(id: &str, color: HighlightColor) -> Annotation {
         location: None,
         page: Some(PageNumber::Print("3".into())),
     }
-}
-
-#[test]
-fn a_book_line_counts_highlights_and_notes() {
-    assert_eq!(book_line(14, 3), "14 highlights · 3 notes");
-    assert_eq!(book_line(31, 0), "31 highlights");
-    assert_eq!(book_line(1, 1), "1 highlight · 1 note");
 }
 
 #[test]
@@ -79,12 +73,6 @@ fn the_source_of_a_highlight_names_the_device() {
 }
 
 #[test]
-fn search_results_count_matches() {
-    assert_eq!(matches_line(1), "1 match");
-    assert_eq!(matches_line(4), "4 matches");
-}
-
-#[test]
 fn the_words_list_counts_the_words_of_each_book() {
     assert_eq!(words_book_line(11), "11 words");
     assert_eq!(words_book_line(1), "1 word");
@@ -100,52 +88,27 @@ fn the_toast_of_an_export_names_the_saved_file() {
 #[test]
 fn the_section_counts_the_loaded_annotations_else_the_row() {
     let row = BookRow {
-        id: ryn_api::BookId(1),
-        title: "Book 1".into(),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: ryn_api::Timestamp(0),
-        languages: vec![],
-        formats: vec![],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
         highlights: 7,
         notes: 2,
-        reviewed: false,
-        series_group: None,
+        ..middlemarch().row
     };
     assert_eq!(section_counts::<Vec<&Annotation>>(&row, None), (7, 2));
     let mut noted = highlight("b", HighlightColor::Blue);
     noted.note = Some("Yes".into());
-    let loaded = [highlight("a", HighlightColor::Yellow), noted];
-    assert_eq!(section_counts(&row, Some(loaded.iter())), (2, 1));
+    let plain = |id| highlight(id, HighlightColor::Yellow);
+    let loaded = [plain("a"), noted, plain("c")];
+    assert_eq!(section_counts(&row, Some(loaded.iter())), (3, 1));
     assert_eq!(section_counts(&row, Some(&[] as &[Annotation])), (0, 0));
 }
 
 #[test]
-fn the_empty_states_name_the_search() {
-    assert_eq!(no_hits_text("fog"), "No highlights or notes hold “fog”.");
+fn my_words_without_a_hit_names_the_search() {
     assert_eq!(no_words_text("  fog "), "No words hold “fog”.");
 }
 
 #[test]
 fn a_looked_up_term_names_its_book() {
     assert_eq!(term_book_line("Middlemarch"), "in Middlemarch");
-}
-
-#[test]
-fn the_highlights_section_without_a_book_waits_for_the_books() {
-    assert_eq!(no_book_text(&BooksLoad::Waits), "Loading…");
-    assert_eq!(
-        no_book_text(&BooksLoad::Loaded),
-        "No highlights yet. Highlight in the reader, or sync a device."
-    );
 }
 
 #[test]
@@ -198,17 +161,19 @@ fn the_first_highlight_of_a_list_says_the_keys_of_the_list() {
 
 #[test]
 fn the_name_of_an_action_of_a_highlight_says_the_start_of_the_highlight() {
-    assert_eq!(
-        highlight_action_name(
-            "Add note",
-            "The log book lay open on the table beside a cold cup of tea."
+    for (text, name) in [
+        (
+            "The log book lay open on the table beside a cold cup of tea.",
+            "Copy: “The log book lay open on…”",
         ),
-        "Add note: “The log book lay open on…”"
-    );
-    assert_eq!(
-        highlight_action_name("Copy", "  Gulls  settled. "),
-        "Copy: “Gulls settled.”"
-    );
+        (
+            "The log book lay open on",
+            "Copy: “The log book lay open on”",
+        ),
+        ("  Gulls  settled. ", "Copy: “Gulls settled.”"),
+    ] {
+        assert_eq!(highlight_action_name("Copy", text), name);
+    }
 }
 
 #[test]
