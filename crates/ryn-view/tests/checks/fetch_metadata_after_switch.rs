@@ -1,8 +1,8 @@
+use ryn_api::test_book_rows::book_row;
 use std::collections::BTreeMap;
 
 use ryn_api::{
-    ApiResult, BookDetail, BookId, BookRow, FetchQuery, Format, LibraryId, MetadataLookup,
-    PartialBackend, Timestamp,
+    ApiResult, BookDetail, BookId, FetchQuery, LibraryId, MetadataLookup, PartialBackend,
 };
 use ryn_view::edit::actions::lookup_metadata;
 use ryn_view::edit::{EditSave, EditTarget};
@@ -16,27 +16,7 @@ fn library(name: &str) -> LibraryId {
 
 fn detail(title: &str, description: &str) -> BookDetail {
     BookDetail {
-        row: BookRow {
-            id: BOOK,
-            title: title.into(),
-            authors: vec![],
-            series: None,
-            status: None,
-            shelves: vec![],
-            rating: None,
-            percent_read: None,
-            last_read: None,
-            date_added: Timestamp(0),
-            languages: vec![],
-            formats: vec![Format::Epub],
-            readable: true,
-            cover_path: None,
-            thumb_path: None,
-            highlights: 0,
-            notes: 0,
-            reviewed: false,
-            series_group: None,
-        },
+        row: book_row(BOOK.0, title),
         description: Some(description.into()),
         publisher: None,
         pubdate: None,

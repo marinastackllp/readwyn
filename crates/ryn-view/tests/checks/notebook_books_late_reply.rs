@@ -1,5 +1,6 @@
+use ryn_api::test_book_rows::book_row;
 use ryn_api::{
-    ApiResult, BookId, BookQuery, BookRow, Format, LibraryId, PartialBackend, Timestamp,
+    ApiResult, BookQuery, BookRow, DeviceOptions, LibraryId, LibraryInfo, PartialBackend,
 };
 use ryn_view::notebook::actions::load_notebook_books;
 use ryn_view::state::{Screen, ViewState};
@@ -10,25 +11,8 @@ fn library(name: &str) -> LibraryId {
 
 fn row(id: u64, title: &str, highlights: u32) -> BookRow {
     BookRow {
-        id: BookId(id),
-        title: title.into(),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
         highlights,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..book_row(id, title)
     }
 }
 
@@ -96,4 +80,31 @@ fn a_late_reply_of_the_library_before_does_not_fill_the_notebook() {
          there shows book 1 of \"work\", another book (the window now selects {select:?} \
          in \"work\")"
     );
+}
+
+#[test]
+fn a_reload_of_the_libraries_empties_the_notebook_only_if_its_library_is_gone() {
+    let mut state = ViewState::default();
+    let reload = |state: &mut ViewState, libraries| {
+        state.apply_libraries(libraries, Ok(Vec::new()), Ok(DeviceOptions::default()))
+    };
+    let novels = LibraryInfo {
+        id: library("novels"),
+        name: "Novels".into(),
+        data_folder: "/libraries/novels".into(),
+    };
+    let _loads = reload(&mut state, vec![novels.clone()]);
+    let asked = state
+        .notebook
+        .books_request(state.library.current.clone())
+        .expect("a library shows");
+    let rows = load_notebook_books(&TwoLibraries, &asked.library).expect("the books of novels");
+    let _first = state.notebook.apply_books(&asked, rows);
+    assert_eq!(titles(&state), ["Pride and Prejudice", "Middlemarch"]);
+
+    let _loads = reload(&mut state, vec![novels]);
+    assert_eq!(titles(&state), ["Pride and Prejudice", "Middlemarch"]);
+
+    let _loads = reload(&mut state, Vec::new());
+    assert_eq!(titles(&state), [""; 0], "no library shows");
 }

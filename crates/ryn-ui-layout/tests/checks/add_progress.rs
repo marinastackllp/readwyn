@@ -196,6 +196,7 @@ fn the_result_of_a_run_waits_for_a_longer_run_and_an_error_shows_at_once() {
         v.state.begin_call(adding);
         v.state.begin_add(&LibraryId("home".into()));
     });
+    redraw(vcx);
     let duplicate = AddReport {
         duplicates: vec![(PathBuf::from("/books/walden.epub"), BookId(1))],
         ..Default::default()

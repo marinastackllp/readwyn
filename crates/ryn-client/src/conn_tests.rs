@@ -145,11 +145,13 @@ fn a_call_on_a_connection_that_the_server_closed_goes_on_a_new_one() {
 
 #[test]
 fn a_call_over_the_limit_of_connections_waits_until_one_is_free() {
+    ryn_test_rules::own_process!();
     const { assert!(MAX_CONNECTIONS < 32) };
     let pool = serve(|_, _| (Reply::Ok(serde_json::Value::Null), Vec::new()));
     let held: Vec<Slot> = (0..MAX_CONNECTIONS).map(|_| pool.slot()).collect();
     std::thread::scope(|s| {
-        let call = crate::waits::spawn_until_it_waits(s, || pool.call_raw(&Call::Ping, &[]));
+        let call = s.spawn(|| pool.call_raw(&Call::Ping, &[]));
+        ryn_test_rules::waits::until_the_other_threads_wait();
         assert_eq!(*pool.busy.lock(), MAX_CONNECTIONS, "a call went over it");
         drop(held);
         call.join().unwrap().unwrap();

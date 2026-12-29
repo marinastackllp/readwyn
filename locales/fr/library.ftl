@@ -242,12 +242,7 @@ library-time-hours-minutes = { $hours } h { $minutes } min
 library-stack-left = { $progress } · temps restant : { $time }
 library-stack-left-short = { $progress } · moins d’une minute restante
 library-importing = Importation · { $progress }
-library-job-failed = { $kind ->
-    [import] L’importation depuis calibre s’est arrêtée.
-    [compact] La libération d’espace s’est arrêtée.
-    [covers] La recherche de couvertures s’est arrêtée.
-   *[details] La recherche d’informations s’est arrêtée.
-} { $reason }
+library-import-failed = L’importation depuis calibre s’est arrêtée. { $reason }
 library-import-stopped = Importation arrêtée. { $done } sur { $books } sont dans « { $library } ».
 library-imported = Importation terminée : { $books } dans « { $library } ».
 library-import-problems = { $count ->
@@ -260,12 +255,6 @@ library-import-more-warnings = { $count ->
     [many] { $count } autres problèmes.
    *[other] { $count } autres problèmes.
 }
-library-compact-stopped = Libération d’espace arrêtée. Rien n’a changé.
-library-compacted = Espace de la bibliothèque « { $library } » libéré.
-library-covers-stopped = La recherche de couvertures s’est arrêtée.
-library-covers-ended = La recherche de couvertures est terminée.
-library-details-stopped = La recherche d’informations s’est arrêtée.
-library-details-ended = La recherche d’informations est terminée.
 
 library-unreachable = Impossible de joindre { $name }.
 library-unreachable-text = Les livres disponibles hors ligne s’ouvrent toujours. Votre progression et vos surlignages sont envoyés à { $name } à son retour. { -brand-name } réessaie toutes les 30 secondes.

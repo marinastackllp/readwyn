@@ -327,6 +327,7 @@ fn private_reading_stores_nothing_in_the_column() {
     let (view, vcx) = open_book(&mut cx, fake, 3, 40);
     rest(vcx);
     update_reader(&view, vcx, |r, _, _| r.model.doc.private = true);
+    redraw(vcx);
     let stored = positions.lock().unwrap().len();
     for _ in 0..6 {
         swipe(vcx, -500.);
@@ -603,6 +604,8 @@ fn copy_and_find_take_a_highlight_whose_chapter_is_not_at_the_top_of_the_view() 
     let (view, vcx) = open_reader(&mut cx, fake(), book, chapter, WIDTH, HEIGHT);
     update_reader(&view, vcx, |r, _, cx| r.go_to(7, highlight.start, cx));
     rest(vcx);
+    // The first frame after the rest reads the chapters around the new place.
+    redraw(vcx);
     update_reader(&view, vcx, |r, _, cx| {
         for other in 0..7 {
             r.model.pages.remove_highlight(other, "last");

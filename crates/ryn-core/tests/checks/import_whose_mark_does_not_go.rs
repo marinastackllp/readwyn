@@ -1,25 +1,9 @@
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
-use crate::support::Env;
+use crate::support::{Env, data_folder, ended_job, job_when};
 use ryn_api::calls::*;
-use ryn_api::{BookId, BookQuery, ImportInto, Job, JobState, LibraryId};
+use ryn_api::{BookId, BookQuery, ImportInto, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
-
-fn job_when(env: &Env, ready: impl Fn(&Job) -> bool) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let job = env.core.jobs().unwrap().into_iter().next().unwrap();
-        if ready(&job) {
-            return job;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the job does not get on: {job:?}"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
 
 /// Also for the superuser, whom permissions do not stop: no rename replaces a folder that has a
 /// file.
@@ -47,16 +31,16 @@ fn import_with_its_mark(env: &Env) -> (LibraryId, PathBuf) {
     env.core.let_jobs_take(1);
     let into = ImportInto::NewLibrary("Calibre".into());
     let job = env.core.start_import(None, &into, &[]).unwrap();
-    job_when(env, |job| job.done == 1);
-    let libraries = env.core.libraries().unwrap();
-    let library = libraries.iter().find(|l| l.id == job.library).unwrap();
-    let folder = library.data_folder.clone();
+    job_when(&env.core, job.id, "the first book did not arrive", |job| {
+        job.done == 1
+    });
+    let folder = data_folder(&env.core, &job.library);
     let identity = std::fs::read_to_string(folder.join("library.json")).unwrap();
     assert!(identity.contains("\"importing\": true"), "{identity}");
     block_identity(&folder);
     env.core.stop_job(job.id).unwrap();
     env.core.hold_jobs(false);
-    let ended = job_when(env, |job| job.state != JobState::Running);
+    let ended = ended_job(&env.core, job.id);
     assert_eq!(ended.state, JobState::Failed, "{ended:?}");
     (job.library, folder)
 }
@@ -86,7 +70,7 @@ fn a_new_library_in_the_folder_of_a_deleted_one_keeps_its_identity() {
     let folder = deleted.data_folder;
     std::fs::rename(&folder, folder.with_extension("away")).unwrap();
     env.core.hold_jobs(false);
-    let ended = job_when(&env, |job| job.state != JobState::Running);
+    let ended = ended_job(&env.core, job.id);
     assert_eq!(ended.state, JobState::Failed, "{ended:?}");
     env.core.delete_library(&deleted.id).unwrap();
 

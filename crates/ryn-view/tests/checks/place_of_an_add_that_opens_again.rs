@@ -1,3 +1,4 @@
+use ryn_api::test_book_rows::book_row;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -65,25 +66,9 @@ fn detail(is_comic: bool, percent_read: Option<f32>) -> BookDetail {
     };
     BookDetail {
         row: BookRow {
-            id: BOOK,
-            title: "Emma".into(),
             authors: vec!["Jane Austen".into()],
-            series: None,
-            status: None,
-            shelves: vec![],
-            rating: None,
             percent_read,
-            last_read: None,
-            date_added: Timestamp(0),
-            languages: vec![],
-            formats: vec![Format::Epub],
-            readable: true,
-            cover_path: None,
-            thumb_path: None,
-            highlights: 0,
-            notes: 0,
-            reviewed: false,
-            series_group: None,
+            ..book_row(BOOK.0, "Emma")
         },
         description: None,
         publisher: None,

@@ -1,6 +1,7 @@
+use ryn_api::test_book_rows::book_row;
 use std::collections::BTreeMap;
 
-use ryn_api::{BookDetail, BookRow, Connection, Format, LinkState, Target, Timestamp};
+use ryn_api::{BookDetail, BookRow, Connection, LinkState, Target};
 
 use super::*;
 use crate::sync::service_review::ServiceReview;
@@ -23,25 +24,8 @@ fn another_mac(level: Level) -> Connection {
 fn detail(readable: bool) -> BookDetail {
     BookDetail {
         row: BookRow {
-            id: BookId(1),
-            title: "Book".into(),
-            authors: vec![],
-            series: None,
-            status: None,
-            shelves: vec![],
-            rating: None,
-            percent_read: None,
-            last_read: None,
-            date_added: Timestamp(0),
-            languages: vec![],
-            formats: vec![Format::Epub],
             readable,
-            cover_path: None,
-            thumb_path: None,
-            highlights: 0,
-            notes: 0,
-            reviewed: false,
-            series_group: None,
+            ..book_row(1, "Book")
         },
         description: None,
         publisher: None,

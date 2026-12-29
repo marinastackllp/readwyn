@@ -109,6 +109,7 @@ fn a_bookmark_on_the_right_page_shows_on_that_page() {
     update_reader(&view, vcx, |r, _, _| {
         r.model.doc.book.bookmarks = vec![mark("right", second + 3)];
     });
+    redraw(vcx);
     assert_eq!(shown(&view, vcx), ["right"]);
     let geometry = read_reader(&view, vcx, |r| r.geometry().unwrap());
     assert_eq!(
@@ -208,6 +209,7 @@ fn private_reading_saves_no_bookmark_and_shows_the_ones_that_exist() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, middlemarch(), vec![mark("kept", 0)]);
     update_reader(&view, vcx, |r, _, _| r.model.doc.private = true);
+    redraw(vcx);
     assert_eq!(shown(&view, vcx), ["kept"]);
     assert!(vcx.debug_bounds("reader-ribbon").is_some());
     click_on(vcx, "reader-bookmark");

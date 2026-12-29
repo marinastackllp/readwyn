@@ -1,26 +1,6 @@
-use std::time::{Duration, Instant};
-
-use crate::support::Env;
+use crate::support::{Env, ended_job};
 use ryn_api::calls::*;
-use ryn_api::{BookId, ImportInto, Job, JobId, JobState};
-
-fn finished(env: &Env, id: JobId) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let job = env
-            .core
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|j| j.id == id)
-            .expect("the job is listed");
-        if job.state != JobState::Running {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "the job did not finish: {job:?}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
+use ryn_api::{BookId, ImportInto, JobState};
 
 #[test]
 fn an_import_counts_each_book_with_problems_once() {
@@ -34,7 +14,7 @@ fn an_import_counts_each_book_with_problems_once() {
         .start_import(None, &ImportInto::NewLibrary("Calibre".into()), &[])
         .unwrap();
 
-    let done = finished(&env, job.id);
+    let done = ended_job(&env.core, job.id);
 
     assert_eq!(done.state, JobState::Done, "{done:?}");
     assert_eq!(

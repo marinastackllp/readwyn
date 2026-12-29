@@ -222,12 +222,7 @@ library-time-hours-minutes = { $hours } 小時 { $minutes } 分鐘
 library-stack-left = { $progress } · 還剩 { $time }
 library-stack-left-short = { $progress } · 剩不到一分鐘
 library-importing = 正在匯入 · { $progress }
-library-job-failed = { $kind ->
-    [import] 已停止從 calibre 匯入。
-    [compact] 已停止釋放空間。
-    [covers] 已停止搜尋封面。
-   *[details] 已停止搜尋詳細資訊。
-}{ $reason }
+library-import-failed = 已停止從 calibre 匯入。{ $reason }
 library-import-stopped = 已停止匯入。{ $books }中已有 { $done } 本在 { $library } 中。
 library-imported = 已將 { $books }匯入 { $library }。
 library-import-problems = { $count ->
@@ -236,12 +231,6 @@ library-import-problems = { $count ->
 library-import-more-warnings = { $count ->
    *[other] 另有 { $count } 個問題。
 }
-library-compact-stopped = 已停止釋放空間。沒有任何變更。
-library-compacted = 已釋放 { $library } 的空間。
-library-covers-stopped = 已停止搜尋封面。
-library-covers-ended = 封面搜尋已結束。
-library-details-stopped = 已停止搜尋詳細資訊。
-library-details-ended = 詳細資訊搜尋已結束。
 
 library-unreachable = 無法連線到 { $name }。
 library-unreachable-text = 可離線使用的書籍仍可打開。{ $name } 恢復連線後，你的進度和螢光標記會傳送到該裝置。{ -brand-name } 每 30 秒會重試一次。

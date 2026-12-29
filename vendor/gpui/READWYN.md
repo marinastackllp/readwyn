@@ -41,14 +41,14 @@ The patch spreads each line delta of a scroll container over the frames that fol
 
 The changed files:
 
-- `src/window/wheel_scroll.rs` (new): `Window::scroll_by_wheel` and the frame callback that steps each scroll. It has unit tests for the ease.
+- `src/window/wheel_scroll.rs` (new): `Window::scroll_by_wheel` and the frame callback that steps each scroll. It reads the clock of the background executor, so a test moves the time. It has unit tests for the ease.
 - `src/window.rs`: the fields `wheel_scrolls` and `wheel_scroll_scheduled` of `Window`.
 - `src/elements/div.rs`: the scroll listener of a scroll container sends line deltas to `Window::scroll_by_wheel`.
 - `src/elements/list.rs`: the scroll listener of `list` does the same.
 
 A view that handles `on_scroll_wheel` itself, such as the reader, still gets each notch as one event.
 
-To run the unit tests: `cargo nextest run -p gpui --lib wheel_scroll`. The window test `crates/ryn-ui/tests/window.rs` sends one notch to the list of books and checks that the list moves in steps.
+To run the unit tests: `cargo nextest run -p gpui --lib wheel_scroll`. The test `wheel_steps` of `crates/ryn-ui-layout` checks the steps and the distance of one notch without a window. The window test `crates/ryn-ui/tests/window.rs` sends one event of AppKit and checks that the list moves in steps.
 
 ## The change: a scroll that does not move a list draws no frame
 

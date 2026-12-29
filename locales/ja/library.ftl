@@ -222,12 +222,7 @@ library-time-hours-minutes = { $hours }時間{ $minutes }分
 library-stack-left = { $progress } · 残り{ $time }
 library-stack-left-short = { $progress } · 残り1分未満
 library-importing = インポート中 · { $progress }
-library-job-failed = { $kind ->
-    [import] calibreからのインポートが停止しました。
-    [compact] 容量の解放が停止しました。
-    [covers] 表紙の検索が停止しました。
-   *[details] 詳細の検索が停止しました。
-}{ $reason }
+library-import-failed = calibreからのインポートが停止しました。{ $reason }
 library-import-stopped = インポートを停止しました。{ $books }のうち{ $done }冊が{ $library }にあります。
 library-imported = { $books }を{ $library }にインポートしました。
 library-import-problems = { $count ->
@@ -236,12 +231,6 @@ library-import-problems = { $count ->
 library-import-more-warnings = { $count ->
    *[other] ほかに{ $count }件の問題があります。
 }
-library-compact-stopped = 容量の解放を停止しました。何も変更されていません。
-library-compacted = { $library }の容量を解放しました。
-library-covers-stopped = 表紙の検索を停止しました。
-library-covers-ended = 表紙の検索が終了しました。
-library-details-stopped = 詳細の検索を停止しました。
-library-details-ended = 詳細の検索が終了しました。
 
 library-unreachable = { $name }に接続できません。
 library-unreachable-text = オフラインで利用可能な本は引き続き開けます。進捗とハイライトは、{ $name }に再び接続できたときに送信されます。{ -brand-name }は30秒ごとに再試行します。

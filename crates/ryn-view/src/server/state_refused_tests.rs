@@ -1,8 +1,9 @@
+use ryn_api::test_book_rows::book_row as row;
 use std::collections::BTreeMap;
 
 use parking_lot::Mutex;
 use ryn_api::{
-    ApiResult, BookDetail, BookId, BookOrigin, BookRow, BookVoice, Connection, Format, LibraryId,
+    ApiResult, BookDetail, BookId, BookOrigin, BookRow, BookVoice, Connection, LibraryId,
     LinkState, PartialBackend, RefusedBook, SeriesGroup, Target, Timestamp,
 };
 
@@ -31,30 +32,6 @@ fn refused(library: &str, book: u64, title: Option<&str>) -> RefusedBook {
         library: LibraryId(library.to_owned()),
         book: BookId(book),
         title: title.map(str::to_owned),
-    }
-}
-
-fn row(id: u64, title: &str) -> BookRow {
-    BookRow {
-        id: BookId(id),
-        title: title.to_owned(),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
     }
 }
 

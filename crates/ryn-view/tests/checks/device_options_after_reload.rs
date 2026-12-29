@@ -57,7 +57,7 @@ impl PartialBackend for Options {
 }
 
 #[test]
-fn a_reload_of_the_libraries_does_not_put_the_defaults_into_the_device_options() {
+fn a_reload_of_the_libraries_puts_the_defaults_only_into_an_e_reader_without_own_options() {
     let own = DeviceOptions {
         skip_finished_when_reopened: true,
         convert_to_kepub: false,
@@ -91,15 +91,12 @@ fn a_reload_of_the_libraries_does_not_put_the_defaults_into_the_device_options()
     let Ok(defaults) = device_options_of(&backend, None) else {
         panic!("the defaults of Settings › E-readers");
     };
-    let _loads = state.apply_libraries(
-        vec![LibraryInfo {
-            id: library.clone(),
-            name: "Main".to_owned(),
-            data_folder: "/Users/reader/Readwyn/main".into(),
-        }],
-        Ok(Vec::new()),
-        Ok(defaults),
-    );
+    let libraries = vec![LibraryInfo {
+        id: library.clone(),
+        name: "Main".to_owned(),
+        data_folder: "/Users/reader/Readwyn/main".into(),
+    }];
+    let _loads = state.apply_libraries(libraries.clone(), Ok(Vec::new()), Ok(defaults));
 
     let Some(request) = state.sync.device_options_request(DeviceOption::Merge) else {
         panic!("the options of the Kobo show");
@@ -127,5 +124,13 @@ fn a_reload_of_the_libraries_does_not_put_the_defaults_into_the_device_options()
          over the Kobo's own options: \"Keep finished books\" went off and KEPUB went on, \
          because the reply of reload_libraries (ViewState::apply_libraries) put the defaults \
          into the options of the connected device"
+    );
+
+    state.sync.devices[0].key = None;
+    let _loads = state.apply_libraries(libraries, Ok(Vec::new()), Ok(defaults));
+    assert_eq!(
+        state.sync.shown_options(),
+        Some(defaults),
+        "an e-reader before its first sync shows the defaults"
     );
 }

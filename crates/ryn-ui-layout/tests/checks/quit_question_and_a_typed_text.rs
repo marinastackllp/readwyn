@@ -266,6 +266,7 @@ fn a_note_that_the_user_types_while_the_import_stops_is_on_the_disk() {
     show_highlights_tab(&view, vcx);
     // The stop does not end in this test.
     update(&view, vcx, |v, _, _| v.state.quit.stopping = true);
+    redraw(vcx);
     type_note(&view, vcx, TYPED);
     assert_eq!(computer.waiting(), typed());
     assert!(!vcx.simulate_system_quit(), "the import still stops");

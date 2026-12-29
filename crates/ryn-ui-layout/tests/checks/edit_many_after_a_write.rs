@@ -33,6 +33,7 @@ fn two_selected(
     library.write(BookId(2), |detail| detail.tags = vec!["sea".into()]);
     over_the_library(&view, vcx);
     update(&view, vcx, |v, _, _| select_both(v));
+    redraw(vcx);
     (library, view, vcx)
 }
 
@@ -374,10 +375,12 @@ fn only_the_sheet_that_the_user_asked_for_last_opens() {
         let mut cx = TestAppContext::single();
         let (_library, view, vcx) = two_selected(&mut cx);
         update(&view, vcx, |v, _, _| v.state.selection.clear());
+        redraw(vcx);
         let writing = write_to_both(&view, vcx);
         let one: Do = |_, vcx| press(vcx, &shortcut("cmd-e"));
         let many: Do = |view, vcx| {
             update(view, vcx, |v, _, _| select_both(v));
+            redraw(vcx);
             press(vcx, &shortcut("cmd-e"));
         };
         if many_is_last {
@@ -386,6 +389,7 @@ fn only_the_sheet_that_the_user_asked_for_last_opens() {
         } else {
             many(&view, vcx);
             update(&view, vcx, |v, _, _| v.state.selection.clear());
+            redraw(vcx);
             one(&view, vcx);
         }
         drop(writing);
