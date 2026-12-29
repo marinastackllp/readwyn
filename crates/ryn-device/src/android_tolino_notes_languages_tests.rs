@@ -102,14 +102,10 @@ fn file(entries: &[&[&str]]) -> String {
 }
 
 #[test]
-fn each_row_of_the_table_has_an_example_of_the_specification() {
+fn each_language_gives_the_kind_the_pages_the_note_the_name_and_the_date() {
     let rows: Vec<&str> = words::LANGUAGES.iter().map(|l| l.name).collect();
     let examples: Vec<&str> = EXAMPLES.iter().map(|e| e.name).collect();
-    assert_eq!(rows, examples);
-}
-
-#[test]
-fn each_language_gives_the_kind_the_pages_the_note_the_name_and_the_date() {
+    assert_eq!(rows, examples, "each language has an example");
     for example in EXAMPLES {
         let name = example.name;
         let notes = parse(&file(&[

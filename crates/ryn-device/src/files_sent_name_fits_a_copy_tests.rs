@@ -7,37 +7,23 @@ fn longest_file(name: &str) -> String {
 
 #[test]
 fn a_long_cjk_title_gives_a_name_that_a_copy_holds() {
-    let title = "吾輩は猫である".repeat(15);
-    let name = sanitize_component(&title);
-    assert!(
-        longest_file(&name).len() <= 255,
-        "a copy of the device cannot hold the file of the book: {} bytes",
-        longest_file(&name).len()
-    );
-    assert!(
-        title.starts_with(&name),
-        "the name is the start of the title"
-    );
-    let decomposed: String = name.nfd().collect();
-    assert!(
-        decomposed.len() > 220 && longest_file(&decomposed).len() <= 255,
-        "the name keeps as much of the title as fits: {} bytes in NFD",
-        decomposed.len()
-    );
-}
-
-#[test]
-fn a_hangul_title_counts_its_bytes_in_decomposed_form() {
-    let title = "한".repeat(76);
-    let name = sanitize_component(&title);
-    let decomposed: String = longest_file(&name).nfd().collect();
-    assert!(
-        decomposed.len() <= 255,
-        "a copy of a device on a Mac holds the name as macOS reads it from the FAT volume, in \
-         NFD: {} bytes",
-        decomposed.len()
-    );
-    assert!(title.starts_with(&name) && !name.is_empty());
+    for (script, title) in [
+        ("Japanese", "吾輩は猫である".repeat(15)),
+        ("Hangul, 3 bytes and 9 bytes in NFD", "한".repeat(76)),
+    ] {
+        let name = sanitize_component(&title);
+        assert!(title.starts_with(&name), "{script}: {name}");
+        let decomposed: String = name.nfd().collect();
+        for (form, name) in [("NFC", &name), ("NFD", &decomposed)] {
+            let bytes = longest_file(name).len();
+            assert!(bytes <= 255, "{script}: {bytes} bytes in {form}");
+        }
+        assert!(
+            decomposed.len() > 220,
+            "{script}: the name keeps as much of the title as fits: {} bytes in NFD",
+            decomposed.len()
+        );
+    }
 }
 
 #[test]
