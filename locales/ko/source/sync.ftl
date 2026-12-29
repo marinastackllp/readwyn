@@ -285,7 +285,13 @@ sync-backed-up-kindle = The Kindle’s files are backed up.
 sync-review-subtitle = { $device } · tick what to change. Nothing is written until you apply.
 sync-quote-note = Note: “{ $note }”
 sync-still-writing = { -brand-name } is still writing to the { $maker }
-sync-state-sent-received = Sent { $sent } books, received { $received } books.
+sync-state-sent-received = Sent { $sent ->
+    [one] 1 book
+   *[other] { $sent } books
+}, received { $received ->
+    [one] 1 book
+   *[other] { $received } books
+}.
 sync-state-errors = { $count ->
     [one] 1 book was not synced. { $first }
    *[other] { $count } books were not synced. The first: { $first }

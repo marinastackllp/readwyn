@@ -593,7 +593,7 @@ fn a_service_sync_counts_the_books_and_names_the_first_error() {
     assert_eq!(follow, ServiceSynced { refresh: true });
     assert_eq!(
         view.notices.message.as_deref(),
-        Some("Sent 2 books, received 1 books. 2 books were not synced. The first: No network.")
+        Some("Sent 2 books, received 1 book. 2 books were not synced. The first: No network.")
     );
 }
 
