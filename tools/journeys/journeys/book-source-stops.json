@@ -1,6 +1,6 @@
 {
   "id": "book-source-stops",
-  "about": "Download all 104 books of a source: stop, quit, start again, and continue; the server goes away in the middle of a file and comes back; one file is wrong, and it downloads after the server has the right file. The library has each book once, with the file of the list.",
+  "about": "Download all 104 books of a source: stop, quit, start again, and continue; the server goes away in the middle of a file and comes back; one file is wrong, and it downloads after the server has the right file. Open books 53 to 104 in the reader (book-source opens the others). The library has each book once, with the file of the list.",
   "book_source": {
     "books": 104
   },
@@ -338,6 +338,165 @@
             "library": "*"
           }
         }
+      }
+    },
+    {
+      "name": "go to the library",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "open the menu of Add books again",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books-more"
+        }
+      }
+    },
+    {
+      "name": "open the page from the menu again",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "library-browse-source",
+          "args": {
+            "source": "Readwyn Classics"
+          }
+        }
+      }
+    },
+    {
+      "name": "see each of the 104 books again",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "book-sources-count-owned",
+          "args": {
+            "line": {
+              "id": "book-sources-count",
+              "args": {
+                "count": "104",
+                "shown": "104",
+                "size": "*"
+              }
+            },
+            "owned": "104",
+            "library": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "go to The Marble Orchard, book 53",
+      "key": {
+        "keys": "right",
+        "times": 52
+      }
+    },
+    {
+      "for_each_book": {
+        "from": 53,
+        "to": 104,
+        "steps": [
+          {
+            "name": "open the page",
+            "key": {
+              "keys": "return"
+            }
+          },
+          {
+            "name": "see Read",
+            "see": {
+              "role": "button",
+              "name": {
+                "id": "book-sources-read-spoken",
+                "args": {
+                  "title": "{title}"
+                }
+              }
+            }
+          },
+          {
+            "name": "open the reader",
+            "key": {
+              "keys": "return"
+            }
+          },
+          {
+            "name": "see the pages",
+            "see": {
+              "role": "button",
+              "name": {
+                "id": "reader-page-line",
+                "args": {
+                  "page": "#",
+                  "total": "#"
+                }
+              }
+            }
+          },
+          {
+            "name": "see the text",
+            "select": {
+              "keys": "shift-down",
+              "text": {
+                "text": "{first-words}",
+                "part": true
+              }
+            }
+          },
+          {
+            "name": "close the reader",
+            "press": {
+              "role": "button",
+              "name": {
+                "id": "reader-back-book-spoken",
+                "args": {
+                  "title": "{title}"
+                }
+              }
+            }
+          },
+          {
+            "name": "see the page again",
+            "see": {
+              "role": "button",
+              "name": {
+                "id": "book-sources-read-spoken",
+                "args": {
+                  "title": "{title}"
+                }
+              }
+            }
+          },
+          {
+            "name": "go back",
+            "key": {
+              "keys": "escape"
+            }
+          },
+          {
+            "name": "see the books",
+            "see": {
+              "role": "button",
+              "name": {
+                "id": "format-book-spoken-by",
+                "args": {
+                  "title": "{title}",
+                  "authors": "Ada Sample"
+                }
+              }
+            }
+          },
+          {
+            "name": "go to the next book",
+            "key": {
+              "keys": "right"
+            }
+          }
+        ]
       }
     },
     {
