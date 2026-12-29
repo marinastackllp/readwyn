@@ -102,26 +102,24 @@ fn attaches_each_superscript_to_its_own_line_on_a_long_page() {
 
 #[test]
 fn a_huge_letter_beside_many_small_fragments_stays_bounded() {
-    let mut spans: Vec<TextSpan> = (0..20_000)
+    const LETTERS: usize = 1_000;
+    let mut spans: Vec<TextSpan> = (0..LETTERS)
         .map(|k| span("a", 50.0, 56.0, 20.0 * (k as f64 + 1.0), 10.0))
         .collect();
-    spans.push(span("Z", 100.0, 1e6, 200_000.0, 1e6));
-    let content = PageContent {
-        width: 2e6,
-        height: 1e6,
-        spans,
-        ..PageContent::default()
-    };
-    let start = std::time::Instant::now();
-    let lines = page_lines(&content, 0);
-    let text: String = lines.iter().map(Line::text).collect();
-    assert_eq!(text.chars().filter(|&c| c == 'a').count(), 20_000);
-    assert_eq!(text.chars().filter(|&c| c == 'Z').count(), 1);
+    spans.push(span("Z", 100.0, 1e6, 10_000.0, 1e6));
+    let parts = fragments(&spans.iter().collect::<Vec<_>>());
+    let mut spent = MAX_PAIR_CHECKS - 5 * LETTERS;
+    let parts = attach_scripts(parts, &mut spent);
     assert!(
-        start.elapsed() < std::time::Duration::from_secs(60),
-        "the layout took {:?}",
-        start.elapsed()
+        (MAX_PAIR_CHECKS..MAX_PAIR_CHECKS + 5 * LETTERS).contains(&spent),
+        "the search of the scripts went on to {spent} comparisons of {MAX_PAIR_CHECKS}"
     );
+    let text: String = parts
+        .iter()
+        .flat_map(|f| f.pieces.iter().map(|p| p.text.as_str()))
+        .collect();
+    assert_eq!(text.matches('a').count(), LETTERS);
+    assert_eq!(text.matches('Z').count(), 1);
 }
 
 fn two_columns() -> Vec<TextSpan> {

@@ -18,22 +18,15 @@ fn sec_an_image_that_names_a_file_is_refused() {
         "../../../../etc/hosts",
         "http://zoo.invalid/p.png",
     ] {
-        let svg = page(&format!(
-            "<image href=\"{href}\" width=\"800\" height=\"400\"/>"
-        ));
-        assert_eq!(
-            check_svg(&svg, PAGE_PIXELS),
-            Err(SvgRefusal::NamesFiles),
-            "{href}"
-        );
-        let svg = page(&format!(
-            "<image xlink:href=\"{href}\" width=\"800\" height=\"400\"/>"
-        ));
-        assert_eq!(
-            check_svg(&svg, PAGE_PIXELS),
-            Err(SvgRefusal::NamesFiles),
-            "xlink {href}"
-        );
+        for name in ["href", "xlink:href"] {
+            let svg = page(&format!(
+                "<image {name}=\"{href}\" width=\"800\" height=\"400\"/>"
+            ));
+            let refused = Err(SvgRefusal::NamesFiles);
+            assert_eq!(check_svg(&svg, PAGE_PIXELS), refused, "{name}={href}");
+            let cover = svg_to_png(&svg).map(|picture| (picture.width, picture.height));
+            assert_eq!(cover, refused, "{name}={href} in a cover");
+        }
     }
 }
 
@@ -53,6 +46,12 @@ fn an_image_of_a_data_url_passes() {
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
     let svg = page(&format!(
         "<image href=\"data:image/png;base64,{png}\" width=\"800\" height=\"400\"/>"
+    ));
+    assert_eq!(check_svg(&svg, PAGE_PIXELS), Ok((1600, 2400)));
+
+    let inside: String = svg.iter().map(|b| format!("%{b:02X}")).collect();
+    let svg = page(&format!(
+        "<image href=\"data:image/svg+xml,{inside}\" width=\"800\" height=\"400\"/>"
     ));
     assert_eq!(check_svg(&svg, PAGE_PIXELS), Ok((1600, 2400)));
 }

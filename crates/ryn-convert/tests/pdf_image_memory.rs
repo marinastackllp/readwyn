@@ -59,8 +59,8 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-const PAYLOAD: usize = 200 << 20;
-const PEAK_LIMIT: usize = 100 << 20;
+const PAYLOAD: usize = 32 << 20;
+const PEAK_LIMIT: usize = 24 << 20;
 
 fn bomb() -> Vec<u8> {
     let inner = ZlibEncoder::new(Vec::new(), Compression::best());

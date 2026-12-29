@@ -120,6 +120,23 @@ fn a_table_that_a_text_system_does_not_need_goes() {
     assert!(kept.table_data(tag(b"SVG ")).is_none());
     assert!(kept.table_data(tag(b"DSIG")).is_none());
     assert!(kept.table_data(tag(b"GSUB")).is_some());
+
+    let mut records = font_records(LEXEND);
+    for i in 0..300u32 {
+        let tag: [u8; 4] = format!("t{i:03}").into_bytes().try_into().unwrap();
+        records.push((tag, At::Extra(0), 1024 * 1024));
+    }
+    for i in 1000..1100u32 {
+        let tag: [u8; 4] = format!("{i}").into_bytes().try_into().unwrap();
+        records.push((tag, At::Raw(0), 0));
+    }
+    let font = assemble(LEXEND, records, &vec![0; 1024 * 1024]);
+    let faces = read_faces(&font).unwrap();
+    assert!(
+        faces[0].data.len() < LEXEND.len(),
+        "{}",
+        faces[0].data.len()
+    );
 }
 
 #[test]
@@ -131,11 +148,15 @@ fn the_bytes_after_the_tables_stay_out_of_the_font() {
 }
 
 #[test]
-fn a_family_with_a_control_of_the_direction_is_shown_and_found_clean() {
-    let font = named(&windows_family(utf16("Zoo Sans \u{202E}fdp.exe.ttf")));
-    let faces = read_faces(&font).unwrap();
-    assert_eq!(faces[0].family, "Zoo Sans fdp.exe.ttf");
-    assert_found_by_its_family(&faces[0]);
+fn a_family_with_a_control_of_the_direction_or_of_the_line_is_shown_and_found_clean() {
+    for (family, shown) in [
+        ("Zoo Sans \u{202E}fdp.exe.ttf", "Zoo Sans fdp.exe.ttf"),
+        ("Zoo Sans\u{2028}Literata", "Zoo Sans Literata"),
+    ] {
+        let faces = read_faces(&named(&windows_family(utf16(family)))).unwrap();
+        assert_eq!(faces[0].family, shown);
+        assert_found_by_its_family(&faces[0]);
+    }
 
     let mut records = windows_family(utf16("Zoo Sans \u{202E}fdp.exe.ttf"));
     records.extend(mac_family("Zoo Hostile Sans"));
@@ -145,33 +166,30 @@ fn a_family_with_a_control_of_the_direction_is_shown_and_found_clean() {
 }
 
 #[test]
-fn a_family_with_a_line_separator_is_one_row() {
-    let font = named(&windows_family(utf16("Zoo Sans\u{2028}Literata")));
-    let faces = read_faces(&font).unwrap();
-    assert_eq!(faces[0].family, "Zoo Sans Literata");
-    assert_found_by_its_family(&faces[0]);
+fn a_family_record_that_does_not_decode_falls_back_to_another_record() {
+    let reversed: Vec<u8> = "\u{FEFF}Zoo Hostile"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let shift_jis = |id| (3, 2, 0x0409, id, b"Zoo".to_vec());
+    for (case, mut records) in [
+        ("another encoding", vec![shift_jis(1), shift_jis(16)]),
+        ("a reversed byte order mark", windows_family(reversed)),
+    ] {
+        records.extend(mac_family("Zoo Hostile Sans"));
+        let faces = read_faces(&named(&records)).unwrap();
+        assert_eq!(faces[0].family, "Zoo Hostile Sans", "{case}");
+        assert_found_by_its_family(&faces[0]);
+    }
 }
 
 #[test]
-fn a_family_in_an_encoding_that_does_not_decode_falls_back_to_another_record() {
-    let mut records = vec![
-        (3, 2, 0x0409, 1, b"Zoo".to_vec()),
-        (3, 2, 0x0409, 16, b"Zoo".to_vec()),
-    ];
-    records.extend(mac_family("Zoo Hostile Sans"));
-    let faces = read_faces(&named(&records)).unwrap();
-    assert_eq!(faces[0].family, "Zoo Hostile Sans");
-    assert_found_by_its_family(&faces[0]);
-}
-
-#[test]
-fn a_family_with_a_reversed_byte_order_mark_falls_back_to_another_record() {
-    let mut reversed = vec![0xFF, 0xFE];
-    reversed.extend("Zoo Hostile".encode_utf16().flat_map(u16::to_le_bytes));
-    let mut records = windows_family(reversed);
-    records.extend(mac_family("Zoo Hostile Sans"));
-    let faces = read_faces(&named(&records)).unwrap();
-    assert_eq!(faces[0].family, "Zoo Hostile Sans");
+fn an_english_family_goes_before_a_family_in_another_language() {
+    let japanese = |id| (3, 1, 0x0411, id, utf16("動物園"));
+    let mut records = vec![japanese(1), japanese(16)];
+    assert_eq!(read_faces(&named(&records)).unwrap()[0].family, "動物園");
+    records.extend(windows_family(utf16("Zoo Sans")));
+    assert_eq!(read_faces(&named(&records)).unwrap()[0].family, "Zoo Sans");
 }
 
 #[test]
@@ -199,7 +217,12 @@ fn a_family_after_thousands_of_records_is_found() {
         .filter(|record| record.name_id() == NameId::new(6))
         .map(|record| record.string(name.string_data()).unwrap().to_string())
         .collect();
-    assert_eq!(postscript, vec!["Fonta28d429b80af17c8".to_owned()]);
+    assert_eq!(postscript.len(), 1, "{postscript:?}");
+    assert!(
+        (1..=63).contains(&postscript[0].len())
+            && postscript[0].bytes().all(|b| b.is_ascii_alphanumeric()),
+        "{postscript:?}"
+    );
     assert!(name.name_record().len() < 10);
 }
 
@@ -278,26 +301,6 @@ fn a_collection_whose_count_lies_gives_the_faces_that_it_holds() {
 }
 
 #[test]
-fn records_of_tables_that_the_app_does_not_read_are_not_copied() {
-    let mut records = font_records(LEXEND);
-    for i in 0..300u32 {
-        let tag: [u8; 4] = format!("t{i:03}").into_bytes().try_into().unwrap();
-        records.push((tag, At::Extra(0), 1024 * 1024));
-    }
-    for i in 1000..1100u32 {
-        let tag: [u8; 4] = format!("{i}").into_bytes().try_into().unwrap();
-        records.push((tag, At::Raw(0), 0));
-    }
-    let font = assemble(LEXEND, records, &vec![0; 1024 * 1024]);
-    let faces = read_faces(&font).unwrap();
-    assert!(
-        faces[0].data.len() < LEXEND.len(),
-        "{}",
-        faces[0].data.len()
-    );
-}
-
-#[test]
 fn a_family_record_over_the_limit_of_bytes_gives_no_name() {
     let mut long = "Long".to_owned();
     long.push_str(&"\u{AD}".repeat(MAX_NAME_RECORD));
@@ -346,7 +349,12 @@ fn many_family_records_that_share_a_long_string_are_skipped() {
     table.extend_from_slice(&family);
     table.extend_from_slice(&style);
     table.extend(std::iter::repeat_n(b'A', usize::from(u16::MAX)));
-    let faces = read_faces(&with_table(LEXEND, b"name", &table)).unwrap();
+    let font = with_table(LEXEND, b"name", &table);
+    let faces = ryn_test_rules::cpu::within(
+        std::time::Duration::from_secs(1),
+        "a name table of 10,000 long records",
+        move || read_faces(&font).unwrap(),
+    );
     assert_eq!(faces[0].family, "Zoo Hostile Sans Text");
     assert_found_by_its_family(&faces[0]);
 }

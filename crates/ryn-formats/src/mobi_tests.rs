@@ -54,14 +54,10 @@ fn palmdoc_rejects_invalid_input() {
 }
 
 #[test]
-fn trailing_entries_without_flags_are_empty() {
-    assert_eq!(trailing_entries_size(b"text\x83", 0), Some(0));
-}
-
-#[test]
 fn multibyte_trailing_entry_uses_the_low_two_bits() {
     assert_eq!(trailing_entries_size(b"abc\xE0\xAE\x02", 1), Some(3));
     assert_eq!(trailing_entries_size(b"abc\xFC", 1), Some(1));
+    assert_eq!(trailing_entries_size(b"text\x83", 0), Some(0));
 }
 
 #[test]
