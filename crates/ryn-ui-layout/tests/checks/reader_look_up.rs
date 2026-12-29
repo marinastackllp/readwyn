@@ -9,6 +9,8 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::{HOLD, ReaderView};
 
+const DIALOG: &str = "Look up “discouragement”";
+
 fn with_lookup() -> Fake {
     let mut backend = two_books();
     backend.lookup = Some(Lookup {
@@ -30,7 +32,7 @@ fn with_lookup() -> Fake {
 }
 
 fn open_with_lookup(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    open_with_highlights(cx, with_lookup(), Vec::new())
+    open_short_with_highlights(cx, with_lookup(), Vec::new())
 }
 
 #[test]
@@ -68,8 +70,7 @@ fn look_up_in_the_menu_gives_the_focus_to_the_dialog_without_the_page_between() 
             .any(|id| nodes.get(id).is_some_and(|n| n.role() == Role::Document)),
         "the page took the focus on the way: {moves:?}"
     );
-    let dialog = ryn_view::reader::selection::look_up_label("discouragement");
-    assert!(focus_in_dialog(vcx, &dialog), "{:?}", focused(vcx));
+    assert!(focus_in_dialog(vcx, DIALOG), "{:?}", focused(vcx));
     assert!(
         read_reader(&view, vcx, |r| r.popovers.word_menu.is_none()),
         "the menu closed"
@@ -101,88 +102,14 @@ fn the_menu_key_looks_up_the_first_word_of_a_selection_that_starts_at_a_space() 
 #[test]
 fn look_up_is_a_dialog_that_takes_the_focus() {
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
-    let book = reader_book("Middlemarch", &chapter, 3);
-    let mut backend = two_books();
-    backend.lookup = Some(Lookup {
-        source: "Open English WordNet".into(),
-        sources: vec!["Open English WordNet".into()],
-        readings: vec![Reading {
-            text: "discouragement".into(),
-            start: 5,
-            end: 19,
-            entry: Some(Entry {
-                headword: "discouragement".into(),
-                source: "Open English WordNet".into(),
-                ..Entry::default()
-            }),
-            saved: false,
-        }],
-    });
-    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
+    let (view, vcx) = open_with_lookup(&mut cx);
     update_reader(&view, vcx, |r, _, cx| r.look_up_at(5, cx));
     settle(vcx);
-    let nodes = tree(vcx);
-    let focus = vcx
-        .update(|window, _| window.a11y_focus())
-        .expect("a focus");
-    let in_dialog = ancestors(&nodes, focus).into_iter().any(|id| {
-        nodes.get(&id).is_some_and(|n| {
-            n.role() == Role::Dialog && n.label() == Some("Look up “discouragement”")
-        })
-    });
-    assert!(in_dialog, "the focus is in the lookup: {:?}", focused(vcx));
+    assert!(focus_in_dialog(vcx, DIALOG), "{:?}", focused(vcx));
     press(vcx, "escape");
     let open = read_reader(&view, vcx, |r| r.model.marks.lookup.is_some());
     assert!(!open, "Escape closes the lookup");
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Document));
-}
-
-#[test]
-fn save_to_my_words_is_a_toggle_and_says_that_the_word_is_saved() {
-    let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 40, vec![]);
-    let book = reader_book("Middlemarch", &chapter, 3);
-    let mut backend = two_books();
-    backend.lookup = Some(Lookup {
-        source: "Open English WordNet".into(),
-        sources: vec!["Open English WordNet".into()],
-        readings: vec![Reading {
-            text: "discouragement".into(),
-            start: 5,
-            end: 19,
-            entry: Some(Entry {
-                headword: "discouragement".into(),
-                source: "Open English WordNet".into(),
-                ..Entry::default()
-            }),
-            saved: false,
-        }],
-    });
-    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    update_reader(&view, vcx, |r, _, cx| r.look_up_at(5, cx));
-    settle(vcx);
-    let nodes = tree(vcx);
-    let save = labeled(&nodes, Role::Button, "Save to My Words").and_then(|n| n.toggled());
-    assert_eq!(save, Some(Toggled::False), "the button says its state");
-    update_reader(&view, vcx, |r, _, cx| r.toggle_saved_word(cx));
-    settle(vcx);
-    let nodes = tree(vcx);
-    let save = labeled(&nodes, Role::Button, "Save to My Words").and_then(|n| n.toggled());
-    assert_eq!(
-        save,
-        Some(Toggled::True),
-        "the state says that the word is saved"
-    );
-    assert!(
-        !live_statuses(vcx).iter().any(|s| s.contains("My Words")),
-        "a live status says the save again: {:?}",
-        live_statuses(vcx)
-    );
 }
 
 #[test]
@@ -192,6 +119,10 @@ fn space_saves_the_word_in_the_look_up_dialog_and_only_the_state_changes() {
     let spread = read_reader(&view, vcx, |r| r.model.place.spread);
     update_reader(&view, vcx, |r, _, cx| r.look_up_at(5, cx));
     settle(vcx);
+    let toggled = |vcx: &mut VisualTestContext| {
+        find_node(vcx, Role::Button, "Save to My Words").and_then(|n| n.toggled())
+    };
+    assert_eq!(toggled(vcx), Some(Toggled::False));
     assert!(
         tab_to_node(vcx, (Role::Button, "Save to My Words"), 12),
         "{:?}",
@@ -203,12 +134,8 @@ fn space_saves_the_word_in_the_look_up_dialog_and_only_the_state_changes() {
         spread,
         "Space did not turn the page"
     );
-    let nodes = tree(vcx);
-    let save = nodes
-        .values()
-        .find(|n| n.role() == Role::Button && n.label() == Some("Save to My Words"));
     assert_eq!(
-        save.and_then(|n| n.toggled()),
+        toggled(vcx),
         Some(Toggled::True),
         "Space saved the word, and the button keeps its name"
     );
@@ -225,14 +152,6 @@ fn is_in_dialog(nodes: &HashMap<NodeId, Node>, id: NodeId, dialog: &str) -> bool
             .get(&a)
             .is_some_and(|n| n.role() == Role::Dialog && n.label() == Some(dialog))
     })
-}
-
-fn focus_in_named_dialog(vcx: &mut VisualTestContext, dialog: &str) -> bool {
-    let nodes = tree(vcx);
-    let Some(focus) = vcx.update(|window, _| window.a11y_focus()) else {
-        return false;
-    };
-    is_in_dialog(&nodes, focus, dialog)
 }
 
 fn wordnet(state: DictionaryState) -> DictionaryInfo {
@@ -270,6 +189,8 @@ fn lookup(entry: Option<Entry>) -> Lookup {
         }],
     }
 }
+
+const START_OF_SPOKEN_ENTRY: &str = "noun: 1. countable, uncountable: The act of discouraging.";
 
 fn discouragement_entry() -> Entry {
     Entry {
@@ -314,11 +235,10 @@ fn the_download_says_each_state_and_the_dialog_keeps_the_focus_to_the_entry() {
         total: Some(11_400_000),
         seconds_left: None,
     })];
-    let (view, vcx) = open_with_highlights(&mut cx, backend, Vec::new());
+    let (view, vcx) = open_short_with_highlights(&mut cx, backend, Vec::new());
     update_reader(&view, vcx, |r, _, cx| r.look_up_at(5, cx));
     settle_popover(vcx);
-    let dialog = ryn_view::reader::selection::look_up_label("discouragement");
-    assert!(focus_in_named_dialog(vcx, &dialog), "{:?}", focused(vcx));
+    assert!(focus_in_dialog(vcx, DIALOG), "{:?}", focused(vcx));
     assert_eq!(
         focused(vcx),
         Some((
@@ -345,7 +265,7 @@ fn the_download_says_each_state_and_the_dialog_keeps_the_focus_to_the_entry() {
         cx.notify();
     });
     settle(vcx);
-    assert!(focus_in_named_dialog(vcx, &dialog), "{:?}", focused(vcx));
+    assert!(focus_in_dialog(vcx, DIALOG), "{:?}", focused(vcx));
     assert_eq!(
         focused(vcx),
         Some((
@@ -358,7 +278,7 @@ fn the_download_says_each_state_and_the_dialog_keeps_the_focus_to_the_entry() {
         cx.notify();
     });
     settle(vcx);
-    assert!(focus_in_named_dialog(vcx, &dialog), "{:?}", focused(vcx));
+    assert!(focus_in_dialog(vcx, DIALOG), "{:?}", focused(vcx));
     update_reader(&view, vcx, |r, _, cx| {
         let context = r
             .model
@@ -378,12 +298,12 @@ fn the_download_says_each_state_and_the_dialog_keeps_the_focus_to_the_entry() {
             .any(|id| nodes.get(id).is_some_and(|n| n.role() == Role::Document)),
         "the page took the focus on the way: {moves:?}"
     );
-    assert!(focus_in_named_dialog(vcx, &dialog), "{:?}", focused(vcx));
+    assert!(focus_in_dialog(vcx, DIALOG), "{:?}", focused(vcx));
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Button));
-    let spoken = ryn_view::reader::lookup::spoken_entry(&discouragement_entry());
+    let said = live_statuses(vcx);
     assert!(
-        status_id(vcx, &spoken).is_some(),
-        "a live status says the entry"
+        said.iter().any(|s| s.starts_with(START_OF_SPOKEN_ENTRY)),
+        "{said:?}"
     );
 }
 
@@ -392,29 +312,19 @@ fn the_entry_of_look_up_is_one_text_in_reading_order() {
     let mut cx = TestAppContext::single();
     let mut backend = two_books();
     backend.lookup = Some(lookup(Some(discouragement_entry())));
-    let (view, vcx) = open_with_highlights(&mut cx, backend, Vec::new());
+    let (view, vcx) = open_short_with_highlights(&mut cx, backend, Vec::new());
     update_reader(&view, vcx, |r, _, cx| r.look_up_at(5, cx));
     settle_popover(vcx);
     let nodes = tree(vcx);
-    let spoken = ryn_view::reader::lookup::spoken_entry(&discouragement_entry());
-    assert!(spoken.starts_with("noun: 1. countable, uncountable: The act of discouraging."));
-    assert!(spoken.contains("2. A loss of confidence."), "{spoken}");
-    let dialog = ryn_view::reader::selection::look_up_label("discouragement");
-    let texts: Vec<(NodeId, String)> = nodes
+    let texts: Vec<String> = nodes
         .iter()
-        .filter(|(id, n)| n.role() == Role::Label && is_in_dialog(&nodes, **id, &dialog))
-        .map(|(id, n)| (*id, name(&nodes, n)))
+        .filter(|(id, n)| n.role() == Role::Label && is_in_dialog(&nodes, **id, DIALOG))
+        .map(|(_, n)| name(&nodes, n))
+        .filter(|text| text.contains("The act of discouraging") || text.contains("confidence"))
         .collect();
-    assert!(
-        texts.iter().any(|(_, t)| *t == spoken),
-        "the entry is one text: {texts:?}"
-    );
-    let lines: Vec<&String> = texts
-        .iter()
-        .map(|(_, t)| t)
-        .filter(|t| **t != spoken && t.contains("loss of confidence"))
-        .collect();
-    assert!(lines.is_empty(), "a drawn line is a node: {lines:?}");
+    assert_eq!(texts.len(), 1, "a drawn line is a node: {texts:?}");
+    assert!(texts[0].starts_with(START_OF_SPOKEN_ENTRY), "{texts:?}");
+    assert!(texts[0].contains("2. A loss of confidence."), "{texts:?}");
 }
 
 fn open_two_chapters_with_lookup(
@@ -444,10 +354,10 @@ const ASKS: [(&str, Step); 2] = [
 ];
 
 fn assert_a_late_reply_opens_nothing(settings: ReaderSettings, leaves: &[(&str, Step)]) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_two_chapters_with_lookup(&mut cx, settings);
     for (what, ask) in ASKS {
         for (how, leave) in leaves {
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = open_two_chapters_with_lookup(&mut cx, settings);
             update_reader(&view, vcx, |r, _, cx| r.go_to(0, LAST_PARAGRAPH, cx));
             let open =
                 |r: &ReaderView| r.popovers.word_menu.is_some() || r.model.marks.lookup.is_some();

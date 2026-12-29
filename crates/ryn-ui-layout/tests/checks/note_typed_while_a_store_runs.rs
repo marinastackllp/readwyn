@@ -43,29 +43,34 @@ fn leave_and_come_back(
     v.set_book_tab(BookTab::Highlights, window, cx);
 }
 
+fn note(computer: &Computer) -> String {
+    computer.note().unwrap_or_default()
+}
+
 #[test]
 fn words_typed_after_save_note_stay_in_the_field_when_the_reply_comes() {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
     for (page, show) in PAGES {
         for fails in [false, true] {
             let way = format!("{page}, fails: {fails}");
-            let computer = Computer::new();
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
+            let before = note(&computer);
             show(&view, vcx);
             type_note(&view, vcx, "one");
             computer.fail(fails);
             press_at_once(vcx, "enter");
             press_at_once(vcx, "x");
-            assert_eq!(computer.note(), None, "{way}: the store must not run yet");
+            assert_eq!(note(&computer), before, "{way}: the store must not run yet");
             settle(vcx);
-            let stored = (!fails).then_some("one");
-            assert_eq!(computer.note().as_deref(), stored, "{way}");
-            assert_eq!(field(&view, vcx).as_deref(), Some("onex"), "{way}");
+            let stored = format!("{before}{}", if fails { "" } else { "one" });
+            assert_eq!(note(&computer), stored, "{way}");
+            assert_eq!(field(&view, vcx), Some(format!("{before}onex")), "{way}");
 
             computer.fail(false);
             vcx.simulate_input("y");
             press(vcx, "enter");
-            assert_eq!(computer.note().as_deref(), Some("onexy"), "{way}");
+            assert_eq!(note(&computer), format!("{before}onexy"), "{way}");
             assert_eq!(field(&view, vcx), None, "{way}");
         }
     }
@@ -79,13 +84,14 @@ const LEAVES: [(&str, Show, Leave); 3] = [
 
 #[test]
 fn a_field_that_opens_while_a_note_is_stored_starts_with_that_note() {
+    let computer = Computer::new();
+    computer.set_note("Old");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
     for (way, show, leave) in LEAVES {
         for fails in [false, true] {
             let way = format!("{way}, fails: {fails}");
-            let computer = Computer::new();
-            computer.set_note("Old");
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
+            let before = note(&computer);
             show(&view, vcx);
             type_note(&view, vcx, " one");
             computer.fail(fails);
@@ -95,14 +101,14 @@ fn a_field_that_opens_while_a_note_is_stored_starts_with_that_note() {
                 v.edit_annotation(0, window, cx);
             });
             press_at_once(vcx, "x");
-            let before = computer.note();
-            assert_eq!(before.as_deref(), Some("Old"), "{way}: no store ran yet");
+            assert_eq!(note(&computer), before, "{way}: no store ran yet");
             settle(vcx);
-            assert_eq!(field(&view, vcx).as_deref(), Some("Old onex"), "{way}");
+            let typed = format!("{before} onex");
+            assert_eq!(field(&view, vcx).as_ref(), Some(&typed), "{way}");
 
             computer.fail(false);
             press(vcx, "enter");
-            assert_eq!(computer.note().as_deref(), Some("Old onex"), "{way}");
+            assert_eq!(note(&computer), typed, "{way}");
             assert_eq!(field(&view, vcx), None, "{way}");
         }
     }
@@ -110,10 +116,11 @@ fn a_field_that_opens_while_a_note_is_stored_starts_with_that_note() {
 
 #[test]
 fn a_field_that_opens_while_a_note_is_stored_stays_open_at_the_reply() {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
     for (way, show, leave) in LEAVES {
-        let computer = Computer::new();
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
+        let before = note(&computer);
         show(&view, vcx);
         type_note(&view, vcx, "one");
         view.update_in(vcx, |v, window, cx| {
@@ -122,19 +129,20 @@ fn a_field_that_opens_while_a_note_is_stored_stays_open_at_the_reply() {
             v.edit_annotation(0, window, cx);
         });
         settle(vcx);
-        assert_eq!(field(&view, vcx).as_deref(), Some("one"), "{way}");
+        assert_eq!(field(&view, vcx), Some(format!("{before}one")), "{way}");
         vcx.simulate_input("x");
-        assert_eq!(field(&view, vcx).as_deref(), Some("onex"), "{way}");
+        assert_eq!(field(&view, vcx), Some(format!("{before}onex")), "{way}");
+        update(&view, vcx, cancel);
     }
 }
 
 #[test]
 fn the_old_note_put_back_while_the_note_after_it_is_stored_is_a_change() {
+    let computer = Computer::new();
+    computer.set_note("Old");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
     for (way, show, leave) in LEAVES {
-        let computer = Computer::new();
-        computer.set_note("Old");
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
         show(&view, vcx);
         type_note(&view, vcx, "x");
         view.update_in(vcx, |v, window, cx| {
@@ -146,7 +154,7 @@ fn the_old_note_put_back_while_the_note_after_it_is_stored_is_a_change() {
         assert_eq!(field(&view, vcx).as_deref(), Some("Old"), "{way}");
         view.update_in(vcx, |v, window, cx| v.close_annotations(window, cx));
         settle(vcx);
-        assert_eq!(computer.note().as_deref(), Some("Old"), "{way}");
+        assert_eq!(note(&computer), "Old", "{way}");
         assert_eq!(computer.waiting(), [], "{way}");
     }
 }
@@ -154,11 +162,12 @@ fn the_old_note_put_back_while_the_note_after_it_is_stored_is_a_change() {
 /// The library has the note, and the page still loads the book again.
 #[test]
 fn a_field_that_opens_before_the_page_loads_the_stored_note_starts_with_that_note() {
+    let computer = Computer::new();
+    computer.set_note("Old");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
     for (page, show) in PAGES {
-        let computer = Computer::new();
-        computer.set_note("Old");
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
+        let before = note(&computer);
         show(&view, vcx);
         type_note(&view, vcx, " one");
         press_at_once(vcx, "enter");
@@ -169,7 +178,7 @@ fn a_field_that_opens_before_the_page_loads_the_stored_note_starts_with_that_not
         press_at_once(vcx, "x");
         settle(vcx);
         press(vcx, "enter");
-        assert_eq!(computer.note().as_deref(), Some("Old onex"), "{page}");
+        assert_eq!(note(&computer), format!("{before} onex"), "{page}");
     }
 }
 
@@ -254,22 +263,21 @@ fn a_store_that_ran_while_a_newer_save_came_shows_its_note_without_a_connection(
 
 #[test]
 fn a_note_saved_on_an_old_page_goes_below_the_newer_note() {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
     for (page, show) in PAGES {
-        let computer = Computer::new();
-        computer.set_note("Old");
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = computer.start(&mut cx);
+        let before = note(&computer);
         show(&view, vcx);
-        type_note(&view, vcx, " one");
-        computer.set_note("Newer");
+        type_note(&view, vcx, "one");
+        computer.set_note(page);
         press(vcx, "enter");
-        let both = Some("Newer\n\nOld one");
-        assert_eq!(computer.note().as_deref(), both, "{page}");
-        assert_eq!(shown_note(&view, vcx).as_deref(), both, "{page}");
+        let both = format!("{page}\n\n{before}one");
+        assert_eq!(note(&computer), both, "{page}");
+        assert_eq!(shown_note(&view, vcx).as_ref(), Some(&both), "{page}");
 
         type_note(&view, vcx, " two");
         press(vcx, "enter");
-        let changed = Some("Newer\n\nOld one two");
-        assert_eq!(computer.note().as_deref(), changed, "{page}");
+        assert_eq!(note(&computer), format!("{both} two"), "{page}");
     }
 }
