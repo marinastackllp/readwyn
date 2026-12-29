@@ -14,7 +14,6 @@ fn is_finished(listening: &mut Listening<'_>) -> bool {
     at_end
 }
 
-/// The last passage starts, and the last page does not show.
 fn in_the_last_passage(
     cx: &mut gpui::TestAppContext,
     view: ReadingView,

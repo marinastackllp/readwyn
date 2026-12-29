@@ -96,7 +96,6 @@ fn a_chapter_of_a_picture_that_the_user_turned_to_stays(cx: &mut gpui::TestAppCo
 
 struct Over {
     pictures: (u32, u32, usize),
-    /// Of the view against one picture.
     height: f32,
 }
 
@@ -226,7 +225,6 @@ fn the_column_shows_the_first_word_of_listen_on_a_picture() {
     }
 }
 
-/// Hidden text, for example.
 #[gpui::test]
 fn a_word_that_no_page_holds_closes_no_panel(cx: &mut gpui::TestAppContext) {
     for (view, chapter) in VIEWS.into_iter().flat_map(|v| [(v, 1), (v, LAST_CHAPTER)]) {

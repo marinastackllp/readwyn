@@ -23,7 +23,6 @@ impl Listening<'_> {
         hear(&self.reader, self.cx);
     }
 
-    /// The words of the sentence, and its word that the voice reads.
     pub(super) fn hear_in(&mut self, chapter: u32, sentence: std::ops::Range<u32>, word: u32) {
         speak(&self.backend, chapter, word);
         let mut voice = self.backend.voice.lock().unwrap();
@@ -33,7 +32,6 @@ impl Listening<'_> {
         hear(&self.reader, self.cx);
     }
 
-    /// A recording gives no word times. The words are of the passage.
     pub(super) fn hear_passage(&mut self, chapter: u32, words: std::ops::Range<u32>) {
         speak(&self.backend, chapter, words.start);
         let mut voice = self.backend.voice.lock().unwrap();
