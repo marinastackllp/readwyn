@@ -7,7 +7,8 @@ use super::*;
 use ryn_view::reader::flow::Place;
 use ryn_view::reader::model::SpreadRef;
 
-const CHAPTER: u32 = 2;
+const CHAPTER: u32 = 1;
+const LAST_CHAPTER: u32 = CHAPTERS - 1;
 const WORD: u32 = 380;
 
 #[derive(Debug, Clone, Copy)]
@@ -124,7 +125,7 @@ fn the_voice_stays_on_the_page(cx: &mut gpui::TestAppContext, new: NewLayout) {
             reader.model.listen.state = voice;
             reader.poll_listening(cx);
         });
-        opened.act(|reader, cx| reader.go_to(CHAPTERS - 1, 0, cx));
+        opened.act(|reader, cx| reader.go_to(LAST_CHAPTER, 0, cx));
         speak(&opened.backend, CHAPTER, WORD);
         opened.settle();
         opened.act(|reader, cx| reader.back_to_voice(cx));
@@ -189,13 +190,12 @@ fn a_narrower_window_after_a_jump_keeps_its_place_at_the_top(cx: &mut gpui::Test
 
 #[gpui::test]
 fn a_higher_then_a_lower_window_shows_the_place_of_the_jump_again(cx: &mut gpui::TestAppContext) {
-    let last = CHAPTERS - 1;
-    after_a_jump(cx, last, |opened| {
+    after_a_jump(cx, LAST_CHAPTER, |opened| {
         for _ in 0..3 {
             opened.resize(1024.0, 1500.0);
-            assert!(!opened.is_at_the_top(last, WORD), "the last screen");
+            assert!(!opened.is_at_the_top(LAST_CHAPTER, WORD), "the last screen");
             opened.resize(1024.0, 420.0);
-            assert!(opened.is_at_the_top(last, WORD));
+            assert!(opened.is_at_the_top(LAST_CHAPTER, WORD));
         }
     });
 }
@@ -204,7 +204,7 @@ fn a_higher_then_a_lower_window_shows_the_place_of_the_jump_again(cx: &mut gpui:
 fn a_higher_then_a_lower_window_after_a_larger_text_shows_the_end_of_a_book_that_was_read(
     cx: &mut gpui::TestAppContext,
 ) {
-    let last = (CHAPTERS - 1, PARAGRAPHS * WORDS - 1);
+    let last = (LAST_CHAPTER, PARAGRAPHS * WORDS - 1);
     after_a_jump(cx, last.0, |opened| {
         for _ in 0..10 {
             opened.act(ReaderView::next_page);
@@ -224,8 +224,8 @@ fn a_higher_then_a_lower_window_after_a_larger_text_shows_the_end_of_a_book_that
 fn back_shows_the_place_that_the_view_scroll_showed_before_the_look(cx: &mut gpui::TestAppContext) {
     after_a_jump(cx, CHAPTER, |opened| {
         opened.act(|reader, cx| {
-            reader.keep_place(4, 0, cx);
-            reader.go_to(4, 0, cx);
+            reader.keep_place(LAST_CHAPTER, 0, cx);
+            reader.go_to(LAST_CHAPTER, 0, cx);
         });
         assert!(!opened.shows(CHAPTER, WORD), "the look");
         opened.act(ReaderView::go_back);
