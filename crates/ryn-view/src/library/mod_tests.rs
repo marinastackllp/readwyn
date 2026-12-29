@@ -745,6 +745,8 @@ fn a_book_says_its_status_in_its_name_and_its_language_as_a_fact() {
         "Emma, by Jane Austen, status To read, 28 %"
     );
     assert_eq!(book_description(&emma), "4 of 5 stars, in English");
+    emma.formats = vec![ryn_api::Format::Cbz];
+    assert_eq!(book_description(&emma), "4 of 5 stars, Comic, in English");
 }
 
 #[test]

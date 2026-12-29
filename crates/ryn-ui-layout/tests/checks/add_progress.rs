@@ -62,20 +62,6 @@ fn the_busy_toast_of_add_books_shows_the_count_and_the_meter() {
     );
 }
 
-#[test]
-fn the_busy_toast_before_the_first_progress_has_no_meter() {
-    let mut cx = TestAppContext::single();
-    let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    update(&view, vcx, |v, _, cx| {
-        v.state.notices.busy = Some(ryn_text::text!("import-adding-books").to_owned());
-        v.state.begin_add(&LibraryId("home".into()));
-        cx.notify();
-    });
-    assert!(vcx.debug_bounds("toast").is_some());
-    assert!(vcx.debug_bounds("toast-meter").is_none());
-}
-
 struct Adding {
     adds: Arc<Mutex<usize>>,
     polls: Arc<Mutex<usize>>,

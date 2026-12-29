@@ -13,7 +13,7 @@ const PIRANESI: BookId = BookId(7);
 fn a_book_without_an_author_gives_no_top_author() {
     let now = Timestamp::parse_rfc3339("2026-10-22T09:00:00Z").unwrap().0;
     let env = Env::with_clock(StepClock::at(now, 1));
-    let lib = env.imported();
+    let lib = env.imported_books(&[CHILDREN, EMMA, PIRANESI]);
 
     for book in [CHILDREN, EMMA] {
         env.core

@@ -321,11 +321,11 @@ fn applying_the_review_saves_the_other_fields_and_books_when_one_cover_file_is_g
 #[test]
 fn the_bulk_fetch_of_small_cover_takes_the_books_of_its_findings_that_are_not_ignored() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1), BookId(3), BookId(7)]);
     env.core.set_cover_pace(Duration::ZERO);
     env.core.check_library_files(&lib).unwrap();
     let findings = env.core.health_findings(&lib, Check::SmallCover).unwrap();
-    assert!(findings.total >= 2, "{findings:?}");
+    assert_eq!(findings.total, 3, "{findings:?}");
     let ignored = findings.findings[0].row.id;
     env.core
         .ignore_finding(&lib, ignored, Check::SmallCover, true)

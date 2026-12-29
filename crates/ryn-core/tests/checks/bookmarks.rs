@@ -22,11 +22,15 @@ fn marks(env: &Env, lib: &LibraryId) -> Vec<Bookmark> {
 #[test]
 fn a_bookmark_keeps_its_place_its_chapter_and_the_start_of_its_text() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
     assert!(reader.bookmarks.is_empty());
     let before = record_count(&data_folder(&env));
-    let position = place(&reader, 0, 0);
+    let file = env.core.book_file(&lib, PIRANESI).unwrap();
+    let book = ryn_formats::BookText::open(&file).unwrap();
+    let text = book.chapter(&reader.chapters[0]).unwrap().text();
+    let at = text.find("My notes for the year").unwrap();
+    let position = place(&reader, 0, text[..at].chars().count() as u32);
     let made = env.core.add_bookmark(&lib, PIRANESI, &position).unwrap();
     assert_eq!(
         record_count(&data_folder(&env)),
@@ -35,7 +39,13 @@ fn a_bookmark_keeps_its_place_its_chapter_and_the_start_of_its_text() {
     );
     assert_eq!(made.position, position);
     assert_eq!(made.title.as_deref(), Some("The First Hall"));
-    assert!(!made.text.is_empty() && made.text.chars().count() <= 200);
+    assert!(
+        made.text
+            .starts_with("My notes for the year filled two notebooks and part of a third."),
+        "{:?}",
+        made.text
+    );
+    assert!(made.text.chars().count() <= 200, "{:?}", made.text);
     assert!(!made.text.contains('\n'), "{:?}", made.text);
     assert_eq!(marks(&env, &lib), std::slice::from_ref(&made));
     assert_eq!(env.core.book(&lib, PIRANESI).unwrap().bookmarks, [made]);
@@ -44,7 +54,7 @@ fn a_bookmark_keeps_its_place_its_chapter_and_the_start_of_its_text() {
 #[test]
 fn a_bookmark_is_still_there_after_a_restart() {
     let mut env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
     let made = env
         .core
@@ -58,7 +68,7 @@ fn a_bookmark_is_still_there_after_a_restart() {
 #[test]
 fn the_reader_gets_the_bookmarks_in_reading_order() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
     assert!(reader.chapters.len() >= 2);
     for (chapter, offset) in [(1, 0), (0, 90), (0, 10)] {
@@ -83,7 +93,7 @@ fn the_reader_gets_the_bookmarks_in_reading_order() {
 #[test]
 fn a_bookmark_goes_and_a_second_removal_writes_nothing() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
     let made = env
         .core
@@ -99,7 +109,7 @@ fn a_bookmark_goes_and_a_second_removal_writes_nothing() {
 #[test]
 fn a_place_in_no_chapter_of_the_book_is_refused() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     env.core.open_reader(&lib, PIRANESI).unwrap();
     let position = ReadingPosition {
         chapter: "no/such/chapter.xhtml".into(),
@@ -116,7 +126,7 @@ fn a_place_in_no_chapter_of_the_book_is_refused() {
 #[test]
 fn a_bookmark_that_goes_again_replaces_itself() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
     let bookmark = Bookmark {
         id: "made-offline".into(),
@@ -128,23 +138,40 @@ fn a_bookmark_that_goes_again_replaces_itself() {
     env.core.put_bookmark(&lib, PIRANESI, &bookmark).unwrap();
     env.core.put_bookmark(&lib, PIRANESI, &bookmark).unwrap();
     assert_eq!(marks(&env, &lib), std::slice::from_ref(&bookmark));
-    let long = Bookmark {
-        text: "x".repeat(5000),
-        ..bookmark
+}
+
+#[test]
+fn an_offline_bookmark_keeps_4096_bytes_of_its_title_and_a_longer_text_is_refused() {
+    let env = Env::new();
+    let lib = env.imported_books(&[PIRANESI]);
+    let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
+    let put = |id: &str, title: String, text: usize| {
+        let bookmark = Bookmark {
+            id: id.into(),
+            position: place(&reader, 0, 5),
+            title: Some(title),
+            text: "x".repeat(text),
+            created: Timestamp(1_700_000_000_000),
+        };
+        env.core.put_bookmark(&lib, PIRANESI, &bookmark)
     };
-    assert_eq!(
-        env.core
-            .put_bookmark(&lib, PIRANESI, &long)
-            .unwrap_err()
-            .kind,
-        ErrorKind::Invalid
-    );
+    let title_of = |id: &str| {
+        let kept = marks(&env, &lib).into_iter().find(|b| b.id == id);
+        kept.expect(id).title.unwrap()
+    };
+    put("whole", "t".repeat(4096), 4096).unwrap();
+    assert_eq!(title_of("whole"), "t".repeat(4096));
+    // The 2 bytes of the last letter are the bytes 4096 and 4097.
+    put("cut", format!("{}\u{e9}", "t".repeat(4095)), 0).unwrap();
+    assert_eq!(title_of("cut"), "t".repeat(4095));
+    let error = put("long", String::new(), 4097).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Invalid);
 }
 
 #[test]
 fn a_book_that_is_removed_takes_its_bookmarks_with_it() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let reader = env.core.open_reader(&lib, PIRANESI).unwrap();
     let made = env
         .core

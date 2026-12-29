@@ -73,6 +73,11 @@ fn a_new_query_without_a_match_is_said_again() {
     bar.update_status(false);
     assert_eq!(bar.status_words(), Some("No matches"));
     assert_ne!(bar.said_serial, first, "the second query is a new result");
+    let mut runs = find("harbour", &[], "");
+    runs.update_status(false);
+    runs.searching = true;
+    runs.update_status(false);
+    assert_eq!(runs.status_words(), None, "the search still runs");
 }
 
 #[test]

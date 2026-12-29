@@ -7,7 +7,7 @@ const PIRANESI: BookId = BookId(7);
 #[test]
 fn the_first_pages_of_a_book_start_a_read() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let total: u32 = book.chapter_lengths.iter().sum();
     let before = env.core.book(&lib, PIRANESI).unwrap();

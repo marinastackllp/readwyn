@@ -1,9 +1,10 @@
 use super::*;
-use crate::reader::layout::{ChapterLayout, Page};
+use crate::reader::layout::tests::{FakeMeasure, chapter, paragraph};
+use crate::reader::layout::{ChapterLayout, LayoutConfig, Page, paginate};
 use crate::reader::model::{SpreadRef, Turn};
 use crate::reader::source::Source;
 use crate::reader::turn::Direction;
-use ryn_api::{BookId, LibraryId, PageTurn, ReaderBook, ReaderSettings};
+use ryn_api::{BookId, ImageBlock, LibraryId, PageTurn, ReaderBook, ReaderSettings, RenderBlock};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -75,9 +76,25 @@ fn a_run_key_gives_back_its_chapter_and_its_offset() {
 }
 
 #[test]
+fn a_picture_key_gives_back_its_chapter_and_its_picture() {
+    let picture = PicturePlace { page: 2, number: 5 };
+    assert_eq!(picture_place(picture_key(3, picture)), Some((3, picture)));
+    let next = PicturePlace { page: 3, number: 0 };
+    let far = PicturePlace {
+        page: 2,
+        number: 999,
+    };
+    assert_ne!(
+        picture_key(3, far),
+        picture_key(3, next),
+        "a page of very many pictures takes no key of the next page"
+    );
+    assert_eq!(picture_place(run_key(3, 5)), None, "a key of text");
+}
+
+#[test]
 fn each_chapter_has_a_document_key_of_its_own() {
     assert_ne!(document_key(3), document_key(4));
-    assert_eq!(document_key(3), document_key(3));
     for page in [0, 1, 1000] {
         assert_ne!(document_key(3), page_key(3, page));
     }
@@ -89,6 +106,67 @@ fn a_line_of_the_spread_needs_no_turn() {
     let model = model(2);
     assert_eq!(model.reach(0, 25, &shown(&model)), Reach::Shown);
     assert_eq!(model.reach(0, 39, &shown(&model)), Reach::Shown);
+}
+
+fn near_the_end_of_the_book(has_picture_after_the_text: bool) -> ReaderModel {
+    let mut blocks: Vec<RenderBlock> = (0..10)
+        .map(|i| RenderBlock::Text(paragraph("word word", i * 10)))
+        .collect();
+    if has_picture_after_the_text {
+        blocks.push(RenderBlock::Image(ImageBlock {
+            path: "map.png".into(),
+            alt: Some("A map".into()),
+            width: Some(20),
+            height: Some(20),
+            offset: 100,
+            ..ImageBlock::default()
+        }));
+    }
+    let config = LayoutConfig {
+        width: 100.0,
+        height: 1000.0,
+        font_size: 10.0,
+        line_spacing: 1.5,
+        hyphenate: false,
+        scroll: true,
+    };
+    let mut model = model(1);
+    model.doc.settings.view = ryn_api::ReadingView::Scroll;
+    let geometry = model.pages.geometry.as_mut().unwrap();
+    geometry.scroll = true;
+    geometry.view_height = 100.0;
+    model.pages.chapter_heads = vec![0.0, 0.0];
+    let layout = paginate(&chapter(blocks), &config, &FakeMeasure);
+    model.pages.layouts.insert(1, Arc::new(layout));
+    model.place.spread = SpreadRef {
+        chapter: 1,
+        page: 0,
+    };
+    model.place.scroll_y = 40.0;
+    model
+}
+
+#[test]
+fn the_view_scroll_goes_to_the_end_of_the_book_with_its_last_line() {
+    const LAST_LINE: u32 = 95;
+    for (has_picture, by, goes_to_the_end) in [
+        (false, ReadBy::Voice, true),
+        (false, ReadBy::ScreenReader, true),
+        (true, ReadBy::Voice, true),
+        (true, ReadBy::ScreenReader, false),
+    ] {
+        let case = format!("a picture after the text: {has_picture}, {by:?}");
+        let mut model = near_the_end_of_the_book(has_picture);
+        assert_eq!(model.scroll_to_end(1, 85, by), None, "{case}");
+        assert_eq!(model.scroll_to_end(0, LAST_LINE, by), None, "{case}");
+        let dy = model.scroll_to_end(1, LAST_LINE, by);
+        assert_eq!(dy.is_some(), goes_to_the_end, "{case}");
+        let Some(dy) = dy else { continue };
+        assert!(model.percent() < 100, "{case}");
+        assert!(model.scroll_by(dy), "{case}");
+        assert_eq!(model.percent(), 100, "{case}");
+        assert_eq!(model.scroll_to_end(1, LAST_LINE, by), None, "{case}");
+    }
 }
 
 #[test]
@@ -105,9 +183,16 @@ fn a_line_of_the_next_spread_turns_forward_and_of_the_spread_before_back() {
 
 #[test]
 fn a_far_line_and_another_chapter_go_to_their_place() {
-    let model = model(2);
+    let mut model = model(2);
     assert_eq!(model.reach(0, 75, &shown(&model)), Reach::Go);
     assert_eq!(model.reach(1, 5, &shown(&model)), Reach::Go);
+    let layout = model.pages.layouts[&0].clone();
+    model.pages.layouts.insert(1, layout);
+    assert_eq!(
+        model.reach(1, 45, &shown(&model)),
+        Reach::Go,
+        "the page of the next spread, but in another chapter"
+    );
 }
 
 #[test]

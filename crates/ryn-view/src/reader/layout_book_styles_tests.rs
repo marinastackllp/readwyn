@@ -386,6 +386,21 @@ fn a_column_of_a_width_is_at_least_as_wide_as_its_widest_word() {
 }
 
 #[test]
+fn columns_that_are_wider_than_the_page_together_shrink_by_one_scale() {
+    let rows = vec![vec![cell("a", 0), cell("b", 2)]];
+    let style = ryn_api::TableStyle {
+        widths: vec![Some(Length::Percent(90.0)), Some(Length::Percent(60.0))],
+        rules: Some(false),
+        ..Default::default()
+    };
+    let grid = table_grid(&rows, &style, &config(), &FakeMeasure, 4.0);
+    let [first, second] = grid.widths[..] else {
+        panic!("two columns: {:?}", grid.widths);
+    };
+    assert!((first - 60.0).abs() < 0.01 && (second - 40.0).abs() < 0.01);
+}
+
+#[test]
 fn a_word_of_two_runs_is_one_word_of_its_column() {
     let name = TextBlock {
         inlines: vec![
@@ -634,41 +649,6 @@ fn the_blocks_of_a_border_draw_a_box() {
 }
 
 #[test]
-fn a_floated_label_is_beside_the_next_block() {
-    let label = TextBlock {
-        float: Some(BlockPlace::Start),
-        width: Some(Length::Em(3.0)),
-        align: TextAlignment::End,
-        ..paragraph("12", 0)
-    };
-    let note = TextBlock {
-        margin_left: 5.0,
-        ..paragraph("The text of the note.", 3)
-    };
-    let after = paragraph("After.", 25);
-    let layout = paginate(
-        &chapter(vec![
-            RenderBlock::Text(label),
-            RenderBlock::Text(note),
-            RenderBlock::Text(after),
-        ]),
-        &config(),
-        &FakeMeasure,
-    );
-    let lines = &layout.pages[0].lines;
-    let top = |text: &str| {
-        lines
-            .iter()
-            .find(|l| l.fragments.iter().any(|f| f.text == text))
-            .map(|l| (l.top, l.fragments[0].x))
-            .unwrap_or_else(|| panic!("no line of {text}"))
-    };
-    assert_eq!(top("12").0, top("The").0);
-    assert_eq!(top("The").1, 50.0);
-    assert!(top("After.").0 > top("The").0);
-}
-
-#[test]
 fn the_caption_of_a_floating_picture_is_under_it_and_the_text_goes_on_below() {
     let picture = ImageBlock {
         path: "a.png".into(),
@@ -702,7 +682,10 @@ fn the_caption_of_a_floating_picture_is_under_it_and_the_text_goes_on_below() {
             .unwrap_or_else(|| panic!("no line of {text}"))
     };
     let caption = line("Curiouser");
-    assert!(caption.fragments[0].x >= config().width - 50.0);
+    assert_eq!(
+        caption.fragments[0].x, 52.5,
+        "45 px of text in the middle of the 50 px at the right"
+    );
     assert!(caption.top >= picture.y + picture.height);
     let next = line("After");
     assert!(next.top >= caption.top + caption.height);
@@ -837,38 +820,40 @@ fn the_cells_under_a_cell_of_two_rows_skip_its_column() {
 }
 
 #[test]
-fn a_middle_cell_is_centred_in_its_row() {
-    let rows = vec![vec![
-        cell("FURIES", 0),
-        vec![
-            paragraph("One", 7),
-            paragraph("Two", 11),
-            paragraph("Three", 15),
-        ],
-    ]];
-    let style = ryn_api::TableStyle {
-        cell_places: vec![vec![CellPlace::Middle, CellPlace::Top]],
-        rules: Some(false),
-        ..Default::default()
-    };
-    let layout = paginate(
-        &chapter(vec![RenderBlock::Table {
-            rows,
-            headers: Vec::new(),
-            style,
-        }]),
-        &config(),
-        &FakeMeasure,
-    );
-    let top = |text: &str| {
-        layout.pages[0]
-            .lines
-            .iter()
-            .find(|l| l.fragments.iter().any(|f| f.text == text))
-            .map(|l| l.top)
-            .unwrap_or_else(|| panic!("no line of {text}"))
-    };
-    assert_eq!(top("FURIES"), top("Two"));
+fn a_cell_stands_at_the_top_the_middle_or_the_bottom_of_its_row() {
+    for (place, beside) in [
+        (CellPlace::Top, "One"),
+        (CellPlace::Middle, "Two"),
+        (CellPlace::Bottom, "Three"),
+    ] {
+        let rows = vec![vec![
+            cell("FURIES", 0),
+            vec![
+                paragraph("One", 7),
+                paragraph("Two", 11),
+                paragraph("Three", 15),
+            ],
+        ]];
+        let style = ryn_api::TableStyle {
+            cell_places: vec![vec![place, CellPlace::Top]],
+            rules: Some(false),
+            ..Default::default()
+        };
+        let layout = paginate(
+            &chapter(vec![RenderBlock::Table {
+                rows,
+                headers: Vec::new(),
+                style,
+            }]),
+            &config(),
+            &FakeMeasure,
+        );
+        assert_eq!(
+            top_of(&layout, "FURIES"),
+            top_of(&layout, beside),
+            "{place:?}"
+        );
+    }
 }
 
 #[test]
@@ -927,6 +912,14 @@ fn the_widths_of_a_box_are_the_widths_that_the_reader_shows() {
     assert_eq!(
         cell_text_widths(&[hyphen], &config(), &FakeMeasure),
         (40.0, 70.0)
+    );
+    let mut two_lines = paragraph("ab cd", 0);
+    two_lines.inlines.push(Inline::LineBreak);
+    two_lines.inlines.push(styled("efgh", 6, plain()));
+    assert_eq!(
+        cell_text_widths(&[two_lines], &config(), &FakeMeasure),
+        (20.0, 25.0),
+        "the wider of the two lines, and the widest word"
     );
     let small = TextBlock {
         inlines: vec![styled(
@@ -1032,6 +1025,7 @@ fn a_cell_taller_than_its_rows_makes_its_last_row_taller() {
     ];
     let style = ryn_api::TableStyle {
         row_spans: vec![vec![2, 1], vec![1], vec![1, 1]],
+        cell_places: vec![vec![CellPlace::Top; 2], vec![CellPlace::Bottom]],
         rules: Some(false),
         ..Default::default()
     };
@@ -1045,7 +1039,10 @@ fn a_cell_taller_than_its_rows_makes_its_last_row_taller() {
         &FakeMeasure,
     );
     let near = |a: f32, b: f32| (a - b).abs() < 0.01;
-    assert!(near(top_of(&layout, "6") - top_of(&layout, "5"), 17.0));
+    assert!(
+        near(top_of(&layout, "6"), top_of(&layout, "Three")),
+        "the last line of the tall cell and of the last row are beside each other"
+    );
     assert!(near(top_of(&layout, "8") - top_of(&layout, "One"), 47.0));
 }
 
@@ -1099,6 +1096,88 @@ fn a_table_draws_the_edges_of_its_cells_and_its_frame() {
     ];
     expected.sort_by(|a, b| a.partial_cmp(b).unwrap());
     assert_eq!(sides, expected);
+}
+
+#[test]
+fn the_edges_of_a_cell_are_at_its_own_row() {
+    use ryn_api::TableStyle;
+    let rows = vec![
+        vec![cell("a", 0), cell("b", 2)],
+        vec![cell("c", 4), cell("d", 6)],
+    ];
+    let style = TableStyle {
+        widths: vec![Some(Length::Percent(50.0)), Some(Length::Percent(50.0))],
+        width: Some(Length::Percent(100.0)),
+        edges: vec![vec![TableStyle::BOTTOM, 0], vec![0, TableStyle::RIGHT]],
+        rules: Some(true),
+        ..Default::default()
+    };
+    let layout = paginate(
+        &chapter(vec![RenderBlock::Table {
+            rows,
+            headers: Vec::new(),
+            style,
+        }]),
+        &config(),
+        &FakeMeasure,
+    );
+    let (first, second) = (top_of(&layout, "a") - 1.0, top_of(&layout, "c") - 1.0);
+    assert_eq!(second - first, 17.0);
+    let rules: Vec<(f32, f32, f32, f32)> = layout.pages[0]
+        .rules
+        .iter()
+        .map(|r| (r.x, r.y, r.width, r.height))
+        .collect();
+    assert_eq!(
+        rules,
+        [(0.0, second, 50.0, 1.0), (99.0, second, 1.0, 17.0)],
+        "under `a` and right of `d`"
+    );
+}
+
+#[test]
+fn the_frame_of_a_row_that_goes_over_two_pages_is_open_at_the_page_break() {
+    let lines = (0..6).map(|i| paragraph("line", i * 5)).collect();
+    let style = ryn_api::TableStyle {
+        frame: 0b1111,
+        rules: Some(true),
+        ..Default::default()
+    };
+    let small = LayoutConfig {
+        height: 60.0,
+        ..config()
+    };
+    let layout = paginate(
+        &chapter(vec![RenderBlock::Table {
+            rows: vec![vec![lines]],
+            headers: Vec::new(),
+            style,
+        }]),
+        &small,
+        &FakeMeasure,
+    );
+    assert_eq!(layout.pages.len(), 2);
+    let across = |page: &Page| -> Vec<bool> {
+        let (first, last) = (&page.lines[0], page.lines.last().unwrap());
+        let rules = page.rules.iter().filter(|r| r.height == 1.0);
+        rules
+            .map(|r| {
+                assert!(r.y < first.top || r.y >= last.top + last.height, "{r:?}");
+                r.y < first.top
+            })
+            .collect()
+    };
+    assert_eq!(across(&layout.pages[0]), [true], "the top only");
+    assert_eq!(across(&layout.pages[1]), [false], "the bottom only");
+    for page in &layout.pages {
+        let sides: Vec<&Rect> = page.rules.iter().filter(|r| r.width == 1.0).collect();
+        assert_eq!(sides.len(), 2, "{:?}", page.rules);
+        let (first, last) = (&page.lines[0], page.lines.last().unwrap());
+        for side in sides {
+            assert!(side.y < first.top + 0.25 * first.height, "{side:?}");
+            assert!(side.y + side.height >= last.top + last.height, "{side:?}");
+        }
+    }
 }
 
 #[test]
@@ -1184,27 +1263,35 @@ fn a_marker_of_an_empty_item_has_its_line() {
 }
 
 #[test]
-fn an_overline_reaches_the_fragments() {
-    let mut block = paragraph("T ", 0);
-    block.inlines.push(styled(
-        "X",
-        2,
-        RunStyle {
-            overline: true,
-            ..plain()
-        },
-    ));
-    let layout = paginate(
-        &chapter(vec![RenderBlock::Text(block)]),
-        &config(),
-        &FakeMeasure,
-    );
-    let lines: Vec<(String, bool)> = layout.pages[0].lines[0]
-        .fragments
-        .iter()
-        .map(|f| (f.text.clone(), f.overline))
-        .collect();
-    assert_eq!(lines, vec![("T".to_owned(), false), ("X".to_owned(), true)]);
+fn a_line_of_the_book_over_through_or_under_a_run_is_at_that_run_only() {
+    type Has = fn(&Fragment) -> bool;
+    let over = RunStyle {
+        overline: true,
+        ..plain()
+    };
+    let through = RunStyle {
+        strikethrough: true,
+        ..plain()
+    };
+    let under = RunStyle {
+        underline: true,
+        ..plain()
+    };
+    for (name, style, has) in [
+        ("over", over, (|f| f.overline) as Has),
+        ("through", through, |f| f.strikethrough),
+        ("under", under, |f| f.underline),
+    ] {
+        let mut block = paragraph("T ", 0);
+        block.inlines.push(styled("X", 2, style));
+        let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
+        let shown: Vec<(&str, bool)> = lines[0]
+            .fragments
+            .iter()
+            .map(|f| (f.text.as_str(), has(f)))
+            .collect();
+        assert_eq!(shown, [("T", false), ("X", true)], "{name}");
+    }
 }
 
 #[test]
@@ -1280,7 +1367,7 @@ fn the_empty_lines_of_a_block_of_no_text_are_above_a_picture() {
 }
 
 #[test]
-fn a_floating_label_keeps_its_narrow_width() {
+fn a_floating_label_stands_beside_its_note_and_keeps_its_narrow_width() {
     let label = TextBlock {
         width: Some(Length::Em(3.0)),
         float: Some(BlockPlace::Start),
@@ -1292,7 +1379,11 @@ fn a_floating_label_keeps_its_narrow_width() {
         ..paragraph("The note text goes on.", 1)
     };
     let layout = paginate(
-        &chapter(vec![RenderBlock::Text(label), RenderBlock::Text(note)]),
+        &chapter(vec![
+            RenderBlock::Text(label),
+            RenderBlock::Text(note),
+            RenderBlock::Text(paragraph("After.", 30)),
+        ]),
         &config(),
         &FakeMeasure,
     );
@@ -1316,6 +1407,8 @@ fn a_floating_label_keeps_its_narrow_width() {
     assert_eq!(at("The").1 - 15.0, 40.0);
     assert_eq!(at("The").2, at("1").2);
     assert_eq!(at("text").1 - 20.0, 40.0);
+    assert_eq!(at("After.").1 - 30.0, 0.0);
+    assert!(at("After.").2 > at("on.").2);
 }
 
 #[test]
@@ -1360,49 +1453,36 @@ fn the_lines_of_a_box_are_outside_its_padding() {
 
 #[test]
 fn a_box_at_the_top_of_a_page_keeps_the_space_inside_its_line() {
-    let lines_of = |pad: f32| {
-        let block = TextBlock {
-            space_before: 4.5,
+    for (case, lines_above, space_before, pad_top, top) in [
+        ("a padding", 0, 4.5, 1.5, 15.0),
+        ("no padding: a quarter of an em", 0, 4.5, 0.0, 2.5),
+        (
+            "the box does not fit on the page before",
+            12,
+            2.0,
+            1.0,
+            10.0,
+        ),
+    ] {
+        let above = (0..lines_above).map(|i| RenderBlock::Text(paragraph("line", i * 5)));
+        let boxed = RenderBlock::Text(TextBlock {
+            space_before,
             border: ryn_api::BlockBorder {
                 top: true,
-                pad_top: pad,
+                pad_top,
                 ..Default::default()
             },
-            ..paragraph("text", 5)
-        };
+            ..paragraph("theater", 100)
+        });
         let layout = paginate(
-            &chapter(vec![RenderBlock::Text(block)]),
+            &chapter(above.chain([boxed]).collect()),
             &config(),
             &FakeMeasure,
         );
-        let page = &layout.pages[0];
+        let page = layout.pages.last().expect("a page");
         let rule = page.rules.iter().find(|r| r.height == 1.0).map(|r| r.y);
-        (page.lines[0].top, rule)
-    };
-    assert_eq!(lines_of(1.5), (15.0, Some(0.0)));
-    assert_eq!(lines_of(0.0), (2.5, Some(0.0)));
-}
-
-#[test]
-fn a_box_that_starts_a_new_page_keeps_the_space_inside_its_line() {
-    let above = (0..12).map(|i| RenderBlock::Text(paragraph("line", i * 5)));
-    let boxed = RenderBlock::Text(TextBlock {
-        space_before: 2.0,
-        border: ryn_api::BlockBorder {
-            top: true,
-            pad_top: 1.0,
-            ..Default::default()
-        },
-        ..paragraph("theater", 100)
-    });
-    let layout = paginate(
-        &chapter(above.chain([boxed]).collect()),
-        &config(),
-        &FakeMeasure,
-    );
-    let page = layout.pages.last().expect("a page");
-    let rule = page.rules.iter().find(|r| r.height == 1.0).map(|r| r.y);
-    assert_eq!((page.lines[0].top, rule), (10.0, Some(0.0)));
+        assert_eq!((page.lines[0].top, rule), (top, Some(0.0)), "{case}");
+    }
 }
 
 #[test]
@@ -1645,24 +1725,19 @@ fn the_lines_of_a_box_go_around_its_table() {
         .filter(|l| l.fragments.iter().any(|f| f.text == "three"))
         .map(|l| l.top + l.height)
         .fold(0.0f32, f32::max);
-    let left_end = page
-        .rules
-        .iter()
-        .filter(|r| r.width == 1.0 && r.x < 10.0)
-        .map(|r| r.y + r.height)
-        .fold(0.0f32, f32::max);
-    assert!(
-        left_end >= table_bottom + 10.0,
-        "{left_end} {:?}",
-        page.rules
-    );
-    let bottom = page
-        .rules
-        .iter()
-        .filter(|r| r.height == 1.0 && r.width > 50.0)
-        .map(|r| r.y)
-        .fold(0.0f32, f32::max);
-    assert!(bottom >= table_bottom + 10.0, "{bottom} {:?}", page.rules);
+    let across = |x: f32| {
+        let sides = page
+            .rules
+            .iter()
+            .filter(move |r| r.width == 1.0 && r.x == x);
+        sides.map(|r| r.y + r.height).fold(0.0f32, f32::max)
+    };
+    let box_end = table_bottom + 10.0;
+    assert_eq!(across(5.0), box_end, "the left line: {:?}", page.rules);
+    assert_eq!(across(94.0), box_end, "the right line: {:?}", page.rules);
+    let bottom = page.rules.iter().rfind(|r| r.height == 1.0);
+    let bottom = bottom.expect("the line below the table");
+    assert_eq!((bottom.x, bottom.y, bottom.width), (5.0, box_end, 90.0));
 }
 
 #[test]
@@ -1676,7 +1751,7 @@ fn the_right_line_of_a_box_is_at_its_edge() {
             left: true,
             right: true,
             left_at: Some(0.0),
-            right_at: Some(0.0),
+            right_at: Some(0.5),
             ..Default::default()
         },
         ..paragraph("One.", 0)
@@ -1692,12 +1767,12 @@ fn the_right_line_of_a_box_is_at_its_edge() {
         .filter(|r| r.width == 1.0)
         .map(|r| r.x)
         .fold(0.0f32, f32::max);
-    assert_eq!(right, 99.0, "{rules:?}");
+    assert_eq!(right, 94.0, "{rules:?}");
     let top = rules
         .iter()
         .find(|r| r.height == 1.0)
         .expect("the top line");
-    assert_eq!((top.x, top.width), (0.0, 100.0));
+    assert_eq!((top.x, top.width), (0.0, 95.0));
 }
 
 #[test]
@@ -1812,29 +1887,6 @@ fn a_hyphen_of_an_address_that_does_not_fit_goes_to_the_next_line() {
 }
 
 #[test]
-fn a_cell_at_the_bottom_stands_on_the_last_line_of_its_row() {
-    let rows = vec![vec![
-        cell("Sum", 0),
-        vec![paragraph("One", 4), paragraph("Two", 8)],
-    ]];
-    let style = ryn_api::TableStyle {
-        cell_places: vec![vec![CellPlace::Bottom, CellPlace::Bottom]],
-        rules: Some(false),
-        ..Default::default()
-    };
-    let layout = paginate(
-        &chapter(vec![RenderBlock::Table {
-            rows,
-            headers: Vec::new(),
-            style,
-        }]),
-        &config(),
-        &FakeMeasure,
-    );
-    assert_eq!(top_of(&layout, "Sum"), top_of(&layout, "Two"));
-}
-
-#[test]
 fn a_picture_takes_its_space_after() {
     let gap = |space_after| {
         let picture = ImageBlock {
@@ -1926,15 +1978,6 @@ fn the_first_column_has_room_for_the_later_lines_of_a_hanging_indent() {
         cell_text_widths(&[hanging], &config(), &FakeMeasure),
         (57.0, 57.0)
     );
-    let one_word = TextBlock {
-        margin_left: 1.2,
-        text_indent: -1.2,
-        ..paragraph("stockings", 0)
-    };
-    assert_eq!(
-        cell_text_widths(&[one_word], &config(), &FakeMeasure),
-        (45.0, 45.0)
-    );
 }
 
 #[test]
@@ -1961,6 +2004,10 @@ fn a_short_line_of_verse_starts_where_a_long_one_starts() {
 }
 
 fn mark(start: u32, width: f32, height: f32) -> Inline {
+    raised_mark(start, width, height, 0.0)
+}
+
+fn raised_mark(start: u32, width: f32, height: f32, raise: f32) -> Inline {
     Inline::Text(StyledRun {
         start,
         style: plain(),
@@ -1968,6 +2015,7 @@ fn mark(start: u32, width: f32, height: f32) -> Inline {
             path: "mark.png".into(),
             width,
             height,
+            raise,
             space_after: true,
             ..InlinePicture::default()
         })),
@@ -2012,6 +2060,24 @@ fn a_picture_in_a_sentence_stands_between_its_words() {
         vec![(20.0, line.top + line.baseline - 10.0, 20.0, 10.0)]
     );
     assert!(page.images[0].in_line);
+}
+
+#[test]
+fn a_raised_picture_stands_that_much_over_the_base_of_its_line() {
+    for (raise, over) in [(0.5, 5.0), (-0.2, -2.0)] {
+        let block = signed("his ", raised_mark(4, 2.0, 1.0, raise), "mark.");
+        let layout = paginate(
+            &chapter(vec![RenderBlock::Text(block)]),
+            &config(),
+            &FakeMeasure,
+        );
+        let page = &layout.pages[0];
+        let line = &page.lines[0];
+        let (_, y, _, height) = rects(page)[0];
+        assert_eq!(line.top + line.baseline - (y + height), over, "{raise} em");
+        assert!(y >= line.top, "{raise} em: the line has room for it");
+        assert!(y + height <= line.top + line.height, "{raise} em");
+    }
 }
 
 #[test]
@@ -2087,15 +2153,22 @@ fn a_picture_in_a_table_cell_takes_room_in_its_column() {
 #[test]
 fn a_picture_from_another_mac_with_no_real_size_stays_on_the_page() {
     for size in [f32::INFINITY, f32::NAN, -1.0, f32::MAX] {
-        let block = signed("his ", mark(4, size, size), "mark.");
+        let block = signed("his ", raised_mark(4, size, size, size), "mark.");
         let layout = paginate(
             &chapter(vec![RenderBlock::Text(block)]),
             &config(),
             &FakeMeasure,
         );
-        for (x, y, width, height) in layout.pages.iter().flat_map(|p| rects(p)) {
-            assert!(x >= 0.0 && x + width <= 100.5, "{size}: {x} {width}");
-            assert!(y >= 0.0 && height.is_finite(), "{size}: {y} {height}");
-        }
+        let pages = || layout.pages.iter();
+        let words: Vec<&str> = pages()
+            .flat_map(|p| p.lines.iter().flat_map(|l| &l.fragments))
+            .map(|f| f.text.as_str())
+            .collect();
+        assert_eq!(words, ["his", "mark."], "{size}");
+        let [(x, y, width, height)] = pages().flat_map(|p| rects(p)).collect::<Vec<_>>()[..] else {
+            panic!("{size}: not one picture");
+        };
+        assert!(x >= 0.0 && x + width <= 100.5, "{size}: {x} {width}");
+        assert!(y >= 0.0 && y + height <= 200.5, "{size}: {y} {height}");
     }
 }

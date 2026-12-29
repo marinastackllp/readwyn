@@ -1,6 +1,6 @@
 use crate::support;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -34,9 +34,8 @@ fn core(env: &Env, speaker: &Arc<FakeSpeaker>) -> Arc<Core> {
     )
 }
 
-fn library(env: &Env, core: &Core) -> LibraryId {
-    env.calibre_library();
-    core.import_calibre(None).unwrap().library.id
+fn library(env: &Env) -> LibraryId {
+    env.imported_books(&[DUNE, ARAM])
 }
 
 fn spoken(
@@ -77,8 +76,8 @@ fn voices(tamil: bool) -> Arc<FakeSpeaker> {
 fn a_term_is_spoken_in_the_language_of_its_book() {
     let env = Env::new();
     let speaker = voices(true);
+    let library = library(&env);
     let core = core(&env, &speaker);
-    let library = library(&env, &core);
     let aram = WordBook {
         library: library.clone(),
         book: ARAM,
@@ -98,8 +97,8 @@ fn a_term_is_spoken_in_the_language_of_its_book() {
 fn without_a_voice_for_the_language_of_the_book_the_default_voice_speaks() {
     let env = Env::new();
     let speaker = voices(false);
+    let library = library(&env);
     let core = core(&env, &speaker);
-    let library = library(&env, &core);
     let aram = WordBook {
         library: library.clone(),
         book: ARAM,
@@ -214,28 +213,74 @@ fn a_british_book_speaks_in_a_british_voice_over_an_indian_default() {
     );
 }
 
+fn book_without_a_detected_voice(
+    env: &mut Env,
+    chosen: Option<&str>,
+) -> (LibraryId, BookId, PathBuf) {
+    let library = env.core.create_library("Speech").unwrap().id;
+    let data = env.core.libraries().unwrap()[0].data_folder.clone();
+    let epub = ryn_fixtures::books::epub(&spec("Mythos", BRITISH, ""));
+    let blob: ryn_store::BlobRef = format!("{}.epub", ryn_hash::sha256_hex(&epub))
+        .parse()
+        .unwrap();
+    let file = data.join("blobs").join(blob.file_name());
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, &epub).unwrap();
+    let (book, at) = (BookId(1), Timestamp(support::START));
+    let mut events = vec![
+        ryn_store::Event::BookAdded {
+            book,
+            title: "Mythos".into(),
+            authors: vec!["An Author".into()],
+            added_at: at,
+        },
+        ryn_store::Event::FormatAdded {
+            book,
+            format: Format::Epub,
+            blob,
+            size: epub.len() as u64,
+            original_name: None,
+        },
+    ];
+    if let Some(voice) = chosen {
+        events.push(ryn_store::Event::VoiceChosen {
+            book,
+            voice: Some(voice.into()),
+        });
+    }
+    support::write_records(&data, at, &events);
+    env.restart();
+    (library, book, file)
+}
+
 #[test]
 fn a_book_without_a_detected_voice_is_detected_when_it_speaks_or_shows_its_voice() {
-    let env = Env::new();
-    let speaker = englishes();
-    let core = core(&env, &speaker);
-    let library = library(&env, &core);
-    assert_eq!(
-        core.book(&library, DUNE).unwrap().voice,
-        BookVoice::default()
-    );
-    let voice = core.book_voice(&library, DUNE).unwrap();
-    assert_eq!(core.book(&library, DUNE).unwrap().voice, voice);
-    let aram = core.book_voice(&library, ARAM).unwrap();
-    assert_eq!(aram.automatic, None);
-    let words = WordBook {
-        library,
-        book: ARAM,
-    };
-    assert_eq!(
-        spoken(&core, &speaker, "அறம்", Some(words)).as_deref(),
-        Some("ta-IN.Vani")
-    );
+    for speaks in [false, true] {
+        let mut env = Env::new();
+        let (library, book, _) = book_without_a_detected_voice(&mut env, None);
+        let speaker = englishes();
+        let core = core(&env, &speaker);
+        let stored = || core.book(&library, book).unwrap().voice;
+        assert_eq!(stored(), BookVoice::default());
+        if speaks {
+            let words = WordBook {
+                library: library.clone(),
+                book,
+            };
+            assert_eq!(
+                spoken(&core, &speaker, "colour", Some(words)).as_deref(),
+                Some("en-GB.Daniel")
+            );
+        } else {
+            let shown = core.book_voice(&library, book).unwrap();
+            assert_eq!(shown.automatic.as_deref(), Some("en-GB"));
+        }
+        assert_eq!(
+            stored().automatic.as_deref(),
+            Some("en-GB"),
+            "speaks: {speaks}"
+        );
+    }
 }
 
 #[test]
@@ -355,37 +400,7 @@ fn away_and_back(file: &Path, while_away: impl FnOnce()) {
 #[test]
 fn a_book_file_that_did_not_read_gives_the_voice_when_it_reads_again() {
     let mut env = Env::new();
-    let library = env.core.create_library("Speech").unwrap().id;
-    let data = env.core.libraries().unwrap()[0].data_folder.clone();
-    let epub = ryn_fixtures::books::epub(&spec("Mythos", BRITISH, ""));
-    let blob: ryn_store::BlobRef = format!("{}.epub", ryn_hash::sha256_hex(&epub))
-        .parse()
-        .unwrap();
-    let file = data.join("blobs").join(blob.file_name());
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, &epub).unwrap();
-    let (book, at) = (BookId(1), Timestamp(support::START));
-    let events = [
-        ryn_store::Event::BookAdded {
-            book,
-            title: "Mythos".into(),
-            authors: vec!["An Author".into()],
-            added_at: at,
-        },
-        ryn_store::Event::FormatAdded {
-            book,
-            format: Format::Epub,
-            blob,
-            size: epub.len() as u64,
-            original_name: None,
-        },
-        ryn_store::Event::VoiceChosen {
-            book,
-            voice: Some("en-AU".into()),
-        },
-    ];
-    support::write_records(&data, at, &events);
-    env.restart();
+    let (library, book, file) = book_without_a_detected_voice(&mut env, Some("en-AU"));
     let speaker = englishes();
     let core = core(&env, &speaker);
 

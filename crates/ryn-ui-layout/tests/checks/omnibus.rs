@@ -78,7 +78,6 @@ fn fetch_missing_details_of_the_selection_bar_sends_the_selected_books() {
         v.state.selection.toggle(BookId(3));
         v.toggle_menu(Menu::SelectionMore, cx);
     });
-    settle(vcx);
     let menu = bounds(vcx, "selection-more-menu");
     let item = bounds(vcx, "selection-fetch-details");
     assert!(
@@ -90,7 +89,6 @@ fn fetch_missing_details_of_the_selection_bar_sends_the_selected_books() {
     update(&view, vcx, |v, window, cx| {
         v.start_selection_fetch(window, cx)
     });
-    settle(vcx);
     assert_eq!(*fetches.lock().unwrap(), vec![vec![BookId(2), BookId(3)]]);
     view.read_with(vcx, |v, _| {
         let run = v.state.details_here();
@@ -196,7 +194,6 @@ fn the_menus_of_the_selection_bar_end_8_px_over_the_bar() {
             v.close_menu(cx);
             v.toggle_menu(menu, cx);
         });
-        settle(vcx);
         let bar = bounds(vcx, "selection-bar");
         let name = match menu {
             Menu::SelectionMore => "selection-more-menu",
@@ -215,7 +212,6 @@ fn the_menus_of_the_selection_bar_end_8_px_over_the_bar() {
         v.close_menu(cx);
         v.toggle_menu(Menu::SelectionMore, cx);
     });
-    settle(vcx);
     let open = bounds(vcx, "selection-more-menu");
     assert!(
         f(open.left()) == f(more.left()) || f(open.right()) >= 1280. - 8. - 0.5,
@@ -247,7 +243,6 @@ fn the_counts_of_the_split_rows_have_one_width() {
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, _, cx| v.open_split(cx));
-    settle(vcx);
     let one = bounds(vcx, "split-count Book One");
     let two = bounds(vcx, "split-count Book Two");
     assert_eq!(f(one.left()), f(two.left()), "{one:?} and {two:?}");
@@ -262,7 +257,6 @@ fn the_title_field_of_a_checked_split_row_is_32_px_high() {
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, _, cx| v.open_split(cx));
-    settle(vcx);
     let field = bounds(vcx, "split-title Book One");
     assert_eq!(f(field.size.height), 32., "{field:?}");
 }
@@ -272,7 +266,6 @@ fn a_chip_of_the_merge_sheet_says_its_name_once_on_its_button() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = with_selection(&mut cx);
     update(&view, vcx, |v, _, cx| v.open_merge(cx));
-    settle(vcx);
     let nodes = tree(vcx);
     let labels: Vec<String> = in_dialog(&nodes, &[Role::Label])
         .into_iter()
@@ -317,11 +310,11 @@ fn a_click_on_merge_takes_the_author_that_is_still_in_the_field() {
     let merges = fake.merges.clone();
     let (_view, vcx) = merge_sheet(&mut cx, fake);
     click_on(vcx, "merge-authors");
-    vcx.simulate_input("Jane Doe");
+    vcx.simulate_input("Ann");
     press_button(vcx, "Merge 2 books");
     let sent = merges.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].authors, ["Anon", "Jane Doe"]);
+    assert_eq!(sent[0].authors, ["Anon", "Ann"]);
 }
 
 #[test]
@@ -333,19 +326,19 @@ fn return_in_the_title_takes_the_author_that_is_still_in_the_field() {
     assert!(tab_to(vcx, "Remove Anon", 40));
     press(vcx, "enter");
     click_on(vcx, "merge-authors");
-    vcx.simulate_input("Jane Doe");
+    vcx.simulate_input("Ann");
     click_on(vcx, "omnibus-field Title");
     press(vcx, &shortcut("cmd-a"));
     press(vcx, "backspace");
     press(vcx, "enter");
     assert!(merges.lock().unwrap().is_empty());
-    assert_eq!(merge_authors(&view, vcx), ["Jane Doe"]);
+    assert_eq!(merge_authors(&view, vcx), ["Ann"]);
     vcx.simulate_input("Two Books");
     press(vcx, "enter");
     let sent = merges.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].title, "Two Books");
-    assert_eq!(sent[0].authors, ["Jane Doe"]);
+    assert_eq!(sent[0].authors, ["Ann"]);
 }
 
 #[test]
@@ -355,14 +348,14 @@ fn return_in_the_empty_add_author_of_the_merge_sheet_merges() {
     let merges = fake.merges.clone();
     let (view, vcx) = merge_sheet(&mut cx, fake);
     click_on(vcx, "merge-authors");
-    vcx.simulate_input("Jane Doe");
+    vcx.simulate_input("Ann");
     press(vcx, "enter");
-    assert_eq!(merge_authors(&view, vcx), ["Anon", "Jane Doe"]);
+    assert_eq!(merge_authors(&view, vcx), ["Anon", "Ann"]);
     assert!(merges.lock().unwrap().is_empty());
     press(vcx, "enter");
     let sent = merges.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].authors, ["Anon", "Jane Doe"]);
+    assert_eq!(sent[0].authors, ["Anon", "Ann"]);
 }
 
 #[test]
@@ -372,9 +365,9 @@ fn tab_out_of_add_author_of_the_merge_sheet_adds_the_typed_name() {
         let (view, vcx) = merge_sheet(&mut cx, Fake::new(numbered_books(4)));
         click_on(vcx, "merge-authors");
         let field = focused(vcx);
-        vcx.simulate_input("Jane Doe");
+        vcx.simulate_input("Ann");
         press(vcx, key);
-        assert_eq!(merge_authors(&view, vcx), ["Anon", "Jane Doe"], "{key}");
+        assert_eq!(merge_authors(&view, vcx), ["Anon", "Ann"], "{key}");
         assert_ne!(focused(vcx), field, "{key} moves the focus on");
     }
 }
@@ -404,16 +397,6 @@ fn checked(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<usi
 }
 
 #[test]
-fn escape_closes_the_split_sheet_after_its_focused_entry_is_unchecked() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = split_sheet(&mut cx);
-    click_in_row(vcx, "split-row Book One", 44.);
-    assert_eq!(checked(&view, vcx), [3]);
-    press(vcx, "escape");
-    view.read_with(vcx, |v, _| assert!(v.split_form().is_none()));
-}
-
-#[test]
 fn a_click_on_the_checkbox_of_another_entry_keeps_the_focus_in_the_title_field() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = split_sheet(&mut cx);
@@ -437,23 +420,38 @@ fn escape_closes_the_split_sheet_after_the_parent_of_the_focused_entry_closes() 
 }
 
 #[test]
-fn escape_closes_the_split_sheet_after_the_focused_label_of_an_entry_goes_away() {
-    for (label, row, x) in [
-        ("Prelude", "split-row Prelude", 44.),
-        ("Chapter 2", "split-row Book Two", 18.),
-    ] {
+fn escape_closes_the_split_sheet_after_the_focused_control_of_an_entry_goes_away() {
+    type Case = (
+        &'static str,
+        fn(&Entity<LibraryWindow>, &mut VisualTestContext),
+    );
+    let cases: [Case; 3] = [
+        ("the label of an entry", |_, vcx| {
+            click_in_row(vcx, "split-row Book Two", 18.);
+            assert!(tab_to_named(vcx, "Prelude", 40));
+            click_in_row(vcx, "split-row Prelude", 44.);
+        }),
+        ("the label of an entry in a closed parent", |_, vcx| {
+            click_in_row(vcx, "split-row Book Two", 18.);
+            assert!(tab_to_named(vcx, "Chapter 2", 40));
+            click_in_row(vcx, "split-row Book Two", 18.);
+        }),
+        ("the title field of an unchecked entry", |view, vcx| {
+            click_in_row(vcx, "split-row Book One", 44.);
+            assert_eq!(checked(view, vcx), [3]);
+        }),
+    ];
+    for (control, take_away) in cases {
         let mut cx = TestAppContext::single();
         let (view, vcx) = split_sheet(&mut cx);
-        click_in_row(vcx, "split-row Book Two", 18.);
-        assert!(tab_to_named(vcx, label, 40), "{label}");
-        click_in_row(vcx, row, x);
+        take_away(&view, vcx);
         assert_ne!(
             focused(vcx).map(|(role, _)| role),
             Some(Role::Window),
-            "{label}"
+            "{control}"
         );
         press(vcx, "escape");
-        view.read_with(vcx, |v, _| assert!(v.split_form().is_none(), "{label}"));
+        view.read_with(vcx, |v, _| assert!(v.split_form().is_none(), "{control}"));
     }
 }
 
@@ -521,18 +519,18 @@ fn escape_closes_the_merge_sheet_after_the_keyboard_removes_the_last_author() {
 #[test]
 fn the_cover_menu_of_a_merge_of_many_books_scrolls_in_the_window() {
     let mut cx = TestAppContext::single();
-    let fake = Fake::new(numbered_books(30));
-    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 640.);
+    let fake = Fake::new(numbered_books(18));
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 480.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| {
-        for id in 1..=30 {
+        for id in 1..=18 {
             v.state.selection.toggle(BookId(id));
         }
         v.open_merge(cx);
     });
     press_button(vcx, "Change cover");
     let menu = bounds(vcx, "merge-cover-menu");
-    assert!(f(menu.top()) >= 0. && f(menu.bottom()) <= 640., "{menu:?}");
+    assert!(f(menu.top()) >= 0. && f(menu.bottom()) <= 480., "{menu:?}");
     vcx.simulate_event(ScrollWheelEvent {
         position: menu.center(),
         delta: ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-2000.))),
@@ -544,6 +542,7 @@ fn the_cover_menu_of_a_merge_of_many_books_scrolls_in_the_window() {
     vcx.simulate_click(last, Modifiers::none());
     settle(vcx);
     view.read_with(vcx, |v, _| {
+        assert_eq!(v.desk.menu, None, "a choice closes the menu");
         assert_eq!(
             v.merge_form().expect("the sheet is open").cover,
             MergeCover::None
@@ -560,7 +559,7 @@ fn the_cover_menu_of_a_merge_of_many_books_scrolls_in_the_window() {
     settle(vcx);
     view.read_with(vcx, |v, _| {
         let form = v.merge_form().expect("the sheet is open");
-        let book = form.books.last().expect("30 books").id;
+        let book = form.books.last().expect("18 books").id;
         assert_eq!(form.cover, MergeCover::Book(book));
     });
 }

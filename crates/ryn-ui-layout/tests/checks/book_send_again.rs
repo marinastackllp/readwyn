@@ -1,47 +1,24 @@
+use crate::book_remove_device::{MOUNT, nothing_of_middlemarch, on_the_kobo};
 use crate::common;
 
 use std::path::PathBuf;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
 use ryn_view::state::Screen;
 
-const MOUNT: &str = "/Volumes/KOBOeReader";
-
-fn on_the_kobo(sync: Option<SyncPreview>) -> Fake {
-    let mut books = middlemarch_on_shelves();
-    books.devices = vec![DeviceInfo {
-        name: "KOBOeReader".into(),
-        mount_point: PathBuf::from(MOUNT),
-        model: Some("Kobo Clara 2E".into()),
-        key: Some("kobo:1".into()),
-        ..Default::default()
-    }];
-    books.contents = Some(DeviceContents {
-        in_library: vec![BookId(1)],
+fn a_kobo_that_holds(books: &[BookId], sync: Option<SyncPreview>) -> Fake {
+    let mut fake = on_the_kobo(middlemarch_on_shelves());
+    fake.contents = Some(DeviceContents {
+        in_library: books.to_vec(),
         ..Default::default()
     });
-    books.sync = sync;
-    books
-}
-
-fn nothing_of_middlemarch() -> SyncPreview {
-    SyncPreview {
-        id: 1,
-        direction: SyncDirection::FromDevice,
-        device_name: "Kobo Clara 2E".into(),
-        rows: Vec::new(),
-        notes: Vec::new(),
-        left_out: Vec::new(),
-        left_out_rows: Vec::new(),
-        unread_highlights: Vec::new(),
-        placed_highlights: 0,
-        notice: None,
-    }
+    fake.sync = sync;
+    fake
 }
 
 fn alert_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool {
@@ -57,26 +34,30 @@ fn alert_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool
 
 fn ask(
     cx: &mut TestAppContext,
-    sync: Option<SyncPreview>,
+    fake: Fake,
 ) -> (
     Entity<LibraryWindow>,
     &mut VisualTestContext,
     std::sync::Arc<std::sync::Mutex<Vec<BookId>>>,
 ) {
-    let books = on_the_kobo(sync);
-    let sent = books.sent.clone();
-    let (view, vcx) = open_page(cx, books);
-    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
-    let item = bounds(vcx, "send-to-device-item");
-    vcx.simulate_click(item.center(), Modifiers::none());
-    settle(vcx);
+    let sent = fake.sent.clone();
+    let (view, vcx) = open_page(cx, fake);
+    choose_send(&view, vcx);
     (view, vcx, sent)
+}
+
+fn choose_send(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
+    click_on(vcx, "send-to-device-item");
 }
 
 #[test]
 fn the_menu_item_asks_first_and_sends_nothing() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, sent) = ask(&mut cx, Some(nothing_of_middlemarch()));
+    let (view, vcx, sent) = ask(
+        &mut cx,
+        a_kobo_that_holds(&[BookId(1)], Some(nothing_of_middlemarch())),
+    );
     assert!(alert_open(&view, vcx), "the alert opens");
     assert!(sent.lock().unwrap().is_empty(), "nothing goes yet");
     assert_eq!(view.read_with(vcx, |v, _| v.desk.menu), None);
@@ -95,51 +76,48 @@ fn the_menu_item_asks_first_and_sends_nothing() {
 }
 
 #[test]
-fn escape_closes_the_alert_and_sends_nothing() {
+fn cancel_and_escape_close_the_alert_and_send_nothing() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, sent) = ask(&mut cx, Some(nothing_of_middlemarch()));
-    press(vcx, "escape");
-    settle(vcx);
-    assert!(!alert_open(&view, vcx), "Escape closes the alert");
-    assert!(sent.lock().unwrap().is_empty());
-    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
-}
-
-#[test]
-fn cancel_closes_the_alert_and_sends_nothing() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx, sent) = ask(&mut cx, Some(nothing_of_middlemarch()));
+    let (view, vcx, sent) = ask(&mut cx, a_kobo_that_holds(&[BookId(1)], None));
     assert!(
         press_to(vcx, "tab", 4, Role::Button, "Cancel"),
         "Tab reaches Cancel: {:?}",
         focused(vcx)
     );
     press(vcx, "enter");
-    settle(vcx);
     assert!(!alert_open(&view, vcx), "Cancel closes the alert");
+
+    choose_send(&view, vcx);
+    assert!(alert_open(&view, vcx), "the alert opens again");
+    press(vcx, "escape");
+    assert!(!alert_open(&view, vcx), "Escape closes the alert");
     assert!(sent.lock().unwrap().is_empty());
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
 }
 
 #[test]
 fn send_without_syncing_sends_the_book_once() {
     let mut cx = TestAppContext::single();
-    // Without a preview, a sync gives an error: this button must not sync.
-    let (view, vcx, sent) = ask(&mut cx, None);
+    let fake = a_kobo_that_holds(&[BookId(1)], Some(nothing_of_middlemarch()));
+    let syncs = fake.syncs_read.clone();
+    let (view, vcx, sent) = ask(&mut cx, fake);
     assert!(
         press_to(vcx, "tab", 4, Role::Button, "Send without syncing"),
         "Tab reaches the button: {:?}",
         focused(vcx)
     );
     press(vcx, "enter");
-    settle(vcx);
     assert!(!alert_open(&view, vcx), "the alert closes");
+    assert!(syncs.lock().unwrap().is_empty(), "no sync");
     assert_eq!(*sent.lock().unwrap(), vec![BookId(1)]);
 }
 
 #[test]
 fn the_default_button_syncs_first_and_then_sends_the_book() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, sent) = ask(&mut cx, Some(nothing_of_middlemarch()));
+    let fake = a_kobo_that_holds(&[BookId(1)], Some(nothing_of_middlemarch()));
+    let syncs = fake.syncs_read.clone();
+    let (view, vcx, sent) = ask(&mut cx, fake);
     assert!(press_to(
         vcx,
         "tab",
@@ -148,15 +126,15 @@ fn the_default_button_syncs_first_and_then_sends_the_book() {
         "Sync first, then send"
     ));
     press(vcx, "enter");
-    settle(vcx);
     assert!(!alert_open(&view, vcx), "the alert closes");
+    assert_eq!(*syncs.lock().unwrap(), [PathBuf::from(MOUNT)]);
     assert_eq!(*sent.lock().unwrap(), vec![BookId(1)]);
 }
 
 #[test]
 fn a_sync_first_that_fails_sends_nothing_and_says_so() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, sent) = ask(&mut cx, None);
+    let (view, vcx, sent) = ask(&mut cx, a_kobo_that_holds(&[BookId(1)], None));
     assert!(press_to(
         vcx,
         "tab",
@@ -165,7 +143,6 @@ fn a_sync_first_that_fails_sends_nothing_and_says_so() {
         "Sync first, then send"
     ));
     press(vcx, "enter");
-    settle(vcx);
     assert!(!alert_open(&view, vcx), "the alert closes");
     assert!(
         sent.lock().unwrap().is_empty(),
@@ -182,7 +159,7 @@ fn a_sync_first_that_fails_sends_nothing_and_says_so() {
 #[test]
 fn a_very_long_title_with_larger_text_keeps_each_button_in_the_window() {
     let mut cx = TestAppContext::single();
-    let books = on_the_kobo(Some(nothing_of_middlemarch()));
+    let books = a_kobo_that_holds(&[BookId(1)], Some(nothing_of_middlemarch()));
     let title = "Middlemarch, a Study of Provincial Life ".repeat(8);
     books.details.lock().unwrap()[0].row.title = title.trim().into();
     let mut appearance = Appearance::default();
@@ -213,14 +190,7 @@ fn a_very_long_title_with_larger_text_keeps_each_button_in_the_window() {
 #[test]
 fn a_book_that_is_not_on_the_device_goes_at_once() {
     let mut cx = TestAppContext::single();
-    let mut books = on_the_kobo(None);
-    books.contents = Some(DeviceContents::default());
-    let sent = books.sent.clone();
-    let (view, vcx) = open_page(&mut cx, books);
-    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
-    let item = bounds(vcx, "send-to-device-item");
-    vcx.simulate_click(item.center(), Modifiers::none());
-    settle(vcx);
+    let (view, vcx, sent) = ask(&mut cx, a_kobo_that_holds(&[], None));
     assert!(!alert_open(&view, vcx), "no alert");
     assert_eq!(*sent.lock().unwrap(), vec![BookId(1)]);
 }

@@ -14,10 +14,10 @@ fn at(s: &str) -> i64 {
     Timestamp::parse_rfc3339(s).unwrap().0
 }
 
-fn env(now: &str) -> (Env, Arc<StepClock>, LibraryId) {
+fn env(now: &str, books: &[BookId]) -> (Env, Arc<StepClock>, LibraryId) {
     let clock = StepClock::at(at(now), 1);
     let env = Env::with_clock(clock.clone());
-    let lib = env.imported();
+    let lib = env.imported_books(books);
     (env, clock, lib)
 }
 
@@ -52,7 +52,7 @@ fn query(scope: StatsScope, range: StatsRange) -> StatsQuery {
 
 #[test]
 fn the_reader_time_and_the_finish_count_in_the_range() {
-    let (env, clock, lib) = env("2026-10-22T09:00:00Z");
+    let (env, clock, lib) = env("2026-10-22T09:00:00Z", &[PIRANESI]);
     read(&env, &clock, &lib, 3);
     env.core
         .set_status(&lib, PIRANESI, Some(ReadingStatus::Read))
@@ -103,7 +103,7 @@ fn the_reader_time_and_the_finish_count_in_the_range() {
 
 #[test]
 fn the_card_shows_from_the_first_of_december_to_the_seventh_of_january() {
-    let (env, clock, lib) = env("2026-11-30T12:00:00Z");
+    let (env, clock, lib) = env("2026-11-30T12:00:00Z", &[PIRANESI]);
     read(&env, &clock, &lib, 6);
     assert_eq!(
         env.core.year_review_card(&lib).unwrap(),
@@ -150,7 +150,7 @@ fn the_card_shows_from_the_first_of_december_to_the_seventh_of_january() {
 
 #[test]
 fn the_row_of_the_season_shows_the_covers_of_the_3_books_finished_last_the_latest_first() {
-    let (env, clock, lib) = env("2026-12-01T12:00:00Z");
+    let (env, clock, lib) = env("2026-12-01T12:00:00Z", &[2, 3, 4, 7, 9].map(BookId));
     for id in [2, 3, 4, 7, 9] {
         clock.advance(86_400);
         env.core
@@ -177,7 +177,7 @@ fn the_row_of_the_season_shows_the_covers_of_the_3_books_finished_last_the_lates
 
 #[test]
 fn the_card_of_each_library_counts_only_its_own_books() {
-    let (env, clock, home) = env("2026-12-01T12:00:00Z");
+    let (env, clock, home) = env("2026-12-01T12:00:00Z", &[PIRANESI]);
     let copy = env.core.import_calibre(None).unwrap().library.id;
     assert_ne!(copy, home);
     for lib in [&home, &copy] {
@@ -203,7 +203,7 @@ fn the_card_of_each_library_counts_only_its_own_books() {
 
 #[test]
 fn the_stats_name_each_library_with_a_finished_book() {
-    let (env, _clock, home) = env("2026-10-22T09:00:00Z");
+    let (env, _clock, home) = env("2026-10-22T09:00:00Z", &[BookId(4), PIRANESI]);
     let copy = env.core.import_calibre(None).unwrap().library.id;
     for (library, book) in [(&home, PIRANESI), (&copy, PIRANESI), (&copy, BookId(4))] {
         env.core
@@ -220,7 +220,7 @@ fn the_stats_name_each_library_with_a_finished_book() {
 
 #[test]
 fn all_libraries_list_the_years_of_one_library() {
-    let (env, clock, home) = env("2025-06-01T12:00:00Z");
+    let (env, clock, home) = env("2025-06-01T12:00:00Z", &[PIRANESI]);
     let other = env.core.import_calibre(None).unwrap().library.id;
     env.core
         .set_status(&other, PIRANESI, Some(ReadingStatus::Read))
@@ -249,13 +249,14 @@ fn all_libraries_list_the_years_of_one_library() {
 
 #[test]
 fn a_year_review_has_the_figures_of_the_year() {
-    let (env, clock, lib) = env("2026-03-02T20:00:00Z");
+    const DUNE: BookId = BookId(1);
+    let (env, clock, lib) = env("2026-03-02T20:00:00Z", &[DUNE, PIRANESI]);
     read(&env, &clock, &lib, 8);
     clock.set(at("2026-03-03T20:00:00Z"));
     read(&env, &clock, &lib, 8);
-    env.core
-        .set_status(&lib, PIRANESI, Some(ReadingStatus::Read))
-        .unwrap();
+    for status in [ReadingStatus::CurrentlyReading, ReadingStatus::Read] {
+        env.core.set_status(&lib, DUNE, Some(status)).unwrap();
+    }
     clock.set(at("2026-12-05T10:00:00Z"));
     let scope = query(StatsScope::Library(lib.clone()), StatsRange::Year);
     let review = env.core.year_review(&scope, 2026).unwrap();
@@ -269,16 +270,12 @@ fn a_year_review_has_the_figures_of_the_year() {
     else {
         panic!("the first card has the totals")
     };
-    let mut march = scope.clone();
-    march.day = Some(Day::new(2026, 3, 1));
-    let year = env.core.reading_stats(&march).unwrap();
-    assert_eq!((*finished, *pages), (year.finished_count, year.pages));
-    assert_eq!(year.seconds, 16 * 60);
-    let book = env.core.book(&lib, PIRANESI).unwrap();
-    let average =
-        ryn_core::reading_time::average_reader_seconds(book.word_count, book.page_count, false);
-    assert_eq!(*seconds, average);
-    assert_ne!(*seconds, year.seconds);
+    assert_eq!((*finished, *pages), (1, 412), "Dune has 412 pages");
+    assert_eq!(
+        *seconds,
+        186_000 / 250 * 60,
+        "the 186,000 words of Dune at 250 words a minute, not the 16 minutes in the reader"
+    );
     assert!(review.cards.iter().any(|c| matches!(
         c,
         ReviewCard::LongestStreak { streak } if streak.days == 2
@@ -293,30 +290,19 @@ fn a_year_review_has_the_figures_of_the_year() {
 
 #[test]
 fn the_library_filters_by_a_primary_genre() {
-    let (env, _clock, lib) = env("2026-10-22T09:00:00Z");
-    let books = env.core.library_3d_books(&lib).unwrap();
-    let genre = books.iter().find(|b| b.id == PIRANESI).unwrap().genre;
+    let (env, _clock, lib) = env("2026-10-22T09:00:00Z", &[BookId(1), PIRANESI]);
     let mut query = ryn_api::BookQuery::default();
-    query.filter.genre = Some(genre.id().to_owned());
+    query.filter.genre = Some("science-fiction".to_owned());
     let rows = env.core.list_books(&lib, &query).unwrap();
-    let expected: Vec<BookId> = books
-        .iter()
-        .filter(|b| b.genre == genre)
-        .map(|b| b.id)
-        .collect();
-    let mut got: Vec<BookId> = rows.iter().map(|r| r.id).collect();
-    got.sort();
-    let mut expected = expected;
-    expected.sort();
-    assert_eq!(got, expected);
-    assert!(got.contains(&PIRANESI));
+    let books: Vec<BookId> = rows.iter().map(|r| r.id).collect();
+    assert_eq!(books, [BookId(1)], "Dune has the tag Science Fiction");
     let facets = env.core.facets_for(&lib, &query.filter).unwrap();
-    assert_eq!(facets.total as usize, expected.len());
+    assert_eq!(facets.total, 1);
 }
 
 #[test]
 fn a_year_without_reading_gives_a_review_without_cards() {
-    let (env, _clock, _lib) = env("2026-10-22T09:00:00Z");
+    let (env, _clock, _lib) = env("2026-10-22T09:00:00Z", &[PIRANESI]);
     for year in [i32::MIN, 0, 1500, 10_000, i32::MAX] {
         let review = env
             .core

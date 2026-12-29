@@ -55,7 +55,7 @@ fn finished(core: &Core, id: JobId) -> Job {
 #[test]
 fn sec_apply_found_covers_does_not_hold_the_library_lock_while_it_reads_a_found_cover() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.core.set_cover_pace(Duration::ZERO);
     let cover = books::cover_jpeg_sized([200, 120, 40], [20, 20, 80], 400, 600);
     env.http.on(

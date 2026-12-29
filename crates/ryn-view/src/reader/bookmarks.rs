@@ -164,14 +164,17 @@ pub fn add_bookmark(backend: &dyn Backend, request: &AddBookmark) -> ApiResult<B
 }
 
 pub fn remove_bookmarks(backend: &dyn Backend, request: RemoveBookmarks) -> RemovedBookmarks {
-    let gone = request
-        .ids
-        .iter()
-        .try_for_each(|id| backend.remove_bookmark(&request.library, request.book, id));
-    RemovedBookmarks {
-        ids: request.ids,
-        gone,
+    let mut ids = Vec::new();
+    for id in request.ids {
+        if let Err(error) = backend.remove_bookmark(&request.library, request.book, &id) {
+            return RemovedBookmarks {
+                ids,
+                gone: Err(error),
+            };
+        }
+        ids.push(id);
     }
+    RemovedBookmarks { ids, gone: Ok(()) }
 }
 
 fn in_library(model: &ReaderModel) -> Option<(LibraryId, BookId)> {
@@ -365,16 +368,14 @@ impl ReaderModel {
 
     pub fn apply_remove_bookmarks(&mut self, removed: RemovedBookmarks) {
         self.marks.bookmark_busy = false;
-        match removed.gone {
-            Ok(()) => self
-                .doc
-                .book
-                .bookmarks
-                .retain(|b| !removed.ids.contains(&b.id)),
-            Err(error) => self
-                .doc
+        self.doc
+            .book
+            .bookmarks
+            .retain(|b| !removed.ids.contains(&b.id));
+        if let Err(error) = removed.gone {
+            self.doc
                 .notices
-                .show(crate::reader::source::Notice::failure(error.message)),
+                .show(crate::reader::source::Notice::failure(error.message));
         }
     }
 

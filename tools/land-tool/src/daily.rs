@@ -62,16 +62,11 @@ macro_rules! daily {
             " | (binary_id(ryn-text::checks) & test(=ui_text::no_message_of_the_code_takes_the_text_of_an_error))",
             " | (binary_id(ryn-text::checks) & test(=ui_text::the_ui_text_of_the_code_is_only_in_the_files_of_the_list))",
             " | (binary_id(ryn-tts::checks) & test(=text_long_sentence_stack::sec_a_long_paragraph_without_a_sentence_end_does_not_overflow_the_stack))",
-            " | (binary_id(ryn-ui-layout::checks) & test(/^book::the_details_tab_ends_at_its_last_child_at_every_width::/))",
-            " | (binary_id(ryn-ui-layout::checks) & test(/^book::the_overview_tab_ends_at_its_last_child_at_every_width::/))",
             " | (binary_id(ryn-ui-layout::checks) & test(=accessibility::each_click_target_is_24_px_or_larger))",
             " | (binary_id(ryn-ui-layout::checks) & test(=accessibility::each_click_target_of_the_reader_and_of_settings_is_24_px_or_larger))",
             " | (binary_id(ryn-ui-layout::checks) & test(=accessibility::no_control_is_outside_the_window_at_each_size))",
             " | (binary_id(ryn-ui-layout::checks) & test(=accessibility::tab_reaches_every_screen_and_each_stop_has_a_name))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=accessibility::with_the_caption_buttons_of_windows_no_control_is_outside_the_window_at_each_size))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=book::a_resized_book_screen_has_the_layout_of_a_new_one))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=book::the_overview_tab_ends_with_its_content_for_a_long_title_and_text))",
-            " | (binary_id(ryn-ui-layout::checks) & test(=library::a_selected_row_keeps_the_gap_after_its_cover_at_each_width))"
+            " | (binary_id(ryn-ui-layout::checks) & test(=accessibility::with_the_caption_buttons_of_windows_no_control_is_outside_the_window_at_each_size))"
         )
     };
 }

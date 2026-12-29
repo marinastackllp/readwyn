@@ -33,7 +33,7 @@ fn new(start: u32, end: u32, color: HighlightColor, note: Option<&str>) -> NewHi
 #[test]
 fn a_mac_highlight_is_stored_with_its_anchor_context_footnotes_and_page() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let quote = "My notes for the year filled two notebooks and part of a third.";
     let (start, end) = {
@@ -88,7 +88,7 @@ fn a_mac_highlight_is_stored_with_its_anchor_context_footnotes_and_page() {
 #[test]
 fn a_highlight_with_a_note_in_each_colour() {
     let mut env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let (start, end) = range_of(&env, &lib, "The beauty of the house is immeasurable;");
     for color in HighlightColor::ALL {
         let note = format!("A {} note.", color.label());
@@ -124,7 +124,7 @@ fn a_highlight_with_a_note_in_each_colour() {
 #[test]
 fn a_highlight_can_be_edited_one_field_at_a_time_and_deleted() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let (start, end) = range_of(&env, &lib, "The beauty of the house is immeasurable;");
     let made = env
         .core
@@ -233,7 +233,7 @@ fn a_highlight_can_be_edited_one_field_at_a_time_and_deleted() {
 #[test]
 fn a_deleted_highlight_comes_back_as_it_was_with_restore() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let (start, end) = range_of(&env, &lib, "The beauty of the house is immeasurable;");
     let made = env
         .core
@@ -268,7 +268,7 @@ fn a_deleted_highlight_comes_back_as_it_was_with_restore() {
 #[test]
 fn a_restored_highlight_has_the_kind_of_its_note() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let (start, end) = range_of(&env, &lib, "The beauty of the house is immeasurable;");
     for (note, kind) in [
         (Some("A note."), AnnotationKind::Note),
@@ -317,7 +317,7 @@ fn old_highlight(env: &Env, lib: &LibraryId) -> Annotation {
 #[test]
 fn an_undo_of_a_delete_puts_back_what_the_library_deleted_and_no_older_copy() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let old = old_highlight(&env, &lib);
     let newer = HighlightChange::both(Some("Newer.".into()), HighlightColor::Green);
     for (name, newest) in [
@@ -335,9 +335,10 @@ fn an_undo_of_a_delete_puts_back_what_the_library_deleted_and_no_older_copy() {
 #[test]
 fn an_undo_of_a_delete_keeps_a_note_that_the_library_refused_below_its_own_note() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let old = old_highlight(&env, &lib);
     change(&env, &lib, &old.id, noted("Newer."));
+    let deleted = stored(&env, &lib, &old.id).unwrap();
     env.core.delete_highlight(&lib, PIRANESI, &old.id).unwrap();
     let typed = Annotation {
         note: Some("Typed offline.".into()),
@@ -351,7 +352,10 @@ fn an_undo_of_a_delete_keeps_a_note_that_the_library_refused_below_its_own_note(
     let both = stored(&env, &lib, &typed.id).unwrap();
     assert_eq!(both.note.as_deref(), Some("Newer.\n\nTyped offline."));
     assert_eq!(both.color, HighlightColor::Pink);
-    assert!(both.modified > typed.modified);
+    assert!(
+        both.modified > deleted.modified,
+        "the joined note is a change"
+    );
 
     env.core.delete_highlight(&lib, PIRANESI, &both.id).unwrap();
     env.core.restore_highlight(&lib, PIRANESI, &typed).unwrap();
@@ -360,21 +364,9 @@ fn an_undo_of_a_delete_keeps_a_note_that_the_library_refused_below_its_own_note(
 }
 
 #[test]
-fn a_new_highlight_of_another_mac_is_stored_as_it_was_sent() {
+fn a_new_highlight_of_another_mac_is_stored_as_it_was_sent_with_the_kind_of_its_note() {
     let env = Env::new();
-    let lib = env.imported();
-    let sent = Annotation {
-        id: "made-on-another-mac".into(),
-        ..old_highlight(&env, &lib)
-    };
-    env.core.restore_highlight(&lib, PIRANESI, &sent).unwrap();
-    assert_eq!(stored(&env, &lib, &sent.id).unwrap().note, sent.note);
-}
-
-#[test]
-fn a_new_highlight_of_another_mac_has_the_kind_of_its_note() {
-    let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let made = old_highlight(&env, &lib);
     for (id, note, sent, kind) in [
         (
@@ -397,14 +389,15 @@ fn a_new_highlight_of_another_mac_has_the_kind_of_its_note() {
             ..made.clone()
         };
         env.core.restore_highlight(&lib, PIRANESI, &sent).unwrap();
-        assert_eq!(stored(&env, &lib, id).unwrap().kind, kind, "{id}");
+        let expected = Annotation { kind, ..sent };
+        assert_eq!(stored(&env, &lib, id), Some(expected), "{id}");
     }
 }
 
 #[test]
 fn an_undo_of_a_delete_works_with_a_damaged_line_in_an_old_segment_of_the_log() {
     let mut env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let old = old_highlight(&env, &lib);
     env.restart();
     change(&env, &lib, &old.id, noted("Newer."));
@@ -457,7 +450,7 @@ fn undo_with(
 #[test]
 fn an_undo_reads_the_log_one_time_and_without_the_lock_of_the_library() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let old = old_highlight(&env, &lib);
     change(&env, &lib, &old.id, noted("Newer."));
     env.core.delete_highlight(&lib, PIRANESI, &old.id).unwrap();
@@ -478,7 +471,7 @@ fn an_undo_reads_the_log_one_time_and_without_the_lock_of_the_library() {
 #[test]
 fn an_undo_reads_the_log_again_after_a_delete_during_the_read() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let old = old_highlight(&env, &lib);
     change(&env, &lib, &old.id, noted("Newer."));
     env.core.delete_highlight(&lib, PIRANESI, &old.id).unwrap();
@@ -498,7 +491,7 @@ fn an_undo_reads_the_log_again_after_a_delete_during_the_read() {
 #[test]
 fn a_range_without_text_is_refused() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let (start, _) = range_of(&env, &lib, "The beauty of the house");
     for (a, b) in [(start, start), (start + 5, start), (999_999, 1_000_000)] {
         let error = env
@@ -529,7 +522,7 @@ fn a_range_without_text_is_refused() {
 #[test]
 fn the_notebook_lists_the_books_with_highlights_and_counts_them() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[BookId(1), PIRANESI]);
     let highlighted = BookQuery {
         filter: Filter {
             highlighted: true,
@@ -537,9 +530,7 @@ fn the_notebook_lists_the_books_with_highlights_and_counts_them() {
         },
         ..BookQuery::default()
     };
-    let before = env.core.list_books(&lib, &highlighted).unwrap();
-    assert!(before.iter().all(|row| row.highlights > 0));
-    assert!(!before.iter().any(|row| row.id == PIRANESI));
+    assert_eq!(env.core.list_books(&lib, &highlighted).unwrap(), []);
     let quote = "My notes for the year filled two notebooks and part of a third.";
     let (start, end) = range_of(&env, &lib, quote);
     for color in [HighlightColor::Pink, HighlightColor::Green] {
@@ -548,17 +539,15 @@ fn the_notebook_lists_the_books_with_highlights_and_counts_them() {
             .unwrap();
     }
     let after = env.core.list_books(&lib, &highlighted).unwrap();
-    let piranesi = after.iter().find(|row| row.id == PIRANESI).unwrap();
-    assert_eq!(piranesi.highlights, 2);
-    assert_eq!(after.len(), before.len() + 1);
+    let books: Vec<_> = after.iter().map(|row| (row.id, row.highlights)).collect();
+    assert_eq!(books, [(PIRANESI, 2)]);
     assert_eq!(env.core.book(&lib, PIRANESI).unwrap().row.highlights, 2);
 }
 
 #[test]
 fn each_book_counts_its_highlights_and_notes_and_the_notebook_counts_the_library() {
     let env = Env::new();
-    let lib = env.imported();
-    let before = env.core.notebook_counts(&lib).unwrap();
+    let lib = env.imported_books(&[PIRANESI]);
     let quote = "My notes for the year filled two notebooks and part of a third.";
     let (start, end) = range_of(&env, &lib, quote);
     env.core
@@ -582,21 +571,28 @@ fn each_book_counts_its_highlights_and_notes_and_the_notebook_counts_the_library
         .unwrap();
     assert_eq!((listed.highlights, listed.notes), (2, 1));
     let after = env.core.notebook_counts(&lib).unwrap();
-    assert_eq!(after.highlights, before.highlights + 2);
-    assert_eq!(after.notes, before.notes + 1);
-    assert_eq!(after.books, before.books + 1);
-    let rows = env.core.list_books(&lib, &BookQuery::default()).unwrap();
-    assert_eq!(
-        rows.iter().map(|r| r.highlights).sum::<u32>(),
-        after.highlights
-    );
-    assert_eq!(rows.iter().map(|r| r.notes).sum::<u32>(), after.notes);
+    assert_eq!((after.highlights, after.notes, after.books), (2, 1, 1));
     env.core.save_word("forlornness", &lib, PIRANESI).unwrap();
     env.core.save_word("Halls", &lib, PIRANESI).unwrap();
-    assert_eq!(
-        env.core.notebook_counts(&lib).unwrap().words,
-        after.words + 2
-    );
+    assert_eq!(env.core.notebook_counts(&lib).unwrap().words, 2);
+}
+
+#[test]
+fn a_search_of_the_notebook_lists_the_books_by_their_sort_title() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let books = ["The Zoo", "Moby Dick", "An Apple"].map(|title| {
+        let spec = ryn_fixtures::books::BookSpec::new(title, "Ann Author");
+        let book = env.add_new_book(&lib, &format!("{title}.epub"), &spec);
+        env.core
+            .create_highlight(&lib, book, &new(0, 16, HighlightColor::Yellow, None))
+            .unwrap();
+        book
+    });
+    let hits = env.core.search_highlights(&lib, "this is").unwrap();
+    let found: Vec<BookId> = hits.iter().map(|hit| hit.book).collect();
+    let [zoo, moby_dick, apple] = books;
+    assert_eq!(found, [apple, moby_dick, zoo]);
 }
 
 mod contents_out_of_reading_order {

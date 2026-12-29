@@ -1,93 +1,45 @@
-use super::*;
-
-use std::sync::Arc;
-
-use std::sync::mpsc;
-use std::time::Duration;
+use std::sync::{Arc, mpsc};
 
 use ryn_api::calls::*;
 use ryn_fixtures::books::BookSpec;
+use ryn_reading::reader::doors::open_doc_recent;
 
-fn new_core(dir: &tempfile::TempDir) -> Core {
-    let paths = crate::config::Paths::for_home(&dir.path().join("home"));
-    Core::new(
-        paths,
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap()
-}
-
-fn add_book(core: &Core, dir: &Path, library: &LibraryId, title: &str) -> BookId {
-    let file = dir.join(format!("{title}.epub"));
-    std::fs::write(
-        &file,
-        ryn_fixtures::books::epub(&BookSpec::new(title, "Author")),
-    )
-    .unwrap();
-    let report = core.add_books(library, &[file]).unwrap();
-    assert_eq!(report.added.len(), 1);
-    report.added[0]
-}
+use crate::test_support::{WAIT, add_epub, core, pause_first_open};
 
 #[test]
 fn an_open_that_waits_for_the_store_of_one_library_does_not_stop_the_opens_of_another() {
     let dir = tempfile::tempdir().unwrap();
-    let core = new_core(&dir);
-    core.ensure_a_library().unwrap();
-    let a = core.libraries().unwrap()[0].id.clone();
+    let core = core(&dir.path().join("home"));
+    let a = core.create_library("Home").unwrap().id;
     let b = core.create_library("Other").unwrap().id;
-    let book_a = add_book(&core, dir.path(), &a, "Alpha");
-    let book_b = add_book(&core, dir.path(), &b, "Beta");
+    let book_a = add_epub(&core, dir.path(), &a, &BookSpec::new("Alpha", "Author"));
+    let book_b = add_epub(&core, dir.path(), &b, &BookSpec::new("Beta", "Author"));
+    core.stores.lock().remove(&a);
+    let (waits, gate) = pause_first_open(&core, &a);
     let (core, a, b) = (&core, &a, &b);
 
-    let (held_tx, held_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel::<()>();
-    let (done_tx, done_rx) = mpsc::channel();
     std::thread::scope(|scope| {
+        let gate = gate;
+        let of_a = scope.spawn(move || core.as_reading().open_doc(a, book_a).is_ok());
+        waits
+            .recv_timeout(WAIT)
+            .expect("the open of the book of library A did not come to the store of A");
+        let (done_tx, done_rx) = mpsc::channel();
         scope.spawn(move || {
-            core.with_store(a, |_| {
-                let _ = held_tx.send(());
-                let _ = release_rx.recv();
-                Ok(())
-            })
-            .unwrap();
+            let _ = done_tx.send(open_doc_recent(core.as_reading(), b, book_b).is_ok());
         });
-        held_rx
-            .recv_timeout(Duration::from_secs(10))
-            .expect("the step did not take the store of library A");
-        scope.spawn(move || {
-            let _ = core.as_reading().open_doc(a, book_a);
-        });
-        std::thread::sleep(Duration::from_millis(300));
-        scope.spawn(move || {
-            let _ = done_tx.send(
-                ryn_reading::reader::doors::open_doc_recent(core.as_reading(), b, book_b).is_ok(),
-            );
-        });
-        let answered = done_rx.recv_timeout(Duration::from_secs(10));
-        // Before the checks, so that every thread of the scope ends.
-        let _ = release_tx.send(());
-        match answered {
-            Ok(ok) => assert!(ok, "the open of the book of library B failed"),
-            Err(_) => panic!(
-                "the open of a book of library B did not answer within 10 s while an open \
-                 of a book of library A waited for the store of A: Core::doc holds the \
-                 reader's slot, which every library shares, across with_store"
-            ),
-        }
+        let answered = done_rx.recv_timeout(WAIT);
+        drop(gate);
+        assert_eq!(
+            answered,
+            Ok(true),
+            "the open of a book of library B did not answer within 10 s while an open of a book \
+             of library A waited for the store of A: `doc` of ryn-reading holds the slot of the \
+             reader, which every library shares, across `with_store`"
+        );
+        assert!(of_a.join().unwrap(), "the open of the book of library A");
     });
-    assert!(core.as_reading().open_doc(a, book_a).is_ok());
-    let (first, _) =
-        ryn_reading::reader::doors::open_doc_recent(core.as_reading(), b, book_b).unwrap();
-    let (second, _) =
-        ryn_reading::reader::doors::open_doc_recent(core.as_reading(), b, book_b).unwrap();
+    let (first, _) = open_doc_recent(core.as_reading(), b, book_b).unwrap();
+    let (second, _) = open_doc_recent(core.as_reading(), b, book_b).unwrap();
     assert!(Arc::ptr_eq(&first, &second));
 }

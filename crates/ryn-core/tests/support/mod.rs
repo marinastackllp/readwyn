@@ -138,20 +138,14 @@ impl Env {
 
     /// The import of only some books of the standard library is much cheaper than the whole import.
     pub fn imported_books(&self, books: &[BookId]) -> LibraryId {
-        use ryn_fixtures::calibre::{standard_books, standard_columns, write_library};
-        let mut chosen = standard_books();
-        chosen.retain(|b| books.contains(&BookId(b.id as u64)));
-        assert_eq!(
-            chosen.len(),
-            books.len(),
-            "the standard library has {books:?}"
-        );
-        write_library(
-            &self.home().join("Calibre Library"),
-            &standard_columns(),
-            &chosen,
-        );
+        self.calibre_books(books);
         self.core.import_calibre(None).unwrap().library.id
+    }
+
+    pub fn calibre_books(&self, books: &[BookId]) -> PathBuf {
+        let root = self.home().join("Calibre Library");
+        write_calibre_books(&root, books);
+        root
     }
 
     pub fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
@@ -234,6 +228,11 @@ impl Env {
     pub fn sync(&self, lib: &LibraryId, direction: SyncDirection) -> SyncReport {
         self.sync_at(lib, &self.kobo(), direction)
     }
+}
+
+pub fn write_calibre_books(root: &Path, books: &[BookId]) {
+    let ids: Vec<u64> = books.iter().map(|b| b.0).collect();
+    ryn_fixtures::calibre::write_standard_books(root, &ids);
 }
 
 pub fn record_count(data_folder: &Path) -> usize {

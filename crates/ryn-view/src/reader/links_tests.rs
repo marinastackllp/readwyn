@@ -86,17 +86,6 @@ fn a_link_split_over_two_lines_is_one_link_with_a_box_on_each_line() {
 }
 
 #[test]
-fn two_links_side_by_side_stay_two_links() {
-    let page = page(vec![
-        linked("one", 0, target(1, 0, None)),
-        run(" ", 3),
-        linked("two", 4, target(2, 0, None)),
-    ]);
-    let texts: Vec<String> = page_links(&page).into_iter().map(|l| l.text).collect();
-    assert_eq!(texts, ["one", "two"]);
-}
-
-#[test]
 fn return_on_a_footnote_reference_opens_its_note_at_the_reference() {
     let page = page(vec![
         run("Every morning", 0),
@@ -126,40 +115,45 @@ fn web(address: &str) -> LinkTarget {
 }
 
 #[test]
-fn adjacent_web_links_merge_only_with_the_same_address() {
-    let same = page(vec![
-        linked("Moby", 0, web("https://example.org/moby")),
-        linked(" Dick", 4, web("https://example.org/moby")),
-    ]);
-    let found: Vec<(String, std::ops::Range<u32>)> = page_links(&same)
-        .into_iter()
-        .map(|link| (link.text, link.range))
-        .collect();
-    assert_eq!(found, [("Moby Dick".to_owned(), 0..9)]);
-
-    let other = page(vec![
-        linked("Moby", 0, web("https://example.org/moby")),
-        linked(" Dick", 4, web("https://example.org/dick")),
-    ]);
-    let found: Vec<(String, std::ops::Range<u32>, Option<String>)> = page_links(&other)
-        .into_iter()
-        .map(|link| (link.text, link.range, link.target.web))
-        .collect();
-    assert_eq!(
-        found,
-        [
-            (
-                "Moby".to_owned(),
-                0..4,
-                Some("https://example.org/moby".to_owned())
-            ),
-            (
-                "Dick".to_owned(),
-                5..9,
-                Some("https://example.org/dick".to_owned())
-            ),
-        ]
-    );
+fn runs_side_by_side_are_one_link_only_if_they_go_to_one_place() {
+    let moby = || web("https://example.org/moby");
+    let dick = || web("https://example.org/dick");
+    let one = || target(1, 0, None);
+    let two = || target(2, 0, None);
+    for (case, first, second, links) in [
+        (
+            "one address",
+            linked("Moby", 0, moby()),
+            linked(" Dick", 4, moby()),
+            vec![("Moby Dick", 0..9, moby())],
+        ),
+        (
+            "a word of two runs",
+            linked("Mo", 0, moby()),
+            linked("by", 2, moby()),
+            vec![("Moby", 0..4, moby())],
+        ),
+        (
+            "two addresses",
+            linked("Moby", 0, moby()),
+            linked(" Dick", 4, dick()),
+            vec![("Moby", 0..4, moby()), ("Dick", 5..9, dick())],
+        ),
+        (
+            "two chapters of the book",
+            linked("one", 0, one()),
+            linked(" two", 3, two()),
+            vec![("one", 0..3, one()), ("two", 4..7, two())],
+        ),
+    ] {
+        let page = page(vec![first, second]);
+        let found = page_links(&page);
+        let found: Vec<_> = found
+            .iter()
+            .map(|link| (link.text.as_str(), link.range.clone(), link.target.clone()))
+            .collect();
+        assert_eq!(found, links, "{case}");
+    }
 }
 
 #[test]

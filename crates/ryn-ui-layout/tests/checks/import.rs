@@ -31,18 +31,14 @@ fn the_choices_of_the_import_are_radio_buttons() {
             .all(|(_, n)| !n.starts_with("A new library")),
         "the choice is no push button"
     );
-    if let Some((choose, _)) = with_role(&nodes, Role::Button)
-        .into_iter()
-        .find(|(_, n)| n.starts_with("Choose"))
-    {
-        assert!(
-            choose
-                .description()
-                .is_some_and(|d| d.starts_with("The calibre library now:")),
-            "{:?}",
-            choose.description()
-        );
-    }
+    let choose = node_of(&nodes, Role::Button, "Choose another calibre library");
+    assert!(
+        choose
+            .description()
+            .is_some_and(|d| d.starts_with("The calibre library now:")),
+        "{:?}",
+        choose.description()
+    );
 }
 
 fn buttons_of_the_import(sandboxed: bool) -> Vec<String> {
@@ -64,12 +60,29 @@ fn buttons_of_the_import(sandboxed: bool) -> Vec<String> {
 }
 
 #[test]
-fn in_the_app_sandbox_the_import_asks_for_the_calibre_library() {
-    let buttons = buttons_of_the_import(true);
-    let sandbox = ryn_text::text!("import-sandbox-button");
-    let another = ryn_text::text!("import-choose-name");
-    assert!(buttons.iter().any(|b| b == sandbox), "{buttons:?}");
-    assert!(!buttons.iter().any(|b| b == another), "{buttons:?}");
+fn the_import_asks_for_the_calibre_library_only_in_the_app_sandbox() {
+    for (sandboxed, shown, absent) in [
+        (
+            true,
+            "Choose calibre library…",
+            "Choose another calibre library…",
+        ),
+        (
+            false,
+            "Choose another calibre library…",
+            "Choose calibre library…",
+        ),
+    ] {
+        let buttons = buttons_of_the_import(sandboxed);
+        assert!(
+            buttons.iter().any(|b| b == shown),
+            "sandboxed {sandboxed}: {buttons:?}"
+        );
+        assert!(
+            !buttons.iter().any(|b| b == absent),
+            "sandboxed {sandboxed}: {buttons:?}"
+        );
+    }
 }
 
 #[test]
@@ -99,25 +112,15 @@ fn in_the_app_sandbox_the_import_shows_the_error_of_a_wrong_folder() {
         "{:?}",
         names_of_role(vcx, Role::Status)
     );
-    let another = ryn_text::text!("import-choose-name");
     assert!(
-        find_node(vcx, Role::Button, another).is_some(),
+        find_node(vcx, Role::Button, "Choose another calibre library…").is_some(),
         "{:?}",
         names_of_role(vcx, Role::Button)
     );
 }
 
 #[test]
-fn outside_the_app_sandbox_the_import_shows_the_folder_and_choose_another() {
-    let buttons = buttons_of_the_import(false);
-    let sandbox = ryn_text::text!("import-sandbox-button");
-    let another = ryn_text::text!("import-choose-name");
-    assert!(buttons.iter().any(|b| b == another), "{buttons:?}");
-    assert!(!buttons.iter().any(|b| b == sandbox), "{buttons:?}");
-}
-
-#[test]
-fn the_choices_of_the_import_are_one_stop_that_the_arrows_move() {
+fn the_choices_of_the_import_are_one_stop_that_the_arrows_home_and_end_move() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_victorian_library(&mut cx);
     vcx.dispatch_action(ryn_ui::menus::ImportCalibre);
@@ -126,102 +129,40 @@ fn the_choices_of_the_import_are_one_stop_that_the_arrows_move() {
         focused(vcx),
         Some((Role::RadioButton, "A new library".to_owned()))
     );
-    update(&view, vcx, |v, _, cx| {
-        if let Some(form) = v.import_form_mut() {
-            form.apply_libraries(vec![(library("empty", "My library"), Some(0))]);
-        }
-        cx.notify();
-    });
-    press(vcx, "down");
-    settle(vcx);
-    assert_eq!(
-        focused(vcx),
-        Some((Role::RadioButton, "My library, empty".to_owned()))
-    );
-    let nodes = tree(vcx);
-    let (empty, _) = with_role(&nodes, Role::RadioButton)
-        .into_iter()
-        .find(|(n, _)| n.label() == Some("My library, empty"))
-        .expect("the choice of the empty library");
-    assert_eq!(empty.toggled(), Some(Toggled::True));
-    press(vcx, "up");
-    settle(vcx);
-    assert_eq!(
-        focused(vcx),
-        Some((Role::RadioButton, "A new library".to_owned()))
-    );
-}
-
-#[test]
-fn home_and_end_choose_the_first_and_the_last_library_of_the_import() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    vcx.dispatch_action(ryn_ui::menus::ImportCalibre);
-    settle(vcx);
-    update(&view, vcx, |v, _, cx| {
-        if let Some(form) = v.import_form_mut() {
-            form.apply_libraries(vec![
-                (library("empty", "My library"), Some(0)),
-                (library("second", "Second"), Some(0)),
-            ]);
-        }
-        cx.notify();
-    });
-    for (key, name) in [("end", "Second, empty"), ("home", "A new library")] {
+    let mine = (library("empty", "My library"), Some(0));
+    let second = (library("second", "Second"), Some(0));
+    let offer = |vcx: &mut VisualTestContext, libraries| {
+        update(&view, vcx, |v, _, cx| {
+            let form = v.import_form_mut().expect("the sheet is open");
+            form.apply_libraries(libraries);
+            cx.notify();
+        })
+    };
+    offer(vcx, vec![mine.clone(), second]);
+    for (key, name, place) in [
+        ("down", "My library, empty", "2 of 3"),
+        ("up", "A new library", "1 of 3"),
+        ("end", "Second, empty", "3 of 3"),
+        ("home", "A new library", "1 of 3"),
+    ] {
         press(vcx, key);
-        settle(vcx);
         assert_eq!(
             focused(vcx),
             Some((Role::RadioButton, name.to_owned())),
             "{key}"
         );
+        let nodes = tree(vcx);
+        let choice = node_of(&nodes, Role::RadioButton, name);
+        assert_eq!(choice.toggled(), Some(Toggled::True), "{key}");
+        assert_eq!(choice.description(), Some(place), "{key}");
     }
-}
-
-#[test]
-fn what_comes_over_from_calibre_is_one_line_with_its_items_apart() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    vcx.dispatch_action(ryn_ui::menus::ImportCalibre);
-    settle(vcx);
-    let nodes = tree(vcx);
-    assert!(
-        nodes
-            .values()
-            .any(|n| n.label().is_some_and(|l| l.starts_with(
-                "What comes over: Titles, authors, series, and tags, Book files and covers, "
-            ))),
-        "the line of what comes over"
+    offer(vcx, vec![mine]);
+    press(vcx, "down");
+    assert_eq!(
+        focused(vcx),
+        Some((Role::RadioButton, "My library, empty".to_owned())),
+        "one library and a new one are a choice too"
     );
-    assert!(
-        !nodes.values().any(|n| n.role() == Role::ListItem
-            && name(&nodes, n).starts_with("Titles, authors, series, and tags")),
-        "an item is a node of its own"
-    );
-}
-
-#[test]
-fn the_choices_of_the_import_say_their_place() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_two_books(&mut cx);
-    vcx.dispatch_action(ryn_ui::menus::ImportCalibre);
-    settle(vcx);
-    update(&view, vcx, |v, _, cx| {
-        if let Some(form) = v.import_form_mut() {
-            form.apply_libraries(vec![(library("empty", "My library"), Some(0))]);
-        }
-        cx.notify();
-    });
-    let nodes = tree(vcx);
-    let choice = |label: &str| {
-        nodes
-            .values()
-            .find(|n| n.role() == Role::RadioButton && n.label() == Some(label))
-            .cloned()
-            .unwrap_or_else(|| panic!("the choice {label}"))
-    };
-    assert_eq!(choice("A new library").description(), Some("1 of 2"));
-    assert_eq!(choice("My library, empty").description(), Some("2 of 2"));
 }
 
 #[test]
@@ -359,9 +300,8 @@ fn what_comes_over_is_no_text_of_the_dialog_after_the_folder_chooser() {
         "the dialog says the list when it opens"
     );
     update(&view, vcx, |v, _, cx| {
-        if let Some(form) = v.import_form_mut() {
-            form.left_for_chooser = true;
-        }
+        let form = v.import_form_mut().expect("the sheet is open");
+        form.left_for_chooser = true;
         cx.notify();
     });
     let nodes = tree(vcx);
@@ -436,6 +376,12 @@ fn the_import_says_what_comes_over_and_its_notice_in_sentences() {
         line.ends_with("Books show up as they arrive."),
         "the notice is in it: {line:?}"
     );
+    assert!(
+        !with_role(&nodes, Role::ListItem)
+            .iter()
+            .any(|(_, n)| n.starts_with("Titles, authors, series, and tags")),
+        "an item is a node of its own"
+    );
 }
 
 #[test]
@@ -445,9 +391,8 @@ fn the_import_does_not_say_reading_before_its_name() {
     vcx.dispatch_action(ryn_ui::menus::ImportCalibre);
     settle(vcx);
     update(&view, vcx, |v, _, cx| {
-        if let Some(form) = v.import_form_mut() {
-            form.scanning = Some(Default::default());
-        }
+        let form = v.import_form_mut().expect("the sheet is open");
+        form.scanning = Some(Default::default());
         cx.notify();
     });
     settle(vcx);

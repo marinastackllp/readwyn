@@ -1,60 +1,29 @@
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-
-use ryn_api::AddStep;
 use ryn_api::calls::*;
+use ryn_fixtures::books::{BookSpec, epub};
 use ryn_host::add_files::AddMode;
 
-use crate::Core;
-
-fn three_files(folder: &Path) -> Vec<(PathBuf, AddMode)> {
-    ryn_fixtures::books::add_run_files(folder)
-        .into_iter()
-        .map(|path| (path, AddMode::Check))
-        .collect()
-}
-
-fn core(home: &Path) -> Core {
-    Core::new(
-        crate::config::Paths::for_home(home),
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap()
-}
+use crate::test_support::core;
 
 #[test]
 fn the_core_gives_the_progress_of_a_run_while_it_goes_on() {
-    let home = tempfile::tempdir().unwrap();
-    let core = core(&home.path().join("home"));
-    core.ensure_a_library().unwrap();
-    let library = core.libraries().unwrap()[0].id.clone();
-    assert_eq!(core.add_progress(&library).unwrap(), None);
-    let files = three_files(&home.path().join("files"));
-    let mut inside = Vec::new();
-    let (report, _) =
-        ryn_add::doors::add_book_files_seen(core.as_add(), &library, &files, &mut |progress| {
-            inside.push((progress, core.add_progress(&library).unwrap()));
-        })
-        .unwrap();
-    assert_eq!(report.failed.len(), 1);
-    assert!(!inside.is_empty());
-    for (progress, record) in &inside {
-        assert_eq!(progress.total, 3);
-        assert_eq!(*record, Some(*progress));
-    }
-    assert_eq!(inside.last().map(|(progress, _)| progress.done), Some(3));
-    assert!(
-        inside
-            .iter()
-            .any(|(progress, _)| progress.step == AddStep::Converting)
-    );
+    let dir = tempfile::tempdir().unwrap();
+    let core = core(&dir.path().join("home"));
+    let library = core.create_library("Home").unwrap().id;
+    let other = core.create_library("Other").unwrap().id;
+    let file = dir.path().join("piranesi.epub");
+    std::fs::write(&file, epub(&BookSpec::new("Piranesi", "Susanna Clarke"))).unwrap();
+    let mut seen = Vec::new();
+    ryn_add::doors::add_book_files_seen(
+        core.as_add(),
+        &library,
+        &[(file, AddMode::Check)],
+        &mut |progress| {
+            seen.push(progress);
+            assert_eq!(core.add_progress(&library).unwrap(), Some(progress));
+            assert_eq!(core.add_progress(&other).unwrap(), None);
+        },
+    )
+    .unwrap();
+    assert_eq!(seen.last().map(|p| (p.done, p.total)), Some((1, 1)));
     assert_eq!(core.add_progress(&library).unwrap(), None);
 }
