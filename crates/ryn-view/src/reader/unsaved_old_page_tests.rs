@@ -280,6 +280,113 @@ fn the_same_text_saved_again_on_an_old_page_does_not_go_above_its_next_change() 
 }
 
 #[test]
+fn a_stored_note_changes_only_its_highlight_in_its_book() {
+    let library = Library::with("old");
+    let mut page = library.page();
+    let stored = save(&mut page, "one").run(&library).unwrap();
+    let stored = stored.expect("a stored note");
+    for other in [
+        WaitingNote {
+            book: BookId(8),
+            ..stored.clone()
+        },
+        WaitingNote {
+            library: LibraryId("other".into()),
+            ..stored.clone()
+        },
+        WaitingNote {
+            highlight: Some("other".into()),
+            ..stored.clone()
+        },
+    ] {
+        page.note_stored(&other);
+        assert_eq!(shown(&page).as_deref(), Some("old"), "{other:?}");
+    }
+    page.note_stored(&stored);
+    assert_eq!(shown(&page).as_deref(), Some("one"));
+}
+
+#[test]
+fn a_note_that_is_only_older_than_the_page_is_not_stored() {
+    let library = Library::with("old");
+    let mut page = library.page();
+    assert_eq!(open_field(&mut page).as_deref(), Some("old"));
+    *library.note.lock() = Some("newer".into());
+    library.load(&mut page, 2);
+    assert!(page.save_note("old".into()).is_none());
+    assert_eq!(page.marks.popover, None);
+    assert_eq!(shown(&page).as_deref(), Some("newer"));
+}
+
+fn note_of_the_check(text: &str) -> WaitingNote {
+    WaitingNote {
+        library: LibraryId("lib".into()),
+        book: BookId(7),
+        highlight: Some("h".into()),
+        text: Some(text.into()),
+        replaces: vec![Some("old".into())],
+        joined: Vec::new(),
+    }
+}
+
+#[test]
+fn a_note_that_the_check_of_a_quit_stored_shows_and_closes_its_own_field_only() {
+    let other_book = WaitingNote {
+        book: BookId(8),
+        ..note_of_the_check("typed")
+    };
+    let other_highlight = WaitingNote {
+        highlight: Some("other".into()),
+        ..note_of_the_check("typed")
+    };
+    for (from, note, typed, of_reader, note_shows, field_closes) in [
+        (
+            Page::Reader,
+            note_of_the_check("typed"),
+            "typed",
+            true,
+            true,
+            true,
+        ),
+        (
+            Page::Reader,
+            note_of_the_check("typed"),
+            "typed more",
+            true,
+            true,
+            false,
+        ),
+        (
+            Page::Book,
+            note_of_the_check("typed"),
+            "typed",
+            true,
+            true,
+            false,
+        ),
+        (Page::Reader, other_highlight, "typed", true, false, false),
+        (Page::Reader, other_book, "typed", false, false, false),
+    ] {
+        let mut page = Library::with("old").page();
+        open_field(&mut page);
+        let way = format!("{from:?}, {typed:?}, {note:?}");
+        assert_eq!(page.note_in_library(from, &note, typed), of_reader, "{way}");
+        let wanted = if note_shows { "typed" } else { "old" };
+        assert_eq!(shown(&page).as_deref(), Some(wanted), "{way}");
+        assert_eq!(page.marks.popover.is_none(), field_closes, "{way}");
+    }
+}
+
+#[test]
+fn cancel_keeps_a_new_highlight_whose_note_the_check_of_a_quit_stored() {
+    let mut page = Library::with("old").page();
+    open_field(&mut page);
+    page.marks.made_for_note = Some("h".into());
+    page.note_in_library(Page::Reader, &note_of_the_check("typed"), "typed more");
+    assert_eq!(page.marks.cancel_note(), None);
+}
+
+#[test]
 fn a_chapter_that_loads_below_the_open_field_shows_the_note_of_the_next_save() {
     let library = Library::with("old");
     let mut page = library.page();
