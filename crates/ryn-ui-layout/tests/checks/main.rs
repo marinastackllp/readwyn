@@ -22,6 +22,7 @@ mod close_over_other_views;
 mod comic;
 mod cover_rings;
 mod device_import;
+mod drawn_bounds;
 mod edit;
 mod edit_after_a_write;
 mod edit_again_after_a_save;

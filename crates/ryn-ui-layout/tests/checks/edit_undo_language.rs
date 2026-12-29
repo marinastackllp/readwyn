@@ -50,7 +50,6 @@ fn undo_of_the_language_shows_the_voices_of_the_book_again() {
     let (view, vcx) = open_page(&mut cx, books);
     press(vcx, &shortcut("cmd-e"));
     update(&view, vcx, |v, window, cx| v.toggle_edit_more(window, cx));
-    settle(vcx);
     let voice = |vcx: &mut gpui::VisualTestContext| {
         view.read_with(vcx, |v, _| v.edit_form().unwrap().voice_text())
     };

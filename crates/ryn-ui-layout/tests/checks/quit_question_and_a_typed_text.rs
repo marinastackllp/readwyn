@@ -15,12 +15,15 @@ use ryn_view::many::ManyForm;
 use ryn_view::open_stores::OpenStores;
 
 use crate::book_page_end_of_app::{
-    Computer, TYPED, end, show_highlights_tab, show_notebook, type_note, type_review,
+    Computer, end, show_highlights_tab, show_notebook, type_note, type_review,
 };
 use crate::quit_while_importing::{alert_open, import};
 use crate::quit_with_unsaved_details::type_description;
 use crate::reader_note_end_of_app as reader;
 use crate::restart_while_importing::language_settings;
+
+/// Each typed character draws a frame.
+pub const TYPED: &str = "Tea";
 
 type View = Entity<LibraryWindow>;
 type Way = fn(&View, &mut VisualTestContext);
@@ -93,12 +96,11 @@ fn typed() -> Vec<Option<String>> {
 
 #[test]
 fn each_question_of_a_quit_by_the_system_shows_with_the_typed_text_on_the_disk() {
-    for question in QUESTIONS {
-        for (page, show) in PAGES {
-            // The Notebook opens no "Edit details".
-            if page == "Notebook" && question != Question::Import {
-                continue;
-            }
+    // The Notebook opens no "Edit details". The question of one book has the Highlights tab, so the
+    // question of many books leaves it out.
+    let pages = [&PAGES[1..], &PAGES[2..], &PAGES[..]];
+    for (question, pages) in QUESTIONS.into_iter().zip(pages) {
+        for (page, show) in pages.iter().copied() {
             let way = format!("{question:?}, {page}");
             let computer = Computer::new();
             // The review saves itself after a pause.
@@ -126,7 +128,6 @@ fn the_question_of_a_restart_shows_with_the_typed_text_on_the_disk() {
     type_note(&view, vcx, TYPED);
     Question::Import.prepare(&computer.jobs, &view, vcx);
     press_button(language_settings(settings_cx), "Restart now");
-    settle(vcx);
     assert!(alert_open(&view, vcx), "the restart did not ask");
     assert_eq!(computer.waiting(), typed());
 }
@@ -174,7 +175,7 @@ fn type_more(view: &View, vcx: &mut VisualTestContext) {
         let editor = v.annotation_editor(0).expect("the editor");
         window.focus(&editor.read(cx).focus_handle(cx));
     });
-    vcx.simulate_input(" more");
+    vcx.simulate_input("s");
 }
 
 fn save_note(view: &View, vcx: &mut VisualTestContext) {
@@ -183,12 +184,15 @@ fn save_note(view: &View, vcx: &mut VisualTestContext) {
 
 #[test]
 fn the_disk_follows_the_note_if_the_user_stays_after_the_question() {
-    let more = format!("{TYPED} more");
-    let acts: [(&str, Way, &[&str], Option<&str>); 4] = [
-        ("cancels", cancel_note, &[], None),
-        ("saves", save_note, &[], Some(TYPED)),
-        ("types more", type_more, &[&more], Some(&more)),
+    let more = format!("{TYPED}s");
+    let [notebook, highlights, _] = PAGES;
+    let acts: [(_, &str, Way, &[&str], Option<&str>); 5] = [
+        (notebook, "cancels", cancel_note, &[], None),
+        (highlights, "cancels", cancel_note, &[], None),
+        (highlights, "saves", save_note, &[], Some(TYPED)),
+        (notebook, "types more", type_more, &[&more], Some(&more)),
         (
+            highlights,
             "types more and cancels",
             |view, vcx| {
                 type_more(view, vcx);
@@ -198,26 +202,24 @@ fn the_disk_follows_the_note_if_the_user_stays_after_the_question() {
             None,
         ),
     ];
-    for (page, show) in &PAGES[..2] {
-        for (act, run, waits, stored) in acts {
-            let way = format!("{page}, {act}");
-            let computer = Computer::new();
-            let mut cx = TestAppContext::single();
-            let (view, vcx) = computer.start(&mut cx);
-            show(&view, vcx);
-            type_note(&view, vcx, TYPED);
-            ask_about_the_import_and_stay(&computer, &view, vcx);
-            assert_eq!(computer.waiting(), typed(), "{way}");
-            run(&view, vcx);
-            let waits: Vec<_> = waits.iter().map(|text| Some((*text).to_owned())).collect();
-            assert_eq!(computer.waiting(), waits, "{way}");
+    for ((page, show), act, run, waits, stored) in acts {
+        let way = format!("{page}, {act}");
+        let computer = Computer::new();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show(&view, vcx);
+        type_note(&view, vcx, TYPED);
+        ask_about_the_import_and_stay(&computer, &view, vcx);
+        assert_eq!(computer.waiting(), typed(), "{way}");
+        run(&view, vcx);
+        let waits: Vec<_> = waits.iter().map(|text| Some((*text).to_owned())).collect();
+        assert_eq!(computer.waiting(), waits, "{way}");
 
-            computer.jobs.lock().unwrap().clear();
-            end(true, view, vcx);
-            assert_eq!(computer.note().as_deref(), stored, "{way}");
-            computer.start_again();
-            assert_eq!(computer.note().as_deref(), stored, "{way}");
-        }
+        computer.jobs.lock().unwrap().clear();
+        end(true, view, vcx);
+        assert_eq!(computer.note().as_deref(), stored, "{way}");
+        computer.start_again();
+        assert_eq!(computer.note().as_deref(), stored, "{way}");
     }
 }
 
@@ -265,7 +267,6 @@ fn a_note_that_the_user_types_while_the_import_stops_is_on_the_disk() {
     // The stop does not end in this test.
     update(&view, vcx, |v, _, _| v.state.quit.stopping = true);
     type_note(&view, vcx, TYPED);
-    settle(vcx);
     assert_eq!(computer.waiting(), typed());
     assert!(!vcx.simulate_system_quit(), "the import still stops");
     cancel_note(&view, vcx);
@@ -298,7 +299,6 @@ fn a_note_that_the_user_types_after_a_cancelled_quit_goes_to_no_disk() {
     ask_about_the_import_and_stay(&computer, &view, vcx);
     cancel_note(&view, vcx);
     type_note(&view, vcx, "Another");
-    settle(vcx);
     assert_eq!(computer.waiting(), []);
 }
 

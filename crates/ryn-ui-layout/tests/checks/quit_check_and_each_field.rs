@@ -5,22 +5,19 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::{BookId, JobState};
 use ryn_ui::LibraryWindow;
 
-use crate::book_page_end_of_app::{
-    Computer, TYPED, end, show_highlights_tab, type_note, type_review,
-};
+use crate::book_page_end_of_app::{Computer, end, show_highlights_tab, type_note, type_review};
+use crate::quit_question_and_a_typed_text::TYPED;
 use crate::quit_while_importing::{alert_open, import};
 use crate::reader_note_end_of_app as reader;
 
 type View = Entity<LibraryWindow>;
 
 const OLD: &str = "Old. ";
-const REVIEW: &str = "A calm book.";
+const REVIEW: &str = "Calm";
 
 fn quit(view: &View, vcx: &mut VisualTestContext) -> bool {
     vcx.executor().set_block_on_ticks(1000..=1000);
-    let goes = update(view, vcx, |v, w, cx| v.close_may_go_on(w, cx));
-    settle(vcx);
-    goes
+    update(view, vcx, |v, w, cx| v.close_may_go_on(w, cx))
 }
 
 fn note_on_both_pages<'a>(
@@ -33,7 +30,6 @@ fn note_on_both_pages<'a>(
     show_highlights_tab(&view, vcx);
     type_note(&view, vcx, TYPED);
     update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
-    settle(vcx);
     let text = format!("{OLD}{}", in_reader.unwrap_or_default());
     reader::type_note(&computer, &view, vcx, &text);
     *computer.disk_is_full.lock().unwrap() = true;
@@ -84,7 +80,7 @@ fn quit_until(view: &View, vcx: &mut VisualTestContext, library_has_it: impl Fn(
 }
 
 #[test]
-fn an_earlier_text_that_the_user_puts_back_during_a_late_check_is_the_last_one() {
+fn an_earlier_note_that_the_user_puts_back_on_the_page_during_a_late_check_is_the_last_one() {
     for leaves in [false, true] {
         let computer = Computer::new();
         computer.set_note(OLD);
@@ -107,7 +103,10 @@ fn an_earlier_text_that_the_user_puts_back_during_a_late_check_is_the_last_one()
         assert_eq!(computer.note().as_deref(), Some(OLD), "leaves: {leaves}");
         assert_eq!(computer.waiting(), [], "leaves: {leaves}");
     }
+}
 
+#[test]
+fn an_earlier_note_that_the_user_puts_back_in_the_reader_during_a_late_check_is_the_last_one() {
     for leaves in [false, true] {
         let mut cx = TestAppContext::single();
         let (view, vcx, computer) = reader::Computer::start(&mut cx);
@@ -166,7 +165,7 @@ fn an_earlier_review_that_the_user_puts_back_during_a_late_check_is_the_last_one
 
 #[test]
 fn a_text_that_the_disk_has_does_not_come_back_below_the_newer_one_that_the_library_took() {
-    let typed = format!("{TYPED} more");
+    let typed = format!("{TYPED}s");
     let computer = Computer::new();
     let mut cx = TestAppContext::single();
     let (view, vcx) = computer.start(&mut cx);
@@ -175,7 +174,7 @@ fn a_text_that_the_disk_has_does_not_come_back_below_the_newer_one_that_the_libr
     assert!(quit(&view, vcx));
     assert_eq!(computer.waiting().len(), 1);
     *computer.disk_is_full.lock().unwrap() = true;
-    vcx.simulate_input(" more");
+    vcx.simulate_input("s");
     assert!(quit(&view, vcx));
     assert_eq!(computer.waiting(), [], "the process can end now");
     end(true, view, vcx);
@@ -189,11 +188,11 @@ fn a_text_that_the_disk_has_does_not_come_back_below_the_newer_one_that_the_libr
     type_review(&view, vcx, REVIEW);
     assert!(quit(&view, vcx));
     *computer.disk_is_full.lock().unwrap() = true;
-    vcx.simulate_input(" Twice.");
+    vcx.simulate_input("er");
     assert!(quit(&view, vcx));
     end(true, view, vcx);
     assert_eq!(computer.waiting(), []);
-    assert_eq!(computer.review(), Some(format!("{REVIEW} Twice.")));
+    assert_eq!(computer.review(), Some(format!("{REVIEW}er")));
 }
 
 /// One update for each key: the check must not end before the last one.
