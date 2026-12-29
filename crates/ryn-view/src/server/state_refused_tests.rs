@@ -189,6 +189,7 @@ fn a_refused_book_of_the_library_shows_one_error_toast_and_reloads_the_list_and_
 #[test]
 fn two_refused_books_give_one_toast_with_the_count_of_the_other_book() {
     let mut state = remote_state();
+    state.book.selected = Some(BookId(2));
     let backend = Refusing::new(vec![
         refused("main", 2, None),
         refused("other", 9, Some("Walden")),

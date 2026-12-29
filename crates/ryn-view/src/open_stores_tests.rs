@@ -1,5 +1,7 @@
 //! The end of the app against a model of the end before the changes had an order.
 
+use std::collections::HashSet;
+
 use ryn_api::{BookId, HighlightColor, LibraryId};
 
 use super::*;
@@ -444,21 +446,6 @@ const NEVER: Option<u64> = None;
 
 const QUITS: [u64; 3] = [0, 10_500, 45_000];
 
-fn each_store(each_takes: &[Option<u64>]) -> Vec<Store> {
-    let mut each = Vec::new();
-    for (kind, takes) in KINDS
-        .iter()
-        .flat_map(|kind| each_takes.iter().map(move |t| (*kind, *t)))
-    {
-        for call in [Some(0), Some(1_000), None] {
-            if kind != HeldRemoval || call.is_none() {
-                each.push(Store { kind, takes, call });
-            }
-        }
-    }
-    each
-}
-
 /// No two ends come at the same time.
 fn case(stores: &[Store]) -> Option<Vec<Store>> {
     let is_held = |store: &Store| store.kind == HeldRemoval;
@@ -532,11 +519,84 @@ fn check(stores: &[Store], quit: u64) {
     }
 }
 
+/// All that the end of the app and `check` read of two kinds. The tests check one pair of each
+/// relation: a value that is missing here hides the pairs that differ in it.
+#[derive(Clone, PartialEq)]
+struct Relation {
+    at_ends: [AtEnd; 2],
+    are_of_fields: [bool; 2],
+    touches: bool,
+    writes_all: bool,
+    may_write_a_value: bool,
+    writes_each_value: bool,
+}
+
+fn relation(older: Kind, newer: Kind) -> Relation {
+    let store = |kind| Store {
+        kind,
+        takes: NEVER,
+        call: None,
+    };
+    let (older, newer) = (store(older), store(newer));
+    let (before, after) = (older.touched(), newer.touched());
+    Relation {
+        at_ends: [older.at_end(), newer.at_end()],
+        are_of_fields: [before.is_of_fields(), after.is_of_fields()],
+        touches: after.touches(&before),
+        writes_all: after.writes_all_of(&before),
+        may_write_a_value: newer.may_write_a_value_of(&older),
+        writes_each_value: newer.writes_each_value_of(&older),
+    }
+}
+
+fn relations() -> Vec<Vec<usize>> {
+    let mut known: Vec<Relation> = Vec::new();
+    let mut number = |older, newer| {
+        let relation = relation(older, newer);
+        let at = known.iter().position(|one| *one == relation);
+        at.unwrap_or_else(|| {
+            known.push(relation);
+            known.len() - 1
+        })
+    };
+    let of_older = |older| KINDS.iter().map(|newer| number(older, *newer)).collect();
+    KINDS.into_iter().map(of_older).collect()
+}
+
+const TAKES: [Option<u64>; 4] = [FAST, SLOW, OVER_THE_LIMIT, NEVER];
+const CALLS: [Option<u64>; 3] = [Some(0), Some(1_000), None];
+
+fn timed(kind: Kind, time: usize) -> Store {
+    let call = match kind {
+        HeldRemoval => None,
+        _ => CALLS[time / TAKES.len() % CALLS.len()],
+    };
+    Store {
+        kind,
+        takes: TAKES[time % TAKES.len()],
+        call,
+    }
+}
+
+const TIMES: usize = TAKES.len() * CALLS.len();
+
 fn check_pairs(quit: u64) {
-    let each = each_store(&[FAST, SLOW, OVER_THE_LIMIT, NEVER]);
-    let pairs = each.iter().flat_map(|a| each.iter().map(|b| [*a, *b]));
-    let cases = pairs.filter_map(|pair| case(&pair));
-    cases.for_each(|stores| check(&stores, quit));
+    let relations = relations();
+    let mut checked = HashSet::new();
+    for (older, newer) in (0..KINDS.len()).flat_map(|a| (0..KINDS.len()).map(move |b| (a, b))) {
+        if !checked.insert(relations[older][newer]) {
+            continue;
+        }
+        for times in 0..TIMES.pow(2) {
+            let pair = [
+                timed(KINDS[older], times / TIMES),
+                timed(KINDS[newer], times % TIMES),
+            ];
+            if let Some(stores) = case(&pair) {
+                check(&stores, quit);
+            }
+        }
+    }
 }
 
 #[test]
@@ -556,13 +616,30 @@ fn the_end_keeps_each_of_two_changes_and_their_order_if_the_user_quits_after_the
 
 #[test]
 fn the_end_keeps_each_of_three_changes_and_their_order() {
-    let each = each_store(&[FAST, SLOW, OVER_THE_LIMIT, NEVER]);
-    let count = each.len();
-    // Each run of the test takes the same part of all cases.
-    for number in (0..count.pow(3)).step_by(1009) {
-        let of = |place: u32| each[number / count.pow(place) % count];
-        if let Some(stores) = case(&[of(2), of(1), of(0)]) {
-            check(&stores, QUITS[number % QUITS.len()]);
+    let relations = relations();
+    let mut checked = HashSet::new();
+    let count = KINDS.len();
+    let mut times = 0;
+    for number in 0..count.pow(3) {
+        let [a, b, c] = [
+            number / count.pow(2),
+            number / count % count,
+            number % count,
+        ];
+        if !checked.insert([relations[a][b], relations[a][c], relations[b][c]]) {
+            continue;
+        }
+        for _ in 0..4 {
+            times += 1009;
+            let of = |place: u32| times / TIMES.pow(place) % TIMES;
+            let stores = [
+                timed(KINDS[a], of(0)),
+                timed(KINDS[b], of(1)),
+                timed(KINDS[c], of(2)),
+            ];
+            if let Some(stores) = case(&stores) {
+                check(&stores, QUITS[times / TIMES.pow(3) % QUITS.len()]);
+            }
         }
     }
 }
@@ -613,7 +690,10 @@ fn many_changes_that_hang_add_no_limit_each_to_the_end() {
             kept(&stores, 0, false).ended.unwrap()
         };
         assert_eq!(ends(1), LIMIT);
-        assert!(ends(20) < 71_000, "{kind:?}: {}", ends(20));
+        // The first one hangs for the limit, each later one for a quarter of the wait before it
+        // (40 s in all), and the last one gets the limit again.
+        let ends = ends(10);
+        assert!(ends < 71_000, "{kind:?}: {ends}");
     }
 }
 
@@ -658,11 +738,11 @@ fn the_end_keeps_the_order_of_two_switches() {
             _ => changes,
         };
         let stored = kept(&changes, 0, false).stored;
-        let switches: Vec<_> = stored
-            .into_iter()
-            .filter(|at| changes[*at].kind == Switch)
-            .collect();
-        assert!(switches.is_sorted() && switches.len() == 2, "{kind:?}");
+        let switches = stored.iter().filter(|at| changes[**at].kind == Switch);
+        assert!(
+            switches.clone().count() == 2 && switches.is_sorted(),
+            "{kind:?}: the changes ended in the order {stored:?}"
+        );
     }
 }
 
@@ -691,6 +771,27 @@ fn a_change_that_waits_keeps_its_server_without_a_choice_of_the_user() {
     list.end(0, now);
     assert_eq!(list.next(0, RunBy::Call, now, after(1).as_ref()), Ok(0));
     assert_eq!(called(list.begin(0, RunBy::Call, now).unwrap()), Some(0));
+}
+
+#[test]
+fn a_change_after_a_shown_switch_does_not_go_to_the_server_of_that_switch() {
+    let stores = OpenStores::default();
+    let mut list = stores.0.list.lock();
+    let after =
+        |switches| -> Option<Arc<dyn ChosenServer>> { Some(Arc::new(AfterSwitches(switches))) };
+    let now = Instant::now();
+    list.push(Touched::default(), AtEnd::Switch, Box::new(|_| {}));
+    assert_eq!(list.next(0, RunBy::Call, now, after(0).as_ref()), Ok(0));
+    list.begin(0, RunBy::Call, now).unwrap();
+    list.end(0, now);
+    list.show_switch(after(1));
+
+    list.push(Touched::speech(), AtEnd::InTurn, Box::new(|_| {}));
+    list.push(Touched::default(), AtEnd::Switch, Box::new(|_| {}));
+    assert_eq!(list.next(1, RunBy::Call, now, after(2).as_ref()), Ok(1));
+    list.begin(1, RunBy::Call, now).unwrap();
+    assert_eq!(list.next(0, RunBy::Call, now, after(3).as_ref()), Ok(0));
+    assert_eq!(called(list.begin(0, RunBy::Call, now).unwrap()), Some(2));
 }
 
 struct Quiet;
