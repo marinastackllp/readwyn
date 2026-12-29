@@ -359,7 +359,7 @@ fn failure(text: &str, tree: &Path) -> String {
                 .or_else(|_| path.strip_prefix(&real))
                 .map_or_else(|_| record.clone(), |p| p.display().to_string());
             one_line(&format!(
-                "{}{RECORD}{shown} of the tree of the landings",
+                "{}{RECORD}{shown} of the tree of the journeys",
                 line.line
             ))
         }
