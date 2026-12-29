@@ -282,45 +282,7 @@ fn a_damaged_page_in_a_solid_block_of_a_cb7_costs_no_later_page() {
 }
 
 #[test]
-fn shift_jis_names_keep_their_pages() {
-    let dir = tempfile::tempdir().unwrap();
-    let first = page(10, 20, 100);
-    let second = page(30, 40, 100);
-    let third = page(50, 60, 100);
-    let bytes = raw_zip(&[
-        (&[0x95, 0x5C, b'.', b'j', b'p', b'g'], &first),
-        (&[0x83, 0x5C, b'0', b'2', b'.', b'j', b'p', b'g'], &second),
-        (
-            &[
-                0x91, 0xE6, b'1', 0x98, 0x62, b'/', b'0', b'0', b'3', b'.', b'j', b'p', b'g',
-            ],
-            &third,
-        ),
-    ]);
-    let path = write(dir.path(), "manga.cbz", &bytes);
-    let scan = scan(&path, Format::Cbz).unwrap();
-    assert_eq!(scan.pages.len(), 3, "{:?}", names(&scan));
-    let folders: Vec<bool> = scan.pages.iter().map(|p| p.name.contains('/')).collect();
-    assert_eq!(
-        folders.iter().filter(|&&f| f).count(),
-        1,
-        "{:?}",
-        names(&scan)
-    );
-    let mut zip = ZipPages::open(&path).unwrap();
-    let mut read: Vec<Vec<u8>> = scan
-        .pages
-        .iter()
-        .map(|p| zip.read(&p.name).unwrap())
-        .collect();
-    read.sort();
-    let mut expected = vec![first, second, third];
-    expected.sort();
-    assert_eq!(read, expected);
-}
-
-#[test]
-fn big5_names_keep_their_pages() {
+fn big5_and_shift_jis_names_keep_their_pages() {
     let dir = tempfile::tempdir().unwrap();
     let first = page(10, 20, 100);
     let second = page(30, 40, 100);
@@ -328,6 +290,11 @@ fn big5_names_keep_their_pages() {
         (&b"01.jpg"[..], &b"\xA6\xA8\xA5\x5C.jpg"[..]),
         (b"\xBB\xA1/01.jpg", b"\xBB\xA1/\xB3\x5C.jpg"),
         (b"\xBB\xA1\\01.jpg", b"\xBB\xA1\\\xBB\x5C.jpg"),
+        (b"\x95\x5C.jpg", b"\x83\x5C02.jpg"),
+        (
+            b"\x91\xE61\x98\x62/003.jpg",
+            b"\x91\xE61\x98\x62/\x83\x5C.jpg",
+        ),
     ] {
         let bytes = raw_zip(&[(other, &first), (name, &second)]);
         let path = write(dir.path(), "manhua.cbz", &bytes);
@@ -337,7 +304,7 @@ fn big5_names_keep_their_pages() {
             .iter()
             .map(|name| name.matches('/').count())
             .collect();
-        let expected = usize::from(other.len() > 6);
+        let expected = usize::from(other.contains(&b'/') || other.ends_with(b"\\01.jpg"));
         assert_eq!(folders, [expected; 2], "{:?}", names(&scan));
         let mut zip = ZipPages::open(&path).unwrap();
         let mut read: Vec<Vec<u8>> = names(&scan)

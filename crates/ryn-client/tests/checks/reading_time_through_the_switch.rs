@@ -1,134 +1,43 @@
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
 
 use ryn_api::calls::*;
-use ryn_api::{ApiResult, BookId, BookQuery, Level, LibraryId, LinkState, ReadingPosition};
-use ryn_client::{Agent, Client, Host, Identity, NoAgent};
-use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, Services};
-use ryn_server::{LibraryLock, Server, ServerConfig};
+use ryn_api::{BookId, Level, LibraryId, LinkState, ReadingPosition};
+use ryn_client::{Client, NoAgent};
+use ryn_server::ServerConfig;
 use ryn_store::StepClock;
 
-const T0: i64 = 1_800_000_000_000;
+use crate::one_computer::Home;
 
-fn core(paths: &Paths, clock: &Arc<StepClock>, secrets: &Arc<MemorySecrets>) -> Arc<Core> {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock: clock.clone(),
-                secrets: secrets.clone(),
-                http: http.clone(),
-                metadata_sources: Vec::new(),
-                sync_services: ryn_core::default_sync_services(
-                    http,
-                    ryn_sync::DeveloperKey {
-                        key: "k".into(),
-                        secret: "s".into(),
-                    },
-                ),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    )
+fn clock() -> Arc<StepClock> {
+    StepClock::at(1_800_000_000_000, 1)
 }
 
-struct Mac {
-    _dir: tempfile::TempDir,
-    paths: Paths,
-    secrets: Arc<MemorySecrets>,
-    clock: Arc<StepClock>,
-}
-
-impl Mac {
-    fn new(clock: &Arc<StepClock>, config: ServerConfig) -> Mac {
-        let dir = tempfile::tempdir().unwrap();
-        let mut paths = Paths::for_home(&dir.path().join("home"));
-        paths.mount_roots = vec![dir.path().join("Volumes")];
-        std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
-        config.save(&paths.app_support).unwrap();
-        Mac {
-            _dir: dir,
-            paths,
-            secrets: Arc::new(MemorySecrets::default()),
-            clock: clock.clone(),
-        }
-    }
-
-    fn core(&self) -> Arc<Core> {
-        core(&self.paths, &self.clock, &self.secrets)
-    }
-
-    /// Another test that starts a process at the same time can hold a copy of the lock for a
-    /// moment.
-    fn server(&self) -> Arc<Server> {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let lock = loop {
-            match LibraryLock::try_take(&self.paths.app_support).unwrap() {
-                Some(lock) => break lock,
-                None => assert!(Instant::now() < deadline, "the lock stays taken"),
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        };
-        let server =
-            Server::with_lock(self.core(), self.clock.clone(), lock, "Mac".into()).unwrap();
-        server.start().unwrap();
-        server
-    }
-
-    fn client(&self, server: Arc<Server>, agent: Arc<dyn Agent>) -> Client {
-        let core = server.core().clone();
-        Client::new(
-            core.clone(),
-            Host::InProcess(server),
-            Identity {
-                mac_id: core.device_id().to_owned(),
-                mac_name: "Mac".into(),
-            },
-            self.secrets.clone(),
-            agent,
-        )
+fn on(port: u16) -> ServerConfig {
+    ServerConfig {
+        enabled: true,
+        port,
+        ..ServerConfig::default()
     }
 }
 
-struct FakeAgent {
-    mac: Arc<Mac>,
-    server: Mutex<Option<Arc<Server>>>,
-}
-
-impl Agent for FakeAgent {
-    fn register(&self) -> ApiResult<()> {
-        let server = self.mac.server();
-        server.set_on_stop({
-            let server = server.clone();
-            move || server.release()
-        });
-        *self.server.lock().unwrap() = Some(server);
-        Ok(())
-    }
-
-    fn unregister(&self) -> ApiResult<()> {
-        if let Some(server) = self.server.lock().unwrap().take() {
-            server.release();
-        }
-        Ok(())
+fn off() -> ServerConfig {
+    ServerConfig {
+        port: 0,
+        ..ServerConfig::default()
     }
 }
 
-fn library_with_a_book(mac: &Mac, client: &Client) -> (LibraryId, BookId) {
-    ryn_fixtures::calibre::write_standard_library(&mac.paths.home.join("Calibre Library"));
-    let library = client.import_calibre(None).unwrap().library.id;
-    let book = client
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .into_iter()
-        .find(|row| row.readable)
-        .unwrap()
-        .id;
-    (library, book)
+/// Dune: the reader of calibre gave it 10 h of reading time.
+fn library_with_a_book(home: &Home, client: &Client) -> (LibraryId, BookId) {
+    ryn_fixtures::calibre::write_standard_books(&home.paths.home.join("Calibre Library"), &[1]);
+    (client.import_calibre(None).unwrap().library.id, BookId(1))
+}
+
+fn pair(client: &Client, owner: &Client, address: std::net::SocketAddr, level: Level) {
+    let code = owner.new_pairing_code(level).unwrap();
+    client.connect_to(&address.to_string()).unwrap();
+    let connection = client.pair_with_code(&code.code).unwrap();
+    assert_eq!(connection.state, LinkState::Connected);
 }
 
 fn time_read(client: &Client, library: &LibraryId, book: BookId) -> u64 {
@@ -138,20 +47,10 @@ fn time_read(client: &Client, library: &LibraryId, book: BookId) -> u64 {
 
 #[test]
 fn a_book_that_stays_open_through_the_switch_counts_each_minute_once() {
-    let clock = StepClock::at(T0, 1);
-    let mac = Arc::new(Mac::new(
-        &clock,
-        ServerConfig {
-            port: 0,
-            ..ServerConfig::default()
-        },
-    ));
-    let agent = Arc::new(FakeAgent {
-        mac: mac.clone(),
-        server: Mutex::new(None),
-    });
-    let client = mac.client(mac.server(), agent);
-    let (library, book) = library_with_a_book(&mac, &client);
+    let clock = clock();
+    let home = Home::with_clock(&off(), &clock);
+    let (client, _background) = home.app();
+    let (library, book) = library_with_a_book(&home, &client);
     let before = time_read(&client, &library, book);
 
     let reader = client.open_reader(&library, book).unwrap();
@@ -195,23 +94,15 @@ fn a_book_that_stays_open_through_the_switch_counts_each_minute_once() {
 
 #[test]
 fn a_book_that_a_paired_mac_reads_counts_after_the_server_starts_again() {
-    let clock = StepClock::at(T0, 1);
-    let on = |port| ServerConfig {
-        enabled: true,
-        port,
-        ..ServerConfig::default()
-    };
-    let a = Mac::new(&clock, on(0));
+    let clock = clock();
+    let a = Home::with_clock(&on(0), &clock);
     let server = a.server();
     let address = server.tcp_address().unwrap();
     let owner = a.client(server.clone(), Arc::new(NoAgent));
     let (library, book) = library_with_a_book(&a, &owner);
-    let b = Mac::new(&clock, on(0));
+    let b = Home::with_clock(&on(0), &clock);
     let paired = b.client(b.server(), Arc::new(NoAgent));
-    let code = owner.new_pairing_code(Level::Reading).unwrap();
-    paired.connect_to(&address.to_string()).unwrap();
-    let connection = paired.pair_with_code(&code.code).unwrap();
-    assert_eq!(connection.state, LinkState::Connected);
+    pair(&paired, &owner, address, Level::Reading);
     let before = time_read(&paired, &library, book);
 
     let reader = paired.open_reader(&library, book).unwrap();
@@ -238,20 +129,10 @@ fn a_book_that_a_paired_mac_reads_counts_after_the_server_starts_again() {
 
 #[test]
 fn a_book_without_a_page_turn_before_the_switch_counts_each_minute() {
-    let clock = StepClock::at(T0, 1);
-    let mac = Arc::new(Mac::new(
-        &clock,
-        ServerConfig {
-            port: 0,
-            ..ServerConfig::default()
-        },
-    ));
-    let agent = Arc::new(FakeAgent {
-        mac: mac.clone(),
-        server: Mutex::new(None),
-    });
-    let client = mac.client(mac.server(), agent);
-    let (library, book) = library_with_a_book(&mac, &client);
+    let clock = clock();
+    let home = Home::with_clock(&off(), &clock);
+    let (client, _background) = home.app();
+    let (library, book) = library_with_a_book(&home, &client);
     let chapter = client.open_reader(&library, book).unwrap().chapters[0].clone();
     let page = |offset| {
         let position = ReadingPosition {
@@ -285,33 +166,19 @@ fn a_book_without_a_page_turn_before_the_switch_counts_each_minute() {
 
 #[test]
 fn a_paired_mac_reads_on_without_a_page_turn_and_a_private_reading_leaves_no_trace() {
-    let clock = StepClock::at(T0, 1);
-    let on = |port| ServerConfig {
-        enabled: true,
-        port,
-        ..ServerConfig::default()
-    };
-    let a = Mac::new(&clock, on(0));
+    let clock = clock();
+    let a = Home::with_clock(&on(0), &clock);
     let mut server = a.server();
     let address = server.tcp_address().unwrap();
     let owner = a.client(server.clone(), Arc::new(NoAgent));
     let (library, book) = library_with_a_book(&a, &owner);
-    let macs: Vec<(Mac, Client)> = [Level::Reading, Level::Guest]
-        .into_iter()
-        .map(|level| {
-            let mac = Mac::new(&clock, on(0));
-            let client = mac.client(mac.server(), Arc::new(NoAgent));
-            let code = owner.new_pairing_code(level).unwrap();
-            client.connect_to(&address.to_string()).unwrap();
-            let connection = client.pair_with_code(&code.code).unwrap();
-            assert_eq!(connection.state, LinkState::Connected);
-            (mac, client)
-        })
-        .collect();
-    let [(_, paired), (_, guest)] = &macs[..] else {
-        panic!("two paired Macs");
-    };
-    let before = time_read(paired, &library, book);
+    let [(_b, paired), (_c, guest)] = [Level::Reading, Level::Guest].map(|level| {
+        let home = Home::with_clock(&on(0), &clock);
+        let client = home.client(home.server(), Arc::new(NoAgent));
+        pair(&client, &owner, address, level);
+        (home, client)
+    });
+    let before = time_read(&paired, &library, book);
     let handed = a.paths.sessions_to_continue_file();
 
     paired.open_reader_privately(&library, book).unwrap();
@@ -336,5 +203,5 @@ fn a_paired_mac_reads_on_without_a_page_turn_and_a_private_reading_leaves_no_tra
         .set_reading_position(&library, book, &position)
         .unwrap();
     paired.close_reader(&library, book).unwrap();
-    assert_eq!(time_read(paired, &library, book) - before, 2 * 60);
+    assert_eq!(time_read(&paired, &library, book) - before, 2 * 60);
 }

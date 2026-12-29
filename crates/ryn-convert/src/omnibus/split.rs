@@ -818,5 +818,9 @@ mod front_pages_tests;
 mod files_of_a_linked_page_tests;
 
 #[cfg(test)]
+#[path = "split_many_footnotes_time_tests.rs"]
+mod many_footnotes_time_tests;
+
+#[cfg(test)]
 #[path = "split_old_anchors_tests.rs"]
 mod old_anchors_tests;

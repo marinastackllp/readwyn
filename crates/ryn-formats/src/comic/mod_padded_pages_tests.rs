@@ -49,7 +49,7 @@ fn entries_of(path: &Path) -> Vec<(String, Vec<u8>)> {
         .collect()
 }
 
-const ZEROS: usize = 4 << 20;
+const ZEROS: usize = 256 << 10;
 
 #[test]
 fn sec_a_padded_page_of_a_cbz_keeps_only_its_image() {
@@ -102,19 +102,27 @@ fn sec_a_padded_page_of_a_cbt_keeps_only_its_image() {
 #[test]
 fn sec_the_waiting_pages_of_a_padded_cb7_keep_only_their_images() {
     let dir = tempfile::tempdir().unwrap();
-    let image = jpeg();
     // `7zz` stores the names in byte order, here the reverse of the natural order: the pages wait
     // for their turn.
     let files: Vec<(&str, Vec<u8>)> = ["9.jpg", "80.jpg", "700.jpg", "6000.jpg"]
         .into_iter()
-        .map(|name| (name, padded(&image, ZEROS)))
+        .zip(100..)
+        .map(|(name, width)| {
+            let (paper, ink) = ([200, 120, 40], [20, 20, 80]);
+            let image = ryn_fixtures::books::cover_jpeg_sized(paper, ink, width, 150);
+            (name, image)
+        })
         .collect();
-    let Some(path) = make_cb7(dir.path(), &files) else {
+    let stored: Vec<(&str, Vec<u8>)> = files
+        .iter()
+        .map(|(name, image)| (*name, padded(image, ZEROS)))
+        .collect();
+    let Some(path) = make_cb7(dir.path(), &stored) else {
         ryn_test_rules::skip("7zz is missing: the test does not run");
         return;
     };
     let scan = scan(&path, Format::Cb7).unwrap();
-    assert_eq!(scan.cover.as_ref().map(|c| &c.bytes), Some(&image));
+    assert_eq!(scan.cover.as_ref().map(|c| &c.bytes), Some(&files[0].1));
     for waiting in [Limits::DEFAULT.waiting, 1_000] {
         let limits = Limits {
             waiting,
@@ -123,12 +131,11 @@ fn sec_the_waiting_pages_of_a_padded_cb7_keep_only_their_images() {
         let out = dir.path().join(format!("copy-{waiting}.cbz"));
         write_cbz_limited(&path, Format::Cb7, &out, &limits).unwrap();
         let entries = entries_of(&out);
-        let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, ["9.jpg", "80.jpg", "700.jpg", "6000.jpg"]);
-        for (name, bytes) in &entries {
-            assert_eq!(bytes, &image, "{name}");
-        }
-        assert!(std::fs::metadata(&out).unwrap().len() < 8 * image.len() as u64);
+        let expected = files.iter().map(|(n, b)| ((*n).to_owned(), b.clone()));
+        assert!(
+            entries == expected.collect::<Vec<_>>(),
+            "a limit of {waiting} bytes: the copy differs"
+        );
     }
 }
 

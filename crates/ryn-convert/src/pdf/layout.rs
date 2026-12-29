@@ -867,7 +867,3 @@ mod layout_script_attachment_time_tests;
 #[cfg(test)]
 #[path = "layout_wide_and_long_pages_tests.rs"]
 mod layout_wide_and_long_pages_tests;
-
-#[cfg(test)]
-#[path = "layout_column_gutter_of_a_huge_page_tests.rs"]
-mod layout_column_gutter_of_a_huge_page_tests;

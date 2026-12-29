@@ -95,6 +95,7 @@ fn a_cb7_whose_coders_need_too_much_memory_together_is_refused() {
     const COPY: &[u8] = &[0x01, 0x00];
     const LZMA2_256_MIB: &[u8] = &[0x21, 0x21, 0x01, 32];
     const LZMA2_384_MIB: &[u8] = &[0x21, 0x21, 0x01, 33];
+    const LZMA_384_MIB: &[u8] = &[0x23, 0x03, 0x01, 0x01, 5, 0x5D, 0, 0, 0, 0x18];
     const BCJ2: &[u8] = &[0x14, 0x03, 0x03, 0x01, 0x1B, 4, 1];
     let chain = |coders: &[&[u8]]| {
         let mut block = vec![coders.len() as u8];
@@ -122,6 +123,8 @@ fn a_cb7_whose_coders_need_too_much_memory_together_is_refused() {
     let limit = "too much memory";
     assert!(!reason(chain(&[LZMA2_384_MIB])).contains(limit));
     assert!(reason(chain(&[LZMA2_384_MIB; 2])).contains(limit));
+    assert!(!reason(chain(&[LZMA_384_MIB])).contains(limit));
+    assert!(reason(chain(&[LZMA_384_MIB; 2])).contains(limit));
     assert!(!reason(chain(&[COPY; 32])).contains(limit));
     assert!(reason(chain(&[COPY; 33])).contains(limit));
     assert!(reason((bcj2, 2)).contains(limit));
