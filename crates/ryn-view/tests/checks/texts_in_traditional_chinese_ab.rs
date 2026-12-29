@@ -34,7 +34,7 @@ fn a_device_without_a_model_name_is_this_device() {
             F::CollectionsToDevice,
         ],
         library: "Home library",
-        adding: false,
+        books_to_add: 0,
         shares_no_book: false,
         placed_highlights: 0,
         count_failed: None,

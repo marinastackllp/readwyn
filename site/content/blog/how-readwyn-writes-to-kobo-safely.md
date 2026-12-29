@@ -3,7 +3,7 @@ title = "How Readwyn writes to a Kobo safely"
 description = "Before every write to a Kobo’s database, Readwyn backs it up to your Mac, writes one checked transaction and leaves no WAL file behind."
 date = 2026-10-31
 authors = ["Siddharth Venu"]
-updated = 2026-12-24
+updated = 2026-12-29
 draft = false
 
 [extra]
@@ -27,7 +27,7 @@ These rules cover everything Readwyn writes to the database: highlights, notes, 
 1. Before each write, Readwyn copies `KoboReader.sqlite` into a folder on your Mac named after the time. Nothing extra lands on the Kobo.
 2. Everything goes into one transaction. Before committing it, Readwyn reads the rows back and checks them.
 3. The Kobo’s database keeps recent changes in a separate `-wal` file, and the Kobo expects a clean database when it leaves USB mode. So after the commit, Readwyn folds that file into the database, leaves no `-wal` or `-shm` file behind, and checks the rows a second time through a fresh connection.
-4. If the Kobo has book files that aren’t in its database yet, it’s still adding books, and Readwyn writes nothing until it’s done. This happens straight after a send. Apply a Readwyn → Device sync then and Readwyn stops with “The Kobo is still adding books. Eject it, let it finish, and connect it again.” Device → Readwyn works as usual in the meantime.
+4. If the Kobo has book files that aren’t in its database yet, it’s still adding books, and Readwyn writes nothing until it’s done. This happens straight after a send. The Readwyn → Device card then shows a yellow notice, “Eject to add 1 book”, with an “Eject device” button. You can still open the review and look at the changes, but “Apply” stays off until you eject the Kobo, let it finish, and connect it again. Device → Readwyn works as usual in the meantime.
 5. Readwyn reaches the database only through the mounted volume, and the Kobo leaves it alone while it’s in USB mode.
 
 The backups are in `~/Library/Application Support/readwyn/kobo-backups/`. Settings › E-readers has a “Backups” section with the note “Before a sync writes to an e-reader, or a send changes the database of a Kobo, Readwyn saves on this Mac a copy of each file that the write changes.” Its button, “Show backups in Finder”, opens the folder. After a write, the message at the foot of the Sync screen ends with “The device database is backed up.”
