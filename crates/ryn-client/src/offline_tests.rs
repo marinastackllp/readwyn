@@ -579,7 +579,6 @@ fn a_page_turn_after_a_lost_one_that_was_not_queued_has_its_own_mark() {
         .unwrap();
 }
 
-/// The kept copy of a book with one chapter of text.
 fn kept_book(offline: &Offline) {
     use ryn_fixtures::books::{BookSpec, epub};
     let detail: BookDetail = serde_json::from_value(serde_json::json!({

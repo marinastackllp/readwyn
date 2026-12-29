@@ -13,7 +13,6 @@ struct Received {
     on_windows: bool,
 }
 
-/// The server keeps each file, and `before` runs before each answer.
 fn pool_of(received: &Arc<Received>, before: impl Fn(&str) + Send + Sync + 'static) -> Pool {
     let received = Arc::clone(received);
     crate::conn::fake::serve(move |call, body| {

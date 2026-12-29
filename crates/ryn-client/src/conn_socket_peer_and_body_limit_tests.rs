@@ -44,8 +44,6 @@ fn an_answer_over_the_body_limit_fails_and_one_within_it_comes() {
     assert_eq!(body.len(), 64);
 }
 
-/// A connection that waits for the body fails only when the check of a silent server fails: this
-/// server answers each check.
 #[core::prelude::v1::test]
 fn sec_a_greeting_that_announces_a_body_fails_at_once() {
     let (listener, address) = listen();
@@ -61,6 +59,7 @@ fn sec_a_greeting_that_announces_a_body_fails_at_once() {
         frame.extend((1u64 << 30).to_be_bytes());
         write.write_all(&frame).unwrap();
         write.flush().unwrap();
+        // The client connects again only to check a silent server.
         let check = listener.accept();
         waited.store(true, std::sync::atomic::Ordering::SeqCst);
         drop(check);

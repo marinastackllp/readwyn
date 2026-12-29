@@ -4,7 +4,6 @@ use super::*;
 
 const SECRET: &[u8] = b"-----BEGIN OPENSSH PRIVATE KEY----- the key of this Mac";
 
-/// A place of a Kobo that links to a file of this Mac, or to a folder with the file `secret`.
 enum Link {
     File(&'static str),
     Folder(&'static str),

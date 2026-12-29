@@ -1,6 +1,5 @@
 use super::*;
 
-/// Another user can make a link or a socket at the path first.
 #[test]
 fn a_link_to_a_server_is_not_the_server_of_this_mac() {
     use ryn_protocol::wire::{Admission, Greeting, Hello, Opening, read_frame, write_frame};

@@ -1,7 +1,5 @@
 use std::thread::{Scope, ScopedJoinHandle};
 
-/// Starts `call` in a thread, and returns when the thread waits (for a lock, or for another
-/// thread) or has ended.
 #[cfg(target_os = "linux")]
 pub fn spawn_until_it_waits<'scope, T: Send + 'scope>(
     scope: &'scope Scope<'scope, '_>,
@@ -26,7 +24,7 @@ pub fn spawn_until_it_waits<'scope, T: Send + 'scope>(
     thread
 }
 
-/// No call of these systems tells simply that a thread waits.
+/// These systems have no simple call that tells if a thread waits.
 #[cfg(not(target_os = "linux"))]
 pub fn spawn_until_it_waits<'scope, T: Send + 'scope>(
     scope: &'scope Scope<'scope, '_>,

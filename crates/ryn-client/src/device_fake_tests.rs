@@ -5,7 +5,6 @@ use ryn_protocol::wire::{Call, Reply};
 use super::*;
 use crate::conn::fake;
 
-/// An empty copy of a mounted e-reader without files. The app folder is there.
 pub fn copy_in(base: &Path, kindle: bool) -> DeviceCopy {
     let name = if kindle { "Kindle" } else { "KOBOeReader" };
     let mount = base.join("mount").join(name);
@@ -37,7 +36,6 @@ pub fn kobo_copy(base: &Path) -> DeviceCopy {
 
 pub const SIDECAR: &str = "documents/Book.sdr/Book.mbp";
 
-/// The Kindle has the folder of the books, and the copy holds the files of `recorded`.
 pub fn kindle_copy(base: &Path, recorded: &[(&str, &[u8])]) -> DeviceCopy {
     let mut copy = copy_in(base, true);
     fs::create_dir(copy.mount.join("documents")).unwrap();
@@ -48,7 +46,6 @@ pub fn kindle_copy(base: &Path, recorded: &[(&str, &[u8])]) -> DeviceCopy {
     copy
 }
 
-/// A server that names `changed` for each copy, and a channel of the paths of the downloads.
 pub fn wired_naming(changed: Vec<String>) -> (Wired, mpsc::Receiver<PathBuf>) {
     let (send, asked) = mpsc::channel();
     let wired = wired_with(
@@ -61,7 +58,6 @@ pub fn wired_naming(changed: Vec<String>) -> (Wired, mpsc::Receiver<PathBuf>) {
     (wired, asked)
 }
 
-/// Each file is the server path of a copy, the path in the copy, and the bytes.
 pub fn wired_holding(files: Vec<(PathBuf, String, Vec<u8>)>) -> Wired {
     let mut names: Vec<(PathBuf, String)> = files
         .iter()

@@ -28,7 +28,6 @@ pub fn server(core: &Arc<Core>, name: &str) -> Arc<Server> {
     Server::with_lock(core.clone(), clock(), lock, name.into()).unwrap()
 }
 
-/// The app "Mac A", which holds its libraries itself.
 pub fn client(core: &Arc<Core>, secrets: Arc<dyn SecretStore>) -> Client {
     let identity = Identity {
         mac_id: core.device_id().to_owned(),

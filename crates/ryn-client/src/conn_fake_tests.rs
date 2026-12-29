@@ -69,7 +69,6 @@ pub fn listen() -> (TcpListener, String) {
     (listener, address)
 }
 
-/// The handshake of the server "a", which lets the other side in.
 pub fn welcome(stream: TcpStream) -> std::io::Result<(Side, Side)> {
     let (mut read, mut write) = tls(stream, "a")?;
     read_frame::<Hello>(&mut read)?;
@@ -80,7 +79,6 @@ pub fn welcome(stream: TcpStream) -> std::io::Result<(Side, Side)> {
     Ok((read, write))
 }
 
-/// The server "a", which answers each call with `answer`, and a pool that is paired with it.
 pub fn serve(answer: impl Fn(Call, Vec<u8>) -> (Reply, Vec<u8>) + Send + Sync + 'static) -> Pool {
     let (listener, address) = listen();
     let answer = Arc::new(answer);
@@ -100,8 +98,6 @@ pub fn serve(answer: impl Fn(Call, Vec<u8>) -> (Reply, Vec<u8>) + Send + Sync + 
     pool_to(address)
 }
 
-/// A server that gives `proof`. The channel gives `true` for each connection that sent Hello, and
-/// `false` for each one that ended before.
 pub fn hello_server(
     key: HybridKey,
     proof: impl Fn(&tls::Exporter) -> ServerProof + Send + 'static,

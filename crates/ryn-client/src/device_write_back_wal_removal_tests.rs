@@ -1,6 +1,5 @@
 use super::*;
 
-/// SQLite would read the old WAL file as changes of the new database.
 #[test]
 fn the_new_database_comes_only_after_the_old_wal_files_went() {
     let base = tempfile::tempdir().unwrap();

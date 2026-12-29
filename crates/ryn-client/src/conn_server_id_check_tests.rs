@@ -1,7 +1,6 @@
 use super::fake::{hello_server, identity, listen};
 use super::*;
 
-/// The app makes the names of folders and secrets from the ID.
 #[core::prelude::v1::test]
 fn sec_a_server_id_that_is_no_plain_id_is_refused_before_hello() {
     for server_id in [
@@ -23,7 +22,6 @@ fn sec_a_server_id_that_is_no_plain_id_is_refused_before_hello() {
     }
 }
 
-/// A server whose key belongs to the ID `proven`, and whose greeting has the ID `greets`.
 fn serve(proven: &'static str, greets: &'static str) -> Endpoint {
     let (listener, address) = listen();
     std::thread::spawn(move || {

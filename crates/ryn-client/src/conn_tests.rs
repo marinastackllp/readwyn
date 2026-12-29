@@ -60,7 +60,6 @@ fn after_a_call_that_found_the_other_mac_gone_the_next_call_fails_at_once() {
     drop(kept);
 }
 
-/// A server that gives the first call to `first`, and answers each later call.
 fn answering_server(
     first: impl FnOnce(&mut fake::Side, &mut std::net::TcpStream) + Send + 'static,
 ) -> Pool {
@@ -89,8 +88,9 @@ fn a_call_whose_answer_is_lost_is_not_sent_again() {
     let pool = answering_server(|_, raw| raw.shutdown(std::net::Shutdown::Both).unwrap());
     let link = pool.open().unwrap();
     pool.idle.lock().push(link);
-    // The server answers a second call.
-    let error = pool.call_raw(&Call::Ping, &[]).unwrap_err();
+    let error = pool
+        .call_raw(&Call::Ping, &[])
+        .expect_err("the server got the call again and answered it");
     assert_eq!(error.kind, ErrorKind::Network);
 }
 
@@ -145,7 +145,6 @@ fn a_call_on_a_connection_that_the_server_closed_goes_on_a_new_one() {
 
 #[test]
 fn a_call_over_the_limit_of_connections_waits_until_one_is_free() {
-    // The server lets one address have 32 handshakes that wait.
     const { assert!(MAX_CONNECTIONS < 32) };
     let pool = serve(|_, _| (Reply::Ok(serde_json::Value::Null), Vec::new()));
     let held: Vec<Slot> = (0..MAX_CONNECTIONS).map(|_| pool.slot()).collect();

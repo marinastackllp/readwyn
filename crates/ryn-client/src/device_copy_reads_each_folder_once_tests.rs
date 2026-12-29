@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use super::*;
 
-/// One read of the folder for each book takes ten times the budget with 1,000 books.
+/// With fewer books, a copy that reads the folder for each book can stay within the budget.
 const BOOKS: usize = 1_000;
 
 #[test]
