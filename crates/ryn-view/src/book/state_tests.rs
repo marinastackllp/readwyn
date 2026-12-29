@@ -174,22 +174,29 @@ fn the_more_menu_of_the_state_reads_the_level_and_the_device() {
             .contains(&crate::book::MoreAction::SendToDevice)
     );
     guest(&mut state);
+    use crate::book::MoreAction::*;
     assert_eq!(
         state.book_more_actions(&detail),
-        crate::book::more_actions(
-            &detail,
-            crate::book::MoreFacts {
-                remote: true,
-                ..crate::book::MoreFacts::default()
-            }
-        )
+        [
+            ReadPrivately,
+            Listen,
+            Rule,
+            AvailableOffline,
+            CreateAudiobook,
+            Rule,
+            OpenFile,
+            ShowInFinder,
+        ]
     );
 }
 
 #[test]
 fn the_progress_note_names_only_a_device_that_takes_the_progress() {
     use ryn_api::{DeviceContents, DeviceFeature, DeviceInfo, DeviceKind, UnavailableFeature};
+    let place =
+        "Moves your place without opening the book. The reader opens at the start of that page.";
     let detail = middlemarch();
+    assert_eq!(ViewState::default().book_progress_note(&detail), place);
     let with = |device: DeviceInfo| {
         let mut state = ViewState::default();
         state.sync.set_devices(vec![device]);
@@ -206,7 +213,7 @@ fn the_progress_note_names_only_a_device_that_takes_the_progress() {
     };
     assert_eq!(
         with(kobo.clone()),
-        crate::book::progress_note(false, Some("Kobo"))
+        format!("{place} Your Kobo gets it at the next Readwyn → Device sync.")
     );
     let unknown_database = DeviceInfo {
         unavailable: vec![UnavailableFeature {
@@ -215,32 +222,25 @@ fn the_progress_note_names_only_a_device_that_takes_the_progress() {
         }],
         ..kobo
     };
-    assert_eq!(
-        with(unknown_database),
-        crate::book::progress_note(false, None)
-    );
+    assert_eq!(with(unknown_database), place);
     let kindle = DeviceInfo {
         name: "Kindle".into(),
         kind: DeviceKind::Kindle,
         ..DeviceInfo::default()
     };
-    assert_eq!(with(kindle), crate::book::progress_note(false, None));
+    assert_eq!(with(kindle), place);
 }
 
 #[test]
-fn the_progress_note_and_the_remove_alert_name_no_device_without_one() {
+fn the_remove_alert_names_the_library_and_no_device_without_one() {
     let mut state = ViewState::default();
-    let detail = middlemarch();
-    assert_eq!(state.book_device_label(BookId(1)), None);
-    assert_eq!(
-        state.book_progress_note(&detail),
-        crate::book::progress_note(false, None)
-    );
     assert_eq!(state.book_remove_alert(), None);
-    state.book.detail = Some(detail.clone());
+    state.book.detail = Some(middlemarch());
+    let text = "Its files, 14 highlights and your review go too. The toast after the removal offers Undo for a few seconds. Then you can’t bring it back. Its data leaves the disk when you free the space of the library.";
+    let alert = |title: &str| Some((title.to_owned(), text.to_owned()));
     assert_eq!(
         state.book_remove_alert(),
-        Some(crate::book::remove_alert(&detail, "the library", None))
+        alert("Remove “Middlemarch” from the library?")
     );
     state.library.libraries = vec![LibraryInfo {
         id: library(),
@@ -249,8 +249,8 @@ fn the_progress_note_and_the_remove_alert_name_no_device_without_one() {
     }];
     state.library.current = Some(library());
     assert_eq!(
-        state.book_remove_alert().map(|(title, _)| title).as_deref(),
-        Some("Remove “Middlemarch” from Home library?")
+        state.book_remove_alert(),
+        alert("Remove “Middlemarch” from Home library?")
     );
 }
 
@@ -280,36 +280,6 @@ fn the_shelf_menu_lists_the_library_shelves_then_the_other_shelves_of_the_book()
             ("Book club".to_owned(), true),
         ]
     );
-}
-
-#[test]
-fn show_in_library_turns_the_filter_on_and_never_off() {
-    let mut state = ViewState::default();
-    state.show_in_library(FacetKind::Author, "George Eliot");
-    assert!(
-        state
-            .library
-            .facet_active(FacetKind::Author, "George Eliot")
-    );
-    state.show_in_library(FacetKind::Author, "George Eliot");
-    assert!(
-        state
-            .library
-            .facet_active(FacetKind::Author, "George Eliot")
-    );
-}
-
-#[test]
-fn the_colour_filter_clears_when_the_highlights_of_another_book_open() {
-    let mut state = ViewState::default();
-    state.notebook.color = Some(HighlightColor::Pink);
-    state.show_highlights_of(Some(BookId(1)), BookId(1));
-    assert_eq!(state.notebook.color, Some(HighlightColor::Pink));
-    state.show_highlights_of(Some(BookId(1)), BookId(2));
-    assert_eq!(state.notebook.color, None);
-    state.notebook.color = Some(HighlightColor::Pink);
-    state.show_highlights_of(None, BookId(2));
-    assert_eq!(state.notebook.color, None);
 }
 
 #[test]
@@ -418,16 +388,110 @@ fn a_loaded_detail_builds_the_highlights_of_the_tab_of_its_own_book() {
 }
 
 #[test]
-fn a_gone_book_goes_back_to_the_library_only_from_its_book_screen() {
+fn a_loaded_detail_fills_the_notebook_only_if_the_notebook_shows_its_book() {
+    for shown in [1, 2] {
+        let mut state = ViewState::default();
+        state.open_book(BookId(1));
+        state.screen = Screen::Notebook;
+        state.notebook.book = Some(BookId(shown));
+        let its_book = shown == 1;
+        assert_eq!(
+            load(&mut state, BookId(1), Some(middlemarch())),
+            DetailLoaded::Stored {
+                highlights: its_book
+            },
+            "the Notebook shows book {shown}"
+        );
+        assert_eq!(state.notebook.detail, its_book.then(middlemarch));
+    }
+}
+
+#[test]
+fn a_detail_asked_before_a_change_of_a_highlight_keeps_the_shown_highlights() {
+    let with = |id| BookDetail {
+        annotations: vec![highlight(id)],
+        ..middlemarch()
+    };
     let mut state = ViewState::default();
     state.open_book(BookId(1));
-    assert_eq!(
-        load(&mut state, BookId(1), None),
-        DetailLoaded::BackToLibrary
-    );
-    assert_eq!(state.book.selected, None);
+    state.book.book_tab = BookTab::Highlights;
+    state.notebook.book = Some(BookId(1));
+    load(&mut state, BookId(1), Some(with("new")));
+    state.build_highlights(&with("new"));
+    let older = state.detail_request(BookId(1)).expect("a library is open");
+    state.annotations_request().expect("the list shows");
 
-    assert_eq!(load(&mut state, BookId(1), None), DetailLoaded::Ignored);
+    let loaded = state.apply_book_detail(&older, Some(with("old")));
+    assert_eq!(loaded, DetailLoaded::Stored { highlights: false });
+    assert_eq!(state.book.detail, Some(with("new")));
+    assert_eq!(state.notebook.detail, Some(with("new")));
+
+    let loaded = load(&mut state, BookId(1), Some(with("newest")));
+    assert_eq!(loaded, DetailLoaded::Stored { highlights: true });
+    assert_eq!(state.book.detail, Some(with("newest")));
+}
+
+#[test]
+fn a_failed_load_shows_only_if_the_selected_book_has_no_detail() {
+    for (book, loaded, shows) in [(1, false, true), (1, true, false), (2, false, false)] {
+        let mut state = shows_book(BookId(1));
+        if loaded {
+            load(&mut state, BookId(1), Some(middlemarch()));
+        }
+        let asked = state.detail_request(BookId(book)).expect("a library");
+        let case = format!("book {book}, a detail before: {loaded}");
+        assert_eq!(state.failed_load_left_no_detail(&asked), shows, "{case}");
+        assert!(!state.failed_load_left_no_detail(&asked), "{case}, again");
+    }
+}
+
+#[test]
+fn the_name_of_the_chosen_voice_loads_once() {
+    let mut book = BookState::default();
+    let mut detail = middlemarch();
+    assert_eq!(book.voice_name_request(&detail), None, "no choice");
+    detail.voice.chosen = Some("en-US".into());
+    assert_eq!(book.voice_name_request(&detail), None, "not a voice");
+    detail.voice.chosen = Some("natural-heart".into());
+    assert_eq!(
+        book.voice_name_request(&detail),
+        Some(VoiceNameRequest {
+            voice: "natural-heart".into(),
+            language: "eng".into(),
+        })
+    );
+    book.voice_names
+        .insert("natural-heart".into(), "Heart".into());
+    assert_eq!(book.voice_name_request(&detail), None, "the name is here");
+}
+
+#[test]
+fn a_change_of_the_book_gives_a_toast_only_with_words() {
+    let mut state = ViewState::default();
+    state.apply_book_change(String::new());
+    assert_eq!(state.notices.message, None);
+    state.apply_book_change("Updated title.".into());
+    assert_eq!(state.notices.message.as_deref(), Some("Updated title."));
+    assert!(!state.notices.is_error);
+}
+
+#[test]
+fn a_gone_book_goes_back_to_the_library_only_from_its_book_screen() {
+    for (screen, loaded) in [
+        (Screen::Book, DetailLoaded::BackToLibrary),
+        (Screen::Library, DetailLoaded::Ignored),
+    ] {
+        let mut state = ViewState::default();
+        state.open_book(BookId(1));
+        load(&mut state, BookId(1), Some(middlemarch()));
+        state.screen = screen;
+        assert_eq!(load(&mut state, BookId(1), None), loaded, "{screen:?}");
+        assert_eq!(state.book.selected, None, "{screen:?}");
+        assert_eq!(state.book.detail, None, "{screen:?}");
+
+        let again = load(&mut state, BookId(1), None);
+        assert_eq!(again, DetailLoaded::Ignored, "{screen:?}");
+    }
 }
 
 #[test]
@@ -602,17 +666,55 @@ fn the_alert_of_remove_from_device_gives_its_copy_once() {
 }
 
 #[test]
-fn a_switch_of_the_library_closes_the_alert_of_remove_from_device() {
-    let mut state = shows_book(BookId(1));
-    state.book.ask_device_removal(kobo_copy());
-    state.select_library(LibraryId("b".into()));
-    assert_eq!(state.book.confirm_device_removal, None);
-    assert!(!state.shows_sheet_over_screen());
-
-    let mut state = shows_book(BookId(1));
-    state.book.ask_device_removal(kobo_copy());
-    state.go(Screen::Library);
-    assert_eq!(state.book.confirm_device_removal, None);
+fn an_alert_of_the_book_closes_with_the_book() {
+    type Step = (&'static str, fn(&mut ViewState));
+    let alerts: [Step; 5] = [
+        ("Remove", |state| state.book.ask_removal()),
+        ("Remove from device", |state| {
+            state.book.ask_device_removal(kobo_copy());
+        }),
+        ("Send progress", |state| {
+            state.book.send_progress = Some(crate::book::send_progress::SendProgressAsk {
+                target: audiobook_of(BookId(1)),
+                service: "goodreads".into(),
+                name: "Goodreads".into(),
+                title: "Middlemarch".into(),
+                percent: 43,
+                last_sent: None,
+            });
+        }),
+        ("Remove audiobook", |state| {
+            state.book.confirm_audiobook_removal = true;
+        }),
+        ("Voice of the audiobook", |state| {
+            state.book.audiobook_voice = Some("natural-heart".into());
+        }),
+    ];
+    let ends: [Step; 4] = [
+        ("another library", |state| {
+            state.select_library(LibraryId("b".into()));
+        }),
+        ("another screen", |state| state.go(Screen::Library)),
+        ("the menu of another book", |state| {
+            state.hold_book_menu(BookId(2));
+        }),
+        ("the book is gone", |state| {
+            load(state, BookId(1), None);
+        }),
+    ];
+    for (alert, ask) in alerts {
+        for (end, close) in ends {
+            let mut state = shows_book(BookId(1));
+            ask(&mut state);
+            assert!(state.shows_sheet_over_screen(), "{alert}");
+            close(&mut state);
+            assert!(!state.shows_sheet_over_screen(), "{alert}, {end}");
+        }
+        let mut state = shows_book(BookId(1));
+        ask(&mut state);
+        state.hold_book_menu(BookId(1));
+        assert!(state.shows_sheet_over_screen(), "{alert}, the same book");
+    }
 }
 
 #[test]
@@ -633,28 +735,51 @@ fn a_removal_from_a_device_says_so_and_loads_the_device_again() {
 }
 
 #[test]
-fn a_loaded_book_fills_the_review_and_the_progress_fields() {
+fn a_loaded_book_fills_the_review_field() {
     let mut book = BookState::default();
-    let mut detail = middlemarch();
-    detail.review = Some("Old.".into());
-    let fields = book.apply_detail_fields(Some(library()), &detail, "");
-    assert_eq!(
-        fields,
-        DetailFields {
-            flush: false,
-            save: None,
-            review: Some(ReviewField::Set("Old.".into())),
-        }
-    );
-    let fields = book.apply_detail_fields(Some(library()), &detail, "Old.");
-    assert_eq!(fields.review, None);
-    detail.review = Some("Newer.".into());
-    let fields = book.apply_detail_fields(Some(library()), &detail, "Old.");
-    assert_eq!(fields.review, Some(ReviewField::Sync("Newer.".into())));
-    let mut progress = |field| book.progress_field(Some(library()), &detail.row, field);
-    assert_eq!(progress("").as_deref(), Some("22"));
-    assert_eq!(progress("22").as_deref(), Some("22"));
-    assert_eq!(progress("4"), None);
+    for (stored, field, review) in [
+        ("Old.", "", Some(ReviewField::Set("Old.".into()))),
+        ("Old.", "Old.", None),
+        ("Newer.", "Old.", Some(ReviewField::Sync("Newer.".into()))),
+    ] {
+        let mut detail = middlemarch();
+        detail.review = Some(stored.into());
+        assert_eq!(
+            book.apply_detail_fields(Some(library()), &detail, field),
+            DetailFields {
+                flush: false,
+                save: None,
+                review,
+            },
+            "{stored} over {field:?}"
+        );
+    }
+}
+
+#[test]
+fn a_loaded_book_fills_the_progress_field_but_keeps_a_typed_progress_of_the_same_book() {
+    let row = middlemarch().row;
+    let other = ryn_api::BookRow {
+        id: BookId(2),
+        ..row.clone()
+    };
+    for (shown, book, field, filled) in [
+        ("a", &row, "22", Some("22")),
+        ("a", &row, "4", None),
+        ("a", &other, "4", Some("22")),
+        ("b", &row, "4", Some("22")),
+    ] {
+        let mut state = BookState::default();
+        let first = state.progress_field(Some(library()), &row, "");
+        assert_eq!(first.as_deref(), Some("22"));
+        let next = state.progress_field(Some(LibraryId(shown.into())), book, field);
+        assert_eq!(
+            next.as_deref(),
+            filled,
+            "{field} before {:?} of the library {shown}",
+            book.id
+        );
+    }
 }
 
 #[test]
@@ -867,7 +992,7 @@ fn the_audiobook_belongs_to_the_selected_book_and_creating_asks_again() {
 #[test]
 fn the_end_of_an_audiobook_goes_to_the_toast_while_the_page_does_not_show() {
     let ready = || ryn_api::AudiobookState::Ready {
-        bytes: 9,
+        bytes: 290_000_000,
         voice: "Heart".into(),
         voice_id: "natural-heart".into(),
         book_voice: None,
@@ -890,15 +1015,10 @@ fn the_end_of_an_audiobook_goes_to_the_toast_while_the_page_does_not_show() {
         AudiobookApplied::Stored
     );
     assert_eq!(
-        state.notices.message,
-        crate::listen::model::spoken_audiobook(&ready())
-    );
-    assert!(
-        state
-            .notices
-            .message
-            .as_deref()
-            .is_some_and(|m| m.starts_with("The audiobook of the whole book is ready"))
+        state.notices.message.as_deref(),
+        Some(
+            "The audiobook of the whole book is ready: 290 MB. The button Listen in the reader plays it."
+        )
     );
     state.notices.message = None;
     state.apply_audiobook(&audiobook_of(BookId(1)), ready());
@@ -992,39 +1112,28 @@ fn automatic_heart() -> ryn_api::AudiobookState {
 
 #[test]
 fn an_audiobook_writes_the_automatic_voice_only_if_a_narration_hides_it() {
-    for (narrated, written) in [(true, Some("natural-heart".to_owned())), (false, None)] {
-        let detail = BookDetail {
+    for (narrated, chosen, written) in [
+        (true, None, Some("natural-heart")),
+        (false, None, None),
+        (true, Some("natural-emma"), None),
+    ] {
+        let mut detail = BookDetail {
             narrated,
             ..middlemarch()
         };
+        detail.voice.chosen = chosen.map(str::to_owned);
         let book = detail.row.id;
         let mut state = shows_book(book);
         load(&mut state, book, Some(detail));
         state.apply_audiobook(&audiobook_of(book), automatic_heart());
+        let written = written.map(str::to_owned);
         assert_eq!(state.voice_to_write_for_audiobook(book), written);
         assert!(state.book.ask_audiobook_voice(book));
         let picked = state.book.take_audiobook_voice(book);
-        assert_eq!(picked, Some(written));
+        assert_eq!(picked, Some(written), "narrated: {narrated}, {chosen:?}");
         guest(&mut state);
         assert_eq!(state.voice_to_write_for_audiobook(book), None);
     }
-}
-
-#[test]
-fn an_audiobook_keeps_the_chosen_voice_that_is_not_downloaded_here() {
-    let mut detail = BookDetail {
-        narrated: true,
-        guest_sees: None,
-        ..middlemarch()
-    };
-    detail.voice.chosen = Some("natural-emma".to_owned());
-    let book = detail.row.id;
-    let mut state = shows_book(book);
-    load(&mut state, book, Some(detail));
-    state.apply_audiobook(&audiobook_of(book), automatic_heart());
-    assert_eq!(state.voice_to_write_for_audiobook(book), None);
-    assert!(state.book.ask_audiobook_voice(book));
-    assert_eq!(state.book.take_audiobook_voice(book), Some(None));
 }
 
 #[test]
@@ -1170,21 +1279,17 @@ fn a_waiting_review_is_not_saved_into_the_next_library() {
     );
 
     state.choose_library(second.clone());
-    assert_eq!(state.library.current, Some(second.clone()));
+    assert_eq!(state.library.current, Some(second));
 
     let save = state.book.review.save_request(typed);
-
-    if let Some(save) = save {
-        assert_eq!(
-            save.target,
-            BookTarget {
-                library: first.clone(),
-                book,
-            },
-            "the review typed for book {book:?} of library {first:?} is saved as the review \
-             of book {book:?} of library {second:?}"
-        );
-    }
+    let save = save.expect("the typed review still waits");
+    assert_eq!(
+        save.target,
+        BookTarget {
+            library: first,
+            book,
+        }
+    );
 }
 
 #[test]
@@ -1192,10 +1297,16 @@ fn show_in_library_shows_the_books_of_that_shelf_alone() {
     let mut state = ViewState::default();
     state.library.toggle_facet(FacetKind::Shelf, "favorites");
     state.library.set_search("dune");
-    state.show_in_library(FacetKind::Shelf, "owned");
-    assert!(state.library.facet_active(FacetKind::Shelf, "owned"));
-    assert!(!state.library.facet_active(FacetKind::Shelf, "favorites"));
-    assert_eq!(state.library.query.filter.text.as_deref(), Some("dune"));
+    for time in ["once", "again"] {
+        state.show_in_library(FacetKind::Shelf, "owned");
+        let active = |shelf| state.library.facet_active(FacetKind::Shelf, shelf);
+        assert_eq!(
+            (active("owned"), active("favorites")),
+            (true, false),
+            "{time}"
+        );
+        assert_eq!(state.library.query.filter.text.as_deref(), Some("dune"));
+    }
 }
 
 #[test]

@@ -59,20 +59,9 @@ fn a_status_change_on_the_book_screen_keeps_its_book() {
         asked.generation,
     );
 
-    assert!(
-        state.screen != Screen::Book || state.book.selected == Some(BookId(1)),
-        "the window still shows the book screen, but no book is selected \
-         (selected: {:?}): the book screen shows \"Loading…\" for good after a change that \
-         took the book out of the filters of the list",
-        state.book.selected
-    );
-    if state.screen == Screen::Book {
-        assert_eq!(
-            follow_up.load_detail,
-            Some(BookId(1)),
-            "the book screen stays, but the refresh does not load its book again"
-        );
-    }
+    assert_eq!(state.screen, Screen::Book);
+    assert_eq!(state.book.selected, Some(BookId(1)));
+    assert_eq!(follow_up.load_detail, Some(BookId(1)));
 }
 
 #[test]

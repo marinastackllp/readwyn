@@ -108,7 +108,6 @@ fn a_review_that_did_not_save_goes_again_after_another_book_opened() {
     *library.away.lock().unwrap() = true;
     type_review(&view, vcx, 1, "A calm book.");
     update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
-    settle(vcx);
     assert_eq!(message(vcx).as_deref(), Some(AWAY), "the toast says why");
 
     update(&view, vcx, |v, _, _| v.state.notices.message = None);

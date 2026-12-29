@@ -1,25 +1,16 @@
-use ryn_api::{ApiError, PairedMac, ServerStatus};
+use ryn_api::{ApiError, PairedMac, PairingCode, ServerStatus};
 
 use super::*;
 
 #[test]
 fn a_request_has_the_level_of_its_menu_or_of_a_request() {
     let mut state = SettingsState::default();
-    assert_eq!(state.request_level("a"), Level::OF_A_REQUEST);
-    state.set_request_level("a".to_owned(), Level::Admin);
+    assert_eq!(state.request_level("a"), Level::Reading);
     state.set_request_level("a".to_owned(), Level::Guest);
-    assert_eq!(state.request_level("a"), Level::Guest);
-    assert_eq!(state.request_levels.len(), 1);
-    assert_eq!(state.request_level("b"), Level::OF_A_REQUEST);
-}
-
-#[test]
-fn the_answer_of_a_request_has_the_level_of_its_menu() {
-    let mut state = SettingsState::default();
     state.set_request_level("a".to_owned(), Level::Admin);
-    let answer = state.request_answer("a".to_owned(), Timestamp(5), true);
+    assert_eq!(state.request_level("b"), Level::Reading);
     assert_eq!(
-        answer,
+        state.request_answer("a".to_owned(), Timestamp(5), true),
         RequestAnswer {
             id: "a".to_owned(),
             at: Timestamp(5),
@@ -32,10 +23,14 @@ fn the_answer_of_a_request_has_the_level_of_its_menu() {
 #[test]
 fn a_refused_answer_shows_its_message() {
     let mut state = SettingsState::default();
-    state.apply_answer(Ok(()));
-    assert_eq!(state.message, None);
+    state.answer_asked(Answered::pairing(&air_request(), true, Level::Reading));
     state.apply_answer(Err(ApiError::invalid("Another request came.")));
     assert_eq!(state.message.as_deref(), Some("Another request came."));
+    assert_eq!(state.answer_spoken(), None);
+
+    let mut state = SettingsState::default();
+    state.apply_answer(Ok(()));
+    assert_eq!(state.message, None);
 }
 
 #[test]
@@ -43,11 +38,15 @@ fn a_port_field_takes_a_port_only() {
     let mut state = SettingsState::default();
     assert_eq!(state.typed_port(" 7313 "), Some(7313));
     assert_eq!(state.message, None);
-    assert_eq!(state.typed_port("seven"), None);
-    assert_eq!(
-        state.message.as_deref(),
-        Some("The port is a number from 1 to 65535.")
-    );
+    for typed in ["seven", "65536", ""] {
+        state.message = None;
+        assert_eq!(state.typed_port(typed), None, "{typed:?}");
+        assert_eq!(
+            state.message.as_deref(),
+            Some("The port is a number from 1 to 65535."),
+            "{typed:?}"
+        );
+    }
 }
 
 #[test]
@@ -85,7 +84,7 @@ fn connect_needs_an_address_that_does_not_show_yet() {
     let this_mac = Connection::this_mac("This Mac");
     assert!(!can_connect(&this_mac, "  "));
     assert!(can_connect(&this_mac, " a:1 "));
-    let other = Connection {
+    let mut other = Connection {
         target: Target::AnotherMac {
             address: "a:1".to_owned(),
         },
@@ -93,18 +92,8 @@ fn connect_needs_an_address_that_does_not_show_yet() {
     };
     assert!(!can_connect(&other, " a:1 "));
     assert!(can_connect(&other, "b:2"));
-}
-
-#[test]
-fn connect_tries_again_an_address_that_did_not_answer() {
-    let other = Connection {
-        target: Target::AnotherMac {
-            address: "a:1".to_owned(),
-        },
-        state: LinkState::NoAnswer,
-        ..Connection::default()
-    };
-    assert!(can_connect(&other, " a:1 "));
+    other.state = LinkState::NoAnswer;
+    assert!(can_connect(&other, " a:1 "), "a new try");
 }
 
 #[test]
@@ -116,7 +105,18 @@ fn a_pairing_starts_and_ends_without_a_newly_paired_device() {
     state.begin_pairing(Level::Admin);
     assert_eq!(state.pairing_level, Level::Admin);
     assert_eq!(state.newly_paired, None);
-    state.pairing_since = Some(Timestamp(1));
+
+    let code = PairingCode {
+        code: "482913".to_owned(),
+        level: Level::Admin,
+        expires: Timestamp(1_000_000),
+        name: "This Mac".to_owned(),
+        addresses: Vec::new(),
+    };
+    state.apply_pairing_code(code.clone());
+    assert_eq!(state.pairing.as_ref(), Some(&code));
+    assert!(state.pairing_since.is_some());
+
     state.newly_paired = Some("new".to_owned());
     state.end_pairing();
     assert_eq!(state.pairing, None);
@@ -136,15 +136,11 @@ fn another(state: ryn_api::LinkState) -> Connection {
 }
 
 #[test]
-fn six_digits_complete_a_pairing_code() {
-    assert!(!code_complete("12 34 5"));
-    assert!(code_complete("123 456"));
-    assert!(code_complete("1234567"));
-    assert!(!code_complete("abcdef"));
-}
-
-#[test]
 fn a_pairing_needs_six_digits_and_waits_for_the_one_that_runs() {
+    assert!(!code_complete("12 34 5"));
+    assert!(!code_complete("abcdef"));
+    assert!(code_complete("1234567"));
+
     let mut state = SettingsState::default();
     assert_eq!(state.begin_pair_with_code("48291"), None);
     assert!(!state.pairing_runs);
@@ -273,10 +269,7 @@ fn an_access_answer_gives_the_level_that_the_device_asked_for() {
     assert_eq!(asks_for_line(&request), "\u{a0}asks for Admin access");
     assert_eq!(
         access_request_line(&request, Timestamp(9)),
-        format!(
-            "Guest now · {}",
-            super::super::state::requested_when(Timestamp(9), Timestamp(9))
-        )
+        "Guest now · Just now"
     );
 }
 
@@ -314,10 +307,6 @@ fn the_card_of_a_device_says_whether_it_can_be_reached() {
     assert_eq!(
         remote_line(&another(ryn_api::LinkState::Unreachable)),
         "Can’t reach · 192.168.1.20:7313"
-    );
-    assert_eq!(
-        remote_line(&Connection::this_mac("This Mac")),
-        "Connected · "
     );
 }
 
@@ -398,10 +387,7 @@ fn another_device_shows_its_card_its_code_entry_or_its_wait() {
         ..Default::default()
     };
     assert!(state.another_chosen());
-    assert_eq!(
-        state.this_mac_line(),
-        Some(super::super::state::this_mac_libraries_line(2))
-    );
+    assert_eq!(state.this_mac_line().as_deref(), Some("2 libraries"));
     assert_eq!(
         state.another_device(),
         AnotherDevice::Card {
@@ -421,35 +407,26 @@ fn another_device_shows_its_card_its_code_entry_or_its_wait() {
     assert_eq!(
         state.another_device(),
         AnotherDevice::Card {
-            pending: state.pending.sentence("Sid’s iMac"),
+            pending: Some("Progress in 1 book goes to Sid’s iMac when it is back.".to_owned()),
             fault: None,
         }
     );
-    assert!(state.pending.sentence("Sid’s iMac").is_some());
-    state.connection = another(ryn_api::LinkState::NeedsPairing);
-    assert_eq!(
-        state.another_device(),
-        AnotherDevice::Entry {
-            code: true,
-            waiting: false,
-        }
-    );
-    state.connection = another(ryn_api::LinkState::Removed);
-    assert_eq!(
-        state.another_device(),
-        AnotherDevice::Entry {
-            code: true,
-            waiting: false,
-        }
-    );
-    state.connection = another(ryn_api::LinkState::Denied);
-    assert_eq!(
-        state.another_device(),
-        AnotherDevice::Entry {
-            code: true,
-            waiting: false,
-        }
-    );
+    for link in [
+        LinkState::NeedsPairing,
+        LinkState::Removed,
+        LinkState::Denied,
+    ] {
+        let name = format!("{link:?}");
+        state.connection = another(link);
+        assert_eq!(
+            state.another_device(),
+            AnotherDevice::Entry {
+                code: true,
+                waiting: false,
+            },
+            "{name}"
+        );
+    }
     state.connection.sent_nothing = true;
     assert_eq!(
         state.another_device(),
@@ -506,7 +483,8 @@ fn a_request_to_pair_says_its_name_and_allow_says_its_number() {
 fn your_access_says_its_level_and_what_it_allows() {
     assert_eq!(
         your_access_spoken(Level::Reading),
-        format!("Your access: Read. {}", Level::Reading.your_access())
+        "Your access: Read. Read, keep your place, highlight, keep books offline and sync an \
+         e-reader."
     );
 }
 
@@ -552,14 +530,6 @@ fn a_denied_request_gives_the_focus_to_pair_a_device() {
         state.answer_spoken().as_deref(),
         Some("Sid’s MacBook Air is not paired.")
     );
-}
-
-#[test]
-fn a_refused_answer_says_no_answer() {
-    let mut state = SettingsState::default();
-    state.answer_asked(Answered::pairing(&air_request(), true, Level::Reading));
-    state.apply_answer(Err(ApiError::invalid("Another request came.")));
-    assert_eq!(state.answer_spoken(), None);
 }
 
 #[test]

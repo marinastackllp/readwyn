@@ -1,4 +1,7 @@
-use ryn_api::{Format, ReadingStatus, SeriesGroup, SeriesNext, SeriesStep, Timestamp};
+use ryn_api::{
+    Day, FinishedBook, Format, ReadingStatus, SeriesGroup, SeriesNext, SeriesStep, StatsQuery,
+    StatsRange, StatsScope, Timestamp,
+};
 
 use super::*;
 use crate::library::actions::RefreshReply;
@@ -231,17 +234,6 @@ fn a_refresh_during_the_removal_counts_the_status_tabs_without_the_book() {
 }
 
 #[test]
-fn undo_shows_the_book_again_at_the_next_list_reply() {
-    let mut state = state();
-    let key = state.pend_removal(home(), vec![BookId(1)]);
-    state.undo_removal(key);
-    assert!(state.library.removing.pending().is_empty());
-    state.set_rows(vec![row(1), row(2), row(3)], facets(3));
-    assert_eq!(ids(&state), [1, 2, 3]);
-    assert_eq!(state.library.library_total(), 3);
-}
-
-#[test]
 fn undo_of_one_removal_keeps_the_other_removals() {
     let mut state = state();
     let first = state.pend_removal(home(), vec![BookId(1)]);
@@ -250,6 +242,13 @@ fn undo_of_one_removal_keeps_the_other_removals() {
     state.undo_removal(first);
     state.set_rows(vec![row(1), row(2), row(3)], facets(3));
     assert_eq!(ids(&state), [1, 3]);
+    assert_eq!(state.library.library_total(), 2);
+
+    state.undo_removal(second);
+    assert!(state.library.removing.pending().is_empty());
+    state.set_rows(vec![row(1), row(2), row(3)], facets(3));
+    assert_eq!(ids(&state), [1, 2, 3]);
+    assert_eq!(state.library.library_total(), 3);
 }
 
 #[test]
@@ -278,8 +277,108 @@ fn end_of_a_removal_drops_its_entry() {
     assert_eq!(ids(&state), [1, 2]);
 }
 
+fn empty_year() -> ReadingStats {
+    ReadingStats {
+        range: StatsRange::Year,
+        first: Day::new(2026, 1, 1),
+        last: Day::new(2026, 12, 31),
+        previous: None,
+        next: None,
+        today: Day::new(2026, 10, 22),
+        elapsed_days: 295,
+        seconds: 0,
+        undated_seconds: 0,
+        bars: Vec::new(),
+        finished: Vec::new(),
+        finished_count: 0,
+        finished_libraries: Vec::new(),
+        finished_before: None,
+        pages: 0,
+        paged_books: 0,
+        words: 0,
+        counted_books: 0,
+        current_streak: 0,
+        longest_streak: None,
+        words_per_minute: None,
+        by_hour: Vec::new(),
+        by_weekday: Vec::new(),
+        total_seconds: 0,
+        average_seconds: None,
+        busiest_hour: None,
+        busiest_weekday: None,
+        authors: Default::default(),
+        genres: Default::default(),
+        series: Default::default(),
+        average_rating: None,
+        rated_books: 0,
+        review_years: Vec::new(),
+    }
+}
+
 #[test]
-fn the_toast_of_a_removal_names_the_book_of_the_list() {
-    let state = state();
-    assert_eq!(state.removed_book_text(BookId(2)), "Removed “Book 2”.");
+fn the_stats_leave_a_removed_book_out_for_good() {
+    let finished = |library: LibraryId, id: u64, pages: Option<u32>| FinishedBook {
+        library,
+        row: row(id),
+        finished: Day::new(2026, 5, 4),
+        rating: None,
+        pages,
+    };
+    let stats = ReadingStats {
+        finished: vec![
+            finished(home(), 1, Some(300)),
+            finished(work(), 1, Some(200)),
+            finished(home(), 2, None),
+        ],
+        finished_count: 3,
+        paged_books: 2,
+        pages: 500,
+        counted_books: 3,
+        ..empty_year()
+    };
+    let year = StatsQuery {
+        scope: StatsScope::Library(home()),
+        range: StatsRange::Year,
+        day: None,
+        zone: None,
+        years_of: None,
+    };
+    let left = |stats: &ReadingStats| {
+        let books = stats.finished.iter().map(|b| (b.library.clone(), b.row.id));
+        assert_eq!(
+            books.collect::<Vec<_>>(),
+            [(work(), BookId(1)), (home(), BookId(2))]
+        );
+        assert_eq!(stats.finished_count, 2);
+        assert_eq!((stats.paged_books, stats.pages), (1, 200));
+        assert_eq!(stats.counted_books, 2, "no more than the finished books");
+    };
+    let mut state = state();
+    state.stats.kept = vec![(year, stats.clone())];
+    state.stats.stats = Some(stats.clone());
+
+    let key = state.pend_removal(home(), vec![BookId(1)]);
+    left(&state.stats_without_removed().expect("the stats show"));
+    assert_eq!(state.stats.stats, Some(stats), "Undo brings the book back");
+
+    state.end_removal(key);
+    left(&state.stats_without_removed().expect("the stats show"));
+    left(&state.stats.kept[0].1);
+}
+
+#[test]
+fn the_toast_of_a_removal_names_the_book_of_the_window() {
+    let mut state = state();
+    state.library.rows = vec![row(1)];
+    state.series.page = Some(series_page());
+    let mut open = crate::book::tests::middlemarch();
+    open.row.id = BookId(9);
+    state.book.detail = Some(open);
+    for (book, shown_in, toast) in [
+        (1, "the list", "Removed “Book 1”."),
+        (2, "the page of a series", "Removed “Book 2”."),
+        (9, "the page of the book", "Removed “Middlemarch”."),
+    ] {
+        assert_eq!(state.removed_book_text(BookId(book)), toast, "{shown_in}");
+    }
 }

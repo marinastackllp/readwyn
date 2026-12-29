@@ -65,8 +65,21 @@ fn the_choice_lists_the_system_then_each_language_in_its_own_name() {
     );
     assert!(rows[0].chosen);
     assert_eq!(rows[0].line.as_deref(), Some("Now English"));
-    let few = state.choices(&["en", "ta"]);
-    assert_eq!(few.len(), 3);
+
+    let of = |rows: Vec<LanguageRow>| -> Vec<(Option<String>, bool)> {
+        rows.into_iter().map(|r| (r.language, r.chosen)).collect()
+    };
+    let row = |language: &str, chosen| (Some(language.to_owned()), chosen);
+    assert_eq!(
+        of(self::state(&["en-US"], Some("de")).choices(&["sv", "de", "en"])),
+        [
+            (None, false),
+            row("en", false),
+            row("de", true),
+            row("sv", false)
+        ],
+        "a language without a place in the order is last"
+    );
 }
 
 #[test]
@@ -118,22 +131,32 @@ fn a_choice_of_a_language_without_a_font_downloads_it() {
             download: Some(Script::Tamil)
         }
     );
-    assert!(!state.restart_shown("en", ALL));
-    state.fonts[0] = font(Script::Tamil, true);
-    assert!(state.restart_shown("en", ALL));
     let request = state.choose(Some("de".to_owned()), ALL);
-    assert_eq!(request.download, None);
-    assert!(state.restart_shown("en", ALL));
-    assert!(
-        !state.restart_shown("de", ALL),
-        "the app is in German already"
-    );
-    state.choose(None, ALL);
-    assert!(!state.restart_shown("en", ALL));
-    let mut tamil = self::state(&["ta-IN"], None);
-    assert!(!tamil.restart_shown("en", ALL));
-    tamil.fonts[0] = font(Script::Tamil, true);
-    assert!(tamil.restart_shown("en", ALL));
+    assert_eq!(request.download, None, "German needs no other font");
+    state.fonts[0] = font(Script::Tamil, true);
+    let request = state.choose(Some("ta".to_owned()), ALL);
+    assert_eq!(request.download, None, "the font is there");
+}
+
+#[test]
+fn the_restart_shows_only_for_another_language_that_draws() {
+    for (system, chosen, tamil_font, app, shown) in [
+        ("en-US", Some("ta"), false, "en", false),
+        ("en-US", Some("ta"), true, "en", true),
+        ("en-US", Some("de"), true, "en", true),
+        ("en-US", Some("de"), true, "de", false),
+        ("en-US", None, true, "en", false),
+        ("ta-IN", None, false, "en", false),
+        ("ta-IN", None, true, "en", true),
+    ] {
+        let mut state = state(&[system], chosen);
+        state.fonts[0] = font(Script::Tamil, tamil_font);
+        assert_eq!(
+            state.restart_shown(app, ALL),
+            shown,
+            "system {system}, chosen {chosen:?}, Tamil font {tamil_font}, app in {app}"
+        );
+    }
 }
 
 #[test]
@@ -271,6 +294,7 @@ fn remove_asks_first_only_for_the_font_that_the_app_needs() {
     state.fonts[0] = font(Script::Tamil, true);
     let question = state.ask_remove(Script::Tamil, "ta", ALL, "linux").unwrap();
     assert_eq!(question.title, "Remove the Tamil font?");
+    assert_eq!(state.question.take(), Some(question.clone()));
     assert!(
         question.message.contains("starts in English next time"),
         "{}",
@@ -292,6 +316,7 @@ fn remove_asks_first_only_for_the_font_that_the_app_needs() {
             .ask_remove(Script::Tamil, "ta", ALL, "linux")
             .is_none()
     );
+    assert_eq!(state.question, None);
 }
 
 #[test]
@@ -327,7 +352,7 @@ fn not_now_hides_an_offer_whose_download_failed() {
 
 #[test]
 fn the_offer_shows_in_each_step_until_not_now() {
-    let script = script_name_in("ta", Script::Tamil);
+    let script = "தமிழ்";
     let mut state = state(&["ta-IN"], None);
     let offer = state.offer("en", "ta").unwrap();
     assert_eq!(offer.step, OfferStep::Offer);
@@ -444,7 +469,7 @@ fn a_fault_of_the_computer_shows_in_the_language_of_the_offer() {
 
 #[test]
 fn the_reader_offers_a_font_once_for_a_book_in_a_script_without_one() {
-    let mut state = state(&["en-US"], None);
+    let mut state = state(&["ja-JP"], None);
     let offer = state.reader_offer(Some("ja-JP"), false).unwrap();
     assert_eq!(
         offer.text,
@@ -456,10 +481,17 @@ fn the_reader_offers_a_font_once_for_a_book_in_a_script_without_one() {
     );
     assert!(state.reader_offer(Some("de"), false).is_none());
     assert!(state.reader_offer(None, false).is_none());
+    assert!(state.offer("en", "ja").is_some());
     state.close_reader_offer(Script::Japanese);
     assert!(state.reader_offer(Some("ja"), false).is_none());
+    assert!(state.offer("en", "ja").is_none(), "the window asks no more");
     state.system_fonts = vec![(Script::Korean, Some("Malgun Gothic".to_owned()))];
     assert!(state.reader_offer(Some("ko"), false).is_none());
+
+    let mut window = self::state(&["ja-JP"], None);
+    window.close_offer("ja");
+    assert!(window.reader_offer(Some("ja"), false).is_none());
+    assert!(window.reader_offer(Some("ko"), false).is_some());
 }
 
 #[test]
@@ -512,10 +544,18 @@ fn the_fallbacks_put_the_script_of_the_app_first() {
     };
     let english = state.fallbacks("en", false, names);
     assert_eq!(
-        &english[..3],
-        &["Hiragino Sans", "PingFang SC", "Noto Sans Korean"]
+        english,
+        [
+            "Hiragino Sans",
+            "PingFang SC",
+            "Noto Sans Korean",
+            "Readwyn Names Tamil",
+            "Readwyn Names Japanese",
+            "Readwyn Names Simplified Chinese",
+            "Readwyn Names Traditional Chinese",
+            "Readwyn Names Korean",
+        ]
     );
-    assert_eq!(english.len(), 8);
     let chinese = state.fallbacks("zh-Hans", false, names);
     assert_eq!(&chinese[..2], &["PingFang SC", "Hiragino Sans"]);
     let serif = state.fallbacks("ko", true, names);

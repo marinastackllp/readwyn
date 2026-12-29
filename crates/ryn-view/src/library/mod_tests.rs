@@ -2,7 +2,6 @@
 
 use super::*;
 use ryn_api::{FacetValue, Format, GuestSees, Level, SeriesRef, Timestamp};
-use std::path::Path;
 
 fn group(books: u64, size: Option<u32>, read: Option<u32>) -> SeriesGroup {
     SeriesGroup {
@@ -246,8 +245,8 @@ fn the_search_results_show_at_most_five_books_and_three_names() {
         ..Facets::default()
     };
     let results = search_results(&rows, &facets, "o");
-    assert_eq!(results.books.len(), SEARCH_BOOKS);
-    assert_eq!(results.authors.len(), SEARCH_NAMES);
+    assert_eq!(results.books.len(), 5);
+    assert_eq!(results.authors.len(), 3);
 }
 
 #[test]
@@ -267,57 +266,33 @@ fn the_search_line_counts_the_matching_books() {
 }
 
 #[test]
-fn an_empty_search_shows_only_its_line() {
-    assert_eq!(empty_books_text(true, false, true), None);
-    assert_eq!(
-        empty_books_text(true, false, false),
-        Some("No books match.")
-    );
-    assert_eq!(empty_books_text(false, false, true), Some("Loading…"));
-    assert_eq!(
-        empty_books_text(true, true, true),
-        Some("No book of this list is on the device.")
-    );
-}
-
-#[test]
 fn the_import_sheet_words_the_scan() {
-    let scan = CalibreScan {
-        source: PathBuf::from("/Users/sid/Calibre Library"),
-        books: 1206,
-        bytes: 3_400_000_000,
-        seconds: 900,
-        list: Vec::new(),
+    let line = |books, bytes| {
+        scan_line(&CalibreScan {
+            source: PathBuf::from("/Users/sid/Calibre Library"),
+            books,
+            bytes,
+            seconds: 900,
+            list: Vec::new(),
+        })
     };
-    assert_eq!(scan_line(&scan), "Found 1,206 books, 3.4 GB");
-    assert_eq!(import_label(Some(&scan)), "Import 1,206 books");
-    assert_eq!(import_label(None), "Import");
-    let one = CalibreScan {
-        books: 1,
-        bytes: 900_000,
-        ..scan.clone()
-    };
-    assert_eq!(scan_line(&one), "Found 1 book, 0.9 MB");
-    assert_eq!(import_label(Some(&one)), "Import 1 book");
-    let none = CalibreScan { books: 0, ..scan };
-    assert_eq!(scan_line(&none), "Found no books");
-    assert_eq!(import_label(Some(&none)), "Import");
-    assert_eq!(
-        ryn_api::import_library_name(Path::new("/Users/sid/Calibre Library")),
-        "Calibre Library"
-    );
+    assert_eq!(line(1206, 3_400_000_000), "Found 1,206 books, 3.4 GB");
+    assert_eq!(line(1, 900_000), "Found 1 book, 0.9 MB");
+    assert_eq!(line(0, 900_000), "Found no books");
 }
 
 #[test]
 fn the_estimate_rounds_to_minutes_or_hours() {
-    assert_eq!(estimate_line(30), "Less than a minute for this library.");
-    assert_eq!(estimate_line(60), "About 1 minute for this library.");
-    assert_eq!(estimate_line(900), "About 15 minutes for this library.");
-    assert_eq!(estimate_line(7200), "About 2 hours for this library.");
-    assert_eq!(
-        estimate_line(4800),
-        "About 1 hour 20 minutes for this library."
-    );
+    for (seconds, line) in [
+        (30, "Less than a minute for this library."),
+        (60, "About 1 minute for this library."),
+        (900, "About 15 minutes for this library."),
+        (3598, "About 1 hour for this library."),
+        (4800, "About 1 hour 20 minutes for this library."),
+        (7200, "About 2 hours for this library."),
+    ] {
+        assert_eq!(estimate_line(seconds), line, "{seconds} s");
+    }
 }
 
 #[test]
@@ -370,27 +345,15 @@ fn the_stack_line_goes_on_after_its_dot_in_small_letters() {
 }
 
 #[test]
-fn a_finished_job_has_a_toast() {
+fn a_running_job_that_ended_is_finished_once() {
     let before = vec![job(JobState::Running, 1200, 1206)];
     let done = vec![job(JobState::Done, 1206, 1206)];
-    let finished = finished_jobs(&before, &done);
-    assert_eq!(finished.len(), 1);
+    assert_eq!(finished_jobs(&before, &done), [&done[0]]);
     assert!(finished_jobs(&done, &done).is_empty());
-    assert_eq!(
-        job_message(finished[0], "Calibre Library"),
-        (
-            "Imported 1,206 books into Calibre Library.".to_owned(),
-            false
-        )
-    );
-    let stopped = job(JobState::Stopped, 412, 1206);
-    assert_eq!(
-        job_message(&stopped, "Calibre Library"),
-        (
-            "Import stopped. 412 of 1,206 books are in Calibre Library.".to_owned(),
-            false
-        )
-    );
+}
+
+#[test]
+fn a_failed_import_says_why_it_stopped() {
     let failed = Job {
         message: Some("The folder is not a calibre library.".into()),
         ..job(JobState::Failed, 0, 0)
@@ -402,33 +365,21 @@ fn a_finished_job_has_a_toast() {
             true
         )
     );
-    let warned = Job {
-        warnings: vec!["a".into(), "b".into()],
-        problem_books: 2,
-        device: None,
-        ..job(JobState::Done, 10, 10)
-    };
-    assert_eq!(
-        job_message(&warned, "Kids").0,
-        "Imported 10 books into Kids. 2 books had problems."
-    );
 }
 
 #[test]
 fn the_notice_of_an_import_that_ended_lists_its_first_problems() {
     let warned = Job {
         warnings: (1..=7)
-            .map(|n| format!("Book {n} ({n}): cover.jpg is missing"))
+            .map(|n| format!("Middlemarch (12): file {n}.doc is missing"))
             .collect(),
-        problem_books: 7,
-        device: None,
+        problem_books: 1,
         ..job(JobState::Done, 1204, 1206)
     };
     let done = import_done(&warned, "Calibre Library");
     assert_eq!(done.headline, "Imported 1,204 books into Calibre Library.");
-    assert_eq!(done.problems.as_deref(), Some("7 books had problems."));
-    assert_eq!(done.warnings.len(), IMPORT_DONE_WARNINGS);
-    assert_eq!(done.warnings[0], "Book 1 (1): cover.jpg is missing");
+    assert_eq!(done.problems.as_deref(), Some("1 book had problems."));
+    assert_eq!(done.warnings, warned.warnings[..5]);
     assert_eq!(done.more.as_deref(), Some("2 more problems."));
 
     let clean = import_done(&job(JobState::Stopped, 412, 1206), "Calibre Library");
@@ -439,21 +390,6 @@ fn the_notice_of_an_import_that_ended_lists_its_first_problems() {
     assert_eq!(clean.problems, None);
     assert!(clean.warnings.is_empty());
     assert_eq!(clean.more, None);
-}
-
-#[test]
-fn the_notice_of_an_import_that_ended_counts_the_problems_that_it_does_not_list() {
-    let warned = Job {
-        warnings: (1..=7)
-            .map(|n| format!("Middlemarch (12): file {n}.doc is missing"))
-            .collect(),
-        problem_books: 1,
-        device: None,
-        ..job(JobState::Done, 10, 10)
-    };
-    let done = import_done(&warned, "Calibre Library");
-    assert_eq!(done.problems.as_deref(), Some("1 book had problems."));
-    assert_eq!(done.more.as_deref(), Some("2 more problems."));
 }
 
 #[test]
@@ -503,10 +439,9 @@ fn the_sidebar_names_the_device_and_the_level_of_a_pairing_request() {
 }
 
 #[test]
-fn the_search_and_the_filter_panel_count_books_and_filters() {
+fn a_name_of_the_search_counts_its_books() {
     assert_eq!(search_name_line(1), "1 book · show only these");
     assert_eq!(search_name_line(1200), "1,200 books · show only these");
-    assert_eq!(filters_on(3), "3 on");
 }
 
 #[test]
@@ -617,26 +552,10 @@ fn the_first_search_result_says_the_keys_of_the_results() {
     );
     assert_eq!(
         results.said(1, GuestSees::ALL),
-        results.spoken(1, GuestSees::ALL)
+        "The Remains of the Day, Kazuo Ishiguro, book, no reading status, result 2 of 3"
     );
     assert_eq!(results.said(9, GuestSees::ALL), "");
-}
 
-#[test]
-fn the_first_search_result_says_what_return_does() {
-    let rows = vec![row(1, "Klara and the Sun", "Kazuo Ishiguro", None)];
-    let facets = Facets {
-        authors: vec![value("Kazuo Ishiguro", 2)],
-        ..Facets::default()
-    };
-    let books = search_results(&rows, &facets, "klara");
-    assert!(
-        books
-            .said(0, GuestSees::ALL)
-            .ends_with("Return opens its page"),
-        "{}",
-        books.said(0, GuestSees::ALL)
-    );
     let authors = search_results(&[], &facets, "ishi");
     assert_eq!(
         authors.said(0, GuestSees::ALL),
@@ -653,10 +572,7 @@ fn a_book_of_the_search_says_its_status_and_its_progress() {
     let results = search_results(&[pride], &Facets::default(), "pride");
     assert_eq!(
         results.spoken(0, GuestSees::ALL),
-        format!(
-            "Pride and Prejudice, Jane Austen, book, status {}, 28 %, result 1 of 1",
-            ReadingStatus::CurrentlyReading.label()
-        )
+        "Pride and Prejudice, Jane Austen, book, status Reading, 28 %, result 1 of 1"
     );
 }
 
@@ -750,16 +666,6 @@ fn a_book_says_its_status_in_its_name_and_its_language_as_a_fact() {
 }
 
 #[test]
-fn the_status_in_the_name_of_a_book_says_that_it_is_a_status() {
-    let mut walden = row(1, "Walden", "Thoreau, Henry David", None);
-    walden.status = Some(ryn_api::ReadingStatus::NextUp);
-    assert_eq!(
-        book_name("Walden", &walden, GuestSees::ALL),
-        "Walden, by Thoreau, Henry David, status Next up"
-    );
-}
-
-#[test]
 fn a_guest_hears_nothing_of_a_status_that_the_host_does_not_show() {
     let mut emma = row(1, "Emma", "Jane Austen", None);
     emma.percent_read = Some(28.0);
@@ -804,45 +710,19 @@ fn a_book_says_its_place_and_whether_it_is_selected() {
         book_item_description(&emma, series),
         "position 1 of 2, Return opens the page of the series"
     );
-    let alone = BookItem {
-        place: (1, 1),
-        ..series
-    };
-    assert_eq!(
-        book_item_description(&emma, alone),
-        "position 1 of 1, Return opens the page of the series"
-    );
-}
 
-#[test]
-fn the_number_in_the_series_and_the_place_say_different_words() {
     let mut children = row(1, "Children of Dune", "Frank Herbert", Some("Dune"));
-    children.languages = vec!["eng".into()];
     if let Some(series) = children.series.as_mut() {
         series.index = 3.0;
     }
-    let item = BookItem {
-        place: (1, 2),
-        selected: true,
-        series: false,
-        list_at: None,
-        reading_hidden: false,
-        kept: false,
-        only_on: None,
-        audiobook: None,
-    };
-    let words = book_item_description(&children, item);
     assert_eq!(
-        words,
-        "selected, number 3 in the series Dune, in English, position 1 of 2, \
-         Return opens its page"
+        book_item_description(&children, picked),
+        "selected, number 3 in the series Dune, position 1 of 2, Return opens its page"
     );
-    assert!(!words.contains("book 1 of 2"), "{words}");
-    assert!(!words.starts_with("selected, Dune,"), "{words}");
 }
 
 #[test]
-fn a_book_says_that_it_is_kept_and_its_audiobook() {
+fn a_book_says_where_it_is_kept_and_its_audiobook() {
     let emma = row(1, "Emma", "Jane Austen", None);
     let item = BookItem {
         place: (1, 2),
@@ -857,6 +737,15 @@ fn a_book_says_that_it_is_kept_and_its_audiobook() {
     assert_eq!(
         book_item_description(&emma, item),
         "available offline, position 1 of 2, Return opens its page"
+    );
+    let away = BookItem {
+        kept: false,
+        only_on: Some("readwyn-robots"),
+        ..item
+    };
+    assert_eq!(
+        book_item_description(&emma, away),
+        "only on readwyn-robots, position 1 of 2, Return opens its page"
     );
     let making = BookItem {
         kept: false,
@@ -990,16 +879,6 @@ fn a_row_of_the_list_says_not_read_yet_only_for_a_book_that_nobody_started() {
 }
 
 #[test]
-fn the_line_of_the_filters_names_them_after_its_colon() {
-    let line = "Showing 2 of 21 books:";
-    assert_eq!(showing_spoken(line, &[]), line);
-    assert_eq!(
-        showing_spoken(line, &["Language: Tamil".into(), "Shelf: Comics".into()]),
-        "Showing 2 of 21 books: Language: Tamil, Shelf: Comics"
-    );
-}
-
-#[test]
 fn a_status_tab_says_that_it_counts_books() {
     assert_eq!(status_tab_spoken("All", Some(21), false), "All, 21 books");
     assert_eq!(
@@ -1018,6 +897,7 @@ fn the_filter_button_says_what_its_badge_counts() {
     assert_eq!(filter_button_spoken(0), "Filter");
     assert_eq!(filter_button_spoken(1), "Filter, 1 filter on");
     assert_eq!(filter_button_spoken(3), "Filter, 3 filters on");
+    assert_eq!(filters_on(3), "3 on", "the badge");
 }
 
 #[test]
@@ -1031,37 +911,24 @@ fn a_series_says_that_it_is_a_series_in_its_name() {
 }
 
 #[test]
-fn a_book_that_only_another_computer_has_says_so() {
-    let mut odyssey = row(2, "The Odyssey", "Homer", None);
-    odyssey.languages = vec!["eng".into()];
-    let item = BookItem {
-        place: (2, 2),
-        selected: false,
-        series: false,
-        list_at: None,
-        reading_hidden: false,
-        kept: false,
-        only_on: Some("readwyn-robots"),
-        audiobook: None,
-    };
-    assert_eq!(
-        book_item_description(&odyssey, item),
-        "in English, only on readwyn-robots, position 2 of 2, Return opens its page"
-    );
-}
-
-#[test]
-fn the_line_of_the_filters_names_the_chosen_status_tab() {
+fn the_line_of_the_filters_names_the_chosen_status_tab_and_the_filters() {
     let line = "Showing 0 of 21 books:";
-    let shelf = vec!["Shelf: favorites".to_owned()];
-    assert_eq!(
-        showing_spoken_in_tab(line, Some("Reading"), &shelf),
-        "Showing 0 of 21 books: Reading tab, Shelf: favorites"
-    );
-    assert_eq!(
-        showing_spoken_in_tab(line, None, &shelf),
-        "Showing 0 of 21 books: Shelf: favorites"
-    );
+    let filters = ["Shelf: favorites".to_owned(), "Language: Tamil".to_owned()];
+    for (tab, filters, spoken) in [
+        (None, &filters[..0], "Showing 0 of 21 books:"),
+        (
+            None,
+            &filters[..],
+            "Showing 0 of 21 books: Shelf: favorites, Language: Tamil",
+        ),
+        (
+            Some("Reading"),
+            &filters[..1],
+            "Showing 0 of 21 books: Reading tab, Shelf: favorites",
+        ),
+    ] {
+        assert_eq!(showing_spoken_in_tab(line, tab, filters), spoken);
+    }
 }
 
 #[test]

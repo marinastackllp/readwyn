@@ -1,72 +1,22 @@
 use super::*;
+use crate::book::tests::middlemarch;
 use crate::state::Screen;
-use ryn_api::{
-    BookDetail, BookOrigin, BookVoice, Format, Level, LinkState, SplitEntry, Target, Timestamp,
-};
-use std::collections::BTreeMap;
+use ryn_api::{BookDetail, Format, Level, LinkState, SplitEntry, Target};
 
 fn row(id: u64, formats: Vec<Format>) -> BookRow {
     BookRow {
         id: BookId(id),
         title: format!("Book {id}"),
         authors: vec!["Ann".into()],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
         formats,
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..middlemarch().row
     }
 }
 
 fn detail(row: BookRow) -> BookDetail {
     BookDetail {
-        spine: None,
-        file_spine: false,
-        narrated: false,
-        guest_sees: None,
         row,
-        description: None,
-        publisher: None,
-        pubdate: None,
-        identifiers: BTreeMap::new(),
-        genres: vec![],
-        tags: vec![],
-        page_count: None,
-        page_count_estimated: false,
-        word_count: None,
-        time_spent_seconds: None,
-        rest_of_book_estimate_seconds: None,
-        review: None,
-        reads: vec![],
-        annotations: vec![],
-        bookmarks: vec![],
-        files: vec![],
-        extra: BTreeMap::new(),
-        voice: BookVoice {
-            automatic: None,
-            source: None,
-            chosen: None,
-        },
-        review_spoilers: false,
-        service_reviews: vec![],
-        service_progress: Vec::new(),
-        word_count_at: None,
-        metadata_fetched: None,
-        origin: BookOrigin::Added,
-        time_left_seconds: None,
-        comic: None,
-        section: Default::default(),
+        ..middlemarch()
     }
 }
 
@@ -276,7 +226,12 @@ fn merge_with_other_books_selects_the_book_and_the_bar_gives_the_hint() {
     state.selection.clear();
     assert_eq!(state.selection_bar_count(), None);
     assert!(!state.selection_shows_merge_hint());
+}
 
+#[test]
+fn merge_with_other_books_needs_an_admin_and_a_readable_book_that_is_not_a_comic() {
+    let mut state = state_with_books();
+    state.screen = Screen::Book;
     state.book.detail = Some(detail(row(3, vec![Format::Cbz])));
     if let Some(detail) = &mut state.book.detail {
         detail.comic = Some(ryn_api::ComicFacts {
