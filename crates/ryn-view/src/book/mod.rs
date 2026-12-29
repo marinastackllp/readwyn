@@ -1162,7 +1162,7 @@ pub struct ReviewDraft {
     /// failure, which can be a lost reply.
     sent: HashMap<(LibraryId, BookId), SentSave>,
     /// The books whose text the late check of a quit has. Not in `sent`: a save can run beside it.
-    in_check: HashSet<(LibraryId, BookId)>,
+    in_check: Option<HashSet<(LibraryId, BookId)>>,
     pub(crate) waiting: Vec<WaitingNote>,
     undecided: Option<Undecided>,
 }
@@ -1285,9 +1285,11 @@ impl ReviewDraft {
             }
             return None;
         }
-        let unsaved = library
-            .clone()
-            .and_then(|library| self.unsaved.remove(&(library, book)));
+        let key = library.clone().map(|library| (library, book));
+        let unsaved = key.as_ref().and_then(|key| self.unsaved.remove(key));
+        if let (Some(key), None, Some(in_check)) = (&key, &unsaved, &mut self.in_check) {
+            in_check.remove(key);
+        }
         let shown = unsaved.unwrap_or_else(|| Left {
             text: stored.clone(),
             saved: stored,
@@ -1332,7 +1334,7 @@ impl ReviewDraft {
         let saves = self.unsaved_saves(field);
         self.unsaved.clear();
         self.sent.clear();
-        self.in_check.clear();
+        self.in_check = None;
         self.saved = field.to_owned();
         self.dirty = false;
         self.undecided = None;
@@ -1354,7 +1356,10 @@ impl ReviewDraft {
 
     fn differs(&self, text: &str) -> bool {
         let key = self.library.clone().zip(self.book);
-        let is_sent = |key| self.sent.contains_key(&key) || self.in_check.contains(&key);
+        let in_check = self.in_check.as_ref();
+        let is_sent = |key| {
+            self.sent.contains_key(&key) || in_check.is_some_and(|books| books.contains(&key))
+        };
         text != self.saved || key.is_some_and(is_sent)
     }
 
@@ -1365,12 +1370,31 @@ impl ReviewDraft {
 
     pub fn begin_check(&mut self, field: &str) {
         let saves = self.unsaved_saves(field).into_iter();
-        self.in_check = saves.map(|s| (s.target.library, s.target.book)).collect();
+        self.in_check = Some(saves.map(|s| (s.target.library, s.target.book)).collect());
     }
 
     /// `false`: the check was not late, or it had no review.
     pub fn end_check(&mut self) -> bool {
-        !std::mem::take(&mut self.in_check).is_empty()
+        self.in_check.take().is_some_and(|books| !books.is_empty())
+    }
+
+    pub fn end_check_of(&mut self, in_library: &[ReviewSave]) -> (Vec<ReviewSave>, bool) {
+        let mut taken = in_library.to_vec();
+        taken.retain(|save| self.takes_check_of(&save.target));
+        (taken, self.end_check())
+    }
+
+    fn takes_check_of(&self, target: &BookTarget) -> bool {
+        let key = (target.library.clone(), target.book);
+        let has_field = self
+            .in_check
+            .as_ref()
+            .is_none_or(|books| books.contains(&key));
+        let runs = matches!(
+            self.sent.get(&key),
+            Some(SentSave::Runs | SentSave::RunsAgain)
+        );
+        has_field && !(runs && self.unsaved.contains_key(&key))
     }
 
     /// `false` while a save of the book runs.

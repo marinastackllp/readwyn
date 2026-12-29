@@ -7128,3 +7128,37 @@ fn a_review_of_a_cancelled_quit_waits_also_if_the_disk_is_full_at_the_next_quit(
     let field = ReviewPage::open(&b, &library, book).field;
     assert_eq!(field, "Old.\n\nLast.");
 }
+
+#[test]
+fn a_save_over_the_offline_copy_that_opened_during_a_late_check_replaces_no_newer_review() {
+    let (a, b) = (Mac::new("Mac A"), Mac::new("Mac B"));
+    let library = a.library_with(&[1, 3]);
+    let (book, other) = (BookId(1), BookId(3));
+    let relay = Relay::before(&a);
+    b.pair_at(&relay.address, &a, Level::Reading);
+    let on_a = || a.client.book(&library, book).unwrap().review;
+    let old = Some("Old.".to_owned());
+    a.client.set_review(&library, book, old).unwrap();
+    let long = "Old. My long review.";
+    let mut page = ReviewPage::open(&b, &library, book);
+    page.type_only(long);
+    page.state.book.review.begin_check(long);
+    page.change(long);
+    assert_eq!(on_a().as_deref(), Some(long));
+    let save = page.state.book.review.leave(long).unwrap();
+    assert!(page.state.book.review.begin_save(&save));
+    page.show(other);
+    let result = page.unsaved.review(save.clone()).run(&b.client);
+    page.answer(&save, result);
+    relay.cut_open_connections();
+    page.show(book);
+    assert_eq!(page.field, "Old.");
+    assert_eq!(page.state.book.review.to_save("Old."), None);
+    page.state.book.review.end_check();
+    page.type_only("Old.");
+    relay.open();
+    b.client.check_connection().unwrap();
+    page.change("Old. One more word.");
+    assert_eq!(on_a().as_deref(), Some(long));
+    assert_eq!(page.field, format!("{long}\n\nOld. One more word."));
+}
