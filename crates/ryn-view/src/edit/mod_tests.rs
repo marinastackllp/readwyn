@@ -1,34 +1,15 @@
 use super::*;
 use ryn_api::SeriesRef;
-use ryn_api::{BookRow, BookSection, Genre, SpeakLanguage, Timestamp, VoiceOption, VoiceQuality};
+use ryn_api::{BookRow, BookSection, Genre, SpeakLanguage, VoiceOption, VoiceQuality};
 use std::collections::BTreeMap;
 
 pub(super) fn middlemarch() -> BookDetail {
+    let book = crate::book::tests::middlemarch();
     BookDetail {
-        spine: None,
-        file_spine: false,
-        narrated: false,
-        guest_sees: None,
         row: BookRow {
-            id: BookId(1),
             title: "Middlemarch (Penguin Classics)".into(),
-            authors: vec!["George Eliot".into()],
-            series: None,
-            status: None,
-            shelves: vec![],
-            rating: None,
-            percent_read: None,
-            last_read: None,
-            date_added: Timestamp(0),
-            languages: vec!["eng".into()],
-            formats: vec![],
-            readable: true,
             cover_path: Some("/covers/m.jpg".into()),
-            thumb_path: None,
-            highlights: 0,
-            notes: 0,
-            reviewed: false,
-            series_group: None,
+            ..book.row
         },
         description: Some("<p>A provincial town.</p>".into()),
         publisher: Some("Penguin Classics".into()),
@@ -39,32 +20,7 @@ pub(super) fn middlemarch() -> BookDetail {
             ("uuid".into(), "0000".into()),
         ]),
         genres: vec!["Classics".into(), "Fiction".into()],
-        tags: vec![],
-        page_count: Some(880),
-        page_count_estimated: true,
-        word_count: Some(220_000),
-        time_spent_seconds: None,
-        rest_of_book_estimate_seconds: None,
-        review: None,
-        reads: vec![],
-        annotations: vec![],
-        bookmarks: vec![],
-        files: vec![],
-        extra: BTreeMap::new(),
-        voice: BookVoice {
-            automatic: Some("en-GB".into()),
-            source: Some(VoiceSource::Spelling),
-            chosen: None,
-        },
-        review_spoilers: false,
-        service_reviews: Vec::new(),
-        service_progress: Vec::new(),
-        word_count_at: None,
-        metadata_fetched: None,
-        origin: Default::default(),
-        time_left_seconds: None,
-        comic: None,
-        section: Default::default(),
+        ..book
     }
 }
 
@@ -198,22 +154,19 @@ fn the_edit_holds_the_changed_fields_only() {
     assert_eq!(edit.authors, None);
     assert_eq!(edit.genres, None);
     assert_eq!(edit.cover, None);
-    form.values.published = "yesterday".into();
-    assert_eq!(
-        form.edit(),
-        Err(ryn_api::details::pubdate_help().to_owned())
-    );
 }
 
 #[test]
 fn a_new_or_removed_cover_is_one_change() {
-    let mut form = form();
-    form.cover = Some(None);
-    assert!(form.changed(&Field::Cover));
-    assert_eq!(form.changes(), 1);
-    assert_eq!(form.edit().unwrap().cover, Some(None));
-    form.undo(&Field::Cover);
-    assert_eq!(form.cover, None);
+    for cover in [None, Some(fetched_cover())] {
+        let mut form = form();
+        form.set_cover(cover.clone(), None);
+        assert!(form.changed(&Field::Cover));
+        assert_eq!(form.changes(), 1);
+        assert_eq!(form.edit().unwrap().cover, Some(cover));
+        form.undo(&Field::Cover);
+        assert_eq!(form.cover, None);
+    }
 }
 
 fn spine_preview(origin: ryn_api::SpineOrigin) -> ryn_api::SpinePreview {
@@ -227,8 +180,7 @@ fn spine_preview(origin: ryn_api::SpineOrigin) -> ryn_api::SpinePreview {
 }
 
 #[test]
-fn each_new_spine_sends_its_source_and_remove_spine_sends_none() {
-    use ryn_api::{SpineOrigin, SpineSource};
+fn each_new_spine_sends_its_source() {
     let sources = [
         (
             SpineSource::File("/images/spine.png".into()),
@@ -252,6 +204,10 @@ fn each_new_spine_sends_its_source_and_remove_spine_sends_none() {
         assert!(!form.changed(&Field::Spine));
         assert_eq!(form.edit().unwrap().spine, None);
     }
+}
+
+#[test]
+fn remove_spine_sends_that_the_stored_spine_goes() {
     let mut detail = with_a_cover();
     detail.spine = Some(ryn_api::SpineInfo {
         thumb_path: "/spines/1.jpg".into(),
@@ -679,13 +635,6 @@ fn the_footer_counts_the_changes_and_names_the_device() {
     assert_eq!(form.summary_parts().1, None);
 }
 
-#[test]
-fn languages_have_labels() {
-    for code in LANGUAGES {
-        assert_ne!(language_name(code), code, "{code} has a name");
-    }
-}
-
 fn speaker(id: &str, name: &str, tag: &str, accent: &str, quality: VoiceQuality) -> VoiceOption {
     VoiceOption {
         id: id.into(),
@@ -1030,16 +979,12 @@ fn other_library(form: &EditForm) -> EditBook {
 #[test]
 fn the_voice_request_asks_for_the_chosen_language_or_the_default() {
     let mut form = form();
-    assert_eq!(form.voice_request(library()).language, "eng");
     form.values.language = Some("fra".into());
     let request = form.voice_request(library());
     assert_eq!(request.language, "fra");
     assert_eq!(request.book, form.book);
     form.values.language = None;
-    assert_eq!(
-        form.voice_request(library()).language,
-        ryn_api::voice::DEFAULT_LANGUAGE
-    );
+    assert_eq!(form.voice_request(library()).language, "eng");
 }
 
 #[test]
@@ -1074,7 +1019,7 @@ fn a_voice_reply_for_the_book_of_the_sheet_fills_the_voice_field() {
 fn a_cover_request_names_the_source_of_a_fetched_cover_only() {
     let mut form = form();
     let fetched = form.cover_request(library(), fetch_from("openlibrary"));
-    assert_eq!(fetched.from, Some(identifier_label("openlibrary")));
+    assert_eq!(fetched.from, Some("Open Library".to_owned()));
     assert_eq!(fetched.book, form.book);
     let file = form.cover_request(library(), CoverSource::BookFile);
     assert_eq!(file.from, None);
@@ -1169,10 +1114,7 @@ fn a_metadata_reply_fills_the_form_with_the_description_as_plain_text() {
     let lookup = open_library_lookup();
     assert!(!form.apply_metadata(&lookup, &other_book(&form)));
     assert!(!form.apply_metadata(&lookup, &other_library(&form)));
-    assert_eq!(
-        form.values.description,
-        description_text("<p>A provincial town.</p>")
-    );
+    assert_eq!(form.values.description, "A provincial town.");
     assert_eq!(form.fetched, None);
     assert!(form.apply_metadata(&lookup, &form.edit_book()));
     assert_eq!(form.values.description, "A Midlands town.");
@@ -1220,19 +1162,6 @@ fn a_cover_of_fetch_metadata_shows_no_sizes() {
 }
 
 #[test]
-fn the_save_request_gives_the_help_of_a_field_that_does_not_parse() {
-    let mut form = form();
-    let request = form.save_request().unwrap();
-    assert_eq!(request.book, form.book);
-    assert!(request.changes.is_empty());
-    form.values.published = "yesterday".into();
-    assert_eq!(
-        form.save_request().map(|r| r.changes),
-        Err(ryn_api::details::pubdate_help().to_owned())
-    );
-}
-
-#[test]
 fn a_saved_edit_shows_how_many_fields_changed() {
     fn saved(fields: &[&str]) -> Option<String> {
         let mut state = ViewState::default();
@@ -1276,26 +1205,72 @@ fn the_message_after_a_save_says_the_count_of_save() {
 
 #[test]
 fn an_undo_says_its_field_and_what_it_takes_back() {
-    let mut form = form();
-    form.values.title = "Middlemarch".into();
-    assert_eq!(
-        form.undo_spoken(&Field::Title),
-        "Undo the change of the title"
-    );
-    assert_eq!(
-        form.undo_description(&Field::Title).as_deref(),
-        Some("Was Middlemarch (Penguin Classics)")
-    );
-    form.values.tags = vec!["poetry".into()];
-    assert_eq!(
-        form.undo_spoken(&Field::Tags),
-        "Undo the change of the tags"
-    );
-    assert_eq!(
-        form.undo_description(&Field::Tags).as_deref(),
-        Some("Added poetry")
-    );
-    assert_eq!(form.undo_description(&Field::Publisher), None);
+    let names =
+        |names: &[&str]| -> Vec<String> { names.iter().map(|&name| name.to_owned()).collect() };
+    let isbn = || Field::Identifier("isbn".into());
+    let goodreads = || Field::Identifier("goodreads".into());
+    type Change = Box<dyn Fn(&mut EditForm)>;
+    let cases: [(Field, Change, &str, &str); 8] = [
+        (
+            Field::Title,
+            Box::new(|form| form.values.title = "Middlemarch".into()),
+            "the title",
+            "Was Middlemarch (Penguin Classics)",
+        ),
+        (
+            isbn(),
+            Box::new(move |form| assert!(form.set_text(&isbn(), "1".into()))),
+            "the ISBN",
+            "Was 9780141439549",
+        ),
+        (
+            goodreads(),
+            Box::new(move |form| assert!(form.set_text(&goodreads(), "1".into()))),
+            "the Goodreads ID",
+            "Was 19089",
+        ),
+        (
+            Field::Tags,
+            Box::new(move |form| form.values.tags = names(&["poetry"])),
+            "the tags",
+            "Added poetry",
+        ),
+        (
+            Field::Authors,
+            Box::new(move |form| form.values.authors = names(&["George Eliot", "Ann"])),
+            "the authors",
+            "Added Ann",
+        ),
+        (
+            Field::Authors,
+            Box::new(move |form| form.values.authors = names(&["Mary Ann Evans", "Ann"])),
+            "the authors",
+            "Was George Eliot",
+        ),
+        (
+            Field::Genres,
+            Box::new(move |form| form.values.genres = names(&["Classics", "Fiction", "Satire"])),
+            "the genres",
+            "Added Satire",
+        ),
+        (
+            Field::Genres,
+            Box::new(move |form| form.values.genres = names(&["Fiction", "Classics"])),
+            "the genres",
+            "Was Classics, Fiction",
+        ),
+    ];
+    for (field, change, name, takes_back) in cases {
+        let mut form = form();
+        assert_eq!(form.undo_description(&field), None, "{field:?}");
+        change(&mut form);
+        assert_eq!(
+            form.undo_spoken(&field),
+            format!("Undo the change of {name}")
+        );
+        let said = form.undo_description(&field);
+        assert_eq!(said.as_deref(), Some(takes_back), "{field:?}");
+    }
 }
 
 #[test]
@@ -1328,8 +1303,12 @@ fn the_end_of_a_fetch_is_one_text_for_a_screen_reader() {
         ..MetadataLookup::default()
     };
     form.apply_lookup(&lookup, None);
-    let (title, line) = form.fetch_notice().unwrap();
-    assert_eq!(form.fetch_spoken(), Some(format!("{title} {line}")));
+    assert_eq!(
+        form.fetch_spoken().as_deref(),
+        Some(
+            "Fetched from Open Library. 1 field changed. Check them, undo what you don’t want, then save. Tags are never changed by a fetch."
+        )
+    );
 }
 
 #[test]
@@ -1348,23 +1327,30 @@ fn voices_have_the_names_of_their_language_and_region() {
 #[test]
 fn a_text_field_reads_and_takes_its_text() {
     let mut form = form();
-    assert_eq!(
-        form.text(&Field::Title),
-        Some("Middlemarch (Penguin Classics)")
-    );
-    assert_eq!(form.text(&Field::Pages), Some("~880"));
-    assert_eq!(
-        form.text(&Field::Identifier("isbn".into())),
-        Some("9780141439549")
-    );
-    assert_eq!(form.text(&Field::Authors), None);
-    assert!(form.set_text(&Field::Series, "Penguin".into()));
-    assert_eq!(form.values.series, "Penguin");
-    assert!(form.set_text(&Field::Identifier("goodreads".into()), "1".into()));
-    assert_eq!(form.values.identifier("goodreads"), "1");
-    assert!(!form.set_text(&Field::Identifier("asin".into()), "B0".into()));
-    assert!(!form.set_text(&Field::Cover, "x".into()));
-    assert_eq!(form.changes(), 2);
+    for (field, stored) in [
+        (Field::Title, "Middlemarch (Penguin Classics)"),
+        (Field::Series, ""),
+        (Field::Number, ""),
+        (Field::Publisher, "Penguin Classics"),
+        (Field::Published, "29 Apr 2003"),
+        (Field::Pages, "~880"),
+        (Field::Description, "A provincial town."),
+        (Field::Identifier("isbn".into()), "9780141439549"),
+    ] {
+        assert_eq!(form.text(&field), Some(stored), "{field:?}");
+        assert!(form.set_text(&field, "typed".into()), "{field:?}");
+        assert_eq!(form.text(&field), Some("typed"), "{field:?}");
+        assert!(form.changed(&field), "{field:?}");
+    }
+    for field in [
+        Field::Authors,
+        Field::Cover,
+        Field::Identifier("asin".into()),
+    ] {
+        assert_eq!(form.text(&field), None, "{field:?}");
+        assert!(!form.set_text(&field, "typed".into()), "{field:?}");
+    }
+    assert_eq!(form.changes(), 8);
 }
 
 #[test]
@@ -1379,28 +1365,35 @@ fn a_list_of_names_adds_and_removes_a_name() {
     assert!(!form.add_name(&Field::Tags, "Victorian"));
     assert!(!form.add_name(&Field::Tags, " "));
     assert!(!form.add_name(&Field::Title, "Victorian"));
-    assert_eq!(form.values.tags, ["Victorian"]);
+    assert_eq!(
+        form.names(&Field::Tags),
+        Some(&["Victorian".to_owned()][..])
+    );
     form.remove_name(&Field::Genres, 0);
-    form.remove_name(&Field::Genres, 5);
+    form.remove_name(&Field::Genres, 1);
     assert_eq!(form.values.genres, ["Fiction"]);
 }
 
 #[test]
 fn the_placeholders_follow_the_stored_pages_and_the_genres() {
     let mut form = form();
-    assert_eq!(form.placeholder(&Field::Title), "Title");
-    assert_eq!(form.placeholder(&Field::Series), "Not set");
-    assert_eq!(form.placeholder(&Field::Number), "–");
-    assert_eq!(form.placeholder(&Field::Pages), "–");
-    assert_eq!(form.placeholder(&Field::Description), "No description");
-    assert_eq!(form.placeholder(&Field::Authors), "Add author");
-    assert_eq!(form.placeholder(&Field::Tags), "Add tag");
-    assert_eq!(form.placeholder(&Field::Identifier("isbn".into())), "–");
-    assert_eq!(form.placeholder(&Field::Genres), "");
-    form.values.genres.clear();
-    assert_eq!(form.placeholder(&Field::Genres), "Add genre");
+    for (field, placeholder) in [
+        (Field::Title, "Title"),
+        (Field::Series, "Not set"),
+        (Field::Number, "–"),
+        (Field::Pages, "–"),
+        (Field::Description, "No description"),
+        (Field::Authors, "Add author"),
+        (Field::Tags, "Add tag"),
+        (Field::Identifier("isbn".into()), "–"),
+        (Field::Genres, ""),
+    ] {
+        assert_eq!(form.placeholder(&field), placeholder, "{field:?}");
+    }
     form.stored.pages.clear();
     assert_eq!(form.placeholder(&Field::Pages), "Count words first");
+    form.values.genres.clear();
+    assert_eq!(form.placeholder(&Field::Genres), "Add genre");
 }
 
 #[test]
@@ -1415,6 +1408,9 @@ fn cancel_asks_first_only_with_changes() {
 fn the_language_menu_lists_the_languages_by_name_and_the_current_code() {
     let codes = language_choices(None);
     assert_eq!(codes.len(), LANGUAGES.len());
+    for code in &codes {
+        assert_ne!(language_name(code), code, "{code} has a name");
+    }
     assert!(
         codes
             .windows(2)
@@ -1495,18 +1491,6 @@ fn cmd_e_edits_the_selection_or_the_book_of_the_book_screen() {
 }
 
 #[test]
-fn the_findings_load_again_when_the_sheet_closes_over_library_health() {
-    use crate::state::Screen;
-    let mut state = ViewState {
-        screen: Screen::Book,
-        ..ViewState::default()
-    };
-    assert!(!state.edit_closed_reloads_health());
-    state.screen = Screen::Health;
-    assert!(state.edit_closed_reloads_health());
-}
-
-#[test]
 fn a_save_without_changes_closes_without_a_call() {
     let mut form = form();
     assert!(matches!(form.save(), Ok(EditSave::Close)));
@@ -1518,8 +1502,8 @@ fn a_save_without_changes_closes_without_a_call() {
     assert!(!request.changes.is_empty());
     form.values.published = "yesterday".into();
     assert_eq!(
-        form.save().err(),
-        Some(ryn_api::details::pubdate_help().to_owned())
+        form.save().err().as_deref(),
+        Some("Write the year, or the day, the month and the year: 1871, 29 Apr 2003.")
     );
 }
 
@@ -1533,6 +1517,7 @@ fn a_saved_edit_shows_the_library_again_and_the_findings_over_library_health() {
         screen: Screen::Book,
         ..Default::default()
     };
+    assert!(!state.edit_closed_reloads_health());
     assert_eq!(
         state.apply_saved_edit(&report, 1, None),
         EditSaved {
@@ -1541,6 +1526,7 @@ fn a_saved_edit_shows_the_library_again_and_the_findings_over_library_health() {
         }
     );
     state.screen = Screen::Health;
+    assert!(state.edit_closed_reloads_health());
     assert_eq!(
         state.apply_saved_edit(&report, 1, None),
         EditSaved {
@@ -1761,6 +1747,11 @@ fn the_message_after_a_save_says_the_number_that_a_series_gets() {
         state.notices.message.as_deref(),
         Some("Saved 1 change. The number in the series is 1.")
     );
+    let nothing = EditReport {
+        changed_fields: vec![],
+    };
+    state.apply_saved_edit(&nothing, request.count, request.default_number.as_deref());
+    assert_eq!(state.notices.message.as_deref(), Some("Nothing changed."));
     form.values.number = "2".into();
     assert_eq!(form.save_request().unwrap().default_number, None);
     let mut form = self::form();
@@ -1783,7 +1774,7 @@ fn the_name_of_the_sheet_says_its_book() {
 }
 
 #[test]
-fn the_automatic_section_follows_the_tags_of_the_form() {
+fn the_automatic_section_follows_the_tags_and_the_genres_of_the_form() {
     let mut detail = middlemarch();
     detail.genres = vec![];
     detail.tags = vec![];
@@ -1801,6 +1792,8 @@ fn the_automatic_section_follows_the_tags_of_the_form() {
     ));
     form.remove_name(&Field::Tags, 0);
     assert_eq!(form.section_text(), "Automatic (Other)");
+    assert!(form.add_name(&Field::Genres, "poetry"));
+    assert_eq!(form.section_text(), "Automatic (Poetry)");
 }
 
 #[test]

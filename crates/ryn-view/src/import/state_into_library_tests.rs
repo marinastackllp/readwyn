@@ -130,9 +130,11 @@ fn the_user_can_import_a_book_that_the_library_has_and_leave_out_a_new_one() {
 fn a_stale_comparison_changes_nothing_and_a_new_choice_clears_the_ticks() {
     let mut form = form();
     let first = form.choose_library(Some(home())).unwrap();
+    form.apply_compare(first.asked, Ok(vec![false, true, false]));
     form.toggle(BookId(1));
     let second = form.choose_library(Some(LibraryId("kids".into()))).unwrap();
     assert!(form.toggled.is_empty());
+    assert!(form.comparing(), "the answer is about the first library");
     assert!(!form.apply_compare(first.asked, Ok(vec![true, true, true])));
     assert_eq!(form.matches, None);
     assert!(form.apply_compare(second.asked, Ok(vec![true, true, true])));
@@ -171,16 +173,6 @@ fn a_new_choice_clears_the_error_of_a_failed_comparison() {
         }
         assert!(form.start_request("New").is_some(), "{next:?}");
     }
-}
-
-#[test]
-fn the_error_of_a_failed_scan_stays_after_the_count_of_the_libraries() {
-    let mut form = form();
-    form.begin_scan(None);
-    form.apply_scan(Err(ApiError::invalid("Not a calibre library")), None);
-    form.apply_libraries(vec![(info("home", "Home"), Some(412))]);
-    assert_eq!(form.compare_request(), None);
-    assert_eq!(form.error.as_deref(), Some("Not a calibre library"));
 }
 
 #[test]

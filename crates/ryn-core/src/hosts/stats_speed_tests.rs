@@ -4,7 +4,8 @@ use ryn_api::calls::*;
 use ryn_api::{BookId, ReadOutcome, StatsQuery, StatsRange, StatsScope, Timestamp};
 use ryn_store::Event;
 
-use super::support::core;
+use crate::config::Paths;
+use crate::test_support::core_at;
 use ryn_store::StepClock;
 
 fn events() -> Vec<Event> {
@@ -68,7 +69,7 @@ fn a_library_of_60000_books_counts_each_range_in_less_than_100_ms() {
     let limit = |ms: u64| Duration::from_millis(if cfg!(debug_assertions) { ms * 4 } else { ms });
     let dir = tempfile::tempdir().unwrap();
     let now = Timestamp::parse_rfc3339("2026-10-22T12:00:00Z").unwrap().0;
-    let core = core(dir.path(), StepClock::at(now, 1));
+    let core = core_at(Paths::for_home(dir.path()), StepClock::at(now, 1));
     let library = core.create_library("60000 books").unwrap().id;
     core.with_store(&library, |store| ryn_host::store::append(store, events()))
         .unwrap();

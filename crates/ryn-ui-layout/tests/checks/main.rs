@@ -4,6 +4,7 @@ mod common;
 mod accessibility;
 mod add_progress;
 mod book;
+mod book_controls;
 mod book_highlights;
 mod book_loading;
 mod book_page_end_of_app;

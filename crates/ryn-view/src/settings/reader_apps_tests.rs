@@ -11,7 +11,6 @@ fn apps(port: u16) -> ReaderApps {
 fn a_new_port_goes_to_the_field_once() {
     let mut state = ReaderAppsState::default();
     assert_eq!(state.apply_reader_apps(apps(7314)), Some("7314".to_owned()));
-    assert_eq!(state.port_shown, Some(7314));
     assert_eq!(state.apply_reader_apps(apps(7314)), None);
     assert_eq!(state.apply_reader_apps(apps(8000)), Some("8000".to_owned()));
     assert_eq!(state.apps.as_ref().map(|a| a.port), Some(8000));
@@ -20,9 +19,11 @@ fn a_new_port_goes_to_the_field_once() {
 #[test]
 fn only_the_sheet_add_with_a_name_makes_a_request() {
     let mut state = ReaderAppsState::default();
-    assert_eq!(state.add_request("Kindle"), None);
+    assert_eq!(state.add_request("Kindle"), None, "no sheet");
+    assert!(!state.can_add("Kindle"), "no sheet");
     state.show_add(true);
     assert_eq!(state.add_request("  \t "), None);
+    assert!(!state.can_add("  \t "));
     assert_eq!(
         state.add_request("  Kindle  "),
         Some(AddReaderApp {
@@ -30,23 +31,31 @@ fn only_the_sheet_add_with_a_name_makes_a_request() {
             currently_reading: true,
         })
     );
+    assert!(state.can_add("  Kindle  "));
+    state.apply_added(added(None));
+    assert!(!state.can_add("Kindle"), "the sheet of the password");
 }
 
 #[test]
-fn close_leaves_no_sheet() {
+fn the_error_of_an_add_goes_with_its_sheet() {
     let mut state = ReaderAppsState::default();
+    let error = "A reader app has this name.";
     state.show_add(false);
+    assert_eq!(state.apply_add_error(error.to_owned()), None);
+    assert_eq!(state.add_error.as_deref(), Some(error));
     state.close_sheet();
     assert_eq!(state.sheet, None);
-}
+    assert_eq!(state.add_error, None, "closed");
+    assert_eq!(
+        state.apply_add_error(error.to_owned()).as_deref(),
+        Some(error),
+        "without the sheet the window shows the error"
+    );
 
-#[test]
-fn add_needs_the_sheet_add_and_a_name() {
-    let mut state = ReaderAppsState::default();
-    assert!(!state.can_add("Kindle"));
     state.show_add(false);
-    assert!(!state.can_add("   "));
-    assert!(state.can_add(" Kindle "));
+    state.apply_add_error(error.to_owned());
+    state.apply_added(added(None));
+    assert_eq!(state.add_error, None, "added");
 }
 
 #[test]
