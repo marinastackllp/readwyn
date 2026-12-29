@@ -29,6 +29,15 @@ pub enum CaretKeep {
     MustShow,
 }
 
+/// The caret that a layout put at the place. A scroll drops it: if it stays behind, reading on from
+/// it brings the old place back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlacedCaret {
+    pub at: (u32, u32),
+    /// It replaced a caret of another chapter, which the document did not show.
+    pub for_other_chapter: bool,
+}
+
 /// Only these methods write the reading position and the place that waits for a layout: a writer
 /// that moves one of them alone would store the place before its move.
 #[derive(Debug)]
@@ -48,9 +57,7 @@ pub struct HeldPlace {
     /// A new layout moved the pages of the anchor, and nothing moved the place since.
     relaid: bool,
     caret: CaretKeep,
-    /// The caret that a layout put at the place. The reader did not put it there, so it goes with
-    /// the next move: if it stays behind, reading on from it brings the old place back.
-    placed_caret: Option<(u32, u32)>,
+    placed_caret: Option<PlacedCaret>,
     /// `read` at `ReaderPlace::back_to`.
     kept: Option<ReadPlace>,
 }
@@ -110,13 +117,20 @@ impl HeldPlace {
         self.caret = caret;
     }
 
-    pub fn placed_caret(&self) -> Option<(u32, u32)> {
+    pub fn placed_caret(&self) -> Option<PlacedCaret> {
         self.placed_caret
     }
 
-    pub fn place_caret(&mut self, caret: Option<(u32, u32)>) {
+    pub fn place_caret(&mut self, caret: Option<PlacedCaret>) {
         self.placed_caret = caret;
         self.caret = CaretKeep::Showed;
+    }
+
+    /// The screen reader puts its caret, which can be at the offset of the placed one.
+    pub fn take_placed_caret(&mut self) {
+        if let Some(placed) = &mut self.placed_caret {
+            placed.for_other_chapter = false;
+        }
     }
 
     pub fn kept(&self) -> Option<ReadPlace> {

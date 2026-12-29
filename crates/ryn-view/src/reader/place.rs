@@ -10,7 +10,7 @@ use ryn_text::text;
 
 use super::flow::{Column, Place};
 use super::folio;
-use super::held::{Arrival, ReadPlace};
+use super::held::{Arrival, PlacedCaret, ReadPlace};
 use super::layout::{Measure, Need};
 use super::model::{KeptFor, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration};
 use super::pages::spread_need;
@@ -292,10 +292,27 @@ impl ReaderPlace {
         self.held.relaid()
     }
 
-    /// Not [`super::held::HeldPlace::turn`] alone: the caret that a layout placed would stay behind.
-    pub(super) fn move_by_turn(&mut self) {
+    /// The caret that a layout placed and that nothing moved since.
+    fn placed_caret(&self) -> Option<PlacedCaret> {
         let placed = self.held.placed_caret();
-        self.a11y_caret = self.a11y_caret.filter(|caret| placed != Some(*caret));
+        placed.filter(|placed| self.a11y_caret == Some(placed.at))
+    }
+
+    pub(super) fn place_caret(&mut self, place: Option<(u32, u32)>) {
+        let other = |(chapter, _)| place.is_some_and(|(of, _)| of != chapter);
+        let for_other_chapter = self.a11y_caret.is_some_and(other)
+            || self.placed_caret().is_some_and(|old| old.for_other_chapter);
+        self.held.place_caret(place.map(|at| PlacedCaret {
+            at,
+            for_other_chapter,
+        }));
+        self.a11y_caret = place;
+    }
+
+    pub(super) fn move_by_scroll(&mut self) {
+        if self.placed_caret().is_some() {
+            self.a11y_caret = None;
+        }
         self.held.turn();
     }
 
@@ -518,15 +535,19 @@ impl ReaderModel {
         let Some(turn) = self.place.turn.take() else {
             return false;
         };
+        let placed = self.place.placed_caret();
         self.place.spread = turn.to;
-        self.place.move_by_turn();
+        self.place.held.turn();
         self.place.kept_jump = None;
         self.resolve_last_spread();
         self.keep_reading_position();
-        if self
-            .place
-            .a11y_caret
-            .is_some_and(|(chapter, _)| chapter != turn.to.chapter)
+        // For Orca, → and ← keep a caret of this chapter, also if a layout moved it to the place. The
+        // document showed no caret of another chapter: there is nothing to keep.
+        if placed.is_some_and(|placed| placed.for_other_chapter)
+            || self
+                .place
+                .a11y_caret
+                .is_some_and(|(chapter, _)| chapter != turn.to.chapter)
         {
             self.place.a11y_caret = None;
         }

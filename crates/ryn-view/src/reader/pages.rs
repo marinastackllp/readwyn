@@ -361,7 +361,6 @@ impl ReaderModel {
         self.keep_reading_position();
     }
 
-    /// Each frame calls it.
     pub(super) fn follow_caret(&mut self, per: usize) {
         if self.place.held.caret() != CaretKeep::CanBeOld || self.place.target().is_some() {
             return;
@@ -378,8 +377,7 @@ impl ReaderModel {
             && self.place.a11y_caret.is_some()
             && let Some(place) = self.place_to_show()
         {
-            self.place.a11y_caret = Some(place);
-            self.place.held.place_caret(Some(place));
+            self.place.place_caret(Some(place));
         }
     }
 
@@ -392,8 +390,7 @@ impl ReaderModel {
             && let Some(layout) = self.pages.layouts.get(&chapter)
             && !(page..page.saturating_add(per)).contains(&layout.page_for_offset(caret))
         {
-            self.place.a11y_caret = self.place_to_show();
-            self.place.held.place_caret(self.place.a11y_caret);
+            self.place.place_caret(self.place_to_show());
         }
     }
 
