@@ -7048,14 +7048,13 @@ fn a_refused_review_stays_after_a_cancelled_quit_and_a_step_back_on_a_full_disk(
 }
 
 #[cfg(unix)]
-#[test]
-fn a_review_taken_back_on_a_disk_that_fills_after_a_cancelled_quit_replaces_nothing() {
+fn take_back_on_a_disk_that_fills_after_a_cancelled_quit(waits: bool, lasts: &[&str]) {
     use std::os::unix::fs::PermissionsExt as _;
     let folder = |mac: &Mac, mode| {
         let mode = std::fs::Permissions::from_mode(mode);
         std::fs::set_permissions(&mac.paths.app_support, mode).unwrap();
     };
-    for (waits, last) in [(true, "Last."), (true, ""), (false, "Last."), (false, "")] {
+    for last in lasts {
         for is_away in [false, true] {
             let way = format!("a review waits: {waits}, last: {last:?}, away: {is_away}");
             let (a, mut b, relay, library, book, _) = behind_a_relay();
@@ -7098,6 +7097,25 @@ fn a_review_taken_back_on_a_disk_that_fills_after_a_cancelled_quit_replaces_noth
             }
         }
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_review_taken_back_on_a_disk_that_fills_after_a_cancelled_quit_replaces_nothing() {
+    take_back_on_a_disk_that_fills_after_a_cancelled_quit(false, &["Last.", ""]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_review_taken_back_on_a_disk_that_fills_after_a_cancelled_quit_ends_no_waiting_review() {
+    take_back_on_a_disk_that_fills_after_a_cancelled_quit(true, &["Last."]);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_emptied_review_taken_back_on_a_disk_that_fills_after_a_cancelled_quit_ends_no_waiting_review()
+{
+    take_back_on_a_disk_that_fills_after_a_cancelled_quit(true, &[""]);
 }
 
 #[cfg(unix)]
