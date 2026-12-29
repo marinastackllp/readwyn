@@ -1,5 +1,6 @@
 use super::super::tests::highlight;
 use super::*;
+use crate::book::tests::middlemarch;
 
 fn moby_dick_hits() -> Vec<HighlightHits> {
     vec![HighlightHits {
@@ -69,5 +70,34 @@ fn a_search_reply_of_the_library_before_does_not_show() {
         "bug: the search reply of Home shows in the Notebook of Work, and selects book 3 of \
          Work: {:?}",
         titles(&state)
+    );
+}
+
+#[test]
+fn a_library_switch_drops_the_books_the_open_book_and_the_late_replies_of_the_library_before() {
+    let mut state = ViewState::default();
+    state.select_library(LibraryId("home".into()));
+    let home = state.library.current.clone();
+    let notebook = &mut state.notebook;
+    let books = notebook.books_request(home.clone()).expect("a library");
+    notebook.apply_books(&books, vec![middlemarch().row]);
+    let select = notebook.begin_select_book(middlemarch().row.id, home.clone());
+    let select = select.expect("a library");
+    notebook.apply_detail(middlemarch());
+    let late_books = notebook.books_request(home).expect("a library");
+
+    state.select_library(LibraryId("work".into()));
+    let notebook = &mut state.notebook;
+    assert_eq!(notebook.books, []);
+    assert_eq!(notebook.books_load, BooksLoad::Waits);
+    assert_eq!((notebook.book, &notebook.detail), (None, &None));
+    let late = notebook.apply_books(&late_books, vec![middlemarch().row]);
+    assert_eq!((late, notebook.books.len()), (None, 0));
+
+    notebook.book = Some(select.book);
+    assert_eq!(
+        state.notebook_detail_reply(&select),
+        NotebookDetailReply::Stale,
+        "the same number is another book of Work"
     );
 }

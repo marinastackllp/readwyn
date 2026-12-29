@@ -1591,4 +1591,4 @@ mod story_play_tests;
 mod story_scope_tests;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
-mod tests;
+pub(crate) mod tests;
