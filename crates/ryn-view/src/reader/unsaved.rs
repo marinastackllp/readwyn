@@ -4,7 +4,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use ryn_api::{
     ApiResult, Backend, BookId, ChangedNote, LibraryId, ReviewAnswer, ReviewStep, WaitingNote,
-    join_notes,
+    join_notes, review_text,
 };
 
 use super::highlights::store_highlight;
@@ -82,7 +82,11 @@ impl Kept {
     }
 
     fn without_beside(&self, mut note: WaitingNote) -> WaitingNote {
-        (note.replaces).retain(|text| !self.beside.iter().any(|other| other.text == *text));
+        let beside = self.beside.iter();
+        (note.replaces).retain(|text| {
+            let text = review_text(text.as_deref());
+            !(beside.clone()).any(|other| review_text(other.text.as_deref()) == text)
+        });
         note
     }
 }

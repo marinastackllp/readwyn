@@ -917,3 +917,25 @@ fn a_text_whose_save_did_not_run_can_go_again() {
         assert!(review.begin_save(&left[0]), "open: {is_open}");
     }
 }
+
+#[test]
+fn a_step_back_from_a_text_with_other_spaces_ends_no_waiting_review() {
+    for (typed, changed) in [("Typed.", "Typed.\n"), ("\n\nTyped.", "Typed.")] {
+        let mut page = Page::open(Some("New."), &[typed]);
+        let shown = page.field.clone();
+        page.change(changed);
+        let save = page.begin_save();
+        page.unsaved.review(save);
+        page.change(&shown);
+        let waiting = typed_texts(&page);
+        let checked = page.unsaved.check_at_end(&page.computer, waiting);
+        let texts: Vec<_> = (checked.asked.iter())
+            .map(|note| note.text.as_deref())
+            .collect();
+        assert_eq!(texts, [Some(typed), Some("New.")]);
+        let [older, newer] = &checked.asked[..] else {
+            panic!("two texts");
+        };
+        assert!(!newer.is_over(older), "{typed:?}: {newer:?}");
+    }
+}
