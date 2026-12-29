@@ -22,7 +22,7 @@ A new sync feature for a Kobo also needs a decision for the Kindle: `docs/inform
 
 ## Ratings in a sync
 
-- A sync with an e-reader compares ratings in whole stars, after `stars` (`crates/ryn-device/src/plan.rs`) rounds the quarter stars of the library up. Keep it so: 4 stars on the device and 3¾ in the library are equal, and Device → Readwyn must not overwrite the finer rating of the user. `a_rating_that_is_the_same_in_whole_stars_keeps_its_quarter_stars` (`crates/ryn-core/tests/checks/devices.rs`) checks this.
+- A sync with an e-reader compares ratings in whole stars, after `stars` (`crates/ryn-device/src/plan.rs`) rounds the quarter stars of the library up. Keep it so: 4 stars on the device and 3¾ in the library are equal, and Device → Readwyn must not overwrite the finer rating of the user.
 
 ## The support list
 
