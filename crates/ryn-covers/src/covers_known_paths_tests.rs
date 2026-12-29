@@ -1,30 +1,5 @@
-use ryn_api::{BookId, Timestamp};
-
 use super::*;
-
-fn row(id: u64, cover: Option<PathBuf>) -> BookRow {
-    BookRow {
-        id: BookId(id),
-        title: format!("Book {id}"),
-        authors: Vec::new(),
-        series: None,
-        status: None,
-        shelves: Vec::new(),
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(1),
-        languages: Vec::new(),
-        formats: Vec::new(),
-        readable: true,
-        cover_path: cover,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
-    }
-}
+use crate::test_files::row;
 
 #[test]
 fn each_row_of_a_long_list_gets_the_thumbnail_that_the_index_knows() {
@@ -54,10 +29,11 @@ fn each_row_of_a_long_list_gets_the_thumbnail_that_the_index_knows() {
     add_thumbnails(&thumbs, rows.iter_mut(), &known);
     for row in &rows {
         let id = row.id.0;
-        let expected = if id % 7 == 0 {
-            None
-        } else {
-            thumb(id).path(&thumbs, &cover(id))
+        let expected = match id % 3 {
+            _ if id % 7 == 0 => None,
+            0 => Some(thumbs.join(format!("{id:016x}.jpg"))),
+            1 => Some(cover(id)),
+            _ => None,
         };
         assert_eq!(row.thumb_path, expected, "book {id}");
     }

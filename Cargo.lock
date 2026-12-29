@@ -7446,7 +7446,6 @@ dependencies = [
 name = "ryn-covers"
 version = "0.1.0"
 dependencies = [
- "flate2",
  "image",
  "jpeg-decoder",
  "libc",
@@ -8218,7 +8217,6 @@ dependencies = [
  "ryn-reader",
  "ryn-search",
  "ryn-store",
- "ryn-test-rules",
  "ryn-text",
  "serde",
  "serde_json",
