@@ -1,6 +1,6 @@
 # misaki-rs 0.9.0 with the Readwyn patch
 
-This folder is misaki-rs 0.9.0 from crates.io (MIT, see `LICENSE`) with one change. The workspace uses it through `[patch.crates-io]` in the root `Cargo.toml`.
+This folder is misaki-rs 0.9.0 from crates.io (MIT, see `LICENSE`) with two changes. The workspace uses it through `[patch.crates-io]` in the root `Cargo.toml`.
 
 ## The change: the data is files of a folder
 
@@ -15,3 +15,7 @@ The patch reads these files from a folder that the caller gives:
 The folder `data/` keeps the files of 0.9.0. Readwyn added `data/NOTICE.md`, the sources and the licences of these files, and `data/LICENSE-misaki`, the licence file of Misaki. `cargo run -p espeak-build -- site` publishes them on readwyn.com, and Readwyn downloads them with a pack of Kokoro English.
 
 The changed files are `src/data.rs`, `src/lexicon.rs`, `src/spacy_tagger.rs`, and `src/g2p.rs`. Each change carries a comment that starts with "Readwyn:".
+
+## The change: the tests of the crate run
+
+Three tests of `src/g2p.rs` called `G2P::with_fallback` without the folder, so the tests of the crate did not build. They now give the folder `data/`. The patch also removes `[dev-dependencies.env_logger]` of `Cargo.toml` and its one call: `cargo nextest run -p misaki-rs` refuses a crate that has dev-dependencies and is not a member of the workspace. The step `nextest` of `GATE` (`tools/land-tool/src/land.rs`) runs the tests with `--package=misaki-rs`.

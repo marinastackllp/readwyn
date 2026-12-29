@@ -62,7 +62,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | Crate | Depends on | Tests also use |
 |---|---|---|
 | `app-store` | – | – |
-| `espeak-build` | `ryn-hash` | – |
+| `espeak-build` | `ryn-hash` | `ryn-test-rules` |
 | `ort-build` | `ryn-api`, `ryn-hash`, `ryn-http`, `ryn-tts` | `ryn-test-rules` |
 | `ryn-agent-guard` | – | – |
 | `ryn-add` | `ryn-api`, `ryn-convert`, `ryn-formats`, `ryn-host`, `ryn-importer`, `ryn-match`, `ryn-parse`, `ryn-store`, `ryn-text` | `ryn-fixtures` |
@@ -70,7 +70,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-app` | `ryn-api`, `ryn-cli`, `ryn-client`, `ryn-core`, `ryn-formats`, `ryn-knobs`, `ryn-parse`, `ryn-server`, `ryn-store`, `ryn-text`, `ryn-ui` | `ryn-dict`, `ryn-fixtures`, `ryn-http`, `ryn-protocol`, `ryn-speech`, `ryn-test-rules`, `ryn-view` |
 | `ryn-assets` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-http`, `ryn-library3d`, `ryn-text` | `ryn-test-rules` |
 | `ryn-ax-probe` | `ryn-api` | – |
-| `ryn-book-sources` | `ryn-api`, `ryn-covers`, `ryn-device`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-http`, `ryn-knobs`, `ryn-parse`, `ryn-store`, `ryn-text` | `ryn-fixtures` |
+| `ryn-book-sources` | `ryn-api`, `ryn-covers`, `ryn-device`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-http`, `ryn-knobs`, `ryn-parse`, `ryn-store`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-book-styles` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-reader`, `ryn-test-rules`, `ryn-ui`, `ryn-view` | `ryn-fixtures` |
 | `ryn-capture-diff` | – | – |
 | `ryn-cli` | `ryn-api`, `ryn-client`, `ryn-core`, `ryn-dict`, `ryn-knobs`, `ryn-server`, `ryn-store`, `ryn-text`, `ryn-view` | `ryn-fixtures`, `ryn-http`, `ryn-speech`, `ryn-sync`, `ryn-test-rules` |
@@ -114,7 +114,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-metadata` | `ryn-formats`, `ryn-http`, `ryn-library3d`, `ryn-parse` | `ryn-fixtures` |
 | `ryn-mtp` | `ryn-api`, `ryn-device`, `ryn-formats`, `ryn-hash`, `ryn-kindle`, `ryn-text` | `ryn-fixtures` |
 | `ryn-omnibus` | `ryn-api`, `ryn-convert`, `ryn-formats`, `ryn-host`, `ryn-store`, `ryn-text` | – |
-| `ryn-parse` | – | – |
+| `ryn-parse` | – | `ryn-test-rules` |
 | `ryn-pdf-baseline` | `ryn-test-rules` | – |
 | `ryn-pdf-eval` | `ryn-convert`, `ryn-formats`, `ryn-test-rules` | `ryn-api`, `ryn-fixtures`, `ryn-hash`, `ryn-kobo`, `ryn-reader` |
 | `ryn-perf-table` | `ryn-test-rules` | – |
@@ -130,7 +130,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-repair` | `ryn-api`, `ryn-hash`, `ryn-land`, `ryn-test-rules` | – |
 | `ryn-repo-rules` | `ryn-test-rules` | `ryn-knobs` |
 | `ryn-scene3d` | `ryn-api`, `ryn-hash`, `ryn-knobs`, `ryn-library3d`, `ryn-parse`, `ryn-render3d` | `ryn-test-rules` |
-| `ryn-search` | `ryn-parse` | – |
+| `ryn-search` | `ryn-parse` | `ryn-test-rules` |
 | `ryn-secrets` | `ryn-api`, `ryn-host`, `ryn-text` | `ryn-test-rules` |
 | `ryn-serve` | `ryn-parse`, `ryn-test-rules` | – |
 | `ryn-server` | `ryn-api`, `ryn-core`, `ryn-covers`, `ryn-device`, `ryn-formats`, `ryn-hash`, `ryn-parse`, `ryn-protocol`, `ryn-store`, `ryn-text` | `ryn-dict`, `ryn-fixtures`, `ryn-http`, `ryn-speech`, `ryn-sync`, `ryn-test-rules` |

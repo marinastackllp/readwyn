@@ -102,22 +102,19 @@ fn the_alias_puts_the_command_line_program_on_the_path() {
 }
 
 #[test]
-fn a_cargo_version_gets_a_fourth_part_of_zero() {
-    assert_eq!(package_version_with("0.1.0", 0).as_deref(), Some("0.1.0.0"));
-    assert_eq!(
-        package_version_with("1.12.3", 0).as_deref(),
-        Some("1.12.3.0")
-    );
-    assert_eq!(package_version_with("1.0.0-beta", 0), None);
-    assert_eq!(package_version_with("1.0", 0), None);
-    assert_eq!(package_version_with("70000.0.0", 0), None);
-}
-
-#[test]
-fn a_revision_is_the_fourth_part_of_the_version() {
-    assert_eq!(package_version_with("0.1.0", 0).as_deref(), Some("0.1.0.0"));
-    assert_eq!(package_version_with("0.1.0", 2).as_deref(), Some("0.1.0.2"));
-    assert_eq!(package_version_with("1.0.0-beta", 2), None);
+fn the_version_of_the_package_is_the_cargo_version_and_the_revision() {
+    for (cargo, revision, package) in [
+        ("0.1.0", 0, Some("0.1.0.0")),
+        ("1.12.3", 0, Some("1.12.3.0")),
+        ("0.1.0", 2, Some("0.1.0.2")),
+        ("1.0.0-beta", 0, None),
+        ("1.0.0-beta", 2, None),
+        ("1.0", 0, None),
+        ("70000.0.0", 0, None),
+    ] {
+        let version = package_version_with(cargo, revision);
+        assert_eq!(version.as_deref(), package, "{cargo} with {revision}");
+    }
 }
 
 #[test]

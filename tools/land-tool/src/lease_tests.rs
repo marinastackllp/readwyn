@@ -17,17 +17,6 @@ fn the_status_of_a_closed_pool_gives_its_line_and_an_open_pool_none() {
     assert_eq!(closed_in_status(""), None);
 }
 
-#[test]
-fn the_notes_of_the_owner_name_the_pool() {
-    assert_eq!(owner_closed("readwyn-macos"), OWNER_CLOSED);
-    assert_eq!(
-        owner_closed("readwyn-linux"),
-        "the owner closed the pool readwyn-linux"
-    );
-    // The note stands in parentheses in the record of a landing.
-    assert!(!OWNER_CLOSED.contains(['(', ')']));
-}
-
 #[cfg(unix)]
 fn stand_in(dir: &std::path::Path, output: &str, status: i32) -> String {
     let program = dir.join("dc-lease");

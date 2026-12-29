@@ -63,6 +63,8 @@ fn a_step_passes_when_orca_says_what_it_must_and_nothing_that_it_must_not() {
     let step = &checks[0].steps[3];
     let said = vec!["Read Great Expectations push button.".to_owned()];
     assert!(judge(step, &said).is_empty());
+    let expects_nothing = &checks[0].steps[0];
+    assert!(judge(expects_nothing, &[]).is_empty());
 }
 
 #[test]
@@ -84,12 +86,6 @@ fn a_step_names_each_text_that_is_missing_forbidden_or_repeated() {
             "said 2 times: push button".to_owned(),
         ]
     );
-}
-
-#[test]
-fn a_step_without_expectations_always_passes() {
-    let checks = parse(ONE).expect("parse");
-    assert!(judge(&checks[0].steps[0], &[]).is_empty());
 }
 
 #[test]

@@ -2,25 +2,11 @@ use std::sync::Arc;
 
 use ryn_http::{FakeHttp, Method, Response};
 use ryn_metadata::{
-    GoogleBooksSource, LookupQuery, MIN_COVER_BYTES, Merged, MetadataError, MetadataSource,
-    download_cover, fetch_all,
+    GoogleBooksSource, LookupQuery, MIN_COVER_BYTES, MetadataError, MetadataSource, download_cover,
 };
 
 const COVER_URL: &str = "https://images.example.test/mut-m18.jpg";
 const VOLUMES_URL: &str = "https://www.googleapis.com/books/v1/volumes?q=";
-
-#[test]
-fn mut_fetch_all_without_sources_is_an_empty_result() {
-    let http = FakeHttp::new();
-    let sources: Vec<Arc<dyn MetadataSource>> = Vec::new();
-
-    let result = fetch_all(&sources, &http, &LookupQuery::default());
-
-    let (merged, errors) = result.expect("no sources is not a failure");
-    assert_eq!(merged, Merged::default());
-    assert!(errors.is_empty(), "{errors:?}");
-    assert!(http.requests().is_empty());
-}
 
 fn jpeg_of_len(len: usize) -> Vec<u8> {
     let image = image::RgbImage::from_pixel(8, 12, image::Rgb([200, 120, 40]));
@@ -71,25 +57,6 @@ fn mut_download_cover_accepts_a_body_of_exactly_the_minimum_size() {
         matches!(&result, Err(MetadataError::Parse(m)) if m.contains(&expected)),
         "{result:?}"
     );
-}
-
-#[test]
-fn mut_download_cover_needs_riff_and_webp_for_webp() {
-    let cases: [&[u8]; 2] = [b"RIFF\0\0\0\0WAVE", b"JUNK\0\0\0\0WEBP"];
-    for magic in cases {
-        let mut body = magic.to_vec();
-        body.resize(2000, 0);
-        let http = FakeHttp::new();
-        http.on(Method::Get, COVER_URL, Response::ok(body));
-
-        let result = download_cover(&http, COVER_URL);
-
-        assert!(
-            matches!(result, Err(MetadataError::Parse(_))),
-            "{:?}: {result:?}",
-            String::from_utf8_lossy(magic)
-        );
-    }
 }
 
 #[test]

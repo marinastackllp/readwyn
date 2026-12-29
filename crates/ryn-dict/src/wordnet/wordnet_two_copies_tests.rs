@@ -34,7 +34,7 @@ fn a_copy_finds_the_index_that_the_other_copy_installed() {
 }
 
 #[test]
-fn an_index_of_another_format_stays_unavailable() {
+fn a_file_that_is_no_index_gives_no_entry() {
     let dir = tempfile::tempdir().expect("a temporary folder");
     let dictionary = WordNet::new(dir.path());
     fs::create_dir(dir.path().join(FOLDER)).expect("the folder of WordNet");

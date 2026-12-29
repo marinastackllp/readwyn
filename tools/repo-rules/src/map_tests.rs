@@ -54,27 +54,20 @@ fn moved(lib: &str) -> Vec<(String, (String, Option<String>))> {
     moved_modules(lib).into_iter().collect()
 }
 
-fn stats_in_its_crate() -> Vec<(String, (String, Option<String>))> {
-    vec![("stats".to_owned(), ("ryn-stats".to_owned(), None))]
-}
-
 #[test]
-fn an_inline_module_of_a_list_on_one_line_from_the_root_of_a_crate_is_the_crate() {
-    let lib = "pub mod stats {\n    pub use ryn_stats::{Figures, figures_of};\n}\n";
-    assert_eq!(moved(lib), stats_in_its_crate());
-}
-
-#[test]
-fn an_inline_module_of_a_list_on_many_lines_from_the_root_of_a_crate_is_the_crate() {
-    let lib =
-        "pub mod stats {\n    pub use ryn_stats::{\n        Figures, figures_of,\n    };\n}\n";
-    assert_eq!(moved(lib), stats_in_its_crate());
-}
-
-#[test]
-fn an_inline_module_of_one_item_of_the_root_of_a_crate_is_the_crate() {
-    let lib = "pub mod stats {\n    pub use ryn_stats::figures;\n}\n";
-    assert_eq!(moved(lib), stats_in_its_crate());
+fn an_inline_module_of_reexports_from_the_root_of_a_crate_is_the_crate() {
+    for reexport in [
+        "ryn_stats::{Figures, figures_of}",
+        "ryn_stats::{\n        Figures, figures_of,\n    }",
+        "ryn_stats::figures",
+    ] {
+        let lib = format!("pub mod stats {{\n    pub use {reexport};\n}}\n");
+        assert_eq!(
+            moved(&lib),
+            [("stats".to_owned(), ("ryn-stats".to_owned(), None))],
+            "{lib}"
+        );
+    }
 }
 
 #[test]

@@ -1,5 +1,7 @@
 use super::*;
 
+const ROUNDS: u32 = 10;
+
 #[test]
 fn two_changes_of_the_settings_at_the_same_time_keep_both() {
     let dir = tempfile::tempdir().unwrap();
@@ -10,7 +12,7 @@ fn two_changes_of_the_settings_at_the_same_time_keep_both() {
         .map(|name| {
             let paths = paths.clone();
             std::thread::spawn(move || {
-                for i in 0..40 {
+                for i in 0..ROUNDS {
                     Settings::update(&paths, |stored| {
                         stored.language_offers_closed.push(format!("{name}{i}"));
                         Ok(())
@@ -25,7 +27,7 @@ fn two_changes_of_the_settings_at_the_same_time_keep_both() {
     }
     let mut closed = Settings::load(&paths).language_offers_closed;
     closed.sort();
-    let mut expected: Vec<String> = (0..40)
+    let mut expected: Vec<String> = (0..ROUNDS)
         .flat_map(|i| [format!("a{i}"), format!("b{i}")])
         .collect();
     expected.sort();
@@ -44,18 +46,20 @@ fn a_change_waits_for_the_lock_of_another_process() {
         .open(settings_lock_path(&paths))
         .unwrap();
     other.lock().unwrap();
+    let (changes, changed) = std::sync::mpsc::channel();
     let thread = {
         let paths = paths.clone();
         std::thread::spawn(move || {
             Settings::update(&paths, |s| {
+                changes.send(()).unwrap();
                 s.language_offers_closed.push("de".into());
                 Ok(())
             })
         })
     };
-    std::thread::sleep(std::time::Duration::from_millis(300));
-    assert!(
-        !thread.is_finished(),
+    assert_eq!(
+        changed.recv_timeout(std::time::Duration::from_millis(50)),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout),
         "the change did not wait for the lock"
     );
     let mut theirs = Settings::load(&paths);

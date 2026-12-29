@@ -302,41 +302,6 @@ features = [
 [dependencies.waker-fn]
 version = "1.2.0"
 
-[dev-dependencies.backtrace]
-version = "0.3"
-
-[dev-dependencies.collections]
-version = "0.2.2"
-features = ["test-support"]
-package = "gpui_collections"
-
-[dev-dependencies.env_logger]
-version = "0.11"
-
-[dev-dependencies.http_client]
-version = "0.2.2"
-features = ["test-support"]
-package = "gpui_http_client"
-
-[dev-dependencies.lyon]
-version = "1.0"
-features = ["extra"]
-
-[dev-dependencies.pretty_assertions]
-version = "1.3.0"
-features = ["unstable"]
-
-[dev-dependencies.rand]
-version = "0.9"
-
-[dev-dependencies.unicode-segmentation]
-version = "1.10"
-
-[dev-dependencies.util]
-version = "0.2.2"
-features = ["test-support"]
-package = "gpui_util"
-
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.as-raw-xcb-connection]
 version = "1"
 optional = true

@@ -1,40 +1,13 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use ryn_api::{
-    AnnotationAnchor, AnnotationContext, AnnotationKind, AnnotationLocation, BookId, BookQuery,
-    Format, HighlightColor, ReadingPosition, SortKey, SyncDirection, Timestamp,
+    AnnotationAnchor, AnnotationContext, AnnotationKind, AnnotationLocation, BookId, Format,
+    HighlightColor, ReadingPosition, SyncDirection, Timestamp,
 };
-use ryn_store::{AnnotationCapture, Event, Store, SystemClock};
+use ryn_store::{AnnotationCapture, Event};
 
-struct Dirs {
-    _root: tempfile::TempDir,
-    data: PathBuf,
-    cache: PathBuf,
-}
-
-fn dirs() -> Dirs {
-    let root = tempfile::tempdir().unwrap();
-    Dirs {
-        data: root.path().join("data"),
-        cache: root.path().join("cache/index.db"),
-        _root: root,
-    }
-}
-
-fn open(d: &Dirs) -> Store {
-    Store::open(&d.data, &d.cache, Arc::new(SystemClock), "owner-1").unwrap()
-}
-
-fn added(book: u64, title: &str) -> Event {
-    Event::BookAdded {
-        book: BookId(book),
-        title: title.into(),
-        authors: vec!["Author".into()],
-        added_at: Timestamp(book as i64),
-    }
-}
+use crate::test_library::{added, dirs, open, titles, try_open};
 
 const POSITION: &str = "span#kobo.1.1:0-span#kobo.1.2:5";
 
@@ -57,22 +30,6 @@ fn annotation(id: &str, color: HighlightColor) -> Event {
         anchor: None,
         location: None,
     }
-}
-
-fn titles(store: &Store) -> Vec<String> {
-    store
-        .cache()
-        .list_books(
-            &BookQuery {
-                sort: SortKey::Title,
-                ..BookQuery::default()
-            },
-            store.blobs(),
-        )
-        .unwrap()
-        .into_iter()
-        .map(|b| b.title)
-        .collect()
 }
 
 #[test]
@@ -165,8 +122,7 @@ fn mut_an_applied_segment_is_not_read_again() {
     bytes[at + 3] = b'f';
     std::fs::write(&segment, &bytes).unwrap();
     assert!(ryn_store::log::read_segment(Path::new(&segment)).is_err());
-    let store = Store::open(&d.data, &d.cache, Arc::new(SystemClock), "owner-1");
-    let store = store.expect("an applied segment is not read again");
+    let store = try_open(&d).expect("an applied segment is not read again");
     assert_eq!(titles(&store), ["Dune", "Emma"]);
 }
 

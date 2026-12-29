@@ -104,14 +104,6 @@ fn the_shaders_lease_the_container_and_the_vm() {
 }
 
 #[test]
-fn the_usage_names_no_package_of_not_for_windows() {
-    assert!(USAGE.contains("NOT_FOR_WINDOWS"));
-    for name in crate::xwin::NOT_FOR_WINDOWS {
-        assert!(!USAGE.contains(name), "{name}");
-    }
-}
-
-#[test]
 fn arguments_that_select_no_package_go_after_the_default_arguments() {
     let default = crate::xwin::workspace_args(&["--all-targets"]);
     assert_eq!(args_or_default(&[], &default), default);

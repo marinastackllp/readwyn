@@ -1020,7 +1020,7 @@ impl Name {
         }
     }
 
-    fn saved_keys<'a>(&'a self, keys: &mut Vec<&'a str>) {
+    pub fn saved_keys<'a>(&'a self, keys: &mut Vec<&'a str>) {
         match self {
             Name::Saved(name) => keys.push(name.saved.as_str()),
             Name::Any(any) => any.any.iter().for_each(|n| n.saved_keys(keys)),

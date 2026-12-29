@@ -1,69 +1,23 @@
 use ryn_api::{BlockPlace, CellPlace, InlinePicture, Length, TextAlignment, TextTransform};
 
 use super::*;
-
-fn no_link(_: &str) -> Option<ryn_api::LinkTarget> {
-    None
-}
-
-fn no_footnote(_: &str, _: Option<&str>) -> Option<ryn_formats::NoteText> {
-    None
-}
-
-fn image(src: &str) -> Option<ImageInfo> {
-    Some(ImageInfo {
-        path: PathBuf::from(src),
-        width: Some(400),
-        height: Some(300),
-    })
-}
+use crate::test_tree::{picture, resolver, runs, text, texts};
 
 fn blocks(css: &str, body: &str) -> Vec<RenderBlock> {
-    let css = css.to_owned();
-    let sheet = move |_: &str| Some(css.clone());
-    let resolver = Resolver {
-        style_sheet: &sheet,
-        link: &no_link,
-        footnote: &no_footnote,
-        image: &image,
-    };
+    let style_sheet = |_: &str| Some(css.to_owned());
     let html = format!(
         "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><head>\
          <link rel=\"stylesheet\" href=\"s.css\"/></head><body>{body}</body></html>"
     );
-    build_chapter(&html, &resolver).blocks
-}
-
-fn texts(blocks: &[RenderBlock]) -> Vec<&TextBlock> {
-    blocks
-        .iter()
-        .filter_map(|b| match b {
-            RenderBlock::Text(t) => Some(t),
-            _ => None,
-        })
-        .collect()
-}
-
-fn text(block: &TextBlock) -> String {
-    block
-        .inlines
-        .iter()
-        .map(|i| match i {
-            Inline::Text(run) => run.text.clone(),
-            Inline::LineBreak => "|".to_owned(),
-        })
-        .collect()
-}
-
-fn runs(block: &TextBlock) -> Vec<&StyledRun> {
-    block
-        .inlines
-        .iter()
-        .filter_map(|i| match i {
-            Inline::Text(run) => Some(run),
-            Inline::LineBreak => None,
-        })
-        .collect()
+    build_chapter(
+        &html,
+        &Resolver {
+            style_sheet: &style_sheet,
+            image: &picture(400, 300),
+            ..resolver()
+        },
+    )
+    .blocks
 }
 
 const POEM_CSS: &str = "[epub|type~=\"z3998:poem\"] p { text-align: left; text-indent: 0 }\n\
@@ -150,15 +104,20 @@ fn a_before_of_no_text_with_a_border_is_a_rule() {
 }
 
 #[test]
-fn no_break_spaces_do_not_collapse() {
-    let blocks = blocks(
-        "",
-        "<p>One<br/>\u{a0}\u{a0}\u{a0}\u{a0}two\u{a0}\u{a0} three</p>",
-    );
-    assert_eq!(
-        text(texts(&blocks)[0]),
-        "One|\u{a0}\u{a0}\u{a0}\u{a0}two\u{a0}\u{a0} three"
-    );
+fn only_the_white_space_of_css_collapses() {
+    for (source, shown) in [
+        (
+            "One<br/>\u{a0}\u{a0}\u{a0}\u{a0}two\u{a0}\u{a0} three",
+            "One|\u{a0}\u{a0}\u{a0}\u{a0}two\u{a0}\u{a0} three",
+        ),
+        (
+            "poured\u{feff}\u{200a}\u{feff}\u{2026} and\t\n  more",
+            "poured\u{feff}\u{200a}\u{feff}\u{2026} and more",
+        ),
+    ] {
+        let blocks = blocks("", &format!("<p>{source}</p>"));
+        assert_eq!(text(texts(&blocks)[0]), shown);
+    }
 }
 
 #[test]
@@ -244,18 +203,41 @@ fn list_markers_follow_the_list_style() {
     assert_eq!(marker("f"), None);
     assert_eq!(marker("g").as_deref(), Some("1."));
     assert_eq!(marker("h").as_deref(), Some("◦"));
+    let greek = self::blocks(
+        "ol { list-style-type: lower-greek }",
+        "<ol start=\"17\"><li>x</li><li>y</li><li>z</li></ol>",
+    );
+    let markers: Vec<_> = texts(&greek)
+        .into_iter()
+        .map(|b| b.marker.as_deref())
+        .collect();
+    assert_eq!(markers, [Some("ρ."), Some("σ."), Some("τ.")]);
 }
 
 #[test]
-fn text_outside_the_page_and_a_switch_case_do_not_show() {
+fn text_outside_the_page_does_not_show() {
+    for (css, shows) in [
+        ("position: absolute; left: -999em", false),
+        ("position: fixed; top: -50em", false),
+        ("position: absolute; left: -49em", true),
+        ("position: absolute; left: 60em", true),
+        ("position: relative; left: -999em", true),
+        ("position: absolute", true),
+    ] {
+        let blocks = blocks(&format!("h2 {{ {css} }}"), "<h2>Imprint</h2><p>Text</p>");
+        assert_eq!(texts(&blocks).len(), if shows { 2 } else { 1 }, "{css}");
+    }
+}
+
+#[test]
+fn only_the_default_of_a_switch_shows() {
     let blocks = blocks(
-        "h2.hidden { position: absolute; left: -999em }",
-        "<h2 class=\"hidden\">Imprint</h2><p>Shown</p>\
-         <epub:switch><epub:case required-namespace=\"http://www.w3.org/1998/Math/MathML\">\
+        "",
+        "<epub:switch><epub:case required-namespace=\"http://www.w3.org/1998/Math/MathML\">\
          <p>Case</p></epub:case><epub:default><p>Default</p></epub:default></epub:switch>",
     );
-    let shown: Vec<String> = texts(&blocks).iter().map(|b| text(b)).collect();
-    assert_eq!(shown, vec!["Shown".to_owned(), "Default".to_owned()]);
+    let shown: Vec<String> = texts(&blocks).into_iter().map(text).collect();
+    assert_eq!(shown, ["Default"]);
 }
 
 #[test]
@@ -293,19 +275,58 @@ fn percentages_and_paddings_give_margins() {
 }
 
 #[test]
-fn absolute_sizes_and_the_font_shorthand_give_scales() {
-    let blocks = blocks(
-        "h1 { font-size: 12pt } h2 { font: 140% Arial, sans-serif } .small { font-size: small }",
-        "<h1>One</h1><h2>Two</h2><p><span class=\"small\">three</span></p>",
-    );
-    let blocks = texts(&blocks);
-    assert_eq!(blocks[0].scale, 1.0);
-    assert_eq!(blocks[1].scale, 1.4);
-    assert!(
-        !runs(blocks[1])[0].style.bold,
-        "the shorthand resets the weight"
-    );
-    assert_eq!(runs(blocks[2])[0].style.scale, 13.0 / 16.0);
+fn a_size_of_a_font_is_absolute_or_of_the_text_around_it() {
+    for (value, scale) in [
+        ("12pt", 1.0),
+        ("16px", 1.0),
+        ("140%", 1.4),
+        ("small", 13.0 / 16.0),
+        ("smaller", 0.83),
+        ("larger", 1.2),
+    ] {
+        let blocks = blocks(
+            &format!("span {{ font-size: {value} }}"),
+            "<p><span>Text</span></p>",
+        );
+        let shown = runs(texts(&blocks)[0])[0].style.scale;
+        assert!((shown - scale).abs() < 1e-4, "{value}: {shown}");
+    }
+}
+
+#[test]
+fn the_font_shorthand_sets_its_parts_and_resets_the_others() {
+    let style = |font: &str| {
+        let blocks = blocks(
+            &format!(
+                "div {{ font-style: italic; font-weight: bold; font-variant: small-caps }} \
+                 div span {{ font: {font} }}"
+            ),
+            "<div><p><span>Text</span></p></div>",
+        );
+        let style = runs(texts(&blocks)[0])[0].style;
+        let part = |set: bool, name: &'static str| set.then_some(name);
+        let parts: Vec<&str> = [
+            part(style.italic, "italic"),
+            part(style.bold, "bold"),
+            part(style.medium, "medium"),
+            part(style.small_caps, "small-caps"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        ((style.scale * 100.0).round() / 100.0, parts.join(" "))
+    };
+    for (font, scale, parts) in [
+        ("140% Arial, sans-serif", 1.4, ""),
+        ("italic 1.2em/1.5 Georgia", 1.2, "italic"),
+        ("small-caps 600 1em serif", 1.0, "bold small-caps"),
+        ("500 1em serif", 1.0, "medium"),
+        ("bold 1em serif", 1.0, "bold"),
+        ("oblique x-large serif", 1.5, "italic"),
+        ("inherit", 1.0, "italic bold small-caps"),
+    ] {
+        assert_eq!(style(font), (scale, parts.to_owned()), "{font}");
+    }
 }
 
 #[test]
@@ -400,31 +421,39 @@ fn the_left_margin_of_an_element_in_a_line_is_room_before_its_text() {
 }
 
 #[test]
-fn a_right_to_left_text_starts_at_the_right() {
-    let blocks = blocks(
-        "p.left { text-align: left }",
-        "<div dir=\"rtl\"><p>نص</p><p dir=\"ltr\">Latin</p></div>",
+fn a_right_to_left_text_keeps_left_and_right_and_turns_its_start_and_its_end() {
+    use TextAlignment::{End, Start};
+    let align = |css: &str| {
+        let blocks = blocks(
+            &format!("p {{ {css} }}"),
+            "<div dir=\"rtl\"><p>נכנס</p><p dir=\"ltr\">Latin</p></div>",
+        );
+        let texts = texts(&blocks);
+        [0, 1].map(|i| (texts[i].align, texts[i].align_last))
+    };
+    for (value, rtl, ltr) in [
+        ("start", End, Start),
+        ("left", Start, Start),
+        ("right", End, End),
+        ("end", Start, End),
+    ] {
+        assert_eq!(
+            align(&format!("text-align: {value}")),
+            [(rtl, None), (ltr, None)],
+            "{value}"
+        );
+        assert_eq!(
+            align(&format!("text-align-last: {value}")).map(|(_, last)| last),
+            [Some(rtl), Some(ltr)],
+            "the last line: {value}"
+        );
+    }
+    assert_eq!(align("color: red").map(|(align, _)| align), [End, Start]);
+    let inherited = blocks(
+        "",
+        "<body style=\"text-align:right\" dir=\"rtl\"><p>נכנס</p></body>",
     );
-    let aligns: Vec<TextAlignment> = texts(&blocks).iter().map(|b| b.align).collect();
-    assert_eq!(aligns, vec![TextAlignment::End, TextAlignment::Start]);
-}
-
-#[test]
-fn a_right_to_left_text_of_text_align_right_is_at_the_right() {
-    let blocks = blocks(
-        "p.left { text-align: left } p.end { text-align: end }",
-        "<body style=\"text-align:right\" dir=\"rtl\"><p>נכנס</p><p class=\"left\">נכנס</p>\
-         <p class=\"end\">נכנס</p></body>",
-    );
-    let aligns: Vec<TextAlignment> = texts(&blocks).iter().map(|b| b.align).collect();
-    assert_eq!(
-        aligns,
-        vec![
-            TextAlignment::End,
-            TextAlignment::Start,
-            TextAlignment::Start
-        ]
-    );
+    assert_eq!(texts(&inherited)[0].align, End, "the right of the body");
 }
 
 #[test]
@@ -567,6 +596,8 @@ fn the_text_after_a_block_in_its_paragraph_has_no_indent_in_a_table_cell_too() {
         |blocks: &[TextBlock]| -> Vec<f32> { blocks.iter().map(|b| b.text_indent).collect() };
     let outside = blocks(css, paragraphs);
     let outside: Vec<TextBlock> = texts(&outside).into_iter().cloned().collect();
+    let shown: Vec<String> = outside.iter().map(|b| text(b).trim().to_owned()).collect();
+    assert_eq!(shown, ["If", "x = y", "then it ends.", "Next."]);
     assert_eq!(indents(&outside), [1.5, 0.0, 0.0, 1.5]);
     let table = blocks(
         css,
@@ -618,6 +649,34 @@ fn a_margin_in_em_is_in_the_text_size_of_its_element() {
         "{}",
         texts[3].margin_left
     );
+    for (property, side) in [
+        ("margin-right", 3),
+        ("margin", 3),
+        ("padding-left", 2),
+        ("padding-right", 3),
+        ("padding-top", 0),
+        ("padding-bottom", 1),
+    ] {
+        let lengths = |value: &str| {
+            let blocks = self::blocks(
+                &format!("div {{ font-size: 0.5em; {property}: {value} }} p {{ margin: 0 }}"),
+                "<div><p>Text.</p></div>",
+            );
+            let block = self::texts(&blocks)[0];
+            [
+                block.space_before,
+                block.space_after,
+                block.margin_left,
+                block.margin_right,
+            ][side]
+        };
+        assert!((lengths("4em") - 2.0).abs() < 1e-4, "{property}: 4em");
+        assert!((lengths("64px") - 4.0).abs() < 1e-4, "{property}: 64px");
+        if side > 1 {
+            let tenth = lengths("10%");
+            assert!((tenth - 2.95).abs() < 0.01, "{property}: 10% is {tenth}");
+        }
+    }
 }
 
 #[test]
@@ -668,6 +727,17 @@ fn an_element_as_wide_as_its_text_groups_its_blocks() {
         (blocks[4].shrink, blocks[4].width),
         (None, Some(Length::Percent(50.0)))
     );
+
+    let list = self::blocks(
+        "section.d { text-align: center } section.d > * { display: inline-block; \
+         margin: 0; max-width: 80% } ul { padding: 0; text-align: left }",
+        "<section class=\"d\"><p>Dedicated to</p><ul><li><p>Mr. Harry Knight</p></li>\
+         <li><p>Major Albert Bond Lambert</p></li></ul></section>",
+    );
+    let groups: Vec<Option<u32>> = texts(&list).iter().map(|b| b.shrink).collect();
+    assert!(groups[1].is_some(), "the items of a list: {groups:?}");
+    assert_eq!(groups[1], groups[2], "the items of a list");
+    assert_ne!(groups[0], groups[1], "the text before a list");
 }
 
 #[test]
@@ -679,6 +749,9 @@ fn a_list_takes_the_padding_of_a_browser() {
     );
     let margins: Vec<f32> = texts(&blocks).iter().map(|b| b.margin_left).collect();
     assert_eq!(margins, vec![2.5, 1.0, 3.5]);
+    let terms = self::blocks("", "<dl><dt>Term</dt><dd>Meaning</dd></dl>");
+    let margins: Vec<f32> = texts(&terms).iter().map(|b| b.margin_left).collect();
+    assert!(margins[0] == 0.0 && margins[1] > 0.0, "{margins:?}");
 }
 
 #[test]
@@ -746,10 +819,10 @@ fn a_cell_keeps_its_rowspan() {
 fn a_cell_keeps_its_vertical_align() {
     let blocks = blocks(
         "tr.together td { vertical-align: middle } tr.mid { vertical-align: middle } \
-         td.top { vertical-align: top }",
+         td.top { vertical-align: top } td.low { vertical-align: bottom }",
         "<table><tr class=\"together\"><td>Furies</td><td>Lines</td></tr>\
          <tr class=\"mid\"><td>A</td><td class=\"top\">B</td></tr>\
-         <tr><td>C</td></tr></table>",
+         <tr><td>C</td><td class=\"low\">D</td></tr></table>",
     );
     let RenderBlock::Table { style, .. } = &blocks[0] else {
         panic!("a table: {blocks:?}");
@@ -759,7 +832,7 @@ fn a_cell_keeps_its_vertical_align() {
         vec![
             vec![CellPlace::Middle, CellPlace::Middle],
             vec![CellPlace::Middle, CellPlace::Top],
-            vec![CellPlace::Top]
+            vec![CellPlace::Top, CellPlace::Bottom]
         ]
     );
 }
@@ -818,6 +891,14 @@ fn a_marker_inside_is_the_first_text_of_its_line() {
     assert_eq!(first.text, "First, I say.");
     assert_eq!(first.before.as_deref(), Some("I. "));
     assert_eq!(runs(blocks[1])[0].before.as_deref(), Some("II. "));
+
+    let outside = self::blocks(
+        "ol { list-style-position: inside } ol.out { list-style: decimal outside }",
+        "<ol class=\"out\"><li>One</li></ol>",
+    );
+    let item = texts(&outside)[0];
+    assert_eq!(item.marker.as_deref(), Some("1."));
+    assert_eq!(runs(item)[0].before, None);
 }
 
 #[test]
@@ -865,18 +946,6 @@ fn a_rule_takes_the_smaller_of_its_width_and_its_max_width() {
             }
         )),
         "{blocks:?}"
-    );
-}
-
-#[test]
-fn a_hair_space_does_not_collapse() {
-    let blocks = blocks(
-        "",
-        "<p>poured\u{feff}\u{200a}\u{feff}\u{2026} and\t\n  more</p>",
-    );
-    assert_eq!(
-        text(texts(&blocks)[0]),
-        "poured\u{feff}\u{200a}\u{feff}\u{2026} and more"
     );
 }
 
@@ -1012,20 +1081,6 @@ fn the_margin_of_an_element_is_above_the_rule_of_its_before() {
 }
 
 #[test]
-fn a_list_as_wide_as_its_text_groups_its_items() {
-    let blocks = blocks(
-        "section.d { text-align: center } section.d > * { display: inline-block; \
-         margin: 0; max-width: 80% } ul { padding: 0; text-align: left }",
-        "<section class=\"d\"><p>Dedicated to</p><ul><li><p>Mr. Harry Knight</p></li>\
-         <li><p>Major Albert Bond Lambert</p></li></ul></section>",
-    );
-    let groups: Vec<Option<u32>> = texts(&blocks).iter().map(|b| b.shrink).collect();
-    assert!(groups[1].is_some(), "{groups:?}");
-    assert_eq!(groups[1], groups[2]);
-    assert_ne!(groups[0], groups[1]);
-}
-
-#[test]
 fn all_takes_back_the_rules_before_it() {
     let blocks = blocks(
         "#h div { margin-left: 2em } #h #a { all: initial; margin-top: 0 } \
@@ -1041,6 +1096,42 @@ fn all_takes_back_the_rules_before_it() {
     assert_eq!(runs(blocks[2])[0].style.transform, TextTransform::None);
     assert_eq!(blocks[3].marker, None);
     assert_eq!(blocks[3].align, TextAlignment::Start);
+}
+
+#[test]
+fn all_initial_gives_the_style_of_a_plain_text() {
+    let styled = "font-style: italic; font-variant: small-caps; text-transform: uppercase; \
+                  letter-spacing: 0.1em; white-space: pre; text-indent: 2em; direction: rtl; \
+                  text-align: center";
+    for weight in ["500", "bold"] {
+        let css = format!(
+            "p {{ {styled}; font-weight: {weight} }} p.plain {{ all: initial; display: block }} \
+             p.kept {{ all: nonsense }}"
+        );
+        let blocks = blocks(
+            &css,
+            "<p class=\"plain\">One  two</p><p class=\"kept\">One  two</p>",
+        );
+        let blocks = texts(&blocks);
+        let run = runs(blocks[0])[0];
+        assert_eq!(run.text, "One two", "{weight}");
+        let plain = RunStyle {
+            scale: 1.0,
+            ..RunStyle::default()
+        };
+        assert_eq!(run.style, plain, "{weight}");
+        assert_eq!(blocks[0].text_indent, 0.0, "{weight}");
+        assert_eq!(blocks[0].align, TextAlignment::Start, "{weight}");
+        let kept = runs(blocks[1])[0];
+        assert_eq!(text(blocks[1]), "One  two");
+        assert!(kept.style.italic && kept.style.small_caps);
+    }
+    let inline = blocks(
+        "p b { display: block } p li { display: list-item } p .x { all: initial }",
+        "<p>One <b class=\"x\">two</b> three</p>",
+    );
+    let shown: Vec<String> = texts(&inline).into_iter().map(text).collect();
+    assert_eq!(shown, ["One two three"]);
 }
 
 #[test]
@@ -1067,31 +1158,18 @@ fn a_br_that_ends_no_text_is_an_empty_line() {
 }
 
 #[test]
-fn all_inherit_gives_the_side_margins_of_the_parent() {
-    let blocks = blocks(
-        "blockquote { margin: 1em 2.5em } #f div { all: inherit; display: block; \
-         margin-left: 2em }",
-        "<div id=\"f\"><blockquote><div><p>Quoted</p></div></blockquote></div>",
-    );
-    let block = texts(&blocks)[0];
-    assert_eq!((block.margin_left, block.margin_right), (4.5, 5.0));
-}
-
-#[test]
-fn all_unset_and_revert_take_no_side_margins_of_the_parent() {
-    for value in ["unset", "revert"] {
+fn only_all_inherit_gives_the_side_margins_of_the_parent() {
+    for (all, margins) in [
+        ("all: inherit; display: block; margin-left: 2em", (4.5, 5.0)),
+        ("all: unset; display: block", (2.5, 2.5)),
+        ("all: revert; display: block", (2.5, 2.5)),
+    ] {
         let blocks = blocks(
-            &format!(
-                "blockquote {{ margin: 1em 2.5em }} #f div {{ all: {value}; display: block }}"
-            ),
+            &format!("blockquote {{ margin: 1em 2.5em }} #f div {{ {all} }}"),
             "<div id=\"f\"><blockquote><div><p>Quoted</p></div></blockquote></div>",
         );
         let block = texts(&blocks)[0];
-        assert_eq!(
-            (block.margin_left, block.margin_right),
-            (2.5, 2.5),
-            "{value}"
-        );
+        assert_eq!((block.margin_left, block.margin_right), margins, "{all}");
     }
 }
 
@@ -1100,6 +1178,7 @@ fn a_quotation_has_a_right_margin() {
     let blocks = blocks("", "<blockquote><p>Quoted</p></blockquote>");
     let block = texts(&blocks)[0];
     assert_eq!(block.margin_right, block.margin_left);
+    assert!(block.margin_right > 0.0);
 }
 
 #[test]
@@ -1208,29 +1287,48 @@ fn the_markers_of_empty_items_show() {
 
 #[test]
 fn the_br_of_an_empty_paragraph_is_an_empty_line_before_the_next_block() {
-    let blocks = blocks(
-        "p { text-indent: 1em }",
-        "<p>A</p><p><br/></p><p>B</p><p><br/> <br/></p><hr/><p>C</p>",
-    );
-    let shown: Vec<(String, u32, f32)> = blocks
-        .iter()
-        .map(|b| match b {
-            RenderBlock::Text(t) => (text(t), t.lines_before, t.text_indent),
-            RenderBlock::Rule { .. } => ("rule".to_owned(), 0, 0.0),
-            _ => ("other".to_owned(), 0, 0.0),
-        })
-        .collect();
-    let shown: Vec<(&str, u32, f32)> = shown.iter().map(|(t, n, i)| (t.as_str(), *n, *i)).collect();
-    assert_eq!(
-        shown,
-        vec![
-            ("A", 0, 1.0),
-            ("B", 1, 1.0),
-            ("", 2, 0.0),
-            ("rule", 0, 0.0),
-            ("C", 0, 1.0)
-        ]
-    );
+    for (next, css, body, expected) in [
+        (
+            "a paragraph and a rule",
+            "p { text-indent: 1em }",
+            "<p>A</p><p><br/></p><p>B</p><p><br/> <br/></p><hr/><p>C</p>",
+            &["0 A", "1 B", "2 ", "rule", "0 C"][..],
+        ),
+        (
+            "a heading",
+            "",
+            "<h1>WALDEN</h1>\n<p><br/></p>\n<h2>By Henry</h2>\n<p><br/>\n<br/></p>\n\
+             <h2>Contents</h2>",
+            &["0 WALDEN", "1 By Henry", "2 Contents"],
+        ),
+        (
+            "a picture",
+            "",
+            "<div><table><tr><td>X</td></tr></table></div><p><br/>\n<br/>\n<br/>\n<br/></p>\
+             <div class=\"c1\"><img alt=\"\" src=\"logo.png\" height=\"1038\" width=\"832\"/></div>",
+            &["table", "4 ", "image"],
+        ),
+    ] {
+        let blocks = blocks(css, body);
+        let shown: Vec<String> = blocks
+            .iter()
+            .map(|b| match b {
+                RenderBlock::Text(t) => format!("{} {}", t.lines_before, text(t)),
+                RenderBlock::Rule { .. } => "rule".to_owned(),
+                RenderBlock::Image(_) => "image".to_owned(),
+                RenderBlock::Table { .. } => "table".to_owned(),
+            })
+            .collect();
+        assert_eq!(shown, expected, "{next}");
+        for block in texts(&blocks) {
+            let indent = if css.is_empty() || text(block).is_empty() {
+                0.0
+            } else {
+                1.0
+            };
+            assert_eq!(block.text_indent, indent, "{next}: {}", text(block));
+        }
+    }
 }
 
 #[test]
@@ -1290,43 +1388,6 @@ fn an_overline_reaches_the_run() {
 }
 
 #[test]
-fn the_text_after_a_block_in_a_paragraph_has_no_indent() {
-    let blocks = blocks(
-        "p { text-indent: 1em } span.b { display: block; text-indent: 0 }",
-        "<p>Before <span class=\"b\">x = y</span> after.</p><p>Next.</p>",
-    );
-    let shown: Vec<(String, f32)> = texts(&blocks)
-        .iter()
-        .map(|b| (text(b).trim().to_owned(), b.text_indent))
-        .collect();
-    assert_eq!(
-        shown,
-        vec![
-            ("Before".to_owned(), 1.0),
-            ("x = y".to_owned(), 0.0),
-            ("after.".to_owned(), 0.0),
-            ("Next.".to_owned(), 1.0)
-        ]
-    );
-}
-
-#[test]
-fn the_margin_around_an_hr_is_above_its_rule() {
-    let blocks = blocks(
-        "div.tb { margin: 2em 0 } p { margin: 1em 0 }",
-        "<p>A</p><div class=\"tb\"><hr/></div><p>B</p>",
-    );
-    let spaces: Vec<Option<[f32; 2]>> = blocks
-        .iter()
-        .filter_map(|b| match b {
-            RenderBlock::Rule { space, .. } => Some(*space),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(spaces, vec![Some([2.0, 2.0])]);
-}
-
-#[test]
 fn a_sup_of_vertical_align_top_stays_raised() {
     let blocks = blocks(
         "sup { vertical-align: top; font-size: 0.6em } span.t { vertical-align: text-top }",
@@ -1342,6 +1403,52 @@ fn a_sup_of_vertical_align_top_stays_raised() {
             ("A".to_owned(), false),
             ("1".to_owned(), true),
             (" B".to_owned(), false)
+        ]
+    );
+
+    let taken_back = self::blocks(
+        "b { vertical-align: sub } b.up { vertical-align: top } \
+         i { vertical-align: 100% } i.up { vertical-align: top }",
+        "<p><b>1</b> <b class=\"up\">2</b> <i>3</i> <i class=\"up\">4</i></p>",
+    );
+    let styles: Vec<(&str, bool, bool)> = runs(texts(&taken_back)[0])
+        .into_iter()
+        .filter(|run| !run.text.trim().is_empty())
+        .map(|run| (run.text.trim(), run.style.subscript, run.style.drop))
+        .collect();
+    assert_eq!(
+        styles,
+        [
+            ("1", true, false),
+            ("2", false, false),
+            ("3", false, true),
+            ("4", false, false)
+        ]
+    );
+}
+
+#[test]
+fn a_sub_and_a_sup_are_small_and_leave_the_line() {
+    let blocks = blocks("", "<p>H<sub>2</sub>O<sup>3</sup></p>");
+    let styles: Vec<(&str, bool, bool, bool)> = runs(texts(&blocks)[0])
+        .into_iter()
+        .map(|run| {
+            let style = run.style;
+            (
+                run.text.as_str(),
+                style.subscript,
+                style.superscript,
+                style.scale < 1.0,
+            )
+        })
+        .collect();
+    assert_eq!(
+        styles,
+        [
+            ("H", false, false, false),
+            ("2", true, false, true),
+            ("O", false, false, false),
+            ("3", false, true, true),
         ]
     );
 }
@@ -1364,25 +1471,6 @@ fn two_br_after_a_link_at_the_end_of_a_block_give_an_empty_line() {
 }
 
 #[test]
-fn the_br_of_an_empty_paragraph_before_a_picture_are_above_it() {
-    let blocks = blocks(
-        "",
-        "<div><table><tr><td>X</td></tr></table></div><p><br/>\n<br/>\n<br/>\n<br/></p>\
-         <div class=\"c1\"><img alt=\"\" src=\"logo.png\" height=\"1038\" width=\"832\"/></div>",
-    );
-    let shown: Vec<String> = blocks
-        .iter()
-        .map(|b| match b {
-            RenderBlock::Text(t) => format!("text {} {}", text(t), t.lines_before),
-            RenderBlock::Image(_) => "image".to_owned(),
-            RenderBlock::Table { .. } => "table".to_owned(),
-            _ => "other".to_owned(),
-        })
-        .collect();
-    assert_eq!(shown, vec!["table", "text  4", "image"]);
-}
-
-#[test]
 fn the_blocks_of_a_border_share_its_left_edge() {
     let blocks = blocks(
         ".tnote { border: dashed 1px; padding: 1em; margin-left: 1em } .tnote p { margin-left: 2em }",
@@ -1400,20 +1488,6 @@ fn the_blocks_of_a_border_share_its_left_edge() {
             ("After.".to_owned(), 0.0, None)
         ]
     );
-}
-
-#[test]
-fn the_br_of_an_empty_paragraph_before_a_heading_are_above_it() {
-    let blocks = blocks(
-        "",
-        "<h1>WALDEN</h1>\n<p><br/></p>\n<h2>By Henry</h2>\n<p><br/>\n<br/></p>\n<h2>Contents</h2>",
-    );
-    let shown: Vec<(String, u32)> = texts(&blocks)
-        .iter()
-        .map(|b| (text(b), b.lines_before))
-        .collect();
-    let shown: Vec<(&str, u32)> = shown.iter().map(|(t, n)| (t.as_str(), *n)).collect();
-    assert_eq!(shown, vec![("WALDEN", 0), ("By Henry", 1), ("Contents", 2)]);
 }
 
 #[test]
@@ -1475,7 +1549,7 @@ fn a_keyword_of_a_size_is_of_the_root() {
 }
 
 #[test]
-fn the_margin_below_an_hr_in_an_element_is_below_its_rule() {
+fn the_margin_of_an_element_around_an_hr_is_above_and_below_its_rule() {
     let blocks = blocks(
         "div.tb { margin: 2em 0 } p { margin: 1em 0 }",
         "<p>A</p><div class=\"tb\"><hr/></div><p>B</p><div><hr/></div>",
@@ -1712,9 +1786,7 @@ fn an_alternate_style_sheet_does_not_apply() {
     };
     let resolver = Resolver {
         style_sheet: &sheet,
-        link: &no_link,
-        footnote: &no_footnote,
-        image: &image,
+        ..resolver()
     };
     let html = "<html><head><link rel=\"stylesheet\" href=\"v.css\"/>\
                 <link rel=\"alternate stylesheet\" href=\"h.css\" title=\"h\"/></head>\
@@ -1849,14 +1921,6 @@ fn the_right_line_of_a_box_of_a_width_is_beside_its_text() {
 
 #[test]
 fn the_space_after_an_inline_formula_is_outside_the_formula() {
-    let css = String::new();
-    let sheet = move |_: &str| Some(css.clone());
-    let resolver = Resolver {
-        style_sheet: &sheet,
-        link: &no_link,
-        footnote: &no_footnote,
-        image: &image,
-    };
     let math = |x: &str| {
         format!(
             "<span>\n <math xmlns=\"http://www.w3.org/1998/Math/MathML\">\n  <mi>{x}</mi>\n \
@@ -1868,7 +1932,7 @@ fn the_space_after_an_inline_formula_is_outside_the_formula() {
         math("a"),
         math("b")
     );
-    let built = build_chapter(&html, &resolver);
+    let built = crate::test_tree::built(&html);
     let runs: Vec<(&str, Option<u32>, u32)> = texts(&built.blocks)[0]
         .inlines
         .iter()
@@ -2239,9 +2303,7 @@ fn a_style_sheet_for_another_medium_does_not_apply() {
     let sheet = |_: &str| Some("p { display: none }".to_owned());
     let resolver = Resolver {
         style_sheet: &sheet,
-        link: &no_link,
-        footnote: &no_footnote,
-        image: &image,
+        ..resolver()
     };
     let shown = |head: &str| {
         let html = format!("<html><head>{head}</head><body><p>Text</p></body></html>");
@@ -2252,11 +2314,17 @@ fn a_style_sheet_for_another_medium_does_not_apply() {
     };
     let link = |media: &str| format!("<link rel=\"stylesheet\" media=\"{media}\" href=\"p.css\"/>");
     let style = |media: &str| format!("<style media=\"{media}\">p {{ display: none }}</style>");
-    for media in ["print", "amzn-mobi", "Print, speech"] {
+    for media in ["print", "amzn-mobi", "Print, speech", "color"] {
         assert_eq!(shown(&link(media)), ["Text"], "{media}");
         assert_eq!(shown(&style(media)), ["Text"], "{media}");
     }
-    for media in ["screen", "all", "", "print, screen"] {
+    for media in [
+        "screen",
+        "all",
+        "",
+        "print, screen",
+        "only screen and (color)",
+    ] {
         assert!(shown(&link(media)).is_empty(), "{media}");
         assert!(shown(&style(media)).is_empty(), "{media}");
     }
@@ -2480,9 +2548,7 @@ fn a_rule_that_tests_an_attribute_of_html_or_body_styles_the_text() {
         let sheet = |_: &str| Some(css.to_owned());
         let resolver = Resolver {
             style_sheet: &sheet,
-            link: &no_link,
-            footnote: &no_footnote,
-            image: &image,
+            ..resolver()
         };
         let chapter = format!(
             "<html {html}><head><link rel=\"stylesheet\" href=\"s.css\"/></head>\
@@ -2493,35 +2559,13 @@ fn a_rule_that_tests_an_attribute_of_html_or_body_styles_the_text() {
         assert_eq!(shown, ["Hello"], "{css}");
     }
 
-    let resolver = Resolver {
-        style_sheet: &|_| None,
-        link: &no_link,
-        footnote: &no_footnote,
-        image: &image,
-    };
-    let blocks = build_chapter(
+    let blocks = crate::test_tree::built(
         "<html><body lang=\"en\"><style>body[lang=\"en\"] .de { display: none }</style>\
          <p class=\"de\">Hallo</p><p>Hello</p></body></html>",
-        &resolver,
     )
     .blocks;
     let shown: Vec<String> = texts(&blocks).into_iter().map(text).collect();
     assert_eq!(shown, ["Hello"], "a style sheet in the body");
-}
-
-#[test]
-fn a_cell_at_the_bottom_of_its_row_keeps_its_place() {
-    let blocks = blocks(
-        "td { vertical-align: bottom } td.top { vertical-align: top }",
-        "<table><tbody><tr><td>A</td><td class=\"top\">B</td></tr></tbody></table>",
-    );
-    let RenderBlock::Table { style, .. } = &blocks[0] else {
-        panic!("a table: {blocks:?}");
-    };
-    assert_eq!(
-        style.cell_places,
-        vec![vec![CellPlace::Bottom, CellPlace::Top]]
-    );
 }
 
 #[test]
@@ -2675,6 +2719,10 @@ fn a_picture_in_a_line_has_the_place_that_the_book_gives_it() {
     assert_eq!(raise("baseline"), 0.0);
     assert_eq!(raise("4px"), 0.25);
     assert_eq!(raise("middle"), -0.25);
+    assert!(
+        (raise("50%") - 0.6).abs() < 1e-4,
+        "half of a line of 1.2 em"
+    );
     assert!(raise("super") > 0.0);
     assert!(raise("text-bottom") < 0.0);
 }

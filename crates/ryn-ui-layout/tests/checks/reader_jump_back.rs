@@ -255,14 +255,14 @@ fn a_jump_to_the_page_that_shows_offers_no_way_back() {
 fn open_long_book(
     cx: &mut TestAppContext,
     settings: ReaderSettings,
-    finished: bool,
+    offset: u32,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext, Stored) {
     let chapter = chapter(PROSE, 40, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 0);
     book.chapter_lengths = vec![LONG_BOOK_END];
-    book.position = finished.then(|| ReadingPosition {
+    book.position = Some(ReadingPosition {
         chapter: "c.xhtml".into(),
-        offset: LONG_BOOK_END,
+        offset,
     });
     let mut fake = middlemarch();
     fake.reader_settings = settings;
@@ -288,7 +288,8 @@ fn the_end_key_keeps_the_end_after_a_search_only() {
                 ..Default::default()
             };
             let mut cx = TestAppContext::single();
-            let (view, vcx, positions) = open_long_book(&mut cx, settings, false);
+            let (view, vcx, positions) = open_long_book(&mut cx, settings, LONG_BOOK_END / 10 * 9);
+            assert!(percent(&view, vcx) < 100, "{what}");
             read_to_the_end(&view, vcx, &positions);
             rest(vcx);
             let stored = |place: &Stored| last(place).map(|place| place.offset);
@@ -319,7 +320,7 @@ fn a_finished_book_opens_again_at_its_end_in_each_view_and_text_size() {
                 ..Default::default()
             };
             let mut cx = TestAppContext::single();
-            let (view, vcx, positions) = open_long_book(&mut cx, settings, true);
+            let (view, vcx, positions) = open_long_book(&mut cx, settings, LONG_BOOK_END);
             assert_eq!(percent(&view, vcx), 100, "{what}");
             let stored = last(&positions).map_or(LONG_BOOK_END, |place| place.offset);
             assert_eq!(stored, LONG_BOOK_END, "{what}");

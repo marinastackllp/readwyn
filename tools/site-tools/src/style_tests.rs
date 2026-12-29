@@ -218,18 +218,23 @@ fn a_go_live_at_of_another_form_is_reported() {
 
 #[test]
 fn a_go_live_at_that_the_build_cannot_read_is_reported() {
+    let unread =
+        ["p.md: go_live_at is not on a line of the form go_live_at = \"2026-11-17T13:00:00Z\""];
     for line in [
         "go_live_at = '2026-11-17T13:00:00Z'",
         "go_live_at=\"2026-11-17T13:00:00Z\"",
         "\"go_live_at\" = \"2026-11-17T13:00:00Z\"",
         "go_live_at = \"2026-11-17T13:00:00Z\" # group 1",
     ] {
-        assert_eq!(
-            live_problems("2026-11-17", line),
-            ["p.md: go_live_at is not on a line of the form go_live_at = \"2026-11-17T13:00:00Z\""],
-            "{line}"
-        );
+        assert_eq!(live_problems("2026-11-17", line), unread, "{line}");
     }
+    let front = live_front("2026-11-17", "go_live_at = '2026-11-17T13:00:00Z'");
+    let body = "\ngo_live_at = \"2026-11-17T13:00:00Z\"\n";
+    assert_eq!(
+        check("p.md", &post(&front, body), &tags()),
+        unread,
+        "a line of the body does not count"
+    );
 }
 
 #[test]
@@ -246,14 +251,4 @@ fn a_date_that_is_not_the_day_of_go_live_at_is_reported() {
         check("p.md", &post(&front, "\n"), &tags()),
         ["p.md: no date for go_live_at (2026-11-17)"]
     );
-}
-
-#[test]
-fn the_time_of_a_post_is_read_as_the_build_reads_it() {
-    let raw = post(
-        &live_front("2026-11-17", "go_live_at = \"2026-11-17T13:00:00Z\""),
-        "\ngo_live_at = \"2030-01-01T00:00:00Z\"\n",
-    );
-    assert_eq!(go_live_at(&raw), Some("2026-11-17T13:00:00Z"));
-    assert_eq!(go_live_at(&post(&good_front(), "\n")), None);
 }

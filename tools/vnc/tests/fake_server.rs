@@ -2,6 +2,7 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -262,15 +263,68 @@ fn connect(address: &str, password: &str) -> std::io::Result<Client> {
     Ok(client)
 }
 
-fn drain(rx: &mpsc::Receiver<Message>) -> Vec<Message> {
+fn messages_until(rx: &mpsc::Receiver<Message>, last: impl Fn(&Message) -> bool) -> Vec<Message> {
     let mut messages = Vec::new();
-    while let Ok(m) = rx.recv_timeout(Duration::from_millis(300)) {
-        messages.push(m);
+    loop {
+        let message = rx
+            .recv_timeout(Duration::from_secs(20))
+            .unwrap_or_else(|e| panic!("{e} after {messages:?}"));
+        let ends = last(&message);
+        messages.push(message);
+        if ends {
+            return messages;
+        }
     }
-    messages
 }
 
-fn temp_dir(name: &str) -> std::path::PathBuf {
+fn handshake(rx: &mpsc::Receiver<Message>) -> Vec<Message> {
+    messages_until(rx, |m| matches!(m, Message::SetEncodings(_)))
+}
+
+fn sent(client: Client, rx: &mpsc::Receiver<Message>) -> Vec<Message> {
+    drop(client);
+    rx.iter().collect()
+}
+
+struct Held {
+    socket: PathBuf,
+    rx: mpsc::Receiver<Message>,
+    server: thread::JoinHandle<std::io::Result<()>>,
+}
+
+impl Held {
+    fn new(dir: &Path) -> Held {
+        let (address, rx) = start(Setup::default());
+        let client = connect(&address, PASSWORD).unwrap();
+        handshake(&rx);
+        let socket = dir.join("vnc.sock");
+        let of_the_server = socket.clone();
+        let server = thread::spawn(move || ryn_vnc::hold::serve(client, &of_the_server));
+        while !socket.exists() {
+            assert!(!server.is_finished(), "the held connection ended");
+            thread::sleep(Duration::from_millis(2));
+        }
+        Held { socket, rx, server }
+    }
+
+    fn send(&self, words: &[&str]) -> String {
+        ryn_vnc::hold::send(&self.socket, words).unwrap()
+    }
+
+    fn sent(&self) -> Vec<Message> {
+        assert_eq!(self.send(&["move", "1", "1"]), "ok");
+        let end = Message::Pointer {
+            buttons: 0,
+            x: 1,
+            y: 1,
+        };
+        let mut messages = messages_until(&self.rx, |m| *m == end);
+        messages.pop();
+        messages
+    }
+}
+
+fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("ryn-vnc-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -282,7 +336,7 @@ fn the_handshake_answers_the_challenge_and_asks_for_the_format_and_the_encodings
     let client = connect(&address, PASSWORD).unwrap();
     assert_eq!(client.name(), "fake");
     assert_eq!(
-        drain(&rx),
+        sent(client, &rx),
         [
             Message::Version("RFB 003.008\n".into()),
             Message::SecurityType(2),
@@ -309,7 +363,7 @@ fn an_rfb_3_3_server_gets_the_old_handshake() {
     });
     let mut client = connect(&address, PASSWORD).unwrap();
     client.refresh().unwrap();
-    let messages = drain(&rx);
+    let messages = sent(client, &rx);
     assert_eq!(messages[0], Message::Version("RFB 003.003\n".into()));
     assert!(matches!(messages[1], Message::AuthResponse(_)));
 }
@@ -335,7 +389,7 @@ fn a_capture_asks_for_a_full_update_and_writes_the_screen_to_a_png() {
             );
         }
     }
-    let requests: Vec<Message> = drain(&rx)
+    let requests: Vec<Message> = sent(client, &rx)
         .into_iter()
         .filter(|m| matches!(m, Message::UpdateRequest { .. }))
         .collect();
@@ -372,7 +426,7 @@ fn a_new_desktop_size_resizes_the_capture() {
 fn the_actions_send_pointer_and_key_events_with_shift_where_needed() {
     let (address, rx) = start(Setup::default());
     let mut client = connect(&address, PASSWORD).unwrap();
-    drain(&rx);
+    handshake(&rx);
     let words: Vec<String> =
         "move 10 20 click 1 mousedown 3 move 30 40 mouseup 3 key cmd-, type a: pause 0"
             .split(' ')
@@ -382,7 +436,7 @@ fn the_actions_send_pointer_and_key_events_with_shift_where_needed() {
     let key = |down, keysym| Message::Key { down, keysym };
     let pointer = |buttons, x, y| Message::Pointer { buttons, x, y };
     assert_eq!(
-        drain(&rx),
+        sent(client, &rx),
         [
             pointer(0, 10, 20),
             pointer(1, 10, 20),
@@ -405,45 +459,19 @@ fn the_actions_send_pointer_and_key_events_with_shift_where_needed() {
 }
 
 #[test]
-fn an_unknown_key_sends_nothing() {
-    let (address, rx) = start(Setup::default());
-    let _client = connect(&address, PASSWORD).unwrap();
-    drain(&rx);
-    let words = ["move", "1", "1", "key", "entr"];
-    assert!(actions::parse(&words).is_err());
-    assert_eq!(drain(&rx), []);
-}
-
-#[test]
-fn the_held_connection_runs_the_actions_of_each_sender() {
-    let (address, rx) = start(Setup::default());
+fn the_held_connection_runs_the_actions_of_each_sender_and_nothing_of_a_wrong_line() {
     let dir = temp_dir("hold");
-    let socket = dir.join("vnc.sock");
-    let serve_socket = socket.clone();
-    let client = connect(&address, PASSWORD).unwrap();
-    let server = thread::spawn(move || ryn_vnc::hold::serve(client, &serve_socket));
-    for _ in 0..100 {
-        if socket.exists() {
-            break;
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-    drain(&rx);
+    let held = Held::new(&dir);
     let shot = dir.join("held.png");
     let shot_text = shot.display().to_string();
-    assert_eq!(
-        ryn_vnc::hold::send(&socket, &["move", "5", "6"]).unwrap(),
-        "ok"
-    );
-    assert_eq!(
-        ryn_vnc::hold::send(&socket, &["capture", shot_text.as_str()]).unwrap(),
-        "ok"
-    );
-    let answer = ryn_vnc::hold::send(&socket, &["key", "entr"]).unwrap();
+    assert_eq!(held.send(&["move", "5", "6"]), "ok");
+    assert_eq!(held.send(&["capture", shot_text.as_str()]), "ok");
+    let answer = held.send(&["move", "9", "9", "key", "entr"]);
     assert!(answer.starts_with("error: unknown key"), "{answer}");
-    assert_eq!(ryn_vnc::hold::send(&socket, &["click", "1"]).unwrap(), "ok");
+    assert_eq!(held.send(&["click", "1"]), "ok");
     assert!(shot.exists());
-    let pointer: Vec<Message> = drain(&rx)
+    let pointer: Vec<Message> = held
+        .sent()
         .into_iter()
         .filter(|m| matches!(m, Message::Pointer { .. }))
         .collect();
@@ -467,24 +495,16 @@ fn the_held_connection_runs_the_actions_of_each_sender() {
             },
         ]
     );
-    assert!(!server.is_finished());
+    assert!(!held.server.is_finished());
 }
 
 #[test]
 fn the_held_connection_types_a_text_as_it_is_and_runs_the_actions_after_it() {
-    let (address, rx) = start(Setup::default());
-    let dir = temp_dir("hold-text");
-    let socket = dir.join("vnc.sock");
-    let serve_socket = socket.clone();
-    let client = connect(&address, PASSWORD).unwrap();
-    thread::spawn(move || ryn_vnc::hold::serve(client, &serve_socket));
-    while !socket.exists() {
-        thread::sleep(Duration::from_millis(20));
-    }
-    drain(&rx);
+    let held = Held::new(&temp_dir("hold-text"));
     let words = ["type", "a\nb\n", "type", "", "type", "\u{1f}", "key", "tab"];
-    assert_eq!(ryn_vnc::hold::send(&socket, &words).unwrap(), "ok");
-    let pressed: Vec<u32> = drain(&rx)
+    assert_eq!(held.send(&words), "ok");
+    let pressed: Vec<u32> = held
+        .sent()
         .into_iter()
         .filter_map(|m| match m {
             Message::Key { down: true, keysym } => Some(keysym),
@@ -555,19 +575,8 @@ fn a_capture_of_a_screen_without_change_returns_after_the_quiet_time() {
 fn the_monkey_sends_the_steps_of_its_seed_over_the_held_connection_and_logs_each() {
     use ryn_vnc::monkey::{self, Area, Options, Steps};
 
-    let (address, rx) = start(Setup::default());
     let dir = temp_dir("monkey");
-    let socket = dir.join("vnc.sock");
-    let serve_socket = socket.clone();
-    let client = connect(&address, PASSWORD).unwrap();
-    thread::spawn(move || ryn_vnc::hold::serve(client, &serve_socket));
-    for _ in 0..100 {
-        if socket.exists() {
-            break;
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-    drain(&rx);
+    let held = Held::new(&dir);
     let area = Area::parse("10,20,30,40").unwrap();
     let log = dir.join("monkey.log");
     let options = Options {
@@ -575,27 +584,27 @@ fn the_monkey_sends_the_steps_of_its_seed_over_the_held_connection_and_logs_each
         round: 2,
         area,
         seconds: 60.0,
-        limit: Some(8),
+        limit: Some(6),
         skip: 3,
         vm: None,
     };
-    assert_eq!(monkey::run(&socket, &log, &options).unwrap(), 5);
+    assert_eq!(monkey::run(&held.socket, &log, &options).unwrap(), 3);
     let text = std::fs::read_to_string(&log).unwrap();
     let steps: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
     let expected: Vec<String> = Steps::new(77, 2, area)
         .skip(3)
-        .take(5)
+        .take(3)
         .map(|(words, _)| monkey::log_line(&words))
         .collect();
-    assert_eq!(steps.len(), 5, "{text}");
+    assert_eq!(steps.len(), 3, "{text}");
     for (line, words) in steps.iter().zip(&expected) {
         let fields: Vec<&str> = line.splitn(5, '\t').collect();
         assert_eq!(fields[2], "2");
         assert_eq!(fields[4], words);
     }
     assert!(text.starts_with("# "), "{text}");
-    assert!(text.trim_end().ends_with("end: 5 steps"), "{text}");
-    for message in drain(&rx) {
+    assert!(text.trim_end().ends_with("end: 3 steps"), "{text}");
+    for message in held.sent() {
         if let Message::Pointer { x, y, .. } = message {
             assert!(area.contains(x, y), "{x},{y}");
         }

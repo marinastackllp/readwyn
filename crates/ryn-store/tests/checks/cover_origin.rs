@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use ryn_api::{BookId, CoverOrigin, Timestamp};
-use ryn_store::{Event, Store, SystemClock};
+use ryn_store::{BlobRef, Event, Store, SystemClock};
 
-const BOOK: BookId = BookId(1);
+pub(super) const BOOK: BookId = BookId(1);
 
-fn library() -> (tempfile::TempDir, Store) {
+pub(super) fn library() -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(
         &dir.path().join("data"),
@@ -25,15 +25,16 @@ fn library() -> (tempfile::TempDir, Store) {
     (dir, store)
 }
 
-fn set(store: &mut Store, bytes: &[u8], origin: Option<CoverOrigin>) {
+pub(super) fn set(store: &mut Store, bytes: &[u8], origin: Option<CoverOrigin>) -> BlobRef {
     let blob = store.put_blob_bytes(bytes, "jpg").unwrap();
     store
         .append(vec![Event::CoverSet {
             book: BOOK,
-            cover: Some(blob),
+            cover: Some(blob.clone()),
             origin,
         }])
         .unwrap();
+    blob
 }
 
 #[test]

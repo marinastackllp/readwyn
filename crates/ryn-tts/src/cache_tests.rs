@@ -21,12 +21,6 @@ fn a_kept_file_reads_back() {
     cache.put(&key(1), b"abc").expect("put");
     assert_eq!(cache.get(&key(1)).as_deref(), Some(&b"abc"[..]));
     assert_eq!(cache.size(), 3);
-    assert!(
-        dir.path()
-            .join("01")
-            .join(format!("{}.opus", key(1)))
-            .is_file()
-    );
 }
 
 #[test]

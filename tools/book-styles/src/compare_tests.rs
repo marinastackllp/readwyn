@@ -71,16 +71,6 @@ fn a_poem_line_shown_as_a_block_is_a_styled_element() {
 }
 
 #[test]
-fn a_centred_element_inside_a_centred_element_is_not_styled_again() {
-    let mut outer = element("div");
-    outer.align = "center".into();
-    let mut inner = element("p");
-    inner.align = "center".into();
-    assert_eq!(reasons(&outer, None), ["text-align: center"]);
-    assert!(reasons(&inner, Some(&outer)).is_empty());
-}
-
-#[test]
 fn the_signature_names_the_classes_in_order_and_the_type() {
     let mut e = element("p");
     e.cls = "b a".into();
@@ -103,7 +93,7 @@ fn text_block(text: &str) -> TextBlock {
     }
 }
 
-const PAGE_HEIGHT: u32 = 4_000;
+const PAGE_HEIGHT: u32 = 1_200;
 
 fn book(name: &str, pages: Vec<Vec<Element>>) -> PathBuf {
     let out = std::env::temp_dir().join(format!("book-styles-{name}-{}", std::process::id()));
@@ -202,9 +192,9 @@ fn an_element_below_the_end_of_the_image_is_no_example_of_its_style() {
 #[test]
 fn an_element_without_a_crop_is_no_example_of_its_style() {
     let mut first: Vec<Element> = (0..6)
-        .map(|n| styled(&format!("c{n}"), 400.0 * n as f32))
+        .map(|n| styled(&format!("c{n}"), 150.0 * n as f32))
         .collect();
-    first.extend([styled("verse", 2_400.0), styled("verse", 2_800.0)]);
+    first.extend([styled("verse", 900.0), styled("verse", 1_050.0)]);
     let crops = crops_of("dropped", vec![first, vec![styled("verse", 300.0)]]);
     let chapters: Vec<_> = crops.iter().map(|(c, _)| c.chapter).collect();
     assert_eq!(chapters, [0, 0, 0, 0, 0, 0, 1]);
@@ -212,17 +202,24 @@ fn an_element_without_a_crop_is_no_example_of_its_style() {
 }
 
 #[test]
-fn a_text_that_the_html_centres_is_a_styled_element() {
-    let mut center = element("center");
-    center.align = "-webkit-center".into();
-    let mut right = element("p");
-    right.align = "-webkit-right".into();
-    let body = element("div");
-    assert_eq!(reasons(&center, Some(&body)), ["text-align: center"]);
-    assert_eq!(reasons(&right, Some(&body)), ["text-align: right"]);
-    let mut inner = element("p");
-    inner.align = "center".into();
-    assert!(reasons(&inner, Some(&center)).is_empty());
+fn a_text_that_its_own_element_aligns_is_a_styled_element() {
+    let of = |align: &str, parent: &str| {
+        let aligned = |align: &str| Element {
+            align: align.into(),
+            ..element("div")
+        };
+        reasons(&aligned(align), Some(&aligned(parent)))
+    };
+    for (align, parent, reason) in [
+        ("center", "start", "text-align: center"),
+        ("-webkit-center", "start", "text-align: center"),
+        ("-webkit-right", "start", "text-align: right"),
+    ] {
+        assert_eq!(of(align, parent), [reason], "{align} in {parent}");
+    }
+    for parent in ["center", "-webkit-center"] {
+        assert!(of("center", parent).is_empty(), "center in {parent}");
+    }
 }
 
 #[test]

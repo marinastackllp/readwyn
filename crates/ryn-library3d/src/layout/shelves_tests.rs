@@ -56,7 +56,8 @@ fn whole_shelf_sections_need_enough_shelves() {
     let (placed, parts) = layout_shelf_sections(&books, &sections, &list, SHELF_FILL).unwrap();
     assert_eq!(placed.len(), 30);
     assert_eq!(parts[0].range, 0..10);
-    assert!(placed[10].shelf != placed[9].shelf);
+    let shelves = [placed[9].shelf, placed[10].shelf];
+    assert_ne!(shelves[0], shelves[1], "the second section starts a shelf");
     assert!(layout_shelf_sections(&books, &sections, &list[..1], SHELF_FILL).is_none());
 }
 

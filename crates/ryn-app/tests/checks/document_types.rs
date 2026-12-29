@@ -19,6 +19,10 @@ fn dict_with(needle: &str) -> &'static str {
 
 #[test]
 fn the_app_claims_every_extension_that_it_reads_and_no_zip_file() {
+    let read = EXTENSIONS.map(Format::from_extension);
+    for format in Format::ALL {
+        assert!(read.contains(&Some(format)), "no extension of {format:?}");
+    }
     for extension in EXTENSIONS {
         assert!(Format::from_extension(extension).is_some(), "{extension}");
         let tag = format!("<string>{extension}</string>");

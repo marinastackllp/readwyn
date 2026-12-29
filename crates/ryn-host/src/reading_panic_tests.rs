@@ -18,35 +18,15 @@ fn last_read_finished() -> ReadingState {
 }
 
 #[test]
-fn starting_a_book_whose_read_has_the_largest_number_sets_the_status_without_a_new_read() {
-    let events = status_events(
-        BOOK,
-        &last_read_finished(),
-        Some(ReadingStatus::CurrentlyReading),
-        Timestamp(9),
-    );
-    assert_eq!(
-        events,
-        [Event::StatusSet {
-            book: BOOK,
-            status: Some(ReadingStatus::CurrentlyReading),
-        }]
-    );
-}
-
-#[test]
-fn abandoning_a_book_whose_read_has_the_largest_number_sets_the_status_without_a_new_read() {
-    let events = status_events(
-        BOOK,
-        &last_read_finished(),
-        Some(ReadingStatus::DidNotFinish),
-        Timestamp(9),
-    );
-    assert_eq!(
-        events,
-        [Event::StatusSet {
-            book: BOOK,
-            status: Some(ReadingStatus::DidNotFinish),
-        }]
-    );
+fn a_book_whose_read_has_the_largest_number_gets_its_status_without_a_new_read() {
+    for status in [ReadingStatus::CurrentlyReading, ReadingStatus::DidNotFinish] {
+        let events = status_events(BOOK, &last_read_finished(), Some(status), Timestamp(9));
+        assert_eq!(
+            events,
+            [Event::StatusSet {
+                book: BOOK,
+                status: Some(status),
+            }]
+        );
+    }
 }

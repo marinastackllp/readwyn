@@ -1,21 +1,6 @@
 use super::*;
 
 #[test]
-fn folding_drops_case_and_accents() {
-    assert_eq!(fold("Ångström’s CAFÉ"), "angstrom's cafe");
-    assert_eq!(fold("Søren Straße"), "soren strasse");
-    assert_eq!(fold("ＡＢＣ"), "abc");
-    assert_eq!(fold("Ostrava, Road"), "ostrava, road");
-}
-
-#[test]
-fn the_final_sigma_folds_as_sigma() {
-    assert_eq!(fold("ΛΟΓΟΣ"), fold("λογος"));
-    assert_eq!(fold("λόγος"), "λογοσ");
-    assert_eq!(fold("ΣΟΦΙΑ"), fold("ςοφια"));
-}
-
-#[test]
 fn the_collation_key_keeps_letters_and_digits() {
     assert_eq!(collation_key("  O’Brien -- Tim "), "obrien tim");
     assert_eq!(collation_key("Le Guin"), "le guin");

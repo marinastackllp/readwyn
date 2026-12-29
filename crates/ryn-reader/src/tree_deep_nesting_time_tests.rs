@@ -1,132 +1,66 @@
 use super::*;
+use crate::test_tree::{built, runs, text, texts};
 
-use std::time::Duration;
-
-fn no_style_sheet(_: &str) -> Option<String> {
-    None
-}
-
-fn no_link(_: &str) -> Option<ryn_api::LinkTarget> {
-    None
-}
-
-fn no_footnote(_: &str, _: Option<&str>) -> Option<ryn_formats::NoteText> {
-    None
-}
-
-fn no_image(_: &str) -> Option<ImageInfo> {
-    None
+fn assert_builds_in_linear_time(what: &str, size: usize, html: impl Fn(usize) -> String) {
+    ryn_test_rules::cpu::assert_linear(what, size, html, |html| built(&html));
 }
 
 #[test]
 fn sec_deep_nesting_builds_in_bounded_time() {
-    const DEPTH: usize = 300_000;
-    let mut html = String::with_capacity(DEPTH * 6 + 64);
-    html.push_str("<html><body>");
-    for _ in 0..DEPTH {
-        html.push_str("<div>x");
-    }
-    html.push_str("</body></html>");
-
-    ryn_test_rules::cpu::within(
-        Duration::from_secs(10),
-        &format!("the render tree of {DEPTH} nested unclosed <div> elements"),
-        move || {
-            let resolver = Resolver {
-                style_sheet: &no_style_sheet,
-                link: &no_link,
-                footnote: &no_footnote,
-                image: &no_image,
-            };
-            build_chapter(&html, &resolver).blocks.len()
-        },
+    assert_builds_in_linear_time(
+        "the tree of nested unclosed <div> elements",
+        2_000,
+        |depth| format!("<html><body>{}</body></html>", "<div>x".repeat(depth)),
     );
-}
-
-fn build_plain(html: &str) -> Vec<RenderBlock> {
-    let resolver = Resolver {
-        style_sheet: &no_style_sheet,
-        link: &no_link,
-        footnote: &no_footnote,
-        image: &no_image,
-    };
-    build_chapter(html, &resolver).blocks
-}
-
-fn texts(blocks: &[RenderBlock]) -> Vec<(Option<String>, String)> {
-    blocks
-        .iter()
-        .filter_map(|b| match b {
-            RenderBlock::Text(t) => Some((
-                t.marker.clone(),
-                t.inlines
-                    .iter()
-                    .map(|i| match i {
-                        Inline::Text(run) => run.text.clone(),
-                        Inline::LineBreak => "\n".to_owned(),
-                    })
-                    .collect(),
-            )),
-            _ => None,
-        })
-        .collect()
 }
 
 #[test]
 fn nested_lists_keep_their_markers() {
-    let blocks = build_plain(
+    let built = built(
         "<html><body><ol><li>a</li><li>b<ul><li>c</li></ul></li><li>d</li></ol>\
          <ul><li><p>e</p><p>f</p></li></ul></body></html>",
     );
+    let items: Vec<(Option<&str>, String)> = texts(&built.blocks)
+        .into_iter()
+        .map(|block| (block.marker.as_deref(), text(block)))
+        .collect();
+    let expected = [
+        (Some("1."), "a"),
+        (Some("2."), "b"),
+        (Some("◦"), "c"),
+        (Some("3."), "d"),
+        (Some("•"), "e"),
+        (None, "f"),
+    ];
     assert_eq!(
-        texts(&blocks),
-        [
-            (Some("1.".to_owned()), "a".to_owned()),
-            (Some("2.".to_owned()), "b".to_owned()),
-            (Some("◦".to_owned()), "c".to_owned()),
-            (Some("3.".to_owned()), "d".to_owned()),
-            (Some("•".to_owned()), "e".to_owned()),
-            (None, "f".to_owned()),
-        ]
+        items,
+        expected.map(|(marker, text)| (marker, text.to_owned()))
     );
 }
 
 #[test]
 fn sec_the_blocks_of_deeply_nested_lists_share_a_bounded_number_of_places() {
-    const LISTS: usize = 498;
-    const PARAGRAPHS: usize = 2_000;
-    let html = format!(
-        "<html><body>{}{}</body></html>",
-        "<ul><li>".repeat(LISTS),
-        "<p>a</p>".repeat(PARAGRAPHS)
-    );
-    let places: Vec<usize> = build_plain(&html)
+    let built = built(&format!(
+        "<html><body>{}<p>a</p><p>b</p></body></html>",
+        "<ul><li>".repeat(200)
+    ));
+    let places: Vec<usize> = texts(&built.blocks)
         .iter()
-        .filter_map(|b| match b {
-            RenderBlock::Text(t) => Some(t.lists.len()),
-            _ => None,
-        })
+        .map(|block| block.lists.len())
         .collect();
-    assert_eq!(places.len(), PARAGRAPHS);
-    let total: usize = places.iter().sum();
-    assert!(
-        total <= 100 * PARAGRAPHS,
-        "{PARAGRAPHS} paragraphs in {LISTS} lists hold {total} list places"
-    );
+    assert_eq!(places.len(), 2);
+    assert!(places.iter().all(|places| *places <= 20), "{places:?}");
 }
 
 #[test]
 fn a_list_deeper_than_the_places_of_a_block_is_inside_the_items_around_it() {
-    let blocks = build_plain(&format!(
+    let built = built(&format!(
         "<html><body>{}</body></html>",
         "<ul><li>a".repeat(40)
     ));
-    let places: Vec<Vec<u32>> = blocks
+    let places: Vec<Vec<u32>> = texts(&built.blocks)
         .iter()
-        .filter_map(|b| match b {
-            RenderBlock::Text(t) => Some(t.lists.iter().map(|place| place.list).collect()),
-            _ => None,
-        })
+        .map(|block| block.lists.iter().map(|place| place.list).collect())
         .collect();
     assert_eq!(places.len(), 40);
     assert_eq!(places[2], [0, 1, 2]);
@@ -137,66 +71,47 @@ fn a_list_deeper_than_the_places_of_a_block_is_inside_the_items_around_it() {
 
 #[test]
 fn sec_many_readings_after_a_base_of_many_runs_build_in_bounded_time() {
-    const RUNS: usize = 50_000;
-    let base = "\u{a0}".repeat(RUNS);
-    let readings = "<rt>x</rt>".repeat(RUNS);
-    for html in [
-        format!("<p><ruby>{base}{readings}</ruby></p>"),
-        format!("<p><ruby><rb>{base}</rb>{readings}</ruby></p>"),
-    ] {
-        ryn_test_rules::cpu::within(
-            Duration::from_secs(10),
-            &format!("the render tree of a ruby of {RUNS} runs and {RUNS} readings"),
-            move || build_plain(&html).len(),
-        );
-    }
+    let base = |readings: usize| "\u{a0}".repeat(16 * readings);
+    let readings = |readings: usize| "<rt>x</rt>".repeat(readings);
+    assert_builds_in_linear_time("the readings of a base of many runs", 200, |size| {
+        format!("<p><ruby>{}{}</ruby></p>", base(size), readings(size))
+    });
+    assert_builds_in_linear_time("the readings of an <rb> of many runs", 200, |size| {
+        format!(
+            "<p><ruby><rb>{}</rb>{}</ruby></p>",
+            base(size),
+            readings(size)
+        )
+    });
 }
 
 #[test]
 fn text_deeper_than_the_depth_limit_still_shows() {
-    let mut html = String::from("<html><body>");
-    for _ in 0..MAX_DEPTH + 50 {
-        html.push_str("<div>");
-    }
-    html.push_str("<em>deep</em>");
-    for _ in 0..MAX_DEPTH + 50 {
-        html.push_str("</div>");
-    }
-    html.push_str("<p>after</p></body></html>");
-    let texts: Vec<String> = texts(&build_plain(&html))
-        .into_iter()
-        .map(|(_, t)| t)
-        .collect();
-    assert_eq!(texts, ["deep", "after"]);
+    let deep = MAX_DEPTH + 50;
+    let built = built(&format!(
+        "<html><body>{}<em>deep</em>{}<p>after</p></body></html>",
+        "<div>".repeat(deep),
+        "</div>".repeat(deep)
+    ));
+    let shown: Vec<String> = texts(&built.blocks).into_iter().map(text).collect();
+    assert_eq!(shown, ["deep", "after"]);
 }
 
 #[test]
 fn sec_many_different_tags_build_in_bounded_time() {
-    const TAGS: usize = 100_000;
-    let mut html = String::from(
-        "<html><head><style>p:first-of-type { font-weight: bold }</style></head><body>",
-    );
-    for n in 0..TAGS {
-        html.push_str(&format!("<a{n:07}/>"));
-    }
-    html.push_str("<p>One.</p><p>Two.</p></body></html>");
-
-    let blocks = ryn_test_rules::cpu::within(
-        Duration::from_secs(12),
-        &format!("the render tree of {TAGS} elements with different tags"),
-        move || build_plain(&html),
-    );
-    let bold: Vec<bool> = blocks
-        .iter()
-        .filter_map(|b| match b {
-            RenderBlock::Text(t) => Some(&t.inlines),
-            _ => None,
-        })
-        .flatten()
-        .filter_map(|i| match i {
-            Inline::Text(run) => Some(run.style.bold),
-            Inline::LineBreak => None,
-        })
+    let html = |tags: usize| {
+        let tags: String = (0..tags).map(|n| format!("<a{n:07}/>")).collect();
+        format!(
+            "<html><head><style>p:first-of-type {{ font-weight: bold }}</style></head><body>\
+             {tags}<p>One.</p><p>Two.</p></body></html>"
+        )
+    };
+    let built = built(&html(10));
+    let bold: Vec<bool> = texts(&built.blocks)
+        .into_iter()
+        .flat_map(runs)
+        .map(|run| run.style.bold)
         .collect();
     assert_eq!(bold, [true, false]);
+    assert_builds_in_linear_time("the tree of elements with different tags", 1_000, html);
 }

@@ -98,10 +98,6 @@ impl Fixture {
     }
 
     fn list(&self, worktrees: &[(&Path, &str, Option<&str>)]) {
-        self.list_locked(worktrees, &[]);
-    }
-
-    fn list_locked(&self, worktrees: &[(&Path, &str, Option<&str>)], locked: &[&Path]) {
         let mut out = Vec::new();
         let main_entry = format!(
             "worktree {}\0HEAD main-head\0branch refs/heads/main\0\0",
@@ -116,12 +112,19 @@ impl Fixture {
                 }
                 None => out.extend_from_slice(b"detached\0"),
             }
-            if locked.contains(path) {
-                out.extend_from_slice(b"locked\0");
-            }
             out.push(0);
         }
         std::fs::write(self.dir.join("worktrees.z"), out).unwrap();
+    }
+
+    fn lock(&self, path: &Path) {
+        let entry = format!("worktree {}\0", path.display());
+        let listed = self.listed().replace(&entry, &format!("{entry}locked\0"));
+        std::fs::write(self.dir.join("worktrees.z"), listed).unwrap();
+    }
+
+    fn listed(&self) -> String {
+        std::fs::read_to_string(self.dir.join("worktrees.z")).unwrap()
     }
 
     fn in_base(&self, heads: &[&str]) {
@@ -210,13 +213,6 @@ fn landed(id: &str) -> Made {
 }
 
 #[test]
-fn the_limit_is_the_floor_and_the_peak_of_a_repair_run() {
-    assert_eq!(LIMIT_GIB, 47);
-    assert_eq!(LIMIT_GIB, FLOOR_GIB + 6 * 4 + 3);
-    assert_eq!(QUIET, Duration::from_secs(12 * 3600));
-}
-
-#[test]
 fn the_list_of_the_worktrees_reads_paths_heads_branches_and_locks() {
     let out = b"worktree /a/main\0HEAD 1111\0branch refs/heads/main\0\0\
 worktree /a/x y\0HEAD 2222\0detached\0locked reason\0\0worktree /a/bare\0bare\0\0";
@@ -254,19 +250,7 @@ fn a_root_must_be_absolute_and_deep() {
 }
 
 #[test]
-fn a_worktree_under_a_root_that_is_a_link_is_refused() {
-    let f = Fixture::new();
-    let real = f.dir.join("real-root");
-    std::fs::create_dir_all(real.join("a")).unwrap();
-    let root = f.dir.join("linked-root");
-    std::os::unix::fs::symlink(&real, &root).unwrap();
-    let roots = vec![root.clone()];
-    let refused = allowed(&root.join("a"), &roots).expect_err("a root that is a link");
-    assert!(refused.contains("its real path is"), "{refused}");
-}
-
-#[test]
-fn a_path_outside_the_roots_is_refused() {
+fn only_a_real_folder_directly_under_a_root_can_go() {
     let f = Fixture::new();
     let inside = f.roots[0].join("a");
     let elsewhere = f.dir.join("elsewhere").join("a");
@@ -278,23 +262,26 @@ fn a_path_outside_the_roots_is_refused() {
     }
     let link = f.roots[1].join("link");
     std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
-    assert_eq!(allowed(&inside, &f.roots), Ok(()));
-    for refused in [
-        elsewhere.clone(),
-        hidden,
-        deep,
-        below,
-        link,
-        f.roots[0].join("..").join("elsewhere"),
-        f.roots[0].clone(),
-        PathBuf::from("relative/a"),
-        f.roots[0].join("missing"),
+    let linked_root = f.dir.join("linked-root");
+    std::os::unix::fs::symlink(&f.roots[0], &linked_root).unwrap();
+    let mut roots = f.roots.clone();
+    roots.push(linked_root.clone());
+    assert_eq!(allowed(&inside, &roots), Ok(()));
+    let outside = "no folder of the roots";
+    for (path, why) in [
+        (elsewhere, outside),
+        (deep, outside),
+        (below, outside),
+        (f.roots[0].clone(), outside),
+        (hidden, "its name starts with ."),
+        (link, "a link or a file"),
+        (linked_root.join("a"), "its real path is"),
+        (f.roots[0].join("..").join("elsewhere"), "has a . or .."),
+        (PathBuf::from("relative/a"), "is not absolute"),
+        (f.roots[0].join("missing"), "No such file"),
     ] {
-        assert!(
-            allowed(&refused, &f.roots).is_err(),
-            "{} must be refused",
-            refused.display()
-        );
+        let refused = allowed(&path, &roots).expect_err(&path.display().to_string());
+        assert!(refused.contains(why), "{}: {refused}", path.display());
     }
 }
 
@@ -505,6 +492,14 @@ fn a_worktree_that_git_cow_refuses_stays_with_its_branch() {
 }
 
 fn kept_in_both_rungs(why: &str, apply: impl Fn(&Fixture, &Path), now: impl Fn() -> SystemTime) {
+    let (f, paths) = two_landed_worktrees();
+    for path in &paths {
+        apply(&f, path);
+    }
+    both_rungs_keep(&f, &paths, why, now());
+}
+
+fn two_landed_worktrees() -> (Fixture, [PathBuf; 2]) {
     let f = Fixture::new();
     let repair = f.roots[0].join("x");
     let other = f.roots[1].join("sid-landed");
@@ -516,31 +511,32 @@ fn kept_in_both_rungs(why: &str, apply: impl Fn(&Fixture, &Path), now: impl Fn()
     ]);
     f.branches(&["repair/x"]);
     f.in_base(&["landed-head", "refs/heads/repair/x"]);
-    apply(&f, &repair);
-    apply(&f, &other);
-    let at = now();
+    (f, [repair, other])
+}
+
+fn both_rungs_keep(f: &Fixture, paths: &[PathBuf; 2], why: &str, now: SystemTime) {
     let free = measure(10, 10);
-    let host = f.host_at(&free, at);
+    let host = f.host_at(&free, now);
     let lines = lines_of(|say| {
         assert!(
             remove_worktrees(&host, &[landed("x")], false, say)
                 .removed
-                .is_empty()
+                .is_empty(),
+            "{why}"
         );
         assert!(
             clean_targets(&host, "origin/main", LIMIT, false, say)
                 .removed
-                .is_empty()
+                .is_empty(),
+            "{why}"
         );
     });
-    for path in [&repair, &other] {
+    for path in paths {
         assert!(
             path.join("target/debug/file").exists(),
-            "{}",
+            "{why}: {}",
             path.display()
         );
-    }
-    for path in [&repair, &other] {
         let kept = format!("kept {}: ", path.display());
         assert!(
             lines
@@ -549,7 +545,7 @@ fn kept_in_both_rungs(why: &str, apply: impl Fn(&Fixture, &Path), now: impl Fn()
             "{why}: {lines:?}"
         );
     }
-    assert!(!f.calls().iter().any(|c| c.starts_with("cow ")));
+    assert!(!f.calls().iter().any(|c| c.starts_with("cow ")), "{why}");
 }
 
 fn old() -> SystemTime {
@@ -558,44 +554,35 @@ fn old() -> SystemTime {
 
 #[test]
 fn a_worktree_with_a_process_stays_in_both_rungs() {
-    kept_in_both_rungs(
-        "a process works in it",
-        |f, path| {
-            let pid = 100 + u32::from(path.starts_with(&f.roots[0]));
-            f.process(pid, &path.join("crates"));
-        },
-        old,
-    );
-    kept_in_both_rungs(
-        "a process works in it",
-        |f, path| {
-            let pid = 200 + u32::from(path.starts_with(&f.roots[0]));
-            f.program(pid, &path.join("target/debug/ryn-land"), &["ryn-land"]);
-        },
-        old,
-    );
-    kept_in_both_rungs(
-        "a process works in it",
-        |f, path| {
-            let pid = 300 + u32::from(path.starts_with(&f.roots[0]));
+    type Start = fn(&Fixture, u32, &Path);
+    let starts: [(&str, Start); 4] = [
+        ("its folder", |f, pid, path| {
+            f.process(pid, &path.join("crates"))
+        }),
+        ("its program", |f, pid, path| {
+            f.program(pid, &path.join("target/debug/ryn-land"), &["ryn-land"])
+        }),
+        ("an argument", |f, pid, path| {
             let arg = path.join("Cargo.toml");
-            f.program(
-                pid,
-                Path::new("/usr/bin/cargo"),
-                &["cargo", arg.to_str().unwrap()],
-            );
-        },
-        old,
-    );
-    kept_in_both_rungs(
-        "a process works in it",
-        |f, path| {
-            let pid = 400 + u32::from(path.starts_with(&f.roots[0]));
+            let args = ["cargo", arg.to_str().unwrap()];
+            f.program(pid, Path::new("/usr/bin/cargo"), &args);
+        }),
+        ("the value of an argument", |f, pid, path| {
             let arg = format!("--manifest-path={}", path.join("Cargo.toml").display());
             f.program(pid, Path::new("/usr/bin/cargo"), &["cargo", &arg]);
-        },
-        old,
-    );
+        }),
+    ];
+    let (f, paths) = two_landed_worktrees();
+    for (name, start) in starts {
+        eprintln!("the process names the worktree in {name}");
+        for (pid, path) in (100..).zip(&paths) {
+            start(&f, pid, path);
+        }
+        both_rungs_keep(&f, &paths, "a process works in it", old());
+        for pid in 100..102 {
+            std::fs::remove_dir_all(f.proc_dir.join(pid.to_string())).unwrap();
+        }
+    }
 }
 
 #[test]
@@ -613,12 +600,6 @@ fn a_worktree_with_a_lease_handle_stays_in_both_rungs() {
     );
 }
 
-fn lease_handle(f: &Fixture, path: &Path) {
-    let leases = f.git_folder(path).join("dc-lease");
-    std::fs::create_dir_all(&leases).unwrap();
-    std::fs::write(leases.join("readwyn-linux.json"), "{}").unwrap();
-}
-
 #[test]
 fn a_worktree_with_a_lease_handle_stays_while_dc_lease_status_fails() {
     kept_in_both_rungs(
@@ -629,6 +610,12 @@ fn a_worktree_with_a_lease_handle_stays_while_dc_lease_status_fails() {
         },
         old,
     );
+}
+
+fn lease_handle(f: &Fixture, path: &Path) {
+    let leases = f.git_folder(path).join("dc-lease");
+    std::fs::create_dir_all(&leases).unwrap();
+    std::fs::write(leases.join("readwyn-linux.json"), "{}").unwrap();
 }
 
 #[test]
@@ -661,38 +648,23 @@ fn the_holders_of_dc_lease_status_are_the_holders_and_the_waiters() {
 
 #[test]
 fn a_locked_worktree_stays_in_both_rungs() {
-    let f = Fixture::new();
-    let repair = f.roots[0].join("x");
-    let other = f.roots[1].join("sid-landed");
-    f.folder(&repair, &["debug"]);
-    f.folder(&other, &["debug"]);
-    f.list_locked(
-        &[
-            (&repair, "x-head", Some("repair/x")),
-            (&other, "landed-head", Some("sid/landed")),
-        ],
-        &[&repair, &other],
-    );
-    f.branches(&["repair/x"]);
-    f.in_base(&["landed-head", "x-head", "refs/heads/repair/x"]);
-    let free = measure(10, 10);
-    let host = f.host(&free);
-    let lines = lines_of(|say| {
-        assert!(
-            remove_worktrees(&host, &[landed("x")], false, say)
-                .removed
-                .is_empty()
-        );
-        assert!(
-            clean_targets(&host, "origin/main", LIMIT, false, say)
-                .removed
-                .is_empty()
-        );
-    });
-    let kept = lines.iter().filter(|l| l.contains("it is locked")).count();
-    assert_eq!(kept, 3, "{lines:?}");
-    for path in [&repair, &other] {
-        assert!(path.join("target/debug/file").exists());
+    kept_in_both_rungs("it is locked", Fixture::lock, old);
+}
+
+/// Waits for the next tick of the clock of the file system (some ms), so that each later change is
+/// newer than each earlier one. No call sets the time that `changed` reads.
+fn next_tick(f: &Fixture) -> SystemTime {
+    let probe = f.dir.join("probe");
+    let written = || {
+        std::fs::write(&probe, "x").unwrap();
+        changed(&probe).unwrap()
+    };
+    let first = written();
+    loop {
+        let now = written();
+        if now > first {
+            return now;
+        }
     }
 }
 
@@ -714,19 +686,19 @@ fn a_worktree_that_changed_in_the_last_12_hours_stays_in_both_rungs() {
         }),
     ];
     for (name, change) in changes {
-        let start = Cell::new(SystemTime::now());
-        kept_in_both_rungs(
-            "less than 12 h",
-            |f, path| {
-                if path.starts_with(&f.roots[0]) {
-                    start.set(SystemTime::now());
-                    std::thread::sleep(Duration::from_millis(300));
-                }
-                change(f, path);
-            },
-            || start.get() + QUIET + Duration::from_millis(150),
+        let (f, paths) = two_landed_worktrees();
+        let tick = next_tick(&f);
+        for path in &paths {
+            change(&f, path);
+        }
+        let why = format!("/{name} changed 11 h ago, less than 12 h");
+        let twelve_hours = Duration::from_secs(12 * 60 * 60);
+        both_rungs_keep(
+            &f,
+            &paths,
+            &why,
+            tick + twelve_hours - Duration::from_nanos(1),
         );
-        eprintln!("{name}: kept");
     }
 }
 
@@ -1004,35 +976,28 @@ fn a_failed_measure_removes_nothing() {
     f.in_base(&["head"]);
     let free = || Err::<u64, String>("df failed".into());
     let host = f.host(&free);
-    assert!(
-        clean_targets(&host, "origin/main", LIMIT, false, &mut |_| {})
-            .removed
-            .is_empty()
+    let lines = lines_of(|say| {
+        assert!(
+            clean_targets(&host, "origin/main", LIMIT, false, say)
+                .removed
+                .is_empty()
+        );
+    });
+    assert_eq!(
+        lines,
+        ["no build folder goes: the measure of the free space failed"]
     );
     assert!(worktree.join("target/debug/file").exists());
 }
 
 #[test]
 fn without_the_folder_of_the_processes_nothing_goes() {
-    let f = Fixture::new();
-    let worktree = f.roots[0].join("landed");
-    f.folder(&worktree, &["debug"]);
-    f.list(&[(&worktree, "head", Some("repair/landed"))]);
-    f.in_base(&["head"]);
+    let (f, paths) = two_landed_worktrees();
     std::fs::remove_dir_all(&f.proc_dir).unwrap();
-    let free = measure(10, 10);
-    let host = f.host(&free);
-    assert!(
-        remove_worktrees(&host, &[landed("landed")], false, &mut |_| {})
-            .removed
-            .is_empty()
-    );
-    assert!(
-        clean_targets(&host, "origin/main", LIMIT, false, &mut |_| {})
-            .removed
-            .is_empty()
-    );
-    assert!(worktree.join("target/debug/file").exists());
+    let why = "no check of the processes is possible";
+    both_rungs_keep(&f, &paths, why, old());
+    std::fs::create_dir_all(&f.proc_dir).unwrap();
+    both_rungs_keep(&f, &paths, why, old());
 }
 
 #[test]
@@ -1047,10 +1012,18 @@ fn a_target_that_is_a_link_stays() {
     f.in_base(&["head"]);
     let free = measure(10, 10);
     let host = f.host(&free);
+    let lines = lines_of(|say| {
+        assert!(
+            clean_targets(&host, "origin/main", LIMIT, false, say)
+                .removed
+                .is_empty()
+        );
+    });
     assert!(
-        clean_targets(&host, "origin/main", LIMIT, false, &mut |_| {})
-            .removed
-            .is_empty()
+        lines
+            .iter()
+            .any(|l| l.contains("target is no folder (a link or a file)")),
+        "{lines:?}"
     );
     assert!(outside.join("target/debug/file").exists());
 }

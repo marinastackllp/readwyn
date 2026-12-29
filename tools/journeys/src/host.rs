@@ -197,10 +197,12 @@ fn repo() -> PathBuf {
 fn chosen(ids: &[String], fault: Option<&str>) -> Result<Vec<(Journey, PathBuf)>> {
     let mut chosen = Vec::new();
     for path in journey_files()? {
+        let id = path.file_stem().unwrap_or_default().to_string_lossy();
+        if !ids.is_empty() && !ids.iter().any(|wanted| *wanted == id) {
+            continue;
+        }
         let journey = Journey::read(&path)?;
-        let wanted = ids.is_empty() || ids.contains(&journey.id);
-        let has_fault = fault.is_none_or(|f| journey.faults.contains_key(f));
-        if wanted && has_fault {
+        if fault.is_none_or(|f| journey.faults.contains_key(f)) {
             chosen.push((journey, path));
         }
     }

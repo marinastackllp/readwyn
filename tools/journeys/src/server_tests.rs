@@ -9,27 +9,25 @@ fn section(json: &str) -> Result<Section> {
 #[test]
 fn a_server_section_has_books_and_a_level_to_allow() {
     let shared = section(
-        r#"{"books": [{"file": "a.epub", "title": "A", "author": "B"}], "allow": "reading"}"#,
+        r#"{"books": [{"file": "a.epub", "title": "A", "author": "B"}], "allow": "reading", "code": "guest"}"#,
     )
     .unwrap();
     assert_eq!(shared.books.len(), 1);
     assert_eq!(shared.allow.as_deref(), Some("reading"));
-    assert!(
-        section(r#"{"allow": "owner"}"#)
-            .unwrap_err()
-            .contains("guest, reading, or admin")
-    );
-    assert!(section(r#"{"port": 7313}"#).is_err());
-    assert!(
-        section(r#"{"books": [{"file": "a.epub", "title": "A"}, {"file": "b.epub", "copy_of": "a.epub"}]}"#)
-            .unwrap_err()
-            .contains("is a copy")
-    );
-    assert!(
-        section(r#"{"books": [{"file": "a.epub"}]}"#)
-            .unwrap_err()
-            .contains("no title")
-    );
+    assert_eq!(shared.code.as_deref(), Some("guest"));
+    for (refused, reason) in [
+        (r#"{"allow": "owner"}"#, "guest, reading, or admin"),
+        (r#"{"code": "owner"}"#, "the code of the server section"),
+        (r#"{"port": 7313}"#, "port"),
+        (
+            r#"{"books": [{"file": "a.epub", "title": "A"}, {"file": "b.epub", "copy_of": "a.epub"}]}"#,
+            "is a copy",
+        ),
+        (r#"{"books": [{"file": "a.epub"}]}"#, "no title"),
+    ] {
+        let error = section(refused).expect_err(refused);
+        assert!(error.contains(reason), "{refused}: {error}");
+    }
 }
 
 #[test]
@@ -77,14 +75,6 @@ fn the_alias_of_the_other_computer_is_found_in_lo0() {
         script.contains("find /tmp/ -maxdepth 1 -type d -name 'ryn-journeys-server-*'"),
         "{script}"
     );
-}
-
-#[test]
-fn the_codes_of_a_server_section_have_a_level() {
-    let shared = section(r#"{"code": "reading"}"#).unwrap();
-    assert_eq!(shared.code.as_deref(), Some("reading"));
-    let wrong = section(r#"{"code": "owner"}"#).unwrap_err();
-    assert!(wrong.contains("the code of the server section"), "{wrong}");
 }
 
 #[test]

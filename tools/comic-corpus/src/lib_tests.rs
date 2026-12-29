@@ -182,7 +182,7 @@ fn maker_with_tools_that_do_not_run(scratch: &Path, clone: &Path) -> Maker {
 }
 
 #[test]
-fn without_the_clone_the_error_names_it_and_no_folder_takes_its_place() {
+fn the_comics_go_only_into_a_clone_and_the_error_names_a_missing_one() {
     let scratch = tempfile::tempdir().unwrap();
     let clone = scratch.path().join("readwyn-private");
     let maker = maker_with_tools_that_do_not_run(scratch.path(), &clone);
@@ -195,15 +195,9 @@ fn without_the_clone_the_error_names_it_and_no_folder_takes_its_place() {
 
     std::fs::create_dir(&clone).unwrap();
     maker.make(&scratch.path().join("work")).unwrap_err();
-    assert!(!maker.out.exists());
-}
+    assert!(!maker.out.exists(), "a folder that is no clone");
 
-#[test]
-fn a_clone_gets_the_folder_of_the_comics() {
-    let scratch = tempfile::tempdir().unwrap();
-    let clone = scratch.path().join("readwyn-private");
-    std::fs::create_dir_all(clone.join(".git")).unwrap();
-    let maker = maker_with_tools_that_do_not_run(scratch.path(), &clone);
+    std::fs::create_dir(clone.join(".git")).unwrap();
     maker.make(&scratch.path().join("work")).unwrap_err();
-    assert!(maker.out.is_dir());
+    assert!(maker.out.is_dir(), "a clone");
 }

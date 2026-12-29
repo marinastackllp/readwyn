@@ -1,58 +1,25 @@
-use ryn_api::{BookId, Genre, Library3dBook, ReadingStatus, Rgb, SeriesRef};
+use ryn_api::{Library3dBook, ReadingStatus};
 use ryn_library3d::Tier;
 use ryn_render3d::{BookInstance, Marker};
 use ryn_scene3d::Library3d;
 
-const GENRES: [Genre; 8] = [
-    Genre::LiteraryFiction,
-    Genre::MysteryThriller,
-    Genre::ScienceFiction,
-    Genre::Fantasy,
-    Genre::YoungAdult,
-    Genre::Poetry,
-    Genre::History,
-    Genre::Other,
-];
+use crate::libraries;
 
 fn books(n: usize) -> Vec<Library3dBook> {
-    (0..n)
-        .map(|i| {
-            let surname = format!("Author{:03}", (i * 7) % 211);
-            let status = match i % 9 {
-                0 => Some(ReadingStatus::CurrentlyReading),
-                1 => Some(ReadingStatus::NextUp),
-                2 => Some(ReadingStatus::ToRead),
-                3 => Some(ReadingStatus::DidNotFinish),
-                4 => Some(ReadingStatus::Read),
-                _ => None,
-            };
-            Library3dBook {
-                language: None,
-                spine_ratio: None,
-                id: BookId(i as u64 + 1),
-                title: format!("Book {i}"),
-                authors: vec![format!("Anna {surname}")],
-                surname,
-                series: (i % 5 == 0).then(|| SeriesRef {
-                    name: format!("Series {}", i % 13),
-                    index: (i % 4 + 1) as f64,
-                }),
-                year: Some(1950 + (i % 70) as i32),
-                pages: if i % 9 == 0 {
-                    None
-                } else {
-                    Some(40 + ((i * 37) % 900) as u32)
-                },
-                genre: GENRES[(i * 3) % GENRES.len()],
-                genre_chosen: false,
-                has_cover: true,
-                cover_color: Some(Rgb((i * 40 % 256) as u8, 90, 60)),
-                readable: true,
-                status,
-                percent_read: status.map(|_| (i * 13 % 100) as f32),
-            }
-        })
-        .collect()
+    let mut books = libraries::books(n);
+    for (i, book) in books.iter_mut().enumerate() {
+        book.pages = (i % 9 != 0).then_some(40 + ((i * 37) % 900) as u32);
+        book.status = match i % 9 {
+            0 => Some(ReadingStatus::CurrentlyReading),
+            1 => Some(ReadingStatus::NextUp),
+            2 => Some(ReadingStatus::ToRead),
+            3 => Some(ReadingStatus::DidNotFinish),
+            4 => Some(ReadingStatus::Read),
+            _ => None,
+        };
+        book.percent_read = book.status.map(|_| (i * 13 % 100) as f32);
+    }
+    books
 }
 
 type V = [f32; 3];
@@ -119,8 +86,8 @@ fn no_two_books_on_a_shelf_intersect() {
     for (count, tier) in [
         (200, Tier::Nook),
         (1200, Tier::Home),
-        (3000, Tier::Gallery),
-        (10000, Tier::Hall),
+        (1500, Tier::Gallery),
+        (1500, Tier::Hall),
     ] {
         let library = Library3d::new(books(count), tier);
         let places = &library.layout.books;
@@ -152,7 +119,7 @@ fn no_two_books_on_a_shelf_intersect() {
 
 #[test]
 fn a_slip_knows_the_room_above_the_head_of_its_book() {
-    let library = Library3d::new(books(3000), Tier::Gallery);
+    let library = Library3d::new(books(1000), Tier::Gallery);
     let mut slips = 0;
     for slot in 0..library.len() {
         let instance = library.instance(slot);

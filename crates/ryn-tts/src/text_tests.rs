@@ -50,6 +50,13 @@ fn texts(sentences: &[Sentence]) -> Vec<&str> {
     sentences.iter().map(|s| s.text.as_str()).collect()
 }
 
+fn assert_sentences(cases: &[(&str, &[&str])]) {
+    for (text, sentences) in cases {
+        let ch = chapter(vec![block(BlockRole::Paragraph, vec![run(text, 0)])]);
+        assert_eq!(texts(&chapter_sentences(&ch)), *sentences, "{text}");
+    }
+}
+
 #[test]
 fn a_paragraph_splits_at_the_end_of_each_sentence() {
     let ch = chapter(vec![block(
@@ -68,32 +75,47 @@ fn a_paragraph_splits_at_the_end_of_each_sentence() {
 
 #[test]
 fn a_quote_and_a_bracket_stay_with_their_sentence() {
-    let ch = chapter(vec![block(
-        BlockRole::Paragraph,
-        vec![run("“Come here.” He came. (It was cold.) Then “no?”", 0)],
-    )]);
-    assert_eq!(
-        texts(&chapter_sentences(&ch)),
-        ["“Come here.”", "He came.", "(It was cold.)", "Then “no?”"]
-    );
+    assert_sentences(&[
+        (
+            "“Come here.” He came. (It was cold.) Then “no?”",
+            &["“Come here.”", "He came.", "(It was cold.)", "Then “no?”"],
+        ),
+        (
+            "»Was ist mit mir geschehen?« Es war kein Traum.",
+            &["»Was ist mit mir geschehen?«", "Es war kein Traum."],
+        ),
+    ]);
 }
 
 #[test]
 fn a_title_an_initial_and_a_lower_case_word_do_not_end_a_sentence() {
-    let ch = chapter(vec![block(
-        BlockRole::Paragraph,
-        vec![run(
+    assert_sentences(&[
+        (
             "Mr. Lorry met Dr. J. R. Smith at St. Paul’s. It was 3 p.m. on the dot, e.g. at tea.",
-            0,
-        )],
-    )]);
-    assert_eq!(
-        texts(&chapter_sentences(&ch)),
-        [
-            "Mr. Lorry met Dr. J. R. Smith at St. Paul’s.",
-            "It was 3 p.m. on the dot, e.g. at tea."
-        ]
-    );
+            &[
+                "Mr. Lorry met Dr. J. R. Smith at St. Paul’s.",
+                "It was 3 p.m. on the dot, e.g. at tea.",
+            ],
+        ),
+        (
+            "Era uma imitação do romance do snr. Zola. A snr.a Joaneira e a Sra. Dona Maria.",
+            &[
+                "Era uma imitação do romance do snr. Zola.",
+                "A snr.a Joaneira e a Sra. Dona Maria.",
+            ],
+        ),
+        (
+            "Il était inscrit sur la recommandation de MM. Baring frères. Il partit.",
+            &[
+                "Il était inscrit sur la recommandation de MM. Baring frères.",
+                "Il partit.",
+            ],
+        ),
+        (
+            "La vis mesure 5 mm. Puis il partit.",
+            &["La vis mesure 5 mm.", "Puis il partit."],
+        ),
+    ]);
 }
 
 #[test]
@@ -242,24 +264,6 @@ fn a_paragraph_that_ends_a_sentence_or_a_heading_does_not_go_on() {
             "then he came back",
             "Chapter one",
             "it was late"
-        ]
-    );
-}
-
-#[test]
-fn a_portuguese_title_does_not_end_a_sentence() {
-    let ch = chapter(vec![block(
-        BlockRole::Paragraph,
-        vec![run(
-            "Era uma imitação do romance do snr. Zola. A snr.a Joaneira e a Sra. Dona Maria.",
-            0,
-        )],
-    )]);
-    assert_eq!(
-        texts(&chapter_sentences(&ch)),
-        [
-            "Era uma imitação do romance do snr. Zola.",
-            "A snr.a Joaneira e a Sra. Dona Maria."
         ]
     );
 }
@@ -513,8 +517,9 @@ fn a_long_sentence_without_a_comma_splits_at_a_space() {
     for part in &s {
         assert!(part.text.chars().count() <= MAX_CHARS);
         assert!(!part.text.starts_with(' ') && !part.text.ends_with(' '));
-        assert!(part.text.split(' ').all(|w| w == "word"));
     }
+    let parts = texts(&s).join(" ");
+    assert_eq!(parts, long.trim_end(), "no word is lost");
 }
 
 #[test]
@@ -869,18 +874,6 @@ fn the_sign_of_a_number_does_not_end_a_sentence() {
 }
 
 #[test]
-fn a_german_closing_quote_ends_a_sentence() {
-    let ch = chapter(vec![block(
-        BlockRole::Paragraph,
-        vec![run("»Was ist mit mir geschehen?« Es war kein Traum.", 0)],
-    )]);
-    assert_eq!(
-        texts(&chapter_sentences(&ch)),
-        ["»Was ist mit mir geschehen?«", "Es war kein Traum."]
-    );
-}
-
-#[test]
 fn the_first_word_of_a_chapter_in_small_capitals_is_a_word() {
     let ch = chapter(vec![
         block(BlockRole::Heading(2), vec![run("Chapter I.", 0)]),
@@ -936,24 +929,6 @@ fn an_abbreviation_at_the_start_of_a_chapter_keeps_its_capitals() {
     ] {
         assert_eq!(first(Some(lang), text), spoken);
     }
-}
-
-#[test]
-fn messieurs_in_capitals_does_not_end_a_sentence() {
-    let ch = chapter(vec![block(
-        BlockRole::Paragraph,
-        vec![run(
-            "Il était inscrit sur la recommandation de MM. Baring frères. Il partit.",
-            0,
-        )],
-    )]);
-    assert_eq!(
-        texts(&chapter_sentences(&ch)),
-        [
-            "Il était inscrit sur la recommandation de MM. Baring frères.",
-            "Il partit."
-        ]
-    );
 }
 
 #[test]

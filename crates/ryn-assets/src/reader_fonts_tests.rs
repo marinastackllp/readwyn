@@ -89,7 +89,14 @@ fn a_face_that_another_copy_removed_after_the_listing_is_removed_already() {
     }
     let booker = family_id("Booker");
     let listing = face_files(&paths).unwrap();
-    assert_eq!(listing.len(), 2);
+    for files in [
+        listing.clone(),
+        listing.iter().rev().cloned().collect::<Vec<_>>(),
+    ] {
+        let fonts = list_of(&files).fonts;
+        let families: Vec<&str> = fonts.iter().map(|f| f.family.as_str()).collect();
+        assert_eq!(families, ["Booker", "Paging"], "in the order of the names");
+    }
     remove(&paths, booker, None).unwrap();
     let fonts = list_of(&listing).fonts;
     assert_eq!(fonts.len(), 1);
@@ -169,54 +176,30 @@ fn a_removal_whose_unlink_finds_no_file_works_after_a_sync_of_the_folder() {
 
 #[test]
 fn a_sync_after_a_removal_of_another_copy_that_fails_gives_its_fault() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_, listing, id) = one_font(dir.path());
-    let error = remove_of_with(
-        &listing,
-        id,
-        |file| {
-            fs::remove_file(file).unwrap();
-            Err(io::Error::from(io::ErrorKind::NotFound))
-        },
-        |_| Err(io::Error::from(io::ErrorKind::StorageFull)),
-    )
-    .unwrap_err();
-    assert_eq!(error.message, Fault::DiskFull.message());
-}
-
-#[test]
-fn a_removal_without_another_copy_syncs_the_folder_only_in_its_unlink() {
-    let dir = tempfile::tempdir().unwrap();
-    let (paths, listing, id) = one_font(dir.path());
-    let synced = std::cell::Cell::new(0);
-    remove_of_with(&listing, id, ryn_api::fs_temp::remove, |_| {
-        synced.set(synced.get() + 1);
-        Ok(())
-    })
-    .unwrap();
-    assert_eq!(synced.get(), 0);
-    assert!(face_files(&paths).unwrap().is_empty());
-}
-
-#[test]
-fn a_folder_of_fonts_that_goes_away_before_the_sync_gives_the_fault_of_the_folder() {
-    let dir = tempfile::tempdir().unwrap();
-    let (paths, listing, id) = one_font(dir.path());
-    let error = remove_of_with(
-        &listing,
-        id,
-        |file| {
-            fs::remove_file(file).unwrap();
-            Err(io::Error::from(io::ErrorKind::NotFound))
-        },
-        |folder| {
-            fs::remove_dir_all(folder).unwrap();
-            Err(io::Error::from(io::ErrorKind::NotFound))
-        },
-    )
-    .unwrap_err();
-    assert!(paths.app_support.is_dir());
-    assert_eq!(error.message, Fault::FolderGone.message());
+    for (folder_goes, kind, fault) in [
+        (false, io::ErrorKind::StorageFull, Fault::DiskFull),
+        (true, io::ErrorKind::NotFound, Fault::FolderGone),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, listing, id) = one_font(dir.path());
+        let error = remove_of_with(
+            &listing,
+            id,
+            |file| {
+                fs::remove_file(file).unwrap();
+                Err(io::Error::from(io::ErrorKind::NotFound))
+            },
+            |folder| {
+                if folder_goes {
+                    fs::remove_dir_all(folder).unwrap();
+                }
+                Err(io::Error::from(kind))
+            },
+        )
+        .unwrap_err();
+        assert!(paths.app_support.is_dir());
+        assert_eq!(error.message, fault.message(), "{kind:?}");
+    }
 }
 
 #[test]

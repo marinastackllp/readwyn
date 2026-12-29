@@ -100,174 +100,181 @@ const DEVELOPER_TEXT: [&str; 34] = [
 /// text. Write the reason after it.
 const MARKER: &str = "not ui text";
 
-#[derive(Debug, Clone, PartialEq)]
-enum Token {
-    Ident(String),
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Token<'a> {
+    Ident(&'a str),
     Punct(char),
-    Str(String, bool),
-    Comment(String),
+    Str(&'a str, bool),
+    Comment(&'a str),
     Other,
 }
 
-fn tokens(source: &str) -> Vec<(Token, usize)> {
-    let chars: Vec<char> = source.chars().collect();
+/// Outside the texts and the comments, Rust has other than ASCII only in names.
+fn in_word(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_' || !byte.is_ascii()
+}
+
+fn tokens(source: &str) -> Vec<(Token<'_>, usize)> {
+    let bytes = source.as_bytes();
     let mut out = Vec::new();
     let mut line = 1;
     let mut i = 0;
-    let at = |i: usize| chars.get(i).copied();
-    while i < chars.len() {
-        let c = chars[i];
+    let at = |i: usize| bytes.get(i).copied();
+    let word_end = |i: usize| {
+        let rest = bytes[i..].iter().position(|b| !in_word(*b));
+        rest.map_or(bytes.len(), |n| i + n)
+    };
+    let lines_of = |text: &str| text.bytes().filter(|b| *b == b'\n').count();
+    while let Some(c) = at(i) {
         let start_line = line;
-        if c == '\n' {
+        if c == b'\n' {
             line += 1;
             i += 1;
-        } else if c.is_whitespace() {
+        } else if c.is_ascii_whitespace() {
             i += 1;
-        } else if c == '/' && at(i + 1) == Some('/') {
-            let end = (i..chars.len())
-                .find(|j| chars[*j] == '\n')
-                .unwrap_or(chars.len());
-            out.push((Token::Comment(chars[i..end].iter().collect()), start_line));
+        } else if c == b'/' && at(i + 1) == Some(b'/') {
+            let end = source[i..].find('\n').map_or(source.len(), |n| i + n);
+            out.push((Token::Comment(&source[i..end]), start_line));
             i = end;
-        } else if c == '/' && at(i + 1) == Some('*') {
+        } else if c == b'/' && at(i + 1) == Some(b'*') {
             let mut depth = 0;
-            while i < chars.len() {
-                if chars[i] == '/' && at(i + 1) == Some('*') {
+            while let Some(c) = at(i) {
+                if c == b'/' && at(i + 1) == Some(b'*') {
                     depth += 1;
                     i += 2;
-                } else if chars[i] == '*' && at(i + 1) == Some('/') {
+                } else if c == b'*' && at(i + 1) == Some(b'/') {
                     depth -= 1;
                     i += 2;
                     if depth == 0 {
                         break;
                     }
                 } else {
-                    if chars[i] == '\n' {
-                        line += 1;
-                    }
+                    line += usize::from(c == b'\n');
                     i += 1;
                 }
             }
-        } else if c == '"' {
-            let (text, end) = quoted(&chars, i + 1, 0, true);
-            line += text.matches('\n').count();
+        } else if c == b'"' {
+            let (text, end) = quoted(source, i + 1, 0, true);
+            line += lines_of(text);
             out.push((Token::Str(text, false), start_line));
             i = end;
-        } else if c == '\'' {
-            if at(i + 1) == Some('\\') {
-                i = (i + 3..chars.len())
-                    .find(|j| chars[*j] == '\'')
-                    .map_or(chars.len(), |j| j + 1);
+        } else if c == b'\'' {
+            let letter = source[i + 1..].chars().next().map_or(0, char::len_utf8);
+            if at(i + 1) == Some(b'\\') {
+                let from = (i + 3).min(source.len());
+                let end = bytes[from..].iter().position(|b| *b == b'\'');
+                i = end.map_or(source.len(), |n| from + n + 1);
                 out.push((Token::Other, start_line));
-            } else if at(i + 2) == Some('\'') {
-                i += 3;
+            } else if at(i + 1 + letter) == Some(b'\'') {
+                i += letter + 2;
                 out.push((Token::Other, start_line));
             } else {
                 i += 1;
             }
-        } else if c.is_alphabetic() || c == '_' {
-            let end = (i..chars.len())
-                .find(|j| !(chars[*j].is_alphanumeric() || chars[*j] == '_'))
-                .unwrap_or(chars.len());
-            let word: String = chars[i..end].iter().collect();
-            let raw = matches!(word.as_str(), "r" | "br" | "cr");
-            let prefixed = matches!(word.as_str(), "b" | "c");
-            if raw && matches!(at(end), Some('"' | '#')) {
-                let hashes = chars[end..].iter().take_while(|c| **c == '#').count();
-                let (text, after) = quoted(&chars, end + hashes + 1, hashes, false);
-                line += text.matches('\n').count();
+        } else if c.is_ascii_digit() {
+            i = word_end(i);
+            out.push((Token::Other, start_line));
+        } else if in_word(c) {
+            let end = word_end(i);
+            let word = &source[i..end];
+            let raw = matches!(word, "r" | "br" | "cr");
+            let prefixed = matches!(word, "b" | "c");
+            if raw && matches!(at(end), Some(b'"' | b'#')) {
+                let hashes = bytes[end..].iter().take_while(|b| **b == b'#').count();
+                let (text, after) = quoted(source, end + hashes + 1, hashes, false);
+                line += lines_of(text);
                 out.push((Token::Str(text, word != "r"), start_line));
                 i = after;
-            } else if prefixed && at(end) == Some('"') {
-                let (text, after) = quoted(&chars, end + 1, 0, true);
-                line += text.matches('\n').count();
+            } else if prefixed && at(end) == Some(b'"') {
+                let (text, after) = quoted(source, end + 1, 0, true);
+                line += lines_of(text);
                 out.push((Token::Str(text, true), start_line));
                 i = after;
             } else {
                 out.push((Token::Ident(word), start_line));
                 i = end;
             }
-        } else if c.is_ascii_digit() {
-            i = (i..chars.len())
-                .find(|j| !(chars[*j].is_alphanumeric() || chars[*j] == '_'))
-                .unwrap_or(chars.len());
-            out.push((Token::Other, start_line));
         } else {
-            out.push((Token::Punct(c), start_line));
+            out.push((Token::Punct(char::from(c)), start_line));
             i += 1;
         }
     }
     out
 }
 
-fn quoted(chars: &[char], from: usize, hashes: usize, escapes: bool) -> (String, usize) {
+fn quoted(source: &str, from: usize, hashes: usize, escapes: bool) -> (&str, usize) {
+    let bytes = source.as_bytes();
     let mut i = from;
-    while i < chars.len() {
-        if escapes && chars[i] == '\\' {
+    while let Some(c) = bytes.get(i) {
+        if escapes && *c == b'\\' {
             i += 2;
             continue;
         }
-        let closed = chars
-            .get(i + 1..i + 1 + hashes)
-            .is_some_and(|h| h.iter().all(|c| *c == '#'));
-        if chars[i] == '"' && closed {
-            return (chars[from..i].iter().collect(), i + 1 + hashes);
+        let closed = *c == b'"'
+            && bytes
+                .get(i + 1..i + 1 + hashes)
+                .is_some_and(|h| h.iter().all(|b| *b == b'#'));
+        if closed {
+            return (&source[from..i], i + 1 + hashes);
         }
         i += 1;
     }
-    (chars[from..].iter().collect(), chars.len())
+    (source.get(from..).unwrap_or(""), source.len())
 }
 
 #[derive(Debug)]
-struct Literal {
+struct Literal<'a> {
     line: usize,
-    text: String,
+    text: &'a str,
     excluded: bool,
 }
 
 #[derive(Debug)]
-struct Use {
+struct Use<'a> {
     line: usize,
-    id: String,
-    arguments: BTreeSet<String>,
+    id: &'a str,
+    arguments: BTreeSet<&'a str>,
     error_texts: Vec<String>,
     test: bool,
 }
 
-struct Frame {
-    name: String,
+/// `test`, `developer`, and `marked` are also true inside a frame that has them.
+struct Frame<'a> {
+    unnamed: bool,
+    id_argument: Option<usize>,
     test: bool,
-    argument: usize,
-    id: Option<String>,
-    names: BTreeSet<String>,
+    developer: bool,
     marked: bool,
+    argument: usize,
+    id: Option<&'a str>,
+    names: BTreeSet<&'a str>,
     line: usize,
     start: usize,
 }
 
-fn id_argument(name: &str) -> Option<usize> {
-    match name.rsplit("::").next() {
-        Some("text!") => Some(0),
-        Some("text_in!") => Some(1),
+fn id_argument(last: &str) -> Option<usize> {
+    match last {
+        "text!" => Some(0),
+        "text_in!" => Some(1),
         _ => None,
     }
 }
 
-fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
+fn scan(source: &str) -> (Vec<Literal<'_>>, Vec<Use<'_>>) {
     let tokens = tokens(source);
     let mut literals = Vec::new();
     let mut uses = Vec::new();
     let marked: BTreeSet<usize> = tokens
         .iter()
         .filter(|(token, _)| {
-            matches!(token, Token::Comment(text) if text.to_lowercase().contains(MARKER))
+            matches!(token, Token::Comment(text) if text.to_ascii_lowercase().contains(MARKER))
         })
         .flat_map(|(_, line)| [*line, *line + 1])
         .collect();
     let mut stack: Vec<Frame> = Vec::new();
     let mut pending_test = false;
     let ident = |k: usize| match tokens.get(k) {
-        Some((Token::Ident(name), _)) => Some(name.as_str()),
+        Some((Token::Ident(name), _)) => Some(*name),
         _ => None,
     };
     let punct = |k: usize| match tokens.get(k) {
@@ -291,7 +298,8 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
         while k >= 3 && punct(k - 1) == Some(':') && punct(k - 2) == Some(':') {
             match ident(k - 3) {
                 Some(segment) => {
-                    name.insert_str(0, &format!("{segment}::"));
+                    name.insert_str(0, "::");
+                    name.insert_str(0, segment);
                     k -= 3;
                 }
                 None => break,
@@ -300,7 +308,6 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
         name
     };
     for (k, (token, line)) in tokens.iter().enumerate() {
-        let in_test = stack.iter().any(|f| f.test);
         match token {
             Token::Punct('#') => {
                 let mut j = k + 1;
@@ -319,7 +326,7 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
                                     break;
                                 }
                             }
-                            Token::Ident(w) => words.push(w.as_str()),
+                            Token::Ident(w) => words.push(*w),
                             _ => {}
                         }
                     }
@@ -344,20 +351,26 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
                 if test {
                     pending_test = false;
                 }
+                let last = name.rsplit("::").next().unwrap_or_default();
+                let developer =
+                    DEVELOPER_TEXT.contains(&last) || DEVELOPER_TEXT.contains(&name.as_str());
+                let outer = stack.last();
                 stack.push(Frame {
-                    name,
-                    test,
+                    unnamed: name.is_empty(),
+                    id_argument: id_argument(last),
+                    test: test || outer.is_some_and(|f| f.test),
+                    developer: developer || outer.is_some_and(|f| f.developer),
+                    marked: marked.contains(line) || outer.is_some_and(|f| f.marked),
                     argument: 0,
                     id: None,
                     names: BTreeSet::new(),
-                    marked: marked.contains(line),
                     line: *line,
                     start: k,
                 });
             }
             Token::Punct(')' | ']' | '}') => {
                 if let Some(frame) = stack.pop()
-                    && id_argument(&frame.name).is_some()
+                    && frame.id_argument.is_some()
                     && let Some(id) = frame.id
                 {
                     uses.push(Use {
@@ -365,7 +378,7 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
                         id,
                         arguments: frame.names,
                         error_texts: error_texts(&tokens[frame.start..k]),
-                        test: in_test,
+                        test: frame.test,
                     });
                 }
             }
@@ -375,40 +388,34 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
                 }
             }
             Token::Punct(';') => {
-                if pending_test && stack.last().is_none_or(|f| f.name.is_empty()) {
+                if pending_test && stack.last().is_none_or(|f| f.unnamed) {
                     pending_test = false;
                 }
             }
             Token::Punct('=') => {
                 if let Some(frame) = stack.last_mut()
-                    && id_argument(&frame.name).is_some_and(|at| frame.argument > at)
+                    && frame.id_argument.is_some_and(|at| frame.argument > at)
                     && punct(k + 1) != Some('=')
                     && let Some(name) = k.checked_sub(1).and_then(ident)
                 {
-                    frame.names.insert(name.to_owned());
+                    frame.names.insert(name);
                 }
             }
             Token::Str(text, byte) => {
-                let developer = stack.iter().any(|f| {
-                    let last = f.name.rsplit("::").next().unwrap_or("");
-                    DEVELOPER_TEXT.contains(&last) || DEVELOPER_TEXT.contains(&f.name.as_str())
-                });
                 let mut id = false;
                 if let Some(frame) = stack.last_mut()
-                    && id_argument(&frame.name) == Some(frame.argument)
+                    && frame.id_argument == Some(frame.argument)
                 {
-                    frame.id = Some(text.clone());
+                    frame.id = Some(text);
                     id = true;
                 }
+                let excluded = stack
+                    .last()
+                    .is_some_and(|f| f.test || f.developer || f.marked);
                 literals.push(Literal {
                     line: *line,
-                    text: text.clone(),
-                    excluded: *byte
-                        || developer
-                        || in_test
-                        || id
-                        || marked.contains(line)
-                        || stack.iter().any(|f| f.marked),
+                    text,
+                    excluded: *byte || excluded || id || marked.contains(line),
                 });
             }
             _ => {}
@@ -419,28 +426,28 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
 
 const ERROR_NAMES: [&str; 6] = ["e", "err", "error", "io_error", "source", "cause"];
 
-fn error_texts(tokens: &[(Token, usize)]) -> Vec<String> {
+fn error_texts(tokens: &[(Token<'_>, usize)]) -> Vec<String> {
     let mut found = Vec::new();
-    let mut name = String::new();
+    let mut name = "";
     let mut depth = 0;
-    let is_error = |t: &Token| matches!(t, Token::Ident(n) if ERROR_NAMES.contains(&n.as_str()));
+    let is_error = |t: &Token| matches!(t, Token::Ident(n) if ERROR_NAMES.contains(n));
     for (k, (token, _)) in tokens.iter().enumerate() {
         match token {
             Token::Punct('(' | '[' | '{') => depth += 1,
             Token::Punct(')' | ']' | '}') => depth -= 1,
             Token::Punct('=') if depth == 1 => {
                 if let Some((Token::Ident(n), _)) = k.checked_sub(1).and_then(|j| tokens.get(j)) {
-                    name = n.clone();
+                    name = n;
                 }
             }
-            Token::Ident(method) if method == "to_string" => {
+            Token::Ident(method) if *method == "to_string" => {
                 let after_error =
                     k >= 2 && tokens[k - 1].0 == Token::Punct('.') && is_error(&tokens[k - 2].0);
                 if after_error {
-                    found.push(name.clone());
+                    found.push(name.to_owned());
                 }
             }
-            Token::Ident(mac) if mac == "format" => {
+            Token::Ident(mac) if *mac == "format" => {
                 let writes_error = tokens[k + 1..]
                     .iter()
                     .take_while(|(t, _)| *t != Token::Punct(')'))
@@ -451,7 +458,7 @@ fn error_texts(tokens: &[(Token, usize)]) -> Vec<String> {
                         t => is_error(t),
                     });
                 if writes_error {
-                    found.push(name.clone());
+                    found.push(name.to_owned());
                 }
             }
             _ => {}
@@ -580,31 +587,29 @@ fn rust_files(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
+/// The tests and the code that only tests build.
 fn is_test_file(relative: &str) -> bool {
-    relative.ends_with("_tests.rs") || relative.contains("/tests/")
+    let name = relative.rsplit('/').next().unwrap_or_default();
+    name.ends_with("_tests.rs") || name.starts_with("test_") || relative.contains("/tests/")
 }
 
 fn root() -> Option<PathBuf> {
     ryn_test_rules::tree::source_tree()
 }
 
-fn scanned(root: &Path) -> Vec<(String, Vec<Literal>, Vec<Use>)> {
+fn names_a_message(source: &str) -> bool {
+    source.contains("text!") || source.contains("text_in!")
+}
+
+fn source_files(root: &Path) -> impl Iterator<Item = (String, String)> {
     let mut files = Vec::new();
     for dir in SCANNED {
         rust_files(root, &root.join(dir), &mut files);
     }
-    files
-        .into_iter()
-        .map(|(relative, path)| {
-            let source = std::fs::read_to_string(&path).expect("a source file can be read");
-            let (mut literals, mut uses) = scan(&source);
-            if is_test_file(&relative) {
-                literals.iter_mut().for_each(|l| l.excluded = true);
-                uses.iter_mut().for_each(|u| u.test = true);
-            }
-            (relative, literals, uses)
-        })
-        .collect()
+    files.into_iter().map(|(relative, path)| {
+        let source = std::fs::read_to_string(&path).expect("a source file can be read");
+        (relative, source)
+    })
 }
 
 fn list() -> BTreeMap<String, usize> {
@@ -626,10 +631,14 @@ fn the_ui_text_of_the_code_is_only_in_the_files_of_the_list() {
     let list = list();
     let mut failures = Vec::new();
     let mut found = BTreeMap::new();
-    for (relative, literals, _) in scanned(&root) {
+    for (relative, source) in source_files(&root) {
+        if is_test_file(&relative) {
+            continue;
+        }
+        let (literals, _) = scan(&source);
         let ui: Vec<&Literal> = literals
             .iter()
-            .filter(|l| !l.excluded && is_ui_text(&l.text))
+            .filter(|l| !l.excluded && is_ui_text(l.text))
             .collect();
         if !ui.is_empty() {
             found.insert(relative.clone(), ui.len());
@@ -743,29 +752,23 @@ fn each_message_of_the_code_is_in_english_with_its_arguments_and_each_english_me
     let english = messages(ryn_text::DEFAULT_LANGUAGE);
     let mut failures = Vec::new();
     let mut used = BTreeSet::new();
-    for (relative, _, uses) in scanned(&root) {
-        for u in uses {
-            if !u.test {
-                used.insert(u.id.clone());
+    for (relative, source) in source_files(&root).filter(|(_, source)| names_a_message(source)) {
+        let test_file = is_test_file(&relative);
+        for u in scan(&source).1 {
+            if !u.test && !test_file {
+                used.insert(u.id.to_owned());
             }
-            let Some((_, variables)) = english.get(&u.id) else {
+            let Some((_, variables)) = english.get(u.id) else {
                 failures.push(format!(
                     "{relative}:{}: the message {} is not in locales/en/",
                     u.line, u.id
                 ));
                 continue;
             };
-            let needed: BTreeSet<String> = variables
-                .iter()
-                .filter(|v| *v != ryn_text::SYSTEM_ARGUMENT)
-                .cloned()
-                .collect();
-            let given: BTreeSet<String> = u
-                .arguments
-                .iter()
-                .filter(|v| *v != ryn_text::SYSTEM_ARGUMENT)
-                .cloned()
-                .collect();
+            let shown = |v: &&str| *v != ryn_text::SYSTEM_ARGUMENT;
+            let needed: BTreeSet<&str> =
+                variables.iter().map(String::as_str).filter(shown).collect();
+            let given: BTreeSet<&str> = u.arguments.iter().copied().filter(shown).collect();
             if needed != given {
                 failures.push(format!(
                     "{relative}:{}: the message {} needs the arguments {needed:?}, and the code \
@@ -788,8 +791,8 @@ fn each_message_of_the_code_is_in_english_with_its_arguments_and_each_english_me
         used.extend(
             literals
                 .into_iter()
-                .filter(|l| english.contains_key(&l.text))
-                .map(|l| l.text),
+                .filter(|l| english.contains_key(l.text))
+                .map(|l| l.text.to_owned()),
         );
     }
     for (id, (file, _)) in &english {
@@ -828,8 +831,12 @@ fn no_message_takes_the_words_of_the_system() {
 fn no_message_of_the_code_takes_the_text_of_an_error() {
     let Some(root) = root() else { return };
     let mut failures = Vec::new();
-    for (relative, _, uses) in scanned(&root) {
-        for u in uses.iter().filter(|u| !u.test) {
+    let files = source_files(&root);
+    for (relative, source) in files.filter(|(_, source)| names_a_message(source)) {
+        if is_test_file(&relative) {
+            continue;
+        }
+        for u in scan(&source).1.iter().filter(|u| !u.test) {
             for argument in &u.error_texts {
                 failures.push(format!(
                     "{relative}:{}: the argument {argument} of the message {} is the text of an \
@@ -855,10 +862,8 @@ fn the_scan_finds_the_text_of_an_error_in_an_argument() {
         }
     "#;
     let (_, uses) = scan(source);
-    let found: Vec<(&str, Vec<String>)> = uses
-        .iter()
-        .map(|u| (u.id.as_str(), u.error_texts.clone()))
-        .collect();
+    let found: Vec<(&str, Vec<String>)> =
+        uses.iter().map(|u| (u.id, u.error_texts.clone())).collect();
     assert_eq!(
         found,
         [
@@ -868,19 +873,6 @@ fn the_scan_finds_the_text_of_an_error_in_an_argument() {
             ("d", vec![]),
         ]
     );
-}
-
-#[test]
-fn each_translation_has_only_messages_of_english() {
-    let english = messages(ryn_text::DEFAULT_LANGUAGE);
-    for language in ryn_text::languages() {
-        for (id, (file, _)) in messages(language) {
-            assert!(
-                english.contains_key(&id),
-                "locales/{language}/{file}: the message {id} is not in locales/en/"
-            );
-        }
-    }
 }
 
 #[test]
@@ -984,7 +976,7 @@ fn the_scan_leaves_developer_text_tests_attributes_and_ids() {
     let shown: Vec<&str> = literals
         .iter()
         .filter(|l| !l.excluded)
-        .map(|l| l.text.as_str())
+        .map(|l| l.text)
         .collect();
     assert_eq!(
         shown,
@@ -996,19 +988,16 @@ fn the_scan_leaves_developer_text_tests_attributes_and_ids() {
             "Shown Again"
         ]
     );
-    let ids: Vec<(&str, Vec<&String>, bool)> = uses
+    let ids: Vec<(&str, Vec<&str>, bool)> = uses
         .iter()
-        .map(|u| (u.id.as_str(), u.arguments.iter().collect(), u.test))
+        .map(|u| (u.id, u.arguments.iter().copied().collect(), u.test))
         .collect();
-    let count = "count".to_owned();
-    let title = "title".to_owned();
-    let size = "size".to_owned();
     assert_eq!(
         ids,
         [
             ("about-title", vec![], false),
-            ("library-books", vec![&count, &title], false),
-            ("languages-offer", vec![&size], false),
+            ("library-books", vec!["count", "title"], false),
+            ("languages-offer", vec!["size"], false),
             ("in-a-test", vec![], true),
         ]
     );

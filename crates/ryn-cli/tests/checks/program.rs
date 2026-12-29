@@ -1,23 +1,8 @@
-use crate::common::{Home, moby};
-use ryn_api::calls::LibraryCalls as _;
+use crate::common::{Home, moby, path};
+use ryn_api::calls::*;
+use ryn_api::{BookId, ReadingPosition};
+use ryn_store::StepClock;
 use serde_json::json;
-
-#[test]
-fn the_help_names_every_command_with_its_summary() {
-    let home = Home::new();
-    let run = home.run(&["help"]);
-    assert_eq!(run.code, 0);
-    for command in ryn_cli::COMMANDS {
-        let name = command.name();
-        assert!(
-            run.stdout.contains(&name),
-            "the help does not name `{name}`"
-        );
-        assert!(!command.summary.is_empty(), "`{name}` has no summary");
-    }
-    assert_eq!(home.run(&["--help"]).stdout, run.stdout);
-    assert_eq!(home.run(&[]).stdout, run.stdout);
-}
 
 #[test]
 fn the_help_of_device_sync_says_that_it_is_experimental() {
@@ -38,10 +23,23 @@ fn the_help_of_device_sync_says_that_it_is_experimental() {
 
 #[test]
 fn the_help_of_service_sync_names_the_changes_that_apply_leaves_out() {
-    let home = Home::new();
-    let run = home.run(&["help", "service", "sync"]);
+    let left_out = json!([["to-service", "review"]]);
+    let mut change = json!({
+        "book": 1, "title": "Emma", "remote_id": "g1",
+        "to_service": null, "from_service": null, "remote_updated": null,
+    });
+    change["unpicked"] = left_out.clone();
+    let change: ryn_api::ServiceChange = serde_json::from_value(change).unwrap();
+    let preview = serde_json::to_value(change).unwrap();
+    let (key, _) = preview
+        .as_object()
+        .unwrap()
+        .iter()
+        .find(|(_, value)| **value == left_out)
+        .expect("the preview lists the changes that --apply leaves out");
+    let run = Home::new().run(&["help", "service", "sync"]);
     assert_eq!(run.code, 0);
-    assert!(run.stdout.contains("`unpicked`"), "{}", run.stdout);
+    assert!(run.stdout.contains(&format!("`{key}`")), "{}", run.stdout);
     assert!(!run.stdout.contains("every change"), "{}", run.stdout);
 }
 
@@ -65,13 +63,20 @@ fn the_help_of_a_command_gives_its_usage_and_options() {
 #[test]
 fn every_command_is_in_the_help_and_in_the_manual() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let help = Home::new().run(&["--help"]).stdout;
+    let home = Home::new();
+    let run = home.run(&["--help"]);
+    assert_eq!(run.code, 0);
+    let help = run.stdout;
+    assert_eq!(home.run(&["help"]).stdout, help);
+    assert_eq!(home.run(&[]).stdout, help);
     let manual = std::fs::read_to_string(root.join("site/content/help/command-line.md")).unwrap();
     for command in ryn_cli::COMMANDS {
         let name = command.name();
+        assert!(!command.summary.is_empty(), "`{name}` has no summary");
         assert!(
-            help.contains(name.as_str()),
-            "`readwyn-cli --help` does not name `{name}`:\n{help}"
+            help.lines()
+                .any(|line| line.contains(&name) && line.ends_with(command.summary)),
+            "`readwyn-cli --help` does not name `{name}` with its summary:\n{help}"
         );
         assert!(
             manual.contains(&format!("`{name}")),
@@ -96,14 +101,6 @@ fn an_unknown_command_or_option_is_a_usage_error() {
     assert_eq!(run.code, 2);
     let run = home.run(&["book", "show", "1", "2"]);
     assert_eq!(run.code, 2);
-}
-
-#[test]
-fn an_option_takes_its_value_after_an_equals_sign() {
-    let home = Home::new();
-    home.add(&moby());
-    let books = home.run(&["books", "--search=moby"]).json();
-    assert_eq!(books["total"], 1);
 }
 
 #[test]
@@ -176,15 +173,49 @@ fn the_jobs_of_a_new_home_are_none() {
 
 #[test]
 fn the_reading_stats_take_a_range() {
-    let home = Home::new();
+    const DAY: i64 = 24 * 3600;
+    let clock = StepClock::at(1_796_112_000_000, 0);
+    let home = Home::with_clock(clock.clone());
+    let read = |library: usize, minutes: u32| {
+        let library = home.core.libraries().unwrap()[library].id.clone();
+        let book = BookId(1);
+        let chapters = home.core.open_reader(&library, book).unwrap().chapters;
+        for offset in 1..=minutes {
+            clock.advance(60);
+            let position = ReadingPosition {
+                chapter: chapters[1].clone(),
+                offset,
+            };
+            home.core
+                .set_reading_position(&library, book, &position)
+                .unwrap();
+        }
+        home.core.close_reader(&library, book).unwrap();
+    };
     home.add(&moby());
-    for range in ["week", "month", "year", "all"] {
-        let stats = home.run(&["stats", "--range", range]).json();
-        assert!(stats["seconds"].is_u64(), "{range}: {stats}");
+    home.run(&["library", "create", "Work"]).json();
+    let file = home.book_file(&moby());
+    home.run(&["book", "add", path(&file), "--library", "Work"])
+        .json();
+    // On 1 December 2026, and in 2027 on 15 January, on 2 June and on Wednesday 16 June.
+    for (minutes, days_after) in [(1, 45), (2, 138), (3, 14), (4, 0)] {
+        read(0, minutes);
+        clock.advance(days_after * DAY);
+    }
+    read(1, 5);
+    for (options, minutes) in [
+        (&["--range", "week"][..], 4),
+        (&["--range", "month"], 4 + 3),
+        (&[], 4 + 3),
+        (&["--range", "year"], 4 + 3 + 2),
+        (&["--range", "all"], 4 + 3 + 2 + 1),
+        (&["--range", "week", "--library", "Work"], 5),
+        (&["--range", "week", "--all-libraries"], 4 + 5),
+    ] {
+        let stats = home.run(&[&["stats"], options].concat()).json();
+        assert_eq!(stats["seconds"], minutes * 60, "{options:?}: {stats}");
     }
     assert_eq!(home.run(&["stats", "--range", "decade"]).code, 2);
-    let everywhere = home.run(&["stats", "--all-libraries"]).json();
-    assert!(everywhere["seconds"].is_u64());
 }
 
 #[test]
@@ -241,15 +272,7 @@ fn the_counts_of_the_words_of_a_book_are_counted() {
     let home = Home::new();
     let id = home.add(&moby()).to_string();
     let counted = home.run(&["book", "count-words", &id]).json();
-    assert!(counted["words"].as_u64().unwrap() > 10);
-}
-
-#[test]
-fn the_health_of_a_library_has_its_counts() {
-    let home = Home::new();
-    home.add(&moby());
-    let health = home.run(&["health"]).json();
-    assert!(health["duplicate_count"].is_u64(), "{health}");
+    assert_eq!(counted["words"], 3 + 12 + 9 + 8);
 }
 
 #[test]

@@ -19,3 +19,20 @@ fn the_sample_book_has_three_chapters_and_a_navigation_document() {
         assert!(names.iter().any(|n| n == name), "{name}");
     }
 }
+
+#[test]
+fn an_archive_is_the_same_at_each_time_and_on_each_system() {
+    const UNIX: u8 = 3;
+    let bytes = epub();
+    let headers: Vec<&[u8]> = bytes
+        .windows(4)
+        .enumerate()
+        .filter(|(_, sign)| sign == b"PK\x01\x02")
+        .map(|(at, _)| &bytes[at..])
+        .collect();
+    assert_eq!(headers.len(), files().len());
+    for header in headers {
+        assert_eq!(header[5], UNIX, "the system that made the entry");
+        assert_eq!(&header[12..16], [0, 0, 0x21, 0], "1980-01-01 at 00:00");
+    }
+}

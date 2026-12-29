@@ -8,7 +8,7 @@ use ryn_formats::safe_markup::{css_marks, replace_comments, split_css};
 use crate::selector::{self, Ancestry, PseudoElement, Selector};
 
 /// The rules after this many are dropped. The largest real sheet of `corpus/` has 340 selectors.
-pub const MAX_RULES: usize = 50_000;
+const MAX_RULES: usize = 50_000;
 
 /// The CSS after this many bytes, over all sheets, is skipped. The largest real sheet of `corpus/`
 /// has about 16 KB.
@@ -16,7 +16,7 @@ pub const MAX_CSS_BYTES: usize = 16 * 1024 * 1024;
 
 /// The most steps of matching for one [`Stylesheet`], against a hostile book. After them, only the
 /// rules of a bare tag or of `*` without `!important` still apply.
-pub const MAX_MATCH_WORK: usize = 100_000_000;
+const MAX_MATCH_WORK: usize = 100_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Display {
@@ -444,8 +444,27 @@ pub struct Styles {
 /// The rules of a deeper `@media` or `@supports` are skipped.
 const MAX_NESTING: usize = 8;
 
+/// The app uses the default; a test can use smaller limits.
+#[derive(Debug, Clone, Copy)]
+struct Limits {
+    rules: usize,
+    bytes: usize,
+    work: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Limits {
+        Limits {
+            rules: MAX_RULES,
+            bytes: MAX_CSS_BYTES,
+            work: MAX_MATCH_WORK,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Stylesheet {
+    limits: Limits,
     universal: Declarations,
     tags: HashMap<String, Declarations>,
     rules: Vec<Rule>,
@@ -1177,7 +1196,7 @@ impl Stylesheet {
         if self.is_full() {
             return;
         }
-        let room = MAX_CSS_BYTES - self.bytes;
+        let room = self.limits.bytes - self.bytes;
         let mut end = css.len().min(room);
         while !css.is_char_boundary(end) {
             end -= 1;
@@ -1228,14 +1247,14 @@ impl Stylesheet {
                 for (selector, pseudo) in
                     split_css(prelude, b',').filter_map(selector::parse_with_pseudo)
                 {
-                    if self.count >= MAX_RULES {
+                    if self.count >= self.limits.rules {
                         return;
                     }
                     let order = self.count;
                     if let Some(important) = &important {
                         self.count += 1;
                         self.insert(selector.clone(), pseudo, important, order, true);
-                        if self.count >= MAX_RULES {
+                        if self.count >= self.limits.rules {
                             return;
                         }
                     }
@@ -1250,7 +1269,7 @@ impl Stylesheet {
     }
 
     pub fn is_full(&self) -> bool {
-        self.count >= MAX_RULES || self.bytes >= MAX_CSS_BYTES
+        self.count >= self.limits.rules || self.bytes >= self.limits.bytes
     }
 
     fn insert(
@@ -1344,7 +1363,7 @@ impl Stylesheet {
             out.element.apply(declarations);
         }
         let mut work = self.work.get();
-        if self.rules.is_empty() || work >= MAX_MATCH_WORK {
+        if self.rules.is_empty() || work >= self.limits.work {
             return out;
         }
         let mut candidates = self.candidates.borrow_mut();
@@ -1374,7 +1393,7 @@ impl Stylesheet {
         let mut matched = self.matched.borrow_mut();
         matched.clear();
         for &index in candidates.iter() {
-            if work >= MAX_MATCH_WORK {
+            if work >= self.limits.work {
                 break;
             }
             let (start, len) = self.ancestor_spans[index];
@@ -1382,7 +1401,7 @@ impl Stylesheet {
             if ancestry.may_have(&self.ancestor_keys[start..start + len])
                 && self.rules[index]
                     .selector
-                    .matches(ancestry, &mut work, MAX_MATCH_WORK)
+                    .matches(ancestry, &mut work, self.limits.work)
             {
                 matched.push(index);
             }

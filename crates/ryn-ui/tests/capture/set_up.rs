@@ -106,11 +106,6 @@ pub(crate) fn set_up_screen(
         }
         "book"
         | "book-menu"
-        | "book-menu-rest-status"
-        | "book-menu-rest-aim"
-        | "book-menu-rest-rating"
-        | "book-menu-rest-page"
-        | "book-menu-rest-typing"
         | "edit"
         | "edit-more"
         | "edit-cover"
@@ -135,7 +130,6 @@ pub(crate) fn set_up_screen(
         | "book-send-progress"
         | "edit-discard"
         | "edit-section"
-        | "edit-section-closed"
         | "edit-spine"
         | "book-accessibility"
         | "book-accessibility-none" => view.select_book(BookId(1), cx),
@@ -256,12 +250,7 @@ pub(crate) fn set_up_screen(
                 cx,
             );
         }
-        other
-            if settings_tab(other).is_some()
-                || other == "about"
-                || other == "shortcuts"
-                || other == "latin-letters"
-                || other == "han-forms" => {}
+        other if settings_tab(other).is_some() || other == "about" || other == "shortcuts" => {}
         "library-3d-off" => {}
         other if other.starts_with("library-3d") => view.enter_library_3d(window, cx),
         "review" | "review-long" => {
@@ -273,8 +262,9 @@ pub(crate) fn set_up_screen(
                 cx,
             );
         }
-        "notebook" | "notebook-rest" | "notebook-long" | "notebook-context" | "notebook-edit"
-        | "notebook-search" => view.go(Screen::Notebook, cx),
+        "notebook" | "notebook-long" | "notebook-context" | "notebook-edit" | "notebook-search" => {
+            view.go(Screen::Notebook, cx)
+        }
         "book-highlights" | "book-highlights-export" | "book-highlights-colour" => {
             view.select_book(BookId(1), cx)
         }
@@ -325,10 +315,6 @@ pub(crate) fn set_up_screen(
         | "lookup-source-long"
         | "reader-contents"
         | "reader-contents-narrow-margins"
-        | "reader-contents-one-page"
-        | "reader-contents-one-page-narrow-margins"
-        | "reader-contents-curl"
-        | "reader-contents-slide"
         | "reader-highlights"
         | "reader-light"
         | "reader-link-focus"
@@ -426,8 +412,9 @@ pub(crate) fn set_up_screen(
         }
         "status-stack" => view.state.library.extras.pending_peak = 5,
         "library-offline-refused" => {}
-        "book-guest" | "book-guest-reading" | "book-guest-details" | "book-menu-reading"
-        | "reader-private" => view.select_book(BookId(1), cx),
+        "book-guest" | "book-guest-reading" | "book-menu-reading" | "reader-private" => {
+            view.select_book(BookId(1), cx)
+        }
         "find" | "find-closed" | "find-back" => view.select_book(BookId(1), cx),
         "drop" | "drop-skip" | "drop-refused" | "dropped" => {
             let names: &[&str] = match screen {

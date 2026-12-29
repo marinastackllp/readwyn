@@ -37,32 +37,6 @@ fn near(a: [u8; 3], b: [u8; 3], tolerance: u8) -> bool {
     (0..3).all(|c| a[c].abs_diff(b[c]) <= tolerance)
 }
 
-fn under_the_title(g: &Ground) -> Vec<Rgb> {
-    let (top, bottom) = title_rows();
-    let mut cells = Vec::new();
-    for y0 in (top..bottom).step_by(8) {
-        for x0 in (0..SPINE_IMAGE_WIDTH).step_by(8) {
-            let mut sum = [0u32; 3];
-            let mut n = 0;
-            for y in y0..(y0 + 8).min(bottom) {
-                for x in x0..x0 + 8 {
-                    let p = pixel(g, x, y);
-                    for c in 0..3 {
-                        sum[c] += u32::from(p[c]);
-                    }
-                    n += 1;
-                }
-            }
-            cells.push(Rgb(
-                (sum[0] / n) as u8,
-                (sum[1] / n) as u8,
-                (sum[2] / n) as u8,
-            ));
-        }
-    }
-    cells
-}
-
 #[test]
 fn an_empty_cover_has_no_ground() {
     assert_eq!(ground(0, 10, &[]), None);
@@ -115,7 +89,12 @@ fn a_large_plain_cover_is_plain_too() {
             busy(x, y)
         }
     });
-    assert!(ground(705, 1073, &rgb).unwrap().plain);
+    let ground = ground(705, 1073, &rgb).unwrap();
+    assert!(
+        ground.plain,
+        "ink {:?}, panel {:?}",
+        ground.ink, ground.panel
+    );
 }
 
 #[test]
@@ -166,40 +145,22 @@ fn the_column_follows_the_colours_from_the_head_to_the_tail() {
     assert!(!near(mid, [30, 60, 160], 20) && !near(mid, [200, 150, 50], 20));
 }
 
+/// The smallest contrast of small text in WCAG 2.
 #[test]
 fn the_ink_has_a_contrast_ratio_of_at_least_4_5() {
-    let colours: [[u8; 3]; 8] = [
-        [0, 0, 0],
-        [255, 255, 255],
-        [119, 119, 119],
-        [128, 120, 110],
-        [24, 34, 82],
-        [190, 30, 40],
-        [100, 160, 90],
-        [236, 228, 206],
-    ];
-    for main in colours {
-        for title in colours {
-            let rgb = cover(W, H, |x, y| {
-                if (60..260).contains(&x) && (100..160).contains(&y) {
-                    title
-                } else {
-                    main
-                }
-            });
-            let g = ground(W, H, &rgb).unwrap();
-            let behind = match g.panel {
-                Some(panel) => vec![panel],
-                None => under_the_title(&g),
-            };
-            for c in behind {
-                assert!(
-                    contrast(g.ink, c) >= 4.5,
-                    "{main:?} {title:?}: {:?} on {c:?}: {}",
-                    g.ink,
-                    contrast(g.ink, c)
-                );
-            }
+    const LEVELS: [u8; 9] = [0, 24, 64, 100, 119, 128, 170, 220, 255];
+    let colours = LEVELS.iter().flat_map(|&r| {
+        LEVELS
+            .iter()
+            .flat_map(move |&g| LEVELS.iter().map(move |&b| Rgb(r, g, b)))
+    });
+    for behind in colours {
+        for title in [Rgb(240, 200, 40), Rgb(119, 119, 119), Rgb(24, 34, 82)] {
+            let (ink, least) = ink(&[(behind, 0.9), (title, 0.1)], &[behind]);
+            assert!(
+                contrast(ink, behind) >= 4.5,
+                "{ink:?} on {behind:?}, title {title:?}: {least}"
+            );
         }
     }
 }
@@ -343,27 +304,22 @@ fn fingerprint() -> Vec<u8> {
         out.extend([u8::from(g.panel.is_some()), panel.0, panel.1, panel.2]);
         let rows = SPINE_IMAGE_HEIGHT / 16;
         for band in 0..16 {
-            let mut sum = [0u64; 3];
+            let mut counts = [[0u64; 256]; 3];
             for y in band * rows..(band + 1) * rows {
                 for x in 0..SPINE_IMAGE_WIDTH {
-                    let p = pixel(&g, x, y);
-                    for c in 0..3 {
-                        sum[c] += u64::from(p[c]);
-                    }
+                    let [r, g, b] = pixel(&g, x, y);
+                    counts[0][usize::from(r)] += 1;
+                    counts[1][usize::from(g)] += 1;
+                    counts[2][usize::from(b)] += 1;
                 }
             }
             let n = u64::from(rows * SPINE_IMAGE_WIDTH);
-            let mean = sum.map(|s| s / n);
+            let values = |c: usize| (0u64..).zip(counts[c]);
+            let mean = [0, 1, 2].map(|c| values(c).map(|(v, count)| v * count).sum::<u64>() / n);
             out.extend(mean.map(|m| u8::try_from(m).unwrap_or(u8::MAX)));
-            let mut spread = 0u64;
-            for y in band * rows..(band + 1) * rows {
-                for x in 0..SPINE_IMAGE_WIDTH {
-                    let p = pixel(&g, x, y);
-                    spread += (0..3)
-                        .map(|c| u64::from(p[c]).abs_diff(mean[c]))
-                        .sum::<u64>();
-                }
-            }
+            let spread: u64 = (0..3)
+                .flat_map(|c| values(c).map(move |(v, count)| v.abs_diff(mean[c]) * count))
+                .sum();
             out.push(u8::try_from(spread * 4 / (3 * n)).unwrap_or(u8::MAX));
         }
     }

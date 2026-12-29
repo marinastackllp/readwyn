@@ -202,15 +202,18 @@ fn an_event_that_came_with_a_reply_is_kept_for_its_wait() {
 #[test]
 fn a_closed_pipe_ends_the_check() {
     let mut cdp = Cdp::new(pipe(&[]), Vec::new());
-    assert!(cdp.call("Target.getTargets", json!({}), None).is_err());
-    assert!(cdp.wait_event("Page.loadEventFired", "S").is_err());
+    let call = cdp.call("Target.getTargets", json!({}), None).unwrap_err();
+    let wait = cdp.wait_event("Page.loadEventFired", "S").unwrap_err();
+    for error in [call, wait] {
+        assert!(error.contains("closed"), "not the limit: {error}");
+    }
 }
 
 #[test]
 fn a_wait_for_an_event_that_never_comes_ends_at_the_limit() {
     let (from, _chrome_writes) = std::io::pipe().unwrap();
     let mut cdp = Cdp::new(BufReader::new(from), Vec::new());
-    cdp.limit = Duration::from_millis(200);
+    cdp.limit = Duration::from_millis(20);
     let start = Instant::now();
     let error = cdp.wait_event("Page.loadEventFired", "S").unwrap_err();
     assert!(error.contains("Page.loadEventFired"), "{error}");
@@ -222,16 +225,15 @@ fn a_wait_for_an_event_that_never_comes_ends_at_the_limit() {
 #[test]
 fn a_wait_ends_at_the_limit_also_while_other_messages_come() {
     let (from, mut chrome_writes) = std::io::pipe().unwrap();
+    // More events than fit in the pipe: the writer waits for the reader.
     std::thread::spawn(move || {
         let event = json!({"method": "Runtime.consoleAPICalled", "params": {}, "sessionId": "S"});
         let mut bytes = event.to_string().into_bytes();
         bytes.push(0);
-        while chrome_writes.write_all(&bytes).is_ok() {
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        while chrome_writes.write_all(&bytes).is_ok() {}
     });
     let mut cdp = Cdp::new(BufReader::new(from), Vec::new());
-    cdp.limit = Duration::from_millis(300);
+    cdp.limit = Duration::from_millis(20);
     let start = Instant::now();
     let error = cdp.wait_event("Page.loadEventFired", "S").unwrap_err();
     assert!(error.contains("Page.loadEventFired"), "{error}");

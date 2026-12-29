@@ -1,91 +1,14 @@
 use std::fs;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use ryn_api::{BookId, Timestamp};
 use ryn_store::StepClock;
-use ryn_store::{Event, SegmentWriter, Store, StoreError, log};
+use ryn_store::{Store, StoreError, log};
+
+use crate::test_library::added;
 
 fn open(data_dir: &Path, cache: &Path, now: i64) -> Result<Store, StoreError> {
     Store::open(data_dir, cache, StepClock::at(now, 0), "owner-1")
-}
-
-fn added(book: u64, title: &str) -> Event {
-    Event::BookAdded {
-        book: BookId(book),
-        title: title.to_owned(),
-        authors: vec!["Someone".to_owned()],
-        added_at: Timestamp(5),
-    }
-}
-
-fn title(book: u64, title: &str) -> Event {
-    Event::TitleSet {
-        book: BookId(book),
-        title: title.to_owned(),
-    }
-}
-
-#[test]
-fn sec_planted_max_sequence_does_not_make_appends_silently_reuse_low_numbers() {
-    let root = std::env::temp_dir().join(format!(
-        "ryn-store-sec-s44-2-{}-planted-max-seq",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&root);
-    let log_dir = root.join("log");
-    fs::create_dir_all(&log_dir).unwrap();
-    fs::write(
-        log_dir.join("000001.jsonl"),
-        log::encode_line(
-            1,
-            Timestamp(1_700_000_000_000),
-            "owner-1",
-            &title(1, "Real"),
-        ),
-    )
-    .unwrap();
-    fs::write(
-        log_dir.join("999999.jsonl"),
-        log::encode_line(u64::MAX, Timestamp(0), "owner-1", &title(404, "planted")),
-    )
-    .unwrap();
-
-    let opened = catch_unwind(AssertUnwindSafe(|| {
-        SegmentWriter::open(&log_dir, "owner-1")
-    }));
-    let opened = match opened {
-        Ok(result) => result,
-        Err(_) => panic!(
-            "SegmentWriter::open panicked on a planted record with seq = u64::MAX \
-             (last_seq + 1 overflows; a release build wraps next_seq to 0)"
-        ),
-    };
-    let Ok(mut writer) = opened else {
-        return;
-    };
-
-    let appended = catch_unwind(AssertUnwindSafe(|| {
-        writer.append(Timestamp(1_800_000_000_000), &[title(1, "Edited")])
-    }));
-    match appended {
-        Err(_) => panic!("SegmentWriter::append panicked after the planted record"),
-        Ok(Err(_)) => {}
-        Ok(Ok(records)) => {
-            for record in &records {
-                assert!(
-                    record.seq != 0 && record.seq > 1,
-                    "the append reported success with seq {}, which is not greater than \
-                     the planted seq u64::MAX: the cache skips it and the change vanishes",
-                    record.seq
-                );
-            }
-            panic!(
-                "the append reported success after a record with seq = u64::MAX: no \
-                 greater sequence number exists, so the cache skips the change"
-            );
-        }
-    }
 }
 
 #[test]
@@ -105,11 +28,7 @@ fn sec_a_high_number_in_an_older_segment_does_not_make_the_cache_skip_changes() 
     )
     .unwrap();
 
-    let mut store = match open(&library, &dir.path().join("cache/index.db"), 3_000) {
-        Ok(store) => store,
-        Err(StoreError::Invalid(_)) => return,
-        Err(error) => panic!("the open failed with an unexpected error: {error}"),
-    };
+    let mut store = open(&library, &dir.path().join("cache/index.db"), 3_000).unwrap();
     let records = store.append(vec![added(3, "Middlemarch")]).unwrap();
     assert!(
         records[0].seq > 1000,

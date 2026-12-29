@@ -41,7 +41,7 @@ fn alone(id: u64, title: &str) -> BookRow {
     row
 }
 
-fn shown(numbers: &[f64]) -> Vec<String> {
+pub(super) fn shown(numbers: &[f64]) -> Vec<String> {
     let rows = numbers
         .iter()
         .enumerate()

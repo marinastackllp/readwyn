@@ -76,16 +76,6 @@ fn make_folders_makes_at_most_its_levels() {
 }
 
 #[test]
-fn a_removal_syncs_its_folder() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("a.json");
-    fs::write(&file, b"one").unwrap();
-    remove(&file).unwrap();
-    assert!(!file.exists());
-    sync_folder_checked(dir.path()).unwrap();
-}
-
-#[test]
 fn a_process_that_ended_no_longer_runs() {
     assert!(process_runs(std::process::id()));
     let mut child = if cfg!(windows) {

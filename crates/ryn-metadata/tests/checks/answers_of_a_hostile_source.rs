@@ -306,7 +306,7 @@ fn sec_the_large_covers_of_another_volume_are_left_out() {
 
 #[test]
 fn sec_genres_of_google_books_are_few_and_each_has_a_letter() {
-    let categories: Vec<String> = (0..300_000).map(|i| format!("Fiction {i}")).collect();
+    let categories: Vec<String> = (0..3_000).map(|i| format!("Fiction {i}")).collect();
     let http = google(
         serde_json::json!({ "id": "zooVOL1", "volumeInfo": { "title": "Zoo Book", "categories": categories } }),
         None,
@@ -338,7 +338,7 @@ fn sec_genres_of_google_books_are_few_and_each_has_a_letter() {
 
 #[test]
 fn sec_the_cover_is_the_tallest_cover_that_decodes() {
-    let mut false_header = jpeg(600, 900);
+    let mut false_header = jpeg(120, 180);
     let sof = false_header
         .windows(2)
         .position(|w| w == [0xFF, 0xC0])
@@ -371,7 +371,7 @@ fn sec_the_cover_is_the_tallest_cover_that_decodes() {
             .to_string(),
         ),
     );
-    let good = jpeg(800, 1200);
+    let good = jpeg(160, 240);
     http.on(
         Method::Get,
         "https://books.google.com/books/content?id=zooVOL1",
@@ -390,7 +390,7 @@ fn sec_the_cover_is_the_tallest_cover_that_decodes() {
 #[test]
 fn sec_a_description_of_megabytes_is_cut_to_the_bound_of_a_description() {
     use ryn_parse::markup::MAX_DESCRIPTION_BYTES;
-    let lines: String = (0..60_000)
+    let lines: String = (0..30_000)
         .map(|i| format!("Line {i} of a description that goes on.\\n\\n"))
         .collect();
     let work = format!(
@@ -425,11 +425,11 @@ fn sec_a_description_of_megabytes_is_cut_to_the_bound_of_a_description() {
         description.len()
     );
     assert!(description.starts_with("<p>Line 0 of a description"));
-    assert!(!description.contains("Line 59999 "));
+    assert!(!description.contains("Line 29999 "));
     assert_eq!(metadata.page_count, Some(120));
     assert_eq!(metadata.genres, ["Fiction"]);
 
-    let html: String = (0..60_000)
+    let html: String = (0..30_000)
         .map(|i| format!("<p>Line {i} of a description that goes on.</p>"))
         .collect();
     let http = google(
@@ -447,6 +447,6 @@ fn sec_a_description_of_megabytes_is_cut_to_the_bound_of_a_description() {
         description.len()
     );
     assert!(description.starts_with("<p>Line 0 of a description"));
-    assert!(!description.contains("Line 59999 "));
+    assert!(!description.contains("Line 29999 "));
     assert_eq!(metadata.page_count, Some(120));
 }

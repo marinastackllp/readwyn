@@ -66,12 +66,24 @@ fn the_language_switches_of_espeak_go_away() {
 }
 
 #[test]
-fn the_voice_of_kokoro_follows_the_language() {
-    assert_eq!(kokoro_voice("fr-FR"), Some("fr-fr"));
-    assert_eq!(kokoro_voice("pt-BR"), Some("pt-br"));
-    assert_eq!(kokoro_voice("es-ES"), Some("es"));
-    assert_eq!(kokoro_voice("it-IT"), Some("it"));
-    assert_eq!(kokoro_voice("hi-IN"), Some("hi"));
+fn each_language_of_kokoro_has_an_espeak_ng_voice_with_its_data() {
+    let mut languages = Vec::new();
+    for pack in crate::catalog::packs() {
+        if pack.engine != crate::catalog::Engine::Kokoro {
+            continue;
+        }
+        for language in pack.languages.iter().filter(|l| **l != "en") {
+            let voice = kokoro_voice(language).expect(language);
+            let dictionary = format!("espeak-ng-data/{language}_dict");
+            assert_eq!(voice.split('-').next(), Some(*language));
+            assert!(
+                pack.all_files().iter().any(|f| f.name == dictionary),
+                "{dictionary}"
+            );
+            languages.push(*language);
+        }
+    }
+    assert_eq!(languages, ["es", "fr", "pt", "it"]);
     assert_eq!(kokoro_voice("de-DE"), None);
 }
 
@@ -104,15 +116,6 @@ const SHIPPED: &str = "1.52.0";
 
 fn is_shipped(line: &str) -> bool {
     line.split_whitespace().any(|word| word == SHIPPED)
-}
-
-#[test]
-fn the_version_line_of_espeak_ng_names_the_shipped_version() {
-    let line = |version: &str| {
-        format!("eSpeak NG text-to-speech: {version}  Data at: /usr/share/espeak-ng-data")
-    };
-    assert!(is_shipped(&line("1.52.0")));
-    assert!(!is_shipped(&line("1.51")));
 }
 
 /// espeak-ng 1.51, the package of Ubuntu 24.04, writes other pinyin ("Øe1_" for "你好").

@@ -39,6 +39,9 @@ fn the_examples_of_the_specification_prepare_as_it_says() {
         ("Ist das wahr?“ – „Ja", "Ist das wahr? Ja.", 4),
         ("eins; zwei:", "Eins, zwei.", 2),
         ("Das kostet 50%", "Das kostet 50%.", 3),
+        ("über alles", "Über alles.", 2),
+        ("ßa", "SSa.", 1),
+        ("3 Äpfel", "3 Äpfel.", 2),
     ];
     for (input, text, words) in cases {
         assert_eq!(
@@ -47,13 +50,6 @@ fn the_examples_of_the_specification_prepare_as_it_says() {
             "{input}"
         );
     }
-}
-
-#[test]
-fn the_first_letter_takes_its_full_upper_case() {
-    assert_eq!(prepared("über alles", &german()).0, "Über alles.");
-    assert_eq!(prepared("ßa", &german()).0, "SSa.");
-    assert_eq!(prepared("3 Äpfel", &german()).0, "3 Äpfel.");
 }
 
 #[test]

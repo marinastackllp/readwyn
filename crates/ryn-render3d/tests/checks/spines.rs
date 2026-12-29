@@ -603,6 +603,8 @@ fn a_shelf_scene_renders_markers_titles_and_moved_books_together() {
             ..SpineText::default()
         });
     }
+    const TAKEN: usize = 60;
+    books[TAKEN].color = [0.6, 0.02, 0.02];
     let mut scene = lit(books);
     scene.materials.push(Material::default());
     scene
@@ -612,13 +614,15 @@ fn a_shelf_scene_renders_markers_titles_and_moved_books_together() {
     renderer
         .set_spine_texts(texts, fonts(), SpineAtlasConfig::default())
         .unwrap();
-    let mut moved = scene.books[3];
+    renderer.set_accent([0.05, 0.6, 0.08]);
+    let mut moved = scene.books[TAKEN];
     moved.position[2] += 0.3;
+    let camera = camera();
     let image = renderer
         .render_image_settled(
             &Frame {
-                camera: camera(),
-                moved_books: &[MovedBook::new(3, moved)],
+                camera,
+                moved_books: &[MovedBook::new(TAKEN as u32, moved)],
             },
             W,
             H,
@@ -626,6 +630,26 @@ fn a_shelf_scene_renders_markers_titles_and_moved_books_together() {
         .unwrap();
     save(&image, "shelf");
     assert!(renderer.spine_status().shown > 20);
+
+    let count = |from: [f32; 3], to: [f32; 3], matches: fn([u8; 3]) -> bool| {
+        let [x0, y0] = camera.project(from, W, H).unwrap();
+        let [x1, y1] = camera.project(to, W, H).unwrap();
+        (y0 as u32..y1 as u32)
+            .flat_map(|y| (x0 as u32..x1 as u32).map(move |x| (x, y)))
+            .filter(|&(x, y)| matches(rgb(&image, x as f32, y as f32)))
+            .count()
+    };
+    let accent = count([-0.6, 1.64, -0.925], [0.6, 1.602, -0.925], |[r, g, b]| {
+        g as f32 > 1.6 * r.max(b) as f32
+    });
+    assert!(accent > 10, "{accent} pixels of the slips above the books");
+    let [x, y, z] = moved.position;
+    let red = count(
+        [x - 0.012, y + 0.08, z + 0.075],
+        [x + 0.012, y - 0.08, z + 0.075],
+        |[r, g, b]| r as u32 > 40 + 2 * g.max(b) as u32,
+    );
+    assert!(red > 500, "{red} pixels of the book in front of the shelf");
 }
 
 #[test]

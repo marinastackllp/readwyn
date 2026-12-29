@@ -68,16 +68,12 @@ fn a_language_that_the_app_does_not_have_yet_does_not_choose() {
 }
 
 #[test]
-fn the_variable_wins_over_the_choice_and_the_system() {
-    let decision = decide(Some("de"), Some("fr"), &["ja-JP"], ALL, |_| true);
-    assert_eq!(decision.language, "de");
-}
-
-#[test]
-fn the_choice_wins_over_the_system() {
-    let decision = decide(None, Some("fr"), &["ja-JP"], ALL, |_| true);
-    assert_eq!(decision.language, "fr");
-    assert_eq!(decision.wanted, "fr");
+fn the_variable_wins_over_the_choice_and_the_choice_over_the_system() {
+    for (variable, expected) in [(Some("de"), "de"), (None, "fr")] {
+        let decision = decide(variable, Some("fr"), &["ja-JP"], ALL, |_| true);
+        assert_eq!(decision.language, expected, "the variable {variable:?}");
+        assert_eq!(decision.wanted, expected, "the variable {variable:?}");
+    }
 }
 
 #[test]

@@ -173,20 +173,32 @@ fn the_app_for_macos_carries_the_program_for_svg_images() {
 }
 
 #[test]
-fn the_packages_carry_no_voice_and_no_model() {
-    let make_app = repo_file("tools/make-app");
-    let cargo = repo_file("crates/ryn-app/Cargo.toml");
-    for part in [
+fn the_packages_carry_no_voice_no_model_and_no_3d_asset() {
+    let make_app = [
+        ".onnx",
+        ".safetensors",
+        "espeak-ng-data\" \"$app",
+        "library3d",
+        ".ktx2",
+    ];
+    let linux = [
         ".onnx\"",
         ".onnx.json",
         ".safetensors",
         "voices/",
         "espeak-ng-data",
+        "library3d",
+        ".ktx2",
+    ];
+    for (file, parts) in [
+        ("tools/make-app", make_app.as_slice()),
+        ("crates/ryn-app/Cargo.toml", &linux),
+        ("tools/make-linux-packages", &["library3d", ".ktx2"]),
     ] {
-        assert!(!cargo.contains(part), "a Linux package carries {part}");
-    }
-    for part in [".onnx", ".safetensors", "espeak-ng-data\" \"$app"] {
-        assert!(!make_app.contains(part), "the app carries {part}");
+        let text = repo_file(file);
+        for part in parts {
+            assert!(!text.contains(part), "{file} carries {part}");
+        }
     }
 }
 
@@ -241,25 +253,6 @@ fn the_app_leaves_no_quarantine_file_on_an_e_reader() {
     assert!(
         compact.contains("<key>com.apple.security.files.user-selected.executable</key><true/>"),
         "macos/Readwyn.entitlements has no com.apple.security.files.user-selected.executable"
-    );
-}
-
-#[test]
-fn the_packages_carry_no_asset_of_the_3d_library() {
-    let make_app = repo_file("tools/make-app");
-    let packages = repo_file("tools/make-linux-packages");
-    let cargo = repo_file("crates/ryn-app/Cargo.toml");
-    assert!(
-        !make_app.contains("Resources/library3d"),
-        "the app carries the assets of the 3D library"
-    );
-    assert!(
-        !cargo.contains("library3d"),
-        "a Linux package carries the assets of the 3D library"
-    );
-    assert!(
-        !packages.contains("stage_library3d"),
-        "tools/make-linux-packages stages the assets of the 3D library"
     );
 }
 

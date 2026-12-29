@@ -10,6 +10,10 @@ fn an_identifier_links_to_the_page_of_its_site() {
         identifier_link("google", "aBc-12_x").as_deref(),
         Some("https://books.google.com/books?id=aBc-12_x")
     );
+    assert_eq!(
+        identifier_link("amazon", "B000FC1MCS").as_deref(),
+        Some("https://www.amazon.com/dp/B000FC1MCS")
+    );
     assert_eq!(identifier_link("isbn", "9780393974591"), None);
     assert_eq!(identifier_link("goodreads", ""), None);
     assert_eq!(identifier_link("goodreads", "1/../x"), None);

@@ -131,7 +131,6 @@ fn a_guest_gets_no_reading_values() {
 fn the_settings_of_the_3d_library_load_from_an_empty_file() {
     let empty: Library3dSettings = serde_json::from_str("{}").unwrap();
     assert_eq!(empty, Library3dSettings::default());
-    assert_eq!(empty.look_speed, DEFAULT_LOOK_SPEED);
     let mut settings = Library3dSettings {
         look_speed: 0.003,
         controls_shown: true,

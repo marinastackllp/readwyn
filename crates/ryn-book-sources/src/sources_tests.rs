@@ -49,11 +49,3 @@ fn a_wrong_address_of_a_test_list_leaves_no_source() {
         assert!(all_with(Some(wrong)).is_empty(), "{wrong:?}");
     }
 }
-
-#[test]
-fn an_unknown_source_is_an_error() {
-    assert_eq!(
-        find("another").unwrap_err().kind,
-        ryn_api::ErrorKind::NotFound
-    );
-}

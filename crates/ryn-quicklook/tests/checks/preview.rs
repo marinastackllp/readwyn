@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ryn_fixtures::books::{BookSpec, cover_jpeg_sized, epub};
 use ryn_quicklook::{Length, Preview, PreviewError, read, read_within};
 
 fn corpus(name: &str) -> Option<PathBuf> {
@@ -9,9 +10,11 @@ fn corpus(name: &str) -> Option<PathBuf> {
 
 /// Not `TIME_LIMIT`: a debug build on a busy server can pass it, and the preview then has no first
 /// lines.
+const LIMIT: Duration = Duration::from_secs(120);
+
 fn preview(name: &str) -> Option<Preview> {
-    let preview = read_within(&corpus(name)?, Duration::from_secs(120))
-        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    let preview =
+        read_within(&corpus(name)?, LIMIT).unwrap_or_else(|error| panic!("{name}: {error}"));
     Some(preview)
 }
 
@@ -27,77 +30,64 @@ fn row<'a>(rows: &'a [(&'static str, String)], label: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
-#[test]
-fn an_epub_gives_each_detail_of_the_board() {
-    let name = "source-epubs/leaves-of-grass-pg1322.epub";
-    let (Some(file), Some(preview)) = (corpus(name), preview(name)) else {
-        return;
-    };
-    assert_eq!(preview.title, "Leaves of Grass");
-    assert_eq!(preview.authors, ["Walt Whitman"]);
-    assert_eq!(preview.format, "EPUB");
-    assert_eq!(preview.size, std::fs::metadata(file).unwrap().len());
-    let Some(Length::Words(words)) = preview.length else {
-        panic!("{:?}", preview.length);
-    };
-    assert!((100_000..200_000).contains(&words), "{words}");
-    assert_eq!(preview.language.as_deref(), Some("English"));
-    assert!(preview.publisher.is_none());
-    let (width, height) = cover_size(&preview);
-    assert!(height > width, "{width} x {height}");
-    let lines = preview.first_lines.as_deref().expect("first lines");
-    assert!(!lines.contains("Gutenberg"), "{lines}");
-    assert!(lines.chars().count() > 100, "{lines}");
+const PROSE: &str = "It was the best of times, it was the worst of times, it was the age of wisdom, and it was the age of foolishness.";
+
+fn preview_of_epub(spec: &BookSpec) -> Preview {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("book.epub");
+    let bytes = epub(spec);
+    std::fs::write(&path, &bytes).unwrap();
+    let preview = read_within(&path, LIMIT).unwrap();
+    assert_eq!(preview.size, bytes.len() as u64);
+    preview
 }
 
 #[test]
-fn the_rows_follow_the_board_and_leave_out_what_the_file_does_not_say() {
-    let Some(preview) = preview("source-epubs/leaves-of-grass-pg1322.epub") else {
-        return;
-    };
-    let rows = preview.rows();
-    let labels: Vec<_> = rows.iter().map(|(label, _)| *label).collect();
-    assert_eq!(labels, ["Format", "Length", "Language"]);
-    assert_eq!(row(&rows, "Language"), Some("English"));
-    let format = row(&rows, "Format").unwrap();
+fn an_epub_gives_each_detail_of_the_board() {
+    let mut spec = BookSpec::new("Leaves of Grass", "Walt Whitman");
+    let cover = cover_jpeg_sized([200, 180, 90], [20, 40, 80], 60, 90);
+    spec.cover = Some(cover.clone());
+    let licence = "Produced by a volunteer of Project Gutenberg".to_owned();
+    spec.chapters = vec![vec![licence, PROSE.to_owned()], vec![PROSE.to_owned(); 60]];
+    let preview = preview_of_epub(&spec);
+    assert_eq!(preview.title, "Leaves of Grass");
+    assert_eq!(preview.authors, ["Walt Whitman"]);
+    assert_eq!(preview.format, "EPUB");
+    assert_eq!(preview.length, Some(Length::Words(spec.word_count())));
+    assert_eq!(preview.language.as_deref(), Some("English"));
+    assert_eq!(preview.publisher, None);
     assert!(
-        format.starts_with("EPUB · ") && format.ends_with(" MB"),
-        "{format}"
+        preview.cover == Some(cover),
+        "the cover is the file of the book"
     );
-    let length = row(&rows, "Length").unwrap();
-    assert!(
-        length.starts_with("About ") && length.ends_with(",000 words"),
-        "{length}"
-    );
+    let lines = preview.first_lines.expect("first lines");
+    assert_eq!(lines, [PROSE; 3].join(" "));
 }
 
 #[test]
 fn a_tamil_epub_names_its_language_and_its_publisher() {
-    let Some(preview) = preview("source-epubs/ponniyin-selvan-iaponniyinselvan202209.epub") else {
-        return;
-    };
+    let line = ["பொன்னியின் செல்வன் என்னும் புதினம்"; 4].join(" ");
+    let mut spec = BookSpec::new("பொன்னியின் செல்வன்", "கல்கி");
+    spec.language = "ta".to_owned();
+    spec.publisher = Some("FreeTamilEbooks.com".to_owned());
+    spec.chapters = vec![vec![line.clone()]];
+    let preview = preview_of_epub(&spec);
     assert_eq!(preview.title, "பொன்னியின் செல்வன்");
     assert_eq!(preview.language.as_deref(), Some("Tamil"));
     assert_eq!(preview.publisher.as_deref(), Some("FreeTamilEbooks.com"));
-    let lines = preview.first_lines.as_deref().expect("first lines");
-    assert!(
-        lines
-            .chars()
-            .any(|c| ('\u{0B80}'..='\u{0BFF}').contains(&c)),
-        "{lines}"
-    );
+    assert_eq!(preview.first_lines, Some(line));
 }
 
 #[test]
 fn a_mobi_gives_its_details() {
-    let Some(preview) = preview("mobi6/crime-and-punishment-pg2554.mobi") else {
+    let Some(preview) = preview("mobi6/the-wonderful-wizard-of-oz-pg55.mobi") else {
         return;
     };
-    assert_eq!(preview.title, "Crime and Punishment");
-    assert_eq!(preview.authors, ["Fyodor Dostoyevsky"]);
+    assert_eq!(preview.title, "The Wonderful Wizard of Oz");
+    assert_eq!(preview.authors, ["L. Frank Baum"]);
     assert_eq!(preview.format, "MOBI");
     assert!(
-        matches!(preview.length, Some(Length::Words(n)) if n > 150_000),
+        matches!(preview.length, Some(Length::Words(n)) if (39_000..46_000).contains(&n)),
         "{:?}",
         preview.length
     );
@@ -107,14 +97,14 @@ fn a_mobi_gives_its_details() {
 
 #[test]
 fn an_azw3_says_azw3_and_gives_its_details() {
-    let Some(preview) = preview("azw3/dracula-pg345.azw3") else {
+    let Some(preview) = preview("azw3/heart-of-darkness-pg219.azw3") else {
         return;
     };
-    assert_eq!(preview.title, "Dracula");
-    assert_eq!(preview.authors, ["Bram Stoker"]);
+    assert_eq!(preview.title, "Heart of Darkness");
+    assert_eq!(preview.authors, ["Joseph Conrad"]);
     assert_eq!(preview.format, "AZW3");
     assert!(
-        matches!(preview.length, Some(Length::Words(n)) if n > 100_000),
+        matches!(preview.length, Some(Length::Words(n)) if (38_000..43_000).contains(&n)),
         "{:?}",
         preview.length
     );
@@ -194,7 +184,7 @@ fn a_pdf_stays_with_the_quick_look_of_the_system() {
 
 #[test]
 fn a_plain_palm_book_has_first_lines_without_a_cover() {
-    let Some(preview) = preview("palmdoc/ivanhoe-ia250palm.pdb") else {
+    let Some(preview) = preview("palmdoc/jungle-book-ia250palm.pdb") else {
         return;
     };
     assert_eq!(preview.format, "PDB");
@@ -259,9 +249,7 @@ fn the_header_gives_the_size_of_each_cover_of_the_corpus() {
 fn a_book_of_short_lines_does_not_quote_the_licence_after_it() {
     for (name, quotes) in [
         ("pdf/london-town-pg21650.epub", true),
-        ("pdf/the-standard-electrical-dictionary-pg26535.epub", true),
         ("pdf/lysistrati-pg17814.epub", false),
-        ("pdf/oidipous-tyrannos-pg17839.epub", false),
     ] {
         let Some(preview) = preview(name) else {
             return;

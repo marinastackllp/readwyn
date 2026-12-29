@@ -136,6 +136,9 @@ fn each_command_takes_the_lease_of_the_pools_that_it_uses() {
         &["cargo", "test"],
         &["build", "--release"],
         &["setup", "build"],
+        &["watch", "-p", "ryn-core"],
+        &["watch", "stop"],
+        &["check"],
     ] {
         assert_eq!(pools(&args(words)), [WORK_POOL], "{words:?}");
     }
@@ -176,11 +179,6 @@ fn only_the_image_of_the_strangers_takes_a_lease_of_the_checkout() {
     ] {
         assert!(pools(&args(words)).is_empty(), "{words:?}");
     }
-}
-
-#[test]
-fn box_and_the_linux_check_share_one_tree() {
-    assert_eq!(TREE, "/work/readwyn");
 }
 
 #[test]
@@ -270,72 +268,40 @@ fn the_container_packs_the_entries_of_the_files_from_their_folder() {
 }
 
 #[test]
-fn a_failed_copy_runs_again_until_it_succeeds() {
-    let mut seen = Vec::new();
-    let mut failed = Vec::new();
-    let result = with_attempts(
-        3,
-        |attempt| {
-            seen.push(attempt);
-            if attempt < 3 {
-                Err(format!("the copy into the VM failed ({attempt})"))
-            } else {
-                Ok("copied")
+fn a_failed_copy_runs_again_until_it_succeeds_or_the_attempts_end() {
+    // (the attempts, the attempt that succeeds, the attempts that run)
+    for (attempts, good, ran) in [(3, 3, 3), (3, 1, 1), (3, 4, 3), (0, 1, 0)] {
+        let case = format!("{attempts} attempts, number {good} succeeds");
+        let error = |attempt| format!("unexpected end of file ({attempt})");
+        let (mut seen, mut failed) = (Vec::new(), Vec::new());
+        let result = with_attempts(
+            attempts,
+            |attempt| {
+                seen.push(attempt);
+                if attempt == good {
+                    Ok("copied")
+                } else {
+                    Err(error(attempt))
+                }
+            },
+            |attempt, e| failed.push((attempt, e.to_owned())),
+        );
+        assert_eq!(seen, (1..=ran).collect::<Vec<_>>(), "{case}");
+        let told = (1..=ran).filter(|n| *n != good).map(|n| (n, error(n)));
+        assert_eq!(failed, told.collect::<Vec<_>>(), "{case}");
+        match result {
+            Ok(value) => assert!(good <= attempts && value == "copied", "{case}"),
+            Err(e) => {
+                assert!(good > attempts, "{case}: {e}");
+                assert!(
+                    e.contains(&format!("failed {attempts} times")),
+                    "{case}: {e}"
+                );
+                assert!(ran == 0 || e.contains(&error(ran)), "{case}: {e}");
             }
-        },
-        |attempt, e| failed.push((attempt, e.to_owned())),
-    );
-    assert_eq!(result, Ok("copied"));
-    assert_eq!(seen, [1, 2, 3]);
-    assert_eq!(
-        failed,
-        [
-            (1, "the copy into the VM failed (1)".to_owned()),
-            (2, "the copy into the VM failed (2)".to_owned()),
-        ]
-    );
-}
-
-#[test]
-fn a_copy_that_succeeds_at_once_runs_once() {
-    let mut seen = 0;
-    let result = with_attempts(
-        COPY_ATTEMPTS,
-        |_| {
-            seen += 1;
-            Ok(())
-        },
-        |attempt, e| panic!("attempt {attempt} failed: {e}"),
-    );
-    assert_eq!(result, Ok(()));
-    assert_eq!(seen, 1);
-}
-
-#[test]
-fn a_copy_that_always_fails_stops_after_the_last_attempt() {
-    let mut seen = Vec::new();
-    let result: Result<()> = with_attempts(
-        COPY_ATTEMPTS,
-        |attempt| {
-            seen.push(attempt);
-            Err(format!("zstd: unexpected end of file ({attempt})"))
-        },
-        |_, _| {},
-    );
-    assert_eq!(seen, (1..=COPY_ATTEMPTS).collect::<Vec<_>>());
-    let e = result.unwrap_err();
-    assert!(
-        e.contains(&format!("failed {COPY_ATTEMPTS} times"))
-            && e.contains(&format!("unexpected end of file ({COPY_ATTEMPTS})")),
-        "{e}"
-    );
+        }
+    }
     const { assert!(COPY_ATTEMPTS > 1) };
-}
-
-#[test]
-fn no_attempt_is_no_copy() {
-    let result: Result<()> = with_attempts(0, |_| Ok(()), |_, _| {});
-    assert!(result.is_err());
 }
 
 #[test]

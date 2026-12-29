@@ -1,6 +1,6 @@
 # taffy 0.9.0 with the Readwyn patch
 
-This folder is taffy 0.9.0 from crates.io with three changes. GPUI uses taffy for its layout. The workspace uses this folder through `[patch.crates-io]` in the root `Cargo.toml`.
+This folder is taffy 0.9.0 from crates.io with four changes. GPUI uses taffy for its layout. The workspace uses this folder through `[patch.crates-io]` in the root `Cargo.toml`.
 
 The crate states its licence in `Cargo.toml`: MIT. The crate archive on crates.io has no licence file. `LICENSE.md` is the licence file of the taffy repository at tag `v0.9.0` (https://github.com/DioxusLabs/taffy). `.cargo_vcs_info.json` names the commit of the taffy repository.
 
@@ -70,7 +70,7 @@ The tests `readwyn_measure_tests` in `src/tree/taffy_tree.rs`:
 - `a_measure_of_a_block_keeps_the_layout_of_its_children`: a block laid out at 400 px, then measured at 900 px, keeps its text at 400 px. With taffy 0.9 the text had 900 px.
 - `a_layout_after_a_measure_lays_out_the_text_again`: a block in a block, laid out at 400 px, measured at 900 px, then laid out at 900 px, has its text at 900 px. Without the rule of the cache, the inner block took its final layout from the measure, and its text kept 400 px.
 
-To run them: `cargo test --manifest-path vendor/taffy/Cargo.toml --target-dir <folder> --lib readwyn_measure`.
+To run them: `cargo nextest run -p taffy --lib readwyn_measure`.
 
 
 ## The change: an auto margin keeps the gaps
@@ -87,4 +87,8 @@ The changed file: `src/compute/flexbox.rs`, `distribute_remaining_free_space`. T
 
 The tests `readwyn_auto_margin_tests` in `src/tree/taffy_tree.rs` lay out a row of 400 px with gaps of 12 px: a box of 30 px, a box that grows to 260 px, and a box of 14 px with an auto margin. The boxes start at 0, 42, and 386 px; in a reversed row at 370, 98, and 72 px. With taffy 0.9 the second box started at 30 px. The test `a_selected_row_keeps_the_gap_after_its_cover_at_each_width` of `crates/ryn-ui-layout/tests/checks/library.rs` checks the row of the list from 960 to 1700 px.
 
-To run them: `cargo test --manifest-path vendor/taffy/Cargo.toml --target-dir <folder> --lib readwyn`.
+To run them: `cargo nextest run -p taffy --lib readwyn`.
+
+## The change: no dev-dependencies and no examples
+
+`cargo nextest run -p taffy` refuses a crate that has dev-dependencies and is not a member of the workspace. It also builds each example. The patch removes `[dev-dependencies.serde_json]`, the folder `examples/`, and each `[[example]]` of `Cargo.toml`: no test of the crate uses `serde_json`, and Readwyn runs no example of taffy. The step `nextest` of `GATE` (`tools/land-tool/src/land.rs`) runs the tests of the crate with `--package=taffy`.

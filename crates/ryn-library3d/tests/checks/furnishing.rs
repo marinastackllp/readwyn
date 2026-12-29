@@ -1,12 +1,10 @@
-use ryn_library3d::layout::{FurnitureKind, Library3d, RoomKind};
+use ryn_library3d::layout::{
+    FurnitureKind, Library3d, ObjectKind, RoomKind, facing_right, facing_vector,
+};
 use ryn_library3d::movement::Vec3;
 use ryn_library3d::tier::Tier;
 
-use crate::common;
-
-fn built(n: usize) -> Library3d {
-    Library3d::new(&common::library(n), Tier::for_count(n))
-}
+use crate::common::{self, built};
 
 fn solid_at(lib: &Library3d, p: Vec3) -> bool {
     lib.world.solids().iter().any(|s| {
@@ -21,21 +19,18 @@ fn solid_at(lib: &Library3d, p: Vec3) -> bool {
 
 #[test]
 fn the_home_library_has_a_writing_desk() {
-    for n in [600, 1_200] {
-        let lib = built(n);
-        let desks = lib
-            .architecture
-            .furniture
-            .iter()
-            .filter(|f| f.kind == FurnitureKind::Desk)
-            .count();
-        assert_eq!(desks, 1, "{n} books");
-    }
+    let desks = built(201)
+        .architecture
+        .furniture
+        .iter()
+        .filter(|f| f.kind == FurnitureKind::Desk)
+        .count();
+    assert_eq!(desks, 1);
 }
 
 #[test]
 fn the_rooms_of_the_grand_hall_are_furnished_and_not_mirrored() {
-    let lib = built(10_000);
+    let lib = common::small_hall();
     let a = &lib.architecture;
     let reading: Vec<_> = a
         .rooms
@@ -94,8 +89,7 @@ fn the_rooms_of_the_grand_hall_are_furnished_and_not_mirrored() {
 
 #[test]
 fn the_furniture_on_the_floors_is_solid() {
-    for n in [22, 600, 10_000] {
-        let lib = built(n);
+    for common::Space { name, lib, .. } in common::each_space() {
         for f in &lib.architecture.furniture {
             if matches!(
                 f.kind,
@@ -108,7 +102,7 @@ fn the_furniture_on_the_floors_is_solid() {
             }
             assert!(
                 solid_at(&lib, f.position),
-                "{n} books: no solid under {:?} at {:?}",
+                "{name}: no solid under {:?} at {:?}",
                 f.kind,
                 f.position
             );
@@ -135,8 +129,9 @@ fn kinds_in(lib: &Library3d, r: &ryn_library3d::layout::Room) -> Vec<FurnitureKi
 
 #[test]
 fn the_reading_rooms_are_lived_in_and_differ_from_their_neighbours() {
-    for n in [6_000, 10_000] {
-        let lib = built(n);
+    // About four and six rooms with books: the reading rooms are in other places.
+    for n in [1_200, 2_400] {
+        let lib = Library3d::new(&common::thick_library(n), Tier::Hall);
         let rooms: Vec<_> = lib
             .architecture
             .rooms
@@ -191,7 +186,7 @@ fn the_reading_rooms_are_lived_in_and_differ_from_their_neighbours() {
 
 #[test]
 fn the_walls_of_the_hall_and_the_galleries_vary() {
-    let lib = built(60_000);
+    let lib = common::hall_of_two_floors();
     let a = &lib.architecture;
     let hall = a.rooms.iter().find(|r| r.kind == RoomKind::Hall).unwrap();
     for floor in 0..2 {
@@ -214,4 +209,38 @@ fn the_walls_of_the_hall_and_the_galleries_vary() {
             assert!(kinds.len() >= 4, "floor {floor}, side {side}: {kinds:?}");
         }
     }
+}
+
+#[test]
+fn no_furniture_hides_a_print() {
+    let mut prints = 0;
+    for common::Space { name, lib, .. } in common::each_space() {
+        for o in lib.objects.iter().filter(|o| o.kind == ObjectKind::Print) {
+            prints += 1;
+            let out = facing_vector(o.facing);
+            let along = facing_right(o.facing);
+            for f in &lib.architecture.furniture {
+                let (front, side) = (facing_vector(f.facing), facing_right(f.facing));
+                for (a, up) in [
+                    (-0.4, -0.4),
+                    (0.4, -0.4),
+                    (0.0, 0.0),
+                    (-0.4, 0.4),
+                    (0.4, 0.4),
+                ] {
+                    let mut p = o.position + along * (a * o.size.x) + out * 0.1 - f.position;
+                    p.y += up * o.size.y;
+                    let hidden = p.dot(side).abs() < f.size.x / 2.0
+                        && p.dot(front).abs() < f.size.z / 2.0
+                        && (0.0..f.size.y).contains(&p.y);
+                    assert!(
+                        !hidden,
+                        "{name}: the {:?} at {:?} stands before the print at {:?}",
+                        f.kind, f.position, o.position
+                    );
+                }
+            }
+        }
+    }
+    assert!(prints > 50, "{prints}");
 }

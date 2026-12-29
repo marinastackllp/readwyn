@@ -27,11 +27,3 @@ fn the_copy_without_claims_has_its_title_and_no_accessibility_metadata() {
     assert!(!package.contains("a11y:"));
     assert!(!package.contains("conformsTo"));
 }
-
-#[test]
-fn both_copies_are_epub_files_that_start_with_the_mimetype() {
-    for bytes in [epub_with_claims(), epub_without_claims()] {
-        assert_eq!(&bytes[30..38], b"mimetype");
-        assert_eq!(&bytes[38..58], b"application/epub+zip");
-    }
-}

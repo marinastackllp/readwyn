@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use ryn_api::{BookQueueLibrary, QueuedBookKey};
@@ -92,14 +93,20 @@ struct App {
 }
 
 fn book_bytes(n: u8) -> Vec<u8> {
-    (0..200_000u32).map(|i| (i % 251) as u8 ^ n).collect()
+    let pattern: Vec<u8> = (0..251).map(|i| i ^ n).collect();
+    let mut bytes = pattern.repeat(200_000 / pattern.len() + 1);
+    bytes.truncate(200_000);
+    bytes
 }
 
+/// Each poll of [`App::wait`] asks for one.
 fn book(n: u8) -> BookEntry {
-    BookEntry {
+    static BOOKS: [OnceLock<BookEntry>; 10] = [const { OnceLock::new() }; 10];
+    let book = BOOKS[usize::from(n)].get_or_init(|| BookEntry {
         epub: file_of(&book_bytes(n)),
         ..entry(n)
-    }
+    });
+    book.clone()
 }
 
 fn path_of(n: u8) -> String {
@@ -398,7 +405,7 @@ fn a_shorter_file_is_a_damaged_one_and_blocks_nothing() {
 fn sec_a_download_stops_at_the_size_of_its_entry() {
     let server = server(&[1, 2]);
     let whole = book_bytes(1).len();
-    let endless = [book_bytes(1), vec![0; 32 * 1024 * 1024]].concat();
+    let endless = [book_bytes(1), book_bytes(1)].concat();
     server.put(&path_of(1), endless);
     // The server sends one byte too many, and then waits with the rest.
     server.fail(&path_of(1), ServerFault::Hold(whole + 1));
@@ -424,6 +431,22 @@ fn a_damaged_part_of_an_earlier_download_is_no_fault_of_the_book() {
     app.control(BookQueueControl::Continue);
     assert_eq!(failed(&app.wait_end()), []);
     app.has_books(&home(), &[1]);
+}
+
+#[test]
+fn a_wrong_file_of_the_server_after_a_damaged_part_fails_after_one_more_try() {
+    let server = server(&[1]);
+    server.put(&path_of(1), book_bytes(9));
+    server.fail(&path_of(1), ServerFault::Cut(1_000));
+    let app = App::new(&server);
+    app.download(&[1]);
+    app.wait_stop(BookQueueStop::NoNetwork);
+    server.mend();
+    app.control(BookQueueControl::Continue);
+    let end = app.wait_end();
+    assert_eq!(failed(&end), [(book(1).id, BookQueueFault::DamagedFile)]);
+    let from: Vec<Option<usize>> = server.asked().iter().map(|asked| asked.from).collect();
+    assert_eq!(from, [None, Some(1_000), None]);
 }
 
 #[test]
@@ -695,13 +718,18 @@ fn cancel_empties_the_queue_and_deletes_the_part() {
 fn cancel_of_a_stopped_queue_deletes_the_part() {
     let server = server(&[1]);
     server.fail(&path_of(1), ServerFault::Cut(70_000));
-    let app = App::new(&server);
-    app.download(&[1]);
-    app.wait_stop(BookQueueStop::NoNetwork);
-    app.wait_no_worker();
-    assert!(app.part(1).exists());
-    app.control(BookQueueControl::DismissAll);
-    app.has_no_files();
+    for control in [
+        BookQueueControl::DismissAll,
+        BookQueueControl::Dismiss(key(1)),
+    ] {
+        let app = App::new(&server);
+        app.download(&[1]);
+        app.wait_stop(BookQueueStop::NoNetwork);
+        app.wait_no_worker();
+        assert!(app.part(1).exists());
+        app.control(control);
+        app.has_no_files();
+    }
 }
 
 #[test]
@@ -874,9 +902,10 @@ fn sec_a_title_never_leads_out_of_the_folder() {
 }
 
 #[test]
-fn a_long_queue_writes_little_and_asks_for_one_book_at_a_time() {
-    const MANY: u32 = 1_000;
+fn a_long_queue_writes_little_and_asks_for_each_book_once() {
+    const MANY: u32 = 100;
     let server = BookServer::new();
+    let sample = entry(1);
     let books: Vec<BookEntry> = (0..MANY)
         .map(|n| {
             let bytes = format!("book {n}").into_bytes();
@@ -885,7 +914,7 @@ fn a_long_queue_writes_little_and_asks_for_one_book_at_a_time() {
             BookEntry {
                 id: format!("sample-{n}"),
                 epub,
-                ..entry(1)
+                ..sample.clone()
             }
         })
         .collect();
@@ -928,6 +957,23 @@ fn the_time_left_comes_from_the_speed_of_this_run() {
     assert_eq!(ago(10).seconds_left(1_000, 10_000), None, "no speed");
     let left = ago(10).seconds_left(2_000, 10_000).unwrap();
     assert!((80..=82).contains(&left), "{left}");
+}
+
+#[test]
+fn only_a_queue_that_runs_tells_the_time_left() {
+    let server = server(&[1]);
+    server.fail(&path_of(1), ServerFault::Hold(50_000));
+    let app = App::new(&server);
+    app.download(&[1]);
+    app.wait_held(50_000);
+    assert_eq!(app.queue().seconds_left, None, "too early");
+    if let Some(live) = app.sources.fields.queue.0.live.lock().as_mut() {
+        live.speed.as_mut().unwrap().since -= Duration::from_secs(10);
+    }
+    let left = app.queue().seconds_left.unwrap();
+    assert!((30..=60).contains(&left), "{left}");
+    app.control(BookQueueControl::Stop);
+    assert_eq!(app.queue().seconds_left, None, "stopped");
 }
 
 #[test]

@@ -117,6 +117,136 @@ fn a_queue_without_a_waiting_book_never_waits() {
 }
 
 #[test]
+fn only_a_stop_about_a_library_ends_when_the_user_takes_out_its_last_book() {
+    let mut other = saved_book(2);
+    other.library = LibraryId("other".to_owned());
+    let place = LibraryPlace {
+        id: other.library.clone(),
+        name: "Other library".to_owned(),
+        computer: None,
+    };
+    let books = vec![other];
+    let asked_other = Change::Asked { place, books };
+    let cases = [
+        (BookQueueStop::LibraryOutOfReach, false),
+        (BookQueueStop::LibraryDiskFull, false),
+        (BookQueueStop::NotAllowed, false),
+        (BookQueueStop::LibraryGone, false),
+        (BookQueueStop::User, true),
+        (BookQueueStop::DiskFull, true),
+        (BookQueueStop::DiskError, true),
+        (BookQueueStop::NoNetwork, true),
+    ];
+    for (reason, stays) in cases {
+        let saved = after(vec![
+            asked(&[1]),
+            asked_other.clone(),
+            Change::Stopped(reason),
+            Change::TakenOut(1),
+        ]);
+        let expected = if stays {
+            BookQueueState::Stopped(reason)
+        } else {
+            BookQueueState::Running
+        };
+        assert_eq!(saved.state(), expected, "{reason:?}");
+    }
+}
+
+#[test]
+fn another_file_or_library_or_book_is_another_download() {
+    let book = saved_book(1);
+    let changed = |change: fn(&mut SavedBook)| {
+        let mut other = saved_book(1);
+        change(&mut other);
+        book.is_same_download(&other)
+    };
+    assert!(changed(|book| book.title = "Another title".to_owned()));
+    assert!(!changed(|book| book.epub = entry(2).epub));
+    assert!(!changed(|book| book.library = LibraryId("other".to_owned())));
+    assert!(!changed(|book| book.entry = "sample-2".to_owned()));
+    assert!(!changed(|book| book.source = "other".to_owned()));
+}
+
+#[test]
+fn sec_a_line_with_a_value_that_the_app_never_writes_does_not_count() {
+    type Break = fn(&mut LibraryPlace, &mut SavedBook);
+    let is_valid = |change: Break| {
+        let Change::Asked { mut place, .. } = asked(&[1]) else {
+            unreachable!()
+        };
+        let mut book = saved_book(1);
+        change(&mut place, &mut book);
+        let mut saved = Saved::default();
+        saved.libraries.push(SavedLibrary {
+            place: place.clone(),
+            added: 0,
+        });
+        saved.insert(1, book.clone());
+        let books = vec![book];
+        let asked = Change::Asked { place, books };
+        [asked.is_valid(), Change::Whole(saved).is_valid()]
+    };
+    let valid: [(&str, Break); 2] = [
+        ("as the app writes it", |_, _| {}),
+        ("the longest name", |place, _| {
+            place.name = "a".repeat(2_000)
+        }),
+    ];
+    for (what, change) in valid {
+        assert_eq!(is_valid(change), [true, true], "{what}");
+    }
+    let hostile: [(&str, Break); 10] = [
+        ("the source", |_, book| book.source = "../a".to_owned()),
+        ("the entry", |_, book| book.entry = "../a".to_owned()),
+        ("the title", |_, book| book.title = "a\u{202e}b".to_owned()),
+        ("the size", |_, book| book.epub.size = 0),
+        ("the library of the book", |_, book| {
+            book.library.0 = "other".to_owned();
+        }),
+        ("the ID of the library", |place, book| {
+            place.id.0 = "a\nb".to_owned();
+            book.library = place.id.clone();
+        }),
+        ("the name", |place, _| place.name = "a\u{202e}b".to_owned()),
+        ("the length of the name", |place, _| {
+            place.name = "a".repeat(2_001);
+        }),
+        ("the ID of the computer", |place, _| {
+            place.computer.as_mut().unwrap().id = String::new();
+        }),
+        ("the name of the computer", |place, _| {
+            place.computer.as_mut().unwrap().name = "a\nb".to_owned();
+        }),
+    ];
+    for (what, change) in hostile {
+        assert_eq!(is_valid(change), [false, false], "{what}");
+    }
+}
+
+#[test]
+fn sec_a_queue_has_at_most_256_libraries() {
+    let first = LibraryId("home".to_owned());
+    let new = LibraryId("new".to_owned());
+    let mut saved = Saved::default();
+    saved.apply(asked(&[1]));
+    let library = saved.libraries[0].clone();
+    for (libraries, takes_new, is_valid) in
+        [(255, true, true), (256, false, true), (257, false, false)]
+    {
+        while saved.libraries.len() < libraries {
+            let mut library = library.clone();
+            library.place.id.0 = format!("library-{}", saved.libraries.len());
+            saved.libraries.push(library);
+        }
+        assert_eq!(saved.takes_library(&new), takes_new, "{libraries}");
+        assert!(saved.takes_library(&first), "{libraries}");
+        let whole = Change::Whole(saved.clone());
+        assert_eq!(whole.is_valid(), is_valid, "{libraries}");
+    }
+}
+
+#[test]
 fn a_failed_book_that_gets_a_new_try_goes_to_the_end() {
     let saved = after(vec![asked(&[1, 2]), failed(1), Change::Again(vec![1])]);
     let order: Vec<String> = saved.unfinished().map(|(_, b)| b.entry.clone()).collect();

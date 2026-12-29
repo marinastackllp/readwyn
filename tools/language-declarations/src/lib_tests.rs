@@ -19,6 +19,24 @@ pub(crate) fn fixture() -> Catalog {
     Catalog::new(&[("de", DE), ("en", EN), ("ta", TA)]).unwrap()
 }
 
+/// The other files of a language take most of the time, and no message of the packages is in them.
+pub(crate) fn catalog_of_the_app() -> Catalog {
+    let sources: Vec<(&str, Vec<(&str, &str)>)> = embedded()
+        .into_iter()
+        .map(|(language, files)| {
+            let files = files.iter().copied();
+            let of_packages =
+                files.filter(|(name, _)| ["shared.ftl", "package.ftl"].contains(name));
+            (language, of_packages.collect())
+        })
+        .collect();
+    let sources: Vec<(&str, Files<'_>)> = sources
+        .iter()
+        .map(|(language, files)| (*language, files.as_slice()))
+        .collect();
+    Catalog::new(&sources).unwrap()
+}
+
 #[test]
 fn the_languages_are_the_folders_with_english_first() {
     assert_eq!(fixture().languages(), ["en", "de", "ta"]);
@@ -70,7 +88,7 @@ fn the_languages_of_the_packages_are_the_folders_of_locales() {
         .filter_map(|e| e.file_name().to_str().map(str::to_owned))
         .collect();
     folders.sort();
-    let catalog = Catalog::new(&embedded()).unwrap();
+    let catalog = catalog_of_the_app();
     let mut languages: Vec<String> = catalog
         .languages()
         .iter()
@@ -83,7 +101,7 @@ fn the_languages_of_the_packages_are_the_folders_of_locales() {
 
 #[test]
 fn each_declared_message_is_in_english_without_arguments() {
-    let catalog = Catalog::new(&embedded()).unwrap();
+    let catalog = catalog_of_the_app();
     for id in MESSAGES {
         for system in ["mac", "linux", "windows"] {
             let texts = catalog.translations(id, system).unwrap();

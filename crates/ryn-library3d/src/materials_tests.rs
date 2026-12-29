@@ -55,12 +55,6 @@ fn every_file_of_the_table_is_pinned_and_used() {
         for tier in Tier::ALL {
             assert!(set.tier_files(tier).count() > 0, "{} {tier:?}", set.id());
         }
-    }
-}
-
-#[test]
-fn a_larger_tier_needs_more_bytes() {
-    for set in [MaterialSet::Mac, MaterialSet::Linux] {
         let bytes = |tier| set.tier_files(tier).map(|f| f.size).sum::<u64>();
         assert!(bytes(Tier::Nook) < bytes(Tier::Hall), "{}", set.id());
     }

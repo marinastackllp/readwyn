@@ -37,9 +37,9 @@ fn sec_a_cover_keeps_no_bytes_after_its_image() {
 
 #[test]
 fn sec_a_cover_that_does_not_decode_is_refused_also_inside_the_cap() {
-    let whole = png(800, 1200);
+    let whole = png(80, 120);
     let cut = whole[..whole.len() / 2].to_vec();
-    assert!(cap_cover(cover(cut, "png", 800, 1200)).is_err());
+    assert!(cap_cover(cover(cut, "png", 80, 120)).is_err());
 }
 
 fn jpeg_of_scans(scans: usize) -> Vec<u8> {

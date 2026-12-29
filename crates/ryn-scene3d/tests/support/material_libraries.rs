@@ -6,7 +6,7 @@ use ryn_scene3d::Library3d;
 pub fn libraries(tier: Tier) -> impl Iterator<Item = Library3d> {
     let counts: &[usize] = match tier {
         Tier::Nook => &[1, 59],
-        Tier::Home => &[1, 201],
+        Tier::Home => &[1, 201, 800],
         Tier::Gallery => &[1, 1400, 2650],
         Tier::Hall => &[1, 8000, 9500],
     };

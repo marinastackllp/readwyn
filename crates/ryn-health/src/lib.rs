@@ -613,5 +613,8 @@ impl dyn HealthHost + '_ {
 }
 
 #[cfg(test)]
+mod test_rows;
+
+#[cfg(test)]
 #[path = "lib_review_of_a_removed_book_tests.rs"]
 mod review_of_a_removed_book_tests;
