@@ -25,8 +25,9 @@ fn run_in_a_home(names: &[&str], stubs: &str, call: &str) -> (bool, Vec<String>)
         .iter()
         .map(|name| format!("{name}() {{\n{}\n}}\n", function(name)))
         .collect();
+    let options = HOMES.lines().find(|l| l.starts_with("set -")).unwrap();
     let script = format!(
-        "set -euo pipefail\nexport home=$1\nseat=1 user=robot1 bin=/bin data=/data\n\
+        "{options}\nexport home=$1\nseat=1 user=robot1 bin=/bin data=/data\n\
          seat_script=$home/seat\nsleep() {{ :; }}\n{functions}{stubs}{call}\n"
     );
     let output = std::process::Command::new("bash")
@@ -58,6 +59,7 @@ esac
 const LIBRARY: &str = r#"
 echo to-read >"$home/status"
 pkill() { echo "pkill $*" >>"$home/calls"; }
+sleep() { echo wait >>"$home/calls"; }
 check() {
     case "$*" in
     libraries) echo '{"ok": [{"id": "x", "name": "Other"}, {"id": "lib", "name": "My library"}]}' ;;
@@ -75,8 +77,16 @@ check() {
 fn the_session_reads_the_book_keeps_its_page_starts_and_gives_it_its_old_status() {
     for written_at in ["Return", "Escape"] {
         let call = format!("export written_at={written_at}\nkeeper_session");
-        let (done, calls) = run_in_a_home(&["book", "kept", "keeper_session"], LIBRARY, &call);
+        let (done, mut calls) = run_in_a_home(&["book", "kept", "keeper_session"], LIBRARY, &call);
         assert!(done, "{written_at}: {calls:?}");
+        let returned = calls.iter().position(|c| c.contains("keeper/3")).unwrap();
+        let escaped = calls.iter().position(|c| c.contains("keeper/4")).unwrap();
+        assert_eq!(
+            escaped > returned + 1,
+            written_at == "Escape",
+            "the reader stays open until its file is there: {calls:?}"
+        );
+        calls.retain(|call| call != "wait");
         assert_eq!(
             calls,
             [

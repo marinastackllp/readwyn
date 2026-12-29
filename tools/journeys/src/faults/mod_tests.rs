@@ -109,6 +109,11 @@ fn each_kind_of_fault_is_built() {
 fn a_fault_waits_for_its_own_message_or_the_messages_of_its_kind() {
     assert_eq!(messages(&fault(FaultKind::E, None)), ["fault-device-gone"]);
     assert_eq!(messages(&fault(FaultKind::N, None)), network::MESSAGES);
+    for kind in [FaultKind::D, FaultKind::N, FaultKind::E] {
+        let ids = messages(&fault(kind, None));
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        assert_eq!(validate_messages(kind, &ids), Ok(()), "{kind:?}");
+    }
     let own = Messages::One("library-unreachable".into());
     assert_eq!(
         messages(&fault(FaultKind::N, Some(own))),

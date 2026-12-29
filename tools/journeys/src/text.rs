@@ -173,7 +173,10 @@ pub fn check_names(journeys: &[Journey], language: &str) -> Result<()> {
     for journey in journeys {
         let saved = saved_in(journey);
         for name in journey.names() {
-            if checked.insert(format!("{name:?}")) {
+            let mut keys = Vec::new();
+            name.saved_keys(&mut keys);
+            // A saved value belongs to one journey.
+            if checked.insert(format!("{name:?}")) || !keys.is_empty() {
                 resolve(texts, name, &saved)
                     .map_err(|e| format!("{}: {language}: {e}", journey.id))?;
             }

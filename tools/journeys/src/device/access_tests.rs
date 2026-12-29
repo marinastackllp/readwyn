@@ -32,13 +32,7 @@ fn window(buttons: &[(usize, &str)]) -> Node {
 }
 
 #[test]
-fn the_card_and_the_controls_of_the_open_panel_are_found_in_each_language() {
-    the_card_asks_for_access_and_reads_after_it();
-    allow_is_the_button_of_the_open_panel_not_of_the_main_window();
-    the_place_of_the_panel_is_its_pop_up_button();
-}
-
-fn the_card_asks_for_access_and_reads_after_it() {
+fn the_card_asks_for_access_in_each_language_and_reads_after_it() {
     assert_eq!(
         card_in(&window(&[(7, "Library"), (9, "Give access…")])),
         Some(Card::Asks(9))
@@ -62,6 +56,7 @@ fn the_card_asks_for_access_and_reads_after_it() {
     );
 }
 
+#[test]
 fn allow_is_the_button_of_the_open_panel_not_of_the_main_window() {
     let main = node(
         0,
@@ -116,7 +111,8 @@ fn panel_at(place: &str) -> Node {
     )
 }
 
-fn the_place_of_the_panel_is_its_pop_up_button() {
+#[test]
+fn the_place_of_the_panel_is_its_pop_up_button_in_each_language() {
     let app = |windows| node(100, "application", "Readwyn", windows);
     assert_eq!(
         place_in(&app(vec![

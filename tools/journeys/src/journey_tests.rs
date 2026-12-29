@@ -78,11 +78,13 @@ fn books_not_read_once(journeys: &[Journey]) -> Option<String> {
         }
     }
     let books: Vec<String> = (1..=104).map(crate::book_source::title).collect();
-    let wrong: Vec<&String> = books
+    let mut wrong: Vec<&str> = books
         .iter()
-        .filter(|title| read.iter().filter(|r| **r == title.as_str()).count() != 1)
+        .map(String::as_str)
+        .filter(|title| read.iter().filter(|r| *r == title).count() != 1)
         .collect();
-    (!wrong.is_empty() || read.len() != books.len()).then(|| {
+    wrong.extend(read.iter().filter(|r| !books.iter().any(|b| b == *r)));
+    (!wrong.is_empty()).then(|| {
         format!(
             "the book-source journeys open {} books in the reader, and not once: {wrong:?}",
             read.len()

@@ -235,6 +235,22 @@ fn a_wrong_message_id_of_a_journey_fails_the_test_of_the_names() {
 }
 
 #[test]
+fn a_saved_value_of_one_journey_is_no_value_of_the_next_one() {
+    let page = r##"{"role": "button", "name": {"id": "reader-page-line", "args": {"page": "#", "total": "#"}}, "save": "page"}"##;
+    let journey = |id: &str, see: &str| {
+        crate::journey::Journey::parse(&format!(
+            r#"{{"id": "{id}", "about": "A test.", "steps": [{{"name": "start", "start": {{}}}}{see},
+            {{"name": "key", "key": {{"keys": "right"}}, "errors": [{{"alert": {{"saved": "page"}}}}]}}]}}"#
+        ))
+        .unwrap()
+    };
+    let saves = journey("saves", &format!(r#", {{"name": "page", "see": {page}}}"#));
+    assert_eq!(check_names(std::slice::from_ref(&saves), "en"), Ok(()));
+    let error = check_names(&[saves, journey("no-value", "")], "en").unwrap_err();
+    assert!(error.starts_with("no-value: en: "), "{error}");
+}
+
+#[test]
 fn a_keys_name_is_the_label_of_the_shortcut_on_this_system() {
     let find: Name = serde_json::from_str(
         r#"{"any": [{"id": "reader-find"}, {"id": "reader-find-tip", "args": {"shortcut": {"keys": "⌘F"}}}]}"#,
