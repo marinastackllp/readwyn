@@ -94,9 +94,20 @@ impl HeldPlace {
     }
 
     /// A turn or a scroll: the page shows.
-    pub fn turn(&mut self) {
-        self.move_on(None, None);
+    pub fn turn(&mut self, forward: bool) {
+        self.move_on(None, self.end_ahead().filter(|_| forward));
         self.arrival = Arrival::Moved;
+    }
+
+    /// The end of a book that was read. A new layout can show a page before it, and a move on from
+    /// there does not lower the place.
+    pub fn end_ahead(&self) -> Option<ReadPlace> {
+        self.read.filter(|read| read.end)
+    }
+
+    /// No move back: the voice reads on in a book that was read.
+    pub fn keep_end(&mut self, end: ReadPlace) {
+        self.read = Some(end);
     }
 
     /// A move that does not change if the last spread is the end of the book.

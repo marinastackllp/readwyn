@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use ryn_api::HighlightColor;
 
+use super::flow::has_text;
 use super::layout::{Fragment, Page, unspaced_letter, without_end_marks, word_range};
 use super::model::ReaderModel;
 
@@ -219,6 +220,19 @@ impl ReaderModel {
         self.spread_layout_pages()
             .into_iter()
             .map(|(_, page)| (chapter, &**page))
+            .collect()
+    }
+
+    /// Without the pictures: the voice reads none of them.
+    pub fn text_in_view(&self) -> Vec<(u32, Range<u32>)> {
+        if let Some(geometry) = self.pages.geometry.filter(|g| g.scroll) {
+            let column = self.column();
+            return column.text_lines_in_view(self.column_place(), geometry.view_height);
+        }
+        let pages = self.shown_layout_pages().into_iter();
+        pages
+            .filter(|(_, page)| has_text(page))
+            .map(|(chapter, page)| (chapter, page.start..page.end))
             .collect()
     }
 

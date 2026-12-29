@@ -97,13 +97,17 @@ pub struct NewPlace {
 }
 
 impl NewPlace {
-    fn read(&self) -> ((u32, u32), (u32, u32)) {
-        let (chapter, range) = &self.place;
-        let (of, before) = self.previous.as_ref().unwrap_or(&self.place);
-        (
-            (*of, before.start).min((*chapter, range.start)),
-            (*of, before.end).max((*chapter, range.end)),
-        )
+    /// A voice that went back read nothing between the two places.
+    fn read(&self) -> [((u32, u32), (u32, u32)); 2] {
+        let ends =
+            |(chapter, range): &(u32, Range<u32>)| ((*chapter, range.start), (*chapter, range.end));
+        let now = ends(&self.place);
+        let before = self.previous.as_ref().map_or(now, ends);
+        if before.0 <= now.0 {
+            [(before.0, before.1.max(now.1)); 2]
+        } else {
+            [before, now]
+        }
     }
 
     pub fn comes_to(&self, shown: &[(u32, Range<u32>)]) -> bool {
@@ -117,15 +121,16 @@ impl NewPlace {
     }
 
     pub fn read_past(&self, place: (u32, u32)) -> bool {
-        let (from, to) = self.read();
-        from <= place && place <= to
+        let mut read = self.read().into_iter();
+        read.any(|(from, to)| from <= place && place <= to)
     }
 
     pub fn read_some_of(&self, shown: &[(u32, Range<u32>)]) -> bool {
-        let (from, to) = self.read();
-        shown
-            .iter()
-            .any(|(chapter, range)| (*chapter, range.start) < to && from < (*chapter, range.end))
+        let read = self.read();
+        shown.iter().any(|(chapter, range)| {
+            read.iter()
+                .any(|(from, to)| (*chapter, range.start) < *to && *from < (*chapter, range.end))
+        })
     }
 }
 
@@ -228,6 +233,15 @@ impl ReaderListen {
 
     pub fn user_moved(&self) -> bool {
         self.user_moved
+    }
+
+    /// The user moved the voice back, not only to the start of its sentence.
+    pub fn went_back(&self) -> bool {
+        let (Some((of, before)), Some((chapter, sentence))) = (&self.answered, self.spoken())
+        else {
+            return false;
+        };
+        (chapter, sentence.end) <= (*of, before.start)
     }
 
     pub fn heard(&self) -> Option<NewPlace> {

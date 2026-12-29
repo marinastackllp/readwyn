@@ -479,7 +479,6 @@ impl ReaderModel {
         reads_end && self.at_last_spread()
     }
 
-    /// The voice read to `offset`, and the page shows it or goes to it.
     pub fn hear(&mut self, chapter: u32, offset: u32) {
         let was_end = self.at_end_of_book();
         self.place.held.hear(chapter, offset);
@@ -489,6 +488,14 @@ impl ReaderModel {
         if self.at_end_of_book() && !was_end {
             self.place.settled_page = None;
         }
+    }
+
+    pub fn end_ahead(&self) -> Option<ReadPlace> {
+        self.place.held.end_ahead()
+    }
+
+    pub fn keep_end(&mut self, end: ReadPlace) {
+        self.place.held.keep_end(end);
     }
 
     /// `None`: no layout shows the place of the last move yet.
@@ -537,7 +544,7 @@ impl ReaderModel {
             return false;
         };
         self.place.spread = turn.to;
-        self.place.held.turn();
+        self.place.held.turn(turn.direction == Direction::Forward);
         self.place.kept_jump = None;
         self.resolve_last_spread();
         self.keep_reading_position();

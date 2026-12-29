@@ -190,7 +190,8 @@ fn the_voice_reaches_a_page_that_holds_a_part_of_what_it_read() {
         "the end of the chapter before"
     );
     let back = heard(Some((1, 40..44)), (1, 10..14));
-    assert!(on(&back, 20..30));
+    assert!(on(&back, 12..30) && on(&back, 20..41));
+    assert!(!on(&back, 20..30), "the voice read nothing between");
     let to = |heard: &NewPlace, shown: Range<u32>| heard.comes_to(&[(1, shown)]);
     assert!(to(&word, 44..90) && to(&word, 60..90));
     assert!(!to(&word, 20..90) && !to(&word, 0..20));

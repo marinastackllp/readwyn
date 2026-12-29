@@ -6,35 +6,35 @@ use super::without_frames_tests::{
 };
 use super::*;
 
-const CHAPTER_WORDS: u32 = PARAGRAPHS * WORDS;
-const LAST: u32 = CHAPTER_WORDS - 1;
-const LAST_CHAPTER: u32 = CHAPTERS - 1;
-const VIEWS: [ReadingView; 2] = [ReadingView::Pages, ReadingView::Scroll];
+pub(super) const CHAPTER_WORDS: u32 = PARAGRAPHS * WORDS;
+pub(super) const LAST: u32 = CHAPTER_WORDS - 1;
+pub(super) const LAST_CHAPTER: u32 = CHAPTERS - 1;
+pub(super) const VIEWS: [ReadingView; 2] = [ReadingView::Pages, ReadingView::Scroll];
 
-struct Listening<'a> {
-    backend: Arc<Reads>,
-    reader: Entity<ReaderView>,
-    cx: &'a mut gpui::VisualTestContext,
+pub(super) struct Listening<'a> {
+    pub(super) backend: Arc<Reads>,
+    pub(super) reader: Entity<ReaderView>,
+    pub(super) cx: &'a mut gpui::VisualTestContext,
 }
 
 impl Listening<'_> {
-    fn hear(&mut self, chapter: u32, word: u32) {
+    pub(super) fn hear(&mut self, chapter: u32, word: u32) {
         speak(&self.backend, chapter, word);
         hear(&self.reader, self.cx);
     }
 
-    fn hear_from_to(&mut self, chapter: u32, from: u32, to: u32) {
+    pub(super) fn hear_from_to(&mut self, chapter: u32, from: u32, to: u32) {
         for word in (from..to).step_by(PARAGRAPH_STEP / 6).chain([to]) {
             self.hear(chapter, word);
         }
     }
 
-    fn act(&mut self, act: impl FnOnce(&mut ReaderView, &mut Context<ReaderView>)) {
+    pub(super) fn act(&mut self, act: impl FnOnce(&mut ReaderView, &mut Context<ReaderView>)) {
         self.reader.update(self.cx, act);
         hear(&self.reader, self.cx);
     }
 
-    fn set(&mut self, change: impl FnOnce(&mut ReaderSettings)) {
+    pub(super) fn set(&mut self, change: impl FnOnce(&mut ReaderSettings)) {
         self.act(|reader, cx| {
             let mut settings = reader.model.doc.settings;
             change(&mut settings);
@@ -42,7 +42,7 @@ impl Listening<'_> {
         });
     }
 
-    fn start_load(&mut self, chapter: u32) {
+    pub(super) fn start_load(&mut self, chapter: u32) {
         self.reader.update(self.cx, |reader, _| {
             let pages = &mut reader.model.pages;
             pages.chapters.remove(&chapter);
@@ -52,7 +52,7 @@ impl Listening<'_> {
         });
     }
 
-    fn end_load(&mut self, chapter: u32) {
+    pub(super) fn end_load(&mut self, chapter: u32) {
         self.reader.update(self.cx, |reader, cx| {
             reader.model.pages.loading.remove(&chapter);
             cx.notify();
@@ -61,22 +61,22 @@ impl Listening<'_> {
         hear(&self.reader, self.cx);
     }
 
-    fn shows(&mut self, chapter: u32, word: u32) -> bool {
+    pub(super) fn shows(&mut self, chapter: u32, word: u32) -> bool {
         self.reader.read_with(self.cx, |reader, _| {
             reader.shows_sentence(chapter, &(word * 5..word * 5 + 4))
         })
     }
 
-    fn is_away(&mut self) -> bool {
+    pub(super) fn is_away(&mut self) -> bool {
         self.reader
             .read_with(self.cx, |reader, _| reader.away_from_voice())
     }
 
-    fn percent(&mut self) -> u64 {
+    pub(super) fn percent(&mut self) -> u64 {
         self.reader.read_with(self.cx, |reader, _| reader.percent())
     }
 
-    fn stored(&mut self) -> Option<(String, u32)> {
+    pub(super) fn stored(&mut self) -> Option<(String, u32)> {
         self.cx.executor().advance_clock(Duration::from_secs(1));
         self.cx.run_until_parked();
         let stored = self.backend.stored.lock().unwrap().clone();
@@ -104,10 +104,20 @@ impl Listening<'_> {
 fn listening(
     cx: &mut gpui::TestAppContext,
     settings: ReaderSettings,
+    start: (u32, u32),
+    test: impl FnOnce(&mut Listening<'_>),
+) {
+    listening_to(cx, Reads::default(), settings, start, test);
+}
+
+pub(super) fn listening_to(
+    cx: &mut gpui::TestAppContext,
+    book: Reads,
+    settings: ReaderSettings,
     (chapter, word): (u32, u32),
     test: impl FnOnce(&mut Listening<'_>),
 ) {
-    let backend = Arc::new(Reads::default());
+    let backend = Arc::new(book);
     let position = ReadingPosition {
         chapter: path_of(chapter),
         offset: word * 5,
@@ -130,7 +140,7 @@ fn listening(
     test(&mut listening);
 }
 
-fn in_view(view: ReadingView) -> ReaderSettings {
+pub(super) fn in_view(view: ReadingView) -> ReaderSettings {
     ReaderSettings {
         view,
         page_turn: PageTurn::None,

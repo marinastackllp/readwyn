@@ -285,8 +285,23 @@ impl ReaderView {
             .listen
             .spoken_place()
             .is_some_and(|(chapter, range)| {
-                !self.shows_sentence(chapter, &range) && !self.waits_for_voice(chapter, &range)
+                !self.shows_sentence(chapter, &range)
+                    && !self.waits_for_voice(chapter, &range)
+                    && !self.waits_for_page()
             })
+    }
+
+    /// Only the load can say if the page of the user holds the words that the voice read.
+    fn waits_for_page(&self) -> bool {
+        let pages = &self.model.pages;
+        let start = self.model.start_before_layout();
+        !self.model.shows_spread()
+            && !pages.failed.contains(&self.model.place.spread.chapter)
+            && self
+                .model
+                .listen
+                .heard()
+                .is_some_and(|heard| start.is_some_and(|start| heard.read_past(start)))
     }
 
     fn waits_for_voice(&self, chapter: u32, range: &std::ops::Range<u32>) -> bool {
@@ -310,19 +325,20 @@ impl ReaderView {
         if !self.model.listen.user_moved() {
             return false;
         }
-        let shows = self.model.shows_spread();
-        let read = if shows {
-            heard.read_some_of(&self.shown_ranges())
-        } else {
+        if !self.model.shows_spread() {
             let start = self.model.start_before_layout();
-            start.is_some_and(|start| heard.read_past(start))
-        };
+            let reads = start.is_some_and(|start| heard.read_past(start));
+            if self.model.place.target().is_some() && !reads {
+                self.model.listen.answer();
+            }
+            return true;
+        }
+        let read = heard.read_some_of(&self.model.text_in_view());
         if read {
             self.model.listen.page_follows();
-        } else if shows || self.model.place.target().is_some() {
+        } else {
             self.model.listen.answer();
         }
-        // After a turn, only the load can say if the page holds the words that the voice read.
         !read
     }
 
@@ -349,7 +365,9 @@ impl ReaderView {
         if self.stays_away(&heard) || self.model.listen.is_answered() {
             return;
         }
-        if self.is_ahead_of(&heard) {
+        let goes_back = self.model.listen.went_back();
+        let end = self.model.end_ahead().filter(|_| !goes_back);
+        if end.is_none() && self.is_ahead_of(&heard) {
             self.model.listen.page_moved();
             return;
         }
@@ -364,6 +382,9 @@ impl ReaderView {
             .filter(|_| heard.previous.as_ref().and_then(last_line).is_none())
             .and_then(|last| self.model.scroll_to_end(chapter, last, ReadBy::Voice));
         self.go_with_voice(chapter, &range, to_end, cx);
+        if let Some(end) = end {
+            self.model.keep_end(end);
+        }
         self.model.hear(chapter, last_word(&range));
         self.model.listen.page_follows();
         self.model.listen.answer();
@@ -1309,3 +1330,11 @@ mod new_layout_tests;
 #[cfg(test)]
 #[path = "listen_page_follows_tests.rs"]
 mod page_follows_tests;
+
+#[cfg(test)]
+#[path = "listen_finished_book_tests.rs"]
+mod finished_book_tests;
+
+#[cfg(test)]
+#[path = "listen_picture_page_tests.rs"]
+mod picture_page_tests;
