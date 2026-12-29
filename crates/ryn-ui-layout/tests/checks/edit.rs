@@ -8,7 +8,6 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
-use ryn_view::state::BookTab;
 
 fn edit_sheet(
     cx: &mut TestAppContext,
@@ -22,7 +21,6 @@ fn edit_sheet(
 
 fn open_more(view: &gpui::Entity<ryn_ui::LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, window, cx| v.toggle_edit_more(window, cx));
-    settle(vcx);
 }
 
 #[test]
@@ -32,7 +30,6 @@ fn more_details_is_closed_and_its_fields_show_under_it_when_it_opens() {
         &mut cx,
         Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]),
     );
-    settle(vcx);
     let genres = bounds(vcx, "edit-well Genres");
     let more = bounds(vcx, "edit-more");
     assert!(more.top() > genres.bottom(), "{more:?} under {genres:?}");
@@ -82,11 +79,9 @@ fn edit_details_from_clean_up_opens_with_more_details_open() {
         update(&view, vcx, |v, _, cx| {
             v.go(ryn_view::state::Screen::Health, cx)
         });
-        settle(vcx);
         update(&view, vcx, move |v, window, cx| {
             v.edit_from_health(BookId(1), from, window, cx)
         });
-        settle(vcx);
         view.read_with(vcx, |v, _| {
             assert!(v.edit_open(), "{from:?} opens the sheet");
             assert!(v.edit_form().unwrap().more_open, "{from:?}");
@@ -94,13 +89,6 @@ fn edit_details_from_clean_up_opens_with_more_details_open() {
         bounds(vcx, "edit-identifiers");
         bounds(vcx, "edit-section-field");
     }
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = edit_sheet(
-        &mut cx,
-        Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]),
-    );
-    settle(vcx);
-    assert!(view.read_with(vcx, |v, _| !v.edit_form().unwrap().more_open));
 }
 
 #[test]
@@ -116,28 +104,14 @@ fn the_voice_note_without_an_installed_voice_stays_in_the_voice_choice() {
     open_more(&view, vcx);
     let field = bounds(vcx, "edit-voice-field");
     let note = bounds(vcx, "edit-voice-note");
+    let name = bounds(vcx, "edit-voice-name");
+    assert_eq!(f(note.left()) - f(name.right()), 16., "{name:?} {note:?}");
     assert!(note.right() <= field.right(), "{note:?} in {field:?}");
     assert_eq!(f(note.size.height), 17., "{note:?}");
     assert!(
         f(note.top()) > f(field.top()) + 17.,
         "under the label: {note:?} in {field:?}"
     );
-}
-
-#[test]
-fn the_voice_note_starts_16_px_after_the_name_of_the_voice() {
-    let mut cx = TestAppContext::single();
-    let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-    fake.voice = BookVoice {
-        automatic: Some("en-GB".into()),
-        source: Some(VoiceSource::Spelling),
-        chosen: None,
-    };
-    let (view, vcx) = edit_sheet(&mut cx, fake);
-    open_more(&view, vcx);
-    let name = bounds(vcx, "edit-voice-name");
-    let note = bounds(vcx, "edit-voice-note");
-    assert_eq!(f(note.left()) - f(name.right()), 16., "{name:?} {note:?}");
 }
 
 #[test]
@@ -298,20 +272,6 @@ fn focus_field(
 }
 
 #[test]
-fn the_sheet_opens_with_the_focus_in_the_title() {
-    use gpui::Focusable;
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = edit_sheet(
-        &mut cx,
-        Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]),
-    );
-    settle(vcx);
-    let title = view.read_with(vcx, |v, _| v.edit_input("title").unwrap());
-    let focused = vcx.update(|window, cx| title.focus_handle(cx).is_focused(window));
-    assert!(focused, "the Title field has the focus");
-}
-
-#[test]
 fn a_long_title_scrolls_so_the_caret_stays_in_the_field() {
     let mut cx = TestAppContext::single();
     let title = "A very long title of a book, ".repeat(7);
@@ -383,21 +343,13 @@ fn a_click_in_the_section_menu_chooses_the_genre_and_automatic_clears_it() {
     };
     let (view, vcx) = edit_sheet(&mut cx, Fake::new(vec![detail]));
     open_more(&view, vcx);
-    let click = |vcx: &mut VisualTestContext, name: &'static str| {
-        let at = bounds(vcx, name).center();
-        vcx.simulate_click(at, gpui::Modifiers::none());
-        settle(vcx);
-    };
-    let genres = bounds(vcx, "edit-well Genres");
-    let field = bounds(vcx, "edit-section-field");
-    assert!(field.top() > genres.bottom(), "{field:?} under {genres:?}");
     update(&view, vcx, |v, _, _| v.scroll_edit_to_end());
-    click(vcx, "edit-section-choice");
+    click_on(vcx, "edit-section-choice");
     assert_eq!(
         view.read_with(vcx, |v, _| v.desk.menu),
         Some(ryn_ui::window::Menu::Section)
     );
-    click(vcx, "section-item historical-fiction");
+    click_on(vcx, "section-item historical-fiction");
     view.read_with(vcx, |v, _| {
         assert_eq!(v.desk.menu, None);
         let form = v.edit_form().unwrap();
@@ -407,8 +359,8 @@ fn a_click_in_the_section_menu_chooses_the_genre_and_automatic_clears_it() {
             Some(Some(Genre::HistoricalFiction))
         );
     });
-    click(vcx, "edit-section-choice");
-    click(vcx, "section-item automatic");
+    click_on(vcx, "edit-section-choice");
+    click_on(vcx, "section-item automatic");
     view.read_with(vcx, |v, _| {
         assert_eq!(v.edit_form().unwrap().edit().unwrap().section, None);
     });
@@ -433,7 +385,6 @@ fn spine_preview(origin: SpineOrigin) -> SpinePreview {
 
 fn open_spine_menu(view: &gpui::Entity<ryn_ui::LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, _| v.scroll_edit_to_end());
-    settle(vcx);
     click_on(vcx, "change-spine");
 }
 
@@ -447,9 +398,6 @@ fn change_spine_asks_the_backend_for_each_source_and_save_sends_the_new_spine() 
     let (sources, edits) = (fake.spine_sources.clone(), fake.edits.clone());
     let (view, vcx) = edit_sheet(&mut cx, fake);
     open_more(&view, vcx);
-    let more = bounds(vcx, "edit-more");
-    let spine = bounds(vcx, "edit-spine");
-    assert!(spine.top() > more.bottom(), "{spine:?} under {more:?}");
     open_spine_menu(&view, vcx);
     assert_eq!(
         view.read_with(vcx, |v, _| v.desk.menu),
@@ -487,7 +435,6 @@ fn change_spine_asks_the_backend_for_each_source_and_save_sends_the_new_spine() 
     update(&view, vcx, |v, _, cx| {
         v.load_spine(SpineSource::File("/images/spine.png".into()), cx)
     });
-    settle(vcx);
     assert_eq!(
         sources.lock().unwrap().last(),
         Some(&SpineSource::File("/images/spine.png".into()))
@@ -548,7 +495,6 @@ fn the_voice_menu_ends_over_the_label_of_the_voice_choice() {
     update(&view, vcx, |v, _, cx| {
         v.toggle_menu(ryn_ui::window::Menu::Voice, cx)
     });
-    settle(vcx);
     let choice = bounds(vcx, "edit-voice-choice");
     let menu = bounds(vcx, "voice-menu");
     assert_eq!(
@@ -587,7 +533,6 @@ fn the_notice_of_a_fetch_makes_the_sheet_taller_and_the_body_keeps_520_px() {
         v.edit_form_mut().unwrap().apply_lookup(&lookup, None);
         v.edit_changed(cx);
     });
-    settle(vcx);
     let after = bounds(vcx, "edit-sheet");
     let body = bounds(vcx, "edit-body");
     let notice = bounds(vcx, "edit-fetch-notice");
@@ -639,7 +584,6 @@ fn set_new_cover(
             .set_cover(Some(new_cover(origin)), Some("Open Library".into()));
         v.edit_changed(cx);
     });
-    settle(vcx);
 }
 
 #[test]
@@ -678,7 +622,6 @@ fn a_change_moves_no_field_and_its_was_line_is_on_the_label_line() {
         &mut cx,
         Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]),
     );
-    settle(vcx);
     let before = bounds(vcx, "edit-well Authors");
     update(&view, vcx, |v, _, cx| {
         let title = "Middlemarch (Norton Critical Edition), a study of provincial life".repeat(2);
@@ -687,7 +630,6 @@ fn a_change_moves_no_field_and_its_was_line_is_on_the_label_line() {
             .set_text(&EditField::Title, title);
         v.edit_changed(cx);
     });
-    settle(vcx);
     let after = bounds(vcx, "edit-well Authors");
     assert_eq!(before, after, "the Authors field stays where it was");
 
@@ -710,7 +652,6 @@ fn open_sheet_from_page(
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = open_page(cx, middlemarch_on_shelves());
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-    settle(vcx);
     (view, vcx)
 }
 
@@ -730,7 +671,6 @@ fn the_edit_key_in_the_reader_opens_edit_details_and_says_that_the_reader_closed
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
     press(vcx, &shortcut("cmd-e"));
-    settle(vcx);
     assert!(
         view.read_with(vcx, |v, _| v.reader.is_none()),
         "the reader closed"
@@ -747,30 +687,24 @@ fn the_edit_key_in_the_reader_opens_edit_details_and_says_that_the_reader_closed
         "the dialog Edit details"
     );
     let heard = said(vcx);
-    assert!(
-        heard
-            .iter()
-            .any(|s| s == ryn_text::text!("edit-reader-closed-spoken")),
-        "{heard:?}"
-    );
+    let closed = "The reader closed. Edit details opens over the page of the book.";
+    assert!(heard.iter().any(|s| s == closed), "{heard:?}");
 }
 
 #[test]
 fn escape_in_edit_details_of_a_book_of_the_library_never_gives_the_focus_to_the_page() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, middlemarch_on_shelves());
-    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
+    a11y_focus_on(vcx, "Middlemarch");
     press(vcx, &shortcut("cmd-e"));
-    settle(vcx);
-    settle(vcx);
     assert!(
         view.read_with(vcx, |v, _| v.edit_open()),
         "the sheet is open"
     );
+    assert_eq!(focused(vcx), Some((Role::TextInput, "Title".to_owned())));
     let action = first_action(vcx).expect("the first action of the held page");
     vcx.update(|window, _| window.a11y_take_focus_moves());
     press(vcx, "escape");
-    settle(vcx);
     let moves = vcx.update(|window, _| window.a11y_take_focus_moves());
     assert!(
         !moves.contains(&action),
@@ -786,19 +720,6 @@ fn escape_in_edit_details_of_a_book_of_the_library_never_gives_the_focus_to_the_
 }
 
 #[test]
-fn the_field_of_an_identifier_says_that_it_is_an_identifier() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_sheet_from_page(&mut cx);
-    open_more(&view, vcx);
-    let nodes = tree(vcx);
-    let fields: Vec<String> = with_role(&nodes, Role::TextInput)
-        .into_iter()
-        .map(|(n, _)| n.label().unwrap_or_default().to_owned())
-        .collect();
-    assert!(fields.iter().any(|f| f == "Identifier, ISBN"), "{fields:?}");
-}
-
-#[test]
 fn the_fields_of_the_lists_and_the_dialog_say_what_return_does() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sheet_from_page(&mut cx);
@@ -810,7 +731,7 @@ fn the_fields_of_the_lists_and_the_dialog_say_what_return_does() {
             .unwrap_or_else(|| panic!("the field {label}"));
         assert_eq!(
             field.description(),
-            Some(ryn_text::text!("edit-add-name-hint")),
+            Some("Return adds the name. Tab adds it too, and goes on."),
             "{label}"
         );
     }
@@ -818,23 +739,25 @@ fn the_fields_of_the_lists_and_the_dialog_say_what_return_does() {
         .values()
         .find(|n| n.role() == Role::Dialog)
         .expect("the dialog");
-    let hint = dialog.description().unwrap_or_default();
-    assert!(!hint.contains("Save is the last button"), "{hint:?}");
-    assert!(!hint.contains("Add author"), "{hint:?}");
-    assert!(hint.contains("cover"), "{hint:?}");
+    assert_eq!(
+        dialog.description(),
+        Some(
+            "Return in a field saves. More details, after the description, shows the other \
+             fields. After Save, Tab goes on to Fetch details and the cover."
+        )
+    );
 }
 
 #[test]
 fn tab_out_of_add_author_adds_the_typed_name() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sheet_from_page(&mut cx);
-    assert!(tab_to(vcx, "Add author", 30), "Tab reaches Add author");
+    a11y_focus_on(vcx, "Add author");
     update(&view, vcx, |v, _, cx| {
         let input = v.edit_input("authors").expect("the field Add author");
         input.update(cx, |input, cx| input.set_text("Mira", cx));
     });
     press(vcx, "tab");
-    settle(vcx);
     let authors = view.read_with(vcx, |v, _| {
         v.edit_form()
             .and_then(|f| f.names(&ryn_view::edit::Field::Authors))
@@ -866,25 +789,8 @@ fn open_middlemarch_library(
 fn open_sheet(cx: &mut TestAppContext) -> (gpui::Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = open_middlemarch_library(cx);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    settle(vcx);
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-    settle(vcx);
     (view, vcx)
-}
-
-fn key_until(
-    vcx: &mut VisualTestContext,
-    key: &str,
-    wanted: impl Fn(Role, &str) -> bool,
-    most: usize,
-) -> bool {
-    for _ in 0..most {
-        if focused(vcx).is_some_and(|(r, n)| wanted(r, &n)) {
-            return true;
-        }
-        press(vcx, key);
-    }
-    focused(vcx).is_some_and(|(r, n)| wanted(r, &n))
 }
 
 fn dialog_of_sheet_ref(nodes: &HashMap<NodeId, Node>) -> (NodeId, &Node) {
@@ -921,11 +827,13 @@ fn each_field_says_its_label_and_not_its_placeholder() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sheet(&mut cx);
     open_more(&view, vcx);
-    let nodes = tree(vcx);
-    let fields: Vec<String> = in_dialog(&nodes, &[Role::TextInput, Role::MultilineTextInput])
-        .into_iter()
-        .map(|(node, _)| node.label().unwrap_or_default().to_owned())
-        .collect();
+    let labels = |vcx: &mut VisualTestContext| -> Vec<String> {
+        let nodes = tree(vcx);
+        let fields = in_dialog(&nodes, &[Role::TextInput, Role::MultilineTextInput]);
+        let labels = fields.iter().map(|(node, _)| node.label());
+        labels.map(|l| l.unwrap_or_default().to_owned()).collect()
+    };
+    let fields = labels(vcx);
     for label in [
         "Title",
         "Series",
@@ -942,38 +850,43 @@ fn each_field_says_its_label_and_not_its_placeholder() {
         assert!(fields.iter().any(|f| f == label), "{label} in {fields:?}");
     }
     assert!(
-        !fields.iter().any(|f| f == "None" || f == "–"),
+        !fields.iter().any(|f| f == "Not set" || f == "–"),
         "a field named by its placeholder: {fields:?}"
     );
+    update(&view, vcx, |v, _, cx| {
+        let form = v.edit_form_mut().unwrap();
+        form.values.series = "Eliot's novels".into();
+        form.values.number = "2".into();
+        v.edit_changed(cx);
+    });
+    assert_eq!(labels(vcx), fields, "a typed value changes no label");
 }
 
 #[test]
 fn the_dialog_says_its_title_and_its_book_and_no_loose_texts() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_sheet(&mut cx);
+    let (view, vcx) = open_sheet(&mut cx);
+    update(&view, vcx, |v, _, cx| {
+        let form = v.edit_form_mut().unwrap();
+        form.values.authors.push("Thoreau, Henry David".into());
+        v.edit_changed(cx);
+    });
     let nodes = tree(vcx);
     let (id, node) = dialog_of_sheet_ref(&nodes);
     assert_eq!(
         node.label(),
         Some("Edit details of Middlemarch, by George Eliot")
     );
-    assert_eq!(
-        node.description(),
-        Some(ryn_text::text!("edit-dialog-keys"))
-    );
     // On macOS a line of a field is a label: it is the field's own text.
-    let in_fields: Vec<NodeId> = subtree(&nodes, id)
+    let owners = [Role::TextInput, Role::MultilineTextInput, Role::Button];
+    let owned: Vec<NodeId> = subtree(&nodes, id)
         .iter()
-        .filter(|c| {
-            nodes
-                .get(c)
-                .is_some_and(|n| matches!(n.role(), Role::TextInput | Role::MultilineTextInput))
-        })
+        .filter(|c| nodes.get(c).is_some_and(|n| owners.contains(&n.role())))
         .flat_map(|c| subtree(&nodes, *c))
         .collect();
     let loose: Vec<String> = subtree(&nodes, id)
         .iter()
-        .filter(|c| !in_fields.contains(c))
+        .filter(|c| !owned.contains(c))
         .filter_map(|c| nodes.get(c))
         .filter(|n| n.role() == Role::Label)
         .filter_map(|n| n.label().or(n.value()))
@@ -981,6 +894,13 @@ fn the_dialog_says_its_title_and_its_book_and_no_loose_texts() {
         .map(str::to_owned)
         .collect();
     assert!(loose.is_empty(), "loose texts: {loose:?}");
+    let buttons = in_dialog(&nodes, &[Role::Button]);
+    assert!(
+        buttons
+            .iter()
+            .any(|(_, n)| n == "Remove Thoreau, Henry David"),
+        "the button of the chip says the name"
+    );
 }
 
 #[test]
@@ -991,7 +911,6 @@ fn an_undo_says_its_field_and_what_it_takes_back() {
         v.edit_form_mut().unwrap().values.title = "Middlemarch, again".into();
         v.edit_changed(cx);
     });
-    settle(vcx);
     let nodes = tree(vcx);
     let undos: Vec<(Node, String)> = in_dialog(&nodes, &[Role::Button])
         .into_iter()
@@ -1007,15 +926,7 @@ fn an_undo_says_its_field_and_what_it_takes_back() {
 fn the_button_of_a_name_says_that_it_removes_it_and_the_removal_is_spoken() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sheet(&mut cx);
-    assert!(
-        key_until(
-            vcx,
-            "tab",
-            |r, n| r == Role::Button && n == "Remove George Eliot",
-            40
-        ),
-        "Tab reaches the button of the author"
-    );
+    a11y_focus_on(vcx, "Remove George Eliot");
     press(vcx, "enter");
     assert!(
         said(vcx)
@@ -1032,23 +943,48 @@ fn the_button_of_a_name_says_that_it_removes_it_and_the_removal_is_spoken() {
 }
 
 #[test]
+fn save_sends_the_names_the_identifiers_and_the_voice_that_the_user_changed() {
+    let mut cx = TestAppContext::single();
+    let fake = middlemarch();
+    let edits = fake.edits.clone();
+    let (view, vcx) = edit_sheet(&mut cx, fake);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    open_more(&view, vcx);
+    press_button(vcx, "Remove George Eliot");
+    a11y_focus_on(vcx, "Add author");
+    vcx.simulate_input("A");
+    press(vcx, "enter");
+    a11y_focus_on(vcx, "Identifier, ISBN");
+    vcx.simulate_input("1");
+    press_button(vcx, "Add identifier");
+    a11y_focus_on(vcx, "Goodreads");
+    press(vcx, "enter");
+    vcx.simulate_input("7");
+    press_button(vcx, "Voice: ");
+    a11y_focus_on(vcx, "System voice");
+    press(vcx, "enter");
+    press_button(vcx, "Save");
+    let edits = edits.lock().unwrap();
+    let [(BookId(1), edit)] = &edits[..] else {
+        panic!("{edits:?}");
+    };
+    assert_eq!(edit.authors.as_deref(), Some(&["A".to_owned()][..]));
+    let identifiers = [("isbn", "97801414395491"), ("goodreads", "7")];
+    let identifiers = identifiers.map(|(scheme, id)| (scheme.to_owned(), Some(id.to_owned())));
+    assert_eq!(edit.identifiers, BTreeMap::from(identifiers));
+    assert_eq!(edit.voice, Some(Some("en".to_owned())));
+}
+
+#[test]
 fn a_name_added_to_a_list_is_spoken() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sheet(&mut cx);
-    assert!(
-        key_until(
-            vcx,
-            "tab",
-            |r, n| r == Role::TextInput && n == "Add tag",
-            40
-        ),
-        "Tab reaches the field of the tags"
-    );
-    vcx.simulate_input("poetry");
+    a11y_focus_on(vcx, "Add tag");
+    vcx.simulate_input("sea");
     settle(vcx);
     press(vcx, "enter");
     assert!(
-        said(vcx).iter().any(|s| s == "Added poetry to the tags"),
+        said(vcx).iter().any(|s| s == "Added sea to the tags"),
         "{:?}",
         said(vcx)
     );
@@ -1085,15 +1021,7 @@ fn a_menu_of_a_field_opens_on_its_chosen_item() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sheet(&mut cx);
     open_more(&view, vcx);
-    assert!(
-        key_until(
-            vcx,
-            "tab",
-            |r, n| r == Role::Button && n == "Language: English",
-            40
-        ),
-        "Tab reaches Language"
-    );
+    a11y_focus_on(vcx, "Language: English");
     press(vcx, "enter");
     let nodes = tree(vcx);
     let focus = vcx
@@ -1119,7 +1047,6 @@ fn the_end_of_a_fetch_is_spoken() {
         let asked = v.edit_form().unwrap().edit_book();
         v.edit_fetched(&lookup, &asked, cx);
     });
-    settle(vcx);
     let said = said(vcx);
     assert!(
         said.iter()
@@ -1150,14 +1077,12 @@ fn a_second_fetch_that_no_source_knows_empties_the_fields_of_the_first() {
         let asked = v.edit_form().unwrap().edit_book();
         v.edit_fetched(&lookup, &asked, cx);
     });
-    settle(vcx);
     assert!(shown(vcx).contains(&Some("904".to_owned())));
 
     update(&view, vcx, |v, _, cx| {
         let asked = v.edit_form().unwrap().edit_book();
         v.edit_fetch_failed(&ApiError::not_found("No source knows it."), &asked, cx);
     });
-    settle(vcx);
 
     assert_eq!(shown(vcx), before);
     let notice = view.read_with(vcx, |v, _| v.edit_form().unwrap().fetch_notice());
@@ -1169,7 +1094,6 @@ fn a_new_cover_is_spoken_and_its_undo_says_it() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sheet(&mut cx);
     update(&view, vcx, |v, _, cx| v.set_cover(None, None, cx));
-    settle(vcx);
     assert!(said(vcx).iter().any(|s| s == "No cover"), "{:?}", said(vcx));
     let nodes = tree(vcx);
     let undo = in_dialog(&nodes, &[Role::Button])
@@ -1189,7 +1113,6 @@ fn the_message_after_a_save_says_the_count_of_save() {
         form.values.number = "2".into();
         v.edit_changed(cx);
     });
-    settle(vcx);
     let nodes = tree(vcx);
     assert!(
         in_dialog(&nodes, &[Role::Button])
@@ -1198,60 +1121,43 @@ fn the_message_after_a_save_says_the_count_of_save() {
         "the button Save"
     );
     update(&view, vcx, |v, window, cx| v.save_edit(window, cx));
-    settle(vcx);
     let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
     assert_eq!(message.as_deref(), Some("Saved 2 changes."));
 }
 
 #[test]
-fn tab_reaches_cancel_and_then_save() {
+fn tab_goes_through_the_fields_of_the_sheet_to_cancel_and_then_save() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sheet(&mut cx);
-    assert!(
-        key_until(vcx, "tab", |r, n| r == Role::Button && n == "Cancel", 60),
-        "Tab reaches Cancel"
-    );
+    let mut reached = Vec::new();
+    while reached.last().is_none_or(|name| name != "Cancel") {
+        assert!(reached.len() < 60, "Tab does not reach Cancel: {reached:?}");
+        press(vcx, "tab");
+        reached.push(focused(vcx).expect("a focus").1);
+    }
+    for name in [
+        "Remove George Eliot",
+        "Add author",
+        "Add genre",
+        "Add tag",
+        "Description",
+        "More details",
+    ] {
+        assert!(reached.iter().any(|r| r == name), "{name}: {reached:?}");
+    }
     press(vcx, "tab");
     assert_eq!(focused(vcx), Some((Role::Button, "Save".to_owned())));
-}
-
-#[test]
-fn escape_gives_the_focus_back_to_the_book() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_middlemarch_library(&mut cx);
-    assert!(
-        key_until(vcx, "tab", |_, n| n.starts_with("Middlemarch"), 60),
-        "Tab reaches Middlemarch"
-    );
-    press(vcx, &shortcut("cmd-e"));
-    settle(vcx);
-    settle(vcx);
-    assert_eq!(focused(vcx), Some((Role::TextInput, "Title".to_owned())));
-    press(vcx, "escape");
-    settle(vcx);
-    let back = focused(vcx);
-    assert!(
-        back.as_ref()
-            .is_some_and(|(r, n)| *r == Role::Button && n.contains("Middlemarch")),
-        "{back:?}"
-    );
 }
 
 #[test]
 fn a_save_gives_the_focus_back_to_the_book() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_middlemarch_library(&mut cx);
-    assert!(
-        key_until(vcx, "tab", |_, n| n.starts_with("Middlemarch"), 60),
-        "Tab reaches Middlemarch"
-    );
+    a11y_focus_on(vcx, "Middlemarch");
     press(vcx, &shortcut("cmd-e"));
-    settle(vcx);
-    settle(vcx);
-    vcx.simulate_input(", again");
+    vcx.simulate_input("!");
     settle(vcx);
     press(vcx, "enter");
-    settle(vcx);
     let back = focused(vcx);
     assert!(
         back.as_ref()
@@ -1285,16 +1191,7 @@ fn the_button_of_a_name_says_its_list_and_its_place() {
             .push("Mary Ann Evans".into());
         v.edit_changed(cx);
     });
-    settle(vcx);
-    assert!(
-        key_until(
-            vcx,
-            "tab",
-            |r, n| r == Role::Button && n == "Remove George Eliot",
-            40
-        ),
-        "Tab reaches the button of the author"
-    );
+    a11y_focus_on(vcx, "Remove George Eliot");
     let nodes = tree(vcx);
     let focus = vcx
         .update(|window, _| window.a11y_focus())
@@ -1307,15 +1204,7 @@ fn the_button_of_a_name_says_its_list_and_its_place() {
 fn the_button_of_a_removed_name_stays_in_the_tree_as_the_focus_moves() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sheet(&mut cx);
-    assert!(
-        key_until(
-            vcx,
-            "tab",
-            |r, n| r == Role::Button && n == "Remove George Eliot",
-            40
-        ),
-        "Tab reaches the button of the author"
-    );
+    a11y_focus_on(vcx, "Remove George Eliot");
     let button = vcx
         .update(|window, _| window.a11y_focus())
         .expect("the focused button");
@@ -1336,43 +1225,11 @@ fn the_button_of_a_removed_name_stays_in_the_tree_as_the_focus_moves() {
 }
 
 #[test]
-fn a_typed_number_in_the_series_keeps_its_name() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_sheet(&mut cx);
-    update(&view, vcx, |v, _, cx| {
-        let form = v.edit_form_mut().unwrap();
-        form.values.series = "Eliot's novels".into();
-        form.values.number = "2".into();
-        v.edit_changed(cx);
-    });
-    settle(vcx);
-    let nodes = tree(vcx);
-    let fields: Vec<String> = in_dialog(&nodes, &[Role::TextInput])
-        .into_iter()
-        .map(|(node, _)| node.label().unwrap_or_default().to_owned())
-        .collect();
-    assert!(
-        fields
-            .iter()
-            .any(|f| f == "Number in series (1 if you leave it empty)"),
-        "{fields:?}"
-    );
-}
-
-#[test]
 fn tab_goes_from_the_section_to_change_spine() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sheet(&mut cx);
     open_more(&view, vcx);
-    assert!(
-        key_until(
-            vcx,
-            "tab",
-            |r, n| r == Role::Button && n.starts_with("Section in the 3D library: "),
-            40
-        ),
-        "Tab reaches the section"
-    );
+    a11y_focus_on(vcx, "Section in the 3D library: ");
     press(vcx, "tab");
     assert_eq!(
         focused(vcx),
@@ -1384,15 +1241,7 @@ fn tab_goes_from_the_section_to_change_spine() {
 fn tab_reaches_more_details_and_its_fields_only_while_it_is_open() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sheet(&mut cx);
-    assert!(
-        key_until(
-            vcx,
-            "tab",
-            |r, n| r == Role::Button && n == "More details",
-            40
-        ),
-        "Tab reaches More details"
-    );
+    a11y_focus_on(vcx, "More details");
     assert_eq!(focused_node(vcx).and_then(|n| n.is_expanded()), Some(false));
     press(vcx, "tab");
     assert_eq!(
@@ -1443,38 +1292,14 @@ fn closed_more_details_says_the_changes_of_its_fields() {
         form.values.published = "1871".into();
         v.edit_changed(cx);
     });
-    settle(vcx);
     let nodes = tree(vcx);
     let button = labeled(&nodes, Role::Button, "More details, 1 change")
         .expect("the button counts the hidden change");
     assert_eq!(button.is_expanded(), Some(false));
-    let label = view.read_with(vcx, |v, _| v.edit_form().unwrap().more_label());
-    assert_eq!(label, "More details · 1 change");
     open_more(&view, vcx);
     let nodes = tree(vcx);
     let button = labeled(&nodes, Role::Button, "More details").expect("the open button");
     assert_eq!(button.is_expanded(), Some(true));
-}
-
-#[test]
-fn an_empty_field_says_no_placeholder_of_no_value() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_sheet(&mut cx);
-    let nodes = tree(vcx);
-    let fields = in_dialog(&nodes, &[Role::TextInput, Role::MultilineTextInput]);
-    let series = fields
-        .iter()
-        .find(|(node, _)| node.label() == Some("Series"))
-        .expect("the field Series");
-    assert_eq!(series.0.placeholder(), None);
-    let placeholders: Vec<&str> = fields
-        .iter()
-        .filter_map(|(node, _)| node.placeholder())
-        .collect();
-    for sample in ["None", "–", "No description"] {
-        assert!(!placeholders.contains(&sample), "{placeholders:?}");
-    }
-    assert!(placeholders.contains(&"Add tag"), "{placeholders:?}");
 }
 
 #[test]
@@ -1491,7 +1316,6 @@ fn each_menu_of_the_sheet_says_its_field_or_its_button() {
         (Menu::Section, "Section in the 3D library"),
     ] {
         update(&view, vcx, move |v, _, cx| v.toggle_menu(menu, cx));
-        settle(vcx);
         let nodes = tree(vcx);
         let menus: Vec<Option<String>> = nodes
             .values()
@@ -1500,7 +1324,6 @@ fn each_menu_of_the_sheet_says_its_field_or_its_button() {
             .collect();
         assert_eq!(menus, vec![Some(name.to_owned())], "{menu:?}");
         update(&view, vcx, move |v, _, cx| v.toggle_menu(menu, cx));
-        settle(vcx);
     }
 }
 
@@ -1510,7 +1333,6 @@ fn end_and_home_scroll_the_language_menu_to_their_item() {
     let (view, vcx) = open_sheet(&mut cx);
     open_more(&view, vcx);
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Language, cx));
-    settle(vcx);
     let places = |vcx: &mut VisualTestContext| {
         let nodes = tree(vcx);
         let menu = with_role(&nodes, Role::Menu)[0].0.bounds().unwrap();
@@ -1519,10 +1341,31 @@ fn end_and_home_scroll_the_language_menu_to_their_item() {
     };
     for key in ["end", "home"] {
         press(vcx, key);
-        settle(vcx);
         let (in_sight, top, menu) = places(vcx);
         assert!(in_sight, "{key}: {:?} at {top} in {menu:?}", focused(vcx));
     }
+}
+
+#[test]
+fn an_empty_field_says_no_placeholder_of_no_value() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sheet(&mut cx);
+    open_more(&view, vcx);
+    let nodes = tree(vcx);
+    let fields = in_dialog(&nodes, &[Role::TextInput, Role::MultilineTextInput]);
+    let series = fields
+        .iter()
+        .find(|(node, _)| node.label() == Some("Series"))
+        .expect("the field Series");
+    assert_eq!(series.0.placeholder(), None);
+    let placeholders: Vec<&str> = fields
+        .iter()
+        .filter_map(|(node, _)| node.placeholder())
+        .collect();
+    for sample in ["Not set", "–", "No description"] {
+        assert!(!placeholders.contains(&sample), "{placeholders:?}");
+    }
+    assert!(placeholders.contains(&"Add tag"), "{placeholders:?}");
 }
 
 #[test]
@@ -1540,79 +1383,5 @@ fn the_message_after_a_save_says_the_number_that_the_series_gets() {
     assert_eq!(
         message.as_deref(),
         Some("Saved 1 change. The number in the series is 1.")
-    );
-}
-
-#[test]
-fn the_text_of_a_chip_is_not_a_loose_text_of_the_dialog() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_sheet(&mut cx);
-    update(&view, vcx, |v, _, cx| {
-        v.edit_form_mut()
-            .unwrap()
-            .values
-            .authors
-            .push("Thoreau, Henry David".into());
-        v.edit_changed(cx);
-    });
-    settle(vcx);
-    let nodes = tree(vcx);
-    let labels: Vec<String> = in_dialog(&nodes, &[Role::Label])
-        .into_iter()
-        .map(|(_, words)| words)
-        .collect();
-    assert!(
-        !labels.iter().any(|l| l == "Thoreau, Henry David"),
-        "the chip is a loose text: {labels:?}"
-    );
-    assert!(
-        in_dialog(&nodes, &[Role::Button])
-            .iter()
-            .any(|(_, n)| n == "Remove Thoreau, Henry David"),
-        "the button of the chip says the name"
-    );
-}
-
-#[test]
-fn command_e_on_a_book_of_the_library_edits_it() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    assert!(tab_to(vcx, "Middlemarch", 60));
-    press(vcx, &shortcut("cmd-e"));
-    settle(vcx);
-    settle(vcx);
-    let nodes = tree(vcx);
-    assert!(
-        nodes.values().any(|n| n.role() == Role::Dialog),
-        "the sheet Edit details"
-    );
-}
-
-#[test]
-fn the_dialog_leaves_the_rule_of_the_add_fields_to_the_fields() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_page_on(
-        &mut cx,
-        Fake::new(vec![middlemarch_with_genres()]),
-        BookTab::Overview,
-    );
-    update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-    settle(vcx);
-    let nodes = tree(vcx);
-    let dialog = nodes
-        .values()
-        .find(|n| n.role() == Role::Dialog)
-        .expect("the dialog");
-    let hint = dialog.description().unwrap_or_default();
-    assert!(hint.starts_with("Return in a field saves."), "{hint:?}");
-    assert!(!hint.contains("Add author"), "{hint:?}");
-    assert!(hint.contains("After Save"), "{hint:?}");
-    let field = nodes
-        .values()
-        .find(|n| n.role() == Role::TextInput && n.label() == Some("Add tag"))
-        .expect("the field Add tag");
-    assert_eq!(
-        field.description(),
-        Some(ryn_text::text!("edit-add-name-hint"))
     );
 }

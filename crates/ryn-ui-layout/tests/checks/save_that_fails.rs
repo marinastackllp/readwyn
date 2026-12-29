@@ -231,7 +231,7 @@ fn the_sheet_of_many_books_takes_no_input_while_its_save_runs() {
         settle(vcx);
     };
     click(vcx, "many-well Tags");
-    vcx.simulate_input("Victorian");
+    vcx.simulate_input("Tea");
     settle(vcx);
     press(vcx, "enter");
     let form = |vcx: &mut VisualTestContext| view.read_with(vcx, |v, _| v.many_form().cloned());
@@ -240,7 +240,7 @@ fn the_sheet_of_many_books_takes_no_input_while_its_save_runs() {
         form.as_ref()
             .and_then(|form| form.tags.names.last().cloned())
     };
-    assert_eq!(tags(&sent).as_deref(), Some("Victorian"));
+    assert_eq!(tags(&sent).as_deref(), Some("Tea"));
 
     let clicks = ["many-undo Tags", "many-number-in-order"];
     act_while_it_saves(&view, vcx, LibraryWindow::save_many, &["a", "b"], &clicks);

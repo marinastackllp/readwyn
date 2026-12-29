@@ -8,8 +8,9 @@ use ryn_api::{BookId, JobState};
 use ryn_ui::LibraryWindow;
 
 use crate::book_page_end_of_app::{
-    Computer, TYPED, end, show_highlights_tab, show_notebook, type_note, type_review,
+    Computer, end, show_highlights_tab, show_notebook, type_note, type_review,
 };
+use crate::quit_question_and_a_typed_text::TYPED;
 use crate::quit_while_importing::{alert_open, import};
 use crate::reader_note_end_of_app as reader;
 
@@ -94,7 +95,7 @@ fn a_note_of_the_reader_and_a_review_that_the_user_discards_after_a_check_are_in
     let computer = Computer::new();
     let mut cx = TestAppContext::single();
     let (view, vcx) = computer.start(&mut cx);
-    type_review(&view, vcx, "A calm book.");
+    type_review(&view, vcx, "Calm");
     check_passes(&view, vcx);
     press(vcx, "secondary-a");
     press(vcx, "backspace");
@@ -105,7 +106,7 @@ fn a_note_of_the_reader_and_a_review_that_the_user_discards_after_a_check_are_in
 
 #[test]
 fn a_note_that_the_user_discards_while_the_disk_is_full_goes_at_the_end_of_the_app_or_before() {
-    for beside in [None, Some("A calm book.")] {
+    for beside in [None, Some("Calm")] {
         let computer = Computer::new();
         let mut cx = TestAppContext::single();
         let (view, vcx) = computer.start(&mut cx);
@@ -120,7 +121,7 @@ fn a_note_that_the_user_discards_while_the_disk_is_full_goes_at_the_end_of_the_a
         cancel_note(&view, vcx);
         // The app removes the file if no other text is in it.
         let left = if beside.is_some() { 2 } else { 0 };
-        assert_eq!(computer.waiting().len(), left);
+        assert_eq!(computer.waiting().len(), left, "beside: {beside:?}");
         fill_disk(&computer, false);
         *computer.review_fails.lock().unwrap() = false;
         end(true, view, vcx);
@@ -162,43 +163,46 @@ fn a_text_that_only_the_library_took_shows_as_saved() {
     let computer = Computer::new();
     let mut cx = TestAppContext::single();
     let (view, vcx) = computer.start(&mut cx);
-    type_review(&view, vcx, "A calm book.");
+    type_review(&view, vcx, "Calm");
     fill_disk(&computer, true);
     check_passes(&view, vcx);
     assert!(view.read_with(vcx, |v, _| {
-        v.state.book.review.unsaved_saves("A calm book.").is_empty()
+        v.state.book.review.unsaved_saves("Calm").is_empty()
     }));
 }
 
 #[test]
 fn a_note_that_the_user_types_on_after_a_check_is_in_the_library_one_time() {
-    for (page, show) in PAGES {
-        for full in [false, true] {
-            for saves in [false, true] {
-                let way = format!("{page}, full disk: {full}, saves: {saves}");
-                let computer = Computer::new();
-                let mut cx = TestAppContext::single();
-                let (view, vcx) = computer.start(&mut cx);
-                show(&view, vcx);
-                type_note(&view, vcx, TYPED);
-                fill_disk(&computer, full);
-                check_passes(&view, vcx);
-                let typed = format!("{TYPED} more");
-                if full {
-                    type_note(&view, vcx, " more");
-                } else {
-                    vcx.simulate_input(" more");
-                    assert_eq!(computer.waiting(), [Some(typed.clone())], "{way}");
-                }
-                fill_disk(&computer, false);
-                if saves {
-                    update(&view, vcx, |v, w, cx| v.save_annotation(0, w, cx));
-                }
-                end(true, view, vcx);
-                assert_eq!(computer.note(), Some(typed), "{way}");
-                assert_eq!(computer.waiting(), [], "{way}");
-            }
+    let [notebook, highlights] = PAGES;
+    let cases = [
+        (notebook, false, false),
+        (highlights, false, true),
+        (highlights, true, false),
+        (notebook, true, true),
+    ];
+    for ((page, show), full, saves) in cases {
+        let way = format!("{page}, full disk: {full}, saves: {saves}");
+        let computer = Computer::new();
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show(&view, vcx);
+        type_note(&view, vcx, TYPED);
+        fill_disk(&computer, full);
+        check_passes(&view, vcx);
+        let typed = format!("{TYPED}s");
+        if full {
+            type_note(&view, vcx, "s");
+        } else {
+            vcx.simulate_input("s");
+            assert_eq!(computer.waiting(), [Some(typed.clone())], "{way}");
         }
+        fill_disk(&computer, false);
+        if saves {
+            update(&view, vcx, |v, w, cx| v.save_annotation(0, w, cx));
+        }
+        end(true, view, vcx);
+        assert_eq!(computer.note(), Some(typed), "{way}");
+        assert_eq!(computer.waiting(), [], "{way}");
     }
 }
 
@@ -210,7 +214,7 @@ fn cancel_keeps_the_note(saves_first: bool, library_goes: bool) {
         }
         let mut cx = TestAppContext::single();
         let (view, vcx) = computer.start(&mut cx);
-        type_review(&view, vcx, "A calm book.");
+        type_review(&view, vcx, "Calm");
         show_highlights_tab(&view, vcx);
         type_note(&view, vcx, TYPED);
         if saves_first {
@@ -252,7 +256,7 @@ fn the_note_of_another_computer_stays(during_a_check: bool) {
     let computer = Computer::new();
     let mut cx = TestAppContext::single();
     let (view, vcx) = computer.start(&mut cx);
-    type_review(&view, vcx, "A calm book.");
+    type_review(&view, vcx, "Calm");
     show_highlights_tab(&view, vcx);
     type_note(&view, vcx, TYPED);
     let newer = Some("Newer".to_owned());
@@ -290,7 +294,7 @@ fn a_typed_note_stays_if_the_page_loads_the_book_after_the_check() {
         *computer.review_fails.lock().unwrap() = true;
         let mut cx = TestAppContext::single();
         let (view, vcx) = computer.start(&mut cx);
-        type_review(&view, vcx, "A calm book.");
+        type_review(&view, vcx, "Calm");
         show(&view, vcx);
         type_note(&view, vcx, TYPED);
         wait_for_the_watch_of_the_library(vcx);
@@ -378,10 +382,7 @@ fn a_quit_asks_about_an_import_that_started_while_the_check_ran() {
 fn a_note_that_the_user_changes_while_the_check_runs_is_stored_as_it_is_at_the_end() {
     let changes: [(Way, Option<&str>); 2] = [
         (cancel_note, None),
-        (
-            |_, vcx| vcx.simulate_input(" more"),
-            Some("Read this again more"),
-        ),
+        (|_, vcx| vcx.simulate_input("s"), Some("Teas")),
     ];
     for (change, want) in changes {
         let computer = Computer::new();

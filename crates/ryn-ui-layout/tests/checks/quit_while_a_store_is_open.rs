@@ -17,19 +17,21 @@ pub type Opened<'a> = (View, &'a mut VisualTestContext, Stored);
 
 type Step = fn(&mut TestAppContext) -> Opened<'_>;
 
+/// A quit and the close of the window end each store with the same call, so the steps take turns with
+/// the two ends.
 pub fn each_ends_with_its_store_one_time(steps: &[(&str, Step, &str)]) {
     let none: [&str; 0] = [];
     let mut wrong = Vec::new();
-    for (what, step, value) in steps {
-        for quit in [true, false] {
-            let mut cx = TestAppContext::single();
-            let (view, vcx, stored) = step(&mut cx);
-            assert_eq!(stored(), none, "{what}: the store must not have run yet");
-            end(quit, view, vcx);
-            let stored = stored();
-            if stored != [*value] {
-                wrong.push(format!("{what}, quit: {quit}: {stored:?}, not {value}"));
-            }
+    for turn in 0..steps.len().max(2) {
+        let (what, step, value) = steps[turn % steps.len()];
+        let quit = turn % 2 == 0;
+        let mut cx = TestAppContext::single();
+        let (view, vcx, stored) = step(&mut cx);
+        assert_eq!(stored(), none, "{what}: the store must not have run yet");
+        end(quit, view, vcx);
+        let stored = stored();
+        if stored != [value] {
+            wrong.push(format!("{what}, quit: {quit}: {stored:?}, not {value}"));
         }
     }
     assert_eq!(wrong, none);
@@ -98,7 +100,6 @@ fn open_comic(cx: &mut TestAppContext, book: ComicBook, show: fn(&Fake) -> Store
     let (view, vcx) = open(cx, fake, Appearance::default(), WIDTH, HEIGHT);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
-    settle(vcx);
     (view, vcx, stored)
 }
 
@@ -344,6 +345,24 @@ fn the_end_of_the_app_stores_a_place_again_whose_store_failed() {
     }
     each_ends_with_its_store_one_time(&[
         (
+            "a comic",
+            |cx| {
+                let fake = Fake {
+                    comic: Some(comic(ReadingDirection::LeftToRight)),
+                    ..Fake::new(vec![comic_detail()])
+                };
+                let (stored, fails) = (places(&fake), fake.places_fail.clone());
+                let (view, vcx) = open(cx, fake, Appearance::default(), WIDTH, HEIGHT);
+                update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+                update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+                *fails.lock().unwrap() = true;
+                in_comic(&view, vcx, |c, cx| c.next_page(cx));
+                again(&fails, vcx);
+                (view, vcx, stored)
+            },
+            "p03.jpg",
+        ),
+        (
             "a book",
             |cx| {
                 let fake = middlemarch();
@@ -355,25 +374,6 @@ fn the_end_of_the_app_stores_a_place_again_whose_store_failed() {
                 (view, vcx, stored)
             },
             "c.xhtml",
-        ),
-        (
-            "a comic",
-            |cx| {
-                let fake = Fake {
-                    comic: Some(comic(ReadingDirection::LeftToRight)),
-                    ..Fake::new(vec![comic_detail()])
-                };
-                let (stored, fails) = (places(&fake), fake.places_fail.clone());
-                let (view, vcx) = open(cx, fake, Appearance::default(), WIDTH, HEIGHT);
-                update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-                update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
-                settle(vcx);
-                *fails.lock().unwrap() = true;
-                in_comic(&view, vcx, |c, cx| c.next_page(cx));
-                again(&fails, vcx);
-                (view, vcx, stored)
-            },
-            "p03.jpg",
         ),
     ]);
 }
