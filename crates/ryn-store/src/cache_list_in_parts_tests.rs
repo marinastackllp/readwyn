@@ -16,7 +16,7 @@ fn large_store(dir: &std::path::Path) -> Store {
     let epub = store.put_blob_bytes(b"an epub", "epub").unwrap();
     let mobi = store.put_blob_bytes(b"a mobi", "mobi").unwrap();
     let converted = store.put_blob_bytes(b"a converted epub", "epub").unwrap();
-    let count = PARALLEL_ROWS as u64 + 300;
+    let count = 2 * PARALLEL_ROWS as u64;
     let ids = (1..=count).chain([(1 << 40) - 7, 1 << 40]);
     let mut events = Vec::new();
     for book in ids {

@@ -138,9 +138,12 @@ fn a_compaction_whose_time_is_not_recorded_gives_it_at_the_next_open() {
         ])
         .unwrap();
     assert_eq!(store.compact().unwrap().books_purged, 1);
+    let at = store.take_finished_compaction();
+    assert!(at.is_some());
+    assert_eq!(store.take_finished_compaction(), None);
     drop(store);
     let mut store = Store::open(&data, &cache, clock(), "owner-1").unwrap();
-    assert!(store.take_finished_compaction().is_some());
+    assert_eq!(store.take_finished_compaction(), at);
     assert!(store.cache().removed_books().unwrap().is_empty());
     store.end_compaction().unwrap();
     drop(store);
