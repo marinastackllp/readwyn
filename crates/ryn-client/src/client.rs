@@ -107,6 +107,8 @@ pub struct Client {
     asking: Mutex<()>,
     pub(crate) offline: Arc<Offline>,
     settling: Arc<AtomicBool>,
+    /// Each thread that writes an offline copy holds one.
+    copy_threads: Arc<()>,
     device_copies: Mutex<Vec<PreviewCopy>>,
     preview_mount: Mutex<Option<PathBuf>>,
     unrestored: Mutex<Option<ApiError>>,
@@ -332,6 +334,7 @@ impl Client {
             asking: Mutex::new(()),
             offline,
             settling: Arc::default(),
+            copy_threads: Arc::default(),
             device_copies: Mutex::new(Vec::new()),
             preview_mount: Mutex::new(None),
             unrestored: Mutex::new(None),
@@ -570,6 +573,12 @@ impl Client {
             .ok()
             .flatten()?;
         PendingItem::parse(&text)
+    }
+
+    /// A test waits for the end of the threads that write the offline copies.
+    #[doc(hidden)]
+    pub fn copy_threads(&self) -> usize {
+        Arc::strong_count(&self.copy_threads) - 1
     }
 
     pub fn local(&self) -> &Arc<Core> {
@@ -1161,12 +1170,14 @@ impl Client {
         }
         let offline = self.offline.clone();
         let settling = self.settling.clone();
+        let thread = self.copy_threads.clone();
         let started = std::thread::Builder::new()
             .name(SETTLE_THREAD.into())
             .spawn(move || {
                 // Also after a switch, the answers go to the folder of their server.
                 Kept::Known(place).run(Box::new(|| settle(&offline, &wired, &copies)));
                 settling.store(false, Ordering::SeqCst);
+                drop(thread);
             });
         if started.is_err() {
             self.settling.store(false, Ordering::SeqCst);
@@ -2238,6 +2249,7 @@ impl Client {
                     let offline = self.offline.clone();
                     let library = library.clone();
                     let position = reader.position.clone();
+                    let thread = self.copy_threads.clone();
                     let _ = std::thread::Builder::new()
                         .name(OFFLINE_COPY_THREAD.into())
                         .spawn(move || {
@@ -2259,6 +2271,7 @@ impl Client {
                                     offline.remember_first_position(&library, book, &place);
                                 }
                             }
+                            drop(thread);
                         });
                 }
                 Ok(reader)
