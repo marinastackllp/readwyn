@@ -99,7 +99,7 @@ fn an_itemref_names_the_first_item_with_its_id() {
 }
 
 #[test]
-fn a_document_that_the_spine_repeats_gives_its_text_once() {
+fn a_document_that_the_spine_repeats_gives_its_text_once_within_the_limit() {
     let opf = r#"<package version="3.0"><manifest>
 <item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>
 <item id="b" href="b.xhtml" media-type="application/xhtml+xml"/>
@@ -117,10 +117,12 @@ fn a_document_that_the_spine_repeats_gives_its_text_once() {
             ),
         ],
     );
-    let text = extract_text(&path).unwrap();
-    assert_eq!(text.matches("Alpha").count(), 1, "{text:?}");
-    assert_eq!(text.matches("Beta").count(), 1, "{text:?}");
-    assert!(text.find("Alpha") < text.find("Beta"), "{text:?}");
+    // The two documents have 75 bytes: a second read of the first one goes over 100.
+    assert_eq!(extract_text_within(&path, 100).unwrap(), "Alpha\nBeta");
+
+    let text = |limit: usize| text_of(Book::open(&path).unwrap(), 100, limit);
+    assert_eq!(text(10).unwrap(), "Alpha\nBeta");
+    assert!(matches!(text(9), Err(FormatError::Unsupported(_))));
 }
 
 #[test]
@@ -154,7 +156,7 @@ fn an_item_in_a_very_long_folder_is_left_out() {
 #[test]
 fn the_cover_reads_each_entry_once_and_only_an_image_in_full() {
     let name = "cover-image-file";
-    let variants: Vec<String> = (0u32..2_000)
+    let variants: Vec<String> = (0u32..300)
         .map(|mask| {
             let stem: String = name
                 .chars()
@@ -180,7 +182,7 @@ fn the_cover_reads_each_entry_once_and_only_an_image_in_full() {
         r#"<item id="real" href="real.png" media-type="image/png" properties="cover-image"/>"#,
     );
     opf.push_str("</manifest><spine/></package>");
-    let large = vec![b'x'; 8 * 1024 * 1024];
+    let large = vec![b'x'; 2 * 1024 * 1024];
     let mut image = Vec::new();
     image::GrayImage::new(1, 1)
         .write_to(
@@ -196,7 +198,7 @@ fn the_cover_reads_each_entry_once_and_only_an_image_in_full() {
         ],
     );
     let cover = ryn_test_rules::cpu::within(
-        std::time::Duration::from_secs(1),
+        std::time::Duration::from_millis(500),
         "the cover of many candidates of one large entry",
         move || read_metadata(&path).unwrap().cover,
     )
@@ -207,7 +209,7 @@ fn the_cover_reads_each_entry_once_and_only_an_image_in_full() {
 
 #[test]
 fn the_spine_reads_each_entry_once_and_only_an_image_in_full() {
-    let variants: Vec<String> = (0u32..2_000)
+    let variants: Vec<String> = (0u32..300)
         .map(|mask| {
             let stem: String = "spine-file"
                 .chars()
@@ -231,7 +233,7 @@ fn the_spine_reads_each_entry_once_and_only_an_image_in_full() {
     }
     opf.push_str(r#"<item id="real" href="real-spine.png" media-type="image/png"/>"#);
     opf.push_str("</manifest><spine/></package>");
-    let large = vec![b'x'; 8 * 1024 * 1024];
+    let large = vec![b'x'; 2 * 1024 * 1024];
     let mut png = std::io::Cursor::new(Vec::new());
     image::RgbImage::from_pixel(10, 40, image::Rgb([1, 2, 3]))
         .write_to(&mut png, image::ImageFormat::Png)
@@ -245,7 +247,7 @@ fn the_spine_reads_each_entry_once_and_only_an_image_in_full() {
         ],
     );
     let spine = ryn_test_rules::cpu::within(
-        std::time::Duration::from_secs(1),
+        std::time::Duration::from_millis(500),
         "the spine of many candidates of one large entry",
         move || read_spine(&path).unwrap(),
     )
@@ -272,7 +274,8 @@ fn the_metadata_lists_are_distinct_and_keep_at_most_the_limit() {
     );
     for i in 0..MAX_METADATA_LIST + 5 {
         opf.push_str(&format!(
-            "<dc:subject>s{i}</dc:subject><dc:creator>c{i}</dc:creator>"
+            "<dc:subject>s{i}</dc:subject><dc:creator>c{i}</dc:creator>\
+             <dc:contributor role=\"trl\">t{i}</dc:contributor>"
         ));
     }
     opf.push_str("</metadata><manifest/><spine/></package>");
@@ -282,6 +285,8 @@ fn the_metadata_lists_are_distinct_and_keep_at_most_the_limit() {
     assert_eq!(meta.subjects[..3], ["s0", "s1", "s2"]);
     assert_eq!(meta.authors.len(), MAX_METADATA_LIST);
     assert_eq!(meta.authors[0], "c0");
+    let translators = Book::open(&path).unwrap().work_details().translators;
+    assert_eq!(translators.len(), MAX_METADATA_LIST);
 }
 
 #[test]

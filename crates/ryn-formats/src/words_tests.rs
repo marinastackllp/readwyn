@@ -2,15 +2,16 @@ use super::*;
 
 #[test]
 fn counts_whitespace_separated_words() {
-    assert_eq!(count_words("The quick  brown\tfox\njumps."), 5);
-    assert_eq!(count_words(""), 0);
-    assert_eq!(count_words("   \n\t "), 0);
-}
-
-#[test]
-fn counts_tamil_words_separated_by_whitespace() {
-    assert_eq!(count_words("அறம் ஒரு கதை"), 3);
-    assert_eq!(count_words("ஜெயமோகன் எழுதிய நூல்கள்"), 3);
+    for (text, words) in [
+        ("The quick  brown\tfox\njumps.", 5),
+        ("", 0),
+        ("   \n\t ", 0),
+        ("one\u{00A0}two", 2),
+        ("அறம் ஒரு கதை", 3),
+        ("ஜெயமோகன் எழுதிய நூல்கள்", 3),
+    ] {
+        assert_eq!(count_words(text), words, "{text:?}");
+    }
 }
 
 #[test]
@@ -20,11 +21,6 @@ fn counts_each_cjk_ideograph_as_one_word() {
     assert_eq!(count_words("abc中文def"), 4);
     assert_eq!(count_words("你好。"), 2);
     assert_eq!(count_words("\u{20000}\u{20001}"), 2);
-}
-
-#[test]
-fn non_breaking_space_separates_words() {
-    assert_eq!(count_words("one\u{00A0}two"), 2);
 }
 
 #[test]
