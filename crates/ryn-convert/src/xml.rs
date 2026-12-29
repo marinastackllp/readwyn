@@ -122,6 +122,10 @@ const MAX_DEPTH: usize = 256;
 pub(crate) const MAX_NODES: usize = 1_000_000;
 
 pub fn parse(src: &str) -> XmlElement {
+    parse_within(src, MAX_NODES)
+}
+
+fn parse_within(src: &str, max_nodes: usize) -> XmlElement {
     let mut stack = vec![XmlElement {
         name: "#document".into(),
         ..XmlElement::default()
@@ -157,7 +161,7 @@ pub fn parse(src: &str) -> XmlElement {
     let mut nodes = 0usize;
     for token in Tokenizer::new(src) {
         if !matches!(token, Token::End { .. }) {
-            if nodes >= MAX_NODES {
+            if nodes >= max_nodes {
                 break;
             }
             nodes += 1;

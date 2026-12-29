@@ -1,11 +1,6 @@
-use std::process::Command;
-use std::time::Duration;
-
-const CHILD_ENV: &str = "RYN_MOBI6_DEEPLY_NESTED_CHAPTER_CHILD";
-
-/// The drop of 50,000 levels needs far more than 2 MiB of stack. The conversion thread has 512 MiB,
-/// about 10 KB for each level.
-const DEPTH: usize = 50_000;
+/// A level takes some KB of the 512 MB of stack of the conversion, so without a limit of the
+/// depth, the stack ends.
+const DEPTH: usize = 150_000;
 
 const NO_INDEX: u32 = u32::MAX;
 
@@ -52,44 +47,9 @@ fn deeply_nested_mobi(depth: usize) -> Vec<u8> {
     mobi_database(&[mobi6_record0(text.len() as u32), text])
 }
 
-fn run_child(name: &str) {
-    let exe = std::env::current_exe().expect("the path of the test binary");
-    let output = Command::new(exe)
-        .arg(name)
-        .arg("--nocapture")
-        .arg("--test-threads=1")
-        .env(CHILD_ENV, "1")
-        .output()
-        .expect("the child test process starts");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        output.status.success(),
-        "converting a MOBI 6 book with {DEPTH} nested unclosed <b> elements ended the \
-         process ({:?}); a stack overflow in the drop of the documents aborts the app:\n\
-         {stdout}\n{stderr}",
-        output.status
-    );
-    assert!(
-        stdout.contains("1 passed"),
-        "the filter {name} did not select exactly one test:\n{stdout}"
-    );
-}
-
-/// The conversion frees the documents on a detached thread: the sleep lets that drop run.
-#[test]
-fn sec_deeply_nested_mobi_chapter_child() {
-    if std::env::var_os(CHILD_ENV).is_none() {
-        return;
-    }
-    let book = deeply_nested_mobi(DEPTH);
-    let result = ryn_convert::convert(&book);
-    println!("the conversion returned: ok = {}", result.is_ok());
-    drop(result);
-    std::thread::sleep(Duration::from_secs(3));
-}
-
 #[test]
 fn sec_deeply_nested_mobi_chapter_does_not_abort_the_process() {
-    run_child("sec_deeply_nested_mobi_chapter_child");
+    let conversion = ryn_convert::convert(&deeply_nested_mobi(DEPTH)).expect("a book");
+    assert_eq!(conversion.kind, ryn_convert::SourceKind::Mobi(6));
+    assert_eq!(crate::support::text_of(&conversion.epub), "x");
 }

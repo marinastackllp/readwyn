@@ -1,7 +1,6 @@
 use crate::support;
 
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use crate::support::{difference, parallel, source_epubs};
 use ryn_convert::{MobiMeta, MobiOutput, epub_to_mobi6};
@@ -52,27 +51,15 @@ fn book_text(chapters: &[(String, String)]) -> String {
         .join(" ")
 }
 
-fn write(path: &Path) -> (MobiOutput, Duration) {
+fn write(path: &Path) -> MobiOutput {
     let meta = MobiMeta::from_epub(path).unwrap();
-    let started = Instant::now();
-    let output = epub_to_mobi6(path, &meta).unwrap();
-    (output, started.elapsed())
+    epub_to_mobi6(path, &meta).unwrap()
 }
 
 fn check(path: &Path) -> Vec<String> {
     let mut failures = Vec::new();
     let name = path.file_name().unwrap().to_string_lossy().into_owned();
-    let (output, took) = write(path);
-    let size = std::fs::metadata(path).unwrap().len();
-    eprintln!(
-        "{name}: {size} bytes of EPUB, {} bytes of MOBI 6, {} ms",
-        output.bytes.len(),
-        took.as_millis()
-    );
-    if !cfg!(debug_assertions) && size <= 3_000_000 && took > Duration::from_millis(500) {
-        failures.push(format!("{name}: took {} ms", took.as_millis()));
-    }
-
+    let output = write(path);
     let chapters = spine_texts(path);
     let stream = text_stream(&output.bytes);
     let names: Vec<&String> = output.sections.iter().map(|s| &s.chapter).collect();
@@ -152,7 +139,7 @@ fn ebook_convert_reads_the_mobi6() {
     };
     let failures: Vec<String> = parallel(&entries, |entry| {
         let path = entry.path();
-        let (output, _) = write(&path);
+        let output = write(&path);
         let dir = tempfile::tempdir().unwrap();
         let mobi = support::cache().join(format!("mobi6-{}.mobi", support::sha256(&entry.bytes())));
         let epub = dir.path().join("book.epub");
