@@ -12,7 +12,7 @@ const OLD_COPY: &[u8] = b"an old copy of Dune on the card";
 #[test]
 fn sending_a_book_that_is_on_the_card_does_not_write_a_card_folder_on_the_main_storage() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let mut dune = KoboBook::new(DUNE_PATH, "Dune", "Frank Herbert");
     dune.on_card = true;
     write_device(&env.kobo(), &[dune]);

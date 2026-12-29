@@ -21,7 +21,7 @@ struct TwoKobos {
 impl TwoKobos {
     fn new() -> TwoKobos {
         let env = Env::new();
-        let lib = env.imported();
+        let lib = env.imported_books(&[DUNE]);
         let away = env.paths.home.join("away");
         fs::create_dir_all(&away).unwrap();
         let kobos = TwoKobos { env, lib, away };
