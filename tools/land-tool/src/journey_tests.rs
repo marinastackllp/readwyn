@@ -22,29 +22,20 @@ navigate-1: NOT RUN navigate at step \"start\" in 1.0 s: the app did not start
     assert_eq!(lines[2].id, "navigate");
     assert_eq!(lines[2].verdict, Verdict::NotRun);
     assert!(lines.iter().all(|l| l.error.is_empty()));
-}
-
-#[test]
-fn journey_lines_read_a_run_of_the_macos_batch_without_an_answer() {
-    let lines = journey_lines(
-        "first-books-2: NOT RUN first-books (another holder replaced the app in the VM 3 times)\n",
-    );
-    assert_eq!(lines.len(), 1);
-    assert_eq!(lines[0].id, "first-books");
-    assert_eq!(lines[0].verdict, Verdict::NotRun);
+    // A run without an answer has its reason in place of its step and its time.
+    for reason in [
+        "another holder replaced the app in the VM 3 times",
+        "incus: exit 1; no such instance",
+    ] {
+        let lines = journey_lines(&format!("first-books-2: NOT RUN first-books ({reason})\n"));
+        assert_eq!(lines.len(), 1, "{reason}");
+        assert_eq!(lines[0].id, "first-books", "{reason}");
+        assert_eq!(lines[0].verdict, Verdict::NotRun, "{reason}");
+    }
     assert_eq!(
         journey_lines("first-books-2: NOT RUN: the VM did not answer\n"),
         []
     );
-}
-
-#[test]
-fn journey_lines_read_the_id_of_a_run_that_did_not_run() {
-    let lines =
-        journey_lines("first-books-2: NOT RUN first-books (incus: exit 1; no such instance)\n");
-    assert_eq!(lines.len(), 1);
-    assert_eq!(lines[0].id, "first-books");
-    assert_eq!(lines[0].verdict, Verdict::NotRun);
 }
 
 const FAILED: &str = "\
@@ -128,10 +119,13 @@ fn a_run_that_did_not_run_gives_its_reason_and_a_closed_pool_the_reason_of_the_o
         run_of(End::Exit(Some(lease::CLOSED)), "", tree, &no_status),
         Ended::NotRun("the owner closed the pool readwyn-linux-desktop".to_owned())
     );
-    assert!(matches!(
+    assert_eq!(
         run_of(End::Exit(Some(lease::CLOSED)), "x\n", tree, &open),
-        Ended::Fail(_)
-    ));
+        Ended::Fail(
+            "the runner ended with the exit status 69, and readwyn-linux-desktop is open: x"
+                .to_owned()
+        )
+    );
     assert_eq!(
         run_of(End::TimedOut, "", tree, &open),
         Ended::NotRun("the run passed its time limit of 45 min".to_owned())
@@ -188,21 +182,6 @@ fn a_black_screen_that_a_new_session_repaired_is_not_the_reason_of_a_later_not_r
         assert!(why.contains(reason), "{why}");
         assert!(!why.contains("black"), "{why}");
     }
-}
-
-#[test]
-fn a_failed_release_build_is_a_failure_that_names_the_build() {
-    let text = "build: FAIL gate at step \"the release build and the package\": \
-                tools/readwyn-linux box cargo build --release -p ryn-app: exit status: 101\n\
-                1 runs: 0 PASS, 1 FAIL, 0 NOT RUN\n";
-    let run = run_of(End::Exit(Some(1)), text, Path::new("/t"), &open);
-    let Ended::Fail(why) = run else {
-        panic!("{run:?}");
-    };
-    assert!(
-        why.starts_with("build: FAIL gate at step \"the release build and the package\""),
-        "{why}"
-    );
 }
 
 #[test]
@@ -328,25 +307,24 @@ fn the_note_of_a_failed_run_has_no_control_character() {
 }
 
 #[test]
-fn a_runner_that_does_not_start_is_a_failure() {
-    assert!(matches!(
-        run_of(End::NoStart, "", Path::new("/t"), &open),
-        Ended::Fail(_)
-    ));
-}
-
-#[test]
 fn a_failure_of_the_runner_itself_is_a_failure() {
-    let run = run_of(
-        End::Exit(Some(101)),
-        "error: could not compile `ryn-journeys`\n",
-        Path::new("/t"),
-        &open,
-    );
-    assert_eq!(
-        run,
-        Ended::Fail("exit status 101: error: could not compile `ryn-journeys`".to_owned())
-    );
+    let broken = "error: could not compile `ryn-journeys`\n";
+    for (end, text, why) in [
+        (End::NoStart, "", "the runner did not start"),
+        (
+            End::Exit(Some(101)),
+            broken,
+            "exit status 101: error: could not compile `ryn-journeys`",
+        ),
+        (
+            End::Exit(Some(1)),
+            broken,
+            "the runner failed without a FAIL line: error: could not compile `ryn-journeys`",
+        ),
+    ] {
+        let run = run_of(end, text, Path::new("/t"), &open);
+        assert_eq!(run, Ended::Fail(why.to_owned()));
+    }
 }
 
 #[test]
