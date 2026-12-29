@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
-use std::time::Duration;
 
 use ryn_api::calls::*;
 use ryn_api::{
@@ -9,8 +8,7 @@ use ryn_api::{
 use ryn_fixtures::kobo::{KoboBook, write_device};
 
 use crate::Core;
-
-const WAIT: Duration = Duration::from_secs(10);
+use crate::test_support::{WAIT, core_at, write_calibre_books};
 
 const DUNE: BookId = BookId(1);
 
@@ -38,20 +36,8 @@ fn fixture() -> Fixture {
     );
     dune.rating = Some((4, "2024-07-01T09:31:00Z".into()));
     write_device(&kobo, &[dune]);
-    ryn_fixtures::calibre::write_standard_library(&paths.home.join("Calibre Library"));
-    let core = Core::new(
-        paths,
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap();
+    write_calibre_books(&paths.home.join("Calibre Library"), &[DUNE]);
+    let core = core_at(paths, Arc::new(ryn_store::SystemClock));
     let lib = core.import_calibre(None).unwrap().library.id;
     core.set_rating(&lib, DUNE, Some(4)).unwrap();
     Fixture {
@@ -339,7 +325,8 @@ fn the_counts_stand_when_the_library_changes_during_each_build() {
 }
 
 #[test]
-fn an_apply_finds_the_mount_of_its_preview() {
+fn an_apply_tells_a_kobo_that_was_taken_out_from_one_that_does_not_read() {
+    use ryn_api::fault::Fault;
     let _one = ONE_AT_A_TIME.lock();
     let Fixture {
         dir,
@@ -347,11 +334,19 @@ fn an_apply_finds_the_mount_of_its_preview() {
         lib,
         kobo,
     } = fixture();
-    let preview = core
-        .preview_device_sync(&lib, &kobo, SyncDirection::FromDevice)
-        .unwrap();
-    let fields = &core.device_sync_fields;
-    assert_eq!(fields.pending_mount(preview.id), Some(kobo.clone()));
-    assert_eq!(fields.pending_mount(preview.id + 1), None);
-    drop(dir);
+    let away = dir.path().join("away");
+    for (lost, fault) in [
+        (kobo.join(".kobo"), Fault::DiskError),
+        (kobo.clone(), Fault::DeviceGone),
+    ] {
+        let preview = core
+            .preview_device_sync(&lib, &kobo, SyncDirection::FromDevice)
+            .unwrap();
+        std::fs::rename(&lost, &away).unwrap();
+        let error = core
+            .apply_device_sync(&lib, preview.id, &SyncChoices::default())
+            .unwrap_err();
+        assert_eq!(error.message, fault.message(), "without {}", lost.display());
+        std::fs::rename(&away, &lost).unwrap();
+    }
 }

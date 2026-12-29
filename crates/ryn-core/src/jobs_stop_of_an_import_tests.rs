@@ -1,47 +1,14 @@
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::path::Path;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
 
 use ryn_add::import_marks::import_marked;
 use ryn_api::calls::*;
-use ryn_api::{BookQuery, ImportInto, Job, JobKind, JobState, LibraryId};
+use ryn_api::{BookId, BookQuery, ImportInto, JobKind, JobState, LibraryId};
 
 use super::Jobs;
-use crate::{Core, lock_store};
-
-fn start(home: &Path) -> Core {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    let services = crate::Services {
-        clock: Arc::new(ryn_store::SystemClock),
-        secrets: Arc::new(crate::MemorySecrets::default()),
-        http,
-        metadata_sources: Vec::new(),
-        sync_services: Vec::new(),
-        dictionaries: ryn_dict::Dictionaries::default(),
-        speaker: Arc::new(ryn_speech::Silent),
-    };
-    Core::new(crate::config::Paths::for_home(home), services).unwrap()
-}
-
-fn calibre(home: &Path) -> PathBuf {
-    let source = home.join("Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&source);
-    source
-}
-
-fn job_when(core: &Core, what: &str, ready: impl Fn(&Job) -> bool) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let job = core.jobs().unwrap().into_iter().next();
-        if let Some(job) = job.filter(&ready) {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "{what}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
+use crate::lock_store;
+use crate::test_support::{core as start, wait_until, write_calibre_books};
 
 fn end_the_process_of_the_import(folder: &Path) {
     let path = folder.join(crate::config::LIBRARY_FILE);
@@ -54,22 +21,23 @@ fn end_the_process_of_the_import(folder: &Path) {
 fn the_books_that_arrived_stay_if_the_process_ends_inside_the_book_after_a_stop() {
     let dir = tempfile::tempdir().unwrap();
     let app = start(dir.path());
-    let source = calibre(dir.path());
+    let source = dir.path().join("Calibre Library");
+    write_calibre_books(&source, &[BookId(1), BookId(7)]);
     app.hold_jobs(true);
     app.let_jobs_take(1);
     let into = ImportInto::NewLibrary("Calibre".into());
     let job = app.start_import(Some(source), &into, &[]).unwrap();
-    let first = job_when(&app, "the first book did not arrive", |j| j.done == 1);
+    wait_until("the first book arrives", || {
+        app.jobs().unwrap()[0].done == 1
+    });
     let folder = app.library(&job.library).unwrap().data_folder;
 
     let store = app.store(&job.library).unwrap();
     let busy = lock_store(&store).unwrap();
     app.let_jobs_take(1);
-    // The import can also wait for the lock just before the book: `current` stays then.
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while app.jobs().unwrap()[0].current == first.current && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    wait_until("the import goes to its second book", || {
+        app.jobs.hold.state.lock().steps == 0
+    });
     assert!(import_marked(&folder).unwrap());
     app.stop_job(job.id).unwrap();
 

@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, BookQuery, BookRow, Filter, HighlightColor, LibraryId, NewHighlight, ReadingPosition,
@@ -8,22 +6,7 @@ use ryn_api::{
 use ryn_library_list::kept_rows::doors;
 
 use crate::Core;
-
-fn core(home: &std::path::Path) -> Core {
-    Core::new(
-        crate::config::Paths::for_home(home),
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap()
-}
+use crate::test_support::{core, write_calibre_books};
 
 fn queries() -> Vec<BookQuery> {
     let mut queries: Vec<BookQuery> = SortKey::ALL
@@ -71,7 +54,8 @@ fn the_kept_rows_follow_each_change_of_a_book() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     let core = core(&home);
-    ryn_fixtures::calibre::write_standard_library(&home.join("Calibre Library"));
+    let chosen = [BookId(1), BookId(3), BookId(4), BookId(7)];
+    write_calibre_books(&home.join("Calibre Library"), &chosen);
     let library = core.import_calibre(None).unwrap().library.id;
     let books: Vec<BookId> = core
         .list_books(&library, &BookQuery::default())
@@ -79,7 +63,7 @@ fn the_kept_rows_follow_each_change_of_a_book() {
         .iter()
         .map(|row| row.id)
         .collect();
-    assert!(books.len() >= 4);
+    assert_eq!(books.len(), 4);
     check(&core, &library, "the import");
 
     core.set_books_status(&library, &books[..2], Some(ReadingStatus::Read))

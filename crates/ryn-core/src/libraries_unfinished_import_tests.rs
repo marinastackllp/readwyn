@@ -1,33 +1,11 @@
 use std::fs;
 use std::path::Path;
-use std::sync::Arc;
 
+use ryn_api::BookId;
 use ryn_api::calls::*;
 
 use crate::Core;
-
-fn start(home: &Path) -> Core {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Core::new(
-        crate::config::Paths::for_home(home),
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: http.clone(),
-            metadata_sources: crate::default_metadata_sources(http.clone(), None),
-            sync_services: crate::default_sync_services(
-                http,
-                ryn_sync::DeveloperKey {
-                    key: "k".into(),
-                    secret: "s".into(),
-                },
-            ),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap()
-}
+use crate::test_support::{core as start, write_calibre_books};
 
 fn hold(home: &Path) -> Core {
     let core = start(home);
@@ -171,7 +149,7 @@ fn an_import_of_a_call_that_panics_fails_and_leaves_the_library_free() {
     let dir = tempfile::tempdir().unwrap();
     let core = start(dir.path());
     let source = dir.path().join("Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&source);
+    write_calibre_books(&source, &[BookId(7)]);
     ryn_add::doors::PANIC_AT_A_BOOK.set(true);
     let error = core.import_calibre(Some(source.clone())).unwrap_err();
     ryn_add::doors::PANIC_AT_A_BOOK.set(false);
@@ -181,7 +159,7 @@ fn an_import_of_a_call_that_panics_fails_and_leaves_the_library_free() {
     );
     assert!(core.libraries().unwrap().is_empty());
     let report = core.import_calibre(Some(source)).unwrap();
-    assert_eq!(report.books_imported, 8);
+    assert_eq!(report.books_imported, 1);
 }
 
 #[test]
@@ -194,6 +172,8 @@ fn a_removal_that_waits_for_the_lock_of_a_release_writes_nothing() {
     std::thread::scope(|scope| {
         let stores = core.stores.lock();
         let removal = scope.spawn(|| core.remove_unfinished_library(&info.id));
+        // No event tells that the removal waits for the lock. A late thread makes this check
+        // weaker, and never fails it.
         std::thread::sleep(std::time::Duration::from_millis(200));
         core.released
             .store(true, std::sync::atomic::Ordering::SeqCst);

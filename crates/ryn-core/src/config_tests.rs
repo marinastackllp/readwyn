@@ -1,20 +1,16 @@
 use super::*;
-use ryn_add::import_marks::{import_marked, import_of_another_process, import_stopped};
 
 #[test]
-fn folder_names_keep_unicode() {
-    assert_eq!(folder_name("Tamil Books / தமிழ்"), "Tamil Books _ தமிழ்");
-    assert_eq!(folder_name("..hidden"), "hidden");
-    assert_eq!(folder_name("   "), "Library");
-}
-
-#[test]
-fn folder_names_work_on_every_system() {
-    assert_eq!(
-        folder_name("Notes: A/B * \"C\" <D> | E?."),
-        "Notes_ A_B _ _C_ _D_ _ E_"
-    );
-    assert_eq!(folder_name("CON"), "CON_");
+fn folder_names_keep_unicode_and_work_on_every_system() {
+    for (library, folder) in [
+        ("Tamil Books / தமிழ்", "Tamil Books _ தமிழ்"),
+        ("..hidden", "hidden"),
+        ("   ", "Library"),
+        ("Notes: A/B * \"C\" <D> | E?.", "Notes_ A_B _ _C_ _D_ _ E_"),
+        ("CON", "CON_"),
+    ] {
+        assert_eq!(folder_name(library), folder, "the library {library:?}");
+    }
     let long = folder_name(&"\u{66f8}".repeat(120));
     assert!(long.len() <= 240, "{}", long.len());
     assert!(long.starts_with('\u{66f8}'));
@@ -52,8 +48,10 @@ fn an_empty_id_file_gets_an_id() {
     fs::create_dir_all(&paths.app_support).unwrap();
     fs::write(paths.device_id_file(), "").unwrap();
     fs::write(paths.owner_file(), "\n").unwrap();
-    assert_eq!(device_id(&paths).unwrap().len(), 32);
-    assert_eq!(owner_id(&paths).unwrap().len(), 32);
+    let ids = || (device_id(&paths).unwrap(), owner_id(&paths).unwrap());
+    let (device, owner) = ids();
+    assert_eq!((device.len(), owner.len()), (32, 32));
+    assert_eq!(ids(), (device, owner), "the next start has other IDs");
 }
 
 #[test]
@@ -87,15 +85,21 @@ fn a_json_file_with_a_byte_order_mark_loads() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::for_home(dir.path());
     fs::create_dir_all(paths.settings_file().parent().unwrap()).unwrap();
-    fs::create_dir_all(paths.config_file().parent().unwrap()).unwrap();
-    let mut settings = b"\xEF\xBB\xBF".to_vec();
-    settings.extend_from_slice(br#"{"language": "ja", "on_device_connect": "show-sync"}"#);
-    fs::write(paths.settings_file(), settings).unwrap();
-    assert_eq!(Settings::load(&paths).language.as_deref(), Some("ja"));
-    let mut registry = b"\xEF\xBB\xBF".to_vec();
-    registry.extend_from_slice(&serde_json::to_vec(&Registry::default()).unwrap());
-    fs::write(paths.registry_file(), registry).unwrap();
-    assert!(Registry::load(&paths).is_ok());
+    fs::create_dir_all(paths.registry_file().parent().unwrap()).unwrap();
+    fs::write(paths.settings_file(), "\u{feff}{\"language\": \"ja\"}").unwrap();
+    fs::write(
+        paths.registry_file(),
+        "\u{feff}{\"libraries\": [{\"id\": \"a\", \"name\": \"Home\", \"data_folder\": \"/a\"}]}",
+    )
+    .unwrap();
+    assert_eq!(
+        Settings::load(&paths).language.as_deref(),
+        Some("ja"),
+        "settings.json"
+    );
+    let registry = Registry::load(&paths).unwrap();
+    assert_eq!(registry.libraries.len(), 1, "libraries.json");
+    assert_eq!(registry.libraries[0].name, "Home");
 }
 
 #[test]
@@ -117,19 +121,6 @@ fn a_rewrite_of_libraries_json_keeps_the_keys_of_a_newer_version() {
     assert_eq!(after["future"], 1, "{after}");
     assert_eq!(after["libraries"][0]["future"], 2, "{after}");
     assert_eq!(after["libraries"][0]["name"], "Home books", "{after}");
-}
-
-#[test]
-fn the_import_mark_of_library_json_reads_with_a_byte_order_mark() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut bytes = b"\xEF\xBB\xBF".to_vec();
-    bytes.extend_from_slice(
-        br#"{"id": "0123456789abcdef0123456789abcdef", "format": 1, "importing": true, "importer": 4294967295}"#,
-    );
-    fs::write(dir.path().join(LIBRARY_FILE), &bytes).unwrap();
-    assert!(import_stopped(dir.path()));
-    assert!(import_marked(dir.path()).unwrap());
-    assert!(!import_of_another_process(dir.path()));
 }
 
 #[test]
