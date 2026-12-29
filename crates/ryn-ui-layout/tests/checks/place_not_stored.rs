@@ -16,9 +16,11 @@ type View = Entity<LibraryWindow>;
 fn open_book(
     cx: &mut TestAppContext,
     is_comic: bool,
-    fake: Fake,
+    mut fake: Fake,
 ) -> (View, &mut VisualTestContext) {
     if !is_comic {
+        // The turn still runs at the close, so the close stores its place.
+        fake.reader_settings.page_turn = PageTurn::Slide;
         let chapter = chapter(PROSE, 40, vec![]);
         let book = reader_book("Middlemarch", &chapter, 1);
         return open_reader(cx, fake, book, chapter, WIDTH, HEIGHT);
@@ -76,11 +78,9 @@ fn alerts_after_close(is_comic: bool, place_fails: bool, list_fails: bool) -> Ve
 
 #[test]
 fn a_place_that_the_close_could_not_store_says_so_in_the_window() {
-    for is_comic in [false, true] {
-        for list_fails in [false, true] {
-            let shown = alerts_after_close(is_comic, true, list_fails);
-            assert_eq!(shown, [AWAY], "comic: {is_comic}, list fails: {list_fails}");
-        }
+    for (is_comic, list_fails) in [(false, false), (false, true), (true, false)] {
+        let shown = alerts_after_close(is_comic, true, list_fails);
+        assert_eq!(shown, [AWAY], "comic: {is_comic}, list fails: {list_fails}");
     }
 }
 

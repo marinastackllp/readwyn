@@ -2,37 +2,45 @@ use crate::common;
 
 use common::*;
 use gpui::accesskit::{Role, Toggled};
-use gpui::{TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
+use ryn_ui::LibraryWindow;
 
 #[test]
 fn the_choices_of_the_text_panel_say_their_place() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out(&mut cx);
-    update_reader(&view, vcx, |r, _, cx| {
-        r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx)
-    });
-    settle(vcx);
+    open_panel(&view, vcx);
     let nodes = tree(vcx);
     for (colour, place) in [("Light", "2 of 5"), ("Sepia", "3 of 5")] {
         let description = labeled(&nodes, Role::RadioButton, colour).and_then(|n| n.description());
         assert_eq!(description, Some(place), "{colour}");
     }
-    let panel = ryn_text::text!("reader-text-tip");
+    let app = labeled(&nodes, Role::RadioButton, "App").and_then(|n| n.description());
+    assert!(
+        app.is_some_and(|d| d.contains("theme of the app") && d.ends_with("1 of 5")),
+        "{app:?}"
+    );
     let unplaced: Vec<String> = nodes
         .iter()
         .filter(|(_, n)| n.role() == Role::RadioButton)
         .filter(|(id, _)| {
             ancestors(&nodes, **id).into_iter().any(|a| {
-                nodes
-                    .get(&a)
-                    .is_some_and(|n| n.role() == Role::Dialog && n.label() == Some(panel))
+                nodes.get(&a).is_some_and(|n| {
+                    n.role() == Role::Dialog && n.label() == Some("Text and layout")
+                })
             })
         })
         .filter(|(_, n)| !n.description().is_some_and(|d| d.contains(" of ")))
         .map(|(_, n)| name(&nodes, n))
         .collect();
     assert!(unplaced.is_empty(), "{unplaced:?}");
+}
+
+fn open_panel(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update_reader(view, vcx, |r, _, cx| {
+        r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx)
+    });
 }
 
 fn tab_to_start(vcx: &mut VisualTestContext, role: Role, start: &str, most: usize) -> bool {
@@ -136,8 +144,7 @@ fn home_and_end_choose_in_the_text_panel_without_a_turn() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out(&mut cx);
     let spread = read_reader(&view, vcx, |r| r.model.place.spread);
-    assert!(tab_to_node(vcx, (Role::Button, "Text"), 40));
-    press(vcx, "enter");
+    open_panel(&view, vcx);
     assert!(tab_to_node(
         vcx,
         (Role::RadioButton, PageTheme::App.label()),
@@ -175,8 +182,7 @@ fn home_and_end_choose_in_the_text_panel_without_a_turn() {
 fn customize_keeps_the_focus_in_the_panel_and_the_view_is_a_radio_group() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out(&mut cx);
-    assert!(tab_to_node(vcx, (Role::Button, "Text"), 40));
-    press(vcx, "enter");
+    open_panel(&view, vcx);
     assert!(tab_to_start(vcx, Role::Button, "Customize, ", 20));
     press(vcx, "enter");
     assert!(
@@ -209,8 +215,7 @@ fn customize_keeps_the_focus_in_the_panel_and_the_view_is_a_radio_group() {
 fn the_styles_and_the_fonts_are_one_tab_stop_each_with_their_place() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out(&mut cx);
-    assert!(tab_to_node(vcx, (Role::Button, "Text"), 40));
-    press(vcx, "enter");
+    open_panel(&view, vcx);
     let styles: Vec<&str> = ReaderStyle::ALL.iter().map(|s| s.label()).collect();
     let stops = tab_stops(vcx, 40);
     let style_stops = stops
@@ -248,10 +253,7 @@ fn the_styles_and_the_fonts_are_one_tab_stop_each_with_their_place() {
 fn customize_names_each_value_and_says_what_it_holds() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out(&mut cx);
-    update_reader(&view, vcx, |r, _, cx| {
-        r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx)
-    });
-    settle(vcx);
+    open_panel(&view, vcx);
     let nodes = tree(vcx);
     let customize = starting(&nodes, Role::Button, "Customize, ");
     let label = customize.and_then(|n| n.label()).unwrap_or_default();
@@ -268,24 +270,6 @@ fn customize_names_each_value_and_says_what_it_holds() {
 }
 
 #[test]
-fn the_page_colour_app_says_that_it_follows_the_theme_of_the_app() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_laid_out(&mut cx);
-    update_reader(&view, vcx, |r, _, cx| {
-        r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx)
-    });
-    settle(vcx);
-    let nodes = tree(vcx);
-    let description = labeled(&nodes, Role::RadioButton, "App").and_then(|n| n.description());
-    assert!(
-        description.is_some_and(|d| d.contains("theme of the app") && d.ends_with("1 of 5")),
-        "{description:?}"
-    );
-    let sepia = labeled(&nodes, Role::RadioButton, "Sepia").and_then(|n| n.description());
-    assert_eq!(sepia, Some("3 of 5"));
-}
-
-#[test]
 fn customize_says_its_level_and_the_fonts_say_the_note() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out(&mut cx);
@@ -295,8 +279,7 @@ fn customize_says_its_level_and_the_fonts_say_the_note() {
     });
     settle(vcx);
     let nodes = tree(vcx);
-    let panel = ryn_text::text!("reader-text-tip");
-    let dialog = labeled(&nodes, Role::Dialog, panel).and_then(|n| n.description());
+    let dialog = labeled(&nodes, Role::Dialog, "Text and layout").and_then(|n| n.description());
     assert!(
         dialog.is_some_and(|d| d.starts_with("Customize: the font, the spacing, and the layout")),
         "{dialog:?}"
@@ -367,24 +350,26 @@ fn the_menu_of_the_page_turns_stays_in_a_small_window() {
 
 #[test]
 fn the_text_panel_says_that_pages_fade_only_if_the_page_turn_fades() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    let less_motion = Appearance {
+        accessibility: Accessibility {
+            less_motion: Some(true),
+            ..Accessibility::default()
+        },
+        ..Appearance::default()
+    };
+    vcx.update(|_, cx| ryn_ui::theme::apply(less_motion, cx));
+    update_reader(&view, vcx, |r, _, cx| {
+        r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx);
+        r.open_customize(Some(ryn_ui::reader::text::TextRow::Layout), cx)
+    });
     for (page_turn, fades) in [(PageTurn::Curl, true), (PageTurn::None, false)] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_laid_out(&mut cx);
-        let less_motion = Appearance {
-            accessibility: Accessibility {
-                less_motion: Some(true),
-                ..Accessibility::default()
-            },
-            ..Appearance::default()
-        };
-        vcx.update(|_, cx| ryn_ui::theme::apply(less_motion, cx));
         update_reader(&view, vcx, |r, _, cx| {
             r.model.doc.settings.page_turn = page_turn;
-            r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx);
-            r.open_customize(Some(ryn_ui::reader::text::TextRow::Layout), cx)
+            cx.notify();
         });
-        settle(vcx);
-        assert!(shows_words(vcx, ryn_text::text!("reader-text-page-turn")));
+        assert!(shows_words(vcx, "Page turn"));
         assert_eq!(shows_words(vcx, "pages fade"), fades, "{page_turn:?}");
     }
 }

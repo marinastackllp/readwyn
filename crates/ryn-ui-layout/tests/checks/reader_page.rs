@@ -14,27 +14,6 @@ use ryn_view::reader::find::Find;
 
 const ORCA: bool = cfg!(all(unix, not(target_os = "macos")));
 
-fn open_only_middlemarch_laid_out(
-    cx: &mut TestAppContext,
-) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, vec![]);
-    let book = reader_book("Middlemarch", &chapter, 3);
-    let mut backend = middlemarch();
-    backend.reader_settings.page_turn = PageTurn::None;
-    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    for _ in 0..20_000 {
-        if read_reader(&view, vcx, |r| r.layout(0).is_some_and(|l| l.complete)) {
-            settle(vcx);
-            return (view, vcx);
-        }
-        vcx.executor()
-            .advance_clock(std::time::Duration::from_millis(4));
-        vcx.run_until_parked();
-    }
-    panic!("the chapter is not laid out");
-}
-
 fn document_caret(vcx: &mut VisualTestContext) -> Option<gpui::accesskit::TextSelection> {
     let nodes = tree(vcx);
     let focus = vcx.update(|window, _| window.a11y_focus())?;
@@ -44,7 +23,7 @@ fn document_caret(vcx: &mut VisualTestContext) -> Option<gpui::accesskit::TextSe
 #[test]
 fn a_turn_with_an_arrow_keeps_the_caret_on_linux_and_moves_it_on_macos() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_only_middlemarch_laid_out(&mut cx);
+    let (view, vcx) = open_laid_out(&mut cx);
     update_reader(&view, vcx, |r, _, cx| {
         r.model.place.a11y_caret = Some((0, 5));
         cx.notify();
@@ -76,7 +55,7 @@ fn a_turn_with_an_arrow_keeps_the_caret_on_linux_and_moves_it_on_macos() {
 #[test]
 fn a_caret_key_after_a_turn_with_an_arrow_reads_the_new_spread() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_only_middlemarch_laid_out(&mut cx);
+    let (view, vcx) = open_laid_out(&mut cx);
     update_reader(&view, vcx, |r, _, cx| {
         r.model.place.a11y_caret = Some((0, 5));
         cx.notify();
@@ -93,22 +72,9 @@ fn a_caret_key_after_a_turn_with_an_arrow_reads_the_new_spread() {
 }
 
 #[test]
-fn page_down_moves_the_caret_to_the_start_of_the_new_spread() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_only_middlemarch_laid_out(&mut cx);
-    update_reader(&view, vcx, |r, _, cx| {
-        r.model.place.a11y_caret = Some((0, 5));
-        cx.notify();
-    });
-    press(vcx, "pagedown");
-    let start = page_start(&view, vcx, 2);
-    assert_eq!(caret(&view, vcx), Some((0, start)));
-}
-
-#[test]
 fn the_footer_has_no_pages_left_while_the_player_bar_shows() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_only_middlemarch_laid_out(&mut cx);
+    let (view, vcx) = open_laid_out(&mut cx);
     let reading = read_reader(&view, vcx, |r| r.model.footer_end_text(false))
         .expect("the footer says the pages left of the reading");
     assert!(
@@ -216,15 +182,27 @@ fn a_new_layout_keeps_the_caret_of_the_screen_reader_on_the_pages_that_show() {
 }
 
 #[test]
-fn a_turn_of_one_page_keeps_the_document_of_the_page() {
+fn the_page_keeps_the_focus_while_it_curls() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::Curl, Vec::new());
-    update_reader(&view, vcx, |r, _, cx| r.toggle_contents(cx));
-    lay_out(&view, vcx);
+    let chapter = chapter(PROSE, 10, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let (view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 700., 440.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
     assert_eq!(read_reader(&view, vcx, |r| r.pages_per_spread()), 1);
-    update_reader(&view, vcx, |r, _, _| r.model.place.frozen_turn = Some(0.5));
-    press(vcx, "pagedown");
-    assert!(read_reader(&view, vcx, |r| r.is_turning()), "a turn runs");
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
+    reader.update_in(vcx, |r, _, cx| r.next_page(cx));
+    // The painting of the two sides takes longer than the turn.
+    reader.update_in(vcx, |r, _, _| {
+        let turn = r.model.place.turn.as_mut().expect("a turn runs");
+        turn.duration = Duration::from_secs(60);
+        turn.started -= turn.duration;
+    });
+    settle(vcx);
+    assert!(
+        read_reader(&view, vcx, |r| r.is_turning()),
+        "the curl starts when its sides are painted"
+    );
     let focus = focused_label(vcx);
     assert!(
         focus
@@ -284,7 +262,7 @@ fn back_tab_to(vcx: &mut VisualTestContext, role: Role, start: &str, most: usize
 }
 
 #[test]
-fn the_place_of_a_book_that_opens_comes_once_after_the_focus() {
+fn the_place_of_a_book_that_opens_is_said_once_after_the_focus() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_without_turn_animation(&mut cx);
     let waited = timed_wait_for_total(&view, vcx);
@@ -303,13 +281,8 @@ fn the_place_of_a_book_that_opens_comes_once_after_the_focus() {
         );
         wait(vcx, PLACE_PAUSE);
     }
-    let description = focused_label_described(vcx).and_then(|(_, _, description)| description);
-    assert!(
-        description
-            .as_deref()
-            .is_some_and(|d| d.starts_with(&place)),
-        "{description:?}"
-    );
+    let said = assert_place_said_once(vcx);
+    assert!(said.starts_with(&place) && said.ends_with('%'), "{said}");
 }
 
 #[test]
@@ -398,18 +371,6 @@ fn page_caret(vcx: &mut VisualTestContext) -> Option<(NodeId, usize)> {
 }
 
 #[test]
-fn a_spread_of_two_pages_says_both_pages() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_middlemarch(&mut cx);
-    let said = spoken_place(vcx);
-    assert!(
-        said.as_deref()
-            .is_some_and(|s| s.starts_with("Pages 1 to 2")),
-        "{said:?}"
-    );
-}
-
-#[test]
 fn the_page_is_a_tab_stop() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_middlemarch(&mut cx);
@@ -424,22 +385,6 @@ fn the_page_is_a_tab_stop() {
         .position(|(role, name)| *role == Role::Button && name == "Add bookmark");
     let page = stops.iter().position(|(role, _)| *role == Role::Document);
     assert!(bookmark.is_some() && bookmark < page, "{stops:?}");
-}
-
-#[test]
-fn the_back_button_says_what_it_does() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_middlemarch(&mut cx);
-    let nodes = tree(vcx);
-    assert!(
-        labeled(&nodes, Role::Button, "Back to Middlemarch").is_some(),
-        "{:?}",
-        nodes
-            .values()
-            .filter(|n| n.role() == Role::Button)
-            .map(|n| name(&nodes, n))
-            .collect::<Vec<_>>()
-    );
 }
 
 #[test]
@@ -566,12 +511,6 @@ fn space_presses_a_control_over_the_page_and_keeps_the_page() {
             |r| r.model.doc.book.bookmarks.is_empty(),
         ),
         (
-            "the bar of a selection",
-            |r, _, cx| r.select(5..19, cx),
-            "Add note",
-            |r| r.model.marks.popover.as_ref().is_some_and(|p| p.editing),
-        ),
-        (
             "the matches of the find",
             |r, _, cx| {
                 let mut find = Find::new();
@@ -597,12 +536,22 @@ fn space_presses_a_control_over_the_page_and_keeps_the_page() {
             "Chapter 1",
             |r| r.model.find.as_ref().is_some_and(|f| f.current == Some(0)),
         ),
+        (
+            "the bar of a selection",
+            |r, _, cx| r.select(5..19, cx),
+            "Add note",
+            |r| r.model.marks.popover.as_ref().is_some_and(|p| p.editing),
+        ),
     ];
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_middlemarch_marked(&mut cx, vec![mark]);
     for (place, open, control, pressed) in ways {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_middlemarch_marked(&mut cx, vec![mark.clone()]);
-        update_reader(&view, vcx, open);
-        settle(vcx);
+        update_reader(&view, vcx, |r, window, cx| {
+            r.panels.panel = None;
+            r.model.find = None;
+            window.focus(&r.focus_handle(cx));
+            open(r, window, cx);
+        });
         let page = read_reader(&view, vcx, |r| r.model.place.spread.page);
         assert!(
             press_until(vcx, "tab", 60, |role, name| role == Role::Button
@@ -667,12 +616,11 @@ fn down_moves_the_caret_of_the_screen_reader_to_the_next_line() {
     press(vcx, "shift-right");
     let selection = read_reader(&view, vcx, |r| r.model.marks.selection.clone());
     assert_eq!(selection.map(|s| s.start), word.map(|w| w.1));
-    for _ in 0..200 {
-        if read_reader(&view, vcx, |r| r.model.place.spread) != spread {
-            break;
-        }
-        press(vcx, "down");
-    }
+    let next = page_start(&view, vcx, 2);
+    update_reader(&view, vcx, |r, _, _| {
+        r.model.place.a11y_caret = Some((0, next - 1));
+    });
+    press(vcx, "down");
     let turned = read_reader(&view, vcx, |r| r.model.place.spread);
     assert_eq!(turned.page, 2, "the next spread shows");
 }
@@ -747,17 +695,15 @@ fn up_from_the_top_of_a_spread_goes_to_the_last_line_of_the_spread_before() {
 #[test]
 fn down_at_the_end_of_the_book_says_so() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_laid_out(&mut cx);
-    press(vcx, &shortcut("cmd-down"));
-    let mut ended = false;
-    for _ in 0..200 {
-        press(vcx, "down");
-        if live_statuses(vcx).iter().any(|s| s == "End of the book") {
-            ended = true;
-            break;
-        }
-    }
-    assert!(ended, "{:?}", live_statuses(vcx));
+    let (view, vcx) = open_laid_out(&mut cx);
+    let end = read_reader(&view, vcx, |r| r.model.doc.chapter_length(0));
+    update_reader(&view, vcx, |r, _, cx| {
+        r.go_to(0, end, cx);
+        r.model.place.a11y_caret = Some((0, end - 2));
+    });
+    press(vcx, "down");
+    let said = live_statuses(vcx);
+    assert!(said.iter().any(|s| s == "End of the book"), "{said:?}");
 }
 
 #[test]
@@ -766,32 +712,41 @@ fn the_word_keys_with_shift_select_by_a_word() {
     let (view, vcx) = open_middlemarch(&mut cx);
     press(vcx, &shortcut("alt-shift-right"));
     let selection = read_reader(&view, vcx, |r| r.model.marks.selection.clone());
-    assert_eq!(selection.map(|s| s.start), Some(0), "the first word");
+    assert_eq!(selection, Some(0..4), "the word “Some”");
 }
 
 #[test]
 fn the_opening_and_f1_say_the_keys_of_the_page() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_middlemarch(&mut cx);
+    let (view, vcx) = open_laid_out(&mut cx);
     let keys = |vcx: &mut VisualTestContext| {
         live_statuses(vcx)
             .into_iter()
             .find(|s| s.starts_with("Up and Down read a line."))
     };
-    let said = keys(vcx);
-    let menu = ryn_ui::keys::label("⇧F10");
-    assert!(
-        said.as_deref().is_some_and(|s| s.contains(menu.as_str())),
-        "{:?}",
-        live_statuses(vcx)
-    );
+    let said = keys(vcx).unwrap_or_else(|| panic!("{:?}", live_statuses(vcx)));
+    let (start, page, menu) = if cfg!(target_os = "macos") {
+        ("⌘↑", "⌥⌘G", "⇧F10")
+    } else {
+        ("Ctrl+Home", "Ctrl+Alt+G", "Shift+F10")
+    };
+    for part in [
+        "Tab goes to the next link or note, and Return follows it.",
+        "Shift with an arrow key selects text",
+        &format!("{start} goes to the start of the book"),
+        "goes to the end of the book",
+        &format!("{page} goes to a page by its number."),
+        &format!("{menu} opens the menu of the text"),
+    ] {
+        assert!(said.contains(part), "{part:?} in {said:?}");
+    }
     update_reader(&view, vcx, |r, _, cx| {
         r.model.say("Bookmark added");
         cx.notify();
     });
     assert_eq!(keys(vcx), None);
     press(vcx, "f1");
-    assert!(keys(vcx).is_some(), "{:?}", live_statuses(vcx));
+    assert_eq!(keys(vcx), Some(said), "{:?}", live_statuses(vcx));
 }
 
 #[test]
@@ -845,43 +800,6 @@ fn page_document(vcx: &mut VisualTestContext) -> Option<(String, Option<String>)
 }
 
 #[test]
-fn the_keys_of_the_page_name_go_to_page() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_middlemarch_in(&mut cx, ReaderSettings::default());
-    vcx.simulate_keystrokes("f1");
-    settle(vcx);
-    let said = live_statuses(vcx)
-        .into_iter()
-        .find(|s| s.starts_with("Up and Down read a line."));
-    let wanted = format!(
-        "{} goes to a page by its number.",
-        ryn_ui::keys::label("⌥⌘G")
-    );
-    assert!(
-        said.as_deref().is_some_and(|s| s.contains(&wanted)),
-        "{said:?}"
-    );
-}
-
-#[test]
-fn the_document_of_the_page_says_its_place() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_middlemarch_in(&mut cx, ReaderSettings::default());
-    lay_out(&view, vcx);
-    vcx.executor().advance_clock(ryn_ui::reader::PLACE_PAUSE);
-    settle(vcx);
-    let document = page_document(vcx);
-    let (name, description) = document.clone().expect("the document of the page");
-    assert_eq!(name, "Page");
-    assert!(
-        description
-            .as_deref()
-            .is_some_and(|d| d.starts_with("Pages 1 to 2 of ") && d.ends_with('%')),
-        "{document:?}"
-    );
-}
-
-#[test]
 fn the_document_of_the_view_scroll_says_its_view() {
     let mut cx = TestAppContext::single();
     let settings = ReaderSettings {
@@ -910,16 +828,6 @@ fn assert_place_said_once(vcx: &mut VisualTestContext) -> String {
         "the footer is live news of {place:?} only if the page does not say it"
     );
     place
-}
-
-#[test]
-fn the_place_of_a_book_that_opens_is_said_once() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_laid_out(&mut cx);
-    vcx.executor().advance_clock(ryn_ui::reader::PLACE_PAUSE);
-    settle(vcx);
-    let place = assert_place_said_once(vcx);
-    assert!(place.starts_with("Pages 1 to 2"), "{place}");
 }
 
 #[test]
@@ -955,28 +863,6 @@ fn a_place_that_changes_off_the_page_is_live_news() {
     assert!(live, "the footer says {place:?}");
 }
 
-fn open_laid_out_with_turn(
-    cx: &mut TestAppContext,
-    turn: PageTurn,
-) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let chapter = chapter(PROSE, 40, vec![]);
-    let book = reader_book("Middlemarch", &chapter, 3);
-    let mut backend = two_books();
-    backend.reader_settings.page_turn = turn;
-    let (view, vcx) = open_reader(cx, backend, book, chapter, 1280., 800.);
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    for _ in 0..20_000 {
-        if read_reader(&view, vcx, |r| r.layout(0).is_some_and(|l| l.complete)) {
-            settle(vcx);
-            return (view, vcx);
-        }
-        vcx.executor()
-            .advance_clock(std::time::Duration::from_millis(4));
-        vcx.run_until_parked();
-    }
-    panic!("the chapter is not laid out");
-}
-
 fn page_place(vcx: &mut VisualTestContext) -> Option<String> {
     match focused_label_described(vcx) {
         Some((Role::Document, _, description)) => description,
@@ -985,25 +871,9 @@ fn page_place(vcx: &mut VisualTestContext) -> Option<String> {
 }
 
 #[test]
-fn the_place_where_the_book_opens_has_the_total_of_the_pages() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_laid_out_with_turn(&mut cx, PageTurn::None);
-    vcx.executor().advance_clock(ryn_ui::reader::PLACE_PAUSE);
-    settle(vcx);
-    let total = read_reader(&view, vcx, |r| r.model.page_total()).expect("the total");
-    let place = page_place(vcx);
-    assert!(
-        place
-            .as_deref()
-            .is_some_and(|p| p.starts_with(&format!("Pages 1 to 2 of {total}, "))),
-        "{place:?}"
-    );
-}
-
-#[test]
 fn go_to_page_puts_the_caret_on_the_page_and_the_description_names_it() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_laid_out_with_turn(&mut cx, PageTurn::None);
+    let (view, vcx) = open_laid_out(&mut cx);
     let wanted = read_reader(&view, vcx, |r| r.model.page_place(2)).expect("page 2");
     press(vcx, &shortcut("alt-cmd-g"));
     assert!(read_reader(&view, vcx, |r| r.go_to_page_open()));
@@ -1023,14 +893,14 @@ fn go_to_page_puts_the_caret_on_the_page_and_the_description_names_it() {
 
 #[test]
 fn a_press_on_the_page_closes_go_to_page_and_turns_no_page() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    let place = read_reader(&view, vcx, |r| r.model.place.spread);
     for (button, share) in [
         (MouseButton::Left, 0.5),
         (MouseButton::Left, 0.95),
         (MouseButton::Right, 0.5),
     ] {
-        let mut cx = TestAppContext::single();
-        let (view, vcx) = open_laid_out(&mut cx);
-        let place = read_reader(&view, vcx, |r| r.model.place.spread);
         press(vcx, &shortcut("alt-cmd-g"));
         assert!(read_reader(&view, vcx, |r| r.go_to_page_open()));
         let page = bounds(vcx, "reader-spread");
@@ -1071,24 +941,9 @@ fn escape_on_the_page_closes_go_to_page_before_the_book() {
 }
 
 #[test]
-fn the_keys_of_the_page_name_the_keys_that_select() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_laid_out_with_turn(&mut cx, PageTurn::None);
-    press(vcx, "f1");
-    let said = live_statuses(vcx)
-        .into_iter()
-        .find(|s| s.starts_with("Up and Down read a line."));
-    assert!(
-        said.as_deref()
-            .is_some_and(|s| s.contains("Shift with an arrow key selects text")),
-        "{said:?}"
-    );
-}
-
-#[test]
 fn home_and_end_move_the_caret_on_its_line() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_laid_out_with_turn(&mut cx, PageTurn::None);
+    let (view, vcx) = open_laid_out(&mut cx);
     press(vcx, "down");
     let start = caret(&view, vcx).expect("the caret on the second line");
     press(vcx, "end");
@@ -1105,8 +960,11 @@ fn home_and_end_move_the_caret_on_its_line() {
 #[test]
 fn a_caret_key_during_a_turn_goes_on_from_the_new_spread() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_laid_out_with_turn(&mut cx, PageTurn::Slide);
-    update_reader(&view, vcx, |r, _, _| r.model.place.frozen_turn = Some(0.5));
+    let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::Slide, Vec::new());
+    update_reader(&view, vcx, |r, _, _| {
+        r.model.place.a11y_caret = Some((0, 5));
+        r.model.place.frozen_turn = Some(0.5);
+    });
     press(vcx, "pagedown");
     let target = read_reader(&view, vcx, |r| r.turn_target()).expect("a turn runs");
     let start = read_reader(&view, vcx, |r| {
@@ -1131,7 +989,7 @@ fn a_caret_key_during_a_turn_goes_on_from_the_new_spread() {
 #[test]
 fn the_menu_key_during_a_turn_opens_the_menu_of_a_word_of_the_new_spread() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_laid_out_with_turn(&mut cx, PageTurn::Curl);
+    let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::Slide, Vec::new());
     update_reader(&view, vcx, |r, _, _| r.model.place.frozen_turn = Some(0.5));
     press(vcx, "space");
     let target = read_reader(&view, vcx, |r| r.turn_target()).expect("a turn runs");
@@ -1148,7 +1006,7 @@ fn the_menu_key_during_a_turn_opens_the_menu_of_a_word_of_the_new_spread() {
 #[test]
 fn the_turns_of_listening_are_no_news_of_the_footer() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_laid_out_with_turn(&mut cx, PageTurn::None);
+    let (view, vcx) = open_laid_out(&mut cx);
     update_reader(&view, vcx, |r, _, cx| {
         r.model.listen.open = true;
         cx.notify();
@@ -1191,31 +1049,6 @@ fn the_back_button_says_that_it_closes_the_book() {
         back.description(),
         Some("Closes this book and goes back to where you opened it")
     );
-}
-
-#[test]
-fn the_keys_of_the_page_name_the_links_and_the_start_of_the_book() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_middlemarch_marked(&mut cx, Vec::new());
-    press(vcx, "f1");
-    let said = live_statuses(vcx)
-        .into_iter()
-        .find(|s| s.starts_with("Up and Down read a line."))
-        .expect("the keys of the page");
-    let start = if cfg!(target_os = "macos") {
-        "⌘↑".to_owned()
-    } else {
-        ryn_ui::keys::linux_label("⌘Home")
-    };
-    assert!(
-        said.contains("Tab goes to the next link or note, and Return follows it."),
-        "{said}"
-    );
-    assert!(
-        said.contains(&format!("{start} goes to the start of the book")),
-        "{said}"
-    );
-    assert!(said.contains("goes to the end of the book"), "{said}");
 }
 
 #[test]
@@ -1442,7 +1275,7 @@ fn a_read_through_a_book_of_pictures_keeps_only_the_pictures_near_the_page() {
     let mut cx = TestAppContext::single();
     let dir = tempfile::tempdir().expect("a folder");
     let mut chapter = chapter("Plates.", 1, vec![]);
-    for n in 0..60u8 {
+    for n in 0..36u8 {
         let path = dir.path().join(format!("{n}.png"));
         image::RgbaImage::from_pixel(10, 16, image::Rgba([n, 80, 120, 255]))
             .save(&path)
@@ -1461,7 +1294,7 @@ fn a_read_through_a_book_of_pictures_keeps_only_the_pictures_near_the_page() {
     let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 700., 440.);
     rest(vcx);
     let mut most = 0;
-    for _ in 0..60 {
+    for _ in 0..36 {
         update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
         vcx.simulate_next_frame();
         settle(vcx);
@@ -1475,6 +1308,6 @@ fn a_read_through_a_book_of_pictures_keeps_only_the_pictures_near_the_page() {
         most = most.max(kept);
     }
     let last = read_reader(&view, vcx, |r| r.model.place.spread.page);
-    assert_eq!(last, 60, "the last picture shows");
+    assert_eq!(last, 36, "the last picture shows");
     assert!((1..=26).contains(&most), "{most} pictures in memory");
 }

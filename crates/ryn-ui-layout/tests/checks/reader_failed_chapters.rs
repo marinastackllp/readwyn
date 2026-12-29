@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use common::*;
 use gpui::{Entity, TestAppContext, VisualTestContext};
+use ryn_api::PageTurn;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::ReaderView;
 
@@ -17,7 +18,8 @@ fn open_failing<'a>(
     chapters: usize,
     failures: &[(u32, u32)],
 ) -> (Entity<LibraryWindow>, &'a mut VisualTestContext, Calls) {
-    let fake = middlemarch();
+    let mut fake = middlemarch();
+    fake.reader_settings.page_turn = PageTurn::Slide;
     fake.chapter_failures
         .lock()
         .unwrap()
@@ -37,11 +39,11 @@ fn wait_until(
     seconds: u64,
     done: impl Fn(&ReaderView) -> bool,
 ) -> bool {
-    for _ in 0..seconds * 100 {
+    for _ in 0..seconds * 20 {
         if read_reader(view, vcx, |r| done(r)) {
             return true;
         }
-        vcx.executor().advance_clock(Duration::from_millis(10));
+        vcx.executor().advance_clock(Duration::from_millis(50));
         vcx.run_until_parked();
     }
     false
@@ -58,7 +60,7 @@ fn shows_error(r: &ReaderView) -> bool {
 #[test]
 fn a_chapter_that_failed_once_loads_when_the_user_goes_to_it() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, calls) = open_failing(&mut cx, 40, 3, &[(1, 1)]);
+    let (view, vcx, calls) = open_failing(&mut cx, 10, 3, &[(1, 1)]);
     assert!(wait_until(&view, vcx, 2, shows_error));
     assert_eq!(asked(&calls, 1), 1);
     update_reader(&view, vcx, |r, _, cx| r.go_to(1, 0, cx));
@@ -70,7 +72,7 @@ fn a_chapter_that_failed_once_loads_when_the_user_goes_to_it() {
 #[test]
 fn a_book_gets_its_page_total_after_the_connection_drops_for_four_chapters() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, _) = open_failing(&mut cx, 40, 8, &[(1, 1), (2, 1), (3, 1), (4, 1)]);
+    let (view, vcx, _) = open_failing(&mut cx, 10, 8, &[(1, 1), (2, 1), (3, 1), (4, 1)]);
     assert!(wait_until(&view, vcx, 30, |r| (0..8)
         .all(|c| r.page_count(c).is_some())));
 }
@@ -80,7 +82,7 @@ fn four_chapters_that_never_load_do_not_stop_the_count_of_the_others() {
     const NEVER: u32 = u32::MAX;
     let mut cx = TestAppContext::single();
     let failures = [(1, NEVER), (2, NEVER), (3, NEVER), (4, NEVER)];
-    let (view, vcx, _) = open_failing(&mut cx, 40, 8, &failures);
+    let (view, vcx, _) = open_failing(&mut cx, 10, 8, &failures);
     assert!(wait_until(&view, vcx, 30, |r| (5..8)
         .all(|c| r.page_count(c).is_some())));
 }
@@ -98,7 +100,7 @@ fn a_turn_to_a_chapter_that_failed_shows_it_after_the_connection_is_back() {
 #[test]
 fn a_chapter_that_never_loads_is_asked_for_rarely_and_says_its_error_once() {
     let mut cx = TestAppContext::single();
-    let (view, vcx, calls) = open_failing(&mut cx, 40, 3, &[(1, u32::MAX)]);
+    let (view, vcx, calls) = open_failing(&mut cx, 10, 3, &[(1, u32::MAX)]);
     update_reader(&view, vcx, |r, _, cx| r.go_to(1, 0, cx));
     assert!(wait_until(&view, vcx, 2, shows_error));
     update_reader(&view, vcx, |r, _, cx| {

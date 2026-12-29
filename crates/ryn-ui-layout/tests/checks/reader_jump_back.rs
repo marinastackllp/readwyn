@@ -61,9 +61,9 @@ fn way_back(vcx: &mut VisualTestContext) -> Option<String> {
 
 #[test]
 fn a_jump_from_the_contents_panel_offers_the_way_back_and_back_uses_it() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_book(&mut cx);
     for (what, jump) in JUMPS {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, _) = open_book(&mut cx);
         assert_eq!(way_back(vcx), None, "{what}");
         jump(&view, vcx);
         settle(vcx);
@@ -88,9 +88,10 @@ fn a_jump_from_the_contents_panel_offers_the_way_back_and_back_uses_it() {
 
 #[test]
 fn the_reading_position_goes_with_the_page_of_a_jump() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, positions) = open_book(&mut cx);
     for (what, jump) in JUMPS {
-        let mut cx = TestAppContext::single();
-        let (view, vcx, positions) = open_book(&mut cx);
+        positions.lock().unwrap().clear();
         jump(&view, vcx);
         settle(vcx);
         assert!(way_back(vcx).is_some(), "{what}");
@@ -98,6 +99,7 @@ fn the_reading_position_goes_with_the_page_of_a_jump() {
         let shown = read_reader(&view, vcx, |r| r.current_offset());
         assert!(shown.is_some_and(|offset| offset > 0), "{what}");
         assert_eq!(stored, shown, "{what}");
+        update_reader(&view, vcx, |r, _, cx| r.back(cx));
     }
 }
 
