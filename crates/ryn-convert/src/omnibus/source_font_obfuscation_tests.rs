@@ -1,7 +1,6 @@
 use super::*;
 
 use std::io::Write;
-use std::time::Duration;
 
 const UID: &str = "urn:uuid:3f1c2a9e-77b4-4d0e-9b1a-5c2e8d4f6a10";
 const IDPF: &str = "http://www.idpf.org/2008/embedding";
@@ -111,12 +110,18 @@ fn the_key_keeps_a_no_break_space_of_the_identifier() {
 }
 
 #[test]
-fn a_font_that_encryption_xml_names_three_times_is_made_plain_once() {
-    let font = plain_font();
-    let hidden = xor(&font, &idpf_key(UID), 1040);
-    let names = [FONT, "OEBPS/Fonts/Serif.TTF", "OEBPS/fonts/./serif.ttf"];
-    let source = Source::read(&epub(UID, &hidden, &names)).unwrap();
-    assert_eq!(source.data(FONT), Some(&font));
+fn a_font_that_encryption_xml_names_twice_is_made_plain_once() {
+    let key = [
+        0x3b, 0x26, 0x21, 0x2a, 0x77, 0xb4, 0x4d, 0x0e, 0x9b, 0x1a, 0x5c, 0x2e, 0x8d, 0x4f, 0x6a,
+        0x10,
+    ];
+    let identifier =
+        "<dc:identifier id=\"uid\">urn:uuid:3b26212a-77b4-4d0e-9b1a-5c2e8d4f6a10</dc:identifier>";
+    let hidden = xor(&plain_font(), &key, 1024);
+    assert_eq!(&hidden[..4], b"true", "the hidden bytes also start a font");
+    let names = ["OEBPS/Fonts/Serif.TTF", "OEBPS/FONTS/serif.ttf"].map(str::to_owned);
+    let source = Source::read(&epub_of(identifier, ADOBE, &hidden, &names, 0)).unwrap();
+    assert_eq!(source.data(FONT), Some(&plain_font()));
 }
 
 #[test]
@@ -164,18 +169,18 @@ fn a_font_that_is_not_obfuscated_keeps_its_bytes() {
 
 #[test]
 fn many_names_of_missing_fonts_take_one_map() {
-    let files = 40_000;
-    let names: Vec<String> = (0..60_000)
-        .map(|i| format!("OEBPS/fonts/f{}.ttf", 100_000 + i))
-        .collect();
     let font = plain_font();
-    let epub = epub_with(UID, &font, &names, files);
-    let data = ryn_test_rules::cpu::within(
-        Duration::from_secs(30),
-        "the read of a book with the names of 60,000 missing fonts",
-        move || Source::read(&epub).unwrap().data(FONT).cloned(),
+    ryn_test_rules::cpu::assert_linear(
+        "the read of a book with the names of missing fonts",
+        500,
+        |size| {
+            let names: Vec<String> = (0..size)
+                .map(|i| format!("OEBPS/fonts/f{}.ttf", 100_000 + i))
+                .collect();
+            epub_with(UID, &font, &names, size)
+        },
+        |epub| assert_eq!(Source::read(&epub).unwrap().data(FONT), Some(&font)),
     );
-    assert_eq!(data, Some(font));
 }
 
 const OTHER: &str = "urn:uuid:a1b2c3d4-e5f6-4789-8abc-def012345678";

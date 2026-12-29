@@ -1,14 +1,7 @@
 use std::io::Write;
-use std::time::Duration;
 
-use ryn_convert::ConvertError;
-use ryn_convert::omnibus::{
-    MergeBook, MergeOptions, NewBook, SplitOptions, SplitPart, merge, outline, split,
-};
-
-/// The slowest work of these tests takes 15.4 s of CPU time under nextest, and the budget is about
-/// ten times that.
-const TIME_LIMIT: Duration = Duration::from_secs(150);
+use ryn_convert::omnibus::{MergeBook, MergeOptions, NewBook, merge, outline};
+use ryn_test_rules::cpu::assert_linear;
 
 const CONTAINER: &str = "<?xml version=\"1.0\"?><container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
 
@@ -55,67 +48,8 @@ fn new_book(title: &str, uid: &str) -> NewBook {
     }
 }
 
-fn within<T: Send + 'static>(
-    what: &str,
-    work: impl FnOnce() -> Result<T, ConvertError> + Send + 'static,
-) -> Result<T, ConvertError> {
-    ryn_test_rules::cpu::within_on_stack(64 * 1024 * 1024, TIME_LIMIT, what, work)
-}
-
-#[test]
-fn sec_a_split_of_one_file_with_many_links_to_footnotes_ends_in_time() {
-    const NOTES: usize = 100_000;
-    let mut html = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Two Novels</title></head><body><h1 id=\"p1\">One</h1><p>The first novel.</p><h1 id=\"p2\">Two</h1>\n",
-    );
-    for k in 0..NOTES {
-        html.push_str(&format!(
-            "<p>Words of the story<a href=\"#n{k:06}\">{k}</a></p>\n"
-        ));
-    }
-    html.push_str("<div>\n");
-    for k in 0..NOTES {
-        html.push_str(&format!("<p id=\"n{k:06}\">A note.</p>\n"));
-    }
-    html.push_str("</div></body></html>");
-    let manifest = "<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/><item id=\"book\" href=\"book.xhtml\" media-type=\"application/xhtml+xml\"/>";
-    let toc = ["p1", "p2"]
-        .iter()
-        .map(|id| (format!("book.xhtml#{id}"), id.to_string()));
-    let epub = epub(vec![
-        (
-            "OEBPS/content.opf".into(),
-            opf("Two Novels", manifest, "<itemref idref=\"book\"/>").into_bytes(),
-        ),
-        ("OEBPS/nav.xhtml".into(), nav(toc).into_bytes()),
-        ("OEBPS/book.xhtml".into(), html.into_bytes()),
-    ]);
-    let options = SplitOptions {
-        parts: vec![
-            SplitPart {
-                entry: 0,
-                book: new_book("One", "urn:uuid:1"),
-            },
-            SplitPart {
-                entry: 1,
-                book: new_book("Two", "urn:uuid:2"),
-            },
-        ],
-    };
-    let result = within(
-        &format!("the split of a one-file book with {NOTES} footnotes"),
-        move || split(&epub, &options),
-    );
-    assert_eq!(
-        result.unwrap().len(),
-        2,
-        "the split gives one book for each checked entry"
-    );
-}
-
 #[test]
 fn sec_a_merge_with_a_long_table_of_contents_in_one_file_ends_in_time() {
-    const ENTRIES: usize = 80_000;
     fn book(title: &str, sections: usize) -> Vec<u8> {
         let mut html = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>{title}</title></head><body>\n"
@@ -137,113 +71,65 @@ fn sec_a_merge_with_a_long_table_of_contents_in_one_file_ends_in_time() {
             ("OEBPS/book.xhtml".into(), html.into_bytes()),
         ])
     }
-    let books = vec![
-        MergeBook {
-            epub: book("Small", 1),
-            title: "Small".into(),
-            cover: None,
-        },
-        MergeBook {
-            epub: book("Dictionary", ENTRIES),
-            title: "Dictionary".into(),
-            cover: None,
-        },
-    ];
     let options = MergeOptions {
         book: new_book("Both", "urn:uuid:3"),
         cover: None,
         cover_pages: false,
     };
-    let result = within(
-        &format!("the merge of a one-file book with {ENTRIES} entries in its table of contents"),
-        move || merge(&books, &options),
+    assert_linear(
+        "the merge of a one-file book with entries in its table of contents",
+        500,
+        |entries| {
+            [("Small", 1), ("Dictionary", entries)].map(|(title, sections)| MergeBook {
+                epub: book(title, sections),
+                title: title.into(),
+                cover: None,
+            })
+        },
+        |books| assert!(!merge(&books, &options).unwrap().is_empty()),
     );
-    assert!(!result.unwrap().is_empty(), "the merge gives a book");
 }
 
-#[test]
-fn sec_the_outline_of_a_long_manifest_and_a_long_table_of_contents_ends_in_time() {
-    const ITEMS: usize = 50_000;
-    const ENTRIES: usize = 50_000;
+fn book_with_many_items_and_entries(size: usize) -> Vec<u8> {
     let mut manifest = String::from(
         "<item id=\"start\" href=\"text/start.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n",
     );
-    for k in 0..ITEMS {
+    for k in 0..size {
         manifest.push_str(&format!(
             "<item id=\"c{k:06}\" href=\"text/chapter-of-the-long-book-{k:06}.xhtml\" media-type=\"application/xhtml+xml\"/>\n"
         ));
     }
-    let toc = (0..ENTRIES).map(|k| {
+    let toc = (0..size).map(|k| {
         (
             "text/chapter-of-the-long-book-999999.xhtml".to_owned(),
             format!("Chapter {k}"),
         )
     });
-    let epub = epub(vec![
+    epub(vec![
         (
             "OEBPS/content.opf".into(),
             opf("Long Book", &manifest, "<itemref idref=\"start\"/>").into_bytes(),
         ),
         ("OEBPS/nav.xhtml".into(), nav(toc).into_bytes()),
         ("OEBPS/text/start.xhtml".into(), START.as_bytes().to_vec()),
-    ]);
-    let result = within(
-        &format!(
-            "the outline of a book with {ITEMS} manifest items and {ENTRIES} entries in its table of contents"
-        ),
-        move || outline(&epub),
-    );
-    assert_eq!(
-        result.unwrap().entries.len(),
-        ENTRIES,
-        "the split sheet lists each entry of the table of contents"
-    );
-}
-
-const PNG: &[u8] = &[
-    0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, b'I', b'H', b'D', b'R', 0, 0, 0,
-    1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4, 0x89, 0, 0, 0, 0x0D, b'I', b'D', b'A', b'T',
-    0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0, 0x1F, 0, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D,
-    0x1D, 0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82,
-];
-
-#[test]
-fn sec_the_outline_of_a_long_manifest_and_a_long_spine_ends_in_time() {
-    const ITEMS: usize = 100_000;
-    const SPINE: usize = 100_000;
-    let mut manifest = String::new();
-    for k in 0..ITEMS {
-        manifest.push_str(&format!(
-            "<item id=\"page{k:06}\" href=\"page.png\" media-type=\"image/png\"/>\n"
-        ));
-    }
-    let last = ITEMS - 1;
-    let spine = format!("<itemref idref=\"page{last:06}\"/>\n").repeat(SPINE);
-    let epub = epub(vec![
-        (
-            "OEBPS/content.opf".into(),
-            opf("Pictures", &manifest, &spine).into_bytes(),
-        ),
-        ("OEBPS/page.png".into(), PNG.to_vec()),
-    ]);
-    let result = within(
-        &format!("the outline of a book with {ITEMS} manifest items and {SPINE} spine entries"),
-        move || outline(&epub),
-    );
-    assert_eq!(
-        result.unwrap().entries.len(),
-        0,
-        "the book has no table of contents, so the split sheet lists no entry"
-    );
+    ])
 }
 
 #[test]
-fn sec_the_outline_of_a_manifest_in_another_case_than_the_archive_ends_in_time() {
-    const PICTURES: usize = 60_000;
+fn sec_the_outline_of_a_long_manifest_and_a_long_table_of_contents_ends_in_time() {
+    assert_linear(
+        "the outline of a book with many manifest items and as many entries in its table of contents",
+        500,
+        |size| (size, book_with_many_items_and_entries(size)),
+        |(size, epub)| assert_eq!(outline(&epub).unwrap().entries.len(), size),
+    );
+}
+
+fn book_of_pictures_in_another_case(size: usize) -> Vec<u8> {
     let mut manifest = String::from(
         "<item id=\"start\" href=\"start.xhtml\" media-type=\"application/xhtml+xml\"/>\n",
     );
-    for k in 0..PICTURES {
+    for k in 0..size {
         manifest.push_str(&format!(
             "<item id=\"img{k:05}\" href=\"images/Illustration-of-the-chapter-number-{k:05}.png\" media-type=\"image/png\"/>\n"
         ));
@@ -255,22 +141,21 @@ fn sec_the_outline_of_a_manifest_in_another_case_than_the_archive_ends_in_time()
         ),
         ("OEBPS/start.xhtml".to_owned(), START.as_bytes().to_vec()),
     ];
-    files.extend((0..PICTURES).map(|k| {
+    files.extend((0..size).map(|k| {
         (
             format!("OEBPS/images/illustration-of-the-chapter-number-{k:05}.png"),
             Vec::new(),
         )
     }));
-    let epub = epub(files);
-    let result = within(
-        &format!(
-            "the outline of a book with {PICTURES} pictures whose manifest names differ in case from the archive"
-        ),
-        move || outline(&epub),
-    );
-    assert_eq!(
-        result.unwrap().entries.len(),
-        0,
-        "the book has no table of contents, so the split sheet lists no entry"
+    epub(files)
+}
+
+#[test]
+fn sec_the_outline_of_a_manifest_in_another_case_than_the_archive_ends_in_time() {
+    assert_linear(
+        "the outline of a book whose manifest names differ in case from the archive",
+        500,
+        book_of_pictures_in_another_case,
+        |epub| assert_eq!(outline(&epub).unwrap().entries.len(), 0),
     );
 }

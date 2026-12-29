@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn a_palette_image_with_repeated_rows_keeps_its_pixels() {
     let (width, height) = (13u32, 9u32);
-    let pixels: Vec<u8> = (0..height)
+    let bands: Vec<u8> = (0..height)
         .flat_map(|y| {
             (0..width).flat_map(move |x| {
                 let band = if y < 4 {
@@ -18,19 +18,17 @@ fn a_palette_image_with_repeated_rows_keeps_its_pixels() {
             })
         })
         .collect();
-    let png = encode(width, height, 3, &pixels);
-    let decoded = image::load_from_memory(&png).unwrap().to_rgb8();
-    assert_eq!(decoded.dimensions(), (width, height));
-    assert_eq!(decoded.into_raw(), pixels);
-}
-
-#[test]
-fn a_plain_image_keeps_its_pixels() {
-    let pixels = vec![0u8; 300 * 200];
-    let png = encode(300, 200, 1, &pixels);
-    let decoded = image::load_from_memory(&png).unwrap().to_luma8();
-    assert_eq!(decoded.dimensions(), (300, 200));
-    assert_eq!(decoded.into_raw(), pixels);
+    let gray = vec![90u8; (width * height) as usize];
+    let gray_in_rgb = vec![90u8; (width * height * 3) as usize];
+    for (what, channels, pixels, expected) in [
+        ("bands", 3, &bands, &bands),
+        ("one gray", 1, &gray, &gray_in_rgb),
+    ] {
+        let png = encode(width, height, channels, pixels);
+        let decoded = image::load_from_memory(&png).unwrap().to_rgb8();
+        assert_eq!(decoded.dimensions(), (width, height), "{what}");
+        assert_eq!(&decoded.into_raw(), expected, "{what}");
+    }
 }
 
 #[test]
