@@ -201,6 +201,10 @@ pub fn has_other_names(meta: &fs::Metadata) -> bool {
 }
 
 pub fn new_temp_file(path: &Path) -> Result<fs::File, DeviceError> {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(error) = path.parent().and_then(test_faults::write_fault_in) {
+        return Err(write_error(path)(error));
+    }
     match ryn_api::fs_retry::remove_file(path) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -611,6 +615,8 @@ pub mod test_faults {
 
     static FAILING_AFTER_ENTRIES: Paths = parking_lot::const_mutex(Vec::new());
 
+    static FAILING_WRITES: Paths = parking_lot::const_mutex(Vec::new());
+
     #[must_use]
     pub struct FailingPath(PathBuf, &'static Paths);
 
@@ -633,6 +639,11 @@ pub mod test_faults {
         FailingPath(path.to_owned(), &FAILING_AFTER_ENTRIES)
     }
 
+    pub fn fail_new_files_in(folder: &Path) -> FailingPath {
+        FAILING_WRITES.lock().push(folder.to_owned());
+        FailingPath(folder.to_owned(), &FAILING_WRITES)
+    }
+
     pub(super) fn after_the_entries_of<T>(
         path: &Path,
     ) -> impl Iterator<Item = io::Result<T>> + use<T> {
@@ -645,11 +656,16 @@ pub mod test_faults {
     }
 
     pub(super) fn fault_of(path: &Path) -> Option<io::Error> {
-        FAILING
-            .lock()
-            .iter()
-            .any(|failing| failing == path)
-            .then(disk_error)
+        disk_error_of(&FAILING, path)
+    }
+
+    pub(super) fn write_fault_in(folder: &Path) -> Option<io::Error> {
+        disk_error_of(&FAILING_WRITES, folder)
+    }
+
+    fn disk_error_of(failing: &Paths, path: &Path) -> Option<io::Error> {
+        let fails = failing.lock().iter().any(|failing| failing == path);
+        fails.then(disk_error)
     }
 
     fn disk_error() -> io::Error {
