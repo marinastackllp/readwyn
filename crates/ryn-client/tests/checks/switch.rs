@@ -150,7 +150,6 @@ fn an_import_of_the_background_server_goes_on_in_the_app_after_the_switch_back()
     has_each_book_once(&client, &job, &library);
 }
 
-/// The app starts while a background server of an older build holds the libraries.
 fn app_of_an_older_server(home: &Arc<Home>) -> (Client, Arc<Background>) {
     let background = Background::of(home);
     background.register().unwrap();

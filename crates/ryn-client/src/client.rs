@@ -575,7 +575,6 @@ impl Client {
         PendingItem::parse(&text)
     }
 
-    /// A test waits for the end of the threads that write the offline copies.
     #[doc(hidden)]
     pub fn copy_threads(&self) -> usize {
         Arc::strong_count(&self.copy_threads) - 1

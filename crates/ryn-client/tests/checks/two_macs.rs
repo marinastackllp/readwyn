@@ -126,7 +126,6 @@ impl Mac {
         (self.library_with(&[1]), BookId(1))
     }
 
-    /// The books with these numbers of the standard library: `ryn_fixtures::calibre`.
     fn library_with(&self, books: &[u64]) -> LibraryId {
         let root = self.paths.home.join("Calibre Library");
         ryn_fixtures::calibre::write_standard_books(&root, books);
@@ -5325,7 +5324,6 @@ fn a_cover_and_a_spine_that_fit_only_alone_are_saved_together_through_another_ma
     assert!((30..=40).contains(&cover.width), "{}", cover.width);
 }
 
-/// The longest pictures that the app sends leave space for the other values of the message.
 #[test]
 fn a_message_with_pictures_at_the_limit_is_accepted() {
     use ryn_protocol::wire::{Call, MAX_PICTURES, MAX_VALUES, values_within};
@@ -5615,7 +5613,6 @@ fn close_offline_folder(mac: &Mac, is_closed: bool) {
     }
 }
 
-/// `false`: the test runs as the superuser, who writes in each folder.
 #[cfg(unix)]
 fn fill_the_disk(mac: &Mac) -> bool {
     close_offline_folder(mac, true);
@@ -6109,7 +6106,6 @@ fn a_finished_book_opens_at_its_start_after_its_copy_took_no_change_on_a_full_di
     assert_eq!(place_file(&b, &library, book), None);
 }
 
-/// The calls of a book, without the calls of `read`. The threads of the copies end first.
 fn calls_of_a_book(a: &Mac, b: &Mac, read: impl Fn()) -> Vec<&'static str> {
     use ryn_protocol::wire::Call;
     let (called, calls) = std::sync::mpsc::channel();

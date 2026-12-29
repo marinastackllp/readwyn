@@ -106,7 +106,6 @@ impl Home {
         Client::new(core, host, identity, self.secrets.clone(), agent)
     }
 
-    /// The app, which holds the libraries, and the background server that can take them.
     pub fn app(self: &Arc<Home>) -> (Arc<Client>, Arc<Background>) {
         let background = Background::of(self);
         let client = self.client(self.server(), background.clone());
@@ -116,8 +115,6 @@ impl Home {
 
 type Gate<T> = Mutex<Option<(Sender<T>, Receiver<()>)>>;
 
-/// It runs the background server in the process of the test. A test can hold each step of a switch
-/// at its gate.
 pub struct Background {
     home: Arc<Home>,
     pub server: Mutex<Option<Arc<Server>>>,
