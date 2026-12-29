@@ -1,3 +1,4 @@
+use super::fake::{SIDECAR, kindle_copy, kobo_copy, wired_naming};
 use super::*;
 
 fn folders(backups: &Path, suffix: &str) -> Vec<String> {
@@ -15,7 +16,7 @@ fn folders(backups: &Path, suffix: &str) -> Vec<String> {
 #[test]
 fn a_kobo_write_back_backs_up_into_a_folder_of_its_time_and_prunes() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = super::device_write_back_bounds_its_downloads_tests::kobo_copy(base.path());
+    let mut copy = kobo_copy(base.path());
     fs::create_dir_all(copy.mount.join(".kobo")).unwrap();
     fs::write(copy.mount.join(DATABASE), b"the database").unwrap();
     copy.hashes
@@ -25,9 +26,7 @@ fn a_kobo_write_back_backs_up_into_a_folder_of_its_time_and_prunes() {
         fs::create_dir_all(&old).unwrap();
         fs::write(old.join("KoboReader.sqlite"), b"an old database").unwrap();
     }
-    let (wired, _asked) = super::device_write_back_bounds_its_downloads_tests::wired_naming(vec![
-        DATABASE.to_owned(),
-    ]);
+    let (wired, _asked) = wired_naming(vec![DATABASE.to_owned()]);
     copy.write_back(&wired).unwrap();
     let backup = copy.backup().unwrap();
     assert_eq!(backup.file_name().unwrap(), "KoboReader.sqlite");
@@ -46,27 +45,11 @@ fn a_kobo_write_back_backs_up_into_a_folder_of_its_time_and_prunes() {
 #[test]
 fn a_kindle_check_backs_up_into_a_folder_of_its_time() {
     let base = tempfile::tempdir().unwrap();
-    let mount = base.path().join("Volumes").join("Kindle");
-    let sidecar = "documents/Book.sdr/Book.mbp";
-    fs::create_dir_all(mount.join("documents/Book.sdr")).unwrap();
-    fs::write(mount.join(sidecar), b"positions").unwrap();
-    fs::create_dir_all(base.path().join("app")).unwrap();
-    let mut copy = DeviceCopy {
-        mount,
-        root: base.path().join("copies/x/Kindle"),
-        hashes: [(sidecar.to_owned(), sha256_hex(b"positions"))].into(),
-        server: None,
-        backups: base.path().join("app/kobo-backups"),
-        backup: None,
-        kindle: true,
-        empty: Default::default(),
-        card: None,
-        on_card: false,
-        name_limit: ryn_device::files::MAX_NAME_BYTES,
-        left: LeftOut::default(),
-        listing: false,
-    };
-    let changes = vec![(sidecar.to_owned(), Some(b"new positions".to_vec()))];
+    let mut copy = kindle_copy(base.path(), &[(SIDECAR, b"positions")]);
+    let sidecar = copy.mount.join(SIDECAR);
+    fs::create_dir_all(sidecar.parent().unwrap()).unwrap();
+    fs::write(&sidecar, b"positions").unwrap();
+    let changes = vec![(SIDECAR.to_owned(), Some(b"new positions".to_vec()))];
     copy.check_and_back_up_kindle(&changes).unwrap();
     let backup = copy.backup().unwrap();
     let names = folders(&copy.backups, "-kindle");
@@ -75,13 +58,13 @@ fn a_kindle_check_backs_up_into_a_folder_of_its_time() {
     assert_eq!(names[0], name);
     assert_eq!(name.len(), "2026-10-03T20-19-47Z-kindle".len(), "{name}");
     assert_eq!(name.as_bytes()[10], b'T', "{name}");
-    assert_eq!(fs::read(backup.join(sidecar)).unwrap(), b"positions");
+    assert_eq!(fs::read(backup.join(SIDECAR)).unwrap(), b"positions");
 }
 
 #[test]
 fn a_kobo_write_back_backs_up_the_wal_file_too() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = super::device_write_back_bounds_its_downloads_tests::kobo_copy(base.path());
+    let mut copy = kobo_copy(base.path());
     fs::create_dir_all(copy.mount.join(".kobo")).unwrap();
     fs::write(copy.mount.join(DATABASE), b"the database").unwrap();
     fs::write(
@@ -91,9 +74,7 @@ fn a_kobo_write_back_backs_up_the_wal_file_too() {
     .unwrap();
     copy.hashes
         .insert(DATABASE.to_owned(), sha256_hex(b"the database"));
-    let (wired, _asked) = super::device_write_back_bounds_its_downloads_tests::wired_naming(vec![
-        DATABASE.to_owned(),
-    ]);
+    let (wired, _asked) = wired_naming(vec![DATABASE.to_owned()]);
     copy.write_back(&wired).unwrap();
     let backup = copy.backup().unwrap();
     assert_eq!(

@@ -1,4 +1,4 @@
-use super::device_write_back_bounds_its_downloads_tests::{kobo_copy, wired_naming};
+use super::fake::{kindle_copy, kobo_copy, wired_naming};
 use super::*;
 
 #[test]
@@ -6,7 +6,7 @@ fn a_write_back_without_its_app_folder_fails_before_it_writes_to_the_device() {
     let base = tempfile::tempdir().unwrap();
     let mut copy = kobo_copy(base.path());
     let app = base.path().join("app");
-    copy.backups = app.join("kobo-backups");
+    fs::remove_dir(&app).unwrap();
     let database = copy.mount.join(DATABASE);
     fs::create_dir_all(database.parent().unwrap()).unwrap();
     fs::write(&database, b"the database").unwrap();
@@ -25,11 +25,9 @@ fn a_write_back_without_its_app_folder_fails_before_it_writes_to_the_device() {
 #[test]
 fn a_kindle_backup_without_its_app_folder_fails() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = kobo_copy(base.path());
-    copy.kindle = true;
+    let mut copy = kindle_copy(base.path(), &[]);
     let app = base.path().join("app");
-    copy.backups = app.join("kobo-backups");
-    fs::create_dir_all(copy.mount.join("documents")).unwrap();
+    fs::remove_dir(&app).unwrap();
     fs::write(copy.mount.join("documents/Book.mbp"), b"sidecar").unwrap();
     let changes: Vec<(String, Option<Vec<u8>>)> =
         vec![("documents/Book.mbp".to_owned(), Some(b"new".to_vec()))];
@@ -80,9 +78,9 @@ fn a_read_error_of_an_e_reader_that_is_still_there_is_a_disk_error() {
 #[test]
 fn a_copy_without_its_app_folder_lets_no_server_change_begin() {
     let base = tempfile::tempdir().unwrap();
-    let mut copy = kobo_copy(base.path());
+    let copy = kobo_copy(base.path());
     let app = base.path().join("app");
-    copy.backups = app.join("kobo-backups");
+    fs::remove_dir(&app).unwrap();
 
     let error = copy.check_app_folder().unwrap_err();
 

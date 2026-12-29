@@ -1,7 +1,6 @@
 ryn-book-sources book_queue::file::tests::a_long_queue_is_written_again_before_it_grows_without_end
 ryn-book-sources book_queue::file::tests::sec_a_large_hostile_file_takes_little_time
 ryn-book-sources book_queue::tests::a_long_queue_writes_little_and_asks_for_one_book_at_a_time
-ryn-client device::device_copy_reads_each_folder_once_tests::fix_the_copy_of_many_books_reads_each_folder_once
 ryn-client::checks device_over_mtp::a_removal_that_the_kindle_does_not_take_keeps_the_record_of_the_book
 ryn-client::checks two_macs::a_cover_and_a_spine_that_fit_only_alone_are_saved_together_through_another_mac
 ryn-client::checks two_macs::a_cover_file_over_16_mb_is_set_through_another_mac

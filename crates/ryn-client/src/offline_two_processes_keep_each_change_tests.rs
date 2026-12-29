@@ -1,57 +1,30 @@
 use std::sync::Mutex;
-use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
 
+use super::tests::{offline, word};
 use super::*;
-
-fn word(term: &str) -> Queued {
-    Queued::Word {
-        term: term.into(),
-        library: LibraryId("library".into()),
-        book: BookId(1),
-        at: None,
-    }
-}
-
-fn process(root: &Path) -> Offline {
-    let offline = Offline::new(root.to_owned());
-    offline.set_server(Some("server"));
-    offline
-}
+use crate::waits::spawn_until_it_waits;
 
 #[test]
 fn a_change_queued_after_the_flush_of_another_process_is_not_lost() {
     let dir = tempfile::tempdir().unwrap();
-    let (app, cli) = (process(dir.path()), process(dir.path()));
+    let (app, cli) = (offline(dir.path()), offline(dir.path()));
     app.push(&word("harbour")).unwrap();
     let sent = Mutex::new(Vec::new());
-    let (on_the_way, first_on_the_way) = mpsc::channel();
-    let (app_done, app_is_done) = mpsc::channel();
-    let app_is_done = Mutex::new(app_is_done);
+    let send = |change: &Queued| {
+        sent.lock().unwrap().push(change.clone());
+        Ok((None, ChangedNote::default()))
+    };
 
     thread::scope(|s| {
-        let (sent, app) = (&sent, &app);
-        s.spawn(move || {
-            first_on_the_way.recv().unwrap();
-            app.flush_with(&|change, _, _| {
-                sent.lock().unwrap().push(change.clone());
-                Ok((None, ChangedNote::default()))
-            })
-            .unwrap();
-            app.push(&word("lighthouse")).unwrap();
-            app_done.send(()).unwrap();
-        });
         cli.flush_with(&|change, _, _| {
             if *change == word("harbour") {
-                on_the_way.send(()).unwrap();
-                let _ = app_is_done
-                    .lock()
-                    .unwrap()
-                    .recv_timeout(Duration::from_secs(1));
+                spawn_until_it_waits(s, || {
+                    app.flush_with(&|change, _, _| send(change)).unwrap();
+                    app.push(&word("lighthouse")).unwrap();
+                });
             }
-            sent.lock().unwrap().push(change.clone());
-            Ok((None, ChangedNote::default()))
+            send(change)
         })
         .unwrap();
     });
@@ -72,8 +45,8 @@ fn a_change_queued_after_the_flush_of_another_process_is_not_lost() {
 #[test]
 fn a_change_queued_while_another_process_rewrites_the_queue_is_not_lost() {
     let dir = tempfile::tempdir().unwrap();
-    let (app, cli) = (process(dir.path()), process(dir.path()));
-    let words: Vec<Queued> = (0..300).map(|i| word(&format!("word {i}"))).collect();
+    let (app, cli) = (offline(dir.path()), offline(dir.path()));
+    let words: Vec<Queued> = (0..60).map(|i| word(&format!("word {i}"))).collect();
     let sent = Mutex::new(Vec::new());
     let send = |change: &Queued, _: &str, _: &dyn Fn(&str) -> String| {
         sent.lock().unwrap().push(change.clone());

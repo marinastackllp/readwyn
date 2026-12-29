@@ -514,10 +514,6 @@ fn greet(
     Ok((read, write, greeting, key))
 }
 
-/// The longest server ID of a greeting. A device ID has 32 hex digits.
-#[cfg(test)]
-const MAX_SERVER_ID: usize = ryn_protocol::wire::MAX_ID;
-
 fn plain_server_id(id: &str) -> bool {
     ryn_protocol::wire::plain_id(id)
 }

@@ -1,4 +1,4 @@
-use super::device_write_back_bounds_its_downloads_tests::kobo_copy;
+use super::fake::kobo_copy;
 use super::*;
 
 fn kobo_mount(base: &Path) -> PathBuf {
