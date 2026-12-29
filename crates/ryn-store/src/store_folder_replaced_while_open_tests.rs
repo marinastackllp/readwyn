@@ -1,34 +1,10 @@
 use ryn_api::fault::Fault;
 
 use super::*;
-use crate::StepClock;
+use crate::test_library::{Dirs, added, dirs, open};
 
-struct Dirs {
-    root: tempfile::TempDir,
-    data: PathBuf,
-    cache: PathBuf,
-}
-
-fn dirs() -> Dirs {
-    let root = tempfile::tempdir().unwrap();
-    Dirs {
-        data: root.path().join("data"),
-        cache: root.path().join("cache/index.db"),
-        root,
-    }
-}
-
-fn open(d: &Dirs) -> Store {
-    Store::open(&d.data, &d.cache, StepClock::at(1_000_000, 1000), "owner-1").unwrap()
-}
-
-fn added(book: u64) -> Event {
-    Event::BookAdded {
-        book: BookId(book),
-        title: format!("Book {book}"),
-        authors: vec!["Somebody".into()],
-        added_at: Timestamp(5),
-    }
+fn book(book: u64) -> Event {
+    added(book, &format!("Book {book}"))
 }
 
 fn rated(rating: u8) -> Event {
@@ -67,7 +43,7 @@ fn replace(d: &Dirs, copy: &Path) {
 fn a_change_after_the_folder_went_fails() {
     let d = dirs();
     let mut store = open(&d);
-    store.append(vec![added(1), rated(4)]).unwrap();
+    store.append(vec![book(1), rated(4)]).unwrap();
     let copy = copy(&d);
     fs::remove_dir_all(&d.data).unwrap();
 
@@ -89,7 +65,7 @@ fn a_change_after_the_folder_went_fails() {
 fn a_change_after_a_copy_replaced_the_folder_stays() {
     let d = dirs();
     let mut store = open(&d);
-    store.append(vec![added(1), rated(4)]).unwrap();
+    store.append(vec![book(1), rated(4)]).unwrap();
     replace(&d, &copy(&d));
 
     store.append(vec![rated(8)]).unwrap();
@@ -102,11 +78,11 @@ fn a_change_after_a_copy_replaced_the_folder_stays() {
 fn a_change_after_an_older_backup_replaced_the_folder_stays() {
     let d = dirs();
     let mut store = open(&d);
-    store.append(vec![added(1)]).unwrap();
+    store.append(vec![book(1)]).unwrap();
     drop(store);
     let backup = copy(&d);
     let mut store = open(&d);
-    store.append(vec![added(2), rated(4)]).unwrap();
+    store.append(vec![book(2), rated(4)]).unwrap();
     replace(&d, &backup);
 
     store.append(vec![rated(8)]).unwrap();
@@ -122,7 +98,7 @@ fn a_change_after_an_older_backup_replaced_the_folder_stays() {
 fn a_compaction_after_a_backup_replaced_the_folder_keeps_the_book() {
     let d = dirs();
     let mut store = open(&d);
-    store.append(vec![added(1), rated(4)]).unwrap();
+    store.append(vec![book(1), rated(4)]).unwrap();
     let backup = copy(&d);
     store.append(vec![removed(1)]).unwrap();
     replace(&d, &backup);
@@ -134,9 +110,9 @@ fn a_compaction_after_a_backup_replaced_the_folder_keeps_the_book() {
 
 fn open_over_a_backup(d: &Dirs) -> Store {
     let mut store = open(d);
-    store.append(vec![added(1), rated(4)]).unwrap();
+    store.append(vec![book(1), rated(4)]).unwrap();
     let backup = copy(d);
-    store.append(vec![removed(1), added(2)]).unwrap();
+    store.append(vec![removed(1), book(2)]).unwrap();
     drop(store);
     let store = open(d);
     replace(d, &backup);
@@ -173,9 +149,9 @@ fn the_first_change_after_a_backup_replaced_the_folder_stays() {
 fn a_new_book_id_after_a_backup_replaced_the_folder_is_free() {
     let d = dirs();
     let mut store = open(&d);
-    store.append(vec![added(1)]).unwrap();
+    store.append(vec![book(1)]).unwrap();
     let other = dirs();
-    open(&other).append(vec![added(1), added(2)]).unwrap();
+    open(&other).append(vec![book(1), book(2)]).unwrap();
     drop(store);
     let mut store = open(&d);
     replace(&d, &other.data);
@@ -189,7 +165,7 @@ fn a_new_book_id_after_a_backup_replaced_the_folder_is_free() {
 fn a_second_compaction_keeps_the_book_of_a_backup() {
     let d = dirs();
     let mut store = open(&d);
-    store.append(vec![added(1), rated(4)]).unwrap();
+    store.append(vec![book(1), rated(4)]).unwrap();
     let backup = copy(&d);
     store.append(vec![removed(1)]).unwrap();
     assert_eq!(store.compact().unwrap().books_purged, 1);
@@ -205,7 +181,7 @@ fn a_second_compaction_keeps_the_book_of_a_backup() {
 #[test]
 fn a_change_goes_after_the_segments_of_a_newer_log() {
     let d = dirs();
-    open(&d).append(vec![added(1)]).unwrap();
+    open(&d).append(vec![book(1)]).unwrap();
     let older = copy(&d);
     open(&d).append(vec![rated(4)]).unwrap();
     let newer = d.root.path().join("newer");
@@ -222,7 +198,7 @@ fn a_change_goes_after_the_segments_of_a_newer_log() {
 #[test]
 fn a_step_before_the_first_change_fails_without_the_folder() {
     let d = dirs();
-    open(&d).append(vec![added(1), rated(4)]).unwrap();
+    open(&d).append(vec![book(1), rated(4)]).unwrap();
     let mut store = open(&d);
     fs::remove_dir_all(&d.data).unwrap();
 
@@ -246,7 +222,7 @@ fn a_new_library_works_until_its_folder_goes() {
     assert_eq!(id.fault(), Some(Fault::FolderGone), "{id}");
 
     fs::create_dir(&d.data).unwrap();
-    store.append(vec![added(1)]).unwrap();
+    store.append(vec![book(1)]).unwrap();
     drop(store);
     assert!(open(&d).cache().book_exists(BookId(1)).unwrap());
 }

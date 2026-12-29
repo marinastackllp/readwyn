@@ -102,20 +102,22 @@ fn a_spine_set_round_trips() {
 
 #[test]
 fn an_out_of_range_float_reads_as_the_nearest_finite_value() {
-    let raw = r#"{"type":"progress_recorded","book":1,"percent":1e39,"at":5}"#;
-    let event = decode(CURRENT_VERSION, raw).unwrap();
-    assert_eq!(
-        event,
-        Event::ProgressRecorded {
-            book: BookId(1),
-            percent: f32::MAX,
-            at: Timestamp(5),
-            source: None,
-            undated: false,
-        }
-    );
-    let again = serde_json::to_string(&event).unwrap();
-    assert_eq!(decode(CURRENT_VERSION, &again).unwrap(), event);
+    for (written, percent) in [("1e39", f32::MAX), ("42.5", 42.5), ("100", 100.0)] {
+        let raw = format!(r#"{{"type":"progress_recorded","book":1,"percent":{written},"at":5}}"#);
+        let event = decode(CURRENT_VERSION, &raw).unwrap();
+        assert_eq!(
+            event,
+            Event::ProgressRecorded {
+                book: BookId(1),
+                percent,
+                at: Timestamp(5),
+                source: None,
+                undated: false,
+            }
+        );
+        let again = serde_json::to_string(&event).unwrap();
+        assert_eq!(decode(CURRENT_VERSION, &again).unwrap(), event);
+    }
 
     let raw = r#"{"type":"annotation_set","book":42,"id":"a","kind":"highlight","text":"t","note":null,"chapter_title":null,"chapter_index":null,"chapter_progress":-1e40,"position":"p","created":null,"modified":null,"source":"kobo","color":"yellow","location":{"position":1e39}}"#;
     let event = decode(CURRENT_VERSION, raw).unwrap();
@@ -131,20 +133,6 @@ fn an_out_of_range_float_reads_as_the_nearest_finite_value() {
     assert_eq!(location.as_ref().map(|l| l.position), Some(f32::MAX));
     let again = serde_json::to_string(&event).unwrap();
     assert_eq!(decode(CURRENT_VERSION, &again).unwrap(), event);
-}
-
-#[test]
-fn a_float_in_range_reads_unchanged() {
-    let raw = r#"{"type":"progress_recorded","book":1,"percent":42.5,"at":5}"#;
-    let Event::ProgressRecorded { percent, .. } = decode(CURRENT_VERSION, raw).unwrap() else {
-        panic!("not a progress record");
-    };
-    assert_eq!(percent, 42.5);
-    let raw = r#"{"type":"progress_recorded","book":1,"percent":100,"at":5}"#;
-    let Event::ProgressRecorded { percent, .. } = decode(CURRENT_VERSION, raw).unwrap() else {
-        panic!("not a progress record");
-    };
-    assert_eq!(percent, 100.0);
 }
 
 #[test]

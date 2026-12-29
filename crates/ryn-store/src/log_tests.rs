@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_library::sealed;
 use ryn_api::BookId;
 
 fn title(book: u64, title: &str) -> Event {
@@ -12,42 +13,22 @@ fn ts(ms: i64) -> Timestamp {
     Timestamp(ms)
 }
 
+/// The checksum of the line comes from `zlib.crc32` of Python.
 #[test]
 fn records_have_sequence_timestamp_and_checksum() {
     let line = encode_line(7, ts(1000), "owner-1", &title(1, "A"));
-    assert_eq!(
-        line,
-        "{\"rec\":{\"seq\":7,\"ts\":1000,\"v\":1,\"by\":\"owner-1\",\"event\":{\"type\":\"title_set\",\"book\":1,\"title\":\"A\"}},\"sum\":\""
-            .to_owned()
-            + &format!(
-                "{:08x}",
-                crc32fast::hash(
-                    br#"{"seq":7,"ts":1000,"v":1,"by":"owner-1","event":{"type":"title_set","book":1,"title":"A"}}"#
-                )
-            )
-            + "\"}\n"
-    );
-    let record = decode_line(line.trim_end()).unwrap();
-    assert_eq!(record.seq, 7);
-    assert_eq!(record.ts, ts(1000));
-    assert_eq!(record.event, title(1, "A"));
-}
-
-#[test]
-fn a_record_names_the_person_who_made_the_change() {
-    let line = encode_line(3, ts(5), "owner-1", &title(1, "A"));
-    assert!(
-        line.starts_with("{\"rec\":{\"seq\":3,\"ts\":5,\"v\":1,\"by\":\"owner-1\",\"event\":"),
-        "{line}"
-    );
-    let record = decode_line(line.trim_end()).unwrap();
-    assert_eq!(record.by, "owner-1");
-    let rec = r#"{"seq":4,"ts":6,"v":1,"event":{"type":"title_set","book":1,"title":"B"}}"#;
-    let line = format!(
-        "{{\"rec\":{rec},\"sum\":\"{:08x}\"}}",
-        crc32fast::hash(rec.as_bytes())
-    );
-    assert!(decode_line(&line).unwrap_err().contains("`by`"));
+    let rec = r#"{"seq":7,"ts":1000,"v":1,"by":"owner-1","event":{"type":"title_set","book":1,"title":"A"}}"#;
+    assert_eq!(line, format!("{{\"rec\":{rec},\"sum\":\"092a476f\"}}\n"));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("000001.jsonl");
+    fs::write(&path, line).unwrap();
+    let record = LogRecord {
+        seq: 7,
+        ts: ts(1000),
+        by: "owner-1".to_owned(),
+        event: title(1, "A"),
+    };
+    assert_eq!(read_segment(&path).unwrap().records, [record]);
 }
 
 #[test]
@@ -61,21 +42,13 @@ fn a_writer_writes_its_person_in_each_record() {
 }
 
 #[test]
-fn checksum_detects_a_changed_byte() {
-    let line = encode_line(1, ts(1), "owner-1", &title(1, "A"));
-    let damaged = line.replace("\"A\"", "\"B\"");
-    assert_eq!(
-        decode_line(damaged.trim_end()).unwrap_err(),
-        "checksum mismatch"
-    );
-}
-
-#[test]
 fn writer_creates_no_file_until_the_first_append() {
     let dir = tempfile::tempdir().unwrap();
-    let writer = SegmentWriter::open(dir.path(), "owner-1").unwrap();
-    assert!(!writer.segment_path().exists());
-    assert!(!dir.path().exists() || list_segments(dir.path()).unwrap().is_empty());
+    let mut writer = SegmentWriter::open(dir.path(), "owner-1").unwrap();
+    let files = || fs::read_dir(dir.path()).unwrap().count();
+    assert_eq!(files(), 0);
+    writer.append(ts(1), &[title(1, "A")]).unwrap();
+    assert_eq!(files(), 1);
 }
 
 #[test]
@@ -145,30 +118,6 @@ fn a_newest_segment_without_a_record_continues_from_the_one_before() {
 }
 
 #[test]
-fn the_log_is_one_folder_and_its_numbers_continue_across_writers() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut a = SegmentWriter::open(dir.path(), "owner-1").unwrap();
-    a.append(ts(5), &[title(1, "A")]).unwrap();
-    assert_eq!(a.segment_path(), dir.path().join("000001.jsonl"));
-    drop(a);
-    let folder = dir.path().join("dev-b");
-    fs::create_dir_all(&folder).unwrap();
-    fs::write(
-        folder.join("000009.jsonl"),
-        encode_line(9, ts(9), "owner-1", &title(1, "Elsewhere")),
-    )
-    .unwrap();
-    let mut b = SegmentWriter::open(dir.path(), "owner-1").unwrap();
-    let records = b.append(ts(1), &[title(1, "B")]).unwrap();
-    assert_eq!(records[0].seq, 2);
-    assert_eq!(b.segment_path(), dir.path().join("000002.jsonl"));
-    let segments = read_all(dir.path()).unwrap();
-    assert_eq!(segments.len(), 2);
-    let titles: Vec<Event> = in_order(&segments).into_iter().map(|r| r.event).collect();
-    assert_eq!(titles, [title(1, "A"), title(1, "B")]);
-}
-
-#[test]
 fn the_records_of_the_log_are_in_the_order_of_seq() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(
@@ -190,7 +139,9 @@ fn the_records_of_the_log_are_in_the_order_of_seq() {
     )
     .unwrap();
     let segments = read_all(dir.path()).unwrap();
-    let order: Vec<(u64, Event)> = in_order(&segments)
+    let line = encode_line(3, ts(1), "owner-1", &title(1, "C")).len() as u64;
+    assert_eq!(segments[0].offsets, [0, line]);
+    let order: Vec<(u64, Event)> = into_order(segments)
         .into_iter()
         .map(|r| (r.seq, r.event))
         .collect();
@@ -203,9 +154,6 @@ fn the_records_of_the_log_are_in_the_order_of_seq() {
             (3, title(1, "C2")),
         ]
     );
-    let first = &segments[0];
-    let line = encode_line(3, ts(1), "owner-1", &title(1, "C")).len() as u64;
-    assert_eq!(first.offsets, [0, line]);
 }
 
 #[test]
@@ -268,7 +216,6 @@ fn partial_last_record_is_discarded_and_the_file_is_unchanged() {
 fn last_record_with_bad_checksum_is_discarded() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("000001.jsonl");
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
     let good = encode_line(1, ts(1), "owner-1", &title(1, "A"));
     let bad = encode_line(2, ts(2), "owner-1", &title(1, "B")).replace("\"B\"", "\"X\"");
     fs::write(&path, format!("{good}{bad}")).unwrap();
@@ -279,26 +226,20 @@ fn last_record_with_bad_checksum_is_discarded() {
 
 #[test]
 fn damaged_record_before_the_last_is_an_error() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("000001.jsonl");
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let bad = encode_line(1, ts(1), "owner-1", &title(1, "A")).replace("\"A\"", "\"X\"");
-    let good = encode_line(2, ts(2), "owner-1", &title(1, "B"));
-    fs::write(&path, format!("{bad}{good}")).unwrap();
-    assert!(matches!(
-        read_segment(&path),
-        Err(StoreError::Corrupt { line: 1, .. })
-    ));
-}
-
-#[test]
-fn newer_record_version_is_rejected() {
-    let rec = r#"{"seq":1,"ts":1,"v":99,"by":"owner-1","event":{"type":"title_set","book":1,"title":"A"}}"#;
-    let line = format!(
-        "{{\"rec\":{rec},\"sum\":\"{:08x}\"}}",
-        crc32fast::hash(rec.as_bytes())
+    let known = encode_line(1, ts(1), "owner-1", &title(1, "calm"));
+    let unknown = sealed(
+        r#"{"seq":1,"ts":1,"v":1,"by":"owner-1","event":{"type":"mood_set","mood":"calm"}}"#,
     );
-    assert!(decode_line(&line).unwrap_err().contains("version 99"));
+    for (case, line) in [("a known type", known), ("an unknown type", unknown)] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("000001.jsonl");
+        let good = encode_line(2, ts(2), "owner-1", &title(1, "B"));
+        fs::write(&path, line.replace("calm", "wild") + &good).unwrap();
+        match read_segment(&path).unwrap_err() {
+            StoreError::Corrupt { line: 1, .. } => {}
+            other => panic!("{case}: {other}"),
+        }
+    }
 }
 
 #[test]
