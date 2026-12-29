@@ -1,5 +1,5 @@
 use super::page_follows_tests::{LAST, LAST_CHAPTER, Listening, VIEWS, in_view, listening_to};
-use super::without_frames_tests::{PARAGRAPHS, Reads, WORDS, hear};
+use super::without_frames_tests::{PARAGRAPHS, Reads, WORDS, hear, speak};
 use super::*;
 
 fn use_one_page(listening: &mut Listening<'_>) {
@@ -102,15 +102,27 @@ struct Over {
 const HEIGHTS: [f32; 5] = [0.6, 0.9, 1.0, 1.1, 1.5];
 
 impl Over {
-    fn each() -> impl Iterator<Item = Over> {
-        [0, PARAGRAPHS / 2, PARAGRAPHS]
-            .into_iter()
-            .flat_map(|before| {
-                [1, 2].into_iter().flat_map(move |count| {
-                    let pictures = (1, before, count);
-                    HEIGHTS.map(|height| Over { pictures, height })
-                })
-            })
+    fn each(before: u32, test: impl Fn(&Over, &mut Listening<'_>)) {
+        let cx = &mut gpui::TestAppContext::single();
+        for count in [1, 2] {
+            let pictures = (1, before, count);
+            let book = Reads {
+                pictures: Some(pictures),
+                ..Reads::default()
+            };
+            let overs = HEIGHTS.map(|height| Over { pictures, height });
+            let settings = in_view(ReadingView::Scroll);
+            listening_to(cx, book, settings, overs[0].start(), |listening| {
+                let around = 800.0 - view_height_in_window(listening, 800.0);
+                let picture = picture_height(listening);
+                for over in overs {
+                    let wanted = picture * over.height;
+                    let view = view_height_in_window(listening, around + wanted);
+                    assert!((view - wanted).abs() < 1.0, "{view}, not {wanted}");
+                    test(&over, listening);
+                }
+            });
+        }
     }
 
     fn what(&self) -> String {
@@ -133,18 +145,19 @@ impl Over {
         }
     }
 
-    fn listening(&self, cx: &mut gpui::TestAppContext, test: impl FnOnce(&mut Listening<'_>)) {
-        let book = Reads {
-            pictures: Some(self.pictures),
-            ..Reads::default()
-        };
+    fn start(&self) -> (u32, u32) {
         let (chapter, word) = self.last_word_before();
-        let settings = in_view(ReadingView::Scroll);
-        listening_to(cx, book, settings, (chapter, word - 12), |listening| {
-            use_height(listening, self.height);
-            assert!(listening.shows(chapter, word - 12), "{}", self.what());
-            test(listening);
+        (chapter, word - 12)
+    }
+
+    fn start_again(&self, listening: &mut Listening<'_>) {
+        let (chapter, word) = self.start();
+        speak(&listening.backend, chapter, word);
+        listening.act(|reader, cx| {
+            reader.go_to(chapter, word * 5, cx);
+            reader.model.listen.restart_follow();
         });
+        assert!(listening.shows(chapter, word), "{}", self.what());
     }
 
     fn reads_on(&self, listening: &mut Listening<'_>, what: &str) {
@@ -177,52 +190,73 @@ fn view_height_in_window(listening: &mut Listening<'_>, height: f32) -> f32 {
     })
 }
 
-fn use_height(listening: &mut Listening<'_>, of_picture: f32) {
-    let around = 800.0 - view_height_in_window(listening, 800.0);
-    let wanted = picture_height(listening) * of_picture;
-    let view = view_height_in_window(listening, around + wanted);
-    assert!((view - wanted).abs() < 1.0, "{view}, not {wanted}");
+fn the_column_follows_the_voice_over(before: u32) {
+    Over::each(before, |over, listening| {
+        for scrolled in [0.0, 20.0, 40.0, 80.0] {
+            over.start_again(listening);
+            let (chapter, last) = over.last_word_before();
+            listening.act(|reader, cx| reader.scroll_by(scrolled, cx));
+            listening.hear(chapter, last);
+            if listening.shows(chapter, last) {
+                over.reads_on(listening, &format!("scrolled {scrolled}"));
+            }
+        }
+    });
+}
+
+fn the_column_shows_the_first_word_of_listen_on(before: u32) {
+    Over::each(before, |over, listening| {
+        over.start_again(listening);
+        let step = picture_height(listening) / 4.0;
+        for _ in 0..6 {
+            listening.act(|reader, cx| reader.scroll_by(step, cx));
+            listening.reader.update(listening.cx, |reader, _| {
+                reader.model.listen.restart_follow();
+            });
+            let (chapter, word) = over.first_word_after();
+            listening.hear(chapter, word);
+            assert!(listening.shows(chapter, word), "{}", over.what());
+            listening.hear(over.last_word_before().0, over.last_word_before().1);
+        }
+        over.reads_on(listening, "after Listen");
+    });
 }
 
 #[test]
-fn the_column_follows_the_voice_over_pictures_of_each_height() {
+fn the_column_follows_the_voice_over_pictures_of_each_height_before_the_text() {
     // Another test that loads a font starts a new layout of each open book.
     ryn_test_rules::own_process!();
-    let cx = &mut gpui::TestAppContext::single();
-    for over in Over::each() {
-        for scrolled in [0.0, 20.0, 40.0, 80.0] {
-            over.listening(cx, |listening| {
-                let (chapter, last) = over.last_word_before();
-                listening.act(|reader, cx| reader.scroll_by(scrolled, cx));
-                listening.hear(chapter, last);
-                if listening.shows(chapter, last) {
-                    over.reads_on(listening, &format!("scrolled {scrolled}"));
-                }
-            });
-        }
-    }
+    the_column_follows_the_voice_over(0);
 }
 
 #[test]
-fn the_column_shows_the_first_word_of_listen_on_a_picture() {
+fn the_column_follows_the_voice_over_pictures_of_each_height_in_the_text() {
     ryn_test_rules::own_process!();
-    let cx = &mut gpui::TestAppContext::single();
-    for over in Over::each() {
-        over.listening(cx, |listening| {
-            let step = picture_height(listening) / 4.0;
-            for _ in 0..6 {
-                listening.act(|reader, cx| reader.scroll_by(step, cx));
-                listening.reader.update(listening.cx, |reader, _| {
-                    reader.model.listen.restart_follow();
-                });
-                let (chapter, word) = over.first_word_after();
-                listening.hear(chapter, word);
-                assert!(listening.shows(chapter, word), "{}", over.what());
-                listening.hear(over.last_word_before().0, over.last_word_before().1);
-            }
-            over.reads_on(listening, "after Listen");
-        });
-    }
+    the_column_follows_the_voice_over(PARAGRAPHS / 2);
+}
+
+#[test]
+fn the_column_follows_the_voice_over_pictures_of_each_height_after_the_text() {
+    ryn_test_rules::own_process!();
+    the_column_follows_the_voice_over(PARAGRAPHS);
+}
+
+#[test]
+fn the_column_shows_the_first_word_of_listen_on_a_picture_before_the_text() {
+    ryn_test_rules::own_process!();
+    the_column_shows_the_first_word_of_listen_on(0);
+}
+
+#[test]
+fn the_column_shows_the_first_word_of_listen_on_a_picture_in_the_text() {
+    ryn_test_rules::own_process!();
+    the_column_shows_the_first_word_of_listen_on(PARAGRAPHS / 2);
+}
+
+#[test]
+fn the_column_shows_the_first_word_of_listen_on_a_picture_after_the_text() {
+    ryn_test_rules::own_process!();
+    the_column_shows_the_first_word_of_listen_on(PARAGRAPHS);
 }
 
 #[gpui::test]
