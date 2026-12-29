@@ -108,6 +108,7 @@ fn a_press_on_a_bar_over_the_page_ends_the_selection_and_the_wheel_turns_the_pag
         r.model.doc.settings.turn_on_side_click = true;
         r.model.doc.settings.page_turn = PageTurn::Slide;
     });
+    redraw(vcx);
     let target =
         |vcx: &mut VisualTestContext| read_reader(&view, vcx, |r| r.turn_target().map(|s| s.page));
     let start = target(vcx);
@@ -269,11 +270,11 @@ fn full_screen_of_the_system_while_reading_hides_the_bars() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_book(&mut cx);
     vcx.update(|window, _| window.toggle_fullscreen());
-    settle(vcx);
+    redraw(vcx);
     assert!(read_reader(&view, vcx, |r| r.full_screen.on()));
     assert!(!in_window(bounds(vcx, "reader-close")));
     vcx.update(|window, _| window.toggle_fullscreen());
-    settle(vcx);
+    redraw(vcx);
     assert!(!read_reader(&view, vcx, |r| r.full_screen.on()));
     assert!(in_window(bounds(vcx, "reader-close")));
 }
@@ -287,7 +288,7 @@ fn a_window_that_was_full_screen_keeps_the_bars_of_a_new_book() {
     fake.reader = Some((book, chapter));
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
     vcx.update(|window, _| window.toggle_fullscreen());
-    settle(vcx);
+    redraw(vcx);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
     settle(vcx);

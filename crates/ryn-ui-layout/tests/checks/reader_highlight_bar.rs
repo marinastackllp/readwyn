@@ -237,7 +237,7 @@ fn a_new_size_or_full_screen_keeps_the_bar_only_with_its_highlight() {
     open_bar(&view, vcx, "right");
     for full_screen in [true, false] {
         vcx.update(|window, _| window.toggle_fullscreen());
-        settle(vcx);
+        redraw(vcx);
         lay_out(&view, vcx);
         assert_eq!(
             bar(&view, vcx).as_deref(),
@@ -578,6 +578,7 @@ fn a_click_on_a_control_beside_the_pages_closes_the_card_and_does_its_action() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_spread(&mut cx);
     update_reader(&view, vcx, |r, _, _| r.model.doc.book.toc[2].offset = 2200);
+    redraw(vcx);
     let mut faults = Vec::new();
     for (card, open) in cards {
         for (control, contents, done) in controls {

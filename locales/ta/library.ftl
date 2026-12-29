@@ -232,12 +232,7 @@ library-time-hours-minutes = { $hours } ம.நே. { $minutes } நிமி.
 library-stack-left = { $progress } · { $time } மீதம்
 library-stack-left-short = { $progress } · ஒரு நிமிடத்துக்கும் குறைவாக மீதம்
 library-importing = இறக்குமதிசெய்கிறது · { $progress }
-library-job-failed = { $kind ->
-    [import] calibre-இலிருந்து இறக்குமதி நின்றது.
-    [compact] இடத்தை விடுவித்தல் நின்றது.
-    [covers] அட்டைப்படங்களுக்கான தேடல் நின்றது.
-   *[details] விவரங்களுக்கான தேடல் நின்றது.
-} { $reason }
+library-import-failed = calibre-இலிருந்து இறக்குமதி நின்றது. { $reason }
 library-import-stopped = இறக்குமதி நிறுத்தப்பட்டது. மொத்தம் { $books }, அவற்றில் { $library }-இல் உள்ளவை: { $done }.
 library-imported = { $library }-இல் இறக்குமதிசெய்யப்பட்டவை: { $books }.
 library-import-problems = { $count ->
@@ -248,12 +243,6 @@ library-import-more-warnings = { $count ->
     [one] மேலும் 1 சிக்கல்.
    *[other] மேலும் { $count } சிக்கல்கள்.
 }
-library-compact-stopped = இடத்தை விடுவித்தல் நிறுத்தப்பட்டது. எதுவும் மாறவில்லை.
-library-compacted = { $library }-இன் இடம் விடுவிக்கப்பட்டது.
-library-covers-stopped = அட்டைப்படங்களுக்கான தேடல் நிறுத்தப்பட்டது.
-library-covers-ended = அட்டைப்படங்களுக்கான தேடல் முடிந்தது.
-library-details-stopped = விவரங்களுக்கான தேடல் நிறுத்தப்பட்டது.
-library-details-ended = விவரங்களுக்கான தேடல் முடிந்தது.
 
 library-unreachable = { $name }-ஐத் தொடர்புகொள்ள முடியவில்லை.
 library-unreachable-text = ஆஃப்லைனில் கிடைக்கும் புத்தகங்கள் இப்போதும் திறக்கும். { $name } மீண்டும் கிடைக்கும்போது உங்கள் முன்னேற்றமும் ஹைலைட்டுகளும் அதற்குச் செல்லும். { -brand-name } ஒவ்வொரு 30 வினாடிக்கும் மீண்டும் முயலும்.

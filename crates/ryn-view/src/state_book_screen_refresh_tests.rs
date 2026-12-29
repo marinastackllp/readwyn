@@ -1,28 +1,12 @@
 use super::*;
 use crate::library::actions::RefreshReply;
-use ryn_api::{Format, ReadingStatus, StatusFilter, Timestamp};
+use ryn_api::test_book_rows::numbered_row;
+use ryn_api::{ReadingStatus, StatusFilter};
 
 fn row(id: u64, status: Option<ReadingStatus>) -> BookRow {
     BookRow {
-        id: BookId(id),
-        title: format!("Book {id}"),
-        authors: vec![],
-        series: None,
         status,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+        ..numbered_row(id)
     }
 }
 

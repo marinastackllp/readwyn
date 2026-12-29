@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 
-use crate::support::Env;
-use ryn_api::calls::*;
+use crate::support::{Env, data_folder};
 use ryn_api::{BookId, LibraryId, SyncDirection};
 use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
 use ryn_store::Event;
@@ -9,19 +8,9 @@ use ryn_store::Event;
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "documents/Dune - Frank Herbert.mobi";
 
-fn data_folder(env: &Env, lib: &LibraryId) -> PathBuf {
-    env.core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| &l.id == lib)
-        .unwrap()
-        .data_folder
-}
-
 fn records(env: &Env, lib: &LibraryId) -> Vec<ryn_store::log::LogRecord> {
     let mut all: Vec<ryn_store::log::LogRecord> =
-        ryn_store::log::read_all(&data_folder(env, lib).join("log"))
+        ryn_store::log::read_all(&data_folder(&env.core, lib).join("log"))
             .unwrap()
             .into_iter()
             .flat_map(|segment| segment.records)

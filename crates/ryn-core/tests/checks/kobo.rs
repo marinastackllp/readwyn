@@ -2,7 +2,7 @@ use crate::support;
 
 use std::fs;
 
-use crate::support::Env;
+use crate::support::{Env, log_text};
 use ryn_api::calls::*;
 use ryn_api::{
     BookId, HighlightVersion, ReadOutcome, ReadingStatus, SyncDirection, SyncItem, SyncPreview,
@@ -1028,23 +1028,6 @@ fn sending_converts_an_epub_to_kepub_if_the_option_is_on() {
     assert_eq!(again.already_on_device, [BookId(7)]);
 }
 
-fn log_text(env: &Env) -> String {
-    let data = env.core.libraries().unwrap()[0].data_folder.clone();
-    let mut text = String::new();
-    let mut stack = vec![data.join("log")];
-    while let Some(dir) = stack.pop() {
-        for entry in fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                text.push_str(&fs::read_to_string(&path).unwrap());
-            }
-        }
-    }
-    text
-}
-
 #[test]
 fn the_first_sync_gives_the_device_an_id_and_registers_it() {
     let env = Env::new();
@@ -1067,7 +1050,7 @@ fn the_first_sync_gives_the_device_an_id_and_registers_it() {
     assert_eq!(registered.key, format!("kobo:{id}"));
     assert_eq!(registered.model.as_deref(), Some("Kobo Elipsa"));
     assert_eq!(registered.volume, "KOBOeReader");
-    let log = log_text(&env);
+    let log = log_text(&env.core, &lib);
     assert!(log.contains(&format!(r#""type":"device_registered","key":"kobo:{id}""#)));
     assert!(log.contains(&format!(r#""device":"kobo:{id}""#)));
     env.sync(&lib, SyncDirection::ToDevice);
@@ -1077,7 +1060,12 @@ fn the_first_sync_gives_the_device_an_id_and_registers_it() {
             .trim(),
         id
     );
-    assert_eq!(log_text(&env).matches("device_registered").count(), 1);
+    assert_eq!(
+        log_text(&env.core, &lib)
+            .matches("device_registered")
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -1101,7 +1089,7 @@ fn a_device_id_that_does_not_parse_stays() {
     assert_eq!(send.message, message);
     assert_eq!(fs::read(&file).unwrap(), damaged);
     assert_eq!(env.core.device_books(&lib).unwrap().registered, None);
-    assert!(!log_text(&env).contains("device_registered"));
+    assert!(!log_text(&env.core, &lib).contains("device_registered"));
 }
 
 #[test]
@@ -1115,7 +1103,7 @@ fn a_factory_reset_device_is_a_new_device() {
     env.sync(&lib, SyncDirection::FromDevice);
     let second = env.core.detect_devices().unwrap()[0].id.clone().unwrap();
     assert_ne!(first, second);
-    let log = log_text(&env);
+    let log = log_text(&env.core, &lib);
     assert_eq!(log.matches("device_registered").count(), 2);
     assert!(log.contains(&format!(r#""device":"kobo:{first}""#)));
     assert_eq!(
@@ -1131,7 +1119,7 @@ fn sending_books_gives_the_device_its_id_and_records_paths_under_its_key() {
     write_device(&env.kobo(), &[]);
     env.core.send_to_device(&lib, &[BookId(9)]).unwrap();
     let id = env.core.detect_devices().unwrap()[0].id.clone().unwrap();
-    let log = log_text(&env);
+    let log = log_text(&env.core, &lib);
     assert!(log.contains(&format!(r#""type":"device_registered","key":"kobo:{id}""#)));
     assert!(
         log.contains(&format!(r#""book":9,"device":"kobo:{id}""#)),

@@ -2,11 +2,11 @@ use crate::support;
 
 use std::time::Duration;
 
-use crate::support::{DUNE_ISBN, Env, OpenLibraryBook, ended_job};
+use crate::support::{DUNE_ISBN, Env, OpenLibraryBook, data_folder, ended_job};
 use ryn_api::calls::*;
 use ryn_api::fault::Fault;
 use ryn_api::health::{Check, DetailField, FieldPick};
-use ryn_api::{BookEdit, BookId, ErrorKind, Job, JobKind, JobState, LibraryId};
+use ryn_api::{BookEdit, BookId, ErrorKind, Job, JobKind, JobState};
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{HttpError, Method, NetFault, Response};
 
@@ -42,22 +42,12 @@ fn fail(env: &Env, url_prefix: &str, fault: NetFault) {
         .fail(Method::Get, url_prefix, HttpError::net(fault, words));
 }
 
-fn data_folder(env: &Env, lib: &LibraryId) -> std::path::PathBuf {
-    env.core
-        .libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| &l.id == lib)
-        .unwrap()
-        .data_folder
-}
-
 #[test]
 fn a_fetch_that_meets_a_fault_of_the_network_names_it_and_changes_nothing() {
     let env = Env::new();
     let lib = env.imported_books(&[DUNE]);
     let before = env.core.book(&lib, DUNE).unwrap();
-    let records = support::record_count(&data_folder(&env, &lib));
+    let records = support::record_count(&data_folder(&env.core, &lib));
     let page = || Response::ok(PORTAL);
     let cases: [(&str, &dyn Fn(), Fault); 4] = [
         (
@@ -104,7 +94,7 @@ fn a_fetch_that_meets_a_fault_of_the_network_names_it_and_changes_nothing() {
             "{case}"
         );
         assert_eq!(env.core.book(&lib, DUNE).unwrap(), before, "{case}");
-        let now = support::record_count(&data_folder(&env, &lib));
+        let now = support::record_count(&data_folder(&env.core, &lib));
         assert_eq!(now, records, "{case}");
     }
 }
@@ -115,12 +105,15 @@ fn a_slow_cover_download_fails_the_fetch_of_a_taller_cover() {
     let lib = env.imported_books(&[DUNE]);
     dune_on_open_library(&env);
     fail(&env, "https://covers.openlibrary.org/", NetFault::Slow);
-    let records = support::record_count(&data_folder(&env, &lib));
+    let records = support::record_count(&data_folder(&env.core, &lib));
 
     let error = env.core.fetch_taller_cover(&lib, DUNE).unwrap_err();
 
     assert_eq!(error.message, Fault::NetworkSlow.message());
-    assert_eq!(support::record_count(&data_folder(&env, &lib)), records);
+    assert_eq!(
+        support::record_count(&data_folder(&env.core, &lib)),
+        records
+    );
 }
 
 #[test]

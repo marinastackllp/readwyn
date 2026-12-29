@@ -94,7 +94,7 @@ fn the_view_buttons_are_36_px_wide_as_the_seg_items_of_the_boards() {
 }
 
 #[test]
-fn a_switch_asks_for_the_list_before_the_facets() {
+fn a_switch_asks_for_the_list_before_the_facets_and_the_conversion() {
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.libraries = vec![library("home", "Home library"), library("work", "Work")];
@@ -113,6 +113,11 @@ fn a_switch_asks_for_the_list_before_the_facets() {
     assert!(
         calls[..facets].contains(&"list_books"),
         "the list comes before the facets: {calls:?}"
+    );
+    let convert = calls.iter().position(|c| *c == "convert_library");
+    assert!(
+        convert.is_some_and(|convert| calls[..convert].contains(&"list_books")),
+        "the look for books to convert comes after the list: {calls:?}"
     );
     let current = view.read_with(vcx, |view, _| view.state.library.current.clone());
     assert_eq!(current, Some(LibraryId("work".into())));

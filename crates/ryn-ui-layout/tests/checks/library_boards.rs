@@ -219,7 +219,7 @@ fn the_list_of_an_away_device_marks_the_kept_books_and_dims_the_others() {
 fn the_title_column_has_room_for_the_mark_of_a_kept_book() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = away_with_one_kept_book(&mut cx, 2);
-    vcx.simulate_resize(gpui::size(gpui::px(1040.), gpui::px(640.)));
+    vcx.simulate_resize(gpui::size(gpui::px(1080.), gpui::px(640.)));
     update(&view, vcx, |v, _, cx| v.set_layout(Layout::List, cx));
     let title = bounds(vcx, "list-title 2");
     let text = "The Remains of the Day".chars().count() as f32 * 0.6 * 13.;

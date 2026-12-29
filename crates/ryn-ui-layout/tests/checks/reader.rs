@@ -288,6 +288,7 @@ fn the_note_editor_stays_in_the_window_for_a_highlight_anywhere_on_the_page() {
         });
         let marked = chapter(PROSE, 40, ranges.iter().copied().map(blue).collect());
         update_reader(&view, vcx, |r, _, _| r.keep_chapter(0, 1, marked));
+        redraw(vcx);
         for range in ranges {
             for note in ["A note.", long.as_str()] {
                 update_reader(&view, vcx, |r, window, cx| {
@@ -329,6 +330,7 @@ fn a_page_turn_closes_the_lookup_and_stops_its_speech() {
         update_reader(&view, vcx, |r, _, _| {
             r.model.marks.lookup.as_mut().unwrap().speaking = true
         });
+        redraw(vcx);
         let before = *stops.lock().unwrap();
         update_reader(&view, vcx, move |r, _, cx| {
             if jump {

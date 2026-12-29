@@ -620,6 +620,7 @@ fn down_moves_the_caret_of_the_screen_reader_to_the_next_line() {
     update_reader(&view, vcx, |r, _, _| {
         r.model.place.a11y_caret = Some((0, next - 1));
     });
+    redraw(vcx);
     press(vcx, "down");
     let turned = read_reader(&view, vcx, |r| r.model.place.spread);
     assert_eq!(turned.page, 2, "the next spread shows");
@@ -965,6 +966,7 @@ fn a_caret_key_during_a_turn_goes_on_from_the_new_spread() {
         r.model.place.a11y_caret = Some((0, 5));
         r.model.place.frozen_turn = Some(0.5);
     });
+    redraw(vcx);
     press(vcx, "pagedown");
     let target = read_reader(&view, vcx, |r| r.turn_target()).expect("a turn runs");
     let start = read_reader(&view, vcx, |r| {
@@ -991,6 +993,7 @@ fn the_menu_key_during_a_turn_opens_the_menu_of_a_word_of_the_new_spread() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_middlemarch_with(&mut cx, PageTurn::Slide, Vec::new());
     update_reader(&view, vcx, |r, _, _| r.model.place.frozen_turn = Some(0.5));
+    redraw(vcx);
     press(vcx, "space");
     let target = read_reader(&view, vcx, |r| r.turn_target()).expect("a turn runs");
     press(vcx, "shift-f10");

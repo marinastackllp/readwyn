@@ -222,12 +222,7 @@ library-time-hours-minutes = { $hours }시간 { $minutes }분
 library-stack-left = { $progress } · { $time } 남음
 library-stack-left-short = { $progress } · 1분 미만 남음
 library-importing = 가져오는 중 · { $progress }
-library-job-failed = { $kind ->
-    [import] calibre에서 가져오기가 중단되었습니다.
-    [compact] 공간 확보가 중단되었습니다.
-    [covers] 표지 검색이 중단되었습니다.
-   *[details] 세부 정보 검색이 중단되었습니다.
-} { $reason }
+library-import-failed = calibre에서 가져오기가 중단되었습니다. { $reason }
 library-import-stopped = 가져오기를 중단했습니다. { $books } 중 { $done }권이 { $library }에 있습니다.
 library-imported = { $books }을 { $library }(으)로 가져왔습니다.
 library-import-problems = { $count ->
@@ -236,12 +231,6 @@ library-import-problems = { $count ->
 library-import-more-warnings = { $count ->
    *[other] 그 밖에 문제 { $count }개가 더 있습니다.
 }
-library-compact-stopped = 공간 확보를 중단했습니다. 변경된 내용이 없습니다.
-library-compacted = { $library }의 공간을 확보했습니다.
-library-covers-stopped = 표지 검색을 중단했습니다.
-library-covers-ended = 표지 검색이 끝났습니다.
-library-details-stopped = 세부 정보 검색을 중단했습니다.
-library-details-ended = 세부 정보 검색이 끝났습니다.
 
 library-unreachable = { $name }에 접속할 수 없습니다.
 library-unreachable-text = 오프라인으로 사용 가능한 책은 계속 열 수 있습니다. 진행률과 하이라이트는 다시 접속되는 대로 { $name }에 전송됩니다. { -brand-name }은 30초마다 다시 시도합니다.

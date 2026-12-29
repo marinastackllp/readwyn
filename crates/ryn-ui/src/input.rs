@@ -931,6 +931,7 @@ impl TextInput {
             }
             let item = div()
                 .id(("text-menu-item", index))
+                .debug_selector(move || format!("text-menu {}", command.label()))
                 .flex()
                 .justify_between()
                 .gap_4()

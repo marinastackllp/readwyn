@@ -68,6 +68,32 @@ fn a_stop_reaches_its_run_and_not_the_next_one() {
     assert!(!next.load(Ordering::SeqCst));
 }
 
+thread_local! {
+    static ENDS_AT_THE_READ: std::cell::RefCell<Option<Sharing>> = const { std::cell::RefCell::new(None) };
+}
+
+struct StateOfAnEnd;
+
+impl<'de> serde::Deserialize<'de> for StateOfAnEnd {
+    fn deserialize<D: serde::Deserializer<'de>>(state: D) -> Result<Self, D::Error> {
+        serde::de::IgnoredAny::deserialize(state)?;
+        if let Some(sharing) = ENDS_AT_THE_READ.take() {
+            sharing.end(None);
+        }
+        Ok(StateOfAnEnd)
+    }
+}
+
+#[test]
+fn a_stopped_run_that_ends_during_a_read_does_not_show_again() {
+    let (_dir, work) = work();
+    let _lock = hold_of(&work);
+    let sharing = work.share(|| 1, Arc::default());
+    work.stop();
+    ENDS_AT_THE_READ.set(Some(sharing));
+    assert!(work.elsewhere::<StateOfAnEnd>().is_none());
+}
+
 #[test]
 fn a_stop_that_waits_returns_after_the_end_of_the_work_or_at_its_limit() {
     let (_dir, work) = work();

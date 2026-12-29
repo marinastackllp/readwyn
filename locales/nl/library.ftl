@@ -232,12 +232,7 @@ library-time-hours-minutes = { $hours } u { $minutes } min
 library-stack-left = { $progress } · nog { $time }
 library-stack-left-short = { $progress } · nog minder dan een minuut
 library-importing = Importeren · { $progress }
-library-job-failed = { $kind ->
-    [import] De import uit calibre is gestopt.
-    [compact] Het vrijmaken van ruimte is gestopt.
-    [covers] De zoekopdracht naar omslagen is gestopt.
-   *[details] De zoekopdracht naar gegevens is gestopt.
-} { $reason }
+library-import-failed = De import uit calibre is gestopt. { $reason }
 library-import-stopped = Import gestopt. { $done } van { $books } staan in { $library }.
 library-imported = { $books } geïmporteerd in { $library }.
 library-import-problems = { $count ->
@@ -248,12 +243,6 @@ library-import-more-warnings = { $count ->
     [one] Nog 1 probleem.
    *[other] Nog { $count } problemen.
 }
-library-compact-stopped = Vrijmaken van ruimte gestopt. Er is niets gewijzigd.
-library-compacted = Ruimte van { $library } vrijgemaakt.
-library-covers-stopped = De zoekopdracht naar omslagen is gestopt.
-library-covers-ended = De zoekopdracht naar omslagen is voltooid.
-library-details-stopped = De zoekopdracht naar gegevens is gestopt.
-library-details-ended = De zoekopdracht naar gegevens is voltooid.
 
 library-unreachable = Kan { $name } niet bereiken.
 library-unreachable-text = De boeken die offline beschikbaar zijn, openen nog steeds. Je voortgang en markeringen gaan naar { $name } zodra het apparaat weer bereikbaar is. { -brand-name } probeert het elke 30 seconden opnieuw.

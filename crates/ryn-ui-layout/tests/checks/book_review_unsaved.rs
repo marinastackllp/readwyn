@@ -114,6 +114,7 @@ fn a_review_that_did_not_save_goes_again_after_another_book_opened() {
     assert_eq!(message(vcx).as_deref(), Some(AWAY), "the toast says why");
 
     update(&view, vcx, |v, _, _| v.state.notices.message = None);
+    redraw(vcx);
     let tries = *library.tries.lock().unwrap();
     wait(vcx, 40);
     assert!(

@@ -3,10 +3,10 @@ use std::thread;
 
 use super::tests::{offline, word};
 use super::*;
-use crate::waits::spawn_until_it_waits;
 
 #[test]
 fn a_change_queued_after_the_flush_of_another_process_is_not_lost() {
+    ryn_test_rules::own_process!();
     let dir = tempfile::tempdir().unwrap();
     let (app, cli) = (offline(dir.path()), offline(dir.path()));
     app.push(&word("harbour")).unwrap();
@@ -19,10 +19,11 @@ fn a_change_queued_after_the_flush_of_another_process_is_not_lost() {
     thread::scope(|s| {
         cli.flush_with(&|change, _, _| {
             if *change == word("harbour") {
-                spawn_until_it_waits(s, || {
+                s.spawn(|| {
                     app.flush_with(&|change, _, _| send(change)).unwrap();
                     app.push(&word("lighthouse")).unwrap();
                 });
+                ryn_test_rules::waits::until_the_other_threads_wait();
             }
             send(change)
         })

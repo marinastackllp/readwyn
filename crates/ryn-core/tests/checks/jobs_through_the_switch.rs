@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::support::{Env, OpenLibraryBook, START};
+use crate::support::{Env, OpenLibraryBook, START, data_folder, ended_job, job_when};
 use ryn_api::calls::*;
 use ryn_api::health::{BookMerge, Check, DetailField, FieldPick};
 use ryn_api::{BookId, BookQuery, ImportInto, Job, JobId, JobKind, JobState, LibraryId};
@@ -18,24 +18,6 @@ fn job_of(core: &Core, id: JobId) -> Job {
         .into_iter()
         .find(|j| j.id == id)
         .unwrap_or_else(|| panic!("the job {id:?} is not in the list"))
-}
-
-fn wait_for(core: &Core, id: JobId, what: &str, ready: impl Fn(&Job) -> bool) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let job = job_of(core, id);
-        if ready(&job) {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "{what}: {job:?}");
-        std::thread::sleep(Duration::from_millis(1));
-    }
-}
-
-fn finished(core: &Core, id: JobId) -> Job {
-    wait_for(core, id, "the job did not finish", |j| {
-        j.state != JobState::Running
-    })
 }
 
 fn switch(env: &Env) -> Core {
@@ -94,7 +76,7 @@ fn an_import_through_the_switch_goes_on_in_the_server_and_brings_each_book_once(
         .core
         .start_import(None, &ImportInto::Library(lib.id.clone()), &[])
         .unwrap();
-    let expected = finished(&alone.core, job.id);
+    let expected = ended_job(&alone.core, job.id);
     assert_eq!(expected.state, JobState::Done, "{expected:?}");
     let expected_books = books_of(&alone.core, &lib.id);
     assert_eq!(expected_books.len(), 3);
@@ -109,7 +91,7 @@ fn an_import_through_the_switch_goes_on_in_the_server_and_brings_each_book_once(
         .core
         .start_import(None, &ImportInto::Library(mine.id.clone()), &[])
         .unwrap();
-    wait_for(&env.core, job.id, "the first book did not arrive", |j| {
+    job_when(&env.core, job.id, "the first book did not arrive", |j| {
         j.done == 1
     });
     let server = switch(&env);
@@ -118,7 +100,7 @@ fn an_import_through_the_switch_goes_on_in_the_server_and_brings_each_book_once(
     let moved = job_of(&server, job.id);
     assert_eq!(moved.kind, JobKind::Import);
     assert_eq!(moved.library, mine.id);
-    let ended = finished(&server, job.id);
+    let ended = ended_job(&server, job.id);
     assert_eq!(ended.state, JobState::Done, "{ended:?}");
     assert_eq!(
         (ended.done, ended.total, ended.percent),
@@ -144,7 +126,7 @@ fn an_import_through_the_switch_does_not_bring_back_a_removed_or_merged_book() {
         .core
         .start_import(None, &ImportInto::Library(mine.id.clone()), &[])
         .unwrap();
-    wait_for(&env.core, job.id, "the first books did not arrive", |j| {
+    job_when(&env.core, job.id, "the first books did not arrive", |j| {
         j.done == 3
     });
     let arrived: Vec<BookId> = books_of(&env.core, &mine.id).iter().map(|b| b.0).collect();
@@ -164,7 +146,7 @@ fn an_import_through_the_switch_does_not_bring_back_a_removed_or_merged_book() {
         .unwrap();
 
     let server = switch(&env);
-    let ended = finished(&server, job.id);
+    let ended = ended_job(&server, job.id);
 
     assert_eq!(ended.state, JobState::Done, "{ended:?}");
     assert_eq!((ended.done, ended.percent), (ended.total, 100));
@@ -208,7 +190,7 @@ fn a_compaction_through_the_switch_ends_in_the_server() {
     let server = switch(&env);
     still_running_in_the_app(&env, job.id);
 
-    let ended = finished(&server, job.id);
+    let ended = ended_job(&server, job.id);
     assert_eq!(ended.state, JobState::Done, "{ended:?}");
     assert_eq!(ended.kind, JobKind::Compact);
     let stats = server.library_stats(&lib).unwrap();
@@ -245,7 +227,7 @@ fn find_better_covers_through_the_switch_goes_on_with_the_books_left() {
     let (alone_lib, books) = library_with_covers(&alone);
     assert!(books.len() > 2);
     let job = alone.core.start_find_covers(&alone_lib, &books).unwrap();
-    assert_eq!(finished(&alone.core, job.id).state, JobState::Done);
+    assert_eq!(ended_job(&alone.core, job.id).state, JobState::Done);
     let mut expected = alone.core.found_covers(job.id).unwrap();
     expected.job = None;
     let expected_requests = sorted_requests(&alone);
@@ -255,13 +237,13 @@ fn find_better_covers_through_the_switch_goes_on_with_the_books_left() {
     env.core.hold_jobs(true);
     env.core.let_jobs_take(1);
     let job = env.core.start_find_covers(&lib, &books).unwrap();
-    wait_for(&env.core, job.id, "the first book was not looked at", |j| {
+    job_when(&env.core, job.id, "the first book was not looked at", |j| {
         j.done == 1
     });
     let server = switch(&env);
     still_running_in_the_app(&env, job.id);
 
-    let ended = finished(&server, job.id);
+    let ended = ended_job(&server, job.id);
     assert_eq!(ended.state, JobState::Done, "{ended:?}");
     assert_eq!(
         (ended.done, ended.total),
@@ -333,7 +315,7 @@ fn fetch_missing_details_through_the_switch_goes_on_with_the_books_left() {
         .start_health_fetch(&alone_lib, Check::MissingDetails)
         .unwrap();
     assert_eq!(job.total, 3);
-    assert_eq!(finished(&alone.core, job.id).state, JobState::Done);
+    assert_eq!(ended_job(&alone.core, job.id).state, JobState::Done);
     let mut expected = alone.core.found_details(job.id).unwrap();
     expected.job = None;
     assert_eq!(expected.changes.len(), 1, "{expected:?}");
@@ -347,13 +329,13 @@ fn fetch_missing_details_through_the_switch_goes_on_with_the_books_left() {
         .core
         .start_health_fetch(&lib, Check::MissingDetails)
         .unwrap();
-    wait_for(&env.core, job.id, "the first book was not looked at", |j| {
+    job_when(&env.core, job.id, "the first book was not looked at", |j| {
         j.done == 1
     });
     let server = switch(&env);
     still_running_in_the_app(&env, job.id);
 
-    let ended = finished(&server, job.id);
+    let ended = ended_job(&server, job.id);
     assert_eq!(ended.state, JobState::Done, "{ended:?}");
     assert_eq!((ended.done, ended.total), (3, 3));
     let mut found = server.found_details(job.id).unwrap();
@@ -391,7 +373,7 @@ fn the_found_covers_of_an_ended_run_wait_for_the_review_through_the_switch() {
     let env = Env::new();
     let (lib, books) = library_with_covers(&env);
     let job = env.core.start_find_covers(&lib, &books).unwrap();
-    let ended = finished(&env.core, job.id);
+    let ended = ended_job(&env.core, job.id);
     assert_eq!(ended.state, JobState::Done, "{ended:?}");
     let found = env.core.found_covers(job.id).unwrap();
     let requests = env.http.requests().len();
@@ -420,11 +402,11 @@ fn the_found_covers_of_a_stopped_run_wait_for_the_review_through_the_switch() {
     env.core.hold_jobs(true);
     env.core.let_jobs_take(1);
     let job = env.core.start_find_covers(&lib, &books).unwrap();
-    wait_for(&env.core, job.id, "the first book was not looked at", |j| {
+    job_when(&env.core, job.id, "the first book was not looked at", |j| {
         j.done == 1
     });
     env.core.stop_job(job.id).unwrap();
-    let ended = finished(&env.core, job.id);
+    let ended = ended_job(&env.core, job.id);
     assert_eq!(ended.state, JobState::Stopped, "{ended:?}");
 
     let server = move_to_the_server(&env);
@@ -443,7 +425,7 @@ fn the_found_details_of_an_ended_run_wait_for_the_review_through_the_switch() {
         .core
         .start_health_fetch(&lib, Check::MissingDetails)
         .unwrap();
-    let ended = finished(&env.core, job.id);
+    let ended = ended_job(&env.core, job.id);
     let found = env.core.found_details(job.id).unwrap();
 
     let server = move_to_the_server(&env);
@@ -467,7 +449,7 @@ fn each_run_of_a_library_that_is_there_moves_through_the_switch() {
     let import = env.core.jobs().unwrap()[0].id;
     let run = |books: &[BookId]| {
         let job = env.core.start_find_covers(&lib, books).unwrap().id;
-        assert_eq!(finished(&env.core, job).state, JobState::Done);
+        assert_eq!(ended_job(&env.core, job).state, JobState::Done);
         job
     };
     let first = run(&books[..1]);
@@ -508,11 +490,11 @@ fn an_ended_job_and_its_results_stay_for_twelve_hours_also_after_a_kill() {
 
     let killed = after(0);
     let job = killed.start_find_covers(&lib, &books).unwrap();
-    let ended = finished(&killed, job.id);
+    let ended = ended_job(&killed, job.id);
     let found = killed.found_covers(job.id).unwrap();
     assert!(!found.changes.is_empty());
     let compact = killed.start_compact(&lib).unwrap();
-    let compacted = finished(&killed, compact.id);
+    let compacted = ended_job(&killed, compact.id);
     let files = |folder: &std::path::Path| std::fs::read_dir(folder).unwrap().count();
     let covers = ryn_core::better_covers::found_folder(&env.paths.cache_root);
     assert_ne!(files(&covers), 0);
@@ -561,15 +543,6 @@ fn close_all_waits_for_the_import_of_an_import_calibre_call() {
     });
 }
 
-fn data_folder(core: &Core, id: &LibraryId) -> std::path::PathBuf {
-    core.libraries()
-        .unwrap()
-        .into_iter()
-        .find(|l| l.id == *id)
-        .map(|l| l.data_folder)
-        .expect("the library is in the list")
-}
-
 fn import_mark(folder: &std::path::Path) -> Option<u64> {
     let bytes = std::fs::read(folder.join("library.json")).unwrap();
     let file: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
@@ -601,7 +574,7 @@ fn handed_new_import(env: &Env) -> (JobId, LibraryId) {
         .core
         .start_import(None, &ImportInto::NewLibrary("Imported".into()), &[])
         .unwrap();
-    wait_for(&env.core, job.id, "the first book did not arrive", |j| {
+    job_when(&env.core, job.id, "the first book did not arrive", |j| {
         j.done == 1
     });
     env.core.close_all();
@@ -628,7 +601,7 @@ fn an_import_that_waits_for_the_next_process_is_not_undone_at_its_start() {
         "the start undid an import that waits to go on"
     );
     server.continue_handed_jobs();
-    let ended = finished(&server, job);
+    let ended = ended_job(&server, job);
     assert_eq!(ended.state, JobState::Done, "{ended:?}");
     assert_eq!(import_mark(&folder), None);
 }
@@ -669,7 +642,7 @@ fn a_hand_over_stops_when_the_waiting_list_does_not_read() {
         .core
         .start_import(None, &ImportInto::NewLibrary("Imported".into()), &[])
         .unwrap();
-    wait_for(&env.core, job.id, "the first book did not arrive", |j| {
+    job_when(&env.core, job.id, "the first book did not arrive", |j| {
         j.done == 1
     });
     let folder = data_folder(&env.core, &job.library);

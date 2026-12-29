@@ -99,7 +99,6 @@ pub fn mouse_down(vcx: &mut VisualTestContext, at: Point<Pixels>) {
     settle(vcx);
 }
 
-/// Without `settle`, which draws a frame that the app did not ask for.
 pub fn mouse_up(vcx: &mut VisualTestContext, at: Point<Pixels>) {
     vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
 }
