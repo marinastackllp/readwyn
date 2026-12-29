@@ -1,4 +1,3 @@
-            " | (binary_id(ryn-scene3d::checks) & test(=scene::the_light_map_of_a_hall_keeps_its_detail))",
 macro_rules! daily {
     () => {
         concat!(
@@ -12,6 +11,7 @@ macro_rules! daily {
             " | (binary_id(ryn-make-brand::bin/ryn-make-brand) & test(=tests::the_committed_large_app_icons_are_what_the_program_makes))",
             " | (binary_id(ryn-quicklook::checks) & test(=preview::the_header_gives_the_size_of_each_cover_of_the_corpus))",
             " | (binary_id(ryn-render3d::checks) & test(=docs::the_documentation_of_the_crate_has_no_warning))",
+            " | (binary_id(ryn-scene3d::checks) & test(=scene::the_light_map_of_a_hall_keeps_its_detail))",
             " | (binary_id(ryn-tts::checks) & test(=text_long_sentence_stack::sec_a_long_paragraph_without_a_sentence_end_does_not_overflow_the_stack))",
             " | (binary_id(ryn-ui-layout::checks) & test(=accessibility::each_click_target_is_24_px_or_larger))",
             " | (binary_id(ryn-ui-layout::checks) & test(=accessibility::each_click_target_of_the_reader_and_of_settings_is_24_px_or_larger))",
@@ -36,7 +36,11 @@ pub const DAILY_STEP: (&str, &[&str]) = (
         "run",
         "--profile",
         "container",
-        "--workspace",
+        "--package=*",
+        "--package=gpui",
+        "--package=taffy",
+        "--package=accesskit_atspi_common",
+        "--package=misaki-rs",
         "-E",
         DAILY,
     ],

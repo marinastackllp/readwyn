@@ -27,10 +27,9 @@ impl ryn_api::PartialBackend for DesignBackend {
             "server-connected" | "book-menu-reading" | "reader-opened-noadd" => {
                 self.remote(LinkState::Connected, Some(Level::Reading))
             }
-            "book-guest"
-            | "book-guest-details"
-            | "library-3d-book-guest"
-            | "library-filter-smart-guest" => self.remote(LinkState::Connected, Some(Level::Guest)),
+            "book-guest" | "library-3d-book-guest" | "library-filter-smart-guest" => {
+                self.remote(LinkState::Connected, Some(Level::Guest))
+            }
             "book-guest-reading" => Connection {
                 guest_sees: GuestSees::ALL,
                 ..self.remote(LinkState::Connected, Some(Level::Guest))
@@ -812,7 +811,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         matches!(
             self.screen.as_str(),
             "sync-access"
-                | "settings-sandbox"
                 | "import-sandbox"
                 | "settings-libraries-command-line-damaged"
                 | "settings-libraries-command-line-reset"
@@ -1187,8 +1185,7 @@ impl ryn_api::PartialBackend for DesignBackend {
                 && !matches!(
                     self.screen.as_str(),
                     "book-menu" | "book-audiobook" | "library-book-menu" | "library-book-menu-key"
-                )
-                && !self.screen.starts_with("book-menu-rest-"),
+                ),
             last_synced: (!no_key).then(|| Timestamp(Timestamp::now().0 - 86_400_000)),
             developer_key: if no_key {
                 ryn_api::DeveloperKeyState::Missing

@@ -107,16 +107,6 @@ impl LibraryWindow {
         }
     }
 
-    pub fn more_item_bounds(&self, name: &str) -> Option<Bounds<Pixels>> {
-        let sub = match name {
-            "status" => MoreSub::Status,
-            "shelves" => MoreSub::Shelves,
-            "rating" => MoreSub::Rating,
-            _ => return None,
-        };
-        self.book.more_geometry.get().items[sub.index()]
-    }
-
     pub fn more_submenu_bounds(&self) -> Option<Bounds<Pixels>> {
         self.book.more_geometry.get().submenu
     }

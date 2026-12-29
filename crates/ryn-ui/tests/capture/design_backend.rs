@@ -302,11 +302,7 @@ impl DesignBackend {
         if book == BookId(1)
             && matches!(
                 self.screen.as_str(),
-                "notebook"
-                    | "notebook-rest"
-                    | "notebook-context"
-                    | "notebook-edit"
-                    | "book-highlights"
+                "notebook" | "notebook-context" | "notebook-edit" | "book-highlights"
             )
         {
             let rest = middlemarch_rest(&annotations, self.screen == "notebook-edit");

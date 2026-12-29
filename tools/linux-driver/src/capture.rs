@@ -16,7 +16,10 @@ const LINUX_SCREENS: [&str; 7] = [
     "update-server",
 ];
 
-const MACOS_ONLY: [&str; 3] = ["sync-access", "library-3d-walk", "library-3d-book"];
+/// The screens of the 3D library take the materials of macOS (`tools/readwyn-vm`, `push_l3d_assets`).
+fn macos_only(screen: &str) -> bool {
+    screen == "sync-access" || screen.starts_with("library-3d-")
+}
 
 /// `ryn-vnc capture` stops after 40 screens or when GNOME Shell fails, so each new attempt starts a
 /// new session of GNOME.
@@ -36,7 +39,7 @@ pub fn default_screens(readwyn_vm: &str) -> Result<Vec<String>> {
         .and_then(|rest| rest.strip_suffix(r#"}""#))
         .map(|list| {
             list.split_whitespace()
-                .filter(|s| !MACOS_ONLY.contains(s))
+                .filter(|s| !macos_only(s))
                 .map(str::to_owned)
                 .collect()
         })

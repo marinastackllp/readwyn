@@ -6,7 +6,7 @@ The workspace holds the crates of the app in `crates/` and the tools in `tools/`
 
 `tools/readwyn-linux box COMMAND` runs a command on the build server (`tools/linux-driver/src/main.rs`).
 
-The gate is `tools/land` (`tools/land-tool/`). `tools/land-tool/src/daily.rs` lists the daily set: the tests that run each day instead of in the gate. `tools/repo-rules/tests/` checks rules of the repository, and `tools/test-rules/src/lib.rs` has the helpers for skips and time budgets.
+The gate is `tools/land` (`tools/land-tool/`). `tools/land-tool/src/daily.rs` lists the daily set: the tests that run each day instead of in the gate. The step `nextest` of the gate runs the tests of the workspace and of the crates of `vendor/` that have tests of Readwyn (`GATE` in `tools/land-tool/src/land.rs`). `tools/repo-rules/tests/` checks rules of the repository, and `tools/test-rules/src/lib.rs` has the helpers for skips and time budgets.
 
 The fuzz targets are in `fuzz/<crate>/`, and `tools/fuzz` runs them. `.cargo/mutants.toml` configures cargo-mutants.
 

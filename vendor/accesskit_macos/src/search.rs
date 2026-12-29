@@ -367,7 +367,8 @@ mod search_tests {
     use accesskit_consumer::Tree;
 
     /// A window with a toolbar of one button, and a page: a heading of level 1, a
-    /// paragraph with a link, a heading of level 2, a list, a link, and a table.
+    /// paragraph with a link, a heading of level 2, a list, a link, a table, and a second
+    /// heading of level 1.
     fn tree() -> Tree {
         let node = |role: Role, label: Option<&str>, children: &[u64]| {
             let mut node = Node::new(role);
@@ -382,6 +383,8 @@ mod search_tests {
         h1.set_level(1);
         let mut h2 = node(Role::Heading, Some("The Lens"), &[]);
         h2.set_level(2);
+        let mut last = node(Role::Heading, Some("The Fog Signal"), &[]);
+        last.set_level(1);
         let mut far = node(Role::Link, Some("Far away"), &[]);
         far.set_bounds(Rect::new(5000.0, 5000.0, 5100.0, 5020.0));
         let mut window = node(Role::Window, None, &[1, 2]);
@@ -392,7 +395,11 @@ mod search_tests {
             (NodeId(10), node(Role::Button, Some("Back"), &[])),
             (
                 NodeId(2),
-                node(Role::Document, Some("Page"), &[20, 21, 22, 23, 24, 25, 26]),
+                node(
+                    Role::Document,
+                    Some("Page"),
+                    &[20, 21, 22, 23, 24, 25, 26, 27],
+                ),
             ),
             (NodeId(20), h1),
             (NodeId(21), node(Role::Paragraph, None, &[30])),
@@ -409,6 +416,7 @@ mod search_tests {
             (NodeId(24), node(Role::Link, Some("Note 1"), &[])),
             (NodeId(25), node(Role::Table, None, &[])),
             (NodeId(26), far),
+            (NodeId(27), last),
         ];
         Tree::new(
             TreeUpdate {
@@ -450,7 +458,7 @@ mod search_tests {
         let root = tree.state().root();
         assert_eq!(
             labels(&search(&root, &keys(&[SearchKey::Heading]))),
-            ["The Lamp Room", "The Lens"]
+            ["The Lamp Room", "The Lens", "The Fog Signal"]
         );
         assert_eq!(
             labels(&search(&root, &keys(&[SearchKey::Link]))),
@@ -482,7 +490,8 @@ mod search_tests {
                 "see The Tide Tables",
                 "The Lens",
                 "Note 1",
-                "Far away"
+                "Far away",
+                "The Fog Signal"
             ]
         );
         assert!(search(&root, &keys(&[SearchKey::Other])).is_empty());
@@ -504,7 +513,10 @@ mod search_tests {
             start: Some(id(&tree, 20)),
             ..keys(&[SearchKey::Heading])
         };
-        assert_eq!(labels(&search(&root, &after)), ["The Lens"]);
+        assert_eq!(
+            labels(&search(&root, &after)),
+            ["The Lens", "The Fog Signal"]
+        );
         let before = SearchPredicate {
             start: Some(id(&tree, 24)),
             previous: true,
@@ -517,7 +529,7 @@ mod search_tests {
         };
         assert_eq!(
             labels(&search(&root, &from_the_end)),
-            ["The Lens", "The Lamp Room"]
+            ["The Fog Signal", "The Lens", "The Lamp Room"]
         );
         // An element that holds the start element is not before it.
         let in_the_paragraph = SearchPredicate {
@@ -576,12 +588,12 @@ mod search_tests {
             start: Some(id(&tree, 10)),
             ..keys(&[SearchKey::HeadingSameLevel])
         };
-        assert_eq!(search(&root, &same).len(), 2, "the start is not a heading");
+        assert_eq!(search(&root, &same).len(), 3, "the start is not a heading");
         let from_h1 = SearchPredicate {
             start: Some(id(&tree, 20)),
             ..keys(&[SearchKey::HeadingSameLevel])
         };
-        assert!(search(&root, &from_h1).is_empty());
+        assert_eq!(labels(&search(&root, &from_h1)), ["The Fog Signal"]);
     }
 
     /// A window with the button "Back", a page, and the button "p. 1 of 30". The page holds

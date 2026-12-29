@@ -919,7 +919,8 @@ fn a_close_during_the_runs_alone_stops_them_and_gives_a_not_run_finding_of_each_
     assert_eq!(calls.len(), 2, "{calls:?}");
     assert_eq!(
         calls[1],
-        "box cargo nextest run --profile container --workspace -E binary_id(ryn-core) & \
+        "box cargo nextest run --profile container --package=* --package=gpui --package=taffy \
+         --package=accesskit_atspi_common --package=misaki-rs -E binary_id(ryn-core) & \
          test(=a::fails)"
     );
 }

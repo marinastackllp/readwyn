@@ -130,13 +130,6 @@ impl ReaderView {
         self.model.place.turning()
     }
 
-    pub fn turn_waits_for_pictures(&self) -> bool {
-        self.model
-            .place
-            .turn
-            .is_some_and(|turn| CurlStyle::of(turn.kind).is_some() && !self.sheets_ready(&turn))
-    }
-
     pub fn at_last_spread(&self) -> bool {
         self.model.at_last_spread()
     }
