@@ -305,10 +305,11 @@ pub fn hold(pool: &str, repo: &Path, args: &[String], run: &Path, part: &Part) -
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     // A stop of `tools/repair` sends SIGTERM to the process group of this run. In its own group,
-    // the release still ends.
+    // the release still ends. The signal can end a new child before the child changes its group.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut release, 0);
-    let released = release.status().is_ok_and(|s| s.success());
+    let mut released = || release.status().is_ok_and(|s| s.success());
+    let released = released() || released();
     eprintln!(
         "{pool} for {}: {:.0} s with the wait for the turn, then the lease {}",
         part.word(),
