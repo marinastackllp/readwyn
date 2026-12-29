@@ -327,7 +327,7 @@ impl PartialBackend for Library {
 }
 
 /// Runs `work` up to the pause, then `act` until it ends or waits for `work`, then both to their
-/// ends. The answer is true if `act` waited for nothing.
+/// ends.
 fn act_during(pause: Pause, work: impl FnOnce() + Send, act: impl FnOnce() + Send) -> bool {
     std::thread::scope(|scope| {
         scope.spawn(work);
@@ -356,7 +356,6 @@ fn close_at(library: &Library, add: &PlaceOfAdd, page: u32) {
     }
 }
 
-/// The reader has the added book, and its page is `page`.
 fn turn_to(library: &Library, add: &PlaceOfAdd, page: u32) {
     let turned = PositionRequest {
         library: home(),
@@ -541,7 +540,7 @@ fn the_end_of_the_app_waits_for_the_store_of_the_place_but_not_for_the_add() {
             let stores = OpenStores::default();
             add.leave(file_at(&library, 4));
             std::thread::scope(|scope| {
-                // A failed check drops it, and then the add goes on.
+                // Inside the scope: a failed check drops it, so that the add does not wait forever.
                 let pause = library.pause_at(step);
                 scope.spawn(|| run_add(&library, &stores, &add));
                 signal(&pause.reached);
