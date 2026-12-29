@@ -836,7 +836,6 @@ fn a_rating_that_is_the_same_in_whole_stars_keeps_its_quarter_stars() {
         })
     };
     let both = [SyncDirection::FromDevice, SyncDirection::ToDevice];
-    // In quarter stars: 3¾ stars are 4 whole stars, and 3 stars and 4¼ stars are not.
     for (quarters, differs) in [(12, true), (15, false), (16, false), (17, true)] {
         env.core.set_rating(&lib, DUNE, Some(quarters)).unwrap();
         let rows = both.map(has_rating_row);

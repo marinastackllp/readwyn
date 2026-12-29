@@ -104,7 +104,6 @@ fn a_highlight_over_a_limit_on_both_sides_is_not_missing_on_the_device() {
     let dune = ryn_fixtures::calibre::standard_books().remove(0);
     assert_eq!(dune.id, 1);
     kobo_with_text(&env, &dune.spec, Vec::new());
-    // The database read of the Kobo leaves out a text of the second size.
     let sizes = [
         ryn_device::MAX_ANNOTATION_TEXT + 1,
         ryn_kobo::MAX_TEXT_BYTES as usize + 1,
@@ -174,7 +173,6 @@ fn an_apply_of_many_shelves_is_one_append() {
 
     let library = env.core.libraries().unwrap().remove(0);
     let segments = ryn_store::log::read_all(&library.data_folder.join("log")).unwrap();
-    // The clock of the tests moves on at each reading, so each append has its own time.
     let times: Vec<Timestamp> = segments
         .iter()
         .flat_map(|segment| &segment.records)
@@ -184,5 +182,8 @@ fn an_apply_of_many_shelves_is_one_append() {
         .map(|record| record.ts)
         .collect();
     assert_eq!(times.len(), SHELVES);
-    assert!(times.iter().all(|time| *time == times[0]), "{times:?}");
+    assert!(
+        times.iter().all(|time| *time == times[0]),
+        "the shelves took more than one append: {times:?}"
+    );
 }

@@ -169,11 +169,10 @@ impl Env {
         rusqlite::Connection::open(self.kobo().join(".kobo/KoboReader.sqlite")).unwrap()
     }
 
-    /// The Kobo holds `books`, and calibre put Dune of the standard library at `dune`.
-    pub fn kobo_with_dune(&self, dune: &str, books: &[KoboBook]) {
+    pub fn kobo_with_dune(&self, dune_path: &str, books: &[KoboBook]) {
         write_device(&self.kobo(), books);
         let entry = CalibreDeviceEntry {
-            lpath: dune.into(),
+            lpath: dune_path.into(),
             uuid: Some("00000000-0000-4000-8000-000000000001".into()),
             application_id: Some(1),
             title: "Dune".into(),
