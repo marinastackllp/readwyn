@@ -65,6 +65,22 @@ fn a_visit_whose_settings_do_not_read_once_keeps_the_settings_of_the_user() {
 }
 
 #[test]
+fn a_visit_stores_the_space_that_it_shows_beside_the_settings_of_the_user() {
+    let backend = ThisMac {
+        stored: Mutex::new(of_the_user()),
+        fails: AtomicUsize::new(0),
+    };
+    let home = LibraryId("home".to_owned());
+    let visited = load(&backend, &home, &StoreOrder::default()).expect("the visit loads");
+    let stored = backend.stored.lock().clone();
+    assert_eq!(stored, visited.settings);
+    assert_eq!(stored.library(&home).shown.as_deref(), Some("nook"));
+    assert_eq!(stored.look_speed, 0.004);
+    let other = LibraryId("other".to_owned());
+    assert_eq!(stored.library(&other).chosen.as_deref(), Some("hall"));
+}
+
+#[test]
 fn a_visit_shares_and_saves_its_settings_only_if_they_are_the_stored_ones() {
     let library = LibraryId("home".to_owned());
     let mut screen = Library3dScreen::new(library, Level::Admin, 3);

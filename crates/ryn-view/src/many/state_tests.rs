@@ -226,21 +226,7 @@ fn the_heading_of_the_edit_names_no_author_of_books_without_one() {
 }
 
 #[test]
-fn the_remove_alert_names_the_selected_books() {
-    let mut state = state_with_books();
-    state.selection.toggle(BookId(1));
-    state.selection.toggle(BookId(2));
-    let (title, text, button) = state.remove_selection_alert();
-    assert_eq!(title, "Remove 2 books from the library?");
-    assert_eq!(
-        text,
-        "“Book 1” and “Book 2” go, with their files. The toast after the removal offers Undo for a few seconds. Then you can’t bring them back. Their data leaves the disk when you free the space of the library."
-    );
-    assert_eq!(button, "Remove 2 books");
-}
-
-#[test]
-fn the_remove_alert_names_the_reviews_of_the_selected_books() {
+fn the_remove_alert_names_the_selected_books_and_their_reviews() {
     let mut state = state_with_books();
     let goes = |state: &ViewState| {
         let (_, text, _) = state.remove_selection_alert();
@@ -249,6 +235,9 @@ fn the_remove_alert_names_the_reviews_of_the_selected_books() {
     state.library.rows[2].reviewed = true;
     state.selection.toggle(BookId(1));
     state.selection.toggle(BookId(2));
+    let (title, _, button) = state.remove_selection_alert();
+    assert_eq!(title, "Remove 2 books from the library?");
+    assert_eq!(button, "Remove 2 books");
     assert_eq!(goes(&state), "“Book 1” and “Book 2” go, with their files.");
     state.library.rows[0].reviewed = true;
     assert_eq!(
@@ -367,32 +356,29 @@ fn a_shelf_of_the_menu_is_on_off_or_mixed_and_a_click_sets_all_or_none() {
 
 #[test]
 fn the_selection_left_the_list_when_its_books_no_longer_show() {
-    let mut state = state_with_books();
-    state.selection.toggle(BookId(1));
-    state.selection.toggle(BookId(2));
-    assert!(!state.selection_left_the_list(2));
-    state.set_rows(vec![row(3)], ryn_api::Facets::default());
-    assert!(state.selection.is_empty());
-    assert!(state.selection_left_the_list(2));
-    state.screen = Screen::Book;
-    assert!(!state.selection_left_the_list(2));
-}
-
-#[test]
-fn the_selection_left_the_list_when_one_book_stays() {
-    let mut state = state_with_books();
-    state.selection.toggle(BookId(1));
-    state.selection.toggle(BookId(2));
-    state.set_rows(vec![row(1), row(3)], ryn_api::Facets::default());
-    assert!(state.selection_left_the_list(2));
-}
-
-#[test]
-fn no_selection_left_the_list_without_a_bar_before() {
-    let mut state = state_with_books();
-    state.set_rows(vec![row(3)], ryn_api::Facets::default());
-    assert!(!state.selection_left_the_list(1));
-    assert!(!state.selection_left_the_list(0));
+    let cases: [(&str, &[u64], usize, bool); 5] = [
+        ("both books show", &[1, 2, 3], 2, false),
+        ("one of two books stays", &[1, 3], 2, true),
+        ("no selected book stays", &[3], 2, true),
+        ("one book was selected, without a bar", &[3], 1, false),
+        ("no book was selected", &[3], 0, false),
+    ];
+    for (what, left, count, gone) in cases {
+        let mut state = state_with_books();
+        for book in 1..=count as u64 {
+            state.selection.toggle(BookId(book));
+        }
+        let rows = left.iter().map(|&book| row(book)).collect();
+        state.set_rows(rows, ryn_api::Facets::default());
+        assert_eq!(state.selection_left_the_list(count), gone, "{what}");
+        let stay = left.iter().filter(|&&book| book <= count as u64).count();
+        assert_eq!(state.selection.len(), stay, "{what}");
+        state.screen = Screen::Book;
+        assert!(
+            !state.selection_left_the_list(count),
+            "{what}, and the page of a book shows"
+        );
+    }
 }
 
 #[test]
@@ -428,11 +414,14 @@ fn the_footer_names_the_device_only_for_a_change_that_a_send_carries() {
     assert_eq!(form.summary_parts().1, None);
     form.series = "Classics".into();
     assert_eq!(
-        form.summary_parts().1.as_deref(),
-        Some(
-            "2 of these books are on your Kobo. They keep the old details until you send them again."
+        form.summary_parts(),
+        (
+            "3 changes.".into(),
+            Some("2 of these books are on your Kobo. They keep the old details until you send them again.".into())
         )
     );
+    form.on_device = 0;
+    assert_eq!(form.summary_parts().1, None);
 
     let mut form = sheet(ryn_api::DeviceKind::Kindle, books);
     form.series = "Classics".into();

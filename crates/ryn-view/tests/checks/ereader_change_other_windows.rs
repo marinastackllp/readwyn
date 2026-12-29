@@ -321,19 +321,7 @@ fn a_rename_in_settings_shows_at_once_on_the_sync_screen_and_the_device_card() {
     let mut state = library_window(&backend);
     assert_eq!(sync_title(&state), "Sid’s Kobo");
 
-    let mut settings = settings_window(&backend);
-    settings.editing = Some(Editing::Ereader(KEY.into()));
-    let NameSave::Save(request) = settings.begin_save_name("Reading Kobo") else {
-        panic!("the name saves");
-    };
-    let Ok(saved) = save_name(&backend, &request) else {
-        panic!("save_name failed");
-    };
-    let reload = saved.reload();
-    assert!(
-        reload.publish.is_some(),
-        "the Settings window tells the other windows"
-    );
+    rename_in_settings(&backend, "Reading Kobo");
     ereaders_changed(&mut state, &backend);
 
     assert_eq!(
@@ -506,15 +494,9 @@ fn a_default_that_changes_the_counts_of_a_device_without_a_key_loads_the_counts_
         "the Sync screen counts the status, progress, and time of the finished book after \
          \"Keep finished books\" went on"
     );
-    let not_in_library = state
-        .sync
-        .device_contents
-        .as_ref()
-        .map_or(0, |c| c.not_in_library.len());
-    let line = ryn_view::sync::device_card_line(false, Some(SyncCounts::default()), not_in_library);
     assert_eq!(
         card_line(&state).as_deref(),
-        Some(line.as_str()),
+        Some("Connected · up to date"),
         "the device card keeps the count before the change: {before:?}"
     );
     assert!(
@@ -578,48 +560,30 @@ fn a_new_load_of_settings_ereaders_shows_the_backends_connected_after_the_librar
 
 #[test]
 fn a_part_of_the_reload_after_a_rename_that_cannot_be_read_keeps_what_shows() {
-    let backend = Records::new();
-    let mut state = library_window(&backend);
-    assert_eq!(state.sync.recent.len(), 1, "the sync with my Kobo shows");
+    for (fails, name) in [
+        ("recent_syncs", "Reading Kobo"),
+        ("device_books", "Reading Kobo"),
+        ("known_devices", "Sid’s Kobo"),
+    ] {
+        let backend = Records::new();
+        let mut state = library_window(&backend);
+        assert_eq!(state.sync.recent.len(), 1, "the sync with my Kobo shows");
 
-    rename_in_settings(&backend, "Reading Kobo");
-    backend.failing.lock().push("recent_syncs");
-    ereaders_changed(&mut state, &backend);
+        rename_in_settings(&backend, "Reading Kobo");
+        backend.failing.lock().push(fails);
+        ereaders_changed(&mut state, &backend);
 
-    assert_eq!(
-        sync_title(&state),
-        "Reading Kobo",
-        "the Sync screen keeps the old name of the Kobo"
-    );
-    assert_eq!(your_devices(&state), ["Reading Kobo"]);
-    assert!(
-        state.sync.registered().is_some(),
-        "the Sync screen lost the library's record of the Kobo"
-    );
-    assert_eq!(
-        state.sync.recent.len(),
-        1,
-        "the recent syncs went because the library window could not read them"
-    );
-}
-
-#[test]
-fn the_reload_after_a_rename_keeps_the_names_if_the_records_cannot_be_read() {
-    let backend = Records::new();
-    let mut state = library_window(&backend);
-
-    rename_in_settings(&backend, "Reading Kobo");
-    backend.failing.lock().push("known_devices");
-    ereaders_changed(&mut state, &backend);
-
-    assert_eq!(
-        your_devices(&state),
-        ["Sid’s Kobo"],
-        "\"Your e-readers\" went because the library window could not read the records"
-    );
-    assert_eq!(
-        sync_title(&state),
-        "Sid’s Kobo",
-        "the Sync screen lost the name of the Kobo"
-    );
+        assert!(backend.reads.lock().contains(&fails), "{fails} is read");
+        assert_eq!(sync_title(&state), name, "{fails} fails");
+        assert_eq!(your_devices(&state), [name], "{fails} fails");
+        assert!(
+            state.sync.registered().is_some(),
+            "{fails} fails: the Sync screen lost the library's record of the Kobo"
+        );
+        assert_eq!(
+            state.sync.recent.len(),
+            1,
+            "{fails} fails: the recent syncs went"
+        );
+    }
 }
