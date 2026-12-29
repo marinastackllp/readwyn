@@ -855,3 +855,17 @@ fn a_page_learns_that_a_check_stored_its_review_also_if_another_text_of_the_book
     page.save();
     assert_eq!(page.review(), Some(shown));
 }
+
+#[test]
+fn a_text_that_the_user_types_again_during_a_check_of_a_quit_is_lost() {
+    let mut page = page_with_a_refused_save_on_a_full_disk();
+    *page.computer.review.lock() = Some("Newest.".into());
+    page.change("Last.");
+    let texts = typed_texts(&page);
+    let checked = page.unsaved.check_at_end(&page.computer, texts);
+    page.change("Typed.");
+    typed_texts(&page);
+    let lost = checked.lost(&page.unsaved.typed()).unwrap().into_iter();
+    let lost: std::collections::BTreeSet<_> = lost.filter_map(|note| note.text).collect();
+    assert_eq!(lost, ["Typed.".to_owned()].into());
+}

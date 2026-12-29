@@ -40,7 +40,10 @@ impl Checked {
     /// `None`: the user typed another text since.
     pub fn lost(&self, typed: &[WaitingNote]) -> Option<Vec<WaitingNote>> {
         let knows_all = typed.iter().all(|note| has_text(&self.asked, note));
-        let is_alone = |note: &WaitingNote| !typed.iter().any(|newer| newer.is_over(note));
+        let is_alone = |note: &WaitingNote| {
+            let mut others = typed.iter().filter(|other| !other.has_text_of(note));
+            !others.any(|newer| newer.is_over(note))
+        };
         let is_lost = |note: &&WaitingNote| {
             let waits_alone = has_text(&self.behind_newer, note) && is_alone(note);
             note.text.is_some() && (has_text(&self.left, note) || waits_alone)
