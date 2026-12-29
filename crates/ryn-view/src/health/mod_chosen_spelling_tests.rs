@@ -49,18 +49,32 @@ fn save_never_applies_the_preview_of_another_spelling() {
     };
     assert_eq!(asked.request, first);
     assert!(state.apply_fix_preview(&asked, to_most));
+    assert!(state.health.toggle_fix_change(0));
 
     assert!(state.health.choose_spelling("Fyodor Dostoevsky".into()));
-    let save = state.apply_fix_request();
-
-    let wrong: Vec<&FixChange> = save
-        .iter()
-        .flat_map(|request| &request.changes)
-        .filter(|change| change.after != "Fyodor Dostoevsky")
-        .collect();
-    assert!(
-        wrong.is_empty(),
-        "bug: after the user chose \"Fyodor Dostoevsky\", Save sends the changes of the \
-         preview of the spelling that the user left: {wrong:?}"
+    assert_eq!(
+        state.apply_fix_request(),
+        None,
+        "Save sends the changes to the spelling that the user left"
     );
+
+    let to_chosen = FixPreview {
+        changes: vec![
+            rename(1, "Fyodor Dostoyevsky", "Fyodor Dostoevsky"),
+            rename(2, "Fyodor Dostoyevsky", "Fyodor Dostoevsky"),
+        ],
+        spellings: spellings(),
+        keep: Some("Fyodor Dostoevsky".into()),
+    };
+    let asked = state.fix_preview_request().expect("the fix shows");
+    assert_eq!(
+        asked.request,
+        FixRequest::OneName {
+            book: BookId(1),
+            keep: Some("Fyodor Dostoevsky".into()),
+        }
+    );
+    assert!(state.apply_fix_preview(&asked, to_chosen.clone()));
+    let save = state.apply_fix_request().expect("Save sends the preview");
+    assert_eq!(save.changes, to_chosen.changes);
 }

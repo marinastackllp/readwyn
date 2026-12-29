@@ -34,20 +34,20 @@ fn the_last_button_goes_to_the_library_when_the_library_has_no_books() {
 
 #[test]
 fn skip_and_escape_close_the_slides_of_the_first_run() {
-    let mut intro = Intro::first_run();
-    assert!(!intro.can_close(), "the choices stay");
-    assert!(!intro.can_skip(), "the choices have no Skip");
-    intro.advance();
-    for _ in 1..SLIDES.len() {
-        assert!(intro.can_close(), "{:?}", intro.step);
-        assert!(intro.can_skip(), "{:?}", intro.step);
-        intro.advance();
+    let mut first = Intro::first_run();
+    assert!(!first.can_close(), "the choices stay");
+    assert!(!first.can_skip(), "the choices have no Skip");
+    first.advance();
+    for (mut intro, first_run) in [(first, true), (Intro::again(), false)] {
+        for index in 0..6 {
+            assert_eq!(intro.step, IntroStep::Slide(index));
+            let shown = format!("slide {index}, first run: {first_run}");
+            assert!(intro.can_close(), "{shown}");
+            assert_eq!(intro.can_skip(), index < 5, "{shown}");
+            assert_eq!(intro.ends_first_run(), first_run, "{shown}");
+            intro.advance();
+        }
     }
-    assert!(intro.on_last_slide());
-    assert!(intro.can_close(), "Escape closes the last slide");
-    assert!(!intro.can_skip(), "the last slide has no Skip");
-    let again = Intro::again();
-    assert!(again.can_close() && again.can_skip());
 }
 
 #[test]
@@ -56,8 +56,10 @@ fn back_stops_at_the_first_slide_and_never_goes_to_the_choices() {
     intro.advance();
     intro.advance();
     assert_eq!(intro.step, IntroStep::Slide(1));
+    assert!(intro.can_go_back());
     intro.back();
     assert_eq!(intro.step, IntroStep::Slide(0));
+    assert!(!intro.can_go_back());
     intro.back();
     assert_eq!(intro.step, IntroStep::Slide(0));
 }
@@ -68,36 +70,6 @@ fn help_shows_the_slides_again_and_they_can_close() {
     assert_eq!(intro.step, IntroStep::Slide(0));
     assert!(intro.can_close());
     assert!(!intro.ends_first_run());
-}
-
-#[test]
-fn skip_shows_on_each_slide_but_the_last() {
-    for mut intro in [Intro::first_run(), Intro::again()] {
-        if intro.step == IntroStep::Choices {
-            assert!(!intro.can_skip());
-            intro.advance();
-        }
-        for index in 0..SLIDES.len() - 1 {
-            assert_eq!(intro.step, IntroStep::Slide(index));
-            assert!(intro.can_skip(), "slide {index}");
-            intro.advance();
-        }
-        assert_eq!(intro.step, IntroStep::Slide(SLIDES.len() - 1));
-        assert!(!intro.can_skip());
-    }
-}
-
-#[test]
-fn escape_on_a_slide_of_the_first_run_ends_it_and_not_on_the_choices() {
-    let mut intro = Intro::first_run();
-    assert!(!intro.can_close());
-    intro.advance();
-    for index in 0..SLIDES.len() {
-        assert_eq!(intro.step, IntroStep::Slide(index));
-        assert!(intro.can_close(), "slide {index}");
-        assert!(intro.ends_first_run());
-        intro.advance();
-    }
 }
 
 #[test]

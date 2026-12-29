@@ -1,21 +1,10 @@
+use super::card_grid_tests::row_lengths;
 use super::*;
 
 /// The values copy the layout of `summary_covers` (`crates/ryn-ui/src/stats/story.rs`).
 const WIDTH: f32 = 356.;
 const ROOM_640: f32 = 222.;
 const ROOM_480: f32 = 62.;
-
-fn row_lengths(grid: &CoverGrid) -> Vec<usize> {
-    let mut rows: Vec<(f32, usize)> = Vec::new();
-    for i in 0..grid.count {
-        let y = grid.place(i).1;
-        match rows.last_mut() {
-            Some((last, n)) if *last == y => *n += 1,
-            _ => rows.push((y, 1)),
-        }
-    }
-    rows.into_iter().map(|(_, n)| n).collect()
-}
 
 fn row_xs(grid: &CoverGrid, row: usize) -> Vec<f32> {
     let y = row as f32 * (grid.cover_h + grid.gap);
@@ -76,12 +65,6 @@ fn each_count_takes_the_shape_with_the_largest_covers() {
 }
 
 #[test]
-fn five_covers_make_one_row_not_two() {
-    let grid = summary_grid(5, WIDTH, ROOM_640);
-    assert_eq!(grid.rows, 1);
-}
-
-#[test]
 fn the_lowest_card_keeps_one_row_up_to_9_covers() {
     let nine = summary_grid(9, WIDTH, ROOM_480);
     assert_eq!(nine.rows, 1, "{nine:?}");
@@ -104,19 +87,22 @@ fn five_covers_make_one_row_of_64_px_centred_on_the_card() {
 #[test]
 fn nine_covers_make_a_row_of_5_and_a_row_of_4_centred_under_it() {
     let grid = summary_grid(9, WIDTH, ROOM_640);
-    assert_eq!(grid.short_row, ShortRow::LastCentred);
-    let step = grid.cover_h + grid.gap;
-    for i in 0..5 {
-        assert_eq!(grid.place(i).1, 0., "cover {i} is in the first row");
-    }
-    for i in 5..9 {
-        assert_eq!(grid.place(i).1, step, "cover {i} is in the second row");
-    }
-    let last = row_xs(&grid, 1);
-    assert_eq!(last.len(), 4);
-    let right = grid.width() - (last[3] + grid.cover_w);
-    assert_eq!(last[0], right, "the row of 4 is centred");
-    assert_eq!(last[0], (grid.cover_w + grid.gap) / 2.);
+    assert_eq!((grid.cover_w, grid.cover_h, grid.gap), (64., 96., 8.));
+    let places: Vec<(f32, f32)> = (0..9).map(|i| grid.place(i)).collect();
+    assert_eq!(
+        places,
+        [
+            (0., 0.),
+            (72., 0.),
+            (144., 0.),
+            (216., 0.),
+            (288., 0.),
+            (36., 104.),
+            (108., 104.),
+            (180., 104.),
+            (252., 104.),
+        ]
+    );
 }
 
 #[test]
@@ -169,6 +155,11 @@ fn the_title_of_a_blank_cover_fits_its_widest_word() {
         (11., 14., 8.)
     );
     assert_eq!(title.lines, 5, "(96 - 16) / 14");
+    assert_eq!(
+        grid.title(48.).map(|title| title.size),
+        Some(11.),
+        "a word as wide as the room, 64 - 16"
+    );
     let title = grid.title(66.).unwrap();
     assert_eq!((title.size, title.line_height), (8., 10.));
     assert!(66. * title.size / GRID_TITLE_MAX <= 64. - 2. * title.padding);

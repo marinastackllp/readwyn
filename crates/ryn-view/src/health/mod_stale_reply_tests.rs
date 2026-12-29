@@ -1,30 +1,6 @@
+use super::tests::row;
 use super::*;
 use ryn_api::health::{DuplicateBook, DuplicateGroup, LibraryHealth, MatchStrength};
-use ryn_api::{BookRow, Format, Timestamp};
-
-fn row(id: u64, title: &str) -> BookRow {
-    BookRow {
-        id: BookId(id),
-        title: title.into(),
-        authors: vec![],
-        series: None,
-        status: None,
-        shelves: vec![],
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(0),
-        languages: vec![],
-        formats: vec![Format::Epub],
-        readable: true,
-        cover_path: None,
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
-    }
-}
 
 fn health_with(keep: u64, other: u64, title: &str) -> LibraryHealth {
     LibraryHealth {
