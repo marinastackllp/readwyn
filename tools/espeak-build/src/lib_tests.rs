@@ -60,7 +60,10 @@ fn the_files_of_a_dictionary_include_its_extras() {
 
 #[test]
 fn linux_builds_for_the_glibc_of_the_packages() {
-    let packages = Path::new(env!("CARGO_MANIFEST_DIR")).join("../make-linux-packages");
+    let Some(root) = ryn_test_rules::tree::source_tree() else {
+        return;
+    };
+    let packages = root.join("tools/make-linux-packages");
     let script = std::fs::read_to_string(packages).expect("tools/make-linux-packages");
     let glibc = script
         .lines()

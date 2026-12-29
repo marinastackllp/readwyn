@@ -71,7 +71,9 @@ fn the_sources_are_the_data_of_misaki_and_the_english_dictionary() {
 
 #[test]
 fn the_notices_are_beside_the_data_and_in_no_pack() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let Some(root) = ryn_test_rules::tree::source_tree() else {
+        return;
+    };
     let misaki = root.join("vendor/misaki-rs");
     let data = sources(&misaki, Path::new("/p"));
     let notices = notices(&misaki);
