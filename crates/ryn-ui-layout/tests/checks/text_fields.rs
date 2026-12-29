@@ -1,7 +1,5 @@
 use crate::common;
 
-use std::collections::HashMap;
-
 use common::*;
 use gpui::accesskit::{Node, NodeId, Role};
 use gpui::{Focusable, TestAppContext, VisualTestContext};
@@ -16,19 +14,6 @@ fn open_sheet(cx: &mut TestAppContext) -> (gpui::Entity<LibraryWindow>, &mut Vis
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
     (view, vcx)
-}
-
-fn under(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
-    let mut all = Vec::new();
-    for child in nodes
-        .get(&id)
-        .map(|n| n.children().to_vec())
-        .unwrap_or_default()
-    {
-        all.push(child);
-        all.extend(under(nodes, child));
-    }
-    all
 }
 
 fn focus_description(

@@ -33,26 +33,27 @@ fn full_screen_hides_both_bars() {
 }
 
 #[test]
-fn the_top_edge_shows_the_top_bar_alone() {
-    let (mut full, now) = on();
-    assert!(full.pointer(3.0, HEIGHT, BARS, now));
-    assert!(full.shows_top());
-    assert!(!full.shows_bottom());
-}
-
-#[test]
-fn the_bottom_edge_shows_the_footer_alone() {
-    let (mut full, now) = on();
-    assert!(full.pointer(HEIGHT - 2.0, HEIGHT, BARS, now));
-    assert!(full.shows_bottom());
-    assert!(!full.shows_top());
-}
-
-#[test]
-fn the_pointer_over_the_page_shows_no_bar() {
-    let (mut full, now) = on();
-    assert!(!full.pointer(30.0, HEIGHT, BARS, now));
-    assert!(!full.shows_top());
+fn only_an_edge_of_the_screen_shows_its_own_bar() {
+    for (at, y, top, bottom) in [
+        ("the top edge", 3.0, true, false),
+        ("the bottom edge", HEIGHT - 2.0, false, true),
+        ("the place of the hidden top bar", 30.0, false, false),
+        (
+            "the place of the hidden footer",
+            HEIGHT - 30.0,
+            false,
+            false,
+        ),
+    ] {
+        let (mut full, now) = on();
+        let shows = full.pointer(y, HEIGHT, BARS, now);
+        assert_eq!(shows, top || bottom, "{at}");
+        assert_eq!(
+            (full.shows_top(), full.shows_bottom()),
+            (top, bottom),
+            "{at}"
+        );
+    }
 }
 
 #[test]

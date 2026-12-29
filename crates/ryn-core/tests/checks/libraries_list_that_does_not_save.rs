@@ -44,7 +44,7 @@ fn a_new_library_whose_list_does_not_save_leaves_nothing() {
 fn an_import_whose_new_library_does_not_save_leaves_nothing() {
     let env = Env::new();
     env.core.create_library("Kids").unwrap();
-    let source = env.calibre_library();
+    let source = env.calibre_books(&[ryn_api::BookId(3)]);
     let folders = || fs::read_dir(&env.paths.libraries_root).unwrap().count();
     let import = || env.core.import_calibre(Some(source.clone()));
     let Some(result) = without_a_save(&env, import) else {
@@ -54,7 +54,7 @@ fn an_import_whose_new_library_does_not_save_leaves_nothing() {
     assert_eq!(result.unwrap_err().message, Fault::NoAccess.message());
     assert_eq!(names(&env), ["Kids"]);
     assert_eq!(folders(), 1);
-    assert_eq!(import().unwrap().books_imported, 8);
+    assert_eq!(import().unwrap().books_imported, 1);
 }
 
 fn block_the_list(env: &Env) {

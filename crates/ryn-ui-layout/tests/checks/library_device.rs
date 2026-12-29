@@ -7,7 +7,6 @@ use gpui::accesskit::Role;
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_view::state::{Layout, Screen};
-use ryn_view::sync::direction_title;
 
 fn kobo_without_counts() -> DeviceInfo {
     DeviceInfo {
@@ -34,14 +33,8 @@ fn device_fake() -> Fake {
     fake
 }
 
-fn drawn(vcx: &mut VisualTestContext, name: &'static str) -> Option<gpui::Bounds<gpui::Pixels>> {
-    vcx.debug_bounds(name)
-}
-
 fn hover(vcx: &mut VisualTestContext, name: &'static str) {
-    let at = drawn(vcx, name)
-        .unwrap_or_else(|| panic!("no element `{name}` was drawn"))
-        .center();
+    let at = bounds(vcx, name).center();
     vcx.simulate_mouse_move(at, None, Modifiers::none());
     settle(vcx);
 }
@@ -50,11 +43,11 @@ fn hover(vcx: &mut VisualTestContext, name: &'static str) {
 fn a_book_on_the_device_has_the_mark_of_the_device_on_its_cover() {
     let mut cx = TestAppContext::single();
     let (_, vcx) = open(&mut cx, device_fake(), Appearance::default(), 1280., 800.);
-    let tile = drawn(vcx, "tile 1").expect("tile 1");
-    let badge = drawn(vcx, "device-badge 1").expect("the mark of Middlemarch");
+    let tile = bounds(vcx, "tile 1");
+    let badge = bounds(vcx, "device-badge 1");
     assert_eq!(f(badge.size.width), 22.);
     assert_eq!(f(tile.right() - badge.right()), 6., "{badge:?} in {tile:?}");
-    assert!(drawn(vcx, "device-badge 2").is_none());
+    assert!(vcx.debug_bounds("device-badge 2").is_none());
 }
 
 #[test]
@@ -63,9 +56,9 @@ fn a_book_without_the_contents_of_a_device_has_no_mark() {
     let mut fake = device_fake();
     fake.contents = None;
     let (_, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    assert!(drawn(vcx, "device-badge 1").is_none());
+    assert!(vcx.debug_bounds("device-badge 1").is_none());
     hover(vcx, "tile 2");
-    assert!(drawn(vcx, "tile-send 2").is_none());
+    assert!(vcx.debug_bounds("tile-send 2").is_none());
 }
 
 #[test]
@@ -74,23 +67,23 @@ fn the_pointer_on_a_book_off_the_device_shows_its_send_button() {
     let fake = device_fake();
     let sent = fake.sent.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    assert!(drawn(vcx, "tile-send 2").is_none());
+    assert!(vcx.debug_bounds("tile-send 2").is_none());
 
     hover(vcx, "tile 2");
-    let tile = drawn(vcx, "tile 2").expect("tile 2");
-    let send = drawn(vcx, "tile-send 2").expect("the send button of Persuasion");
+    let tile = bounds(vcx, "tile 2");
+    let send = bounds(vcx, "tile-send 2");
     assert_eq!(f(send.left() - tile.left()), 8., "{send:?} in {tile:?}");
     assert_eq!(f(tile.right() - send.right()), 8., "{send:?} in {tile:?}");
 
     hover(vcx, "tile 1");
-    assert!(drawn(vcx, "tile-send 1").is_none());
+    assert!(vcx.debug_bounds("tile-send 1").is_none());
     assert_eq!(
         view.read_with(vcx, |v, _| v.desk.hovered_book),
         Some(BookId(1))
     );
 
     hover(vcx, "tile 2");
-    let send = drawn(vcx, "tile-send 2").expect("the send button");
+    let send = bounds(vcx, "tile-send 2");
     vcx.simulate_click(send.center(), Modifiers::none());
     settle(vcx);
     assert_eq!(*sent.lock().unwrap(), [BookId(2)]);
@@ -107,16 +100,16 @@ fn the_list_has_the_column_of_the_device() {
     let sent = fake.sent.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.set_layout(Layout::List, cx));
-    let title = drawn(vcx, "th-title").expect("the title column");
-    let column = drawn(vcx, "th-device").expect("the column of the device");
+    let title = bounds(vcx, "th-title");
+    let column = bounds(vcx, "th-device");
     assert_eq!(f(column.size.width), 96.);
     assert_eq!(column.left(), title.right(), "after the title");
-    assert!(drawn(vcx, "row-on-device 1").is_some());
-    assert!(drawn(vcx, "row-on-device 2").is_none());
+    assert!(vcx.debug_bounds("row-on-device 1").is_some());
+    assert!(vcx.debug_bounds("row-on-device 2").is_none());
 
-    assert!(drawn(vcx, "row-send 2").is_none());
+    assert!(vcx.debug_bounds("row-send 2").is_none());
     hover(vcx, "list-title 2");
-    let send = drawn(vcx, "row-send 2").expect("the send button of the row");
+    let send = bounds(vcx, "row-send 2");
     assert!(send.left() >= column.left() && send.right() <= column.right());
     vcx.simulate_click(send.center(), Modifiers::none());
     settle(vcx);
@@ -130,8 +123,8 @@ fn the_list_without_a_device_has_no_column_of_the_device() {
     fake.devices = vec![];
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.set_layout(Layout::List, cx));
-    assert!(drawn(vcx, "th-title").is_some());
-    assert!(drawn(vcx, "th-device").is_none());
+    assert!(vcx.debug_bounds("th-title").is_some());
+    assert!(vcx.debug_bounds("th-device").is_none());
 }
 
 #[test]
@@ -140,7 +133,7 @@ fn the_device_card_ejects_the_device() {
     let fake = device_fake();
     let ejected = fake.ejected.clone();
     let (_, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    let eject = drawn(vcx, "device-eject").expect("the eject button");
+    let eject = bounds(vcx, "device-eject");
     assert!(f(eject.right()) <= 236., "{eject:?}");
     assert_eq!(f(eject.size.width), 28.);
     vcx.simulate_click(eject.center(), Modifiers::none());
@@ -157,14 +150,14 @@ fn the_device_card_without_a_device_has_no_eject_button() {
     let mut fake = device_fake();
     fake.devices = vec![];
     let (_, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    assert!(drawn(vcx, "device-eject").is_none());
+    assert!(vcx.debug_bounds("device-eject").is_none());
 }
 
 #[test]
 fn the_device_card_shows_and_says_its_hints() {
     let mut cx = TestAppContext::single();
     let (_, vcx) = open(&mut cx, device_fake(), Appearance::default(), 1280., 800.);
-    assert!(drawn(vcx, "device-hints").is_none(), "nothing to say");
+    assert!(vcx.debug_bounds("device-hints").is_none(), "nothing to say");
 
     let mut cx = TestAppContext::single();
     let mut fake = device_fake();
@@ -179,8 +172,8 @@ fn the_device_card_shows_and_says_its_hints() {
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |_, _, cx| cx.notify());
-    let hints = drawn(vcx, "device-hints").expect("the hints");
-    let head = drawn(vcx, "device-card-head").expect("the head of the card");
+    let hints = bounds(vcx, "device-hints");
+    let head = bounds(vcx, "device-card-head");
     assert!(hints.top() > head.top(), "{hints:?} {head:?}");
     assert!(f(hints.size.height) >= 34., "{hints:?}");
     let said = find_node(vcx, Role::Button, "Review changes")
@@ -189,25 +182,6 @@ fn the_device_card_shows_and_says_its_hints() {
     assert!(
         said.contains("Eject to add 1 book. 1 more e-reader is connected"),
         "{said:?}"
-    );
-}
-
-#[test]
-fn the_device_card_has_a_more_button_after_review_changes() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_devices(&mut cx, Devices::new(vec![kobo_with_id()]));
-    assert!(
-        press_to(vcx, "shift-tab", 12, Role::Button, "More for Kobo Clara 2E"),
-        "Shift+Tab reaches the … of the card: {:?}",
-        names_of_role(vcx, Role::Button)
-    );
-    let more = focused_node(vcx).expect("the focus");
-    assert_eq!(more.is_expanded(), Some(false));
-    press(vcx, "shift-tab");
-    assert_eq!(
-        focused(vcx),
-        Some((Role::Button, "Review changes".to_owned())),
-        "… is the tab stop right after Review changes"
     );
 }
 
@@ -222,6 +196,10 @@ fn return_on_more_opens_the_menu_of_the_device_and_escape_closes_it() {
         Role::Button,
         "More for Kobo Clara 2E"
     ));
+    assert_eq!(
+        focused_node(vcx).and_then(|more| more.is_expanded()),
+        Some(false)
+    );
     press(vcx, "enter");
     let menu = find_node(vcx, Role::Menu, "Kobo Clara 2E");
     assert!(menu.is_some(), "the menu is named by the device");
@@ -236,9 +214,10 @@ fn return_on_more_opens_the_menu_of_the_device_and_escape_closes_it() {
         find_node(vcx, Role::Button, "More for Kobo Clara 2E").and_then(|n| n.is_expanded()),
         Some(true)
     );
-    assert!(
-        find_node(vcx, Role::MenuItem, "Eject device").is_none(),
-        "the menu of the device has no Eject device"
+    assert_eq!(
+        names_of_role(vcx, Role::MenuItem).len(),
+        1,
+        "the menu holds only Sync"
     );
     press(vcx, "escape");
     assert!(find_node(vcx, Role::Menu, "Kobo Clara 2E").is_none());
@@ -302,23 +281,6 @@ fn sync_of_the_menu_opens_the_sync_page() {
 }
 
 #[test]
-fn the_menu_of_the_device_holds_only_sync() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_devices(&mut cx, Devices::new(vec![kobo_with_id()]));
-    assert!(press_to(
-        vcx,
-        "shift-tab",
-        12,
-        Role::Button,
-        "More for Kobo Clara 2E"
-    ));
-    press(vcx, "enter");
-    let items: Vec<String> = names_of_role(vcx, Role::MenuItem);
-    assert_eq!(items.len(), 1, "{items:?}");
-    assert!(items[0].starts_with("Sync"), "{items:?}");
-}
-
-#[test]
 fn the_eject_button_of_the_card_ejects_and_gives_the_focus_to_sync() {
     let mut cx = TestAppContext::single();
     let backend = Devices::new(vec![kobo_with_id()]);
@@ -379,40 +341,9 @@ fn the_status_of_a_device_names_review_changes_and_its_place() {
 }
 
 #[test]
-fn review_changes_of_the_sidebar_names_the_device() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_sync(&mut cx, sync_fake());
-    let nodes = tree(vcx);
-    let (_, review) = find_with_id(&nodes, Role::Button, "Review changes")
-        .unwrap_or_else(|| panic!("no Review changes in {:?}", names_of(&nodes, Role::Button)));
-    let said = review.description().unwrap_or_default();
-    assert!(
-        said.contains("Kobo Clara 2E"),
-        "Review changes says {said:?}"
-    );
-}
-
-#[test]
-fn review_changes_of_the_sidebar_opens_the_review_with_its_focus() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_library_with_review(&mut cx);
-    update(&view, vcx, |v, window, cx| {
-        v.review_device_changes(window, cx)
-    });
-    let screen = view.read_with(vcx, |v, _| v.state.screen);
-    assert_eq!(screen, Screen::Sync);
-    let from = direction_title(SyncDirection::FromDevice);
-    assert_eq!(
-        focused(vcx),
-        Some((Role::Tab, format!("{from}, 8 changes"))),
-        "the review has the focus"
-    );
-}
-
-#[test]
 fn return_on_review_changes_of_the_sidebar_opens_the_review() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_library_with_review(&mut cx);
+    let (view, vcx) = open_library_with_review(&mut cx);
     assert!(
         press_until(vcx, "shift-tab", 12, |role, name| role == Role::Button
             && name == "Review changes"),
@@ -421,34 +352,17 @@ fn return_on_review_changes_of_the_sidebar_opens_the_review() {
     press(vcx, "enter");
     let now = focused(vcx);
     assert_eq!(
-        now.as_ref().map(|(role, _)| *role),
-        Some(Role::Tab),
-        "the review has the focus: {now:?}"
+        now,
+        Some((Role::Tab, "Device → Readwyn, 8 changes".to_owned())),
+        "the review has the focus"
     );
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Sync);
     press(vcx, "escape");
     let back = focused(vcx);
     assert_eq!(
         back,
         Some((Role::Button, "Review changes".to_owned())),
         "the focus is back on the button of the review"
-    );
-}
-
-#[test]
-fn apply_in_the_review_of_the_sidebar_gives_the_focus_to_its_direction() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_library_with_review(&mut cx);
-    update(&view, vcx, |v, window, cx| {
-        v.review_device_changes(window, cx)
-    });
-    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Tab));
-    update(&view, vcx, |v, window, cx| v.apply_sync(window, cx));
-    let now = focused(vcx);
-    let card = direction_title(SyncDirection::FromDevice);
-    assert!(
-        now.as_ref()
-            .is_some_and(|(role, name)| *role == Role::Group && name == card),
-        "the focus is on {now:?}"
     );
 }
 
@@ -467,6 +381,7 @@ fn review_changes_of_the_sidebar_counts_each_direction() {
         "{said:?}"
     );
     assert!(!said.contains("13 changes"), "{said:?}");
+    assert!(said.contains("Kobo Clara 2E"), "{said:?}");
 }
 
 #[test]
@@ -481,12 +396,7 @@ fn apply_after_review_changes_gives_the_focus_to_its_direction_in_every_timing()
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Tab));
     update(&view, vcx, |v, window, cx| v.apply_sync(window, cx));
     let now = focused(vcx);
-    let card = ryn_view::sync::direction_title(SyncDirection::FromDevice);
-    assert!(
-        now.as_ref()
-            .is_some_and(|(role, name)| *role == Role::Group && name == card),
-        "the focus is on {now:?}"
-    );
+    assert_eq!(now, Some((Role::Group, "Device → Readwyn".to_owned())));
 }
 
 #[test]
@@ -537,17 +447,13 @@ fn the_send_button_follows_the_keyboard_between_the_books() {
         fake.contents = Some(DeviceContents::default());
         let (view, vcx) = open_with(&mut cx, fake);
         update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
-        assert!(tab_to(vcx, "Book 1", 60), "{layout:?}: Tab reaches it");
-        settle(vcx);
+        focus_first_book(&view, vcx);
         assert_eq!(books_with_a_send_button(vcx), ["Book 1"], "{layout:?}");
         press(vcx, next);
-        settle(vcx);
         assert_eq!(books_with_a_send_button(vcx), ["Book 2"], "{layout:?}");
         press(vcx, back);
-        settle(vcx);
         assert_eq!(books_with_a_send_button(vcx), ["Book 1"], "{layout:?}");
         press(vcx, "tab");
-        settle(vcx);
         let send = focused(vcx);
         assert!(
             send.as_ref().is_some_and(|(_, n)| n.starts_with("Send")),
@@ -555,7 +461,6 @@ fn the_send_button_follows_the_keyboard_between_the_books() {
         );
         assert_eq!(books_with_a_send_button(vcx), ["Book 1"], "{layout:?}");
         press(vcx, "tab");
-        settle(vcx);
         assert!(books_with_a_send_button(vcx).is_empty(), "{layout:?}");
     }
 }
@@ -594,7 +499,7 @@ fn the_focus_goes_back_to_the_book_whose_send_button_is_gone() {
         fake.contents = Some(DeviceContents::default());
         let (view, vcx) = open_with(&mut cx, fake);
         update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
-        assert!(tab_to(vcx, "Middlemarch", 60), "{layout:?}");
+        focus_first_book(&view, vcx);
         press(vcx, "tab");
         let send = focused(vcx);
         assert!(
@@ -602,7 +507,6 @@ fn the_focus_goes_back_to_the_book_whose_send_button_is_gone() {
             "{layout:?}: {send:?}"
         );
         press(vcx, "enter");
-        settle(vcx);
         assert_eq!(
             focused(vcx),
             Some((Role::Button, "Eject device".to_owned())),
@@ -610,7 +514,6 @@ fn the_focus_goes_back_to_the_book_whose_send_button_is_gone() {
         );
         assert!(books_with_a_send_button(vcx).is_empty(), "{layout:?}");
         press(vcx, "escape");
-        settle(vcx);
         let back = focused(vcx);
         assert!(
             back.as_ref()

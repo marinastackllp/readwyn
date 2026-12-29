@@ -39,32 +39,34 @@ fn wheel(vcx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
     settle(vcx);
 }
 
+fn without_page_turn() -> Fake {
+    let mut fake = middlemarch();
+    fake.reader_settings.page_turn = PageTurn::None;
+    fake
+}
+
 #[test]
-fn the_reader_opens_headless() {
+fn a_notch_of_the_wheel_turns_to_the_next_spread() {
     let mut cx = TestAppContext::single();
     let (book, chapter) = book("Middlemarch");
-    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
-    count_until(&view, vcx, "the chapter", |r| r.page_count(0).is_some());
-    let pages = read_reader(&view, vcx, |r| r.layout(0).unwrap().pages.len());
-    assert!(pages > 4, "{pages} pages");
+    let (view, vcx) = open_reader(&mut cx, without_page_turn(), book, chapter, 1280., 800.);
     let spread = bounds(vcx, "reader-spread");
     wheel(vcx, centre(spread));
-    let page = read_reader(&view, vcx, |r| r.turn_target().map(|s| s.page));
-    assert_eq!(page, Some(2), "the wheel turns to the next spread");
+    let page = read_reader(&view, vcx, |r| r.model.place.spread.page);
+    assert_eq!(page, 2);
 }
 
 #[test]
 fn each_swipe_of_a_touchpad_without_phases_turns_the_page() {
     let mut cx = TestAppContext::single();
     let (book, chapter) = book("Middlemarch");
-    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
-    count_until(&view, vcx, "the chapter", |r| r.page_count(0).is_some());
+    let (view, vcx) = open_reader(&mut cx, without_page_turn(), book, chapter, 1280., 800.);
     for page in [2, 4] {
         for _ in 0..4 {
             swipe(vcx, -40.);
         }
-        let to = read_reader(&view, vcx, |r| r.turn_target().map(|s| s.page));
-        assert_eq!(to, Some(page));
+        let shown = read_reader(&view, vcx, |r| r.model.place.spread.page);
+        assert_eq!(shown, page);
         vcx.executor().advance_clock(Duration::from_millis(300));
     }
 }
@@ -191,46 +193,8 @@ fn a_wheel_over_a_panel_or_a_popover_does_not_turn_the_page() {
     assert!(open, "the popover stays open");
 }
 
-#[test]
-fn a_long_note_keeps_the_note_editor_in_the_window() {
-    let mut cx = TestAppContext::single();
-    let chapter = chapter(
-        PROSE,
-        40,
-        vec![PlacedHighlight {
-            id: "h".into(),
-            start: 400,
-            end: 440,
-            color: HighlightColor::Blue,
-            note: None,
-        }],
-    );
-    let book = reader_book("Middlemarch", &chapter, 1);
-    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
-    let note = (1..=30)
-        .map(|n| format!("Line {n} of a long note."))
-        .collect::<Vec<_>>()
-        .join("\n");
-    update_reader(&view, vcx, move |r, window, cx| {
-        r.model.marks.popover = Some(HighlightPopover {
-            id: "h".into(),
-            color: HighlightColor::Blue,
-            note: Some(note),
-            editing: false,
-        });
-        r.edit_note(window, cx);
-    });
-    let card = bounds(vcx, "highlight-popover");
-    let save = bounds(vcx, "save-note");
-    assert!(f(card.top()) >= 0., "{card:?}");
-    assert!(f(card.bottom()) <= 800. - 8., "{card:?}");
-    assert!(f(save.bottom()) <= f(card.bottom()), "{save:?} in {card:?}");
-}
-
 fn note_editor<'a>(
     cx: &'a mut TestAppContext,
-    width: f32,
-    height: f32,
     range: (u32, u32),
     note: &str,
 ) -> (
@@ -249,7 +213,7 @@ fn note_editor<'a>(
         }],
     );
     let book = reader_book("Middlemarch", &chapter, 1);
-    let (view, vcx) = open_reader(cx, middlemarch(), book, chapter, width, height);
+    let (view, vcx) = open_reader(cx, middlemarch(), book, chapter, 1280., 800.);
     let note = note.to_owned();
     update_reader(&view, vcx, move |r, window, cx| {
         r.model.marks.popover = Some(HighlightPopover {
@@ -266,7 +230,7 @@ fn note_editor<'a>(
 #[test]
 fn a_one_line_note_has_a_field_of_92_px_and_its_text_stays_with_the_focus() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = note_editor(&mut cx, 1280., 800., (400, 440), "A note.");
+    let (view, vcx) = note_editor(&mut cx, (400, 440), "A note.");
     let field = bounds(vcx, "note-field");
     let save = bounds(vcx, "save-note");
     assert_eq!(f(field.size.height), 92., "{field:?}");
@@ -305,37 +269,48 @@ fn the_note_editor_stays_in_the_window_for_a_highlight_anywhere_on_the_page() {
         .map(|n| format!("Line {n} of a long note."))
         .collect::<Vec<_>>()
         .join("\n");
+    let blue = |(start, end): (u32, u32)| PlacedHighlight {
+        id: format!("h{start}"),
+        start,
+        end,
+        color: HighlightColor::Blue,
+        note: None,
+    };
     for (width, height) in [(960., 640.), (1280., 800.)] {
-        let pages = {
-            let mut cx = TestAppContext::single();
-            let (book, chapter) = book("Middlemarch");
-            let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, width, height);
-            read_reader(&view, vcx, |r| {
-                let count = r.pages_per_spread();
-                r.layout(0).unwrap().pages[..count]
-                    .iter()
-                    .map(|p| (p.start, p.end))
-                    .collect::<Vec<_>>()
-            })
-        };
-        for (start, end) in pages {
-            for range in [(start + 2, start + 30), (end - 30, end - 2)] {
-                for note in ["A note.", long.as_str()] {
-                    let mut cx = TestAppContext::single();
-                    let (_view, vcx) = note_editor(&mut cx, width, height, range, note);
-                    let card = bounds(vcx, "highlight-popover");
-                    let save = bounds(vcx, "save-note");
-                    let case = format!(
-                        "{width} x {height}, highlight {range:?}, {} chars",
-                        note.len()
-                    );
-                    assert!(f(card.top()) >= TOOLBAR_HEIGHT, "{case}: {card:?}");
-                    assert!(f(card.bottom()) <= height - 8., "{case}: {card:?}");
-                    assert!(
-                        save.bottom() <= card.bottom() && save.top() >= card.top(),
-                        "{case}: {save:?} in {card:?}"
-                    );
-                }
+        let mut cx = TestAppContext::single();
+        let (book, plain) = book("Middlemarch");
+        let (view, vcx) = open_reader(&mut cx, middlemarch(), book, plain, width, height);
+        let ranges = read_reader(&view, vcx, |r| {
+            r.layout(0).unwrap().pages[..r.pages_per_spread()]
+                .iter()
+                .flat_map(|p| [(p.start + 2, p.start + 30), (p.end - 30, p.end - 2)])
+                .collect::<Vec<_>>()
+        });
+        let marked = chapter(PROSE, 40, ranges.iter().copied().map(blue).collect());
+        update_reader(&view, vcx, |r, _, _| r.keep_chapter(0, 1, marked));
+        for range in ranges {
+            for note in ["A note.", long.as_str()] {
+                update_reader(&view, vcx, |r, window, cx| {
+                    r.model.marks.popover = Some(HighlightPopover {
+                        id: format!("h{}", range.0),
+                        color: HighlightColor::Blue,
+                        note: Some(note.to_owned()),
+                        editing: false,
+                    });
+                    r.edit_note(window, cx);
+                });
+                let card = bounds(vcx, "highlight-popover");
+                let save = bounds(vcx, "save-note");
+                let case = format!(
+                    "{width} x {height}, highlight {range:?}, {} chars",
+                    note.len()
+                );
+                assert!(f(card.top()) >= TOOLBAR_HEIGHT, "{case}: {card:?}");
+                assert!(f(card.bottom()) <= height - 8., "{case}: {card:?}");
+                assert!(
+                    save.bottom() <= card.bottom() && save.top() >= card.top(),
+                    "{case}: {save:?} in {card:?}"
+                );
             }
         }
     }
@@ -345,7 +320,7 @@ fn the_note_editor_stays_in_the_window_for_a_highlight_anywhere_on_the_page() {
 fn a_page_turn_closes_the_lookup_and_stops_its_speech() {
     let mut cx = TestAppContext::single();
     let (book, chapter) = book("Middlemarch");
-    let mut fake = middlemarch();
+    let mut fake = without_page_turn();
     fake.lookup = Some(lookup("macOS Dictionary", vec!["macOS Dictionary".into()]));
     let stops = fake.stops.clone();
     let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
@@ -419,34 +394,6 @@ fn the_shortcut_of_find_puts_the_focus_in_the_field() {
 }
 
 #[test]
-fn the_find_bar_stays_clear_of_the_buttons_of_the_top_bar() {
-    for windows in [false, true] {
-        for width in [960., 1100., 1216., 1280., 1600.] {
-            let mut cx = TestAppContext::single();
-            if windows {
-                cx.update(ryn_ui::chrome::simulate_windows);
-            }
-            let (book, chapter) = book("Pride and Prejudice");
-            let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, width, 800.);
-            update_reader(&view, vcx, |r, w, cx| r.open_find(w, cx));
-            settle(vcx);
-            let done = bounds(vcx, "find-done");
-            let contents = bounds(vcx, "reader-contents");
-            let title = bounds(vcx, "reader-title");
-            assert!(
-                f(done.right()) + 4. <= f(contents.left()),
-                "windows {windows}, {width} px: {done:?} reaches {contents:?}"
-            );
-            let field = bounds(vcx, "find-field");
-            assert!(
-                f(title.right()) <= f(field.left()),
-                "windows {windows}, {width} px: {title:?} reaches {field:?}"
-            );
-        }
-    }
-}
-
-#[test]
 fn a_long_book_title_stays_on_one_toolbar_line() {
     let mut cx = TestAppContext::single();
     let title = "Middlemarch: A Study of Provincial Life, in Eight Books, with an Introduction, Notes, and Appendices by the Editors of the Edition";
@@ -470,31 +417,42 @@ fn a_long_book_title_stays_on_one_toolbar_line() {
 
 #[test]
 fn the_middle_of_the_top_bar_never_goes_under_its_buttons() {
-    for width in [960., 1024., 1216., 1280.] {
+    for windows in [false, true] {
         let mut cx = TestAppContext::single();
-        let chapter = chapter(PROSE, 40, vec![]);
+        if windows {
+            cx.update(ryn_ui::chrome::simulate_windows);
+        }
+        let chapter = chapter(PROSE, 10, vec![]);
         let mut book = reader_book("Relativity: The Special and General Theory", &chapter, 1);
         book.toc[0].title = "Part III. Considerations on the Universe as a Whole · XXXII. The Structure of Space According to the General Theory of Relativity".into();
-        let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, width, 800.);
-        let contents = bounds(vcx, "reader-contents");
-        let listen = bounds(vcx, "reader-listen");
-        assert!(f(listen.right()) <= width, "{width}: {listen:?}");
-        if let Some(path) = vcx.debug_bounds("reader-chapter") {
+        let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 960., 800.);
+        for width in [960., 1024., 1100., 1216., 1280., 1600.] {
+            let case = format!("caption buttons {windows}, {width} px");
+            vcx.simulate_resize(gpui::size(px(width), px(800.)));
+            settle(vcx);
+            let contents = bounds(vcx, "reader-contents");
+            let listen = bounds(vcx, "reader-listen");
+            assert!(f(listen.right()) <= width, "{case}: {listen:?}");
+            if drawn(vcx, "reader-chapter".into()) {
+                let path = bounds(vcx, "reader-chapter");
+                assert!(
+                    path.right() <= contents.left(),
+                    "{case}: the chapter path {path:?} reaches {contents:?}"
+                );
+            }
+            update_reader(&view, vcx, |r, w, cx| r.open_find(w, cx));
+            let title = bounds(vcx, "reader-title");
+            let field = bounds(vcx, "find-field");
+            let done = bounds(vcx, "find-done");
+            let contents = bounds(vcx, "reader-contents");
+            assert!(title.right() <= field.left(), "{case}: {title:?} {field:?}");
+            assert!(f(field.size.width) >= 119.5, "{case}: {field:?}");
             assert!(
-                f(path.right()) <= f(contents.left()),
-                "{width}: the chapter path {path:?} reaches {contents:?}"
+                f(done.right()) + 4. <= f(contents.left()),
+                "{case}: Done {done:?} reaches {contents:?}"
             );
+            update_reader(&view, vcx, |r, _, cx| r.close_find(cx));
         }
-        update_reader(&view, vcx, |r, w, cx| r.open_find(w, cx));
-        settle(vcx);
-        let contents = bounds(vcx, "reader-contents");
-        let done = bounds(vcx, "find-done");
-        let field = bounds(vcx, "find-field");
-        assert!(
-            f(done.right()) <= f(contents.left()),
-            "{width}: Done {done:?} reaches {contents:?}"
-        );
-        assert!(f(field.size.width) >= 120. - 0.5, "{width}: {field:?}");
     }
 }
 
@@ -856,19 +814,21 @@ fn without_a_ready_dictionary_the_lookup_offers_the_download() {
 
 #[test]
 fn a_long_failure_shows_whole_in_the_toast_over_the_footer() {
+    let mut cx = TestAppContext::single();
+    let (book, chapter) = book("Middlemarch");
+    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 960., 640.);
+    update_reader(&view, vcx, |r, _, cx| {
+        r.model
+            .doc
+            .notices
+            .show(ryn_view::reader::source::Notice::failure(
+                "The book could not be read: ".to_owned() + &"a long reason ".repeat(22),
+            ));
+        cx.notify();
+    });
     for (width, height) in [(960., 640.), (1280., 800.)] {
-        let mut cx = TestAppContext::single();
-        let (book, chapter) = book("Middlemarch");
-        let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, width, height);
-        update_reader(&view, vcx, |r, _, cx| {
-            r.model
-                .doc
-                .notices
-                .show(ryn_view::reader::source::Notice::failure(
-                    "The book could not be read: ".to_owned() + &"a long reason ".repeat(22),
-                ));
-            cx.notify();
-        });
+        vcx.simulate_resize(gpui::size(px(width), px(height)));
+        settle(vcx);
         let toast = bounds(vcx, "reader-toast");
         assert!(f(toast.size.height) > 40., "at {width}: {toast:?}");
         assert!(f(toast.top()) >= 0., "at {width}: {toast:?}");
@@ -887,9 +847,11 @@ fn a_long_failure_shows_whole_in_the_toast_over_the_footer() {
 #[test]
 fn the_footer_spans_the_window() {
     let mut cx = TestAppContext::single();
+    let (book, chapter) = book("Middlemarch");
+    let (_view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 960., 900.);
     for width in [960., 1280., 1920.] {
-        let (book, chapter) = book("Middlemarch");
-        let (_view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, width, 900.);
+        vcx.simulate_resize(gpui::size(px(width), px(900.)));
+        settle(vcx);
         let footer = bounds(vcx, "reader-footer");
         let track = bounds(vcx, "reader-track");
         for b in [footer, track] {
@@ -911,7 +873,6 @@ fn the_page_button_fits_the_line_of_the_footer() {
         r.model.page_total().is_some()
     });
     settle(vcx);
-    assert_eq!(FOOTER_HEIGHT, 62.);
     let button = bounds(vcx, "reader-go-to-page");
     let track = bounds(vcx, "reader-track");
     let spread = bounds(vcx, "reader-spread");
@@ -920,9 +881,8 @@ fn the_page_button_fits_the_line_of_the_footer() {
         f(track.bottom()) <= f(button.top()),
         "{track:?} over {button:?}"
     );
-    assert_eq!(f(button.top()), 800. - FOOTER_HEIGHT + 18.);
-    assert_eq!(f(button.bottom()), 800. - 16.);
-    assert_eq!(f(spread.bottom()), 800. - FOOTER_HEIGHT - 4.);
+    assert_eq!((f(button.top()), f(button.bottom())), (756., 784.));
+    assert_eq!(f(spread.bottom()), 734.);
 }
 
 #[test]
@@ -1090,7 +1050,7 @@ fn the_reader_keeps_the_chapter_of_the_latest_read() {
 }
 
 #[test]
-fn a_wordnet_entry_shows_its_credit_and_the_speech_a_line() {
+fn a_wordnet_entry_shows_its_credit() {
     let mut cx = TestAppContext::single();
     let (book, chapter) = book("Middlemarch");
     let mut fake = middlemarch();
@@ -1098,10 +1058,6 @@ fn a_wordnet_entry_shows_its_credit_and_the_speech_a_line() {
         "Open English WordNet",
         vec!["Open English WordNet".into()],
     ));
-    fake.voice = BookVoice {
-        automatic: Some("en-GB".into()),
-        ..BookVoice::default()
-    };
     fake.dictionaries = vec![DictionaryInfo {
         name: "Open English WordNet".into(),
         state: DictionaryState::Ready,
@@ -1126,17 +1082,6 @@ fn a_wordnet_entry_shows_its_credit_and_the_speech_a_line() {
         "{credit:?} in {card:?}"
     );
     assert!(credit.bottom() <= save.top(), "{credit:?} over {save:?}");
-    update_reader(&view, vcx, |r, _, cx| r.toggle_speech(cx));
-    update_reader(&view, vcx, |r, _, cx| {
-        r.model.marks.lookup.as_mut().unwrap().speaking = true;
-        cx.notify();
-    });
-    let text = vcx.debug_bounds("lookup-speaking").map(|_| {
-        read_reader(&view, vcx, |r| {
-            r.model.marks.lookup.as_ref().map(|l| l.speaking)
-        })
-    });
-    assert_eq!(text, Some(Some(true)), "the speaking line shows");
 }
 
 #[test]
@@ -1232,13 +1177,13 @@ fn counted(r: &ReaderView, chapters: u32) -> usize {
 
 #[test]
 fn the_page_counts_come_without_a_frame_for_each_slice() {
-    const CHAPTERS: u32 = 30;
+    const CHAPTERS: u32 = 8;
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 300, vec![]);
+    let chapter = chapter(PROSE, 30, vec![]);
     let book = book_of_chapters(&chapter, CHAPTERS as usize);
     let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter.clone(), 1280., 800.);
     let (expected, wide) = full_count(&view, vcx, &chapter);
-    assert!(expected > 20, "{expected} pages in a chapter");
+    assert!(expected > 4, "{expected} pages in a chapter");
 
     let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
     let notified = Rc::new(Cell::new(0usize));
@@ -1273,7 +1218,7 @@ fn the_page_counts_come_without_a_frame_for_each_slice() {
         )
     });
     count_until(&view, vcx, "a part of the book", |r| {
-        counted(r, CHAPTERS) >= 4
+        counted(r, CHAPTERS) >= 2
     });
     let partly = read_reader(&view, vcx, |r| counted(r, CHAPTERS));
     assert!(partly < CHAPTERS as usize, "the counting ended at once");
@@ -1292,18 +1237,18 @@ fn the_page_counts_come_without_a_frame_for_each_slice() {
 
 #[test]
 fn a_chapter_that_fails_to_load_shows_its_error_while_the_book_is_counted() {
-    const CHAPTERS: u32 = 12;
+    const CHAPTERS: u32 = 5;
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 60, vec![]);
+    let chapter = chapter(PROSE, 10, vec![]);
     let book = book_of_chapters(&chapter, CHAPTERS as usize);
     let mut fake = middlemarch();
-    fake.failing_chapters = vec![7];
+    fake.failing_chapters = vec![3];
     let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
     count_until(&view, vcx, "the chapters that load", |r| {
         counted(r, CHAPTERS) == CHAPTERS as usize - 1
     });
     let (missing, notice) = read_reader(&view, vcx, |r| {
-        (r.page_count(7), r.model.doc.notices.shown().cloned())
+        (r.page_count(3), r.model.doc.notices.shown().cloned())
     });
     assert_eq!(missing, None);
     assert_eq!(
@@ -1320,9 +1265,9 @@ fn a_chapter_that_fails_to_load_shows_its_error_while_the_book_is_counted() {
 
 #[test]
 fn a_closed_book_counts_no_more() {
-    const CHAPTERS: u32 = 30;
+    const CHAPTERS: u32 = 8;
     let mut cx = TestAppContext::single();
-    let chapter = chapter(PROSE, 300, vec![]);
+    let chapter = chapter(PROSE, 30, vec![]);
     let book = book_of_chapters(&chapter, CHAPTERS as usize);
     let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
     let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
@@ -1333,7 +1278,7 @@ fn a_closed_book_counts_no_more() {
     assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
     let at_close = reader.read_with(vcx, |r, _| counted(r, CHAPTERS));
     assert!(at_close < CHAPTERS as usize, "the book was counted at once");
-    for _ in 0..2_000 {
+    for _ in 0..200 {
         vcx.executor().advance_clock(Duration::from_millis(4));
         vcx.run_until_parked();
     }

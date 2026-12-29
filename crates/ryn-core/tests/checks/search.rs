@@ -7,7 +7,7 @@ const PIRANESI: BookId = BookId(7);
 #[test]
 fn a_phrase_in_the_open_book_has_its_chapter_its_place_and_its_context() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let found = env.core.search_book(&lib, PIRANESI, "TIDE tables").unwrap();
     assert_eq!(found.query, "TIDE tables");
@@ -33,7 +33,7 @@ fn a_phrase_in_the_open_book_has_its_chapter_its_place_and_its_context() {
 #[test]
 fn matches_are_in_reading_order_across_chapters_and_scripts() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     env.core.open_reader(&lib, PIRANESI).unwrap();
     let hour = env
         .core
@@ -62,7 +62,7 @@ fn matches_are_in_reading_order_across_chapters_and_scripts() {
 #[test]
 fn the_context_of_some_matches_is_their_part_of_the_context_of_all() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     env.core.open_reader(&lib, PIRANESI).unwrap();
     let found = env.core.search_book(&lib, PIRANESI, "the").unwrap();
     assert!(found.matches.len() > 6, "{}", found.matches.len());
@@ -87,7 +87,7 @@ fn the_context_of_some_matches_is_their_part_of_the_context_of_all() {
 #[test]
 fn a_query_without_a_match_finds_nothing() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     env.core.open_reader(&lib, PIRANESI).unwrap();
     assert!(
         env.core
@@ -122,7 +122,7 @@ fn a_query_without_a_match_finds_nothing() {
 #[test]
 fn a_book_that_the_reader_has_not_opened_can_be_searched() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[PIRANESI]);
     let found = env.core.search_book(&lib, PIRANESI, "tide tables").unwrap();
     assert_eq!(found.matches.len(), 1);
     let contexts = env

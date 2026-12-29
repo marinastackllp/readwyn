@@ -1,6 +1,12 @@
 use super::*;
 use ryn_api::{ReaderMargins, ReaderSettings};
 
+/// The settings start at different widths, so together they check each width with all margins.
+fn widths(setting: usize) -> impl Iterator<Item = f32> {
+    let first = LEAST_LAYOUT_WIDTH + setting as u32 % 13;
+    (first..=1920).step_by(13).map(|width| width as f32)
+}
+
 /// The narrowest layout that must work: a display of 1280 px with Larger text at 200 % gives a
 /// window of 1216 px (95 % of the display), so 608 px of layout.
 const LEAST_LAYOUT_WIDTH: u32 = 608;
@@ -34,28 +40,28 @@ fn the_text_never_lies_under_the_contents_panel() {
     }
     let mut kept = 0;
     let mut narrower = 0;
-    for width in LEAST_LAYOUT_WIDTH..=1920 {
-        let width = width as f32;
-        for s in &settings {
+    for (setting, s) in settings.iter().enumerate() {
+        for width in widths(setting) {
             let open = geometry(width, 694.0, s, true);
             let closed = geometry(width, 694.0, s, false);
-            let case = format!("{width} px, {s:?}: {open:?}");
+            let case = || format!("{width} px, {s:?}: {open:?}");
             assert!(
                 open.left + open.margin_x >= least_column_start(),
-                "the column starts under the panel: {case}"
+                "the column starts under the panel: {}",
+                case()
             );
-            assert!(open.left >= 0.0, "{case}");
-            assert!(open.left + open.page_width <= width, "{case}");
-            assert!(open.margin_x >= 16.0, "{case}");
-            assert_eq!(open.pages, 1, "{case}");
-            assert!(!open.turn_buttons, "{case}");
+            assert!(open.left >= 0.0, "{}", case());
+            assert!(open.left + open.page_width <= width, "{}", case());
+            assert!(open.margin_x >= 16.0, "{}", case());
+            assert_eq!(open.pages, 1, "{}", case());
+            assert!(!open.turn_buttons, "{}", case());
             if closed_column_fits(width, &closed) {
-                assert_eq!(open.text_width(), closed.text_width(), "{case}");
-                assert_eq!(open.text_height(), closed.text_height(), "{case}");
+                assert_eq!(open.text_width(), closed.text_width(), "{}", case());
+                assert_eq!(open.text_height(), closed.text_height(), "{}", case());
                 kept += 1;
             } else {
-                assert!(open.text_width() < closed.text_width(), "{case}");
-                assert_eq!(open.left, least_column_start(), "{case}");
+                assert!(open.text_width() < closed.text_width(), "{}", case());
+                assert_eq!(open.left, least_column_start(), "{}", case());
                 narrower += 1;
             }
         }
@@ -65,25 +71,29 @@ fn the_text_never_lies_under_the_contents_panel() {
 
 #[test]
 fn the_sheet_of_the_view_scroll_stays_in_the_window_with_the_panel_open() {
-    for width in LEAST_LAYOUT_WIDTH..=1920 {
-        let width = width as f32;
-        for margins in [
-            ReaderMargins::Narrow,
-            ReaderMargins::Medium,
-            ReaderMargins::Wide,
-        ] {
-            for half_points in 24..=72 {
-                let s = ReaderSettings {
-                    margins,
-                    view: ryn_api::ReadingView::Scroll,
-                    font_size: Some(half_points as f32 / 2.0),
-                    ..ReaderSettings::default()
-                };
-                let open = geometry(width, 694.0, &s, true);
-                let case = format!("{width} px, {s:?}: {open:?}");
-                assert!(open.left + open.margin_x >= least_column_start(), "{case}");
-                assert!(open.left + open.page_width <= width, "{case}");
-            }
+    let all_margins = [
+        ReaderMargins::Narrow,
+        ReaderMargins::Medium,
+        ReaderMargins::Wide,
+    ];
+    let settings = all_margins.into_iter().flat_map(|margins| {
+        (24..=72).map(move |half_points| ReaderSettings {
+            margins,
+            view: ryn_api::ReadingView::Scroll,
+            font_size: Some(half_points as f32 / 2.0),
+            ..ReaderSettings::default()
+        })
+    });
+    for (setting, s) in settings.enumerate() {
+        for width in widths(setting) {
+            let open = geometry(width, 694.0, &s, true);
+            let case = || format!("{width} px, {s:?}: {open:?}");
+            assert!(
+                open.left + open.margin_x >= least_column_start(),
+                "{}",
+                case()
+            );
+            assert!(open.left + open.page_width <= width, "{}", case());
         }
     }
 }

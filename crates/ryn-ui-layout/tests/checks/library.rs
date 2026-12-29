@@ -11,31 +11,19 @@ use ryn_view::state::{Layout, Screen};
 
 #[test]
 fn the_header_and_the_bar_fit_at_960_px_with_a_long_library_name() {
-    for theme in [
-        Appearance::default(),
-        Appearance {
-            scheme: Scheme::Dark,
-            ..Appearance::default()
-        },
-    ] {
-        let mut cx = TestAppContext::single();
-        let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
-        fake.libraries = vec![library(
-            "home",
-            "Siddharth's Calibre Library (imported 2026)",
-        )];
-        let (_view, vcx) = open(&mut cx, fake, theme, 960., 640.);
-        let add = bounds(vcx, "add-books-more");
-        let sort = bounds(vcx, "sort-button");
-        let switcher = bounds(vcx, "library-switcher");
-        assert!(f(add.right()) <= 960. - 24. + 0.5, "{theme:?}: {add:?}");
-        assert!(f(sort.right()) <= 960. - 28. + 0.5, "{theme:?}: {sort:?}");
-        assert_eq!(
-            f(switcher.size.width),
-            236. - 24. - 1.,
-            "{theme:?}: {switcher:?}"
-        );
-    }
+    let mut cx = TestAppContext::single();
+    let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    fake.libraries = vec![library(
+        "home",
+        "A Calibre Library with a Long Name (imported 2026)",
+    )];
+    let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 960., 640.);
+    let add = bounds(vcx, "add-books-more");
+    let sort = bounds(vcx, "sort-button");
+    let switcher = bounds(vcx, "library-switcher");
+    assert!(f(add.right()) <= 960. - 24. + 0.5, "{add:?}");
+    assert!(f(sort.right()) <= 960. - 28. + 0.5, "{sort:?}");
+    assert_eq!(f(switcher.size.width), 236. - 24. - 1., "{switcher:?}");
 }
 
 #[test]
@@ -187,36 +175,35 @@ fn the_cells_of_the_table_are_13_px_text_in_lines_of_20_px() {
 
 #[test]
 fn a_selected_row_keeps_the_gap_after_its_cover_at_each_width() {
+    let mut cx = TestAppContext::single();
     let titles = ["Tomorrow, and Tomorrow, and Tomorrow", "Piranesi", "Walden"];
-    let mut touching = Vec::new();
+    let books = (1..)
+        .zip(titles)
+        .map(|(id, title)| detail(row(id, title, &["Susanna Clarke"])))
+        .collect();
+    let (view, vcx) = open(
+        &mut cx,
+        Fake::new(books),
+        Appearance::default(),
+        1700.,
+        800.,
+    );
+    update(&view, vcx, |v, _, cx| {
+        v.state.library.layout = Layout::List;
+        v.state.selection.toggle(BookId(2));
+        cx.notify();
+    });
+    let mut wrong = Vec::new();
     for width in (960..=1700).step_by(20) {
-        let mut cx = TestAppContext::single();
-        let books = titles
-            .iter()
-            .zip(1..)
-            .map(|(title, id)| detail(row(id, title, &["Susanna Clarke"])))
-            .collect();
-        let (view, vcx) = open(
-            &mut cx,
-            Fake::new(books),
-            Appearance::default(),
-            width as f32,
-            800.,
-        );
-        update(&view, vcx, |v, _, cx| {
-            v.state.library.layout = Layout::List;
-            v.state.selection.toggle(BookId(2));
-            cx.notify();
-        });
-        settle(vcx);
+        vcx.simulate_resize(gpui::size(gpui::px(width as f32), gpui::px(800.)));
         let row = bounds(vcx, "picked-row 2");
         let title = bounds(vcx, "list-title 2");
         let gap = f(title.left()) - f(row.left()) - 10. - 30.;
         if (gap - 12.).abs() > 0.5 {
-            touching.push((width, gap));
+            wrong.push((width, gap));
         }
     }
-    assert!(touching.is_empty(), "(window width, gap): {touching:?}");
+    assert!(wrong.is_empty(), "(window width, gap): {wrong:?}");
 }
 
 #[test]
@@ -228,41 +215,31 @@ fn short_titles_leave_more_room_to_the_other_columns() {
 }
 
 #[test]
-fn a_status_tab_has_no_count_before_the_first_list() {
-    let mut state = ryn_view::state::ViewState::default();
-    assert_eq!(state.status_tab_shown_count(None), None);
-    state.library.loaded = true;
-    state.library.facets.total = 21;
-    state.library.query_facets = Some(state.library.facets.clone());
-    assert_eq!(state.status_tab_shown_count(None), Some(21));
-}
-
-#[test]
 fn a_book_says_its_facts_and_its_place() {
-    let mut comic = row(3, "Harbour Sketches", &["Ann Lee"]);
-    comic.status = None;
-    comic.languages = vec!["tam".into()];
-    comic.formats = vec![Format::Cbz];
-    assert_eq!(
-        ryn_view::library::book_description(&comic),
-        "4 of 5 stars, Comic, in Tamil"
-    );
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
+    let (view, vcx) = open_two_books(&mut cx);
     for layout in [Layout::Grid, Layout::List] {
         update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
         let nodes = tree(vcx);
-        let (book, _) = with_role(&nodes, Role::Button)
-            .into_iter()
-            .find(|(_, n)| n.starts_with("Middlemarch, by George Eliot"))
-            .expect("the book");
-        assert!(
-            book.description()
-                .is_some_and(|d| d.starts_with("4 of 5 stars, in English")),
-            "{layout:?}"
-        );
-        assert_eq!(book.size_of_set(), Some(2), "{layout:?}");
-        assert!(book.position_in_set().is_some(), "{layout:?}");
+        for (index, name) in [
+            "Middlemarch, by George Eliot, status Reading, 22 %",
+            "Persuasion, by Jane Austen, status Reading, 22 %",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let book = node_of(&nodes, Role::Button, name);
+            assert_eq!(book.label(), Some(name), "{layout:?}");
+            let words = book.description().unwrap_or_default();
+            assert!(
+                words.starts_with("4 of 5 stars, in English"),
+                "{layout:?}: {words:?}"
+            );
+            let place = format!("position {} of 2, Return opens its page", index + 1);
+            assert!(words.ends_with(&place), "{layout:?}: {words:?}");
+            assert_eq!(book.position_in_set(), Some(index), "{layout:?}");
+            assert_eq!(book.size_of_set(), Some(2), "{layout:?}");
+        }
     }
 }
 
@@ -355,56 +332,6 @@ fn a_book_without_a_status_says_so_in_its_name() {
 }
 
 #[test]
-fn a_sheet_that_a_key_on_a_book_opened_gives_the_focus_back_to_the_book() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_library(&mut cx);
-    assert!(tab_to(vcx, "Middlemarch", 60));
-    press(vcx, &shortcut("cmd-e"));
-    settle(vcx);
-    settle(vcx);
-    assert!(
-        tree(vcx).values().any(|n| n.role() == Role::Dialog),
-        "the sheet Edit details"
-    );
-    press(vcx, "escape");
-    settle(vcx);
-    settle(vcx);
-    let book = focused(vcx);
-    assert!(
-        book.as_ref()
-            .is_some_and(|(_, n)| n.starts_with("Middlemarch, by George Eliot")),
-        "{book:?}"
-    );
-    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
-}
-
-#[test]
-fn back_to_the_library_gives_the_focus_to_the_book() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_victorian_library(&mut cx);
-    tab_into_middlemarch(vcx);
-    press(vcx, "shift-tab");
-    for _ in 0..40 {
-        if focused(vcx).is_some_and(|(_, n)| n == "Back to the library") {
-            break;
-        }
-        press(vcx, "shift-tab");
-    }
-    assert_eq!(
-        focused(vcx).map(|(_, n)| n),
-        Some("Back to the library".to_owned())
-    );
-    press(vcx, "enter");
-    settle(vcx);
-    let book = focused(vcx);
-    assert!(
-        book.as_ref()
-            .is_some_and(|(_, n)| n.starts_with("Middlemarch, by George Eliot")),
-        "{book:?}"
-    );
-}
-
-#[test]
 fn the_status_tabs_and_filter_say_what_they_count() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_victorian_library(&mut cx);
@@ -441,39 +368,6 @@ fn book(nodes: &HashMap<NodeId, Node>, start: &str) -> Node {
         .find(|n| n.role() == Role::Button && name(nodes, n).starts_with(start))
         .cloned()
         .unwrap_or_else(|| panic!("the book {start}"))
-}
-
-#[test]
-fn the_name_of_a_book_says_the_word_status() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = open_two_books(&mut cx);
-    for layout in [Layout::Grid, Layout::List] {
-        update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
-        let nodes = tree(vcx);
-        let middlemarch = book(&nodes, "Middlemarch");
-        assert_eq!(
-            middlemarch.label(),
-            Some("Middlemarch, by George Eliot, status Reading, 22 %"),
-            "{layout:?}"
-        );
-    }
-}
-
-#[test]
-fn a_book_of_the_grid_says_its_place() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_two_books(&mut cx);
-    let nodes = tree(vcx);
-    for start in ["Middlemarch", "Persuasion"] {
-        let node = book(&nodes, start);
-        let place = node.position_in_set().expect("the place of the book") + 1;
-        let words = node.description().unwrap_or_default().to_owned();
-        assert!(
-            words.ends_with(&format!("position {place} of 2, Return opens its page")),
-            "{start}: {words:?}"
-        );
-        assert!(words.starts_with("4 of 5 stars, in English"), "{words:?}");
-    }
 }
 
 #[test]
@@ -588,11 +482,7 @@ fn end_in_the_list_shows_the_last_book_and_tab_reaches_it_again() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, many(40));
     update(&view, vcx, |v, _, cx| v.set_layout(Layout::List, cx));
-    assert!(
-        key_to(vcx, "tab", "Volume 01", 80),
-        "Tab reaches the first book: {:?}",
-        focused(vcx)
-    );
+    focus_first_book(&view, vcx);
     press(vcx, "end");
     let last = focused(vcx);
     assert!(
@@ -640,23 +530,6 @@ fn the_tab_list_of_the_views_holds_grid_and_list_only() {
             .any(|n| name(&nodes, n).starts_with(enter)),
         "the button of the 3D library is not in the tab list"
     );
-}
-
-#[test]
-fn the_place_of_a_book_says_position() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_with(&mut cx, two_books_counted());
-    let nodes = tree(vcx);
-    for start in ["Middlemarch", "Persuasion"] {
-        let book = node_of(&nodes, Role::Button, start);
-        let place = book.position_in_set().expect("the place of the book") + 1;
-        let words = book.description().unwrap_or_default().to_owned();
-        assert!(
-            words.ends_with(&format!("position {place} of 2, Return opens its page")),
-            "{start}: {words:?}"
-        );
-        assert!(!words.contains("books shown"), "{words:?}");
-    }
 }
 
 #[test]

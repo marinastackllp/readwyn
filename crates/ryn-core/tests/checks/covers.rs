@@ -12,6 +12,9 @@ use ryn_api::{
 use ryn_fixtures::books;
 use ryn_http::{Method, Response};
 
+type AnswerOfTheSources = fn(&Env, &LibraryId);
+type AnswerOfOpenLibrary = fn(&Env);
+
 const DUNE: BookId = BookId(1);
 const EMMA: BookId = BookId(3);
 const COVER_ID: u64 = 7;
@@ -79,21 +82,21 @@ fn cover_size(env: &Env, lib: &LibraryId, book: BookId) -> (u32, u32) {
 #[test]
 fn a_fetched_cover_over_the_cap_is_stored_with_no_side_over_1200_pixels() {
     let env = Env::new();
-    let lib = env.imported();
-    dune_on_open_library(&env, 1600, 2400);
+    let lib = env.imported_books(&[DUNE]);
+    dune_on_open_library(&env, 420, 1260);
 
     let report = env.core.fetch_metadata(&lib, DUNE).unwrap();
 
     assert!(report.changed_fields.contains(&"cover".to_owned()));
     let stored = env.core.book(&lib, DUNE).unwrap().row.cover_path.unwrap();
-    assert_eq!(size_of(&stored), (800, 1200));
+    assert_eq!(size_of(&stored), (400, 1200));
     assert_eq!(stored.extension().unwrap(), "jpg");
 }
 
 #[test]
 fn fetch_metadata_does_not_propose_a_new_cover_for_a_cover_that_the_user_chose() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     choose_cover(&env, &lib, DUNE, 100, 150);
     dune_on_open_library(&env, 800, 1200);
 
@@ -110,7 +113,7 @@ fn fetch_metadata_does_not_propose_a_new_cover_for_a_cover_that_the_user_chose()
 #[test]
 fn fetch_metadata_proposes_a_taller_cover_that_the_user_did_not_choose() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     assert_eq!(cover_size(&env, &lib, DUNE), (180, 180));
     dune_on_open_library(&env, 400, 600);
 
@@ -125,7 +128,7 @@ fn fetch_metadata_proposes_a_taller_cover_that_the_user_did_not_choose() {
 #[test]
 fn fetch_metadata_does_not_propose_a_cover_that_is_not_taller() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     dune_on_open_library(&env, 400, 180);
 
     let lookup = env.core.lookup_metadata(&lib, DUNE, None).unwrap();
@@ -138,7 +141,7 @@ fn fetch_metadata_does_not_propose_a_cover_that_is_not_taller() {
 #[test]
 fn a_book_without_a_cover_gets_the_fetched_cover() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let edit = BookEdit {
         cover: Some(None),
         ..BookEdit::default()
@@ -153,7 +156,7 @@ fn a_book_without_a_cover_gets_the_fetched_cover() {
 #[test]
 fn a_saved_fetched_cover_is_not_chosen_and_a_taller_one_replaces_it() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     dune_on_open_library(&env, 300, 450);
     let fetched = env
         .core
@@ -170,22 +173,11 @@ fn a_saved_fetched_cover_is_not_chosen_and_a_taller_one_replaces_it() {
 #[test]
 fn the_cover_of_the_book_file_is_not_chosen() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     let from_file = env
         .core
         .cover_image(&lib, DUNE, &CoverSource::BookFile)
-        .unwrap_or_else(|_| {
-            let path = env.core.book(&lib, DUNE).unwrap().row.cover_path.unwrap();
-            let bytes = std::fs::read(path).unwrap();
-            ryn_api::CoverImage {
-                bytes,
-                extension: "jpg".into(),
-                width: 180,
-                height: 180,
-                origin: CoverOrigin::BookFile,
-                replaces: None,
-            }
-        });
+        .unwrap();
     assert_eq!(from_file.origin, CoverOrigin::BookFile);
     save_cover(&env, &lib, DUNE, from_file);
     dune_on_open_library(&env, 400, 600);
@@ -225,7 +217,7 @@ fn a_book_file_that_does_not_read_gives_the_fault_and_not_a_missing_cover() {
 #[test]
 fn fetch_a_cover_always_shows_the_fetched_cover_with_both_sizes() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     choose_cover(&env, &lib, DUNE, 320, 500);
     dune_on_open_library(&env, 200, 300);
 
@@ -251,39 +243,9 @@ fn fetch_a_cover_always_shows_the_fetched_cover_with_both_sizes() {
 }
 
 #[test]
-fn fetch_a_cover_without_a_cover_of_a_source_names_the_source() {
-    let env = Env::new();
-    let lib = env.imported();
-    env.on_open_library(&OpenLibraryBook {
-        isbn: DUNE_ISBN,
-        pages: None,
-        cover: None,
-        description: "Desert planet.",
-        subjects: &[],
-    });
-
-    let every_source = env
-        .core
-        .cover_image(&lib, DUNE, &CoverSource::Fetch { query: None })
-        .unwrap_err();
-    let open_library = env
-        .core
-        .cover_image(&lib, DUNE, &from_open_library())
-        .unwrap_err();
-
-    assert_eq!(every_source.kind, ErrorKind::NotFound);
-    assert_eq!(every_source.message, "No source has a cover for this book.");
-    assert_eq!(open_library.kind, ErrorKind::NotFound);
-    assert_eq!(
-        open_library.message,
-        "Open Library has no cover for this book."
-    );
-}
-
-#[test]
 fn fetch_a_cover_names_the_source_whose_cover_does_not_download() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     dune_on_open_library(&env, 400, 600);
     env.http.on(
         Method::Get,
@@ -302,37 +264,7 @@ fn fetch_a_cover_names_the_source_whose_cover_does_not_download() {
     }
 }
 
-fn dune_with_a_cover_that_does_not_exist(env: &Env) {
-    dune_on_open_library(env, 400, 600);
-    env.http
-        .on(Method::Get, ORIGINAL, Response::new(404, "none"));
-}
-
-#[test]
-fn fetch_a_cover_says_that_a_source_has_no_cover_if_its_cover_does_not_exist() {
-    let env = Env::new();
-    let lib = env.imported();
-    dune_with_a_cover_that_does_not_exist(&env);
-
-    let message = |source| {
-        let error = env.core.cover_image(&lib, DUNE, &source).unwrap_err();
-        error.message
-    };
-
-    assert_eq!(
-        message(from_open_library()),
-        "Open Library has no cover for this book."
-    );
-    assert_eq!(
-        message(CoverSource::Fetch { query: None }),
-        "No source has a cover for this book."
-    );
-}
-
-#[test]
-fn fetch_a_cover_names_the_source_that_fails_beside_a_source_without_a_cover() {
-    let env = Env::new();
-    let lib = env.imported();
+fn dune_without_a_cover_on_open_library(env: &Env) {
     env.on_open_library(&OpenLibraryBook {
         isbn: DUNE_ISBN,
         pages: None,
@@ -340,6 +272,52 @@ fn fetch_a_cover_names_the_source_that_fails_beside_a_source_without_a_cover() {
         description: "Desert planet.",
         subjects: &[],
     });
+}
+
+fn dune_with_a_cover_that_does_not_exist(env: &Env) {
+    dune_on_open_library(env, 400, 600);
+    env.http
+        .on(Method::Get, ORIGINAL, Response::new(404, "none"));
+}
+
+#[test]
+fn fetch_a_cover_says_which_source_has_no_cover_for_the_book() {
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    let answers: [(&str, AnswerOfOpenLibrary); 2] = [
+        (
+            "a book without a cover",
+            dune_without_a_cover_on_open_library,
+        ),
+        (
+            "a cover that does not exist",
+            dune_with_a_cover_that_does_not_exist,
+        ),
+    ];
+    for (answer, set_up) in answers {
+        set_up(&env);
+        for (source, message) in [
+            (
+                from_open_library(),
+                "Open Library has no cover for this book.",
+            ),
+            (
+                CoverSource::Fetch { query: None },
+                "No source has a cover for this book.",
+            ),
+        ] {
+            let error = env.core.cover_image(&lib, DUNE, &source).unwrap_err();
+            assert_eq!(error.message, message, "{answer}");
+            assert_eq!(error.kind, ErrorKind::NotFound, "{answer}: {message}");
+        }
+    }
+}
+
+#[test]
+fn fetch_a_cover_names_the_source_that_fails_beside_a_source_without_a_cover() {
+    let env = Env::new();
+    let lib = env.imported_books(&[DUNE]);
+    dune_without_a_cover_on_open_library(&env);
     env.http
         .on(Method::Get, GOOGLE_SEARCH, Response::new(429, "busy"));
 
@@ -354,7 +332,7 @@ fn fetch_a_cover_names_the_source_that_fails_beside_a_source_without_a_cover() {
     );
 }
 
-fn finished(env: &Env, id: JobId) -> Job {
+fn wait_for(env: &Env, id: JobId, ready: impl Fn(&Job) -> bool) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         let job = env
@@ -364,16 +342,20 @@ fn finished(env: &Env, id: JobId) -> Job {
             .into_iter()
             .find(|j| j.id == id)
             .expect("the job is listed");
-        if job.state != JobState::Running {
+        if ready(&job) {
             return job;
         }
-        assert!(Instant::now() < deadline, "the job did not finish: {job:?}");
+        assert!(Instant::now() < deadline, "the job did not get on: {job:?}");
         std::thread::sleep(Duration::from_millis(10));
     }
 }
 
+fn finished(env: &Env, id: JobId) -> Job {
+    wait_for(env, id, |job| job.state != JobState::Running)
+}
+
 fn library_with_covers(env: &Env) -> LibraryId {
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE, EMMA]);
     env.core.set_cover_pace(Duration::ZERO);
     every_book_on_google(env, &lib, 400, 600);
     lib
@@ -478,7 +460,7 @@ fn applying_the_review_records_the_source_of_each_cover() {
 #[test]
 fn a_saved_cover_of_a_source_records_the_fetch_and_a_chosen_one_does_not() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     dune_on_open_library(&env, 300, 450);
     choose_cover(&env, &lib, DUNE, 200, 300);
     assert_eq!(details_from(&env, &lib, DUNE), None);
@@ -546,7 +528,7 @@ fn applying_the_review_saves_the_covers_that_it_has_when_one_cover_file_is_gone(
 #[test]
 fn a_book_without_a_taller_cover_or_unknown_to_the_sources_stays() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.core.set_cover_pace(Duration::ZERO);
     every_book_on_google(&env, &lib, 120, 180);
 
@@ -557,7 +539,7 @@ fn a_book_without_a_taller_cover_or_unknown_to_the_sources_stays() {
     assert_eq!(found.kept[0].reason, CoverKept::NoTaller);
 
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.core.set_cover_pace(Duration::ZERO);
     let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
     finished(&env, job.id);
@@ -568,7 +550,7 @@ fn a_book_without_a_taller_cover_or_unknown_to_the_sources_stays() {
 #[test]
 fn the_run_waits_between_the_requests_to_open_library_and_names_the_app() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     env.core.set_cover_pace(Duration::from_millis(100));
     dune_on_open_library(&env, 400, 600);
 
@@ -597,14 +579,15 @@ fn a_stopped_run_keeps_what_it_found() {
     let env = Env::new();
     let lib = library_with_covers(&env);
     env.core.hold_jobs(true);
+    env.core.let_jobs_take(1);
     let job = env.core.start_find_covers(&lib, &[DUNE, EMMA]).unwrap();
+    wait_for(&env, job.id, |job| job.done == 1);
     env.core.stop_job(job.id).unwrap();
-    env.core.hold_jobs(false);
 
-    let done = finished(&env, job.id);
-    assert_eq!(done.state, JobState::Stopped);
+    assert_eq!(finished(&env, job.id).state, JobState::Stopped);
     let found = env.core.found_covers(job.id).unwrap();
-    assert!(found.changes.is_empty());
+    let books: Vec<BookId> = found.changes.iter().map(|change| change.book).collect();
+    assert_eq!(books, [DUNE]);
     assert!(env.core.found_covers(JobId(999)).is_err());
 }
 
@@ -666,7 +649,7 @@ fn small(env: &Env, lib: &LibraryId, book: BookId) -> bool {
 #[test]
 fn the_small_cover_check_skips_a_cover_that_the_user_chose() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     assert!(small(&env, &lib, DUNE));
 
     choose_cover(&env, &lib, DUNE, 100, 150);
@@ -680,7 +663,7 @@ fn the_small_cover_check_skips_a_cover_that_the_user_chose() {
 #[test]
 fn fetch_taller_cover_gives_the_tallest_cover_and_records_nothing() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     dune_on_open_library(&env, 300, 450);
     every_book_on_google(&env, &lib, 400, 600);
     let records = support::record_count(&data_folder(&env, &lib));
@@ -703,7 +686,7 @@ fn fetch_taller_cover_gives_the_tallest_cover_and_records_nothing() {
 #[test]
 fn no_taller_cover_settles_the_finding_until_the_cover_changes() {
     let env = Env::new();
-    let lib = env.imported();
+    let lib = env.imported_books(&[DUNE]);
     every_book_on_google(&env, &lib, 120, 180);
     assert!(small(&env, &lib, DUNE));
 
@@ -736,65 +719,15 @@ fn no_taller_cover_settles_the_finding_until_the_cover_changes() {
 }
 
 #[test]
-fn a_source_that_fails_settles_nothing() {
+fn a_large_cover_that_does_not_exist_does_not_keep_the_finding() {
     let env = Env::new();
-    let lib = env.imported();
-    dune_on_open_library(&env, 120, 180);
-    env.http
-        .on(Method::Get, GOOGLE_SEARCH, Response::new(500, "down"));
-    let records = support::record_count(&data_folder(&env, &lib));
+    let lib = env.imported_books(&[DUNE]);
+    only_the_thumbnail_of_google_downloads(&env, &lib, Response::new(404, "none"));
 
-    let error = env.core.fetch_taller_cover(&lib, DUNE).unwrap_err();
+    assert_eq!(env.core.fetch_taller_cover(&lib, DUNE).unwrap(), None);
 
-    assert!(error.message.contains("Google Books"), "{error:?}");
-    assert_eq!(support::record_count(&data_folder(&env, &lib)), records);
-    assert!(small(&env, &lib, DUNE));
-}
-
-#[test]
-fn find_better_covers_settles_a_small_cover_that_no_source_beats() {
-    let env = Env::new();
-    let lib = env.imported();
-    env.core.set_cover_pace(Duration::ZERO);
-    every_book_on_google(&env, &lib, 120, 180);
-    assert!(small(&env, &lib, DUNE));
-
-    let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, job.id);
-    assert_eq!(
-        env.core.found_covers(job.id).unwrap().kept[0].reason,
-        CoverKept::NoTaller
-    );
-
-    let findings = small_covers(&env, &lib);
-    assert!(findings.findings.iter().all(|f| f.row.id != DUNE));
-    assert_eq!(findings.settled, 1);
-    assert!(log_text(&env, &lib).contains(r#""sources":["openlibrary","google"]"#));
-}
-
-#[test]
-fn find_better_covers_settles_nothing_for_a_taller_cover_or_a_failed_source() {
-    let env = Env::new();
-    let lib = library_with_covers(&env);
-    let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, job.id);
-    assert_eq!(env.core.found_covers(job.id).unwrap().changes.len(), 1);
-    assert!(small(&env, &lib, DUNE));
-
-    let env = Env::new();
-    let lib = env.imported();
-    env.core.set_cover_pace(Duration::ZERO);
-    dune_on_open_library(&env, 120, 180);
-    env.http
-        .on(Method::Get, GOOGLE_SEARCH, Response::new(500, "down"));
-    let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, job.id);
-    assert_eq!(
-        env.core.found_covers(job.id).unwrap().kept[0].reason,
-        CoverKept::Failed("Google Books could not answer now. Try again later.".into())
-    );
-    assert!(small(&env, &lib, DUNE));
-    assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
+    assert!(!small(&env, &lib, DUNE));
+    assert_eq!(small_covers(&env, &lib).settled, 1);
 }
 
 fn only_the_thumbnail_of_google_downloads(env: &Env, lib: &LibraryId, large: Response) {
@@ -810,88 +743,123 @@ fn only_the_thumbnail_of_google_downloads(env: &Env, lib: &LibraryId, large: Res
     env.http.on(Method::Get, GOOGLE_EXTRA_LARGE, large);
 }
 
-#[test]
-fn a_large_cover_that_fails_to_download_settles_nothing() {
-    let env = Env::new();
-    let lib = env.imported();
-    only_the_thumbnail_of_google_downloads(&env, &lib, Response::new(503, "busy"));
-
-    let result = env.core.fetch_taller_cover(&lib, DUNE);
-
-    assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
-    assert!(small(&env, &lib, DUNE));
-    let error = result.unwrap_err();
-    assert!(error.message.contains("Google Books"), "{error:?}");
+fn google_is_down(env: &Env, _: &LibraryId) {
+    dune_on_open_library(env, 120, 180);
+    env.http
+        .on(Method::Get, GOOGLE_SEARCH, Response::new(500, "down"));
 }
 
-#[test]
-fn find_better_covers_settles_nothing_for_a_large_cover_that_fails_to_download() {
-    let env = Env::new();
-    let lib = env.imported();
-    env.core.set_cover_pace(Duration::ZERO);
-    only_the_thumbnail_of_google_downloads(&env, &lib, Response::new(503, "busy"));
-
-    let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, job.id);
-
-    assert_eq!(
-        env.core.found_covers(job.id).unwrap().kept[0].reason,
-        CoverKept::Failed("Google Books could not answer now. Try again later.".into())
-    );
-    assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
-    assert!(small(&env, &lib, DUNE));
+fn the_large_cover_of_google_fails(env: &Env, lib: &LibraryId) {
+    only_the_thumbnail_of_google_downloads(env, lib, Response::new(503, "busy"));
 }
 
-#[test]
-fn find_better_covers_settles_a_small_cover_if_the_cover_of_the_source_does_not_exist() {
-    let env = Env::new();
-    let lib = env.imported();
-    env.core.set_cover_pace(Duration::ZERO);
-    dune_with_a_cover_that_does_not_exist(&env);
-
-    let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
-    finished(&env, job.id);
-
-    assert_eq!(
-        env.core.found_covers(job.id).unwrap().kept[0].reason,
-        CoverKept::NoTaller
-    );
-    assert!(!small(&env, &lib, DUNE));
-}
-
-#[test]
-fn a_work_of_open_library_that_fails_to_answer_settles_nothing() {
-    let env = Env::new();
-    let lib = env.imported();
-    every_book_on_google(&env, &lib, 120, 180);
-    let edition = serde_json::json!({ "key": "/books/OL1M", "works": [{ "key": "/works/OL1W" }] });
-    env.http.on(
-        Method::Get,
-        &format!("https://openlibrary.org/isbn/{DUNE_ISBN}.json"),
-        Response::ok(edition.to_string()),
-    );
+fn the_work_of_open_library_fails(env: &Env, lib: &LibraryId) {
+    every_book_on_google(env, lib, 120, 180);
+    dune_without_a_cover_on_open_library(env);
     env.http.on(
         Method::Get,
         "https://openlibrary.org/works/OL1W.json",
         Response::new(503, "busy"),
     );
-
-    let result = env.core.fetch_taller_cover(&lib, DUNE);
-
-    assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
-    assert!(small(&env, &lib, DUNE));
-    let error = result.unwrap_err();
-    assert!(error.message.contains("Open Library"), "{error:?}");
 }
 
 #[test]
-fn a_large_cover_that_does_not_exist_does_not_keep_the_finding() {
+fn a_source_that_fails_settles_nothing() {
+    let cases: [(&str, AnswerOfTheSources); 3] = [
+        ("Google Books", google_is_down),
+        ("Google Books", the_large_cover_of_google_fails),
+        ("Open Library", the_work_of_open_library_fails),
+    ];
+    for (case, (source, set_up)) in cases.into_iter().enumerate() {
+        let env = Env::new();
+        let lib = env.imported_books(&[DUNE]);
+        set_up(&env, &lib);
+        let records = support::record_count(&data_folder(&env, &lib));
+
+        let result = env.core.fetch_taller_cover(&lib, DUNE);
+
+        assert_eq!(
+            support::record_count(&data_folder(&env, &lib)),
+            records,
+            "case {case}, {source}: {}",
+            log_text(&env, &lib)
+        );
+        assert!(small(&env, &lib, DUNE), "case {case}, {source}");
+        let error = result.unwrap_err();
+        assert!(error.message.contains(source), "case {case}: {error:?}");
+    }
+}
+
+#[test]
+fn find_better_covers_settles_a_small_cover_that_no_source_beats() {
+    let answers: [(&str, AnswerOfTheSources); 2] = [
+        ("a cover that is not taller", |env, lib| {
+            every_book_on_google(env, lib, 120, 180);
+        }),
+        ("a cover that does not exist", |env, _| {
+            dune_with_a_cover_that_does_not_exist(env);
+        }),
+    ];
+    for (answer, set_up) in answers {
+        let env = Env::new();
+        let lib = env.imported_books(&[DUNE]);
+        set_up(&env, &lib);
+        assert!(small(&env, &lib, DUNE), "{answer}");
+
+        assert_eq!(
+            kept_by_find_better_covers(&env, &lib),
+            CoverKept::NoTaller,
+            "{answer}"
+        );
+
+        assert!(!small(&env, &lib, DUNE), "{answer}");
+        assert_eq!(small_covers(&env, &lib).settled, 1, "{answer}");
+        let log = log_text(&env, &lib);
+        assert!(
+            log.contains(r#""sources":["openlibrary","google"]"#),
+            "{answer}: {log}"
+        );
+    }
+}
+
+fn kept_by_find_better_covers(env: &Env, lib: &LibraryId) -> CoverKept {
+    env.core.set_cover_pace(Duration::ZERO);
+    let job = env.core.start_find_covers(lib, &[DUNE]).unwrap();
+    finished(env, job.id);
+    env.core.found_covers(job.id).unwrap().kept[0]
+        .reason
+        .clone()
+}
+
+#[test]
+fn find_better_covers_settles_nothing_for_a_taller_cover() {
     let env = Env::new();
-    let lib = env.imported();
-    only_the_thumbnail_of_google_downloads(&env, &lib, Response::new(404, "none"));
+    let lib = library_with_covers(&env);
+    let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
+    finished(&env, job.id);
+    assert_eq!(env.core.found_covers(job.id).unwrap().changes.len(), 1);
+    assert!(small(&env, &lib, DUNE));
+}
 
-    assert_eq!(env.core.fetch_taller_cover(&lib, DUNE).unwrap(), None);
+#[test]
+fn find_better_covers_settles_nothing_if_a_source_fails() {
+    let cases: [(&str, AnswerOfTheSources); 2] = [
+        ("Google Books is down", google_is_down),
+        ("the large cover fails", the_large_cover_of_google_fails),
+    ];
+    for (case, set_up) in cases {
+        let env = Env::new();
+        let lib = env.imported_books(&[DUNE]);
+        set_up(&env, &lib);
 
-    assert!(!small(&env, &lib, DUNE));
-    assert_eq!(small_covers(&env, &lib).settled, 1);
+        assert_eq!(
+            kept_by_find_better_covers(&env, &lib),
+            CoverKept::Failed("Google Books could not answer now. Try again later.".into()),
+            "{case}"
+        );
+
+        let log = log_text(&env, &lib);
+        assert!(!log.contains("taller_cover_not_found"), "{case}: {log}");
+        assert!(small(&env, &lib, DUNE), "{case}");
+    }
 }
