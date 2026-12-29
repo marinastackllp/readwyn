@@ -398,7 +398,7 @@ sync-shelf-stays = The book stays in “{ $shelf }” { $place }; merging delete
 # The tail of a shelf row that the sync deletes, after the name of the shelf. Here $place
 # is sync-rules-a-shelf-in-app or sync-collection-on: the book leaves that shelf or
 # collection.
-sync-book-leaves = the book leaves this { $place }
+sync-book-leaves = the book leaves { $place }
 sync-collection-on = a collection on the { $maker }
 sync-moves-back = The { $maker } is ahead. This moves it back to { $to }. Run Device → { -brand-name } first to keep { $keep }.
 sync-here = here

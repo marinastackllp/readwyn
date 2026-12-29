@@ -753,6 +753,29 @@ fn a_change_hints_at_a_newer_target_and_at_values_that_move_back() {
                 .into()
         ))
     );
+#[test]
+fn without_merging_the_review_strikes_out_a_word_and_a_shelf_that_go() {
+    let content = |item| row_content(&row(item), false, SyncDirection::ToDevice, "Kobo");
+    assert_eq!(
+        content(SyncItem::TargetOnlyWord {
+            word: "perfunctory".into()
+        }),
+        RowContent::Word {
+            word: "perfunctory".into(),
+            struck: true
+        }
+    );
+    assert_eq!(
+        content(SyncItem::TargetOnlyShelf {
+            shelf: "Holiday".into()
+        }),
+        RowContent::Shelf {
+            name: "Holiday".into(),
+            tail: "the book leaves a collection on the Kobo".into()
+        }
+    );
+}
+
     let mut rating = row(SyncItem::Field {
         field: SyncField::Rating,
         from: Some("★★★★☆".into()),
