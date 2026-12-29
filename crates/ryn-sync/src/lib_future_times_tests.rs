@@ -41,28 +41,23 @@ fn sec_a_time_after_now_is_no_time() {
 }
 
 #[test]
-fn a_time_a_little_after_now_still_counts() {
+fn a_time_up_to_now_or_a_little_after_it_stays() {
     let now = at("2026-11-25T12:00:00Z");
-    let book = remote(
-        "2026-11-25T12:30:00Z",
-        "2026-11-25T13:00:00Z",
-        "2026-11-26T12:00:00Z",
-    )
-    .without_future_times(now);
-    assert_eq!(book.state.started_at, Some(at("2026-11-25T12:30:00Z")));
-    assert_eq!(book.state.read_at, Some(at("2026-11-25T13:00:00Z")));
-    assert_eq!(book.updated_at, Some(at("2026-11-26T12:00:00Z")));
-}
-
-#[test]
-fn a_time_up_to_now_stays() {
-    let now = at("2026-11-25T12:00:00Z");
-    let book = remote(
-        "2024-01-01T10:00:00Z",
-        "2024-01-03T18:00:00Z",
-        "2026-11-25T12:00:00Z",
-    );
-    assert_eq!(book.clone().without_future_times(now), book);
+    for (started, read, updated) in [
+        (
+            "2024-01-01T10:00:00Z",
+            "2024-01-03T18:00:00Z",
+            "2026-11-25T12:00:00Z",
+        ),
+        (
+            "2026-11-25T12:30:00Z",
+            "2026-11-25T13:00:00Z",
+            "2026-11-26T12:00:00Z",
+        ),
+    ] {
+        let book = remote(started, read, updated);
+        assert_eq!(book.clone().without_future_times(now), book);
+    }
 }
 
 #[test]

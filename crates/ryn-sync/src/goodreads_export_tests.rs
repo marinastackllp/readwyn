@@ -111,11 +111,15 @@ fn the_authors_are_the_author_and_the_additional_authors() {
 
 #[test]
 fn a_file_without_a_needed_column_is_no_export() {
-    assert_eq!(
-        read_export("Title,Author\nDune,Frank Herbert\n"),
-        Err(ExportError::NoColumn("Book Id"))
-    );
-    assert_eq!(read_export(""), Err(ExportError::NoColumn("Book Id")));
+    for (heading, missing) in [
+        ("", "Book Id"),
+        ("Title,Exclusive Shelf,My Review\n", "Book Id"),
+        ("Book Id,Exclusive Shelf,My Review\n", "Title"),
+        ("Book Id,Title,My Review\n", "Exclusive Shelf"),
+        ("Book Id,Title,Exclusive Shelf\n", "My Review"),
+    ] {
+        assert_eq!(read_export(heading), Err(ExportError::NoColumn(missing)));
+    }
     assert!(matches!(
         read_export("Book Id,\"open\n"),
         Err(ExportError::NotCsv(_))
@@ -141,25 +145,39 @@ fn a_review_with_markup_reads_as_html() {
     assert_eq!(review_text("  <br/>  ").as_deref(), None);
 }
 
+fn start_of(review: &str) -> Option<usize> {
+    let cell = review.replace('"', "\"\"");
+    let text = format!("Book Id,Title,Exclusive Shelf,My Review\n7,Seven,read,\"{cell}\"\n");
+    read_export(&text).unwrap().remove(0).review_start
+}
+
+/// The API gives the first 300 characters of a review and counts its markup, but no line break. A
+/// start with more characters than the API gives would take a cut review for a whole one. A start
+/// with far fewer would take a short review for a cut one.
 #[test]
-fn the_start_of_a_review_counts_its_characters_without_markup_and_white_space() {
-    assert_eq!(
-        review_start(&"x".repeat(289)),
-        None,
-        "the API gives it whole"
-    );
-    assert_eq!(review_start(&"x".repeat(290)), Some(250));
-    assert_eq!(review_start(&"x<br/>".repeat(290)), Some(250));
-    assert_eq!(review_start(&"x ".repeat(200)), Some(125));
+fn the_start_of_a_review_has_no_more_characters_than_the_api_gives() {
+    assert_eq!(start_of(&"x".repeat(200)), None, "the API gives it whole");
+    assert_eq!(start_of(&"x<br/>".repeat(200)), None);
     let link = format!(
         "Read <a href=\"{}\">it</a> {}",
         "u".repeat(50),
-        "x".repeat(300)
+        "x".repeat(400)
     );
-    // The link has 65 characters of markup.
-    assert_eq!(review_start(&link), Some(250 - 65 - 2));
     let cut_link = format!("{}<a href=\"{}\">it</a>", "x".repeat(240), "u".repeat(90));
-    assert_eq!(review_start(&cut_link), Some(240));
-    let heart = format!("I <3 it.{}", "x".repeat(300));
-    assert_eq!(review_start(&heart), Some(250 - 2), "no tag");
+    let heart = format!("I <3 it.{}", "x".repeat(400));
+    for (review, given) in [
+        ("x".repeat(301), 300),
+        ("x<br/>".repeat(301), 300),
+        ("x ".repeat(200), 150),
+        // The link has 65 characters of markup, and two spaces are beside it.
+        (link, 300 - 65 - 2),
+        (cut_link, 240),
+        (heart, 300 - 2),
+    ] {
+        let start = start_of(&review).unwrap();
+        assert!(
+            (given - 60..=given).contains(&start),
+            "{start} of {given}: {review}"
+        );
+    }
 }

@@ -24,7 +24,7 @@ fn a_fault_of_the_network_of_a_service_gives_the_message_of_the_fault() {
 }
 
 #[test]
-fn another_error_of_a_service_keeps_its_words() {
+fn an_answer_that_does_not_read_shows_the_words_of_readwyn() {
     let error = sync_error("Goodreads")(SyncError::Parse(
         "the review list has no reviews".to_owned(),
     ));
@@ -39,22 +39,23 @@ fn another_error_of_a_service_keeps_its_words() {
 }
 
 #[derive(Default)]
-struct SlowService {
+struct AuthService {
     exchanges: AtomicUsize,
     fails: bool,
+    pending_auth: Mutex<()>,
 }
 
-impl SyncService for SlowService {
+impl SyncService for AuthService {
     fn id(&self) -> &'static str {
-        "slow"
+        "auth"
     }
 
     fn name(&self) -> &'static str {
-        "Slow"
+        "Auth"
     }
 
     fn identifier_scheme(&self) -> &'static str {
-        "slow"
+        "auth"
     }
 
     fn developer_key(&self) -> ryn_api::DeveloperKeyState {
@@ -79,7 +80,7 @@ impl SyncService for SlowService {
 
     fn finish_auth(&self, _pending: &PendingAuth) -> Result<Credentials, SyncError> {
         self.exchanges.fetch_add(1, Ordering::SeqCst);
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(self.pending_auth.is_locked(), "the exchange");
         if self.fails {
             return Err(SyncError::Net {
                 fault: NetFault::Lost,
@@ -148,24 +149,46 @@ fn pending() -> PendingAuth {
 
 const NOW: Timestamp = Timestamp(1_800_000_000_000);
 
-fn with_a_start(service: &SlowService) -> MemorySecrets {
+fn with_a_start(service: &AuthService) -> MemorySecrets {
     let secrets = MemorySecrets::default();
     keep_started(&secrets, service, &pending(), NOW).unwrap();
     secrets
 }
 
+struct HeldSecrets<'a> {
+    secrets: &'a MemorySecrets,
+    pending_auth: &'a Mutex<()>,
+}
+
+impl SecretStore for HeldSecrets<'_> {
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        assert!(self.pending_auth.is_locked(), "a read of {key}");
+        self.secrets.get(key)
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), String> {
+        assert!(self.pending_auth.is_locked(), "a write of {key}");
+        self.secrets.set(key, value)
+    }
+
+    fn delete(&self, key: &str) -> Result<(), String> {
+        assert!(self.pending_auth.is_locked(), "a delete of {key}");
+        self.secrets.delete(key)
+    }
+}
+
+/// Each step holds the lock, so a second finish at the same time comes after the first one.
 #[test]
 fn two_finishes_of_one_connection_both_end_with_the_account_connected() {
-    let service = SlowService::default();
-    let pending_auth = Mutex::new(());
+    let service = AuthService::default();
     let secrets = with_a_start(&service);
-    let results = std::thread::scope(|scope| {
-        let first = scope.spawn(|| finish_connect(&pending_auth, &secrets, &service, NOW));
-        let second = scope.spawn(|| finish_connect(&pending_auth, &secrets, &service, NOW));
-        [first.join().unwrap(), second.join().unwrap()]
-    });
-    for result in results {
-        assert_eq!(result, Ok(()));
+    let held = HeldSecrets {
+        secrets: &secrets,
+        pending_auth: &service.pending_auth,
+    };
+    for _ in 0..2 {
+        let finish = finish_connect(&service.pending_auth, &held, &service, NOW);
+        assert_eq!(finish, Ok(()));
     }
     assert_eq!(service.exchanges.load(Ordering::SeqCst), 1);
     assert!(secrets.get(&secret_key(&service)).unwrap().is_some());
@@ -174,26 +197,24 @@ fn two_finishes_of_one_connection_both_end_with_the_account_connected() {
 
 #[test]
 fn a_finish_without_a_start_asks_the_user_to_connect_the_account() {
-    let service = SlowService::default();
-    let pending_auth = Mutex::new(());
+    let service = AuthService::default();
     let secrets = MemorySecrets::default();
-    let error = finish_connect(&pending_auth, &secrets, &service, NOW).unwrap_err();
+    let error = finish_connect(&service.pending_auth, &secrets, &service, NOW).unwrap_err();
     assert_eq!(
         error.message,
-        text!("core-connect-account-first", service = "Slow")
+        text!("core-connect-account-first", service = "Auth")
     );
     assert_eq!(service.exchanges.load(Ordering::SeqCst), 0);
 }
 
 #[test]
 fn a_finish_that_a_fault_stopped_can_be_tried_again() {
-    let service = SlowService {
+    let service = AuthService {
         fails: true,
-        ..SlowService::default()
+        ..AuthService::default()
     };
-    let pending_auth = Mutex::new(());
     let secrets = with_a_start(&service);
-    let error = finish_connect(&pending_auth, &secrets, &service, NOW).unwrap_err();
+    let error = finish_connect(&service.pending_auth, &secrets, &service, NOW).unwrap_err();
     assert_eq!(error.message, text!("fault-network-lost"));
     assert!(secrets.get(&secret_key(&service)).unwrap().is_none());
     assert_eq!(started(&secrets, &service, NOW), Ok(Some(pending())));
