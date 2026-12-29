@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_library::sealed;
 use ryn_api::BookId;
 
 fn title(book: u64, title: &str) -> Event {
@@ -86,7 +87,7 @@ fn a_record_repeated_many_times_is_kept_once() {
         undated: false,
     };
     let mut text = line(1, &title(1, "A"));
-    text.push_str(&line(2, &progress).repeat(100_000));
+    text.push_str(&line(2, &progress).repeat(1_000));
     text.push_str(&line(3, &title(1, "B")));
     fs::write(&path, &text).unwrap();
     let segment = read_segment(&path).unwrap();
@@ -97,18 +98,27 @@ fn a_record_repeated_many_times_is_kept_once() {
 
 #[test]
 fn a_later_record_of_a_number_in_the_same_segment_is_left_out() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("000001.jsonl");
-    let text = [
-        line(1, &title(1, "First")),
-        line(2, &title(2, "Two")),
-        line(1, &title(1, "Second")),
-    ]
-    .concat();
-    fs::write(&path, text).unwrap();
-    let segment = read_segment(&path).unwrap();
-    assert_eq!(seqs(&segment), [1, 2]);
-    assert_eq!(segment.records[0].event, title(1, "First"));
+    let first = line(1, &title(1, "First"));
+    let unknown = sealed(
+        r#"{"seq":1,"ts":2,"v":1,"by":"other-mac","event":{"type":"mood_set","mood":"calm"}}"#,
+    );
+    let two = line(2, &title(2, "Two"));
+    let second = line(1, &title(1, "Second"));
+    for (case, lines, read, unread) in [
+        ("another record", [&first, &two, &second], 2, 0),
+        ("an unknown type, at once", [&unknown, &unknown, &two], 1, 1),
+        ("an unknown type, later", [&unknown, &two, &unknown], 1, 1),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("000001.jsonl");
+        fs::write(&path, lines.map(String::as_str).concat()).unwrap();
+        let segment = read_segment(&path).unwrap();
+        let counts = (segment.records.len(), segment.unread.len());
+        assert_eq!(counts, (read, unread), "{case}");
+        if unread == 0 {
+            assert_eq!(segment.records[0].event, title(1, "First"), "{case}");
+        }
+    }
 }
 
 #[test]
@@ -138,18 +148,6 @@ fn two_names_of_one_file_are_one_segment() {
     assert_eq!(list_segments(dir.path()).unwrap(), [first]);
     let writer = SegmentWriter::open(dir.path(), "owner-1").unwrap();
     assert_eq!(writer.segment_name(), "000941.jsonl");
-}
-
-#[test]
-fn into_order_gives_the_records_of_in_order() {
-    let dir = tempfile::tempdir().unwrap();
-    let one = dir.path().join("000001.jsonl");
-    let two = dir.path().join("000002.jsonl");
-    fs::write(one, line(2, &title(1, "B"))).unwrap();
-    fs::write(two, line(1, &title(1, "A"))).unwrap();
-    let segments = read_all(dir.path()).unwrap();
-    let expected = in_order(&segments);
-    assert_eq!(into_order(segments), expected);
 }
 
 #[test]

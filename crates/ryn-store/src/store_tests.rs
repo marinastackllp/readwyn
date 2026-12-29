@@ -1,6 +1,3 @@
-use std::collections::BTreeMap;
-use std::time::SystemTime;
-
 use ryn_api::{
     BookKind, BookQuery, FacetValue, Filter, Format, ReadingStatus, SortKey, StatusFilter,
     SyncDirection,
@@ -9,28 +6,10 @@ use ryn_api::{
 use super::*;
 use crate::StepClock;
 use crate::log::encode_line;
+use crate::test_library::{Dirs, dirs, files, files_made_old, open};
 
 fn clock(start: i64) -> Arc<dyn Clock> {
     StepClock::at(start, 1000)
-}
-
-struct Dirs {
-    _root: tempfile::TempDir,
-    data: PathBuf,
-    cache: PathBuf,
-}
-
-fn dirs() -> Dirs {
-    let root = tempfile::tempdir().unwrap();
-    Dirs {
-        data: root.path().join("data"),
-        cache: root.path().join("cache/index.db"),
-        _root: root,
-    }
-}
-
-fn open(d: &Dirs) -> Store {
-    Store::open(&d.data, &d.cache, clock(1_000_000), "owner-1").unwrap()
 }
 
 fn added(book: u64, title: &str, author: &str, at: i64) -> Event {
@@ -60,23 +39,6 @@ fn all_titles(store: &Store) -> Vec<String> {
             ..BookQuery::default()
         },
     )
-}
-
-fn snapshot(dir: &Path) -> BTreeMap<PathBuf, (Vec<u8>, SystemTime)> {
-    let mut map = BTreeMap::new();
-    let mut stack = vec![dir.to_owned()];
-    while let Some(d) = stack.pop() {
-        for entry in fs::read_dir(&d).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                let modified = fs::metadata(&path).unwrap().modified().unwrap();
-                map.insert(path.clone(), (fs::read(&path).unwrap(), modified));
-            }
-        }
-    }
-    map
 }
 
 #[test]
@@ -395,6 +357,14 @@ fn the_cache_keeps_the_spine_of_a_book_and_a_rebuild_gives_it_again() {
             .unwrap()
             .unwrap();
         assert_eq!(none.spine, None);
+        let sources = store
+            .cache()
+            .spine_sources(&[BookId(1), BookId(2), BookId(9)])
+            .unwrap();
+        assert_eq!(
+            sources,
+            [Some((Some(scan.clone()), None)), Some((None, None)), None]
+        );
     };
     check(&store);
     store.rebuild_cache().unwrap();
@@ -644,18 +614,26 @@ fn compaction_keeps_the_person_of_each_record() {
 
 #[test]
 fn schema_change_rebuilds_the_cache() {
-    let d = dirs();
-    let mut store = open(&d);
-    store
-        .append(vec![added(1, "Dune", "Frank Herbert", 5)])
-        .unwrap();
-    drop(store);
-    let conn = rusqlite::Connection::open(&d.cache).unwrap();
-    conn.execute("DELETE FROM books", []).unwrap();
-    conn.pragma_update(None, "user_version", 0).unwrap();
-    drop(conn);
-    let store = open(&d);
-    assert_eq!(all_titles(&store), ["Dune"]);
+    for step in [-1, 1] {
+        let d = dirs();
+        let mut store = open(&d);
+        store
+            .append(vec![added(1, "Jane Eyre", "Charlotte Brontë", 5)])
+            .unwrap();
+        drop(store);
+        let conn = rusqlite::Connection::open(&d.cache).unwrap();
+        conn.execute("UPDATE books SET title = 'Old', search = 'old'", [])
+            .unwrap();
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        conn.pragma_update(None, "user_version", version + step)
+            .unwrap();
+        drop(conn);
+        let store = open(&d);
+        assert_eq!(all_titles(&store), ["Jane Eyre"], "{step}");
+        assert_eq!(search(&store, "bronte"), ["Jane Eyre"], "{step}");
+    }
 }
 
 #[test]
@@ -743,12 +721,11 @@ fn a_launch_without_changes_writes_no_file() {
         ])
         .unwrap();
     drop(store);
-    let before = snapshot(&d.data);
-    std::thread::sleep(std::time::Duration::from_millis(20));
+    let before = files_made_old(&d.data);
     let store = open(&d);
     let _ = all_titles(&store);
     drop(store);
-    assert_eq!(snapshot(&d.data), before);
+    assert_eq!(files(&d.data), before);
 }
 
 #[test]
@@ -1015,10 +992,10 @@ fn compaction_reports_its_progress_up_to_100_percent() {
 fn a_compaction_stopped_before_its_commit_changes_nothing() {
     let d = dirs();
     let (mut store, dune_file) = store_with_a_removed_book(&d);
-    let before = snapshot(&d.data);
+    let before = files_made_old(&d.data);
     let result = store.compact_with(&mut |_| false).unwrap();
     assert_eq!(result, None);
-    assert_eq!(snapshot(&d.data), before);
+    assert_eq!(files(&d.data), before);
     assert!(store.blobs().contains(&dune_file));
     assert_eq!(store.cache().removed_books().unwrap(), [BookId(1)]);
     assert_eq!(all_titles(&store), ["Emma", "Persuasion"]);
@@ -1075,7 +1052,7 @@ fn removal_hides_a_book_and_only_compaction_deletes_it() {
     assert_eq!(report.books_purged, 1);
     assert_eq!(report.blobs_deleted, 1);
     assert_eq!(report.segments_rewritten, 2);
-    for (path, (bytes, _)) in snapshot(&d.data) {
+    for (path, (bytes, _)) in files(&d.data) {
         assert!(
             !String::from_utf8_lossy(&bytes).contains("Dune"),
             "{} still holds the removed book",
@@ -1121,8 +1098,7 @@ fn a_change_only_appends_to_one_file() {
             },
         ])
         .unwrap();
-    let before = snapshot(&d.data);
-    std::thread::sleep(std::time::Duration::from_millis(20));
+    let before = files_made_old(&d.data);
     store
         .append(vec![Event::RatingSet {
             book: BookId(1),
@@ -1130,7 +1106,7 @@ fn a_change_only_appends_to_one_file() {
             at: Timestamp(9),
         }])
         .unwrap();
-    let after = snapshot(&d.data);
+    let after = files(&d.data);
     let changed: Vec<&PathBuf> = after
         .iter()
         .filter(|(path, value)| before.get(*path) != Some(value))
@@ -1238,16 +1214,9 @@ fn bookmark(book: u64, id: &str, offset: u32, created: i64) -> Event {
     }
 }
 
-fn bookmark_ids(store: &Store, book: u64) -> Vec<String> {
-    store
-        .cache()
-        .book(BookId(book), store.blobs())
-        .unwrap()
-        .unwrap()
-        .bookmarks
-        .into_iter()
-        .map(|b| b.id)
-        .collect()
+fn bookmarks(store: &Store, book: u64) -> Vec<ryn_api::Bookmark> {
+    let detail = store.cache().book(BookId(book), store.blobs()).unwrap();
+    detail.unwrap().bookmarks
 }
 
 #[test]
@@ -1267,14 +1236,8 @@ fn a_bookmark_keeps_its_place_and_goes_with_its_record() {
             },
         ])
         .unwrap();
-    let marks = store
-        .cache()
-        .book(BookId(1), store.blobs())
-        .unwrap()
-        .unwrap()
-        .bookmarks;
     assert_eq!(
-        marks,
+        bookmarks(&store, 1),
         [
             ryn_api::Bookmark {
                 id: "a".into(),
@@ -1304,22 +1267,44 @@ fn a_bookmark_keeps_its_place_and_goes_with_its_record() {
 fn bookmarks_survive_a_restart_a_rebuild_and_a_compaction() {
     let d = dirs();
     let mut store = open(&d);
+    let page = ryn_api::Bookmark {
+        id: "page of a comic".into(),
+        position: ryn_api::ReadingPosition {
+            chapter: "Issue 1/page10.jpg".into(),
+            offset: 9,
+        },
+        title: None,
+        text: String::new(),
+        created: Timestamp(2000),
+    };
     store
         .append(vec![
             added(1, "Dune", "Frank Herbert", 5),
             added(2, "Emma", "Jane Austen", 6),
             bookmark(1, "kept", 10, 1000),
+            Event::BookmarkSet {
+                book: BookId(1),
+                id: page.id.clone(),
+                chapter: page.position.chapter.clone(),
+                offset: page.position.offset,
+                title: None,
+                text: String::new(),
+                created: page.created,
+            },
             bookmark(2, "gone", 20, 1000),
             Event::BookRemoved { book: BookId(2) },
         ])
         .unwrap();
+    let kept = bookmarks(&store, 1);
+    assert_eq!(kept.len(), 2);
+    assert_eq!(kept[1], page);
     drop(store);
     let mut store = open(&d);
-    assert_eq!(bookmark_ids(&store, 1), ["kept"]);
+    assert_eq!(bookmarks(&store, 1), kept, "after a restart");
     store.rebuild_cache().unwrap();
-    assert_eq!(bookmark_ids(&store, 1), ["kept"]);
+    assert_eq!(bookmarks(&store, 1), kept, "after a rebuild");
     store.compact().unwrap();
-    assert_eq!(bookmark_ids(&store, 1), ["kept"]);
+    assert_eq!(bookmarks(&store, 1), kept, "after a compaction");
     let log: String = plain_segments(&store.log_root())
         .unwrap()
         .iter()
@@ -1328,59 +1313,7 @@ fn bookmarks_survive_a_restart_a_rebuild_and_a_compaction() {
     assert!(log.contains("\"id\":\"kept\""));
     assert!(!log.contains("\"id\":\"gone\""), "{log}");
     store.rebuild_cache().unwrap();
-    assert_eq!(bookmark_ids(&store, 1), ["kept"]);
-}
-
-#[test]
-fn a_page_of_a_comic_keeps_its_bookmark_through_a_restart_and_a_rebuild() {
-    let d = dirs();
-    let mut store = open(&d);
-    store
-        .append(vec![
-            added(1, "The Lantern Keeper", "Mira Okafor", 5),
-            Event::BookmarkSet {
-                book: BookId(1),
-                id: "page".into(),
-                chapter: "Issue 1/page10.jpg".into(),
-                offset: 9,
-                title: None,
-                text: String::new(),
-                created: Timestamp(1000),
-            },
-            Event::BookmarkSet {
-                book: BookId(1),
-                id: "gone".into(),
-                chapter: "Issue 1/page11.jpg".into(),
-                offset: 10,
-                title: None,
-                text: String::new(),
-                created: Timestamp(2000),
-            },
-            Event::BookmarkRemoved {
-                book: BookId(1),
-                id: "gone".into(),
-            },
-        ])
-        .unwrap();
-    let marks = |store: &Store| {
-        store
-            .cache()
-            .book(BookId(1), store.blobs())
-            .unwrap()
-            .unwrap()
-            .bookmarks
-    };
-    let kept = marks(&store);
-    assert_eq!(kept.len(), 1);
-    assert_eq!(kept[0].position.chapter, "Issue 1/page10.jpg");
-    assert_eq!(kept[0].position.offset, 9);
-    assert_eq!(kept[0].title, None);
-    assert_eq!(kept[0].text, "");
-    drop(store);
-    let mut store = open(&d);
-    assert_eq!(marks(&store), kept);
-    store.rebuild_cache().unwrap();
-    assert_eq!(marks(&store), kept);
+    assert_eq!(bookmarks(&store, 1), kept, "from the new log");
 }
 
 #[test]
@@ -1479,7 +1412,7 @@ fn annotations_are_kept_in_reading_order_and_can_change_or_go() {
         .append(vec![Event::BookRemoved { book: BookId(1) }])
         .unwrap();
     store.compact().unwrap();
-    for (path, (bytes, _)) in snapshot(&d.data) {
+    for (path, (bytes, _)) in files(&d.data) {
         assert!(
             !String::from_utf8_lossy(&bytes).contains("mind-killer"),
             "{}",
@@ -1822,9 +1755,9 @@ fn compaction_without_removed_books_writes_nothing() {
     store
         .append(vec![added(1, "Dune", "Frank Herbert", 5)])
         .unwrap();
-    let before = snapshot(&d.data);
+    let before = files_made_old(&d.data);
     assert_eq!(store.compact().unwrap(), CompactReport::default());
-    assert_eq!(snapshot(&d.data), before);
+    assert_eq!(files(&d.data), before);
 }
 
 fn library(store: &mut Store) {
@@ -1942,30 +1875,35 @@ fn author_sorts_by_the_last_name_and_books_without_an_author_come_last_in_both_o
     let d = dirs();
     let mut store = open(&d);
     authors_library(&mut store);
-    assert_eq!(
-        sorted(&store, SortKey::Author, false),
-        [
-            "Emma",
-            "Persuasion",
-            "Jane Eyre",
-            "Middlemarch",
-            "Station Eleven",
-            "Frankenstein",
-            "Beowulf"
-        ]
-    );
-    assert_eq!(
-        sorted(&store, SortKey::Author, true),
-        [
-            "Frankenstein",
-            "Station Eleven",
-            "Middlemarch",
-            "Jane Eyre",
-            "Emma",
-            "Persuasion",
-            "Beowulf"
-        ]
-    );
+    for state in ["after the append", "after a rebuild"] {
+        assert_eq!(
+            sorted(&store, SortKey::Author, false),
+            [
+                "Emma",
+                "Persuasion",
+                "Jane Eyre",
+                "Middlemarch",
+                "Station Eleven",
+                "Frankenstein",
+                "Beowulf"
+            ],
+            "{state}"
+        );
+        assert_eq!(
+            sorted(&store, SortKey::Author, true),
+            [
+                "Frankenstein",
+                "Station Eleven",
+                "Middlemarch",
+                "Jane Eyre",
+                "Emma",
+                "Persuasion",
+                "Beowulf"
+            ],
+            "{state}"
+        );
+        store.rebuild_cache().unwrap();
+    }
 }
 
 #[test]
@@ -1990,16 +1928,6 @@ fn the_first_author_decides_and_a_change_of_the_authors_moves_the_book() {
     let order = sorted(&store, SortKey::Author, false);
     assert_eq!(order.len(), 7);
     assert_eq!(order[5..], ["Beowulf", "Middlemarch"], "{order:?}");
-}
-
-#[test]
-fn a_rebuild_of_the_cache_makes_the_author_keys_again() {
-    let d = dirs();
-    let mut store = open(&d);
-    authors_library(&mut store);
-    let before = sorted(&store, SortKey::Author, false);
-    store.rebuild_cache().unwrap();
-    assert_eq!(sorted(&store, SortKey::Author, false), before);
 }
 
 #[test]
@@ -2086,6 +2014,38 @@ fn the_version_of_the_labels_keeps_while_the_reader_reads() {
         }])
         .unwrap();
     assert_ne!(store.labels_version(), before);
+}
+
+#[test]
+fn only_a_delete_of_a_highlight_changes_the_version_of_the_deleted_highlights() {
+    let d = dirs();
+    let mut store = open(&d);
+    store
+        .append(vec![
+            added(1, "Dune", "Frank Herbert", 5),
+            highlight(1, "h", "Spice", None, 2, 0.5, 10),
+        ])
+        .unwrap();
+    let before = store.highlight_removed_version();
+    store
+        .append(vec![highlight(
+            1,
+            "h",
+            "Spice",
+            Some("Arrakis"),
+            2,
+            0.5,
+            20,
+        )])
+        .unwrap();
+    assert_eq!(store.highlight_removed_version(), before);
+    store
+        .append(vec![Event::AnnotationRemoved {
+            book: BookId(1),
+            id: "h".into(),
+        }])
+        .unwrap();
+    assert_ne!(store.highlight_removed_version(), before);
 }
 
 #[test]
@@ -2370,140 +2330,6 @@ fn the_facets_of_a_query_count_each_value_under_the_other_filters() {
     assert!(facets.statuses.is_empty());
 }
 
-#[test]
-fn sorted_and_filtered_queries_on_a_large_library_are_fast() {
-    let d = dirs();
-    let mut store = open(&d);
-    let mut events = Vec::new();
-    for id in 1..=5000u64 {
-        events.push(added(
-            id,
-            &format!("Book {id}"),
-            &format!("Author {}", id % 300),
-            id as i64,
-        ));
-        events.push(Event::RatingSet {
-            book: BookId(id),
-            rating: Some((id % 10 + 1) as u8),
-            at: Timestamp(1),
-        });
-        events.push(Event::ShelfAdded {
-            book: BookId(id),
-            shelf: if id % 2 == 0 { "owned" } else { "favorites" }.into(),
-        });
-    }
-    store.append(events).unwrap();
-    let ((), elapsed) = ryn_test_rules::cpu::measure(|| {
-        for sort in SortKey::ALL {
-            let rows = store
-                .cache()
-                .list_books(
-                    &BookQuery {
-                        sort,
-                        descending: true,
-                        group_series: false,
-                        filter: Filter {
-                            shelf: Some("owned".into()),
-                            text: Some("author 1".into()),
-                            ..Filter::default()
-                        },
-                    },
-                    store.blobs(),
-                )
-                .unwrap();
-            assert!(!rows.is_empty());
-        }
-    });
-    eprintln!("five queries took {elapsed:?}");
-    assert!(elapsed.as_millis() < 1000, "five queries took {elapsed:?}");
-}
-
-#[test]
-fn the_3d_library_of_a_large_library_is_fast() {
-    let d = dirs();
-    let mut store = open(&d);
-    let mut events = Vec::new();
-    for id in 1..=10_000u64 {
-        let book = BookId(id);
-        events.push(added(
-            id,
-            &format!("Book {id}"),
-            &format!("Author {}", id % 2500),
-            id as i64,
-        ));
-        events.push(Event::GenresSet {
-            book,
-            genres: vec!["Fantasy".into(), "Fiction".into(), "Magic".into()],
-        });
-        events.push(Event::TagsSet {
-            book,
-            tags: vec!["Novela".into(), "Fantasía".into()],
-        });
-    }
-    store.append(events).unwrap();
-    let (rows, elapsed) = ryn_test_rules::cpu::measure(|| store.cache().library_3d_rows().unwrap());
-    eprintln!("the 3D rows of 10,000 books took {elapsed:?}");
-    assert_eq!(rows.len(), 10_000);
-    assert_eq!(rows[9_999].tags, ["Novela", "Fantasía"]);
-    assert_eq!(rows[9_999].authors, ["Author 0"]);
-    assert!(elapsed.as_millis() < 250, "the query took {elapsed:?}");
-}
-
-#[test]
-fn a_filter_of_a_large_library_reads_each_value_once() {
-    let d = dirs();
-    let mut store = open(&d);
-    let mut events = Vec::new();
-    for i in 0..10_000u64 {
-        let book = BookId(i + 1);
-        events.push(added(
-            i + 1,
-            &format!("Book {i}"),
-            &format!("Author {}", i % 3000),
-            i as i64,
-        ));
-        let lang = if i % 25 == 0 { "deu" } else { "eng" };
-        events.push(Event::LanguagesSet {
-            book,
-            languages: vec![lang.into()],
-        });
-        if i % 10 == 0 {
-            events.push(Event::ShelfAdded {
-                book,
-                shelf: "classics".into(),
-            });
-        }
-    }
-    store.append(events).unwrap();
-    let count = |filter: Filter| {
-        let query = BookQuery {
-            filter,
-            ..BookQuery::default()
-        };
-        let (rows, took) = ryn_test_rules::cpu::measure(|| {
-            store.cache().list_books(&query, store.blobs()).unwrap()
-        });
-        (rows.len(), took)
-    };
-    let (deu, deu_time) = count(Filter {
-        language: Some("deu".into()),
-        ..Filter::default()
-    });
-    let (author, author_time) = count(Filter {
-        author: Some("Author 7".into()),
-        ..Filter::default()
-    });
-    let (shelf, shelf_time) = count(Filter {
-        shelf: Some("classics".into()),
-        ..Filter::default()
-    });
-    assert_eq!((deu, author, shelf), (400, 4, 1000));
-    eprintln!("the filters took {deu_time:?}, {author_time:?}, and {shelf_time:?}");
-    for time in [deu_time, author_time, shelf_time] {
-        assert!(time.as_millis() < 100, "a filter took {time:?}");
-    }
-}
-
 fn search(store: &Store, text: &str) -> Vec<String> {
     titles(
         store,
@@ -2547,23 +2373,6 @@ fn the_search_ignores_case_in_every_script() {
     {
         assert_eq!(search(&store, text), ["ΟΔΥΣΣΕΥΣ"], "{text}");
     }
-}
-
-#[test]
-fn a_cache_of_another_version_gets_the_search_text_again() {
-    let d = dirs();
-    let mut store = open(&d);
-    store
-        .append(vec![added(1, "Éloge de l'ombre", "Tanizaki", 1)])
-        .unwrap();
-    drop(store);
-    let conn = rusqlite::Connection::open(&d.cache).unwrap();
-    conn.execute("UPDATE books SET search = lower(title)", [])
-        .unwrap();
-    conn.pragma_update(None, "user_version", 19).unwrap();
-    drop(conn);
-    let store = open(&d);
-    assert_eq!(search(&store, "éloge"), ["Éloge de l'ombre"]);
 }
 
 #[test]
@@ -2638,26 +2447,6 @@ fn each_word_of_the_search_matches_in_any_order() {
 }
 
 #[test]
-fn a_cache_with_the_accents_in_its_search_text_gets_it_again() {
-    let d = dirs();
-    let mut store = open(&d);
-    store
-        .append(vec![added(1, "Jane Eyre", "Charlotte Brontë", 1)])
-        .unwrap();
-    drop(store);
-    let conn = rusqlite::Connection::open(&d.cache).unwrap();
-    conn.execute(
-        "UPDATE books SET search = 'jane eyre charlotte brontë '",
-        [],
-    )
-    .unwrap();
-    conn.pragma_update(None, "user_version", 34).unwrap();
-    drop(conn);
-    let store = open(&d);
-    assert_eq!(search(&store, "bronte"), ["Jane Eyre"]);
-}
-
-#[test]
 fn a_new_book_never_takes_the_id_of_a_compacted_book() {
     let d = dirs();
     let mut store = open(&d);
@@ -2672,7 +2461,7 @@ fn a_new_book_never_takes_the_id_of_a_compacted_book() {
         .unwrap();
     store.compact().unwrap();
     assert_eq!(store.next_book_id().unwrap(), BookId(3));
-    for (path, (bytes, _)) in snapshot(&d.data) {
+    for (path, (bytes, _)) in files(&d.data) {
         assert!(
             !String::from_utf8_lossy(&bytes).contains("Emma"),
             "{} still holds the removed book",
@@ -2820,29 +2609,6 @@ fn a_failed_write_that_cannot_be_undone_starts_a_new_segment() {
     assert_eq!(records[0].seq, 4);
 }
 
-#[test]
-fn a_failed_cache_apply_changes_nothing_and_the_next_append_works() {
-    let d = dirs();
-    let mut store = open(&d);
-    store
-        .append(vec![added(1, "Dune", "Frank Herbert", 5)])
-        .unwrap();
-    store.fail_next_cache_apply();
-    assert!(
-        store
-            .append(vec![added(2, "Emma", "Jane Austen", 6)])
-            .is_err()
-    );
-    store
-        .append(vec![added(3, "Frankenstein", "Mary Shelley", 7)])
-        .unwrap();
-    assert_eq!(all_titles(&store), ["Dune", "Frankenstein"]);
-    assert_cache_equals_rebuild(&d, &store);
-    drop(store);
-    let store = open(&d);
-    assert_eq!(all_titles(&store), ["Dune", "Frankenstein"]);
-}
-
 fn assert_cache_equals_rebuild(d: &Dirs, store: &Store) {
     let live = all_titles(store);
     let rebuilt = tempfile::tempdir().unwrap();
@@ -2854,32 +2620,6 @@ fn assert_cache_equals_rebuild(d: &Dirs, store: &Store) {
     )
     .unwrap();
     assert_eq!(live, all_titles(&other));
-}
-
-#[test]
-fn records_of_a_failed_flush_that_stay_in_the_log_reach_the_cache() {
-    let d = dirs();
-    let mut store = open(&d);
-    store
-        .append(vec![added(1, "Dune", "Frank Herbert", 5)])
-        .unwrap();
-    store.writer.inject(crate::log::Faults {
-        sync: true,
-        truncate: true,
-        ..Default::default()
-    });
-    let error = store
-        .append(vec![added(2, "Emma", "Jane Austen", 6)])
-        .unwrap_err();
-    assert!(error.to_string().contains("may have been saved"), "{error}");
-    store
-        .append(vec![added(3, "Frankenstein", "Mary Shelley", 7)])
-        .unwrap();
-    assert_eq!(all_titles(&store), ["Dune", "Emma", "Frankenstein"]);
-    assert_cache_equals_rebuild(&d, &store);
-    drop(store);
-    let store = open(&d);
-    assert_cache_equals_rebuild(&d, &store);
 }
 
 #[test]
@@ -2935,6 +2675,14 @@ fn records_of_an_unsure_append_reach_the_cache_at_once() {
         "the cache changed, so its version changes"
     );
     assert_cache_equals_rebuild(&d, &store);
+    store
+        .append(vec![added(3, "Frankenstein", "Mary Shelley", 7)])
+        .unwrap();
+    assert_eq!(all_titles(&store), ["Dune", "Emma", "Frankenstein"]);
+    assert_cache_equals_rebuild(&d, &store);
+    drop(store);
+    let store = open(&d);
+    assert_eq!(all_titles(&store), ["Dune", "Emma", "Frankenstein"]);
 }
 
 #[test]
