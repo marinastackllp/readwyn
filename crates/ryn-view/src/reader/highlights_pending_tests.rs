@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::{
-    Annotation, AnnotationKind, ApiError, ApiResult, BookId, ErrorKind, HighlightColor, LibraryId,
-    NewHighlight, PartialBackend, PlacedHighlight, ReaderBook, ReaderSettings, RenderChapter,
+    Annotation, AnnotationKind, ApiError, ApiResult, BookId, ErrorKind, FileId, HighlightColor,
+    LibraryId, NewHighlight, PartialBackend, PlacedHighlight, ReaderBook, ReaderSettings,
+    RenderChapter,
 };
 
 use super::*;
@@ -138,8 +139,24 @@ fn a_new_highlight_shows_at_once_before_its_store_answers() {
     let mut model = reader();
     let request = model.begin_highlight(0, false).expect("a request");
     assert_eq!(request.number, 1);
+    assert_eq!(
+        request.target,
+        BookTarget {
+            library: LibraryId("a".into()),
+            book: BookId(7),
+        }
+    );
+    assert_eq!(
+        request.highlight,
+        NewHighlight {
+            chapter: 0,
+            start: 2,
+            end: 6,
+            color: HighlightColor::Pink,
+            note: None,
+        }
+    );
     assert_eq!(request.range(), 2..6);
-    assert_eq!(request.highlight.color, HighlightColor::Pink);
     assert_eq!(
         shown(&model),
         [(pending_id(1), 2..6, HighlightColor::Pink)],
@@ -170,6 +187,7 @@ fn the_stored_highlight_takes_the_place_of_the_waiting_one_and_its_popover_opens
         shown(&model),
         [("made-1".to_owned(), 2..6, HighlightColor::Pink)]
     );
+    assert_eq!(model.marks.selection, None);
     assert!(model.marks.pending.is_empty());
     assert_eq!(
         model.marks.popover,
@@ -195,6 +213,15 @@ fn add_note_opens_the_editor_of_the_stored_highlight() {
     );
     assert_eq!(model.marks.popover.as_ref().map(|p| p.editing), Some(true));
     assert_eq!(model.marks.made_for_note.as_deref(), Some("made-1"));
+
+    model.marks.popover = None;
+    model.marks.both_texts = Some("the text of the card before".into());
+    model.marks.selection = Some(7..9);
+    let request = model.begin_highlight(0, true).expect("a request");
+    let made = highlight_selection(&server, &request).unwrap();
+    model.apply_highlight_selection(made, false);
+    let typed = model.take_typed_note("the text of the card before");
+    assert!(typed.is_some(), "the same words are new on this highlight");
 }
 
 #[test]
@@ -213,9 +240,8 @@ fn a_refused_highlight_goes_and_its_selection_comes_back() {
         assert!(rolled.selection_back);
         assert_eq!(
             rolled.message,
-            ryn_text::text!("reader-highlight-not-saved", reason = REFUSED)
+            "The highlight was not saved. This Mac can only read the library."
         );
-        assert!(rolled.message.contains(REFUSED), "{}", rolled.message);
         assert!(model.marks.pending.is_empty());
         assert_eq!(model.marks.popover, None);
     }
@@ -340,6 +366,35 @@ fn a_read_of_the_chapter_before_the_store_keeps_the_waiting_highlight() {
 }
 
 #[test]
+fn a_read_that_ends_out_of_order_shows_a_stored_highlight_once() {
+    let server = Server::storing();
+    let read = |model: &ReaderModel| {
+        read_chapter(&model.pages.reads, || {
+            server.reader_chapter(&LibraryId("a".into()), BookId(7), 0)
+        })
+        .unwrap()
+    };
+    let once = [("made-1".to_owned(), 2..6, HighlightColor::Pink)];
+
+    let mut early = reader();
+    let (before, number) = read(&early);
+    let request = early.begin_highlight(0, false).expect("a request");
+    let made = highlight_selection(&server, &request).unwrap();
+    early.apply_highlight_selection(made, false);
+    early.keep_chapter(0, number, before);
+    assert_eq!(shown(&early), once, "a read from before the store");
+
+    server.stored.lock().clear();
+    let mut late = reader();
+    let request = late.begin_highlight(0, false).expect("a request");
+    let made = highlight_selection(&server, &request).unwrap();
+    let (after, number) = read(&late);
+    late.keep_chapter(0, number, after);
+    late.apply_highlight_selection(made, false);
+    assert_eq!(shown(&late), once, "a read before the reply of the store");
+}
+
+#[test]
 fn a_waiting_highlight_has_no_popover_and_no_menu() {
     let mut model = reader();
     model.begin_highlight(0, false).expect("a request");
@@ -354,12 +409,16 @@ fn a_waiting_highlight_has_no_popover_and_no_menu() {
 }
 
 #[test]
-fn private_reading_and_no_selection_make_no_highlight() {
+fn private_reading_a_file_and_no_selection_make_no_highlight() {
     let mut private = reader();
     private.doc.private = true;
-    assert!(private.begin_highlight(0, false).is_none());
-    assert!(shown(&private).is_empty());
-    assert_eq!(private.marks.selection, Some(2..6));
+    let mut file = reader();
+    file.doc.source = Source::File(FileId(1));
+    for mut model in [private, file] {
+        assert!(model.begin_highlight(0, false).is_none());
+        assert!(shown(&model).is_empty());
+        assert_eq!(model.marks.selection, Some(2..6));
+    }
 
     let mut none = reader();
     none.marks.selection = None;

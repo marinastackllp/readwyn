@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::reader::source::Source;
-use ryn_api::{AnnotationKind, BookId, FileId, LibraryId, ReaderBook, ReaderSettings};
+use ryn_api::{AnnotationKind, BookId, LibraryId, ReaderBook, ReaderSettings};
 
 fn book() -> ReaderBook {
     ReaderBook {
@@ -85,56 +85,6 @@ fn annotation() -> Annotation {
 }
 
 #[test]
-fn a_highlight_needs_a_library() {
-    let mut file = model();
-    file.doc.source = Source::File(FileId(1));
-    assert_eq!(file.highlight_target(), None);
-    assert_eq!(
-        model().highlight_target(),
-        Some(BookTarget {
-            library: library(),
-            book: BookId(7),
-        })
-    );
-}
-
-#[test]
-fn the_request_stores_the_selection_in_the_current_colour() {
-    let mut model = model();
-    model.marks.selection = Some(2..6);
-    model.marks.new_color = HighlightColor::Pink;
-    let request = model.begin_highlight(1, false).expect("a request");
-    assert_eq!(request.target.book, BookId(7));
-    assert_eq!(
-        request.highlight,
-        NewHighlight {
-            chapter: 1,
-            start: 2,
-            end: 6,
-            color: HighlightColor::Pink,
-            note: None,
-        }
-    );
-    assert_eq!(request.range(), 2..6);
-    assert!(Arc::ptr_eq(&request.reads, &model.pages.reads));
-}
-
-#[test]
-fn no_request_without_a_selection_a_library_or_in_private_reading() {
-    assert!(model().begin_highlight(0, false).is_none());
-
-    let mut private = model();
-    private.marks.selection = Some(2..6);
-    private.doc.private = true;
-    assert!(private.begin_highlight(0, false).is_none());
-
-    let mut file = model();
-    file.marks.selection = Some(2..6);
-    file.doc.source = Source::File(FileId(1));
-    assert!(file.begin_highlight(0, false).is_none());
-}
-
-#[test]
 fn the_popover_of_a_highlight_opens_unless_the_reading_is_private() {
     let mut model = model();
     assert!(model.open_highlight(&placed("h", 1, 3)));
@@ -213,37 +163,6 @@ fn a_colour_without_a_popover_is_the_colour_of_the_next_highlight() {
     );
     assert_eq!(marks.new_color, HighlightColor::Green);
     assert_eq!(marks.popover, None);
-}
-
-#[test]
-fn a_new_highlight_takes_the_place_of_its_selection() {
-    let mut marks = marks();
-    marks.selection = Some(2..6);
-    assert_eq!(
-        marks.show_new_highlight(annotation(), false),
-        NewHighlightApplied::Shown { edit: false }
-    );
-    assert_eq!(marks.selection, None);
-    assert_eq!(
-        marks.popover,
-        Some(HighlightPopover {
-            id: "new".into(),
-            color: HighlightColor::Blue,
-            note: None,
-            editing: false,
-        })
-    );
-}
-
-#[test]
-fn add_note_opens_the_editor_of_the_new_highlight() {
-    let mut marks = marks();
-    marks.selection = Some(2..6);
-    assert_eq!(
-        marks.show_new_highlight(annotation(), true),
-        NewHighlightApplied::Shown { edit: true }
-    );
-    assert_eq!(marks.popover.map(|p| p.editing), Some(true));
 }
 
 #[test]
@@ -333,7 +252,10 @@ fn cancel_keeps_a_highlight_that_was_not_made_for_the_note() {
     saved.selection = Some(2..6);
     saved.show_new_highlight(annotation(), true);
     assert!(saved.save_note("A note".into()).is_some());
-    saved.popover = Some(popover(Some("A note")));
+    saved.popover = Some(HighlightPopover {
+        id: annotation().id,
+        ..popover(Some("A note"))
+    });
     saved.begin_note_edit();
     assert_eq!(saved.cancel_note(), None);
     assert!(saved.popover.is_some());
@@ -346,21 +268,6 @@ fn cancel_keeps_a_highlight_that_was_not_made_for_the_note() {
     model.marks.begin_note_edit();
     assert_eq!(model.marks.cancel_note(), None);
     assert!(model.marks.popover.is_some());
-}
-
-#[test]
-fn a_placed_highlight_is_found_by_chapter_and_id() {
-    let mut model = model();
-    model
-        .pages
-        .chapters
-        .insert(1, chapter(vec![placed("h", 1, 3)]));
-    assert_eq!(
-        model.pages.placed_highlight(1, "h").map(|h| h.start),
-        Some(1)
-    );
-    assert!(model.pages.placed_highlight(1, "other").is_none());
-    assert!(model.pages.placed_highlight(0, "h").is_none());
 }
 
 #[test]
@@ -514,4 +421,71 @@ fn a_new_highlight_is_said_with_its_colour_and_its_words() {
         spoken_new_highlight(HighlightColor::Pink, ""),
         "Pink highlight made"
     );
+}
+
+fn card_colour(model: &ReaderModel) -> Option<HighlightColor> {
+    model.marks.popover.as_ref().map(|card| card.color)
+}
+
+#[test]
+fn an_open_card_follows_the_colour_of_another_computer_but_not_over_a_pick_of_the_user() {
+    let of = |color| {
+        let other = placed("other", 5, 7);
+        let changed = PlacedHighlight {
+            color,
+            ..placed("h", 1, 3)
+        };
+        RenderChapter::clone(&chapter(vec![other, changed]))
+    };
+    for (pick, wanted) in [
+        (None, HighlightColor::Pink),
+        (Some(HighlightColor::Blue), HighlightColor::Blue),
+    ] {
+        let mut model = model();
+        model.keep_chapter(1, 1, of(HighlightColor::Green));
+        assert!(model.open_highlight(&placed("h", 1, 3)));
+        if let Some(pick) = pick {
+            model.marks.pick_color(pick, None);
+        }
+        model.keep_chapter(1, 2, of(HighlightColor::Pink));
+        assert_eq!(card_colour(&model), Some(wanted), "the pick: {pick:?}");
+    }
+}
+
+#[test]
+fn a_highlight_that_another_computer_deleted_stays_until_its_card_closes() {
+    let mut model = model();
+    let of = |highlights| RenderChapter::clone(&chapter(highlights));
+    model.keep_chapter(1, 1, of(vec![placed("h", 1, 3)]));
+    assert!(model.open_highlight(&placed("h", 1, 3)));
+    assert!(!model.drop_gone("h"), "the library has it");
+    for read in [2, 3] {
+        model.keep_chapter(1, read, of(vec![]));
+        assert!(model.pages.placed_highlight(1, "h").is_some());
+        assert_eq!(model.take_closed_gone(), Vec::<u32>::new());
+    }
+    assert!(model.drop_gone("h"), "a delete asks no library");
+
+    model.marks.close_popover();
+    assert_eq!(model.take_closed_gone(), [1], "this chapter loads again");
+    assert_eq!(model.take_closed_gone(), Vec::<u32>::new());
+    model.keep_chapter(1, 4, of(vec![]));
+    assert!(model.pages.placed_highlight(1, "h").is_none());
+}
+
+#[test]
+fn a_jump_to_a_highlight_goes_to_its_place_in_the_chapter_that_loads() {
+    let of = |id: &str| RenderChapter::clone(&chapter(vec![placed(id, 7, 9)]));
+    let mut found = model();
+    found.go_to(1, 2);
+    found.await_highlight(1, "h".into());
+    found.keep_chapter(1, 1, of("h"));
+    assert_eq!(found.place.target, Some(7));
+
+    let mut left = model();
+    left.go_to(1, 2);
+    left.await_highlight(1, "h".into());
+    left.go_to(1, 4);
+    left.keep_chapter(1, 1, of("h"));
+    assert_eq!(left.place.target, Some(4), "the user went elsewhere");
 }

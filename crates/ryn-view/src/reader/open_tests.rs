@@ -200,23 +200,27 @@ fn a_closed_reader_ends_the_review_of_its_file() {
 }
 
 #[test]
-fn a_reader_that_shows_takes_the_private_choice_of_its_own_open() {
-    let mut state = selected();
-    let first = state.begin_open_reader(true);
-    let second = state.begin_open_reader(false);
-    let (
-        OpenReaderStart::Open { private: first, .. },
-        OpenReaderStart::Open {
-            private: second, ..
-        },
-    ) = (first, second)
-    else {
-        panic!("both open the book");
-    };
-    assert!(state.apply_prepared_reader(first));
-    assert!(state.book.private_reading);
-    assert!(!state.apply_prepared_reader(second));
-    assert!(!state.book.private_reading);
+fn the_end_of_a_library_ends_only_the_open_of_its_book() {
+    let mut opens = ReaderOpens::default();
+    let asked = opens.ask(target());
+    opens.end_of_libraries(|gone| *gone == LibraryId("other".into()));
+    assert!(opens.waits_for(&target()));
+    opens.end_of_libraries(|gone| *gone == library());
+    assert!(!opens.waits_for(&target()));
+    assert!(!opens.answer(asked), "the late book does not open");
+}
+
+#[test]
+fn a_file_opened_three_times_waits_for_the_last_answer_and_opens_once() {
+    let mut opens = ReaderOpens::default();
+    let book = Path::new("/books/Middlemarch.epub");
+    let asked = opens.ask_file(book);
+    assert_eq!([opens.ask_file(book), opens.ask_file(book)], [asked; 2]);
+    let waits: Vec<_> = (0..3)
+        .map(|_| opens.leaves_file_to_another_call(asked))
+        .collect();
+    assert_eq!(waits, [true, true, false]);
+    assert!(opens.answer(asked));
 }
 
 struct OneBook {
