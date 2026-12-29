@@ -114,7 +114,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-metadata` | `ryn-formats`, `ryn-http`, `ryn-library3d`, `ryn-parse` | `ryn-fixtures` |
 | `ryn-mtp` | `ryn-api`, `ryn-device`, `ryn-formats`, `ryn-hash`, `ryn-kindle`, `ryn-text` | `ryn-fixtures` |
 | `ryn-omnibus` | `ryn-api`, `ryn-convert`, `ryn-formats`, `ryn-host`, `ryn-store`, `ryn-text` | – |
-| `ryn-parse` | – | – |
+| `ryn-parse` | – | `ryn-test-rules` |
 | `ryn-pdf-baseline` | `ryn-test-rules` | – |
 | `ryn-pdf-eval` | `ryn-convert`, `ryn-formats`, `ryn-test-rules` | `ryn-api`, `ryn-fixtures`, `ryn-hash`, `ryn-kobo`, `ryn-reader` |
 | `ryn-perf-table` | `ryn-test-rules` | – |

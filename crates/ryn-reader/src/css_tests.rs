@@ -1,5 +1,12 @@
 use super::*;
 
+fn sheet_of(limits: Limits) -> Stylesheet {
+    Stylesheet {
+        limits,
+        ..Stylesheet::default()
+    }
+}
+
 #[test]
 fn simple_selectors_apply_in_order_of_specificity() {
     let mut sheet = Stylesheet::default();
@@ -41,6 +48,8 @@ fn lengths_convert_to_ems() {
     assert_eq!((d.margin_left, d.padding_left), (Some(2.0), Some(1.0)));
     assert_eq!(d.margin_top, Some(1.0));
     assert!((d.text_indent.unwrap() - 1.475).abs() < 1e-4);
+    let d = parse_declarations("padding-left: 14em; margin-left: 40em");
+    assert_eq!((d.padding_left, d.margin_left), (Some(14.0), Some(16.0)));
     let d = parse_declarations("margin-left: 0.5in; text-indent: -0.25in; margin-right: 99em");
     assert_eq!(
         (d.margin_left, d.text_indent, d.margin_right),
@@ -88,65 +97,96 @@ fn the_cascade_keeps_specificity_and_order_across_sheets() {
 }
 
 #[test]
-fn a_sheet_keeps_at_most_max_rules() {
-    let mut sheet = Stylesheet::default();
-    let mut css = String::new();
-    for i in 0..MAX_RULES {
-        css.push_str(&format!(".c{i}{{font-style:italic}}"));
-    }
-    sheet.add(&css);
+fn a_sheet_keeps_at_most_its_limit_of_rules() {
+    let limited = || {
+        sheet_of(Limits {
+            rules: 3,
+            ..Limits::default()
+        })
+    };
+    let bold = |sheet: &Stylesheet, class: &str| sheet.declarations("p", &[class]).bold;
+    let mut sheet = limited();
+    sheet.add(".a, .b { font-weight: bold }");
+    assert!(!sheet.is_full());
+    sheet.add(".c { font-weight: bold } .d { font-weight: bold }");
     assert!(sheet.is_full());
-    assert_eq!(sheet.declarations("p", &["c0"]).italic, Some(true));
-    sheet.add(".late { font-weight: bold } p { font-weight: bold }");
-    assert_eq!(sheet.declarations("p", &["late"]).bold, None);
-    let mut empty = Stylesheet::default();
-    empty.add(&"a,".repeat(MAX_RULES * 2));
-    empty.add("a{}");
-    assert!(!empty.is_full());
+    sheet.add(".e { font-weight: bold } p { font-weight: bold }");
+    assert_eq!(
+        ["a", "b", "c", "d", "e"].map(|class| bold(&sheet, class)),
+        [Some(true), Some(true), Some(true), None, None]
+    );
+
+    let mut important = limited();
+    important.add(".a, .b { font-weight: bold !important; font-style: italic }");
+    let kept = |class: &str| {
+        let d = important.declarations("p", &[class]);
+        (d.bold, d.italic)
+    };
+    assert_eq!(kept("a"), (Some(true), Some(true)));
+    assert_eq!(kept("b"), (Some(true), None), "each part is a rule");
+
+    let mut empty = limited();
+    empty.add("a, b, c, d {}");
+    assert!(!empty.is_full(), "a rule without a declaration is no rule");
 }
 
 #[test]
 fn the_rules_of_before_and_after_stop_at_the_work_limit() {
-    let mut sheet = Stylesheet::default();
-    let mut css = String::from("p { text-indent: 2em }\n");
-    for i in 0..1000 {
-        css.push_str(&format!(".a::before {{ content: \"{i}\" }}\n"));
+    let mut sheet = sheet_of(Limits {
+        work: 100,
+        ..Limits::default()
+    });
+    sheet.add("p { text-indent: 2em }");
+    for i in 0..10 {
+        sheet.add(&format!(".a::before {{ content: \"{i}\" }}"));
     }
-    sheet.add(&css);
     let mut ancestry = Ancestry::default();
     ancestry.open("p", &[("class", "a".to_owned())]);
     let first = sheet.styles_in(&ancestry);
-    assert_eq!(first.before.and_then(|b| b.content).as_deref(), Some("999"));
-    assert!(sheet.work.get() >= 1000, "each rule is a step");
-    sheet.work.set(MAX_MATCH_WORK);
+    assert_eq!(first.before.and_then(|b| b.content).as_deref(), Some("9"));
+    for _ in 0..9 {
+        sheet.styles_in(&ancestry);
+    }
     let late = sheet.styles_in(&ancestry);
-    assert_eq!(late.before, None);
+    assert_eq!(late.before, None, "each of the 10 rules is a step");
     assert_eq!(late.element.text_indent, Some(2.0));
 }
 
 #[test]
 fn the_rules_that_may_match_are_work_and_none_is_listed_after_the_limit() {
-    let mut sheet = Stylesheet::default();
-    sheet.add(&"[a] { margin: 0 }\n".repeat(1000));
+    let mut sheet = sheet_of(Limits {
+        work: 30,
+        ..Limits::default()
+    });
+    sheet.add(&"[a] { margin: 0 }\n".repeat(10));
     let mut p = Ancestry::default();
     p.open("p", &[("a", String::new())]);
-    sheet.styles_in(&p);
-    assert!(sheet.work.get() >= 3000, "{}", sheet.work.get());
+    assert_eq!(sheet.declarations_in(&p).margin_top, Some(0.0));
     sheet.candidates.borrow_mut().clear();
-    sheet.work.set(MAX_MATCH_WORK);
-    sheet.styles_in(&p);
+    assert_eq!(
+        sheet.declarations_in(&p).margin_top,
+        None,
+        "a rule takes a step to list it and two to match it"
+    );
     assert_eq!(sheet.candidates.borrow().len(), 0);
 }
 
 #[test]
 fn the_ancestor_keys_of_a_rule_are_work() {
-    let mut sheet = Stylesheet::default();
+    let mut sheet = sheet_of(Limits {
+        work: 1000,
+        ..Limits::default()
+    });
     let ancestor: String = (0..1000).map(|i| format!(".c{i}")).collect();
-    sheet.add(&format!("{ancestor} p {{ margin: 0 }}"));
-    let mut p = Ancestry::default();
-    p.open("p", &[]);
-    sheet.styles_in(&p);
-    assert!(sheet.work.get() >= 1000, "{}", sheet.work.get());
+    sheet.add(&format!(
+        "p.a {{ font-style: italic }} {ancestor} p.a {{ margin: 0 }}"
+    ));
+    assert_eq!(sheet.declarations("p", &["a"]).italic, Some(true));
+    assert_eq!(
+        sheet.declarations("p", &["a"]).italic,
+        None,
+        "the look at 1,000 classes of an ancestor used up the work"
+    );
 }
 
 #[test]
@@ -154,6 +194,11 @@ fn a_content_reads_its_strings_and_escapes() {
     let content = |value: &str| parse_declarations(&format!("content: {value}")).content;
     assert_eq!(content("\"(\""), Some("(".to_owned()));
     assert_eq!(content("'\\201C ' \"x\""), Some("\u{201c}x".to_owned()));
+    assert_eq!(
+        content("\"\\00201CA\""),
+        Some("\u{201c}A".to_owned()),
+        "an escape has at most 6 digits"
+    );
     assert_eq!(content("none"), Some(String::new()));
     assert_eq!(content("counter(item) \". \""), Some(". ".to_owned()));
     assert_eq!(
@@ -161,14 +206,8 @@ fn a_content_reads_its_strings_and_escapes() {
         Some(String::new())
     );
     assert_eq!(content("counters(item, \".\") \" \""), Some(" ".to_owned()));
-    let long = format!("\"{}\"", "x".repeat(1_000_000));
+    let long = format!("\"{}\"", "x".repeat(100));
     assert_eq!(content(&long).map(|t| t.len()), Some(64));
-}
-
-#[test]
-fn a_deep_indent_of_a_poem_stays_and_a_huge_one_is_cut() {
-    let d = parse_declarations("padding-left: 14em; margin-left: 40em");
-    assert_eq!((d.padding_left, d.margin_left), (Some(14.0), Some(16.0)));
 }
 
 #[test]
@@ -248,6 +287,10 @@ fn a_side_of_a_border_of_width_0_draws_no_line() {
         sides("border: 1px solid; border-left-width: 0.0em; border-top-width: 0"),
         [off, on, on, off]
     );
+    assert_eq!(
+        sides("border: 1px solid; border-left-width: 2px; border-top-width: thin"),
+        [on, on, on, on]
+    );
     assert_eq!(sides("border-width: 1px"), [None, None, None, None]);
 }
 
@@ -266,7 +309,8 @@ fn hyphens_turns_the_hyphenation_off_and_on() {
 fn an_important_declaration_wins_over_a_more_specific_rule() {
     let mut sheet = Stylesheet::default();
     sheet.add(
-        ".bridgehead { text-align: justify !important; font-style: italic }\n\
+        ".bridgehead { text-align: justify !important; font-weight: bold !important; \
+         font-style: italic; text-indent: 1em }\n\
          p { margin-top: 2em !important }\n\
          p.bridgehead { text-align: left; font-style: normal; margin-top: 0 }",
     );
@@ -278,6 +322,7 @@ fn an_important_declaration_wins_over_a_more_specific_rule() {
         "`p.bridgehead` is more specific than `.bridgehead`"
     );
     assert_eq!(p.margin_top, Some(2.0));
+    assert_eq!((p.bold, p.text_indent), (Some(true), Some(1.0)));
     sheet.add(".bridgehead { text-align: center !important }");
     assert_eq!(
         sheet.declarations("p", &["bridgehead"]).align,
@@ -375,4 +420,20 @@ fn a_comma_inside_a_selector_makes_no_rule_of_its_own() {
     let mut ancestry = Ancestry::default();
     ancestry.open("q", &[("title", "a, p, b".to_owned())]);
     assert_eq!(sheet.declarations_in(&ancestry).bold, Some(true));
+}
+
+#[test]
+fn a_rule_in_nested_media_applies_up_to_a_limit_of_levels() {
+    let italic = |levels: usize| {
+        let mut sheet = Stylesheet::default();
+        sheet.add(&format!(
+            "{}p {{ font-style: italic }}{}",
+            "@media all {".repeat(levels),
+            "}".repeat(levels)
+        ));
+        sheet.declarations("p", &[]).italic
+    };
+    assert_eq!(italic(MAX_NESTING), Some(true));
+    assert_eq!(italic(MAX_NESTING + 1), None);
+    assert_eq!(italic(2_000), None);
 }

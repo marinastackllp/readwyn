@@ -93,20 +93,14 @@ fn a_dropped_block_leaves_one_line_break_between_its_text_and_the_next() {
 }
 
 #[test]
-fn a_short_markup_is_not_cut() {
-    assert_eq!(
-        cut_markup("<p>A quiet book.</p>", 100),
-        "<p>A quiet book.</p>"
-    );
-}
-
-#[test]
 fn sec_the_cut_of_markup_leaves_no_part_of_a_tag_or_a_reference() {
     let cut = cut_markup("<p>One<br/>two</p>", 10);
     assert_eq!(cut, "<p>One…");
     let cut = cut_markup("<p>Tom &amp; Jerry</p>", 12);
     assert_eq!(cut, "<p>Tom …");
     assert!(cut.len() <= 12);
+    let whole = "<p>A quiet book.</p>";
+    assert_eq!(cut_markup(whole, whole.len()), whole);
 }
 
 #[test]

@@ -8062,6 +8062,9 @@ dependencies = [
 [[package]]
 name = "ryn-parse"
 version = "0.1.0"
+dependencies = [
+ "ryn-test-rules",
+]
 
 [[package]]
 name = "ryn-pdf-baseline"
