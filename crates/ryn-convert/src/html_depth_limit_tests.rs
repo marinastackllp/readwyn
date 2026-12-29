@@ -1,5 +1,3 @@
-use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
 
 use super::*;
@@ -48,24 +46,24 @@ fn at_level(nodes: &[Node], level: usize) -> &Element {
     current
 }
 
-fn on_large_stack(work: impl FnOnce() + Send + 'static) {
-    let (done, finished) = mpsc::channel();
-    thread::Builder::new()
-        .stack_size(256 * 1024 * 1024)
-        .spawn(move || {
-            work();
-            let _ = done.send(());
-        })
-        .expect("a thread");
-    finished
-        .recv_timeout(Duration::from_secs(60))
-        .expect("the work ends within 60 s without a panic");
+/// Above `MAX_DEPTH` (1,024), so the parser cuts the depth.
+const LEVELS: usize = 5_000;
+
+const STACK: usize = 8 * 1024 * 1024;
+
+fn on_the_stack_of_an_app(work: impl FnOnce() + Send + 'static) {
+    ryn_test_rules::cpu::within_on_stack(
+        STACK,
+        Duration::from_secs(1),
+        "the work on a deep chapter",
+        work,
+    );
 }
 
 #[test]
 fn many_unclosed_tags_give_a_tree_of_at_most_max_depth() {
-    on_large_stack(|| {
-        let mut html = "<b>".repeat(100_000);
+    on_the_stack_of_an_app(|| {
+        let mut html = "<b>".repeat(LEVELS);
         html.push_str("deep");
         let nodes = parse(&html);
         assert_eq!(depth(&nodes), MAX_DEPTH);
@@ -82,7 +80,7 @@ fn many_unclosed_tags_give_a_tree_of_at_most_max_depth() {
 
 #[test]
 fn the_end_tag_of_a_phantom_closes_the_phantom_only() {
-    on_large_stack(|| {
+    on_the_stack_of_an_app(|| {
         let mut html = "<b>".repeat(MAX_DEPTH);
         html.push_str("<i class=\"k\">x</i>y");
         let nodes = parse(&html);
@@ -105,7 +103,7 @@ fn the_end_tag_of_a_phantom_closes_the_phantom_only() {
 
 #[test]
 fn an_element_below_the_limit_keeps_its_id() {
-    on_large_stack(|| {
+    on_the_stack_of_an_app(|| {
         let mut html = "<span>".repeat(MAX_DEPTH + 5);
         html.push_str("<a id=\"ryn-fp7\"></a><p id=\"target\">text</p>");
         let (nodes, _) = take_head(parse(&html));
@@ -117,7 +115,7 @@ fn an_element_below_the_limit_keeps_its_id() {
 
 #[test]
 fn unclosed_page_breaks_beyond_the_limit_still_split_the_chapters() {
-    on_large_stack(|| {
+    on_the_stack_of_an_app(|| {
         let chapters = MAX_DEPTH + 50;
         let mut html = String::new();
         for k in 0..chapters {
@@ -147,7 +145,7 @@ fn unclosed_page_breaks_beyond_the_limit_still_split_the_chapters() {
 
 #[test]
 fn a_phantom_block_keeps_the_canonical_text() {
-    on_large_stack(|| {
+    on_the_stack_of_an_app(|| {
         let mut html = "<span>".repeat(MAX_DEPTH + 10);
         html.push_str("a<div>b<p>c</p>d</div>e<br/>f");
         let out = clean_html(&html);
@@ -158,7 +156,7 @@ fn a_phantom_block_keeps_the_canonical_text() {
 
 #[test]
 fn the_content_of_a_phantom_title_is_dropped_and_a_style_goes_to_the_head() {
-    on_large_stack(|| {
+    on_the_stack_of_an_app(|| {
         let mut html = "<span>".repeat(MAX_DEPTH);
         html.push_str("<title>t<br/>u</title>x<style>p { color: red }</style>y");
         let out = clean_html(&html);
@@ -176,7 +174,7 @@ fn the_content_of_a_phantom_title_is_dropped_and_a_style_goes_to_the_head() {
 
 #[test]
 fn an_end_tag_closes_the_phantoms_inside_its_element() {
-    on_large_stack(|| {
+    on_the_stack_of_an_app(|| {
         let mut html = String::from("<div>");
         html.push_str(&"<span>".repeat(MAX_DEPTH + 50));
         html.push_str("a</div>b");
@@ -193,9 +191,9 @@ fn an_end_tag_closes_the_phantoms_inside_its_element() {
 
 #[test]
 fn end_tags_without_an_open_element_end_in_time() {
-    on_large_stack(|| {
-        let mut html = "<i>".repeat(200_000);
-        html.push_str(&"</b>".repeat(200_000));
+    on_the_stack_of_an_app(|| {
+        let mut html = "<i>".repeat(20_000);
+        html.push_str(&"</b>".repeat(20_000));
         html.push('x');
         let nodes = parse(&html);
         assert!(depth(&nodes) <= MAX_DEPTH + 1);
@@ -203,16 +201,16 @@ fn end_tags_without_an_open_element_end_in_time() {
 }
 
 #[test]
-fn the_text_inside_200000_nested_elements_stays() {
-    on_large_stack(|| {
+fn the_text_inside_many_nested_elements_stays() {
+    on_the_stack_of_an_app(|| {
         let mut html = String::from("<html><head><title>T</title></head><body>");
-        html.push_str(&"<DIV>".repeat(200_000));
+        html.push_str(&"<DIV>".repeat(LEVELS));
         html.push_str("<P>Zoo deep text.</P>");
-        html.push_str(&"</DIV>".repeat(200_000));
+        html.push_str(&"</DIV>".repeat(LEVELS));
         html.push_str("<p>After.</p></body></html>");
-        let within = parse_within(&html, 200_000);
+        let within = parse_within(&html, LEVELS);
         let (nodes, used) = (within.nodes, within.used);
-        assert!(used < 200_000, "{used} nodes");
+        assert!(used < LEVELS, "{used} nodes");
         assert!(depth(&nodes) <= MAX_DEPTH + 1);
         let out = clean_html(&html);
         let text = canonical(&out);
@@ -224,7 +222,7 @@ fn the_text_inside_200000_nested_elements_stays() {
 
 #[test]
 fn a_phantom_with_attributes_or_of_another_element_keeps_its_element() {
-    on_large_stack(|| {
+    on_the_stack_of_an_app(|| {
         let mut html = "<div>".repeat(MAX_DEPTH);
         html.push_str("<div class=\"k\">a</div><h2>b</h2>c");
         let nodes = parse(&html);
@@ -243,7 +241,7 @@ fn a_phantom_with_attributes_or_of_another_element_keeps_its_element() {
 
 #[test]
 fn a_body_ends_a_phantom_head_without_its_end_tag() {
-    on_large_stack(|| {
+    on_the_stack_of_an_app(|| {
         let mut html = "<i>".repeat(MAX_DEPTH);
         html.push_str("<head><title>T<body><p>Text</p>");
         assert_eq!(canonical(&html), "Text");

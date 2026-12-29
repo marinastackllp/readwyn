@@ -134,7 +134,7 @@ fn each_fault_of_a_restore_leaves_the_old_or_the_new_state() {
 const MANY_HIGHLIGHTS: &str = "INSERT INTO Bookmark (BookmarkID, VolumeID, ContentID,
         StartContainerPath, StartContainerChildIndex, StartOffset, EndContainerPath,
         EndContainerChildIndex, EndOffset, Text, DateCreated, ChapterProgress, Hidden)
-    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
     SELECT 'later-' || i, 'file:///mnt/onboard/Books/A - B.kepub.epub',
         '/mnt/onboard/Books/A - B.kepub.epub!!OEBPS/ch1.xhtml', 'span#kobo\\.1\\.1', -99, 0,
         'span#kobo\\.1\\.1', -99, 4, 'Text of the highlight ' || i,

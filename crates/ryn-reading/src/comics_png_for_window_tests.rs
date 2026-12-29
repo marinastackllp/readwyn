@@ -1,6 +1,4 @@
-use std::io::Write;
-
-use super::*;
+use super::page_check_tests::Comic;
 
 fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&(data.len() as u32).to_be_bytes());
@@ -25,29 +23,9 @@ fn png(extra: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
 
 #[test]
 fn sec_a_png_page_with_a_colour_profile_is_kept_without_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let cbz = dir.path().join("profile.cbz");
     let profile: &[u8] = b"zoo profile\0\0\x78\x9c\x03\x00\x00\x00\x00\x01";
-    {
-        let mut zip = zip::ZipWriter::new(std::fs::File::create(&cbz).unwrap());
-        let stored = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Stored);
-        zip.start_file("001.png", stored).unwrap();
-        zip.write_all(&png(&[(b"iCCP", profile)])).unwrap();
-        zip.start_file("002.png", stored).unwrap();
-        zip.write_all(&png(&[(b"tEXt", b"Comment\0zoo".as_slice())]))
-            .unwrap();
-        zip.finish().unwrap();
-    }
-    let scan = ryn_formats::comic::scan(&cbz, Format::Cbz).unwrap();
-    let table = ComicTable::of(&scan);
-    let archive = Mutex::new(ZipPages::open(&cbz).unwrap());
-    let folder = dir.path().join("pages");
-    let first = extract_page(&table, &archive, &folder, 0).unwrap();
-    assert_eq!(std::fs::read(first).unwrap(), png(&[]));
-    let second = extract_page(&table, &archive, &folder, 1).unwrap();
-    assert_eq!(
-        std::fs::read(second).unwrap(),
-        png(&[(b"tEXt", b"Comment\0zoo".as_slice())])
-    );
+    let text = png(&[(b"tEXt", b"Comment\0zoo")]);
+    let comic = Comic::of(&[("1.png", &png(&[(b"iCCP", profile)])), ("2.png", &text)]);
+    assert_eq!(std::fs::read(comic.page(0)).unwrap(), png(&[]));
+    assert_eq!(std::fs::read(comic.page(1)).unwrap(), text);
 }

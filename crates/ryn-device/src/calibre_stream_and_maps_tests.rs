@@ -65,69 +65,73 @@ fn a_file_that_is_not_a_list_gives_no_entries() {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
-fn a_list_of_millions_of_zeros_keeps_nothing_in_memory() {
-    let mut json = Vec::with_capacity(40_000_002);
-    json.push(b'[');
-    for _ in 0..20_000_000 {
-        json.extend_from_slice(b"0,");
-    }
-    json.extend_from_slice(b"0]");
-    assert!(parse_calibre_list(&json, false).is_empty());
+fn a_list_of_zeros_keeps_nothing_in_memory() {
+    ryn_test_rules::own_process!();
+    // As parsed JSON values, the zeros take at least 4.8 MB.
+    let json = format!("[{}0]", "0,".repeat(150_000));
+    let peak = || {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let line = status.lines().find_map(|l| l.strip_prefix("VmHWM:"));
+        let kb = line.unwrap().trim().trim_end_matches(" kB");
+        kb.parse::<u64>().unwrap()
+    };
+    let before = peak();
+    assert!(parse_calibre_list(json.as_bytes(), false).is_empty());
+    let more = peak() - before;
+    assert!(more < 2_000, "the list took {more} kB");
 }
 
 #[test]
 fn at_most_the_limit_of_entries_is_kept() {
-    let mut json = String::from("[");
-    for i in 0..MAX_CALIBRE_ENTRIES + 10 {
-        json.push_str(&format!(r#"{{"lpath":"b{i}"}},"#));
-    }
-    json.push_str(r#"{"lpath":"last"}]"#);
-    let entries = parse_calibre_list(json.as_bytes(), false);
-    assert_eq!(entries.len(), MAX_CALIBRE_ENTRIES);
-    assert_eq!(entries[0].lpath, "b0");
+    let json = br#"[0, 0, 0, 0, {"lpath": "a"}, 0, {"lpath": "b"}, {"lpath": "c"}, 0]"#;
+    let kept = |most: usize| -> Vec<String> {
+        let entries = parse_entries(json, false, most);
+        entries.into_iter().map(|entry| entry.lpath).collect()
+    };
+    assert_eq!(kept(2), ["a", "b"]);
+    assert_eq!(kept(3), ["a", "b", "c"]);
 }
 
 #[test]
 fn many_device_books_and_entries_match_by_maps() {
-    let mut calibre: Vec<CalibreEntry> = (0..100_000)
-        .map(|i| CalibreEntry {
-            lpath: format!("Books/Gone {i}.txt"),
-            on_card: false,
-            uuid: Some(format!("gone-{i}")),
-            application_id: None,
-            title: format!("Gone {i}"),
-            authors: None,
-        })
-        .collect();
-    calibre.extend((0..100_000).map(|i| CalibreEntry {
-        lpath: format!("Books/Book {i}.txt"),
-        on_card: false,
-        uuid: Some(format!("uuid-{i}")),
-        application_id: None,
-        title: format!("Book {i}"),
-        authors: None,
-    }));
-    let device: Vec<DeviceBook> = (0..100_000)
-        .map(|i| device_book(&format!("Books/Book {i}.txt"), &format!("Book {i}"), None))
-        .collect();
-    let mut library = vec![library_book(1, "Zoo Book", "Zoo Author")];
-    let mut by_uuid = library_book(2, "Another title", "Someone");
-    by_uuid.calibre_uuid = Some("uuid-77".into());
-    library.push(by_uuid);
-    library.push(library_book(3, "Book 5", "Zoo Author"));
-    let found = ryn_test_rules::cpu::within(
-        std::time::Duration::from_secs(10),
-        "a match of 100,000 device books with 200,000 entries",
-        move || {
-            match_books(&device, &library, &calibre)
-                .iter()
-                .map(|(id, book)| (id.0, book.path.clone()))
-                .collect::<Vec<(u64, String)>>()
+    let books = |count: usize| {
+        let mut device = Vec::new();
+        let mut library = Vec::new();
+        let mut calibre = Vec::new();
+        for i in 0..count {
+            let path = i.to_string();
+            let mut book = library_book(i as u64, &format!("L{i}"), "A. Writer");
+            let mut title = format!("D{i}");
+            match i % 4 {
+                0 => book.device_path = Some(path.clone()),
+                1 => book.calibre_uuid = Some(path.clone()),
+                2 => title = book.title.clone(),
+                _ => {}
+            }
+            device.push(device_book(&path, &title, None));
+            calibre.push(CalibreEntry {
+                lpath: path,
+                on_card: false,
+                uuid: Some(i.to_string()),
+                application_id: None,
+                title,
+                authors: None,
+            });
+            library.push(book);
+        }
+        (device, library, calibre)
+    };
+    ryn_test_rules::cpu::assert_linear(
+        "a match of the books of a device",
+        1_500,
+        books,
+        |(device, library, calibre)| {
+            let matched = match_books(&device, &library, &calibre).len();
+            assert_eq!(matched, device.len() / 4 * 3);
         },
     );
-    let found: Vec<(u64, &str)> = found.iter().map(|(id, p)| (*id, p.as_str())).collect();
-    assert_eq!(found, [(3, "Books/Book 5.txt"), (2, "Books/Book 77.txt")]);
 }
 
 #[test]

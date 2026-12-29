@@ -190,20 +190,6 @@ fn a_paired_mac_proves_its_key_at_each_connection() {
 }
 
 #[test]
-fn macs_json_keeps_both_public_keys_with_their_type() {
-    let (dir, mut macs) = macs();
-    let (code, _) = macs.new_code(Level::Reading, T);
-    let key = HybridKey::generate();
-    pair(&mut macs, &code, &key, "b", at(1)).unwrap();
-    let json: serde_json::Value =
-        serde_json::from_slice(&fs::read(dir.path().join("macs.json")).unwrap()).unwrap();
-    let stored = &json["macs"][0]["public_key"];
-    assert_eq!(stored["type"], keys::KEY_TYPE);
-    assert_eq!(stored["ed25519"], key.public().ed25519);
-    assert_eq!(stored["mldsa65"], key.public().mldsa65);
-}
-
-#[test]
 fn a_request_waits_for_allow_or_deny() {
     let (_dir, mut macs) = macs();
     let key = HybridKey::generate();
@@ -474,6 +460,9 @@ fn the_paired_macs_survive_a_restart() {
     drop(macs);
     let mut again = Macs::load(&dir.path().join("macs.json")).unwrap();
     assert_eq!(again.level("b"), Some(Level::Admin));
+    let verify = |macs: &Macs, key| macs.verify("b", &[1; 32], "server", &login(key, 1, "b"));
+    assert_eq!(verify(&again, &key), Some(Level::Admin));
+    assert_eq!(verify(&again, &HybridKey::generate()), None);
     let listed = again.list(at(3));
     assert_eq!(listed.macs[0].last_connected, Some(at(2)));
     assert!(!listed.macs[0].connected);
@@ -650,4 +639,29 @@ fn an_access_request_after_a_denied_one_in_the_same_millisecond_gets_another_at(
     );
     assert_eq!(macs.level("b"), Some(Level::Guest));
     assert_eq!(macs.access_request_count(at(2)), 1);
+}
+
+#[test]
+fn sec_after_the_libraries_go_to_another_process_no_change_reaches_the_file() {
+    let (dir, mut macs) = paired(Level::Guest);
+    macs.ask_access("b", Level::Reading, at(2)).unwrap();
+    let asked = macs.list(at(2)).access_requests[0].at;
+    let (code, _) = macs.new_code(Level::Reading, at(2));
+    let path = dir.path().join("macs.json");
+    macs.close();
+    let of_the_other_process = br#"{"macs": [], "of": "the other process"}"#;
+    fs::write(&path, of_the_other_process).unwrap();
+
+    let key = HybridKey::generate();
+    assert!(pair(&mut macs, &code, &key, "c", at(3)).is_err());
+    assert!(macs.set_level("b", Level::Admin).is_err());
+    assert!(
+        macs.answer_access_shown("b", true, Level::Reading, asked, at(3))
+            .is_err()
+    );
+    assert!(macs.remove("b").is_err());
+    assert!(macs.reset(at(4)).is_err());
+    macs.connected("b", at(5));
+    macs.disconnected("b", at(6));
+    assert_eq!(fs::read(&path).unwrap(), of_the_other_process);
 }

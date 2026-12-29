@@ -4,43 +4,39 @@ use std::sync::Mutex;
 use ryn_api::PartialBackend;
 
 use super::*;
+use crate::crash::CrashNotice;
 
-#[derive(Default)]
-struct Reports {
-    pending: Option<CrashReport>,
-    dismissed: Mutex<Vec<CrashReport>>,
-}
+struct Reports(Mutex<Option<CrashReport>>);
 
 impl PartialBackend for Reports {
     fn crash_report(&self) -> ApiResult<Option<CrashReport>> {
-        Ok(self.pending.clone())
+        Ok(self.0.lock().unwrap().clone())
     }
 
     fn dismiss_crash_report(&self, report: &CrashReport) -> ApiResult<()> {
-        self.dismissed.lock().unwrap().push(report.clone());
+        let mut pending = self.0.lock().unwrap();
+        if pending.as_ref() == Some(report) {
+            *pending = None;
+        }
         Ok(())
     }
 }
 
-fn report() -> CrashReport {
-    CrashReport {
+#[test]
+fn the_report_of_a_crash_shows_at_each_launch_until_the_user_dismisses_it() {
+    let report = CrashReport {
         path: PathBuf::from("/Crash Reports/readwyn-2026-11-17-120000-app-1.txt"),
-    }
-}
-
-#[test]
-fn the_pending_report_comes_from_the_backend() {
-    let backend = Reports {
-        pending: Some(report()),
-        ..Reports::default()
     };
-    assert_eq!(load_crash_report(&backend), Ok(Some(report())));
-    assert_eq!(load_crash_report(&Reports::default()), Ok(None));
-}
-
-#[test]
-fn dismiss_tells_the_backend_which_report() {
-    let backend = Reports::default();
-    dismiss_crash_report(&backend, &report()).unwrap();
-    assert_eq!(*backend.dismissed.lock().unwrap(), vec![report()]);
+    let backend = Reports(Mutex::new(Some(report.clone())));
+    let launch = || {
+        let mut notice = CrashNotice::default();
+        notice.apply_report(load_crash_report(&backend).unwrap());
+        notice
+    };
+    assert_eq!(launch().report(), Some(&report));
+    let mut notice = launch();
+    assert_eq!(notice.report(), Some(&report));
+    let dismissed = notice.dismiss().unwrap();
+    dismiss_crash_report(&backend, &dismissed).unwrap();
+    assert_eq!(launch().report(), None);
 }

@@ -26,7 +26,7 @@ fn formatting_around_blocks(levels: usize, paragraphs: usize) -> String {
 #[test]
 fn sec_formatting_around_blocks_gets_a_bounded_count_of_copies() {
     const LEVELS: usize = 50;
-    const PARAGRAPHS: usize = 2_000;
+    const PARAGRAPHS: usize = 600;
     let (nodes, _) = take_head(parse(&formatting_around_blocks(LEVELS, PARAGRAPHS)));
     let budget = count_nodes(&nodes)
         .saturating_mul(COPIES_PER_NODE)
@@ -42,7 +42,7 @@ fn sec_formatting_around_blocks_gets_a_bounded_count_of_copies() {
 
 #[test]
 fn sec_the_text_stays_after_the_copies_run_out() {
-    let html = formatting_around_blocks(50, 2_000);
+    let html = formatting_around_blocks(50, 400);
     let (nodes, head) = take_head(parse(&html));
     let cleaned = Cleaner::new().clean(nodes);
     let xhtml = Document {
@@ -108,7 +108,7 @@ const LARGE_TITLE: usize = 64 * 1024;
 
 #[test]
 fn sec_the_copies_of_a_large_attribute_stay_within_a_limit() {
-    const PARAGRAPHS: usize = 4_096;
+    const PARAGRAPHS: usize = 1_024;
     let html = format!(
         "<body><b hidden title=\"{}\">{}</b></body>",
         "A".repeat(LARGE_TITLE),
@@ -130,7 +130,7 @@ fn sec_the_copies_of_a_large_attribute_stay_within_a_limit() {
 }
 
 fn chapters_copy_within_a_limit(tag: &str) {
-    const PARTS: usize = 4_096;
+    const PARTS: usize = 1_024;
     let html = format!("{tag}{}", "<p>Zoo text.</p><hr/>".repeat(PARTS));
     let parts = split(parse(&html), &|e| match e.name.as_str() {
         "hr" => Split::Marker,

@@ -15,6 +15,7 @@ fn a_write_into_a_gone_app_folder_fails_and_makes_no_folder() {
 #[test]
 fn a_write_into_the_app_folder_replaces_the_file() {
     let dir = tempfile::tempdir().unwrap();
+    ServerConfig::default().write(dir.path()).unwrap();
     let config = ServerConfig {
         opds: true,
         ..ServerConfig::default()

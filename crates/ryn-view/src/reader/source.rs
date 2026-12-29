@@ -10,6 +10,7 @@ use ryn_text::text;
 use super::model::{ReaderDoc, ReaderModel};
 use crate::book::{BookTarget, UndoDelete, deleted_highlight_text};
 use crate::opened::RunningAdd;
+use crate::opened::place::{PlaceOfAdd, book_takes_place_of};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -97,6 +98,7 @@ pub struct OutsideFile {
     pub targets: Vec<AddTarget>,
     pub menu: bool,
     pub adding: bool,
+    pub place: PlaceOfAdd,
 }
 
 impl OutsideFile {
@@ -107,7 +109,14 @@ impl OutsideFile {
             targets,
             menu: false,
             adding: false,
+            place: PlaceOfAdd::default(),
         }
+    }
+
+    pub fn during(mut self, add: &RunningAdd) -> OutsideFile {
+        self.adding = true;
+        self.place = add.place.clone();
+        self
     }
 
     pub fn running_add(&self, content: FileContent) -> RunningAdd {
@@ -118,6 +127,7 @@ impl OutsideFile {
                 content,
             },
             targets: self.targets.clone(),
+            place: self.place.clone(),
         }
     }
 
@@ -328,14 +338,14 @@ impl ReaderModel {
 
     /// A book with a stored place opens anew: the place of the file must not overwrite it.
     pub fn attach(&mut self, library: LibraryId, book: ReaderBook, private: bool) -> bool {
-        if book.chapters != self.doc.book.chapters
-            || book.chapter_lengths != self.doc.book.chapter_lengths
-            || book.position.is_some()
-        {
+        if !book_takes_place_of(&book, &self.doc.book) {
             return false;
         }
         self.doc.source = Source::Library(library);
-        self.doc.spent_file = self.doc.file.take().map(|file| file.id);
+        if let Some(file) = self.doc.file.take() {
+            self.doc.spent_file = Some(file.id);
+            self.place.order = file.place.attached();
+        }
         self.doc.private = private;
         self.place.saved = book.position.clone();
         self.doc.book.book = book.book;

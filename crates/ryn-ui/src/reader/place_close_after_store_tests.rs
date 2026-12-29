@@ -1,8 +1,8 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use ryn_api::{ApiResult, BookId, LibraryId, PartialBackend, ReadingPosition};
+use ryn_test_rules::waits::until_the_other_threads_wait;
 use ryn_view::reader::place::{
     BookClose, CloseRequest, PositionRequest, finish_close, save_position,
 };
@@ -38,6 +38,7 @@ impl PartialBackend for SlowFirstStore {
 
 #[test]
 fn the_close_stores_its_place_after_a_store_that_still_runs() {
+    ryn_test_rules::own_process!();
     let library = LibraryId("a".into());
     let book = BookId(7);
     let position = |offset| ReadingPosition {
@@ -69,6 +70,7 @@ fn the_close_stores_its_place_after_a_store_that_still_runs() {
                 book,
                 adding: false,
                 spent: None,
+                added: None,
                 position: Some(position(20)),
             },
             turn: order.next(),
@@ -79,7 +81,8 @@ fn the_close_stores_its_place_after_a_store_that_still_runs() {
             finish_close(backend, &close).unwrap();
             let _ = closed.send(());
         });
-        let early = has_closed.recv_timeout(Duration::from_millis(100));
+        until_the_other_threads_wait();
+        let early = has_closed.try_recv();
         release.send(()).unwrap();
         assert!(early.is_err(), "the close did not wait");
     });

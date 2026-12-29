@@ -6,16 +6,16 @@ use ryn_fixtures::kindle::{KindleBook, write_kindle};
 use super::KindleDevice;
 
 const KFX: &str = "documents/Dune_B00B7NPRY8.kfx";
-const MESSIAH: &str = "documents/Dune Messiah - Frank Herbert.mobi";
+const GRAPHIC_NOVEL: &str = "documents/Dune_ The Graphic Novel - Frank Herbert.mobi";
 
 #[test]
 fn a_clipping_of_a_mobi_book_does_not_go_to_a_kfx_book_of_a_shorter_title() {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
 
-    let mut spec = BookSpec::new("Dune Messiah", "Frank Herbert");
+    let mut spec = BookSpec::new("Dune: The Graphic Novel", "Frank Herbert");
     spec.chapters = vec![vec!["The Emperor stood at the window.".into()]];
-    write_kindle(&mount, &[KindleBook::new(MESSIAH, spec, 0x0000_1234)]);
+    write_kindle(&mount, &[KindleBook::new(GRAPHIC_NOVEL, spec, 0x0000_1234)]);
     fs::write(
         mount.join("system/version.txt"),
         b"Kindle 5.16.2.1.1 (4001)\n",
@@ -23,7 +23,7 @@ fn a_clipping_of_a_mobi_book_does_not_go_to_a_kfx_book_of_a_shorter_title() {
     .unwrap();
     fs::write(mount.join(KFX), b"a KFX container that is not a MOBI book").unwrap();
 
-    let clippings = "\u{feff}Dune Messiah (Frank Herbert)\r\n\
+    let clippings = "\u{feff}Dune: The Graphic Novel (Frank Herbert)\r\n\
         - Your Highlight on page 3 | Location 40-41 | Added on Monday, September 28, 2026 1:03:31 AM\r\n\
         \r\n\
         The Emperor stood at the window.\r\n\
@@ -39,7 +39,7 @@ fn a_clipping_of_a_mobi_book_does_not_go_to_a_kfx_book_of_a_shorter_title() {
         .collect();
     assert!(
         on_dune.is_empty(),
-        "the highlight of \"Dune Messiah\" was given to the KFX book \"Dune\": {on_dune:?}"
+        "the highlight of \"Dune: The Graphic Novel\" was given to the KFX book \"Dune\": {on_dune:?}"
     );
 }
 

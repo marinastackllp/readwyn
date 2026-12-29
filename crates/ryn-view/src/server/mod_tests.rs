@@ -27,13 +27,6 @@ fn show(id: u64, at: i64) -> ShowRequest {
 }
 
 #[test]
-fn the_same_connection_changes_nothing() {
-    let mut server = ServerState::default();
-    let same = server.connection.clone();
-    assert_eq!(server.apply_connection_change(same), None);
-}
-
-#[test]
 fn a_new_connection_gives_the_one_before_and_tells_if_the_server_is_another() {
     let mut server = ServerState::default();
     let before = server.connection.clone();
@@ -120,26 +113,6 @@ fn the_level_of_an_answer_is_the_level_that_the_owner_chose() {
 }
 
 #[test]
-fn only_a_lower_level_can_ask_for_the_next_level() {
-    let reading = ServerState {
-        connection: Connection {
-            level: Some(Level::Reading),
-            ..another_mac(LinkState::Connected)
-        },
-        ..ServerState::default()
-    };
-    assert_eq!(reading.ask_for_next_level_request(), Some(Level::Admin));
-    let admin = ServerState {
-        connection: Connection {
-            level: Some(Level::Admin),
-            ..another_mac(LinkState::Connected)
-        },
-        ..ServerState::default()
-    };
-    assert_eq!(admin.ask_for_next_level_request(), None);
-}
-
-#[test]
 fn a_check_changes_the_status_and_the_macs_only_if_they_differ() {
     let mut server = ServerState::default();
     assert!(!server.apply_polled_status(None));
@@ -160,31 +133,50 @@ fn a_check_changes_the_status_and_the_macs_only_if_they_differ() {
 }
 
 #[test]
-fn the_load_gives_back_the_connection() {
+fn a_load_of_the_server_shows_its_status_and_macs_and_leaves_the_connection_to_the_window() {
     let mut server = ServerState::default();
     let connection = another_mac(LinkState::Connected);
-    let status = ServerStatus::default();
+    let status = ServerStatus {
+        requests: 1,
+        ..ServerStatus::default()
+    };
+    let macs = ConnectedMacs {
+        codes_closed: true,
+        ..ConnectedMacs::default()
+    };
     let back = server.apply_load(ServerLoad {
         status: Some(status.clone()),
-        macs: ConnectedMacs::default(),
+        macs: macs.clone(),
         connection: connection.clone(),
     });
     assert_eq!(back, connection);
     assert_eq!(server.status, Some(status));
-    assert_ne!(server.connection, connection, "the front end sets it");
+    assert_eq!(server.macs, macs);
+    assert_ne!(server.connection, connection);
+}
+
+struct Version(u64);
+
+impl PartialBackend for Version {
+    fn version(&self, _library: Option<&LibraryId>) -> ApiResult<u64> {
+        Ok(self.0)
+    }
 }
 
 #[test]
-fn a_check_reads_the_state_of_the_window() {
-    let mut state = ViewState::default();
+fn a_check_asks_for_the_version_of_the_library_only_if_its_server_can_be_reached() {
     let library = LibraryId("main".into());
-    state.library.current = Some(library.clone());
-    state.server.connection = another_mac(LinkState::Unreachable);
-    let request = state.poll_request(1, 2);
-    assert!(request.remote);
-    assert!(request.away);
-    assert!(!request.asks);
-    assert_eq!(request.library, Some(library));
+    let version = |link| {
+        let mut state = ViewState::default();
+        state.library.current = Some(library.clone());
+        state.server.connection = another_mac(link);
+        actions::poll_server(&Version(7), state.poll_request(1, 2)).version
+    };
+    assert_eq!(version(LinkState::Unreachable), None);
+    assert_eq!(
+        version(LinkState::Connected),
+        Some((Some(library.clone()), 7))
+    );
 }
 
 #[test]
@@ -659,26 +651,48 @@ fn a_change_back_to_this_device_is_said() {
 
 #[test]
 fn an_ask_button_that_is_off_asks_nothing() {
-    let guest = |state, asked_for| ServerState {
-        connection: Connection {
-            level: Some(Level::Guest),
-            asked_for,
-            ..another_mac(state)
-        },
-        ..ServerState::default()
-    };
-    let asked = |state: LinkState, asked_for| guest(state, asked_for).ask_for_next_level_request();
-    assert_eq!(asked(LinkState::Connected, None), Some(Level::Reading));
-    assert_eq!(asked(LinkState::Connected, Some(Level::Reading)), None);
-    assert_eq!(asked(LinkState::Unreachable, None), None);
+    use LinkState::{Connected, Unreachable};
+    for (level, link, asked_for, asks) in [
+        (Level::Guest, Connected, None, Some(Level::Reading)),
+        (Level::Guest, Connected, Some(Level::Reading), None),
+        (Level::Guest, Unreachable, None, None),
+        (Level::Reading, Connected, None, Some(Level::Admin)),
+        (Level::Admin, Connected, None, None),
+    ] {
+        let server = ServerState {
+            connection: Connection {
+                level: Some(level),
+                asked_for,
+                ..another_mac(link.clone())
+            },
+            ..ServerState::default()
+        };
+        assert_eq!(
+            server.ask_for_next_level_request(),
+            asks,
+            "{level:?}, {link:?}, asked for {asked_for:?}"
+        );
+    }
 }
 
 struct AskedForAccess(ConnectedMacs);
 
+struct NoStatus(AskedForAccess);
+
+impl PartialBackend for NoStatus {
+    fn server_status(&self) -> ApiResult<ServerStatus> {
+        Err(ApiError::new(ryn_api::ErrorKind::Other, "busy"))
+    }
+
+    fn connected_macs(&self) -> ApiResult<ConnectedMacs> {
+        self.0.connected_macs()
+    }
+}
+
 impl PartialBackend for AskedForAccess {
     fn server_status(&self) -> ApiResult<ServerStatus> {
         Ok(ServerStatus {
-            access_requests: 1,
+            access_requests: self.0.access_requests.len() as u32,
             ..ServerStatus::default()
         })
     }
@@ -708,6 +722,34 @@ fn the_card_of_an_access_request_shows_at_each_check_until_an_answer() {
         assert_eq!(state.server.macs, asked, "check {tick}");
         assert_eq!(follow_up.redraw, tick == 1, "check {tick}");
     }
+    let no_status = NoStatus(backend);
+    for tick in 4..=5 {
+        let found = actions::poll_server(&no_status, state.poll_request(tick, 2));
+        state.apply_poll(found, false, Timestamp(0));
+        assert_eq!(state.server.macs, asked, "check {tick}, without a status");
+    }
+    let answered = AskedForAccess(ConnectedMacs::default());
+    let found = actions::poll_server(&answered, state.poll_request(6, 2));
+    state.apply_poll(found, false, Timestamp(0));
+    assert_eq!(state.server.macs, ConnectedMacs::default(), "the answer");
+}
+
+#[test]
+fn a_held_change_stops_the_check_that_can_switch_to_the_server_that_accepts() {
+    let mut state = ViewState::default();
+    state.server.connection = another_mac(LinkState::Waiting);
+    assert!(state.poll_request(1, 2).check);
+    let (held, _) = state.notices.held.hold("Removed Emma.".to_owned());
+    assert!(
+        !state.poll_request(1, 2).check,
+        "the change goes to the other"
+    );
+    state.server.connection = another_mac(LinkState::Connected);
+    assert!(state.poll_request(15, 2).check, "no switch waits");
+    assert!(!state.poll_request(1, 2).check, "a check at each tick");
+    state.server.connection = another_mac(LinkState::Waiting);
+    state.notices.held.release(held);
+    assert!(state.poll_request(1, 2).check);
 }
 
 struct Deletes {

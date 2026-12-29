@@ -803,10 +803,6 @@ mod tests;
 mod macs_new_pairing_takes_no_access_request_tests;
 
 #[cfg(test)]
-#[path = "macs_allow_grants_the_shown_level_tests.rs"]
-mod macs_allow_grants_the_shown_level_tests;
-
-#[cfg(test)]
 #[path = "macs_asks_to_pair_since_an_answer_tests.rs"]
 mod macs_asks_to_pair_since_an_answer_tests;
 

@@ -1,9 +1,10 @@
-use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Barrier, Mutex};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Barrier, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use ryn_api::health::BookMerge;
 use ryn_api::{ApiResult, BookId, ChangedNote, HighlightChange, HighlightColor, LibraryId};
+use ryn_test_rules::waits::until_the_other_threads_wait;
 use ryn_view::book::actions::begin_highlight_edit;
 use ryn_view::book::picked_colours::PickedColours;
 use ryn_view::book::state::{BookTarget, NoteEdit};
@@ -15,22 +16,27 @@ use ryn_view::state::ViewState;
 
 use super::*;
 
+const LONG: Duration = Duration::from_secs(10);
+
 struct Library;
 
 impl ryn_api::PartialBackend for Library {}
 
 #[test]
 fn the_end_of_the_app_goes_on_after_the_limit_if_a_store_does_not_end() {
-    let stores = OpenStores::with_limit(Duration::from_millis(200));
+    let limit = Duration::from_millis(50);
+    let stores = OpenStores::with_limit(limit);
     let (go, wait) = channel::<()>();
     let _store = stores.begin(move |_| wait.recv());
     let backend: Arc<dyn Backend> = Arc::new(Library);
-    let began = Instant::now();
-    end_stores(&stores, &backend);
-    let first = began.elapsed();
-    assert!(first >= Duration::from_millis(200));
-    end_stores(&stores, &backend);
-    assert!(began.elapsed() < first + Duration::from_millis(200));
+    let end = || {
+        let began = Instant::now();
+        end_stores(&stores, &backend);
+        began.elapsed()
+    };
+    assert!(end() >= limit);
+    let fastest = (0..5).map(|_| end()).min();
+    assert!(fastest < Some(limit), "the next end waits again");
     drop(go);
 }
 
@@ -58,7 +64,7 @@ impl<F: Fn() + Send + Sync> ryn_api::PartialBackend for Ratings<F> {
 }
 
 fn rated_at_the_end(store: impl Fn() + Send + Sync + 'static) -> Vec<u64> {
-    let stores = OpenStores::with_limit(Duration::from_millis(50));
+    let stores = OpenStores::with_limit(Duration::ZERO);
     let mut state = ViewState::default();
     state.library.current = Some(LibraryId("lib".into()));
     for book in [1, 2] {
@@ -76,8 +82,8 @@ fn rated_at_the_end(store: impl Fn() + Send + Sync + 'static) -> Vec<u64> {
 
 #[test]
 fn the_limit_ends_no_change_of_a_book() {
-    let slow = || std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(rated_at_the_end(slow), [1, 2]);
+    ryn_test_rules::own_process!();
+    assert_eq!(rated_at_the_end(until_the_other_threads_wait), [1, 2]);
 }
 
 #[test]
@@ -95,23 +101,7 @@ fn the_end_of_the_app_runs_changes_of_two_books_at_the_same_time() {
 }
 
 fn within_10_s<T>(from: &Receiver<T>) -> Option<T> {
-    from.recv_timeout(Duration::from_secs(10)).ok()
-}
-
-#[test]
-fn the_limit_begins_again_when_a_store_ends() {
-    let stores = OpenStores::with_limit(Duration::from_millis(600));
-    let (ends, end) = channel();
-    for number in 0..4 {
-        let ends = ends.clone();
-        drop(stores.begin(move |_| {
-            std::thread::sleep(Duration::from_millis(200));
-            ends.send(number)
-        }));
-    }
-    let backend: Arc<dyn Backend> = Arc::new(Library);
-    end_stores(&stores, &backend);
-    assert_eq!(end.try_iter().collect::<Vec<_>>(), [0, 1, 2, 3]);
+    from.recv_timeout(LONG).ok()
 }
 
 #[test]
@@ -125,12 +115,17 @@ fn the_end_of_the_app_does_not_wait_for_a_store_that_panicked() {
 }
 
 #[derive(Default)]
-struct Slow(Mutex<Vec<String>>);
+struct Slow {
+    merge_ends_last: bool,
+    stored: Mutex<Vec<String>>,
+    changed: Condvar,
+}
 
 impl Slow {
     fn stores(&self, change: impl Into<String>) -> ApiResult<()> {
-        std::thread::sleep(Duration::from_millis(200));
-        self.0.lock().unwrap().push(change.into());
+        until_the_other_threads_wait();
+        self.stored.lock().unwrap().push(change.into());
+        self.changed.notify_all();
         Ok(())
     }
 }
@@ -150,7 +145,12 @@ impl ryn_api::PartialBackend for Slow {
         self.stores("deleted in the reader")
     }
     fn merge_duplicates(&self, _: &LibraryId, _: &BookMerge) -> ApiResult<()> {
-        std::thread::sleep(Duration::from_millis(600));
+        if self.merge_ends_last {
+            let stored = self.stored.lock().unwrap();
+            let waits = |stored: &mut Vec<String>| stored.len() < 3;
+            let wait = self.changed.wait_timeout_while(stored, LONG, waits);
+            drop(wait.unwrap());
+        }
         self.stores("merged")
     }
 }
@@ -191,54 +191,72 @@ fn changes_of_one_highlight(stores: &OpenStores) -> OpenStore<ApiResult<()>> {
 
 const IN_ORDER: [&str; 4] = ["Pink", "Blue", "merged", "deleted in the reader"];
 
-fn stored_by_a_slow_library(limit: Duration) -> Vec<String> {
-    let (stores, library) = (OpenStores::with_limit(limit), Arc::new(Slow::default()));
+fn stored_at_the_end_by(library: Slow, limit: Duration) -> Vec<String> {
+    let (stores, library) = (OpenStores::with_limit(limit), Arc::new(library));
     drop(changes_of_one_highlight(&stores));
     let backend: Arc<dyn Backend> = library.clone();
     end_stores(&stores, &backend);
-    library.0.lock().unwrap().clone()
+    library.stored.lock().unwrap().clone()
 }
 
 #[test]
 fn the_end_of_the_app_keeps_each_change_of_a_slow_library_in_the_order_of_the_user() {
-    let stored = stored_by_a_slow_library(Duration::from_millis(1200));
+    ryn_test_rules::own_process!();
+    let stored = stored_at_the_end_by(Slow::default(), Duration::from_secs(600));
     assert_eq!(stored, IN_ORDER);
 }
 
 #[test]
 fn a_change_that_takes_longer_than_the_limit_loses_no_change() {
-    let mut stored = stored_by_a_slow_library(Duration::from_millis(400));
-    assert_eq!(stored[..2], IN_ORDER[..2]);
+    ryn_test_rules::own_process!();
+    let library = Slow {
+        merge_ends_last: true,
+        ..Slow::default()
+    };
+    let mut stored = stored_at_the_end_by(library, Duration::from_millis(50));
+    assert_eq!(stored[3], "merged");
     stored.sort_unstable();
     assert_eq!(stored, ["Blue", "Pink", "deleted in the reader", "merged"]);
 }
 
 #[test]
 fn a_change_whose_call_comes_first_waits_for_the_older_changes_of_the_highlight() {
+    ryn_test_rules::own_process!();
     let (stores, library) = (OpenStores::default(), Slow::default());
     let newest = changes_of_one_highlight(&stores);
     newest.store(&library).unwrap();
-    assert_eq!(*library.0.lock().unwrap(), IN_ORDER);
+    assert_eq!(*library.stored.lock().unwrap(), IN_ORDER);
 }
 
 struct Quit {
     stores: OpenStores,
-    stored: Arc<Mutex<Vec<&'static str>>>,
+    stores_one: Sender<&'static str>,
+    stored: Receiver<&'static str>,
     library: LibraryId,
 }
 
 impl Quit {
-    fn new() -> Quit {
+    fn after(limit: Duration) -> Quit {
+        let (stores_one, stored) = channel();
         Quit {
-            stores: OpenStores::with_limit(Duration::from_millis(50)),
-            stored: Arc::default(),
+            stores: OpenStores::with_limit(limit),
+            stores_one,
+            stored,
             library: LibraryId("lib".into()),
         }
     }
 
     fn change(&self, name: &'static str) -> impl FnOnce(&dyn Backend) + Send + use<> {
-        let stored = self.stored.clone();
-        move |_| stored.lock().unwrap().push(name)
+        let stored = self.stores_one.clone();
+        move |_| stored.send(name).unwrap()
+    }
+
+    fn slow_change(&self, name: &'static str) -> impl FnOnce(&dyn Backend) + Send + use<> {
+        let change = self.change(name);
+        move |backend| {
+            until_the_other_threads_wait();
+            change(backend);
+        }
     }
 
     fn colour(&self) -> Touched {
@@ -263,21 +281,18 @@ impl Quit {
             let backend: Arc<dyn Backend> = Arc::new(Library);
             end_stores(&stores, &backend);
         });
-        let began = Instant::now();
-        while self.stored.lock().unwrap().len() < count {
-            if began.elapsed() > Duration::from_secs(10) {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        self.stored.lock().unwrap().clone()
+        (0..count)
+            .map_while(|_| within_10_s(&self.stored))
+            .collect()
     }
 }
 
 #[test]
 fn a_change_that_hangs_holds_no_newer_change() {
+    ryn_test_rules::own_process!();
     for a_call_waits in [false, true] {
-        let (quit, (go, hangs)) = (Quit::new(), channel::<()>());
+        let quit = Quit::after(Duration::from_millis(400));
+        let (go, hangs) = channel::<()>();
         let stores = &quit.stores;
         let hung = stores.begin_change_without_limit(quit.colour(), move |_| hangs.recv());
         let blue = stores.begin_change_without_limit(quit.colour(), quit.change("blue"));
@@ -287,7 +302,7 @@ fn a_change_that_hangs_holds_no_newer_change() {
         drop(stores.begin_last(quit.removal(), quit.change("removal")));
         if a_call_waits {
             std::thread::spawn(move || blue.run(&Library));
-            std::thread::sleep(Duration::from_millis(20));
+            until_the_other_threads_wait();
         }
         let mut stored = quit.stored_at_the_end(5);
         assert!(stored.contains(&"place"), "{stored:?}");
@@ -303,22 +318,18 @@ fn a_change_that_hangs_holds_no_newer_change() {
 
 #[test]
 fn a_slow_change_of_a_field_comes_before_the_newer_ones_and_before_a_held_removal() {
-    let quit = Quit::new();
-    let (stores, first) = (&quit.stores, quit.change("3 stars"));
-    drop(
-        stores.begin_change_without_limit(quit.rating(), move |backend| {
-            std::thread::sleep(Duration::from_millis(400));
-            first(backend);
-        }),
-    );
-    drop(stores.begin_change_without_limit(quit.rating(), quit.change("4 stars")));
+    ryn_test_rules::own_process!();
+    let quit = Quit::after(Duration::ZERO);
+    let stores = &quit.stores;
+    drop(stores.begin_change_without_limit(quit.rating(), quit.slow_change("3 stars")));
+    drop(stores.begin_change_without_limit(quit.rating(), quit.slow_change("4 stars")));
     drop(stores.begin_last(quit.removal(), quit.change("removal")));
     assert_eq!(quit.stored_at_the_end(3), ["3 stars", "4 stars", "removal"]);
 }
 
 #[test]
 fn a_held_removal_runs_if_the_status_of_the_book_hangs() {
-    let (quit, (go, hangs)) = (Quit::new(), channel::<()>());
+    let (quit, (go, hangs)) = (Quit::after(Duration::ZERO), channel::<()>());
     let status = Touched::fields(&quit.library, [BookId(1)], vec![BookField::Status]);
     let hung = (quit.stores).begin_change(status, move |_| hangs.recv());
     drop(
@@ -331,56 +342,35 @@ fn a_held_removal_runs_if_the_status_of_the_book_hangs() {
 
 #[test]
 fn a_held_removal_comes_after_a_slow_status_while_a_field_of_another_book_is_stored() {
-    let quit = Quit::new();
+    ryn_test_rules::own_process!();
+    let quit = Quit::after(Duration::ZERO);
     let stores = &quit.stores;
-    let slow = |millis, change: &'static str| {
-        let change = quit.change(change);
-        move |backend: &dyn Backend| {
-            std::thread::sleep(Duration::from_millis(millis));
-            change(backend);
-        }
-    };
     let field = |book, field| Touched::fields(&quit.library, [BookId(book)], vec![field]);
-    drop(stores.begin_change(field(1, BookField::Status), slow(300, "status")));
-    let rating = field(2, BookField::Rating);
-    drop(stores.begin_change_without_limit(rating, slow(600, "rating")));
+    let (status, rating) = (quit.slow_change("status"), quit.slow_change("rating"));
+    let (ends, has_ended) = channel();
+    drop(
+        stores.begin_change(field(1, BookField::Status), move |backend| {
+            status(backend);
+            ends.send(()).unwrap();
+        }),
+    );
+    let of_another_book = field(2, BookField::Rating);
+    drop(
+        stores.begin_change_without_limit(of_another_book, move |backend| {
+            has_ended.recv().unwrap();
+            rating(backend);
+        }),
+    );
     drop(stores.begin_last(quit.removal(), quit.change("removal")));
     assert_eq!(quit.stored_at_the_end(3), ["status", "rating", "removal"]);
 }
 
-/// The quit of the app ends the process at once, so only a change that is stored then counts.
-#[test]
-fn the_end_of_the_app_returns_after_the_change_that_went_past_one_that_hangs() {
-    let ended: Vec<_> = (0..60)
-        .map(|_| {
-            std::thread::spawn(|| {
-                let (quit, (go, hangs)) = (Quit::new(), channel::<()>());
-                let speed = Touched::listen_speed;
-                let hung = quit.stores.begin_change(speed(), move |_| hangs.recv());
-                let newer = quit.change("the newer speed");
-                let newer = quit.stores.begin_change(speed(), move |backend| {
-                    std::thread::sleep(Duration::from_millis(5));
-                    newer(backend);
-                });
-                std::thread::spawn(move || hung.run(&Library));
-                std::thread::sleep(Duration::from_millis(10));
-                std::thread::spawn(move || newer.run(&Library));
-                end_stores(&quit.stores, &(Arc::new(Library) as Arc<dyn Backend>));
-                let stored = quit.stored.lock().unwrap().clone();
-                drop(go);
-                stored
-            })
-        })
-        .collect();
-    for ended in ended {
-        assert_eq!(ended.join().unwrap(), ["the newer speed"]);
-    }
-}
-
 #[test]
 fn a_mark_in_the_reader_is_stored_if_an_older_mark_or_colour_hangs() {
+    ryn_test_rules::own_process!();
     for colour_hangs in [false, true] {
-        let (quit, (go, hangs), (go_on, waits)) = (Quit::new(), channel::<()>(), channel::<()>());
+        let quit = Quit::after(Duration::from_millis(100));
+        let ((go, hangs), (go_on, waits)) = (channel::<()>(), channel::<()>());
         let stores = &quit.stores;
         let colour = quit.change("colour");
         let calls = [
@@ -397,7 +387,7 @@ fn a_mark_in_the_reader_is_stored_if_an_older_mark_or_colour_hangs() {
         ];
         for call in calls {
             std::thread::spawn(move || call.run(&Library));
-            std::thread::sleep(Duration::from_millis(5));
+            until_the_other_threads_wait();
         }
         let stored: &[&str] = if colour_hangs {
             &["mark"]
@@ -411,25 +401,31 @@ fn a_mark_in_the_reader_is_stored_if_an_older_mark_or_colour_hangs() {
 
 #[test]
 fn the_end_waits_for_covers_that_a_change_of_one_of_the_books_went_past() {
-    let quit = Quit::new();
+    ryn_test_rules::own_process!();
+    let quit = Quit::after(Duration::from_millis(50));
     let stores = &quit.stores;
     let covers = |books: &[u64]| {
         let books: Vec<_> = books.iter().copied().map(BookId).collect();
         Touched::covers(&quit.library, &books)
     };
-    let (each, begins) = (quit.change("three covers"), Arc::new(Barrier::new(2)));
-    let begun = begins.clone();
+    let each = quit.slow_change("three covers");
+    let (goes_past, has_gone_past) = channel();
     let running = stores.begin_change_without_limit(covers(&[1, 2, 3]), move |backend| {
-        begun.wait();
-        std::thread::sleep(Duration::from_millis(400));
+        has_gone_past.recv().unwrap();
         each(backend);
     });
     std::thread::spawn(move || running.run(&Library));
-    begins.wait();
-    drop(stores.begin_change_without_limit(covers(&[1]), quit.change("one cover")));
+    until_the_other_threads_wait();
+    let one = quit.change("one cover");
+    drop(
+        stores.begin_change_without_limit(covers(&[1]), move |backend| {
+            one(backend);
+            goes_past.send(()).unwrap();
+        }),
+    );
     let voice = Touched::voice(&quit.library, BookId(1));
     drop(stores.begin_change_without_limit(voice, quit.change("voice")));
     end_stores(stores, &(Arc::new(Library) as Arc<dyn Backend>));
-    let stored = quit.stored.lock().unwrap().clone();
+    let stored: Vec<_> = quit.stored.try_iter().collect();
     assert_eq!(stored, ["voice", "one cover", "three covers"]);
 }

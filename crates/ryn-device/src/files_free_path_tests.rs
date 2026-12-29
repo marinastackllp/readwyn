@@ -17,20 +17,16 @@ fn paths_that_differ_in_case_or_form_look_the_same() {
 }
 
 #[test]
-fn a_free_path_stays() {
-    assert_eq!(
-        free_path("Books/A - B.kepub.epub", &|_| false),
-        "Books/A - B.kepub.epub"
-    );
-}
-
-#[test]
 fn a_taken_path_gets_the_next_number_before_its_extension() {
     let taken = [
         path_key("Books/A - B.kepub.epub"),
         path_key("Books/A - B (2).kepub.epub"),
     ];
     let is_taken = |p: &str| taken.contains(&path_key(p));
+    assert_eq!(
+        free_path("Books/C.kepub.epub", &is_taken),
+        "Books/C.kepub.epub"
+    );
     assert_eq!(
         free_path("Books/a - b.kepub.epub", &is_taken),
         "Books/a - b (3).kepub.epub"

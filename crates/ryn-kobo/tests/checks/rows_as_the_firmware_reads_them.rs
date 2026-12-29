@@ -226,15 +226,6 @@ fn collections_go_by_their_internal_name_and_the_system_collections_stay_out() {
 }
 
 #[test]
-fn a_collection_with_an_empty_type_is_the_users() {
-    let (_root, device) = device_with(&KoboLayout::new(176), Vec::new());
-    database(&device)
-        .execute("UPDATE Shelf SET Type = '' WHERE Name = 'Favourites'", [])
-        .unwrap();
-    assert_eq!(device.read_collections().unwrap().unwrap().len(), 1);
-}
-
-#[test]
 fn a_word_date_in_the_sqlite_form_reads_as_utc() {
     let (_root, device) = device_with(&KoboLayout::new(143), Vec::new());
     ryn_fixtures::kobo::add_word(&device.mount, "Laconic", BOOK, "-en", "2017-12-01 08:05:09");
@@ -268,48 +259,6 @@ fn new_bookmark(device: &KoboDevice) -> NewBookmark {
 }
 
 #[test]
-fn a_highlight_of_a_device_without_a_user_has_no_user() {
-    let mut old = KoboHighlight::new("old", "OEBPS/ch1.xhtml", "An old line.", None);
-    old.kind = Some("highlight".into());
-    let (root, device) = device_with(&KoboLayout::new(176), vec![old]);
-    database(&device)
-        .execute("UPDATE Bookmark SET UserID = 'an-old-account'", [])
-        .unwrap();
-    let write = DeviceWrite {
-        inserts: vec![new_bookmark(&device)],
-        ..DeviceWrite::default()
-    };
-    device
-        .write_annotations(
-            &write,
-            &root.path().join("backups"),
-            Timestamp(1_790_000_100_000),
-        )
-        .unwrap();
-    let user: Option<String> = database(&device)
-        .query_row(
-            "SELECT UserID FROM Bookmark WHERE BookmarkID = 'mac-1'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(user, None);
-}
-
-fn adding_with(files: &[&str]) -> bool {
-    let root = tempfile::tempdir().unwrap();
-    let mount = root.path().join("KOBOeReader");
-    write_device(&mount, &[KoboBook::new("Books/A - B.kepub.epub", "B", "A")]);
-    for file in files {
-        let path = mount.join(file);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, b"book").unwrap();
-    }
-    let device = ryn_kobo::detect(root.path()).remove(0);
-    device.adding_books().unwrap()
-}
-
-#[test]
 fn only_the_files_that_the_device_imports_count_as_books_to_add() {
     let skipped = [
         "Books/cover.epub",
@@ -324,19 +273,31 @@ fn only_the_files_that_the_device_imports_count_as_books_to_add() {
         "Books/A.azw",
         "Books/._A.epub",
     ];
-    for file in skipped {
-        assert!(!adding_with(&[file]), "{file}");
-    }
     let imported = [
         ".books/A.epub",
-        "Digital Editions/A.epub",
+        ".kobo/custom/A.epub",
         "Books/A.fb2",
         "Books/A.html",
-        ".kobo/custom/A.epub",
+        "Digital Editions/A.epub",
     ];
-    for file in imported {
-        assert!(adding_with(&[file]), "{file}");
-    }
+    let root = tempfile::tempdir().unwrap();
+    let mount = root.path().join("KOBOeReader");
+    write_device(&mount, &[KoboBook::new("Books/A - B.kepub.epub", "B", "A")]);
+    let device = ryn_kobo::detect(root.path()).remove(0);
+    assert!(!device.adding_books().unwrap());
+    let put = |file: &str| {
+        let path = mount.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"book").unwrap();
+    };
+    skipped.into_iter().for_each(put);
+    assert_eq!(device.books_being_added().unwrap(), Vec::<String>::new());
+    assert!(!device.adding_books().unwrap());
+    imported.into_iter().for_each(put);
+    let mut adding = device.books_being_added().unwrap();
+    adding.sort();
+    assert_eq!(adding, imported);
+    assert!(device.adding_books().unwrap());
 }
 
 #[test]

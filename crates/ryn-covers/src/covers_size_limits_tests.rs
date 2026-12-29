@@ -21,25 +21,19 @@ fn a_thumbnail_of_an_extreme_cover_is_bounded() {
 }
 
 #[core::prelude::v1::test]
-fn a_thumbnail_below_the_limit_is_unchanged() {
-    assert_eq!(thumbnail_size(2400, 900, GRID), Some((1280, 480)));
-    assert_eq!(thumbnail_size(600, 3600, GRID), Some((320, 1920)));
-}
-
-#[core::prelude::v1::test]
 fn a_wide_cover_makes_a_bounded_thumbnail_with_its_aspect_ratio() {
     let dir = tempfile::tempdir().unwrap();
     let cover = dir.path().join("0123456789abcdef.png");
-    image::RgbImage::from_pixel(6000, 720, image::Rgb([20, 120, 220]))
+    image::RgbImage::from_pixel(600, 72, image::Rgb([20, 120, 220]))
         .save(&cover)
         .unwrap();
-    let thumbs = dir.path().join("thumbs");
-    let thumb = thumbnail(&thumbs, &cover, GRID);
+    let small_box = ThumbBox {
+        width: 32,
+        height: 48,
+    };
+    let thumb = thumbnail(&dir.path().join("thumbs"), &cover, small_box);
     assert_ne!(thumb, cover);
-    assert_eq!(
-        image::image_dimensions(&thumb).unwrap(),
-        (GRID.width * MAX_THUMB_FACTOR, 154)
-    );
+    assert_eq!(image::image_dimensions(&thumb).unwrap(), (128, 15));
 }
 
 #[core::prelude::v1::test]

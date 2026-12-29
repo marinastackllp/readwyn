@@ -20,13 +20,15 @@ fn put_again_after(damage: impl FnOnce(&Path)) {
 }
 
 #[test]
-fn a_put_replaces_a_blob_that_lost_its_end() {
-    put_again_after(|path| fs::write(path, &BOOK[..4]).unwrap());
-}
-
-#[test]
-fn a_put_replaces_a_blob_of_the_same_length_with_other_bytes() {
-    put_again_after(|path| fs::write(path, b"a wh\0\0\0\0book").unwrap());
+fn a_put_replaces_a_blob_with_other_bytes() {
+    for damaged in [
+        &b"a wh"[..],
+        b"a wh\0\0\0\0book",
+        b"a whole book and more",
+        b"",
+    ] {
+        put_again_after(|path| fs::write(path, damaged).unwrap());
+    }
 }
 
 #[cfg(unix)]

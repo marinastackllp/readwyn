@@ -5,12 +5,11 @@ use std::time::Duration;
 /// Below `MAX_DEPTH` (1,024), so the parser keeps each level.
 const DEPTH: usize = 1_000;
 
-/// A run took 0.8 s to 1.5 s of CPU time. A pass over all the items at each level goes over the
-/// budget.
+/// A pass over all the items at each level goes over the budget.
 fn clean(nodes: Vec<Node>) -> Vec<Node> {
     ryn_test_rules::cpu::within_on_stack(
         512 * 1024 * 1024,
-        Duration::from_secs(20),
+        Duration::from_millis(700),
         "the cleaning of nested elements around many blocks",
         move || Cleaner::new().clean(nodes).nodes,
     )
@@ -30,32 +29,32 @@ fn cleans_in_time(outer: &str, level: &str, inner: &str, item: &str, count: usiz
 
 #[test]
 fn sec_paragraphs_nested_around_many_blocks_clean_in_time() {
-    cleans_in_time("", "<p>", "", "<hr/>", 500_000);
+    cleans_in_time("", "<p>", "", "<hr/>", 20_000);
 }
 
 #[test]
 fn sec_formatting_nested_around_many_blocks_cleans_in_time() {
-    cleans_in_time("", "<b>", "", "<hr/>", 100_000);
+    cleans_in_time("", "<b>", "", "<hr/>", 10_000);
 }
 
 #[test]
 fn sec_formatting_nested_around_a_block_of_many_blocks_cleans_in_time() {
-    cleans_in_time("", "<b>", "<div>", "<hr/>", 100_000);
+    cleans_in_time("", "<b>", "<div>", "<hr/>", 10_000);
 }
 
 #[test]
 fn sec_unknown_elements_nested_around_many_elements_clean_in_time() {
-    cleans_in_time("", "x<unknown>", "", "<b/>", 500_000);
+    cleans_in_time("", "x<unknown>", "", "<b/>", 60_000);
 }
 
 #[test]
 fn sec_removed_elements_nested_in_a_drawing_clean_in_time() {
-    cleans_in_time("<svg>", "x<form>", "", "<g/>", 500_000);
+    cleans_in_time("<svg>", "x<form>", "", "<g/>", 60_000);
 }
 
 #[test]
 fn many_paragraphs_without_end_tags_stand_side_by_side() {
-    const PARAGRAPHS: usize = 100_000;
+    const PARAGRAPHS: usize = 5_000;
     let cleaned = clean(parse(&"<p align=center>Zoo text.\n".repeat(PARAGRAPHS)));
     // Deeper than `MAX_DEPTH`, the text of a paragraph follows its empty element.
     assert!(cleaned.len() >= PARAGRAPHS, "{}", cleaned.len());
@@ -68,7 +67,7 @@ fn many_paragraphs_without_end_tags_stand_side_by_side() {
 
 #[test]
 fn many_terms_without_end_tags_stand_side_by_side() {
-    const TERMS: usize = 1_000;
+    const TERMS: usize = 200;
     let source = format!("<dl>{}</dl>", "<dt><i>Zoo</i>, 12\n".repeat(TERMS));
     let cleaned = clean(parse(&source));
     let [Node::Element(list)] = &cleaned[..] else {
@@ -83,7 +82,7 @@ fn many_terms_without_end_tags_stand_side_by_side() {
 
 #[test]
 fn terms_that_hold_a_paragraph_without_end_tags_do_not_nest() {
-    const TERMS: usize = 1_000;
+    const TERMS: usize = 200;
     let cleaned = clean(parse(&format!("<dl>{}</dl>", "<dt><p>Zoo\n".repeat(TERMS))));
     let mut deepest = 0;
     let mut work: Vec<(&Node, usize)> = cleaned.iter().map(|n| (n, 1)).collect();

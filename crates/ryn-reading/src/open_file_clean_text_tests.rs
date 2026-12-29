@@ -1,15 +1,16 @@
 use super::*;
 
 #[test]
-fn the_title_of_the_file_loses_its_hidden_characters() {
+fn the_title_is_of_the_book_or_the_clean_name_of_the_file() {
     let path = Path::new("/Downloads/Holiday Photos \u{202e}gpj.epub");
-    assert_eq!(title_of(None, &name_of(path)), "Holiday Photos gpj");
-}
-
-#[test]
-fn a_title_of_the_book_wins_over_the_name() {
-    assert_eq!(title_of(Some("Zoo Book".to_owned()), "a.epub"), "Zoo Book");
-    assert_eq!(title_of(Some("  ".to_owned()), "a\u{2066}b.epub"), "ab");
+    for (title, name, shown) in [
+        (None, name_of(path), "Holiday Photos gpj"),
+        (Some("Zoo Book"), "a.epub".to_owned(), "Zoo Book"),
+        (Some("  "), "a\u{2066}b.epub".to_owned(), "ab"),
+    ] {
+        let found = title_of(title.map(str::to_owned), &name);
+        assert_eq!(found, shown, "{title:?} of {name:?}");
+    }
 }
 
 #[cfg(not(windows))]

@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 
+use futures::StreamExt;
 use zbus::Connection;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
@@ -32,6 +33,9 @@ const KEY_PRESSRELEASE: u32 = 2;
 const KEY_STRING: u32 = 4;
 
 const MAX_DEPTH: usize = 64;
+
+/// For each parent, not for the snapshot: the subtrees of the children multiply it.
+const CHILDREN_AT_ONCE: usize = 8;
 
 const ACTIVATE_LIMIT: Duration = Duration::from_secs(3);
 
@@ -151,7 +155,7 @@ impl App {
     /// one, a wait until a control is gone would pass too early.
     pub fn snapshot(&self) -> Result<Node> {
         let mut handles = Vec::new();
-        let node = zbus::block_on(read_node(&self.bus, &self.root, 0, &mut handles))
+        let node = zbus::block_on(read_tree(&self.bus, self.root.clone(), 0, &mut handles))
             .map_err(|e| e.text)?;
         *self.handles.borrow_mut() = handles;
         Ok(node)
@@ -571,58 +575,65 @@ pub fn role_name(number: u32) -> &'static str {
         .unwrap_or("unknown")
 }
 
-fn read_node<'a>(
-    bus: &'a Connection,
-    handle: &'a Handle,
+/// Reads the subtree of `handle`. The indexes of `handles` are the ids of the nodes, from the parent
+/// down and in the order of the children.
+async fn read_tree(
+    bus: &Connection,
+    handle: Handle,
     depth: usize,
-    handles: &'a mut Vec<Handle>,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = std::result::Result<Node, CallError>> + 'a>>
-{
+    handles: &mut Vec<Handle>,
+) -> std::result::Result<Node, CallError> {
+    Ok(number(read_node(bus, handle, depth).await?, handles))
+}
+
+struct Read {
+    handle: Handle,
+    node: Node,
+    children: Vec<Read>,
+}
+
+fn number(read: Read, handles: &mut Vec<Handle>) -> Node {
+    let mut node = read.node;
+    node.id = handles.len();
+    handles.push(read.handle);
+    node.children = read
+        .children
+        .into_iter()
+        .map(|child| number(child, handles))
+        .collect();
+    node
+}
+
+/// Asks for the facts of a node together, and for some children at a time: a wait for each answer
+/// before the next question makes a snapshot many times slower on a busy computer.
+fn read_node(
+    bus: &Connection,
+    handle: Handle,
+    depth: usize,
+) -> std::pin::Pin<Box<dyn Future<Output = std::result::Result<Read, CallError>> + '_>> {
     Box::pin(async move {
-        let id = handles.len();
-        handles.push(handle.clone());
-        let number: u32 = call(
-            bus,
-            &handle.0,
-            handle.1.as_str(),
-            ACCESSIBLE,
-            "GetRole",
-            &(),
-        )
-        .await?;
-        let native_role = role_name(number).to_owned();
+        let (number, state, bounds, name, description) = futures::join!(
+            ask::<_, u32>(bus, &handle, ACCESSIBLE, "GetRole", &()),
+            ask::<_, Vec<u32>>(bus, &handle, ACCESSIBLE, "GetState", &()),
+            ask::<_, (i32, i32, i32, i32)>(bus, &handle, COMPONENT, "GetExtents", &(0u32,)),
+            string_property(bus, &handle, "Name"),
+            string_property(bus, &handle, "Description"),
+        );
+        let native_role = role_name(number?).to_owned();
         let role = atspi_role(&native_role);
-        let state: Vec<u32> = call(
-            bus,
-            &handle.0,
-            handle.1.as_str(),
-            ACCESSIBLE,
-            "GetState",
-            &(),
-        )
-        .await?;
+        let state = state?;
         let bit = |n: u32| state.first().is_some_and(|w| w & (1 << n) != 0);
-        let bounds: Option<Rect> = call::<_, (i32, i32, i32, i32)>(
-            bus,
-            &handle.0,
-            handle.1.as_str(),
-            COMPONENT,
-            "GetExtents",
-            &(0u32,),
-        )
-        .await
-        .ok()
-        .map(|(x, y, w, h)| Rect {
+        let bounds = bounds.ok().map(|(x, y, w, h)| Rect {
             x: f64::from(x),
             y: f64::from(y),
             width: f64::from(w),
             height: f64::from(h),
         });
         let mut node = Node {
-            id,
-            name: string_property(bus, handle, "Name").await?,
-            description: string_property(bus, handle, "Description").await?,
-            value: value(bus, handle, &role).await?,
+            id: 0,
+            name: name?,
+            description: description?,
+            value: String::new(),
             focused: bit(STATE_FOCUSED),
             enabled: bit(STATE_ENABLED),
             active: bit(STATE_ACTIVE),
@@ -631,27 +642,46 @@ fn read_node<'a>(
             native_role,
             children: Vec::new(),
         };
-        if is_document(&node.role) || depth >= MAX_DEPTH {
-            return Ok(node);
-        }
-        let children: Vec<(String, OwnedObjectPath)> = call(
-            bus,
-            &handle.0,
-            handle.1.as_str(),
-            ACCESSIBLE,
-            "GetChildren",
-            &(),
-        )
-        .await?;
-        for child in children {
-            match read_node(bus, &child, depth + 1, handles).await {
-                Ok(child) => node.children.push(child),
+        let leaf = is_document(&node.role) || depth >= MAX_DEPTH;
+        let (value, handles) = futures::join!(value(bus, &handle, &node.role), async {
+            if leaf {
+                return Ok(Vec::new());
+            }
+            ask::<_, Vec<Handle>>(bus, &handle, ACCESSIBLE, "GetChildren", &()).await
+        });
+        node.value = value?;
+        let mut reads = futures::stream::iter(handles?)
+            .map(|child| read_node(bus, child, depth + 1))
+            .buffered(CHILDREN_AT_ONCE);
+        let mut children = Vec::new();
+        while let Some(read) = reads.next().await {
+            match read {
+                Ok(child) => children.push(child),
                 Err(e) if e.gone => {}
                 Err(e) => return Err(e),
             }
         }
-        Ok(node)
+        drop(reads);
+        Ok(Read {
+            handle,
+            node,
+            children,
+        })
     })
+}
+
+async fn ask<B, R>(
+    bus: &Connection,
+    handle: &Handle,
+    interface: &str,
+    method: &str,
+    body: &B,
+) -> std::result::Result<R, CallError>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+    R: for<'d> serde::Deserialize<'d> + zbus::zvariant::Type,
+{
+    call(bus, &handle.0, handle.1.as_str(), interface, method, body).await
 }
 
 /// The X11 key codes of the US layout (evdev).

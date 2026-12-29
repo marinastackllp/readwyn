@@ -1,3 +1,4 @@
+use super::test_offline::job;
 use super::*;
 
 use std::io::Write;
@@ -14,7 +15,7 @@ const WORDNET: &str = include_str!("../../ryn-dict/tests/fixtures/wordnet.xml");
 /// The build reads 1 MiB at a time, so only a longer file has a read after the stop.
 fn long_file() -> Vec<u8> {
     let (head, rest) = WORDNET.split_once("<LexicalResource").expect("the root");
-    let padding = "<!-- the build reads on -->\n".repeat(120_000);
+    let padding = "<!-- the build reads on -->\n".repeat(75_000);
     format!("{head}{padding}<LexicalResource{rest}").into_bytes()
 }
 
@@ -92,20 +93,6 @@ impl Offline for Stopped {
     }
 }
 
-fn job() -> Job {
-    Job {
-        stop: Arc::new(AtomicBool::new(false)),
-        progress: Arc::new(Mutex::new(Progress {
-            phase: Phase::Downloading {
-                done: 0,
-                total: None,
-            },
-            started: Instant::now(),
-            from: 0,
-        })),
-    }
-}
-
 /// Not a scoped thread: a build without an end must fail the test, not hold it.
 fn within_a_minute<T: Send + 'static>(what: &str, work: impl FnOnce() -> T + Send + 'static) -> T {
     let (send, receive) = mpsc::channel();
@@ -126,7 +113,7 @@ fn a_stop_ends_the_build_and_the_next_download_makes_the_dictionary(file: Vec<u8
         job: job(),
     };
     let progress = stopped.job.progress.clone();
-    let host = Host(file.clone());
+    let host = Host(file);
     let end = within_a_minute("the stopped build", move || {
         run(&host, &stopped, &stopped.job)
     });
@@ -138,7 +125,7 @@ fn a_stop_ends_the_build_and_the_next_download_makes_the_dictionary(file: Vec<u8
     );
 
     let wordnet = WordNet::new(&folder);
-    let host = Host(file);
+    let host = Host(WORDNET.as_bytes().to_vec());
     let (end, installed) = within_a_minute("the next download", move || {
         let offline = wordnet.offline().expect("a dictionary to download");
         (

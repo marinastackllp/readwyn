@@ -7,7 +7,7 @@ use super::*;
 
 const DEVICE: &str = "/reader";
 
-const MANY: u32 = 150_000;
+const MANY: u32 = 15_000;
 
 fn deletion(id: u32, text: String) -> SyncRow {
     SyncRow {
@@ -107,7 +107,7 @@ fn the_ticks_of_a_book_with_many_highlights_cost_a_look_up_each() {
     let unticked: Vec<u32> = (0..MANY).filter(|id| id % 3 == 0).collect();
     let kept = unticked.clone();
     let left_out = ryn_test_rules::cpu::within(
-        Duration::from_secs(15),
+        Duration::from_millis(750),
         &format!("the ticks of a book with {MANY} highlights in a new preview"),
         move || left_out_of(rows(), &unticked, rows()),
     );

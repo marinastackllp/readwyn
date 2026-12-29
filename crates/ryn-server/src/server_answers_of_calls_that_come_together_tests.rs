@@ -115,3 +115,26 @@ fn the_answers_before_a_frame_that_does_not_read_go_out() {
     let replies = answers(output.bytes.lock().clone());
     assert_eq!(replies.len(), 3);
 }
+
+#[test]
+fn sec_a_call_of_more_values_than_the_limit_is_not_decoded() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = server(&dir.path().join("home"));
+    let mut json = b"{\"call\":\"words_saved\",\"terms\":[".to_vec();
+    json.extend_from_slice(&b",".repeat(ryn_protocol::wire::MAX_VALUES));
+    let mut input = session(&[]);
+    input.extend_from_slice(&(json.len() as u32).to_be_bytes());
+    input.extend_from_slice(&json);
+    input.extend_from_slice(&0u64.to_be_bytes());
+    write_frame(&mut input, &Call::Ping, &[]).unwrap();
+    let output = Output::default();
+    server.serve(
+        Input(Cursor::new(input)),
+        output.clone(),
+        Peer::Local { same_user: true },
+    );
+    match &answers(output.bytes.lock().clone())[..] {
+        [Reply::Err(error), Reply::Ok(_)] => assert_eq!(error.kind, ErrorKind::Invalid),
+        other => panic!("the call was decoded, or the next one had no answer: {other:?}"),
+    }
+}

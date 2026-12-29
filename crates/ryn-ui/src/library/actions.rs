@@ -198,7 +198,7 @@ impl LibraryWindow {
         );
     }
 
-    fn say_place_not_stored(&mut self, place: ApiResult<()>, cx: &mut Context<Self>) {
+    pub(crate) fn say_place_not_stored(&mut self, place: ApiResult<()>, cx: &mut Context<Self>) {
         if let Err(error) = place {
             self.say(error.message, true, cx);
         }

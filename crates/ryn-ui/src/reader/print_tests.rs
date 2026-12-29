@@ -74,6 +74,11 @@ fn art(text: &str) -> OwnedArt {
     }
 }
 
+fn small_print(job: impl FnOnce() -> PrintJob) -> Print {
+    PRINT_HEIGHT.store(384, Ordering::Relaxed);
+    job().paint()
+}
+
 fn range(print: &Print, x0: usize, x1: usize, y0: usize, y1: usize) -> (u32, u32) {
     let mut out = (u32::MAX, 0);
     for y in y0..y1 {
@@ -89,18 +94,19 @@ fn range(print: &Print, x0: usize, x1: usize, y0: usize, y1: usize) -> (u32, u32
 #[test]
 fn the_print_of_a_dark_page_is_dark_ink_on_white_paper() {
     let theme = Theme::of(true, crate::theme::Theme::default_theme().accent);
-    let job = PrintJob::new(
-        print_look(look(true), theme),
-        None,
-        Some(art("MMMM MMMM MMMM")),
-        Arc::new(Pictures::default()),
-        [150.0, 225.0],
-    );
-    let print = job.paint();
-    assert_eq!((print.width, print.height), (2048, 1536));
-    assert_eq!(range(&print, 0, 1024, 0, 1536), (765, 765));
-    let (pw, ph) = (1024, 1536);
-    assert_eq!(range(&print, pw, pw + 40, 0, 40).0, 765);
+    let print = small_print(|| {
+        PrintJob::new(
+            print_look(look(true), theme),
+            None,
+            Some(art("MMMM MMMM MMMM")),
+            Arc::new(Pictures::default()),
+            [150.0, 225.0],
+        )
+    });
+    let (pw, ph) = (256, 384);
+    assert_eq!((print.width, print.height), (2 * pw, ph));
+    assert_eq!(range(&print, 0, pw, 0, ph), (765, 765));
+    assert_eq!(range(&print, pw, pw + 10, 0, 10).0, 765);
     let (darkest, _) = range(&print, pw, 2 * pw, 0, ph / 2);
     assert!(darkest < 200, "no dark ink: {darkest}");
 }
@@ -108,16 +114,17 @@ fn the_print_of_a_dark_page_is_dark_ink_on_white_paper() {
 #[test]
 fn each_page_fits_its_half_in_the_middle() {
     let theme = Theme::of(false, crate::theme::Theme::default_theme().accent);
-    let job = PrintJob::new(
-        print_look(look(false), theme),
-        Some(art("MMMM")),
-        Some(art("MMMM")),
-        Arc::new(Pictures::default()),
-        [150.0, 225.0],
-    );
-    let print = job.paint();
-    let ink_left = range(&print, 0, 1024, 100, 400).0;
-    let ink_right = range(&print, 1024, 2048, 100, 400).0;
+    let print = small_print(|| {
+        PrintJob::new(
+            print_look(look(false), theme),
+            Some(art("MMMM")),
+            Some(art("MMMM")),
+            Arc::new(Pictures::default()),
+            [150.0, 225.0],
+        )
+    });
+    let ink_left = range(&print, 0, 256, 25, 100).0;
+    let ink_right = range(&print, 256, 512, 25, 100).0;
     assert!(ink_left < 400 && ink_right < 400, "{ink_left} {ink_right}");
-    assert_eq!(range(&print, 1024, 1024 + 90, 100, 1200).0, 765);
+    assert_eq!(range(&print, 256, 256 + 22, 25, 300).0, 765);
 }

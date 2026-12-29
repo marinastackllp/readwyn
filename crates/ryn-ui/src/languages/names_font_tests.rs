@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use ryn_api::fault::Fault;
 use ryn_api::{DictionaryState, LanguageSetting, Script, ScriptFont};
 use ryn_text::text;
@@ -87,11 +89,13 @@ fn the_small_font_of_each_script_draws_the_reason_of_a_failed_download() {
     for script in Script::ALL {
         let font = FontRef::new(small_font(script)).expect("a font");
         let charmap = font.charmap();
+        let mut checked = HashSet::new();
         for reason in &reasons {
             let shown = failed_offer(script, reason);
             assert_ne!(&shown, reason, "the offer is in the language of {script:?}");
             let missing: String = shown
                 .chars()
+                .filter(|c| checked.insert(*c))
                 .filter(|c| script.has_char(*c) && charmap.map(*c).is_none())
                 .collect();
             assert!(

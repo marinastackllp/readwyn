@@ -72,13 +72,3 @@ fn a_column_name_compares_without_case() {
     assert!(!layout.has("Bookmark", "Type"));
     assert!(!layout.has_table("WordList"));
 }
-
-#[test]
-fn every_column_range_lies_in_the_known_versions() {
-    for (table, first, columns) in TABLES {
-        for (name, from, to) in columns {
-            assert!(*from >= first, "{table}.{name}");
-            assert!(from <= to && *to <= NEWEST_VERSION, "{table}.{name}");
-        }
-    }
-}

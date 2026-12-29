@@ -1,5 +1,3 @@
-use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
 
 use ryn_kindle::krds;
@@ -24,20 +22,12 @@ fn nested_objects(depth: usize) -> Vec<u8> {
 #[test]
 fn fuzz_deeply_nested_krds_objects_are_rejected() {
     let data = nested_objects(20_000);
-    let (send, receive) = mpsc::channel();
-    let worker = thread::Builder::new()
-        .stack_size(512 << 20)
-        .spawn(move || {
-            let parsed = krds::parse(&data);
-            let rejected = parsed.is_none();
-            drop(parsed);
-            let _ = send.send(rejected);
-        })
-        .expect("a thread");
-    let rejected = receive
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the parse ends within 10 s");
-    let _ = worker.join();
+    let rejected = ryn_test_rules::cpu::within_on_stack(
+        512 << 20,
+        Duration::from_secs(1),
+        "a parse of 20,000 nested objects",
+        move || krds::parse(&data).is_none(),
+    );
     assert!(
         rejected,
         "a KRDS file with 20,000 nested objects must be rejected, not parsed by recursion"

@@ -15,6 +15,8 @@ pub mod store;
 pub mod test_clock;
 #[cfg(any(test, feature = "test-support"))]
 mod test_damage;
+#[cfg(test)]
+mod test_library;
 #[cfg(any(test, feature = "test-support"))]
 mod test_step;
 pub mod upgrade;

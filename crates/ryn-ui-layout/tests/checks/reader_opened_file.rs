@@ -5,7 +5,10 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use common::*;
-use gpui::{Context, Entity, TestAppContext, VisualTestContext, px, size};
+use gpui::{
+    AppContext as _, AsyncApp, Context, Entity, TestAppContext, VisualContext as _,
+    VisualTestContext, px, size,
+};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::source::Notice;
@@ -764,11 +767,11 @@ fn a_file_over_a_book_does_not_hold_an_undo_without_a_failure() {
     }
 }
 
-const FRANKENSTEIN: &str = "/Downloads/Frankenstein.epub";
-const DRACULA: &str = "/Downloads/Dracula.epub";
+pub const FRANKENSTEIN: &str = "/Downloads/Frankenstein.epub";
+pub const DRACULA: &str = "/Downloads/Dracula.epub";
 const DRACULA_FILE: FileId = FileId(8);
 
-fn with_dracula() -> Fake {
+pub fn with_dracula() -> Fake {
     let fake = fake(&[("home", "Home library")]);
     let Some(Ok(FileOpening::Outside(first))) = fake.opening.lock().unwrap().take() else {
         panic!("the file is outside the libraries");
@@ -785,38 +788,61 @@ fn with_dracula() -> Fake {
     fake
 }
 
-fn answer_add(fake: &Fake, report: AddReport) {
+pub fn answer_add(fake: &Fake, report: AddReport) {
     *fake.add_answer.lock().unwrap() = Some(Ok(report));
 }
 
-fn added() -> AddReport {
+pub fn added() -> AddReport {
     AddReport {
         added: vec![BookId(1)],
         ..AddReport::default()
     }
 }
 
-fn act_during(
+pub type Act = Box<dyn FnOnce(&mut LibraryWindow, &mut Context<LibraryWindow>)>;
+
+pub fn act_during(
     call: &OnCall,
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
     act: impl FnOnce(&mut LibraryWindow, &mut Context<LibraryWindow>) + 'static,
 ) {
+    act_in_steps_during(call, view, vcx, vec![Box::new(act)]);
+}
+
+pub fn act_in_steps_during(
+    call: &OnCall,
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    steps: Vec<Act>,
+) {
     const SOON: Duration = Duration::from_millis(10);
     let executor = vcx.executor();
-    let (view, starts) = (view.downgrade(), executor.timer(SOON));
+    let (view, timers, count) = (view.downgrade(), executor.clone(), steps.len());
+    let mut starts = executor.timer(SOON);
+    let window = vcx.window_handle();
     vcx.spawn(async move |mut cx| {
-        starts.await;
-        let _ = view.update(&mut cx, act);
+        let draw = |cx: &mut AsyncApp| {
+            let _ = cx.update_window(window, |_, window, cx| window.draw(cx).clear());
+        };
+        for step in steps {
+            starts.await;
+            starts = timers.timer(SOON);
+            draw(&mut cx);
+            let _ = view.update(&mut cx, step);
+            draw(&mut cx);
+        }
     })
     .detach();
     *call.lock().unwrap() = Some(Box::new(move || {
-        executor.advance_clock(SOON);
-        executor.run_until_parked();
+        for _ in 0..count {
+            executor.advance_clock(SOON);
+            executor.run_until_parked();
+        }
     }));
 }
 
-fn back(view: &mut LibraryWindow, cx: &mut Context<LibraryWindow>) {
+pub fn back(view: &mut LibraryWindow, cx: &mut Context<LibraryWindow>) {
     if let Some(comic) = view.comic.clone() {
         comic.update(cx, |comic, cx| comic.close(cx));
     } else {
@@ -825,11 +851,11 @@ fn back(view: &mut LibraryWindow, cx: &mut Context<LibraryWindow>) {
     }
 }
 
-fn open_path(view: &mut LibraryWindow, path: &str, cx: &mut Context<LibraryWindow>) {
+pub fn open_path(view: &mut LibraryWindow, path: &str, cx: &mut Context<LibraryWindow>) {
     view.open_book_files(vec![PathBuf::from(path)], cx);
 }
 
-fn message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> String {
+pub fn message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> String {
     let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
     message.unwrap_or_default()
 }

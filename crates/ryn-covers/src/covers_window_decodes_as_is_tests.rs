@@ -1,102 +1,34 @@
-use std::io::Write;
-
-use ryn_api::{BookId, Timestamp};
-
 use super::*;
+use crate::test_files::{grey_png, row};
 
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &byte in bytes {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+fn assert_clean_thumbnail(picture: Option<PathBuf>, cover: &Path, case: &str) {
+    let picture = picture.expect(case);
+    assert_ne!(picture, cover, "{case}");
+    let bytes = fs::read(&picture).unwrap();
+    assert!(raster::window_decodes_as_is(&bytes), "{case}");
+    let header = raster::header(&bytes).unwrap();
+    assert_eq!((header.width, header.height), (30, 45), "{case}");
+}
+
+fn profile() -> Option<Vec<u8>> {
+    Some(vec![0; 64 << 10])
+}
+
+#[test]
+fn a_small_png_cover_with_a_colour_profile_or_many_text_chunks_gets_a_thumbnail_of_its_own_size() {
+    let texts = raster::MAX_KEPT_PNG_CHUNKS + 1;
+    for (case, png) in [
+        ("a colour profile", grey_png(30, 45, profile(), 0)),
+        ("many text chunks", grey_png(30, 45, None, texts)),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let cover = dir.path().join("0123456789abcdef.png");
+        fs::write(&cover, png).unwrap();
+        for (folder, size) in [("grid", GRID), ("book", BOOK)] {
+            let picture = checked_thumbnail(&dir.path().join(folder), &cover, size);
+            assert_clean_thumbnail(picture, &cover, &format!("{case}, {folder}"));
         }
     }
-    !crc
-}
-
-fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-    let mut body = kind.to_vec();
-    body.extend_from_slice(data);
-    out.extend_from_slice(&body);
-    out.extend_from_slice(&crc32(&body).to_be_bytes());
-}
-
-fn zlib(data: &[u8]) -> Vec<u8> {
-    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-    encoder.write_all(data).unwrap();
-    encoder.finish().unwrap()
-}
-
-fn grey_png(width: u32, height: u32, extra: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
-    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
-    let mut header = Vec::new();
-    header.extend_from_slice(&width.to_be_bytes());
-    header.extend_from_slice(&height.to_be_bytes());
-    header.extend_from_slice(&[8, 0, 0, 0, 0]);
-    chunk(&mut out, b"IHDR", &header);
-    for (kind, data) in extra {
-        chunk(&mut out, kind, data);
-    }
-    let mut rows = Vec::new();
-    for _ in 0..height {
-        rows.push(0);
-        rows.extend(std::iter::repeat_n(0x80u8, width as usize));
-    }
-    chunk(&mut out, b"IDAT", &zlib(&rows));
-    chunk(&mut out, b"IEND", &[]);
-    out
-}
-
-fn profile() -> (&'static [u8; 4], Vec<u8>) {
-    let mut data = b"zoo profile\0\0".to_vec();
-    data.extend(zlib(&vec![0u8; 16 << 20]));
-    (b"iCCP", data)
-}
-
-fn texts(count: usize) -> Vec<(&'static [u8; 4], Vec<u8>)> {
-    vec![(b"tEXt", b"Comment\0zoo".to_vec()); count]
-}
-
-fn assert_clean_thumbnail(picture: Option<PathBuf>, cover: &Path, width: u32, height: u32) {
-    let picture = picture.expect("a picture for the window");
-    assert_ne!(picture, cover);
-    let bytes = fs::read(&picture).unwrap();
-    assert!(raster::window_decodes_as_is(&bytes));
-    let header = raster::header(&bytes).unwrap();
-    assert_eq!((header.width, header.height), (width, height));
-}
-
-#[test]
-fn a_small_png_cover_with_a_colour_profile_gets_a_thumbnail_of_its_own_size() {
-    let dir = tempfile::tempdir().unwrap();
-    let thumbs = dir.path().join("thumbs");
-    let cover = dir.path().join("0123456789abcdef.png");
-    fs::write(&cover, grey_png(300, 450, &[profile()])).unwrap();
-    assert_eq!(thumbnail_size(300, 450, GRID), None);
-    assert_clean_thumbnail(checked_thumbnail(&thumbs, &cover, GRID), &cover, 300, 450);
-    let book = dir.path().join("fedcba9876543210.png");
-    fs::write(&book, grey_png(600, 900, &[profile()])).unwrap();
-    assert_eq!(thumbnail_size(600, 900, BOOK), None);
-    let book_thumbs = dir.path().join("book");
-    assert_clean_thumbnail(
-        checked_thumbnail(&book_thumbs, &book, BOOK),
-        &book,
-        600,
-        900,
-    );
-}
-
-#[test]
-fn a_small_png_cover_with_many_text_chunks_gets_a_thumbnail_of_its_own_size() {
-    let dir = tempfile::tempdir().unwrap();
-    let thumbs = dir.path().join("thumbs");
-    let cover = dir.path().join("0123456789abcdef.png");
-    let count = raster::MAX_KEPT_PNG_CHUNKS * 10;
-    fs::write(&cover, grey_png(300, 450, &texts(count))).unwrap();
-    assert_clean_thumbnail(checked_thumbnail(&thumbs, &cover, GRID), &cover, 300, 450);
 }
 
 #[test]
@@ -104,59 +36,39 @@ fn a_small_png_cover_that_the_window_decodes_as_it_is_stays_its_own_thumbnail() 
     let dir = tempfile::tempdir().unwrap();
     let thumbs = dir.path().join("thumbs");
     let cover = dir.path().join("0123456789abcdef.png");
-    fs::write(&cover, grey_png(300, 450, &texts(2))).unwrap();
-    assert_eq!(
-        checked_thumbnail(&thumbs, &cover, GRID),
-        Some(cover.clone())
-    );
-}
-
-fn row(cover: &Path) -> BookRow {
-    BookRow {
-        id: BookId(1),
-        title: "The Left Hand of Darkness".into(),
-        authors: vec!["Ursula K. Le Guin".into()],
-        series: None,
-        status: None,
-        shelves: Vec::new(),
-        rating: None,
-        percent_read: None,
-        last_read: None,
-        date_added: Timestamp(1),
-        languages: Vec::new(),
-        formats: Vec::new(),
-        readable: true,
-        cover_path: Some(cover.to_owned()),
-        thumb_path: None,
-        highlights: 0,
-        notes: 0,
-        reviewed: false,
-        series_group: None,
+    fs::write(&cover, grey_png(30, 45, None, 2)).unwrap();
+    for size in [GRID, BOOK] {
+        assert_eq!(
+            checked_thumbnail(&thumbs, &cover, size),
+            Some(cover.clone())
+        );
     }
+    assert!(!thumbs.exists());
+    let decoded = decode_cover(&cover, 30, 45).unwrap().unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (30, 45));
 }
 
 #[test]
-fn an_index_file_from_before_the_rule_is_not_trusted() {
-    let dir = tempfile::tempdir().unwrap();
-    let cover = dir.path().join("0123456789abcdef.png");
-    fs::write(&cover, grey_png(300, 450, &[profile()])).unwrap();
-    let thumbs = dir.path().join("thumbs");
-    fs::create_dir_all(&thumbs).unwrap();
-    let since = modified(&thumbs)
-        .unwrap()
-        .duration_since(SystemTime::UNIX_EPOCH)
+fn an_index_file_of_another_form_is_not_trusted() {
+    for form in ["", "thumbs-3 "] {
+        let dir = tempfile::tempdir().unwrap();
+        let cover = dir.path().join("0123456789abcdef.png");
+        fs::write(&cover, grey_png(30, 45, profile(), 0)).unwrap();
+        let thumbs = dir.path().join("thumbs");
+        fs::create_dir(&thumbs).unwrap();
+        let since = modified(&thumbs)
+            .unwrap()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let (secs, nanos) = (since.as_secs(), since.subsec_nanos());
+        fs::write(
+            index_file(&thumbs),
+            format!("{form}{secs} {nanos}\n0123456789abcdef\t\n"),
+        )
         .unwrap();
-    fs::write(
-        index_file(&thumbs),
-        format!(
-            "thumbs-3 {} {}\n0123456789abcdef\t\n",
-            since.as_secs(),
-            since.subsec_nanos()
-        ),
-    )
-    .unwrap();
-    let mut rows = [row(&cover)];
-    add_thumbnails(&thumbs, rows.iter_mut(), &KnownThumbs::default());
-    let picture = rows[0].thumb_path.clone();
-    assert_clean_thumbnail(picture, &cover, 300, 450);
+        let mut rows = [row(1, Some(cover.clone()))];
+        add_thumbnails(&thumbs, rows.iter_mut(), &KnownThumbs::default());
+        let [row] = rows;
+        assert_clean_thumbnail(row.thumb_path, &cover, &format!("form {form:?}"));
+    }
 }
