@@ -14,44 +14,6 @@ fn recorded_path(env: &Env, lib: &LibraryId, book: BookId) -> Option<String> {
         .next()
 }
 
-#[test]
-fn a_second_book_of_the_same_title_and_author_keeps_the_first_on_the_kobo() {
-    let env = Env::new();
-    let lib = env.core.create_library("Main").unwrap().id;
-    let mut fagles = BookSpec::new("The Odyssey", "Homer");
-    fagles.chapters = vec![vec![
-        "Sing to me of the man, Muse, the man of twists and turns.".into(),
-    ]];
-    let mut wilson = BookSpec::new("The Odyssey", "Homer");
-    wilson.chapters = vec![vec![
-        "Tell me about a complicated man. Muse, tell me how he wandered.".into(),
-    ]];
-    let first = env.add_new_book(&lib, "odyssey-fagles.epub", &fagles);
-    let second = env.add_new_book(&lib, "odyssey-wilson.epub", &wilson);
-    assert_ne!(first, second, "two books in the library");
-    write_device(&env.kobo(), &[]);
-
-    let report = env.core.send_to_device(&lib, &[first]).unwrap();
-    assert_eq!(report.copied, [first], "{report:?}");
-    let first_path = recorded_path(&env, &lib, first).expect("the send records a device path");
-    let first_file = env.kobo().join(&first_path);
-    let first_bytes = std::fs::read(&first_file).unwrap();
-
-    env.core.send_to_device(&lib, &[second]).unwrap();
-
-    assert_eq!(
-        std::fs::read(&first_file).unwrap(),
-        first_bytes,
-        "sending a second book with the same title and first author wrote over the \
-         file of the first book on the Kobo ({first_path})"
-    );
-    assert_ne!(
-        recorded_path(&env, &lib, second).as_deref(),
-        Some(first_path.as_str()),
-        "the log records two library books at one device path"
-    );
-}
-
 fn odyssey(text: &str) -> BookSpec {
     let mut spec = BookSpec::new("The Odyssey", "Homer");
     spec.chapters = vec![vec![text.into()]];
@@ -70,10 +32,6 @@ const PLAIN: &str = "It is a truth universally acknowledged, that a single man i
                      of a good fortune, must be in want of a wife.";
 const ANNOTATED: &str =
     "Introduction. Austen began the novel in 1796, under the title First Impressions.";
-
-fn kindle(env: &Env) -> std::path::PathBuf {
-    env.paths.mount_roots[0].join("Kindle")
-}
 
 fn fat(path: &str) -> String {
     path.to_lowercase()
@@ -111,36 +69,38 @@ fn a_send_from_a_second_library_keeps_the_book_of_the_first_library_on_the_kobo(
 }
 
 #[test]
-fn a_title_that_differs_only_in_letter_case_gets_its_own_file_on_the_kobo() {
-    let env = Env::new();
-    let lib = env.core.create_library("Main").unwrap().id;
-    let first = env.add_new_book(
-        &lib,
-        "pride-plain.epub",
-        &pride("Pride and Prejudice", PLAIN),
-    );
-    let second = env.add_new_book(
-        &lib,
-        "pride-annotated.epub",
-        &pride("Pride And Prejudice", ANNOTATED),
-    );
-    assert_ne!(first, second, "two books in the library");
-    write_device(&env.kobo(), &[]);
+fn a_second_book_of_a_title_in_any_letter_case_gets_its_own_file_on_the_kobo() {
+    for second_title in ["Pride and Prejudice", "Pride And Prejudice"] {
+        let env = Env::new();
+        let lib = env.core.create_library("Main").unwrap().id;
+        let plain = pride("Pride and Prejudice", PLAIN);
+        let first = env.add_new_book(&lib, "plain.epub", &plain);
+        let annotated = pride(second_title, ANNOTATED);
+        let second = env.add_new_book(&lib, "annotated.epub", &annotated);
+        assert_ne!(first, second, "two books in the library");
+        write_device(&env.kobo(), &[]);
 
-    let report = env.core.send_to_device(&lib, &[first]).unwrap();
-    assert_eq!(report.copied, [first], "{report:?}");
-    let first_path = recorded_path(&env, &lib, first).expect("the send records a device path");
+        let report = env.core.send_to_device(&lib, &[first]).unwrap();
+        assert_eq!(report.copied, [first], "{report:?}");
+        let first_path = recorded_path(&env, &lib, first).expect("the send records a device path");
+        let first_file = env.kobo().join(&first_path);
+        let first_bytes = std::fs::read(&first_file).unwrap();
 
-    let report = env.core.send_to_device(&lib, &[second]).unwrap();
-    assert_eq!(report.copied, [second], "{report:?}");
-    let second_path = recorded_path(&env, &lib, second).expect("the send records a device path");
-
-    assert_ne!(
-        fat(&second_path),
-        fat(&first_path),
-        "\"Send to device\" gave the second book the path {second_path:?}, which is the \
-         path {first_path:?} of the first book in another letter case"
-    );
+        let report = env.core.send_to_device(&lib, &[second]).unwrap();
+        assert_eq!(report.copied, [second], "{report:?}");
+        let second_path =
+            recorded_path(&env, &lib, second).expect("the send records a device path");
+        assert_ne!(
+            fat(&second_path),
+            fat(&first_path),
+            "\"Send to device\" gave {second_title:?} the path {second_path:?}, which is the \
+             path {first_path:?} of the first book in some letter case"
+        );
+        assert!(
+            std::fs::read(&first_file).unwrap() == first_bytes,
+            "the send of {second_title:?} wrote over the first book"
+        );
+    }
 }
 
 #[test]
@@ -190,26 +150,29 @@ fn a_comic_keeps_a_file_of_another_letter_case_on_the_kobo() {
 }
 
 #[test]
-fn a_send_from_a_second_library_keeps_the_book_of_the_first_library_on_the_kindle() {
+fn a_path_of_another_library_stays_its_path_while_its_file_is_away_from_the_kindle() {
     let env = Env::new();
     let first_lib = env.core.create_library("Main").unwrap().id;
     let second_lib = env.core.create_library("Classics").unwrap().id;
     let first = env.add_new_book(&first_lib, "odyssey-fagles.epub", &odyssey(FAGLES));
     let second = env.add_new_book(&second_lib, "odyssey-wilson.epub", &odyssey(WILSON));
-    write_kindle(&kindle(&env), &[]);
+    write_kindle(&env.kindle(), &[]);
 
     let report = env.core.send_to_device(&first_lib, &[first]).unwrap();
     assert_eq!(report.copied, [first], "{report:?}");
     let first_path = recorded_path(&env, &first_lib, first).unwrap();
-    let first_bytes = std::fs::read(kindle(&env).join(&first_path)).unwrap();
-    std::fs::remove_file(kindle(&env).join(&first_path)).unwrap();
+    let first_bytes = std::fs::read(env.kindle().join(&first_path)).unwrap();
+    std::fs::remove_file(env.kindle().join(&first_path)).unwrap();
 
     let report = env.core.send_to_device(&second_lib, &[second]).unwrap();
     assert_eq!(report.copied, [second], "{report:?}");
     let second_path = recorded_path(&env, &second_lib, second).unwrap();
-    assert_ne!(fat(&second_path), fat(&first_path));
-    assert!(!kindle(&env).join(&first_path).exists());
-    std::fs::write(kindle(&env).join(&first_path), &first_bytes).unwrap();
+    assert_ne!(
+        fat(&second_path),
+        fat(&first_path),
+        "the second library took the path of the first one"
+    );
+    std::fs::write(env.kindle().join(&first_path), &first_bytes).unwrap();
     let report = env.core.send_to_device(&first_lib, &[first]).unwrap();
     assert_eq!(report.already_on_device, [first], "{report:?}");
 }
@@ -228,7 +191,7 @@ fn two_titles_that_differ_only_in_letter_case_in_one_send_get_two_files_on_the_k
         "pride-annotated.epub",
         &pride("Pride And Prejudice", ANNOTATED),
     );
-    write_kindle(&kindle(&env), &[]);
+    write_kindle(&env.kindle(), &[]);
 
     let report = env.core.send_to_device(&lib, &[first, second]).unwrap();
     assert_eq!(report.copied, [first, second], "{report:?}");
@@ -357,7 +320,7 @@ fn a_file_of_the_same_bytes_without_its_record_is_the_file_of_the_book_on_the_ki
     let env = Env::new();
     let lib = env.core.create_library("Main").unwrap().id;
     let book = env.add_new_book(&lib, "odyssey.epub", &odyssey(FAGLES));
-    write_kindle(&kindle(&env), &[]);
+    write_kindle(&env.kindle(), &[]);
     let first = env.core.send_to_device(&lib, &[book]).unwrap();
     assert_eq!(first.copied, [book], "{first:?}");
     let path = lose_the_records(&env, &lib, book);
@@ -368,7 +331,7 @@ fn a_file_of_the_same_bytes_without_its_record_is_the_file_of_the_book_on_the_ki
         recorded_path(&env, &lib, book).as_deref(),
         Some(path.as_str())
     );
-    let books: Vec<String> = std::fs::read_dir(kindle(&env).join("documents"))
+    let books: Vec<String> = std::fs::read_dir(env.kindle().join("documents"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .filter(|name| name.ends_with(".mobi"))

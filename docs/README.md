@@ -35,7 +35,7 @@ This file is the index of `docs/`. The folder `docs/information/` holds only wha
 - `docs/information/reader.md`: read it if you change the reader, its layout, book styles (CSS), the find, maths, comics, dictionaries and Look Up, My Words, the reading time, the stats, or year in review.
 - `docs/information/listening.md`: read it if you change Listen, the audiobooks, a voice or its download, the text that a voice speaks, espeak-ng, ONNX Runtime, or `tools/tts-check`.
 - `docs/information/3d-library.md`: read it if you change the 3D library: its rooms, furniture, books, spines, assets, movement, or realism scores, or the renderer and its Metal and WGSL shaders.
-- `docs/information/kobo.md`: read it if you change the send or the sync of a Kobo or a Tolino, the write to `KoboReader.sqlite`, the sync of ratings, or the support list of the Kobo and Tolino e-readers.
+- `docs/information/kobo.md`: read it if you change the send or the sync of a Kobo or a Tolino, the write to `KoboReader.sqlite`, or the support list of the Kobo and Tolino e-readers.
 - `docs/information/kindle.md`: read it if you change the send or the sync of a Kindle or its support list, examine a fault of a real Kindle, or test an e-reader on MTP with `tools/mtp-gadget`.
 
 ## The interface

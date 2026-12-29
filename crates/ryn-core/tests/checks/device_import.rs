@@ -7,7 +7,7 @@ use crate::support::Env;
 use ryn_api::calls::*;
 use ryn_api::fault::Fault;
 use ryn_api::{
-    AddReport, CannotImport, DeviceImportReport, Format, JobKind, JobState, LibraryId,
+    AddReport, CannotImport, DeviceImportReport, Format, ImportStep, JobKind, JobState, LibraryId,
     SyncDirection,
 };
 use ryn_fixtures::kindle::{KindleBook, kindle_mobi, write_kindle};
@@ -127,6 +127,9 @@ fn the_list_names_what_keeps_a_book_out_and_the_import_brings_the_others() {
         ],
     );
     let before = state(&env.kobo());
+    // An import of a stopped process: its ID is above the limit of Linux and macOS.
+    let leftover = env.paths.cache_root.join("Device import");
+    std::fs::create_dir_all(leftover.join(".books.99999999-1a.tmp")).unwrap();
 
     let found = env.core.device_import_books(&lib, &env.kobo()).unwrap();
     assert_eq!(found.in_library, 0);
@@ -161,6 +164,8 @@ fn the_list_names_what_keeps_a_book_out_and_the_import_brings_the_others() {
     assert_eq!(titles(&env, &lib), ["Emma", "Open"]);
     assert_eq!(state(&env.kobo()), before, "the e-reader changed");
     assert_eq!(staged(&env), 0);
+    let job = env.core.jobs().unwrap().pop().unwrap();
+    assert_eq!((job.state, job.problem_books), (JobState::Done, 4));
     let after = env.core.device_import_books(&lib, &env.kobo()).unwrap();
     assert_eq!((after.in_library, after.books.len()), (2, 4), "{after:?}");
 }
@@ -274,7 +279,7 @@ fn a_book_that_readwyn_sent_is_the_book_of_the_library() {
     let file = env.file("Dune.epub", &epub("Dune", "Frank Herbert"));
     let dune = env.core.add_books(&lib, &[file]).unwrap().added;
     write_device(&env.kobo(), &[]);
-    let kindle = env.paths.mount_roots[0].join("Kindle");
+    let kindle = env.kindle();
     write_kindle(
         &kindle,
         &[KindleBook::new("documents/x.mobi", spec("X", "Y"), 9)],
@@ -477,6 +482,7 @@ fn a_stop_keeps_the_books_that_are_in() {
         let job = env.core.jobs().unwrap().pop().unwrap();
         assert!(job.runs(JobKind::Import));
         assert_eq!((job.total, job.current.as_deref()), (3, Some("Book 1")));
+        assert_eq!(job.step, Some(ImportStep::Copying));
         assert!(job.device.is_some());
         env.core.stop_job(job.id).unwrap();
         None
@@ -486,6 +492,40 @@ fn a_stop_keeps_the_books_that_are_in() {
     assert_eq!(titles(&env, &lib), ["Book 1"]);
     let job = env.core.jobs().unwrap().pop().unwrap();
     assert_eq!((job.state, job.done), (JobState::Stopped, 1));
+}
+
+#[test]
+fn the_job_names_the_book_that_it_converts() {
+    let env = Env::new();
+    let lib = library(&env);
+    let mobi = kindle_mobi(&spec("Kindled", "Someone"), 7);
+    write_device(
+        &env.kobo(),
+        &[
+            on_kobo("a.epub", "Emma", "Someone", epub("Emma", "Someone")),
+            on_kobo("b.mobi", "Kindled", "Someone", mobi),
+        ],
+    );
+    let shown = std::cell::RefCell::new(Vec::new());
+    import_with(&env, &lib, &|_| {
+        let job = env.core.jobs().unwrap().pop().unwrap();
+        shown
+            .borrow_mut()
+            .push((job.done, job.percent, job.current, job.step));
+        None
+    });
+    assert_eq!(
+        shown.into_inner(),
+        [
+            (0, 0, Some("Emma".into()), Some(ImportStep::Copying)),
+            (
+                1,
+                50,
+                Some("Kindled".into()),
+                Some(ImportStep::Converting(Format::Mobi))
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -548,7 +588,7 @@ fn the_sync_after_the_import_brings_the_progress_and_the_highlights() {
 fn the_books_of_a_kindle_come_in_as_books_that_open() {
     let env = Env::new();
     let lib = library(&env);
-    let kindle = env.paths.mount_roots[0].join("Kindle");
+    let kindle = env.kindle();
     write_kindle(
         &kindle,
         &[KindleBook::new(
@@ -567,18 +607,31 @@ fn the_books_of_a_kindle_come_in_as_books_that_open() {
     assert_eq!(state(&kindle), before, "the e-reader changed");
 }
 
-#[test]
-fn the_list_of_thousands_of_books_is_quick() {
+/// The files have other names than in the database: the list must look for each file in its folder.
+fn cost_of_the_list(books: usize) -> std::time::Duration {
     let env = Env::new();
     let lib = library(&env);
-    let many: Vec<KoboBook> = (0..4000)
+    let listed: Vec<KoboBook> = (0..books)
         .map(|n| KoboBook::new(&format!("Books/{n}.epub"), &format!("Book {n}"), "Someone"))
         .collect();
-    write_device(&env.kobo(), &many);
-    let start = std::time::Instant::now();
-    let found = env.core.device_import_books(&lib, &env.kobo()).unwrap();
-    assert_eq!(found.books.len(), 4000);
-    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+    write_device(&env.kobo(), &listed);
+    for n in 0..books {
+        let books = env.kobo().join("Books");
+        let name = books.join(format!("{n}.epub"));
+        std::fs::rename(name, books.join(format!("{n}.old"))).unwrap();
+    }
+    ryn_test_rules::cpu::per_run(|| {
+        let found = env.core.device_import_books(&lib, &env.kobo()).unwrap();
+        assert_eq!(found.books.len(), books);
+    })
+}
+
+#[test]
+fn the_time_of_the_list_grows_with_the_number_of_books_and_not_faster() {
+    let few = cost_of_the_list(50);
+    let many = cost_of_the_list(400);
+    eprintln!("50 books: {few:?}, 400 books: {many:?}");
+    assert!(many < few * 16, "50 books: {few:?}, 400 books: {many:?}");
 }
 
 #[test]
