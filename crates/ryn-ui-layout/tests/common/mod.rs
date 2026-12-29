@@ -2132,8 +2132,14 @@ pub fn open(
 /// Does not end the animation of a turn back by one spread that a screen reader asks for.
 pub fn settle(vcx: &mut VisualTestContext) {
     vcx.run_until_parked();
-    vcx.update(|window, _| window.refresh());
+    vcx.simulate_next_frame();
     vcx.run_until_parked();
+}
+
+/// After a change that the test makes itself, without a `notify`, for example a scroll.
+pub fn redraw(vcx: &mut VisualTestContext) {
+    vcx.update(|window, _| window.refresh());
+    settle(vcx);
 }
 
 pub fn rest(vcx: &mut VisualTestContext) {

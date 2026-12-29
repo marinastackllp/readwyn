@@ -2504,6 +2504,7 @@ fn a_top_author_of_another_library_opens_the_library_that_holds_it() {
         update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
         update(&view, vcx, |v, _, cx| v.set_stats_scope(true, cx));
         update(&view, vcx, |v, _, _| v.scroll_stats_to_end());
+        redraw(vcx);
         let row = bounds(vcx, "stats-top-name 0-0");
         vcx.simulate_click(row.center(), gpui::Modifiers::none());
         settle(vcx);

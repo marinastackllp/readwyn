@@ -304,6 +304,7 @@ fn note_store(
     update_reader(view, vcx, |r, _, cx| r.open_highlight(&highlight, cx));
     update_reader(view, vcx, |r, window, cx| r.edit_note(window, cx));
     let store = update_reader(view, vcx, |r, _, _| r.model.save_note(text.into()));
+    redraw(vcx);
     store.expect("a changed note")
 }
 

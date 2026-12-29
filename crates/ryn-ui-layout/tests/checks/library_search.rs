@@ -57,7 +57,7 @@ fn the_search_loses_the_look_of_the_focus_with_the_focus() {
     update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
     let with_focus = width(vcx);
     assert!(with_focus > without_focus, "{with_focus} {without_focus}");
-    // `settle` does not run the callbacks of the next frame: one that waits would draw the search.
+    // `settle` runs only one frame: a callback that waits for the next one would draw the search.
     for _ in 0..3 {
         vcx.simulate_next_frame();
     }

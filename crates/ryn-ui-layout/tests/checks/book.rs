@@ -788,6 +788,7 @@ fn a_resized_book_screen_has_the_layout_of_a_new_one() {
             let mut new_cx = TestAppContext::single();
             let (new_view, new_vcx) = book_screen(&mut new_cx, books(), tab.tab, width, 800.);
             update(&new_view, new_vcx, |v, _, _| v.scroll_book_to_end());
+            redraw(new_vcx);
             let new = boxes(new_vcx, tab);
             assert_eq!(resized, new, "{:?} at {width} px: resized, new", tab.tab);
         }
