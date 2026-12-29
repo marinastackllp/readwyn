@@ -39,9 +39,6 @@ fn later_takes_the_first_notice_and_leaves_the_next() {
         state.update_notice(),
         Some(&notice(UpdateKind::Server, "0.3.0"))
     );
-}
-
-#[test]
-fn later_without_a_notice_takes_nothing() {
-    assert_eq!(ViewState::default().take_update_notice(), None);
+    state.take_update_notice();
+    assert_eq!(state.take_update_notice(), None, "no notice is left");
 }
