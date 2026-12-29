@@ -142,21 +142,18 @@ fn the_folder_is_trimmed_once_for_each_part_of_its_limit() {
 
 #[test]
 fn the_folder_of_the_covers_stays_under_its_limit() {
-    let sources = TestSources::new();
-    let folder = sources.host.paths.book_source_folder(SOURCE).join("covers");
-    fs::create_dir_all(&folder).unwrap();
-    let paths: Vec<PathBuf> = (0..4_u64)
-        .map(|n| {
-            let path = folder.join(format!("{n:064x}.jpg"));
-            fs::write(&path, [0; 100]).unwrap();
-            // The names are not in the order of the times.
-            let written = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000 + (n + 2) % 4);
-            let file = fs::File::options().write(true).open(&path).unwrap();
+    // The system can list the files in one of these orders.
+    for ages in [[1, 2, 3, 4], [4, 3, 2, 1], [2, 1, 4, 3]] {
+        let folder = tempfile::tempdir().unwrap();
+        let path_of = |age: u64| folder.path().join(format!("{age:064x}.jpg"));
+        for age in ages {
+            fs::write(path_of(age), [0; 100]).unwrap();
+            let written = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000 - age);
+            let file = fs::File::options().write(true).open(path_of(age)).unwrap();
             file.set_modified(written).unwrap();
-            path
-        })
-        .collect();
-    trim(&folder, 200);
-    let stay: Vec<bool> = paths.iter().map(|path| path.exists()).collect();
-    assert_eq!(stay, [true, true, false, false]);
+        }
+        trim(folder.path(), 200);
+        let stay = [1, 2, 3, 4].map(|age| path_of(age).exists());
+        assert_eq!(stay, [true, true, false, false], "written as {ages:?}");
+    }
 }

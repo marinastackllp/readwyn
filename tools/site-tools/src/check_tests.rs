@@ -202,8 +202,11 @@ fn an_event_that_came_with_a_reply_is_kept_for_its_wait() {
 #[test]
 fn a_closed_pipe_ends_the_check() {
     let mut cdp = Cdp::new(pipe(&[]), Vec::new());
-    assert!(cdp.call("Target.getTargets", json!({}), None).is_err());
-    assert!(cdp.wait_event("Page.loadEventFired", "S").is_err());
+    let call = cdp.call("Target.getTargets", json!({}), None).unwrap_err();
+    let wait = cdp.wait_event("Page.loadEventFired", "S").unwrap_err();
+    for error in [call, wait] {
+        assert!(error.contains("closed"), "not the limit: {error}");
+    }
 }
 
 #[test]

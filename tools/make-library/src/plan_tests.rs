@@ -80,6 +80,18 @@ fn the_shares_hold_in_a_large_library() {
     assert!((share(&|b| b.series.is_some()) - 0.25).abs() < 0.03);
     assert!((share(&|b| !b.highlights.is_empty()) - 0.12).abs() < 0.04);
     assert!(share(&|b| b.language == "en") > 0.75);
+}
+
+#[test]
+fn each_book_has_its_own_cover_of_the_size_of_a_real_one() {
+    let books = plan(10_000, 40);
     let covers: std::collections::BTreeSet<u64> = books.iter().map(|b| b.cover.seed).collect();
-    assert_eq!(covers.len(), 10_000);
+    assert_eq!(covers.len(), books.len());
+    for book in books {
+        let (width, height) = (book.cover.width, book.cover.height);
+        assert!(
+            width >= 600 && height * 10 >= width * 14,
+            "{width} x {height}"
+        );
+    }
 }
