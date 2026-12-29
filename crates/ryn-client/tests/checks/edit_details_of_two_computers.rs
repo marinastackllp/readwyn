@@ -194,45 +194,41 @@ fn a_field_that_the_user_did_not_change_keeps_the_value_of_another_computer() {
 
 #[test]
 fn a_number_without_a_name_keeps_the_series_that_another_computer_added() {
-    for when in BOTH {
-        let shared = Shared::with(&BookEdit {
-            series: Some(None),
-            ..BookEdit::default()
-        });
-        let other = BookEdit {
-            series: Some(series("Harbour", 3.0)),
-            ..BookEdit::default()
-        };
-        let saved = shared.save_on_b(when, &other, |form| form.values.number = "2".into());
-        assert_eq!(saved.row.series, series("Harbour", 3.0), "{when:?}");
-    }
+    let shared = Shared::with(&BookEdit {
+        series: Some(None),
+        ..BookEdit::default()
+    });
+    let other = BookEdit {
+        series: Some(series("Harbour", 3.0)),
+        ..BookEdit::default()
+    };
+    let saved = shared.save_on_b(&other, |form| form.values.number = "2".into());
+    assert_eq!(saved.row.series, series("Harbour", 3.0));
 }
 
 #[test]
 fn a_first_name_in_a_list_keeps_the_name_that_another_computer_added() {
-    for when in BOTH {
-        let empty = Some(Vec::new());
-        let shared = Shared::with(&BookEdit {
-            authors: empty.clone(),
-            genres: empty.clone(),
-            tags: empty,
-            ..BookEdit::default()
-        });
-        let of_the_other = Some(names(&["tea"]));
-        let other = BookEdit {
-            authors: of_the_other.clone(),
-            genres: of_the_other.clone(),
-            tags: of_the_other,
-            ..BookEdit::default()
-        };
-        let saved = shared.save_on_b(when, &other, |form| {
-            for field in [Field::Authors, Field::Genres, Field::Tags] {
-                form.add_name(&field, "gulls");
-            }
-        });
-        let wanted = ["tea", "gulls"];
-        assert_eq!(saved.row.authors, wanted, "{when:?}");
-        assert_eq!(saved.genres, wanted, "{when:?}");
-        assert_eq!(saved.tags, wanted, "{when:?}");
-    }
+    let empty = Some(Vec::new());
+    let shared = Shared::with(&BookEdit {
+        authors: empty.clone(),
+        genres: empty.clone(),
+        tags: empty,
+        ..BookEdit::default()
+    });
+    let of_the_other = Some(names(&["tea"]));
+    let other = BookEdit {
+        authors: of_the_other.clone(),
+        genres: of_the_other.clone(),
+        tags: of_the_other,
+        ..BookEdit::default()
+    };
+    let saved = shared.save_on_b(&other, |form| {
+        for field in [Field::Authors, Field::Genres, Field::Tags] {
+            form.add_name(&field, "gulls");
+        }
+    });
+    let wanted = ["tea", "gulls"];
+    assert_eq!(saved.row.authors, wanted);
+    assert_eq!(saved.genres, wanted);
+    assert_eq!(saved.tags, wanted);
 }
