@@ -1,22 +1,6 @@
 use crate::common::*;
-use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext};
+use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
-
-fn in_dutch() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "nl".to_owned(),
-        wanted: "nl".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "nl",
-        "the texts of this process are Dutch"
-    );
-}
-
-fn width_of(text: &str, size: f32) -> f32 {
-    text.chars().count() as f32 * 0.6 * size
-}
 
 fn across(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
     f(inner.left()) + 0.5 >= f(outer.left()) && f(inner.right()) <= f(outer.right()) + 0.5
@@ -25,7 +9,7 @@ fn across(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
 #[test]
 fn the_name_of_a_style_stays_inside_its_tile() {
     ryn_test_rules::own_process!();
-    in_dutch();
+    in_language("nl");
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 40, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
@@ -49,7 +33,7 @@ fn the_name_of_a_style_stays_inside_its_tile() {
 }
 
 fn file_in_dutch(cx: &mut TestAppContext, width: f32) -> &mut VisualTestContext {
-    in_dutch();
+    in_language("nl");
     cx.update(ryn_ui::chrome::simulate);
     let chapter = chapter(PROSE, 40, Vec::new());
     let book = reader_book("Frankenstein", &chapter, 1);
@@ -84,9 +68,11 @@ fn file_in_dutch(cx: &mut TestAppContext, width: f32) -> &mut VisualTestContext 
 #[test]
 fn the_title_of_a_file_stays_whole_beside_a_longer_chip() {
     ryn_test_rules::own_process!();
+    let mut cx = TestAppContext::single();
+    let vcx = file_in_dutch(&mut cx, 1216.);
     for width in [1216., 1280., 1600.] {
-        let mut cx = TestAppContext::single();
-        let vcx = file_in_dutch(&mut cx, width);
+        vcx.simulate_resize(size(px(width), px(800.)));
+        settle(vcx);
         let add = bounds(vcx, "reader-add");
         let title = vcx
             .debug_bounds("reader-file-title")

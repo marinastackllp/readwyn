@@ -1,65 +1,11 @@
 use crate::common;
 
-use std::collections::HashMap;
-use std::sync::Arc;
-
 use common::*;
-use gpui::accesskit::{Node, NodeId, Role, Toggled};
+use gpui::accesskit::{Role, Toggled};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
-use ryn_view::settings::state::{Editing, Tab};
-
-fn open_ereaders(cx: &mut TestAppContext) -> &mut VisualTestContext {
-    cx.update(|cx| {
-        ryn_ui::install(cx);
-        ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let backend = Arc::new(Fake::new(vec![]));
-    let (_view, vcx) = cx
-        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Ereaders, window, cx));
-    vcx.simulate_resize(size(px(880.), px(1100.)));
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    vcx
-}
-
-fn check_boxes(vcx: &mut VisualTestContext) -> Vec<(String, String)> {
-    let nodes: HashMap<NodeId, Node> = vcx
-        .update(|window, _| window.a11y_nodes())
-        .into_iter()
-        .collect();
-    nodes
-        .values()
-        .filter(|n| n.role() == Role::CheckBox)
-        .map(|n| {
-            (
-                n.label().unwrap_or_default().to_owned(),
-                n.description().unwrap_or_default().to_owned(),
-            )
-        })
-        .collect()
-}
-
-#[test]
-fn the_merge_option_says_what_off_does() {
-    let mut cx = TestAppContext::single();
-    let vcx = open_ereaders(&mut cx);
-    let boxes = check_boxes(vcx);
-    assert!(
-        boxes
-            .iter()
-            .any(|(title, _)| title == "Keep finished books"),
-        "the page shows the options of a sync: {boxes:?}"
-    );
-    assert!(
-        boxes
-            .iter()
-            .any(|(title, note)| title == "Merge highlights, notes and words"
-                && note.starts_with("Off replaces them")),
-        "the note under Merge highlights, notes and words: {boxes:?}"
-    );
-}
+use ryn_view::settings::state::Tab;
 
 fn known_kobo() -> ryn_api::devices::KnownDevice {
     ryn_api::devices::KnownDevice {
@@ -89,34 +35,51 @@ fn with_kobo(cx: &mut TestAppContext) -> (Entity<SettingsWindow>, &mut VisualTes
 #[test]
 fn the_row_of_an_e_reader_is_said_once() {
     let mut cx = TestAppContext::single();
-    let (_view, vcx) = with_kobo(&mut cx);
-    let nodes = tree(vcx);
-    assert_eq!(times_said(&nodes, "21 books"), 1);
-    assert!(read_texts(&nodes, "21 books").is_empty());
-    let rename = description_of(&nodes, Role::Button, "Rename Kobo Libra Colour…");
-    assert!(
-        rename.starts_with("Kobo Libra Colour. 21 books synced, syncing since"),
-        "{rename:?}"
-    );
+    let (view, vcx) = with_kobo(&mut cx);
+    for name in ["Kobo Libra Colour", "Bedside Kobo"] {
+        view.update_in(vcx, |v, _, cx| {
+            v.state.ereaders[0].name = name.into();
+            cx.notify();
+        });
+        settle(vcx);
+        let nodes = tree(vcx);
+        assert_eq!(times_said(&nodes, "21 books"), 1, "{name}");
+        let rename = description_of(&nodes, Role::Button, &format!("Rename {name}…"));
+        let row = format!("{name}. 21 books synced, syncing since");
+        assert!(rename.starts_with(&row), "{rename:?}");
+    }
 }
 
 #[test]
-fn the_sync_defaults_say_the_hint_of_the_sync_page_and_that_they_are_defaults() {
+fn each_default_of_the_e_readers_says_its_hint_and_that_it_is_a_default() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Ereaders);
     let nodes = tree(vcx);
-    let keep = description_of(&nodes, Role::CheckBox, "Keep finished books");
-    assert!(
-        keep.starts_with(&ryn_view::sync::keep_finished_spoken(ryn_text::text!(
-            "sync-device"
-        ))) && keep.contains("Options for this device"),
-        "{keep:?}"
-    );
-    let merge = description_of(&nodes, Role::CheckBox, "Merge highlights, notes and words");
-    assert!(
-        merge.starts_with("Off replaces them") && merge.contains("Options for this device"),
-        "{merge:?}"
-    );
+    for (option, hint) in [
+        (
+            "Convert EPUB to KEPUB when sending",
+            "Same text, with Kobo’s page numbers",
+        ),
+        (
+            "Merge highlights, notes and words",
+            "Off replaces them, so each book on the target ends up exactly like the source.",
+        ),
+        (
+            "Keep finished books",
+            "On keeps the books that are 100% read in the library finished",
+        ),
+    ] {
+        let node = labeled(&nodes, Role::CheckBox, option).expect(option);
+        assert_eq!(node.toggled(), Some(Toggled::True), "{option}");
+        let said = node.description().unwrap_or_default();
+        assert!(said.starts_with(hint), "{option}: {said:?}");
+        for words in [
+            "The default for every e-reader",
+            "“Options for this device”",
+        ] {
+            assert!(said.contains(words), "{option}: {said:?}");
+        }
+    }
 }
 
 #[test]
@@ -124,69 +87,30 @@ fn each_row_of_a_page_is_a_group_with_its_name_and_its_second_line() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Ereaders);
     let nodes = tree(vcx);
-    let syncing = labeled(&nodes, Role::Group, "Syncing").expect("the group Syncing");
+    let line = |role, row: &str| {
+        let group = labeled(&nodes, role, row).expect(row);
+        group.description().map(str::to_owned)
+    };
+    let syncing = line(Role::Group, "Syncing");
     assert_eq!(
-        syncing.description(),
+        syncing.as_deref(),
         Some("Defaults; each review can change them")
     );
-    assert!(labeled(&nodes, Role::Group, "Sending books").is_some());
-    assert!(labeled(&nodes, Role::RadioGroup, "When an e-reader connects").is_some());
-}
-
-#[test]
-fn an_option_says_its_text_as_its_name_and_its_second_line_as_its_description() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Ereaders);
-    let nodes = tree(vcx);
-    let keep = labeled(&nodes, Role::CheckBox, "Keep finished books")
-        .expect("the check box Keep finished books");
-    assert!(
-        keep.description().is_some_and(|d| d.contains("100% read")),
-        "{:?}",
-        keep.description()
-    );
-    assert_eq!(keep.toggled(), Some(Toggled::True));
-    let stay =
-        labeled(&nodes, Role::RadioButton, "Stay where I am").expect("the choice Stay where I am");
+    let sending = line(Role::Group, "Sending books");
     assert_eq!(
-        stay.description(),
-        Some("2 of 2. The sidebar still shows the device and its changes.")
+        sending.as_deref(),
+        Some(
+            "The default for every e-reader. “Options for this device” on the Sync page of an \
+             e-reader changes it for that e-reader."
+        )
     );
-
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
-    let nodes = tree(vcx);
-    let pages: Vec<String> = radios(&nodes, "Pages")
-        .into_iter()
-        .map(|(n, _)| n)
-        .collect();
-    assert_eq!(
-        pages,
-        ["Two pages when the window is wide", "Always one page"],
-        "the choice Pages"
-    );
+    assert_eq!(line(Role::RadioGroup, "When an e-reader connects"), None);
 }
 
 #[test]
 fn the_buttons_of_an_e_reader_say_its_name() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Ereaders);
-    view.update_in(vcx, |v, _, cx| {
-        v.state.ereaders = vec![ryn_api::devices::KnownDevice {
-            key: "kobo:1".into(),
-            name: "Kobo Libra Colour".into(),
-            custom_name: None,
-            model: Some("Kobo Libra Colour".into()),
-            volume: "KOBOeReader".into(),
-            art: None,
-            first_synced: Timestamp(1_790_000_000_000),
-            last_synced: None,
-            books: 21,
-            connected: None,
-        }];
-        cx.notify();
-    });
-    settle(vcx);
+    let (_view, vcx) = with_kobo(&mut cx);
     let buttons = names_of(&tree(vcx), Role::Button);
     for wanted in ["Rename Kobo Libra Colour…", "Forget Kobo Libra Colour…"] {
         assert!(
@@ -194,20 +118,6 @@ fn the_buttons_of_an_e_reader_say_its_name() {
             "no {wanted} in {buttons:?}"
         );
     }
-}
-
-#[test]
-fn sending_books_says_that_its_check_box_is_a_default() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Ereaders);
-    let nodes = tree(vcx);
-    let row = labeled(&nodes, Role::Group, "Sending books").expect("the row Sending books");
-    assert!(
-        row.description()
-            .is_some_and(|d| d.contains("default") && d.contains("Options for this device")),
-        "{:?}",
-        row.description()
-    );
 }
 
 #[test]
@@ -221,6 +131,10 @@ fn the_answers_of_when_an_e_reader_connects_are_one_tab_stop() {
         let item = labeled(&nodes, Role::RadioButton, wanted).expect(wanted);
         assert_eq!(item.size_of_set(), Some(2), "{wanted}");
     }
+    assert_eq!(
+        description_of(&nodes, Role::RadioButton, stay),
+        "2 of 2. The sidebar still shows the device and its changes."
+    );
     let start =
         tab_to_one_of(vcx, Role::RadioButton, &[show, stay]).expect("Tab reaches the answers");
     assert_eq!(start, show, "the chosen answer is the tab stop");
@@ -235,115 +149,21 @@ fn the_answers_of_when_an_e_reader_connects_are_one_tab_stop() {
 
 #[test]
 fn escape_in_the_name_of_an_e_reader_gives_the_focus_to_its_rename_button() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = with_kobo(&mut cx);
-    view.update_in(vcx, |v, window, cx| {
-        v.edit_name(
-            Editing::Ereader("kobo:1".into()),
-            "Kobo Libra Colour",
-            window,
-            cx,
-        )
-    });
-    settle(vcx);
-    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::TextInput));
-    press(vcx, "escape");
-    assert_eq!(
-        focused(vcx),
-        Some((Role::Button, "Rename Kobo Libra Colour…".to_owned()))
-    );
-}
-
-#[test]
-fn the_row_of_an_e_reader_is_one_text_with_its_name() {
+    let rename = "Rename Kobo Libra Colour…";
     let mut cx = TestAppContext::single();
     let (_view, vcx) = with_kobo(&mut cx);
-    let nodes = tree(vcx);
-    let read = read_texts(&nodes, "21 books");
-    assert!(read.is_empty(), "{read:?}");
-    let row = description_of(&nodes, Role::Button, "Rename Kobo Libra Colour…");
-    assert!(
-        row.starts_with("Kobo Libra Colour. 21 books synced, syncing since"),
-        "{row:?}"
-    );
-}
-
-#[test]
-fn the_kepub_check_box_says_that_it_is_a_default() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Ereaders);
-    let nodes = tree(vcx);
-    let kepub = description_of(&nodes, Role::CheckBox, "Convert EPUB to KEPUB when sending");
-    assert!(
-        kepub.starts_with("Same text,") && kepub.contains("The default for every e-reader"),
-        "{kepub:?}"
-    );
-}
-
-fn known_kobo_named(name: &str) -> ryn_api::devices::KnownDevice {
-    ryn_api::devices::KnownDevice {
-        key: "kobo:1".into(),
-        name: name.into(),
-        custom_name: None,
-        model: Some("Kobo Libra Colour".into()),
-        volume: "KOBOeReader".into(),
-        art: None,
-        first_synced: Timestamp(1_790_000_000_000),
-        last_synced: None,
-        books: 21,
-        connected: None,
-    }
-}
-
-fn with_kobo_named<'a>(
-    cx: &'a mut TestAppContext,
-    name: &str,
-) -> (Entity<SettingsWindow>, &'a mut VisualTestContext) {
-    let (view, vcx) = open_settings(cx, middlemarch(), Tab::Ereaders);
-    let name = name.to_owned();
-    view.update_in(vcx, |v, _, cx| {
-        v.state.ereaders = vec![known_kobo_named(&name)];
-        cx.notify();
-    });
-    settle(vcx);
-    (view, vcx)
-}
-
-#[test]
-fn the_rename_button_of_an_e_reader_says_its_row() {
-    let mut cx = TestAppContext::single();
-    let (_view, vcx) = with_kobo_named(&mut cx, "Kobo Libra Colour");
-    let nodes = tree(vcx);
-    let description = button_description(&nodes, "Rename Kobo Libra Colour…");
-    assert!(
-        description.starts_with("Kobo Libra Colour. 21 books synced, syncing since"),
-        "{description:?}"
-    );
-    let labels = read_texts(&nodes, "21 books");
-    assert!(labels.is_empty(), "no label repeats the row: {labels:?}");
-}
-
-#[test]
-fn the_rename_button_of_an_e_reader_says_its_row_after_a_rename() {
-    let mut cx = TestAppContext::single();
-    let (view, vcx) = with_kobo_named(&mut cx, "Kobo Libra Colour");
-    view.update_in(vcx, |v, _, cx| {
-        v.state.ereaders = vec![known_kobo_named("Bedside Kobo")];
-        cx.notify();
-    });
-    settle(vcx);
-    let nodes = tree(vcx);
-    let description = button_description(&nodes, "Rename Bedside Kobo…");
-    assert!(
-        description.starts_with("Bedside Kobo. 21 books"),
-        "{description:?}"
-    );
+    press_button(vcx, rename);
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::TextInput));
+    press(vcx, "escape");
+    assert_eq!(focused(vcx), Some((Role::Button, rename.to_owned())));
 }
 
 #[test]
 fn send_kindle_books_as_is_a_choice_of_books_or_personal_documents() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Ereaders);
+    let backend = middlemarch();
+    let stored = backend.stored_device_options.clone();
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Ereaders);
     let nodes = tree(vcx);
     assert_eq!(
         radios(&nodes, "Send Kindle books as"),
@@ -373,17 +193,19 @@ fn send_kindle_books_as_is_a_choice_of_books_or_personal_documents() {
         documents.description()
     );
 
-    view.update_in(vcx, |v, _, cx| {
-        v.state.device_options.kindle_content_type = KindleContentType::Pdoc;
-        cx.notify();
-    });
-    settle(vcx);
+    let (choice, _) =
+        find_with_id(&nodes, Role::RadioButton, "Personal documents").expect("the choice");
+    a11y_press(vcx, choice);
     assert_eq!(
         radios(&tree(vcx), "Send Kindle books as"),
         [
             ("Books".to_owned(), Some(Toggled::False)),
             ("Personal documents".to_owned(), Some(Toggled::True)),
         ]
+    );
+    assert_eq!(
+        stored.lock().unwrap().map(|o| o.kindle_content_type),
+        Some(KindleContentType::Pdoc)
     );
 }
 

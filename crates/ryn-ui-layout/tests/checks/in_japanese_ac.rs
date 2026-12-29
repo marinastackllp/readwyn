@@ -2,22 +2,10 @@ use crate::common::*;
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 
-fn in_japanese() {
-    ryn_text::set_language(ryn_text::Decision {
-        language: "ja".to_owned(),
-        wanted: "ja".to_owned(),
-    });
-    assert_eq!(
-        ryn_text::language(),
-        "ja",
-        "the texts of this process are Japanese"
-    );
-}
-
 #[test]
 fn the_pages_field_shows_the_estimate_in_the_words_of_the_language() {
     ryn_test_rules::own_process!();
-    in_japanese();
+    in_language("ja");
     let book = detail(row(1, "Middlemarch", &["George Eliot"]));
     let form = ryn_view::edit::EditForm::new(
         LibraryId("books".into()),
@@ -35,7 +23,7 @@ fn the_pages_field_shows_the_estimate_in_the_words_of_the_language() {
 }
 
 fn guest(cx: &mut TestAppContext) -> &mut VisualTestContext {
-    in_japanese();
+    in_language("ja");
     let mut fake = middlemarch_on_shelves();
     fake.connection = Connection {
         target: Target::AnotherMac {
