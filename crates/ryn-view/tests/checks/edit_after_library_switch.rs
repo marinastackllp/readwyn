@@ -87,14 +87,12 @@ fn edit_sheet_never_saves_into_the_library_switched_to() {
     assert_eq!(state.screen, Screen::Library);
 
     form.values.title = "Middlemarch".into();
-    match form.save() {
-        Ok(EditSave::Save(request)) => assert_eq!(
-            (request.library.clone(), request.book),
-            (home, BookId(1)),
-            "BUG: the edit sheet of book 1 of library \"home\" saves its title on book 1 of \
-             library \"work\", another book: the sheet stayed open over the switch of the \
-             library, and it does not know the library of its book"
-        ),
-        Ok(EditSave::Close) | Err(_) => {}
-    }
+    let Ok(EditSave::Save(request)) = form.save() else {
+        panic!("the sheet saves the new title");
+    };
+    assert_eq!(
+        (request.library.clone(), request.book),
+        (home, BookId(1)),
+        "the edit sheet of book 1 of \"home\" saves its title on book 1 of \"work\", another book"
+    );
 }

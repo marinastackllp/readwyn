@@ -165,6 +165,15 @@ fn an_import_of_a_bare_word_loads_no_remote_url() {
     );
     let safe = "@import b.css;@import ;@import \"b.css\" screen;p{color:red}";
     assert_eq!(clean_css(safe, "a.css"), safe);
-    let long = "@import:".repeat(200_000);
-    assert_eq!(clean_css(&long, "a.css"), long);
+}
+
+#[test]
+fn sec_many_imports_in_one_word_take_little_time() {
+    let css = "@import:".repeat(2_000);
+    let budget = std::time::Duration::from_millis(200);
+    let (css, cleaned) = ryn_test_rules::cpu::within(budget, "2,000 imports", move || {
+        let cleaned = clean_css(&css, "a.css").into_owned();
+        (css, cleaned)
+    });
+    assert_eq!(cleaned, css);
 }

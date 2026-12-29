@@ -17,7 +17,7 @@ use crate::meta::{
     checked_cover, classify_identifier, decode_text_file, image_extension, image_too_large,
     is_binary_document, normalize_date, publication_date,
 };
-use crate::{EmbeddedMetadata, FormatError, MAX_COVER_PIXELS};
+use crate::{EmbeddedMetadata, FormatError, MAX_COVER_PIXELS, MAX_DECODED_IMAGE_BYTES};
 
 /// The largest ZIP entry that the reader reads, after decompression.
 pub(crate) const MAX_ENTRY_SIZE: u64 = 256 * 1024 * 1024;
@@ -73,10 +73,10 @@ pub fn extract_text(path: &Path) -> Result<String, FormatError> {
 }
 
 fn extract_text_within(path: &Path, limit: u64) -> Result<String, FormatError> {
-    text_of(Book::open(path)?, limit)
+    text_of(Book::open(path)?, limit, MAX_TEXT_SIZE)
 }
 
-fn text_of(mut book: Book, limit: u64) -> Result<String, FormatError> {
+fn text_of(mut book: Book, limit: u64, max_text: usize) -> Result<String, FormatError> {
     let mut parts = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     let mut budget = ReadBudget::new(limit);
@@ -100,10 +100,10 @@ fn text_of(mut book: Book, limit: u64) -> Result<String, FormatError> {
         let text = html_to_text(&decode_text_file(&bytes));
         if !text.is_empty() {
             text_size = text_size.saturating_add(text.len() + 1);
-            if text_size > MAX_TEXT_SIZE + 1 {
+            if text_size > max_text + 1 {
                 return Err(FormatError::Unsupported(format!(
                     // Not UI text: an error of the reader of the file format, for developers.
-                    "the text of the book is longer than {MAX_TEXT_SIZE} bytes"
+                    "the text of the book is longer than {max_text} bytes"
                 )));
             }
             parts.push(text);
@@ -808,7 +808,7 @@ impl Book {
                 ImageEntry::Skipped => {}
                 ImageEntry::OverBudget => return Ok(None),
                 ImageEntry::Read(bytes) => {
-                    if let Some(spine) = spine_from_bytes(bytes) {
+                    if let Some(spine) = spine_from_bytes(bytes, MAX_DECODED_IMAGE_BYTES) {
                         return Ok(Some(spine));
                     }
                 }
@@ -840,10 +840,10 @@ fn holds_word(text: &str, word: &str) -> bool {
     false
 }
 
-fn spine_from_bytes(bytes: Vec<u8>) -> Option<crate::SpineImage> {
+fn spine_from_bytes(bytes: Vec<u8>, max_decoded: u64) -> Option<crate::SpineImage> {
     let extension = image_extension(&bytes)?.to_owned();
     // The pixel limit below is not enough: with 16 bits for each channel, a pixel takes 8 bytes.
-    if image_too_large(&bytes) {
+    if crate::decoded_image_bytes(&bytes).is_some_and(|size| size > max_decoded) {
         return None;
     }
     // The header reader of the `image` crate inflates the colour profile of a PNG.
@@ -853,7 +853,7 @@ fn spine_from_bytes(bytes: Vec<u8>) -> Option<crate::SpineImage> {
     {
         return None;
     }
-    let image = crate::raster::decode(&bytes, crate::MAX_DECODED_IMAGE_BYTES)?;
+    let image = crate::raster::decode(&bytes, max_decoded)?;
     let (width, height) = (image.width(), image.height());
     Some(crate::SpineImage {
         bytes,

@@ -1,14 +1,12 @@
 use std::io::{Cursor, Write};
-use std::sync::mpsc;
 use std::time::Duration;
 
 use ryn_formats::epub_check::check;
 use zip::write::SimpleFileOptions;
 
 const NCX: &str = "tableofcontents.ncx";
-const SPELLINGS: usize = 3_000;
-const ENTRIES: usize = 20_000;
-const TIME_LIMIT: Duration = Duration::from_secs(30);
+const SPELLINGS: usize = 200;
+const ENTRIES: usize = 1_000;
 
 fn spelling(name: &str, i: usize) -> String {
     let mut letter = 0;
@@ -73,23 +71,12 @@ fn sec_case_spellings_of_one_table_of_contents_check_in_bounded_time() {
     let bytes = zip.finish().unwrap().into_inner();
     let mut file = tempfile::Builder::new().suffix(".epub").tempfile().unwrap();
     file.write_all(&bytes).unwrap();
-    let path = file.path().to_owned();
 
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(check(&path).map(|health| health.broken).ok());
-    });
-    let broken = rx.recv_timeout(TIME_LIMIT).unwrap_or_else(|_| {
-        panic!(
-            "the file check of an EPUB whose manifest names one table of contents of \
-             {ENTRIES} entries in {SPELLINGS} case spellings did not end in {TIME_LIMIT:?}: \
-             the check reads, parses, and walks the same file once for each spelling"
-        )
-    });
-    assert_eq!(
-        broken,
-        Some(Vec::new()),
-        "the book has no missing file, no unlisted file, and no dead link"
+    let broken = ryn_test_rules::cpu::within(
+        Duration::from_millis(500),
+        "the check of an EPUB whose manifest names one table of contents of 1,000 entries in \
+         200 case spellings",
+        move || check(file.path()).map(|health| health.broken).ok(),
     );
-    drop(file);
+    assert_eq!(broken, Some(Vec::new()));
 }

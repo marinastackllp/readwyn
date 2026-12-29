@@ -24,5 +24,5 @@ fn a_document_that_is_a_mobi_file_has_no_text() {
         .chapter("OPS/ch2.xhtml")
         .map(ChapterText::text)
         .unwrap_or_default();
-    assert!(!second.contains("BOOKMOBI"), "{second}");
+    assert_eq!(second, "");
 }

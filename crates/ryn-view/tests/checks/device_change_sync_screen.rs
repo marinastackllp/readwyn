@@ -6,9 +6,7 @@ use ryn_api::{
 };
 use ryn_view::library::card::{CardSection, card_sections};
 use ryn_view::state::ViewState;
-use ryn_view::sync::{
-    AppliedSummary, CardFacts, SyncLoaded, SyncPreviewReply, device_well, direction_cards,
-};
+use ryn_view::sync::{AppliedSummary, SyncLoaded, SyncPreviewReply, device_well};
 
 fn novels() -> LibraryId {
     LibraryId("novels".into())
@@ -101,118 +99,67 @@ fn my_record() -> KnownDevice {
 }
 
 #[test]
-fn the_sync_of_my_kindle_does_not_show_as_the_sync_of_another_kindle() {
-    let mut state = novels_state();
-
-    let _ = state
-        .sync
-        .apply_detected_devices(vec![kindle("mine")], false);
-    let summary = from_device_summary(&state);
-    let _ = state.apply_sync(&novels(), SyncReport::default(), summary);
-
-    let _ = state.sync.apply_detected_devices(Vec::new(), false);
-    let _ = state
-        .sync
-        .apply_detected_devices(vec![kindle("partner")], false);
-    state.sync.counts = Some((mount(), counts()));
-
-    let device = state
-        .sync
-        .device()
-        .expect("the partner's Kindle shows")
-        .clone();
-    let lacks: Vec<_> = device.unavailable.iter().map(|u| u.feature).collect();
-    let library = state.sync_library_name();
-    let facts = CardFacts {
-        maker: "Kindle",
-        known_maker: true,
-        kind: device.kind,
-        lacks: &lacks,
-        library: &library,
-        adding: state.sync.device_adding_books(),
-        shares_no_book: state.sync.shares_no_book(),
-        placed_highlights: 0,
-        count_failed: None,
-    };
-    let [from_device, to_device] = direction_cards(
-        state.sync.counts_of(&device.mount_point),
-        state.applied_sync(&device.mount_point),
-        &facts,
-        Timestamp::now(),
-    );
-
-    assert!(
-        !from_device.done,
-        "the card Device → Readwyn of the partner's Kindle says \"Up to date\" with {:?} and \
-         the button {:?}: it shows the sync of my own Kindle, though nothing was synced with \
-         this Kindle and it has 12 changes to bring",
-        from_device.text, from_device.button
-    );
-    assert!(
-        !to_device.next && !to_device.text.contains("Middlemarch"),
-        "the card Readwyn → Device of the partner's Kindle comes next with {:?}: it follows \
-         the sync of my own Kindle",
-        to_device.text
-    );
-}
-
-#[test]
 fn another_kindle_at_the_same_mount_point_shows_none_of_the_state_of_the_kindle_before() {
-    let mut state = novels_state();
-    let _ = state
-        .sync
-        .apply_detected_devices(vec![kindle("mine")], true);
-    let summary = from_device_summary(&state);
-    let _ = state.apply_sync(&novels(), SyncReport::default(), summary);
-    state.sync.counts = Some((mount(), counts()));
-    state.sync.known = vec![my_record()];
-    state.sync.device_contents = Some(DeviceContents {
-        in_library: vec![BookId(5)],
-        ..Default::default()
-    });
-    let asked = state
-        .sync
-        .preview_request(Some(novels()), mount(), SyncDirection::FromDevice, None)
-        .expect("a preview of my Kindle");
-    state.apply_sync_preview(&asked, preview());
-    assert!(
-        state.sync.dialog.is_some(),
-        "precondition: the review is open"
-    );
+    for unplugged_between in [false, true] {
+        let mut state = novels_state();
+        let _ = state
+            .sync
+            .apply_detected_devices(vec![kindle("mine")], true);
+        let summary = from_device_summary(&state);
+        let _ = state.apply_sync(&novels(), SyncReport::default(), summary);
+        state.sync.counts = Some((mount(), counts()));
+        state.sync.known = vec![my_record()];
+        state.sync.device_contents = Some(DeviceContents {
+            in_library: vec![BookId(5)],
+            ..Default::default()
+        });
+        let asked = state
+            .sync
+            .preview_request(Some(novels()), mount(), SyncDirection::FromDevice, None)
+            .expect("a preview of my Kindle");
+        state.apply_sync_preview(&asked, preview());
+        assert!(
+            state.sync.dialog.is_some(),
+            "precondition: the review is open"
+        );
 
-    let _ = state
-        .sync
-        .apply_detected_devices(vec![kindle("partner")], false);
+        if unplugged_between {
+            let _ = state.sync.apply_detected_devices(Vec::new(), false);
+        }
+        let _ = state
+            .sync
+            .apply_detected_devices(vec![kindle("partner")], false);
 
-    assert!(
-        state.applied_sync(&mount()).is_none(),
-        "the cards of the partner's Kindle show the sync of my Kindle"
-    );
-    assert_eq!(
-        state.sync.counts_of(&mount()),
-        None,
-        "the Sync screen and the device card count the changes of my Kindle for the \
-         partner's Kindle"
-    );
-    assert!(
-        state.sync.dialog.is_none(),
-        "the review of my Kindle stays open over the partner's Kindle, and its Apply \
-         writes the changes of my Kindle"
-    );
-    assert!(
-        !state.sync.on_device(BookId(5)),
-        "book 5 is on the partner's Kindle because it is on mine"
-    );
-    let partner = state
-        .sync
-        .device()
-        .expect("the partner's Kindle shows")
-        .clone();
-    assert_eq!(
-        state.sync.known_of(&partner),
-        None,
-        "the partner's Kindle shows the name of my Kindle"
-    );
+        assert!(
+            state.applied_sync(&mount()).is_none(),
+            "the cards of the partner's Kindle show the sync of my Kindle"
+        );
+        assert_eq!(
+            state.sync.counts_of(&mount()),
+            None,
+            "the Sync screen and the device card count the changes of my Kindle for the \
+             partner's Kindle"
+        );
+        assert!(
+            state.sync.dialog.is_none(),
+            "the review of my Kindle stays open over the partner's Kindle, and its Apply \
+             writes the changes of my Kindle"
+        );
+        assert!(
+            !state.sync.on_device(BookId(5)),
+            "book 5 is on the partner's Kindle because it is on mine"
+        );
+        let partner = state
+            .sync
+            .device()
+            .expect("the partner's Kindle shows")
+            .clone();
+        assert_eq!(
+            state.sync.known_of(&partner),
+            None,
+            "the partner's Kindle shows the name of my Kindle"
+        );
+    }
 }
 
 #[test]

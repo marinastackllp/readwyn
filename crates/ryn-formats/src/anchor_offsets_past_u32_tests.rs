@@ -6,20 +6,11 @@ fn short_chapter() -> ChapterText {
 
 #[test]
 fn a_range_past_u32_stays_past_the_chapter() {
-    let start = (1usize << 32) + 2;
-    let anchor = make_anchor(
-        "OEBPS/ch1.xhtml",
-        &short_chapter(),
-        start..start + 3,
-        "aaaa",
-    );
-    assert_eq!((anchor.start, anchor.end), (u32::MAX, u32::MAX));
-}
-
-#[test]
-fn a_range_inside_u32_keeps_its_offsets() {
-    let anchor = make_anchor("OEBPS/ch1.xhtml", &short_chapter(), 2..5, "aaaa");
-    assert_eq!((anchor.start, anchor.end), (2, 5));
+    let past = (1usize << 32) + 2;
+    for (range, expected) in [(2..5, (2, 5)), (past..past + 3, (u32::MAX, u32::MAX))] {
+        let anchor = make_anchor("OEBPS/ch1.xhtml", &short_chapter(), range.clone(), "aaaa");
+        assert_eq!((anchor.start, anchor.end), expected, "{range:?}");
+    }
 }
 
 #[test]

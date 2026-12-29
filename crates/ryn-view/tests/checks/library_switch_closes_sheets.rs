@@ -4,7 +4,7 @@ use ryn_api::{
     AudiobookState, BookId, DeviceOptions, LibraryId, LibraryInfo, SyncDirection, SyncPreview,
     VoiceOption, VoiceQuality,
 };
-use ryn_view::state::{Screen, SyncDialog, SyncPreviewReply, ViewState};
+use ryn_view::state::{SyncDialog, SyncPreviewReply, ViewState};
 
 fn voice(id: &str, name: &str) -> VoiceOption {
     VoiceOption {
@@ -106,71 +106,14 @@ fn assert_closed(state: &ViewState) {
 }
 
 #[test]
-fn the_voice_sheet_of_a_book_of_the_library_before_a_switch_does_not_open_over_the_other_library() {
-    let mut state = ViewState::default();
-    state.library.current = Some(novels());
-
-    state.open_book(BookId(5));
-    let asked = state.book_target().expect("a book shows");
-    let _ = state.apply_audiobook(&asked, no_audiobook());
-
-    assert!(state.book.ask_audiobook_voice(BookId(5)), "precondition");
-    state.book.pick_audiobook_voice("natural-michael");
-
-    let _ = state.choose_library(work());
-    state.open_book(BookId(9));
-    assert_eq!(state.screen, Screen::Book, "precondition");
-    let own = state.book_target().expect("a book shows");
-    assert_eq!(own.library, work(), "precondition");
-    let _ = state.apply_audiobook(&own, no_audiobook());
-
-    assert_eq!(
-        state.book.audiobook_voice, None,
-        "the sheet \"Create audiobook\" opens by itself over book 9 of \"work\", with Michael \
-         (the voice picked for book 5 of \"novels\") checked"
-    );
-    assert_eq!(
-        state.book.take_audiobook_voice(BookId(9)),
-        None,
-        "\"Create audiobook\" of the sheet writes Michael, the voice picked for book 5 of \
-         \"novels\", as the voice of book 9 of \"work\""
-    );
-}
-
-#[test]
-fn the_remove_alert_of_an_audiobook_of_the_library_before_a_switch_does_not_open_over_the_other_library()
- {
-    let mut state = ViewState::default();
-    state.library.current = Some(novels());
-
-    state.open_book(BookId(5));
-    let asked = state.book_target().expect("a book shows");
-    let ready = AudiobookState::Ready {
-        bytes: 290_000_000,
-        voice: "natural-heart".into(),
-        voice_id: "natural-heart".into(),
-        book_voice: None,
-        automatic: false,
-    };
-    let _ = state.apply_audiobook(&asked, ready.clone());
-    state.book.confirm_audiobook_removal = true;
-
-    let _ = state.choose_library(work());
-    state.open_book(BookId(9));
-    let own = state.book_target().expect("a book shows");
-    let _ = state.apply_audiobook(&own, ready);
-
-    assert!(
-        !state.book.confirm_audiobook_removal,
-        "the alert \"Remove the audiobook of ...?\" opens by itself over book 9 of \"work\", \
-         and its Remove deletes the audiobook of book 9"
-    );
-}
-
-#[test]
 fn a_switch_of_the_library_closes_each_sheet_and_alert_of_the_library_before() {
     let mut state = every_sheet_open();
     let _ = state.choose_library(work());
+    assert_closed(&state);
+
+    state.open_book(BookId(9));
+    let own = state.book_target().expect("a book shows");
+    let _ = state.apply_audiobook(&own, no_audiobook());
     assert_closed(&state);
 }
 
