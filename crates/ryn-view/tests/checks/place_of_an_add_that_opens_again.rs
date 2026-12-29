@@ -342,6 +342,10 @@ impl PartialBackend for Library {
 /// Runs `work` up to the pause, then `act` until it ends or waits for `work`, then both to their
 /// ends.
 fn act_during(pause: Pause, work: impl FnOnce() + Send, act: impl FnOnce() + Send) {
+    act_for(Duration::from_millis(20), pause, work, act);
+}
+
+fn act_for(limit: Duration, pause: Pause, work: impl FnOnce() + Send, act: impl FnOnce() + Send) {
     std::thread::scope(|scope| {
         scope.spawn(work);
         pause.reached.recv().expect("the work reaches the step");
@@ -350,7 +354,7 @@ fn act_during(pause: Pause, work: impl FnOnce() + Send, act: impl FnOnce() + Sen
             act();
             let _ = ended.send(());
         });
-        let _ = ends.recv_timeout(Duration::from_millis(20));
+        let _ = ends.recv_timeout(limit);
         pause.go_on.send(()).unwrap();
     });
 }
@@ -644,7 +648,8 @@ fn a_change_of_the_library_while_the_book_opens_decides_which_place_wins() {
                     close_at(&library, &add, *page);
                 }
                 let what = format!("comic: {is_comic}, {stored:?}, then {what}");
-                act_during(
+                act_for(
+                    Duration::from_secs(20),
                     library.pause_at(Step::ReadPlace),
                     || assert_eq!(is_in_place(&attach(&library, &add)), stays, "{what}"),
                     || {

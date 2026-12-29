@@ -62,9 +62,10 @@ fn an_add_starts_once_and_closes_the_menu() {
 
 #[test]
 fn an_attached_file_becomes_a_book_of_the_library_at_the_same_place() {
-    let mut model = reader_of_file();
+    let file = file();
+    let mut model = ReaderModel::for_file(file.clone(), book(2), ReaderSettings::default());
     assert!(model.doc.private);
-    assert_eq!(model.doc.file, Some(file()));
+    assert_eq!(model.doc.file, Some(file));
     model.place.spread.chapter = 1;
     let read = ReaderBook {
         opened_from_device: None,

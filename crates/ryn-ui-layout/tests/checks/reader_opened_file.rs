@@ -5,7 +5,10 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use common::*;
-use gpui::{Context, Entity, TestAppContext, VisualTestContext, px, size};
+use gpui::{
+    AppContext as _, AsyncApp, Context, Entity, TestAppContext, VisualContext as _,
+    VisualTestContext, px, size,
+};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::source::Notice;
@@ -817,11 +820,17 @@ pub fn act_in_steps_during(
     let executor = vcx.executor();
     let (view, timers, count) = (view.downgrade(), executor.clone(), steps.len());
     let mut starts = executor.timer(SOON);
+    let window = vcx.window_handle();
     vcx.spawn(async move |mut cx| {
+        let draw = |cx: &mut AsyncApp| {
+            let _ = cx.update_window(window, |_, window, cx| window.draw(cx).clear());
+        };
         for step in steps {
             starts.await;
             starts = timers.timer(SOON);
+            draw(&mut cx);
             let _ = view.update(&mut cx, step);
+            draw(&mut cx);
         }
     })
     .detach();
