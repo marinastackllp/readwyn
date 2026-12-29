@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use super::new_layout_in_a_turn_tests::{LENGTH, frame, geometry, key, opened};
+use super::new_layout_in_a_turn_tests::{frame, geometry, key, opened_with};
 use super::*;
 use crate::reader::layout::tests::FakeMeasure;
 use crate::reader::model::KeptFor;
@@ -10,7 +10,10 @@ use ryn_api::{PageTurn, ReadingView};
 type Move = fn(&mut ReaderModel);
 
 const PAGES: [usize; 2] = [1, 2];
-const MATCHES: [u32; 3] = [1200, LENGTH - 1, LENGTH];
+const PARAGRAPHS: u32 = 70;
+const LENGTH: u32 = PARAGRAPHS * 20;
+const FAR: u32 = 1200;
+const MATCHES: [u32; 3] = [FAR, LENGTH - 1, LENGTH];
 
 fn turn(model: &mut ReaderModel, kind: PageTurn, has_ended: bool) {
     model.doc.settings.page_turn = kind;
@@ -55,7 +58,7 @@ fn frame_store(model: &mut ReaderModel, view: ReadingView, pages: usize) -> Opti
 }
 
 fn reading(view: ReadingView, pages: usize) -> ReaderModel {
-    let mut model = opened(300 + pages as u64);
+    let mut model = opened_with(300 + pages as u64, PARAGRAPHS);
     model.doc.settings.view = view;
     assert_eq!(frame_store(&mut model, view, pages), Some(0));
     model
@@ -141,7 +144,7 @@ fn the_last_page_of_a_part_of_a_layout_shows_no_place_beyond_it() {
 #[test]
 fn a_look_after_a_jump_to_the_end_of_the_chapter_keeps_its_last_place() {
     for view in [ReadingView::Pages, ReadingView::Scroll] {
-        for to in [0, 1200] {
+        for to in [0, FAR] {
             let what = format!("{view:?}, a match at {to}");
             let mut model = reading(view, 1);
             model.go_to(0, LENGTH);

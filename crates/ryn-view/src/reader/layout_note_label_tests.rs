@@ -84,44 +84,26 @@ fn marker_of(page: &Page, start: u32) -> Marker {
 
 #[test]
 fn the_label_of_a_printed_note_is_a_note_label_at_the_left_of_its_room() {
-    let config = LayoutConfig {
-        width: 400.0,
-        height: 2000.0,
-        font_size: 19.0,
-        line_spacing: 1.5,
-        hyphenate: false,
-        scroll: false,
-    };
-    let layout = paginate(&notes_chapter(), &config, &FakeMeasure);
-    let page = &layout.pages[0];
-    let label = marker_of(page, 42);
-    assert_eq!(label.text, "1");
-    assert!(label.note, "the label of a printed note");
-    assert_eq!(label.x, 0.0, "at the left of the column");
-    assert!(
-        (label.size - 12.0).abs() < 0.01,
-        "12 px of the board: {}",
-        label.size
-    );
-    let item = marker_of(page, 60);
-    assert!(!item.note, "a list marker");
-    assert!((item.size - 19.0).abs() < 0.01);
-}
-
-#[test]
-fn the_label_of_a_printed_note_scales_with_the_text() {
-    let config = LayoutConfig {
-        width: 400.0,
-        height: 2000.0,
-        font_size: 38.0,
-        line_spacing: 1.5,
-        hyphenate: false,
-        scroll: false,
-    };
-    let layout = paginate(&notes_chapter(), &config, &FakeMeasure);
-    let label = marker_of(&layout.pages[0], 42);
-    assert!(label.note);
-    assert!((label.size - 24.0).abs() < 0.01, "{}", label.size);
+    for (font_size, label_size) in [(19.0, 12.0), (38.0, 24.0)] {
+        let config = LayoutConfig {
+            width: 400.0,
+            height: 2000.0,
+            font_size,
+            line_spacing: 1.5,
+            hyphenate: false,
+            scroll: false,
+        };
+        let layout = paginate(&notes_chapter(), &config, &FakeMeasure);
+        let page = &layout.pages[0];
+        let label = marker_of(page, 42);
+        assert_eq!(label.text, "1");
+        assert!(label.note, "the label of a printed note");
+        assert_eq!(label.x, 0.0, "at the left of the column");
+        assert!((label.size - label_size).abs() < 0.01, "{}", label.size);
+        let item = marker_of(page, 60);
+        assert!(!item.note, "a list marker");
+        assert!((item.size - font_size).abs() < 0.01, "{}", item.size);
+    }
 }
 
 #[test]

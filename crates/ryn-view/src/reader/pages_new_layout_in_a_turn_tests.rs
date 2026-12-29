@@ -5,7 +5,7 @@ use crate::reader::turn::Direction;
 use ryn_api::{ReaderBook, ReaderSettings, ReadingPosition, RenderBlock};
 
 const PARAGRAPHS: u32 = 120;
-pub(super) const LENGTH: u32 = PARAGRAPHS * 20;
+const LENGTH: u32 = PARAGRAPHS * 20;
 
 pub(super) fn key(height: f32) -> LayoutKey {
     LayoutKey {
@@ -44,7 +44,12 @@ pub(super) fn frame(model: &mut ReaderModel, height: f32, pages: usize) {
     model.update_spread_layouts(geometry, &FakeMeasure);
 }
 
-pub(super) fn opened(book: u64) -> ReaderModel {
+fn opened(book: u64) -> ReaderModel {
+    opened_with(book, PARAGRAPHS)
+}
+
+pub(super) fn opened_with(book: u64, paragraphs: u32) -> ReaderModel {
+    let length = paragraphs * 20;
     let mut model = ReaderModel::new(
         Source::Library(LibraryId("turn-in-a-new-layout".into())),
         ReaderBook {
@@ -52,7 +57,7 @@ pub(super) fn opened(book: u64) -> ReaderModel {
             book: BookId(book),
             title: "One long chapter".into(),
             chapters: vec!["c0.xhtml".into()],
-            chapter_lengths: vec![LENGTH],
+            chapter_lengths: vec![length],
             toc: vec![],
             position: None,
             language: None,
@@ -62,10 +67,10 @@ pub(super) fn opened(book: u64) -> ReaderModel {
     );
     let chapter = RenderChapter {
         path: "c0.xhtml".into(),
-        blocks: (0..PARAGRAPHS)
+        blocks: (0..paragraphs)
             .map(|i| RenderBlock::Text(paragraph("word word word word", i * 20)))
             .collect(),
-        length: LENGTH,
+        length,
         ..Default::default()
     };
     model.pages.chapters.insert(0, Arc::new(chapter));

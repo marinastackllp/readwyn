@@ -39,58 +39,43 @@ fn booker(face: u8, other_faces: &[u8], new_file: &str) -> FontAdd {
 
 #[test]
 fn a_refused_bold_face_does_not_forget_the_regular_face_that_loaded() {
-    let mut doc = doc();
-    let mut calls = 0;
-    let applied = doc.apply_add_font_files(
-        vec![
-            (
-                PathBuf::from("/a/Booker-Regular.ttf"),
-                Ok(booker(0, &[], "/fonts/regular.font")),
-            ),
-            (
-                PathBuf::from("/a/Booker-Bold.ttf"),
-                Ok(booker(1, &[0], "/fonts/bold.font")),
-            ),
-        ],
-        &[],
-        |_| {
-            calls += 1;
-            if calls == 1 {
+    let regular = (
+        PathBuf::from("/a/Booker-Regular.ttf"),
+        Ok(booker(0, &[], "/fonts/regular.font")),
+    );
+    let bold = || {
+        (
+            PathBuf::from("/a/Booker-Bold.ttf"),
+            Ok(booker(1, &[0], "/fonts/bold.font")),
+        )
+    };
+    for (regular_came, files, chosen) in [
+        (
+            "with the bold face",
+            vec![regular, bold()],
+            Some(ReaderFont::Added(7)),
+        ),
+        ("with an earlier add", vec![bold()], None),
+    ] {
+        let mut doc = doc();
+        let applied = doc.apply_add_font_files(files, &[], |font| {
+            if font.faces[0][0] == 0 {
                 Ok(())
             } else {
                 Err("The system could not load this font.".to_owned())
             }
-        },
-    );
-    assert_eq!(applied.chosen, Some(ReaderFont::Added(7)));
-    assert_eq!(
-        applied.forget,
-        [(7, vec![PathBuf::from("/fonts/bold.font")])],
-        "only the file of the refused bold face goes: the regular face is the font of the page"
-    );
-}
-
-#[test]
-fn a_refused_bold_face_does_not_forget_the_regular_face_of_an_earlier_add() {
-    let mut doc = doc();
-    let applied = doc.apply_add_font_files(
-        vec![(
-            PathBuf::from("/a/Booker-Bold.ttf"),
-            Ok(booker(1, &[0], "/fonts/bold.font")),
-        )],
-        &[],
-        |_| Err("The system could not load this font.".to_owned()),
-    );
-    assert_eq!(applied.chosen, None);
-    assert_eq!(
-        applied.forget,
-        [(7, vec![PathBuf::from("/fonts/bold.font")])],
-        "the regular face that the user added before keeps its file"
-    );
-    assert!(
-        doc.font_error.is_some(),
-        "the row Font names the refused file"
-    );
+        });
+        assert_eq!(applied.chosen, chosen, "{regular_came}");
+        assert_eq!(
+            applied.forget,
+            [(7, vec![PathBuf::from("/fonts/bold.font")])],
+            "{regular_came}: only the file of the refused bold face goes"
+        );
+        assert!(
+            doc.font_error.is_some(),
+            "{regular_came}: the row Font names the refused file"
+        );
+    }
 }
 
 #[test]

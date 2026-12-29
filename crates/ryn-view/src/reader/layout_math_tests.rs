@@ -190,31 +190,7 @@ fn a_display_formula_is_centred_without_an_indent_with_half_a_line_around_it() {
 }
 
 #[test]
-fn a_formula_wider_than_the_column_scales_down_to_fit() {
-    let long: String =
-        "<math>".to_owned() + &"<mi>a</mi><mo>+</mo>".repeat(12) + "<mi>b</mi></math>";
-    let chars: String = "a+".repeat(12) + "b";
-    let chapter = RenderChapter {
-        blocks: vec![RenderBlock::Text(TextBlock {
-            scale: 1.0,
-            inlines: vec![text(&chars, 0, Some(0))],
-            ..TextBlock::default()
-        })],
-        formulas: vec![formula(0, &chars, &long, false)],
-        length: chars.chars().count() as u32,
-        ..RenderChapter::default()
-    };
-    let layout = paginate(&chapter, &config(), &FakeMeasure);
-    let page = &layout.pages[0];
-    assert_eq!(page.lines.len(), 1);
-    let f = fragments(page)[0];
-    assert!(f.width <= 100.0 + 0.01, "{}", f.width);
-    let drawing = f.math.as_ref().expect("a drawing");
-    assert!((drawing.width - f.width).abs() < 0.01);
-}
-
-#[test]
-fn a_wide_formula_at_the_start_of_an_indented_paragraph_ends_in_the_column() {
+fn a_formula_wider_than_its_line_gets_as_small_as_the_line() {
     for terms in [6, 12] {
         let sum = "<math>".to_owned() + &"<mi>a</mi><mo>+</mo>".repeat(terms) + "<mi>b</mi></math>";
         let chars = "a+".repeat(terms) + "b";
@@ -233,14 +209,15 @@ fn a_wide_formula_at_the_start_of_an_indented_paragraph_ends_in_the_column() {
             let layout = paginate(&chapter, &config(), &FakeMeasure);
             fragments(&layout.pages[0])[0].clone()
         };
-        let whole = first(0.0).width;
-        assert!(whole > 85.0 && whole <= 100.01, "{terms}: {whole}");
-        let f = first(1.5);
-        assert_eq!(f.x, 15.0);
-        assert!(f.x + f.width <= 100.01, "{terms}: {} + {}", f.x, f.width);
-        assert!(f.width > 84.9, "{terms}: {}", f.width);
-        let drawing = f.math.as_ref().expect("a drawing");
-        assert!((drawing.width - f.width).abs() < 0.01);
+        for (text_indent, x) in [(0.0, 0.0), (1.5, 15.0)] {
+            let f = first(text_indent);
+            let case = format!("{terms} terms after {x} px: {} px", f.width);
+            assert_eq!(f.x, x, "{case}");
+            assert!(f.x + f.width <= 100.01, "{case}");
+            assert!(f.width > 84.9, "not smaller than it must be, {case}");
+            let drawing = f.math.as_ref().expect("a drawing");
+            assert!((drawing.width - f.width).abs() < 0.01, "{case}");
+        }
     }
 }
 
@@ -257,28 +234,41 @@ fn a_formula_that_does_not_parse_shows_its_text() {
 
 #[test]
 fn a_word_with_a_formula_never_breaks_inside_the_formula() {
-    let chapter = RenderChapter {
+    let name = "unaccountableness";
+    let end = 9 + name.len() as u32;
+    let hyphenated = LayoutConfig {
+        hyphenate: true,
+        ..config()
+    };
+    let chapter = |formula_of_name: Option<u32>| RenderChapter {
         blocks: vec![RenderBlock::Text(TextBlock {
             scale: 1.0,
             inlines: vec![
-                text("Seventeen letters (", 0, None),
-                text("x + 1", 19, Some(0)),
-                text("),", 24, None),
+                text("Letters (", 0, None),
+                text(name, 9, formula_of_name),
+                text("),", end, None),
             ],
             ..TextBlock::default()
         })],
-        formulas: vec![formula(19, "x + 1", SUM, false)],
-        length: 26,
+        formulas: vec![formula(
+            9,
+            name,
+            &format!("<math><mtext>{name}</mtext></math>"),
+            false,
+        )],
+        length: end + 2,
         ..RenderChapter::default()
     };
-    let layout = paginate(&chapter, &config(), &FakeMeasure);
-    let page = &layout.pages[0];
-    let math: Vec<&Fragment> = fragments(page)
-        .into_iter()
-        .filter(|f| f.math.is_some())
-        .collect();
-    assert_eq!(math.len(), 1);
-    assert_eq!(math[0].text, "x + 1");
+    let shown = |formula_of_name| -> Vec<String> {
+        let layout = paginate(&chapter(formula_of_name), &hyphenated, &FakeMeasure);
+        let page = &layout.pages[0];
+        fragments(page).iter().map(|f| f.text.clone()).collect()
+    };
+    assert_eq!(shown(Some(0)), ["Letters", "(", name, "),"]);
+    assert!(
+        !shown(None).contains(&name.to_owned()),
+        "as text, the word breaks"
+    );
 }
 
 fn formula_widths(blocks: Vec<RenderBlock>, formulas: Vec<Formula>) -> Vec<f32> {
