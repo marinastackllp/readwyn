@@ -794,8 +794,7 @@ fn plank_at(p: &Planks, fu: [f32; 2]) -> (Plank, [f32; 2]) {
     (pl, uv)
 }
 
-fn plank_floors() -> Vec<Planks> {
-    let lib = small_hall();
+fn plank_floors(lib: &Library3d) -> Vec<Planks> {
     let t = traced(&lib.layout, Vec::new(), Light::Day);
     let mut out: Vec<Planks> = Vec::new();
     for m in &t.materials {
@@ -810,7 +809,7 @@ fn plank_floors() -> Vec<Planks> {
 
 #[test]
 fn the_planks_of_the_test_are_the_planks_of_the_shader() {
-    let planks = plank_floors()[0];
+    let planks = plank_floors(&library(22))[0];
     // The values stay below the shoulder of the tone map.
     let n = 256u32;
     let mut rgba = Vec::new();
@@ -948,7 +947,7 @@ fn the_planks_of_the_test_are_the_planks_of_the_shader() {
 fn no_two_neighbouring_planks_share_a_texture_placement() {
     let same =
         |a: &Plank, b: &Plank| a.mirrored == b.mirrored && same_placement(a.offset, b.offset);
-    for planks in plank_floors() {
+    for planks in plank_floors(&small_hall()) {
         let mut pairs = 0;
         let mut found = Vec::new();
         for row in -150..150 {

@@ -89,7 +89,12 @@ fn a_large_plain_cover_is_plain_too() {
             busy(x, y)
         }
     });
-    assert!(ground(705, 1073, &rgb).unwrap().plain);
+    let ground = ground(705, 1073, &rgb).unwrap();
+    assert!(
+        ground.plain,
+        "ink {:?}, panel {:?}",
+        ground.ink, ground.panel
+    );
 }
 
 #[test]

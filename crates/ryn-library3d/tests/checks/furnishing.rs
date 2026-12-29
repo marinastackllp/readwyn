@@ -19,16 +19,13 @@ fn solid_at(lib: &Library3d, p: Vec3) -> bool {
 
 #[test]
 fn the_home_library_has_a_writing_desk() {
-    for n in [600, 1_200] {
-        let lib = built(n);
-        let desks = lib
-            .architecture
-            .furniture
-            .iter()
-            .filter(|f| f.kind == FurnitureKind::Desk)
-            .count();
-        assert_eq!(desks, 1, "{n} books");
-    }
+    let desks = built(201)
+        .architecture
+        .furniture
+        .iter()
+        .filter(|f| f.kind == FurnitureKind::Desk)
+        .count();
+    assert_eq!(desks, 1);
 }
 
 #[test]

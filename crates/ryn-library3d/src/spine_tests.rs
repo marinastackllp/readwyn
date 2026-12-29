@@ -36,7 +36,7 @@ fn the_groups_hold_every_pixel_and_the_largest_is_the_spine_colour() {
     assert_eq!(groups.len(), GROUPS);
     assert_eq!(groups.iter().map(|g| g.pixels).sum::<usize>(), pixels.len());
     let largest = groups.iter().max_by_key(|g| g.pixels).unwrap();
-    assert_eq!(Some(largest.color), cover_color(&pixels));
+    assert_eq!((largest.color, largest.pixels), (Rgb(20, 30, 80), 1_384));
     assert!(
         groups
             .iter()

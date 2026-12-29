@@ -250,11 +250,13 @@ fn the_corners_of_a_room_darken() {
 }
 
 #[test]
-fn the_time_to_open_the_library_grows_in_line_with_its_books() {
-    // `the_time_of_a_layout_grows_in_line_with_the_library` measures the layout.
+fn the_time_of_the_books_of_a_scene_grows_in_line_with_their_number() {
+    // `the_time_of_a_layout_grows_in_line_with_the_library` measures the layout. The time of the
+    // rooms hides the time of the books.
     let input = |size| Library3d::new(books(size), Tier::Hall);
-    ryn_test_rules::cpu::assert_linear("the scene of a hall", 2_500, input, |library| {
-        (scene_of(&library, Light::Day).scene, library.spine_texts())
+    ryn_test_rules::cpu::assert_linear("the books of a scene", 2_000, input, |library| {
+        let books: Vec<_> = (0..library.len()).map(|s| library.instance(s)).collect();
+        (books, library.spine_texts())
     });
 }
 

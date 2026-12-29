@@ -61,7 +61,11 @@ fn the_chairs_of_a_table_stand_as_people_leave_them() {
         }
         let lo = yaws.iter().copied().fold(f32::MAX, f32::min);
         let hi = yaws.iter().copied().fold(f32::MIN, f32::max);
-        assert!(hi - lo > 0.35, "side {side}: the chairs stand in a row");
+        let turn = hi - lo;
+        assert!(
+            turn > 0.35,
+            "side {side}: the chairs stand in a row: {turn}"
+        );
     }
 }
 

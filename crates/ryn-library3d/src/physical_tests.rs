@@ -36,14 +36,10 @@ fn the_thickness_comes_from_the_page_count_else_300_pages() {
     let three = size(Some(300));
     let six = size(Some(600));
     assert_eq!(none.thickness, three.thickness);
-    let f = three.format.size();
-    assert!((three.thickness - (300.0 * f.paper_mm + f.cover_mm) / 1000.0).abs() < 1e-12);
-    assert!(six.thickness > 1.9 * three.thickness - f.cover_mm / 1000.0);
-    assert!(
-        (0.015..0.025).contains(&three.thickness),
-        "{}",
-        three.thickness
-    );
+    // A paperback of 300 pages is 17 to 19 mm thick, and its cover about 1 mm.
+    let mm = [three, six].map(|s| s.thickness * 1000.0);
+    assert!((17.0..19.0).contains(&mm[0]), "{mm:?}");
+    assert!((mm[0] * 2.0 - 1.5..mm[0] * 2.0).contains(&mm[1]), "{mm:?}");
 }
 
 #[test]

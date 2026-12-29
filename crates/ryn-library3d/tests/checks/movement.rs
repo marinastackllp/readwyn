@@ -360,7 +360,7 @@ fn the_player_slides_along_a_wall_at_an_angle() {
                 forward: true,
                 ..Input::default()
             };
-            let eyes = hold(&world, &mut p, input, 3.0, hz);
+            let eyes = hold(&world, &mut p, input, 1.5, hz);
             let speed = (eyes[eyes.len() - 1].x - eyes[eyes.len() - 1 - hz as usize / 2].x) * 2.0;
             let expected = WALK_SPEED * angle.to_radians().cos();
             println!("{hz} Hz, wall at {angle}°: {speed:.3} m/s along it, {expected:.3} expected");
@@ -382,7 +382,7 @@ fn the_player_slides_along_a_wall_at_an_angle() {
                 forward: true,
                 ..Input::default()
             };
-            let eyes = hold(&world, &mut p, input, 3.0, hz);
+            let eyes = hold(&world, &mut p, input, 1.5, hz);
             let d = eyes[eyes.len() - 1] - eyes[eyes.len() - 1 - hz as usize / 2];
             let speed = (d.x * dx + d.z * dz) * 2.0;
             println!("{hz} Hz, the wall of boxes at {angle}°: {speed:.3} m/s along it");

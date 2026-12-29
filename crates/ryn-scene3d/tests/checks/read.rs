@@ -584,7 +584,7 @@ fn the_seated_view_has_no_black_band_at_the_bottom() {
     use ryn_render3d::{Camera, Frame, Renderer, Settings};
     use ryn_scene3d::Light;
     let (w, h) = (320u32, 200u32);
-    for n in [150, 600, 3_000, HALL] {
+    for n in [150, 600, 3_000, 10_000] {
         let lib = library(n);
         let places = &lib.layout.reading_places;
         let mut picked: Vec<usize> = (0..3).map(|k| k * (places.len() - 1) / 2).collect();
