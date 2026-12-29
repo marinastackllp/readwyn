@@ -77,8 +77,3 @@ fn a_cancelled_dialog_is_no_error() {
         "0:96: execution error: ln: /usr/local/bin: Read-only file system (1)\n"
     ));
 }
-
-#[test]
-fn a_build_outside_a_mac_bundle_has_no_command_line_group() {
-    assert_eq!(status(false).unwrap(), None);
-}

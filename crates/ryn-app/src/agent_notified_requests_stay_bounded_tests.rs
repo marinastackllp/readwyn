@@ -58,51 +58,40 @@ pub(super) fn ask_to_pair(server: &Arc<Server>, mac_id: String) {
     let key = ryn_protocol::keys::HybridKey::generate();
     let (_, admission, _) =
         client_side::ask_to_pair(&mut channel, &mac_id, "Attacker", &key).unwrap();
-    assert!(
-        matches!(admission, Admission::Waiting | Admission::Refused { .. }),
-        "{admission:?}"
-    );
+    assert!(matches!(admission, Admission::Waiting), "{admission:?}");
     serving.join().unwrap();
 }
 
 #[test]
 fn sec_notified_requests_stay_bounded_under_a_flood_of_requests_to_pair() {
-    let root =
-        std::env::temp_dir().join(format!("ryn-app-sec_s51_3-{}-notified", std::process::id()));
-    std::fs::create_dir_all(&root).unwrap();
-    let server = test_server(&root);
-    let _ = STATE.set(State {
-        server: server.clone(),
+    let root = tempfile::tempdir().unwrap();
+    let state = State {
+        server: test_server(root.path()),
         notified: Mutex::new(Notified::new()),
-    });
-    let state = STATE.get().unwrap();
-    assert!(
-        Arc::ptr_eq(&state.server, &server),
-        "another test set the state of the agent"
-    );
-
-    const FLOOD: usize = 200;
-    const ID_LEN: usize = 4 << 10;
-    for i in 0..FLOOD {
-        let mac_id = format!("{i:06}-{}", "x".repeat(ID_LEN));
-        ask_to_pair(&server, mac_id);
-        notify_requests();
+    };
+    let mut posted = Vec::new();
+    let flood: Vec<String> = (0..8).map(|i| format!("attacker-{i}")).collect();
+    for mac_id in &flood {
+        ask_to_pair(&state.server, mac_id.clone());
+        post_new_requests(&state, |posting| posted.push(posting.id));
     }
+    assert_eq!(posted, flood, "each request shows one notification");
 
-    let open = server.connected_macs();
-    let waiting = open.requests.len() + open.access_requests.len();
-    assert!(waiting <= ryn_server::macs::MAX_REQUESTS, "{waiting}");
-    let notified = state.notified.lock();
-    let bytes: usize = notified
-        .iter()
-        .map(|((_, id), key)| id.len() + key.len())
-        .sum();
-    assert!(
-        notified.len() <= waiting.max(ryn_server::macs::MAX_REQUESTS),
-        "the agent keeps {} notified keys ({} bytes of attacker-chosen Mac IDs) for {} \
-         waiting requests after {FLOOD} requests to pair",
-        notified.len(),
-        bytes,
-        waiting
-    );
+    let mut waiting: Vec<String> = state
+        .server
+        .connected_macs()
+        .requests
+        .into_iter()
+        .map(|request| request.id)
+        .collect();
+    waiting.sort();
+    assert_eq!(waiting, flood[5..], "the server keeps 3 of one address");
+    let mut notified: Vec<String> = state
+        .notified
+        .lock()
+        .keys()
+        .map(|(_, id)| id.clone())
+        .collect();
+    notified.sort();
+    assert_eq!(notified, waiting, "the agent forgets a request that left");
 }

@@ -3,7 +3,8 @@
 
 #![cfg(target_os = "linux")]
 
-use std::ffi::OsStr;
+use std::ffi::{CString, OsStr};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -72,7 +73,8 @@ impl Home {
         if let Some(proxy) = &self.proxy {
             command.env("HTTPS_PROXY", proxy);
         }
-        let mut child = command
+        command
+            .stdin(Stdio::null())
             .arg("--cli")
             .args(args)
             .env("HOME", self.path())
@@ -86,26 +88,8 @@ impl Home {
             .env(
                 "DBUS_SESSION_BUS_ADDRESS",
                 "unix:path=/nonexistent/readwyn-test-bus",
-            )
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let start = Instant::now();
-        while child.try_wait().unwrap().is_none() {
-            if start.elapsed() > Duration::from_secs(60) {
-                let _ = child.kill();
-                let output = child.wait_with_output().unwrap();
-                panic!(
-                    "readwyn --cli {args:?} did not end: {}{}",
-                    String::from_utf8_lossy(&output.stdout),
-                    String::from_utf8_lossy(&output.stderr)
-                );
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        child.wait_with_output().unwrap()
+            );
+        output_of(&mut command)
     }
 
     fn json(&self, args: &[&str]) -> Value {
@@ -145,15 +129,37 @@ fn runs(pid: u32) -> bool {
     state != Some("Z")
 }
 
-fn ends_within(pid: u32, time: Duration) -> bool {
-    let deadline = Instant::now() + time;
-    while runs(pid) {
-        if Instant::now() > deadline {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(50));
+/// The output of a command that ends within a minute.
+pub(crate) fn output_of(command: &mut Command) -> Output {
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let ended = ends_within(child.id(), Duration::from_secs(60));
+    if !ended {
+        let _ = child.kill();
     }
-    true
+    let output = child.wait_with_output().unwrap();
+    assert!(ended, "{command:?} did not end: {output:?}");
+    output
+}
+
+fn ends_within(pid: u32, time: Duration) -> bool {
+    // SAFETY: the call takes no pointer.
+    let process = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+    if process < 0 {
+        return !runs(pid);
+    }
+    // SAFETY: the kernel gave this descriptor, and nothing else owns it.
+    let process = unsafe { OwnedFd::from_raw_fd(process as i32) };
+    let mut end = libc::pollfd {
+        fd: process.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: `end` is one entry that lives until the call returns.
+    unsafe { libc::poll(&mut end, 1, time.as_millis() as i32) == 1 }
 }
 
 fn socket_inodes(pid: u32) -> Vec<String> {
@@ -277,11 +283,14 @@ fn eight_commands_at_one_time_work_without_an_app() {
 
 #[test]
 fn the_command_host_stops_after_its_idle_time() {
-    let home = Home::with_idle("2");
+    let home = Home::with_idle("1");
+    let calibre = home.calibre();
+    let import = home.json(&["import", "calibre", calibre.to_str().unwrap()]);
+    assert_eq!(import["state"], "done", "{import}");
     let pid = home.host_pid();
     assert!(
         ends_within(pid, Duration::from_secs(5)),
-        "the command host {pid} still runs"
+        "the command host {pid} still runs, with only an ended job"
     );
 }
 
@@ -502,39 +511,53 @@ fn a_file_name_that_is_not_unicode_gives_an_error_and_the_other_books_are_added(
     assert!(output.status.success(), "{output:?}");
 }
 
-fn replace_with_a_recorder(installed: &Path, opened: &Path) {
-    let new = installed.with_extension("new");
-    let script = format!(
-        "#!/bin/sh\nprintf '%s' \"$*\" > '{0}.part' && mv '{0}.part' '{0}'\n",
-        opened.display()
-    );
-    ryn_test_rules::script::write(&new, &script);
-    std::fs::rename(&new, installed).unwrap();
+struct Installed {
+    folder: tempfile::TempDir,
+    program: PathBuf,
 }
 
-fn arguments_of_the_start(opened: &Path) -> String {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !opened.exists() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(50));
+impl Installed {
+    /// In the folder of the build: a hard link needs the file system of the built program.
+    fn new() -> Installed {
+        let folder = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        let program = folder.path().join("readwyn");
+        std::fs::hard_link(env!("CARGO_BIN_EXE_readwyn"), &program).unwrap();
+        Installed { folder, program }
     }
-    std::fs::read_to_string(opened).expect("the app did not start")
+
+    /// The answer gives the arguments of the first start of the new program.
+    fn replace_with_a_recorder(&self) -> impl FnOnce() -> String {
+        let new = self.folder.path().join("new");
+        let started = self.folder.path().join("started");
+        let pipe = CString::new(started.as_os_str().as_bytes()).unwrap();
+        // SAFETY: the path lives until the call returns.
+        assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+        let script = format!("#!/bin/sh\nprintf '%s' \"$*\" > '{}'\n", started.display());
+        ryn_test_rules::script::write(&new, &script);
+        std::fs::rename(&new, &self.program).unwrap();
+        let (said, arguments) = std::sync::mpsc::channel();
+        std::thread::spawn(move || said.send(std::fs::read_to_string(started).unwrap()));
+        move || {
+            arguments
+                .recv_timeout(Duration::from_secs(30))
+                .expect("the app did not start")
+        }
+    }
 }
 
 #[test]
 fn a_book_opens_in_the_app_that_a_new_package_installed() {
     let mut home = Home::new();
-    let installed = home.path().join("readwyn");
-    let built = std::mem::replace(&mut home.program, installed.clone());
-    ryn_test_rules::script::copy(&built, &installed);
+    let installed = Installed::new();
+    let built = std::mem::replace(&mut home.program, installed.program.clone());
     let book = add_emma(&home);
     let pid = home.host_pid();
 
-    let opened = home.path().join("opened");
-    replace_with_a_recorder(&installed, &opened);
+    let arguments_of_the_start = installed.replace_with_a_recorder();
     home.program = built;
     assert_eq!(home.host_pid(), pid);
     home.json(&["book", "open", &book]);
-    let url = arguments_of_the_start(&opened);
+    let url = arguments_of_the_start();
     assert!(url.starts_with("readwyn://book/"), "{url}");
     assert!(url.ends_with(&format!("/{book}")), "{url}");
 }
@@ -581,22 +604,20 @@ fn the_background_server_starts_the_app_with_the_book() {
     }
     .save(&home.paths().app_support)
     .unwrap();
-    let installed = home.path().join("readwyn");
-    ryn_test_rules::script::copy(&home.program, &installed);
-    let _server = BackgroundServer::start(&home, &installed);
+    let installed = Installed::new();
+    let _server = BackgroundServer::start(&home, &installed.program);
     let socket = ryn_server::socket_path(&home.paths().app_support);
     let deadline = Instant::now() + Duration::from_secs(30);
     while std::os::unix::net::UnixStream::connect(&socket).is_err() {
         assert!(Instant::now() < deadline, "the background server is off");
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(5));
     }
 
-    let opened = home.path().join("opened");
-    replace_with_a_recorder(&installed, &opened);
+    let arguments_of_the_start = installed.replace_with_a_recorder();
     let status = home.json(&["status"]);
     assert_eq!(status["holder"], "app", "{status}");
     home.json(&["book", "open", &book]);
-    let arguments = arguments_of_the_start(&opened);
+    let arguments = arguments_of_the_start();
     assert!(
         arguments.starts_with("--open readwyn://book/"),
         "{arguments}"
@@ -639,7 +660,7 @@ fn state_of_wordnet(home: &Home) -> Value {
 
 #[test]
 fn a_download_goes_on_after_its_command_until_dictionary_stop() {
-    for (option, code) in [(&["--no-wait"][..], 0), (&["--timeout", "2"], 6)] {
+    for (option, code) in [(&["--no-wait"][..], 0), (&["--timeout", "1"], 6)] {
         let mut home = Home::new();
         home.proxy = Some(silent_proxy());
         let mut args = vec!["dictionary", "download", WORDNET];
@@ -670,7 +691,7 @@ fn a_command_that_leaves_its_work_gives_the_error_of_the_start() {
 
 #[test]
 fn an_ended_job_and_what_it_found_wait_for_a_later_command_host() {
-    let mut home = Home::with_idle("2");
+    let mut home = Home::new();
     let refused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     home.proxy = Some(format!("http://{}", refused.local_addr().unwrap()));
     drop(refused);
@@ -684,6 +705,7 @@ fn an_ended_job_and_what_it_found_wait_for_a_later_command_host() {
     let jobs = home.json(&["jobs"]);
     let fetch_id = import["id"].as_u64().unwrap() + 1;
     let found = home.json(&["details", "found", &fetch_id.to_string()]);
+    home.json(&["host", "stop"]);
     assert!(ends_within(first, Duration::from_secs(20)));
 
     assert_eq!(home.json(&["jobs"]), jobs);

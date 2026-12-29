@@ -230,17 +230,17 @@ fn a_dismissal_keeps_only_the_newest_reports() {
 }
 
 #[test]
-fn a_report_outside_the_folder_is_not_dismissed() {
+fn only_a_report_of_the_folder_is_dismissed() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::for_home(dir.path());
-    let error = dismiss(
-        &paths,
-        &CrashReport {
-            path: dir.path().join("elsewhere.txt"),
-        },
-    )
-    .unwrap_err();
-    assert_eq!(error.kind, ErrorKind::Invalid);
+    let folder = paths.crash_reports_folder();
+    let name = report_name("app", NOON, 1);
+    write_report(&folder, &name, "r");
+    for path in [dir.path().join(&name), folder.join("notes.txt")] {
+        let error = dismiss(&paths, &CrashReport { path: path.clone() }).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Invalid, "{}", path.display());
+    }
+    assert_eq!(pending(&paths).unwrap().unwrap().path, folder.join(&name));
 }
 
 #[cfg(target_os = "macos")]
@@ -360,6 +360,19 @@ fn a_panic_on_the_main_thread_writes_a_report_and_keeps_the_output() {
         text.contains("crash::tests::child"),
         "the backtrace names the function:\n{text}"
     );
+    let frames: Vec<&str> = text
+        .split("Backtrace:\n")
+        .nth(1)
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.trim_start().split_once(':'))
+        .filter(|(number, _)| number.parse::<u32>().is_ok())
+        .map(|(_, frame)| frame.trim_start())
+        .collect();
+    assert!(!frames.is_empty(), "{text}");
+    for frame in frames {
+        assert!(frame.starts_with("0x"), "no address for `atos`: {frame}");
+    }
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("a panic on the main thread"), "{stderr}");
     assert_eq!(
@@ -425,20 +438,4 @@ fn a_panic_on_a_queue_of_the_system_writes_a_report() {
         text.contains("Message: a panic on a queue of the system"),
         "{text}"
     );
-}
-
-#[test]
-fn the_backtrace_gives_the_address_of_each_frame() {
-    let panic = Panic::new(
-        "boom",
-        "here".to_owned(),
-        "main".to_owned(),
-        NOON,
-        Backtrace::force_capture(),
-    );
-    let text = report_text(&about(), &[&panic]);
-    let frames = text.split("Backtrace:\n").nth(1).unwrap();
-    let first = frames.lines().next().unwrap();
-    let (_, address) = first.split_once(':').unwrap();
-    assert!(address.trim_start().starts_with("0x"), "{first}");
 }

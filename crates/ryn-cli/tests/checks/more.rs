@@ -1,6 +1,5 @@
 use crate::common;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -10,45 +9,47 @@ use ryn_api::{
     ApiResult, AudiobookState, BookDetail, BookEdit, BookId, Connection, EditReport, Level,
     LibraryId, LibraryInfo, Target, VoiceOption, VoiceQuality,
 };
+use ryn_fixtures::books::cbz_sized;
 use serde_json::json;
 
-fn lantern() -> Option<PathBuf> {
-    ryn_test_rules::private::file("corpus/comics/the-lantern-keeper-1.cbz")
-}
-
-fn add_comic(home: &Home) -> Option<String> {
-    let added = home.run(&["book", "add", path(&lantern()?)]).json();
-    Some(added["added"][0].as_u64().unwrap().to_string())
+fn add_comic(home: &Home) -> (String, Vec<u8>) {
+    let file = home.dir.path().join("lantern.cbz");
+    let comic = cbz_sized("The Lantern Keeper", "A. Writer", 4, 40, 60);
+    std::fs::write(&file, &comic).unwrap();
+    let added = home.run(&["book", "add", path(&file)]).json();
+    (added["added"][0].to_string(), comic)
 }
 
 #[test]
 fn the_pages_of_a_comic_are_listed_and_a_page_is_written_to_a_file() {
     let home = Home::new();
-    let Some(comic) = add_comic(&home) else {
-        return;
-    };
+    let (comic, file) = add_comic(&home);
     let pages = home.run(&["comic", "pages", &comic]).json();
-    assert_eq!(pages["count"], 10);
-    assert_eq!(pages["pages"][0]["page"], 0);
-    assert!(pages["pages"][0]["width"].as_u64().unwrap() > 0);
+    assert_eq!(pages["count"], 4);
+    for (index, page) in pages["pages"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(page["page"], index);
+        assert_eq!((&page["width"], &page["height"]), (&json!(40), &json!(60)));
+    }
 
-    let out = home.dir.path().join("page-3.img");
+    let out = home.dir.path().join("page-2.img");
     let written = home
-        .run(&["comic", "page", &comic, "3", "--out", path(&out)])
+        .run(&["comic", "page", &comic, "2", "--out", path(&out)])
         .json();
-    assert_eq!(written["page"], 3);
+    assert_eq!(written["page"], 2);
     assert_eq!(written["path"], json!(out));
     let bytes = std::fs::read(&out).unwrap();
     assert_eq!(written["bytes"], bytes.len());
-    assert!(written["format"].is_string(), "{written}");
+    assert_eq!(written["format"], "jpg");
+    // The first page is page 0, and the archive stores its pages without compression.
+    let name = file.windows(7).position(|name| name == b"003.jpg").unwrap();
+    assert!(file[name + 7..].starts_with(&bytes));
 
-    let raw = home.run(&["comic", "page", &comic, "3", "--out", "-"]);
+    let raw = home.run(&["comic", "page", &comic, "2", "--out", "-"]);
     assert_eq!(raw.code, 0, "{}", raw.stderr);
     assert_eq!(raw.bytes, bytes);
 
     assert_eq!(
-        home.run(&["comic", "page", &comic, "10", "--out", "-"])
-            .code,
+        home.run(&["comic", "page", &comic, "4", "--out", "-"]).code,
         2
     );
     assert_eq!(home.run(&["comic", "page", &comic, "1"]).code, 2);
@@ -57,9 +58,7 @@ fn the_pages_of_a_comic_are_listed_and_a_page_is_written_to_a_file() {
 #[test]
 fn the_text_of_a_comic_is_a_usage_error_that_names_comic_page() {
     let home = Home::new();
-    let Some(comic) = add_comic(&home) else {
-        return;
-    };
+    let (comic, _) = add_comic(&home);
     let run = home.run(&["book", "text", &comic, "--all"]);
     assert_eq!(run.code, 2);
     let message = run.error()["error"]["message"].as_str().unwrap().to_owned();
@@ -185,6 +184,7 @@ impl PartialBackend for OneVoice {
 #[test]
 fn an_audiobook_of_a_narrated_book_makes_its_voice_the_voice_of_the_book() {
     use ryn_fixtures::narration::{self, Voice};
+    let narration = narration::epub(&Voice::Tone).unwrap();
     for (narrated, level, chosen) in [
         (true, Level::Admin, Some("natural-heart")),
         (true, Level::Reading, None),
@@ -193,7 +193,7 @@ fn an_audiobook_of_a_narrated_book_makes_its_voice_the_voice_of_the_book() {
         let home = Home::new();
         let book = if narrated {
             let file = home.dir.path().join("night-crossing.epub");
-            std::fs::write(&file, narration::epub(&Voice::Tone).unwrap()).unwrap();
+            std::fs::write(&file, &narration).unwrap();
             let added = home.run(&["book", "add", path(&file)]).json();
             added["added"][0].as_u64().unwrap()
         } else {
@@ -217,9 +217,9 @@ fn an_audiobook_of_a_narrated_book_makes_its_voice_the_voice_of_the_book() {
 
 #[test]
 fn the_dictionaries_are_listed_and_a_missing_one_is_not_found() {
-    let home = Home::new();
+    let home = Home::with_dictionaries(ryn_dict::Dictionaries::new(vec![Arc::new(EachWord)]));
     let list = home.run(&["dictionaries"]).json();
-    assert!(list.is_array());
+    assert_eq!(list[0]["name"], "Each word", "{list}");
     for args in [
         &["dictionary", "download", "No Such Dictionary"][..],
         &["dictionary", "remove", "No Such Dictionary", "--yes"],
@@ -227,7 +227,7 @@ fn the_dictionaries_are_listed_and_a_missing_one_is_not_found() {
     ] {
         assert_eq!(home.run(args).code, 3, "{args:?}");
     }
-    let define = home.run(&["define", "zzqxvw"]);
+    let define = Home::new().run(&["define", "zzqxvw"]);
     assert_eq!(define.code, 3);
     let message = define.error()["error"]["message"]
         .as_str()

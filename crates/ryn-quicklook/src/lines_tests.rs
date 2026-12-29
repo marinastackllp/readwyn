@@ -66,13 +66,17 @@ fn the_licence_after_the_book_gives_no_first_lines() {
 
 #[test]
 fn a_tamil_line_is_running_text() {
-    assert!(is_running_text("பொன்னியின் செல்வன் என்னும் புதினம்"));
+    let line = "பொன்னியின் செல்வன் என்னும் புதினம்";
+    assert!(is_running_text(line));
+    let long = [line; 4].join(" ");
+    assert_eq!(first_lines(&long).as_deref(), Some(long.as_str()));
 }
 
 #[test]
-fn a_book_on_one_line_is_judged_by_its_start() {
-    let text = format!("{} {}", SENTENCE.repeat(10), "the Gutenberg licence");
-    assert!(first_lines(&text).unwrap().starts_with("It was the best"));
+fn a_book_on_one_line_is_judged_by_its_start_and_ends_after_a_sentence() {
+    let sentences = [SENTENCE; 10].join(" ");
+    let text = format!("{sentences} the Gutenberg licence");
+    assert_eq!(first_lines(&text), Some([SENTENCE; 3].join(" ")));
 }
 
 #[test]
@@ -101,12 +105,6 @@ fn a_stop_inside_a_word_ends_no_sentence() {
     let line = format!("{}3.14 and then {}.", "a ".repeat(155), "b ".repeat(10));
     let lines = first_lines(&line).unwrap();
     assert!(lines.ends_with("b ."), "{lines}");
-}
-
-#[test]
-fn other_scripts_count_by_character() {
-    let line = "பொன்னியின் செல்வன் ".repeat(30);
-    assert!(first_lines(&line).is_some());
 }
 
 const JAPANESE: &str = "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。";

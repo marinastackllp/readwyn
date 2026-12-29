@@ -77,6 +77,12 @@ fn the_language_of_the_process_names_the_installed_languages_of_windows() {
     );
     assert_eq!(ui_languages("pt-BR", &[], &installed), names(&["pt-BR"]));
     assert_eq!(ui_languages("ko", &[], &installed), names(&["ko"]));
+    let four = names(&["en-US", "en-GB", "en-AU", "en-CA"]);
+    assert_eq!(
+        ui_languages("en", &[], &four),
+        names(&["en-US", "en-GB", "en-AU", "en-CA", "en"]),
+        "Windows takes five"
+    );
     let many = names(&["en-US", "en-GB", "en-AU", "en-CA", "en-IN", "en-NZ"]);
     assert_eq!(ui_languages("en", &[], &many).len(), 5);
 }

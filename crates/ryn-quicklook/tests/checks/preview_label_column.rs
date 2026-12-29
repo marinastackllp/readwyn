@@ -16,7 +16,12 @@ fn width(text: &str) -> Option<f64> {
 }
 
 fn widest_label(language: &str) -> Option<f64> {
-    let texts = Texts::from_sources(&[(language, ryn_text::files(language))], &[language]);
+    let files: Vec<_> = ryn_text::files(language)
+        .iter()
+        .copied()
+        .filter(|(name, _)| *name == "quicklook.ftl")
+        .collect();
+    let texts = Texts::from_sources(&[(language, files.as_slice())], &[language]);
     let labels = ["format", "length", "language", "publisher"];
     labels
         .iter()
