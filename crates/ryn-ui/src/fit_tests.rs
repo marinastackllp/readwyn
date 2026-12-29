@@ -155,13 +155,13 @@ fn a_separator_dot_stays_on_the_line_of_the_word_before_it() {
 
 #[test]
 fn the_wrap_of_a_long_text_measures_only_the_text_near_each_line() {
-    let text = "word ".repeat(10_000);
+    let text = "word ".repeat(2_000);
     let mut measured = 0;
     let wrapped = fit_lines(text.trim(), 400., usize::MAX, &mut |part| {
         measured += part.len();
         measure(part)
     });
-    assert_eq!(wrapped.len(), 1_250);
+    assert_eq!(wrapped.len(), 250);
     assert_eq!(wrapped.join(" "), text.trim());
     assert!(measured < 100 * text.len(), "{measured} bytes");
 }

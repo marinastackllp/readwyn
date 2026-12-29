@@ -1,8 +1,16 @@
 use super::*;
 use ryn_api::fault::Fault;
+use ryn_fixtures::comics::{Packing, cb7};
 
-fn corpus(name: &str) -> Option<PathBuf> {
-    ryn_test_rules::private::file(&format!("corpus/comics/{name}"))
+const PAGE: [u8; 21] = [
+    0xFF, 0xD8, 0xFF, 0xC0, 0, 0x11, 8, 0, 60, 0, 40, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1,
+];
+
+fn archive_in(dir: &Path) -> PathBuf {
+    let archive = dir.join("book.cb7");
+    let entries: [(&str, Option<&[u8]>); 2] = [("01.jpg", Some(&PAGE)), ("02.jpg", Some(&PAGE))];
+    std::fs::write(&archive, cb7(&entries, Packing::Copy, None)).unwrap();
+    archive
 }
 
 fn names(dir: &Path) -> Vec<String> {
@@ -19,27 +27,13 @@ fn stopped_temporary(name: &str) -> String {
 }
 
 #[test]
-fn a_folder_is_made_only_below_a_folder_that_is_there() {
-    let dir = tempfile::tempdir().unwrap();
-    let comics = dir.path().join("library").join("comics");
-    let error = ryn_host::config::make_folders(&comics, 1).unwrap_err();
-    assert_eq!(error.message, Fault::FolderGone.message());
-    assert!(!dir.path().join("library").exists());
-    ryn_host::config::make_folders(&comics, 2).unwrap();
-    assert!(comics.is_dir());
-    ryn_host::config::make_folders(&comics, 1).unwrap();
-}
-
-#[test]
 fn a_reading_copy_in_a_cache_that_went_away_makes_no_folder() {
-    let Some(harbour) = corpus("harbour-sketches.cbt") else {
-        return;
-    };
     let dir = tempfile::tempdir().unwrap();
+    let archive = archive_in(dir.path());
     let comics = dir.path().join("library").join("comics");
-    let error = reading_copy_in(&comics, "abc", &harbour, Format::Cbt).unwrap_err();
+    let error = reading_copy_in(&comics, "abc", &archive, Format::Cb7).unwrap_err();
     assert_eq!(error.message, Fault::FolderGone.message());
-    assert!(names(dir.path()).is_empty());
+    assert_eq!(names(dir.path()), ["book.cb7"]);
 }
 
 #[test]
@@ -54,14 +48,12 @@ fn a_reading_copy_of_a_missing_archive_says_that_the_file_is_gone_and_leaves_not
 
 #[test]
 fn a_reading_copy_leaves_only_the_copy_and_sweeps_a_copy_that_a_stopped_process_left() {
-    let Some(harbour) = corpus("harbour-sketches.cbt") else {
-        return;
-    };
     let dir = tempfile::tempdir().unwrap();
+    let archive = archive_in(dir.path());
     let comics = dir.path().join("comics");
     std::fs::create_dir(&comics).unwrap();
     std::fs::write(comics.join(stopped_temporary("abc.cbz")), b"half").unwrap();
-    let copy = reading_copy_in(&comics, "abc", &harbour, Format::Cbt).unwrap();
+    let copy = reading_copy_in(&comics, "abc", &archive, Format::Cb7).unwrap();
     assert_eq!(copy, comics.join("abc.cbz"));
     assert_eq!(names(&comics), ["abc.cbz"]);
 }
@@ -94,16 +86,10 @@ fn the_sweep_of_a_library_removes_the_temporary_files_of_a_stopped_process_only(
 
 #[test]
 fn a_page_list_of_an_earlier_version_goes_with_its_reading_copy() {
-    use ryn_fixtures::comics::{Packing, cb7};
     let dir = tempfile::tempdir().unwrap();
     let comics = dir.path().join("comics");
     std::fs::create_dir(&comics).unwrap();
-    let archive = dir.path().join("book.cb7");
-    let page = [
-        0xFF, 0xD8, 0xFF, 0xC0, 0, 0x11, 8, 0, 60, 0, 40, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1,
-    ];
-    let entries: [(&str, Option<&[u8]>); 2] = [("01.jpg", Some(&page)), ("02.jpg", Some(&page))];
-    std::fs::write(&archive, cb7(&entries, Packing::Copy, None)).unwrap();
+    let archive = archive_in(dir.path());
     let scan = ryn_formats::comic::scan(&archive, Format::Cb7).unwrap();
     let table = comics.join("abc.json");
     let copy = comics.join("abc.cbz");
@@ -118,7 +104,7 @@ fn a_page_list_of_an_earlier_version_goes_with_its_reading_copy() {
     keep_comic_in(&comics, "abc", &archive, &scan).unwrap();
     assert_eq!(kept_table(&table), Some(ComicTable::of(&scan)));
     let mut pages = ZipPages::open(&copy).unwrap();
-    assert_eq!(pages.read("02.jpg").unwrap(), page);
+    assert_eq!(pages.read("02.jpg").unwrap(), PAGE);
 
     let before = std::fs::metadata(&copy).unwrap().modified().unwrap();
     keep_comic_in(&comics, "abc", &archive, &scan).unwrap();

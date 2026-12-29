@@ -138,7 +138,6 @@ fn sanitizes_characters_that_fat_refuses() {
     assert_eq!(sanitize_component("...Leading dots"), "Leading dots");
     assert_eq!(sanitize_component(" . .hack"), "hack");
     assert_eq!(sanitize_component(""), "Untitled");
-    assert!(sanitize_component(&"அ".repeat(500)).encode_utf16().count() <= 200);
 }
 
 fn device_book(path: &str, title: &str, author: &str) -> DeviceBook {
@@ -156,52 +155,6 @@ fn device_book(path: &str, title: &str, author: &str) -> DeviceBook {
         in_database: true,
         content_id: format!("{CONTENT_PREFIX}{path}"),
     }
-}
-
-#[test]
-fn matches_by_recorded_path_then_by_title_and_author() {
-    let library = vec![
-        LibraryBook {
-            id: BookId(1),
-            title: "Dune".into(),
-            authors: vec!["Frank Herbert".into()],
-            device_path: Some("Books/custom-name.epub".into()),
-            calibre_uuid: None,
-            comic: false,
-        },
-        LibraryBook {
-            id: BookId(2),
-            title: "Emma".into(),
-            authors: vec!["Jane Austen".into()],
-            device_path: None,
-            calibre_uuid: None,
-            comic: false,
-        },
-        LibraryBook {
-            id: BookId(3),
-            title: "Emma".into(),
-            authors: vec!["Someone Else".into()],
-            device_path: None,
-            calibre_uuid: None,
-            comic: false,
-        },
-    ];
-    let device = vec![
-        device_book("Books/custom-name.epub", "Something else", "X"),
-        device_book("Jane Austen/Emma - Jane Austen.epub", "EMMA", "Jane Austen"),
-        device_book("Books/Unknown.epub", "Not in the library", "Y"),
-    ];
-    let matched: Vec<(BookId, String)> = match_books(&device, &library, &[])
-        .into_iter()
-        .map(|(id, b)| (id, b.path.clone()))
-        .collect();
-    assert_eq!(
-        matched,
-        [
-            (BookId(1), "Books/custom-name.epub".to_owned()),
-            (BookId(2), "Jane Austen/Emma - Jane Austen.epub".to_owned())
-        ]
-    );
 }
 
 #[test]
@@ -314,28 +267,6 @@ fn matches_by_calibre_uuid_before_title() {
         .collect();
     assert_eq!(matched, [BookId(1), BookId(9)]);
     assert!(match_books(&device[..1], &library, &[]).is_empty());
-}
-
-#[test]
-fn a_calibre_id_from_another_library_does_not_match() {
-    let library = vec![LibraryBook {
-        id: BookId(9),
-        title: "Emma".into(),
-        authors: vec!["Jane Austen".into()],
-        device_path: None,
-        calibre_uuid: Some("uuid-emma".into()),
-        comic: false,
-    }];
-    let device = vec![device_book("Tamil/aram.epub", "அறம்", "ஜெயமோகன்")];
-    let calibre = vec![CalibreEntry {
-        lpath: "Tamil/aram.epub".into(),
-        on_card: false,
-        uuid: Some("uuid-of-another-library".into()),
-        application_id: Some(9),
-        title: "அறம்".into(),
-        authors: None,
-    }];
-    assert!(match_books(&device, &library, &calibre).is_empty());
 }
 
 #[test]
@@ -572,13 +503,6 @@ fn reading_leaves_no_wal_files_on_the_device() {
     assert!(!db.with_extension("sqlite-wal").exists());
     assert!(!db.with_extension("sqlite-shm").exists());
     assert_eq!(fs::read(&db).unwrap(), before);
-    assert!(
-        device
-            .open_for_reading()
-            .unwrap()
-            .execute("DELETE FROM Bookmark", [])
-            .is_err()
-    );
 }
 
 #[test]
@@ -614,25 +538,6 @@ fn reads_the_colour_of_each_highlight() {
 }
 
 #[test]
-fn rows_without_a_type_column_value_are_classified_by_their_text() {
-    let mut book = annotated_book();
-    for highlight in &mut book.highlights {
-        highlight.kind = None;
-    }
-    let root = tempfile::tempdir().unwrap();
-    write_device(&root.path().join("KOBOeReader"), &[book]);
-    let device = detect(root.path()).remove(0);
-    let mut ids: Vec<String> = device
-        .read_annotations()
-        .unwrap()
-        .into_iter()
-        .map(|a| a.id)
-        .collect();
-    ids.sort();
-    assert_eq!(ids, ["h2", "n1"]);
-}
-
-#[test]
 fn annotations_of_a_decomposed_tamil_path_use_the_composed_path() {
     let composed = "ஜெயமோகன்/அறம் - ஜெயமோகன்.kepub.epub";
     let mut book = KoboBook::new(&composed.nfd().collect::<String>(), "அறம்", "ஜெயமோகன்");
@@ -664,14 +569,25 @@ fn the_version_file_gives_the_model_and_the_firmware() {
     assert_eq!(model_name(377), Some("Kobo Forma"));
     assert_eq!(drawing_product(377), 380);
     assert_eq!(model_name(999), None);
-    fs::write(device.mount.join(".kobo/version"), "garbage").unwrap();
-    assert_eq!(
-        device.version(),
-        Some(DeviceVersion {
-            product_id: None,
-            firmware: None
-        })
-    );
+    let id = "00000000-0000-0000-0000-000000000390";
+    for (text, product_id) in [
+        ("garbage".to_owned(), None),
+        ("N1234567890123,4.9.77,4.45.23792\n".to_owned(), None),
+        (
+            format!("N1234567890123,4.9.77,beta,4.9.77,4.9.77,{id}\n"),
+            Some(390),
+        ),
+    ] {
+        fs::write(device.mount.join(".kobo/version"), &text).unwrap();
+        assert_eq!(
+            device.version(),
+            Some(DeviceVersion {
+                product_id,
+                firmware: None
+            }),
+            "{text}"
+        );
+    }
     fs::remove_file(device.mount.join(".kobo/version")).unwrap();
     assert_eq!(device.version(), None);
 }

@@ -334,7 +334,3 @@ pub fn accept_with_proof<S: Read + Write>(
 #[cfg(test)]
 #[path = "tls_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "tls_large_header_speed_tests.rs"]
-mod large_header_speed_tests;

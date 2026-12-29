@@ -9,6 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+ryn-device = { path = "../../crates/ryn-device" }
 ryn-kindle = { path = "../../crates/ryn-kindle" }
 ryn-formats = { path = "../../crates/ryn-formats" }
 ryn-test-rules = { path = "../../tools/test-rules" }

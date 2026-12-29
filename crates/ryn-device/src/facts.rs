@@ -104,7 +104,30 @@ pub fn wait_until_idle(mount: &Path) {
     let state = writes();
     let mut open = state.open.lock();
     while open.contains_key(mount) {
+        #[cfg(any(test, feature = "test-support"))]
+        test_waits::start();
         state.ended.wait(&mut open);
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_waits {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static STARTED: AtomicUsize = AtomicUsize::new(0);
+
+    pub(super) fn start() {
+        STARTED.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub fn until_a_thread_waits() {
+        let start = std::time::Instant::now();
+        while STARTED.load(Ordering::SeqCst) == 0 {
+            assert!(start.elapsed().as_secs() < 60, "no thread waits");
+            std::thread::yield_now();
+        }
+        // The thread holds the lock from the start of its wait until the condition variable has it.
+        drop(super::writes().open.lock());
     }
 }
 

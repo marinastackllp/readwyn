@@ -32,7 +32,7 @@ const EXPECTED_BASE: &str = "POST&https%3A%2F%2Fapi.twitter.com%2F1.1%2Fstatuses
 const EXPECTED_SIGNATURE: &str = "hCtSmYh+iHYCEqBWrE7C7hYmtUk=";
 
 #[test]
-fn base_string_matches_documented_example() {
+fn authorization_header_signs_query_and_form_parameters() {
     let params = pairs(&[
         ("status", STATUS),
         ("include_entities", "true"),
@@ -47,18 +47,10 @@ fn base_string_matches_documented_example() {
         signature_base_string(Method::Post, URL, &params),
         EXPECTED_BASE
     );
-}
-
-#[test]
-fn hmac_sha1_signature_matches_documented_example() {
     assert_eq!(
         hmac_sha1_signature(EXPECTED_BASE, KEYS.consumer_secret, KEYS.token_secret),
         EXPECTED_SIGNATURE
     );
-}
-
-#[test]
-fn authorization_header_signs_query_and_form_parameters() {
     let header = authorization_header(
         Method::Post,
         &format!("{URL}?include_entities=true"),
@@ -79,19 +71,6 @@ fn authorization_header_signs_query_and_form_parameters() {
     assert!(header.contains("oauth_timestamp=\"1318622958\""));
     assert!(header.contains("oauth_signature_method=\"HMAC-SHA1\""));
     assert!(header.contains("oauth_version=\"1.0\""));
-}
-
-#[test]
-fn consumer_only_header_has_no_token() {
-    let keys = SigningKeys {
-        token: None,
-        token_secret: "",
-        ..KEYS
-    };
-    let header = authorization_header(Method::Get, URL, &[], &keys, &FixedClock);
-    assert!(header.contains("oauth_consumer_key=\"xvz1evFS4wEEPTGEFPHBog\""));
-    assert!(!header.contains("oauth_token"), "{header}");
-    assert!(header.contains("oauth_signature=\""));
 }
 
 #[test]

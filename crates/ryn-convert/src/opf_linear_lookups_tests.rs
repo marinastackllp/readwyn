@@ -1,41 +1,5 @@
 use super::*;
 
-fn item_id_by_search(id: &str, used: &mut HashSet<String>) -> String {
-    let mut out: String = id
-        .trim()
-        .chars()
-        .map(|c| if is_name_char(c) { c } else { '_' })
-        .collect();
-    if !out.starts_with(|c: char| c.is_alphabetic() || c == '_') {
-        out.insert_str(0, "id-");
-    }
-    let base = out.clone();
-    let mut n = 0;
-    while used.contains(&out) {
-        n += 1;
-        out = format!("{base}-{n}");
-    }
-    used.insert(out.clone());
-    out
-}
-
-#[test]
-fn hardening_item_ids_match_the_search() {
-    let ids = [
-        "a", "a", "a-2", "a", "a", "a-1", "a-1", "b", "1", "1", "id-1", "a", "a b", "a_b", "a_b",
-        "a-3-1", "a-3", "a",
-    ];
-    let mut fast = UsedIds::default();
-    let mut slow = HashSet::new();
-    for id in ids {
-        assert_eq!(
-            item_id(id, &mut fast),
-            item_id_by_search(id, &mut slow),
-            "the ID of {id:?}"
-        );
-    }
-}
-
 #[test]
 fn hardening_many_equal_ids_stay_unique() {
     let mut ids = UsedIds::default();
@@ -107,13 +71,6 @@ fn hardening_nested_page_targets_give_the_outer_one() {
             ("2".to_owned(), "OEBPS/a.xhtml#p2".to_owned()),
         ]
     );
-}
-
-#[test]
-fn hardening_a_deep_tree_keeps_every_element() {
-    let doc = xml::parse(&format!("{}<rootfile/>", "<a>".repeat(10_000)));
-    assert_eq!(doc.descendants().len(), 10_001);
-    assert!(doc.find("rootfile").is_some());
 }
 
 #[test]

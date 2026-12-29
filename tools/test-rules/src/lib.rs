@@ -1,5 +1,5 @@
-//! The rules of a test that the gate can trust: no check that ran nothing, and a time budget that
-//! the load of the machine does not move.
+//! The rules of a test that the gate can trust: no check that ran nothing, a time budget that the
+//! load of the machine does not move, and a wait for other threads that is no sleep (`waits`).
 //! Without the feature `deadlock`, the crate has no dependencies, so that every crate of the
 //! workspace can use it in its tests.
 
@@ -13,6 +13,7 @@ pub mod private;
 pub mod process;
 pub mod script;
 pub mod tree;
+pub mod waits;
 
 pub const REQUIRE_ALL: &str = "RYN_REQUIRE_ALL";
 

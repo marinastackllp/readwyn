@@ -75,11 +75,26 @@ fn a_word_that_the_reader_looked_up_in_the_book_names_it() {
              title TEXT, authors TEXT);
          INSERT INTO WORDS VALUES ('pt:cego', 'cego', 'cego', 'pt', 0, 100, '');
          INSERT INTO LOOKUPS VALUES ('l1', 'pt:cego', 'b1', 'd', '', 'x', 100);
-         INSERT INTO BOOK_INFO VALUES ('b1', 'none', 'Ensaio:0000ABCD', 'pt', 'Ensaio', 'Saramago, José');",
+         INSERT INTO BOOK_INFO VALUES ('b1', 'none', 'Ensaio:0000ABCD', 'pt', 'Ensaio', 'Saramago, José');
+         INSERT INTO WORDS VALUES ('pt:olho', 'olho', 'olho', 'pt', 0, 200, '');
+         INSERT INTO LOOKUPS VALUES ('l2', 'pt:olho', 'b2', 'd', '', 'x', 200);",
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO BOOK_INFO VALUES ('b2', ?1, 'Outro:00000001', 'pt', 'Outro', 'Alguém')",
+        [ASIN],
     )
     .unwrap();
     drop(conn);
     let words = device.read_words().unwrap().unwrap();
-    assert_eq!(words.len(), 1);
-    assert_eq!(words[0].book_key().as_deref(), Some(BOOK));
+    let books: Vec<(&str, Option<String>)> = words
+        .iter()
+        .map(|word| (word.text.as_str(), word.book_key()))
+        .collect();
+    let book = Some(BOOK.to_owned());
+    assert_eq!(
+        books,
+        [("cego", book.clone()), ("olho", book)],
+        "the unique ID, and the ASIN"
+    );
 }

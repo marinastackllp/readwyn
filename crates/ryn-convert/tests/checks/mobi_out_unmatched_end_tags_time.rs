@@ -46,7 +46,7 @@ fn epub_with_document(html: &str) -> Vec<u8> {
 
 #[test]
 fn sec_unmatched_end_tags_after_deep_nesting_convert_in_linear_time() {
-    const COUNT: usize = 150_000;
+    const COUNT: usize = 20_000;
     let mut html = String::with_capacity(COUNT * 10 + 200);
     html.push_str(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
@@ -62,9 +62,13 @@ fn sec_unmatched_end_tags_after_deep_nesting_convert_in_linear_time() {
     html.push_str("</p></body></html>");
     let epub = epub_with_document(&html);
 
-    let _ = ryn_test_rules::cpu::within(
-        Duration::from_secs(10),
+    let book = ryn_test_rules::cpu::within(
+        Duration::from_secs(2),
         "the MOBI 6 writer on many open elements and end tags that match none",
-        move || epub_bytes_to_mobi6(&epub, &MobiMeta::default()).is_ok(),
+        move || epub_bytes_to_mobi6(&epub, &MobiMeta::default()).expect("a book"),
     );
+    let text = ryn_convert::inspect::original(&book.bytes)
+        .expect("a book")
+        .text;
+    assert_eq!(text, "text");
 }

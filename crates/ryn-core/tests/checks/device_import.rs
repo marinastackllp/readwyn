@@ -387,6 +387,26 @@ fn the_same_file_twice_gives_one_book() {
     assert_eq!(done.in_library(), 2);
 }
 
+#[test]
+fn a_file_whose_name_differs_from_its_row_only_in_letter_case_is_one_book() {
+    let env = Env::new();
+    let lib = library(&env);
+    let file = epub("Dune", "Frank Herbert");
+    write_device(
+        &env.kobo(),
+        &[on_kobo("Books/Dune.epub", "Dune", "Frank Herbert", file)],
+    );
+    let folder = env.kobo().join("Books");
+    std::fs::rename(folder.join("Dune.epub"), folder.join("DUNE.epub")).unwrap();
+    std::fs::write(folder.join("Dune 2.epub"), epub("Dune 2", "Frank Herbert")).unwrap();
+    assert_eq!(
+        keys(&env, &lib, &env.kobo()),
+        ["Books/Dune.epub", "Books/Dune 2.epub"]
+    );
+    let done = import_all(&env, &lib, &env.kobo());
+    assert_eq!(done.report.added.len(), 2, "{done:?}");
+}
+
 fn three_books(env: &Env) {
     let book = |n: u32| {
         let title = format!("Book {n}");

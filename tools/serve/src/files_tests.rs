@@ -46,8 +46,19 @@ fn a_path_keeps_a_broken_escape_and_refuses_bytes_that_are_not_utf_8() {
 #[test]
 fn a_target_never_leaves_the_folder() {
     let dir = site();
-    assert_eq!(find(&dir.1, "/../etc/passwd"), Answer::NotFound);
-    assert_eq!(find(&dir.1, "/blog/%2e%2e/%2e%2e/x"), Answer::NotFound);
+    let site = dir.1.join("blog");
+    assert_eq!(
+        find(&dir.1, "/app.js"),
+        Answer::File(dir.1.join("app.js")),
+        "the file beside the site"
+    );
+    for target in [
+        "/../app.js",
+        "/%2e%2e/app.js",
+        "/a%20b/%2e%2e/%2e%2e/app.js",
+    ] {
+        assert_eq!(find(&site, target), Answer::NotFound, "{target}");
+    }
 }
 
 #[test]

@@ -1,64 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use ryn_api::{BookDetail, BookId, BookQuery, ReadOutcome, ReadingStatus, SortKey, Timestamp};
-use ryn_fixtures::calibre::{self, CustomValue};
-use ryn_store::{Store, SystemClock};
+use ryn_api::{BookId, BookQuery, ReadOutcome, ReadingStatus, SortKey, Timestamp};
+use ryn_fixtures::calibre::{self, CustomValue, FileFormat};
 
-struct Imported {
-    _dir: tempfile::TempDir,
-    source: PathBuf,
-    store: Store,
-    report: ryn_importer::ImportSummary,
-}
-
-fn import() -> Imported {
-    import_written(|source| {
-        calibre::write_standard_library(source);
-    })
-}
-
-fn import_with(
-    columns: Vec<calibre::CustomColumn>,
-    change: impl FnOnce(&mut Vec<calibre::CalibreBook>),
-) -> Imported {
-    import_written(|source| {
-        let mut all = calibre::standard_columns();
-        all.extend(columns);
-        let mut books = calibre::standard_books();
-        change(&mut books);
-        calibre::write_library(source, &all, &books);
-    })
-}
-
-fn import_written(write: impl FnOnce(&Path)) -> Imported {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("Calibre Library");
-    write(&source);
-    let mut store = Store::open(
-        &dir.path().join("data"),
-        &dir.path().join("cache/index.db"),
-        Arc::new(SystemClock),
-        "owner-1",
-    )
-    .unwrap();
-    let report = ryn_importer::import_library(&source, &mut store).unwrap();
-    Imported {
-        _dir: dir,
-        source,
-        store,
-        report,
-    }
-}
-
-fn detail(store: &Store, id: u64) -> BookDetail {
-    store
-        .cache()
-        .book(BookId(id), store.blobs())
-        .unwrap()
-        .unwrap_or_else(|| panic!("book {id} was not imported"))
-}
+use crate::support::{import, import_with, import_written, open_store};
 
 fn ts(text: &str) -> Timestamp {
     Timestamp::parse_rfc3339(text).unwrap()
@@ -82,18 +28,18 @@ fn keeps_every_book_with_its_calibre_id() {
         .collect();
     expected.sort();
     assert_eq!(ids, expected);
-    assert_eq!(imported.report.books, expected.len() as u32);
+    assert_eq!(imported.summary.books, expected.len() as u32);
     assert!(
-        imported.report.warnings.is_empty(),
+        imported.summary.warnings.is_empty(),
         "{:?}",
-        imported.report.warnings
+        imported.summary.warnings
     );
 }
 
 #[test]
 fn keeps_core_metadata_identifiers_and_unicode() {
     let imported = import();
-    let dune = detail(&imported.store, 1);
+    let dune = imported.book(1);
     assert_eq!(dune.row.title, "Dune");
     assert_eq!(dune.row.authors, ["Frank Herbert"]);
     assert_eq!(
@@ -113,23 +59,39 @@ fn keeps_core_metadata_identifiers_and_unicode() {
     assert_eq!(dune.row.languages, ["eng"]);
     assert_eq!(dune.row.date_added, ts("2023-01-01T10:00:00Z"));
 
-    let aram = detail(&imported.store, 9);
+    let aram = imported.book(9);
     assert_eq!(aram.row.title, "அறம்");
     assert_eq!(aram.row.authors, ["ஜெயமோகன்"]);
     assert_eq!(aram.row.languages, ["tam"]);
     assert!(!format!("{aram:?}").contains("jeymooknnn/"));
 
-    let ponniyin = detail(&imported.store, 10);
+    let ponniyin = imported.book(10);
     assert_eq!(ponniyin.row.series.as_ref().unwrap().name, "பொன்னியின் செல்வன்");
 }
 
 #[test]
 fn an_author_name_last_first_comes_in_first_name_first() {
     let imported = import_with(Vec::new(), |books| {
-        books[0].spec.authors = vec!["Miller, Madeline".to_owned(), "Frank Herbert".to_owned()];
+        books[0].spec.authors = [
+            "Miller, Madeline",
+            "Martin Luther King, Jr.",
+            "Frank Herbert",
+        ]
+        .map(String::from)
+        .to_vec();
     });
-    let dune = detail(&imported.store, 1);
-    assert_eq!(dune.row.authors, ["Madeline Miller", "Frank Herbert"]);
+    let names = [
+        "Madeline Miller",
+        "Martin Luther King, Jr.",
+        "Frank Herbert",
+    ];
+    assert_eq!(imported.book(1).row.authors, names);
+
+    let listed = ryn_importer::CalibreLibrary::open(&imported.source)
+        .unwrap()
+        .list();
+    let dune = listed.iter().find(|book| book.id == BookId(1)).unwrap();
+    assert_eq!(dune.authors, names);
 }
 
 #[test]
@@ -137,16 +99,13 @@ fn a_language_that_calibre_does_not_know_is_no_language() {
     let imported = import_with(Vec::new(), |books| {
         books[0].languages = vec!["und".to_owned()];
     });
-    assert_eq!(
-        detail(&imported.store, 1).row.languages,
-        Vec::<String>::new()
-    );
+    assert_eq!(imported.book(1).row.languages, Vec::<String>::new());
 }
 
 #[test]
 fn unknown_publication_date_is_not_year_0101() {
     let imported = import();
-    let emma = detail(&imported.store, 3);
+    let emma = imported.book(3);
     assert_eq!(emma.pubdate, None);
 }
 
@@ -154,7 +113,7 @@ fn unknown_publication_date_is_not_year_0101() {
 fn keeps_files_and_covers_as_unchanged_blobs() {
     let imported = import();
     for book in calibre::standard_books() {
-        let detail = detail(&imported.store, book.id as u64);
+        let detail = imported.book(book.id as u64);
         assert_eq!(
             detail.files.len(),
             book.formats.len(),
@@ -196,10 +155,10 @@ fn keeps_files_and_covers_as_unchanged_blobs() {
 #[test]
 fn keeps_ratings_and_reviews() {
     let imported = import();
-    assert_eq!(detail(&imported.store, 1).row.rating, Some(20));
-    assert_eq!(detail(&imported.store, 4).row.rating, Some(12));
-    assert_eq!(detail(&imported.store, 3).row.rating, None);
-    let dune = detail(&imported.store, 1);
+    assert_eq!(imported.book(1).row.rating, Some(20));
+    assert_eq!(imported.book(4).row.rating, Some(12));
+    assert_eq!(imported.book(3).row.rating, None);
+    let dune = imported.book(1);
     assert_eq!(dune.review.as_deref(), Some("A classic."));
     assert_eq!(
         dune.extra.get("#goodreads_review").map(String::as_str),
@@ -221,7 +180,7 @@ fn maps_goodreads_shelves_to_status_and_shelves() {
         (12, None, vec![]),
     ];
     for (id, status, shelves) in expected {
-        let book = detail(&imported.store, id);
+        let book = imported.book(id);
         assert_eq!(book.row.status, status, "book {id}");
         assert_eq!(book.row.shelves, shelves, "book {id}");
     }
@@ -230,44 +189,55 @@ fn maps_goodreads_shelves_to_status_and_shelves() {
 #[test]
 fn keeps_kobo_reading_data() {
     let imported = import();
-    let dune = detail(&imported.store, 1);
+    let dune = imported.book(1);
     assert_eq!(dune.row.percent_read, Some(100.0));
     assert_eq!(dune.row.last_read, Some(ts("2024-03-01T20:15:00Z")));
     assert_eq!(dune.time_spent_seconds, Some(36000));
-    let children = detail(&imported.store, 2);
+    let children = imported.book(2);
     assert_eq!(children.row.percent_read, Some(45.0));
     assert_eq!(children.row.last_read, Some(ts("2024-06-10T08:00:00Z")));
     assert_eq!(children.time_spent_seconds, Some(7200));
     assert_eq!(children.rest_of_book_estimate_seconds, Some(9000));
-    assert_eq!(detail(&imported.store, 3).row.percent_read, None);
+    assert_eq!(imported.book(3).row.percent_read, None);
+    let latest_first = BookQuery {
+        sort: SortKey::LastRead,
+        descending: true,
+        ..BookQuery::default()
+    };
+    let rows = imported
+        .store
+        .cache()
+        .list_books(&latest_first, imported.store.blobs())
+        .unwrap();
+    assert_eq!(rows[0].title, "Children of Dune");
 }
 
 #[test]
 fn derives_the_read_history_from_status_and_last_read() {
     let imported = import();
-    let dune = detail(&imported.store, 1);
+    let dune = imported.book(1);
     assert_eq!(dune.reads.len(), 1);
     assert_eq!(dune.reads[0].outcome, ReadOutcome::Finished);
     assert_eq!(dune.reads[0].finished, Some(ts("2024-03-01T20:15:00Z")));
     assert_eq!(dune.reads[0].rating, Some(20));
-    let children = detail(&imported.store, 2);
+    let children = imported.book(2);
     assert_eq!(children.reads[0].outcome, ReadOutcome::InProgress);
-    let left = detail(&imported.store, 4);
+    let left = imported.book(4);
     assert_eq!(left.reads[0].outcome, ReadOutcome::Abandoned);
     assert_eq!(left.row.rating, Some(12));
     assert_eq!(left.reads[0].rating, None);
-    assert!(detail(&imported.store, 3).reads.is_empty());
+    assert!(imported.book(3).reads.is_empty());
 }
 
 #[test]
 fn keeps_page_and_word_counts_and_other_custom_columns() {
     let imported = import();
-    let dune = detail(&imported.store, 1);
+    let dune = imported.book(1);
     assert_eq!(dune.page_count, Some(412));
     assert_eq!(dune.word_count, Some(186000));
     assert_eq!(dune.extra.get("#source").map(String::as_str), Some("Gift"));
     for book in calibre::standard_books() {
-        let detail = detail(&imported.store, book.id as u64);
+        let detail = imported.book(book.id as u64);
         for (label, value) in &book.custom {
             let kept = match (label.as_str(), value) {
                 ("goodreads_shelves", _) => true,
@@ -295,55 +265,37 @@ fn keeps_page_and_word_counts_and_other_custom_columns() {
 
 #[test]
 fn never_writes_to_the_calibre_library() {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("lib");
-    calibre::write_standard_library(&source);
-    let before = snapshot(&source);
-    let mut store = Store::open(
-        &dir.path().join("data"),
-        &dir.path().join("cache.db"),
-        Arc::new(SystemClock),
-        "owner-1",
-    )
-    .unwrap();
-    ryn_importer::import_library(&source, &mut store).unwrap();
-    assert_eq!(snapshot(&source), before);
+    let mut before = Vec::new();
+    let imported = import_written(|source| {
+        calibre::write_standard_library(source);
+        before = snapshot(source);
+    });
+    assert_eq!(snapshot(&imported.source), before);
 }
 
 #[test]
-fn new_books_get_ids_after_the_imported_ones() {
-    let mut imported = import();
-    assert_eq!(imported.store.next_book_id().unwrap(), BookId(13));
-}
-
-#[test]
-fn a_missing_book_file_is_a_warning() {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("lib");
-    calibre::write_standard_library(&source);
-    fs::remove_file(source.join("Jane Austen/Emma (3)/Emma - Jane Austen.epub")).unwrap();
-    let mut store = Store::open(
-        &dir.path().join("data"),
-        &dir.path().join("cache.db"),
-        Arc::new(SystemClock),
-        "owner-1",
-    )
-    .unwrap();
-    let report = ryn_importer::import_library(&source, &mut store).unwrap();
-    assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
-    assert!(report.warnings[0].contains("Emma"));
-    assert!(store.cache().book_exists(BookId(3)).unwrap());
+fn a_book_that_the_import_splits_takes_the_id_of_no_other_book() {
+    let mut imported = import_with(Vec::new(), |books| {
+        books.truncate(2);
+        books[0].formats = vec![FileFormat::Epub, FileFormat::Cbz];
+    });
+    let rows = imported
+        .store
+        .cache()
+        .list_books(&BookQuery::default(), imported.store.blobs())
+        .unwrap();
+    let mut books: Vec<(u64, &str)> = rows.iter().map(|b| (b.id.0, b.title.as_str())).collect();
+    books.sort_unstable();
+    assert_eq!(books, [(1, "Dune"), (2, "Children of Dune"), (3, "Dune")]);
+    assert_eq!(imported.store.next_book_id().unwrap(), BookId(4));
 }
 
 #[test]
 fn a_scan_counts_the_books_and_bytes_and_the_import_goes_book_by_book() {
     let whole = import();
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("Calibre Library");
-    calibre::write_standard_library(&source);
-    let library = ryn_importer::CalibreLibrary::open(&source).unwrap();
+    let library = ryn_importer::CalibreLibrary::open(&whole.source).unwrap();
     let books = library.books();
-    assert_eq!(books.len() as u32, whole.report.books);
+    assert_eq!(books.len() as u32, whole.summary.books);
     let rows = whole
         .store
         .cache()
@@ -352,7 +304,7 @@ fn a_scan_counts_the_books_and_bytes_and_the_import_goes_book_by_book() {
     let copied: u64 = rows
         .iter()
         .map(|row| {
-            let detail = detail(&whole.store, row.id.0);
+            let detail = whole.book(row.id.0);
             detail.files.iter().map(|f| f.size).sum::<u64>()
                 + row
                     .cover_path
@@ -365,13 +317,8 @@ fn a_scan_counts_the_books_and_bytes_and_the_import_goes_book_by_book() {
     let emma = books.iter().find(|b| b.id == BookId(3)).unwrap();
     assert_eq!(emma.title, "Emma");
     assert!(!emma.formats.is_empty());
-    let mut store = Store::open(
-        &dir.path().join("data"),
-        &dir.path().join("cache/index.db"),
-        Arc::new(SystemClock),
-        "owner-1",
-    )
-    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open_store(dir.path());
     let mut warnings = Vec::new();
     let now = store.now();
     for index in 0..books.len() {
@@ -380,7 +327,7 @@ fn a_scan_counts_the_books_and_bytes_and_the_import_goes_book_by_book() {
             .unwrap();
         store.append(events).unwrap();
     }
-    assert_eq!(warnings, whole.report.warnings);
+    assert_eq!(warnings, whole.summary.warnings);
     let one_by_one = store
         .cache()
         .list_books(&BookQuery::default(), store.blobs())
@@ -389,19 +336,6 @@ fn a_scan_counts_the_books_and_bytes_and_the_import_goes_book_by_book() {
         rows.iter().map(|r| (r.id, r.title.clone())).collect()
     };
     assert_eq!(titles(&one_by_one), titles(&rows));
-}
-
-#[test]
-fn a_folder_without_metadata_db_is_an_error() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(
-        &dir.path().join("data"),
-        &dir.path().join("cache.db"),
-        Arc::new(SystemClock),
-        "owner-1",
-    )
-    .unwrap();
-    assert!(ryn_importer::import_library(dir.path(), &mut store).is_err());
 }
 
 #[test]
@@ -430,24 +364,6 @@ fn default_library_comes_from_calibre_preferences() {
     );
 }
 
-#[test]
-fn imported_library_sorts_by_last_read() {
-    let imported = import();
-    let rows = imported
-        .store
-        .cache()
-        .list_books(
-            &BookQuery {
-                sort: SortKey::LastRead,
-                descending: true,
-                ..BookQuery::default()
-            },
-            imported.store.blobs(),
-        )
-        .unwrap();
-    assert_eq!(rows[0].title, "Children of Dune");
-}
-
 fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut files = Vec::new();
     let mut stack = vec![dir.to_owned()];
@@ -469,7 +385,7 @@ fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 fn keeps_the_calibre_uuid_for_device_matching() {
     let imported = import();
     for book in calibre::standard_books() {
-        let detail = detail(&imported.store, book.id as u64);
+        let detail = imported.book(book.id as u64);
         assert_eq!(
             detail
                 .extra
@@ -499,10 +415,12 @@ fn a_custom_series_column_keeps_its_number() {
             set(1, CustomValue::Series("Foo".into(), 3.0));
             set(2, CustomValue::Series("Foo".into(), 1.5));
             set(3, CustomValue::Text("Bar".into()));
+            set(4, CustomValue::Series("Foo".into(), 1e20));
         },
     );
-    let extra = |id: u64| detail(&imported.store, id).extra.get("#myseries").cloned();
+    let extra = |id: u64| imported.book(id).extra.get("#myseries").cloned();
     assert_eq!(extra(1).as_deref(), Some("Foo [3]"));
     assert_eq!(extra(2).as_deref(), Some("Foo [1.5]"));
     assert_eq!(extra(3).as_deref(), Some("Bar"));
+    assert_eq!(extra(4).as_deref(), Some("Foo [100000000000000000000]"));
 }

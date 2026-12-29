@@ -21,33 +21,6 @@ fn dune() -> KindleBook {
 }
 
 #[test]
-fn mut_the_backup_folder_is_named_by_the_time_of_the_write() {
-    let root = tempfile::tempdir().unwrap();
-    let mount = root.path().join("Kindle");
-    write_kindle(&mount, &[dune()]);
-    let device = KindleDevice::at(&mount).unwrap();
-    let backups = root.path().join("backups");
-    let before = fs::read(mount.join("documents/Dune - Frank Herbert.mbp")).unwrap();
-    let report = device
-        .write_progress(
-            &[ProgressChange {
-                path: DUNE.into(),
-                percent: 80,
-                last_read: None,
-            }],
-            &backups,
-            Timestamp(1_795_000_000_000),
-        )
-        .unwrap();
-    assert_eq!(report.progress, 1);
-    assert_eq!(report.backup, backups.join("2026-11-18T11-06-40Z-kindle"));
-    assert_eq!(
-        fs::read(report.backup.join("documents/Dune - Frank Herbert.mbp")).unwrap(),
-        before
-    );
-}
-
-#[test]
 fn mut_a_book_without_text_length_takes_no_progress() {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");

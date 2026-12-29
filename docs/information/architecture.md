@@ -65,7 +65,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `espeak-build` | `ryn-hash` | – |
 | `ort-build` | `ryn-api`, `ryn-hash`, `ryn-http`, `ryn-tts` | `ryn-test-rules` |
 | `ryn-agent-guard` | – | – |
-| `ryn-add` | `ryn-api`, `ryn-convert`, `ryn-formats`, `ryn-host`, `ryn-importer`, `ryn-match`, `ryn-parse`, `ryn-store`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
+| `ryn-add` | `ryn-api`, `ryn-convert`, `ryn-formats`, `ryn-host`, `ryn-importer`, `ryn-match`, `ryn-parse`, `ryn-store`, `ryn-text` | `ryn-fixtures` |
 | `ryn-api` | `ryn-math`, `ryn-parse`, `ryn-search`, `ryn-text` | – |
 | `ryn-app` | `ryn-api`, `ryn-cli`, `ryn-client`, `ryn-core`, `ryn-formats`, `ryn-knobs`, `ryn-parse`, `ryn-server`, `ryn-store`, `ryn-text`, `ryn-ui` | `ryn-dict`, `ryn-fixtures`, `ryn-http`, `ryn-protocol`, `ryn-speech`, `ryn-test-rules`, `ryn-view` |
 | `ryn-assets` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-http`, `ryn-library3d`, `ryn-text` | `ryn-test-rules` |
@@ -119,11 +119,11 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-pdf-eval` | `ryn-convert`, `ryn-formats`, `ryn-test-rules` | `ryn-api`, `ryn-fixtures`, `ryn-hash`, `ryn-kobo`, `ryn-reader` |
 | `ryn-perf-table` | `ryn-test-rules` | – |
 | `ryn-platform` | `ryn-api`, `ryn-host`, `ryn-http`, `ryn-knobs`, `ryn-text` | – |
-| `ryn-protocol` | `ryn-api` | `ryn-test-rules` |
+| `ryn-protocol` | `ryn-api` | – |
 | `ryn-publish-books` | `ryn-api`, `ryn-book-sources`, `ryn-covers`, `ryn-formats`, `ryn-hash`, `ryn-http`, `ryn-knobs`, `ryn-parse`, `ryn-test-rules` | `ryn-fixtures` |
 | `ryn-quicklook` | `ryn-api`, `ryn-formats`, `ryn-knobs`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-reader` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
-| `ryn-reading` | `ryn-api`, `ryn-formats`, `ryn-host`, `ryn-parse`, `ryn-reader`, `ryn-search`, `ryn-store`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
+| `ryn-reading` | `ryn-api`, `ryn-formats`, `ryn-host`, `ryn-parse`, `ryn-reader`, `ryn-search`, `ryn-store`, `ryn-text` | `ryn-fixtures` |
 | `ryn-realism` | `ryn-http`, `ryn-parse`, `ryn-test-rules` | – |
 | `ryn-render3d` | `ryn-api`, `ryn-parse`, `ryn-text` | `ryn-test-rules` |
 | `ryn-render3d-demo` | `ryn-render3d` | – |

@@ -41,43 +41,35 @@ fn google(cover: bool, error: MetadataError) -> SourceError {
 }
 
 #[test]
-fn a_busy_source_is_named_with_what_to_do() {
-    let line = failure_line(&google(false, MetadataError::Status(429)));
-    assert_eq!(line, "Google Books is busy. Try again in a few minutes.");
-}
-
-#[test]
-fn a_line_never_repeats_the_error_of_the_code() {
-    let errors = [
-        MetadataError::Status(429),
-        MetadataError::Status(503),
-        MetadataError::Network("network error: io: Connection reset by peer".into()),
-        MetadataError::Parse("expected value at line 1".into()),
-    ];
-    for error in errors {
-        for cover in [false, true] {
-            let line = failure_line(&google(cover, error.clone()));
-            assert!(line.contains("Google Books"), "{line}");
-            for raw in [
-                "HTTP status",
-                "network error",
-                "parse error",
-                "os error",
-                "503",
-            ] {
-                assert!(!line.contains(raw), "{line}");
-            }
-        }
+fn a_failed_source_is_named_with_what_to_do() {
+    use MetadataError::{Network, Parse, Status};
+    let reset = || Network("network error: io: Connection reset by peer".into());
+    let json = || Parse("expected value at line 1".into());
+    let unreachable = "Readwyn could not reach Google Books. Check the internet connection.";
+    let busy = "Google Books is busy. Try again in a few minutes.";
+    let failed = "Google Books could not answer now. Try again later.";
+    for (cover, error, line) in [
+        (false, Status(429), busy),
+        (true, Status(429), busy),
+        (false, reset(), unreachable),
+        (true, reset(), unreachable),
+        (false, Status(503), failed),
+        (true, Status(503), failed),
+        (
+            false,
+            json(),
+            "Google Books gave an answer that Readwyn could not read. Try again later.",
+        ),
+        (
+            true,
+            json(),
+            "The cover of Google Books is not an image that Readwyn can use. Choose a cover of \
+             another source.",
+        ),
+    ] {
+        let case = format!("cover {cover}, {error:?}");
+        assert_eq!(failure_line(&google(cover, error)), line, "{case}");
     }
-}
-
-#[test]
-fn a_network_failure_asks_for_the_internet_connection() {
-    let line = failure_line(&google(false, MetadataError::Network("io".into())));
-    assert_eq!(
-        line,
-        "Readwyn could not reach Google Books. Check the internet connection."
-    );
 }
 
 #[test]

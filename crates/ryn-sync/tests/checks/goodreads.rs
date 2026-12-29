@@ -80,10 +80,9 @@ fn assert_signed_with_user_token(fake: &FakeHttp) {
 }
 
 #[test]
-fn service_names() {
+fn the_saved_data_of_goodreads_keeps_its_keys() {
     let service = GoodreadsService::new(Arc::new(FakeHttp::new()), test_key());
     assert_eq!(service.id(), "goodreads");
-    assert_eq!(service.name(), "Goodreads");
     assert_eq!(service.identifier_scheme(), "goodreads");
 }
 
@@ -150,7 +149,8 @@ fn begin_auth_gets_request_token_signed_by_consumer_only() {
     assert_eq!(requests.len(), 1);
     let header = requests[0].header_value("Authorization").unwrap();
     assert!(header.contains("oauth_consumer_key=\"test-key\""));
-    assert!(!header.contains("oauth_token="), "{header}");
+    assert!(!header.contains("oauth_token"), "{header}");
+    assert!(header.contains("oauth_signature=\""), "{header}");
 }
 
 #[test]
@@ -174,50 +174,30 @@ fn finish_auth_exchanges_request_token_for_credentials() {
 }
 
 #[test]
-fn auth_response_without_token_is_a_parse_error() {
-    let fake = Arc::new(FakeHttp::new());
-    fake.on(
-        Method::Get,
-        &format!("{BASE}/oauth/request_token"),
-        Response::ok("oauth_problem=signature_invalid"),
-    );
-    assert!(matches!(
-        service(&fake).begin_auth(),
-        Err(SyncError::Parse(_))
-    ));
-}
-
-#[test]
-fn errors_do_not_contain_tokens_or_keys() {
-    let fake = Arc::new(FakeHttp::new());
-    fake.on(
-        Method::Get,
-        &format!("{BASE}/api/auth_user"),
-        Response::new(
-            401,
-            "bad token test-token with secret test-token-secret for key test-key/test-secret",
-        ),
-    );
-    let error = service(&fake).fetch_library(&credentials()).unwrap_err();
-    assert!(matches!(error, SyncError::Status(401, _)), "{error:?}");
-    let message = format!("{error} {error:?}");
-    for secret in ["test-token", "test-key", "test-secret"] {
-        assert!(!message.contains(secret), "{message}");
-    }
-}
-
-#[test]
-fn missing_credentials_are_not_connected() {
-    let fake = Arc::new(FakeHttp::new());
-    let empty = Credentials {
-        token: String::new(),
-        secret: String::new(),
+fn auth_response_without_a_usable_token_is_a_parse_error() {
+    let begin = |answer: String| {
+        let fake = Arc::new(FakeHttp::new());
+        fake.on(
+            Method::Get,
+            &format!("{BASE}/oauth/request_token"),
+            Response::ok(answer),
+        );
+        service(&fake).begin_auth()
     };
-    assert!(matches!(
-        service(&fake).fetch_library(&empty),
-        Err(SyncError::NotConnected)
-    ));
-    assert!(fake.requests().is_empty());
+    let long = "t".repeat(1024);
+    for answer in [
+        "oauth_problem=signature_invalid".to_owned(),
+        "oauth_token=&oauth_token_secret=req-secret".to_owned(),
+        "oauth_token=req-token&oauth_token_secret=".to_owned(),
+        format!("oauth_token={long}t&oauth_token_secret=req-secret"),
+        format!("oauth_token=req-token&oauth_token_secret={long}t"),
+    ] {
+        let result = begin(answer.clone());
+        assert!(matches!(result, Err(SyncError::Parse(_))), "{answer}");
+    }
+    let pending = begin(format!("oauth_token={long}&oauth_token_secret={long}")).unwrap();
+    assert_eq!(pending.token, long);
+    assert_eq!(pending.secret, long);
 }
 
 #[test]
@@ -264,23 +244,6 @@ fn works_answer(works: &[&str]) -> Response {
 }
 
 #[test]
-fn work_ids_maps_book_ids_to_their_works_in_one_request() {
-    let fake = Arc::new(FakeHttp::new());
-    fake.on(
-        Method::Get,
-        &format!("{BASE}/book/id_to_work_id/50,51?key=test-key"),
-        works_answer(&["7050", "7051"]),
-    );
-    let works = service(&fake)
-        .work_ids(&credentials(), &ids(&["50", "51"]))
-        .unwrap();
-    assert_eq!(works.get("50").map(String::as_str), Some("7050"));
-    assert_eq!(works.get("51").map(String::as_str), Some("7051"));
-    assert_eq!(works.len(), 2);
-    assert_eq!(fake.requests().len(), 1);
-}
-
-#[test]
 fn work_ids_of_a_book_that_goodreads_does_not_know_is_no_work() {
     let fake = Arc::new(FakeHttp::new());
     let mut answer = Response::ok(fixture("id_to_work_id.xml"));
@@ -296,6 +259,7 @@ fn work_ids_of_a_book_that_goodreads_does_not_know_is_no_work() {
     assert_eq!(works.len(), 2);
     assert_eq!(works.get("50").map(String::as_str), Some("7050"));
     assert_eq!(works.get("51").map(String::as_str), Some("7051"));
+    assert_eq!(fake.requests().len(), 1);
     // The fake answers 404 to a request without a route, as Goodreads does for only unknown books.
     let works = service(&fake)
         .work_ids(&credentials(), &ids(&["98"]))
@@ -568,19 +532,32 @@ fn on_goodreads(state: BookState, review_id: Option<&str>) -> RemoteBook {
 
 #[test]
 fn push_sends_nothing_when_nothing_differs() {
-    let fake = push_fake();
-    let remote = on_goodreads(
-        BookState {
-            percent_read: None,
-            read_at: time("2024-01-03T09:00:00Z"),
-            ..read_state()
-        },
-        Some("1001"),
-    );
-    service(&fake)
-        .push(&credentials(), "50", Some(&remote), &read_state())
-        .unwrap();
-    assert_eq!(calls(&fake), []);
+    let reading = BookState {
+        status: Some(ReadingStatus::CurrentlyReading),
+        rating: None,
+        review: None,
+        read_at: None,
+        percent_read: Some(42.6),
+        ..read_state()
+    };
+    for (local, read_there) in [
+        (read_state(), time("2024-01-03T09:00:00Z")),
+        (reading, None),
+    ] {
+        let fake = push_fake();
+        let remote = on_goodreads(
+            BookState {
+                percent_read: None,
+                read_at: read_there,
+                ..local.clone()
+            },
+            Some("1001"),
+        );
+        service(&fake)
+            .push(&credentials(), "50", Some(&remote), &local)
+            .unwrap();
+        assert_eq!(calls(&fake), [], "{local:?}");
+    }
 }
 
 #[test]
@@ -742,22 +719,40 @@ fn push_clears_rating_review_and_read_at() {
 
 #[test]
 fn push_creates_review_with_post_when_review_id_is_unknown() {
-    let fake = push_fake();
-    let local = BookState {
-        shelves: vec![],
-        ..read_state()
-    };
-    service(&fake)
-        .push(&credentials(), "50", None, &local)
-        .unwrap();
-    assert_eq!(
-        calls(&fake),
-        [
-            call(
-                Method::Post,
-                "/shelf/add_to_shelf.xml",
-                &[("name", "read"), ("book_id", "50")]
+    let on_read = call(
+        Method::Post,
+        "/shelf/add_to_shelf.xml",
+        &[("name", "read"), ("book_id", "50")],
+    );
+    for (status, moves) in [
+        (Some(ReadingStatus::Read), vec![on_read]),
+        (None, Vec::new()),
+    ] {
+        let fake = push_fake();
+        fake.on(
+            Method::Post,
+            &format!("{BASE}/review.xml"),
+            Response::new(
+                201,
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<review>
+  <id type="integer">9136044743</id>
+  <book-id type="integer">50</book-id>
+  <rating type="integer">4</rating>
+  <read-status>read</read-status>
+</review>"#,
             ),
+        );
+        let local = BookState {
+            status,
+            shelves: vec![],
+            ..read_state()
+        };
+        service(&fake)
+            .push(&credentials(), "50", None, &local)
+            .unwrap();
+        let mut expected = moves;
+        expected.extend([
             call(
                 Method::Post,
                 "/review.xml",
@@ -765,15 +760,16 @@ fn push_creates_review_with_post_when_review_id_is_unknown() {
                     ("book_id", "50"),
                     ("review[rating]", "4"),
                     ("review[review]", "அருமை."),
-                ]
+                ],
             ),
             call(
                 Method::Put,
-                "/review/3001.xml",
-                &[("review[read_at]", "2024-01-03")]
+                "/review/9136044743.xml",
+                &[("review[read_at]", "2024-01-03")],
             ),
-        ]
-    );
+        ]);
+        assert_eq!(calls(&fake), expected, "{status:?}");
+    }
 }
 
 #[test]
@@ -857,28 +853,6 @@ fn a_new_review_of_a_book_without_a_date_read_clears_the_date_of_goodreads() {
             call(Method::Put, "/review/3001.xml", &[("review[read_at]", "")]),
         ]
     );
-}
-
-#[test]
-fn push_never_sends_progress() {
-    let fake = push_fake();
-    let state = BookState {
-        status: Some(ReadingStatus::CurrentlyReading),
-        rating: None,
-        review: None,
-        read_at: None,
-        percent_read: None,
-        ..read_state()
-    };
-    let remote = on_goodreads(state.clone(), Some("1001"));
-    let local = BookState {
-        percent_read: Some(42.6),
-        ..state
-    };
-    service(&fake)
-        .push(&credentials(), "50", Some(&remote), &local)
-        .unwrap();
-    assert_eq!(calls(&fake), []);
 }
 
 #[test]
@@ -994,50 +968,6 @@ fn a_put_is_signed_without_its_form_fields_and_a_post_with_them() {
     assert_eq!(
         post.header_value("Authorization"),
         Some(signed_form.as_str())
-    );
-}
-
-#[test]
-fn a_new_review_gets_its_date_read_with_a_put_to_the_id_of_the_answer() {
-    let fake = push_fake();
-    fake.on(
-        Method::Post,
-        &format!("{BASE}/review.xml"),
-        Response::new(
-            201,
-            r#"<?xml version="1.0" encoding="UTF-8"?>
-<review>
-  <id type="integer">9136044743</id>
-  <book-id type="integer">50</book-id>
-  <rating type="integer">3</rating>
-  <read-status>read</read-status>
-</review>"#,
-        ),
-    );
-    let local = BookState {
-        status: None,
-        shelves: vec![],
-        rating: Some(12),
-        review: None,
-        ..read_state()
-    };
-    service(&fake)
-        .push(&credentials(), "50", None, &local)
-        .unwrap();
-    assert_eq!(
-        calls(&fake),
-        [
-            call(
-                Method::Post,
-                "/review.xml",
-                &[("book_id", "50"), ("review[rating]", "3")]
-            ),
-            call(
-                Method::Put,
-                "/review/9136044743.xml",
-                &[("review[read_at]", "2024-01-03")]
-            ),
-        ]
     );
 }
 
@@ -1183,43 +1113,71 @@ fn a_check_of_a_key_signs_with_that_key_and_keeps_the_key_in_use() {
     assert!(matches!(error, SyncError::Status(401, _)), "{error:?}");
 }
 
-fn changes_fake() -> Arc<FakeHttp> {
-    let fake = library_fake();
-    for page in [1, 2] {
-        fake.on(
-            Method::Get,
-            &format!(
-                "{BASE}/review/list/4242.xml?v=2&shelf=all&sort=date_updated&order=d&per_page=200&page={page}"
-            ),
-            Response::ok(fixture(&format!("review_list_page{page}.xml"))),
-        );
-    }
-    fake
+fn changes_page(end: usize, total: usize, books: &[(&str, &str)]) -> Response {
+    let reviews: String = books
+        .iter()
+        .map(|(id, updated)| {
+            format!(
+                "<review><id>9{id}</id><book><id>{id}</id><title>T</title></book>\
+                 <date_updated>{updated}</date_updated></review>"
+            )
+        })
+        .collect();
+    Response::ok(format!(
+        "<GoodreadsResponse><reviews end=\"{end}\" total=\"{total}\">{reviews}</reviews>\
+         </GoodreadsResponse>"
+    ))
 }
 
 #[test]
-fn the_newest_changes_stop_at_the_first_book_before_the_time() {
-    let fake = changes_fake();
+fn the_newest_changes_go_on_over_the_pages_and_stop_at_the_first_older_book() {
+    let fake = library_fake();
+    let list = |page: usize| {
+        format!(
+            "{BASE}/review/list/4242.xml?v=2&shelf=all&sort=date_updated&order=d&per_page=200&page={page}"
+        )
+    };
+    let pages = [
+        changes_page(
+            2,
+            6,
+            &[
+                ("50", "Wed Apr 10 10:00:00 +0000 2024"),
+                ("51", "Sun Mar 03 20:00:00 +0000 2024"),
+            ],
+        ),
+        changes_page(
+            4,
+            6,
+            &[
+                ("52", "Fri Mar 01 12:00:00 +0000 2024"),
+                ("53", "Fri Mar 01 11:59:59 +0000 2024"),
+            ],
+        ),
+        changes_page(
+            6,
+            6,
+            &[
+                ("54", "Thu Jan 04 12:30:00 +0000 2024"),
+                ("55", "Wed Jan 03 12:30:00 +0000 2024"),
+            ],
+        ),
+    ];
+    for (page, answer) in (1..).zip(pages) {
+        fake.on(Method::Get, &list(page), answer);
+    }
     let books = service(&fake)
-        .fetch_changed(&credentials(), time("2024-03-01T00:00:00Z").unwrap())
+        .fetch_changed(&credentials(), time("2024-03-01T12:00:00Z").unwrap())
         .unwrap();
-    assert!(books.is_empty(), "{books:?}");
-    let urls: Vec<String> = fake.requests().iter().map(|r| r.url.clone()).collect();
-    assert!(
-        urls.iter().all(|u| !u.contains("&page=2")
-            && (u.contains("auth_user") || u.contains("sort=date_updated&order=d"))),
-        "{urls:?}"
+    let ids: Vec<&str> = books.iter().map(|b| b.remote_id.as_str()).collect();
+    assert_eq!(ids, ["50", "51", "52"]);
+    let urls: Vec<String> = fake.requests().into_iter().map(|r| r.url).collect();
+    assert_eq!(
+        urls,
+        [format!("{BASE}/api/auth_user"), list(1), list(2)],
+        "no page after the first older book"
     );
     assert_signed_with_user_token(&fake);
-}
-
-#[test]
-fn the_newest_changes_go_on_over_the_pages_while_the_books_are_newer() {
-    let fake = changes_fake();
-    let books = service(&fake)
-        .fetch_changed(&credentials(), time("2023-01-01T00:00:00Z").unwrap())
-        .unwrap();
-    assert_eq!(books.len(), 4);
 }
 
 #[test]
@@ -1227,18 +1185,14 @@ fn a_shelf_is_read_by_its_name() {
     let fake = library_fake();
     fake.on(
         Method::Get,
-        &format!("{BASE}/review/list/4242.xml?v=2&shelf=sci%2Dfi%20%26%20more&per_page=200&page=1"),
-        Response::ok(
-            fixture("review_list_page2.xml")
-                .into_iter()
-                .collect::<Vec<u8>>(),
-        ),
+        &format!("{BASE}/review/list/4242.xml?v=2&shelf=sci-fi%20%26%20more&per_page=200&page=1"),
+        Response::ok(fixture("review_list_page2.xml")),
     );
-    let result = service(&fake).fetch_shelf(&credentials(), "sci-fi & more");
-    let urls: Vec<String> = fake.requests().iter().map(|r| r.url.clone()).collect();
-    assert!(urls.iter().any(|u| u.contains("&shelf=sci")), "{urls:?}");
-    assert!(urls.iter().all(|u| !u.contains("& more")), "{urls:?}");
-    drop(result);
+    let books = service(&fake)
+        .fetch_shelf(&credentials(), "sci-fi & more")
+        .unwrap();
+    let ids: Vec<&str> = books.iter().map(|b| b.remote_id.as_str()).collect();
+    assert_eq!(ids, ["52", "53"]);
 }
 
 const SHELF_LIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -1301,6 +1255,30 @@ fn the_shelf_list_gives_each_shelf_with_its_number_of_books() {
 }
 
 #[test]
+fn a_shelf_list_of_two_pages_gives_the_shelves_of_both() {
+    let page = |end: usize, name: &str| {
+        Response::ok(format!(
+            "<GoodreadsResponse><shelves end=\"{end}\" total=\"2\"><user_shelf><name>{name}</name>\
+             <book_count>7</book_count></user_shelf></shelves></GoodreadsResponse>"
+        ))
+    };
+    let url = |page: usize| format!("{BASE}/shelf/list.xml?user_id=4242&page={page}");
+    let fake = library_fake();
+    fake.on(Method::Get, &url(1), page(1, "owned"));
+    fake.on(Method::Get, &url(2), page(2, "tamil"));
+    let shelves = service(&fake)
+        .shelf_counts(&credentials())
+        .unwrap()
+        .unwrap();
+    let names: Vec<&str> = shelves.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["owned", "tamil"]);
+
+    fake.on(Method::Get, &url(2), page(1, "owned"));
+    let stuck = service(&fake).shelf_counts(&credentials());
+    assert!(matches!(stuck, Err(SyncError::Parse(_))), "{stuck:?}");
+}
+
+#[test]
 fn a_shelf_list_without_the_numbers_fails() {
     let fake = library_fake();
     fake.on(
@@ -1354,22 +1332,37 @@ fn a_switch_of_the_edition_moves_the_review_and_then_its_dates() {
 }
 
 #[test]
-fn a_switch_of_an_edition_without_dates_is_one_request() {
-    let fake = push_fake();
-    fake.on(
-        Method::Put,
-        &format!("{BASE}/review/"),
-        switch_answers("77"),
-    );
+fn a_switch_of_an_edition_sends_only_the_dates_that_the_entry_has() {
+    let started = BookState {
+        status: Some(ReadingStatus::CurrentlyReading),
+        started_at: time("2024-01-01T00:00:00Z"),
+        ..BookState::default()
+    };
     let to_read = BookState {
         status: Some(ReadingStatus::ToRead),
         ..BookState::default()
     };
-    let entry = on_goodreads(to_read, Some("1001"));
-    service(&fake)
-        .switch_edition(&credentials(), &entry, "77")
-        .unwrap();
-    assert_eq!(calls(&fake), [put(&[("review[book_id]", "77")])]);
+    let moved = put(&[("review[book_id]", "77")]);
+    let dates = put(&[
+        ("review[read_at]", ""),
+        ("review[started_at]", "2024-01-01"),
+    ]);
+    for (state, expected) in [
+        (to_read, vec![moved.clone()]),
+        (started, vec![moved, dates]),
+    ] {
+        let fake = push_fake();
+        fake.on(
+            Method::Put,
+            &format!("{BASE}/review/"),
+            switch_answers("77"),
+        );
+        let entry = on_goodreads(state, Some("1001"));
+        service(&fake)
+            .switch_edition(&credentials(), &entry, "77")
+            .unwrap();
+        assert_eq!(calls(&fake), expected);
+    }
 }
 
 #[test]

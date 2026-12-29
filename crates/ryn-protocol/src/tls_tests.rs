@@ -38,6 +38,7 @@ fn a_connection_uses_tls_1_3_with_x25519mlkem768_and_the_raw_key_of_the_server()
     let mut byte = [0u8; 1];
     tls.read_exact(&mut byte).unwrap();
     assert_eq!(byte, [42]);
+    assert_eq!(tls.conn.tls13_tickets_received(), 0);
     let (group, version, server_side) = server.join().unwrap();
     assert_eq!(group, NamedGroup::X25519MLKEM768);
     assert_eq!(version, rustls::ProtocolVersion::TLSv1_3);

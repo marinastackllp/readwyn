@@ -23,11 +23,15 @@ fn a_sheet_decodes_only_its_few_references_and_each_only_once() {
 
 #[test]
 fn nested_blocks_strings_and_at_statements_stay() {
-    let css = "@import url(a.css);\n@media print { p { color: red } }\na::after { content: \"}\" }\n@font-face { font-family: X; src: url(x.ttf) }";
+    let css = "@import url(a.css);\n@media print { p { color: red } }\n@media screen { @supports (display: grid) { p { color: red } } }\na::after { content: \"}\" }\n@font-face { font-family: X; src: url(x.ttf) }";
     let out = clean(css);
     assert!(out.contains("@import url(a.css);"), "{out}");
     assert!(
         out.contains("@media print {\np { color: red; }\n}"),
+        "{out}"
+    );
+    assert!(
+        out.contains("@media screen {\n@supports (display: grid) {\np { color: red; }\n}\n}"),
         "{out}"
     );
     assert!(out.contains("a::after { content: \"}\"; }"), "{out}");

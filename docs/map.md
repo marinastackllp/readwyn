@@ -94,7 +94,7 @@ The job of each crate of the workspace. `docs/information/architecture.md`, "The
 | `ryn-make-windows-packages` | `tools/make-windows-packages` | Makes the MSIX package of Readwyn for Windows. |
 | `ryn-language-declarations` | `tools/language-declarations` | The declarations of the languages of the app to the systems. |
 | `ryn-capture-diff` | `tools/capture-diff-tool` | Compares the captures of the screens with the last approved captures. |
-| `ryn-test-rules` | `tools/test-rules` | The rules of a test that the gate can trust: no check that ran nothing, and a time budget that the load of the machine does not move. |
+| `ryn-test-rules` | `tools/test-rules` | The rules of a test that the gate can trust: no check that ran nothing, a time budget that the load of the machine does not move, and a wait for other threads that is no sleep (`waits`). |
 | `ryn-repo-rules` | `tools/repo-rules` | The rules of the repository as tests (`tests/`). |
 | `ryn-agent-guard` | `tools/agent-guard` | The safety rules of an agent as a check of each tool call: a `PreToolUse` hook of Claude Code (`.claude/settings.json`) passes the call, and `verdict` gives the rule that it breaks. |
 | `ryn-land` | `tools/land-tool` | `ryn-land`: the only way to `main`. |

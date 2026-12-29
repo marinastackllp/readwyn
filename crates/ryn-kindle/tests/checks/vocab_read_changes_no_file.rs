@@ -27,14 +27,31 @@ fn files_of(folder: &Path) -> Files {
     Files { files, folder }
 }
 
+/// A later change of a file or of the folder gets a later time.
+fn make_old(folder: &Path) {
+    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let file = std::fs::File::options()
+            .write(true)
+            .open(entry.unwrap().path())
+            .unwrap();
+        file.set_modified(old).unwrap();
+    }
+    // Windows opens no folder as a file.
+    #[cfg(unix)]
+    std::fs::File::open(folder)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+}
+
 fn read_in(state: VocabFiles) -> (Files, Files, Vec<String>) {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
     std::fs::create_dir_all(mount.join("documents")).unwrap();
     write_vocab(&mount, state);
     let folder = mount.join("system/vocabulary");
-    // A later change of a file or of the folder gets a later time.
-    std::thread::sleep(Duration::from_millis(50));
+    make_old(&folder);
     let before = files_of(&folder);
     let device = KindleDevice::at(&mount).unwrap();
     let words = device.read_words().unwrap().unwrap();
@@ -99,7 +116,7 @@ fn a_journal_that_names_a_super_journal_is_refused_and_the_named_file_stays() {
     std::fs::write(&victim, "kept").unwrap();
     let folder = mount.join("system/vocabulary");
     name_super_journal(&folder.join("vocab.db-journal"), &victim);
-    std::thread::sleep(Duration::from_millis(50));
+    make_old(&folder);
     let before = files_of(&folder);
     let error = KindleDevice::at(&mount).unwrap().read_words().unwrap_err();
     assert!(

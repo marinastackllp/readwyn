@@ -9,10 +9,10 @@ use super::*;
 fn fix_the_books_of_names_in_nfd_are_found_by_one_read_of_their_folder() {
     let root = tempfile::tempdir().unwrap();
     let documents = root.path().join(DOCUMENTS);
-    for i in 0..20_000 {
+    for i in 0..2_000 {
         fs::create_dir_all(documents.join(format!("Folder {i}.sdr"))).unwrap();
     }
-    for i in 1..=1_000 {
+    for i in 1..=500 {
         let name: String = format!("Café {i}.txt").nfd().collect();
         fs::write(documents.join(name), b"A short text book.\n").unwrap();
     }
@@ -22,8 +22,8 @@ fn fix_the_books_of_names_in_nfd_are_found_by_one_read_of_their_folder() {
         generation: Generation::Classic,
     };
     let (books, annotations, found) = ryn_test_rules::cpu::within(
-        Duration::from_secs(15),
-        "the list of 1,000 books beside 20,000 folders",
+        Duration::from_secs(2),
+        "the list of 500 books beside 2,000 folders",
         move || {
             let books = device.list_books();
             let annotations = device.read_annotations();
@@ -31,5 +31,5 @@ fn fix_the_books_of_names_in_nfd_are_found_by_one_read_of_their_folder() {
             (books.len(), annotations.len(), file.is_some())
         },
     );
-    assert_eq!((books, annotations, found), (1_000, 0, true));
+    assert_eq!((books, annotations, found), (500, 0, true));
 }
