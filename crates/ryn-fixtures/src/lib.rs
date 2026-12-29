@@ -12,6 +12,7 @@ pub mod kobo_layouts;
 pub mod locked_pdf;
 pub mod mtp;
 pub mod narration;
+pub mod plain_book;
 pub mod protection;
 pub mod sqlite;
 pub mod structure;

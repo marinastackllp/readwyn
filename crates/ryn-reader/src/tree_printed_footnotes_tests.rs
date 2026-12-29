@@ -1,32 +1,12 @@
 use super::*;
-use ryn_api::StyledRun;
+use crate::test_tree::{any_link, resolver, text};
 
-fn no_style_sheet(_: &str) -> Option<String> {
-    None
-}
-
-fn sheet_that_hides_notes(_: &str) -> Option<String> {
-    Some("aside { display: none }".to_owned())
-}
-
-fn any_link(_: &str) -> Option<LinkTarget> {
-    Some(LinkTarget::default())
-}
-
-fn no_footnote(_: &str, _: Option<&str>) -> Option<ryn_formats::NoteText> {
-    None
-}
-
-fn no_image(_: &str) -> Option<ImageInfo> {
-    None
-}
-
-fn build(body: &str, style_sheet: &dyn Fn(&str) -> Option<String>) -> Built {
+fn build(body: &str, css: &str) -> Built {
+    let style_sheet = |_: &str| Some(css.to_owned());
     let resolver = Resolver {
-        style_sheet,
+        style_sheet: &style_sheet,
         link: &any_link,
-        footnote: &no_footnote,
-        image: &no_image,
+        ..resolver()
     };
     let html = format!(
         "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><head>\
@@ -36,18 +16,7 @@ fn build(body: &str, style_sheet: &dyn Fn(&str) -> Option<String>) -> Built {
 }
 
 fn chapter(body: &str) -> Built {
-    build(body, &no_style_sheet)
-}
-
-fn text_of(block: &TextBlock) -> String {
-    block
-        .inlines
-        .iter()
-        .filter_map(|i| match i {
-            Inline::Text(StyledRun { text, .. }) => Some(text.as_str()),
-            Inline::LineBreak => None,
-        })
-        .collect()
+    build(body, "")
 }
 
 fn block_with<'a>(built: &'a Built, words: &str) -> &'a TextBlock {
@@ -55,7 +24,7 @@ fn block_with<'a>(built: &'a Built, words: &str) -> &'a TextBlock {
         .blocks
         .iter()
         .find_map(|b| match b {
-            RenderBlock::Text(t) if text_of(t).contains(words) => Some(t),
+            RenderBlock::Text(t) if text(t).contains(words) => Some(t),
             _ => None,
         })
         .unwrap_or_else(|| panic!("no block with {words:?}: {:?}", built.blocks))
@@ -79,7 +48,7 @@ fn a_footnote_aside_prints_as_a_small_note_under_a_rule() {
     let built = chapter(TIDES);
     let note = block_with(&built, "harbour office");
     assert_eq!(
-        text_of(note),
+        text(note),
         "The tide tables came from the harbour office twice a year."
     );
     assert_eq!(note.marker.as_deref(), Some("1"), "the label of the note");
@@ -93,8 +62,8 @@ fn a_footnote_aside_prints_as_a_small_note_under_a_rule() {
     assert!(note.margin_left >= NOTE_LABEL_ROOM, "room for the label");
     let at = |pred: &dyn Fn(&RenderBlock) -> bool| built.blocks.iter().position(pred);
     let rule = at(&|b| matches!(b, RenderBlock::Rule { .. })).expect("a rule");
-    let paragraph = at(&|b| matches!(b, RenderBlock::Text(t) if text_of(t).contains("keeper")));
-    let printed = at(&|b| matches!(b, RenderBlock::Text(t) if text_of(t).contains("harbour")));
+    let paragraph = at(&|b| matches!(b, RenderBlock::Text(t) if text(t).contains("keeper")));
+    let printed = at(&|b| matches!(b, RenderBlock::Text(t) if text(t).contains("harbour")));
     assert!(
         paragraph < Some(rule) && Some(rule) < printed,
         "{:?}",
@@ -139,7 +108,7 @@ fn the_text_of_a_printed_note_has_its_place_in_the_chapter() {
 
 #[test]
 fn a_style_sheet_that_hides_the_notes_for_a_popup_does_not_hide_them() {
-    let built = build(TIDES, &sheet_that_hides_notes);
+    let built = build(TIDES, "aside { display: none }");
     let note = block_with(&built, "harbour office");
     assert_eq!(note.marker.as_deref(), Some("1"));
 }

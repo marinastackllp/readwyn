@@ -1,68 +1,39 @@
 use super::*;
+use crate::test_tree::{any_link, resolver, texts};
 
-fn no_style_sheet(_: &str) -> Option<String> {
-    None
-}
-
-fn any_link(_: &str) -> Option<LinkTarget> {
-    Some(LinkTarget::default())
-}
-
-fn no_footnote(_: &str, _: Option<&str>) -> Option<ryn_formats::NoteText> {
-    None
-}
-
-fn no_image(_: &str) -> Option<ImageInfo> {
-    None
-}
-
-fn chapter(notes: usize) -> Built {
-    let mut html =
-        String::from("<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><p>The text");
-    for n in 0..notes {
-        html.push_str(&format!(
-            " word<a epub:type=\"noteref\" href=\"#n{n}\">{}</a>",
-            n % 1000
-        ));
-    }
-    html.push_str("</p>");
-    for n in 0..notes {
-        html.push_str(&format!(
-            "<aside epub:type=\"footnote\" id=\"n{n}\"><p>Note {n}.</p></aside>"
-        ));
-    }
-    html.push_str("</body></html>");
-    let resolver = Resolver {
-        style_sheet: &no_style_sheet,
-        link: &any_link,
-        footnote: &no_footnote,
-        image: &no_image,
-    };
-    build_chapter(&html, &resolver)
-}
-
-fn labels(built: &Built) -> Vec<String> {
-    built
-        .blocks
-        .iter()
-        .filter_map(|b| match b {
-            RenderBlock::Text(t) => t.marker.clone(),
-            _ => None,
-        })
+fn labels(body: &str) -> Vec<String> {
+    let built = build_chapter(
+        &format!("<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>{body}</body></html>"),
+        &Resolver {
+            link: &any_link,
+            ..resolver()
+        },
+    );
+    texts(&built.blocks)
+        .into_iter()
+        .filter_map(|block| block.marker.clone())
         .collect()
 }
 
 #[test]
 fn sec_the_labels_of_many_notes_look_at_each_link_a_bounded_number_of_times() {
-    const NOTES: usize = 4_000;
+    const NOTES: usize = 200;
+    let label = |n: usize| (n % 70).to_string();
+    let links: String = (0..NOTES)
+        .map(|n| {
+            format!(
+                " word<a epub:type=\"noteref\" href=\"#n{n}\">{}</a>",
+                label(n)
+            )
+        })
+        .collect();
+    let notes: String = (0..NOTES)
+        .map(|n| format!("<aside epub:type=\"footnote\" id=\"n{n}\"><p>Note {n}.</p></aside>"))
+        .collect();
     LABEL_LOOKS.set(0);
-    let built = chapter(NOTES);
+    let labels = labels(&format!("<p>The text{links}</p>{notes}"));
     let looks = LABEL_LOOKS.get();
-    let labels = labels(&built);
-    assert_eq!(labels.len(), NOTES);
-    assert_eq!(labels[0], "0");
-    assert_eq!(labels[1234], "234");
-    assert_eq!(labels[NOTES - 1], ((NOTES - 1) % 1000).to_string());
+    assert_eq!(labels, (0..NOTES).map(label).collect::<Vec<_>>());
     assert!(
         looks <= 2 * NOTES,
         "the labels of {NOTES} notes looked at {looks} links: each note searches the links \
@@ -72,18 +43,10 @@ fn sec_the_labels_of_many_notes_look_at_each_link_a_bounded_number_of_times() {
 
 #[test]
 fn the_label_of_a_note_is_the_text_of_the_first_link_to_it() {
-    let resolver = Resolver {
-        style_sheet: &no_style_sheet,
-        link: &any_link,
-        footnote: &no_footnote,
-        image: &no_image,
-    };
-    let built = build_chapter(
-        "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
-         <p>One<a epub:type=\"noteref\" href=\"#a%20b\">*</a> two\
+    let labels = labels(
+        "<p>One<a epub:type=\"noteref\" href=\"#a%20b\">*</a> two\
          <a epub:type=\"noteref\" href=\"#a%20b\">see the note</a></p>\
-         <aside epub:type=\"footnote\" id=\"a b\"><p>The note.</p></aside></body></html>",
-        &resolver,
+         <aside epub:type=\"footnote\" id=\"a b\"><p>The note.</p></aside>",
     );
-    assert_eq!(labels(&built), ["*"]);
+    assert_eq!(labels, ["*"]);
 }

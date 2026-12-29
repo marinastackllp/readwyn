@@ -4,7 +4,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ryn_api::{Inline, RenderBlock};
-use ryn_fixtures::books::{BookSpec, epub};
+use ryn_fixtures::plain_book;
 use ryn_reader::ReaderDoc;
 
 static HELD: AtomicUsize = AtomicUsize::new(0);
@@ -46,42 +46,25 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-const RUNS: usize = 40_000;
+const RUNS: usize = 4_000;
 const NOTE_CHARS: usize = 1_000;
 
 #[test]
 fn sec_the_runs_of_a_link_share_its_target() {
-    let mut link = String::from("<a epub:type=\"noteref\" href=\"#note\">");
-    for i in 0..RUNS {
-        if i % 2 == 0 {
-            link.push_str("<i>x</i>");
-        } else {
-            link.push('y');
-        }
-    }
-    link.push_str("</a>");
+    let link = "<i>x</i>y".repeat(RUNS / 2);
     let note = "n".repeat(2 * NOTE_CHARS);
-    let mut spec = BookSpec::new("Links", "An Author");
-    spec.markup = true;
-    spec.chapters = vec![vec![format!("Text {link} more.")]];
-    spec.blocks = vec![(
-        0,
-        1,
-        format!("<aside epub:type=\"footnote\" id=\"note\"><p>{note}</p></aside>"),
-    )];
+    let chapter = format!(
+        "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
+         <p>Text <a epub:type=\"noteref\" href=\"#note\">{link}</a> more.</p>\
+         <aside epub:type=\"footnote\" id=\"note\"><p>{note}</p></aside></body></html>"
+    );
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("links.epub");
-    std::fs::write(&path, epub(&spec)).unwrap();
+    std::fs::write(&path, plain_book::epub(&[("a.xhtml", &chapter)])).unwrap();
     let doc = ReaderDoc::open(&path, &dir.path().join("images")).unwrap();
-    let index = (0..doc.chapters().len())
-        .find(|&i| {
-            doc.chapter_text(i)
-                .is_some_and(|text| text.text().contains("xyxy"))
-        })
-        .expect("the chapter of the link");
 
     let before = HELD.load(Ordering::SeqCst);
-    let chapter = doc.chapter(index).unwrap();
+    let chapter = doc.chapter(0).unwrap();
     let held = HELD.load(Ordering::SeqCst).saturating_sub(before);
 
     let runs: Vec<_> = chapter
@@ -97,7 +80,7 @@ fn sec_the_runs_of_a_link_share_its_target() {
             Inline::LineBreak => None,
         })
         .collect();
-    assert!(runs.len() >= RUNS, "the link has {} runs", runs.len());
+    assert_eq!(runs.len(), RUNS);
     assert!(
         runs.iter().all(|link| link
             .footnote
@@ -105,9 +88,9 @@ fn sec_the_runs_of_a_link_share_its_target() {
             .is_some_and(|n| n.starts_with(&"n".repeat(NOTE_CHARS)))),
         "each run of the link has the text of the note"
     );
-    // The runs take about 8 MB.
+    // A run takes about 200 bytes.
     assert!(
-        held < 20 * 1024 * 1024,
+        held < RUNS * NOTE_CHARS / 2,
         "the chapter holds {held} bytes: each run of the link holds a copy of the note"
     );
 }

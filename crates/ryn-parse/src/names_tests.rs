@@ -130,8 +130,20 @@ fn a_company_or_a_degree_after_the_comma_stays() {
 
 #[test]
 fn sec_a_long_field_of_suffixes_and_degrees_takes_linear_time() {
-    let name = format!("{}Ann Lee,{}", "II ".repeat(200_000), " MA".repeat(200_000));
-    let start = std::time::Instant::now();
-    assert_eq!(first_last(&name), None);
-    assert!(start.elapsed() < std::time::Duration::from_secs(20));
+    ryn_test_rules::cpu::assert_linear(
+        "the order of a long field",
+        1_000,
+        |words| format!("{}Ann Lee,{}", "II ".repeat(words), " MA".repeat(words)),
+        |name| assert_eq!(first_last(&name), None),
+    );
+}
+
+#[test]
+fn a_name_ends_with_initials_only_after_another_word() {
+    for name in ["Tolkien JRR", "Weir A.", "King M.L. Jr."] {
+        assert!(ends_with_initials(name), "{name}");
+    }
+    for name in ["Andy Weir", "JRR", "Le Guin UKLG", "Weir Aj", ""] {
+        assert!(!ends_with_initials(name), "{name}");
+    }
 }

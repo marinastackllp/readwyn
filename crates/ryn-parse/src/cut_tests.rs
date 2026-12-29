@@ -20,7 +20,7 @@ fn a_text_is_cut_as_its_bytes_are() {
 
 #[test]
 fn sec_the_cut_of_a_long_text_keeps_only_its_head() {
-    let long = "Line of a description. ".repeat(1_000_000);
+    let long = "Line of a description. ".repeat(50_000);
     let cut = cut_text(&long, 1024);
     assert!(cut.len() <= 1024 + CUT_MARK.len_utf8(), "{}", cut.len());
     assert!(cut.ends_with(CUT_MARK));

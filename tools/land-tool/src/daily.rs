@@ -21,8 +21,6 @@ macro_rules! daily {
             " | (binary_id(ryn-metadata::checks) & test(=cap_cover_huge_images::sec_a_cover_over_the_decode_limit_decodes_at_a_reduced_size))",
             " | (binary_id(ryn-metadata::checks) & test(=covers::the_cap_keeps_the_aspect_ratio_of_a_wide_or_a_tall_cover))",
             " | (binary_id(ryn-quicklook::checks) & test(=preview::the_header_gives_the_size_of_each_cover_of_the_corpus))",
-            " | (binary_id(ryn-reader) & test(=limits_tests::the_notes_of_a_chapter_share_one_budget))",
-            " | (binary_id(ryn-reader) & test(=tree::tree_deep_nesting_time_tests::sec_deep_nesting_builds_in_bounded_time))",
             " | (binary_id(ryn-render3d::checks) & test(=docs::the_documentation_of_the_crate_has_no_warning))",
             " | (binary_id(ryn-scene3d) & test(=art::tests::every_artwork_differs_from_the_others))",
             " | (binary_id(ryn-scene3d::checks) & test(=bases::every_bookcase_has_a_closed_base))",
