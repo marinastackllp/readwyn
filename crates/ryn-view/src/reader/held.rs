@@ -33,6 +33,8 @@ pub struct HeldPlace {
     /// The place that each new layout shows again. It is not `read`: the page of a jump can start
     /// far before the place of the jump.
     anchor: Option<(u32, u32)>,
+    /// A new layout moved the pages of the anchor, and nothing moved the place since.
+    relaid: bool,
     /// `read` at `ReaderPlace::back_to`.
     kept: Option<ReadPlace>,
 }
@@ -53,6 +55,7 @@ impl HeldPlace {
                 Arrival::Opened
             },
             anchor: None,
+            relaid: false,
             kept: None,
         }
     }
@@ -77,6 +80,10 @@ impl HeldPlace {
         self.anchor
     }
 
+    pub fn relaid(&self) -> bool {
+        self.relaid
+    }
+
     pub fn kept(&self) -> Option<ReadPlace> {
         self.kept
     }
@@ -99,11 +106,23 @@ impl HeldPlace {
         self.awaited_highlight = None;
         self.read = read;
         self.anchor = None;
+        self.relaid = false;
+    }
+
+    /// The page that comes is news. The place moves only when the turn ends.
+    pub fn begin_turn(&mut self) {
+        self.relaid = false;
     }
 
     /// No move: a layout must show `target`.
     pub fn wait_for(&mut self, target: Option<u32>) {
         self.target = target;
+    }
+
+    /// No move: the pages of a new layout show the place.
+    pub fn relay(&mut self, chapter: u32, offset: u32) {
+        self.anchor = Some((chapter, offset));
+        self.relaid = true;
     }
 
     /// No move: a layout shows the target.

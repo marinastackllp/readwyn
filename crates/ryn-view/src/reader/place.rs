@@ -288,13 +288,16 @@ impl ReaderPlace {
         self.held.target()
     }
 
+    pub fn relaid(&self) -> bool {
+        self.held.relaid()
+    }
+
     /// `read`: see [`super::held::HeldPlace::jump`].
     pub(super) fn go_to(&mut self, chapter: u32, offset: u32, read: Option<ReadPlace>) {
         self.a11y_caret = None;
         self.end_caret = None;
         self.note_wash = None;
         self.quiet_place = None;
-        self.relaid = None;
         self.spread = SpreadRef { chapter, page: 0 };
         self.held.jump(offset, read);
         self.scroll_y = 0.0;
@@ -619,7 +622,7 @@ impl ReaderModel {
         }
         self.place.end_caret = None;
         self.place.quiet_place = None;
-        self.place.relaid = None;
+        self.place.held.begin_turn();
         self.place.note_wash = None;
         self.place.turn = Some(Turn {
             from: self.place.spread,
@@ -879,7 +882,6 @@ impl ReaderModel {
     /// The user or the voice moves on in the chapter that shows, and its layout is not there yet.
     pub fn move_before_layout(&mut self, offset: u32) {
         let read = self.stored_place(self.place.spread.chapter, offset);
-        self.place.relaid = None;
         self.place.held.move_on(Some(offset), read);
     }
 

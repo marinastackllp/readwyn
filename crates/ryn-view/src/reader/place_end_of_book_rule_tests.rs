@@ -16,6 +16,9 @@ pub(super) const ONE: Shape = (1, 10);
 pub(super) const COLUMN: Shape = (0, 10);
 pub(super) const LAYOUTS: [Shape; 3] = [TWO, ONE, COLUMN];
 
+/// Of `key`: a page of this height holds as many characters as the size of the text.
+const PAGE_HEIGHT: f32 = 600.0;
+
 pub(super) struct Reading {
     pub(super) model: ReaderModel,
     geometry: Geometry,
@@ -79,7 +82,8 @@ impl Reading {
     }
 
     pub(super) fn lay_out(&mut self) {
-        let characters = self.model.doc.settings.font_size.expect("a size") as u32;
+        let key = self.model.pages.layout_key.expect("a layout");
+        let characters = (key.font_size * key.height / PAGE_HEIGHT) as u32;
         let lengths = self.model.doc.book.chapter_lengths.clone();
         for (chapter, length) in (0..).zip(lengths) {
             if self.loaded || chapter + 1 < self.model.doc.book.chapters.len() as u32 {
@@ -108,6 +112,14 @@ impl Reading {
             scroll: shown == 0,
             ..key(characters as f32)
         });
+        self.lay_out();
+        self.frame();
+    }
+
+    pub(super) fn resize(&mut self, characters: u32) {
+        let old = self.model.pages.layout_key.expect("a layout");
+        let height = PAGE_HEIGHT * characters as f32 / old.font_size;
+        self.model.use_layout_key(LayoutKey { height, ..old });
         self.lay_out();
         self.frame();
     }

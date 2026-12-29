@@ -126,7 +126,6 @@ pub struct ReaderPlace {
     pub link_address: Option<String>,
     pub spoken: folio::SpokenPlace,
     pub note_wash: Option<(u32, std::ops::Range<u32>)>,
-    pub relaid: Option<u32>,
 }
 
 pub struct ReaderMarks {
@@ -275,7 +274,6 @@ impl ReaderModel {
                 link_address: None,
                 spoken: folio::SpokenPlace::default(),
                 note_wash: None,
-                relaid: None,
             },
             marks: ReaderMarks {
                 selection: None,

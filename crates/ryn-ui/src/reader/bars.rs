@@ -445,7 +445,7 @@ impl ReaderView {
         let (pages, at) = self.model.spoken_pages();
         let (words, news) = self.model.place.spoken.words_at(pages, &percent, at);
         let listening = self.model.listen.bar_shows();
-        let relaid = self.model.place.relaid.is_some();
+        let relaid = self.model.place.relaid();
         (
             words,
             news && !self.page_says_place(window) && !listening && !relaid,

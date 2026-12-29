@@ -251,12 +251,10 @@ impl ReaderModel {
                 self.finish_turn_in_old_layout();
             }
             if let (Some(_), None) = (self.pages.layout_key, self.place.target()) {
-                // The start of the spread of a narrower layout is before the kept offset: without
-                // `relaid`, each new layout moves the place back.
-                self.show_again(self.place_to_show());
-                if !self.scrolls() {
-                    self.place.relaid = self.place.relaid.or(self.place.target());
-                    self.place.held.wait_for(self.place.relaid);
+                let place = self.place_to_show();
+                self.show_again(place);
+                if let Some((chapter, offset)) = place.filter(|_| !self.scrolls()) {
+                    self.place.held.relay(chapter, offset);
                 }
             }
             self.pages.layouts.clear();
@@ -381,7 +379,7 @@ impl ReaderModel {
         self.place.held.reach(chapter, offset);
         // A new layout can leave the caret outside the pages that show. After a jump the caret
         // stays: Say All reads on from there.
-        if self.place.relaid.is_some()
+        if self.place.relaid()
             && let Some((caret_chapter, caret)) = self.place.a11y_caret
             && caret_chapter == chapter
             && !(spread..spread.saturating_add(per)).contains(&layout.page_for_offset(caret))
@@ -403,10 +401,8 @@ impl ReaderModel {
         let Some(layout) = self.pages.layouts.get(&chapter).cloned() else {
             return;
         };
-        if self.place.relaid.is_none() {
-            self.place.relaid = self.place_to_show().map(|(_, offset)| offset);
-        }
-        if let Some(offset) = self.place.relaid {
+        if let Some((_, offset)) = self.place_to_show() {
+            self.place.held.relay(chapter, offset);
             let page = layout.page_for_offset(offset);
             self.place.spread.page = page - page % per;
         }
