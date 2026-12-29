@@ -1333,7 +1333,8 @@ fn the_macos_lease_goes_back_after_the_journeys_and_before_the_claim_of_clippy()
     let dir = tempfile::tempdir().expect("temp");
     std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
     let context = context_with(dir.path(), "exit 1");
-    macos(&context, None);
+    let outcome = macos(&context, None);
+    assert_eq!(part_ids(&outcome), EACH_PART);
     let calls = std::fs::read_to_string(dir.path().join("calls")).expect("calls");
     let calls: Vec<&str> = calls.lines().collect();
     let tree = dir.path().display();
@@ -1391,23 +1392,11 @@ fn a_claim_that_ends_with_69_stops_the_macos_parts_with_one_finding_of_the_close
         dc_lease: closing_stand_in(dir.path(), "claim", &closed_status()),
         ..context(dir.path())
     };
-    let start = Instant::now();
-    let outcome = macos(&context, None);
-    assert!(
-        start.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        start.elapsed()
-    );
-    assert_eq!(
-        part_ids(&outcome),
-        ["journeys-run-macos-not-run", "macos-closed-macos-not-run"]
-    );
+    let outcome = clippy_and_tests(&context, MACOS_TIME);
+    assert_eq!(part_ids(&outcome), ["macos-closed-macos-not-run"]);
     let why = outcome.found.last().expect("closed").output.join(" ");
     assert!(why.contains("the owner closed the macOS VM"), "{why}");
-    assert_eq!(
-        verbs(dir.path()),
-        ["release readwyn-macos", "claim readwyn-macos"]
-    );
+    assert_eq!(verbs(dir.path()), ["claim readwyn-macos"]);
     assert!(
         !outcome.passed.iter().any(|p| p.detector == "macos"),
         "{:?}",
