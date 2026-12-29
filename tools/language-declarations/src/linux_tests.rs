@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::fixture;
+use crate::tests::{catalog_of_the_app, fixture};
 
 #[test]
 fn a_line_of_the_menu_entry_gets_a_key_for_each_translation() {
@@ -95,7 +95,7 @@ fn the_menu_entry_and_the_metadata_of_the_repository_expand() {
     let root = repo.join("linux/app");
     let desktop =
         std::fs::read_to_string(root.join("com.readwyn.Readwyn.desktop")).expect("the menu entry");
-    let catalog = Catalog::new(&crate::embedded()).unwrap();
+    let catalog = catalog_of_the_app();
     let out = expand(&desktop, Kind::Desktop, &catalog).unwrap();
     for line in [
         "Name=Readwyn\n",

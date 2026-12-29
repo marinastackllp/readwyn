@@ -394,28 +394,6 @@ fn each_bookmark_keeps_the_access_of_its_feature() {
 }
 
 #[test]
-fn a_calibre_library_that_is_a_folder_of_the_command_line_opens_read_write() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("access.json");
-    let system = Arc::new(FakeBookmarks::default());
-    let app = FolderAccess::new(file.clone(), system.clone());
-    let calibre = Path::new("/Users/me/Calibre Library");
-    app.remember(calibre, FolderUse::Read).unwrap();
-    app.allow(calibre).unwrap();
-
-    let program = FolderAccess::new(file, system.clone());
-    assert!(program.open(&calibre.join("cover.jpg")));
-    assert!(
-        system
-            .opened_with
-            .lock()
-            .contains(&(calibre.to_owned(), FolderUse::ReadWrite)),
-        "{:?}",
-        system.opened_with.lock()
-    );
-}
-
-#[test]
 fn a_folder_of_the_command_line_in_a_calibre_library_opens_read_write() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("access.json");
@@ -426,7 +404,7 @@ fn a_folder_of_the_command_line_in_a_calibre_library_opens_read_write() {
     app.remember(calibre, FolderUse::Read).unwrap();
     app.allow(&covers).unwrap();
 
-    let program = FolderAccess::new(file, system.clone());
+    let program = FolderAccess::new(file.clone(), system.clone());
     assert!(program.open(&calibre.join("metadata.db")));
     assert!(program.open(&covers.join("x.jpg")));
     assert_eq!(
@@ -438,6 +416,14 @@ fn a_folder_of_the_command_line_in_a_calibre_library_opens_read_write() {
     );
     assert!(program.open(&covers.join("y.jpg")));
     assert_eq!(system.opened_with.lock().len(), 2);
+
+    app.allow(calibre).unwrap();
+    system.opened_with.lock().clear();
+    let program = FolderAccess::new(file, system.clone());
+    assert!(program.open(&calibre.join("cover.jpg")));
+    let opened = system.opened_with.lock().clone();
+    let whole = (calibre.to_owned(), FolderUse::ReadWrite);
+    assert!(opened.contains(&whole), "the library itself: {opened:?}");
 }
 
 #[test]

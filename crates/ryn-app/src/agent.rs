@@ -485,11 +485,7 @@ fn to_post(macs: &ConnectedMacs, notified: &Notified) -> (Vec<Posting>, Notified
 
 fn notify_requests() {
     let Some(state) = STATE.get() else { return };
-    // Read the list under the lock: of two calls on two threads, the later one must see the later
-    // list.
-    let mut notified = state.notified.lock();
-    let (postings, waiting) = to_post(&state.server.connected_macs(), &notified);
-    for posting in postings {
+    post_new_requests(state, |posting| {
         platform::notify_request(
             posting.kind,
             &posting.id,
@@ -497,7 +493,15 @@ fn notify_requests() {
             &posting.title,
             &posting.body,
         );
-    }
+    });
+}
+
+fn post_new_requests(state: &State, post: impl FnMut(Posting)) {
+    // Read the list under the lock: of two calls on two threads, the later one must see the later
+    // list.
+    let mut notified = state.notified.lock();
+    let (postings, waiting) = to_post(&state.server.connected_macs(), &notified);
+    postings.into_iter().for_each(post);
     *notified = waiting;
 }
 

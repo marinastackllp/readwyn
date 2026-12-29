@@ -137,6 +137,8 @@ fn a_wrong_check_or_finding_is_a_usage_error() {
 fn a_group_of_duplicates_is_merged_into_its_first_book() {
     let home = Home::new();
     let (first, second) = twice(&home);
+    let count = || home.run(&["health"]).json()["duplicate_count"].clone();
+    assert_eq!(count(), 1);
     let groups = home.run(&["duplicates"]).json();
     assert_eq!(groups["groups"].as_array().unwrap().len(), 1);
     let group = &groups["groups"][0];
@@ -159,6 +161,7 @@ fn a_group_of_duplicates_is_merged_into_its_first_book() {
     assert_eq!(merged["removed"], json!([books[1]]));
     assert_eq!(home.run(&["books"]).json()["total"], 1);
     assert_eq!(home.run(&["duplicates"]).json()["groups"], json!([]));
+    assert_eq!(count(), 0);
 }
 
 #[test]
@@ -314,33 +317,43 @@ fn the_library_is_checked_compacted_and_ordered() {
 
 #[test]
 fn a_fetch_of_details_and_covers_runs_as_a_job_and_its_review_applies() {
-    let home = Home::new();
-    let book = home.add(&moby()).to_string();
+    const COVER: &str = "https://books.google.com/books/content?id=g1";
+    let jpeg = ryn_fixtures::books::cover_jpeg_sized([200, 120, 40], [20, 20, 80], 400, 600);
+    let http = FakeHttp::new();
+    http.on(
+        Method::Get,
+        "https://www.googleapis.com/books/v1/volumes?q=",
+        Response::ok(format!(
+            r#"{{"totalItems":1,"items":[{{"id":"g1","volumeInfo":{{
+                "title":"Moby-Dick","authors":["Herman Melville"],"imageLinks":{{"thumbnail":"{COVER}"}}}}}}]}}"#
+        )),
+    );
+    http.on(Method::Get, COVER, Response::ok(jpeg.clone()));
+    let home = Home::with_metadata_sources(std::sync::Arc::new(http));
+    let id = home.add(&moby());
+    let book = id.to_string();
+
     let job = home.run(&["details", "fetch", &book]).json();
     assert_eq!(job["state"], "done", "{job}");
-    let id = job["id"].to_string();
-    let found = home.run(&["details", "found", &id]).json();
-    assert_eq!(found["changes"], json!([]));
-    assert_eq!(found["kept"][0]["book"].to_string(), book);
-    let applied = home.run(&["details", "apply", &id]).json();
-    assert_eq!(applied["fields_stored"], 0);
-    assert_eq!(
-        home.run(&["details", "apply", &id, "--field", "colour"])
-            .code,
-        2
-    );
+    let job = job["id"].to_string();
+    let wrong = home.run(&["details", "apply", &job, "--field", "colour"]);
+    assert_eq!(wrong.code, 2);
+    assert_eq!(home.run(&["details", "found", "999999"]).code, 3);
 
     let job = home.run(&["covers", "find", &book]).json();
     assert_eq!(job["state"], "done", "{job}");
-    let id = job["id"].to_string();
-    let found = home.run(&["covers", "found", &id]).json();
-    assert_eq!(found["changes"], json!([]));
-    let applied = home.run(&["covers", "apply", &id]).json();
-    assert_eq!(applied["covers_replaced"], 0);
+    let job = job["id"].to_string();
+    let found = home.run(&["covers", "found", &job]).json();
+    assert_eq!(found["changes"][0]["book"], id, "{found}");
+    let applied = home.run(&["covers", "apply", &job]).json();
+    assert_eq!(applied["covers_replaced"], 1, "{applied}");
+    let library = home.core.libraries().unwrap()[0].id.clone();
+    let detail = home.core.book(&library, BookId(id)).unwrap();
+    let cover = std::fs::read(detail.row.cover_path.unwrap()).unwrap();
+    assert!(cover == jpeg, "another cover");
 
     let started = home.run(&["details", "fetch", &book, "--no-wait"]).json();
     assert!(started["id"].is_u64());
-    assert_eq!(home.run(&["details", "found", "999999"]).code, 3);
 }
 
 #[test]
