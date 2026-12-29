@@ -54,6 +54,8 @@ fn a_date_in_a_sentence_never_breaks() {
     let last_year = at("2025-10-02T12:00:00Z");
     let date = ryn_view::format::day_and_month(day, now);
     assert_eq!(date, "13\u{a0}12\u{2060}月");
+    let of_stats = ryn_view::stats::day_month(Day::new(2026, 12, 12));
+    assert_eq!(of_stats, "12\u{a0}12\u{2060}月");
     let dates = [
         date,
         ryn_view::format::day_and_month(last_year, now),

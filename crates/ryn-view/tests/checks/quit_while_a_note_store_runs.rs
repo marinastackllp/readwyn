@@ -1,13 +1,14 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
 
 use ryn_api::{
     ApiError, ApiResult, BookId, HighlightChange, LibraryId, PartialBackend, WaitingNote,
 };
 use ryn_view::book::{BookTarget, NoteEdit};
 use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
+
+use crate::waits::{is_over_soon, signal};
 
 struct SlowLibrary {
     runs: Sender<()>,
@@ -24,8 +25,7 @@ impl PartialBackend for SlowLibrary {
         change: &HighlightChange,
     ) -> ApiResult<ryn_api::ChangedNote> {
         self.runs.send(()).unwrap();
-        let go = self.go.lock().unwrap();
-        go.recv_timeout(Duration::from_secs(30)).unwrap();
+        signal(&self.go.lock().unwrap());
         Ok(change.changed(None))
     }
 
@@ -60,10 +60,10 @@ fn a_quit_does_not_ask_about_a_text_whose_store_ends_well_meanwhile() {
     );
     thread::scope(|scope| {
         scope.spawn(|| store.run(&library).unwrap());
-        running.recv().unwrap();
+        signal(&running);
         let texts = unsaved.typed_texts(|_| Vec::new());
         let asks = scope.spawn(|| unsaved.check_at_end(&library, texts));
-        refused.recv().unwrap();
+        signal(&refused);
         go.send(()).unwrap();
         let checked = asks.join().unwrap();
         assert_eq!(checked.lost(&checked.asked), Some(Vec::new()));
@@ -100,11 +100,6 @@ impl PartialBackend for SlowDisk {
     }
 }
 
-/// The time is only for a fault: without the signal the test fails and does not hang.
-fn signal(from: &Receiver<()>) {
-    from.recv_timeout(Duration::from_secs(30)).unwrap();
-}
-
 /// Gives a signal at the end of `work`. No test waits for the thread, which a fault can block.
 fn start(work: impl FnOnce() + Send + 'static) -> Receiver<()> {
     let (ends, end) = channel();
@@ -113,14 +108,6 @@ fn start(work: impl FnOnce() + Send + 'static) -> Receiver<()> {
         let _ = ends.send(());
     });
     end
-}
-
-/// Work that does not wait is over before many later threads are.
-fn is_over_soon(end: &Receiver<()>) -> bool {
-    (0..1_000).any(|_| {
-        thread::spawn(|| {}).join().unwrap();
-        end.try_recv().is_ok()
-    })
 }
 
 type Signals = (Sender<()>, Receiver<()>);
@@ -172,7 +159,7 @@ fn the_second_end_of_a_quit_keeps_a_text_on_the_disk_whose_write_was_slow() {
     signal(&writing);
     go.send(()).unwrap();
     signal(&stored);
-    let is_over = is_over_soon(&ended);
+    let is_over = is_over_soon(|| ended.try_recv().is_ok());
     end_write.send(()).unwrap();
     signal(&written);
     if !is_over {

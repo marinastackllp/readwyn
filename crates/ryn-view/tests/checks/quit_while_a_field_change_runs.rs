@@ -1,7 +1,6 @@
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
-use std::time::Duration;
 
 use ryn_api::{ApiResult, BookId, LibraryId, PartialBackend, ReadingStatus};
 use ryn_view::book::actions::send_field_change;
@@ -10,6 +9,8 @@ use ryn_view::many::actions::begin_selection_status;
 use ryn_view::many::state::SelectionTarget;
 use ryn_view::open_stores::{OpenStore, OpenStores};
 use ryn_view::state::ViewState;
+
+use crate::waits::{is_over_soon, signal};
 
 /// The store of 3 runs until `go` gives a signal.
 struct SlowLibrary {
@@ -22,9 +23,7 @@ impl PartialBackend for SlowLibrary {
     fn set_rating(&self, _: &LibraryId, _: BookId, rating: Option<u8>) -> ApiResult<()> {
         if rating == Some(3) {
             self.runs.send(()).unwrap();
-            // The time is only for a fault: without the signal the test fails and does not hang.
-            let go = self.go.lock().unwrap();
-            go.recv_timeout(Duration::from_secs(30)).unwrap();
+            signal(&self.go.lock().unwrap());
         }
         self.stored.lock().unwrap().push(rating);
         Ok(())
@@ -55,13 +54,9 @@ fn the_end_waits_for_the_store_that_runs_and_stores_the_newest_value_last() {
         }
         thread::scope(|scope| {
             scope.spawn(|| send_field_change(&library, &first).unwrap());
-            running.recv_timeout(Duration::from_secs(30)).unwrap();
+            signal(&running);
             let end = scope.spawn(|| stores.run_each(&library));
-            // An end that does not wait is over before many later threads are.
-            let is_over = (0..1_000).any(|_| {
-                thread::spawn(|| {}).join().unwrap();
-                end.is_finished()
-            });
+            let is_over = is_over_soon(|| end.is_finished());
             go.send(()).unwrap();
             assert!(!is_over, "the end does not wait for the store: {newer:?}");
         });
@@ -97,8 +92,7 @@ impl PartialBackend for SlowStatus {
     fn set_status(&self, _: &LibraryId, _: BookId, status: Option<ReadingStatus>) -> ApiResult<()> {
         if status == Some(ReadingStatus::CurrentlyReading) {
             self.runs.send(()).unwrap();
-            let go = self.go.lock().unwrap();
-            go.recv_timeout(Duration::from_secs(30)).unwrap();
+            signal(&self.go.lock().unwrap());
         }
         self.stored.lock().unwrap().push(format!("one {status:?}"));
         Ok(())
@@ -144,11 +138,10 @@ fn stored_in_order(quits: bool, newest: bool) -> Vec<String> {
     }
     thread::scope(|scope| {
         scope.spawn(|| send_field_change(&library, &first).unwrap());
-        running.recv_timeout(Duration::from_secs(30)).unwrap();
+        signal(&running);
         let many = scope.spawn(|| many.store(&library).unwrap());
         let end = quits.then(|| scope.spawn(|| stores.run_each(&library)));
-        let is_over = (0..1_000).any(|_| {
-            thread::spawn(|| {}).join().unwrap();
+        let is_over = is_over_soon(|| {
             many.is_finished() || end.as_ref().is_some_and(|end| end.is_finished())
         });
         go.send(()).unwrap();
@@ -233,7 +226,7 @@ fn a_change_waits_only_for_an_older_change_of_the_same_value_of_the_same_book() 
     ];
     thread::scope(|scope| {
         scope.spawn(|| send_field_change(&library, &status).unwrap());
-        running.recv_timeout(Duration::from_secs(30)).unwrap();
+        signal(&running);
         for waits in &waits {
             scope.spawn(|| send_field_change(&library, waits).unwrap());
         }
