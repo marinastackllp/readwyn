@@ -1,17 +1,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use ryn_api::calls::*;
 use ryn_api::{
     ApiResult, BookId, BookQuery, Level, LibraryId, LinkState, ReaderSettings, ReadingPosition,
 };
-use ryn_client::{Client, Host, Identity, NoAgent};
-use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, Services};
-use ryn_server::{LibraryLock, Server, ServerConfig};
-use ryn_store::StepClock;
+use ryn_client::{Client, NoAgent};
+use ryn_server::{Server, ServerConfig};
 use ryn_view::comic::ComicState;
 use ryn_view::open_stores::OpenStores;
 use ryn_view::reader::layout::{ChapterLayout, Page};
@@ -20,59 +16,29 @@ use ryn_view::reader::place::{LastPlace, PositionRequest, save_position};
 use ryn_view::reader::source::Source;
 use ryn_view::store_order::StoreTurn;
 
-const WAIT: Duration = Duration::from_secs(30);
+use crate::one_computer::{Home, NOT_YET, WAIT};
 
 pub struct Computer {
-    _dir: tempfile::TempDir,
-    paths: Paths,
+    home: Arc<Home>,
     pub server: Arc<Server>,
     pub client: Client,
 }
 
-fn serve(core: &Arc<Core>, paths: &Paths, port: u16) -> Arc<Server> {
-    let config = ServerConfig {
+fn at_port(port: u16) -> ServerConfig {
+    ServerConfig {
         enabled: true,
         port,
         ..ServerConfig::default()
-    };
-    config.save(&paths.app_support).unwrap();
-    let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-    let clock = StepClock::at(1_800_000_000_000, 1000);
-    let server = Server::with_lock(core.clone(), clock, lock, "A computer".into()).unwrap();
-    server.start().unwrap();
-    server
+    }
 }
 
 impl Computer {
     pub fn new() -> Computer {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = Paths::for_home(&dir.path().join("home"));
-        std::fs::create_dir_all(&paths.app_support).unwrap();
-        let services = Services {
-            clock: StepClock::at(1_800_000_000_000, 1000),
-            secrets: Arc::new(MemorySecrets::default()),
-            http: Arc::new(ryn_http::FakeHttp::new()),
-            metadata_sources: Vec::new(),
-            sync_services: Vec::new(),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        };
-        let core = Arc::new(Core::new(paths.clone(), services).unwrap());
-        let server = serve(&core, &paths, 0);
-        let identity = Identity {
-            mac_id: core.device_id().to_owned(),
-            mac_name: "A computer".into(),
-        };
-        let client = Client::new(
-            core,
-            Host::InProcess(server.clone()),
-            identity,
-            Arc::new(MemorySecrets::default()),
-            Arc::new(NoAgent),
-        );
+        let home = Home::new(&at_port(0));
+        let server = home.server();
+        let client = home.client(server.clone(), Arc::new(NoAgent));
         Computer {
-            _dir: dir,
-            paths,
+            home,
             server,
             client,
         }
@@ -91,7 +57,7 @@ impl Computer {
                 ryn_fixtures::books::cbz("Panels", "Ann Author", 4),
             ),
         };
-        let file = self.paths.home.join(name);
+        let file = self.home.paths.home.join(name);
         std::fs::write(&file, bytes).unwrap();
         let book = self.client.add_books(&library, &[file]).unwrap().added[0];
         (library, book)
@@ -112,7 +78,7 @@ impl Computer {
     }
 
     fn offline_queue(&self) -> PathBuf {
-        let offline = std::fs::read_dir(self.paths.app_support.join("Offline")).unwrap();
+        let offline = std::fs::read_dir(self.home.paths.app_support.join("Offline")).unwrap();
         let mut folders = offline.flatten().map(|entry| entry.path());
         let server = folders.find(|path| path.is_dir()).expect("the other one");
         server.join("queue.jsonl")
@@ -256,7 +222,8 @@ impl Reading {
 
     pub fn come_back(&mut self, port: Option<u16>) {
         if let (Some(port), Some(other)) = (port, &mut self.other) {
-            other.server = serve(&other.server.core().clone(), &other.paths, port);
+            at_port(port).save(&other.home.paths.app_support).unwrap();
+            other.server = other.home.server_of(other.server.core().clone());
             let connection = self.here.client.check_connection().unwrap();
             assert_eq!(connection.state, LinkState::Connected);
         }
@@ -341,7 +308,7 @@ fn the_end_of_the_app_waits_for_the_store_of_a_place_that_runs_in_each_library()
                 open.end_of_app(client);
                 over.send(()).unwrap();
             });
-            let early = is_over.recv_timeout(Duration::from_millis(100));
+            let early = is_over.recv_timeout(NOT_YET);
             go.send(()).unwrap();
             assert!(early.is_err(), "{what}: the end did not wait");
             is_over.recv_timeout(WAIT).unwrap();
