@@ -152,7 +152,6 @@ impl Mac {
         self.client.add_books(library, &[file]).unwrap().added[0]
     }
 
-    /// A comic of 4 pages.
     fn add_comic(&self, library: &LibraryId) -> BookId {
         let file = self.paths.home.join("Panels.cbz");
         std::fs::write(&file, ryn_fixtures::books::cbz("Panels", "Ann Author", 4)).unwrap();
@@ -3893,7 +3892,6 @@ impl ryn_tts::engine::Synth for Beep {
     }
 }
 
-/// The voices that speak, in their order.
 fn voices_of_beeps(mac: &Mac) -> Arc<std::sync::Mutex<Vec<String>>> {
     let used = Arc::new(std::sync::Mutex::new(Vec::new()));
     let voices = used.clone();
@@ -6023,7 +6021,6 @@ fn place_file(b: &Mac, library: &LibraryId, book: BookId) -> Option<u32> {
     Some(place.offset)
 }
 
-/// A bounded wait for an event that comes. Only a fault reaches its end.
 fn comes(mut is_so: impl FnMut() -> bool) -> bool {
     let end = std::time::Instant::now() + WAIT;
     while !is_so() {
@@ -6039,7 +6036,6 @@ fn wait_until(what: &str, is_so: impl FnMut() -> bool) {
     assert!(comes(is_so), "{what}");
 }
 
-/// The threads that write the offline copies end.
 fn copies_are_written(mac: &Mac) {
     wait_until("the offline copies", || mac.client.copy_threads() == 0);
 }
