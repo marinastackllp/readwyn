@@ -63,13 +63,24 @@ fn a_turn_stops_at_the_first_and_the_last_page() {
 }
 
 #[test]
-fn the_left_side_goes_to_the_next_page_of_a_manga() {
-    let mut state = state(3);
-    assert_eq!(state.side_delta(true), -1);
-    assert_eq!(state.side_delta(false), 1);
+fn a_drag_along_the_track_goes_to_the_spread_at_its_place() {
+    let mut state = state(10);
+    state.area = (1280.0, 800.0);
+    let targets = [0.0, 0.15, 0.35, 1.0].map(|x| state.scrub_target(x));
+    assert_eq!(targets, [0, 2, 4, 9]);
     state.comic.direction = ReadingDirection::RightToLeft;
-    assert_eq!(state.side_delta(true), 1);
-    assert_eq!(state.side_delta(false), -1);
+    let targets = [1.0, 0.85, 0.65, 0.0].map(|x| state.scrub_target(x));
+    assert_eq!(targets, [0, 2, 4, 9]);
+}
+
+#[test]
+fn a_spread_that_shows_is_read_to_its_last_page() {
+    let mut state = state(5);
+    state.page = 3;
+    let spread = Spread { first: 3, last: 4 };
+    assert_eq!(state.lay_out((1280.0, 800.0)), Some(spread));
+    assert_eq!(state.percent(), 100.0);
+    assert_eq!(state.unsaved_position(), Some(place(4)));
 }
 
 #[test]
@@ -99,10 +110,12 @@ fn a_zoom_keeps_the_middle_of_the_view_and_stays_in_its_range() {
     state.set_zoom(2.0);
     assert_eq!(state.zoom, 2.0);
     assert_eq!(state.scroll, (50.0, 100.0));
+    state.set_zoom(3.0);
+    assert_eq!(state.scroll, (100.0, 200.0));
     state.set_zoom(9.0);
-    assert_eq!(state.zoom, layout::MAX_ZOOM);
+    assert_eq!(state.zoom, 4.0);
     state.set_zoom(0.5);
-    assert_eq!(state.zoom, layout::MIN_ZOOM);
+    assert_eq!(state.zoom, 1.0);
 }
 
 #[test]
@@ -226,26 +239,10 @@ fn the_pages_around_a_spread_extract_and_a_failed_page_extracts_again_on_a_new_s
 }
 
 #[test]
-fn a_page_extracts_once() {
-    let mut state = state(3);
-    assert_eq!(
-        state.begin_load_page(1),
-        Some(PageRequest {
-            source: Source::Library(library()),
-            book: BookId(7),
-            index: 1,
-        })
-    );
-    assert_eq!(state.begin_load_page(1), None, "the page extracts");
-    state.apply_page(1, Ok(PathBuf::from("/p1.jpg")));
-    assert!(state.loading.is_empty());
-    assert_eq!(state.begin_load_page(1), None, "the page is there");
-}
-
-#[test]
 fn a_failed_page_keeps_its_reason() {
     let mut state = state(3);
     assert!(state.begin_load_page(0).is_some());
+    assert!(!state.pages_ready());
     state.apply_page(0, Err(ApiError::invalid("The image is damaged.")));
     assert!(state.page_failed(0));
     assert_eq!(
@@ -290,6 +287,8 @@ fn an_added_file_keeps_its_place_if_the_book_reads_the_same_pages_and_has_no_sto
     assert_eq!(state.page, 3);
     assert_eq!(state.saved, None);
     assert!(state.shows_book(&library(), BookId(7)));
+    assert!(!state.shows_book(&LibraryId("work".into()), BookId(7)));
+    assert!(!state.shows_book(&library(), BookId(8)));
     assert!(!state.shows_file(FileId(4)));
 }
 
@@ -474,15 +473,11 @@ fn a_scroll_with_the_platform_key_zooms() {
     use crate::reader::turn::SWIPE_DISTANCE;
     let mut state = panned(Fit::Page, 1.0);
     assert_eq!(state.scroll_pages(0.0, SWIPE_DISTANCE, true), Pan::Zoomed);
-    assert!(
-        (state.zoom - layout::ZOOM_STEP).abs() < 1e-4,
-        "{}",
-        state.zoom
-    );
+    assert!((state.zoom - 1.25).abs() < 1e-4, "{}", state.zoom);
     assert_eq!(state.scroll_pages(0.0, -SWIPE_DISTANCE, true), Pan::Zoomed);
     assert_eq!(state.zoom, 1.0);
     state.scroll_pages(0.0, 100.0 * SWIPE_DISTANCE, true);
-    assert_eq!(state.zoom, layout::MAX_ZOOM);
+    assert_eq!(state.zoom, 4.0);
     let mut tall = panned(Fit::Width, 1.0);
     assert_eq!(tall.scroll_pages(0.0, -SWIPE_DISTANCE, true), Pan::Zoomed);
     assert_eq!(tall.zoom, 1.0);
@@ -530,7 +525,8 @@ fn the_scroll_stays_inside_the_frame() {
         panic!("a spread shows");
     };
     state.clamp_scroll(&frame);
-    assert_eq!(state.scroll, (0.0, frame.max_scroll.1));
+    // The page is 900 - 2 x 72 px wide and 1.5 times as high, with 16 px above and below it.
+    assert_eq!(state.scroll, (0.0, 756.0 * 1.5 + 32.0 - 800.0));
 }
 
 #[test]
