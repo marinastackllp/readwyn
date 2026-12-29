@@ -5,20 +5,20 @@ use ryn_api::{Inline, ListenState, ListenStatus, ReadingPosition, RenderBlock, S
 
 use super::*;
 
-const CHAPTERS: u32 = 5;
-const PARAGRAPHS: u32 = 12;
-const WORDS: u32 = 60;
+pub(super) const CHAPTERS: u32 = 5;
+pub(super) const PARAGRAPHS: u32 = 12;
+pub(super) const WORDS: u32 = 60;
 const PARAGRAPH: u32 = WORDS * 5;
 const LENGTH: u32 = PARAGRAPHS * PARAGRAPH;
 
-fn path_of(chapter: u32) -> String {
+pub(super) fn path_of(chapter: u32) -> String {
     format!("c{chapter}.xhtml")
 }
 
 #[derive(Default)]
-struct Reads {
-    voice: Mutex<ListenState>,
-    stored: Mutex<Option<ReadingPosition>>,
+pub(super) struct Reads {
+    pub(super) voice: Mutex<ListenState>,
+    pub(super) stored: Mutex<Option<ReadingPosition>>,
 }
 
 impl ryn_api::PartialBackend for Reads {
@@ -64,8 +64,8 @@ impl ryn_api::PartialBackend for Reads {
     }
 }
 
-struct Screen {
-    reader: Entity<ReaderView>,
+pub(super) struct Screen {
+    pub(super) reader: Entity<ReaderView>,
     is_covered: bool,
 }
 
@@ -76,7 +76,7 @@ impl Render for Screen {
     }
 }
 
-fn opened(
+pub(super) fn opened(
     cx: &mut gpui::TestAppContext,
     backend: Arc<Reads>,
     settings: ReaderSettings,
@@ -109,7 +109,7 @@ fn opened(
     (screen, vcx)
 }
 
-fn speak(backend: &Reads, chapter: u32, word: u32) {
+pub(super) fn speak(backend: &Reads, chapter: u32, word: u32) {
     let start = word * 5;
     *backend.voice.lock().unwrap() = ListenState {
         status: ListenStatus::Playing,
@@ -121,7 +121,7 @@ fn speak(backend: &Reads, chapter: u32, word: u32) {
 }
 
 /// A turn measures the real clock, which `advance_clock` does not move.
-fn hear(reader: &Entity<ReaderView>, cx: &mut gpui::VisualTestContext) {
+pub(super) fn hear(reader: &Entity<ReaderView>, cx: &mut gpui::VisualTestContext) {
     cx.executor().advance_clock(POLL);
     cx.run_until_parked();
     reader.update(cx, |reader, _| {

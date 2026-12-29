@@ -1,12 +1,14 @@
 pub mod actions;
+pub mod place;
 
 use std::path::PathBuf;
 
 use ryn_api::{
     AddReport, BookId, BookLink, ComicBook, FileContent, FileId, FileOpening, LibraryId, OpenFile,
-    ReaderBook, ReaderSettings,
+    ReaderBook, ReaderSettings, ReadingPosition,
 };
 
+use self::place::PlaceOfAdd;
 use crate::reader::open::ReaderOpens;
 use crate::reader::source::{self, AddTarget};
 use crate::state::{Screen, ViewState};
@@ -48,9 +50,18 @@ pub struct OpenFileAnswer {
 pub struct RunningAdd {
     pub file: OpenFile,
     pub targets: Vec<AddTarget>,
+    pub place: PlaceOfAdd,
 }
 
 impl RunningAdd {
+    fn file_to_show_again(&self) -> OpenFile {
+        let mut file = self.file.clone();
+        if let Some(left) = self.place.left() {
+            file.content = left;
+        }
+        file
+    }
+
     pub fn failed_text(&self, reason: &str) -> String {
         let title = match &self.file.content {
             FileContent::Book(book) => &book.title,
@@ -110,7 +121,7 @@ impl OpenFileAnswer {
             },
             Ok(FileOpening::AlreadyOpen(file)) => match opens.running_add(file) {
                 Some(add) if unshown.is_some() && !late => FileOpened::Outside {
-                    file: Box::new(add.file.clone()),
+                    file: Box::new(add.file_to_show_again()),
                     targets: add.targets.clone(),
                     settings: self.settings,
                     adding: true,
@@ -169,6 +180,7 @@ pub struct AttachRequest {
     pub library: LibraryId,
     pub book: BookId,
     pub comic: bool,
+    pub place: PlaceOfAdd,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -182,6 +194,31 @@ pub struct AttachAnswer {
 pub enum Attached {
     Book(ReaderBook),
     Comic(ComicBook),
+}
+
+impl From<FileContent> for Attached {
+    fn from(content: FileContent) -> Self {
+        match content {
+            FileContent::Book(book) => Attached::Book(book),
+            FileContent::Comic(comic) => Attached::Comic(comic),
+        }
+    }
+}
+
+impl Attached {
+    fn content(&self) -> FileContent {
+        match self {
+            Attached::Book(book) => FileContent::Book(book.clone()),
+            Attached::Comic(comic) => FileContent::Comic(comic.clone()),
+        }
+    }
+
+    fn position_mut(&mut self) -> &mut Option<ReadingPosition> {
+        match self {
+            Attached::Book(book) => &mut book.position,
+            Attached::Comic(comic) => &mut comic.position,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

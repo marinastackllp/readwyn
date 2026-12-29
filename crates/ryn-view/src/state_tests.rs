@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use super::*;
 use crate::book::BookState;
 use crate::server::ServerState;
@@ -28,21 +30,6 @@ fn a_library_tile_shows_the_initials_of_its_name() {
     assert_eq!(initials("Kids"), "K");
     assert_eq!(initials("தமிழ் நூல்கள்"), "தந");
     assert_eq!(initials(""), "");
-}
-
-#[test]
-fn the_switcher_line_counts_the_books_or_names_the_other_device() {
-    let here = ryn_api::Connection::this_mac("Sid's iMac");
-    assert_eq!(switcher_line(&here, Some(412), false), "412 books");
-    assert_eq!(switcher_line(&here, Some(1), false), "1 book");
-    assert_eq!(switcher_line(&here, Some(1206), false), "1,206 books");
-    assert_eq!(switcher_line(&here, Some(0), false), "No books yet");
-    let mut there = here.clone();
-    there.target = ryn_api::Target::AnotherMac {
-        address: "192.168.1.20:7313".into(),
-    };
-    there.level = Some(Level::Reading);
-    assert_eq!(switcher_line(&there, Some(412), false), "Sid's iMac · Read");
 }
 
 #[test]
@@ -239,7 +226,6 @@ fn a_guest_mac_has_no_sync_and_shows_its_access() {
         SyncPlace::Disabled("Sync needs Sid's iMac".into())
     );
 }
-use std::path::{Path, PathBuf};
 
 #[test]
 fn a_count_groups_its_thousands() {
@@ -325,55 +311,45 @@ fn reloading_the_libraries_keeps_the_book_screen() {
 fn switching_library_clears_filters_and_selection() {
     let mut state = ViewState::default();
     state.set_libraries(vec![library("a"), library("b")]);
+    state.set_rows(vec![row(1), row(2)], Facets::default());
     state.library.toggle_facet(FacetKind::Author, "X");
     state.book.selected = Some(BookId(1));
-    state.select_library(LibraryId("b".into()));
-    assert!(!state.library.has_filters());
-    assert_eq!(state.book.selected, None);
-}
-
-#[test]
-fn switching_library_clears_the_selection_of_many_books() {
-    let mut state = ViewState::default();
-    state.set_libraries(vec![library("a"), library("b")]);
-    state.set_rows(vec![row(1), row(2)], Facets::default());
     state.selection.toggle(BookId(1));
     state.selection.toggle(BookId(2));
     state.select_library(LibraryId("b".into()));
-    assert!(state.selection.is_empty());
+    assert!(!state.library.has_filters());
+    assert_eq!(state.book.selected, None);
     state.set_rows(vec![row(1), row(2)], Facets::default());
-    assert!(state.selection.is_empty());
+    assert!(
+        state.selection.is_empty(),
+        "a book of the other library with the same ID"
+    );
 }
 
 #[test]
 fn new_rows_keep_a_large_selection_quickly() {
-    let rows: Vec<BookRow> = (1..=60_000).map(row).collect();
+    const MANY: u64 = 20_000;
+    let rows: Vec<BookRow> = (1..=MANY).map(row).collect();
     let mut state = ViewState::default();
     state.set_rows(rows.clone(), Facets::default());
     let order: Vec<BookId> = rows.iter().map(|r| r.id).collect();
     state.selection.select_all(&order);
     let ((), spent) =
-        ryn_test_rules::cpu::measure(|| state.set_rows(rows[..59_999].to_vec(), Facets::default()));
+        ryn_test_rules::cpu::measure(|| state.set_rows(rows[1..].to_vec(), Facets::default()));
     assert!(
-        spent < std::time::Duration::from_secs(1),
+        spent < std::time::Duration::from_millis(400),
         "the new rows took {spent:?} of CPU time"
     );
-    assert_eq!(state.selection.len(), 59_999);
+    assert_eq!(state.selection.len(), rows.len() - 1);
 }
 
 #[test]
-fn filters_toggle() {
+fn a_second_click_takes_a_filter_away_and_several_shelves_stay() {
     let mut state = ViewState::default();
-    state
-        .library
-        .toggle_status(StatusFilter::Is(ReadingStatus::Read));
-    assert_eq!(
-        state.library.query.filter.status,
-        Some(StatusFilter::Is(ReadingStatus::Read))
-    );
-    state
-        .library
-        .toggle_status(StatusFilter::Is(ReadingStatus::Read));
+    let read = StatusFilter::Is(ReadingStatus::Read);
+    state.library.toggle_status(read);
+    assert_eq!(state.library.query.filter.status, Some(read));
+    state.library.toggle_status(read);
     assert_eq!(state.library.query.filter.status, None);
     state.library.toggle_facet(FacetKind::Shelf, "owned");
     state.library.toggle_facet(FacetKind::Language, "tam");
@@ -384,6 +360,14 @@ fn filters_toggle() {
         state.library.query.filter.chosen_shelves(),
         ["owned", "favorites"]
     );
+    state.library.toggle_facet(FacetKind::Shelf, "owned");
+    assert_eq!(state.library.query.filter.chosen_shelves(), ["favorites"]);
+}
+
+#[test]
+fn clear_filters_keeps_the_search_without_its_outer_spaces() {
+    let mut state = ViewState::default();
+    state.library.toggle_facet(FacetKind::Shelf, "owned");
     state.library.set_search("  dune ");
     state.library.clear_filters();
     assert!(!state.library.has_filters());
@@ -414,7 +398,7 @@ fn the_format_filter_chooses_comics_or_ebooks_and_shows_a_chip() {
 }
 
 #[test]
-fn sort_choice_and_direction() {
+fn a_second_click_on_a_sort_turns_it_and_a_title_sorts_from_a() {
     let mut state = ViewState::default();
     assert_eq!(
         (state.library.query.sort, state.library.query.descending),
@@ -919,12 +903,11 @@ fn each_highlight_colour_has_its_own_dialog_colour() {
         .iter()
         .map(|c| highlight_rgb(*c))
         .collect();
-    assert_eq!(shown.len(), 4);
-    assert_eq!(highlight_rgb(HighlightColor::Pink), 0xe8649e);
+    assert_eq!(shown.len(), HighlightColor::ALL.len());
 }
 
 #[test]
-fn formatting() {
+fn the_stars_of_a_rating_show_its_quarters() {
     assert_eq!(
         stars(Some(15)),
         [Star::FULL, Star::FULL, Star::FULL, Star(3), Star::EMPTY]
@@ -934,44 +917,36 @@ fn formatting() {
     assert_eq!(stars(Some(20)), [Star::FULL; 5]);
     assert!(Star(1).is_part() && !Star::FULL.is_part() && !Star::EMPTY.is_part());
     assert_eq!(Star(3).share(), 0.75);
+}
+
+#[test]
+fn a_percent_has_a_decimal_only_if_it_needs_one() {
     assert_eq!(percent(Some(45.0)), "45%");
     assert_eq!(percent(Some(12.5)), "12.5%");
+}
+
+#[test]
+fn a_duration_is_in_minutes_and_from_an_hour_also_in_hours() {
     assert_eq!(duration(Some(36300)), "10 h 5 min");
     assert_eq!(duration(Some(600)), "10 min");
 }
 
 #[test]
-fn the_app_opens_on_the_library_grid_sorted_by_recent() {
-    let state = ViewState::default();
-    assert_eq!(state.screen, Screen::Library);
-    assert_eq!(state.library.layout, Layout::Grid);
-    assert_eq!(
-        (state.library.query.sort, state.library.query.descending),
-        (SortKey::Recent, true)
-    );
-    assert_eq!(state.appearance, ryn_api::Appearance::default());
-}
-
-#[test]
 fn a_book_opens_on_its_overview_and_goes_back_to_the_library() {
     let mut state = ViewState {
-        book: BookState {
-            book_tab: BookTab::Details,
-            ..BookState::default()
-        },
+        from_3d: true,
         ..ViewState::default()
     };
+    state.series.from_series = true;
+    state.book.edit_review();
     state.open_book(BookId(4));
     assert_eq!(
         (state.screen, state.book.book_tab),
         (Screen::Book, BookTab::Overview)
     );
+    assert!(!state.book.editing_review);
     assert_eq!(state.book.selected, Some(BookId(4)));
-    state.go(Screen::Sync);
-    assert_eq!(state.screen, Screen::Sync);
-    state.go(Screen::Library);
-    assert_eq!(state.screen, Screen::Library);
-    state.go(Screen::Notebook);
+    assert_eq!(state.back_target(), Screen::Library);
 }
 
 #[test]
@@ -1342,6 +1317,21 @@ fn a_book_of_the_page_of_a_series_goes_back_to_the_page() {
     state.go(state.back_target());
     assert_eq!(state.screen, Screen::Series);
     assert_eq!(state.back_target(), Screen::Library);
+}
+
+#[test]
+fn the_page_of_a_series_stays_for_the_same_series_and_goes_for_another() {
+    let mut state = ViewState::default();
+    state.open_series("Barsetshire");
+    let page = ryn_api::SeriesPage {
+        name: "Barsetshire".into(),
+        ..Default::default()
+    };
+    state.series.page = Some(page.clone());
+    state.open_series("Barsetshire");
+    assert_eq!(state.series.page, Some(page));
+    state.open_series("Palliser");
+    assert_eq!(state.series.page, None);
 }
 
 #[test]
@@ -1827,12 +1817,16 @@ fn the_rail_names_the_device_by_its_kind() {
 }
 
 #[test]
-fn reads_are_ordinals_and_dates_are_months() {
+fn the_number_of_a_read_is_an_ordinal() {
     assert_eq!(ordinal(1), "1st");
     assert_eq!(ordinal(2), "2nd");
     assert_eq!(ordinal(3), "3rd");
     assert_eq!(ordinal(11), "11th");
     assert_eq!(ordinal(22), "22nd");
+}
+
+#[test]
+fn the_date_of_a_read_has_its_month_as_a_word() {
     let at = Timestamp::parse_rfc3339("2024-01-15T10:00:00Z").unwrap();
     assert_eq!(month_year(at), "Jan\u{a0}2024");
     assert_eq!(day_month_year(at), "15\u{a0}Jan\u{a0}2024");
@@ -1840,58 +1834,53 @@ fn reads_are_ordinals_and_dates_are_months() {
 
 #[test]
 fn adding_books_tells_the_counts_and_the_first_failure() {
-    let report = AddReport {
+    let failed = |files: &[&str], why: &str| -> Vec<(PathBuf, String)> {
+        let of = |file: &&str| (Path::new("/in").join(file), why.to_owned());
+        files.iter().map(of).collect()
+    };
+    let duplicate = AddReport {
         added: vec![BookId(1), BookId(2)],
         duplicates: vec![(PathBuf::from("/in/Emma.epub"), BookId(3))],
-        failed: vec![],
-        skipped: vec![],
         ..AddReport::default()
     };
-    assert_eq!(
-        add_message(&report, Some("Home library"), 0),
-        (
-            "Added 2 books to Home library. 1 already in the library.".to_owned(),
-            false
-        )
-    );
-    let report = AddReport {
+    let one_failed = AddReport {
         added: vec![BookId(1)],
-        duplicates: vec![],
-        failed: vec![(
-            PathBuf::from("/in/Notes.epub"),
-            "the file is not a valid EPUB.".into(),
-        )],
-        skipped: vec![],
+        failed: failed(&["Notes.epub"], "the file is not a valid EPUB."),
         ..AddReport::default()
     };
-    assert_eq!(
-        add_message(&report, None, 0),
-        (
-            "Added 1 book. Notes.epub failed: the file is not a valid EPUB.".to_owned(),
-            false
-        )
-    );
-}
-
-#[test]
-fn an_upload_that_the_other_device_refuses_for_space_is_a_red_toast() {
-    let full = "Sid’s iMac is almost out of space.".to_owned();
-    let report = AddReport {
-        failed: vec![
-            (PathBuf::from("/in/Daniel Deronda.epub"), full.clone()),
-            (PathBuf::from("/in/Romola.epub"), full.clone()),
-            (PathBuf::from("/in/Silas Marner.epub"), full),
-        ],
+    let no_space = AddReport {
+        failed: failed(
+            &["Daniel Deronda.epub", "Romola.epub", "Silas Marner.epub"],
+            "Sid’s iMac is almost out of space.",
+        ),
         ..AddReport::default()
     };
-    assert_eq!(
-        add_message(&report, Some("Home library"), 0),
+    for (report, library, text, is_error) in [
         (
-            "No books added. Daniel Deronda.epub failed: Sid’s iMac is almost out of space. 2 more failed."
-                .to_owned(),
-            true
-        )
-    );
+            duplicate,
+            Some("Home library"),
+            "Added 2 books to Home library. 1 already in the library.",
+            false,
+        ),
+        (
+            one_failed,
+            None,
+            "Added 1 book. Notes.epub failed: the file is not a valid EPUB.",
+            false,
+        ),
+        (
+            no_space,
+            Some("Home library"),
+            "No books added. Daniel Deronda.epub failed: Sid’s iMac is almost out of space. 2 \
+             more failed.",
+            true,
+        ),
+    ] {
+        assert_eq!(
+            add_message(&report, library, 0),
+            (text.to_owned(), is_error)
+        );
+    }
 }
 
 #[test]

@@ -138,6 +138,7 @@ mod reader_notes;
 mod reader_opened_file;
 mod reader_page;
 mod reader_picture;
+mod reader_place_of_an_add;
 mod reader_scroll;
 mod reader_scroll_keeps_place;
 mod reader_shapes;

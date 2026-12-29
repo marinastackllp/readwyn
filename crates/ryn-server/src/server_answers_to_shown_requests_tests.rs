@@ -1,37 +1,11 @@
+use super::server_upload_space_and_cleanup_tests::{MAC, server};
 use super::*;
 
-use ryn_core::config::Paths;
-use ryn_core::{MemorySecrets, Services};
 use ryn_protocol::keys::HybridKey;
-use ryn_store::StepClock;
 
 fn key() -> &'static HybridKey {
     static KEY: std::sync::OnceLock<HybridKey> = std::sync::OnceLock::new();
     KEY.get_or_init(HybridKey::generate)
-}
-
-const MAC: &str = "mac-b";
-
-fn server(home: &Path) -> Arc<Server> {
-    let paths = Paths::for_home(home);
-    let clock = StepClock::at(1_800_000_000_000, 1000);
-    let core = Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock: clock.clone(),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: Arc::new(ryn_http::FakeHttp::new()),
-                metadata_sources: Vec::new(),
-                sync_services: Vec::new(),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    );
-    let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-    Server::with_lock(core, clock, lock, "Mac A".into()).unwrap()
 }
 
 fn upload(server: &Server) -> PathBuf {
@@ -55,33 +29,6 @@ fn ask(server: &Server) -> Timestamp {
 }
 
 #[test]
-fn mut_an_allow_without_an_open_request_keeps_the_uploads() {
-    let dir = tempfile::tempdir().unwrap();
-    let server = server(dir.path());
-    let file = upload(&server);
-
-    let result = server.answer_request_shown(MAC, Timestamp(1), true, Level::Reading);
-    assert_eq!(result.unwrap_err().kind, ErrorKind::NotFound);
-    assert!(
-        file.exists(),
-        "an Allow that paired nothing deleted the uploads of the Mac"
-    );
-}
-
-#[test]
-fn mut_a_deny_keeps_the_uploads() {
-    let dir = tempfile::tempdir().unwrap();
-    let server = server(dir.path());
-    let file = upload(&server);
-    let shown = ask(&server);
-
-    server
-        .answer_request_shown(MAC, shown, false, Level::Reading)
-        .unwrap();
-    assert!(file.exists(), "a Deny deleted the uploads of the Mac");
-}
-
-#[test]
 fn mut_an_allow_that_pairs_forgets_the_uploads() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(dir.path());
@@ -95,20 +42,27 @@ fn mut_an_allow_that_pairs_forgets_the_uploads() {
 }
 
 #[test]
-fn mut_an_allow_of_a_changed_shown_request_keeps_the_uploads() {
+fn an_answer_that_pairs_nothing_keeps_the_uploads() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(dir.path());
     let file = upload(&server);
+    let answer = |at, allow| {
+        server
+            .answer_request_shown(MAC, at, allow, Level::Reading)
+            .map_err(|error| error.kind)
+    };
+
+    assert_eq!(answer(Timestamp(1), true), Err(ErrorKind::NotFound));
+    assert!(file.exists(), "an Allow without a request deleted them");
+
     let shown = ask(&server);
     let now = ask(&server);
     assert_ne!(shown, now);
+    assert_eq!(answer(shown, true), Err(ErrorKind::Invalid));
+    assert!(file.exists(), "an Allow of a changed request deleted them");
 
-    let result = server.answer_request_shown(MAC, shown, true, Level::Reading);
-    assert_eq!(result.unwrap_err().kind, ErrorKind::Invalid);
-    assert!(
-        file.exists(),
-        "an Allow of a changed request deleted the uploads of the Mac"
-    );
+    assert_eq!(answer(now, false), Ok(()));
+    assert!(file.exists(), "a Deny deleted them");
 }
 
 fn pair(server: &Server, level: Level) {

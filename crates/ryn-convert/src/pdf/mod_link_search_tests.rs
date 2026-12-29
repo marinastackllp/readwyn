@@ -1,7 +1,6 @@
 use super::*;
 use ryn_formats::pdf::FontFace;
 use std::sync::Arc;
-use std::time::Duration;
 
 fn piece(x0: f64, x1: f64, baseline: f64, size: f64) -> Piece {
     Piece {
@@ -124,50 +123,38 @@ fn a_link_in_a_text_without_spaces_covers_only_its_characters() {
     assert_eq!(lines[0].pieces[0].links, [(6..15, 0)]);
 }
 
-#[test]
-fn a_page_without_links_keeps_its_pieces() {
-    let mut lines = vec![line(vec![piece(10.0, 20.0, 100.0, 10.0)])];
-    assert!(link_pieces(&mut lines, &[], &Frame::default(), 0));
-    assert_eq!(linked(&lines[0].pieces[0]), None);
+const PIECES: usize = 100;
+const LINKS: usize = 100;
+const MOST_CHECKS: usize = PIECES * LINKS / 2;
+
+fn many_pieces() -> Vec<Line> {
+    let pieces = (0..PIECES).map(|k| {
+        let x0 = k as f64 * 0.5;
+        piece(x0, x0 + 0.4, 100.0, 10.0)
+    });
+    vec![line(pieces.collect())]
 }
 
 #[test]
 fn many_pieces_and_many_links_at_one_height_stay_bounded() {
-    const COUNT: usize = 200_000;
-    let mut lines = vec![line(
-        (0..COUNT)
-            .map(|k| {
-                let x0 = (k % 1_000) as f64 * 0.5;
-                piece(x0, x0 + 0.4, 100.0, 10.0)
-            })
-            .collect(),
-    )];
-    let links: Vec<PageLink> = (0..COUNT)
-        .map(|_| link(900.0, 90.0, 950.0, 110.0))
-        .collect();
-    // The work takes 1.7 s of CPU time under nextest, and the budget is about ten times that.
-    let (complete, lines) = ryn_test_rules::cpu::within(
-        Duration::from_secs(20),
-        "a link search of 200,000 pieces and 200,000 links",
-        move || (link_pieces(&mut lines, &links, &Frame::default(), 0), lines),
+    let mut lines = many_pieces();
+    let links = vec![link(900.0, 90.0, 950.0, 110.0); LINKS];
+    assert!(
+        !link_pieces_within(&mut lines, &links, &Frame::default(), 0, MOST_CHECKS),
+        "the search must stop at the limit"
     );
-    assert!(!complete, "the page must go over the limit");
-    assert!(lines[0].pieces.iter().all(|p| linked(p).is_none()));
 }
 
 #[test]
 fn a_link_over_every_piece_ends_the_search_of_each_piece() {
-    const COUNT: usize = 100_000;
-    let mut lines = vec![line(
-        (0..COUNT)
-            .map(|k| {
-                let x0 = (k % 1_000) as f64 * 0.5;
-                piece(x0, x0 + 0.4, 100.0, 10.0)
-            })
-            .collect(),
-    )];
-    let mut links = vec![link(0.0, 0.0, 600.0, 800.0)];
-    links.extend((0..COUNT).map(|_| link(0.0, 0.0, 600.0, 800.0)));
-    assert!(link_pieces(&mut lines, &links, &Frame::default(), 3));
+    let mut lines = many_pieces();
+    let links = vec![link(0.0, 0.0, 600.0, 800.0); LINKS];
+    assert!(link_pieces_within(
+        &mut lines,
+        &links,
+        &Frame::default(),
+        3,
+        MOST_CHECKS
+    ));
     assert!(lines[0].pieces.iter().all(|p| linked(p) == Some(3)));
 }

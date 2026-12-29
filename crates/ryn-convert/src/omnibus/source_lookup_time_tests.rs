@@ -1,7 +1,6 @@
 use super::*;
 
 use std::io::Write;
-use std::time::Duration;
 
 fn many_chapters(chapters: usize) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -35,23 +34,18 @@ fn many_chapters(chapters: usize) -> Vec<u8> {
 
 #[test]
 fn a_book_of_many_chapters_finds_each_item_in_linear_time() {
-    let chapters = 50_000;
-    let epub = many_chapters(chapters);
-    let counts = ryn_test_rules::cpu::within(
-        Duration::from_secs(40),
-        "the lookups of 50,000 chapters",
-        move || {
-            let source = Source::read(&epub).unwrap();
-            let mut found = 0;
+    ryn_test_rules::cpu::assert_linear(
+        "the lookups of each chapter",
+        500,
+        |chapters| (chapters, Source::read(&many_chapters(chapters)).unwrap()),
+        |(chapters, source)| {
             for i in 0..chapters {
                 let id = format!("c{i}");
-                let at = source.item_at(&format!("C{i}.XHTML"));
-                if at.is_some_and(|item| item.id == id) && source.position(&id) == Some(i) {
-                    found += 1;
-                }
+                let item = source.item_at(&format!("C{i}.XHTML")).unwrap();
+                assert_eq!(item.id, id);
+                assert_eq!(source.position(&id), Some(i));
             }
-            (source.spine.len(), source.spine_items().len(), found)
+            assert_eq!(source.spine_items().len(), chapters);
         },
     );
-    assert_eq!(counts, (chapters, chapters, chapters));
 }

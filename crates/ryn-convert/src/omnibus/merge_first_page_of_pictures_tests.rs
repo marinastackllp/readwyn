@@ -57,11 +57,8 @@ fn a_first_page_of_several_pictures_stays_in_a_merge_without_cover_pages() {
     assert!(opf.contains("<itemref idref=\"b1-c0\""), "{opf}");
     let nav = &files["nav.xhtml"];
     assert!(nav.contains(">The plates</a>"), "{nav}");
-}
 
-#[test]
-fn a_book_that_is_one_page_of_several_pictures_merges_without_cover_pages() {
-    let files = merged(pictures(SCANS, false), false).unwrap();
+    let files = merged(pictures(SCANS, false), false).expect("a book of one page of pictures");
     assert!(files.contains_key(FIRST), "{:?}", files.keys());
 }
 

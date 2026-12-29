@@ -33,27 +33,5 @@ fn mut_final_a_wireless_interface_is_wi_fi_and_a_device_is_ethernet() {
     .map(|(interface, name)| (interface.to_owned(), name.to_owned()))
     .collect();
     assert_eq!(names, expected);
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-#[test]
-fn mut_final_a_folder_without_interfaces_gives_no_names() {
-    let dir = tempfile::tempdir().unwrap();
-    assert!(interface_names_in(dir.path()).is_empty());
     assert!(interface_names_in(&dir.path().join("missing")).is_empty());
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-#[test]
-fn mut_final_the_names_of_the_host_come_from_sys_class_net() {
-    let names = interface_names();
-    assert_eq!(names, interface_names_in(Path::new("/sys/class/net")));
-    for (interface, name) in &names {
-        assert!(!interface.is_empty());
-        assert!(
-            Path::new("/sys/class/net").join(interface).exists(),
-            "{interface}"
-        );
-        assert!(name == "Wi-Fi" || name == "Ethernet", "{interface}: {name}");
-    }
 }

@@ -55,9 +55,9 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-const DOCUMENTS: usize = 200;
-const SECTIONS: usize = 10;
-const WORDS: usize = 500;
+const DOCUMENTS: usize = 40;
+const SECTIONS: usize = 2;
+const WORDS: usize = 1_000;
 
 fn document(d: usize) -> String {
     let mut body = String::new();

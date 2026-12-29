@@ -2,10 +2,11 @@ use std::io::Write;
 
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
+use ryn_api::conversion::ConversionNote;
 
-const PAYLOAD: usize = 64 * 1024 * 1024;
-const IMAGES: usize = 3;
-const LIMIT: usize = 16 * 1024 * 1024;
+/// More than the limit of the JPEG data of a small image, 8 MiB.
+const PAYLOAD: usize = 9 * 1024 * 1024;
+const IMAGES: usize = 2;
 
 fn zlib(data: &[u8]) -> Vec<u8> {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
@@ -92,10 +93,7 @@ fn sec_pass_through_jpeg_of_a_filter_chain_bomb_is_not_kept() {
         "the crafted PDF is small: {} bytes",
         pdf.len()
     );
-    let converted = match super::convert(&pdf) {
-        Ok(converted) => converted,
-        Err(_) => return,
-    };
+    let converted = super::convert(&pdf).expect("the text of the page converts");
     let images: Vec<(&str, usize)> = converted
         .book
         .resources
@@ -103,15 +101,9 @@ fn sec_pass_through_jpeg_of_a_filter_chain_bomb_is_not_kept() {
         .filter(|r| r.path.starts_with("images/"))
         .map(|r| (r.path.as_str(), r.bytes.len()))
         .collect();
-    let total: usize = images.iter().map(|(_, len)| len).sum();
-    for (path, len) in &images {
-        assert!(
-            *len <= LIMIT,
-            "a PDF of {} bytes made the converter keep {len} bytes of JPEG data for \
-             {path}, an image of 1 x 1 pixels ({total} bytes for {} images): the \
-             pass-through JPEG data of a filter chain has no limit",
-            pdf.len(),
-            images.len()
-        );
-    }
+    assert_eq!(images, [], "the kept JPEG data of images of 1 x 1 pixels");
+    assert_eq!(
+        converted.notes,
+        vec![ConversionNote::ImageLeftOut { page: 1 }; IMAGES]
+    );
 }
