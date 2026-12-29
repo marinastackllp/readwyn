@@ -444,6 +444,18 @@ fn down_over_the_end_of_a_chapter_leaves_no_caret_after_a_scroll_into_the_chapte
     assert_eq!(model.place.a11y_caret, Some((2, 20)));
 }
 
+#[test]
+fn a_turn_with_an_arrow_key_keeps_the_caret_of_a_jump_to_the_place_where_a_layout_put_one() {
+    let mut reading = pages_after_a_scroll(ONE, 3750.0);
+    let caret = Some((1, 0));
+    assert_eq!(reading.model.place.a11y_caret, caret);
+    reading.model.go_to(1, 0);
+    reading.model.place.a11y_caret = caret;
+    reading.frame();
+    turn_with_an_arrow_key(&mut reading);
+    assert_eq!(reading.model.place.a11y_caret, caret);
+}
+
 /// The view Scroll ends the turn, and the chapter before never comes.
 #[test]
 fn the_caret_that_the_pages_put_at_the_place_does_not_stay_after_a_turn_that_never_ends() {
