@@ -8,52 +8,6 @@ const FILE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </Lexicon></LexicalResource>"#;
 
 #[test]
-fn a_word_with_soft_hyphens_is_looked_up_as_the_whole_word() {
-    let dir = tempfile::tempdir().unwrap();
-    let dictionary = WordNet::new(dir.path());
-    let offline: &dyn Offline = dictionary
-        .offline()
-        .expect("Open English WordNet is downloadable");
-    offline.install(&mut FILE.as_bytes()).unwrap();
-    assert!(dictionary.available());
-
-    let paragraph = "It was a won\u{AD}der\u{AD}ful day.";
-    let chars: Vec<char> = paragraph.chars().collect();
-    let position = chars
-        .iter()
-        .position(|&c| c == 'e')
-        .expect("the paragraph has an e");
-
-    let plain = "It was a wonderful day.";
-    let plain_lookup = dictionary
-        .look_up(plain, position - 1)
-        .expect("a lookup of the plain word");
-    assert!(
-        plain_lookup
-            .readings
-            .iter()
-            .any(|r| r.entry.as_ref().is_some_and(|e| e.headword == "wonderful")),
-        "the fixture gives the entry of the plain word: {plain_lookup:?}"
-    );
-
-    let lookup = dictionary
-        .look_up(paragraph, position)
-        .expect("a lookup of the word with soft hyphens");
-    let found: Vec<(String, Option<String>)> = lookup
-        .readings
-        .iter()
-        .map(|r| (r.text.clone(), r.entry.as_ref().map(|e| e.headword.clone())))
-        .collect();
-    assert!(
-        lookup
-            .readings
-            .iter()
-            .any(|r| r.entry.as_ref().is_some_and(|e| e.headword == "wonderful")),
-        "the lookup cuts the word at its soft hyphens and gives no entry of \"wonderful\": {found:?}"
-    );
-}
-
-#[test]
 fn the_reading_of_a_word_with_soft_hyphens_has_the_word_without_them_and_its_whole_range() {
     let dir = tempfile::tempdir().unwrap();
     let dictionary = WordNet::new(dir.path());
@@ -63,7 +17,7 @@ fn the_reading_of_a_word_with_soft_hyphens_has_the_word_without_them_and_its_who
     offline.install(&mut FILE.as_bytes()).unwrap();
 
     let paragraph = "It was a won\u{AD}der\u{AD}ful day.";
-    for position in [12, 17] {
+    for position in [12, 14, 17] {
         let lookup = dictionary
             .look_up(paragraph, position)
             .expect("a lookup of the word with soft hyphens");

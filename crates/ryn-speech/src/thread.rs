@@ -45,10 +45,15 @@ impl State {
     }
 }
 
+/// Each thread has its own state: a thread that failed can end after the next one started.
+struct Link {
+    commands: Sender<Command>,
+    state: Arc<State>,
+}
+
 #[derive(Default)]
 pub(crate) struct SpeechThread {
-    commands: Mutex<Option<Sender<Command>>>,
-    state: Arc<State>,
+    link: Mutex<Option<Link>>,
 }
 
 impl SpeechThread {
@@ -58,43 +63,48 @@ impl SpeechThread {
         voice: Option<&str>,
         run: impl FnOnce(Receiver<Command>, &State) + Send + 'static,
     ) {
-        let mut commands = self.commands.lock();
-        if commands.is_none() {
-            let (sender, receiver) = mpsc::channel();
-            let state = self.state.clone();
+        let mut link = self.link.lock();
+        if link.is_none() {
+            let (commands, receiver) = mpsc::channel();
+            let state = Arc::new(State::default());
+            let of_thread = state.clone();
             let started = std::thread::Builder::new()
                 .name("ryn-speech".into())
                 .spawn(move || {
-                    run(receiver, &state);
-                    state.0.lock().speaking = false;
+                    run(receiver, &of_thread);
+                    of_thread.0.lock().speaking = false;
                 });
             if started.is_err() {
                 return;
             }
-            *commands = Some(sender);
+            *link = Some(Link { commands, state });
         }
         let command = Command::Start {
             text: text.to_owned(),
             voice: voice.map(str::to_owned),
         };
-        self.send(&mut commands, command, true);
+        send(&mut link, command, true);
     }
 
     pub(crate) fn stop(&self) {
-        self.send(&mut self.commands.lock(), Command::Stop, false);
+        send(&mut self.link.lock(), Command::Stop, false);
     }
 
     pub(crate) fn is_speaking(&self) -> bool {
-        self.state.is_speaking()
+        self.link
+            .lock()
+            .as_ref()
+            .is_some_and(|link| link.state.is_speaking())
     }
+}
 
-    fn send(&self, commands: &mut Option<Sender<Command>>, command: Command, speaking: bool) {
-        let Some(sender) = commands else { return };
-        self.state.queue(speaking);
-        if sender.send(command).is_err() {
-            *commands = None;
-            *self.state.0.lock() = Now::default();
-        }
+fn send(link: &mut Option<Link>, command: Command, speaking: bool) {
+    let Some(Link { commands, state }) = link else {
+        return;
+    };
+    state.queue(speaking);
+    if commands.send(command).is_err() {
+        *link = None;
     }
 }
 

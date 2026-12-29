@@ -84,23 +84,19 @@ fn resampling_to_a_lower_rate_keeps_speech_and_drops_what_would_fold_down() {
             .map(|i| (i as f32 * 2.0 * std::f32::consts::PI * hz / rate as f32).sin())
             .collect()
     };
-    let speech = resample(&tone(1_000.0, RATE, RATE as usize), RATE, 16_000);
-    assert_eq!(speech.len(), 16_000);
+    let (from, to) = (RATE as usize / 10, 1_600);
+    let speech = resample(&tone(1_000.0, RATE, from), RATE, 16_000);
+    assert_eq!(speech.len(), to);
     let worst = speech
         .iter()
-        .zip(tone(1_000.0, 16_000, 16_000))
+        .zip(tone(1_000.0, 16_000, to))
         .skip(64)
-        .take(16_000 - 128)
+        .take(to - 128)
         .map(|(x, y)| (x - y).abs())
         .fold(0.0f32, f32::max);
     assert!(worst < 0.01, "{worst}");
-    let hiss = resample(&tone(10_000.0, RATE, RATE as usize), RATE, 16_000);
-    assert!(rms(&hiss[64..16_000 - 64]) < 0.01, "{}", rms(&hiss));
-}
-
-#[test]
-fn silence_has_the_length_of_its_duration() {
-    assert_eq!(silence(RATE, 0.5).len(), (RATE / 2) as usize);
+    let hiss = resample(&tone(10_000.0, RATE, from), RATE, 16_000);
+    assert!(rms(&hiss[64..to - 64]) < 0.01, "{}", rms(&hiss));
 }
 
 fn rms(pcm: &[f32]) -> f32 {

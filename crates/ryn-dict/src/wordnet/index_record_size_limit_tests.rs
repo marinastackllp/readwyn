@@ -33,13 +33,6 @@ fn sec_build_leaves_out_a_record_over_the_cap() {
 
 #[test]
 fn sec_unpack_refuses_a_record_over_the_cap() {
-    let mut encoder = DeflateEncoder::new(Vec::new(), Compression::fast());
-    encoder
-        .write_all(&vec![b' '; RECORD_BYTES + 1])
-        .expect("writes to memory");
-    let data = encoder.finish().expect("writes to memory");
-    assert!(unpack(&data).is_none());
-
     let small = Record {
         word: "cat".into(),
         pos: "n".into(),
@@ -49,6 +42,16 @@ fn sec_unpack_refuses_a_record_over_the_cap() {
         }],
         ..Record::default()
     };
+    let packed_to = |length: usize| {
+        let mut json = serde_json::to_vec(&small).expect("a record is JSON");
+        // JSON allows spaces after the value.
+        json.resize(length, b' ');
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::fast());
+        encoder.write_all(&json).expect("writes to memory");
+        encoder.finish().expect("writes to memory")
+    };
+    assert_eq!(unpack(&packed_to(RECORD_BYTES)), Some(small.clone()));
+    assert_eq!(unpack(&packed_to(RECORD_BYTES + 1)), None);
     let packed = pack(&small).expect("a small record packs");
     assert_eq!(unpack(&packed), Some(small));
 }

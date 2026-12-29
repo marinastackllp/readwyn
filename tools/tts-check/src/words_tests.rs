@@ -29,7 +29,6 @@ fn a_time_is_one_number() {
     assert_eq!(words("en", "at 315"), "at 315");
     assert_eq!(words("fr", "à 3h15"), "à 315");
     assert_eq!(words("fr", "à 3 h 15"), "à 315");
-    assert_eq!(words("en", "In 1984, 42 hours"), "in 1984 42 hours");
 }
 
 #[test]

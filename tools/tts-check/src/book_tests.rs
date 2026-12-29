@@ -57,8 +57,8 @@ fn the_marks_of_project_gutenberg_are_found() {
 
 #[test]
 fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
-    let dir = std::env::temp_dir().join(format!("tts-check-earlier-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path();
     let path = dir.join("units.json");
     let json = serde_json::json!({"voice": "natural-heart", "whisper": "small", "units": [
         {"book": "pg1", "chapter": 3, "text": "Chapter IV.", "input": "Chapter 4.",
@@ -72,7 +72,6 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
     ]});
     std::fs::write(&path, json.to_string()).unwrap();
     let out = earlier(&path, "natural-heart", "small").unwrap();
-    std::fs::remove_dir_all(&dir).unwrap();
     let old = |index: &str, heard: &str, seconds: f64| {
         Some(Old {
             heard: words(heard),
@@ -139,8 +138,8 @@ fn an_english_year_with_oh_is_heard_as_expected() {
 
 #[test]
 fn a_rescore_aligns_the_heard_words_with_the_expected_words_of_today() {
-    let dir = std::env::temp_dir().join(format!("tts-check-rescore-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path();
     let units = dir.join("units.json");
     let json = serde_json::json!({"voice": "standard-joe", "whisper": "large-v3-turbo", "units": [
         {"book": "pg1342", "chapter": 1, "heading": true, "text": "CHAPTER II.",
@@ -152,7 +151,6 @@ fn a_rescore_aligns_the_heard_words_with_the_expected_words_of_today() {
     rescore(&units, &out).unwrap();
     let again: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(out.join("units.json")).unwrap()).unwrap();
-    std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(
         again["units"][0]["edits"],
         serde_json::json!(["(none) → roman"])
@@ -267,7 +265,7 @@ fn kept_words(before: &[(&str, Option<&str>)], now: &[(&str, &str)]) -> Vec<Opti
 
 #[test]
 fn a_repeated_unit_keeps_its_own_words_after_one_that_the_voice_reads_again() {
-    let before = [
+    let changed = [
         ("Dr. X.", Some("doctor x")),
         ("JUHANI.", Some("first")),
         ("B.", Some("b")),
@@ -277,12 +275,11 @@ fn a_repeated_unit_keeps_its_own_words_after_one_that_the_voice_reads_again() {
         ("E.", Some("e")),
         ("F.", Some("f")),
     ];
-    let mut now = before.map(|(text, _)| (text, text));
+    let mut now = changed.map(|(text, _)| (text, text));
     now[0].1 = "Doctor X.";
-    let kept = kept_words(&before, &now);
-    let kept: Vec<Option<&str>> = kept.iter().map(Option::as_deref).collect();
+    let kept = kept_words(&changed, &now);
     assert_eq!(
-        kept,
+        kept.iter().map(Option::as_deref).collect::<Vec<_>>(),
         [
             None,
             None,
@@ -292,22 +289,23 @@ fn a_repeated_unit_keeps_its_own_words_after_one_that_the_voice_reads_again() {
             Some("second"),
             Some("e"),
             Some("f")
-        ]
+        ],
+        "after a unit with a new text"
     );
-}
 
-#[test]
-fn a_repeated_unit_keeps_its_own_words_after_one_that_failed() {
-    let before = [
+    let failed = [
         ("JUHANI.", None),
         ("B.", Some("b")),
         ("C.", Some("c")),
         ("D.", Some("d")),
         ("JUHANI.", Some("second")),
     ];
-    let kept = kept_words(&before, &before.map(|(text, _)| (text, text)));
-    let kept: Vec<Option<&str>> = kept.iter().map(Option::as_deref).collect();
-    assert_eq!(kept, [None, None, None, Some("d"), Some("second")]);
+    let kept = kept_words(&failed, &failed.map(|(text, _)| (text, text)));
+    assert_eq!(
+        kept.iter().map(Option::as_deref).collect::<Vec<_>>(),
+        [None, None, None, Some("d"), Some("second")],
+        "after a unit that failed"
+    );
 }
 
 struct ShortVoice;

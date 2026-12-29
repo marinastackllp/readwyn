@@ -1,9 +1,7 @@
 use std::ops::Range;
-use std::sync::mpsc;
-use std::thread;
-use std::time::Duration;
 
 use ryn_dict::Lexicon;
+use ryn_test_rules::cpu::assert_linear;
 
 const RUN: &str = "run | rʌn | verb move at a speed faster than a walk: he ran across the road.";
 
@@ -39,30 +37,25 @@ impl Lexicon for RunOnly {
 
 #[test]
 fn sec_entry_of_a_long_saved_term_returns_in_time() {
-    let term = "run ".repeat(100_000);
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let entry = ryn_dict::lookup::entry(&RunOnly, &term);
-        let _ = tx.send(entry.map(|e| e.headword));
-    });
-    let result = rx.recv_timeout(Duration::from_secs(10));
-    assert!(
-        result.is_ok(),
-        "the entry of a saved term of 100,000 words took more than 10 s (quadratic work in Session::phrase)"
+    assert_linear(
+        "the entry of a long saved term",
+        100,
+        |words| "run ".repeat(words),
+        |term| assert!(ryn_dict::lookup::entry(&RunOnly, &term).is_none()),
     );
-    assert_eq!(result.unwrap(), None);
 }
 
-fn wordnet(dir: &std::path::Path, long: &str) -> ryn_dict::wordnet::WordNet {
+fn wordnet(dir: &std::path::Path, at_cap: &str, over_cap: &str) -> ryn_dict::wordnet::WordNet {
     let file = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource><Lexicon id="t" language="en">
 <LexicalEntry id="a"><Lemma writtenForm="give" partOfSpeech="v"/><Form writtenForm="gave"/><Sense id="a-1" synset="s1"/></LexicalEntry>
 <LexicalEntry id="b"><Lemma writtenForm="give up" partOfSpeech="v"/><Sense id="b-1" synset="s2"/></LexicalEntry>
-<LexicalEntry id="c"><Lemma writtenForm="{long}" partOfSpeech="n"/><Sense id="c-1" synset="s3"/></LexicalEntry>
+<LexicalEntry id="c"><Lemma writtenForm="{at_cap}" partOfSpeech="n"/><Sense id="c-1" synset="s3"/></LexicalEntry>
+<LexicalEntry id="d"><Lemma writtenForm="{over_cap}" partOfSpeech="n"/><Sense id="d-1" synset="s3"/></LexicalEntry>
 <Synset id="s1"><Definition>hand something over</Definition></Synset>
 <Synset id="s2"><Definition>stop trying</Definition></Synset>
-<Synset id="s3"><Definition>a headword over the cap of words</Definition></Synset>
+<Synset id="s3"><Definition>a long headword</Definition></Synset>
 </Lexicon></LexicalResource>"#
     );
     let dictionary = ryn_dict::wordnet::WordNet::new(dir);
@@ -76,28 +69,23 @@ fn wordnet(dir: &std::path::Path, long: &str) -> ryn_dict::wordnet::WordNet {
 #[test]
 fn sec_wordnet_entry_of_a_term_over_the_cap_of_words_is_none() {
     use ryn_dict::Dictionary;
-    let long = (0..33)
-        .map(|i| format!("w{i}"))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let words = |count: usize| {
+        (0..count)
+            .map(|i| format!("w{i}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let (at_cap, over_cap) = (words(32), words(33));
     let dir = tempfile::tempdir().unwrap();
-    let dictionary = wordnet(dir.path(), &long);
-    assert_eq!(dictionary.entry(&long).map(|e| e.headword), None);
-    assert_eq!(
-        dictionary.entry("give up").map(|e| e.headword).as_deref(),
-        Some("give up")
+    let dictionary = wordnet(dir.path(), &at_cap, &over_cap);
+    let headword = |term: &str| dictionary.entry(term).map(|e| e.headword);
+    assert_eq!(headword(&over_cap), None);
+    assert_eq!(headword(&at_cap).as_deref(), Some(&*at_cap));
+    assert_eq!(headword("give up").as_deref(), Some("give up"));
+    assert_linear(
+        "the Open English WordNet entry of a long saved term",
+        100,
+        |words| "give up ".repeat(words),
+        |term| assert_eq!(headword(&term), None),
     );
-
-    let term = "give up ".repeat(125_000);
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let _ = tx.send(dictionary.entry(&term).map(|e| e.headword));
-        drop(dir);
-    });
-    let result = rx.recv_timeout(Duration::from_secs(10));
-    assert!(
-        result.is_ok(),
-        "the Open English WordNet entry of a saved term of 250,000 words took more than 10 s"
-    );
-    assert_eq!(result.unwrap(), None);
 }

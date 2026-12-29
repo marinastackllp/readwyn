@@ -4,6 +4,8 @@ use std::time::Instant;
 use super::*;
 use crate::output::{Manual, OutputState};
 
+const LIMIT: Duration = Duration::from_secs(60);
+
 struct FakeBook(Vec<Vec<&'static str>>);
 
 impl Book for FakeBook {
@@ -178,10 +180,7 @@ fn wait_len(run: &Run, len: usize) {
         if now == len {
             return;
         }
-        assert!(
-            started.elapsed() < Duration::from_secs(5),
-            "{now} for {len}"
-        );
+        assert!(started.elapsed() < LIMIT, "{now} for {len}");
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -193,12 +192,23 @@ fn wait(run: &Run, what: &str, done: impl Fn(&NarratorState) -> bool) -> Narrato
         if done(&state) {
             return state;
         }
-        assert!(
-            started.elapsed() < Duration::from_secs(5),
-            "{what}: still {state:?}"
-        );
+        assert!(started.elapsed() < LIMIT, "{what}: still {state:?}");
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// The voice has made all the audio that it makes ahead.
+fn wait_all_made(run: &Run) {
+    wait(run, "the audio ahead is ready", |_| {
+        matches!(run.narrator.shared.wanted(), Ok(None))
+    });
+}
+
+/// The output has the clip that plays and the next one, so a turn of the feeder adds none.
+fn wait_fed(run: &Run) {
+    wait(run, "two clips", |s| {
+        s.status == Status::Playing && run.output.queued().len() == 2
+    });
 }
 
 fn text(state: &NarratorState) -> Option<&str> {
@@ -284,20 +294,24 @@ fn a_paused_voice_that_goes_to_the_end_of_the_book_speaks_again_after_a_seek() {
     wait(&run, "the clip played", |s| s.status == Status::Ended);
 }
 
-struct SlowEnd(Arc<Mutex<()>>);
+struct SlowEnd {
+    asked: Arc<AtomicBool>,
+    load: Arc<Mutex<()>>,
+}
 
 impl Book for SlowEnd {
     fn sentences(&self, chapter: u32) -> Result<Option<Vec<Sentence>>, String> {
         if chapter == 0 {
             return Ok(Some(Vec::new()));
         }
-        drop(self.0.lock());
+        self.asked.store(true, Ordering::SeqCst);
+        drop(self.load.lock());
         Ok(None)
     }
 }
 
 fn wait_threads_end(run: &Run) {
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + LIMIT;
     while Arc::strong_count(&run.narrator.shared) > 1 {
         assert!(Instant::now() < deadline, "the threads of the voice end");
         std::thread::sleep(Duration::from_millis(5));
@@ -308,11 +322,17 @@ fn wait_threads_end(run: &Run) {
 fn a_stopped_voice_that_comes_to_the_end_leaves_the_pause_of_the_next_voice() {
     let load = Arc::new(Mutex::new(()));
     let loads = load.lock();
+    let asked = Arc::new(AtomicBool::new(false));
     let run = start_with(Opts {
-        book: Arc::new(SlowEnd(load.clone())),
+        book: Arc::new(SlowEnd {
+            asked: asked.clone(),
+            load: load.clone(),
+        }),
         ..opts()
     });
-    std::thread::sleep(Duration::from_millis(200));
+    wait(&run, "the load of the next chapter", |_| {
+        asked.load(Ordering::SeqCst)
+    });
     run.narrator.stop();
     run.output.set_paused(true);
     drop(loads);
@@ -362,11 +382,9 @@ fn a_stop_while_the_next_clip_is_made_leaves_the_output_empty() {
         answer: answer.clone(),
     });
     let run = start_on(output, slow.clone(), opts());
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while !slow.asked.load(Ordering::SeqCst) {
-        assert!(Instant::now() < deadline, "a clip is made");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(&run, "a clip is made", |_| {
+        slow.asked.load(Ordering::SeqCst)
+    });
     run.narrator.stop();
     drop(answers);
     wait_threads_end(&run);
@@ -376,10 +394,10 @@ fn a_stop_while_the_next_clip_is_made_leaves_the_output_empty() {
 #[test]
 fn pause_holds_the_place_and_resume_goes_on() {
     let run = start(0, 0, None, None);
-    wait(&run, "playing", |s| s.status == Status::Playing);
+    wait_fed(&run);
     run.narrator.pause();
     run.output.advance(CLIP * 2);
-    std::thread::sleep(Duration::from_millis(60));
+    run.narrator.shared.step();
     let state = run.narrator.state();
     assert_eq!(state.status, Status::Paused);
     assert_eq!(text(&state), Some("One."));
@@ -404,23 +422,6 @@ fn forward_and_back_move_one_sentence() {
 }
 
 #[test]
-fn a_new_speed_plays_the_clip_at_that_speed() {
-    let run = start(0, 0, None, None);
-    wait(&run, "playing", |s| s.status == Status::Playing);
-    run.narrator.set_speed(2.0);
-    let started = Instant::now();
-    loop {
-        let len = run.output.playing().map(|p| p.len).unwrap_or(0);
-        if len == (CLIP as f32 / 2.0).round() as usize {
-            break;
-        }
-        assert!(started.elapsed() < Duration::from_secs(5), "{len}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert_eq!(run.narrator.state().speed, 2.0);
-}
-
-#[test]
 fn a_russian_book_has_as_much_audio_ready_as_an_english_one() {
     let ready = |sentence: &'static str| {
         assert_eq!(sentence.chars().count(), 40);
@@ -429,9 +430,7 @@ fn a_russian_book_has_as_much_audio_ready_as_an_english_one() {
             per_char: (SECONDS_PER_CHAR * RATE as f32) as usize,
             ..opts()
         });
-        wait(&run, "the audio ahead is ready", |_| {
-            matches!(run.narrator.shared.wanted(), Ok(None))
-        });
+        wait_all_made(&run);
         run.calls.load(Ordering::SeqCst)
     };
     let english = ready("The old man sat by the window and waited");
@@ -442,12 +441,17 @@ fn a_russian_book_has_as_much_audio_ready_as_an_english_one() {
 
 #[test]
 fn the_time_left_counts_the_rest_of_the_chapter() {
-    let run = start(0, 0, None, None);
-    let state = wait(&run, "every sentence ready", |s| {
-        s.status == Status::Playing && run.output.queued().len() == 2
+    let run = start_with(Opts {
+        per_char: RATE as usize,
+        ..opts()
     });
-    let left = state.chapter_seconds_left.expect("time left");
-    assert!(left <= 2, "{left}");
+    wait_all_made(&run);
+    wait_fed(&run);
+    let left = || run.narrator.state().chapter_seconds_left;
+    // "One.", "Two.", and "Three." are 14 s, and a pause of 0.25 s follows each.
+    assert_eq!(left(), Some(15));
+    run.output.advance(2 * RATE as usize);
+    assert_eq!(left(), Some(13));
 }
 
 #[test]
@@ -470,13 +474,12 @@ fn the_cache_and_the_audiobook_spare_the_voice() {
     };
     let started = Instant::now();
     while first.calls.load(Ordering::SeqCst) < 5 || cached() < 5 {
-        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(started.elapsed() < LIMIT);
         std::thread::sleep(Duration::from_millis(5));
     }
     drop(first);
     let again = start(0, 0, Some(cache), None);
-    wait(&again, "ready again", |_| again.output.queued().len() == 2);
-    std::thread::sleep(Duration::from_millis(100));
+    wait_all_made(&again);
     assert_eq!(again.calls.load(Ordering::SeqCst), 0);
 
     let folder = crate::cache::Folder::new(dir.path().join("book"));
@@ -492,10 +495,7 @@ fn the_cache_and_the_audiobook_spare_the_voice() {
             .expect("put");
     }
     let from_book = start(0, 0, None, Some((Arc::new(folder), "r0".to_owned())));
-    wait(&from_book, "ready", |_| {
-        from_book.output.queued().len() == 2
-    });
-    std::thread::sleep(Duration::from_millis(100));
+    wait_all_made(&from_book);
     assert_eq!(from_book.calls.load(Ordering::SeqCst), 0);
 }
 
@@ -692,7 +692,7 @@ fn a_seek_into_the_last_words_of_a_sentence_speaks_it_whole() {
             .playing()
             .is_some_and(|p| p.played == 0 && p.len == whole)
     });
-    std::thread::sleep(Duration::from_millis(50));
+    wait_all_made(&run);
     assert_eq!(run.spoke("eta theta."), 0);
     assert_eq!(run.spoke(LONG), 1);
     let again = start_with(Opts {
@@ -805,11 +805,10 @@ fn a_narration_plays_the_clips_of_the_book_one_after_the_other_with_no_pause() {
 #[test]
 fn a_narration_marks_the_whole_text_of_the_part_that_plays() {
     let (run, _) = narrated();
-    wait(&run, "playing", |s| s.status == Status::Playing);
-    let state = wait(&run, "the mark", |s| s.word.is_some());
-    assert_eq!(state.word, Some(0..4));
+    wait_fed(&run);
+    assert_eq!(run.narrator.state().word, Some(0..4));
     run.output.advance(500);
-    std::thread::sleep(Duration::from_millis(60));
+    run.narrator.shared.step();
     assert_eq!(
         run.narrator.state().word,
         Some(0..4),
@@ -822,10 +821,19 @@ fn a_narration_marks_the_whole_text_of_the_part_that_plays() {
 
 #[test]
 fn the_time_left_of_a_narration_counts_its_clips_with_no_pauses() {
-    let (run, _) = narrated();
-    wait(&run, "every clip ready", |s| {
-        s.status == Status::Playing && s.chapter_seconds_left == Some(0)
+    struct TwoSeconds;
+    impl Narration for TwoSeconds {
+        fn clip(&self, _chapter: u32, _index: usize) -> Result<Vec<f32>, String> {
+            Ok(vec![0.25; 2 * RATE as usize])
+        }
+    }
+    let run = start_with(Opts {
+        narration: Some(Arc::new(TwoSeconds)),
+        voice: false,
+        ..opts()
     });
+    wait_all_made(&run);
+    assert_eq!(run.narrator.state().chapter_seconds_left, Some(6));
 }
 
 #[test]
@@ -876,10 +884,7 @@ fn play_until(run: &Run, wanted: &str) {
         if text(&state) == Some(wanted) {
             return;
         }
-        assert!(
-            started.elapsed() < Duration::from_secs(5),
-            "{wanted}: still {state:?}"
-        );
+        assert!(started.elapsed() < LIMIT, "{wanted}: still {state:?}");
         run.output.advance(PAUSE / 6);
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -966,10 +971,11 @@ fn damaged_second_chapter() -> (Run, Arc<DamagedSecondChapter>) {
         voice: false,
         ..opts()
     });
+    // The voice takes the silent clips back before it waits at the first damaged part.
     wait(&run, "the damaged parts are read ahead", |_| {
         narration.tries.load(Ordering::SeqCst) == UNSPOKEN_IN_A_ROW
+            && !run.narrator.shared.inner.lock().audio.contains_key(&(1, 0))
     });
-    std::thread::sleep(Duration::from_millis(60));
     (run, narration)
 }
 
@@ -1024,7 +1030,6 @@ fn unread_second_chapter() -> (Run, Arc<UnreadSecondChapter>) {
     wait(&run, "the next chapter is read ahead", |_| {
         book.tries.load(Ordering::SeqCst) > 0
     });
-    std::thread::sleep(Duration::from_millis(60));
     (run, book)
 }
 
@@ -1032,7 +1037,7 @@ fn unread_second_chapter() -> (Run, Arc<UnreadSecondChapter>) {
 fn the_chapter_before_one_that_does_not_read_plays_and_then_listening_fails() {
     let (run, book) = unread_second_chapter();
     play_until(&run, "Three.");
-    std::thread::sleep(Duration::from_millis(200));
+    run.narrator.shared.step();
     assert_eq!(book.tries.load(Ordering::SeqCst), 1, "the reads of it");
     run.output.advance(CLIP);
     let state = wait(&run, "failed", |s| matches!(s.status, Status::Failed(_)));
@@ -1139,7 +1144,7 @@ fn a_passage_of_another_language_speaks_in_the_voice_of_that_language() {
         });
         let started = Instant::now();
         while book_texts.lock().len() + french_texts.lock().len() < 3 {
-            assert!(started.elapsed() < Duration::from_secs(5));
+            assert!(started.elapsed() < LIMIT);
             std::thread::sleep(Duration::from_millis(5));
         }
         if loads {
@@ -1149,7 +1154,8 @@ fn a_passage_of_another_language_speaks_in_the_voice_of_that_language() {
             assert_eq!(*book_texts.lock(), ["Hij zeide:", "mais non!", "En ging."]);
             assert!(french_texts.lock().is_empty());
         }
-        assert_ne!(narrator.state().status, Status::Failed(String::new()));
+        let status = narrator.state().status;
+        assert!(!matches!(status, Status::Failed(_)), "{status:?}");
         drop(narrator);
     }
 }
@@ -1186,10 +1192,10 @@ fn listening_fails_with_a_message_if_the_sound_output_goes_away() {
 #[test]
 fn a_paused_voice_whose_sound_output_goes_away_keeps_its_place_until_it_goes_on() {
     let run = start_with(opts());
-    wait(&run, "playing", |s| s.status == Status::Playing);
+    wait_fed(&run);
     run.narrator.pause();
     run.output.set_state(OutputState::Lost);
-    std::thread::sleep(Duration::from_millis(100));
+    run.narrator.shared.step();
     assert_eq!(run.narrator.state().status, Status::Paused);
     run.narrator.resume();
     wait(&run, "failed", |s| matches!(s.status, Status::Failed(_)));

@@ -62,7 +62,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | Crate | Depends on | Tests also use |
 |---|---|---|
 | `app-store` | – | – |
-| `espeak-build` | `ryn-hash` | – |
+| `espeak-build` | `ryn-hash` | `ryn-test-rules` |
 | `ort-build` | `ryn-api`, `ryn-hash`, `ryn-http`, `ryn-tts` | `ryn-test-rules` |
 | `ryn-agent-guard` | – | – |
 | `ryn-add` | `ryn-api`, `ryn-convert`, `ryn-formats`, `ryn-host`, `ryn-importer`, `ryn-match`, `ryn-parse`, `ryn-store`, `ryn-text` | `ryn-fixtures` |
