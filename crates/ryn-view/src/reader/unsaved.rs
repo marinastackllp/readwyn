@@ -2,7 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_api::{ApiResult, Backend, BookId, ChangedNote, LibraryId, WaitingNote, join_notes};
+use ryn_api::{
+    ApiResult, Backend, BookId, ChangedNote, LibraryId, WaitingNote, join_notes, review_text,
+};
 
 use super::highlights::store_highlight;
 use super::model::{ReaderMarks, ReaderModel};
@@ -37,6 +39,8 @@ struct Kept {
     /// The note that the editor opened with.
     seen: Vec<Option<String>>,
     failure: Option<String>,
+    /// As in [`ReviewSave`].
+    over: Vec<WaitingNote>,
 }
 
 impl Kept {
@@ -153,6 +157,7 @@ impl Notes {
             note,
             seen,
             failure,
+            over: Vec::new(),
         });
         self.serial
     }
@@ -221,6 +226,8 @@ pub struct NoteStore {
 #[derive(Debug, Clone)]
 pub struct ReviewStore {
     save: ReviewSave,
+    /// The user went back to the review of the library, which has no text of an earlier try.
+    keeps_library: bool,
     number: u64,
     notes: UnsavedNotes,
 }
@@ -255,22 +262,50 @@ impl UnsavedNotes {
 
     pub fn review(&self, save: ReviewSave) -> ReviewStore {
         let of_page = self.of_book_page();
-        let number = of_page.begin_text(WaitingNote {
+        let seen = save.over.iter().map(|note| note.text.clone());
+        let note = WaitingNote {
             library: save.target.library.clone(),
             book: save.target.book,
             highlight: None,
             text: save.review.clone(),
-            replaces: save.saved.clone().map(Some).into_iter().collect(),
+            replaces: (save.saved.clone().map(Some).into_iter())
+                .chain(seen)
+                .collect(),
             joined: Vec::new(),
-        });
+        };
+        let is_first = !of_page.sent_review(&save.target);
+        let number = of_page.begin_text(note, save.over.clone());
         ReviewStore {
+            keeps_library: is_first
+                && !save.over.is_empty()
+                && review_text(save.saved.as_deref()) == review_text(save.review.as_deref()),
             save,
             number,
             notes: of_page,
         }
     }
 
-    fn begin_text(&self, mut note: WaitingNote) -> u64 {
+    fn over(&self, number: u64) -> Vec<WaitingNote> {
+        let notes = self.notes.lock();
+        let kept = notes.kept.iter().find(|kept| kept.number == number);
+        kept.map_or_else(Vec::new, |kept| kept.over.clone())
+    }
+
+    /// The library can have a text of this run.
+    fn sent_review(&self, target: &BookTarget) -> bool {
+        let notes = self.notes.lock();
+        let place = (self.page, (target.library.clone(), target.book, None));
+        notes.stored.contains_key(&place) || notes.kept.iter().any(|kept| kept.place() == place)
+    }
+
+    /// The user put the text back that the field opened with, after a save that failed.
+    pub fn forget_review(&self, target: &BookTarget) {
+        self.notes.lock().kept.retain(|kept| {
+            kept.failure.is_none() || !kept.note.is_of(&target.library, target.book, None)
+        });
+    }
+
+    fn begin_text(&self, mut note: WaitingNote, mut over: Vec<WaitingNote>) -> u64 {
         let mut notes = self.notes.lock();
         let is_of_note = |kept: &Kept| {
             let highlight = note.highlight.as_deref();
@@ -283,6 +318,10 @@ impl UnsavedNotes {
         {
             replaced.extend(older.note.replaces);
             replaced.push(older.note.text);
+            let known = over.len();
+            let more = older.over.into_iter();
+            let more: Vec<_> = more.filter(|note| !over[..known].contains(note)).collect();
+            over.extend(more);
         }
         for other in notes.kept.iter_mut().filter(|kept| is_of_note(kept)) {
             other.note.keep_later_save(note.text.as_deref());
@@ -298,7 +337,11 @@ impl UnsavedNotes {
                 note.replaces.push(text);
             }
         }
-        notes.keep(self.page, note, seen, None)
+        let number = notes.keep(self.page, note, seen, None);
+        if let Some(kept) = notes.kept.last_mut() {
+            kept.over = over;
+        }
+        number
     }
 
     fn begin(
@@ -318,14 +361,15 @@ impl UnsavedNotes {
         replaces: Vec<Option<String>>,
         first: bool,
     ) -> NoteStore {
-        let number = self.begin_text(WaitingNote {
+        let note = WaitingNote {
             library: target.library.clone(),
             book: target.book,
             highlight: Some(edit.id.clone()),
             text: edit.change.note.clone().flatten(),
             replaces,
             joined: Vec::new(),
-        });
+        };
+        let number = self.begin_text(note, Vec::new());
         NoteStore {
             target,
             edit,
@@ -437,18 +481,26 @@ impl UnsavedNotes {
     }
 }
 
-/// Like each save of the page, it also replaces a review that came from another computer meanwhile.
-/// `UnsavedNotes::store_at_end` keeps a review whose store fails.
-pub fn store_reviews(backend: &dyn Backend, saves: Vec<ReviewSave>) {
-    for save in saves {
-        let _ = flush_review(backend, &save.target, save.review);
+/// The library has the text that the user wrote over the ones of `over`.
+fn drop_decided(backend: &dyn Backend, over: &[WaitingNote]) {
+    if !over.is_empty()
+        && let Err(error) = backend.keep_waiting_notes(&[], over)
+    {
+        log::warn!("reviews still wait after a decision: {}", error.message);
     }
 }
 
 impl ReviewStore {
+    /// Like each save of the page, it also replaces a review that came from another computer
+    /// meanwhile. The end of the app does not.
     pub fn run(&self, backend: &dyn Backend) -> ApiResult<()> {
         self.notes.run(self.number, || {
-            flush_review(backend, &self.save.target, self.save.review.clone())
+            let over = self.notes.over(self.number);
+            if !self.keeps_library {
+                flush_review(backend, &self.save.target, self.save.review.clone())?;
+            }
+            drop_decided(backend, &over);
+            Ok(())
         })
     }
 }

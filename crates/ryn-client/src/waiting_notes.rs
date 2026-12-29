@@ -20,6 +20,17 @@ pub(crate) struct WaitingNotes {
     /// The libraries of which the UI has a page. Held while notes go to a library.
     pub(crate) shown: Mutex<HashSet<LibraryId>>,
     pub(crate) come_first: AtomicBool,
+    /// The texts of the file that are also in an open field of this run. Held while they change.
+    typed_now: Mutex<Vec<WaitingNote>>,
+}
+
+/// One text for each of `old`, the newest one: an earlier session can have the same text.
+fn remove_each(notes: &mut Vec<WaitingNote>, old: &[WaitingNote]) {
+    for old in old {
+        if let Some(at) = notes.iter().rposition(|note| note.has_text_of(old)) {
+            notes.remove(at);
+        }
+    }
 }
 
 fn parse(bytes: &[u8]) -> serde_json::Result<Vec<WaitingNote>> {
@@ -32,6 +43,7 @@ impl WaitingNotes {
             file: app_support.join("waiting-notes.json"),
             shown: Mutex::default(),
             come_first: AtomicBool::new(false),
+            typed_now: Mutex::default(),
         }
     }
 
@@ -82,17 +94,47 @@ impl WaitingNotes {
         write_if_changed(&self.file, &json).map(|_| ())
     }
 
-    /// Removes one text for each of `remove`, the newest one: an earlier session can have the same text.
-    pub(crate) fn change(&self, add: &[WaitingNote], remove: &[WaitingNote]) -> ApiResult<()> {
+    fn change(&self, add: &[WaitingNote], remove: &[WaitingNote]) -> ApiResult<()> {
         self.update(|notes| {
-            for old in remove {
-                if let Some(at) = notes.iter().rposition(|note| note.has_text_of(old)) {
-                    notes.remove(at);
-                }
-            }
+            remove_each(notes, remove);
             // The newest one is last: `store_in_libraries` asks for that order.
             notes.extend_from_slice(add);
         })
+    }
+
+    /// The texts are still in the open fields: the user can take them back.
+    pub(crate) fn keep_typed(&self, add: &[WaitingNote], remove: &[WaitingNote]) -> ApiResult<()> {
+        let mut typed = self.typed_now.lock();
+        self.change(add, remove)?;
+        remove_each(&mut typed, remove);
+        typed.extend_from_slice(add);
+        Ok(())
+    }
+
+    /// The fields of `typed` are closed. The texts that are not `left` are in their library.
+    fn end_typed(&self, typed: &[WaitingNote], left: &[WaitingNote]) -> ApiResult<()> {
+        let mut typed_now = self.typed_now.lock();
+        typed_now.clear();
+        self.update(|notes| {
+            remove_each(notes, typed);
+            notes.retain(|older| !typed.iter().any(|note| note.is_over(older)));
+            notes.extend_from_slice(left);
+        })
+    }
+
+    pub(crate) fn undecided_reviews(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        stored: Option<&str>,
+    ) -> Vec<WaitingNote> {
+        let typed = self.typed_now.lock();
+        let mut notes = self.read();
+        remove_each(&mut notes, &typed);
+        notes.retain(|note| {
+            note.is_of(library, book, None) && note.review_step(stored) == ReviewStep::KeepBoth
+        });
+        notes
     }
 
     /// Call it before the save: the process can end between the two.
@@ -162,7 +204,7 @@ impl Client {
     pub(crate) fn end_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         let _shown = self.waiting_notes.shown.lock();
         let (mut left, _) = self.store_in_libraries(notes);
-        if let Err(error) = self.waiting_notes.change(&left, notes) {
+        if let Err(error) = self.waiting_notes.end_typed(notes, &left) {
             log::warn!("the notes that wait are not in the file: {}", error.message);
         }
         let in_file = self.waiting_notes.read();
@@ -176,7 +218,10 @@ impl Client {
         notes: &[WaitingNote],
     ) -> (Vec<WaitingNote>, Vec<WaitingNote>) {
         let mut notes = notes.to_vec();
-        let mut is_stored = vec![false; notes.len()];
+        // The user saw an older review that a later one is over, and it needs no store.
+        let mut is_stored: Vec<bool> = (notes.iter().enumerate())
+            .map(|(at, note)| notes[at + 1..].iter().any(|later| later.is_over(note)))
+            .collect();
         let mut away = HashSet::new();
         // The newest review of a book first: an older one must not replace it, and must not go
         // into the library while the newest one waits.
@@ -189,7 +234,7 @@ impl Client {
             let note = notes[at].clone();
             let of_book = (note.library.clone(), note.book);
             // Each call to a computer that is away waits some seconds.
-            if away.contains(&note.library) || newer_waits.contains(&of_book) {
+            if is_stored[at] || away.contains(&note.library) || newer_waits.contains(&of_book) {
                 continue;
             }
             match self.store_waiting_note(&note) {

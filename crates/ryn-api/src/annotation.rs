@@ -297,11 +297,22 @@ impl WaitingNote {
             ReviewStep::Done
         } else if replaced.any(|review| self.is_same(review.as_deref(), stored)) {
             ReviewStep::Store
-        } else if self.text.is_none() {
+        } else if review_text(self.text.as_deref())
+            .is_none_or(|text| stored.is_some_and(|stored| has_paragraphs(stored, text)))
+        {
             ReviewStep::Done
         } else {
             ReviewStep::KeepBoth
         }
+    }
+
+    /// The user wrote this review over the older typed one `older`.
+    pub fn is_over(&self, older: &WaitingNote) -> bool {
+        self.highlight.is_none()
+            && older.text.is_some()
+            && older.is_of(&self.library, self.book, None)
+            && (self.replaces.iter())
+                .any(|text| self.is_same(text.as_deref(), older.text.as_deref()))
     }
 
     pub fn change(&self) -> HighlightChange {

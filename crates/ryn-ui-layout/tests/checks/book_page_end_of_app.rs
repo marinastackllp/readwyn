@@ -9,7 +9,7 @@ use common::*;
 use gpui::{Entity, Focusable, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
-use ryn_view::book::ReviewDraft;
+use ryn_view::book::{ReviewDraft, ReviewLine};
 use ryn_view::reader::unsaved::UnsavedNotes;
 use ryn_view::state::{BookTab, Screen};
 
@@ -389,16 +389,126 @@ fn an_untouched_editor_keeps_an_earlier_text_whose_store_fails_while_it_is_open(
     assert_eq!(computer.note().as_deref(), Some(TYPED));
 }
 
-#[test]
-fn the_end_of_the_app_replaces_the_review_of_the_library_with_the_typed_one() {
+const OTHER_REVIEW: &str = "From another computer";
+const BOTH_REVIEWS: &str = "From another computer\n\nRead this again";
+
+/// The user typed a review, and at the quit the library has another one.
+fn quit_with_two_reviews() -> Computer {
     let computer = Computer::new();
     let mut cx = TestAppContext::single();
     let (view, vcx) = computer.start(&mut cx);
     type_review(&view, vcx, TYPED);
-    computer.set_review("From another computer");
+    computer.set_review(OTHER_REVIEW);
     end(true, view, vcx);
-    assert_eq!(computer.review().as_deref(), Some(TYPED));
-    assert_eq!(computer.waiting(), []);
+    computer
+}
+
+fn show_review(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| v.select_book(BOOK, cx));
+    update(view, vcx, |v, window, cx| v.focus_review(window, cx));
+}
+
+fn review_field(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> String {
+    update(view, vcx, |v, _, cx| v.review_input().read(cx).text())
+}
+
+fn wait_for_the_save(vcx: &mut VisualTestContext) {
+    vcx.executor().advance_clock(Duration::from_secs(5));
+    vcx.run_until_parked();
+}
+
+#[test]
+fn the_end_of_the_app_keeps_the_review_of_the_library_and_the_typed_one() {
+    let computer = quit_with_two_reviews();
+    assert_eq!(computer.review().as_deref(), Some(OTHER_REVIEW));
+    assert_eq!(computer.waiting(), [Some(TYPED.to_owned())]);
+}
+
+#[test]
+fn a_typed_review_shows_below_the_one_of_the_library_and_a_look_decides_nothing() {
+    let computer = quit_with_two_reviews();
+    let looks: [Way; 3] = [
+        |_, _| {},
+        |_, vcx| wait_for_the_save(vcx),
+        |view, vcx| update(view, vcx, |v, _, cx| v.select_book(OTHER, cx)),
+    ];
+    for (n, leave) in looks.into_iter().enumerate() {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = computer.start(&mut cx);
+        show_review(&view, vcx);
+        assert_eq!(review_field(&view, vcx), BOTH_REVIEWS, "start {n}");
+        let line = view.read_with(vcx, |v, _| v.state.book.review.line());
+        assert_eq!(line, ReviewLine::NotSaved, "start {n}");
+        leave(&view, vcx);
+        end(n % 2 == 0, view, vcx);
+        assert_eq!(computer.review().as_deref(), Some(OTHER_REVIEW), "{n}");
+        assert_eq!(computer.waiting(), [Some(TYPED.to_owned())], "{n}");
+    }
+}
+
+#[test]
+fn the_review_that_the_user_leaves_in_the_field_is_the_review_of_the_library() {
+    for wanted in [Some(TYPED), Some(OTHER_REVIEW), None] {
+        for saves in [true, false] {
+            let way = format!("{wanted:?}, saves: {saves}");
+            let computer = quit_with_two_reviews();
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = computer.start(&mut cx);
+            show_review(&view, vcx);
+            press(vcx, "secondary-a");
+            press(vcx, "backspace");
+            vcx.simulate_input(wanted.unwrap_or_default());
+            if saves {
+                wait_for_the_save(vcx);
+                assert_eq!(computer.review().as_deref(), wanted, "{way}");
+                let line = view.read_with(vcx, |v, _| v.state.book.review.line());
+                assert_eq!(line, ReviewLine::Saved, "{way}");
+            }
+            end(saves, view, vcx);
+            assert_eq!(computer.review().as_deref(), wanted, "{way}");
+            assert_eq!(computer.waiting(), [], "{way}");
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = computer.start(&mut cx);
+            show_review(&view, vcx);
+            let field = review_field(&view, vcx);
+            assert_eq!(field, wanted.unwrap_or_default(), "{way}");
+        }
+    }
+}
+
+#[test]
+fn a_change_that_the_user_takes_back_after_a_failed_save_decides_nothing() {
+    let computer = quit_with_two_reviews();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    show_review(&view, vcx);
+    computer.fail(true);
+    vcx.simulate_input("x");
+    wait_for_the_save(vcx);
+    press(vcx, "backspace");
+    assert_eq!(review_field(&view, vcx), BOTH_REVIEWS);
+    computer.fail(false);
+    wait_for_the_save(vcx);
+    end(true, view, vcx);
+    assert_eq!(computer.review().as_deref(), Some(OTHER_REVIEW));
+    assert_eq!(computer.waiting(), [Some(TYPED.to_owned())]);
+}
+
+/// The disk takes nothing, so the check of the quit asks the library.
+#[test]
+fn a_quit_with_a_full_disk_says_that_a_review_beside_another_one_is_lost() {
+    let computer = Computer::new();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = computer.start(&mut cx);
+    type_review(&view, vcx, TYPED);
+    computer.set_review(OTHER_REVIEW);
+    *computer.disk_is_full.lock().unwrap() = true;
+    assert!(!vcx.simulate_system_quit(), "the app must ask");
+    settle(vcx);
+    let lost = view.read_with(vcx, |v, _| v.state.quit.lost.clone());
+    let lost: Vec<_> = lost.iter().map(|note| note.text.as_deref()).collect();
+    assert_eq!(lost, [Some(TYPED)]);
+    assert_eq!(computer.review().as_deref(), Some(OTHER_REVIEW));
 }
 
 /// The store of the first text waits for its thread while the user types on.

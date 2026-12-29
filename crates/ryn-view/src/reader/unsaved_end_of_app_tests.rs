@@ -221,15 +221,9 @@ struct Acts<'a> {
     before: &'a (dyn Fn() + Sync),
     during: &'a (dyn Fn() + Sync),
     asked: Mutex<Vec<WaitingNote>>,
-    reviews: Mutex<Vec<Option<String>>>,
 }
 
 impl PartialBackend for Acts<'_> {
-    fn set_review(&self, _: &LibraryId, _: BookId, review: Option<String>) -> ApiResult<()> {
-        self.reviews.lock().push(review);
-        Ok(())
-    }
-
     fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
         (self.before)();
         Err(ApiError::other("The disk is full."))
@@ -253,7 +247,6 @@ fn a_text_that_the_user_saves_during_the_check_replaces_the_one_that_the_library
         before: &|| (),
         during: &|| drop(begin(&unsaved, "h", Some("old"), "one and more")),
         asked: Mutex::default(),
-        reviews: Mutex::default(),
     };
     unsaved.check_at_end(&library, typed);
     let waiting = unsaved.stop_at_end(&Takes);
@@ -276,7 +269,6 @@ fn a_text_that_the_user_saves_during_the_check_replaces_the_one_that_the_library
         before: &|| (),
         during: &|| drop(unsaved.review(review("one and more"))),
         asked: Mutex::default(),
-        reviews: Mutex::default(),
     };
     unsaved.check_at_end(&library, typed);
     let waiting = unsaved.stop_at_end(&Takes);
@@ -297,11 +289,9 @@ fn a_text_that_the_user_discards_during_the_check_does_not_go_to_the_library() {
         before: &|| drop(unsaved.typed_texts(|_| Vec::new())),
         during: &|| (),
         asked: Mutex::default(),
-        reviews: Mutex::default(),
     };
     let checked = unsaved.check_at_end(&library, typed);
     assert_eq!(texts(&library.asked.lock()), []);
-    assert_eq!(*library.reviews.lock(), []);
     assert_eq!(checked.lost(&checked.asked), Some(Vec::new()));
 }
 
@@ -329,10 +319,10 @@ fn a_discarded_review_stays_discarded_if_another_book_has_a_review_of_the_same_w
         before: &|| drop(look(&[8])),
         during: &|| (),
         asked: Mutex::default(),
-        reviews: Mutex::default(),
     };
     let checked = unsaved.check_at_end(&library, typed);
-    assert_eq!(*library.reviews.lock(), [Some("Good.".to_owned())]);
+    let books: Vec<_> = library.asked.lock().iter().map(|note| note.book).collect();
+    assert_eq!(books, [BookId(8)]);
     assert_eq!(checked.reviews_in_library, [review(8)]);
 }
 
@@ -358,22 +348,17 @@ struct FullDisk {
 }
 
 impl PartialBackend for FullDisk {
-    fn set_review(&self, _: &LibraryId, _: BookId, review: Option<String>) -> ApiResult<()> {
-        if self.is_away {
-            return Err(ApiError::new(ErrorKind::Network, "no answer"));
-        }
-        self.stored.lock().push(review);
-        Ok(())
-    }
-
     fn keep_waiting_notes(&self, _: &[WaitingNote], _: &[WaitingNote]) -> ApiResult<()> {
         Err(ApiError::other("The disk is full."))
     }
 
     fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
-        let mut left = notes.to_vec();
-        left.retain(|_| self.is_away);
-        left
+        if self.is_away {
+            return notes.to_vec();
+        }
+        let taken = notes.iter().map(|note| note.text.clone());
+        self.stored.lock().extend(taken);
+        Vec::new()
     }
 }
 

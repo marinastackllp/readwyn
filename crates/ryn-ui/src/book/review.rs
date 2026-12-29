@@ -188,6 +188,10 @@ impl LibraryWindow {
             )
     }
 
+    pub fn review_input(&self) -> Entity<TextInput> {
+        self.inputs.review.clone()
+    }
+
     fn review_field(&self, t: &Theme, focused: bool, cx: &mut Context<Self>) -> Div {
         let focus = self.inputs.review.focus_handle(cx);
         ui::inp(t, false, focused)
@@ -295,6 +299,11 @@ impl LibraryWindow {
         let text = self.inputs.review.read(cx).text();
         if !self.state.book.review.edited(&text) {
             self.book.review_timer = Task::ready(());
+            if self.state.book.review.waits_for_decision()
+                && let Some(target) = self.state.book_target()
+            {
+                crate::shared::unsaved_notes(cx).forget_review(&target);
+            }
             cx.notify();
             return;
         }
@@ -355,11 +364,12 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    pub(crate) fn end_reviews_at_end(&mut self, cx: &mut App) -> Vec<ReviewSave> {
+    /// The store comes from `UnsavedNotes::store_at_end`.
+    pub(crate) fn end_reviews_at_end(&mut self, cx: &mut App) {
         let unsaved = crate::shared::unsaved_notes(cx);
         self.add_typed_reviews(&unsaved, cx);
         let field = self.inputs.review.read(cx).text();
-        self.state.book.review.take_unsaved(&field)
+        self.state.book.review.take_unsaved(&field);
     }
 
     pub(crate) fn add_typed_reviews(&self, texts: &UnsavedNotes, cx: &App) -> Vec<ReviewSave> {

@@ -678,6 +678,14 @@ NotebookCalls {
         /// From then on, a library gets its waiting notes before its first book. Only the app calls it:
         /// `readwyn-cli` does not know the pages that the app shows.
         fn waiting_notes_come_first(&self) -> ApiResult<()> = Ok(());
+        /// The typed reviews of earlier runs that differ from the review `stored` of the library, the
+        /// oldest one first. Neither text may go before the user decides.
+        fn waiting_reviews(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+            stored: Option<&str>,
+        ) -> Vec<WaitingNote> = Vec::new();
         /// Does nothing for a library of which the app already shows a book.
         fn store_notes_of_last_run(&self) -> ApiResult<()> = Ok(());
     }

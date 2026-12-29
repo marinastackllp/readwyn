@@ -58,7 +58,7 @@ const NO_DETAILS: &str = "
     reading_time_left search_book match_contexts create_highlight update_highlight
     highlight_to_delete delete_highlight restore_highlight export_highlights save_word my_words
     search_words keep_waiting_notes store_waiting_notes store_notes_in_libraries
-    waiting_notes_come_first store_notes_of_last_run look_up look_up_in dictionaries
+    waiting_notes_come_first waiting_reviews store_notes_of_last_run look_up look_up_in dictionaries
     set_dictionary_order download_dictionary stop_dictionary_download remove_dictionary speak
     stop_speaking voices speak_settings add_speak_language set_language_voice
     download_voice_pack stop_voice_pack_download remove_voice_pack play_voice_sample

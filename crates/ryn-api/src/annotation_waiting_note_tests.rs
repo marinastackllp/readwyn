@@ -134,6 +134,8 @@ fn a_waiting_review_replaces_only_a_review_that_the_user_replaced() {
     }
     assert_eq!(review(None).review_step(Some("old")), ReviewStep::Store);
     assert_eq!(review(None).review_step(Some("newer")), ReviewStep::Done);
+    let has_it = Some("newer\n\ntyped\n\nmore");
+    assert_eq!(review(Some(" typed")).review_step(has_it), ReviewStep::Done);
     let mut typed = review(Some("typed"));
     typed.keep_later_save(Some("old\n"));
     assert_eq!(typed.review_step(Some("old")), ReviewStep::KeepBoth);

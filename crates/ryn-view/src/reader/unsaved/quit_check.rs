@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use ryn_api::{Backend, ErrorKind, WaitingNote};
 
-use super::{Field, Kept, Notes, Page, UnsavedNotes, store_reviews};
+use super::{Field, Kept, Notes, Page, UnsavedNotes, drop_decided};
 use crate::book::ReviewSave;
 
 #[derive(Debug, Clone)]
@@ -221,7 +221,6 @@ impl UnsavedNotes {
         let before = texts.notes.in_libraries(backend);
         texts.drop_old(&self.notes.lock());
         let asked = texts.notes.waiting();
-        store_reviews(backend, texts.reviews.clone());
         let mut left = backend.store_notes_in_libraries(&asked);
         let kept = texts.notes.in_order().into_iter();
         let taken = kept.filter(|kept| !has_text(&left, &kept.note));
@@ -231,6 +230,9 @@ impl UnsavedNotes {
             ..Notes::default()
         };
         let now = stored.in_libraries(backend);
+        for kept in &in_library {
+            drop_decided(backend, &kept.over);
+        }
         (self.notes.lock()).library_took(&texts, &in_library, before, now);
         self.drop_replaced_on_disk(backend, &in_library, &left);
         let mut reviews_in_library = std::mem::take(&mut texts.reviews);

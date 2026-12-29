@@ -78,6 +78,13 @@ impl App {
         detail.unwrap().review
     }
 
+    /// The typed reviews that the page of the book shows beside the one of the library.
+    fn undecided(&self) -> Vec<WaitingNote> {
+        let review = self.review();
+        let client = &self.mac.client;
+        client.waiting_reviews(&self.library, self.book, review.as_deref())
+    }
+
     fn set_review(&self, review: Option<&str>) {
         let review = review.map(str::to_owned);
         self.mac
@@ -426,6 +433,92 @@ fn a_waiting_review_replaces_no_review_that_the_user_did_not_replace_and_stays_i
         assert_eq!(app.review().as_deref(), Some("From another computer"));
         assert_eq!(app.in_the_file(), typed);
     }
+}
+
+#[test]
+fn a_quit_puts_no_typed_review_over_another_one_and_each_page_gives_it() {
+    let mut app = App::new();
+    app.set_review(Some("New"));
+    let typed = [app.typed_review(Some(TYPED), &[None])];
+    let client = &app.mac.client;
+    client.keep_waiting_notes(&typed, &[]).unwrap();
+    assert_eq!(app.undecided(), [], "the field of the text is open");
+    assert_eq!(client.store_waiting_notes(&typed), []);
+    assert_eq!(app.undecided(), typed, "the window is closed");
+    let other = client.create_library("Other").unwrap().id;
+    assert_eq!(client.waiting_reviews(&other, app.book, Some("New")), []);
+    for _ in 0..2 {
+        app.start_again();
+        assert_eq!(app.review().as_deref(), Some("New"));
+        assert_eq!(app.undecided(), typed);
+    }
+    // The user decides on the page.
+    app.set_review(Some(TYPED));
+    assert_eq!(app.undecided(), []);
+    app.mac.client.keep_waiting_notes(&[], &typed).unwrap();
+    assert_eq!(app.in_the_file(), []);
+}
+
+#[test]
+fn a_typed_review_shows_also_if_the_library_was_away_at_the_quit_and_at_the_start() {
+    let mut app = App::new();
+    app.set_review(None);
+    // The page tried the same text before the quit.
+    let typed = app.typed_review(Some(TYPED), &[None, Some(TYPED)]);
+    app.quit_with(&typed);
+    app.start_process();
+    app.without_the_library(|client| {
+        client.store_notes_of_last_run().unwrap();
+    });
+    app.set_review(Some("New"));
+    assert_eq!(app.undecided().len(), 1);
+    assert_eq!(app.undecided()[0].text, typed.text);
+    app.start_again();
+    assert_eq!(app.undecided().len(), 1);
+}
+
+#[test]
+fn a_decision_at_the_quit_takes_the_reviews_that_the_user_saw_out_of_the_file() {
+    for choice in [Some("Mine"), Some("New"), None] {
+        for library_is_away in [false, true] {
+            for is_killed in [false, true] {
+                let way = format!("{choice:?}, away: {library_is_away}, killed: {is_killed}");
+                let mut app = App::new();
+                app.set_review(Some("New"));
+                let seen = ["one", "two"].map(|text| app.typed_review(Some(text), &[None]));
+                app.mac.client.keep_waiting_notes(&seen, &[]).unwrap();
+                app.start_again();
+                assert_eq!(app.undecided(), seen, "{way}");
+                let over = [Some("New"), Some("one"), Some("two")];
+                let decision = app.typed_review(choice, &over);
+                if is_killed {
+                    let client = &app.mac.client;
+                    client.keep_waiting_notes(&[decision], &[]).unwrap();
+                } else if library_is_away {
+                    app.quit_with(&decision);
+                } else {
+                    let client = &app.mac.client;
+                    assert_eq!(client.store_waiting_notes(&[decision]), []);
+                }
+                app.start_again();
+                assert_eq!(app.review().as_deref(), choice, "{way}");
+                assert_eq!(app.in_the_file(), [], "{way}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_decision_that_meets_a_third_review_waits_alone() {
+    let mut app = App::new();
+    app.set_review(Some("New"));
+    app.quit_with(&app.typed_review(Some("one"), &[None]));
+    app.quit_with(&app.typed_review(Some("Mine"), &[Some("New"), Some("one")]));
+    app.set_review(Some("Newest"));
+    app.start_again();
+    assert_eq!(app.review().as_deref(), Some("Newest"));
+    let texts: Vec<_> = app.undecided().into_iter().map(|note| note.text).collect();
+    assert_eq!(texts, [Some("Mine".to_owned())]);
 }
 
 #[test]

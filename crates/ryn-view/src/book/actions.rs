@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::{
     Annotation, ApiResult, Backend, BookAccessibility, BookDetail, BookId, DeviceFile, ErrorKind,
-    SendReport,
+    SendReport, WaitingNote,
 };
 
 use super::dialog::AnnotationsRequest;
@@ -23,6 +23,14 @@ pub fn load_detail(
         Err(error) if error.kind == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+pub fn load_waiting_reviews(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    detail: &BookDetail,
+) -> Vec<WaitingNote> {
+    backend.waiting_reviews(&target.library, target.book, detail.review.as_deref())
 }
 
 pub fn load_voice_name(

@@ -1263,6 +1263,15 @@ impl NotebookCalls for Wired {
         Ok(())
     }
 
+    fn waiting_reviews(
+        &self,
+        _library: &LibraryId,
+        _book: BookId,
+        _stored: Option<&str>,
+    ) -> Vec<ryn_api::WaitingNote> {
+        Vec::new()
+    }
+
     fn store_notes_of_last_run(&self) -> ApiResult<()> {
         Ok(())
     }

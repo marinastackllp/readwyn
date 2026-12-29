@@ -1,6 +1,6 @@
 use ryn_api::{
     Annotation, BookDetail, BookId, DeviceFile, FacetKind, HighlightChange, HighlightColor,
-    LibraryId, SendReport,
+    LibraryId, SendReport, WaitingNote,
 };
 
 use std::collections::HashMap;
@@ -134,6 +134,8 @@ pub struct ReviewSave {
     pub saved: Option<String>,
     pub text: String,
     pub review: Option<String>,
+    /// The typed reviews of earlier runs that the field showed: the user wrote this text over them.
+    pub over: Vec<WaitingNote>,
 }
 
 impl ReviewSave {
@@ -144,6 +146,7 @@ impl ReviewSave {
             saved,
             text,
             review,
+            over: Vec::new(),
         }
     }
 }
@@ -293,6 +296,14 @@ impl BookState {
             detail.review = Some(text.to_owned());
         }
         saved
+    }
+
+    /// Call it before `apply_detail_fields`, with the reviews that wait beside the loaded book.
+    pub fn apply_waiting_reviews(&mut self, asked: &DetailRequest, waiting: Vec<WaitingNote>) {
+        // The save after such a load can have taken them.
+        let is_old = asked.seq < self.review_fresh_from
+            && (self.review).is_for(Some(&asked.target.library), asked.target.book);
+        self.review.waiting = if is_old { Vec::new() } else { waiting };
     }
 
     pub fn apply_detail_fields(

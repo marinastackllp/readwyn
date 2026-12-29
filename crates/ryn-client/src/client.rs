@@ -2748,7 +2748,7 @@ impl NotebookCalls for Client {
     }
 
     fn keep_waiting_notes(&self, notes: &[WaitingNote], old: &[WaitingNote]) -> ApiResult<()> {
-        self.waiting_notes.change(notes, old)
+        self.waiting_notes.keep_typed(notes, old)
     }
 
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
@@ -2765,6 +2765,15 @@ impl NotebookCalls for Client {
             .come_first
             .store(true, std::sync::atomic::Ordering::SeqCst);
         Ok(())
+    }
+
+    fn waiting_reviews(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        stored: Option<&str>,
+    ) -> Vec<WaitingNote> {
+        self.waiting_notes.undecided_reviews(library, book, stored)
     }
 
     fn store_notes_of_last_run(&self) -> ApiResult<()> {

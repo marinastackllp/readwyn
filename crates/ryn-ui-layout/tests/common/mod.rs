@@ -1755,7 +1755,10 @@ impl ryn_api::PartialBackend for Fake {
     fn store_waiting_notes(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
         let left = PartialBackend::store_notes_in_libraries(self, notes);
         let mut waiting = self.waiting_notes.lock().unwrap();
-        waiting.retain(|note| !notes.contains(note) || left.contains(note));
+        waiting.retain(|old| {
+            let is_decided = notes.iter().any(|note| note == old || note.is_over(old));
+            left.contains(old) || !is_decided
+        });
         left.into_iter().filter(|n| !waiting.contains(n)).collect()
     }
     fn store_notes_in_libraries(&self, notes: &[WaitingNote]) -> Vec<WaitingNote> {
@@ -1764,6 +1767,18 @@ impl ryn_api::PartialBackend for Fake {
             self.details.lock().unwrap()[0].annotations[0].note = Some(note);
         }
         left
+    }
+    fn waiting_reviews(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        stored: Option<&str>,
+    ) -> Vec<WaitingNote> {
+        let mut waiting = self.waiting_notes.lock().unwrap().clone();
+        waiting.retain(|note| {
+            note.is_of(library, book, None) && note.review_step(stored) == ReviewStep::KeepBoth
+        });
+        waiting
     }
     fn waiting_notes_come_first(&self) -> ApiResult<()> {
         *self.waiting_notes_come_first.lock().unwrap() = true;
