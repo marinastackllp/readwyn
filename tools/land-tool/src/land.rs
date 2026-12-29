@@ -57,6 +57,8 @@ pub const GATE: [(&str, &[&str]); 4] = [
             "readwyn",
         ],
     ),
+    // `--workspace` leaves out the crates of vendor/. Each crate of vendor/ with tests of Readwyn has
+    // its name here.
     (
         record::GATE[3],
         &[
@@ -67,7 +69,11 @@ pub const GATE: [(&str, &[&str]); 4] = [
             "run",
             "--profile",
             "container",
-            "--workspace",
+            "--package=*",
+            "--package=gpui",
+            "--package=taffy",
+            "--package=accesskit_atspi_common",
+            "--package=misaki-rs",
             "-E",
             crate::daily::NOT_DAILY,
         ],

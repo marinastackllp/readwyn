@@ -2939,11 +2939,15 @@ mod readwyn_end_of_the_connection_tests {
         assert!(matches!(next_event(&connection), Ok(None)));
         drop(server);
         // The end of the socket can come a moment later.
-        let start = Instant::now();
-        while let Ok(None) = next_event(&connection) {
-            assert!(start.elapsed() < Duration::from_secs(10), "no error");
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        let mut socket = libc::pollfd {
+            fd: std::os::fd::AsRawFd::as_raw_fd(&connection),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: `socket` is one valid `pollfd`, and `connection` keeps its socket open.
+        let ready = unsafe { libc::poll(&mut socket, 1, 10_000) };
+        assert_eq!(ready, 1, "the connection did not end");
+        assert!(next_event(&connection).is_err(), "no error");
         assert!(next_event(&connection).is_err(), "the error went away");
     }
 }

@@ -6,8 +6,8 @@ use std::time::Duration;
 use common::*;
 use gpui::accesskit::{Node, NodeId, Role, Toggled};
 use gpui::{
-    Bounds, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext,
-    point, px,
+    Bounds, Entity, Focusable, Modifiers, MouseButton, Pixels, Point, TestAppContext,
+    VisualTestContext, point, px,
 };
 use ryn_api::*;
 use ryn_ui::window::{LibraryMenu, LibraryWindow, Menu, MenuSpot};
@@ -1505,6 +1505,27 @@ fn a_submenu_opens_on_a_rest_of_the_pointer_and_stays_on_the_way_to_it() {
 
     move_and_wait(vcx, point(px(20.), px(780.)), 400);
     assert_eq!(open_submenu(vcx).as_deref(), Some("Your rating"));
+}
+
+#[test]
+fn a_submenu_with_the_focus_in_its_field_stays_under_a_drifting_pointer() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_a11y(&mut cx);
+    let at = tile(vcx, 2).center();
+    right_click(vcx, at);
+    click_on(vcx, "more-shelves");
+    let field = view.read_with(vcx, |v, _| v.shelf_name_input());
+    vcx.update(|window, cx| window.focus(&field.focus_handle(cx)));
+    settle(vcx);
+    assert_eq!(open_submenu(vcx).as_deref(), Some("Shelves"));
+    let role = |vcx: &mut VisualTestContext| focused(vcx).map(|(role, _)| role);
+    assert_eq!(role(vcx), Some(Role::TextInput));
+
+    // The rest is longer than the rest that opens a submenu.
+    let rating = bounds(vcx, "more-rating");
+    move_and_wait(vcx, rating.center(), 400);
+    assert_eq!(open_submenu(vcx).as_deref(), Some("Shelves"));
+    assert_eq!(role(vcx), Some(Role::TextInput));
 }
 
 #[test]

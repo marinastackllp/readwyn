@@ -845,10 +845,6 @@ mod readwyn_fallback_tests {
             .collect()
     }
 
-    /// Readwyn: a Tamil text of weight 500 takes the family of the fallbacks, which has
-    /// only weight 400, not another font with Tamil letters (`fill_fallback_faces`). The
-    /// other font here is a copy of the same font under another family, of weight 500:
-    /// cosmic-text took it for the text of weight 500 and 600 before the change.
     /// A text system with an empty font database, `fonts` in it, and the locale `locale`.
     fn system_with(fonts: &[&'static [u8]], locale: &str) -> CosmicTextSystem {
         let system = CosmicTextSystem(RwLock::new(CosmicTextSystemState {
@@ -870,6 +866,10 @@ mod readwyn_fallback_tests {
         system
     }
 
+    /// Readwyn: a Tamil text of weight 500 takes the family of the fallbacks, which has
+    /// only weight 400, not another font with Tamil letters (`fill_fallback_faces`). The
+    /// other font here is a copy of the same font under another family, of weight 500:
+    /// cosmic-text took it for the text of weight 500 and 600 before the change.
     #[test]
     fn readwyn_a_fallback_family_serves_each_weight() {
         let system = system_with(&[GEIST[0], GEIST[1], GEIST[2], NAMES], "ta");
@@ -945,44 +945,33 @@ mod readwyn_fallback_tests {
         assert_eq!(families, expected);
     }
 
-    /// Readwyn: the dash of Chinese ("——") takes the font of the language of the app, whose
-    /// em dash fills its cell: the two dashes make one line. A single dash, and the dash in
-    /// another language, keep the font of the text (`READWYN.md`, "The fallbacks of a
-    /// family"). The font of the language here is a copy of Geist under another family.
+    /// Readwyn: a mark of Chinese takes the font of the language of the app, in a span of its
+    /// own, and the letters and the other marks keep the font of the text (`READWYN.md`, "The
+    /// fallbacks of a family"):
+    ///
+    /// - the dash ("——"), whose em dash fills its cell: the two dashes make one line. A single
+    ///   dash is no mark of Chinese.
+    /// - the ellipsis ("⋯", U+22EF), also right after a Latin word ("忘記 Sid's iMac⋯"):
+    ///   cosmic-text shaped "iMac⋯" as one run of Latin, and drew the "⋯" on the baseline.
+    /// - a quotation mark ("在“详细信息”中") with a Han character or a mark of Chinese next to
+    ///   it, outside or inside, and the other mark of its pair. A quotation mark between Latin
+    ///   words and an apostrophe are no marks of Chinese.
+    ///
+    /// In another language each mark keeps the font of the text. The font of the language here
+    /// is a copy of Geist under another family.
     #[test]
-    fn readwyn_the_dash_of_chinese_takes_the_font_of_the_language() {
-        for (locale, dash) in [("zh-TW", "Chinese Dashes"), ("en", "Geist")] {
-            let system = system_with(&[GEIST[0]], locale);
-            {
-                let mut state = system.0.write();
-                let db = state.font_system.db_mut();
-                let mut other = db.faces().next().unwrap().clone();
-                other.families = vec![("Chinese Dashes".into(), other.families[0].1)];
-                db.push_face_info(other);
-            }
-            system.set_fallbacks(&["Chinese Dashes".to_owned()], locale);
-            let families = families_of_glyphs(&system, "a——b—c", FontWeight::NORMAL);
-            assert_eq!(
-                families,
-                ["Geist", dash, dash, "Geist", "Geist", "Geist"],
-                "{locale}"
-            );
-        }
-    }
-
-    /// Readwyn: a quotation mark of Chinese ("在“详细信息”中") takes the font of the language
-    /// of the app if a Han character or a mark of Chinese stands next to it, outside or
-    /// inside, and the other mark of its pair takes it too. A quotation mark between Latin
-    /// words, an apostrophe, and a quotation mark in another language keep the font of the
-    /// text (`READWYN.md`, "The fallbacks of a family"). The font of the language here is a
-    /// copy of Geist under another family.
-    #[test]
-    fn readwyn_the_quotation_marks_of_chinese_take_the_font_of_the_language() {
-        let text = "在“ab”中 x“cd”y “ef”在 it’s ‘g’书 《“h”》";
-        let chinese = [
-            true, true, false, false, true, true, false, true, true, true, true,
+    fn readwyn_the_marks_of_chinese_take_the_font_of_the_language() {
+        // Under each text, "^" stands below a mark of Chinese.
+        let cases = [
+            ("a——b—c", " ^^   "),
+            ("iMac⋯ 置⋯ ⋯", "    ^  ^ ^"),
+            (
+                "在“ab”中 x“cd”y “ef”在 it’s ‘g’书 《“h”》",
+                " ^  ^         ^  ^       ^ ^   ^ ^ ",
+            ),
         ];
-        for locale in ["zh-CN", "ja", "en"] {
+        let not_in_geist = "在中书置《》";
+        for locale in ["zh-CN", "zh-TW", "ja", "en"] {
             let system = system_with(&[GEIST[0]], locale);
             {
                 let mut state = system.0.write();
@@ -992,59 +981,25 @@ mod readwyn_fallback_tests {
                 db.push_face_info(other);
             }
             system.set_fallbacks(&["Chinese Marks".to_owned()], locale);
-            let families = families_of_glyphs(&system, text, FontWeight::NORMAL);
-            assert_eq!(families.len(), text.chars().count(), "{locale}");
-            let marks: Vec<&str> = text
-                .chars()
-                .zip(&families)
-                .filter(|(c, _)| matches!(c, '‘' | '’' | '“' | '”'))
-                .map(|(_, family)| family.as_str())
-                .collect();
-            let expected: Vec<&str> = chinese
-                .iter()
-                .map(|&chinese| match chinese && locale != "en" {
-                    true => "Chinese Marks",
-                    false => "Geist",
-                })
-                .collect();
-            assert_eq!(marks, expected, "{locale}");
-        }
-    }
-
-    /// Readwyn: the ellipsis of Chinese ("⋯", U+22EF) takes the font of the language of the
-    /// app in a span of its own, also right after a Latin word ("忘記 Sid's iMac⋯"). Before
-    /// the change, cosmic-text shaped "iMac⋯" as one run with the script Latin, and Noto Sans
-    /// CJK TC drew its proportional "⋯" on the baseline; after a Han character it drew the
-    /// "⋯" of the language in the middle of the line. In another language the mark keeps
-    /// the font of the text (`READWYN.md`, "The fallbacks of a family"). The font of the
-    /// language here is a copy of Geist under another family.
-    #[test]
-    fn readwyn_the_ellipsis_of_chinese_takes_the_font_of_the_language() {
-        let text = "iMac\u{22EF} 置\u{22EF} \u{22EF}";
-        for locale in ["zh-TW", "zh-CN", "ja", "en"] {
-            let system = system_with(&[GEIST[0]], locale);
-            {
-                let mut state = system.0.write();
-                let db = state.font_system.db_mut();
-                let mut other = db.faces().next().unwrap().clone();
-                other.families = vec![("Chinese Marks".into(), other.families[0].1)];
-                db.push_face_info(other);
+            for (text, marks) in cases {
+                let families = families_of_glyphs(&system, text, FontWeight::NORMAL);
+                assert_eq!(families.len(), text.chars().count(), "{locale}: {text}");
+                let drawn: Vec<(char, &str)> = text
+                    .chars()
+                    .zip(families.iter().map(String::as_str))
+                    .filter(|(c, _)| !not_in_geist.contains(*c))
+                    .collect();
+                let expected: Vec<(char, &str)> = text
+                    .chars()
+                    .zip(marks.chars())
+                    .map(|(c, mark)| match mark == '^' && locale != "en" {
+                        true => (c, "Chinese Marks"),
+                        false => (c, "Geist"),
+                    })
+                    .filter(|(c, _)| !not_in_geist.contains(*c))
+                    .collect();
+                assert_eq!(drawn, expected, "{locale}: {text}");
             }
-            system.set_fallbacks(&["Chinese Marks".to_owned()], locale);
-            let families = families_of_glyphs(&system, text, FontWeight::NORMAL);
-            assert_eq!(families.len(), text.chars().count(), "{locale}");
-            let marks: Vec<&str> = text
-                .chars()
-                .zip(&families)
-                .filter(|(c, _)| *c == '\u{22EF}')
-                .map(|(_, family)| family.as_str())
-                .collect();
-            let expected = match locale {
-                "en" => "Geist",
-                _ => "Chinese Marks",
-            };
-            assert_eq!(marks, [expected; 3], "{locale}");
-            assert_eq!(families[0], "Geist", "{locale}");
         }
     }
 

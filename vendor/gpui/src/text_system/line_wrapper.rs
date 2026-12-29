@@ -819,41 +819,67 @@ mod tests {
     // character of the test text system has the same width: 3 fit in 33 px, 4 in 43 px,
     // 5 in 52 px, and 6 in 62 px.
     #[test]
-    fn test_wrap_line_cjk() {
+    fn test_wrap_line_keeps_the_line_rules_of_chinese_japanese_and_korean() {
         let mut wrapper = build_wrapper();
-        let mut wrap = |text: &str, width: f32| -> Vec<Boundary> {
-            wrapper
+        // The rule, the text, the width of the line, and the bytes where a line starts.
+        let cases: [(&str, &str, f32, &[usize]); 9] = [
+            (
+                "a full stop never starts a line",
+                "你好世界。你好",
+                43.,
+                &[9],
+            ),
+            (
+                "an opening bracket never ends a line, and a closing bracket never starts one",
+                "你好「世界」",
+                33.,
+                &[6, 12],
+            ),
+            (
+                "the prolonged sound mark stays with the kana before it",
+                "あいうコーヒー",
+                43.,
+                &[9],
+            ),
+            (
+                "a small kana stays with the kana before it",
+                "あいうえきょう",
+                52.,
+                &[12],
+            ),
+            (
+                "a Latin word stays whole, and a line may break on either side of it",
+                "日本Hello世界",
+                52.,
+                &[6, 11],
+            ),
+            ("a number stays whole", "全部で12345冊", 52., &[9, 14]),
+            (
+                "Korean breaks at the space between its words",
+                "한국 안녕하세요",
+                52.,
+                &[7],
+            ),
+            (
+                "a Korean word wider than the line breaks inside",
+                "안녕하세요반가워요",
+                52.,
+                &[15],
+            ),
+            (
+                "a closing quote of Latin text never starts a line",
+                "ab “cd”",
+                62.,
+                &[3],
+            ),
+        ];
+        for (rule, text, width, starts) in cases {
+            let lines: Vec<Boundary> = wrapper
                 .wrap_line(&[LineFragment::text(text)], px(width))
-                .collect()
-        };
-
-        // A full stop never starts a line: "界" goes to the next line with it.
-        assert_eq!(wrap("你好世界。你好", 43.), &[Boundary::new(9, 0)]);
-        // An opening bracket never ends a line, and a closing bracket never starts one.
-        assert_eq!(
-            wrap("你好「世界」", 33.),
-            &[Boundary::new(6, 0), Boundary::new(12, 0)]
-        );
-        // The prolonged sound mark and a small kana stay with the kana before them.
-        assert_eq!(wrap("あいうコーヒー", 43.), &[Boundary::new(9, 0)]);
-        assert_eq!(wrap("あいうえきょう", 52.), &[Boundary::new(12, 0)]);
-        // A word of Latin letters does not break inside, and a line may break between
-        // it and an ideograph on either side.
-        assert_eq!(
-            wrap("日本Hello世界", 52.),
-            &[Boundary::new(6, 0), Boundary::new(11, 0)]
-        );
-        // A number stays whole.
-        assert_eq!(
-            wrap("全部で12345冊", 52.),
-            &[Boundary::new(9, 0), Boundary::new(14, 0)]
-        );
-        // Korean breaks at the space between its words.
-        assert_eq!(wrap("한국 안녕하세요", 52.), &[Boundary::new(7, 0)]);
-        // A Korean word wider than the line still breaks inside.
-        assert_eq!(wrap("안녕하세요반가워요", 52.), &[Boundary::new(15, 0)]);
-        // A closing quote of Latin text does not start a line either.
-        assert_eq!(wrap("ab “cd”", 62.), &[Boundary::new(3, 0)]);
+                .collect();
+            let expected: Vec<Boundary> = starts.iter().map(|at| Boundary::new(*at, 0)).collect();
+            assert_eq!(lines, expected, "{rule}: {text}");
+        }
     }
 
     // Readwyn: German closes a quote with "“" ("„Middlemarch“"), which opens a quote in

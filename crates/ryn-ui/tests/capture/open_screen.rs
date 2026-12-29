@@ -11,24 +11,6 @@ pub(crate) async fn open_book_screen(
         "book" | "book-guest" | "book-guest-reading" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
         }
-        // The scroll waits for the book of the other Mac to load again.
-        "book-guest-details" => {
-            wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
-            window
-                .update(cx, |view, window, cx| {
-                    view.set_book_tab(BookTab::Details, window, cx)
-                })
-                .unwrap();
-            cx.background_executor()
-                .timer(Duration::from_millis(2500))
-                .await;
-            window
-                .update(cx, |view, _, cx| {
-                    view.scroll_book_to_end();
-                    cx.notify();
-                })
-                .unwrap();
-        }
         "book-review"
         | "book-details"
         | "book-status"
@@ -202,38 +184,6 @@ pub(crate) async fn open_book_screen(
                 .unwrap()
                 .expect("Keyboard shortcuts opens");
             *overlay = Some(shortcuts.into());
-        }
-        "latin-letters" => {
-            let letters = cx
-                .update(|cx| {
-                    let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
-                    cx.open_window(
-                        WindowOptions {
-                            window_bounds: Some(WindowBounds::Windowed(bounds)),
-                            ..WindowOptions::default()
-                        },
-                        |_, cx| cx.new(|_| LatinLetters),
-                    )
-                })
-                .unwrap()
-                .expect("the window of the letters opens");
-            *overlay = Some(letters.into());
-        }
-        "han-forms" => {
-            let forms = cx
-                .update(|cx| {
-                    let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
-                    cx.open_window(
-                        WindowOptions {
-                            window_bounds: Some(WindowBounds::Windowed(bounds)),
-                            ..WindowOptions::default()
-                        },
-                        |_, cx| cx.new(|_| HanForms),
-                    )
-                })
-                .unwrap()
-                .expect("the window of the forms opens");
-            *overlay = Some(forms.into());
         }
         other if settings_tab(other).is_some() => {
             let settings = open_settings(cx, other).await;
@@ -539,14 +489,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 })
                 .unwrap();
         }
-        screen if screen.starts_with("book-menu-rest-") => {
-            wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
-            window
-                .update(cx, |view, _, cx| view.toggle_menu(Menu::More, cx))
-                .unwrap();
-            pause(cx, 300).await;
-            rest_steps(cx, window, screen.trim_start_matches("book-menu-rest-")).await;
-        }
         "book-menu-send-progress" | "book-menu-send-progress-off" | "book-send-progress" => {
             wait_for(cx, window, "the book and the services", |v, _| {
                 v.state.book.detail.is_some() && !v.state.sync.services.is_empty()
@@ -652,12 +594,7 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 })
                 .unwrap();
         }
-        "edit"
-        | "edit-more"
-        | "edit-cover"
-        | "edit-voice"
-        | "edit-section"
-        | "edit-section-closed" => {
+        "edit" | "edit-more" | "edit-cover" | "edit-voice" | "edit-section" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
                 .update(cx, |view, window, cx| {
@@ -680,10 +617,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                     }
                     if screen == "edit-section" {
                         view.show_section_menu(cx);
-                    }
-                    if screen == "edit-section-closed" {
-                        view.toggle_edit_more(window, cx);
-                        view.scroll_edit_to_end();
                     }
                 })
                 .unwrap();
@@ -980,10 +913,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
         | "reader-maths"
         | "reader-contents"
         | "reader-contents-narrow-margins"
-        | "reader-contents-one-page"
-        | "reader-contents-one-page-narrow-margins"
-        | "reader-contents-curl"
-        | "reader-contents-slide"
         | "reader-light"
         | "reader-link-focus"
         | "reader-web-link"
@@ -1076,24 +1005,14 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 }
                             }
                             "reader-contents" => r.toggle_contents(cx),
-                            "reader-contents-narrow-margins"
-                            | "reader-contents-one-page"
-                            | "reader-contents-one-page-narrow-margins"
-                            | "reader-contents-curl"
-                            | "reader-contents-slide" => {
-                                let mut settings = r.model.doc.settings;
-                                if screen.ends_with("narrow-margins") {
-                                    settings.margins = ReaderMargins::Narrow;
-                                }
-                                settings.always_one_page |= screen.contains("one-page");
-                                match screen {
-                                    "reader-contents-curl" => settings.page_turn = PageTurn::Curl,
-                                    "reader-contents-slide" => {
-                                        settings.page_turn = PageTurn::Slide;
-                                    }
-                                    _ => {}
-                                }
-                                r.set_settings(settings, cx);
+                            "reader-contents-narrow-margins" => {
+                                r.set_settings(
+                                    ReaderSettings {
+                                        margins: ReaderMargins::Narrow,
+                                        ..r.model.doc.settings
+                                    },
+                                    cx,
+                                );
                                 r.toggle_contents(cx);
                             }
                             "reader-highlights" => {
@@ -1215,36 +1134,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                     })
                 })
                 .await;
-            }
-            // Hold the turn at 90 %, where the curl comes nearest to the panel.
-            // A curl starts its clock again when its pictures arrive, so the last hold comes after
-            // them.
-            if matches!(screen, "reader-contents-curl" | "reader-contents-slide") {
-                let hold = |cx: &mut gpui::AsyncApp, done: Duration| {
-                    cx.update(|cx| {
-                        reader.update(cx, |r, cx| {
-                            if let (Some(turn), Some(started)) = (
-                                r.model.place.turn.as_mut(),
-                                std::time::Instant::now().checked_sub(done),
-                            ) {
-                                turn.started = started;
-                                turn.duration = Duration::from_secs(600);
-                            }
-                            cx.notify();
-                        })
-                    })
-                    .unwrap();
-                };
-                cx.update(|cx| reader.update(cx, |r, cx| r.next_page(cx)))
-                    .unwrap();
-                hold(cx, Duration::ZERO);
-                wait_for(cx, window, "the pictures of the turn", |v, cx| {
-                    v.reader
-                        .as_ref()
-                        .is_some_and(|r| !r.read(cx).turn_waits_for_pictures())
-                })
-                .await;
-                hold(cx, Duration::from_secs(540));
             }
             if screen == "footnote-long-end" {
                 cx.background_executor()
@@ -1453,98 +1342,4 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
         }
         _ => {}
     }
-}
-
-async fn pause(cx: &mut AsyncApp, ms: u64) {
-    cx.background_executor()
-        .timer(Duration::from_millis(ms))
-        .await;
-}
-
-fn point_at(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, at: gpui::Point<gpui::Pixels>) {
-    let _ = cx.update_window(window.into(), |_, window, cx| {
-        window.dispatch_event(
-            gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
-                position: at,
-                pressed_button: None,
-                modifiers: gpui::Modifiers::default(),
-            }),
-            cx,
-        );
-    });
-}
-
-pub(crate) async fn rest_steps(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, last: &str) {
-    let item = |cx: &mut AsyncApp, name: &str| {
-        window
-            .update(cx, |view, _, _| view.more_item_bounds(name))
-            .unwrap()
-            .unwrap_or_else(|| panic!("the item {name} of the menu"))
-    };
-    if last == "typing" {
-        window
-            .update(cx, |view, _, cx| view.open_more_shelves(cx))
-            .unwrap();
-        pause(cx, 300).await;
-        let submenu = window
-            .update(cx, |view, _, _| view.more_submenu_bounds())
-            .unwrap()
-            .expect("the shelf submenu");
-        point_at(cx, window, submenu.center());
-        pause(cx, 100).await;
-        window
-            .update(cx, |view, window, cx| {
-                let field = view.shelf_name_input();
-                field.update(cx, |input, cx| input.set_text("Sci-fi", cx));
-                window.focus(&field.focus_handle(cx));
-            })
-            .unwrap();
-        pause(cx, 100).await;
-        let rating = item(cx, "rating");
-        point_at(cx, window, rating.center());
-        pause(cx, 500).await;
-        return;
-    }
-    let status = item(cx, "status");
-    point_at(cx, window, status.center());
-    pause(cx, 500).await;
-    if last == "status" {
-        return;
-    }
-    let submenu = window
-        .update(cx, |view, _, _| view.more_submenu_bounds())
-        .unwrap()
-        .expect("the status submenu");
-    // Each step is longer than the rest of 150 ms that opens a submenu.
-    let right = submenu.left() >= status.right();
-    let start_x = if right {
-        status.left() + status.size.width * 0.6
-    } else {
-        status.right() - status.size.width * 0.6
-    };
-    let start = gpui::point(start_x, status.center().y);
-    let end = gpui::point(submenu.center().x, submenu.bottom() - px(20.));
-    point_at(cx, window, start);
-    pause(cx, 50).await;
-    for step in 1..=12 {
-        let k = step as f32 / 12.;
-        let at = gpui::point(
-            start.x + (end.x - start.x) * k,
-            start.y + (end.y - start.y) * k,
-        );
-        point_at(cx, window, at);
-        pause(cx, 170).await;
-    }
-    pause(cx, 400).await;
-    if last == "aim" {
-        return;
-    }
-    let rating = item(cx, "rating");
-    point_at(cx, window, rating.center());
-    pause(cx, 500).await;
-    if last == "rating" {
-        return;
-    }
-    point_at(cx, window, gpui::point(px(120.), px(700.)));
-    pause(cx, 500).await;
 }

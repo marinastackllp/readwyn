@@ -2,6 +2,8 @@
 
 This folder is accesskit_atspi_common 0.21.1 from crates.io (MIT OR Apache-2.0, as its `Cargo.toml` states) with twelve changes. The workspace uses it through `[patch.crates-io]` in the root `Cargo.toml`. `accesskit_unix` uses it for the AT-SPI tree of GPUI on Linux (`vendor/gpui/READWYN.md`, "A tree for screen readers"). The package of crates.io has no licence file. The files `LICENSE-APACHE`, `LICENSE-MIT`, `LICENSE.chromium` (the parts that come from Chromium), and `AUTHORS` of this folder come from the tag `accesskit_atspi_common-v0.21.1` of https://github.com/AccessKit/accesskit.
 
+The step `nextest` of `GATE` (`tools/land-tool/src/land.rs`) runs the tests of the crate. To run them alone: `cargo nextest run -p accesskit_atspi_common --lib`.
+
 ## The change: the level of a heading
 
 accesskit_atspi_common 0.21.1 gives a heading the AT-SPI role `Heading` without its level. Orca, as a browser gives it, reads the level from the object attribute `level`. The patch adds the attribute `level` to the attributes of a node of the role `Heading` with a level.

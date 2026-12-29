@@ -916,6 +916,14 @@ pub(crate) fn workspace_members(tree: &Path) -> Result<Vec<parse::Member>, Strin
     parse::members(&String::from_utf8_lossy(&done.stdout))
 }
 
+fn shell_command(words: &[&str]) -> String {
+    words
+        .iter()
+        .map(|w| ryn_api::command_line::shell_word(w))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
     let mut outcome = Outcome::default();
     let steps = ryn_land::land::QUICK
@@ -937,11 +945,7 @@ pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
     let mut synced = true;
     let mut seconds = 0;
     for (name, words) in steps {
-        let command = words
-            .iter()
-            .map(|w| ryn_api::command_line::shell_word(w))
-            .collect::<Vec<_>>()
-            .join(" ");
+        let command = shell_command(words);
         let in_box = words.first() == Some(&"tools/readwyn-linux");
         if in_box && !synced {
             completed = false;
@@ -1047,19 +1051,10 @@ fn failed_tests(
             continue;
         };
         let filter = format!("binary_id({binary}) & test(={name})");
-        let words = [
-            "tools/readwyn-linux",
-            "box",
-            "cargo",
-            "nextest",
-            "run",
-            "--profile",
-            "container",
-            "--workspace",
-            "-E",
-            filter.as_str(),
-        ];
-        let alone_command = format!("{} '{filter}'", words[..9].join(" "));
+        let mut words: Vec<&str> = ryn_land::daily::DAILY_STEP.1.to_vec();
+        words.pop();
+        words.push(&filter);
+        let alone_command = shell_command(&words);
         let mut seen = Observation::new("gate", Kind::Fault, "linux", test, &alone_command)
             .with_output(output);
         if n < MOST_RUNS_ALONE && tests.len() <= MOST_RUNS_ALONE {

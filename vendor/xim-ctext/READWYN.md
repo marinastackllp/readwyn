@@ -14,7 +14,7 @@ An input method of X11 sends a text as COMPOUND_TEXT: "Compound Text Encoding" o
 
 On 2026-12-22, the decoder gave back each character of the Basic Multilingual Plane from the bytes that `Xutf8TextListToTextProperty` of Xlib makes of it. Xlib used no set that the decoder does not know.
 
-The changed files: `src/lib.rs`, `src/decode.rs` (new), and `Cargo.toml` (`log`). The tests are `crates/ryn-platform/tests/compound_text.rs`: no command of the workspace runs the tests of a crate of `vendor/`.
+The changed files: `src/lib.rs`, `src/decode.rs` (new), and `Cargo.toml` (`log`). The tests are `crates/ryn-platform/tests/compound_text.rs`.
 
 ## When this folder can go
 
