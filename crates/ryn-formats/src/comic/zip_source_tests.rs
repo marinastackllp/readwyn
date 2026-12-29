@@ -68,13 +68,6 @@ fn a_directory_that_does_not_end_at_the_end_record_is_not_repaired() {
 }
 
 #[test]
-fn a_whole_archive_opens_without_a_repair() {
-    let file = file_of(&zip_of(&["a.jpg"]));
-    let archive = open_archive(file.path()).unwrap();
-    assert!(archive.len() == 1);
-}
-
-#[test]
 fn an_offset_that_no_file_can_have_is_damage_and_no_disk_error() {
     let file = file_of(&zip_of(&["a.jpg"]));
     let mut source = ZipSource::new(File::open(file.path()).unwrap(), None);

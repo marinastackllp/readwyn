@@ -39,7 +39,7 @@ fn a_gif_frame_outside_its_logical_screen_is_damaged() {
 }
 
 #[test]
-fn each_frame_of_a_gif_counts() {
+fn each_frame_of_an_animation_counts() {
     let frames = [(0, 0, 400, 600), (10, 10, 100, 100), (0, 0, 400, 600)];
     let bytes = gif((400, 600), &frames);
     assert_eq!(
@@ -48,6 +48,19 @@ fn each_frame_of_a_gif_counts() {
     );
     let cut = &bytes[..bytes.len() - 8];
     assert_eq!(decode_cost(cut), Some(DecodeCost::Bytes(2 * 400 * 600 * 4)));
+
+    let mut webp = b"RIFF\0\0\0\0WEBPVP8X\x0A\0\0\0\x02\0\0\0".to_vec();
+    webp.extend([0x8F, 0x01, 0x00, 0x57, 0x02, 0x00]);
+    for (chunk, len) in [(b"ANIM", 6), (b"ANMF", 5), (b"ANMF", 16), (b"ANMF", 7)] {
+        webp.extend(chunk);
+        webp.extend((len as u32).to_le_bytes());
+        webp.resize(webp.len() + len + len % 2, 0);
+    }
+    assert_eq!(
+        decode_cost(&webp),
+        Some(DecodeCost::Bytes(3 * 400 * 600 * 4))
+    );
+    assert!(is_animated(&webp));
 }
 
 #[test]

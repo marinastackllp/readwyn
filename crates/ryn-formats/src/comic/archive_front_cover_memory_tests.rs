@@ -1,52 +1,30 @@
-use super::tests::{make_cb7, reversed_pages};
+use ryn_fixtures::comics::{Packing, cb7};
+
+use super::super::image::tests::jpeg_header;
 use super::*;
 
 #[test]
 fn sec_a_cb7_with_every_page_a_front_cover_keeps_at_most_one_page() {
-    let Some(pages) = reversed_pages() else {
-        return;
-    };
-    let dir = std::env::temp_dir().join(format!(
-        "ryn-sec-s11_0-{}-every-page-a-front-cover",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let pages: Vec<(String, Vec<u8>)> = pages
-        .into_iter()
-        .enumerate()
-        .map(|(i, (_, bytes))| (format!("p{i}.jpg"), bytes))
+    let names: Vec<String> = (0..5).map(|n| format!("p{n}.jpg")).collect();
+    // The first page is no front cover, but the reader keeps it until it has read ComicInfo.xml.
+    let marks: String = (1..5)
+        .map(|n| format!("<Page Image=\"{n}\" Type=\"FrontCover\"/>"))
         .collect();
-    let info = "<ComicInfo><Pages>\
-        <Page Image=\"0\" Type=\"FrontCover\"/>\
-        <Page Image=\"1\" Type=\"FrontCover\"/>\
-        <Page Image=\"2\" Type=\"FrontCover\"/>\
-        <Page Image=\"3\" Type=\"FrontCover\"/>\
-        <Page Image=\"4\" Type=\"FrontCover\"/>\
-        </Pages></ComicInfo>";
-    let mut files: Vec<(&str, Vec<u8>)> = vec![("ComicInfo.xml", info.as_bytes().to_vec())];
-    files.extend(pages.iter().map(|(n, b)| (n.as_str(), b.clone())));
-    let Some(path) = make_cb7(&dir, &files) else {
-        ryn_test_rules::skip("7zz is missing: the test does not run");
-        return;
-    };
-    let (mut archive, listing) =
+    let info = format!("<ComicInfo><Pages>{marks}</Pages></ComicInfo>");
+    let page = jpeg_header(40, 60, 0xC0, 0);
+    let mut entries: Vec<(&str, Option<&[u8]>)> = names
+        .iter()
+        .map(|name| (name.as_str(), Some(&page[..])))
+        .collect();
+    entries.insert(1, ("ComicInfo.xml", Some(info.as_bytes())));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("covers.cb7");
+    std::fs::write(&path, cb7(&entries, Packing::Copy, None)).unwrap();
+    let (archive, listing) =
         Archive::open(&path, Format::Cb7, Probe::Sizes, &Limits::DEFAULT).unwrap();
-    assert!(
-        listing.info.is_some(),
-        "the probe did not read ComicInfo.xml"
-    );
-    let Archive::SevenZ(sevenz) = &mut archive else {
+    assert_eq!((listing.pages.len(), listing.info.is_some()), (5, true));
+    let Archive::SevenZ(sevenz) = &archive else {
         panic!("not a 7z archive");
     };
-    assert_eq!(
-        sevenz.archive.files.first().map(|f| f.name()),
-        Some("ComicInfo.xml"),
-        "ComicInfo.xml is not the first stored entry"
-    );
-    let kept_bytes: usize = sevenz.kept.values().map(Vec::len).sum();
-    assert!(
-        sevenz.kept.len() <= 1,
-        "the probe keeps {} pages ({kept_bytes} bytes) in memory; the scan needs one cover",
-        sevenz.kept.len()
-    );
+    assert_eq!(sevenz.kept.len(), 1, "the scan needs one cover");
 }

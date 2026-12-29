@@ -1,22 +1,9 @@
-use std::net::TcpListener;
-
 use super::*;
-use crate::conn::{Endpoint, Identity, fake};
+use crate::conn::fake;
 
 fn wired_without_a_server(cache: &Path) -> Wired {
-    let address = {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap().to_string()
-    };
-    let pool = Pool::new(
-        Endpoint::Tcp(address),
-        Identity {
-            mac_id: "b".into(),
-            mac_name: "Mac B".into(),
-        },
-        Some(fake::paired("a")),
-    );
-    Wired::remote(pool, cache.to_owned())
+    let (_, address) = fake::listen();
+    Wired::remote(fake::pool_to(address), cache.to_owned())
 }
 
 fn uploading(done: u32, total: u32) -> Option<AddProgress> {
