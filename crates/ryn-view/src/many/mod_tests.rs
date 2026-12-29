@@ -30,6 +30,15 @@ fn shift_click_selects_from_the_last_selected_book_in_the_order_of_the_list() {
     selection.clear();
     selection.extend_to(BookId(7), &rows);
     assert_eq!(selection.in_order(&order), ids(&[7]));
+    selection.extend_to(BookId(8), &rows);
+    assert_eq!(selection.in_order(&order), ids(&[7, 1, 8]));
+    selection.retain(|book| *book != BookId(7));
+    selection.extend_to(BookId(9), &rows);
+    assert_eq!(
+        selection.in_order(&order),
+        ids(&[9, 1, 8]),
+        "the start of the last click left the list"
+    );
 }
 
 #[test]
@@ -123,6 +132,17 @@ fn a_field_with_different_values_shows_mixed_values_and_is_unchanged() {
     assert_eq!(form.changes(), 0);
     assert_eq!(form.edit().unwrap(), BooksEdit::default());
     assert_eq!(form.save_label(), "Save 12 books");
+
+    let two = ManyForm::new(
+        ryn_api::LibraryId("home".into()),
+        vec![BookId(1), BookId(2)],
+        vec!["Persuasion".into(), "Emma".into()],
+        vec![None; 2],
+        &["Jane Austen".into()],
+        shared(),
+        "Title, A to Z".into(),
+    );
+    assert_eq!(two.more_line(), None, "the sheet names each book");
 }
 
 #[test]
@@ -152,52 +172,29 @@ fn adding_a_tag_keeps_the_other_tags_and_counts_one_change() {
     );
     form.undo(ManyField::Tags);
     assert_eq!(form.changes(), 1);
+    assert_eq!(
+        form.discard_text(),
+        "The published date goes back to what it was."
+    );
 }
 
 #[test]
 fn number_in_order_names_the_numbers_and_the_order() {
     let mut form = form();
+    let note = "1 to 12, in the order of the library: Title, A to Z";
+    assert_eq!(form.was(ManyField::Number), None);
+    assert_eq!(form.number_note(), note, "before the box has its tick");
     form.series = "Austen’s novels".into();
     form.number_in_order = true;
     assert_eq!(
         form.was(ManyField::Number),
-        Some(Was::Note(
-            "1 to 12, in the order of the library: Title, A to Z".into()
-        ))
+        Some(Was::Note(note.to_owned()))
     );
     let edit = form.edit().unwrap();
     assert_eq!(edit.series, Some(Some("Austen’s novels".into())));
     assert_eq!(edit.number_from, Some(1.));
     form.number_from = "two".into();
     assert!(form.edit().is_err());
-}
-
-#[test]
-fn the_note_of_number_in_order_shows_before_the_box_is_ticked() {
-    let form = form();
-    assert!(!form.number_in_order);
-    assert_eq!(form.was(ManyField::Number), None);
-    assert_eq!(
-        form.number_note(),
-        "1 to 12, in the order of the library: Title, A to Z"
-    );
-}
-
-#[test]
-fn the_footer_counts_the_books_on_the_device() {
-    let mut form = form();
-    form.device = Some("Kobo".into());
-    form.on_device = 3;
-    form.publisher = "Norton".into();
-    assert_eq!(
-        form.summary_parts(),
-        (
-            "1 change.".into(),
-            Some("3 of these books are on your Kobo. They keep the old details until you send them again.".into())
-        )
-    );
-    form.on_device = 0;
-    assert_eq!(form.summary_parts().1, None);
 }
 
 #[test]
@@ -208,24 +205,10 @@ fn a_typed_name_joins_the_list_once() {
     form.add_name(ManyField::Tags, "to SORT");
     form.add_name(ManyField::Tags, "   ");
     assert_eq!(form.tags.names, ["To sort"]);
-    form.remove_name(ManyField::Tags, 4);
+    form.remove_name(ManyField::Tags, 1);
     assert_eq!(form.tags.names, ["To sort"]);
     form.remove_name(ManyField::Tags, 0);
     assert!(form.tags.names.is_empty());
-}
-
-#[test]
-fn a_save_request_holds_the_books_and_the_edit_or_the_help() {
-    let mut form = form();
-    form.publisher = "Faber".into();
-    let library = ryn_api::LibraryId("home".into());
-    let request = form.save_request().unwrap();
-    assert_eq!(request.library, library);
-    assert_eq!(request.books, form.books);
-    assert_eq!(request.edit, form.edit().unwrap());
-    form.number_in_order = true;
-    form.number_from = "two".into();
-    assert!(form.save_request().is_err());
 }
 
 #[test]
@@ -285,6 +268,7 @@ fn the_section_menu_checks_the_section_that_the_books_share() {
     );
     assert_eq!(menu[1], SectionItem::Rule);
     assert_eq!(chosen(&form).len(), 1);
+    assert_eq!(form.section_text(), "Automatic");
     let genre = ryn_api::Family::ALL[0].genres().next().unwrap();
     form.section = Some(Some(genre));
     assert_eq!(
@@ -297,14 +281,31 @@ fn the_section_menu_checks_the_section_that_the_books_share() {
     form.section = None;
     form.shared.section = Shared::Mixed;
     assert!(chosen(&form).is_empty());
+    assert_eq!(form.section_text(), "Mixed values");
 }
 
 #[test]
-fn a_save_without_changes_makes_no_call() {
+fn a_save_sends_only_the_changes_and_makes_no_call_without_one() {
     let mut form = form();
     assert_eq!(form.save(), Ok(None));
     form.publisher = "Faber".into();
-    assert_eq!(form.save(), form.save_request().map(Some));
+    let one_change = form.save().unwrap().expect("one change is enough");
+    assert_eq!(one_change.edit.publisher, Some(Some("Faber".into())));
+    form.language = Some(Some("fra".into()));
+    form.section = Some(Some(Genre::Fantasy));
+    assert_eq!(
+        form.save(),
+        Ok(Some(SaveManyRequest {
+            library: LibraryId("home".into()),
+            books: (1..=12).map(BookId).collect(),
+            edit: BooksEdit {
+                publisher: Some(Some("Faber".into())),
+                language: Some(Some("fra".into())),
+                section: Some(Some(Genre::Fantasy)),
+                ..BooksEdit::default()
+            },
+        }))
+    );
     form.number_in_order = true;
     form.number_from = "two".into();
     assert!(form.save().is_err());

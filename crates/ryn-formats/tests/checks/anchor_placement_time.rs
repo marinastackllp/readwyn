@@ -1,17 +1,8 @@
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
 
 use ryn_formats::{ChapterText, Placement, make_anchor, place};
 
-fn within_ten_seconds<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    let (sender, receiver) = mpsc::channel();
-    thread::spawn(move || {
-        let _ = sender.send(work());
-    });
-    receiver.recv_timeout(Duration::from_secs(10)).ok()
-}
+const BUDGET: Duration = Duration::from_millis(500);
 
 fn repeated(unit: &str, count: usize) -> ChapterText {
     ChapterText::parse(&format!(
@@ -25,39 +16,36 @@ fn fuzz_place_with_many_matches_of_a_short_anchor_finishes_in_time() {
     let edition = repeated("a", 100);
     let anchor = make_anchor("OEBPS/ch1.xhtml", &edition, 0..1, "first");
     assert_eq!(anchor.before, "");
-    let placed = within_ten_seconds(move || {
-        let chapter = repeated("a", 200_000);
-        place(&chapter, "new", &anchor, "a")
-    });
-    assert_eq!(
-        placed,
-        Some(Placement::Found(0..1)),
-        "place took more than 10 s on a chapter with many matches"
+    let chapter = repeated("a", 10_000);
+    let placed = ryn_test_rules::cpu::within(
+        BUDGET,
+        "place of one letter in a chapter of 10,000 equal letters",
+        move || place(&chapter, "new", &anchor, "a"),
     );
+    assert_eq!(placed, Placement::Found(0..1));
 }
 
 #[test]
 fn fuzz_place_with_a_long_highlight_in_a_repetitive_chapter_finishes_in_time() {
-    let old = repeated("a", 60_000);
-    let anchor = make_anchor("OEBPS/ch1.xhtml", &old, 100..50_100, "old");
-    let text = "a".repeat(50_000);
-    let placed = within_ten_seconds(move || {
-        let chapter = repeated("a", 150_000);
-        place(&chapter, "new", &anchor, &text)
-    });
-    assert_eq!(
-        placed,
-        Some(Placement::Found(100..50_100)),
-        "place took more than 10 s on a long highlight"
+    let old = repeated("a", 6_000);
+    let anchor = make_anchor("OEBPS/ch1.xhtml", &old, 100..5_100, "old");
+    let text = "a".repeat(5_000);
+    let chapter = repeated("a", 10_000);
+    let placed = ryn_test_rules::cpu::within(
+        BUDGET,
+        "place of 5,000 letters in a chapter of 10,000 equal letters",
+        move || place(&chapter, "new", &anchor, &text),
     );
+    assert_eq!(placed, Placement::Found(100..5_100));
 }
 
 #[test]
 fn fuzz_make_anchor_with_an_end_at_the_limit_does_not_panic() {
     let chapter = repeated("word ", 10);
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        make_anchor("OEBPS/ch1.xhtml", &chapter, 0..usize::MAX, "aaaa")
-    }));
-    let anchor = result.expect("make_anchor panicked on a range that ends at usize::MAX");
-    assert_eq!(anchor.after, "");
+    let anchor = make_anchor("OEBPS/ch1.xhtml", &chapter, 5..usize::MAX, "aaaa");
+    assert_eq!((anchor.start, anchor.end), (5, u32::MAX));
+    assert_eq!(
+        (anchor.before.as_str(), anchor.after.as_str()),
+        ("word ", "")
+    );
 }

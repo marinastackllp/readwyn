@@ -363,6 +363,16 @@ fn a_dismissed_book_keeps_its_mark_until_the_user_leaves() {
     assert_eq!(state.entry_state(RIVERS), failed);
     assert_eq!(state.entry_state(HARBOUR), Default::default());
     assert_eq!(state.source_notice(now()), None);
+
+    let mut starts_again = state.clone();
+    let again = starts_again.entry_request(RIVERS, super::super::EntryAction::TryAgain);
+    assert!(matches!(again, Some(QueueRequest::Start { .. })));
+    let mut runs = one_book(BookQueueState::Running, QueuedBookState::Waiting);
+    runs.books[0].entry = RIVERS.to_owned();
+    look(&mut starts_again, runs);
+    look(&mut starts_again, BookQueue::default());
+    assert_eq!(starts_again.entry_state(RIVERS), Default::default());
+
     elsewhere(&mut state);
     state.open_book_source();
     assert_eq!(state.entry_state(RIVERS), Default::default());

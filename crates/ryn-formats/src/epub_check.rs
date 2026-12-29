@@ -135,8 +135,7 @@ fn check_source(source: Box<dyn Source>) -> Result<EpubHealth, FormatError> {
     for name in unlisted {
         problems.push(|| text!("formats-epub-not-in-manifest", name = name.as_str()));
     }
-    let mut targets: Vec<String> = Vec::new();
-    let mut seen_targets: HashSet<String> = HashSet::new();
+    let mut targets = DistinctPaths::default();
     let mut toc_files: Vec<(String, bool)> = Vec::new();
     // The key is the archive entry, so that items that name it in other ASCII cases read it once.
     let mut seen_tocs: HashSet<(usize, bool)> = HashSet::new();
@@ -200,16 +199,30 @@ fn check_source(source: Box<dyn Source>) -> Result<EpubHealth, FormatError> {
                 continue;
             }
             let target = resolve_href(&toc_base, link);
-            if book.entry_index(&target).is_none() && seen_targets.insert(target.clone()) {
+            if book.entry_index(&target).is_none() {
                 targets.push(target);
             }
         }
     }
-    for target in targets {
+    for target in targets.paths {
         problems.push(|| text!("formats-epub-link-missing", target = target.as_str()));
     }
     health.broken.extend(problems.lines());
     Ok(health)
+}
+
+#[derive(Default)]
+struct DistinctPaths {
+    paths: Vec<String>,
+    seen: HashSet<String>,
+}
+
+impl DistinctPaths {
+    fn push(&mut self, path: String) {
+        if self.seen.insert(path.clone()) {
+            self.paths.push(path);
+        }
+    }
 }
 
 #[derive(Default)]

@@ -17,62 +17,14 @@ fn names(names: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn the_authors_of_year_in_review_join_with_the_chinese_separator() {
+fn each_list_joins_its_items_with_the_chinese_separator() {
     ryn_test_rules::own_process!();
     chinese();
     let authors = ReviewAuthors {
         count: 23,
         names: names(&["Kazuo Ishiguro", "Susanna Clarke", "Ted Chiang"]),
     };
-    let line = authors_text(&authors).line.unwrap_or_default();
-    assert!(
-        line.starts_with("Kazuo Ishiguro、Susanna Clarke、Ted Chiang"),
-        "{line}"
-    );
-}
-
-#[test]
-fn the_spoken_months_of_the_shelf_join_with_the_chinese_separator() {
-    ryn_test_rules::own_process!();
-    chinese();
-    let book = |id: u64| ReviewBook {
-        library: LibraryId("l".into()),
-        book: BookId(id),
-        title: format!("Book {id}"),
-        authors: Vec::new(),
-        cover: None,
-        finished: Some(Day::new(2026, 5, 20)),
-    };
-    let shelf = [
-        ShelfMonth {
-            month: 1,
-            books: vec![book(1)],
-            more: 0,
-        },
-        ShelfMonth {
-            month: 5,
-            books: vec![book(2)],
-            more: 0,
-        },
-    ];
-    let spoken = story_card_spoken(2026, &StoryCard::Shelf(&shelf), 0, 1);
-    assert!(spoken.contains("1月、5月"), "{spoken}");
-}
-
-#[test]
-fn a_list_with_and_joins_its_first_items_with_the_chinese_separator() {
-    ryn_test_rules::own_process!();
-    chinese();
-    let joined = ryn_view::book::join_and(&names(&["甲", "乙", "丙"]));
-    assert!(joined.starts_with("甲、乙"), "{joined}");
-    assert!(!joined.contains(','), "{joined}");
-}
-
-#[test]
-fn the_authors_of_a_tile_join_with_the_chinese_separator() {
-    ryn_test_rules::own_process!();
-    chinese();
-    let row = BookRow {
+    let tile = BookRow {
         id: BookId(1),
         title: "Good Omens".into(),
         authors: names(&["Neil Gaiman", "Terry Pratchett"]),
@@ -93,10 +45,44 @@ fn the_authors_of_a_tile_join_with_the_chinese_separator() {
         reviewed: false,
         series_group: None,
     };
-    assert_eq!(
-        ryn_view::library::tile_authors(&row),
-        "Neil Gaiman、Terry Pratchett"
-    );
+    let month = |month: u8, id: u64| ShelfMonth {
+        month,
+        books: vec![ReviewBook {
+            library: LibraryId("l".into()),
+            book: BookId(id),
+            title: format!("Book {id}"),
+            authors: Vec::new(),
+            cover: None,
+            finished: Some(Day::new(2026, 5, 20)),
+        }],
+        more: 0,
+    };
+    let shelf = [month(1, 1), month(5, 2)];
+    for (what, text, list) in [
+        (
+            "the authors of a year in review",
+            authors_text(&authors).line.unwrap_or_default(),
+            "Kazuo Ishiguro、Susanna Clarke、Ted Chiang",
+        ),
+        (
+            "the spoken months of the shelf",
+            story_card_spoken(2026, &StoryCard::Shelf(&shelf), 0, 1),
+            "1月、5月",
+        ),
+        (
+            "a list with \"and\"",
+            ryn_view::book::join_and(&names(&["甲", "乙", "丙"])),
+            "甲、乙",
+        ),
+        (
+            "the authors of a tile",
+            ryn_view::library::tile_authors(&tile),
+            "Neil Gaiman、Terry Pratchett",
+        ),
+    ] {
+        assert!(text.contains(list), "{what}: {text}");
+        assert!(!text.contains(", "), "{what}: {text}");
+    }
 }
 
 #[test]

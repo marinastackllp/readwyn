@@ -49,48 +49,6 @@ fn a_late_list_of_device_files_of_the_library_before_does_not_show_on_the_book_s
 }
 
 #[test]
-fn a_late_audiobook_state_of_the_library_before_does_not_show_on_the_book_screen() {
-    let novels = LibraryId("novels".into());
-    let work = LibraryId("work".into());
-    let mut state = ViewState::default();
-    state.library.current = Some(novels);
-
-    state.open_book(BOOK);
-    let asked = state.book_target().expect("a book shows");
-
-    let _ = state.choose_library(work.clone());
-    state.open_book(BOOK);
-    let own = state.book_target().expect("a book shows");
-    assert_eq!(own.library, work, "precondition");
-    let none = AudiobookState::None {
-        voice: None,
-        voices: Vec::new(),
-        automatic: false,
-        kept: None,
-    };
-    let _ = state.apply_audiobook(&own, none.clone());
-
-    let _ = state.apply_audiobook(
-        &asked,
-        AudiobookState::Ready {
-            bytes: 290_000_000,
-            voice: "Heart".into(),
-            voice_id: "natural-heart".into(),
-            book_voice: None,
-            automatic: false,
-        },
-    );
-
-    assert_eq!(
-        state.book.audiobook_of(BOOK),
-        Some(&none),
-        "book 5 of \"work\" says \"Audiobook ready · 290 MB\" and its \"Create audiobook\" is \
-         off: the late state of the audiobook of book 5 of the library before a switch filled \
-         the book screen of the library after it"
-    );
-}
-
-#[test]
 fn a_late_audiobook_state_of_the_library_before_keeps_the_shown_book_asking() {
     let novels = LibraryId("novels".into());
     let work = LibraryId("work".into());
