@@ -934,7 +934,7 @@ fn open_words(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTes
     open_words_of(cx, two_saved_words())
 }
 
-fn open_words_of(
+pub fn open_words_of(
     cx: &mut TestAppContext,
     fake: Fake,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
