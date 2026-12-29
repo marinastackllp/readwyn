@@ -43,13 +43,7 @@ pub fn key_in_one_frame(vcx: &mut VisualTestContext, key: &str) {
 }
 
 pub fn key_to(vcx: &mut VisualTestContext, key: &str, start: &str, most: usize) -> bool {
-    for _ in 0..most {
-        if focused(vcx).is_some_and(|(_, n)| n.starts_with(start)) {
-            return true;
-        }
-        press(vcx, key);
-    }
-    focused(vcx).is_some_and(|(_, n)| n.starts_with(start))
+    move_to(vcx, key, most, |_, name| name.starts_with(start))
 }
 
 pub fn move_to(
@@ -58,13 +52,7 @@ pub fn move_to(
     most: usize,
     want: impl Fn(Role, &str) -> bool,
 ) -> bool {
-    for _ in 0..most {
-        if focused(vcx).is_some_and(|(role, name)| want(role, &name)) {
-            return true;
-        }
-        press(vcx, key);
-    }
-    focused(vcx).is_some_and(|(role, name)| want(role, &name))
+    focus_is(vcx, &want) || press_until(vcx, key, most, want)
 }
 
 pub fn press(vcx: &mut VisualTestContext, key: &str) {
@@ -93,13 +81,9 @@ pub fn press_to(
     role: Role,
     start: &str,
 ) -> bool {
-    for _ in 0..=times {
-        if focused(vcx).is_some_and(|(r, said)| r == role && said.starts_with(start)) {
-            return true;
-        }
-        press(vcx, key);
-    }
-    false
+    move_to(vcx, key, times, |r, said| {
+        r == role && said.starts_with(start)
+    })
 }
 
 pub fn press_to_node(
@@ -109,30 +93,34 @@ pub fn press_to_node(
     start: &str,
     most: usize,
 ) -> bool {
-    for _ in 0..most {
-        press(vcx, key);
-        if focused_label_described(vcx)
+    let found = (0..most).any(|_| {
+        vcx.simulate_keystrokes(key);
+        focused_label_described(vcx)
             .is_some_and(|(r, name, _)| r == role && name.starts_with(start))
-        {
-            return true;
-        }
-    }
-    false
+    });
+    settle(vcx);
+    found
 }
 
+/// Not `press`: a settle at each step makes a long walk slow. The focus can change in the settle of
+/// a match, so the match is checked again.
 pub fn press_until(
     vcx: &mut VisualTestContext,
     key: &str,
     most: usize,
     want: impl Fn(Role, &str) -> bool,
 ) -> bool {
-    for _ in 0..most {
-        press(vcx, key);
-        if focused(vcx).is_some_and(|(role, name)| want(role, &name)) {
-            return true;
+    (0..most).any(|_| {
+        vcx.simulate_keystrokes(key);
+        focus_is(vcx, &want) && {
+            settle(vcx);
+            focus_is(vcx, &want)
         }
-    }
-    false
+    })
+}
+
+fn focus_is(vcx: &mut VisualTestContext, want: &impl Fn(Role, &str) -> bool) -> bool {
+    focused(vcx).is_some_and(|(role, name)| want(role, &name))
 }
 
 /// The walk ends on the node of the first stop, not on its name: on Windows, Close of the panel
@@ -141,7 +129,7 @@ pub fn tab_stops(vcx: &mut VisualTestContext, most: usize) -> Vec<(Role, String)
     let mut first: Option<NodeId> = None;
     let mut stops: Vec<(Role, String)> = Vec::new();
     for _ in 0..most {
-        press(vcx, "tab");
+        vcx.simulate_keystrokes("tab");
         let Some(node) = vcx.update(|window, _| window.a11y_focus()) else {
             continue;
         };
@@ -154,17 +142,12 @@ pub fn tab_stops(vcx: &mut VisualTestContext, most: usize) -> Vec<(Role, String)
         first.get_or_insert(node);
         stops.push(stop);
     }
+    settle(vcx);
     stops
 }
 
 pub fn tab_to(vcx: &mut VisualTestContext, start: &str, most: usize) -> bool {
-    for _ in 0..most {
-        if focused(vcx).is_some_and(|(_, n)| n.starts_with(start)) {
-            return true;
-        }
-        press(vcx, "tab");
-    }
-    focused(vcx).is_some_and(|(_, n)| n.starts_with(start))
+    key_to(vcx, "tab", start, most)
 }
 
 pub fn tab_to_highlight(vcx: &mut VisualTestContext, start: &str) {
@@ -176,46 +159,20 @@ pub fn tab_to_highlight(vcx: &mut VisualTestContext, start: &str) {
 }
 
 pub fn tab_to_named(vcx: &mut VisualTestContext, name: &str, most: usize) -> bool {
-    for _ in 0..most {
-        if focused(vcx).is_some_and(|(_, n)| n == name) {
-            return true;
-        }
-        press(vcx, "tab");
-    }
-    false
+    move_to(vcx, "tab", most, |_, n| n == name)
 }
 
 pub fn tab_to_node(vcx: &mut VisualTestContext, wanted: (Role, &str), most: usize) -> bool {
-    for _ in 0..most {
-        press(vcx, "tab");
-        if focused(vcx).is_some_and(|(role, name)| role == wanted.0 && name == wanted.1) {
-            return true;
-        }
-    }
-    false
+    tab_until(vcx, most, |role, name| (role, name) == wanted)
 }
 
 pub fn tab_to_one_of(vcx: &mut VisualTestContext, role: Role, wanted: &[&str]) -> Option<String> {
-    for _ in 0..40 {
-        press(vcx, "tab");
-        if let Some((r, name)) = focused(vcx)
-            && r == role
-            && wanted.contains(&name.as_str())
-        {
-            return Some(name);
-        }
-    }
-    None
+    tab_until(vcx, 40, |r, name| r == role && wanted.contains(&name))
+        .then(|| focused(vcx).expect("the focus").1)
 }
 
 pub fn tab_to_role_named(vcx: &mut VisualTestContext, role: Role, wanted: &str) -> bool {
-    for _ in 0..40 {
-        press(vcx, "tab");
-        if focused(vcx).is_some_and(|(r, n)| r == role && n == wanted) {
-            return true;
-        }
-    }
-    false
+    tab_to_node(vcx, (role, wanted), 40)
 }
 
 pub fn tab_until(
@@ -223,11 +180,5 @@ pub fn tab_until(
     most: usize,
     want: impl Fn(Role, &str) -> bool,
 ) -> bool {
-    for _ in 0..most {
-        press(vcx, "tab");
-        if focused(vcx).is_some_and(|(role, name)| want(role, &name)) {
-            return true;
-        }
-    }
-    false
+    press_until(vcx, "tab", most, want)
 }
