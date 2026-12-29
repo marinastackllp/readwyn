@@ -5,38 +5,23 @@ fn chars(text: &str) -> Vec<char> {
 }
 
 #[test]
-fn a_query_matches_a_word_with_soft_hyphens_over_its_whole_range() {
-    let text = chars("It was a won\u{AD}der\u{AD}ful day.");
-    let matches = find(&[&text], &query_chars("Wonderful"));
-    assert_eq!(
-        matches,
-        vec![Match {
+fn a_match_covers_the_soft_hyphens_inside_it_and_none_at_its_edges() {
+    for (text, query, start, end) in [
+        ("It was a won\u{AD}der\u{AD}ful day.", "Wonderful", 9, 20),
+        ("won\u{AD}der\u{AD}ful", "won", 0, 3),
+        ("won\u{AD}der\u{AD}ful", "der", 4, 7),
+    ] {
+        let expected = Match {
             chapter: 0,
-            start: 9,
-            end: 20
-        }]
-    );
-}
-
-#[test]
-fn a_match_does_not_start_or_end_on_a_soft_hyphen() {
-    let text = chars("won\u{AD}der\u{AD}ful");
-    assert_eq!(
-        find(&[&text], &query_chars("der")),
-        vec![Match {
-            chapter: 0,
-            start: 4,
-            end: 7
-        }]
-    );
-    assert_eq!(
-        find(&[&text], &query_chars("won")),
-        vec![Match {
-            chapter: 0,
-            start: 0,
-            end: 3
-        }]
-    );
+            start,
+            end,
+        };
+        assert_eq!(
+            find(&[&chars(text)], &query_chars(query)),
+            [expected],
+            "{query}"
+        );
+    }
 }
 
 #[test]

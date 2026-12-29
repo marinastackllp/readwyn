@@ -373,7 +373,12 @@ pub fn archive(files: Vec<(String, Vec<u8>)>) -> Vec<u8> {
     let stored = crate::zip_options().compression_method(zip::CompressionMethod::Stored);
     let deflated = crate::zip_options();
     for (path, bytes) in files {
-        let options = if path == "mimetype" { stored } else { deflated };
+        // A real EPUB stores its audio, and the compression of a WAV file costs most of the time.
+        let options = if path == "mimetype" || path.starts_with("OEBPS/audio/") {
+            stored
+        } else {
+            deflated
+        };
         zip.start_file(path, options).expect("a new entry");
         zip.write_all(&bytes).expect("the entry takes the bytes");
     }

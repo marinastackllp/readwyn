@@ -8325,6 +8325,7 @@ name = "ryn-search"
 version = "0.1.0"
 dependencies = [
  "ryn-parse",
+ "ryn-test-rules",
  "unicode-normalization",
 ]
 

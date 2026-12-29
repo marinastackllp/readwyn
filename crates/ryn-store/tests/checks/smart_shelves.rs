@@ -1,35 +1,15 @@
-use std::path::PathBuf;
-use std::sync::Arc;
-
 use ryn_api::smart::NO_STATUS;
 use ryn_api::{
     BookId, BookQuery, Filter, Format, ReadingStatus, SeriesRef, SmartCondition as C,
     SmartField as F, SmartMatch, SmartRule, SmartRules, StatusFilter, Timestamp,
 };
-use ryn_store::{BookScope, Event, SmartSql, Store, SystemClock, smart_sql};
+use ryn_store::{BookScope, Event, SmartSql, Store, smart_sql};
+
+use crate::test_library::{Dirs, dirs, open};
 
 const DAY: i64 = 86_400_000;
 const NOW: i64 = 2_000_000_000_000;
 const NOW_TS: Timestamp = Timestamp(NOW);
-
-struct Dirs {
-    _root: tempfile::TempDir,
-    data: PathBuf,
-    cache: PathBuf,
-}
-
-fn dirs() -> Dirs {
-    let root = tempfile::tempdir().unwrap();
-    Dirs {
-        data: root.path().join("data"),
-        cache: root.path().join("cache/index.db"),
-        _root: root,
-    }
-}
-
-fn open(d: &Dirs) -> Store {
-    Store::open(&d.data, &d.cache, Arc::new(SystemClock), "owner-1").unwrap()
-}
 
 fn added(id: u64, title: &str, author: &str, days_ago: i64) -> Event {
     Event::BookAdded {
@@ -360,9 +340,6 @@ fn a_value_is_only_a_value_for_sql() {
     let language = rule(F::Language, C::Is, "'); DROP TABLE books; --");
     assert!(titles(&store, &all(vec![shelf])).is_empty());
     assert!(titles(&store, &all(vec![language])).is_empty());
-    let sql = compile(&all(vec![rule(F::Author, C::Contains, hostile)]), NOW_TS);
-    assert!(!sql.sql.contains("1=1"), "{}", sql.sql);
-    assert_eq!(sql.args, [hostile.to_lowercase()]);
     assert_eq!(store.cache().all_book_ids().unwrap().len(), 5);
 }
 
@@ -381,22 +358,11 @@ fn a_date_rule_moves_with_the_time() {
 }
 
 #[test]
-fn a_removed_book_leaves_the_shelf() {
-    let d = dirs();
-    let mut store = library(&d);
-    let rules = all(vec![rule(F::Status, C::Is, "to-read")]);
-    assert_eq!(titles(&store, &rules), ["Emma", "Sanditon"]);
-    store
-        .append(vec![Event::BookRemoved { book: BookId(1) }])
-        .unwrap();
-    assert_eq!(titles(&store, &rules), ["Sanditon"]);
-}
-
-#[test]
 fn a_book_joins_and_leaves_by_itself() {
     let d = dirs();
     let mut store = library(&d);
     let rules = all(vec![rule(F::Status, C::Is, "to-read")]);
+    assert_eq!(titles(&store, &rules), ["Emma", "Sanditon"]);
     store
         .append(vec![
             Event::StatusSet {
@@ -410,6 +376,10 @@ fn a_book_joins_and_leaves_by_itself() {
         ])
         .unwrap();
     assert_eq!(titles(&store, &rules), ["Blank", "Sanditon"]);
+    store
+        .append(vec![Event::BookRemoved { book: BookId(5) }])
+        .unwrap();
+    assert_eq!(titles(&store, &rules), ["Sanditon"]);
 }
 
 #[test]

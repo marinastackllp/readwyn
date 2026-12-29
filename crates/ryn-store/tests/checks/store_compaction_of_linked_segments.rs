@@ -1,20 +1,13 @@
 #![cfg(unix)]
 
-use std::path::PathBuf;
-
 use ryn_api::{BookId, Timestamp};
 use ryn_store::StepClock;
 use ryn_store::{Event, Store};
 
-fn temp_root(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("ryn-hardening-{}-{}", std::process::id(), name));
-    std::fs::create_dir_all(&root).unwrap();
-    root
-}
-
 #[test]
 fn sec_compaction_does_not_rewrite_segments_behind_a_link() {
-    let root = temp_root("sec_s45_1");
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
     let mine = root.join("my-library");
     let shared = root.join("shared-library");
 
@@ -64,10 +57,9 @@ fn sec_compaction_does_not_rewrite_segments_behind_a_link() {
         &root.join("shared-cache/index.db"),
         StepClock::at(3_000, 0),
         "owner-1",
-    );
-    if let Ok(owner) = owner.as_mut() {
-        let _ = owner.compact();
-    }
+    )
+    .unwrap();
+    owner.compact().unwrap();
 
     let after = std::fs::read(&my_segment).unwrap();
     assert_eq!(

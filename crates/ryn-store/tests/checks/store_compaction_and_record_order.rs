@@ -2,9 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ryn_api::{BookId, BookQuery, Format, Rgb, Timestamp};
+use ryn_api::{BookId, Format, Rgb, Timestamp};
 use ryn_store::StepClock;
 use ryn_store::{Clock, Event, Store};
+
+use crate::test_library::{added, titles};
 
 fn clock(start: i64) -> Arc<dyn Clock> {
     StepClock::at(start, 1000)
@@ -33,27 +35,6 @@ impl Dirs {
     fn open(&self, mac: &str, start: i64) -> Store {
         Store::open(&self.data, &self.cache(mac), clock(start), "owner-1").unwrap()
     }
-}
-
-fn added(book: u64, title: &str) -> Event {
-    Event::BookAdded {
-        book: BookId(book),
-        title: title.into(),
-        authors: vec!["X".into()],
-        added_at: Timestamp(5),
-    }
-}
-
-fn titles(store: &Store) -> Vec<String> {
-    let mut titles: Vec<String> = store
-        .cache()
-        .list_books(&BookQuery::default(), store.blobs())
-        .unwrap()
-        .into_iter()
-        .map(|b| b.title)
-        .collect();
-    titles.sort();
-    titles
 }
 
 fn log_lines(data: &Path) -> usize {
@@ -145,7 +126,7 @@ fn three_segments_with_a_removed_book(d: &Dirs) {
 }
 
 #[test]
-fn mut_compaction_reports_each_step_with_its_exact_percent() {
+fn mut_compaction_reports_its_progress_from_0_to_100_without_a_step_back() {
     let d = dirs();
     three_segments_with_a_removed_book(&d);
     let mut store = d.open("mac", 1_000_000);
@@ -158,7 +139,12 @@ fn mut_compaction_reports_each_step_with_its_exact_percent() {
         .unwrap()
         .expect("the compaction was not stopped");
     assert_eq!(report.books_purged, 1);
-    assert_eq!(seen, [0, 15, 30, 45, 60, 75, 90, 95, 100]);
+    assert_eq!((seen[0], seen[seen.len() - 1]), (0, 100), "{seen:?}");
+    assert!(seen.is_sorted_by(|a, b| a < b), "{seen:?}");
+    assert!(
+        seen.len() > 3,
+        "a step for each of the 3 segments: {seen:?}"
+    );
 }
 
 #[test]

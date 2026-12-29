@@ -11,15 +11,30 @@ fn first_in_its_process() {
 }
 
 #[test]
-fn a_test_with_its_own_process_sees_no_change_of_another_test() {
+#[ignore = "a child of a test: it needs a run without nextest"]
+fn child_that_changes_its_process() {
     crate::own_process!();
     first_in_its_process();
 }
 
 #[test]
-fn a_second_test_with_its_own_process_sees_no_change_either() {
+#[ignore = "a child of a test: it needs a run without nextest"]
+fn child_that_changes_its_process_too() {
     crate::own_process!();
     first_in_its_process();
+}
+
+#[test]
+fn tests_with_their_own_process_see_no_change_of_each_other_without_nextest() {
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["process::tests::child_", "--ignored"])
+        .env_remove("NEXTEST_EXECUTION_MODE")
+        .env_remove(super::ALONE)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{text}");
+    assert!(text.contains("2 passed"), "{text}");
 }
 
 #[test]

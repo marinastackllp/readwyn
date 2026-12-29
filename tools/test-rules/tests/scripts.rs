@@ -135,22 +135,22 @@ fn measured_under_load(
     (out.status.code(), text)
 }
 
-/// About 50 ms of CPU on the build server.
+/// About 10 ms of CPU.
 #[cfg(target_os = "linux")]
-const SOME_WORK: u32 = 30_000;
+const SOME_WORK: u32 = 6_000;
 
 #[cfg(target_os = "linux")]
 #[test]
 fn a_test_over_the_cpu_limit_fails_with_its_time_and_the_limit() {
-    let (status, text) = measured(Some("5"), "", SOME_WORK, 0);
+    let (status, text) = measured(Some("2"), "", SOME_WORK, 0);
     assert_eq!(status, Some(1), "{text}");
-    assert!(text.contains("the limit is 5 ms"), "{text}");
+    assert!(text.contains("the limit is 2 ms"), "{text}");
 }
 
 #[cfg(target_os = "linux")]
 #[test]
 fn a_loaded_server_raises_the_cpu_limit() {
-    let (status, text) = measured_under_load("1000000.00", Some("5"), "", SOME_WORK, 0);
+    let (status, text) = measured_under_load("1000000.00", Some("2"), "", SOME_WORK, 0);
     assert_eq!(status, Some(0), "{text}");
 }
 
@@ -160,6 +160,6 @@ fn a_test_below_the_cpu_limit_or_with_an_exception_keeps_its_result() {
     assert_eq!(measured(Some("60000"), "", SOME_WORK, 0).0, Some(0));
     assert_eq!(measured(None, "", SOME_WORK, 0).0, Some(0));
     let exception = "ryn-core::checks one::test\n";
-    assert_eq!(measured(Some("5"), exception, SOME_WORK, 0).0, Some(0));
-    assert_eq!(measured(Some("5"), "", SOME_WORK, 7).0, Some(7));
+    assert_eq!(measured(Some("2"), exception, SOME_WORK, 0).0, Some(0));
+    assert_eq!(measured(Some("2"), "", SOME_WORK, 7).0, Some(7));
 }

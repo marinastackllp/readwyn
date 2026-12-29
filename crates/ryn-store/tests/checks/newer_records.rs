@@ -5,27 +5,16 @@ use ryn_api::{BookId, Timestamp};
 use ryn_store::StepClock;
 use ryn_store::{Event, Store, log};
 
+use crate::test_library::{added, sealed};
+
 fn open(data: &Path, cache: &Path) -> Store {
     Store::open(data, cache, StepClock::at(1_700_000_000_000, 0), "owner-1").unwrap()
 }
 
-fn added(book: u64, title: &str) -> Event {
-    Event::BookAdded {
-        book: BookId(book),
-        title: title.into(),
-        authors: vec!["Jane Austen".into()],
-        added_at: Timestamp(1),
-    }
-}
-
 fn newer_line(seq: u64, book: u64) -> String {
-    let rec = format!(
+    sealed(&format!(
         r#"{{"seq":{seq},"ts":1700000000000,"v":2,"by":"owner-1","event":{{"type":"title_set","book":{book},"title":"Set in the newer app"}}}}"#
-    );
-    format!(
-        "{{\"rec\":{rec},\"sum\":\"{:08x}\"}}\n",
-        crc32fast::hash(rec.as_bytes())
-    )
+    ))
 }
 
 #[test]
@@ -122,13 +111,6 @@ fn compact_keeps_a_newer_record_of_a_book_that_stays() {
         "Compact deleted record 4, a change of the book \"Emma\" that stays, which a newer \
          Readwyn wrote; segment 000002.jsonl is now:\n{after}"
     );
-}
-
-fn sealed(rec: &str) -> String {
-    format!(
-        "{{\"rec\":{rec},\"sum\":\"{:08x}\"}}\n",
-        crc32fast::hash(rec.as_bytes())
-    )
 }
 
 fn title(store: &Store, book: u64) -> String {
