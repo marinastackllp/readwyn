@@ -549,6 +549,19 @@ The changed files: `src/app.rs`, `src/app/test_context.rs`, `src/platform.rs`, `
 
 The tests of the app: `crates/ryn-ui-layout/tests/checks/quit_by_the_system.rs`, and `crates/ryn-ui/src/lib_signal_quits_the_app_tests.rs` for the signals of Linux.
 
+## The change: the X server ends during a frame
+
+`blade-graphics` 0.7.1 panics on `ERROR_SURFACE_LOST_KHR`: in the acquire of a frame, in its present, and in each change of the surface. Its versions 0.8.0 to 0.9.0 only log the error in the acquire, but they still panic in the present and in a change of the surface. If the X server ended during a frame, the panic ended the app before the callbacks of its quit. A check before the frame cannot prevent this, because the acquire waits for the X server.
+
+- Each call of an X11 window that uses the surface goes through `draw_until_end_of_display`. It catches a panic only if the connection to the X server has an error. Each other panic goes on.
+- The event loop then sees the same error of the connection, and the quit runs its callbacks ("a quit by the system asks the app").
+- After the end, no window calls the renderer: the panic poisons a lock of `blade-graphics`, and its next call would panic. The surface and its device stay until the process ends.
+- A panic hook runs before the catch. `is_end_of_display_panic` tells it that the panic is no crash (`report_no_end_of_display` in `crates/ryn-ui/src/lib.rs`).
+
+The changed files: `src/platform/end_of_display.rs` (new), `src/platform.rs`, `src/platform/blade/blade_renderer.rs`, `src/platform/linux/x11/window.rs`, and `src/platform/linux/x11/client.rs` (the test `readwyn_end_of_the_connection_tests` also checks the error of the connection).
+
+The test: `crates/ryn-ui/src/lib_end_of_the_x_server_tests.rs`. It has no X server and no GPU: a closure stands for the frame.
+
 ## The change: a hidden window on X11
 
 `Window::new` mapped each new window on Linux, also with `WindowOptions::show` false, and the X11 client stops its event loop when its last window closes. A window with `show` false now stays unmapped on X11, as it stays hidden on macOS. No window of the app has `show` false. The capture binary of `ryn-ui` (`crates/ryn-ui/tests/capture_parts/serve.rs`) keeps one such window, so that one process shows many screens: it closes the windows of a screen before the next screen opens its windows.

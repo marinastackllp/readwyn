@@ -17,6 +17,10 @@ mod mac;
 ))]
 mod blade;
 
+// Readwyn: the end of the X server during a frame.
+#[cfg(all(any(target_os = "linux", target_os = "freebsd"), feature = "x11"))]
+mod end_of_display;
+
 #[cfg(any(test, feature = "test-support"))]
 mod test;
 
@@ -84,6 +88,8 @@ use strum::EnumIter;
 use uuid::Uuid;
 
 pub use app_menu::*;
+#[cfg(all(any(target_os = "linux", target_os = "freebsd"), feature = "x11"))]
+pub use end_of_display::{draw_until_end_of_display, is_end_of_display_panic};
 pub use keyboard::*;
 pub use keystroke::*;
 
