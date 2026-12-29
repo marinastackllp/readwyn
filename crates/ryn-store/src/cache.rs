@@ -110,11 +110,11 @@ const MMAP_BYTES: i64 = 256 * 1024 * 1024;
 
 const WAL_PAGES: i64 = 128;
 
-const FULL_SCAN_ROWS: usize = 500;
+const FULL_SCAN_ROWS: usize = if cfg!(test) { 20 } else { 500 };
 
 /// In the macOS VM after a pause of 300 ms, the list of 10,000 books took 33 to 37 ms on one
 /// connection and 18 to 21 ms in 4 parts.
-const PARALLEL_ROWS: usize = 2_000;
+const PARALLEL_ROWS: usize = if cfg!(test) { 40 } else { 2_000 };
 
 const LIST_HELPERS: usize = 3;
 
@@ -594,6 +594,9 @@ impl Cache {
             let _ = ryn_api::fs_read_ahead::read_ahead(path, MMAP_BYTES.unsigned_abs());
         }
         let mut conn = Connection::open(path)?;
+        // A test of a locked cache does not wait for the 5 s of `rusqlite`.
+        #[cfg(test)]
+        conn.busy_timeout(std::time::Duration::from_millis(50))?;
         if existing {
             // Another error fails the open and keeps the files: a lock, or a write-ahead log that
             // another program holds (Windows), is no cache to delete.
@@ -681,11 +684,6 @@ impl Cache {
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         Ok(CacheWrite { tx })
-    }
-
-    #[cfg(test)]
-    pub(crate) fn wait_for_locks(&self, timeout: std::time::Duration) {
-        let _ = self.conn.busy_timeout(timeout);
     }
 }
 
@@ -901,14 +899,7 @@ impl Cache {
 
     pub fn book_with_blob(&self, blob: &BlobRef) -> Result<Option<BookId>, StoreError> {
         // Cached: the page of a book source asks for each book of its list.
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT f.book FROM formats f JOIN books b ON b.id = f.book
-             WHERE f.blob = ?1 AND b.removed = 0
-             UNION ALL
-             SELECT c.book FROM conversions c JOIN books b ON b.id = c.book
-             WHERE c.blob = ?1 AND b.removed = 0
-             LIMIT 1",
-        )?;
+        let mut stmt = self.conn.prepare_cached(BOOK_WITH_BLOB)?;
         Ok(stmt
             .query_row([blob.file_name()], |r| book_id(r, 0))
             .optional()?)
@@ -1546,17 +1537,7 @@ impl Cache {
     }
 
     pub fn library_3d_rows(&self) -> Result<Vec<Library3dRow>, StoreError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT b.id, b.title, b.series, b.series_index, b.pubdate, b.page_count,
-                    b.word_count, b.cover, c.cover IS NOT NULL, c.rgb, b.status,
-                    b.percent_read, b.section_chosen, b.spine, b.spine_origin,
-                    b.spine_width, b.spine_height,
-                    EXISTS (SELECT 1 FROM formats f WHERE f.book = b.id AND f.format IN ('epub', 'cbz', 'cb7', 'cbt'))
-                    OR EXISTS (SELECT 1 FROM conversions v JOIN formats f ON f.book = v.book
-                        AND f.blob = v.source WHERE v.book = b.id AND v.blob IS NOT NULL)
-             FROM books b LEFT JOIN cover_colors c ON c.cover = b.cover
-             WHERE b.removed = 0 ORDER BY b.id",
-        )?;
+        let mut stmt = self.conn.prepare(LIBRARY_3D_ROWS)?;
         let rows = stmt.query_map([], |r| {
             let known_color: bool = r.get(8)?;
             let rgb: Option<u32> = r.get(9)?;
@@ -2346,6 +2327,24 @@ pub(crate) fn remove_cache_files(path: &Path) -> Result<(), StoreError> {
     }
     Ok(())
 }
+
+const BOOK_WITH_BLOB: &str = "SELECT f.book FROM formats f JOIN books b ON b.id = f.book
+     WHERE f.blob = ?1 AND b.removed = 0
+     UNION ALL
+     SELECT c.book FROM conversions c JOIN books b ON b.id = c.book
+     WHERE c.blob = ?1 AND b.removed = 0
+     LIMIT 1";
+
+const LIBRARY_3D_ROWS: &str =
+    "SELECT b.id, b.title, b.series, b.series_index, b.pubdate, b.page_count,
+            b.word_count, b.cover, c.cover IS NOT NULL, c.rgb, b.status,
+            b.percent_read, b.section_chosen, b.spine, b.spine_origin,
+            b.spine_width, b.spine_height,
+            EXISTS (SELECT 1 FROM formats f WHERE f.book = b.id AND f.format IN ('epub', 'cbz', 'cb7', 'cbt'))
+            OR EXISTS (SELECT 1 FROM conversions v JOIN formats f ON f.book = v.book
+                AND f.blob = v.source WHERE v.book = b.id AND v.blob IS NOT NULL)
+     FROM books b LEFT JOIN cover_colors c ON c.cover = b.cover
+     WHERE b.removed = 0 ORDER BY b.id";
 
 const BOOK_COLUMNS: &str = "b.id, b.title, b.series, b.series_index, b.status, b.rating,
     b.percent_read, b.last_read, b.added_at, b.cover, b.review";
