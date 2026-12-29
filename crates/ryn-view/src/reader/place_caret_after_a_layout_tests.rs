@@ -395,6 +395,55 @@ fn a_turn_with_an_arrow_key_keeps_the_caret_that_the_reader_put_at_the_place() {
     }
 }
 
+#[test]
+fn up_over_the_start_of_a_chapter_keeps_its_caret_after_a_scroll_into_the_chapter() {
+    for shape in [TWO, ONE] {
+        let mut reading = pages_after_a_scroll(shape, 3750.0);
+        let model = &mut reading.model;
+        assert_eq!(model.place.a11y_caret, Some((1, 0)), "{shape:?}");
+        model.doc.settings.page_turn = PageTurn::Slide;
+        let up = model.move_caret(KeyStep::PreviousLine);
+        assert_eq!(up, CaretMove::PreviousSpread, "{shape:?}");
+        let back = Direction::Backward;
+        let to = model.turn_destination(back, None);
+        let to = to.expect("a page before");
+        assert_eq!(to.chapter, 0, "{shape:?}");
+        model.begin_turn(to, back, Instant::now());
+        model.put_caret_at_end(to, false);
+        reading.frame();
+        assert!(reading.model.finish_turn(), "{shape:?}");
+        reading.frame();
+        let model = &mut reading.model;
+        let last = model.last_caret_of(model.place.spread, false);
+        let last = last.expect("a line");
+        assert_eq!(model.place.a11y_caret, Some((0, last)), "{shape:?}");
+        let up = model.move_caret(KeyStep::PreviousLine);
+        assert_eq!(up, CaretMove::Moved, "{shape:?}");
+    }
+}
+
+#[test]
+fn down_over_the_end_of_a_chapter_leaves_no_caret_after_a_scroll_into_the_chapter() {
+    let mut reading = Reading::open(&[200, 200, 200], at("c0.xhtml", 77), COLUMN);
+    reading.model.place.a11y_caret = Some((0, 77));
+    reading.frame();
+    assert!(reading.model.scroll_by(9150.0));
+    reading.frame();
+    reading.use_shape((1, 40));
+    let model = &mut reading.model;
+    assert_eq!(model.place.a11y_caret, Some((1, 180)));
+    model.doc.settings.page_turn = PageTurn::Slide;
+    assert_eq!(model.move_caret(KeyStep::NextLine), CaretMove::NextSpread);
+    reading.turn(Direction::Forward);
+    let model = &mut reading.model;
+    assert_eq!(
+        (model.place.spread.chapter, model.place.a11y_caret),
+        (2, None)
+    );
+    assert_eq!(model.move_caret(KeyStep::NextLine), CaretMove::Moved);
+    assert_eq!(model.place.a11y_caret, Some((2, 20)));
+}
+
 /// The view Scroll ends the turn, and the chapter before never comes.
 #[test]
 fn the_caret_that_the_pages_put_at_the_place_does_not_stay_after_a_turn_that_never_ends() {

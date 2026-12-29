@@ -563,20 +563,19 @@ impl ReaderModel {
         let Some(turn) = self.place.turn.take() else {
             return false;
         };
+        // For Orca, → and ← keep a caret of this chapter, also if a layout moved it to the place. The
+        // document showed no caret of another chapter: there is nothing to keep.
         let placed = self.place.placed_caret();
+        if placed.is_some_and(|placed| placed.for_other_chapter) {
+            self.place.a11y_caret = None;
+        }
         self.place.spread = turn.to;
         self.place.held.turn(turn.direction == Direction::Forward);
         self.place.kept_jump = None;
         self.resolve_last_spread();
         self.keep_reading_position();
-        // For Orca, → and ← keep a caret of this chapter, also if a layout moved it to the place. The
-        // document showed no caret of another chapter: there is nothing to keep.
-        if placed.is_some_and(|placed| placed.for_other_chapter)
-            || self
-                .place
-                .a11y_caret
-                .is_some_and(|(chapter, _)| chapter != turn.to.chapter)
-        {
+        let caret = self.place.a11y_caret;
+        if caret.is_some_and(|(chapter, _)| chapter != turn.to.chapter) {
             self.place.a11y_caret = None;
         }
         true
