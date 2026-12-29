@@ -60,7 +60,7 @@ pub fn row(id: u64, title: &str, authors: &[&str]) -> BookRow {
         shelves: vec![],
         rating: Some(16),
         percent_read: Some(22.0),
-        last_read: Some(Timestamp(1_790_000_000_000)),
+        last_read: Some(Timestamp::parse_rfc3339("2025-09-21T10:00:00Z").unwrap()),
         date_added: Timestamp::parse_rfc3339("2024-01-15T10:00:00Z").unwrap(),
         languages: vec!["eng".into()],
         formats: vec![Format::Epub],
