@@ -35,7 +35,7 @@ fn sec_no_page_of_another_library_gets_a_cover_path_of_its_server() {
         spec.cover = Some(cover.clone());
         spec
     };
-    // The second one is a copy of the first when the user has named it so.
+    // An add of a second book with the same title waits for a review, so the edit gives the title.
     for (index, title) in [(1.0, "The Long Road"), (2.0, "Untitled")] {
         let book = there.add(&library, &with_the_cover(title));
         let edit = BookEdit {

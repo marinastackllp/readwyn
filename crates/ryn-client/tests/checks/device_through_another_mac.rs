@@ -21,8 +21,8 @@ use crate::ereader_books::{
 use crate::other_computer::highlight_with;
 use crate::two_computers::{Computer, NOW};
 
-/// `/dev/shm` compares names byte for byte, as ext4, NTFS, and FAT on Linux do. APFS and the ZFS of
-/// some containers find a name also in another Unicode form.
+/// `/dev/shm` keeps two Unicode forms of a name apart, as a FAT volume on Linux does. APFS and the
+/// ZFS of some containers find a name also in its other form.
 fn on_byte_names() -> Computer {
     let shm = Path::new("/dev/shm");
     let dir = if cfg!(target_os = "linux") && shm.is_dir() {
