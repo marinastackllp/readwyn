@@ -336,59 +336,6 @@ fn sec_a_guest_mac_gets_no_highlights() {
     assert_eq!((counts.highlights, counts.notes, counts.books), (0, 0, 0));
 }
 
-#[test]
-fn a_guest_mac_gets_no_review_rating_or_reads_of_a_book() {
-    let env = Env::new();
-    let (server, library) = (&env.server, env.library.clone());
-    let book = env.add("Piranesi");
-    let review = "My private review: I read this in hospital, the week after the diagnosis.";
-    server
-        .core()
-        .set_status(&library, book, Some(ReadingStatus::Read))
-        .unwrap();
-    server.core().set_rating(&library, book, Some(8)).unwrap();
-    server
-        .core()
-        .set_review(&library, book, Some(review.to_owned()))
-        .unwrap();
-    let owner = server.core().book(&library, book).unwrap();
-    assert_eq!(
-        owner.review.as_deref(),
-        Some(review),
-        "the owner sees the review"
-    );
-
-    let guest: BookDetail = env.pair("mac-guest", Level::Guest).ok(Call::Book {
-        library: library.clone(),
-        book,
-    });
-
-    let mut leaked = Vec::new();
-    if guest.review.is_some() {
-        leaked.push(format!("the review {:?}", guest.review));
-    }
-    if guest.row.rating.is_some() {
-        leaked.push(format!("the rating {:?}", guest.row.rating));
-    }
-    if !guest.reads.is_empty() {
-        leaked.push(format!("the reads {:?}", guest.reads));
-    }
-    if guest.row.percent_read.is_some() {
-        leaked.push(format!("the progress {:?}", guest.row.percent_read));
-    }
-    if guest.row.last_read.is_some() {
-        leaked.push(format!("the last read {:?}", guest.row.last_read));
-    }
-    if guest.time_spent_seconds.is_some() {
-        leaked.push(format!("the time read {:?}", guest.time_spent_seconds));
-    }
-    assert!(
-        leaked.is_empty(),
-        "Call::Book of a paired Guest Mac gave the reading data of the owner: {}",
-        leaked.join("; ")
-    );
-}
-
 fn places_shown(guest: &mut Paired, read: &Read) -> [bool; 3] {
     let (library, book) = (read.env.library.clone(), read.ladies);
     let detail: BookDetail = guest.ok(Call::Book {
@@ -413,6 +360,13 @@ fn sec_a_guest_mac_gets_only_the_values_that_the_host_lets_it_see() {
     let (env, library) = (&read.env, read.env.library.clone());
     let mut guest = env.pair("mac-guest", Level::Guest);
     let mut reader = env.pair("mac-reader", Level::Reading);
+    let mut admin = env.pair("mac-admin", Level::Admin);
+    let own = |book| env.core().book(&library, book).unwrap();
+    assert_eq!(own(read.piranesi).review.as_deref(), Some("Good."));
+    assert!(!own(read.piranesi).reads.is_empty());
+    assert!(own(read.ladies).time_spent_seconds.is_some());
+    let own_shelf = env.core().library_3d_books(&library).unwrap();
+    assert!(own_shelf.iter().any(|b| b.status.is_some()));
     let owner = env
         .core()
         .list_books(&library, &BookQuery::default())
@@ -462,8 +416,12 @@ fn sec_a_guest_mac_gets_only_the_values_that_the_host_lets_it_see() {
         assert_eq!(book.row.last_read.is_some(), sees.progress);
         assert_eq!(book.row.rating.is_some(), sees.rating);
         assert_eq!((book.review, book.reads.len()), (None, 0), "{sees:?}");
-        assert_eq!(book.time_spent_seconds, None);
         assert_eq!(book.annotations, []);
+        let timed: BookDetail = guest.ok(Call::Book {
+            library: library.clone(),
+            book: read.ladies,
+        });
+        assert_eq!(timed.time_spent_seconds, None, "{sees:?}");
         assert!(!rows.iter().any(|row| row.reviewed), "{sees:?}");
 
         let shelf: Vec<Library3dBook> = guest.ok(Call::Library3dBooks {
@@ -511,10 +469,16 @@ fn sec_a_guest_mac_gets_only_the_values_that_the_host_lets_it_see() {
             assert_eq!(by_rating[0], read.jonathan, "the newest book is first");
         }
 
-        assert_eq!(
-            reader.list(env, &BookQuery::default()),
-            owner,
-            "the choice is only for the level Guest"
-        );
+        for mac in [&mut reader, &mut admin] {
+            let shelf: Vec<Library3dBook> = mac.ok(Call::Library3dBooks {
+                library: library.clone(),
+            });
+            assert_eq!(shelf, own_shelf, "the choice is only for the level Guest");
+            assert_eq!(
+                mac.list(env, &BookQuery::default()),
+                owner,
+                "the choice is only for the level Guest"
+            );
+        }
     }
 }

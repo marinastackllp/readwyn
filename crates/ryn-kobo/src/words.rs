@@ -4,6 +4,10 @@ use crate::{KoboDevice, KoboError, schema};
 
 impl KoboDevice {
     pub fn read_words(&self) -> Result<Option<Vec<DeviceWord>>, KoboError> {
+        self.read_words_up_to(MAX_WORDS)
+    }
+
+    fn read_words_up_to(&self, limit: usize) -> Result<Option<Vec<DeviceWord>>, KoboError> {
         let (conn, schema) = self.open_checked()?;
         // Not an empty list: the sync leaves the words out with a note ([`KoboDevice::left_out`]).
         if !schema.words.readable {
@@ -41,7 +45,7 @@ impl KoboDevice {
         let (word_bytes, field_bytes, rows_to_read) = (
             MAX_WORD_BYTES as i64,
             MAX_FIELD_BYTES as i64,
-            MAX_WORDS as i64 + 1,
+            limit as i64 + 1,
         );
         let mut rows = stmt.query(rusqlite::params![word_bytes, field_bytes, rows_to_read])?;
         let mut words: Vec<DeviceWord> = Vec::new();
@@ -59,10 +63,10 @@ impl KoboDevice {
                     .and_then(crate::parse_kobo_date),
             });
         }
-        if words.len() > MAX_WORDS {
+        if words.len() > limit {
             return Err(KoboError::Invalid(format!(
                 // Not UI text: an error for developers: a limit of the device file.
-                "the My Words list of the device has more than {MAX_WORDS} words"
+                "the My Words list of the device has more than {limit} words"
             )));
         }
         Ok(Some(words))

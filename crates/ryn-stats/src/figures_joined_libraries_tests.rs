@@ -8,14 +8,14 @@ const TODAY: Day = Day::new(2026, 10, 22);
 fn mut_joined_sessions_keep_their_own_books() {
     let home = Facts {
         books: vec![book("Piranesi", "Susanna Clarke")],
-        sessions: vec![session(0, "2026-10-01T08:00:00Z", 30)],
+        sessions: vec![session(0, "2026-10-02T08:00:00Z", 30)],
         reads: Vec::new(),
     };
     let work = Facts {
         books: vec![book("Dune", "Frank Herbert"), book("Emma", "Jane Austen")],
         sessions: vec![
-            session(1, "2026-10-02T08:00:00Z", 20),
-            session(0, "2026-10-03T08:00:00Z", 10),
+            session(0, "2026-10-01T08:00:00Z", 10),
+            session(1, "2026-10-03T08:00:00Z", 20),
         ],
         reads: Vec::new(),
     };
@@ -27,10 +27,10 @@ fn mut_joined_sessions_keep_their_own_books() {
         .iter()
         .map(|s| all.books[s.book].title.as_str())
         .collect();
-    assert_eq!(titles, ["Piranesi", "Emma", "Dune"]);
+    assert_eq!(titles, ["Dune", "Piranesi", "Emma"]);
     assert_eq!(
         all.sessions.iter().map(|s| s.book).collect::<Vec<_>>(),
-        [0, 2, 1]
+        [1, 0, 2]
     );
 }
 
@@ -39,14 +39,14 @@ fn mut_joined_reads_keep_their_own_books() {
     let home = Facts {
         books: vec![book("Piranesi", "Susanna Clarke")],
         sessions: Vec::new(),
-        reads: vec![finish(0, "2026-10-01T08:00:00Z", Some(8))],
+        reads: vec![finish(0, "2026-10-02T08:00:00Z", Some(8))],
     };
     let work = Facts {
         books: vec![book("Dune", "Frank Herbert"), book("Emma", "Jane Austen")],
         sessions: Vec::new(),
         reads: vec![
-            finish(1, "2026-10-02T08:00:00Z", None),
-            finish(0, "2026-10-03T08:00:00Z", Some(6)),
+            finish(0, "2026-10-01T08:00:00Z", Some(6)),
+            finish(1, "2026-10-03T08:00:00Z", None),
         ],
     };
 
@@ -57,10 +57,10 @@ fn mut_joined_reads_keep_their_own_books() {
         .iter()
         .map(|r| all.books[r.book].title.as_str())
         .collect();
-    assert_eq!(titles, ["Piranesi", "Emma", "Dune"]);
+    assert_eq!(titles, ["Dune", "Piranesi", "Emma"]);
     assert_eq!(
         all.reads.iter().map(|r| r.book).collect::<Vec<_>>(),
-        [0, 2, 1]
+        [1, 0, 2]
     );
 }
 

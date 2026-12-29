@@ -132,10 +132,8 @@ fn the_window_controls_take_their_width_at_the_end_of_a_bar() {
 fn the_start_of_a_bar_leaves_room_only_for_controls_of_the_system() {
     assert_eq!(Chrome::windows(false).bar_lead(1.0), 4.0);
     assert_eq!(Chrome::client(Tiling::default()).bar_lead(2.0), 4.0);
-    assert_eq!(
-        Chrome::default().bar_lead(1.25),
-        crate::window::bar_lead(1.25)
-    );
+    let system = if cfg!(target_os = "macos") { 64.0 } else { 4.0 };
+    assert_eq!(Chrome::default().bar_lead(1.25), system);
 }
 
 #[test]

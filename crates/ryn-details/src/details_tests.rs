@@ -4,7 +4,53 @@ use super::*;
 fn an_isbn_keeps_its_digits_and_a_final_x() {
     assert_eq!(identifier("isbn", "978-0-14-143954-9"), "9780141439549");
     assert_eq!(identifier("isbn", "0-8044-2957-x"), "080442957X");
+    assert_eq!(identifier("isbn", "no. 12-34 x"), "1234X", "not an ISBN");
     assert_eq!(identifier("goodreads", "19089-x"), "19089-x");
+}
+
+#[test]
+fn a_change_from_a_fetch_names_each_source_one_time() {
+    let cover = |origin| {
+        Some(Some(CoverImage {
+            bytes: Vec::new(),
+            extension: "jpg".into(),
+            width: 1,
+            height: 1,
+            origin,
+            replaces: None,
+        }))
+    };
+    let fetched = |id: &str| cover(CoverOrigin::Fetched(id.into()));
+    let sources = |fetched_from: &[&str], cover, changed: &[&str]| {
+        let edit = BookEdit {
+            fetched_from: fetched_from.iter().map(|s| (*s).into()).collect(),
+            cover,
+            ..BookEdit::default()
+        };
+        let changed: Vec<String> = changed.iter().map(|s| (*s).into()).collect();
+        let at = ryn_api::Timestamp(7);
+        let event = fetch_event(BookId(3), &edit, &changed, at)?;
+        let Event::MetadataFetched {
+            book: BookId(3),
+            sources,
+            at: ryn_api::Timestamp(7),
+        } = event
+        else {
+            panic!("{event:?}");
+        };
+        Some(sources)
+    };
+    let both = Some(vec!["openlibrary".to_owned(), "google".to_owned()]);
+    let one = Some(vec!["openlibrary".to_owned()]);
+    let from = ["openlibrary"];
+    assert_eq!(sources(&from, None, &["title"]), one);
+    assert_eq!(sources(&from, fetched("google"), &["cover"]), both);
+    assert_eq!(sources(&from, fetched("openlibrary"), &["cover"]), one);
+    assert_eq!(sources(&[], fetched("openlibrary"), &["cover"]), one);
+    assert_eq!(sources(&from, fetched("google"), &["title"]), one);
+    assert_eq!(sources(&from, fetched(""), &["cover"]), one);
+    assert_eq!(sources(&[], cover(CoverOrigin::Chosen), &["cover"]), None);
+    assert_eq!(sources(&from, fetched("google"), &[]), None);
 }
 
 #[test]

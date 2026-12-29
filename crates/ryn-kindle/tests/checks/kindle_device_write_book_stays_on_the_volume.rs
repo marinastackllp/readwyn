@@ -1,23 +1,13 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::path::PathBuf;
 
 use ryn_kindle::{Generation, KindleDevice};
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ryn-kindle-sec-s26-0-{}-{name}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("scratch folder");
-    dir
-}
-
 #[test]
 fn sec_write_book_does_not_follow_a_folder_symlink_out_of_the_volume() {
-    let base = scratch("write-through-symlink");
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
     let mount = base.join("Kindle");
     fs::create_dir_all(mount.join("documents")).unwrap();
     fs::create_dir_all(mount.join("system")).unwrap();
@@ -46,6 +36,7 @@ fn sec_write_book_does_not_follow_a_folder_symlink_out_of_the_volume() {
         "documents/x/victim/Documents/taxes.pdf",
     );
 
+    assert!(result.is_err(), "{result:?}");
     let after = fs::read(&victim).expect("the file of the Mac is still there");
     assert_eq!(
         after,

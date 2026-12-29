@@ -96,5 +96,10 @@ fn a_server_that_listens_on_this_machine_only_says_so() {
         }],
         ..ServerStatus::default()
     };
-    assert_eq!(network_lines(&status), [status.listen_label()]);
+    let label = if cfg!(target_os = "macos") {
+        "This Mac only"
+    } else {
+        "This computer only"
+    };
+    assert_eq!(network_lines(&status), [label]);
 }

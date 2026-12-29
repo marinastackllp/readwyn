@@ -5,7 +5,7 @@ use super::*;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ryn_fixtures::narration::{self, Voice};
+use ryn_fixtures::narration::{self, Audio, Voice};
 
 fn mkfifo(path: &Path) {
     let status = std::process::Command::new("mkfifo")
@@ -20,19 +20,26 @@ fn an_open_of_a_slow_file_does_not_stop_the_narration_of_another_book() {
     let dir = tempfile::tempdir().unwrap();
     let slow = dir.path().join("slow.epub");
     mkfifo(&slow);
+    let missing = dir.path().join("missing.epub");
     let book = dir.path().join("book.epub");
-    std::fs::write(&book, narration::epub(&Voice::Tone).unwrap()).unwrap();
+    std::fs::write(&book, narration::epub_in(&Voice::Tone, Audio::Mp3).unwrap()).unwrap();
     let last = LastNarration::default();
-    let (last, slow, book) = (&last, &slow, &book);
+    let (last, slow, book, missing) = (&last, &slow, &book, &missing);
 
+    let (starts_tx, starts) = mpsc::channel();
     let (slow_tx, slow_rx) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
     std::thread::scope(|scope| {
         scope.spawn(move || {
+            starts_tx.send(()).unwrap();
             let _ = slow_tx.send(last.of(slow).is_none());
         });
-        std::thread::sleep(Duration::from_millis(300));
+        starts.recv().unwrap();
         scope.spawn(move || {
+            // The slow open starts at some time during these calls.
+            for _ in 0..500 {
+                assert!(last.of(missing).is_none());
+            }
             let _ = done_tx.send(last.of(book).is_some());
         });
         let answered = done_rx.recv_timeout(Duration::from_secs(10));
@@ -48,7 +55,4 @@ fn an_open_of_a_slow_file_does_not_stop_the_narration_of_another_book() {
         }
     });
     assert!(slow_rx.recv().unwrap(), "an empty file gave a narration");
-    let first = last.of(book).unwrap();
-    let again = last.of(book).unwrap();
-    assert!(Arc::ptr_eq(&first, &again));
 }

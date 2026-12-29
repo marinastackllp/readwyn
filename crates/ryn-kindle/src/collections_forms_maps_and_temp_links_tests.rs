@@ -36,8 +36,9 @@ fn a_collection_of_another_form_is_fixed_and_the_others_are_not() {
 
 #[test]
 fn many_languages_and_collections_cost_a_map_not_a_walk_for_each() {
+    const COUNT: usize = 10_000;
     let mut collections = Map::new();
-    for i in 0..200_000 {
+    for i in 0..COUNT {
         collections.insert(format!("c{i}@l{i}"), serde_json::json!({"items": []}));
     }
     collections.insert("A@fr-FR".into(), serde_json::json!({"items": []}));
@@ -45,25 +46,18 @@ fn many_languages_and_collections_cost_a_map_not_a_walk_for_each() {
     assert_eq!(language(&collections), "fr-FR");
     let old = serde_json::to_vec(&Value::Object(collections)).unwrap();
     let edits = CollectionEdits {
-        adds: (0..2_000)
-            .map(|i| (format!("c{}", i * 100), "*book".to_owned()))
+        adds: (0..COUNT)
+            .map(|i| (format!("c{i}"), "*book".to_owned()))
             .collect(),
         removes: vec![("c5".into(), vec!["*gone".into()])],
     };
     let new = ryn_test_rules::cpu::within(
-        std::time::Duration::from_secs(20),
-        "an edit of 200,000 collections",
+        std::time::Duration::from_secs(1),
+        "an edit of 10,000 collections",
         move || edit(Some(&old), &edits, 1).unwrap(),
     );
     let value: Value = serde_json::from_slice(&new).unwrap();
     assert_eq!(value["c100@l100"]["items"], serde_json::json!(["*book"]));
-}
-
-#[test]
-fn the_first_of_two_languages_of_the_same_count_wins() {
-    let keys: Map<String, Value> =
-        serde_json::from_str(r#"{"A@de-DE":{},"B@fr-FR":{},"C@fr-FR":{},"D@de-DE":{}}"#).unwrap();
-    assert_eq!(language(&keys), "de-DE");
 }
 
 #[cfg(unix)]

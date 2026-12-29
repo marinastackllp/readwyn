@@ -330,6 +330,12 @@ fn names_a_platform(line: &str) -> bool {
         || (cfg && (has_word(line, "unix") || has_word(line, "windows")))
 }
 
+/// A line without one of them breaks no rule, and this search costs less than [`code_only`].
+const WORDS_OF_THE_VIEW_RULE: [&str; 11] = [
+    "gpui", "Rc", "::rc", "target_", "cfg", "unsafe", "thread", "spawn", "Timer", "sleep",
+    "windows",
+];
+
 fn view_rule_broken(line: &str) -> Option<&'static str> {
     if has_word(line, "gpui") {
         Some("names gpui")
@@ -462,6 +468,16 @@ fn the_view_crate_source_has_no_gpui_rc_platform_code_unsafe_thread_task_or_time
         }
         files += 1;
         let source = std::fs::read_to_string(&path).unwrap();
+        let words = WORDS_OF_THE_VIEW_RULE.map(|word| source.contains(word).then_some(word));
+        let words: Vec<&str> = words.into_iter().flatten().collect();
+        let is_suspect = |line: &str| words.iter().any(|word| line.contains(word));
+        if words.is_empty()
+            || !source
+                .lines()
+                .any(|line| is_suspect(line) && view_rule_broken(line).is_some())
+        {
+            continue;
+        }
         let code = code_only(&source);
         for (number, (line, original)) in code.lines().zip(source.lines()).enumerate() {
             if let Some(rule) = view_rule_broken(line) {

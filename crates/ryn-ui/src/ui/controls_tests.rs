@@ -11,11 +11,11 @@ fn the_stars_of_a_rating_keep_the_pitch_of_the_board() {
 
 #[test]
 fn the_knob_of_an_inactive_switch_covers_its_track() {
-    let light = Theme::default_theme();
-    assert_eq!(over(faded(SWITCH_KNOB), light.colors.win), 0xffffffff);
-    for t in [light, Theme::of(true, Default::default())] {
-        let knob = over(faded(SWITCH_KNOB), t.colors.win);
-        assert_eq!(knob & 0xff, 0xff, "the knob is opaque");
+    for (t, knob) in [
+        (Theme::default_theme(), 0xffffffff),
+        (Theme::of(true, Default::default()), 0x74777cff),
+    ] {
+        assert_eq!(inactive_knob(t), knob, "white at 42 % over the window");
         let mut switch = switch_inactive(t, "switch");
         let style = switch.style();
         assert_eq!(

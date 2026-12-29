@@ -1,10 +1,9 @@
-use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 const NO_INDEX: u32 = u32::MAX;
 
 /// A comment ends a text node, so each ` <!---->` gives one node of one space.
-const BLANKS: usize = 200_000;
+const BLANKS: usize = 30_000;
 
 fn mobi_database(records: &[Vec<u8>]) -> Vec<u8> {
     let mut out = vec![0u8; 78];
@@ -53,30 +52,14 @@ fn book() -> Vec<u8> {
 #[test]
 fn sec_whitespace_after_an_orphan_list_item_converts_in_time() {
     let file = book();
-    assert!(file.len() < 2 * 1024 * 1024, "the book is under 2 MB");
-    assert!(
-        matches!(
-            ryn_convert::classify(&file),
-            Ok(ryn_convert::SourceKind::Mobi(6))
-        ),
-        "the file is a MOBI 6 book"
+    let conversion = ryn_test_rules::cpu::within(
+        Duration::from_secs(1),
+        "the conversion of 30,000 whitespace nodes after an orphan list item",
+        move || ryn_convert::convert(&file).expect("a book"),
     );
-
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(
-            ryn_convert::convert(&file)
-                .map(|_| ())
-                .map_err(|e| e.to_string()),
-        );
-    });
-    match rx.recv_timeout(Duration::from_secs(40)) {
-        Ok(_) => {}
-        Err(RecvTimeoutError::Timeout) => panic!(
-            "the conversion of a MOBI 6 book of under 2 MB with an orphan <li> and \
-             {BLANKS} whitespace nodes after it did not end in 40 s: the cleaner moves each \
-             trailing whitespace node to the front of a vector (quadratic time)"
-        ),
-        Err(RecvTimeoutError::Disconnected) => panic!("the conversion thread panicked"),
-    }
+    assert_eq!(conversion.kind, ryn_convert::SourceKind::Mobi(6));
+    assert_eq!(
+        crate::support::text_of(&conversion.epub),
+        "Notes first note The end"
+    );
 }

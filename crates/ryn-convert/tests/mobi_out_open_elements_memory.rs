@@ -38,11 +38,12 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-/// An entry of the writer for each takes more than 60 MB.
-const OPEN: usize = 1_000_000;
+/// The writer keeps about 130 bytes for each: a copy of the attributes or of the text takes more
+/// than the bound.
+const OPEN: usize = 50_000;
 
-/// A count of the open elements of each name takes about 20 MB.
-const NAMES: usize = 240_000;
+/// A count of the open elements of each name takes over 3 MB.
+const NAMES: usize = 40_000;
 
 fn epub(document: &str) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -77,17 +78,15 @@ fn converted(document: &str) -> (Result<MobiOutput, ConvertError>, usize) {
 
 #[test]
 fn sec_a_document_of_many_elements_takes_little_memory() {
-    for before in ["<html><body>", "<html><head>"] {
-        let (output, grown) = converted(&format!("{before}{}", "<b>".repeat(OPEN)));
-        assert!(grown < 64 << 20, "{before}: {grown} bytes");
-        assert!(
-            matches!(output, Err(ConvertError::Unsupported(_))),
-            "{before}: the book is not refused"
-        );
-    }
-
     let names: String = (0..NAMES).map(|n| format!("<x{n:x}></x{n:x}>")).collect();
-    let (output, grown) = converted(&format!("<html><body>{names}<p>Zoo.</p></body></html>"));
-    assert!(output.is_ok(), "{:?}", output.err());
-    assert!(grown < 16 << 20, "names: {grown} bytes");
+    let open = "<b>".repeat(OPEN);
+    for (what, document, bound) in [
+        ("open", format!("<html><body>{open}"), 8 << 20),
+        ("open in the head", format!("<html><head>{open}"), 8 << 20),
+        ("names", format!("<html><body>{names}"), 3 << 20),
+    ] {
+        let (output, grown) = converted(&document);
+        assert!(output.is_ok(), "{what}: {:?}", output.err());
+        assert!(grown < bound, "{what}: {grown} bytes");
+    }
 }

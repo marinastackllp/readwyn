@@ -1,5 +1,6 @@
 use super::*;
 
+use super::support::{change, library, scanned};
 use ryn_fixtures::calibre;
 
 fn largest_sparse(file: &std::fs::File) -> Option<u32> {
@@ -48,61 +49,41 @@ fn library_with_a_huge_dune(
     Some(source)
 }
 
-fn dune_bytes(library: &CalibreLibrary) -> u64 {
-    library
-        .books()
-        .iter()
-        .find(|b| b.id == BookId(1))
-        .unwrap()
-        .bytes
-}
-
 #[test]
 #[cfg_attr(
     windows,
     ignore = "a file of NTFS has holes only with the sparse flag, which the standard library does not set"
 )]
-fn files_whose_sizes_sum_over_the_largest_number_count_as_the_largest_size() {
-    let dir = tempfile::tempdir().unwrap();
-    let Some(source) = library_with_a_huge_dune(dir.path(), |p| 1 << p, |p| (1i64 << (64 - p)) + 1)
-    else {
-        ryn_test_rules::skip(
-            "the file system of the test holds no sparse file large enough for the case",
-        );
-        return;
-    };
-    let library = CalibreLibrary::open(&source).unwrap();
-    assert_eq!(dune_bytes(&library), u64::MAX);
-    assert_eq!(library.bytes(), u64::MAX);
-}
-
-#[test]
-#[cfg_attr(
-    windows,
-    ignore = "a file of NTFS has holes only with the sparse flag, which the standard library does not set"
-)]
-fn a_cover_after_files_that_fill_the_largest_number_counts_as_the_largest_size() {
-    let dir = tempfile::tempdir().unwrap();
-    let Some(source) = library_with_a_huge_dune(dir.path(), |p| (1 << p) - 1, |p| 1i64 << (64 - p))
-    else {
-        ryn_test_rules::skip(
-            "the file system of the test holds no sparse file large enough for the case",
-        );
-        return;
-    };
-    let library = CalibreLibrary::open(&source).unwrap();
-    assert_eq!(dune_bytes(&library), u64::MAX);
-    assert_eq!(library.bytes(), u64::MAX);
+fn sizes_whose_sum_is_over_the_largest_number_count_as_the_largest_size() {
+    type Case = (&'static str, fn(u32) -> u64, fn(u32) -> i64);
+    let cases: [Case; 2] = [
+        ("the files", |p| 1 << p, |p| (1i64 << (64 - p)) + 1),
+        (
+            "the cover after the files",
+            |p| (1 << p) - 1,
+            |p| 1i64 << (64 - p),
+        ),
+    ];
+    for (what, size, files) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(source) = library_with_a_huge_dune(dir.path(), size, files) else {
+            ryn_test_rules::skip(
+                "the file system of the test holds no sparse file large enough for the case",
+            );
+            return;
+        };
+        let library = CalibreLibrary::open(&source).unwrap();
+        assert_eq!(scanned(&library, 1).bytes, u64::MAX, "{what}");
+        assert_eq!(library.bytes(), u64::MAX, "{what}");
+    }
 }
 
 #[test]
 fn rows_that_name_one_file_count_it_once() {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("Calibre Library");
-    calibre::write_standard_library(&source);
-    let before = dune_bytes(&CalibreLibrary::open(&source).unwrap());
-    let conn = Connection::open(source.join("metadata.db")).unwrap();
-    conn.execute_batch(
+    let (_dir, source) = library();
+    let before = scanned(&CalibreLibrary::open(&source).unwrap(), 1).bytes;
+    change(
+        &source,
         "CREATE TABLE data_copy (id INTEGER PRIMARY KEY, book INTEGER, format TEXT,
              uncompressed_size INTEGER, name TEXT);
          INSERT INTO data_copy SELECT id, book, format, uncompressed_size, name FROM data;
@@ -111,8 +92,9 @@ fn rows_that_name_one_file_count_it_once() {
          INSERT INTO data (id, book, format, uncompressed_size, name)
              SELECT id + 1000, book, format, uncompressed_size, name FROM data
              WHERE book = 1 AND format = 'EPUB';",
-    )
-    .unwrap();
-    drop(conn);
-    assert_eq!(dune_bytes(&CalibreLibrary::open(&source).unwrap()), before);
+    );
+    assert_eq!(
+        scanned(&CalibreLibrary::open(&source).unwrap(), 1).bytes,
+        before
+    );
 }

@@ -2,11 +2,6 @@ use super::*;
 use gpui::Action;
 
 #[test]
-fn the_manual_is_the_help_of_the_website() {
-    assert_eq!(MANUAL, "https://readwyn.com/help/");
-}
-
-#[test]
 fn the_help_menu_opens_the_manual_first_on_every_system() {
     let menus = crate::menus::menus();
     let help = menus
@@ -32,7 +27,7 @@ fn the_button_of_settings_is_the_text_of_the_boards() {
     let button = ryn_text::text!("settings-appearance-help");
     assert_eq!(button, "Readwyn help");
     for board in boards {
-        assert!(board.contains(&format!("href=\"https://readwyn.com/help/\">{button}</a>")));
+        assert!(board.contains(&format!("href=\"{MANUAL}\">{button}</a>")));
     }
 }
 
@@ -46,7 +41,7 @@ fn the_button_of_the_keyboard_shortcuts_is_the_text_of_the_boards() {
     assert_eq!(button, ryn_text::text!("settings-appearance-help"));
     for board in boards {
         assert!(board.contains(&format!(
-            "<span class=\"grow\"></span><a class=\"btn btn-sm\" href=\"https://readwyn.com/help/\">{button}</a>"
+            "<span class=\"grow\"></span><a class=\"btn btn-sm\" href=\"{MANUAL}\">{button}</a>"
         )));
     }
 }

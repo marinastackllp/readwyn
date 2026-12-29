@@ -33,21 +33,17 @@ impl io::Read for Broken {
 }
 
 #[test]
-fn a_copy_that_stops_leaves_no_part_of_a_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let copy = dir.path().join("outside.epub");
-    assert!(copy_whole(Broken { good: 100_000 }, &copy).is_err());
-    assert_eq!(names(dir.path()), Vec::<String>::new());
-}
-
-#[test]
-fn a_copy_that_stops_keeps_the_whole_file_that_was_there() {
-    let dir = tempfile::tempdir().unwrap();
-    let copy = dir.path().join("outside.epub");
-    fs::write(&copy, b"the whole file before").unwrap();
-    assert!(copy_whole(Broken { good: 10 }, &copy).is_err());
-    assert_eq!(fs::read(&copy).unwrap(), b"the whole file before");
-    assert_eq!(names(dir.path()), vec!["outside.epub".to_owned()]);
+fn a_copy_that_stops_keeps_the_whole_file_that_was_there_and_no_part() {
+    for before in [None, Some("the whole file before")] {
+        let dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join("outside.epub");
+        if let Some(before) = before {
+            fs::write(&copy, before).unwrap();
+        }
+        assert!(copy_whole(Broken { good: 100_000 }, &copy).is_err());
+        assert_eq!(fs::read_to_string(&copy).ok().as_deref(), before);
+        assert_eq!(names(dir.path()).len(), usize::from(before.is_some()));
+    }
 }
 
 #[test]

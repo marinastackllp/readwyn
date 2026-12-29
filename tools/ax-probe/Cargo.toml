@@ -20,6 +20,7 @@ ryn-api.workspace = true
 core-foundation.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+futures.workspace = true
 zbus.workspace = true
 serde.workspace = true
 # The version of GPUI, so the lock file gains no crate.

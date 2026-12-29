@@ -37,15 +37,15 @@ fn near(a: [u8; 4], b: [u8; 4]) -> bool {
 #[test]
 fn the_cover_given_last_stands_in_front() {
     let (back, middle, front) = (solid(200, 0, 0), solid(0, 200, 0), solid(0, 0, 200));
-    let picture = paint(&[Some(&back), Some(&middle), Some(&front)], &look(), 2.0);
-    assert_eq!(picture.dimensions(), (144, 144));
-    let seen = at(&picture, 2.0, 28.0, 23.0);
+    let picture = paint(&[Some(&back), Some(&middle), Some(&front)], &look(), 1.5);
+    assert_eq!(picture.dimensions(), (108, 108));
+    let seen = at(&picture, 1.5, 28.0, 23.0);
     assert!(near(seen, [0, 0, 200, 255]), "{seen:?} at (28.0, 23.0)");
-    let seen = at(&picture, 2.0, 13.0, 23.0);
+    let seen = at(&picture, 1.5, 13.0, 23.0);
     assert!(near(seen, [0, 200, 0, 255]), "{seen:?} at (13.0, 23.0)");
-    let seen = at(&picture, 2.0, 3.0, 23.0);
+    let seen = at(&picture, 1.5, 3.0, 23.0);
     assert!(near(seen, [200, 0, 0, 255]), "{seen:?} at (3.0, 23.0)");
-    assert_eq!(at(&picture, 2.0, 20.0, -12.0)[3], 0);
+    assert_eq!(at(&picture, 1.5, 20.0, -12.0)[3], 0);
 }
 
 #[test]

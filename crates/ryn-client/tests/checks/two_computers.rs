@@ -4,7 +4,7 @@ use std::sync::Arc;
 use ryn_api::calls::*;
 use ryn_api::{BookId, Level, LibraryId, LinkState};
 use ryn_client::offline::{Offline, Queued};
-use ryn_client::{Client, Host, NoAgent, Wired};
+use ryn_client::{Client, Host, NoAgent};
 use ryn_core::config::Paths;
 use ryn_core::{Core, SecretStore, Services};
 use ryn_fixtures::BookSpec;
@@ -102,7 +102,8 @@ impl Computer {
         self.home.client(self.server.clone(), Arc::new(NoAgent))
     }
 
-    pub fn app_beside_the_server(&self) -> Arc<Wired> {
+    #[cfg(target_os = "linux")]
+    pub fn app_beside_the_server(&self) -> Arc<ryn_client::Wired> {
         let core = self.another_core();
         let identity = self.home.identity(&core);
         ryn_client::running_server(&core, &identity).expect("the server runs")
