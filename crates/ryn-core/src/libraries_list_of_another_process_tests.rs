@@ -1,34 +1,15 @@
 use std::fs;
-use std::path::Path;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
-use ryn_api::{ImportInto, Job, JobId, JobState, LibraryInfo};
+use ryn_api::{BookId, ImportInto, Job, JobId, JobState, LibraryInfo};
 
 use crate::Core;
+use crate::test_support::{core as start, wait_until, write_calibre_books};
 
-fn start(home: &Path) -> Core {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Core::new(
-        crate::config::Paths::for_home(home),
-        crate::Services {
-            clock: Arc::new(ryn_store::SystemClock),
-            secrets: Arc::new(crate::MemorySecrets::default()),
-            http: http.clone(),
-            metadata_sources: crate::default_metadata_sources(http.clone(), None),
-            sync_services: crate::default_sync_services(
-                http,
-                ryn_sync::DeveloperKey {
-                    key: "k".into(),
-                    secret: "s".into(),
-                },
-            ),
-            dictionaries: ryn_dict::Dictionaries::default(),
-            speaker: Arc::new(ryn_speech::Silent),
-        },
-    )
-    .unwrap()
+fn job(core: &Core, id: JobId) -> Job {
+    let jobs = core.jobs().unwrap();
+    let job = jobs.into_iter().find(|job| job.id == id);
+    job.expect("the job is in the list")
 }
 
 fn mark_of_an_ended_process(library: &LibraryInfo) {
@@ -44,28 +25,11 @@ fn mark_of_an_ended_process(library: &LibraryInfo) {
     .unwrap();
 }
 
-fn wait_for(core: &Core, id: JobId, ready: impl Fn(&Job) -> bool) -> Job {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let job = core
-            .jobs()
-            .unwrap()
-            .into_iter()
-            .find(|job| job.id == id)
-            .expect("the job is in the list");
-        if ready(&job) {
-            return job;
-        }
-        assert!(Instant::now() < deadline, "{job:?}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
 #[test]
 fn an_import_into_a_library_that_the_older_core_does_not_know_goes_on() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("Calibre Library");
-    ryn_fixtures::calibre::write_standard_library(&source);
+    write_calibre_books(&source, &[BookId(1), BookId(7)]);
     let app = start(dir.path());
     app.ensure_a_library().unwrap();
     app.release_libraries();
@@ -74,16 +38,18 @@ fn an_import_into_a_library_that_the_older_core_does_not_know_goes_on() {
     server.hold_libraries();
     server.hold_jobs(true);
     server.let_jobs_take(1);
-    let job = server
+    let import = server
         .start_import(
             Some(source),
             &ImportInto::NewLibrary("Imported".into()),
             &[],
         )
         .unwrap();
-    wait_for(&server, job.id, |job| job.done == 1);
+    wait_until("the first book arrives", || {
+        job(&server, import.id).done == 1
+    });
     server.release_libraries();
-    let library = server.library(&job.library).unwrap();
+    let library = server.library(&import.library).unwrap();
     mark_of_an_ended_process(&library);
     drop(server);
 
@@ -94,9 +60,12 @@ fn an_import_into_a_library_that_the_older_core_does_not_know_goes_on() {
     );
     app.ensure_a_library().unwrap();
     app.continue_handed_jobs();
-    let ended = wait_for(&app, job.id, |job| job.state != JobState::Running);
+    wait_until("the import ends", || {
+        job(&app, import.id).state != JobState::Running
+    });
+    let ended = job(&app, import.id);
     assert_eq!(ended.state, JobState::Done, "{ended:?}");
-    assert_eq!(app.library_stats(&library.id).unwrap().books, 8);
+    assert_eq!(app.library_stats(&library.id).unwrap().books, 2);
 }
 
 #[test]
