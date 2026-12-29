@@ -1,10 +1,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use ryn_view::reader::flow::{Column, EDGE_BAND, EDGE_MAX_SPEED, EDGE_SPEED, page_step};
-use ryn_view::reader::layout::{Fragment, FragmentFont, Line, Page};
-
 use super::*;
+use crate::reader::layout::{Fragment, FragmentFont, Line, Page};
 
 fn page(start: u32, lines: u32) -> Arc<Page> {
     let line = |n: u32| Line {

@@ -16,17 +16,11 @@ fn type_letters(history: &mut History, text: &mut String, letters: &str) {
 }
 
 #[test]
-fn a_new_field_has_nothing_to_undo_or_redo() {
-    let mut history = History::default();
-    assert!(!history.can_undo());
-    assert!(!history.can_redo());
-    assert_eq!(history.undo(at("", 0)), None);
-    assert_eq!(history.redo(at("", 0)), None);
-}
-
-#[test]
 fn a_run_of_typing_is_one_step() {
     let mut history = History::default();
+    assert!(!history.can_undo() && !history.can_redo(), "a new field");
+    assert_eq!(history.undo(at("", 0)), None);
+    assert_eq!(history.redo(at("", 0)), None);
     let mut text = String::new();
     type_letters(&mut history, &mut text, "Middle");
     assert!(history.can_undo());

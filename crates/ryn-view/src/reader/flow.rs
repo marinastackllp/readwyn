@@ -712,5 +712,8 @@ impl ReaderModel {
 }
 
 #[cfg(test)]
+#[path = "flow_column_tests.rs"]
+mod column_tests;
+#[cfg(test)]
 #[path = "flow_tests.rs"]
 mod tests;
