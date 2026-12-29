@@ -5,8 +5,8 @@ use std::time::Duration;
 use ryn_api::HighlightColor::{Blue, Pink, Yellow};
 use ryn_api::calls::*;
 use ryn_api::{
-    Annotation, ApiResult, BookId, ChangedNote, HighlightChange, HighlightColor, LibraryId,
-    NewHighlight,
+    Annotation, ApiResult, BookId, BookQuery, ChangedNote, HighlightChange, HighlightColor, Level,
+    LibraryId, NewHighlight,
 };
 use ryn_client::Client;
 use ryn_view::book::actions::{begin_delete_shown, begin_highlight_edit, undo_delete};
@@ -15,9 +15,10 @@ use ryn_view::book::state::{BookTarget, NoteEdit, UndoDelete};
 use ryn_view::open_stores::OpenStores;
 use ryn_view::reader::unsaved::UnsavedNotes;
 
-use crate::quit_with_an_open_book::{Kind, LibraryOf, Reading};
+use crate::one_computer::WAIT;
+use crate::two_computers::{Computer, is_connected, small_book};
 
-const WAIT: Duration = Duration::from_secs(30);
+const NOT_YET: Duration = Duration::from_millis(100);
 
 struct Slow<'a> {
     client: &'a Client,
@@ -55,16 +56,7 @@ impl ryn_api::PartialBackend for Slow<'_> {
     }
 }
 
-type Kept = (HighlightColor, Option<String>);
-
-fn kept(reading: &Reading) -> Vec<Kept> {
-    let core = reading.holder().server.core();
-    let detail = core.book(&reading.library, reading.book).unwrap();
-    let kept = detail.annotations.into_iter();
-    kept.map(|a| (a.color, a.note)).collect()
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy)]
 enum Change {
     Colour(HighlightColor),
     Note(&'static str),
@@ -73,25 +65,19 @@ enum Change {
 
 use Change::*;
 
-fn a_slow_change_and_then(of: LibraryOf, older: Change, newer: Change, last: &[Kept]) {
-    let what = format!("{of:?}, {older:?}, {newer:?}");
-    let mut reading = Reading::start(Kind::Book, of);
-    let target = BookTarget {
-        library: reading.library.clone(),
-        book: reading.book,
-    };
-    let new = NewHighlight {
-        chapter: 0,
-        start: 0,
-        end: 9,
-        color: Yellow,
-        note: None,
-    };
-    let client = &reading.here.client;
-    let made = client.create_highlight(&target.library, target.book, &new);
-    let made = made.unwrap();
-    let port = reading.other_goes_away();
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum LibraryOf {
+    This,
+    Another,
+    AnotherAway,
+}
 
+fn a_slow_change_and_then(
+    client: &Client,
+    target: &BookTarget,
+    made: &Annotation,
+    (older, newer): (Change, Change),
+) -> Option<UndoDelete> {
     let stores = OpenStores::default();
     let picked = PickedColours::default();
     let unsaved = UnsavedNotes::default();
@@ -122,10 +108,11 @@ fn a_slow_change_and_then(of: LibraryOf, older: Change, newer: Change, last: &[K
     let (first, second) = (begin(older), begin(newer));
 
     let ((runs, running), (go, wait), (over, is_over)) = (channel(), channel(), channel());
+    let go_on = Mutex::new(Some(wait));
     let slow = Slow {
-        client: &reading.here.client,
+        client,
         runs,
-        go: Mutex::new(Some(wait)),
+        go: go_on,
     };
     std::thread::scope(|scope| {
         let slow = &slow;
@@ -135,27 +122,84 @@ fn a_slow_change_and_then(of: LibraryOf, older: Change, newer: Change, last: &[K
             second(slow);
             over.send(()).unwrap();
         });
-        let early = is_over.recv_timeout(Duration::from_millis(100));
+        let early = is_over.recv_timeout(NOT_YET);
         go.send(()).unwrap();
         first.join().unwrap();
-        assert!(early.is_err(), "{what}: the newer change did not wait");
+        assert!(early.is_err(), "{older:?}, {newer:?}: did not wait");
         is_over.recv_timeout(WAIT).unwrap();
     });
+    undo.try_recv().ok()
+}
 
-    reading.come_back(port);
-    if newer == Delete {
-        assert_eq!(kept(&reading), [], "{what}");
-        let UndoDelete { target, annotation } = undo.try_recv().unwrap();
-        undo_delete(&reading.here.client, &target, &annotation).unwrap();
+fn each_change_waits_for_the_change_before_it(of: LibraryOf) {
+    let here = Computer::new();
+    let other = (of != LibraryOf::This).then(Computer::new);
+    let holder = other.as_ref().unwrap_or(&here);
+    let (library, book) = holder.library_with(&small_book("Harbour"));
+    if let Some(other) = &other {
+        here.pair_with(other, Level::Reading);
     }
-    assert_eq!(kept(&reading), last, "{what}");
+    let client: &Client = &here.client;
+    client.list_books(&library, &BookQuery::default()).unwrap();
+    client.open_reader(&library, book).unwrap();
+    let target = BookTarget {
+        library: library.clone(),
+        book,
+    };
+    let kept = || -> Vec<(HighlightColor, Option<String>)> {
+        let detail = holder.server.core().book(&library, book).unwrap();
+        let mut kept = detail.annotations;
+        kept.sort_by_key(|annotation| annotation.text.clone());
+        kept.into_iter().map(|a| (a.color, a.note)).collect()
+    };
+
+    let cases = [
+        ((Colour(Pink), Colour(Blue)), 10),
+        ((Colour(Pink), Delete), 12),
+        ((Note("tea"), Delete), 15),
+    ];
+    let made = cases.map(|(_, start)| {
+        let new = NewHighlight {
+            chapter: 0,
+            start,
+            end: start + 8,
+            color: Yellow,
+            note: None,
+        };
+        client.create_highlight(&library, book, &new).unwrap()
+    });
+    let away = (of == LibraryOf::AnotherAway).then(|| holder.go_away());
+    let undo: Vec<UndoDelete> = cases
+        .iter()
+        .zip(&made)
+        .filter_map(|((changes, _), made)| a_slow_change_and_then(client, &target, made, *changes))
+        .collect();
+    let _back = away.map(|away| {
+        let back = away.come_back();
+        assert!(is_connected(client));
+        back
+    });
+
+    assert_eq!(kept(), [(Blue, None)], "{of:?}: two are deleted");
+    for UndoDelete { target, annotation } in undo {
+        undo_delete(client, &target, &annotation).unwrap();
+    }
+    let tea = Some("tea".to_owned());
+    let last = [(Blue, None), (Pink, None), (Yellow, tea)];
+    assert_eq!(kept(), last, "{of:?}");
 }
 
 #[test]
-fn each_library_stores_a_change_of_a_highlight_after_the_slow_change_before_it() {
-    for of in [LibraryOf::This, LibraryOf::Another, LibraryOf::AnotherAway] {
-        a_slow_change_and_then(of, Colour(Pink), Colour(Blue), &[(Blue, None)]);
-        a_slow_change_and_then(of, Colour(Pink), Delete, &[(Pink, None)]);
-        a_slow_change_and_then(of, Note("tea"), Delete, &[(Yellow, Some("tea".into()))]);
-    }
+fn a_library_here_stores_a_change_of_a_highlight_after_the_slow_change_before_it() {
+    each_change_waits_for_the_change_before_it(LibraryOf::This);
+}
+
+#[test]
+fn another_library_stores_a_change_of_a_highlight_after_the_slow_change_before_it() {
+    each_change_waits_for_the_change_before_it(LibraryOf::Another);
+}
+
+#[test]
+fn a_library_that_is_away_stores_a_change_of_a_highlight_after_the_slow_change_before_it() {
+    each_change_waits_for_the_change_before_it(LibraryOf::AnotherAway);
 }

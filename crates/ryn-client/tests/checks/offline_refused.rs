@@ -1,546 +1,232 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ryn_api::calls::*;
-use ryn_api::*;
+use ryn_api::{
+    BookId, ErrorKind, Level, LibraryId, PendingChanges, ReadingPosition, ReadingStatus,
+    RefusedBook,
+};
 use ryn_client::offline::{Offline, Queued};
-use ryn_client::{Client, Host, Identity, NoAgent};
-use ryn_core::config::Paths;
-use ryn_core::{Core, MemorySecrets, Services};
-use ryn_server::{LibraryLock, Server, ServerConfig};
-use ryn_store::StepClock;
+use ryn_core::Core;
 
-const COMMIT_FILE: &str = "compaction.commit";
+use crate::other_computer::{Calls, Fault, OtherComputer, highlight_with};
+use crate::two_computers::{Computer, is_connected, small_book};
 
-fn core(paths: &Paths) -> Arc<Core> {
-    let http = Arc::new(ryn_http::FakeHttp::new());
-    Arc::new(
-        Core::new(
-            paths.clone(),
-            Services {
-                clock: StepClock::at(1_800_000_000_000, 1000),
-                secrets: Arc::new(MemorySecrets::default()),
-                http: http.clone(),
-                metadata_sources: Vec::new(),
-                sync_services: ryn_core::default_sync_services(
-                    http,
-                    ryn_sync::DeveloperKey {
-                        key: "k".into(),
-                        secret: "s".into(),
-                    },
-                ),
-                dictionaries: ryn_dict::Dictionaries::default(),
-                speaker: Arc::new(ryn_speech::Silent),
-            },
-        )
-        .unwrap(),
-    )
-}
+const READ: Option<ReadingStatus> = Some(ReadingStatus::Read);
 
-struct Stopper {
-    core: Arc<Core>,
-    calls: AtomicUsize,
-    lose: Option<usize>,
-}
-
-impl Stopper {
-    fn new(core: Arc<Core>, lose: Option<usize>) -> Stopper {
-        Stopper {
-            core,
-            calls: AtomicUsize::new(0),
-            lose,
-        }
-    }
-
-    fn hook<T>(&self, f: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> {
-        let k = self.calls.fetch_add(1, Ordering::SeqCst);
-        let result = f();
-        if self.lose == Some(k) {
-            return Err(ApiError::new(ErrorKind::Network, "the answer is lost"));
-        }
-        result
-    }
-}
-
-fn logged<T>(_name: &str, f: impl FnOnce() -> T) -> T {
-    f()
-}
-
-include!("../common/forward.rs");
-
-struct Setup {
-    _dir: tempfile::TempDir,
-    dir: PathBuf,
-    core: Arc<Core>,
-    library: LibraryId,
-    books: (BookId, BookId),
-}
-
-fn setup() -> Setup {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::for_home(&dir.path().join("home"));
-    let core = core(&paths);
-    ryn_fixtures::calibre::write_standard_library(&paths.home.join("Calibre Library"));
-    let library = core.import_calibre(None).unwrap().library.id;
-    let rows = core.list_books(&library, &BookQuery::default()).unwrap();
-    assert!(rows.len() >= 2, "the fixture has two books");
-    Setup {
-        dir: dir.path().to_owned(),
-        _dir: dir,
-        core,
-        books: (rows[0].id, rows[1].id),
-        library,
-    }
-}
-
-fn offline_at(dir: &Path) -> Offline {
-    let offline = Offline::new(dir.join("Offline"));
-    offline.set_server(Some("server"));
-    offline
-}
-
-fn status(library: &LibraryId, book: BookId) -> Queued {
-    Queued::Status {
-        library: library.clone(),
-        book,
-        status: Some(ReadingStatus::Read),
-        at: None,
-    }
-}
-
-fn undated(mut changes: Vec<Queued>) -> Vec<Queued> {
-    for change in &mut changes {
-        if let Queued::Status { at, .. } = change {
-            *at = None;
-        }
-    }
-    changes
+fn books_of(changes: &[Queued]) -> Vec<BookId> {
+    let book = |change: &Queued| match change {
+        Queued::Status { book, .. } => *book,
+        other => panic!("{other:?}"),
+    };
+    changes.iter().map(book).collect()
 }
 
 #[test]
-fn the_flush_gives_the_change_that_the_server_refused() {
-    let s = setup();
-    let (gone, kept) = s.books;
-    let offline = offline_at(&s.dir);
-    offline
-        .queue_status(&s.library, gone, Some(ReadingStatus::Read))
-        .unwrap();
-    offline
-        .queue_status(&s.library, kept, Some(ReadingStatus::Read))
-        .unwrap();
-    s.core.remove_book(&s.library, gone).unwrap();
+fn a_change_that_the_server_refused_comes_once_also_after_a_flush_that_stopped() {
+    let (other, gone) = OtherComputer::with_a_book();
+    let kept = other.add(&small_book("Another Road"));
+    let offline = other.offline();
+    for book in [gone, kept] {
+        offline.queue_status(&other.library, book, READ).unwrap();
+    }
+    other.core.remove_book(&other.library, gone).unwrap();
 
-    let server: &dyn Backend = &*s.core;
-    offline.flush(server).unwrap();
-
-    assert_eq!(
-        undated(offline.take_refused().unwrap()),
-        vec![status(&s.library, gone)]
-    );
-    assert!(
-        offline.queued().is_empty(),
-        "the refused change left the queue: {:?}",
-        offline.queued()
-    );
-    assert_eq!(
-        s.core.book(&s.library, kept).unwrap().row.status,
-        Some(ReadingStatus::Read),
-        "the change after the refused one reached the server"
-    );
-    offline.flush(server).unwrap();
-    assert!(
-        offline.take_refused().unwrap().is_empty(),
-        "a second flush gives the refused change again"
-    );
-}
-
-#[test]
-fn a_refused_change_of_a_flush_that_stopped_comes_with_the_next_flush() {
-    let s = setup();
-    let (gone, kept) = s.books;
-    let offline = offline_at(&s.dir);
-    offline
-        .queue_status(&s.library, gone, Some(ReadingStatus::Read))
-        .unwrap();
-    offline
-        .queue_status(&s.library, kept, Some(ReadingStatus::Read))
-        .unwrap();
-    s.core.remove_book(&s.library, gone).unwrap();
-
-    let first = Stopper::new(s.core.clone(), Some(1));
+    let first = Calls::with(&other.core, 1, Fault::AnswerLost);
     assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
-    assert_eq!(undated(offline.queued()), vec![status(&s.library, kept)]);
+    assert_eq!(books_of(&offline.queued()), [kept]);
+    offline.flush(&Calls::to(&other.core)).unwrap();
 
-    let second = Stopper::new(s.core.clone(), None);
-    offline.flush(&second).unwrap();
-    assert_eq!(
-        undated(offline.take_refused().unwrap()),
-        vec![status(&s.library, gone)],
-        "the change that the server refused before the network error is lost"
-    );
     assert!(offline.queued().is_empty());
-}
-
-fn queue_note(s: &Setup, offline: &Offline) -> Annotation {
-    let rows = s.core.list_books(&s.library, &BookQuery::default());
-    let book = rows.unwrap().into_iter().find(|r| r.readable).unwrap().id;
-    let detail = s.core.book(&s.library, book).unwrap();
-    let file = s.core.book_file(&s.library, book).unwrap();
-    offline
-        .keep_book(&s.library, (&detail, 0), &file, false)
-        .unwrap();
-    let reader = offline.open_reader(&s.library, book).unwrap();
-    let made = (0..reader.chapters.len() as u32)
-        .find_map(|chapter| {
-            let new = NewHighlight {
-                chapter,
-                start: 0,
-                end: 20,
-                color: HighlightColor::Yellow,
-                note: Some("Written on the train.".into()),
-            };
-            offline.queue_highlight(&s.library, book, &new).ok()
-        })
-        .expect("a chapter with text");
-    offline.close_reader(&s.library, book);
-    made
+    let detail = other.core.book(&other.library, kept).unwrap();
+    assert_eq!(detail.row.status, READ, "the change after the refused one");
+    assert_eq!(books_of(&offline.take_refused().unwrap()), [gone]);
+    offline.flush(&Calls::to(&other.core)).unwrap();
+    assert_eq!(offline.take_refused().unwrap(), [], "a second time");
 }
 
 fn flush_around_a_damaged_file(
-    s: &Setup,
+    other: &OtherComputer,
     offline: &Offline,
     file: &Path,
-    damage: impl Fn(Option<&[u8]>) -> Vec<u8>,
+    damaged: &[u8],
 ) -> Arc<Core> {
-    let paths = Paths::for_home(&s.dir.join("home"));
-    let before = std::fs::read(file).ok();
+    let whole = std::fs::read(file).ok();
+    // The close of a reading that the server does not know can go before the fault.
     let waiting = || {
         let mut changes = offline.queued();
         changes.retain(|change| !matches!(change, Queued::Close { .. }));
         changes
     };
-    let queued = waiting();
-    std::fs::write(file, damage(before.as_deref())).unwrap();
+    let before = waiting();
+    std::fs::write(file, damaged).unwrap();
+    let stopped = offline.flush(&*other.started_again());
+    assert!(stopped.is_err(), "the flush went on: {}", file.display());
+    assert_eq!(waiting(), before, "{}", file.display());
 
-    let stopped = offline.flush(&*core(&paths));
-
-    assert!(stopped.is_err(), "the flush went on: {stopped:?}");
-    assert_eq!(waiting(), queued, "a change left the queue");
-    assert!(offline.take_refused().unwrap().is_empty());
-
-    match before {
-        Some(before) => std::fs::write(file, before).unwrap(),
+    match whole {
+        Some(whole) => std::fs::write(file, whole).unwrap(),
         None => std::fs::remove_file(file).unwrap(),
     }
-    let again = core(&paths);
-    offline.flush(&*again).unwrap();
-    assert!(offline.take_refused().unwrap().is_empty());
+    let server = other.started_again();
+    offline.flush(&*server).unwrap();
     assert!(offline.queued().is_empty());
-    again
+    assert_eq!(offline.take_refused().unwrap(), []);
+    server
 }
 
-fn assert_note_arrived(s: &Setup, server: &Core, made: &Annotation) {
-    let rows = server.list_books(&s.library, &BookQuery::default());
-    let notes: Vec<Annotation> = rows
-        .unwrap()
-        .into_iter()
-        .flat_map(|row| server.book(&s.library, row.id).unwrap().annotations)
-        .filter(|a| a.id == made.id)
-        .collect();
-    assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].note.as_deref(), Some("Written on the train."));
+fn note_goes_around(damage: impl Fn(&OtherComputer) -> (std::path::PathBuf, Vec<u8>)) {
+    const NOTE: &str = "Written on the train.";
+    let (other, book) = OtherComputer::with_a_book();
+    let offline = other.offline();
+    other.keep(&offline, book);
+    offline.open_reader(&other.library, book).unwrap();
+    offline
+        .queue_highlight(&other.library, book, &highlight_with(Some(NOTE)))
+        .unwrap();
+    offline.close_reader(&other.library, book);
+
+    let (file, damaged) = damage(&other);
+    let server = flush_around_a_damaged_file(&other, &offline, &file, &damaged);
+    let notes = server.book(&other.library, book).unwrap().annotations;
+    let notes: Vec<_> = notes.iter().map(|a| a.note.as_deref()).collect();
+    assert_eq!(notes, [Some(NOTE)], "{}", file.display());
 }
 
 #[test]
 fn a_change_waits_while_the_server_cannot_read_the_entry_of_its_library() {
     for lost_keys in [&["data_folder"][..], &["data_folder", "id"][..]] {
-        let s = setup();
-        let offline = offline_at(&s.dir);
-        let made = queue_note(&s, &offline);
-        let list = Paths::for_home(&s.dir.join("home")).registry_file();
-
-        let server = flush_around_a_damaged_file(&s, &offline, &list, |bytes| {
-            let mut list: serde_json::Value = serde_json::from_slice(bytes.unwrap()).unwrap();
+        note_goes_around(|other| {
+            let file = other.paths.registry_file();
+            let list = std::fs::read(&file).unwrap();
+            let mut list: serde_json::Value = serde_json::from_slice(&list).unwrap();
             for entry in list["libraries"].as_array_mut().unwrap() {
                 for key in lost_keys {
-                    entry.as_object_mut().unwrap().remove(*key);
+                    entry.as_object_mut().unwrap().remove(*key).unwrap();
                 }
             }
-            serde_json::to_vec(&list).unwrap()
+            (file, serde_json::to_vec(&list).unwrap())
         });
-
-        assert_note_arrived(&s, &server, &made);
     }
 }
 
+const COMMIT_FILE: &str = "log/compaction.commit";
+
 #[test]
 fn a_change_waits_while_the_library_on_the_server_does_not_open() {
-    let s = setup();
-    let offline = offline_at(&s.dir);
-    let made = queue_note(&s, &offline);
-    let libraries = s.core.libraries().unwrap();
-    let commit = libraries[0].data_folder.join("log").join(COMMIT_FILE);
-
-    let server = flush_around_a_damaged_file(&s, &offline, &commit, |_| b"{".to_vec());
-
-    assert_note_arrived(&s, &server, &made);
+    note_goes_around(|other| {
+        let libraries = other.core.libraries().unwrap();
+        (libraries[0].data_folder.join(COMMIT_FILE), b"{".to_vec())
+    });
 }
 
 #[test]
 fn a_saved_word_waits_while_my_words_on_the_server_does_not_open() {
-    let s = setup();
-    let offline = offline_at(&s.dir);
-    s.core.save_word("umbral", &s.library, s.books.0).unwrap();
-    offline
-        .queue_word("forlornness", &s.library, s.books.0)
+    let other = OtherComputer::new();
+    let offline = other.offline();
+    let words = ["umbral", "forlornness"].map(str::to_owned);
+    let book = BookId(1);
+    other
+        .core
+        .save_word(&words[0], &other.library, book)
         .unwrap();
-    let words = Paths::for_home(&s.dir.join("home")).words_folder();
+    offline.queue_word(&words[1], &other.library, book).unwrap();
 
-    let server =
-        flush_around_a_damaged_file(&s, &offline, &words.join("log").join(COMMIT_FILE), |_| {
-            b"{".to_vec()
-        });
-
-    let saved = server.words_saved(&["forlornness".to_owned()]).unwrap();
-    assert_eq!(saved, [true]);
-}
-
-struct Mac {
-    _dir: tempfile::TempDir,
-    paths: Paths,
-    server: Arc<Server>,
-    client: Client,
-    secrets: Arc<MemorySecrets>,
-}
-
-impl Mac {
-    fn new(name: &str) -> Mac {
-        let dir = tempfile::tempdir().unwrap();
-        let mut paths = Paths::for_home(&dir.path().join("home"));
-        paths.mount_roots = vec![dir.path().join("Volumes")];
-        std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
-        ServerConfig {
-            enabled: true,
-            port: 0,
-            ..ServerConfig::default()
-        }
-        .save(&paths.app_support)
-        .unwrap();
-        let core = core(&paths);
-        let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-        let server = Server::with_lock(
-            core.clone(),
-            StepClock::at(1_800_000_000_000, 1000),
-            lock,
-            name.to_owned(),
-        )
-        .unwrap();
-        server.start().unwrap();
-        let secrets = Arc::new(MemorySecrets::default());
-        let client = client_of(&server, &secrets);
-        Mac {
-            _dir: dir,
-            paths,
-            server,
-            client,
-            secrets,
-        }
-    }
-
-    fn start_another_process(&mut self) {
-        self.client = client_of(&self.server, &self.secrets);
-    }
-
-    fn address(&self) -> String {
-        self.server.tcp_address().unwrap().to_string()
-    }
-
-    fn pair_with(&self, other: &Mac, level: Level) {
-        let code = other.client.new_pairing_code(level).unwrap();
-        self.client.connect_to(&other.address()).unwrap();
-        let connection = self.client.pair_with_code(&code.code).unwrap();
-        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
-    }
-}
-
-fn client_of(server: &Arc<Server>, secrets: &Arc<MemorySecrets>) -> Client {
-    let core = server.core();
-    Client::new(
-        core.clone(),
-        Host::InProcess(server.clone()),
-        Identity {
-            mac_id: core.device_id().to_owned(),
-            mac_name: "Mac".to_owned(),
-        },
-        secrets.clone(),
-        Arc::new(NoAgent),
-    )
-}
-
-fn restart(a: &Mac, address: &str) -> Arc<Server> {
-    let lock = LibraryLock::try_take(&a.paths.app_support)
-        .unwrap()
-        .unwrap();
-    let port = address.rsplit_once(':').unwrap().1.parse().unwrap();
-    ServerConfig {
-        enabled: true,
-        port,
-        ..ServerConfig::default()
-    }
-    .save(&a.paths.app_support)
-    .unwrap();
-    let again = Server::with_lock(
-        a.server.core().clone(),
-        StepClock::at(1_900_000_000_000, 1000),
-        lock,
-        "Mac A".into(),
-    )
-    .unwrap();
-    again.start().unwrap();
-    again
-}
-
-#[test]
-fn the_client_names_each_refused_book_once_with_its_title() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
-    ryn_fixtures::calibre::write_standard_library(&a.paths.home.join("Calibre Library"));
-    let library = a.client.import_calibre(None).unwrap().library.id;
-    let book = a
-        .client
-        .list_books(&library, &BookQuery::default())
-        .unwrap()
-        .into_iter()
-        .find(|r| r.readable)
-        .expect("the standard library has a readable book")
-        .id;
-    b.pair_with(&a, Level::Reading);
-    let title = b.client.book(&library, book).unwrap().row.title;
-    let address = a.address();
-    a.server.release();
-
-    b.client
-        .set_status(&library, book, Some(ReadingStatus::Read))
-        .unwrap();
-    b.client.record_progress(&library, book, 80.0).unwrap();
-    assert!(!b.client.pending_changes().unwrap().is_empty());
-
-    let again = restart(&a, &address);
-    again.core().remove_book(&library, book).unwrap();
-    assert_eq!(
-        b.client.check_connection().unwrap().state,
-        LinkState::Connected
-    );
-    assert_eq!(
-        b.client.pending_changes().unwrap(),
-        PendingChanges::default()
-    );
-
-    assert_eq!(
-        b.client.take_refused_books().unwrap(),
-        vec![RefusedBook {
-            library: library.clone(),
-            book,
-            title: Some(title),
-        }]
-    );
-    assert!(
-        b.client.take_refused_books().unwrap().is_empty(),
-        "a second call gives the refused book again"
-    );
-}
-
-#[test]
-fn the_app_names_the_books_whose_changes_a_command_sent_and_the_other_mac_refused() {
-    let a = Mac::new("Mac A");
-    let mut b = Mac::new("Mac B");
-    ryn_fixtures::calibre::write_standard_library(&a.paths.home.join("Calibre Library"));
-    let library = a.client.import_calibre(None).unwrap().library.id;
-    let rows = a
-        .client
-        .list_books(&library, &BookQuery::default())
-        .unwrap();
-    let (gone, kept) = (rows[0].id, rows[1].id);
-    b.pair_with(&a, Level::Reading);
-    let title = b.client.book(&library, gone).unwrap().row.title;
-    let address = a.address();
-    a.server.release();
-    b.client
-        .set_status(&library, gone, Some(ReadingStatus::Read))
-        .unwrap();
-    let again = restart(&a, &address);
-    again.core().remove_book(&library, gone).unwrap();
-
-    b.start_another_process();
-    b.client
-        .set_status(&library, kept, Some(ReadingStatus::Read))
-        .unwrap();
-    assert_eq!(
-        b.client.pending_changes().unwrap(),
-        PendingChanges::default()
-    );
-
-    b.start_another_process();
-    b.client.check_connection().unwrap();
-    assert_eq!(
-        b.client.take_refused_books().unwrap(),
-        vec![RefusedBook {
-            library,
-            book: gone,
-            title: Some(title),
-        }]
-    );
-    b.start_another_process();
-    assert!(b.client.take_refused_books().unwrap().is_empty());
+    let file = other.paths.words_folder().join(COMMIT_FILE);
+    let server = flush_around_a_damaged_file(&other, &offline, &file, b"{");
+    assert_eq!(server.words_saved(&words).unwrap(), [true, true]);
 }
 
 #[test]
 fn a_page_turn_of_a_book_whose_file_does_not_open_holds_back_no_other_change() {
-    type Damage = fn(&Path);
+    type Damage = fn(&Path) -> std::io::Result<()>;
     let damages: [(&str, Damage); 2] = [
-        ("damaged", |file| std::fs::write(file, b"no ZIP").unwrap()),
-        ("gone", |file| std::fs::remove_file(file).unwrap()),
+        ("damaged", |file| std::fs::write(file, b"no ZIP")),
+        ("gone", |file| std::fs::remove_file(file)),
     ];
     for (name, damage) in damages {
-        let s = setup();
-        let rows = s.core.list_books(&s.library, &BookQuery::default());
-        let rows = rows.unwrap();
-        let unread = |row: &&BookRow| row.status != Some(ReadingStatus::Read);
-        let mut unread = rows.iter().filter(unread);
-        let read = unread.by_ref().find(|row| row.readable).unwrap().id;
-        let other = unread.next().unwrap().id;
+        let (other, read) = OtherComputer::with_a_book();
+        let library = &other.library;
+        let finished = other.add(&small_book("Another Road"));
+        let detail = other.core.book(library, read).unwrap();
+        let file = &detail.reading_epub().unwrap().path;
+        let reader = other.core.reader_book(library, read).unwrap();
         let place = ReadingPosition {
-            chapter: s.core.reader_book(&s.library, read).unwrap().chapters[0].clone(),
+            chapter: reader.chapters[0].clone(),
             offset: 7,
         };
-        let offline = offline_at(&s.dir);
-        offline.queue_position(&s.library, read, &place).unwrap();
-        offline
-            .queue_status(&s.library, other, Some(ReadingStatus::Read))
-            .unwrap();
-        let detail = s.core.book(&s.library, read).unwrap();
-        let file = &detail.reading_epub().unwrap().path;
+        let offline = other.offline();
+        offline.queue_position(library, read, &place).unwrap();
+        offline.queue_status(library, finished, READ).unwrap();
         let whole = std::fs::read(file).unwrap();
-        damage(file);
-        let server = core(&Paths::for_home(&s.dir.join("home")));
+        damage(file).unwrap();
 
-        let flushed = offline.flush(&*server);
-
-        assert_eq!(
-            server.book(&s.library, other).unwrap().row.status,
-            Some(ReadingStatus::Read),
-            "{name}: the status did not arrive: {flushed:?}"
-        );
-        flushed.unwrap();
-        let refused = offline.take_refused().unwrap();
-        assert!(refused.is_empty(), "{name}: {refused:?} was refused");
+        let server = other.started_again();
+        offline.flush(&*server).unwrap();
+        let status = server.book(library, finished).unwrap().row.status;
+        assert_eq!(status, READ, "{name}");
+        assert_eq!(offline.take_refused().unwrap(), [], "{name}");
         assert!(offline.queued().is_empty(), "{name}: a change waits");
         std::fs::write(file, whole).unwrap();
-        assert_eq!(
-            server.reader_book(&s.library, read).unwrap().position,
-            Some(place),
-            "{name}: the place is lost"
-        );
+        let reader = server.reader_book(library, read).unwrap();
+        assert_eq!(reader.position, Some(place), "{name}: the place is lost");
     }
+}
+
+fn refused(library: &LibraryId, book: BookId, title: &str) -> RefusedBook {
+    RefusedBook {
+        library: library.clone(),
+        book,
+        title: Some(title.into()),
+    }
+}
+
+#[test]
+fn the_client_names_each_refused_book_once_with_its_title() {
+    let (a, b) = (Computer::new(), Computer::new());
+    let (library, book) = a.library_with(&small_book("The Long Road"));
+    b.pair_with(&a, Level::Reading);
+    b.client.book(&library, book).unwrap();
+    let away = a.go_away();
+    b.client.set_status(&library, book, READ).unwrap();
+    b.client.record_progress(&library, book, 80.0).unwrap();
+    let waiting = b.client.pending_changes().unwrap();
+    assert_ne!(waiting, PendingChanges::default());
+
+    let again = away.come_back();
+    again.core().remove_book(&library, book).unwrap();
+    assert!(is_connected(&b.client));
+    let waiting = b.client.pending_changes().unwrap();
+    assert_eq!(waiting, PendingChanges::default());
+    assert_eq!(
+        b.client.take_refused_books().unwrap(),
+        [refused(&library, book, "The Long Road")]
+    );
+    assert_eq!(b.client.take_refused_books().unwrap(), [], "a second time");
+}
+
+#[test]
+fn the_app_names_the_books_whose_changes_a_command_sent_and_the_other_mac_refused() {
+    let (a, b) = (Computer::new(), Computer::new());
+    let (library, gone) = a.library_with(&small_book("The Long Road"));
+    let kept = a.add(&library, &small_book("Another Road"));
+    b.pair_with(&a, Level::Reading);
+    b.client.book(&library, gone).unwrap();
+    let away = a.go_away();
+    b.client.set_status(&library, gone, READ).unwrap();
+    let again = away.come_back();
+    again.core().remove_book(&library, gone).unwrap();
+
+    let command = b.another_client();
+    command.set_status(&library, kept, READ).unwrap();
+    let waiting = command.pending_changes().unwrap();
+    assert_eq!(waiting, PendingChanges::default());
+
+    let app = b.another_client();
+    assert!(is_connected(&app));
+    assert_eq!(
+        app.take_refused_books().unwrap(),
+        [refused(&library, gone, "The Long Road")]
+    );
+    assert_eq!(b.another_client().take_refused_books().unwrap(), []);
 }
