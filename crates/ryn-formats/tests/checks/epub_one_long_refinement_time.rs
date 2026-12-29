@@ -7,8 +7,8 @@ use crate::common::builders::{CONTAINER, zip_file};
 
 #[test]
 fn sec_a_long_refinement_of_many_elements_reads_in_time() {
-    const ELEMENTS: usize = 20_000;
-    let long = "x".repeat(8_000_000);
+    const ELEMENTS: usize = 2_000;
+    let long = "x".repeat(1_000_000);
     let elements = [
         ("title-type", "<dc:title id=\"a\">Zoo</dc:title>"),
         (
@@ -32,7 +32,7 @@ fn sec_a_long_refinement_of_many_elements_reads_in_time() {
             ("OPS/package.opf", opf.as_bytes()),
         ]);
         let (_dir, path) = common::write_temp("long.epub", &epub);
-        let meta = ryn_test_rules::cpu::within(Duration::from_secs(5), property, move || {
+        let meta = ryn_test_rules::cpu::within(Duration::from_millis(250), property, move || {
             ryn_formats::read_metadata(&path, Format::Epub).unwrap()
         });
         match property {

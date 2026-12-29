@@ -1,5 +1,3 @@
-use std::io::Write;
-
 use super::*;
 
 use crate::test_zip::{file_of, stored_zip};
@@ -18,45 +16,13 @@ fn chapter(text: &str) -> Vec<u8> {
     format!("<html><body><p>{text}</p></body></html>").into_bytes()
 }
 
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &byte in bytes {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
-        }
-    }
-    !crc
-}
-
-fn png_of_zeros(width: u32, height: u32) -> Vec<u8> {
-    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
-    let mut chunk = |kind: &[u8], data: &[u8]| {
-        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-        let mut body = kind.to_vec();
-        body.extend_from_slice(data);
-        out.extend_from_slice(&body);
-        out.extend_from_slice(&crc32(&body).to_be_bytes());
-    };
-    let mut header = Vec::new();
-    header.extend_from_slice(&width.to_be_bytes());
-    header.extend_from_slice(&height.to_be_bytes());
-    header.extend_from_slice(&[16, 6, 0, 0, 0]);
-    chunk(b"IHDR", &header);
-    let row = vec![0u8; 1 + width as usize * 8];
-    let mut zlib = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
-    for _ in 0..height {
-        zlib.write_all(&row).unwrap();
-    }
-    chunk(b"IDAT", &zlib.finish().unwrap());
-    chunk(b"IEND", &[]);
-    out
-}
-
 #[test]
 fn a_cover_that_only_starts_like_a_gif_is_no_cover() {
-    let script = b"GIF89a/*\0\0*/=1;alert('ZOO-COVER-SCRIPT');//<html><body><script>alert('ZOO-COVER-SCRIPT')</script></body></html>";
+    let script = b"GIF89a/*\x01\x01*/=1;alert('ZOO-COVER-SCRIPT');//<html><body><script>alert('ZOO-COVER-SCRIPT')</script></body></html>";
+    assert!(
+        crate::raster::header(script).is_some(),
+        "only its frame is wrong"
+    );
     let opf = package(
         "<dc:title>Gif Script</dc:title><meta name=\"cover\" content=\"cover\"/>",
         &format!("{CHAPTER_ITEM}<item id=\"cover\" href=\"cover.gif\" media-type=\"image/gif\"/>"),
@@ -71,22 +37,19 @@ fn a_cover_that_only_starts_like_a_gif_is_no_cover() {
 }
 
 #[test]
-fn a_tall_spine_of_16_bits_for_each_channel_is_no_spine_image() {
-    let png = png_of_zeros(4096, 16384);
-    assert!(image_too_large(&png));
-    let opf = package(
-        "<dc:title>Tall Spine</dc:title>",
-        &format!(
-            "{CHAPTER_ITEM}<item id=\"s\" href=\"images/spine.png\" media-type=\"image/png\"/>"
-        ),
-        "<itemref idref=\"c1\"/>",
-    );
-    let file = file_of(&stored_zip(&[
-        ("OPS/content.opf".into(), opf),
-        ("OPS/ch1.xhtml".into(), chapter("A chapter.")),
-        ("OPS/images/spine.png".into(), png),
-    ]));
-    assert!(read_spine(file.path()).unwrap().is_none());
+fn a_spine_that_takes_more_memory_than_the_limit_is_no_spine_image() {
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, 10, 40);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Sixteen);
+    let mut writer = encoder.write_header().unwrap();
+    let pixels = [0u8; 10 * 40 * 8];
+    writer.write_image_data(&pixels).unwrap();
+    writer.finish().unwrap();
+    let limit = pixels.len() as u64;
+    let spine = spine_from_bytes(png.clone(), limit).unwrap();
+    assert_eq!((spine.width, spine.height), (10, 40));
+    assert!(spine_from_bytes(png, limit - 1).is_none());
 }
 
 fn rename(bytes: &mut [u8], from: &str, to: &str) {

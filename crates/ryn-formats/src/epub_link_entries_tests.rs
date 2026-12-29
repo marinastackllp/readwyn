@@ -5,7 +5,7 @@ use super::*;
 use crate::test_zip::{CONTAINER, file_of};
 use crate::{BookText, ChapterText};
 
-const OPF: &str = "<package version=\"3.0\"><manifest><item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"ch2.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"cover\" href=\"images/cover.jpg\" media-type=\"image/jpeg\" properties=\"cover-image\"/></manifest><spine><itemref idref=\"c1\"/><itemref idref=\"c2\"/></spine></package>";
+const OPF: &str = "<package version=\"3.0\"><manifest><item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"ch2.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"cover\" href=\"images/cover.png\" media-type=\"image/png\" properties=\"cover-image\"/></manifest><spine><itemref idref=\"c1\"/><itemref idref=\"c2\"/></spine></package>";
 
 fn linked_book() -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -24,9 +24,24 @@ fn linked_book() -> Vec<u8> {
     }
     zip.add_symlink("OPS/ch2.xhtml", "/etc/passwd", stored)
         .unwrap();
-    zip.add_symlink("OPS/images/cover.jpg", "../../../../etc/hosts", stored)
+    let mut cover = Cursor::new(Vec::new());
+    image::GrayImage::new(1, 1)
+        .write_to(&mut cover, image::ImageFormat::Png)
         .unwrap();
+    zip.start_file("OPS/images/cover.png", stored).unwrap();
+    zip.write_all(&cover.into_inner()).unwrap();
     zip.finish().unwrap().into_inner()
+}
+
+/// Such an entry holds a whole file, so only its mode says that it is a link.
+fn make_a_link(bytes: &mut [u8], name: &str) {
+    let at = bytes
+        .windows(name.len())
+        .rposition(|window| window == name.as_bytes())
+        .unwrap();
+    let entry = at - 46;
+    assert_eq!(&bytes[entry..entry + 4], b"PK\x01\x02");
+    bytes[entry + 38..entry + 42].copy_from_slice(&(0o120_777_u32 << 16).to_le_bytes());
 }
 
 #[test]
@@ -44,7 +59,6 @@ fn a_link_entry_does_not_read() {
     let mut book = Book::open(file.path()).unwrap();
     assert_eq!(book.read_entry("OPS/ch2.xhtml").unwrap(), None);
     assert_eq!(book.read_entry("ops/CH2.xhtml").unwrap(), None);
-    assert_eq!(book.read_entry("OPS/images/cover.jpg").unwrap(), None);
     assert_eq!(book.entry_name("OPS/ch2.xhtml"), None);
     assert!(book.read_entry("OPS/ch1.xhtml").unwrap().is_some());
 }
@@ -59,14 +73,16 @@ fn the_text_of_a_book_holds_no_target_of_a_link() {
         .chapter("OPS/ch2.xhtml")
         .map(ChapterText::text)
         .unwrap_or_default();
-    assert!(!second.contains("passwd"), "{second}");
+    assert_eq!(second, "");
 }
 
 #[test]
 fn the_cover_is_no_link() {
-    let file = file_of(&linked_book());
-    let mut book = Book::open(file.path()).unwrap();
-    assert!(book.cover().unwrap().is_none());
+    let mut bytes = linked_book();
+    let cover = |bytes: &[u8]| Book::from_bytes(bytes.to_vec()).unwrap().cover().unwrap();
+    assert!(cover(&bytes).is_some());
+    make_a_link(&mut bytes, "OPS/images/cover.png");
+    assert!(cover(&bytes).is_none());
 }
 
 #[test]

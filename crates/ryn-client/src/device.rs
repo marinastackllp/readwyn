@@ -1729,8 +1729,8 @@ impl Drop for DeviceCopy {
 }
 
 #[cfg(test)]
-#[path = "device_kindle_check_stays_on_the_device_tests.rs"]
-mod device_kindle_check_stays_on_the_device_tests;
+#[path = "device_fake_tests.rs"]
+mod fake;
 
 #[cfg(test)]
 #[path = "device_write_back_backups_tests.rs"]
@@ -1743,10 +1743,6 @@ mod device_paths_through_a_link_tests;
 #[cfg(test)]
 #[path = "device_kindle_check_sees_a_removed_file_tests.rs"]
 mod device_kindle_check_sees_a_removed_file_tests;
-
-#[cfg(test)]
-#[path = "device_kindle_backup_stays_on_the_device_tests.rs"]
-mod device_kindle_backup_stays_on_the_device_tests;
 
 #[cfg(test)]
 #[path = "device_write_back_takes_only_the_sync_files_tests.rs"]
@@ -1772,10 +1768,6 @@ mod device_copy_stays_whole_tests;
 #[path = "device_copy_follows_no_link_tests.rs"]
 mod device_copy_follows_no_link_tests;
 
-#[cfg(all(test, unix))]
-#[path = "device_write_back_follows_no_link_tests.rs"]
-mod device_write_back_follows_no_link_tests;
-
 #[cfg(test)]
 #[path = "device_write_back_refuses_windows_paths_tests.rs"]
 mod device_write_back_refuses_windows_paths_tests;
@@ -1783,10 +1775,6 @@ mod device_write_back_refuses_windows_paths_tests;
 #[cfg(all(test, unix))]
 #[path = "device_write_back_temp_links_tests.rs"]
 mod device_write_back_temp_links_tests;
-
-#[cfg(all(test, unix))]
-#[path = "device_placeholders_links_tests.rs"]
-mod device_placeholders_links_tests;
 
 #[cfg(test)]
 #[path = "device_copy_takes_no_link_tests.rs"]

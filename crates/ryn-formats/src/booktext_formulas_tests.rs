@@ -85,12 +85,8 @@ fn a_math_element_inside_a_formula_is_part_of_it_and_formulas_are_in_order() {
     assert_eq!(text.slice(formulas[0].range.clone()), "pq");
     assert_eq!(text.slice(formulas[1].range.clone()), "r");
     assert!(formulas[0].range.end <= formulas[1].range.start);
-}
-
-#[test]
-fn a_chapter_without_math_has_no_formula() {
-    let text = ChapterText::parse("<p>No sums here.</p>");
-    assert!(text.formulas().is_empty());
+    let plain = ChapterText::parse("<p>No sums here.</p>");
+    assert!(plain.formulas().is_empty());
 }
 
 #[test]
@@ -172,10 +168,15 @@ fn a_formula_of_a_note_without_words_keeps_its_characters() {
 
 #[test]
 fn the_source_of_a_formula_counts_as_steps_of_its_note() {
-    let note = format!(
-        "So <math alttext=\"x\"><mi class=\"{}\">x</mi></math> holds.",
-        "a".repeat(2_000)
+    let note = |length: usize| {
+        let class = "a".repeat(length);
+        format!("So <math alttext=\"x\"><mi class=\"{class}\">x</mi></math> holds.")
+    };
+    assert_eq!(note_of(&note(2_000), 3_000).as_deref(), Some("So x holds."));
+    assert_eq!(note_of(&note(2_000), 1_000).as_deref(), Some("So…"));
+    assert_eq!(
+        note_of(&note(NOTE_STEPS), 4 * NOTE_STEPS).as_deref(),
+        Some("So…"),
+        "one note takes at most NOTE_STEPS"
     );
-    assert_eq!(note_of(&note, 3_000).as_deref(), Some("So x holds."));
-    assert_eq!(note_of(&note, 1_000).as_deref(), Some("So…"));
 }

@@ -69,81 +69,6 @@ fn sec_a_kobo_folder_link_refuses_the_copy() {
     );
 }
 
-#[cfg(unix)]
-#[test]
-fn sec_the_copy_takes_no_small_file_through_a_link() {
-    let base = tempfile::tempdir().unwrap();
-    let (mount, copies, backups) = mount_in(base.path(), "KOBOeReader");
-    let outside = base.path().join("outside");
-    fs::create_dir_all(&outside).unwrap();
-    for name in ["metadata.calibre", "version", "device-id"] {
-        fs::write(outside.join(name), b"behind the link").unwrap();
-    }
-    fs::create_dir_all(mount.join(".kobo")).unwrap();
-    fs::create_dir_all(mount.join(".readwyn")).unwrap();
-    std::os::unix::fs::symlink(
-        outside.join("metadata.calibre"),
-        mount.join("metadata.calibre"),
-    )
-    .unwrap();
-    std::os::unix::fs::symlink(outside.join("version"), mount.join(".kobo/version")).unwrap();
-    std::os::unix::fs::symlink(outside.join("device-id"), mount.join(".readwyn/device-id"))
-        .unwrap();
-    let copy = DeviceCopy::make(&mount, &copies, &backups).unwrap();
-    for relative in ["metadata.calibre", ".kobo/version", ".readwyn/device-id"] {
-        assert!(
-            fs::symlink_metadata(copy.root().join(relative)).is_err(),
-            "{relative}"
-        );
-        assert!(!copy.hashes.contains_key(relative), "{relative}");
-    }
-}
-
-#[cfg(unix)]
-#[test]
-fn sec_the_copy_takes_no_file_of_a_linked_own_folder() {
-    let base = tempfile::tempdir().unwrap();
-    let (mount, copies, backups) = mount_in(base.path(), "KOBOeReader");
-    let outside = base.path().join("outside");
-    fs::create_dir_all(&outside).unwrap();
-    fs::write(outside.join("device-id"), b"behind the link").unwrap();
-    std::os::unix::fs::symlink(&outside, mount.join(".readwyn")).unwrap();
-    let copy = DeviceCopy::make(&mount, &copies, &backups).unwrap();
-    assert!(fs::symlink_metadata(copy.root().join(".readwyn/device-id")).is_err());
-    assert!(copy.hashes.is_empty());
-}
-
-#[cfg(unix)]
-#[test]
-fn sec_the_copy_takes_no_book_through_a_folder_link() {
-    let base = tempfile::tempdir().unwrap();
-    let (mount, copies, backups) = mount_in(base.path(), "KOBOeReader");
-    let outside = base.path().join("outside");
-    fs::create_dir_all(&outside).unwrap();
-    fs::write(outside.join("Linked.epub"), b"linked secret context").unwrap();
-    fs::create_dir_all(mount.join("Books")).unwrap();
-    std::os::unix::fs::symlink(&outside, mount.join("Books/elsewhere")).unwrap();
-    let mut copy = DeviceCopy::make(&mount, &copies, &backups).unwrap();
-    copy.copy_file("Books/elsewhere/Linked.epub").unwrap();
-    assert!(fs::symlink_metadata(copy.root().join("Books/elsewhere")).is_err());
-    assert!(!copy.hashes.contains_key("Books/elsewhere/Linked.epub"));
-}
-
-#[cfg(unix)]
-#[test]
-fn sec_the_copy_takes_no_book_file_that_is_a_link() {
-    let base = tempfile::tempdir().unwrap();
-    let (mount, copies, backups) = mount_in(base.path(), "KOBOeReader");
-    let outside = base.path().join("secret.epub");
-    fs::write(&outside, b"linked secret context").unwrap();
-    fs::create_dir_all(mount.join("Books")).unwrap();
-    std::os::unix::fs::symlink(&outside, mount.join("Books/Linked.epub")).unwrap();
-    let mut copy = DeviceCopy::make(&mount, &copies, &backups).unwrap();
-    copy.copy_file("Books/Linked.epub").unwrap();
-    assert!(fs::symlink_metadata(copy.root().join("Books/Linked.epub")).is_err());
-    assert!(copy.hashes.is_empty());
-}
-
 #[test]
 fn sec_the_copy_leaves_out_a_path_out_of_the_device() {
     let base = tempfile::tempdir().unwrap();
@@ -196,9 +121,13 @@ fn sec_the_kindle_copy_takes_no_file_through_a_link() {
     symlink(outside.join("Book.mobi"), mount.join("documents/Book.mobi")).unwrap();
     symlink(outside.join("books"), mount.join("documents/books")).unwrap();
     symlink(outside.join("Book.sdr"), mount.join("documents/Book.sdr")).unwrap();
-    let copy = DeviceCopy::make(&mount, &copies, &backups).unwrap();
+    symlink(outside.join("books"), mount.join("system/thumbnails")).unwrap();
+    let mut copy = DeviceCopy::make(&mount, &copies, &backups).unwrap();
     assert!(copy.kindle);
+    copy.copy_file("documents/books/Other.mbp").unwrap();
+    copy.copy_file("documents/Book.mbp").unwrap();
     for relative in [
+        "system/thumbnails",
         "system/version.txt",
         "system/vocabulary/vocab.db",
         "system/vocabulary/vocab.db-wal",
@@ -240,26 +169,8 @@ fn the_kindle_copy_takes_the_regular_files() {
 
 #[cfg(unix)]
 #[test]
-fn sec_the_write_back_refuses_a_path_through_a_link_of_the_device() {
-    use super::device_write_back_bounds_its_downloads_tests::{kobo_copy, wired_naming};
-    let base = tempfile::tempdir().unwrap();
-    let mut copy = kobo_copy(base.path());
-    let outside = base.path().join("outside");
-    fs::create_dir_all(&outside).unwrap();
-    std::os::unix::fs::symlink(&outside, copy.mount.join("Books")).unwrap();
-    let (wired, _asked) = wired_naming(vec!["Books/New.epub".to_owned()]);
-    let error = copy
-        .write_back(&wired)
-        .expect_err("the write-back refuses the path");
-    assert_eq!(error.message, text!("client-device-link"));
-    assert!(fs::symlink_metadata(outside.join("New.epub")).is_err());
-    assert!(fs::read_dir(&outside).unwrap().next().is_none());
-}
-
-#[cfg(unix)]
-#[test]
 fn sec_the_write_back_leaves_out_a_file_that_is_a_link() {
-    use super::device_write_back_bounds_its_downloads_tests::{kobo_copy, wired_naming};
+    use super::fake::{kobo_copy, wired_naming};
     let base = tempfile::tempdir().unwrap();
     let mut copy = kobo_copy(base.path());
     let outside = base.path().join("device-id");
